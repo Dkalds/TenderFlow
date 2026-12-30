@@ -43,20 +43,6 @@ from shared.tenant_context import tenant_scope
 
 log = get_logger(__name__)
 
-__all__ = [
-    "MAX_CITAS",
-    "TIPOS_INDEXABLES",
-    "CitaOrganizacion",
-    "PoliticaIndexado",
-    "TextoNoExtraible",
-    "citas",
-    "completar_embeddings",
-    "indexar",
-    "marcar_agotado",
-    "politica_indexado",
-    "terminos_de",
-]
-
 #: Tipos de la lista blanca de adjuntos de los que se sabe sacar texto. Un
 #: subconjunto de lo que lee ``scraper.document_fetcher`` (lo comprueba
 #: ``tests/test_unit_memoria_organizacion.py``): una hoja de cálculo de Office,
@@ -472,30 +458,15 @@ def citas(
         vectores = _vectores(consultas) if settings.EMBEDDING_VERSION else None
         if vectores is None:
             por_significado_lote: list[list[FragmentoEncontrado]] = [[] for _ in consultas]
-        elif hasattr(repo, "buscar_por_significado_lote"):
+        else:
             por_significado_lote = repo.buscar_por_significado_lote(
                 organization_id,
                 vectores,
                 embedding_version=settings.EMBEDDING_VERSION,
             )
-        else:
-            por_significado_lote = [
-                repo.buscar_por_significado(
-                    organization_id,
-                    vector,
-                    embedding_version=settings.EMBEDDING_VERSION,
-                )
-                for vector in vectores
-            ]
-
-        terminos_lote = [terminos_de(consulta) for consulta in consultas]
-        if hasattr(repo, "buscar_por_palabras_lote"):
-            por_palabras_lote = repo.buscar_por_palabras_lote(organization_id, terminos_lote)
-        else:
-            por_palabras_lote = [
-                repo.buscar_por_palabras(organization_id, terminos) for terminos in terminos_lote
-            ]
-
+        por_palabras_lote = repo.buscar_por_palabras_lote(
+            organization_id, [terminos_de(consulta) for consulta in consultas]
+        )
         return [
             seleccionar(por_significado, por_palabras, limite=limite)
             for por_significado, por_palabras in zip(

@@ -36,8 +36,6 @@ from shared.concesiones_acceso import dominio_abierto, servidor_abierto
 
 log = get_logger(__name__)
 
-__all__ = ["REGLA", "DominioSinComprobar", "revisar_solicitud"]
-
 #: Autor de la concesión y de su auditoría.
 REGLA: Final = "auto:correo_corporativo"
 

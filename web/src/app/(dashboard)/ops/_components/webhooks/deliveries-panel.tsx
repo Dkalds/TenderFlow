@@ -16,9 +16,8 @@ import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { useRedeliverWebhook, useWebhookDeliveries, type WebhookDelivery } from "@/hooks/use-webhooks";
-import { cn } from "@/lib/utils";
 import { formatDate } from "./formato";
 
 function Resultado({ delivery }: { delivery: WebhookDelivery }) {
@@ -82,19 +81,13 @@ export function DeliveriesPanel({
       <table className="text-tf-meta w-full">
         <thead className="border-divider border-b">
           <tr>
-            <th scope="col" className={cn("px-3 py-2 text-left", CABECERA_COLUMNA)}>
-              Evento
-            </th>
-            <th scope="col" className={cn("px-3 py-2 text-left", CABECERA_COLUMNA)}>
-              Resultado
-            </th>
-            <th scope="col" className={cn("px-3 py-2 text-left", CABECERA_COLUMNA)}>
-              Cuándo
-            </th>
+            <Th className="px-3 py-2 text-left">Evento</Th>
+            <Th className="px-3 py-2 text-left">Resultado</Th>
+            <Th className="px-3 py-2 text-left">Cuándo</Th>
             {editable && (
-              <th scope="col" className={cn("px-3 py-2 text-right", CABECERA_COLUMNA)}>
+              <Th className="px-3 py-2 text-right">
                 <span className="sr-only">Acciones</span>
-              </th>
+              </Th>
             )}
           </tr>
         </thead>

@@ -1,13 +1,12 @@
 """``api/rutas.py``: la superficie no depende de cómo guarde FastAPI los routers.
 
-Desde fastapi 0.137 ``app.routes`` deja de traer las ``APIRoute`` aplanadas y
-``scope["route"].path`` pierde el prefijo del ``include_router``. Estos tests
-fijan el comportamiento que tiene que salir igual con cualquier versión.
+Desde fastapi 0.137 ``app.routes`` no trae las ``APIRoute`` aplanadas y
+``scope["route"].path`` pierde el prefijo del ``include_router``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from types import SimpleNamespace
 
 import pytest
 from fastapi import APIRouter, FastAPI
@@ -21,6 +20,12 @@ from api.rutas import (
     plantilla_openapi,
     rutas_planas,
 )
+
+_OPERACIONES = [
+    ("GET", "/api/v1/madre/hija/{id_externo:path}/detalle"),
+    ("DELETE", "/api/v1/madre/hija/{item_id}"),
+    ("POST", "/api/v1/madre/oculta"),
+]
 
 
 def _app() -> FastAPI:
@@ -46,38 +51,21 @@ def _app() -> FastAPI:
     return app
 
 
-def test_rutas_planas_aplica_todos_los_prefijos_y_conserva_el_orden() -> None:
-    planas = [(r.plantilla, sorted(r.metodos)) for r in rutas_planas(_app().routes)]
-    propias = [p for p in planas if p[0].startswith("/api/v1")]
-    assert propias == [
-        ("/api/v1/madre/hija/{id_externo:path}/detalle", ["GET"]),
-        ("/api/v1/madre/hija/{item_id}", ["DELETE"]),
-        ("/api/v1/madre/oculta", ["POST"]),
-    ]
-
-
-def test_rutas_planas_expone_el_dependant_efectivo() -> None:
-    ruta = next(r for r in rutas_planas(_app().routes) if r.plantilla.endswith("/detalle"))
-    assert ruta.dependant is not None
-    assert ruta.endpoint is not None and ruta.endpoint.__name__ == "detalle"
+def test_rutas_planas_aplica_los_prefijos_conserva_el_orden_y_expone_el_dependant() -> None:
+    propias = [r for r in rutas_planas(_app().routes) if r.plantilla.startswith("/api/v1")]
+    assert [(*r.metodos, r.plantilla) for r in propias] == _OPERACIONES
+    assert propias[0].dependant is not None
+    assert propias[0].endpoint is not None and propias[0].endpoint.__name__ == "detalle"
 
 
 def test_operaciones_incluye_lo_que_openapi_no_publica() -> None:
-    ops = [op for op in operaciones(_app()) if op[1].startswith("/api/v1")]
-    assert ops == [
-        ("GET", "/api/v1/madre/hija/{id_externo:path}/detalle"),
-        ("DELETE", "/api/v1/madre/hija/{item_id}"),
-        ("POST", "/api/v1/madre/oculta"),
-    ]
+    assert [op for op in operaciones(_app()) if op[1].startswith("/api/v1")] == _OPERACIONES
 
 
 def test_operaciones_falla_si_el_recorrido_no_ve_el_esquema(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """El modo de fallo de agosto: contar 7 operaciones en vez de 154 sin avisar."""
-    import api.rutas as modulo
-
-    monkeypatch.setattr(modulo, "rutas_planas", lambda _rutas: [])
+    monkeypatch.setattr("api.rutas.rutas_planas", lambda _rutas: [])
     with pytest.raises(IntrospeccionRotaError, match="no aparecen al recorrer"):
         operaciones(_app())
 
@@ -109,9 +97,5 @@ def test_plantilla_de_ruta_lleva_el_prefijo_del_include_router() -> None:
 
 
 def test_plantilla_de_ruta_sin_app_cae_en_la_ruta_propia() -> None:
-    class _Ruta:
-        path = "/suelta"
-
-    scope: dict[str, Any] = {"route": _Ruta()}
-    assert plantilla_de_ruta(scope) == "/suelta"
+    assert plantilla_de_ruta({"route": SimpleNamespace(path="/suelta")}) == "/suelta"
     assert plantilla_de_ruta({}) is None

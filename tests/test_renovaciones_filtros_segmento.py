@@ -11,35 +11,25 @@ from typing import Any
 
 import pytest
 
-from db.database import connect
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import sembrar_adjudicacion
 
 
-def _contrato(id_externo: str, *, importe: float | None = 100_000.0, **campos: Any) -> None:
-    fila: dict[str, Any] = {
-        "id_externo": id_externo,
-        "titulo": "Mantenimiento",
-        "estado": "ADJ",
-        "organo_contratacion": "Ayuntamiento de Pruebas",
+def _contrato(
+    id_externo: str,
+    *,
+    titulo: str = "Mantenimiento",
+    adjudicado: float | None = 100_000.0,
+    **campos: Any,
+) -> None:
+    base = {
         "tecnologia": "SAP",
         "ccaa": "Madrid",
-        "cpv": "72000000",
-        "fecha_publicacion": "2024-01-01",
-        "fecha_extraccion": "2024-01-01",
         "fecha_fin": (date.today() + timedelta(days=90)).isoformat(),
         "analysis_universe": "technology_observed",
-        "fuente": "placsp",
-        **campos,
     }
-    with connect() as c:
-        c.execute(
-            f"INSERT INTO licitaciones ({', '.join(fila)}) VALUES ({', '.join(['%s'] * len(fila))})",  # noqa: S608 -- columnas fijadas por el test, valores parametrizados
-            tuple(fila.values()),
-        )
-        c.execute(
-            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
-            " fecha_extraccion) VALUES (%s, 'Incumbente SA', %s, '2024-02-01')",
-            (id_externo, importe),
-        )
+    sembrar_licitacion(id_externo, titulo, **{**base, **campos})
+    sembrar_adjudicacion(id_externo, "Incumbente SA", importe_adjudicado=adjudicado)
 
 
 @pytest.fixture()
@@ -54,11 +44,11 @@ def contratos(api_db) -> None:
     _contrato("PROV-UNI", provincia="Madrid")
     _contrato("TIPO", tipo_contrato="1")
     _contrato("PROC", procedimiento="3")
-    _contrato("GRANDE", importe=2_000_000.0)
-    _contrato("MINI", importe=50.0)
-    _contrato("SIN-IMPORTE", importe=None)
+    _contrato("GRANDE", adjudicado=2_000_000.0)
+    _contrato("MINI", adjudicado=50.0)
+    _contrato("SIN-IMPORTE", adjudicado=None)
     # Un 0 es «no informado»: tampoco cumple un máximo.
-    _contrato("CERO", importe=0.0)
+    _contrato("CERO", adjudicado=0.0)
 
 
 @pytest.mark.parametrize(
@@ -83,15 +73,12 @@ def contratos(api_db) -> None:
 def test_lista_totales_y_cartera_miran_el_mismo_segmento(
     client, auth, contratos, filtros, esperados
 ):
-    lista = client.get(
-        "/api/v1/competitive/renovaciones", params={"months": 12, **filtros}, headers=auth
-    )
+    ruta, params = "/api/v1/competitive/renovaciones", {"months": 12, **filtros}
+    lista = client.get(ruta, params=params, headers=auth)
     assert lista.status_code == 200, lista.text
     assert {f["licitacion_id"] for f in lista.json()["items"]} == esperados
 
-    resumen = client.get(
-        "/api/v1/competitive/renovaciones/resumen", params={"months": 12, **filtros}, headers=auth
-    )
+    resumen = client.get(f"{ruta}/resumen", params=params, headers=auth)
     assert resumen.status_code == 200, resumen.text
     cuerpo = resumen.json()
     assert cuerpo["totales"]["contratos_venciendo"] == len(esperados)

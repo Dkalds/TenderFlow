@@ -392,7 +392,7 @@ def cache_response(
                     nueva = await anyio.to_thread.run_sync(serializador, result)
 
                 indices = _indices_de_peticion(func.__name__, kwargs, user_scoped=user_scoped)
-                await cache.aset_respuesta(cache_key, nueva, ttl, indices=indices)
+                await cache.aset_respuesta(cache_key, nueva, ttl, indices)
 
             if temporal is None:
                 return result
@@ -402,6 +402,3 @@ def cache_response(
         return wrapper
 
     return decorator
-
-
-__all__ = ["cache_response"]

@@ -1,9 +1,7 @@
-"""Validación de NIF español con letra de control (2026-09-14).
+"""Validación de NIF español con letra de control.
 
-Los valores válidos de abajo están **calculados** con las reglas oficiales
-(DNI/NIE: letra = tabla[n % 23]; CIF: Orden EHA/451/2008), no copiados de
-personas reales. Los CIF de organismos públicos (letra Q/S/P) son de forma
-pública y sirven de contraste.
+Los valores válidos están **calculados** con las reglas oficiales (DNI/NIE: letra =
+tabla[n % 23]; CIF: Orden EHA/451/2008), no copiados de personas reales.
 """
 
 from __future__ import annotations
@@ -19,81 +17,44 @@ from services.normalization import (
 
 
 @pytest.mark.parametrize(
-    "valor",
+    ("valor", "tipo", "malformado"),
     [
-        "12345678Z",  # pragma: allowlist secret
-        "00000000T",  # pragma: allowlist secret
-        "99999999R",  # pragma: allowlist secret
-        "12.345.678-Z",  # con separadores: normaliza antes  # pragma: allowlist secret
-        "12345678z",  # minúscula  # pragma: allowlist secret
+        ("12345678Z", "dni", False),  # pragma: allowlist secret
+        ("00000000T", "dni", False),  # pragma: allowlist secret
+        ("99999999R", "dni", False),  # pragma: allowlist secret
+        ("12.345.678-Z", "dni", False),  # con separadores  # pragma: allowlist secret
+        ("12345678z", "dni", False),  # minúscula  # pragma: allowlist secret
+        ("X1234567L", "nie", False),  # pragma: allowlist secret
+        ("Y7654321G", "nie", False),  # pragma: allowlist secret
+        ("Z0000001Y", "nie", False),  # pragma: allowlist secret
+        ("B12345674", "cif", False),  # B: control dígito  # pragma: allowlist secret
+        ("A58431057", "cif", False),  # pragma: allowlist secret
+        ("A00000000", "cif", False),  # pragma: allowlist secret
+        ("Q2826000H", "cif", False),  # Q: control letra  # pragma: allowlist secret
+        ("S2826000H", "cif", False),  # pragma: allowlist secret
+        ("P2800000H", "cif", False),  # pragma: allowlist secret
+        ("N0012345E", "cif", False),  # pragma: allowlist secret
+        ("W8765432C", "cif", False),  # pragma: allowlist secret
+        ("G12345674", "cif", False),  # G admite los dos  # pragma: allowlist secret
+        ("G1234567D", "cif", False),  # pragma: allowlist secret
+        ("b-12.345.674", "cif", False),  # con separadores  # pragma: allowlist secret
+        ("12345678A", "invalido", True),  # letra de DNI  # pragma: allowlist secret
+        ("X1234567A", "invalido", True),  # letra de NIE  # pragma: allowlist secret
+        ("B12345678", "invalido", True),  # control de CIF  # pragma: allowlist secret
+        ("B1234567D", "invalido", True),  # B exige dígito  # pragma: allowlist secret
+        ("Q28260008", "invalido", True),  # Q exige letra  # pragma: allowlist secret
+        ("A5843105G", "invalido", True),  # A exige dígito  # pragma: allowlist secret
+        # Un id extranjero no es un NIF, pero tampoco una errata: se conserva opaco.
+        ("ESB12345674", "extranjero", False),  # IVA con país  # pragma: allowlist secret
+        ("DE123456789", "extranjero", False),  # pragma: allowlist secret
+        ("FR12345678901", "extranjero", False),  # pragma: allowlist secret
+        ("1234567", "extranjero", False),  # corto para cualquier forma española
+        ("ABCDEFGHI", "extranjero", False),
     ],
 )
-def test_dni_valido(valor: str) -> None:
-    assert clasificar_nif(valor) == "dni"
-
-
-@pytest.mark.parametrize(
-    "valor",
-    [
-        "X1234567L",  # pragma: allowlist secret
-        "Y7654321G",  # pragma: allowlist secret
-        "Z0000001Y",  # pragma: allowlist secret
-    ],
-)
-def test_nie_valido(valor: str) -> None:
-    assert clasificar_nif(valor) == "nie"
-
-
-@pytest.mark.parametrize(
-    "valor",
-    [
-        "B12345674",  # control dígito obligatorio (B)  # pragma: allowlist secret
-        "A58431057",  # pragma: allowlist secret
-        "A00000000",  # pragma: allowlist secret
-        "Q2826000H",  # control letra obligatoria (Q)  # pragma: allowlist secret
-        "S2826000H",  # pragma: allowlist secret
-        "P2800000H",  # pragma: allowlist secret
-        "N0012345E",  # pragma: allowlist secret
-        "W8765432C",  # pragma: allowlist secret
-        "G12345674",  # G admite dígito o letra  # pragma: allowlist secret
-        "G1234567D",  # pragma: allowlist secret
-        "b-12.345.674",  # con separadores  # pragma: allowlist secret
-    ],
-)
-def test_cif_valido(valor: str) -> None:
-    assert clasificar_nif(valor) == "cif"
-
-
-@pytest.mark.parametrize(
-    "valor",
-    [
-        "12345678A",  # letra de DNI incorrecta  # pragma: allowlist secret
-        "X1234567A",  # letra de NIE incorrecta  # pragma: allowlist secret
-        "B12345678",  # control de CIF incorrecto  # pragma: allowlist secret
-        "B1234567D",  # B exige dígito, no letra  # pragma: allowlist secret
-        "Q28260008",  # Q exige letra, no dígito  # pragma: allowlist secret
-        "A5843105G",  # A exige dígito  # pragma: allowlist secret
-    ],
-)
-def test_forma_espanola_con_control_incorrecto_es_invalido(valor: str) -> None:
-    assert clasificar_nif(valor) == "invalido"
-    assert nif_espanol_malformado(valor)
-
-
-@pytest.mark.parametrize(
-    "valor",
-    [
-        "ESB12345674",  # IVA intracomunitario con prefijo de país  # pragma: allowlist secret
-        "DE123456789",  # IVA alemán  # pragma: allowlist secret
-        "FR12345678901",  # pragma: allowlist secret
-        "1234567",  # demasiado corto para cualquier forma española
-        "ABCDEFGHI",
-    ],
-)
-def test_identificador_extranjero_no_es_valido_ni_malformado(valor: str) -> None:
-    """Un id extranjero no es un NIF, pero tampoco una errata: se conserva opaco."""
-    assert clasificar_nif(valor) == "extranjero"
-    assert not nif_espanol_malformado(valor)
+def test_clasificar_nif(valor: str, tipo: str, malformado: bool) -> None:
+    assert clasificar_nif(valor) == tipo
+    assert nif_espanol_malformado(valor) is malformado
 
 
 @pytest.mark.parametrize("valor", [None, "", "   ", "-.-"])
@@ -103,33 +64,27 @@ def test_vacio_es_invalido_pero_no_malformado(valor: str | None) -> None:
     assert not nif_espanol_malformado(valor)
 
 
-def test_normalize_nif_sigue_sin_validar() -> None:
-    """El contrato de ``normalize_nif`` no cambia: normaliza, no rechaza."""
-    assert normalize_nif("b-12.345.678") == "B12345678"  # pragma: allowlist secret
-    assert normalize_nif("DE 123 456 789") == "DE123456789"  # pragma: allowlist secret
-
-
-# Los valores de relleno son los medidos en adjudicaciones el 2026-12-01.
+# Los valores de relleno son los medidos en adjudicaciones.
 @pytest.mark.parametrize(
-    "valor",
-    ["0", "000000000", "999999999", "N/A", "n/a", "NULL", "*****0413**", "B12****74"],
-)
-def test_relleno_y_enmascarado_no_identifican_a_nadie(valor: str) -> None:
-    assert nif_de_relleno(valor)
-
-
-@pytest.mark.parametrize(
-    "valor",
+    ("valor", "relleno"),
     [
-        None,
-        "",
-        "-",  # ya lo vacía normalize_nif
-        "12345678Z",  # pragma: allowlist secret
-        "00000000T",  # DNI con letra válida: no es solo ceros  # pragma: allowlist secret
-        "B12345674",  # pragma: allowlist secret
-        "SE556677889901",  # pragma: allowlist secret
-        "1000000",
+        ("0", True),
+        ("000000000", True),
+        ("999999999", True),
+        ("N/A", True),
+        ("n/a", True),
+        ("NULL", True),
+        ("*****0413**", True),
+        ("B12****74", True),
+        (None, False),
+        ("", False),
+        ("-", False),  # ya lo vacía normalize_nif
+        ("12345678Z", False),  # pragma: allowlist secret
+        ("00000000T", False),  # DNI con letra válida  # pragma: allowlist secret
+        ("B12345674", False),  # pragma: allowlist secret
+        ("SE556677889901", False),  # pragma: allowlist secret
+        ("1000000", False),
     ],
 )
-def test_un_nif_con_contenido_no_es_relleno(valor: str | None) -> None:
-    assert not nif_de_relleno(valor)
+def test_relleno_y_enmascarado_no_identifican_a_nadie(valor: str | None, relleno: bool) -> None:
+    assert nif_de_relleno(valor) is relleno

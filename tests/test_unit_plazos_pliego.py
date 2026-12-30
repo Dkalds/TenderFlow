@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from services import plazos_pliego as pp
-from services.condiciones_oficiales import restar_dias_habiles, sumar_dias_habiles
+from services.condiciones_oficiales import sumar_dias_habiles
 from shared.tender_facts import DeadlineFact, EvidenceRef
 
 ANCLAS = pp.Anclas(
@@ -37,9 +37,6 @@ def _hecho(
         date_value=fecha,
         evidence=[EvidenceRef(documento_id=documento, page_number=4, quote=quote or description)],
     )
-
-
-# ── Qué pide ────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -73,7 +70,7 @@ def test_clasifica_por_el_nombre_del_pliego(nombre: str, tipo: str) -> None:
     assert pp.clasificar(nombre) == tipo
 
 
-# ── Plazos relativos ────────────────────────────────────────────────────────
+# Plazos relativos
 
 
 @pytest.mark.parametrize(
@@ -154,19 +151,16 @@ def test_sin_todas_las_piezas_no_hay_regla(texto: str) -> None:
 
 
 def test_calcula_y_dice_desde_que_fecha() -> None:
-    fecha, explicacion = pp.calcular(
-        pp.ReglaRelativa(10, "naturales", "antes", "presentacion"), ANCLAS
-    ) or (None, "")
-    assert fecha == date(2026, 6, 5)
-    assert explicacion == (
-        "Calculada: 10 días naturales antes del fin del plazo de presentación (15/06/2026)."
+    regla = pp.ReglaRelativa(10, "naturales", "antes", "presentacion")
+    assert pp.calcular(regla, ANCLAS) == (
+        date(2026, 6, 5),
+        "Calculada: 10 días naturales antes del fin del plazo de presentación (15/06/2026).",
     )
 
 
 def test_el_calculo_en_dias_habiles_se_declara_orientativo() -> None:
-    fecha, explicacion = pp.calcular(
-        pp.ReglaRelativa(1, "habiles", "despues", "publicacion"), ANCLAS
-    ) or (None, "")
+    regla = pp.ReglaRelativa(1, "habiles", "despues", "publicacion")
+    fecha, explicacion = pp.calcular(regla, ANCLAS) or (None, "")
     assert fecha == date(2026, 5, 12)
     assert "1 día hábil desde la publicación del anuncio (11/05/2026)" in explicacion
     assert "Orientativa" in explicacion
@@ -186,37 +180,29 @@ def test_sin_ancla_no_se_calcula() -> None:
 
 def test_contar_dias_habiles_hacia_atras_es_el_inverso() -> None:
     # Del martes 8 de diciembre (festivo) hacia atrás: lunes 7, viernes 4.
-    assert restar_dias_habiles(date(2026, 12, 9), 2) == date(2026, 12, 4)
+    assert sumar_dias_habiles(date(2026, 12, 9), -2) == date(2026, 12, 4)
     assert sumar_dias_habiles(date(2026, 12, 4), 2) == date(2026, 12, 9)
 
 
-# ── Hitos ───────────────────────────────────────────────────────────────────
+# Hitos
 
 
-def _unico(hecho: DeadlineFact, anclas: pp.Anclas = ANCLAS) -> pp.HitoPliego:
-    [hito] = pp.hitos_del_pliego([hecho], anclas)
+def _unico(*args: Any, **kwargs: Any) -> pp.HitoPliego:
+    [hito] = pp.hitos_del_pliego([_hecho(*args, **kwargs)], ANCLAS)
     return hito
 
 
 def test_la_fecha_escrita_manda_y_se_dice_leida() -> None:
-    hito = _unico(
-        _hecho("Consultas", "Consultas hasta el 2 de junio de 2026", fecha=date(2026, 6, 2))
-    )
-    assert (hito.fecha, hito.origen_fecha, hito.nombre) == (
-        date(2026, 6, 2),
-        "leida",
-        "Fin de consultas",
-    )
-    assert hito.explicacion is None
+    hito = _unico("Consultas", "Consultas hasta el 2 de junio de 2026", fecha=date(2026, 6, 2))
+    assert (hito.fecha, hito.origen_fecha) == (date(2026, 6, 2), "leida")
+    assert (hito.nombre, hito.explicacion) == ("Fin de consultas", None)
     assert hito.cita is not None and hito.cita.page_number == 4
 
 
 def test_una_fecha_que_el_extractor_calculo_no_es_leida() -> None:
     """El pliego dice «10 días»; el día lo puso el modelo sin decir desde dónde."""
     hito = _unico(
-        _hecho(
-            "Garantía definitiva", "10 días hábiles desde el requerimiento", fecha=date(2026, 7, 1)
-        )
+        "Garantía definitiva", "10 días hábiles desde el requerimiento", fecha=date(2026, 7, 1)
     )
     assert (hito.fecha, hito.origen_fecha) == (None, None)
     assert hito.explicacion is not None and hito.explicacion.startswith("Sin fecha")
@@ -237,7 +223,7 @@ def test_una_fecha_que_el_extractor_calculo_no_es_leida() -> None:
     ],
 )
 def test_la_fecha_que_no_esta_en_la_cita_no_es_leida(cita: str) -> None:
-    hito = _unico(_hecho("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita))
+    hito = _unico("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita)
     assert (hito.fecha, hito.origen_fecha) == (None, None)
 
 
@@ -268,7 +254,7 @@ def test_la_fecha_que_no_esta_en_la_cita_no_es_leida(cita: str) -> None:
     ],
 )
 def test_cada_forma_de_escribir_la_fecha_se_reconoce(cita: str) -> None:
-    hito = _unico(_hecho("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita))
+    hito = _unico("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita)
     assert (hito.fecha, hito.origen_fecha) == (date(2026, 1, 20), "leida")
 
 
@@ -281,23 +267,19 @@ def test_el_primero_de_mes_y_el_apostrofo_tambien(cita: str) -> None:
 
 def test_un_plazo_relativo_con_la_fecha_en_la_cita_si_es_leida() -> None:
     hito = _unico(
-        _hecho(
-            "Consultas",
-            "10 días naturales antes del fin del plazo de presentación",
-            fecha=date(2026, 6, 4),
-            quote="10 días naturales antes, esto es, el 04/06/2026",
-        )
+        "Consultas",
+        "10 días naturales antes del fin del plazo de presentación",
+        fecha=date(2026, 6, 4),
+        quote="10 días naturales antes, esto es, el 04/06/2026",
     )
     assert (hito.fecha, hito.origen_fecha) == (date(2026, 6, 4), "leida")
 
 
 def test_descripcion_y_cita_que_no_cuadran_no_se_calculan() -> None:
     hito = _unico(
-        _hecho(
-            "Consultas",
-            "10 días naturales antes del fin del plazo de presentación",
-            quote="hasta 6 días naturales antes del fin del plazo de presentación",
-        )
+        "Consultas",
+        "10 días naturales antes del fin del plazo de presentación",
+        quote="hasta 6 días naturales antes del fin del plazo de presentación",
     )
     assert hito.fecha is None
 
@@ -329,14 +311,29 @@ def test_el_mismo_hito_leido_dos_veces_sale_una() -> None:
         _hecho("Visita al CPD", "Al CPD, el 1 de junio de 2026", fecha=date(2026, 6, 1)),
     ]
     hitos = pp.hitos_del_pliego(hechos, ANCLAS)
-    assert len(hitos) == 2
-    assert len({h.clave for h in hitos}) == 2
+    assert len(hitos) == len({h.clave for h in hitos}) == 2
 
 
-# ── Qué sigue pendiente ─────────────────────────────────────────────────────
+# Qué sigue pendiente
 
 
-def _tipos(estado: str, *, presentable: bool = True, hoy: date = date(2026, 5, 20)) -> set[str]:
+@pytest.mark.parametrize(
+    ("estado", "presentable", "hoy", "tipos"),
+    [
+        # Preparando la oferta interesa lo de antes y lo que tenga fecha.
+        ("preparing", True, date(2026, 6, 2), {"consultas", "visita", "garantia", "otro"}),
+        # Lo pasado no se reclama.
+        ("preparing", True, date(2026, 6, 3), {"visita", "garantia", "otro"}),
+        ("preparing", False, date(2026, 5, 20), set()),
+        ("submitted", False, date(2026, 5, 20), {"subsanacion", "garantia"}),
+        ("won", False, date(2026, 5, 20), {"garantia"}),
+        ("lost", True, date(2026, 5, 20), set()),
+        ("withdrawn", True, date(2026, 5, 20), set()),
+    ],
+)
+def test_que_hitos_siguen_pendientes(
+    estado: str, presentable: bool, hoy: date, tipos: set[str]
+) -> None:
     hechos = [
         _hecho("Consultas", "Hasta el 2 de junio de 2026", fecha=date(2026, 6, 2)),
         _hecho("Visita", "A convenir con el responsable"),
@@ -347,42 +344,21 @@ def _tipos(estado: str, *, presentable: bool = True, hoy: date = date(2026, 5, 2
     ]
     hitos = pp.hitos_del_pliego(hechos, ANCLAS)
     vivos = pp.pendientes(hitos, hoy=hoy, estado=estado, presentable=presentable)
-    return {h.tipo for h in vivos}
+    assert {h.tipo for h in vivos} == tipos
 
 
-def test_preparando_la_oferta_interesa_lo_de_antes_y_lo_que_tenga_fecha() -> None:
-    assert _tipos("preparing") == {"consultas", "visita", "garantia", "otro"}
-    assert _tipos("preparing", presentable=False) == set()
+# Consultas al órgano
 
-
-def test_con_la_oferta_presentada_interesa_lo_de_despues() -> None:
-    assert _tipos("submitted", presentable=False) == {"subsanacion", "garantia"}
-
-
-def test_ganada_solo_lo_del_adjudicatario_y_perdida_nada() -> None:
-    assert _tipos("won", presentable=False) == {"garantia"}
-    assert _tipos("lost") == set()
-    assert _tipos("withdrawn") == set()
-
-
-def test_lo_pasado_no_se_reclama() -> None:
-    assert "consultas" not in _tipos("preparing", hoy=date(2026, 6, 3))
-    assert "consultas" in _tipos("preparing", hoy=date(2026, 6, 2))
-
-
-# ── Consultas al órgano ─────────────────────────────────────────────────────
+_SIN_FECHA = _hecho("Consultas técnicas", "A través de la plataforma")
 
 
 def test_plazo_de_consultas_prefiere_el_que_tiene_fecha() -> None:
-    hechos = [
-        _hecho("Consultas técnicas", "A través de la plataforma"),
-        _hecho("Consultas", "6 días naturales antes de la fecha límite de presentación"),
-    ]
+    relativo = _hecho("Consultas", "6 días naturales antes de la fecha límite de presentación")
     hoy = date(2026, 5, 20)
-    hito = pp.plazo_de_consultas(hechos, ANCLAS, hoy=hoy)
+    hito = pp.plazo_de_consultas([_SIN_FECHA, relativo], ANCLAS, hoy=hoy)
     assert hito is not None
     assert (hito.fecha, hito.origen_fecha) == (date(2026, 6, 9), "calculada")
-    assert pp.plazo_de_consultas(hechos[:1], ANCLAS, hoy=hoy) is not None
+    assert pp.plazo_de_consultas([_SIN_FECHA], ANCLAS, hoy=hoy) is not None
     assert pp.plazo_de_consultas([], ANCLAS, hoy=hoy) is None
 
 
@@ -399,7 +375,7 @@ def test_plazo_de_consultas_prefiere_el_que_tiene_fecha() -> None:
 )
 def test_plazo_de_consultas_da_la_primera_que_no_ha_vencido(hoy: date, esperada: date) -> None:
     hechos = [
-        _hecho("Consultas técnicas", "A través de la plataforma"),
+        _SIN_FECHA,
         _hecho("Consultas", "Hasta el 9 de junio de 2026", fecha=date(2026, 6, 9)),
         _hecho("Consultas", "Hasta el 2 de junio de 2026", fecha=date(2026, 6, 2)),
     ]

@@ -1,23 +1,8 @@
 /**
- * El asistente único (`components/asistente/asistente-panel.tsx`) y la barra
- * del Resumen que lo abre (`barra-asistente.tsx`).
- *
- * Era el suite del copiloto global (`copilot-panel.tsx`): sus casos siguen
- * aquí —el hilo, el streaming, las citas, el modo degradado, los ejemplos, la
- * pregunta sembrada— y se suman los de las otras dos entradas que absorbió: el
- * contexto de cada pregunta (el expediente de la ficha, los marcados del
- * Investigador), el resumen del expediente y abrirlo sin perder la
- * conversación.
- *
- * Estrategia:
- *  - `useChat` doblado: se controla el estado del hilo sin red.
- *  - El almacén del asistente es el de verdad: es el contrato entre las
- *    entradas y el panel.
- *  - Radix Sheet doblado por divs (sin portal ni trampa de foco en jsdom).
- *  - El hilo (`ChatThread`, con react-markdown) entra por `next/dynamic`: lo
- *    que pinta se espera con `findBy`.
+ * El asistente único y la barra del Resumen que lo abre. `useChat` va doblado
+ * (el estado del hilo, sin red) y el almacén es el de verdad: es el contrato
+ * entre las entradas y el panel.
  */
-
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import * as React from "react";
@@ -25,81 +10,81 @@ import type { ChatTurn } from "@/hooks/use-ask";
 import { ApiError } from "@/lib/api-client";
 import { useAsistente } from "@/lib/asistente-store";
 
-// ── Doble de useChat ─────────────────────────────────────────────────────────
-
-const mockSend = vi.fn();
-const mockStop = vi.fn();
-const mockReset = vi.fn();
-const mockResumir = vi.fn();
-const mockRegenerar = vi.fn();
-
-const defaultChatState = {
+const chatInicial = {
   messages: [] as ChatTurn[],
   streaming: false,
   loading: false,
   error: null as Error | null,
-  send: mockSend,
-  resumir: mockResumir,
-  regenerarResumen: mockRegenerar,
-  stop: mockStop,
-  reset: mockReset,
+  send: vi.fn(),
+  resumir: vi.fn(),
+  regenerarResumen: vi.fn(),
+  stop: vi.fn(),
+  reset: vi.fn(),
 };
+let chatState = chatInicial;
+const { send, resumir, regenerarResumen, stop, reset } = chatInicial;
 
-let chatState = { ...defaultChatState };
-
-vi.mock("@/hooks/use-ask", () => ({
-  useChat: () => chatState,
-}));
+vi.mock("@/hooks/use-ask", () => ({ useChat: () => chatState }));
 // Los pulgares de cada turno votan con una mutación; su envío lo prueba `chat-thread.test.tsx`.
 vi.mock("@/hooks/use-feedback", () => ({ useVotoAsistente: () => ({ mutate: vi.fn() }) }));
-
-// ── Radix Sheet como divs ────────────────────────────────────────────────────
-
-vi.mock("@/components/ui/sheet", () => ({
-  Sheet: ({ children, open, modal }: { children: React.ReactNode; open: boolean; modal?: boolean }) =>
-    open ? React.createElement("div", { "data-testid": "sheet", "data-modal": String(modal) }, children) : null,
-  SheetContent: ({ children }: { children: React.ReactNode }) =>
-    React.createElement("div", { "data-testid": "sheet-content" }, children),
-  SheetHeader: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
-  SheetTitle: ({ children }: { children: React.ReactNode }) => React.createElement("h2", null, children),
-  SheetDescription: ({ children }: { children: React.ReactNode }) => React.createElement("p", null, children),
-}));
+// Radix Sheet sin portal ni trampa de foco.
+vi.mock("@/components/ui/sheet", () => {
+  const Hijos = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
+  return {
+    Sheet: ({ children, open, modal }: { children: React.ReactNode; open: boolean; modal?: boolean }) =>
+      open ? (
+        <div data-testid="sheet" data-modal={String(modal)}>
+          {children}
+        </div>
+      ) : null,
+    SheetContent: Hijos,
+    SheetHeader: Hijos,
+    SheetTitle: Hijos,
+    SheetDescription: Hijos,
+  };
+});
 
 import { AsistentePanel } from "@/components/asistente/asistente-panel";
 import { BarraAsistente } from "@/components/asistente/barra-asistente";
 
-/**
- * El primer import dinámico del hilo transforma react-markdown entero: con la
- * máquina cargada pasa de los 5 s por defecto, así que la espera y el test
- * (`describe` de abajo) tienen margen propio.
- */
+/** El hilo entra por `next/dynamic` y arrastra react-markdown: con la máquina cargada pasa de 5 s. */
 const ESPERA_HILO = { timeout: 15_000 };
 
 const EXPEDIENTE = { id: "EXP-1", titulo: "Mantenimiento SAP del Ayuntamiento" };
+const QUITAR = { name: `Quitar ${EXPEDIENTE.titulo} del asistente` };
+const EJEMPLO = "¿Qué es un PCAP y qué contiene?";
 
-// El import en frío del hilo se paga aquí, con su propio margen.
 beforeAll(async () => {
   await import("@/components/chat-thread");
 }, 120_000);
 
 beforeEach(() => {
-  for (const espia of [mockSend, mockStop, mockReset, mockResumir, mockRegenerar]) espia.mockReset();
-  chatState = { ...defaultChatState };
+  chatState = chatInicial;
   useAsistente.getState().reiniciar();
-  useAsistente.setState({ abierto: true });
 });
 
-function abrirCon(expedientes: { id: string; titulo: string }[], origen: "ficha" | "investigador" = "ficha") {
-  act(() => useAsistente.getState().abrir({ contexto: { expedientes, origen } }));
+type Apertura = Parameters<ReturnType<typeof useAsistente.getState>["abrir"]>[0];
+const abrir = (apertura: Apertura) => act(() => useAsistente.getState().abrir(apertura));
+const abrirFicha = () => abrir({ contexto: { expedientes: [EXPEDIENTE], origen: "ficha" } });
+
+/** El hilo con una pregunta y su respuesta. */
+function conTurno(respuesta: Partial<ChatTurn>, estado: Partial<typeof chatInicial> = {}) {
+  const messages: ChatTurn[] = [
+    { role: "user", content: "la pregunta" },
+    { role: "assistant", content: "", ...respuesta },
+  ];
+  chatState = { ...chatInicial, messages, ...estado };
 }
 
-// ── El panel ─────────────────────────────────────────────────────────────────
+function escribir(placeholder: string, value: string) {
+  const input = screen.getByPlaceholderText<HTMLInputElement>(placeholder);
+  fireEvent.change(input, { target: { value } });
+  return input;
+}
+const enviar = () => fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
 
 describe("AsistentePanel", { timeout: 30_000 }, () => {
-  it("no es modal: la pantalla de detrás se sigue usando", () => {
-    render(<AsistentePanel />);
-    expect(screen.getByTestId("sheet")).toHaveAttribute("data-modal", "false");
-  });
+  beforeEach(() => useAsistente.setState({ abierto: true }));
 
   it("cerrado no pinta nada", () => {
     useAsistente.setState({ abierto: false });
@@ -107,257 +92,143 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(screen.queryByText("Asistente")).not.toBeInTheDocument();
   });
 
-  it("sin contexto pregunta sobre todas las licitaciones, con ejemplos generales", () => {
+  it("sin contexto pregunta sobre todas las licitaciones, con ejemplos generales y sin preguntar nada solo", () => {
     render(<AsistentePanel />);
+    // No es modal: la pantalla de detrás se sigue usando.
+    expect(screen.getByTestId("sheet")).toHaveAttribute("data-modal", "false");
+    // El título nombra la IA sin adornarla.
+    expect(screen.getByText("Asistente").querySelector("svg")).toBeNull();
     expect(screen.getByText("todas las licitaciones")).toBeInTheDocument();
     expect(screen.getByText("Preguntas de ejemplo")).toBeInTheDocument();
     expect(screen.getByText("¿Cuáles son las licitaciones más recientes?")).toBeInTheDocument();
-    // El modo automático ofrece también preguntas generales (no solo corpus).
-    expect(screen.getByText("¿Qué es un PCAP y qué contiene?")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resumir el expediente" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Enviar/i })).toBeDisabled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("envía lo escrito con su alcance —vacío: todas— y limpia la caja", () => {
     render(<AsistentePanel />);
-
-    const input = screen.getByPlaceholderText("Escribe una pregunta…");
-    fireEvent.change(input, { target: { value: "¿Qué licitaciones hay?" } });
-    fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
-
-    expect(mockSend).toHaveBeenCalledWith("¿Qué licitaciones hay?", { idsExternos: [] });
-    expect((input as HTMLInputElement).value).toBe("");
-  });
-
-  it("Intro envía, como el botón", () => {
-    render(<AsistentePanel />);
-    const input = screen.getByPlaceholderText("Escribe una pregunta…");
-    fireEvent.change(input, { target: { value: "pregunta enter" } });
-    fireEvent.submit(input.closest("form")!);
-    expect(mockSend).toHaveBeenCalledWith("pregunta enter", { idsExternos: [] });
-  });
-
-  it("el botón de enviar está deshabilitado con la caja vacía", () => {
-    render(<AsistentePanel />);
-    expect(screen.getByRole("button", { name: /Enviar/i })).toBeDisabled();
+    const input = escribir("Escribe una pregunta…", "¿Qué licitaciones hay?");
+    enviar();
+    expect(send).toHaveBeenCalledWith("¿Qué licitaciones hay?", { idsExternos: [] });
+    expect(input).toHaveValue("");
   });
 
   it("abierto desde una ficha responde sobre su expediente y ofrece su resumen", () => {
-    abrirCon([EXPEDIENTE]);
+    abrirFicha();
     render(<AsistentePanel />);
 
-    expect(screen.getByRole("button", { name: `Quitar ${EXPEDIENTE.titulo} del asistente` })).toBeInTheDocument();
+    expect(screen.getByRole("button", QUITAR)).toBeInTheDocument();
     expect(screen.getByText("¿Cuáles son los criterios de adjudicación?")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText("Pregunta sobre esta licitación y sus pliegos…"), {
-      target: { value: "¿Plazo?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
-    expect(mockSend).toHaveBeenCalledWith("¿Plazo?", { idsExternos: ["EXP-1"] });
+    // Con Intro, que envía igual que el botón.
+    fireEvent.submit(escribir("Pregunta sobre esta licitación y sus pliegos…", "¿Plazo?").closest("form")!);
+    expect(send).toHaveBeenCalledWith("¿Plazo?", { idsExternos: ["EXP-1"] });
 
     fireEvent.click(screen.getByRole("button", { name: "Resumir el expediente" }));
-    expect(mockResumir).toHaveBeenCalledWith({ idExterno: "EXP-1", titulo: EXPEDIENTE.titulo, model: undefined });
+    expect(resumir).toHaveBeenCalledWith({ idExterno: "EXP-1", titulo: EXPEDIENTE.titulo, model: undefined });
   });
 
   it("con los marcados del Investigador pregunta sobre ellos, con sus ajustes", () => {
-    act(() =>
-      useAsistente.getState().abrir({
-        contexto: { expedientes: [EXPEDIENTE, { id: "EXP-2", titulo: "Otro" }], origen: "investigador" },
-        opciones: { model: "m", topK: 10, extras: { ccaa: ["Madrid"] } },
-      }),
-    );
+    const opciones = { model: "m", topK: 10, extras: { ccaa: ["Madrid"] } };
+    const expedientes = [EXPEDIENTE, { id: "EXP-2", titulo: "Otro" }];
+    abrir({ contexto: { expedientes, origen: "investigador" }, opciones });
     render(<AsistentePanel />);
 
-    fireEvent.change(screen.getByPlaceholderText("Pregunta sobre los 2 expedientes…"), {
-      target: { value: "¿Cuál exige más?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
-    expect(mockSend).toHaveBeenCalledWith("¿Cuál exige más?", {
-      model: "m",
-      topK: 10,
-      extras: { ccaa: ["Madrid"] },
-      idsExternos: ["EXP-1", "EXP-2"],
-    });
+    escribir("Pregunta sobre los 2 expedientes…", "¿Cuál exige más?");
+    enviar();
+    expect(send).toHaveBeenCalledWith("¿Cuál exige más?", { ...opciones, idsExternos: ["EXP-1", "EXP-2"] });
   });
 
   it("con el ámbito del Investigador aplicado no dice que responde sobre todas", () => {
-    act(() =>
-      useAsistente.getState().abrir({
-        contexto: { expedientes: [], origen: "investigador" },
-        opciones: { extras: { ccaa: ["Madrid"] } },
-      }),
-    );
+    abrir({ contexto: { expedientes: [], origen: "investigador" }, opciones: { extras: { ccaa: ["Madrid"] } } });
     render(<AsistentePanel />);
-
     expect(screen.getByText("las licitaciones de tu ámbito")).toBeInTheDocument();
     expect(screen.queryByText("todas las licitaciones")).toBeNull();
   });
 
   it("quitar un expediente del alcance lo saca de la siguiente pregunta", () => {
-    abrirCon([EXPEDIENTE]);
+    abrirFicha();
     render(<AsistentePanel />);
-    fireEvent.click(screen.getByRole("button", { name: `Quitar ${EXPEDIENTE.titulo} del asistente` }));
+    fireEvent.click(screen.getByRole("button", QUITAR));
     expect(screen.getByText("todas las licitaciones")).toBeInTheDocument();
   });
 
   it("atiende la pregunta con la que se abrió, una sola vez", () => {
     render(<AsistentePanel />);
-    act(() => useAsistente.getState().abrir({ pregunta: "pregunta semilla" }));
-    expect(mockSend).toHaveBeenCalledTimes(1);
-    expect(mockSend).toHaveBeenCalledWith("pregunta semilla", { idsExternos: [] });
+    abrir({ pregunta: "pregunta semilla" });
+    expect(send.mock.calls).toEqual([["pregunta semilla", { idsExternos: [] }]]);
     expect(useAsistente.getState().pedido).toBeNull();
   });
 
   it("en modo estricto (efectos dobles al montar) la pregunta sale una sola vez", () => {
-    act(() => useAsistente.getState().abrir({ pregunta: "solo una vez" }));
-    render(
-      <React.StrictMode>
-        <AsistentePanel />
-      </React.StrictMode>,
-    );
-    expect(mockSend).toHaveBeenCalledTimes(1);
+    abrir({ pregunta: "solo una vez" });
+    render(<AsistentePanel />, { wrapper: React.StrictMode });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("una pregunta «nueva» empieza conversación antes de preguntar", () => {
     render(<AsistentePanel />);
-    act(() => useAsistente.getState().abrir({ pregunta: "otra investigación", nueva: true }));
-    expect(mockReset).toHaveBeenCalledOnce();
-    expect(mockSend).toHaveBeenCalledWith("otra investigación", { idsExternos: [] });
+    abrir({ pregunta: "otra investigación", nueva: true });
+    expect(reset).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith("otra investigación", { idsExternos: [] });
   });
 
-  it("sin pedido no pregunta nada al abrirse", () => {
-    render(<AsistentePanel />);
-    expect(mockSend).not.toHaveBeenCalled();
-  });
+  it("mientras responde enseña Detener en lugar de Enviar y un esqueleto, sin ejemplos", () => {
+    conTurno({}, { loading: true });
+    const { container } = render(<AsistentePanel />);
 
-  it("enseña Detener en lugar de Enviar mientras responde", () => {
-    chatState = { ...defaultChatState, loading: true };
-    render(<AsistentePanel />);
-
+    expect(screen.queryByText("Preguntas de ejemplo")).not.toBeInTheDocument();
+    expect(container.querySelector(".tf-shimmer")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Enviar/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Detener/i }));
-    expect(mockStop).toHaveBeenCalledOnce();
-  });
-
-  it("esconde los ejemplos mientras responde", () => {
-    chatState = {
-      ...defaultChatState,
-      loading: true,
-      messages: [
-        { role: "user", content: "pregunta" },
-        { role: "assistant", content: "" },
-      ],
-    };
-    render(<AsistentePanel />);
-    expect(screen.queryByText("Preguntas de ejemplo")).not.toBeInTheDocument();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("dice el fallo con el mensaje humano", async () => {
-    chatState = { ...defaultChatState, error: new ApiError(503, "Servicio temporalmente no disponible.") };
+    chatState = { ...chatInicial, error: new ApiError(503, "Servicio temporalmente no disponible.") };
     render(<AsistentePanel />);
-
-    const alert = await screen.findByRole("alert", {}, ESPERA_HILO);
-    expect(alert).toHaveTextContent("Error del servidor. Vuelve a intentarlo en unos segundos.");
+    expect(await screen.findByRole("alert", {}, ESPERA_HILO)).toHaveTextContent(
+      "Error del servidor. Vuelve a intentarlo en unos segundos.",
+    );
   });
 
-  it("pinta los turnos de la conversación", async () => {
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "¿Cuántas hay?" },
-        { role: "assistant", content: "Aquí están los resultados." },
-      ],
-    };
+  it("pinta los turnos y enlaza los id_externo de la respuesta a su ficha", async () => {
+    conTurno({
+      content: "La licitación placsp:L01:2025/031 se adjudicó el 2026-05-14.",
+      askMeta: { contexto: "general", ids_contexto: ["placsp:L01:2025/031"] },
+    });
     render(<AsistentePanel />);
 
-    expect(await screen.findByText("¿Cuántas hay?", {}, ESPERA_HILO)).toBeInTheDocument();
-    expect(screen.getByText("Aquí están los resultados.")).toBeInTheDocument();
-  });
-
-  it("los id_externo de la respuesta enlazan a su ficha", async () => {
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "estado" },
-        {
-          role: "assistant",
-          content: "La licitación placsp:L01:2025/031 se adjudicó el 2026-05-14.",
-          askMeta: { contexto: "general", ids_contexto: ["placsp:L01:2025/031"] },
-        },
-      ],
-    };
-    render(<AsistentePanel />);
-
-    const link = await screen.findByRole("link", { name: "placsp:L01:2025/031" }, ESPERA_HILO);
+    // Un solo enlace: la fecha no es un expediente.
+    const link = await screen.findByRole("link", {}, ESPERA_HILO);
+    expect(link).toHaveAccessibleName("placsp:L01:2025/031");
     expect(link).toHaveAttribute("href", "/detalle?lic=placsp%3AL01%3A2025%2F031");
-    // La fecha no es un expediente.
-    expect(screen.queryByRole("link", { name: "2026-05-14" })).not.toBeInTheDocument();
+    expect(screen.getByText("la pregunta")).toBeInTheDocument();
+    expect(screen.getByText(/se adjudicó el 2026-05-14/)).toBeInTheDocument();
   });
 
   it("enseña el cursor mientras se emite", async () => {
-    chatState = {
-      ...defaultChatState,
-      streaming: true,
-      messages: [
-        { role: "user", content: "pregunta" },
-        { role: "assistant", content: "Respondiendo" },
-      ],
-    };
+    conTurno({ content: "Respondiendo" }, { streaming: true });
     render(<AsistentePanel />);
-
     expect(await screen.findByText("▌", {}, ESPERA_HILO)).toBeInTheDocument();
   });
 
-  it("una respuesta pendiente enseña un esqueleto desde el primer instante", () => {
-    chatState = {
-      ...defaultChatState,
-      loading: true,
-      messages: [
-        { role: "user", content: "pregunta" },
-        { role: "assistant", content: "" },
-      ],
-    };
-    const { container } = render(<AsistentePanel />);
-    expect(container.querySelector(".tf-shimmer")).toBeInTheDocument();
-  });
-
   it("enseña las fuentes del pliego de un turno", async () => {
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "¿solvencia?" },
-        {
-          role: "assistant",
-          content: "La solvencia exigida es ISO 9001.",
-          fuentes: [
-            {
-              id_externo: "EXP-1",
-              titulo: "Implantación",
-              chunks: [{ chunk_index: 0, texto: "fragmento del pliego", tipo: "legal", filename: "PCAP.pdf" }],
-            },
-          ],
-        },
-      ],
-    };
+    const chunks = [{ chunk_index: 0, texto: "fragmento del pliego", tipo: "legal", filename: "PCAP.pdf" }];
+    conTurno({
+      content: "La solvencia exigida es ISO 9001.",
+      fuentes: [{ id_externo: "EXP-1", titulo: "Implantación", chunks }],
+    });
     render(<AsistentePanel />);
 
-    const toggle = await screen.findByRole("button", { name: /Fuentes del pliego \(1\)/i }, ESPERA_HILO);
-    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole("button", { name: /Fuentes del pliego \(1\)/i }, ESPERA_HILO));
     expect(screen.getByText(/fragmento del pliego/)).toBeInTheDocument();
     expect(screen.getByText(/PCAP\.pdf/)).toBeInTheDocument();
   });
 
   it("avisa del modo degradado con las licitaciones encontradas", async () => {
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "pregunta" },
-        {
-          role: "assistant",
-          content: "",
-          degraded: { reason: "provider_error", docs: [{ id_externo: "LIC-1", titulo: "Licitación uno" }] },
-        },
-      ],
-    };
+    conTurno({ degraded: { reason: "provider_error", docs: [{ id_externo: "LIC-1", titulo: "Licitación uno" }] } });
     render(<AsistentePanel />);
 
     expect(await screen.findByRole("status", {}, ESPERA_HILO)).toHaveTextContent("El asistente no está disponible");
@@ -365,71 +236,35 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
   });
 
   it("«Regenerar» de un resumen rehace ese turno", async () => {
-    abrirCon([EXPEDIENTE]);
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "Resume el expediente «Mantenimiento SAP del Ayuntamiento»" },
-        { role: "assistant", content: "Objeto: soporte.", modo: "resumen", expedientesPedidos: ["EXP-1"] },
-      ],
-    };
+    abrirFicha();
+    conTurno({ content: "Objeto: soporte.", modo: "resumen", expedientesPedidos: ["EXP-1"] });
     render(<AsistentePanel />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Regenerar" }, ESPERA_HILO));
-    expect(mockRegenerar).toHaveBeenCalledWith(1, { model: undefined });
+    expect(regenerarResumen).toHaveBeenCalledWith(1, { model: undefined });
   });
 
   it("«Nueva conversación» la borra", () => {
-    chatState = {
-      ...defaultChatState,
-      messages: [
-        { role: "user", content: "p" },
-        { role: "assistant", content: "r" },
-      ],
-    };
+    conTurno({ content: "r" });
     render(<AsistentePanel />);
-
     fireEvent.click(screen.getByRole("button", { name: /Nueva conversación/i }));
-    expect(mockReset).toHaveBeenCalledOnce();
+    expect(reset).toHaveBeenCalledOnce();
   });
 
-  it("una pregunta de ejemplo se envía al pulsarla", () => {
+  it("una pregunta de ejemplo es un botón y se envía al pulsarla", () => {
     render(<AsistentePanel />);
-    fireEvent.click(screen.getByText("¿Qué es un PCAP y qué contiene?"));
-    expect(mockSend).toHaveBeenCalledWith("¿Qué es un PCAP y qué contiene?", { idsExternos: [] });
-  });
-
-  it("las preguntas de ejemplo son botones de verdad, con su nombre", () => {
-    render(<AsistentePanel />);
-    const boton = screen.getByRole("button", { name: "¿Qué es un PCAP y qué contiene?" });
-    expect(boton.tagName).toBe("BUTTON");
+    const boton = screen.getByRole("button", { name: EJEMPLO });
     expect(boton).toHaveAttribute("type", "button");
-  });
-
-  it("el título nombra la IA sin adornarla", () => {
-    render(<AsistentePanel />);
-    const titulo = screen.getByText("Asistente");
-    expect(titulo.querySelector("svg")).toBeNull();
+    fireEvent.click(boton);
+    expect(send).toHaveBeenCalledWith(EJEMPLO, { idsExternos: [] });
   });
 });
 
-// ── La barra del Resumen ─────────────────────────────────────────────────────
-
 describe("BarraAsistente", () => {
-  beforeEach(() => useAsistente.getState().reiniciar());
-
-  it("pinta la caja y el botón", () => {
-    render(<BarraAsistente />);
-    expect(screen.getByPlaceholderText("Pregúntale a tus licitaciones…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Preguntar/i })).toBeInTheDocument();
-  });
-
   it("abre el asistente con la pregunta, sobre todas las licitaciones", () => {
-    act(() => useAsistente.getState().abrir({ contexto: { expedientes: [EXPEDIENTE], origen: "ficha" } }));
+    abrirFicha();
     render(<BarraAsistente />);
-
-    const input = screen.getByPlaceholderText("Pregúntale a tus licitaciones…");
-    fireEvent.change(input, { target: { value: "¿Cuántas licitaciones hay?" } });
+    const input = escribir("Pregúntale a tus licitaciones…", "¿Cuántas licitaciones hay?");
     fireEvent.submit(input.closest("form")!);
 
     const estado = useAsistente.getState();
@@ -444,19 +279,11 @@ describe("BarraAsistente", () => {
     expect(useAsistente.getState().abierto).toBe(false);
   });
 
-  it("acepta una clase propia", () => {
-    const { container } = render(<BarraAsistente className="my-custom-class" />);
-    expect(container.querySelector("form.my-custom-class")).toBeInTheDocument();
-  });
-
   it("es un campo más de la consola: superficie opaca, sin halo, sombra ni destello", () => {
-    // Tuvo un halo en degradado difuminado, `tf-card-shadow`, `bg-card/80` y
-    // Sparkles: la firma de un SaaS generado. La IA se nombra, no se adorna.
-    const { container } = render(<BarraAsistente />);
+    const { container } = render(<BarraAsistente className="mi-clase" />);
     const form = container.querySelector("form")!;
-    expect(form).toHaveClass("bg-card");
-    expect(container.innerHTML).not.toMatch(/gradient|blur-|tf-card-shadow|shadow-|bg-card\//);
-    expect(container.querySelector(".lucide-sparkles")).toBeNull();
+    expect(form).toHaveClass("bg-card", "mi-clase");
+    expect(container.innerHTML).not.toMatch(/gradient|blur-|tf-card-shadow|shadow-|bg-card\/|lucide-sparkles/);
     // El glifo de la IA es decorativo y va en gris: el acento es «Preguntar».
     const glifo = form.querySelector("svg")!;
     expect(glifo).toHaveAttribute("aria-hidden", "true");

@@ -148,9 +148,9 @@ def ambito_busqueda_sql(
 ) -> tuple[list[str], list[object]]:
     """Cláusulas del ámbito de una búsqueda sobre ``licitaciones``: ``(clauses, params)``.
 
-    Las comparten los tres caminos del retrieval de ``/ask`` —la fusión híbrida
-    (sus **dos** listas, la FTS y la vectorial), el FTS y el LIKE— para que
-    acote igual el que responda. Con el filtro solo en la lista FTS, la fusión
+    Las comparten la fusión híbrida de ``/ask`` (sus **dos** listas, la FTS y la
+    vectorial) y las listas de ``db.repositories.investigador``, para que acote
+    igual la que responda. Con el filtro solo en la lista FTS, la fusión
     traía por el lado vectorial pliegos de cualquier tecnología o CCAA. Es
     también el ámbito de ``/search/semantic`` (``Ambito`` del Investigador):
 
@@ -189,6 +189,7 @@ def ambito_busqueda_sql(
         columna_nucleo_sql,
         fecha_valida_sql,
         importe_hasta_sql,
+        normaliza_codigo,
         palabras_de_organo,
         tecnologia_en_csv_sql,
     )
@@ -225,7 +226,7 @@ def ambito_busqueda_sql(
         # entrada de usuario—, así que la cláusula no gasta marcadores.
         clauses.append(abierta_sql(f"{alias}.estado"))
     desde_ok = cierre_desde if cierre_desde and _FECHA_ISO_RE.match(cierre_desde) else None
-    hasta_exclusivo = _dia_siguiente(cierre_hasta) if cierre_hasta else None
+    hasta_exclusivo = dia_siguiente(cierre_hasta) if cierre_hasta else None
     if desde_ok or hasta_exclusivo:
         limite = columna_nucleo_sql("fecha_limite", alias)
         clauses.append(fecha_valida_sql("fecha_limite", alias))
@@ -235,7 +236,7 @@ def ambito_busqueda_sql(
         if hasta_exclusivo:
             clauses.append(f"{limite} < %s")
             params.append(hasta_exclusivo)
-    if codigos := sorted({_codigo_normalizado(c) for c in procedimiento or () if c and c.strip()}):
+    if codigos := sorted({normaliza_codigo(c) for c in procedimiento or () if c and c.strip()}):
         marcadores = ", ".join(["%s"] * len(codigos))
         # `NULLIF`+`COALESCE`: `ltrim('0','0')` deja '', que no es ningún código.
         clauses.append(
@@ -271,8 +272,13 @@ def _organo_sql(alias: str, nombres: Sequence[str]) -> tuple[str, list[str]]:
     return "(" + " OR ".join(por_nombre) + ")", params
 
 
-def _dia_siguiente(iso: str) -> str | None:
-    """``YYYY-MM-DD`` + 1 día, o ``None`` si no es una fecha que exista."""
+def dia_siguiente(iso: str) -> str | None:
+    """``YYYY-MM-DD`` + 1 día, o ``None`` si no es una fecha que exista.
+
+    ``fecha_limite`` guarda el instante de cierre (``2026-08-28T14:00:00``), no
+    el día: ``<= '2026-08-28'`` dejaría fuera lo que cierra ese mismo día. La
+    cota exacta es «menor que el día siguiente», que sigue siendo sargable.
+    """
     if not _FECHA_ISO_RE.match(iso):
         return None
     try:
@@ -281,10 +287,9 @@ def _dia_siguiente(iso: str) -> str | None:
         return None
 
 
-def _codigo_normalizado(codigo: str) -> str:
-    """Un código de lista controlada sin ceros a la izquierda (``01`` → ``1``)."""
-    limpio = codigo.strip()
-    return str(int(limpio)) if limpio.isdigit() else limpio
+def pg_vector_literal(vec: Sequence[float]) -> str:
+    """Formato de texto que pgvector castea con ``::vector`` (``[0.1,0.2,...]``)."""
+    return "[" + ",".join(repr(float(x)) for x in vec) + "]"
 
 
 def rows_to_dicts(cursor: _PgConnAdapter | Cursor[tuple[object, ...]]) -> list[dict[str, Any]]:
@@ -311,6 +316,31 @@ def typed_rows(row_type: type[RowT], rows: list[dict[str, object]]) -> list[RowT
     # cast: psycopg no tipa las filas; la correspondencia alias→clave la fija el
     # TypedDict declarado junto al SELECT y la comprueban sus tests de integración.
     return cast("list[RowT]", rows)
+
+
+def vista_poblada(conn: _PgConnAdapter, vista: str) -> bool:
+    """¿Se puede leer la vista materializada? No, si falta o está ``WITH NO DATA``.
+
+    Sobre una vista sin poblar (la recién creada, o la del esquema de la suite,
+    que sale de ``pg_dump --schema-only``) falla cualquier ``SELECT``.
+    ``to_regclass`` devuelve ``NULL`` si no existe, en vez de lanzar.
+    """
+    fila = conn.execute(
+        "SELECT relispopulated FROM pg_class WHERE oid = to_regclass(%s)", [vista]
+    ).fetchone()
+    return bool(fila and fila[0])
+
+
+def refrescar_vista(conn: _PgConnAdapter, vista: str) -> int:
+    """Refresca la vista materializada y devuelve cuántas filas quedaron.
+
+    ``CONCURRENTLY`` salvo en el primer refresco: Postgres lo rechaza sobre una
+    vista sin poblar, y ahí no hay lector al que el bloqueo haga esperar.
+    """
+    concurrente = "CONCURRENTLY " if vista_poblada(conn, vista) else ""
+    conn.execute(f"REFRESH MATERIALIZED VIEW {concurrente}{vista}")
+    fila = conn.execute(f"SELECT COUNT(*) FROM {vista}").fetchone()
+    return int(fila[0]) if fila else 0
 
 
 def count_where(conn: _PgConnAdapter, table: str, where: str, params: tuple[object, ...]) -> int:

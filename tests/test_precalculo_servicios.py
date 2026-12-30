@@ -1,22 +1,24 @@
 """Lo que ``kpi_precompute`` deja hecho para las consolas da lo mismo que en vivo.
 
-Cubre las piezas de ``services/precalculo.py``: «Verdad del dato», «Calidad»,
-frescura de fuentes y calibración de la baja. Para cada una, tres cosas: leída
-del snapshot es igual que calculada, con el snapshot no se vuelve a calcular, y
-sin él —o caducado, o con otra forma— se calcula.
+Para cada pieza de ``services/precalculo.py``, tres cosas: leída del snapshot es igual que
+calculada, con el snapshot no se vuelve a calcular, y sin él —o caducado— se calcula.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import TypeAdapter
 
+from scheduler.kpi_precompute import run_kpi_precompute
 from services import source_health, verdad_dominio
 from services.analytics import quality
 from services.ml import calibration
 from services.precalculo import Precalculo, filas_precalculadas
+from tests.analitica_comun import dia, iso
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar
 
 PIEZAS = (
     verdad_dominio.VERDAD,
@@ -29,49 +31,33 @@ PIEZAS = (
 @pytest.fixture
 def corpus(tmp_db):
     """Tres expedientes con huecos distintos y una adjudicación."""
-    db_mod, _ = tmp_db
-    hoy = datetime.now(UTC)
-    with db_mod.connect() as c:
-        for i, (cpv, importe, tramitacion) in enumerate(
-            [("48000000", 1000.0, "01"), ("", None, "1"), ("72000000", 500.5, None)]
-        ):
-            publicada = (hoy - timedelta(days=5 + 40 * i)).date().isoformat()
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, fuente, organo_contratacion, "
-                "cpv, importe, tramitacion, fecha_publicacion, fecha_extraccion, "
-                "fecha_actualizacion_fuente) VALUES (%s, %s, 'placsp', 'Órgano', %s, %s, %s, "
-                "%s, %s, %s)",
-                (
-                    f"PRE-{i}",
-                    f"Expediente {i}",
-                    cpv,
-                    importe,
-                    tramitacion,
-                    publicada,
-                    hoy.isoformat(),
-                    (hoy - timedelta(hours=3 + 20 * i)).isoformat(),
-                ),
-            )
-        c.execute(
-            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
-            "fecha_extraccion) VALUES ('PRE-0', 'Empresa', 900, %s)",
-            (hoy.isoformat(),),
+    for i, (cpv, importe, tramitacion) in enumerate(
+        [("48000000", 1000.0, "01"), ("", None, "1"), ("72000000", 500.5, None)]
+    ):
+        sembrar_licitacion(
+            f"PRE-{i}",
+            f"Expediente {i}",
+            cpv=cpv,
+            importe=importe,
+            tramitacion=tramitacion,
+            estado=None,
+            fecha_limite=None,
+            fecha_publicacion=dia(-5 - 40 * i),
+            fecha_extraccion=iso(),
+            fecha_actualizacion_fuente=iso(-(3 + 20 * i) / 24),
         )
-    return db_mod
+    insertar(
+        "adjudicaciones",
+        licitacion_id="PRE-0",
+        nombre="Empresa",
+        importe_adjudicado=900,
+        fecha_extraccion=iso(),
+    )
+    return tmp_db[0]
 
 
-def _precalcular(antiguedad: timedelta = timedelta()) -> None:
-    from scheduler.kpi_precompute import run_kpi_precompute
-
-    run_kpi_precompute()
-    if antiguedad:
-        from db.database import connect
-
-        with connect() as c:
-            c.execute(
-                "UPDATE kpi_snapshots SET computed_at = %s",
-                ((datetime.now(UTC) - antiguedad).isoformat(),),
-            )
+def _explota(*_a: object, **_kw: object) -> int:
+    raise RuntimeError("tiempo agotado")
 
 
 def _prohibir_calculo(monkeypatch) -> None:
@@ -90,7 +76,7 @@ def _prohibir_calculo(monkeypatch) -> None:
 @pytest.mark.parametrize("pieza", PIEZAS, ids=lambda p: p.metrica)
 def test_leido_es_igual_que_calculado(corpus, pieza) -> None:
     en_vivo = pieza.calcular()
-    _precalcular()
+    run_kpi_precompute()
 
     leido = pieza.leer()
 
@@ -100,23 +86,24 @@ def test_leido_es_igual_que_calculado(corpus, pieza) -> None:
 
 def test_las_pantallas_dan_lo_mismo_sin_recalcular(corpus, monkeypatch) -> None:
     def _pantallas():
-        frescura = source_health.get_source_freshness().model_dump(exclude={"generated_at"})
         return (
             quality.get_quality(),
             verdad_dominio.medir_bd_precalculado()[1],
-            frescura,
+            source_health.get_source_freshness().model_dump(exclude={"generated_at"}),
             calibration.calibracion_baja_dto(),
         )
 
     en_vivo = _pantallas()
-    _precalcular()
+    run_kpi_precompute()
     _prohibir_calculo(monkeypatch)
 
     assert _pantallas() == en_vivo
 
 
 def test_caducado_se_calcula(corpus) -> None:
-    _precalcular(antiguedad=timedelta(hours=13))
+    run_kpi_precompute()
+    with corpus.connect() as c:
+        c.execute("UPDATE kpi_snapshots SET computed_at = %s", (iso(-13 / 24),))
 
     assert verdad_dominio.VERDAD.leer() is None
     medido_en, medidas = verdad_dominio.medir_bd_precalculado()
@@ -126,12 +113,10 @@ def test_caducado_se_calcula(corpus) -> None:
 
 def test_los_seguimientos_huerfanos_se_miden_siempre_en_vivo(corpus, monkeypatch) -> None:
     """Los borra un usuario: no pueden esperar a la próxima ingesta."""
-    _precalcular()
-    huerfanos = [("follows_huerfanos", lambda: {"total": 7})]
+    run_kpi_precompute()
+    huerfanos = ("follows_huerfanos", lambda: {"total": 7})
     monkeypatch.setattr(
-        verdad_dominio,
-        "SECCIONES_BD",
-        (*verdad_dominio._SECCIONES_DE_INGESTA, *huerfanos),
+        verdad_dominio, "SECCIONES_BD", (*verdad_dominio._SECCIONES_DE_INGESTA, huerfanos)
     )
 
     medido_en, medidas = verdad_dominio.medir_bd_precalculado()
@@ -141,9 +126,6 @@ def test_los_seguimientos_huerfanos_se_miden_siempre_en_vivo(corpus, monkeypatch
 
 
 def test_una_seccion_que_fallo_no_se_queda_fijada(monkeypatch) -> None:
-    def _explota():
-        raise RuntimeError("tiempo agotado")
-
     monkeypatch.setattr(
         verdad_dominio, "_SECCIONES_DE_INGESTA", (("ute", lambda: {"n": 1}), ("baja", _explota))
     )
@@ -153,7 +135,6 @@ def test_una_seccion_que_fallo_no_se_queda_fijada(monkeypatch) -> None:
 
 def test_la_tendencia_no_usa_la_ventana_de_otro_mes(monkeypatch) -> None:
     """Lo calculado el 31 a las 23 h no vale el día 1: la ventana ya es otra."""
-    guardada = ("2026-08-31T23:00:00+00:00", [])
     pedidas: list[str] = []
 
     class _Repo:
@@ -161,7 +142,7 @@ def test_la_tendencia_no_usa_la_ventana_de_otro_mes(monkeypatch) -> None:
             pedidas.append(desde_iso)
             return []
 
-    monkeypatch.setattr(Precalculo, "leer", lambda self: guardada)
+    monkeypatch.setattr(Precalculo, "leer", lambda self: ("2026-08-31T23:00:00+00:00", []))
     monkeypatch.setattr(quality, "_repo", _Repo())
 
     quality._tendencia_completitud(datetime(2026, 8, 31, 23, 30, tzinfo=UTC))
@@ -171,9 +152,6 @@ def test_la_tendencia_no_usa_la_ventana_de_otro_mes(monkeypatch) -> None:
 
 
 def test_una_pieza_que_falla_no_impide_las_demas() -> None:
-    def _explota() -> int:
-        raise RuntimeError("tiempo agotado")
-
     numero = TypeAdapter(int)
     filas = filas_precalculadas(
         (Precalculo("mala", numero, _explota), Precalculo("buena", numero, lambda: 3))

@@ -7,7 +7,7 @@ informe semanal y las métricas de producto.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import Decimal
 from statistics import median
 from typing import Any, NamedTuple, get_args
@@ -25,8 +25,7 @@ from observability.logging import get_logger
 from services.analytics.lead_time import estimar_adjudicacion
 from services.organizations import ajustes_guardados, alcance_resuelto
 from services.pursuits_reglas import PursuitValidationError
-from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
-from shared.dates import instante_utc as _parse_iso_datetime
+from shared.dates import a_fecha, hoy_peninsular, instante_utc, plazo_presentacion
 from shared.dto import (
     PROBABILIDADES_ETAPA_DEFAULT,
     EstadoDelPipeline,
@@ -423,7 +422,7 @@ def calcular_radar_quality(
     observadas = [
         momento
         for row in con_banda
-        if (momento := _parse_iso_datetime(row.get("identified_at"))) is not None
+        if (momento := instante_utc(row.get("identified_at"))) is not None
     ]
     pedido = period_from is not None or period_to is not None
     return RadarQuality(
@@ -442,17 +441,15 @@ def calcular_radar_quality(
 
 
 def _as_utc_iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-    return aware.isoformat()
+    instante = instante_utc(value)
+    return instante.isoformat() if instante is not None else None
 
 
 def _elapsed_hours(start: object, end: object) -> float | None:
     if not isinstance(start, str) or not isinstance(end, str):
         return None
-    start_dt = _parse_iso_datetime(start)
-    end_dt = _parse_iso_datetime(end)
+    start_dt = instante_utc(start)
+    end_dt = instante_utc(end)
     if start_dt is None or end_dt is None:
         return None
     seconds = (end_dt - start_dt).total_seconds()

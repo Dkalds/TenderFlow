@@ -63,10 +63,6 @@ function tieneHora(value: string): boolean {
   return /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
 }
 
-export function daysUntil(value: string | null | undefined, ahora: number = Date.now()): string | null {
-  return plazoVisual(value, ahora)?.texto ?? null;
-}
-
 function textoDePlazo(difference: number, vencido: boolean): string {
   if (difference < 0) return `Vencida hace ${Math.abs(difference)} d`;
   if (difference === 0) return vencido ? "Venció hoy" : "Vence hoy";
@@ -75,7 +71,7 @@ function textoDePlazo(difference: number, vencido: boolean): string {
 
 /**
  * El plazo en la tarjeta del tablero, donde es lo primero que se lee: una frase
- * entera, sin abreviar. `daysUntil` es la forma corta de tablas y fichas.
+ * entera, sin abreviar. El `texto` de `plazoVisual` es la forma corta de tablas y fichas.
  */
 export function plazoEnFrase(dias: number): string {
   if (dias < -1) return `Venció hace ${-dias} días`;

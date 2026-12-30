@@ -22,62 +22,59 @@ class SecurityHeadersMiddleware:
     - ``Referrer-Policy: strict-origin-when-cross-origin``
     - ``Permissions-Policy``: deshabilita APIs sensibles del navegador
     - ``Strict-Transport-Security``: solo si la request llega por HTTPS
-    - ``Content-Security-Policy``: configurable, default seguro para JSON API
+    - ``Content-Security-Policy``: la que corresponde a una API JSON
     """
 
-    def __init__(
-        self,
-        app: ASGIApp,
-        *,
-        csp: str = "default-src 'none'; frame-ancestors 'none'; report-uri /api/v1/security/csp-report",
-        hsts_max_age: int = 31_536_000,  # 1 año
-    ) -> None:
+    _BASE_HEADERS = (
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy", b"geolocation=(), microphone=(), camera=(), payment=(), usb=()"),
+        (
+            b"content-security-policy",
+            b"default-src 'none'; frame-ancestors 'none'; report-uri /api/v1/security/csp-report",
+        ),
+    )
+    _HSTS = (b"strict-transport-security", b"max-age=31536000; includeSubDomains")  # 1 año
+
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
-        self._csp = csp
-        self._hsts = f"max-age={hsts_max_age}; includeSubDomains"
-        # Pre-compute header pairs as bytes for performance
-        self._base_headers: list[tuple[bytes, bytes]] = [
-            (b"x-content-type-options", b"nosniff"),
-            (b"x-frame-options", b"DENY"),
-            (b"referrer-policy", b"strict-origin-when-cross-origin"),
-            (
-                b"permissions-policy",
-                b"geolocation=(), microphone=(), camera=(), payment=(), usb=()",
-            ),
-            (b"content-security-policy", csp.encode()),
-        ]
-        self._hsts_header: tuple[bytes, bytes] = (
-            b"strict-transport-security",
-            self._hsts.encode(),
-        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
-        # Detectar si es HTTPS (directo o detrás de proxy)
-        is_https = scope.get("scheme") == "https"
-        if not is_https:
-            # Check X-Forwarded-Proto en los headers de la request
-            for header_name, header_value in scope.get("headers", []):
-                if header_name == b"x-forwarded-proto" and header_value == b"https":
-                    is_https = True
-                    break
+        # HTTPS directo o detrás de proxy
+        is_https = scope.get("scheme") == "https" or (b"x-forwarded-proto", b"https") in (
+            tuple(cabecera) for cabecera in scope.get("headers", [])
+        )
+        nuevas = (*self._BASE_HEADERS, self._HSTS) if is_https else self._BASE_HEADERS
 
         async def _send_with_security_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
-                existing_names = {h[0].lower() for h in headers}
-                for name, value in self._base_headers:
-                    if name not in existing_names:
-                        headers.append((name, value))
-                if is_https and b"strict-transport-security" not in existing_names:
-                    headers.append(self._hsts_header)
+                existentes = {h[0].lower() for h in headers}
+                headers.extend(h for h in nuevas if h[0] not in existentes)
                 message = {**message, "headers": headers}
             await send(message)
 
         await self.app(scope, receive, _send_with_security_headers)
+
+
+async def _enviar_problema(send: Send, status: int, cuerpo: bytes) -> None:
+    """Respuesta ``problem+json`` en ASGI crudo."""
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/problem+json"),
+                (b"content-length", str(len(cuerpo)).encode()),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": cuerpo})
 
 
 class _BodyTooLargeError(Exception):
@@ -176,19 +173,9 @@ class _MaxBodyMiddleware:
         else:
             await self.app(scope, receive, send)
 
-    async def _send_413(self, send: Send, max_bytes: int = _MAX_BYTES) -> None:
+    async def _send_413(self, send: Send, max_bytes: int) -> None:
         cuerpo = self._413_BODY.replace(b"1 MB", f"{max_bytes // (1024 * 1024)} MB".encode())
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 413,
-                "headers": [
-                    (b"content-type", b"application/problem+json"),
-                    (b"content-length", str(len(cuerpo)).encode()),
-                ],
-            }
-        )
-        await send({"type": "http.response.body", "body": cuerpo})
+        await _enviar_problema(send, 413, cuerpo)
 
 
 class _RejectNulMiddleware:
@@ -223,12 +210,9 @@ class _RejectNulMiddleware:
 
     @staticmethod
     def _tiene_nul(scope: Scope) -> bool:
-        crudos: list[bytes] = [
-            bytes(scope.get("query_string") or b""),
-            bytes(scope.get("raw_path") or b""),
-        ]
-        for valor in crudos:
-            if b"\x00" in valor or b"%00" in valor.lower():
+        for campo in ("query_string", "raw_path"):
+            valor = bytes(scope.get(campo) or b"")
+            if b"\x00" in valor or b"%00" in valor:
                 return True
         # `path` ya viene decodificado por el servidor ASGI: un %00 en la URL
         # llega aquí como \x00 aunque `raw_path` no esté disponible.
@@ -236,19 +220,6 @@ class _RejectNulMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and self._tiene_nul(scope):
-            await self._send_400(send)
+            await _enviar_problema(send, 400, self._400_BODY)
             return
         await self.app(scope, receive, send)
-
-    async def _send_400(self, send: Send) -> None:
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 400,
-                "headers": [
-                    (b"content-type", b"application/problem+json"),
-                    (b"content-length", str(len(self._400_BODY)).encode()),
-                ],
-            }
-        )
-        await send({"type": "http.response.body", "body": self._400_BODY})

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import {
-  PursuitStatusBadge,
-  daysUntil,
-  loteEtiqueta,
-  plazoVisual,
-  tonoPlazo,
-} from "@/components/pursuits/pursuit-presenters";
+import { PursuitStatusBadge, loteEtiqueta, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { daysLeft } from "@/lib/utils";
 
 describe("pursuit presenters", () => {
@@ -15,8 +9,8 @@ describe("pursuit presenters", () => {
     expect(screen.getByText("Decisión")).toBeInTheDocument();
   });
 
-  it("formats deadline urgency for the operating view", () => {
-    expect(daysUntil(new Date(Date.now() + 86_400_000).toISOString())).toBe("1 d para cierre");
+  it("sin pasarle la hora cuenta desde ahora", () => {
+    expect(plazoVisual(new Date(Date.now() + 86_400_000).toISOString())?.texto).toBe("1 d para cierre");
   });
 
   it("distingue un cierre de hoy de una fecha sin hora incluso al cambiar de día en Madrid", () => {
@@ -33,15 +27,12 @@ describe("pursuit presenters", () => {
   });
 
   it("cuenta días de calendario, como el Radar: un plazo de hoy por la tarde vence hoy", () => {
-    // Redondeando las horas hacia arriba, a las 10:00 un cierre a las 14:00
-    // salía «1 d» aquí y «0 d» en el Radar para la misma licitación.
     const ahora = new Date(2026, 10, 16, 10, 0).getTime();
     const hoyALasDos = new Date(2026, 10, 16, 14, 0).toISOString();
     const mananaALasNueve = new Date(2026, 10, 17, 9, 0).toISOString();
 
-    expect(daysUntil(hoyALasDos, ahora)).toBe("Vence hoy");
-    expect(plazoVisual(hoyALasDos, ahora)?.dias).toBe(0);
-    expect(daysUntil(mananaALasNueve, ahora)).toBe("1 d para cierre");
+    expect(plazoVisual(hoyALasDos, ahora)).toMatchObject({ dias: 0, texto: "Vence hoy" });
+    expect(plazoVisual(mananaALasNueve, ahora)?.texto).toBe("1 d para cierre");
     expect(daysLeft(hoyALasDos, ahora)).toBe(0);
   });
 
@@ -54,16 +45,13 @@ describe("pursuit presenters", () => {
     expect(tono(40)).toBe("text-foreground");
   });
 
-  // Desde la revisión v110 dos oportunidades del mismo expediente sólo se
-  // distinguen por el lote: sin etiqueta, el tablero enseña dos tarjetas
-  // idénticas.
-  it("nombra el lote cuando la oportunidad es de uno", () => {
-    expect(loteEtiqueta({ lote_numero: "3", lote_titulo: "Formación" })).toBe("Lote 3 · Formación");
+  it.each([
+    ["3", "Formación", "Lote 3 · Formación"],
     // El pliego puede haber dejado de publicar el lote: el número sobrevive.
-    expect(loteEtiqueta({ lote_numero: "3", lote_titulo: null })).toBe("Lote 3");
-  });
-
-  it("no nombra ningún lote cuando la oportunidad es del expediente entero", () => {
-    expect(loteEtiqueta({ lote_numero: null, lote_titulo: null })).toBeNull();
+    ["3", null, "Lote 3"],
+    // La oportunidad es del expediente entero.
+    [null, null, null],
+  ])("lote %s (%s) se nombra «%s»", (lote_numero, lote_titulo, etiqueta) => {
+    expect(loteEtiqueta({ lote_numero, lote_titulo })).toBe(etiqueta);
   });
 });

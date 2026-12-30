@@ -26,19 +26,7 @@ from services.normalization import fold_text
 from shared.estados import ESTADOS_PRE_LICITACION
 from shared.procedimientos import etiqueta_tipo_contrato
 
-__all__ = [
-    "CPV_NAMES",
-    "ESTADOS_PRE_LICITACION",
-    "ESTADO_LABELS",
-    "PROJECT_TYPES",
-    "TECHNOLOGY_LABELS",
-    "cpv_label",
-    "detect_project_type",
-    "estado_label",
-    "normalizar_estado",
-    "tecnologia_label",
-    "tipo_contrato_label",
-]
+__all__ = ["ESTADOS_PRE_LICITACION"]
 
 # ── Decoder CPV ─────────────────────────────────────────────────────────
 CPV_NAMES: dict[str, str] = {
@@ -265,14 +253,8 @@ def normalizar_estado(fase: str | None) -> str | None:
 # tramitación, porque los tres salen de listas controladas de la misma fuente y
 # los tres los sirve `GET /meta/filters`. La copia que vivía aquí tenía los
 # códigos 40 y 50 desplazados y le faltaban cuatro.
-
-
-def tipo_contrato_label(code: str | None) -> str:
-    """Devuelve etiqueta legible para un código de tipo de contrato.
-
-    Sin catalogar devuelve el código tal cual —no ``f"Tipo {code}"``—: la
-    consola necesita distinguir «esto es un código que no sabemos traducir» de
-    una etiqueta cualquiera, y lo hace comparando con el catálogo, no
-    parseando un prefijo.
-    """
-    return etiqueta_tipo_contrato(code)
+#
+# Sin catalogar devuelve el código tal cual —no ``f"Tipo {code}"``—: la consola
+# distingue «esto es un código que no sabemos traducir» comparando con el
+# catálogo, no parseando un prefijo.
+tipo_contrato_label = etiqueta_tipo_contrato

@@ -40,15 +40,6 @@ from services.investigador.consulta import ALIAS_CCAA
 from services.licitaciones import search_advanced
 from services.rag.fragmentos import Fragmento, fragmentos_de_pliego
 
-__all__ = [
-    "SalidaBuscarEnPliegos",
-    "SalidaBuscarLicitaciones",
-    "SalidaFicha",
-    "buscar_en_pliegos",
-    "buscar_licitaciones",
-    "ficha_licitacion",
-]
-
 #: Una fila de la base ya pasada por ``serializar_valor``: sus columnas no se fijan aquí.
 _Fila = dict[str, JsonValue]
 

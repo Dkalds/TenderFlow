@@ -11,10 +11,10 @@
  */
 
 import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { TablaDensa } from "@/components/console/tabla-densa";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn, formatDateTime, formatNumber } from "@/lib/utils";
+import { formatDateTime, formatNumber } from "@/lib/utils";
 import { useCspViolaciones } from "../../_hooks/use-csp-violaciones";
 
 export function CspViolacionesCard() {
@@ -42,45 +42,29 @@ export function CspViolacionesCard() {
       ) : filas.length === 0 ? (
         <PanelEmpty size="linea" title="Ningún bloqueo registrado" />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="text-tf-body w-full min-w-[560px] text-left [&_:is(td,th):first-child]:pl-0">
-            <caption className="sr-only">Violaciones de la política CSP, agrupadas</caption>
-            <thead className="border-divider border-y">
-              <tr>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Directiva
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Origen
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  Veces
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Última vez
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((fila) => (
-                <tr key={`${fila.directiva}|${fila.origen}`} className="border-divider border-b last:border-0">
-                  <td className="text-tf-meta px-3 py-2 font-mono whitespace-nowrap">{fila.directiva}</td>
-                  <td className="w-full max-w-0 px-3 py-2">
-                    <Pista contenido={fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined}>
-                      <span className="text-tf-meta text-muted-foreground block truncate font-mono">{fila.origen}</span>
-                    </Pista>
-                    {/* La pista no es focusable: el documento también va en el texto. */}
-                    {fila.documento_ejemplo && <span className="sr-only">Visto en {fila.documento_ejemplo}</span>}
-                  </td>
-                  <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.veces)}</td>
-                  <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
-                    {formatDateTime(fila.ultima_vez)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TablaDensa
+          rotulo="Violaciones de la política CSP, agrupadas"
+          columnas={["Directiva", "Origen", "Veces", "Última vez"]}
+          derecha={["Veces"]}
+          className="min-w-[560px] [&_:is(td,th):first-child]:pl-0"
+        >
+          {filas.map((fila) => (
+            <tr key={`${fila.directiva}|${fila.origen}`} className="border-divider border-b last:border-0">
+              <td className="text-tf-meta px-3 py-2 font-mono whitespace-nowrap">{fila.directiva}</td>
+              <td className="w-full max-w-0 px-3 py-2">
+                <Pista contenido={fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined}>
+                  <span className="text-tf-meta text-muted-foreground block truncate font-mono">{fila.origen}</span>
+                </Pista>
+                {/* La pista no es focusable: el documento también va en el texto. */}
+                {fila.documento_ejemplo && <span className="sr-only">Visto en {fila.documento_ejemplo}</span>}
+              </td>
+              <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.veces)}</td>
+              <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
+                {formatDateTime(fila.ultima_vez)}
+              </td>
+            </tr>
+          ))}
+        </TablaDensa>
       )}
     </Panel>
   );

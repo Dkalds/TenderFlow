@@ -1,21 +1,12 @@
 """Paridad del scoring por columnas con el bucle por filas al que sustituye.
 
-Hasta 2026-09 ``services/analytics/scoring.py`` puntuaba fila a fila
-(``iterrows`` + ``_score_row`` + un ``ScoredOpportunity`` con su explicación
-por cada candidata) y la afinidad hacía su propio ``iterrows``. El motor por
-columnas (``_puntuar``) tiene que dar **exactamente** lo mismo: mismos scores,
-mismo orden y desempate, mismas banderas y explicaciones y el mismo double en
-cada celda del desglose —un ``-0.0`` donde había ``0.0`` ya cambia el JSON—.
+El motor por columnas (``_puntuar``) da **exactamente** lo mismo: scores, orden y
+desempate, banderas, explicaciones y el mismo double en cada celda del desglose —un
+``-0.0`` donde había ``0.0`` ya cambia el JSON—.
 
-Por eso el código de antes vive aquí, copiado del commit ``d759d42c`` sin los
-logs, como oráculo: ``_score_row_por_filas``, ``_get_scoring_por_filas``,
-``_score_dataframe_por_filas`` y ``_score_affinity_batch_por_filas``. No se
-refactoriza ni se «arregla»: su única función es decir qué respondía el
-sistema antes del cambio.
-
-Las tres piezas en las que numpy no se comporta como Python —``round(x, 2)``,
-la ``sum`` compensada y ``min``/``max`` con NaN— se prueban además contra
-Python valor a valor, con los casos frontera construidos a mano.
+El código de antes vive aquí como oráculo, copiado del commit ``d759d42c`` sin los logs
+(las funciones ``*_por_filas``). No se refactoriza ni se «arregla»: su única función es
+decir qué respondía el sistema antes del cambio.
 """
 
 from __future__ import annotations
@@ -24,9 +15,9 @@ import dataclasses
 import math
 import random
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -34,21 +25,24 @@ import pytest
 
 import services.analytics.scoring as sc_mod
 import services.analytics.scoring_signals as ss_mod
+from services.analytics import _scoring_core as core_mod
 from services.analytics import affinity as af_mod
-from services.analytics.affinity import AffinityBatch, AffinityPortfolio, build_portfolio
-from services.analytics.scoring import (
+from services.analytics._scoring_core import (
     ANULACION_UMBRAL,
     FLAG_ANULACION,
     FilaPuntuada,
-    ScoredOpportunity,
-    ScoringFilters,
     ScoringProfile,
-    ScoringResult,
-    ScoringSignalsHealth,
     _band,
     _ScoringContext,
     tasa_anulacion,
 )
+from services.analytics._scoring_models import (
+    ScoredOpportunity,
+    ScoringFilters,
+    ScoringResult,
+    ScoringSignalsHealth,
+)
+from services.analytics.affinity import AffinityBatch, AffinityPortfolio, build_portfolio
 from services.analytics.scoring_explicacion import HechosDeFila, explicar
 from services.analytics.scoring_signals import (
     ORIGEN_DESCONOCIDO,
@@ -59,22 +53,15 @@ from services.analytics.scoring_signals import (
 )
 from shared.cpv import cpv4 as _cpv4
 
-# Las fechas sintéticas mezclan formatos a propósito (offsets distintos, basura)
-# y pandas avisa de que las parsea una a una. Es el mismo `to_datetime` para el
-# motor y para el oráculo; el aviso no dice nada de lo que se prueba aquí.
+# Las fechas sintéticas mezclan formatos a propósito y pandas avisa de que las parsea una
+# a una; el motor y el oráculo usan el mismo `to_datetime`.
 pytestmark = pytest.mark.filterwarnings("ignore:Could not infer format:UserWarning")
 
-# ---------------------------------------------------------------------------
-# Oráculo: el scoring por filas tal como estaba antes del cambio
-# ---------------------------------------------------------------------------
+
+# ── Oráculo ─────────────────────────────────────────────────────────────────
 
 
-def _score_row_por_filas(
-    row: pd.Series,
-    ctx: _ScoringContext,
-    *,
-    con_explicacion: bool = True,
-) -> FilaPuntuada:
+def _score_row_por_filas(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
     flags: list[str] = []
     desglose: dict[str, float] = {}
     fraccion: dict[str, float | None] = {}
@@ -205,20 +192,16 @@ def _score_row_por_filas(
     total = dim_sum + d_riesgo
     final = max(0, min(round(total), 100))
 
-    explicacion = (
-        explicar(
-            HechosDeFila(
-                score=final,
-                fraccion=fraccion,
-                media_ofertas=media_ofertas,
-                baja_esperada=baja,
-                margen_origen=ctx.margen_stats.origen,
-                afinidad_metodo=ctx.affinity_method,
-                risk_flags=tuple(flags),
-            )
+    explicacion = explicar(
+        HechosDeFila(
+            score=final,
+            fraccion=fraccion,
+            media_ofertas=media_ofertas,
+            baja_esperada=baja,
+            margen_origen=ctx.margen_stats.origen,
+            afinidad_metodo=ctx.affinity_method,
+            risk_flags=tuple(flags),
         )
-        if con_explicacion
-        else []
     )
     return FilaPuntuada(final, _band(final), flags, desglose, explicacion)
 
@@ -228,22 +211,17 @@ def _score_dataframe_por_filas(
     target_df: pd.DataFrame,
     *,
     importe_percentiles: ImportePercentiles | None = None,
-    tecnologia: str | None = None,
 ) -> pd.DataFrame:
     if target_df.empty:
         return pd.DataFrame(columns=["id_externo", "score", "band"])
 
-    ctx = sc_mod._build_context(
-        base_df, importe_percentiles=importe_percentiles, tecnologia=tecnologia
-    )
+    ctx = sc_mod._build_context(base_df, importe_percentiles=importe_percentiles)
 
     ids: list[str] = []
     scores: list[int] = []
     bands: list[str] = []
     for _, row in target_df.iterrows():
-        s, band, _flags, _desglose, _explicacion = _score_row_por_filas(
-            row, ctx, con_explicacion=False
-        )
+        s, band, _flags, _desglose, _explicacion = _score_row_por_filas(row, ctx)
         ids.append(str(row.get("id_externo", "")))
         scores.append(s)
         bands.append(band)
@@ -474,15 +452,20 @@ def _score_affinity_batch_por_filas(
         return AffinityBatch(scores=fallback, method="keyword_cpv_fallback")
 
 
-# ---------------------------------------------------------------------------
-# Datos sintéticos: cada rama que el scoring distingue, y empates a propósito
-# ---------------------------------------------------------------------------
+# ── Datos sintéticos: cada rama que el scoring distingue, y empates a propósito ─
 
 _AHORA = pd.Timestamp("2026-09-24T10:30:00Z")
+_PESOS = {
+    "importe": 20,
+    "plazo": 15,
+    "competencia": 20,
+    "margen": 20,
+    "afinidad": 15,
+    "senal_tecnica": 10,
+}
 
-#: Fechas límite respecto a `_AHORA`: cada escalón del plazo (0, 7, 90, 180
-#: días) con sus bordes a un segundo, y vencidas por horas —`Timedelta.days`
-#: redondea hacia abajo, así que una hora vencida son -1 días—.
+#: Cada escalón del plazo (0, 7, 90, 180 días) con sus bordes a un segundo, y vencidas por
+#: horas: `Timedelta.days` redondea hacia abajo, una hora vencida son -1 días.
 _DESPLAZAMIENTOS = [
     pd.Timedelta(days=-400),
     pd.Timedelta(days=-1),
@@ -514,8 +497,6 @@ _TITULOS = [
     None,
 ]
 _DESCRIPCIONES = ["Incluye soporte de los módulos ERP", "Sin descripción", "", None]
-#: CPV con uno o varios códigos, con y sin dígito de control, cortos, no
-#: numéricos y numéricos sin comillas (así llegan algunos ficheros).
 _CPVS: list[Any] = [
     "72000000",
     "72260000-5",
@@ -541,8 +522,8 @@ _ORGANOS: list[Any] = [
     "",
     None,
 ]
-# Sin importes <= 0: el oráculo los daba por reales y el motor, desde 2026-12, por
-# «no informado». Ese cambio lo prueba `test_scoring_formula.py`.
+# Sin importes <= 0: el oráculo los daba por reales y el motor por «no informado», que es
+# lo que prueba `test_scoring_formula.py`.
 _IMPORTES: list[Any] = [
     None,
     1_000.0,
@@ -579,10 +560,8 @@ def _fecha(rng: random.Random) -> Any:
 def _filas(n: int, semilla: int) -> list[dict[str, Any]]:
     """Filas como las devuelve `scoring_candidates`, con todas las ramas.
 
-    Una de cada seis es copia de la anterior con otro id, para que haya
-    empates de score y el desempate por orden de llegada tenga algo que
-    decidir. Otra de cada once omite claves, que es como aparecen los NaN de
-    objeto que el bucle por filas trataba de forma peculiar (``str(nan)``).
+    Una de cada seis copia a la anterior con otro id, para que haya empates. Otra de cada
+    once omite claves: así aparecen los NaN de objeto (``str(nan)``).
     """
     rng = random.Random(semilla)
     filas: list[dict[str, Any]] = []
@@ -684,14 +663,7 @@ def _contextos(df: pd.DataFrame, semilla: int) -> dict[str, _ScoringContext]:
     completo = _ScoringContext(
         imp_p10=5_000.0,
         imp_p90=400_000.0,
-        weights={
-            "importe": 20,
-            "plazo": 15,
-            "competencia": 20,
-            "margen": 20,
-            "afinidad": 15,
-            "senal_tecnica": 10,
-        },
+        weights=_PESOS,
         keywords=["erp", "soporte"],
         affinity_scores=afinidad,
         affinity_method="keyword_cpv_fallback",
@@ -708,7 +680,7 @@ def _contextos(df: pd.DataFrame, semilla: int) -> dict[str, _ScoringContext]:
     sin_senales = _ScoringContext(
         imp_p10=50_000.0,
         imp_p90=50_000.0,
-        weights=sc_mod._effective_weights(
+        weights=core_mod._effective_weights(
             {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}, []
         ),
         keywords=[],
@@ -776,9 +748,7 @@ def _bits(fila: FilaPuntuada) -> tuple[Any, ...]:
     )
 
 
-# ---------------------------------------------------------------------------
-# El motor, fila a fila, contra el oráculo
-# ---------------------------------------------------------------------------
+# ── El motor, fila a fila, contra el oráculo ────────────────────────────────
 
 _LOTE = _filas(360, semilla=7)
 
@@ -797,16 +767,6 @@ def test_cada_fila_del_lote_es_identica_a_la_del_bucle_por_filas(contexto: str, 
     for posicion, (_, row) in enumerate(df.iterrows()):
         esperado = _score_row_por_filas(row, ctx)
         assert _bits(puntuaciones.fila(posicion)) == _bits(esperado), (contexto, posicion)
-        assert puntuaciones.fila(posicion, con_explicacion=False).explicacion == []
-
-
-@pytest.mark.parametrize("contexto", ["completo", "legado"])
-def test_score_row_sigue_siendo_el_de_antes(contexto: str):
-    """`_score_row` (la API que usan los tests de la fórmula) delega en el motor."""
-    df = _df_objetos(_df(_LOTE[:120]))
-    ctx = _contextos(df, semilla=3)[contexto]
-    for _, row in df.iterrows():
-        assert _bits(sc_mod._score_row(row, ctx)) == _bits(_score_row_por_filas(row, ctx))
 
 
 def test_una_fila_sin_ninguna_columna_opcional():
@@ -821,12 +781,9 @@ def test_una_fila_sin_ninguna_columna_opcional():
 def test_la_suma_de_dimensiones_es_la_de_python_tambien_en_el_score():
     """Filas en las que una suma ingenua de las dimensiones cambia el entero.
 
-    Encontradas por búsqueda (78 de 60 000 filas aleatorias): la suma
-    redondeada cae en ``x,5`` y un ulp de diferencia entre sumar en orden y la
-    ``sum`` compensada de Python decide hacia dónde redondea ``round``. En un
-    Radar de 1,6 k candidatas serían un par de scores distintos por petición.
+    La suma cae en ``x,5`` y un ulp entre sumar en orden y la ``sum`` compensada de Python
+    decide hacia dónde redondea ``round``.
     """
-    ahora = _AHORA
     casos = [
         ("N1873", 203209.21, 0.0217, 0.479711, 0.0682),
         ("N2212", 47647.51, 0.0607, 0.950131, 0.4462),
@@ -839,20 +796,13 @@ def test_la_suma_de_dimensiones_es_la_de_python_tambien_en_el_score():
             "titulo": "Soporte",
             "importe": [c[1] for c in casos],
             "cpv": "72000000",
-            "fecha_limite_dt": ahora + pd.Timedelta(days=30),
+            "fecha_limite_dt": _AHORA + pd.Timedelta(days=30),
         }
     )
     ctx = _ScoringContext(
         imp_p10=5_000.0,
         imp_p90=400_000.0,
-        weights={
-            "importe": 20,
-            "plazo": 15,
-            "competencia": 20,
-            "margen": 20,
-            "afinidad": 15,
-            "senal_tecnica": 10,
-        },
+        weights=_PESOS,
         keywords=["soporte"],
         affinity_scores={c[0]: c[3] for c in casos},
         affinity_method="keyword_cpv_fallback",
@@ -860,7 +810,7 @@ def test_la_suma_de_dimensiones_es_la_de_python_tambien_en_el_score():
         margen_stats=MargenStats(p50_por_licitacion={c[0]: c[2] for c in casos}, status="ok"),
         percentiles_fuente="universo_vivo",
         tech_signal={c[0]: c[4] for c in casos},
-        now=ahora,
+        now=_AHORA,
     )
 
     puntuaciones = sc_mod._puntuar(df, ctx)
@@ -876,10 +826,7 @@ def test_la_suma_de_dimensiones_es_la_de_python_tambien_en_el_score():
 
 
 def test_un_p50_nan_revienta_igual_que_antes():
-    """Una NaN en una dimensión no tiene entero: antes `round` lanzaba y ahora también.
-
-    Devolver un entero basura en silencio sería peor que el error de siempre.
-    """
+    """Una NaN no tiene entero: devolver uno basura en silencio sería peor que lanzar."""
     df = _df(_LOTE[:20])
     base = _contextos(df, semilla=5)["completo"]
     ctx = dataclasses.replace(
@@ -894,18 +841,31 @@ def test_un_p50_nan_revienta_igual_que_antes():
     assert str(ahora.value) == str(antes.value)
 
 
-# ---------------------------------------------------------------------------
-# get_scoring y score_dataframe completos contra el oráculo
-# ---------------------------------------------------------------------------
+# ── get_scoring y score_dataframe completos contra el oráculo ───────────────
+
+_PERFIL = {
+    "weights": {**_PESOS, FLAG_ANULACION: 8},
+    "afinidad_keywords": ["erp", "soporte", "mantenimiento"],
+    "cpvs": ["72260000"],
+    "importe_min": 5_000.0,
+    "importe_max": 1_000_000.0,
+}
+
+
+def _o_caida(valor: dict[Any, Any] | None) -> Any:
+    """Doble de una consulta: responde ``valor``, o se cae si es ``None``."""
+    if valor is None:
+        return MagicMock(side_effect=RuntimeError("consulta caída"))
+    return MagicMock(side_effect=lambda *_a, **_k: dict(valor))
 
 
 @contextmanager
 def _entorno(
     filas: list[dict[str, Any]],
     *,
-    perfil: dict[str, Any] | None,
+    perfil: dict[str, Any] | None = _PERFIL,
     tecnica: dict[str, float] | None,
-    tasas: dict[tuple[str, str], tuple[int, int]] | None,
+    tasas: dict[tuple[str, str], tuple[int, int]] | None = _TASAS,
     descartes: list[str] | None = None,
     semilla: int = 0,
 ) -> Iterator[None]:
@@ -917,88 +877,45 @@ def _entorno(
         quiero = {str(i) for i in pedidos}
         return [f for f in filas if str(f["id_externo"]) in quiero]
 
-    def _tecnica(*_a: object, **_k: object) -> dict[str, float]:
-        if tecnica is None:
-            raise RuntimeError("consulta caída")
-        return dict(tecnica)
+    def _p50(pedidos: list[str]) -> dict[str, float]:
+        """El de `_stats` para los ids del lote: la salud sale `ok` sin BD."""
+        return {i: marg.p50_por_licitacion[i] for i in pedidos if i in marg.p50_por_licitacion}
 
-    def _tasas(*_a: object, **_k: object) -> dict[tuple[str, str], tuple[int, int]]:
-        if tasas is None:
-            raise RuntimeError("consulta caída")
-        return dict(tasas)
-
-    with ExitStack() as stack:
-        stack.enter_context(patch.object(sc_mod._repo, "scoring_candidates", return_value=filas))
-        stack.enter_context(patch.object(sc_mod._repo, "licitaciones_by_ids", side_effect=_por_ids))
-        stack.enter_context(patch.object(sc_mod._repo, "tech_signal_by_ids", side_effect=_tecnica))
-        stack.enter_context(
-            patch.object(
-                sc_mod,
-                "load_importe_percentiles",
-                return_value=ImportePercentiles(p10=5_000.0, p90=400_000.0, fuente="universo_vivo"),
-            )
-        )
-        stack.enter_context(patch.object(sc_mod, "load_competencia_stats", return_value=comp))
-        stack.enter_context(patch.object(sc_mod, "load_margen_stats", return_value=marg))
-        # El p50 se lee por ids del lote (`con_p50_del_lote`): el doble devuelve
-        # el de `_stats` para los pedidos, así la salud sale `ok` sin BD.
-        stack.enter_context(
-            patch.object(
-                ss_mod._repo_predicciones,
-                "baja_p50_por_ids",
-                side_effect=lambda pedidos: {
-                    i: marg.p50_por_licitacion[i] for i in pedidos if i in marg.p50_por_licitacion
-                },
-            )
-        )
-        stack.enter_context(
-            patch("db.repositories.tasas_anulacion.tasas_por_organos", side_effect=_tasas)
-        )
-        stack.enter_context(
-            patch("db.repositories.user_profiles.get_user_profile", return_value=perfil)
-        )
-        stack.enter_context(
-            patch.object(af_mod, "build_organization_portfolio", return_value=AffinityPortfolio())
-        )
-        stack.enter_context(patch("services.embeddings.embeddings_available", return_value=False))
-        stack.enter_context(
-            patch.object(sc_mod, "_ambito_como_filtros", return_value=sc_mod.LicitacionesFilters())
-        )
-        stack.enter_context(patch("db.radar_dismissals.list_ids", return_value=descartes or []))
-        stack.enter_context(patch.object(sc_mod, "_cargar_elegibilidad", return_value={}))
+    percentiles = ImportePercentiles(p10=5_000.0, p90=400_000.0, fuente="universo_vivo")
+    ambito = sc_mod.LicitacionesFilters()
+    with (
+        patch.object(sc_mod._repo, "scoring_candidates", return_value=filas),
+        patch.object(sc_mod._repo, "licitaciones_by_ids", side_effect=_por_ids),
+        patch.object(sc_mod._repo, "tech_signal_by_ids", _o_caida(tecnica)),
+        patch.object(sc_mod, "load_importe_percentiles", return_value=percentiles),
+        patch.object(sc_mod, "load_competencia_stats", return_value=comp),
+        patch.object(sc_mod, "load_margen_stats", return_value=marg),
+        patch.object(ss_mod._repo_predicciones, "baja_p50_por_ids", side_effect=_p50),
+        patch("db.repositories.tasas_anulacion.tasas_por_organos", _o_caida(tasas)),
+        patch("db.repositories.user_profiles.get_user_profile", return_value=perfil),
+        patch.object(af_mod, "build_organization_portfolio", return_value=AffinityPortfolio()),
+        patch("services.embeddings.embeddings_available", return_value=False),
+        patch.object(sc_mod, "_ambito_como_filtros", return_value=ambito),
+        patch("db.radar_dismissals.list_ids", return_value=descartes or []),
+        patch.object(sc_mod, "_cargar_elegibilidad", return_value={}),
+    ):
         yield
 
 
-def _oraculo(filters: ScoringFilters, **kwargs: Any) -> ScoringResult:
-    """El `get_scoring` de antes, con la afinidad de antes."""
+def _identico(filtros: ScoringFilters) -> ScoringResult:
+    """Exige el mismo JSON que el `get_scoring` de antes, con la afinidad de antes."""
+    nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=9)
     with patch.object(sc_mod, "score_affinity_batch", _score_affinity_batch_por_filas):
-        return _get_scoring_por_filas(filters, **kwargs)
-
-
-_PERFIL = {
-    "weights": {
-        "importe": 20,
-        "plazo": 15,
-        "competencia": 20,
-        "margen": 20,
-        "afinidad": 15,
-        "senal_tecnica": 10,
-        FLAG_ANULACION: 8,
-    },
-    "afinidad_keywords": ["erp", "soporte", "mantenimiento"],
-    "cpvs": ["72260000"],
-    "importe_min": 5_000.0,
-    "importe_max": 1_000_000.0,
-}
+        antes = _get_scoring_por_filas(filtros, user_key="u-1", organization_id=4, user_id=9)
+    assert nuevo.model_dump_json() == antes.model_dump_json()
+    return nuevo
 
 
 def _filas_lejos_de_medianoche(n: int, semilla: int) -> list[dict[str, Any]]:
     """Filas con la fecha límite a medio día del corte de cada escalón.
 
-    `get_scoring` construye su contexto con la hora real, y el oráculo corre
-    unos milisegundos después: sin este margen, una fecha a un segundo de un
-    escalón podría caer en días distintos en cada llamada. Los bordes exactos
-    los cubren los tests de arriba, con la hora fijada.
+    `get_scoring` usa la hora real y el oráculo corre unos milisegundos después: una fecha
+    a un segundo de un escalón podría caer en días distintos en cada llamada.
     """
     ahora = pd.Timestamp.now("UTC")
     rng = random.Random(semilla)
@@ -1027,29 +944,17 @@ _FILTROS = [
 @pytest.mark.parametrize("filtros", _FILTROS, ids=lambda f: f.model_dump_json(exclude_none=True))
 def test_get_scoring_top_n_identico(filtros: ScoringFilters):
     filas = _filas_lejos_de_medianoche(300, semilla=21)
-    with _entorno(
-        filas, perfil=_PERFIL, tecnica={f["id_externo"]: 0.8 for f in filas[::3]}, tasas=_TASAS
-    ):
-        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=9)
-        antes = _oraculo(filtros, user_key="u-1", organization_id=4, user_id=9)
-    assert nuevo.model_dump_json() == antes.model_dump_json()
+    with _entorno(filas, tecnica={f["id_externo"]: 0.8 for f in filas[::3]}):
+        _identico(filtros)
 
 
 def test_el_corte_dentro_de_un_empate_desempata_por_orden_de_llegada():
-    """`limit` partiendo un grupo de scores iguales: entran los que llegaron antes.
-
-    El corte se elige sobre el ranking real para que caiga dentro de un empate;
-    con 300 filas y 101 scores posibles siempre hay uno.
-    """
-    filas = _filas_lejos_de_medianoche(300, semilla=21)
-    with _entorno(filas, perfil=_PERFIL, tecnica={}, tasas=_TASAS):
-        todas = sc_mod.get_scoring(ScoringFilters(limit=500), organization_id=4, user_id=1)
-        scores = [o.score for o in todas.opportunities]
+    """`limit` partiendo un grupo de scores iguales: entran los que llegaron antes."""
+    with _entorno(_filas_lejos_de_medianoche(300, semilla=21), tecnica={}):
+        scores = [o.score for o in _identico(ScoringFilters(limit=500)).opportunities]
+        # Con 300 filas y 101 scores posibles siempre hay un empate.
         corte = next(k for k in range(1, len(scores)) if scores[k - 1] == scores[k])
-        filtros = ScoringFilters(limit=corte)
-        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=1)
-        antes = _oraculo(filtros, user_key="u-1", organization_id=4)
-    assert nuevo.model_dump_json() == antes.model_dump_json()
+        _identico(ScoringFilters(limit=corte))
 
 
 @pytest.mark.parametrize(
@@ -1063,11 +968,8 @@ def test_el_corte_dentro_de_un_empate_desempata_por_orden_de_llegada():
 )
 def test_get_scoring_con_otros_perfiles_y_senales(perfil, tecnica, tasas):
     filas = _filas_lejos_de_medianoche(150, semilla=33)
-    filtros = ScoringFilters(limit=40)
     with _entorno(filas, perfil=perfil, tecnica=tecnica, tasas=tasas, semilla=2):
-        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=3)
-        antes = _oraculo(filtros, user_key="u-2", organization_id=4, user_id=3)
-    assert nuevo.model_dump_json() == antes.model_dump_json()
+        _identico(ScoringFilters(limit=40))
 
 
 def test_get_scoring_modo_ids_identico():
@@ -1075,21 +977,15 @@ def test_get_scoring_modo_ids_identico():
     filas = _filas_lejos_de_medianoche(120, semilla=8)
     pedidos = [filas[i]["id_externo"] for i in (90, 3, 3, 57, 12)] + ["NO-EXISTE"]
     filtros = ScoringFilters(ids=pedidos, min_score=99, limit=1, band="Caliente")
-    with _entorno(filas, perfil=_PERFIL, tecnica={}, tasas=_TASAS):
-        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=3)
-        antes = _oraculo(filtros, user_key="u-3", organization_id=4)
-    assert nuevo.model_dump_json() == antes.model_dump_json()
-    assert nuevo.total_scored == 4
+    with _entorno(filas, tecnica={}):
+        assert _identico(filtros).total_scored == 4
 
 
 def test_get_scoring_con_descartes_identico():
     filas = _filas_lejos_de_medianoche(120, semilla=13)
     descartes = [filas[i]["id_externo"] for i in range(0, 120, 7)]
-    filtros = ScoringFilters(limit=10, exclude_dismissed=True)
-    with _entorno(filas, perfil=_PERFIL, tecnica={}, tasas=_TASAS, descartes=descartes):
-        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=4)
-        antes = _oraculo(filtros, user_key="u-4", organization_id=4)
-    assert nuevo.model_dump_json() == antes.model_dump_json()
+    with _entorno(filas, tecnica={}, descartes=descartes):
+        _identico(ScoringFilters(limit=10, exclude_dismissed=True))
 
 
 @pytest.mark.parametrize("contexto", ["completo", "sin_senales", "legado", "semantico"])
@@ -1121,9 +1017,7 @@ def test_score_dataframe_identico(contexto: str):
     pd.testing.assert_frame_equal(vacio, _score_dataframe_por_filas(df, df.iloc[0:0]))
 
 
-# ---------------------------------------------------------------------------
-# Las piezas numéricas, contra Python valor a valor
-# ---------------------------------------------------------------------------
+# ── Donde numpy no se comporta como Python: valor a valor ───────────────────
 
 
 def _mismos_bits(obtenido: np.ndarray, esperado: list[float]) -> None:
@@ -1156,29 +1050,9 @@ def test_redondear_2_es_round_de_python_bit_a_bit():
     rng = np.random.default_rng(2026)
     fracciones = np.linspace(0.0, 1.0, 1_001)
     productos = [f * w for f in fracciones.tolist() for w in range(0, 101, 3)]
-    especiales = [
-        0.0,
-        -0.0,
-        -0.001,
-        0.004,
-        0.005,
-        0.015,
-        0.025,
-        1.005,
-        2.675,
-        7.125,
-        12.5,
-        10.5,
-        14.499999999999998,
-        math.nan,
-        math.inf,
-        -math.inf,
-        1e300,
-        -1e300,
-        2.0**52 / 100,
-        2.0**53,
-        5e-324,
-    ]
+    especiales = [0.0, -0.0, -0.001, 0.004, 0.005, 0.015, 0.025, 1.005, 2.675, 7.125, 12.5, 10.5]
+    especiales += [14.499999999999998, 2.0**52 / 100, 2.0**53, 5e-324, 1e300, -1e300]
+    especiales += [math.nan, math.inf, -math.inf]
     valores = [
         *rng.uniform(-100, 200, 50_000).tolist(),
         *np.round(rng.uniform(0, 100, 20_000), 3).tolist(),
@@ -1186,7 +1060,7 @@ def test_redondear_2_es_round_de_python_bit_a_bit():
         *_valores_frontera(),
         *especiales,
     ]
-    obtenido = sc_mod._redondear_2(np.array(valores, dtype=np.float64))
+    obtenido = core_mod._redondear_2(np.array(valores, dtype=np.float64))
     _mismos_bits(obtenido, [round(v, 2) for v in valores])
 
 
@@ -1204,29 +1078,14 @@ def test_sumar_como_python_es_sum_bit_a_bit():
         filas.append([-0.0] * sumandos)
         filas.append([12.35, 10.15, 7.5, 12.5, 0.0, 0.0][:sumandos])
         columnas = [np.array(col, dtype=np.float64) for col in zip(*filas, strict=True)]
-        obtenido = sc_mod._sumar_como_python(columnas)
+        obtenido = core_mod._sumar_como_python(columnas)
         _mismos_bits(obtenido, [sum(fila) for fila in filas])
 
 
 def test_score_entero_es_max_min_round_de_python():
-    totales = [
-        -5.5,
-        -0.5,
-        -0.0,
-        0.5,
-        1.5,
-        2.5,
-        24.5,
-        49.5,
-        50.5,
-        74.5,
-        99.5,
-        100.5,
-        101.0,
-        1e9,
-        *np.random.default_rng(1).uniform(-20, 130, 5_000).tolist(),
-    ]
-    obtenido = sc_mod._score_entero(np.array(totales, dtype=np.float64))
+    totales = [-5.5, -0.5, -0.0, 0.5, 1.5, 2.5, 24.5, 49.5, 50.5, 74.5, 99.5, 100.5, 101.0, 1e9]
+    totales += np.random.default_rng(1).uniform(-20, 130, 5_000).tolist()
+    obtenido = core_mod._score_entero(np.array(totales, dtype=np.float64))
     assert obtenido.tolist() == [max(0, min(round(t), 100)) for t in totales]
 
 
@@ -1235,19 +1094,17 @@ def test_score_entero_no_finito_lanza_lo_mismo_que_round(valor: float):
     with pytest.raises(Exception) as esperado:
         round(valor)
     with pytest.raises(type(esperado.value), match=str(esperado.value)):
-        sc_mod._score_entero(np.array([10.0, valor], dtype=np.float64))
+        core_mod._score_entero(np.array([10.0, valor], dtype=np.float64))
 
 
 def test_acotar_01_es_max_min_de_python():
     valores = [math.nan, -0.0, 0.0, 1.0, 1.0000000000000002, 0.9999999999999999, -1e-300]
     valores += [math.inf, -math.inf, 0.5, 2.0, -2.0]
-    obtenido = sc_mod._acotar_01(np.array(valores, dtype=np.float64))
+    obtenido = core_mod._acotar_01(np.array(valores, dtype=np.float64))
     _mismos_bits(obtenido, [max(0.0, min(1.0, v)) for v in valores])
 
 
-# ---------------------------------------------------------------------------
-# Afinidad por columnas contra la de iterrows
-# ---------------------------------------------------------------------------
+# ── Afinidad por columnas contra la de iterrows ─────────────────────────────
 
 _PORTFOLIOS = {
     "keywords": build_portfolio(keywords=["erp", "soporte", "mantenimiento", "sap"]),
@@ -1276,55 +1133,34 @@ def _vectores_deterministas(textos: list[str], **_k: object) -> np.ndarray:
     return np.array(filas)
 
 
+def _afinidad(
+    puntuar: Any, df: pd.DataFrame, cartera: AffinityPortfolio, *, embeddings: bool = True
+) -> tuple[AffinityBatch, list[list[str]]]:
+    """El lote puntuado y los textos que mandó codificar."""
+    with (
+        patch("services.embeddings.embeddings_available", return_value=embeddings),
+        patch("services.embeddings.encode_texts", side_effect=_vectores_deterministas) as encode,
+    ):
+        lote = puntuar(df, cartera)
+    return lote, [list(llamada.args[0]) for llamada in encode.call_args_list]
+
+
 @pytest.mark.parametrize("portfolio", list(_PORTFOLIOS), ids=list(_PORTFOLIOS))
 @pytest.mark.parametrize("columnas_fuera", [(), ("descripcion",), ("cpv", "titulo")])
 @pytest.mark.parametrize("embeddings", [False, True])
 def test_afinidad_por_columnas_identica(portfolio, columnas_fuera, embeddings):
     df = _df_afinidad(columnas_fuera)
     cartera = _PORTFOLIOS[portfolio]
-    textos: dict[str, list[list[str]]] = {"nuevo": [], "antes": []}
-
-    def _codificar(destino: str):
-        def _encode(textos_pedidos: list[str], **kwargs: object) -> np.ndarray:
-            textos[destino].append(list(textos_pedidos))
-            return _vectores_deterministas(textos_pedidos)
-
-        return _encode
-
-    with patch("services.embeddings.embeddings_available", return_value=embeddings):
-        with patch("services.embeddings.encode_texts", side_effect=_codificar("nuevo")):
-            nuevo = af_mod.score_affinity_batch(df, cartera)
-        with patch("services.embeddings.encode_texts", side_effect=_codificar("antes")):
-            antes = _score_affinity_batch_por_filas(df, cartera)
-
-    assert nuevo == antes
-    assert textos["nuevo"] == textos["antes"]
+    antes = _afinidad(_score_affinity_batch_por_filas, df, cartera, embeddings=embeddings)
+    assert _afinidad(af_mod.score_affinity_batch, df, cartera, embeddings=embeddings) == antes
 
 
 def test_afinidad_no_lee_la_opcion_future_infer_string():
     """pandas 4 retira ``future.infer_string``: con pandas>=3 inferir texto es fijo."""
     df = _df_afinidad(())
-    cartera = _PORTFOLIOS["todo"]
-    textos: dict[str, list[list[str]]] = {"nuevo": [], "antes": []}
-
-    def _codificar(destino: str):
-        def _encode(textos_pedidos: list[str], **kwargs: object) -> np.ndarray:
-            textos[destino].append(list(textos_pedidos))
-            return _vectores_deterministas(textos_pedidos)
-
-        return _encode
-
-    with patch("services.embeddings.embeddings_available", return_value=True):
-        with patch("services.embeddings.encode_texts", side_effect=_codificar("antes")):
-            antes = _score_affinity_batch_por_filas(df, cartera)
-        with (
-            patch.object(af_mod.pd, "get_option", side_effect=pd.errors.OptionError("retirada")),
-            patch("services.embeddings.encode_texts", side_effect=_codificar("nuevo")),
-        ):
-            nuevo = af_mod.score_affinity_batch(df, cartera)
-
-    assert nuevo == antes
-    assert textos["nuevo"] == textos["antes"]
+    antes = _afinidad(_score_affinity_batch_por_filas, df, _PORTFOLIOS["todo"])
+    with patch.object(af_mod.pd, "get_option", side_effect=pd.errors.OptionError("retirada")):
+        assert _afinidad(af_mod.score_affinity_batch, df, _PORTFOLIOS["todo"]) == antes
 
 
 def test_afinidad_sin_columna_de_ids_revienta_igual_que_antes():

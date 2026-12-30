@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from hashlib import sha256
 from typing import Literal, NamedTuple
 
-from services.condiciones_oficiales import restar_dias_habiles, sumar_dias_habiles
+from services.condiciones_oficiales import sumar_dias_habiles
 from shared.dates import es_fecha_plausible
 from shared.dto import TipoHitoPliego
 from shared.normalization import fold_text
@@ -133,10 +133,6 @@ _PATRONES_TIPO: tuple[tuple[TipoHitoPliego, re.Pattern[str]], ...] = (
     ),
 )
 
-#: Lo que solo importa mientras se prepara la oferta.
-_ANTES_DE_OFERTAR: frozenset[TipoHitoPliego] = frozenset(
-    {"consultas", "visita", "muestras", "presentacion"}
-)
 #: Lo que se pide a quien va a ser, o ya es, el adjudicatario.
 _DEL_ADJUDICATARIO: frozenset[TipoHitoPliego] = frozenset(
     {"documentacion", "garantia", "formalizacion"}
@@ -317,12 +313,11 @@ def calcular(regla: ReglaRelativa, anclas: Anclas) -> tuple[date, str] | None:
     desde: date | None = getattr(anclas, regla.ancla)
     if desde is None:
         return None
+    dias = -regla.dias if regla.sentido == "antes" else regla.dias
     if regla.unidad == "habiles":
-        contar = restar_dias_habiles if regla.sentido == "antes" else sumar_dias_habiles
-        fecha = contar(desde, regla.dias)
+        fecha = sumar_dias_habiles(desde, dias)
     else:
-        delta = timedelta(days=regla.dias)
-        fecha = desde - delta if regla.sentido == "antes" else desde + delta
+        fecha = desde + timedelta(days=dias)
     uno, varios = _UNIDADES[regla.unidad]
     cuantos = f"1 día {uno}" if regla.dias == 1 else f"{regla.dias} días {varios}"
     de, desde_texto = _NOMBRE_ANCLA[regla.ancla]

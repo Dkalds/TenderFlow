@@ -1,8 +1,4 @@
-"""Escenarios de búsqueda, seguimiento y alertas.
-
-Recorridos completos por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-"""
+"""Escenarios de búsqueda, seguimiento y alertas."""
 
 from __future__ import annotations
 
@@ -17,25 +13,14 @@ pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 def _sembrar_mercado() -> None:
     """Dos expedientes de software, ya clasificados, y una obra sin tecnología."""
-    sembrar_licitacion(
-        "EXP-SEG-SAP",
-        "Implantación SAP S/4HANA",
-        cpv="72000000",
-        importe=400_000.0,
-        ccaa="Madrid",
-        tecnologia="SAP",
-    )
-    sembrar_licitacion(
-        "EXP-SEG-ORACLE",
-        "Mantenimiento Oracle",
-        cpv="72500000",
-        importe=30_000.0,
-        ccaa="Madrid",
-        tecnologia="Oracle",
-    )
-    sembrar_licitacion(
-        "EXP-SEG-OBRA", "Reforma de cubierta", cpv="45000000", importe=900_000.0, ccaa="Galicia"
-    )
+    for id_externo, titulo, cpv, importe, ccaa, tecnologia in (
+        ("EXP-SEG-SAP", "Implantación SAP S/4HANA", "72000000", 400_000.0, "Madrid", "SAP"),
+        ("EXP-SEG-ORACLE", "Mantenimiento Oracle", "72500000", 30_000.0, "Madrid", "Oracle"),
+        ("EXP-SEG-OBRA", "Reforma de cubierta", "45000000", 900_000.0, "Galicia", None),
+    ):
+        sembrar_licitacion(
+            id_externo, titulo, cpv=cpv, importe=importe, ccaa=ccaa, tecnologia=tecnologia
+        )
 
 
 def test_cu02_buscar_filtrar_y_abrir_la_ficha(client, api_db):

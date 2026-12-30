@@ -1,10 +1,8 @@
 """El proceso desechable de cada PDF, con procesos de verdad.
 
-Los demás módulos sustituyen ``get_context`` por dobles. Aquí se recorre el
-camino de ``pliegos.yml`` entero: ``run_cli`` activa ``forkserver`` y cada PDF
+Recorre el camino de ``pliegos.yml``: ``run_cli`` activa ``forkserver`` y cada PDF
 nace de él. Va en un proceso aparte porque el servidor de forks es estado del
-proceso, y con el job como ``__main__`` porque así lo lanza ``python -m``: es lo
-que hace que cada hijo lo vuelva a ejecutar.
+proceso, y con el job como ``__main__`` porque así lo lanza ``python -m``.
 """
 
 from __future__ import annotations

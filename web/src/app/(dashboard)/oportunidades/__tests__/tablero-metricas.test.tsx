@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { TableroMetricas } from "../_components/tablero-metricas";
 import { importesPorFase } from "../_lib/fases";
@@ -25,8 +25,6 @@ function prevision() {
   return within(screen.getByText("Previsión del trimestre").closest<HTMLElement>("[data-slot=cifra]")!);
 }
 
-afterEach(cleanup);
-
 describe("TableroMetricas", () => {
   it("la previsión es la del trimestre en curso, no la del más lejano", () => {
     render(<TableroMetricas metrics={METRICAS} cargando={false} ahora={new Date(2026, 11, 21)} />);
@@ -45,19 +43,16 @@ describe("TableroMetricas", () => {
     expect(prevision().getByText("No se pudo cargar")).toBeInTheDocument();
   });
 
-  it("el hueco de importe se mide sobre las abiertas, y sin hueco no se menciona", () => {
+  it("el hueco de importe se mide sobre las abiertas, y una desierta no cuenta como perdida", () => {
     const { rerender } = render(<TableroMetricas metrics={METRICAS} cargando={false} />);
+    expect(screen.getByText("2 ganadas y 2 perdidas, histórico")).toBeInTheDocument();
     expect(
       screen.getByText("1 de 4 abiertas sin importe comparable, fuera del valor y la previsión"),
     ).toBeInTheDocument();
 
+    // Sin hueco no se menciona.
     rerender(<TableroMetricas metrics={{ ...METRICAS, pipeline_sin_importe: 0 }} cargando={false} />);
     expect(screen.queryByText(/sin importe comparable/)).not.toBeInTheDocument();
-  });
-
-  it("una desierta no cuenta como perdida", () => {
-    render(<TableroMetricas metrics={METRICAS} cargando={false} />);
-    expect(screen.getByText("2 ganadas y 2 perdidas, histórico")).toBeInTheDocument();
   });
 });
 

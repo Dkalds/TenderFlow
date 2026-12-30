@@ -1,140 +1,66 @@
-/**
- * Tests for web/src/lib/auth.tsx
- *
- * Covers: SessionProvider, useSession hook, admin detection,
- *         session refresh, unauthenticated state.
- */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider, useSession } from "@/lib/auth";
 import { respuestaDeContrato } from "@/test/contrato";
+import { respuesta } from "@/test/respuesta-api";
 
 const YO = respuestaDeContrato("/api/v1/auth/me");
 
-function createWrapper(retry: boolean | number = false) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry, retryDelay: 0, gcTime: 0 },
-    },
-  });
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>
+/** Monta la sesión con lo que `/auth/me` responde en cada llamada (la última se repite). */
+function sesion(respuestas: Array<() => Response>, retry: false | number = false) {
+  const fetchMock = vi.fn(async () => (respuestas.length > 1 ? respuestas.shift()! : respuestas[0])());
+  vi.stubGlobal("fetch", fetchMock);
+  const client = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 0 } } });
+  const { result } = renderHook(() => useSession(), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>
         <SessionProvider>{children}</SessionProvider>
       </QueryClientProvider>
-    );
-  };
+    ),
+  });
+  return { result, fetchMock };
 }
 
-function mockFetchMe(status: number, body: unknown) {
-  const jsonFn = vi.fn().mockResolvedValue(body);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      json: jsonFn,
-    }),
-  );
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+const admin = { ...YO, email: "admin@test.com", is_admin: true };
+const anonimo = { isAuthenticated: false, user: null };
 
 describe("useSession", () => {
-  beforeEach(() => {
-    mockFetchMe(200, { ...YO, email: "admin@test.com", is_admin: true });
-  });
-
-  it("throws when used outside SessionProvider", () => {
+  it("fuera de SessionProvider lanza", () => {
     expect(() => renderHook(() => useSession())).toThrow("useSession must be used within a SessionProvider");
   });
 
-  it("returns authenticated user data", async () => {
-    const { result } = renderHook(() => useSession(), {
-      wrapper: createWrapper(),
-    });
+  it.each([
+    ["un administrador", () => respuesta(200, admin), { isAuthenticated: true, isAdmin: true, user: admin }],
+    ["quien no lo es", () => respuesta(200, { ...YO, is_admin: false }), { isAuthenticated: true, isAdmin: false }],
+    ["401: sin sesión, sin error", () => respuesta(401, {}), { ...anonimo, error: null }],
+    ["403: sin sesión, sin error", () => respuesta(403, {}), { ...anonimo, error: null }],
+    ["5xx: error, no usuario anónimo", () => respuesta(503, {}), { ...anonimo, error: expect.any(Error) }],
+    [
+      "fallo de red: error, no sesión cerrada",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      { ...anonimo, error: expect.any(Error) },
+    ],
+  ])("%s", async (_caso, responder, esperado) => {
+    const { result } = sesion([responder]);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.isAuthenticated).toBe(true);
-    expect(result.current.isAdmin).toBe(true);
-    expect(result.current.user?.email).toBe("admin@test.com");
-  });
-
-  it("detects non-admin users", async () => {
-    mockFetchMe(200, { ...YO, user_id: 2, email: "user@test.com", is_admin: false });
-    const { result } = renderHook(() => useSession(), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.isAuthenticated).toBe(true);
-    expect(result.current.isAdmin).toBe(false);
-  });
-
-  it("returns isAuthenticated=false on 401", async () => {
-    mockFetchMe(401, { detail: "Unauthorized" });
-    const { result } = renderHook(() => useSession(), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.isAuthenticated).toBe(false);
-    expect(result.current.user).toBeNull();
-  });
-
-  it("403 también es «sin sesión», sin error", async () => {
-    mockFetchMe(403, { detail: "Forbidden" });
-    const { result } = renderHook(() => useSession(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.user).toBeNull();
-    expect(result.current.error).toBeNull();
-  });
-
-  it("un 5xx no es «sin sesión»: queda como error, no como usuario anónimo", async () => {
-    mockFetchMe(503, { detail: "Arrancando" });
-    const { result } = renderHook(() => useSession(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.isAuthenticated).toBe(false);
-    expect(result.current.error).toBeInstanceOf(Error);
-  });
-
-  it("un fallo de red queda como error, no como sesión cerrada", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    const { result } = renderHook(() => useSession(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.isAuthenticated).toBe(false);
-    expect(result.current.error).toBeInstanceOf(Error);
+    expect(result.current).toMatchObject(esperado);
   });
 
   it("reintenta con la política del QueryClient y recupera la sesión tras un 5xx", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false, status: 503, json: vi.fn().mockResolvedValue({}) })
-      .mockResolvedValue({ ok: true, status: 200, json: vi.fn().mockResolvedValue(YO) });
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useSession(), { wrapper: createWrapper(1) });
+    const { result, fetchMock } = sesion([() => respuesta(503, {}), () => respuesta(200, YO)], 1);
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
     expect(result.current.user?.user_id).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("refresh vuelve a pedir la sesión y publica la nueva", async () => {
-    const sesion = (is_admin: boolean) => ({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({ ...YO, is_admin }),
-    });
-    const fetchMock = vi.fn().mockResolvedValueOnce(sesion(false)).mockResolvedValue(sesion(true));
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useSession(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
-    expect(result.current.isAdmin).toBe(false);
-
+  it("`refresh` vuelve a pedir la sesión", async () => {
+    const { result } = sesion([() => respuesta(401, {}), () => respuesta(200, YO)]);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
     await act(() => result.current.refresh());
-
-    await waitFor(() => expect(result.current.isAdmin).toBe(true));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
   });
 });

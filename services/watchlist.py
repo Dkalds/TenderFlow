@@ -11,20 +11,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from db.repositories.watchlist import WatchlistRepository
-from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.numeric import formatear_euros
 
-log = get_logger(__name__)
-
 _repo = WatchlistRepository()
-
-
-def query_licitaciones_batch(
-    entries: list[dict[str, Any]], default_since: str
-) -> dict[int, list[dict[str, Any]]]:
-    """Candidatas de cada entrada watchlist, por su ``id``; una consulta por ventana."""
-    return _repo.query_licitaciones_batch(entries, default_since)
+query_licitaciones_batch = _repo.query_licitaciones_batch
+load_pending_digests = _repo.load_pending_digests
+mark_digests_sent = _repo.mark_digests_sent
 
 
 def store_pending_digest(
@@ -69,16 +62,6 @@ def store_pending_digests(
         matched_at=matched_at,
         user_id=user_id,
     )
-
-
-def load_pending_digests(frequency: str) -> list[dict[str, Any]]:
-    """Carga los digests pendientes (no enviados) para una frecuencia dada."""
-    return _repo.load_pending_digests(frequency)
-
-
-def mark_digests_sent(digest_ids: list[int]) -> None:
-    """Marca los digests como enviados."""
-    _repo.mark_digests_sent(digest_ids)
 
 
 #: Cuánto se reintenta un resumen que no sale antes de darlo por perdido: un

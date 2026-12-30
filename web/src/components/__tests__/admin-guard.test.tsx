@@ -1,124 +1,60 @@
-/**
- * Tests for web/src/components/admin-guard.tsx
- *
- * Covers: renders children for admin, shows the restricted notice for non-admin,
- *         shows loading skeleton while session resolves, redirects
- *         to login when unauthenticated, and does not when `/auth/me` failed.
- */
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AdminGuard } from "@/components/admin-guard";
 import { SessionProvider } from "@/lib/auth";
 import { respuestaDeContrato } from "@/test/contrato";
+import { conProveedores } from "@/test/proveedores";
+import { apiResponde, servir } from "@/test/respuesta-api";
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
-  usePathname: () => "/admin",
-}));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/admin" }));
 
 const YO = respuestaDeContrato("/api/v1/auth/me");
+const CONTENIDO = "Contenido de administración";
 
-import { AdminGuard } from "@/components/admin-guard";
-
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, gcTime: 0 },
-    },
-  });
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>{children}</SessionProvider>
-      </QueryClientProvider>
-    );
-  };
-}
-
-function mockFetchMe(status: number, body: unknown) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      json: vi.fn().mockResolvedValue(body),
-    }),
+const pintar = () =>
+  render(
+    <SessionProvider>
+      <AdminGuard>
+        <p>{CONTENIDO}</p>
+      </AdminGuard>
+    </SessionProvider>,
+    { wrapper: conProveedores() },
   );
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  push.mockReset();
-});
 
 describe("AdminGuard", () => {
-  it("renders children when user is admin", async () => {
-    mockFetchMe(200, { ...YO, is_admin: true });
-    render(
-      <AdminGuard>
-        <div data-testid="admin-content">Admin Content</div>
-      </AdminGuard>,
-      { wrapper: createWrapper() },
-    );
-    const content = await screen.findByTestId("admin-content");
-    expect(content).toBeDefined();
-    expect(content.textContent).toBe("Admin Content");
+  it("a quien administra le pinta el contenido", async () => {
+    apiResponde(200, { ...YO, is_admin: true });
+    pintar();
+    expect(await screen.findByText(CONTENIDO)).toBeInTheDocument();
   });
 
-  it("shows access restricted when user is not admin", async () => {
-    mockFetchMe(200, { ...YO, user_id: 2, is_admin: false });
-    render(
-      <AdminGuard>
-        <div data-testid="admin-content">Admin Content</div>
-      </AdminGuard>,
-      { wrapper: createWrapper() },
-    );
-    const restricted = await screen.findByText("Acceso restringido");
-    expect(restricted).toBeDefined();
-    expect(screen.queryByTestId("admin-content")).toBeNull();
+  it("a quien no administra le dice que el acceso es restringido", async () => {
+    apiResponde(200, { ...YO, user_id: 2, is_admin: false });
+    pintar();
+    expect(await screen.findByText("Acceso restringido")).toBeInTheDocument();
+    expect(screen.queryByText(CONTENIDO)).toBeNull();
   });
 
   it("sin sesión (401) manda a /login", async () => {
-    mockFetchMe(401, { detail: "Unauthorized" });
-    render(
-      <AdminGuard>
-        <div>Admin Content</div>
-      </AdminGuard>,
-      { wrapper: createWrapper() },
-    );
+    apiResponde(401, { detail: "Unauthorized" });
+    pintar();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/login"));
   });
 
   it("si /auth/me falla (5xx) pinta el error con Reintentar y no manda a /login", async () => {
-    mockFetchMe(503, { detail: "Arrancando" });
-    render(
-      <AdminGuard>
-        <div data-testid="admin-content">Admin Content</div>
-      </AdminGuard>,
-      { wrapper: createWrapper() },
-    );
+    apiResponde(503, { detail: "Arrancando" });
+    pintar();
     expect(await screen.findByText("No se pudo comprobar tu sesión")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("admin-content")).toBeNull();
+    expect(screen.queryByText(CONTENIDO)).toBeNull();
   });
 
-  it("shows loading skeleton while session resolves", () => {
-    // Don't resolve the fetch — keep loading
-    vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
-    const { container } = render(
-      <AdminGuard>
-        <div data-testid="admin-content">Admin Content</div>
-      </AdminGuard>,
-      { wrapper: createWrapper() },
-    );
-    // El esqueleto de la casa (`Skeleton`), no el `animate-pulse` de shadcn:
-    // un solo lenguaje de carga en toda la consola.
-    const skeletons = container.querySelectorAll('[data-slot="skeleton"]');
-    expect(skeletons.length).toBeGreaterThan(0);
-    expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
+  it("mientras la sesión se resuelve pinta el esqueleto de la casa, no el `animate-pulse` de shadcn", () => {
+    servir(() => new Promise(() => {}));
+    const { container } = pintar();
+    expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    expect(container.querySelector(".animate-pulse")).toBeNull();
   });
 });

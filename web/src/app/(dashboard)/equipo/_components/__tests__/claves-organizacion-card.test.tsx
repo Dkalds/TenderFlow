@@ -1,50 +1,31 @@
 /** Equipo › Integraciones: claves de API de la organización (CU-41). */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { respuestaDeContrato } from "@/test/contrato";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
+import { escrituras, respuesta, servir } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { ClavesOrganizacionCard } from "@/app/(dashboard)/equipo/_components/claves-organizacion-card";
 
-const RUTA = "/api/v1/organizations/21/api-keys";
-const fetchMock = vi.fn();
-let alta: { status: number; body: unknown };
+const CREADA = { id: 32, name: "ERP", api_key: "tf_creada" }; // pragma: allowlist secret -- token de prueba
 
-function altas() {
-  return fetchMock.mock.calls
-    .filter(([url, init]) => String(url) === RUTA && (init as RequestInit | undefined)?.method === "POST")
-    .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
-}
-
-function renderTarjeta() {
-  return render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <ClavesOrganizacionCard organizationId={21} />
-    </QueryClientProvider>,
+/** Pinta la tarjeta con esa respuesta al alta. */
+function renderTarjeta(alta = respuesta(201, CREADA)) {
+  const fetchMock = servir((_url, metodo) =>
+    metodo === "POST" ? alta : respuestaDeContrato("/api/v1/organizations/{organization_id}/api-keys"),
   );
+  render(<ClavesOrganizacionCard organizationId={21} />, { wrapper: conProveedores() });
+  return fetchMock;
 }
 
-beforeEach(() => {
-  alta = { status: 201, body: { id: 32, name: "ERP", api_key: "tf_creada" } }; // pragma: allowlist secret -- token de prueba
-  fetchMock.mockImplementation((_url: unknown, init?: RequestInit) => {
-    const r =
-      init?.method === "POST"
-        ? alta
-        : { status: 200, body: respuestaDeContrato("/api/v1/organizations/{organization_id}/api-keys") };
-    return Promise.resolve(
-      new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } }),
-    );
-  });
-  vi.stubGlobal("fetch", fetchMock);
-});
+const crear = () => fireEvent.click(screen.getByRole("button", { name: "Crear clave" }));
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
+function rellenar(permiso: string) {
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "ERP" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: permiso }));
+}
 
 describe("Claves de la organización", () => {
   it("dice qué abre cada clave, quién la creó y si ya no gestiona el equipo", async () => {
@@ -56,36 +37,32 @@ describe("Claves de la organización", () => {
   });
 
   it("no crea una clave sin nombre ni permisos", async () => {
-    renderTarjeta();
-    fireEvent.click(screen.getByRole("button", { name: "Crear clave" }));
+    const fetchMock = renderTarjeta();
+    crear();
     expect(await screen.findByText("Escribe un nombre.")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Qué puede hacer" })).toHaveAccessibleDescription(
       "Elige al menos un permiso.",
     );
-    expect(altas()).toHaveLength(0);
+    expect(escrituras(fetchMock)).toEqual([]);
   });
 
   it("la crea con los permisos marcados y enseña el secreto una vez", async () => {
-    renderTarjeta();
-    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "ERP" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Ver las oportunidades del equipo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Crear clave" }));
+    const fetchMock = renderTarjeta();
+    rellenar("Ver las oportunidades del equipo");
+    crear();
 
     expect(await screen.findByText("tf_creada")).toBeInTheDocument();
-    expect(altas()).toEqual([{ name: "ERP", scopes: ["pursuits:read"], expires_days: 365 }]);
+    const alta = { name: "ERP", scopes: ["pursuits:read"], expires_days: 365 };
+    expect(escrituras(fetchMock)).toEqual([["POST", "/api/v1/organizations/21/api-keys", alta]]);
     fireEvent.click(screen.getByRole("button", { name: "Ya la he guardado" }));
     expect(screen.queryByText("tf_creada")).not.toBeInTheDocument();
   });
 
   it("con la sesión antigua ofrece volver a entrar", async () => {
-    alta = {
-      status: 403,
-      body: { type: "https://licitaciones-sap/errors/reauthentication-required", detail: "Reauthenticate" },
-    };
-    renderTarjeta();
-    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "ERP" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Empresas" }));
-    fireEvent.click(screen.getByRole("button", { name: "Crear clave" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Volver a entrar" })).toBeInTheDocument());
+    const type = "https://licitaciones-sap/errors/reauthentication-required";
+    renderTarjeta(respuesta(403, { type, detail: "Reauthenticate" }));
+    rellenar("Empresas");
+    crear();
+    expect(await screen.findByRole("button", { name: "Volver a entrar" })).toBeInTheDocument();
   });
 });

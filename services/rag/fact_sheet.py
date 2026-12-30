@@ -19,67 +19,21 @@ from llm.disponibilidad import anotar_respuesta
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
 from observability.logging import get_logger
 from services.rag._fact_sheet_parsing import (
-    _DOC_MAX_CONTEXT_CHARS as _DOC_MAX_CONTEXT_CHARS,
-)
-from services.rag._fact_sheet_parsing import (
-    _DOC_TERMS as _DOC_TERMS,
-)
-from services.rag._fact_sheet_parsing import (
-    _MAX_QUOTE_CHARS as _MAX_QUOTE_CHARS,
-)
-from services.rag._fact_sheet_parsing import (
-    _MIN_FRAGMENTO_CHARS as _MIN_FRAGMENTO_CHARS,
-)
-from services.rag._fact_sheet_parsing import (
-    _TOPIC_TERMS as _TOPIC_TERMS,
-)
-from services.rag._fact_sheet_parsing import (
-    _counts as _counts,
-)
-from services.rag._fact_sheet_parsing import (
-    _family_limit as _family_limit,
-)
-from services.rag._fact_sheet_parsing import (
-    _fusionar_documentos as _fusionar_documentos,
-)
-from services.rag._fact_sheet_parsing import (
-    _indexar_paginas as _indexar_paginas,
-)
-from services.rag._fact_sheet_parsing import (
-    _IndicePaginas as _IndicePaginas,
-)
-from services.rag._fact_sheet_parsing import (
-    _normalize_quote as _normalize_quote,
-)
-from services.rag._fact_sheet_parsing import (
-    _page_score as _page_score,
-)
-from services.rag._fact_sheet_parsing import (
-    _Pagina as _Pagina,
-)
-from services.rag._fact_sheet_parsing import (
-    _parse_facts as _parse_facts_impl,
-)
-from services.rag._fact_sheet_parsing import (
-    _select_document_pages as _select_document_pages,
-)
-from services.rag._fact_sheet_parsing import (
-    _select_pages as _select_pages,
-)
-from services.rag._fact_sheet_parsing import (
-    _validate_fact_evidence as _validate_fact_evidence_impl,
+    _DOC_TERMS,
+    _MAX_CONTEXT_CHARS,
+    _TOPIC_TERMS,
+    _counts,
+    _family_limit,
+    _fusionar_documentos,
+    _indexar_paginas,
+    _IndicePaginas,
+    _parse_facts,
+    _select_document_pages,
+    _select_pages,
+    _validate_fact_evidence,
 )
 from services.rag._fact_sheet_parsing import (
     _validated_evidence as _validated_evidence,
-)
-from services.rag._fact_sheet_parsing import (
-    cita_literal_en_texto as cita_literal_en_texto,
-)
-from services.rag._fact_sheet_parsing import (
-    facts_summary_text as facts_summary_text,
-)
-from services.rag._fact_sheet_parsing import (
-    normalizar_texto_cita as normalizar_texto_cita,
 )
 from services.rag.contraste_oficial import TOLERANCIA_PESO
 from services.rag.ficha_vigente import contradicciones, ficha_vigente
@@ -97,22 +51,6 @@ from shared.tender_facts import (
 )
 
 log = get_logger(__name__)
-
-
-def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
-    """Delegación que preserva ``services.rag.fact_sheet.log`` como logger activo."""
-    return _parse_facts_impl(payload, logger=log)
-
-
-def _validate_fact_evidence(
-    facts: TenderFactSheet,
-    pages: list[_Pagina],
-    *,
-    indice: _IndicePaginas | None = None,
-    dudosos: TenderFactSheet | None = None,
-) -> tuple[TenderFactSheet, int]:
-    """Delegación que preserva ``services.rag.fact_sheet.log`` como logger activo."""
-    return _validate_fact_evidence_impl(facts, pages, indice=indice, logger=log, dudosos=dudosos)
 
 
 # v4: mismo esquema de datos que v3, pero la pregunta vuelve a caber en el
@@ -176,11 +114,6 @@ def _validate_fact_evidence(
 # simulador marcaba «Temeraria» desde el 25 % cuando puede serlo antes. El bump
 # reencola las fichas guardadas sin saber sobre qué se mide su umbral.
 EXTRACTION_VERSION = "tender-facts-v10"
-# Por debajo de ``MAX_CONTEXT_CHARS_EXTRACTION`` (llm/prompts.py): cada página
-# añade su cabecera ``--- Fragmento de pliego (…) ---``, y el bloque de CONTEXTO
-# que se pasa del presupuesto se corta por el final — justo las últimas páginas.
-_MAX_CONTEXT_CHARS = 56_000
-_MAX_PAGES = 40
 _MAX_OUTPUT_TOKENS = 8000
 # Tope total de cada llamada al modelo, no por lectura. La ficha hace dos (la
 # general y la de documentos), y una tercera si algo quedó en duda, y todas tienen
@@ -427,8 +360,7 @@ def register_document_fetcher(fetcher: DocumentFetcher | None) -> DocumentFetche
 
     Invierte la dependencia ``services/rag/fact_sheet.py -> scraper.document_fetcher``:
     los puntos de entrada (``scheduler/worker.py``, ``api/app.py`` vía
-    ``scheduler``, ``tests/conftest.py``) inyectan la implementación al arrancar
-    o por el parámetro ``fetcher`` de :func:`ensure_documents_ready`.
+    ``scheduler``, ``tests/conftest.py``) inyectan la implementación al arrancar.
     Devuelve el colaborador anterior.
     """
     global _document_fetcher
@@ -469,7 +401,6 @@ def ensure_documents_ready(
     tipos: frozenset[str] = TIPOS_PLIEGO,
     max_documentos: int = _ONDEMAND_MAX_DOCUMENTS,
     orden: Callable[[Mapping[str, object]], int] | None = None,
-    fetcher: DocumentFetcher | None = None,
 ) -> dict[str, int]:
     """Descarga+extrae bajo demanda los adjuntos pendientes de una licitación.
 
@@ -530,17 +461,16 @@ def ensure_documents_ready(
     if not objetivos:
         return counts
 
-    descargar = fetcher or _document_fetcher
-    if descargar is None:
+    if _document_fetcher is None:
         raise RuntimeError(
             "No hay colaborador de descarga registrado para ensure_documents_ready; "
-            "llama a register_document_fetcher() al arrancar o pasa fetcher=."
+            "llama a register_document_fetcher() al arrancar."
         )
 
     for row in objetivos:
         counts["attempted"] += 1
         try:
-            outcome = descargar(row)
+            outcome = _document_fetcher(row)
         except Exception as exc:
             log.warning(
                 "fact_sheet_ondemand_fetch_failed",
@@ -741,7 +671,9 @@ class ExtraccionHechos:
 
 
 def _construir_docs_extraccion(
-    licitacion_id: str, selected: list[PaginaConCita]
+    licitacion_id: str,
+    selected: list[PaginaConCita],
+    titulo: str = "Ficha estructurada del pliego",
 ) -> list[dict[str, object]]:
     """Empaqueta las páginas seleccionadas en el formato que espera ``stream_llm_response``."""
     chunks = [
@@ -750,18 +682,11 @@ def _construir_docs_extraccion(
             "page_number": int(page["page_number"]),
             "tipo": page.get("tipo"),
             "filename": page.get("filename"),
-            "texto": page["texto"],
+            "texto": page.get("texto") or "",
         }
         for page in selected
     ]
-    return [
-        {
-            "id_externo": licitacion_id,
-            "titulo": "Ficha estructurada del pliego",
-            "descripcion": "",
-            "chunks": chunks,
-        }
-    ]
+    return [{"id_externo": licitacion_id, "titulo": titulo, "descripcion": "", "chunks": chunks}]
 
 
 def _consumir_stream_con_tope(
@@ -1186,6 +1111,28 @@ def _persistir_extraccion(
     )
 
 
+def _persistir_fallo(
+    sheets: TenderFactSheetsRepository,
+    licitacion_id: str,
+    model: str,
+    exc: Exception,
+    *,
+    cuenta_intento: bool,
+) -> None:
+    """Deja la ficha ``failed`` con el detalle del error."""
+    sheets.upsert(
+        licitacion_id=licitacion_id,
+        status="failed",
+        extraction_version=pregunta_vigente().version,
+        model=model,
+        facts=None,
+        field_count=0,
+        evidence_count=0,
+        error_detail=str(exc)[:2000],
+        cuenta_intento=cuenta_intento,
+    )
+
+
 def extract_fact_sheet(
     licitacion_id: str,
     *,
@@ -1244,17 +1191,7 @@ def extract_fact_sheet(
         # tampoco es un fallo de la ficha.
         raise
     except Exception as exc:
-        sheets.upsert(
-            licitacion_id=licitacion_id,
-            status="failed",
-            extraction_version=pregunta_vigente().version,
-            model=model,
-            facts=None,
-            field_count=0,
-            evidence_count=0,
-            error_detail=str(exc)[:2000],
-            cuenta_intento=ultimo_intento,
-        )
+        _persistir_fallo(sheets, licitacion_id, model, exc, cuenta_intento=ultimo_intento)
         raise
 
     record = ficha_vigente(sheets.get(licitacion_id))
@@ -1335,15 +1272,11 @@ def run_background_extraction(
     except ValueError as exc:
         destino = exc.licitacion_id if isinstance(exc, SinPaginasError) else licitacion_id
         try:
-            TenderFactSheetsRepository().upsert(
-                licitacion_id=destino,
-                status="failed",
-                extraction_version=pregunta_vigente().version,
-                model=model,
-                facts=None,
-                field_count=0,
-                evidence_count=0,
-                error_detail=str(exc)[:2000],
+            _persistir_fallo(
+                TenderFactSheetsRepository(),
+                destino,
+                model,
+                exc,
                 # El resto ya lo guardó y lo contó `extract_fact_sheet`.
                 cuenta_intento=ultimo_intento and isinstance(exc, SinPaginasError),
             )
@@ -1360,22 +1293,15 @@ def run_background_extraction(
                 exc_info=True,
             )
         return exc.reintentable if isinstance(exc, SinPaginasError) else True
-    except (LLMAuthError, LLMModelUnavailableError) as exc:
-        # ``extract_fact_sheet`` ya dejó el ``failed``. La misma llamada
-        # fallaría igual hasta que alguien cambie la key o el modelo.
-        log.warning(
-            "fact_sheet_background_extract_failed",
-            licitacion_id=licitacion_id,
-            error=str(exc),
-        )
-        return False
     except Exception as exc:
         log.warning(
             "fact_sheet_background_extract_failed",
             licitacion_id=licitacion_id,
             error=str(exc),
         )
-        return True
+        # ``extract_fact_sheet`` ya dejó el ``failed``. Con la key o el modelo mal,
+        # la misma llamada fallaría igual hasta que alguien los cambie.
+        return not isinstance(exc, LLMAuthError | LLMModelUnavailableError)
 
     try:
         from services.tech_signal import ingest_llm_technologies

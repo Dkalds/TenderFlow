@@ -254,9 +254,9 @@ def _divergencias_sql() -> dict[str, str]:
 class Lote:
     """Resultado de un lote del backfill o de la verificación."""
 
-    #: Última ``id_externo`` del lote: el cursor del siguiente. ``None`` si el
-    #: lote salió vacío, o sea, si ya no quedan filas.
-    hasta: str | None
+    #: Última clave del lote: el cursor del siguiente. ``None`` si el lote salió
+    #: vacío, o sea, si ya no quedan filas.
+    hasta: str | int | None
     filas: int
     #: Filas con al menos una sombra divergente (verificación) o filas
     #: reescritas (backfill).
@@ -264,19 +264,61 @@ class Lote:
     detalle: dict[str, int]
 
 
-_SQL_FIN_DE_LOTE = (
-    "SELECT max(id_externo), count(*) FROM ("
-    "SELECT id_externo FROM licitaciones WHERE id_externo > %s "
-    "ORDER BY id_externo LIMIT %s) s"
-)
-
-
-def _fin_de_lote(c: _PgConnAdapter, desde: str, tamano: int) -> tuple[str | None, int]:
+def _fin_de_lote(
+    c: _PgConnAdapter, tabla: str, pk: str, desde: str | int, tamano: int
+) -> tuple[str | int | None, int]:
     """Última clave y número de filas del lote que empieza después de ``desde``."""
-    fila = c.execute(_SQL_FIN_DE_LOTE, (desde, tamano)).fetchone()
+    fila = c.execute(
+        f"SELECT max({pk}), count(*) FROM ("
+        f"SELECT {pk} FROM {tabla} WHERE {pk} > %s ORDER BY {pk} LIMIT %s) s",
+        (desde, tamano),
+    ).fetchone()
     if fila is None or fila[0] is None:
         return None, 0
-    return str(fila[0]), int(fila[1])
+    return fila[0], int(fila[1])
+
+
+def ejecutar_relleno(tabla: str, pk: str, sql: str, desde: str | int, tamano: int) -> Lote:
+    """Corre el ``UPDATE`` de un backfill sobre las ``tamano`` filas siguientes a ``desde``.
+
+    ``tabla`` y ``pk`` son identificadores del código, nunca de entrada externa.
+    Una transacción por lote y ``lock_timeout`` corto a propósito: si el lote
+    choca con los locks de fila de una ingesta en curso, falla en dos segundos y
+    el script lo reintenta, en vez de hacer esperar a la ingesta.
+    """
+    with connect() as c:
+        c.execute("SET LOCAL lock_timeout = 2000")
+        c.execute("SET LOCAL statement_timeout = 60000")
+        hasta, filas = _fin_de_lote(c, tabla, pk, desde, tamano)
+        if hasta is None:
+            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
+        c.execute(sql, (desde, hasta))
+        afectadas = max(c.rowcount, 0)
+    return Lote(hasta=hasta, filas=filas, afectadas=afectadas, detalle={})
+
+
+def ejecutar_verificacion(
+    tabla: str, pk: str, sql: str, claves: tuple[str, ...], desde: str | int, tamano: int
+) -> Lote:
+    """Cuenta, sin escribir, cuánto se aparta cada sombra en el lote siguiente.
+
+    ``sql`` devuelve filas, divergentes y una columna por cada una de ``claves``.
+    Por lotes igual que el backfill: un ``count`` sobre la tabla entera es un
+    seq scan de 1,3 M filas que cruza el ``statement_timeout`` del rol.
+    """
+    with connect_read() as c:
+        c.execute("SET LOCAL statement_timeout = 60000")
+        hasta, _ = _fin_de_lote(c, tabla, pk, desde, tamano)
+        if hasta is None:
+            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
+        fila = c.execute(sql, (desde, hasta)).fetchone()
+    filas, divergentes, *resto = (int(v or 0) for v in fila)
+    return Lote(
+        hasta=hasta,
+        filas=filas,
+        afectadas=divergentes,
+        detalle=dict(zip(claves, resto, strict=True)),
+    )
 
 
 def _sql_rellenar() -> str:
@@ -298,34 +340,15 @@ def _sql_rellenar() -> str:
     )
 
 
-def rellenar_lote(
-    desde: str,
-    tamano: int,
-    *,
-    lock_timeout_ms: int = 2000,
-    statement_timeout_ms: int = 60000,
-) -> Lote:
+def rellenar_lote(desde: str, tamano: int) -> Lote:
     """Rellena las sombras de las ``tamano`` filas siguientes a ``desde``.
 
-    Una transacción por lote. Sólo reescribe las filas cuya sombra **diverge**
-    de su columna vieja, así que es idempotente y reanudable: repetirlo sobre
-    un rango ya rellenado no escribe nada, y una fila que otro escritor tocó
-    después del primer pase (``scripts/fix_dates_adjudicaciones.py``, ya retirado, un
+    Sólo reescribe las filas cuya sombra **diverge** de su columna vieja, así
+    que es idempotente y reanudable: repetirlo sobre un rango ya rellenado no
+    escribe nada, y una fila que otro escritor tocó después del primer pase (un
     ``UPDATE`` a mano) se corrige en el siguiente.
-
-    ``lock_timeout`` corto a propósito: si el lote choca con los locks de fila
-    de una ingesta en curso, falla en dos segundos y el script lo reintenta, en
-    vez de hacer esperar a la ingesta detrás del backfill.
     """
-    with connect() as c:
-        c.execute(f"SET LOCAL lock_timeout = {int(lock_timeout_ms)}")
-        c.execute(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}")
-        hasta, filas = _fin_de_lote(c, desde, tamano)
-        if hasta is None:
-            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
-        c.execute(_sql_rellenar(), (desde, hasta))
-        afectadas = max(c.rowcount, 0)
-    return Lote(hasta=hasta, filas=filas, afectadas=afectadas, detalle={})
+    return ejecutar_relleno("licitaciones", "id_externo", _sql_rellenar(), desde, tamano)
 
 
 def _sql_verificar() -> str:
@@ -368,45 +391,8 @@ DETALLE_VERIFICACION: tuple[str, ...] = (
 )
 
 
-def verificar_lote(desde: str, tamano: int, *, statement_timeout_ms: int = 60000) -> Lote:
-    """Cuenta, sin escribir, cuánto se aparta cada sombra en el lote siguiente.
-
-    Por lotes igual que el backfill: un ``count`` sobre la tabla entera es un
-    seq scan de 1,3 M filas que cruza el ``statement_timeout`` del rol.
-    """
-    with connect_read() as c:
-        c.execute(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}")
-        hasta, _ = _fin_de_lote(c, desde, tamano)
-        if hasta is None:
-            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
-        fila = c.execute(_sql_verificar(), (desde, hasta)).fetchone()
-    filas, divergentes, *resto = (int(v or 0) for v in fila)
-    return Lote(
-        hasta=hasta,
-        filas=filas,
-        afectadas=divergentes,
-        detalle=dict(zip(DETALLE_VERIFICACION, resto, strict=True)),
+def verificar_lote(desde: str | int, tamano: int) -> Lote:
+    """Cuenta, sin escribir, cuánto se aparta cada sombra en el lote siguiente."""
+    return ejecutar_verificacion(
+        "licitaciones", "id_externo", _sql_verificar(), DETALLE_VERIFICACION, desde, tamano
     )
-
-
-# `pg_attribute` y no `information_schema.columns`: la vista del estándar
-# evalúa privilegios columna a columna sobre todo el catálogo antes de filtrar,
-# y esta consulta corre en cada chunk del upsert. `to_regclass` resuelve la
-# tabla por el search_path, igual que el `INSERT` que viene después.
-_SQL_COLUMNAS_SOMBRA = (
-    "SELECT count(*) FROM pg_catalog.pg_attribute "
-    "WHERE attrelid = to_regclass('licitaciones') "
-    "AND attnum > 0 AND NOT attisdropped AND attname = ANY(%s)"
-)
-
-
-def sombras_disponibles(c: _PgConnAdapter) -> bool:
-    """``True`` si las cuatro columnas de ``v133`` existen en ``licitaciones``.
-
-    La escritura dual depende de esto y no de un flag: el código puede llegar a
-    producción antes que la migración —producción ha llegado a ir quince
-    revisiones por detrás— y un ``INSERT`` con columnas que no existen tumbaría
-    toda la ingesta.
-    """
-    fila = c.execute(_SQL_COLUMNAS_SOMBRA, ([s for s, _ in COLUMNAS_SOMBRA],)).fetchone()
-    return fila is not None and int(fila[0]) == len(COLUMNAS_SOMBRA)

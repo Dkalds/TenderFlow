@@ -1,15 +1,12 @@
-"""v144: lo que tiene que cubrir el índice de la analítica de Mercado.
+"""Las agregaciones de Mercado sin filtros solo leen columnas de ``idx_lic_analitica``.
 
-Las agregaciones de Mercado sin filtros no leen ninguna columna de
-``licitaciones`` fuera del índice. Es el contrato que no se ve en ningún otro
-sitio: si una de esas consultas empieza a leer otra columna, el planificador
-deja el Index Only Scan y vuelve al Seq Scan de la tabla entera —~15 s en
-producción— sin que falle nada.
+Si una de esas consultas empieza a leer otra columna, el planificador deja el
+Index Only Scan y vuelve al Seq Scan de la tabla entera —~15 s en producción—
+sin que falle nada. El índice nació en ``v144`` y su lista vigente es la de ``v200``.
 """
 
 from __future__ import annotations
 
-import importlib
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -17,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from db.alembic.versions.v200_lic_analitica_fuente import COLUMNAS_CUBIERTAS
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from tests.dobles_aggregates import connect_read_de_aggregates
 
@@ -26,8 +24,7 @@ _ESQUEMA = Path(__file__).resolve().parents[1] / "docs" / "database-schema.md"
 def _columnas_de_licitaciones() -> set[str]:
     """Columnas de ``licitaciones`` según ``docs/database-schema.md``.
 
-    Ese fichero lo genera ``scripts/gen_schema_doc.py`` desde una base migrada a
-    ``head`` y CI comprueba que está al día, así que trae también las columnas
+    CI comprueba que está al día con la base migrada, así que trae también las
     que el modelo SQLAlchemy no declara (``organo_id``, ``primera_extraccion``).
     """
     texto = _ESQUEMA.read_text(encoding="utf-8")
@@ -93,31 +90,20 @@ _AGREGACIONES: dict[str, Callable[[AggregateRepository], object]] = {
 }
 
 
-def test_el_esquema_documentado_trae_las_columnas_de_licitaciones() -> None:
-    """Si el parseo del esquema fallara, el test de abajo pasaría sin mirar nada."""
-    columnas = _columnas_de_licitaciones()
-    assert {"fecha_publicacion", "organo_id", "titulo", "importe"} <= columnas
-
-
 @pytest.mark.parametrize("nombre", sorted(_AGREGACIONES))
 def test_las_agregaciones_de_mercado_solo_leen_columnas_del_indice(nombre: str) -> None:
-    # `v199` rehízo el índice de `v144` con `id_externo` y `v200` con `fuente`:
-    # la lista vigente es la de la última.
-    vigente = importlib.import_module("db.alembic.versions.v200_lic_analitica_fuente")
-    cubiertas = {"fecha_publicacion", *vigente.COLUMNAS_CUBIERTAS}
     columnas = _columnas_de_licitaciones()
+    assert {"fecha_publicacion", "organo_id", "titulo", "importe"} <= columnas, (
+        "el parseo del esquema falla y el resto del test no miraría nada"
+    )
     conexion = _Conexion()
     with connect_read_de_aggregates(return_value=conexion):
         _AGREGACIONES[nombre](AggregateRepository())
 
     assert conexion.sql
-    leidas = {
-        token
-        for sql in conexion.sql
-        for token in re.findall(r"[a-z_][a-z0-9_]*", sql.lower())
-        if token in columnas
-    }
-    assert leidas <= cubiertas, (
-        f"{nombre} lee {sorted(leidas - cubiertas)}, que no está en idx_lic_analitica: "
+    leidas = columnas & set(re.findall(r"[a-z_][a-z0-9_]*", "\n".join(conexion.sql).lower()))
+    fuera = leidas - {"fecha_publicacion", *COLUMNAS_CUBIERTAS}
+    assert not fuera, (
+        f"{nombre} lee {sorted(fuera)}, que no está en idx_lic_analitica: "
         "añadirla al índice (revisión nueva) o sacarla de la consulta"
     )

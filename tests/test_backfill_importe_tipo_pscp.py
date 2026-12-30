@@ -16,19 +16,18 @@ _AGR = "pscp:93b05970-c56b-42d0-82b8-78d21a231f37:2302/081"
 
 
 def _lic(id_externo: str, **over: Any) -> Licitacion:
-    base: dict[str, Any] = {
-        "id_externo": id_externo,
+    campos: dict[str, Any] = {
         "titulo": "Compra de llicències Office",
         "importe": 769.5,
         "importe_tipo": "desconocido",
         "estado": "AGR",
         "fuente": "pscp",
+        **over,
     }
-    base.update(over)
-    return Licitacion(**base)
+    return Licitacion(id_externo=id_externo, **campos)
 
 
-def _sembrar() -> None:
+def test_el_pase_corrige_solo_lo_adjudicado_de_pscp_y_es_idempotente(tmp_db):
     upsert_licitaciones(
         [
             _lic(_AGR),
@@ -51,20 +50,14 @@ def _sembrar() -> None:
         }
     )
 
-
-def _tipos() -> dict[str, str]:
-    with connect_read() as c:
-        return dict(c.execute("SELECT id_externo, importe_tipo FROM licitaciones").fetchall())
-
-
-def test_el_pase_corrige_solo_lo_adjudicado_de_pscp_y_es_idempotente(tmp_db):
-    _sembrar()
     assert contar_candidatas() == {"AGR": 1}
 
     assert aplicar_lote(100) == 1
     assert aplicar_lote(100) == 0
 
-    assert _tipos() == {
+    with connect_read() as c:
+        tipos = dict(c.execute("SELECT id_externo, importe_tipo FROM licitaciones").fetchall())
+    assert tipos == {
         _AGR: "sin_iva",
         "pscp:otro:1": "desconocido",
         "pscp:otro:2": "desconocido",

@@ -58,14 +58,7 @@ from api.tenancy import resolve_organization_ctx
 from observability.logging import get_logger
 from services.busqueda_global import BusquedaGlobal, buscar_global
 from services.investigador import busqueda
-from services.investigador.busqueda import (
-    FUENTE_FILTROS,
-    FUENTE_FUSION,
-    FUENTE_LITERAL,
-    FUENTE_TEXTO,
-    FUENTES,
-    Resultado,
-)
+from services.investigador.busqueda import Resultado
 from services.investigador.busqueda import preparar as preparar_consulta
 from services.investigador.consulta import ConsultaInterpretada, Filtro, Orden
 from shared.identity import Principal
@@ -83,17 +76,6 @@ _MAX_FILTROS = 50
 _MAX_FILTRO_LEN = 100
 _DEFAULT_TOP_K = 10
 _MAX_TOP_K = 100
-
-# Valores posibles de ``SemanticSearchResponse.source``, en el orden en que se
-# intentan los caminos. Son constantes y no un literal suelto porque el
-# Investigador tiene que poder etiquetar todos sin inventarse otro:
-# ``tests/test_search_semantic_source.py`` comprueba que la tabla de etiquetas
-# de la UI y esta tupla no se separen. La fuente de verdad es el servicio.
-SOURCE_RRF = FUENTE_FUSION
-SOURCE_FTS = FUENTE_TEXTO
-SOURCE_LIKE = FUENTE_LITERAL
-SOURCE_FILTROS = FUENTE_FILTROS
-SEARCH_SOURCES: tuple[str, ...] = FUENTES
 
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
@@ -333,7 +315,7 @@ class SemanticSearchResponse(BaseModel):
     q: str
     top_k: int
     # Tipado ``str`` y no ``Literal``: el conjunto de valores es cerrado y lo
-    # fija ``SEARCH_SOURCES``, pero un Literal en la respuesta convierte
+    # fija ``busqueda.FUENTES``, pero un Literal en la respuesta convierte
     # cualquier camino futuro en un 500 de validación en producción.
     source: str = Field(
         description=(

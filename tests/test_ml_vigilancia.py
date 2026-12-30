@@ -38,12 +38,6 @@ def _sha(version: int) -> str:
 
 
 @pytest.fixture()
-def db(tmp_db):
-    db_mod, _ = tmp_db
-    return db_mod
-
-
-@pytest.fixture()
 def alertas(monkeypatch) -> list[str]:
     """Títulos de los avisos que pasarían el filtro de nivel de producción."""
     from observability import alerts
@@ -473,25 +467,19 @@ def test_lo_que_una_persona_activa_no_se_retira_ni_la_primera_vez(db, release, c
     assert _activa(RETENCION) == 1
 
 
-def test_lo_que_una_persona_retira_no_se_reactiva_solo(db, release, cargables, alertas):
+@pytest.mark.parametrize("via", ["registro", "activar-predictivo modelo:base"])
+def test_lo_que_una_persona_retira_no_se_reactiva_solo(db, release, cargables, alertas, via):
     _registrar(release, BAJA, activa=True)
-    deactivate(BAJA)
+    if via == "registro":
+        deactivate(BAJA)
+    else:
+        assert job.activar_cli([f"{BAJA}:base", "--aplicar"]) == 0
 
     revisar_modelos()
 
     assert _activa() is None
     apunte = historial(list_versions(BAJA)[0])[-1]
     assert (apunte["accion"], apunte["por"]) == ("retirada", "manual")
-
-
-def test_lo_retirado_desde_la_operacion_manual_tampoco_se_reactiva(db, release, cargables, alertas):
-    """``activar-predictivo`` con ``modelo:base``: lo firma una persona, no la revisión."""
-    _registrar(release, BAJA, activa=True)
-    assert job.activar_cli([f"{BAJA}:base", "--aplicar"]) == 0
-
-    revisar_modelos()
-
-    assert _activa() is None
 
 
 # ── Medir contra la realidad ─────────────────────────────────────────────────

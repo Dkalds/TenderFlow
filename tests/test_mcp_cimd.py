@@ -8,7 +8,6 @@ allowlist del DCR y el servidor lo anuncia solo cuando está encendido.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -17,10 +16,9 @@ from pydantic import AnyUrl
 from starlette.testclient import TestClient
 
 from mcp_server.auth import cimd
-from mcp_server.auth.google import ClienteGoogleReal
 from mcp_server.auth.proveedor import REINTENTO_CIMD, TTL_CIMD, ProveedorTenderFlow
 from shared.outbound_http import PinnedHttpsResponse
-from tests.test_mcp_proveedor_oauth import AlmacenEnMemoria, Mundo, Reloj
+from tests.mcp_comun import GoogleFalso, Mundo
 
 pytestmark = pytest.mark.anyio
 
@@ -48,11 +46,6 @@ CLAUDE_CODE: dict[str, Any] = {
     "application_type": "native",
     "token_endpoint_auth_method": "none",
 }
-
-
-@pytest.fixture()
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.fixture(autouse=True)
@@ -188,40 +181,22 @@ class Publicado:
 
 
 @pytest.fixture()
-def reloj() -> Reloj:
-    return Reloj()
-
-
-@pytest.fixture()
 def publicado() -> Publicado:
     return Publicado()
 
 
 @pytest.fixture()
 def mundo() -> Mundo:
-    return Mundo()
+    return Mundo(GoogleFalso())
 
 
 @pytest.fixture()
-def almacen(reloj: Reloj) -> AlmacenEnMemoria:
-    return AlmacenEnMemoria(reloj)
-
-
-@pytest.fixture()
-def proveedor(
-    almacen: AlmacenEnMemoria, mundo: Mundo, reloj: Reloj, publicado: Callable[..., Any]
-) -> ProveedorTenderFlow:
-    return ProveedorTenderFlow(
-        almacen,  # type: ignore[arg-type]  # el doble del otro fichero, tipado laxo
-        ClienteGoogleReal(),
-        reloj=reloj,
-        limitar=mundo.limitar,
-        leer_cimd=publicado,
-    )
+def proveedor(mundo: Mundo, publicado: Publicado) -> ProveedorTenderFlow:
+    return mundo.proveedor(leer_cimd=publicado)
 
 
 async def test_el_cliente_sale_de_su_documento_y_se_guarda(
-    proveedor: ProveedorTenderFlow, almacen: AlmacenEnMemoria, publicado: Publicado, reloj: Reloj
+    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
 ) -> None:
     cliente = await proveedor.get_client(URL)
     assert cliente is not None
@@ -229,30 +204,30 @@ async def test_el_cliente_sale_de_su_documento_y_se_guarda(
     assert cliente.token_endpoint_auth_method == "none"
     # Sin ámbito, el SDK rechazaría en `/authorize` el que pide el cliente.
     assert cliente.validate_scope("tenderflow:leer") == ["tenderflow:leer"]
-    assert URL in almacen.clientes  # la clave foránea de los tokens
+    assert URL in mundo.almacen.clientes  # la clave foránea de los tokens
 
     await proveedor.get_client(URL)
     assert publicado.leidas == [URL]
-    reloj.avanzar(TTL_CIMD + 1)
+    mundo.reloj.avanzar(TTL_CIMD + 1)
     await proveedor.get_client(URL)
     assert publicado.leidas == [URL, URL]
 
 
 async def test_si_el_documento_deja_de_responder_vale_la_copia(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, reloj: Reloj
+    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
 ) -> None:
     await proveedor.get_client(URL)
     publicado.documentos[URL] = None
-    reloj.avanzar(TTL_CIMD + 1)
+    mundo.reloj.avanzar(TTL_CIMD + 1)
     assert await proveedor.get_client(URL) is not None
 
 
 async def test_un_redirect_fuera_de_la_allowlist_no_entra(
-    proveedor: ProveedorTenderFlow, almacen: AlmacenEnMemoria, publicado: Publicado
+    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
 ) -> None:
     publicado.documentos[URL] = {**CLAUDE, "redirect_uris": [CALLBACK, "https://evil.example/cb"]}
     assert await proveedor.get_client(URL) is None
-    assert almacen.clientes == {}
+    assert mundo.almacen.clientes == {}
 
 
 async def test_un_host_no_permitido_ni_se_descarga_ni_vale_su_copia(
@@ -275,14 +250,14 @@ async def test_descargar_tiene_su_propio_cupo(
 
 
 async def test_un_documento_caido_no_se_descarga_en_cada_uso(
-    proveedor: ProveedorTenderFlow, publicado: Publicado, reloj: Reloj
+    proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
 ) -> None:
     publicado.documentos[URL] = None
     for _ in range(3):
         assert await proveedor.get_client(URL) is None
     assert publicado.leidas == [URL]
     publicado.documentos[URL] = CLAUDE
-    reloj.avanzar(REINTENTO_CIMD + 1)
+    mundo.reloj.avanzar(REINTENTO_CIMD + 1)
     assert await proveedor.get_client(URL) is not None
 
 

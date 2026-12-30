@@ -109,32 +109,23 @@ export function ScrollEdgeSentinel() {
   );
 }
 
-/** El gradiente. Se posiciona en absoluto; el `top` lo fija cada variante. */
-function EdgeGradient({ active, className }: { active: boolean; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-scroll-edge={active ? "on" : "off"}
-      className={cn(
-        "pointer-events-none absolute inset-x-0 h-3",
-        "bg-[linear-gradient(to_bottom,hsl(var(--border)),transparent)]",
-        "transition-opacity",
-        active ? "opacity-100 duration-200 ease-out" : "opacity-0 duration-150 ease-out",
-        className,
-      )}
-    />
-  );
-}
-
 /**
- * Cuelga el borde del elemento anterior sin ocupar alto: va como hermano
+ * El gradiente. Cuelga el borde del elemento anterior sin ocupar alto: va como hermano
  * inmediato del cromo dentro de un contenedor en columna. Es la variante para
  * cromo con `overflow` propio, que recortaría un hijo absoluto.
  */
-export function ScrollEdge({ active, className }: { active: boolean; className?: string }) {
+export function ScrollEdge({ active }: { active: boolean }) {
   return (
     <div className="pointer-events-none relative z-30 h-0 flex-none">
-      <EdgeGradient active={active} className={cn("top-0", className)} />
+      <span
+        aria-hidden="true"
+        data-scroll-edge={active ? "on" : "off"}
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-3 transition-opacity ease-out",
+          "bg-[linear-gradient(to_bottom,hsl(var(--border)),transparent)]",
+          active ? "opacity-100 duration-200" : "opacity-0 duration-150",
+        )}
+      />
     </div>
   );
 }
@@ -146,6 +137,6 @@ export function ScrollEdge({ active, className }: { active: boolean; className?:
  * pantalla y no `#main-content`: sin esto necesitarían un componente hijo solo
  * para poder llamar al hook dentro del proveedor.
  */
-export function ScrollEdgeDelProveedor({ className }: { className?: string }) {
-  return <ScrollEdge active={useScrollEdgeState()} className={className} />;
+export function ScrollEdgeDelProveedor() {
+  return <ScrollEdge active={useScrollEdgeState()} />;
 }

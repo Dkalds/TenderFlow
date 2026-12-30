@@ -1,83 +1,50 @@
-/**
- * `useAjustes`: las consultas recientes son de la cuenta y el navegador solo
- * las cachea.
- *
- * Hasta 2026-11 vivían únicamente en `localStorage`, así que no viajaban a otro
- * dispositivo. Se fija que manda la lista del servidor, que apuntar una
- * consulta se ve al momento y se manda a la API, y que lo que recordaba el
- * navegador se sube una sola vez cuando la cuenta llega vacía.
- */
+/** `useAjustes`: las consultas recientes son de la cuenta; el navegador solo las cachea. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { investigadorKeys } from "@/lib/query-keys";
+import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
-import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-
-const apiGet = vi.hoisted(() => vi.fn());
-const apiMutate = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api-client", () => ({ apiGet, apiMutate }));
-
-const sesion = vi.hoisted(() => ({
-  user: { user_id: 1, email: "ana@example.com", is_admin: false, mfa_required: false } as {
-    user_id: number;
-    email?: string | null;
-    is_admin: boolean;
-    mfa_required: boolean;
-  } | null,
+const { apiGet, apiMutate, sesion } = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiMutate: vi.fn(),
+  sesion: { user: null as { user_id: number; email: string } | null },
 }));
-vi.mock("@/lib/auth", () => ({
-  useSession: () => ({
-    user: sesion.user,
-    isLoading: false,
-    isAuthenticated: sesion.user !== null,
-    isAdmin: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
+vi.mock("@/lib/api-client", async (original) => ({
+  ...(await original<typeof import("@/lib/api-client")>()),
+  apiGet,
+  apiMutate,
 }));
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: sesion.user }) }));
 
-const { useAjustes, arriba } = await import("../_hooks/use-ajustes");
+import { arriba, useAjustes } from "../_hooks/use-ajustes";
+import { loadHistory, marcarHistorialSubido } from "../_lib/config-storage";
 
 const CACHE = "lsap:v1:search_history:1";
 const SUBIDO = "lsap:v1:search_history_subido:1";
 
-function montar() {
-  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
-  );
-  return renderHook(() => useAjustes(), { wrapper });
-}
-
-function respuesta(consultas: string[]) {
-  return Promise.resolve({ consultas });
-}
+const montar = (client = crearQueryClientDePrueba()) =>
+  renderHook(() => useAjustes(), { wrapper: conProveedores(client) });
+const guardar = (clave: string, valor: unknown) => window.localStorage.setItem(clave, JSON.stringify(valor));
 
 beforeEach(() => {
   window.localStorage.clear();
-  apiGet.mockReset();
+  apiGet.mockReset().mockResolvedValue({ consultas: [] });
   apiMutate.mockReset();
+  sesion.user = { user_id: 1, email: "ana@example.com" };
 });
-afterEach(cleanup);
 
-describe("arriba", () => {
-  it("sube la consulta sin repetirla y respeta el tope", () => {
-    expect(arriba("b", ["a", "b", "c"])).toEqual(["b", "a", "c"]);
-    expect(
-      arriba(
-        "nueva",
-        Array.from({ length: 10 }, (_, i) => `c${i}`),
-      ),
-    ).toHaveLength(10);
-  });
+it("arriba sube la consulta sin repetirla y respeta el tope", () => {
+  expect(arriba("b", ["a", "b", "c"])).toEqual(["b", "a", "c"]);
+  const llena = Array.from({ length: 10 }, (_, i) => `c${i}`);
+  expect(arriba("nueva", llena)).toHaveLength(10);
 });
 
 describe("useAjustes · consultas recientes", () => {
   it("manda la lista de la cuenta y la deja en la caché", async () => {
-    window.localStorage.setItem(CACHE, JSON.stringify(["de este navegador"]));
-    window.localStorage.setItem(SUBIDO, "true");
-    apiGet.mockReturnValue(respuesta(["de la cuenta"]));
-
+    guardar(CACHE, ["de este navegador"]);
+    guardar(SUBIDO, true);
+    apiGet.mockResolvedValue({ consultas: ["de la cuenta"] });
     const { result } = montar();
 
     await waitFor(() => expect(result.current.history).toEqual(["de la cuenta"]));
@@ -86,20 +53,32 @@ describe("useAjustes · consultas recientes", () => {
   });
 
   it("si la API no responde se queda la caché", async () => {
-    window.localStorage.setItem(CACHE, JSON.stringify(["de este navegador"]));
+    guardar(CACHE, ["de este navegador"]);
     apiGet.mockRejectedValue(new Error("caída"));
-
     const { result } = montar();
 
     await waitFor(() => expect(result.current.lista).toBe(true));
     expect(result.current.history).toEqual(["de este navegador"]);
   });
 
-  it("apuntar se ve al momento y va a la API", async () => {
-    window.localStorage.setItem(SUBIDO, "true");
-    apiGet.mockReturnValue(respuesta(["anterior"]));
-    apiMutate.mockReturnValue(respuesta(["baja temeraria", "anterior"]));
+  it("antes de que responda la cuenta, apuntar se suma a la caché y no cambia la función", () => {
+    guardar(CACHE, ["de este navegador"]);
+    apiGet.mockReturnValue(new Promise(() => {}));
+    apiMutate.mockReturnValue(new Promise(() => {}));
+    const { result, rerender } = montar();
+    const { addHistory } = result.current;
 
+    act(() => addHistory("x"));
+    rerender();
+
+    expect(result.current.history).toEqual(["x", "de este navegador"]);
+    expect(result.current.addHistory).toBe(addHistory);
+  });
+
+  it("apuntar se ve al momento y va a la API", async () => {
+    guardar(SUBIDO, true);
+    apiGet.mockResolvedValue({ consultas: ["anterior"] });
+    apiMutate.mockResolvedValue({ consultas: ["baja temeraria", "anterior"] });
     const { result } = montar();
     await waitFor(() => expect(result.current.history).toEqual(["anterior"]));
 
@@ -113,23 +92,11 @@ describe("useAjustes · consultas recientes", () => {
     );
   });
 
-  it("addHistory es estable entre renders", async () => {
-    apiGet.mockReturnValue(respuesta([]));
-    apiMutate.mockReturnValue(respuesta(["x"]));
-    const { result, rerender } = montar();
-    const primero = result.current.addHistory;
-
-    act(() => result.current.addHistory("x"));
-    rerender();
-
-    expect(result.current.addHistory).toBe(primero);
-  });
-
   it("la primera vez sube lo de este navegador, de la más antigua a la más reciente", async () => {
-    window.localStorage.setItem(CACHE, JSON.stringify(["reciente", "antigua"]));
-    apiGet.mockReturnValue(respuesta([]));
-    apiMutate.mockReturnValueOnce(respuesta(["antigua"])).mockReturnValueOnce(respuesta(["reciente", "antigua"]));
-
+    guardar(CACHE, ["reciente", "antigua"]);
+    apiMutate
+      .mockResolvedValueOnce({ consultas: ["antigua"] })
+      .mockResolvedValueOnce({ consultas: ["reciente", "antigua"] });
     const { result } = montar();
 
     await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(2));
@@ -139,13 +106,43 @@ describe("useAjustes · consultas recientes", () => {
   });
 
   it("no la vuelve a subir si ya se subió", async () => {
-    window.localStorage.setItem(CACHE, JSON.stringify(["vieja"]));
-    window.localStorage.setItem(SUBIDO, "true");
-    apiGet.mockReturnValue(respuesta([]));
-
+    guardar(CACHE, ["vieja"]);
+    guardar(SUBIDO, true);
     const { result } = montar();
 
     await waitFor(() => expect(result.current.history).toEqual([]));
     expect(apiMutate).not.toHaveBeenCalled();
+  });
+
+  it("lo que apunta A y se confirma tras cambiar la sesión no contamina a B, y sin sesión no se apunta", async () => {
+    marcarHistorialSubido(1);
+    marcarHistorialSubido(2);
+    apiGet.mockResolvedValueOnce({ consultas: ["previa A"] }).mockResolvedValueOnce({ consultas: ["propia B"] });
+    const mutacionA = Promise.withResolvers<{ consultas: string[] }>();
+    apiMutate.mockReturnValueOnce(mutacionA.promise);
+
+    const client = crearQueryClientDePrueba();
+    const enCache = (usuario: string) => client.getQueryData([...investigadorKeys.historial, usuario]);
+    const { result, rerender } = montar(client);
+
+    await waitFor(() => expect(result.current.history).toEqual(["previa A"]));
+    act(() => result.current.addHistory("secreto A"));
+    await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
+
+    sesion.user = { user_id: 2, email: "bruno@example.com" };
+    rerender();
+    await waitFor(() => expect(result.current.history).toEqual(["propia B"]));
+
+    // La respuesta trae algo que la escritura optimista no puso: así se ve que llegó.
+    mutacionA.resolve({ consultas: ["secreto A", "previa A", "del servidor"] });
+    await waitFor(() => expect(enCache("1")).toEqual({ consultas: ["secreto A", "previa A", "del servidor"] }));
+    expect(result.current.history).toEqual(["propia B"]);
+    expect(enCache("2")).toEqual({ consultas: ["propia B"] });
+    expect(loadHistory(2)).toEqual(["propia B"]);
+
+    sesion.user = null;
+    rerender();
+    await act(async () => result.current.addHistory("sin sesión"));
+    expect(apiMutate).toHaveBeenCalledTimes(1);
   });
 });

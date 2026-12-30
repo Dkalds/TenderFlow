@@ -19,8 +19,7 @@ _RAIZ = Path(__file__).resolve().parent.parent
 
 @pytest.mark.parametrize("modulo", sorted(muestra.OBJETIVOS))
 def test_cada_objetivo_define_funciones_que_mutar(modulo: str) -> None:
-    """Un reexporte (``services/normalization.py`` desde noviembre) solo tiene
-    imports: mutmut no encuentra qué romper y la muestra de esa semana no mide nada."""
+    """Un reexporte solo tiene imports: mutmut no encuentra qué romper y no mide nada."""
     arbol = ast.parse((_RAIZ / modulo).read_text(encoding="utf-8"))
     funciones = [n for n in ast.walk(arbol) if isinstance(n, ast.FunctionDef)]
     assert funciones, f"{modulo} no define ninguna función"
@@ -68,8 +67,7 @@ def test_cuenta_muertos_y_supervivientes_por_id(monkeypatch: pytest.MonkeyPatch)
 def test_si_mutmut_no_mide_no_hay_informe_de_cero_sobre_cero(
     monkeypatch: pytest.MonkeyPatch, ids: dict[str, str], salida_run: int, tmp_path: Path
 ) -> None:
-    """Sin BD o con un test roto falla la pasada de referencia: el 0/0 que salía
-    parecía un módulo perfecto y el job quedaba en verde sin avisar a nadie."""
+    """Si falla la pasada de referencia, un 0/0 parecería un módulo perfecto."""
     _mutmut_falso(monkeypatch, ids, salida_run)
     monkeypatch.setattr(
         sys,

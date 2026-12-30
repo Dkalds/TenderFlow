@@ -1,21 +1,10 @@
-"""Monitor de drift del modelo de baja: con qué filas mide y a quién avisa.
+"""Monitor de drift del modelo de baja: con qué filas mide, qué ve y a quién avisa.
 
-Lo que fijan estos tests, sin base de datos:
-
-- **con las filas del batch no reconstruye nada**: el job nocturno le pasa las
-  abiertas que acaba de puntuar, y construirlas otra vez era ~1 min tirado;
-- **solo alerta si lo servido es el modelo**: con el baseline mide y lo deja en
-  el log, pero no manda correo. El run de ``ml-scoring.yml`` del 2026-09-24
-  mandó un ERROR con los dos modelos sirviendo el baseline, como cada día;
-- **la alerta va deduplicada** por monitor y severidad, así que una escalada
-  cambia de clave;
-- **sin régimen lo resuelve** con ``regimen_servido()``, y si no puede alerta
-  como siempre (fail-open).
+Con el baseline servido mide y lo deja en el log, pero no manda correo.
 """
 
 from __future__ import annotations
 
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,46 +12,21 @@ import pytest
 import observability.alerts as alerts_mod
 import services.ml.drift as drift_mod
 import services.ml.features as features_mod
-from services.ml.features import CATEGORICAL_COLUMNS, FEATURE_COLUMNS, FilaDataset
+from services.ml.drift import comprobar_drift_baja
+from services.ml.features import FilaDataset
+from tests.ml_comun import fila_sintetica
+
+_SIN_DERIVA = [fila_sintetica()] * 50
+#: ``log_importe`` presente al entrenar y ausente en todo el scoring.
+_DERIVA_CRIT = [fila_sintetica(log_importe=None)] * 50
+#: Ausente en el 30%: delta de nulos entre el umbral de aviso y el crítico.
+_DERIVA_WARN = _DERIVA_CRIT[:15] + _SIN_DERIVA[:35]
 
 
-def _fila(**numericas: float | None) -> FilaDataset:
-    """Fila con el layout canónico: categóricas a ``"x"``, numéricas a 1.0."""
-    features: dict[str, Any] = dict.fromkeys(FEATURE_COLUMNS, 1.0)
-    features.update(dict.fromkeys(CATEGORICAL_COLUMNS, "x"))
-    features.update(numericas)
-    return FilaDataset(licitacion_id="L", fecha="2026-01-01", features=features)
-
-
-def _sin_deriva() -> list[FilaDataset]:
-    return [_fila() for _ in range(50)]
-
-
-def _deriva_crit() -> list[FilaDataset]:
-    """``log_importe`` presente al entrenar y ausente en todo el scoring."""
-    return [_fila(log_importe=None) for _ in range(50)]
-
-
-def _deriva_warn() -> list[FilaDataset]:
-    """Ausente en el 30%: delta de nulos entre el umbral de aviso y el crítico."""
-    return [_fila(log_importe=None if i < 15 else 1.0) for i in range(50)]
-
-
-class _Canal:
-    """``notify`` de mentira: apunta cada llamada y devuelve lo que se le diga."""
-
-    def __init__(self, resultado: str = "enviada") -> None:
-        self.resultado = resultado
-        self.llamadas: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-
-    def __call__(self, *args: Any, **kwargs: Any) -> str:
-        self.llamadas.append((args, kwargs))
-        return self.resultado
-
-
-@pytest.fixture()
-def canal(monkeypatch: pytest.MonkeyPatch) -> _Canal:
-    doble = _Canal()
+@pytest.fixture(autouse=True)
+def canal(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """El canal real intenta mandar email: cada test que alerta esperaría al SMTP."""
+    doble = MagicMock(return_value="enviada")
     monkeypatch.setattr(alerts_mod, "notify", doble)
     return doble
 
@@ -72,13 +36,13 @@ def construidas(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Qué construye el monitor por su cuenta, en orden."""
     llamadas: list[str] = []
 
-    def construir_dataset_baja() -> tuple[list[FilaDataset], None]:
+    def construir_dataset_baja() -> list[FilaDataset]:
         llamadas.append("entrenamiento")
-        return _sin_deriva(), None
+        return _SIN_DERIVA
 
     def features_licitaciones_abiertas() -> list[FilaDataset]:
         llamadas.append("abiertas")
-        return _deriva_crit()
+        return _DERIVA_CRIT
 
     monkeypatch.setattr(features_mod, "construir_dataset_baja", construir_dataset_baja)
     monkeypatch.setattr(
@@ -87,49 +51,49 @@ def construidas(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return llamadas
 
 
-# ---------------------------------------------------------------------------
 # Con qué filas mide
-# ---------------------------------------------------------------------------
 
 
-def test_con_las_filas_del_batch_no_reconstruye_las_abiertas(canal, construidas):
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit(), regimen="modelo")
+def test_con_las_filas_del_batch_no_reconstruye_las_abiertas(construidas):
+    """Construirlas otra vez en el job nocturno era ~1 min tirado."""
+    resultado = comprobar_drift_baja(scoring=_DERIVA_CRIT, regimen="modelo")
 
     assert construidas == ["entrenamiento"]
-    assert resultado["status"] == "crit"
     assert resultado["n_scoring"] == 50
+    # El PSI solo compara los presentes; la ausente la caza el delta de nulos.
+    assert resultado["status"] == "crit"
+    assert resultado["missing_delta"]["log_importe"] == pytest.approx(1.0)
+    # 50 filas no dan ventana de referencia: cae al histórico completo y lo dice.
+    assert resultado["ventana_ref"] is None
 
 
-def test_sin_filas_las_construye_como_siempre(canal, construidas):
-    resultado = drift_mod.comprobar_drift_baja(regimen="modelo")
+def test_sin_filas_las_construye_como_siempre(construidas):
+    resultado = comprobar_drift_baja(regimen="modelo")
 
     assert construidas == ["abiertas", "entrenamiento"]
     assert resultado["status"] == "crit"
 
 
 def test_sin_abiertas_ni_construye_el_dataset_de_entrenamiento(canal, construidas):
-    resultado = drift_mod.comprobar_drift_baja(scoring=[], regimen="modelo")
+    resultado = comprobar_drift_baja(scoring=[], regimen="modelo")
 
     assert construidas == []
     assert resultado == {"status": "sin_datos", "regimen_servido": "modelo", "alerta": "no_aplica"}
-    assert canal.llamadas == []
+    canal.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
 # A quién avisa
-# ---------------------------------------------------------------------------
 
 
 def test_con_el_baseline_servido_mide_pero_no_manda_correo(canal, construidas, monkeypatch):
     log = MagicMock()
     monkeypatch.setattr(drift_mod, "log", log)
 
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit(), regimen="baseline")
+    resultado = comprobar_drift_baja(scoring=_DERIVA_CRIT, regimen="baseline")
 
-    assert canal.llamadas == []
+    canal.assert_not_called()
     # La medida es la misma que con el modelo: solo cambia a quién se le cuenta.
     assert resultado["status"] == "crit"
-    assert resultado["missing_delta"]["log_importe"] == pytest.approx(1.0)
     assert resultado["regimen_servido"] == "baseline"
     assert resultado["alerta"] == "suprimida_regimen"
     assert log.info.call_args.args[0] == "ml_drift_detected_no_servido"
@@ -137,77 +101,153 @@ def test_con_el_baseline_servido_mide_pero_no_manda_correo(canal, construidas, m
     log.warning.assert_not_called()
 
 
-def test_con_el_modelo_servido_alerta_con_clave_y_ventana(canal, construidas):
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit(), regimen="modelo")
+def test_con_el_modelo_servido_alerta_con_clave_y_ventana_por_severidad(canal, construidas):
+    """warn y crit no comparten ventana: la escalada avisa al momento."""
+    comprobar_drift_baja(scoring=_DERIVA_WARN, regimen="modelo")
+    resultado = comprobar_drift_baja(scoring=_DERIVA_CRIT, regimen="modelo")
 
-    [(args, kwargs)] = canal.llamadas
-    assert args[0] == "error"
-    assert kwargs["dedup_key"] == "ml_drift_baja:crit"
-    assert kwargs["cooldown_s"] == alerts_mod.COOLDOWN_MONITOR_DIARIO_S
+    assert [(c.args[0], c.kwargs["dedup_key"]) for c in canal.call_args_list] == [
+        ("warn", "ml_drift_baja:warn"),
+        ("error", "ml_drift_baja:crit"),
+    ]
+    assert canal.call_args.kwargs["cooldown_s"] == alerts_mod.COOLDOWN_MONITOR_DIARIO_S
     assert resultado["regimen_servido"] == "modelo"
     assert resultado["alerta"] == "enviada"
 
 
-def test_una_escalada_cambia_de_clave(canal, construidas):
-    """warn y crit no comparten ventana: la escalada avisa al momento."""
-    drift_mod.comprobar_drift_baja(scoring=_deriva_warn(), regimen="modelo")
-    drift_mod.comprobar_drift_baja(scoring=_deriva_crit(), regimen="modelo")
+def test_publica_lo_que_hizo_el_canal(canal, construidas):
+    canal.return_value = "suprimida_cooldown"
 
-    enviadas = [(args[0], kwargs["dedup_key"]) for args, kwargs in canal.llamadas]
-    assert enviadas == [("warn", "ml_drift_baja:warn"), ("error", "ml_drift_baja:crit")]
-
-
-def test_publica_lo_que_hizo_el_canal(monkeypatch, construidas):
-    monkeypatch.setattr(alerts_mod, "notify", _Canal("suprimida_cooldown"))
-
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit(), regimen="modelo")
+    resultado = comprobar_drift_baja(scoring=_DERIVA_CRIT, regimen="modelo")
 
     assert resultado["alerta"] == "suprimida_cooldown"
 
 
 def test_sin_deriva_no_hay_nada_que_alertar(canal, construidas):
-    resultado = drift_mod.comprobar_drift_baja(scoring=_sin_deriva(), regimen="modelo")
+    resultado = comprobar_drift_baja(scoring=_SIN_DERIVA, regimen="modelo")
 
     assert resultado["status"] == "ok"
     assert resultado["alerta"] == "no_aplica"
-    assert canal.llamadas == []
+    canal.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# Llamador que no sabe qué se sirve
-# ---------------------------------------------------------------------------
-
-
-class _RepoBaseline:
-    def regimen_servido(self) -> str | None:
-        return "baseline"
-
-
-class _RepoQueRevienta:
-    def regimen_servido(self) -> str | None:
-        raise RuntimeError("db caída")
-
-
-def test_sin_regimen_lo_resuelve_con_el_repositorio(canal, construidas, monkeypatch):
+@pytest.mark.parametrize(
+    ("leer", "regimen", "alerta"),
+    [
+        ({"return_value": "baseline"}, "baseline", "suprimida_regimen"),
+        # Fail-open: callar por no saber qué se sirve perdería la alerta.
+        ({"side_effect": RuntimeError("db caída")}, None, "enviada"),
+    ],
+    ids=["lo_resuelve", "no_puede"],
+)
+def test_sin_regimen_lo_pregunta_al_repositorio(
+    canal, construidas, monkeypatch, leer, regimen, alerta
+):
     import db.repositories.ml_dataset as ml_dataset
 
-    monkeypatch.setattr(ml_dataset, "MlDatasetRepository", _RepoBaseline)
+    repo = MagicMock(**{f"regimen_servido.{k}": v for k, v in leer.items()})
+    monkeypatch.setattr(ml_dataset, "MlDatasetRepository", lambda: repo)
 
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit())
+    resultado = comprobar_drift_baja(scoring=_DERIVA_CRIT)
 
-    assert resultado["regimen_servido"] == "baseline"
-    assert resultado["alerta"] == "suprimida_regimen"
-    assert canal.llamadas == []
+    assert resultado["regimen_servido"] == regimen
+    assert resultado["alerta"] == alerta
+    assert canal.call_count == (alerta == "enviada")
 
 
-def test_si_no_puede_resolver_el_regimen_alerta_como_siempre(canal, construidas, monkeypatch):
-    """Fail-open: callar el monitor por no saber qué se sirve perdería la alerta."""
-    import db.repositories.ml_dataset as ml_dataset
+# Qué ve: la referencia es el tramo reciente del histórico, no la serie entera
 
-    monkeypatch.setattr(ml_dataset, "MlDatasetRepository", _RepoQueRevienta)
 
-    resultado = drift_mod.comprobar_drift_baja(scoring=_deriva_crit())
+def _fila(fecha: str, **numericas: float | None) -> FilaDataset:
+    mes = int(fecha[5:7])
+    return fila_sintetica(
+        fecha=fecha, mes=float(mes), trimestre=float((mes - 1) // 3 + 1), **numericas
+    )
 
-    assert resultado["regimen_servido"] is None
-    assert resultado["alerta"] == "enviada"
-    assert len(canal.llamadas) == 1
+
+def _historico_con_rampa(n: int = 3000) -> list[FilaDataset]:
+    """Serie 2022-01 → 2026-08 con la forma real del dataset de entrenamiento.
+
+    Los ``n_obs`` arrancan en cero y se llenan con el histórico, y
+    ``baja_media_organo``, que sí gobierna la severidad, sube con ellos.
+    ``log_importe`` es estacionario.
+    """
+    filas = []
+    for i in range(n):
+        mes = i * 55 // n
+        filas.append(
+            _fila(
+                f"{2022 + mes // 12}-{mes % 12 + 1:02d}-15",
+                n_obs_organo=float(i * 200 // n),
+                n_obs_cpv4=float(i * 400 // n),
+                n_obs_organo_cpv4=float(i * 100 // n),
+                baja_media_organo=0.100 + (i / n) * 0.050,
+                log_importe=11.0 + (i % 40) * 0.05,
+            )
+        )
+    return filas
+
+
+def _abiertas_del_tramo_reciente(n: int = 500, **numericas: float) -> list[FilaDataset]:
+    """Scoring sacado de la misma distribución que el tramo reciente del histórico."""
+    return [
+        _fila(
+            f"2026-{i * 8 // n + 1:02d}-10",
+            **{
+                "n_obs_organo": float(174 + i % 26),
+                "n_obs_cpv4": float(348 + i % 52),
+                "n_obs_organo_cpv4": float(87 + i % 13),
+                "baja_media_organo": 0.1437 + (i / n) * 0.0063,
+                "log_importe": 11.0 + (i % 40) * 0.05,
+                **numericas,
+            },
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.fixture()
+def con_rampa(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(features_mod, "construir_dataset_baja", _historico_con_rampa)
+
+
+def test_no_alerta_por_la_rampa_de_arranque_del_historico(con_rampa):
+    resultado = comprobar_drift_baja(scoring=_abiertas_del_tramo_reciente(), regimen="modelo")
+
+    assert resultado["status"] == "ok"
+    assert resultado["ventana_ref"] is not None
+    assert resultado["n_ref"] < 3000
+    # Contadores y calendario se miden, pero no gobiernan la severidad.
+    assert {"n_obs_organo", "mes"} <= set(resultado["psi_informativo"])
+    assert "n_obs_organo" not in resultado["psi"]
+
+
+def test_con_historico_completo_alertaria_por_la_rampa(con_rampa, monkeypatch):
+    """Contraprueba de la anterior: el mismo dato, sin acotar la referencia."""
+    monkeypatch.setattr(drift_mod, "_MIN_REF_VENTANA", 10**9)  # fuerza el fallback
+
+    resultado = comprobar_drift_baja(scoring=_abiertas_del_tramo_reciente(), regimen="modelo")
+
+    assert resultado["status"] == "crit"
+    assert resultado["ventana_ref"] is None
+
+
+def test_ve_una_deriva_real_dentro_de_la_ventana(con_rampa):
+    resultado = comprobar_drift_baja(
+        scoring=_abiertas_del_tramo_reciente(log_importe=14.0), regimen="modelo"
+    )
+
+    assert resultado["status"] == "crit"
+    assert resultado["psi_peor_feature"] == "log_importe"
+    assert resultado["bins_vacios"]["log_importe"] > 0
+
+
+def test_alerta_si_el_historico_acumulado_se_desploma(con_rampa):
+    """Que ``n_obs`` suba es el sistema acumulando; que se hunda es la ingesta
+    rota, y el PSI no los distingue: lo caza el cociente de medianas."""
+    scoring = _abiertas_del_tramo_reciente(n_obs_organo=2.0, n_obs_cpv4=2.0, n_obs_organo_cpv4=1.0)
+
+    resultado = comprobar_drift_baja(scoring=scoring, regimen="modelo")
+
+    assert resultado["status"] == "crit"
+    assert resultado["contadores"]["n_obs_organo"]["ratio"] < 0.25

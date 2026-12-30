@@ -1,22 +1,18 @@
-import * as React from "react";
-import { describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 /**
  * `TooltipProvider` lo monta el layout del dashboard y no la pila común de
- * `SuperficiePrivada` (así `/login` y `/restablecer-contrasena` no cargan Radix
- * Tooltip; ver `components/providers.tsx`). Lo que fija este test es la otra
- * mitad de ese trato: todo lo que pinta el dashboard sigue teniendo el
- * provider. Radix lanza al renderizar un `<Tooltip>` sin él, así que quitarlo
- * de aquí rompería cada pantalla con una pista.
+ * `SuperficiePrivada` (así `/login` no carga Radix Tooltip). Radix lanza al
+ * pintar un `<Tooltip>` sin él: todo lo que cuelga de este layout lo necesita.
  */
-
 vi.mock("@/components/layout/superficie-privada", () => ({
-  SuperficiePrivada: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SuperficiePrivada: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock("@/components/connection-banner", () => ({ ConnectionBanner: () => null }));
 vi.mock("@/components/layout/console-frame", () => ({
-  ConsoleFrame: ({ children, lateral }: { children: React.ReactNode; lateral?: React.ReactNode }) => (
+  ConsoleFrame: ({ children, lateral }: { children: ReactNode; lateral?: ReactNode }) => (
     <main>
       {children}
       {lateral}
@@ -24,8 +20,6 @@ vi.mock("@/components/layout/console-frame", () => ({
   ),
 }));
 vi.mock("@/components/oauth-login-telemetry", () => ({ OAuthLoginTelemetry: () => null }));
-// Los overlays (paleta, copiloto…) también pintan tooltips: van dentro. La ficha
-// de la licitación (inspector con tooltips) cuelga de la ranura `lateral` del marco.
 vi.mock("@/components/layout/overlays-dashboard", () => ({
   OverlaysDashboard: () => <Pista texto="overlay" />,
   FichaFlotanteDiferida: () => <Pista texto="ficha" />,
@@ -42,16 +36,12 @@ function Pista({ texto }: { texto: string }) {
   );
 }
 
-describe("layout del dashboard", () => {
-  it("da TooltipProvider a las pantallas, a los overlays y a la ficha anclada", () => {
-    render(
-      <DashboardLayout>
-        <Pista texto="pantalla" />
-      </DashboardLayout>,
-    );
+it("da TooltipProvider a las pantallas, a los overlays y a la ficha anclada", () => {
+  render(
+    <DashboardLayout>
+      <Pista texto="pantalla" />
+    </DashboardLayout>,
+  );
 
-    expect(screen.getByRole("button", { name: "pantalla" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "overlay" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ficha" })).toBeInTheDocument();
-  });
+  for (const name of ["pantalla", "overlay", "ficha"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
 });

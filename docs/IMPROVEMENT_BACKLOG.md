@@ -344,7 +344,7 @@ _Sin ítems abiertos._
 - **Área:** shared/letras_cambiadas.py, services/rag/fact_sheet.py
 - **Problema:** algunos PDF traían `á→Æ`, `é→Ø`, `ú→œ`, `ñ→æ` e `Í→˝`, y una cita bien escrita no casaba con la página: el hecho se descartaba. En la oportunidad 17 el kit salía sin el DEUC, que el PCAP nombra dos veces. Las citas que sí se guardaron siguen casando; los hechos descartados entonces no vuelven sin re-extraer.
 - **Acceptance criteria:** re-extraídas las fichas de los 176 documentos, o escrito aquí por qué no compensa; en los dos casos el ítem se cierra.
-- **Si reaparece:** la extracción repara todo PDF nuevo con la huella y `make reparar-letras-cambiadas` (sin `APLICAR=1` solo cuenta) arregla lo guardado ([runbook](runbooks/documentos-reencolar.md)).
+- **Si reaparece:** la extracción repara todo PDF nuevo con la huella; el script que reparó lo ya guardado (`scripts/reparar_letras_cambiadas.py`) está retirado y se recupera del historial de git.
 - **Files de partida:** [shared/letras_cambiadas.py](../shared/letras_cambiadas.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py)
 - **Riesgo:** bajo — solo coste de LLM.
 

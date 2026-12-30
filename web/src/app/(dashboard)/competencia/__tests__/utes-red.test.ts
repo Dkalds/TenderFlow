@@ -1,10 +1,7 @@
 /**
- * La disposición de la red de alianzas (`_hooks/utes-red.ts`).
- *
- * Lo que se fija: que la red sólo coloca lo que la API mandó —un nodo por
- * empresa, una arista por par, con sus cifras intactas—, que la colocación no
- * depende del orden en que lleguen los pares, y que elegir una empresa resalta
- * sus alianzas y atenúa el resto sin tocar ninguna cifra.
+ * La disposición de la red de alianzas (`_hooks/utes-red.ts`): solo coloca lo que
+ * la API mandó, no depende del orden en que lleguen los pares, y elegir una
+ * empresa resalta sus alianzas sin tocar ninguna cifra.
  */
 import { describe, expect, it } from "vitest";
 
@@ -30,115 +27,82 @@ const PARES: SocioPar[] = [
   par("DELTA", "EPSILON", 5),
 ];
 
+const RED = disponerRed(PARES);
+const { nodos: NODOS, aristas: ARISTAS } = RED;
+
 describe("disponerRed", () => {
   it("sin pares no hay nada que colocar", () => {
     expect(disponerRed([])).toEqual({ nodos: [], aristas: [] });
   });
 
-  it("pone un nodo por empresa, aunque salga en varios pares", () => {
-    const { nodos } = disponerRed(PARES);
-    const nombres = nodos.map((n) => n.nombre);
-    expect(nombres).toHaveLength(6);
-    expect(new Set(nombres).size).toBe(6);
-  });
-
-  it("empieza por la empresa con más pares y sigue por sus socios, del más repetido al menos", () => {
-    const { nodos } = disponerRed(PARES);
-    // ACME (3 pares) → sus socios por UTE firmadas (BETA 9, GAMMA 4, ZETA 2) →
-    // la isla, que no cuelga de nadie, al final y por orden de nombre.
-    expect(nodos.map((n) => n.nombre)).toEqual(["ACME", "BETA", "GAMMA", "ZETA", "DELTA", "EPSILON"]);
+  it("un nodo por empresa: la de más pares, sus socios del más repetido al menos, y la isla al final", () => {
+    expect(NODOS.map((n) => n.nombre)).toEqual(["ACME", "BETA", "GAMMA", "ZETA", "DELTA", "EPSILON"]);
   });
 
   it("reparte ese orden de arriba abajo, una a la derecha y la siguiente a la izquierda", () => {
-    const { nodos } = disponerRed(PARES);
-    const de = (nombre: string) => nodos.find((n) => n.nombre === nombre) as (typeof nodos)[number];
-    expect(nodos.map((n) => n.ancla)).toEqual(["start", "end", "start", "end", "start", "end"]);
-    // La empresa con más pares, arriba; sus socios, a un lado y a otro por debajo.
-    expect(de("ACME").y).toBeLessThan(de("GAMMA").y);
-    expect(de("BETA").y).toBeLessThan(de("ZETA").y);
-    expect(de("GAMMA").y).toBeLessThan(de("DELTA").y);
+    const [acme, beta, gamma, zeta, delta, epsilon] = NODOS;
+    expect(NODOS.map((n) => n.ancla)).toEqual(["start", "end", "start", "end", "start", "end"]);
+    expect(acme.y).toBeLessThan(gamma.y);
+    expect(beta.y).toBeLessThan(zeta.y);
+    expect(gamma.y).toBeLessThan(delta.y);
     // El par suelto queda enfrentado: sus dos empresas a la misma altura.
-    expect(de("DELTA").y).toBe(de("EPSILON").y);
-    expect(de("DELTA").x).toBeGreaterThan(de("EPSILON").x);
+    expect(delta.y).toBe(epsilon.y);
+    expect(delta.x).toBeGreaterThan(epsilon.x);
   });
 
   it("coloca lo mismo llegue como llegue la lista", () => {
-    const delDerecho = disponerRed(PARES);
-    const delReves = disponerRed([...PARES].reverse());
-    expect(delReves.nodos).toEqual(delDerecho.nodos);
-    // Los pares con las empresas cambiadas de lado tampoco mueven nada.
-    const volteados = disponerRed(PARES.map((p) => par(p.empresa_b, p.empresa_a, p.contratos, p.importe)));
-    expect(volteados.nodos).toEqual(delDerecho.nodos);
+    expect(disponerRed([...PARES].reverse()).nodos).toEqual(NODOS);
+    const volteados = PARES.map((p) => par(p.empresa_b, p.empresa_a, p.contratos, p.importe));
+    expect(disponerRed(volteados).nodos).toEqual(NODOS);
   });
 
-  it("reparte los nodos dentro del lienzo, sin dos en el mismo sitio", () => {
-    const { nodos } = disponerRed(PARES);
-    for (const nodo of nodos) {
+  it("deja los nodos dentro del lienzo, sin dos en el mismo sitio, y cada etiqueta hacia fuera", () => {
+    for (const nodo of NODOS) {
       expect(nodo.x).toBeGreaterThan(0);
       expect(nodo.x).toBeLessThan(RED_ANCHO);
       expect(nodo.y).toBeGreaterThan(0);
       expect(nodo.y).toBeLessThan(RED_ALTO);
+      // A la derecha la etiqueta empieza en el nodo; a la izquierda acaba en él.
+      const aLaDerecha = nodo.x > RED_ANCHO / 2;
+      expect(nodo.ancla).toBe(aLaDerecha ? "start" : "end");
+      expect(Math.sign(nodo.etiquetaX - nodo.x)).toBe(aLaDerecha ? 1 : -1);
     }
-    expect(new Set(nodos.map((n) => `${n.x},${n.y}`)).size).toBe(nodos.length);
+    expect(new Set(NODOS.map((n) => `${n.x},${n.y}`)).size).toBe(NODOS.length);
   });
 
-  it("saca cada etiqueta hacia fuera: a la derecha empieza en el nodo, a la izquierda acaba en él", () => {
-    const { nodos } = disponerRed(PARES);
-    const centro = RED_ANCHO / 2;
-    for (const nodo of nodos) {
-      if (nodo.x > centro) {
-        expect(nodo.ancla).toBe("start");
-        expect(nodo.etiquetaX).toBeGreaterThan(nodo.x);
-      } else {
-        expect(nodo.ancla).toBe("end");
-        expect(nodo.etiquetaX).toBeLessThan(nodo.x);
-      }
-    }
-    expect(nodos.some((n) => n.ancla === "start")).toBe(true);
-    expect(nodos.some((n) => n.ancla === "end")).toBe(true);
-  });
-
-  it("deja cada etiqueta en su propia línea: los nodos de un mismo lado no comparten altura", () => {
+  it.each(["start", "end"])("deja cada etiqueta del lado «%s» en su propia línea", (ancla) => {
     // Veinte pares sueltos son cuarenta empresas: el peor caso que da la API.
-    const sueltos = Array.from({ length: 20 }, (_, i) => par(`A${i}`, `B${i}`, 1));
-    const { nodos } = disponerRed(sueltos);
-    expect(nodos).toHaveLength(40);
-    for (const ancla of ["start", "end"] as const) {
-      const alturas = nodos
-        .filter((n) => n.ancla === ancla)
-        .map((n) => n.y)
-        .sort((a, b) => a - b);
-      for (let i = 1; i < alturas.length; i += 1) {
-        expect(alturas[i] - alturas[i - 1]).toBeGreaterThanOrEqual(14);
-      }
-    }
+    const { nodos } = disponerRed(Array.from({ length: 20 }, (_, i) => par(`A${i}`, `B${i}`, 1)));
+    const alturas = nodos
+      .filter((n) => n.ancla === ancla)
+      .map((n) => n.y)
+      .sort((a, b) => a - b);
+    expect(alturas).toHaveLength(20);
+    const separaciones = alturas.slice(1).map((y, i) => y - alturas[i]);
+    expect(Math.min(...separaciones)).toBeGreaterThanOrEqual(14);
   });
 
   it("recorta la etiqueta de un nombre largo y conserva el nombre entero", () => {
     const largo = "INDRA SOLUCIONES TECNOLOGIAS DE LA INFORMACION";
     const { nodos } = disponerRed([par(largo, "BETA", 2)]);
-    const nodo = nodos.find((n) => n.nombre === largo);
-    expect(nodo?.etiqueta.endsWith("…")).toBe(true);
-    expect(nodo?.etiqueta.length).toBeLessThan(largo.length);
-    expect(nodos.find((n) => n.nombre === "BETA")?.etiqueta).toBe("BETA");
+    const etiquetaDe = (nombre: string) => nodos.find((n) => n.nombre === nombre)!.etiqueta;
+    expect(etiquetaDe(largo)).toMatch(/…$/);
+    expect(etiquetaDe(largo).length).toBeLessThan(largo.length);
+    expect(etiquetaDe("BETA")).toBe("BETA");
   });
 
   it("traza una arista por par, de nodo a nodo y con las cifras de la API", () => {
-    const { nodos, aristas } = disponerRed(PARES);
-    expect(aristas).toHaveLength(PARES.length);
-    const posicion = new Map(nodos.map((n) => [n.nombre, n]));
-    aristas.forEach((arista, i) => {
-      expect(arista.a).toBe(PARES[i].empresa_a);
-      expect(arista.b).toBe(PARES[i].empresa_b);
-      expect(arista.contratos).toBe(PARES[i].contratos);
-      expect(arista.importe).toBe(PARES[i].importe);
-      expect([arista.x1, arista.y1]).toEqual([posicion.get(arista.a)?.x, posicion.get(arista.a)?.y]);
-      expect([arista.x2, arista.y2]).toEqual([posicion.get(arista.b)?.x, posicion.get(arista.b)?.y]);
+    const cifras = ARISTAS.map(({ a, b, contratos, importe }) => ({ empresa_a: a, empresa_b: b, contratos, importe }));
+    expect(cifras).toEqual(PARES);
+    const posicion = new Map(NODOS.map((n) => [n.nombre, [n.x, n.y]]));
+    for (const arista of ARISTAS) {
+      expect([arista.x1, arista.y1]).toEqual(posicion.get(arista.a));
+      expect([arista.x2, arista.y2]).toEqual(posicion.get(arista.b));
       // A una décima: las coordenadas se redondean para no arrastrar decimales.
       expect(Math.abs(arista.medioX - (arista.x1 + arista.x2) / 2)).toBeLessThanOrEqual(0.1);
       expect(Math.abs(arista.medioY - (arista.y1 + arista.y2) / 2)).toBeLessThanOrEqual(0.1);
-    });
-    expect(new Set(aristas.map((a) => a.clave)).size).toBe(aristas.length);
+    }
+    expect(new Set(ARISTAS.map((a) => a.clave)).size).toBe(ARISTAS.length);
   });
 
   it("engorda la línea con las UTE firmadas, hasta un tope", () => {
@@ -153,21 +117,18 @@ describe("disponerRed", () => {
 });
 
 describe("marcarSeleccion", () => {
-  const red = disponerRed(PARES);
-  const estadoDe = (marcada: ReturnType<typeof marcarSeleccion>) =>
-    Object.fromEntries(marcada.nodos.map((n) => [n.nombre, n.estado]));
-
-  it("sin empresa elegida todo queda igual", () => {
-    const marcada = marcarSeleccion(red, null);
+  // «YA NO ESTÁ»: al cambiar el ámbito, la empresa elegida deja de tener pares.
+  it.each([null, "YA NO ESTÁ"])("con %j elegida no queda nada marcado", (elegida) => {
+    const marcada = marcarSeleccion(RED, elegida);
     expect(marcada.elegida).toBeNull();
     expect(marcada.nodos.every((n) => n.estado === "normal")).toBe(true);
     expect(marcada.aristas.every((a) => a.estado === "normal")).toBe(true);
   });
 
-  it("resalta la elegida y sus socios, y atenúa a los demás", () => {
-    const marcada = marcarSeleccion(red, "BETA");
+  it("resalta la elegida, sus socios y sus líneas, y atenúa lo demás", () => {
+    const marcada = marcarSeleccion(RED, "BETA");
     expect(marcada.elegida).toBe("BETA");
-    expect(estadoDe(marcada)).toEqual({
+    expect(Object.fromEntries(marcada.nodos.map((n) => [n.nombre, n.estado]))).toEqual({
       ACME: "socio",
       BETA: "elegido",
       GAMMA: "socio",
@@ -175,10 +136,6 @@ describe("marcarSeleccion", () => {
       DELTA: "atenuado",
       EPSILON: "atenuado",
     });
-  });
-
-  it("resalta sólo las líneas que tocan a la elegida", () => {
-    const marcada = marcarSeleccion(red, "BETA");
     expect(marcada.aristas.map((a) => [a.a, a.b, a.estado])).toEqual([
       ["ACME", "BETA", "resaltada"],
       ["ACME", "GAMMA", "atenuada"],
@@ -186,12 +143,5 @@ describe("marcarSeleccion", () => {
       ["BETA", "GAMMA", "resaltada"],
       ["DELTA", "EPSILON", "atenuada"],
     ]);
-  });
-
-  it("una elegida que ya no está en la red no deja nada marcado", () => {
-    // Pasa al cambiar el ámbito: la empresa elegida deja de tener pares.
-    const marcada = marcarSeleccion(red, "YA NO ESTÁ");
-    expect(marcada.elegida).toBeNull();
-    expect(marcada.nodos.every((n) => n.estado === "normal")).toBe(true);
   });
 });

@@ -48,11 +48,11 @@ de un runner efímero que murió— y es exactamente el error que documenta
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from typing import Any
 
 from observability.logging import get_logger
+from scheduler.jobs.ml_predicciones import escribir_salidas
 
 log = get_logger(__name__)
 
@@ -207,22 +207,20 @@ def _emitir_salida_github(metrics: dict[str, Any]) -> None:
     no puede distinguir «el gate rechazó» de «el entrenamiento reventó», que en
     disco se parecen (en los dos casos no hay artefacto nuevo que subir).
     """
-    destino = os.environ.get("GITHUB_OUTPUT")
-    if not destino:
-        return
-    lineas = [
-        f"publicable={'true' if publicable(metrics) else 'false'}",
-        f"artefactos={' '.join(artefactos(metrics))}",
-        f"motivo={motivo_rechazo(metrics)}",
-        f"n_etiquetas_independientes={metrics.get('n_etiquetas_independientes', '')}",
-        f"umbral={metrics.get('umbral_etiquetas_independientes', '')}",
-        f"pct_keywords={pct_keywords(metrics) if pct_keywords(metrics) is not None else ''}",
-        f"n_models={metrics.get('n_models', '')}",
-        f"n_samples={metrics.get('n_samples', '')}",
-        f"macro_f1_all_labels={metrics.get('macro_f1_all_labels', '')}",
-    ]
-    with open(destino, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(str(linea).replace("\n", " ") for linea in lineas) + "\n")
+    pct = pct_keywords(metrics)
+    escribir_salidas(
+        {
+            "publicable": "true" if publicable(metrics) else "false",
+            "artefactos": " ".join(artefactos(metrics)),
+            "motivo": motivo_rechazo(metrics),
+            "n_etiquetas_independientes": str(metrics.get("n_etiquetas_independientes", "")),
+            "umbral": str(metrics.get("umbral_etiquetas_independientes", "")),
+            "pct_keywords": "" if pct is None else str(pct),
+            "n_models": str(metrics.get("n_models", "")),
+            "n_samples": str(metrics.get("n_samples", "")),
+            "macro_f1_all_labels": str(metrics.get("macro_f1_all_labels", "")),
+        }
+    )
 
 
 if __name__ == "__main__":

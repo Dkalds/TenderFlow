@@ -1,19 +1,11 @@
-/**
- * Pestaña «Identidad» del dossier: el maestro de cada identidad que suma.
- *
- * Fija lo que la ficha de `/empresas` enseñaba y el dossier debe conservar
- * (NIF, alias, relaciones de UTE), que una ficha agrupada dice cuántas
- * identidades suma, y que el fallo de una no se lleva a las demás.
- */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+/** Pestaña «Identidad» del dossier: el maestro de cada identidad que suma. */
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
+import { conProveedores } from "@/test/proveedores";
 
 const { fetchWithAuth } = vi.hoisted(() => ({ fetchWithAuth: vi.fn() }));
-// El resto del módulo es el real: `PanelError` distingue un `ApiError` para
-// dar el mensaje humano y plegar la ruta en el «Detalle técnico».
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth,
@@ -24,54 +16,30 @@ import { CompanyIdentidad } from "../company-identidad";
 
 type Detalle = Schemas["EmpresaDetail"];
 
-function detalle(parcial: Partial<Detalle> & Pick<Detalle, "empresa_id" | "nombre_canonico">): Detalle {
-  return {
-    nif_canonico: null,
-    es_ute: 0,
-    es_pyme: null,
-    grupo: null,
-    aliases: [],
-    ute_miembros: [],
-    participa_en_utes: [],
-    created_at: null,
-    updated_at: null,
-    ...parcial,
-  };
+function detalle(empresa_id: number, nombre_canonico: string, parcial: Partial<Detalle> = {}): Detalle {
+  const vacio = { nif_canonico: null, es_pyme: null, grupo: null, created_at: null, updated_at: null };
+  const listas = { aliases: [], ute_miembros: [], participa_en_utes: [] };
+  return { empresa_id, nombre_canonico, es_ute: 0, ...vacio, ...listas, ...parcial };
 }
 
-function alias(n: number, nifVariante: string | null = null): Detalle["aliases"] {
-  return Array.from({ length: n }, (_, i) => ({
-    alias_normalizado: `alias ${i}`,
-    nif_variante: nifVariante,
-    fuente: "placsp",
-    confianza: null,
-  }));
+function alias(n: number, nif_variante: string): Detalle["aliases"] {
+  const base = { nif_variante, fuente: "placsp", confianza: null };
+  return Array.from({ length: n }, (_, i) => ({ ...base, alias_normalizado: `alias ${i}` }));
 }
 
-function renderIdentidad(empresaIds: number[], porId: Record<number, Detalle | Error>) {
-  fetchWithAuth.mockImplementation((url: string) => {
+function renderIdentidad(porId: Record<number, Detalle | Error>) {
+  fetchWithAuth.mockImplementation(async (url: string) => {
     const respuesta = porId[Number(url.split("/").at(-1))];
-    return respuesta instanceof Error ? Promise.reject(respuesta) : Promise.resolve(respuesta);
+    if (respuesta instanceof Error) throw respuesta;
+    return respuesta;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CompanyIdentidad empresaIds={empresaIds} />
-    </QueryClientProvider>,
-  );
+  render(<CompanyIdentidad empresaIds={Object.keys(porId).map(Number)} />, { wrapper: conProveedores() });
 }
-
-afterEach(() => {
-  cleanup();
-  fetchWithAuth.mockReset();
-});
 
 describe("CompanyIdentidad", () => {
   it("enseña el maestro de la empresa: NIF, alias, UTE y el enlace al maestro", async () => {
-    renderIdentidad([7], {
-      7: detalle({
-        empresa_id: 7,
-        nombre_canonico: "Ejemplo Digital",
+    renderIdentidad({
+      7: detalle(7, "Ejemplo Digital", {
         nif_canonico: "NIF-7",
         grupo: "Ejemplo",
         aliases: [...alias(13, "NIF-7"), ...alias(1, "NIF-7B")],
@@ -88,7 +56,6 @@ describe("CompanyIdentidad", () => {
     const rotuloAlias = screen.getByRole("heading", { name: "Alias vistos en fuente" });
     expect(within(rotuloAlias.parentElement!).getByText("14")).toBeInTheDocument();
     expect(screen.getByText("+2 más")).toBeInTheDocument();
-    // Cada UTE lleva a su propia ficha, en la ruta nueva.
     expect(screen.getByRole("link", { name: "UTE Ejemplo-Norte" })).toHaveAttribute("href", "/competencia/empresa/30");
     expect(screen.getByRole("link", { name: "Ver en el maestro" })).toHaveAttribute(
       "href",
@@ -99,10 +66,7 @@ describe("CompanyIdentidad", () => {
   });
 
   it("una ficha agrupada dice cuántas identidades suma y enseña cada una", async () => {
-    renderIdentidad([7, 8], {
-      7: detalle({ empresa_id: 7, nombre_canonico: "Ejemplo Digital" }),
-      8: detalle({ empresa_id: 8, nombre_canonico: "Ejemplo Digital Sociedad Limitada" }),
-    });
+    renderIdentidad({ 7: detalle(7, "Ejemplo Digital"), 8: detalle(8, "Ejemplo Digital Sociedad Limitada") });
 
     expect(await screen.findByRole("heading", { name: "Ejemplo Digital Sociedad Limitada" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ejemplo Digital" })).toBeInTheDocument();
@@ -115,8 +79,8 @@ describe("CompanyIdentidad", () => {
   });
 
   it("el fallo de una identidad es suyo: las demás se siguen viendo", async () => {
-    renderIdentidad([7, 8], {
-      7: detalle({ empresa_id: 7, nombre_canonico: "Ejemplo Digital" }),
+    renderIdentidad({
+      7: detalle(7, "Ejemplo Digital"),
       8: new ApiError(404, "Not Found", undefined, "GET /api/v1/empresas/8"),
     });
 
@@ -125,8 +89,7 @@ describe("CompanyIdentidad", () => {
     expect(alerta).toHaveTextContent("No se pudo cargar esta identidad");
     // Mensaje humano a la vista; la ruta, sólo en el detalle plegado.
     expect(alerta).toHaveTextContent("No existe o ya no está disponible.");
-    const detalleTecnico = screen.getByText(/404 · GET \/api\/v1\/empresas\/8/);
-    expect(detalleTecnico.closest("details")).not.toBeNull();
+    expect(screen.getByText(/404 · GET \/api\/v1\/empresas\/8/).closest("details")).not.toBeNull();
     expect(screen.getByRole("button", { name: /Reintentar/ })).toBeInTheDocument();
   });
 });

@@ -1,11 +1,5 @@
-/**
- * CU-40 — la oportunidad proyectada en el comité.
- *
- * Se fija que cada bloque empieza por su conclusión, que lo que falta dice por
- * qué falta (nunca un cero), que un fallo no se lee como «sin dato», y que la
- * decisión se puede tomar sin salir de la pantalla.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** CU-40 — la oportunidad proyectada en el comité. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -14,12 +8,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const listo = (data: unknown) => ({ data, isPending: false, error: null, refetch: vi.fn() });
 
-const h = vi.hoisted(() => ({
-  mutate: vi.fn(),
-  checklist: {} as unknown,
-  competencia: {} as unknown,
-  precio: {} as unknown,
-}));
+const h = vi.hoisted(() => ({ mutate: vi.fn(), checklist: {}, competencia: {}, precio: {} }));
 
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
@@ -34,20 +23,7 @@ vi.mock("@/hooks/use-price-scenarios", () => ({ usePriceScenarios: () => h.preci
 
 import { PresentacionComite } from "../_components/presentacion-comite";
 import { conclusionRequisitos } from "../_lib/conclusion-requisitos";
-
-const PURSUIT = {
-  id: 12,
-  licitacion_id: "0596/2026",
-  tender_title: "Licencias de analítica",
-  tender_organo: "EMASESA",
-  tender_deadline: null,
-  status: "go_no_go",
-  decision: "pending",
-  offer_price_eur: null,
-  lote_id: null,
-  lote_numero: null,
-  version: 4,
-} as unknown as Pursuit;
+import { oportunidad } from "../../__tests__/oportunidad";
 
 const CHECKLIST = {
   ficha_estado: "extracted",
@@ -83,12 +59,11 @@ beforeEach(() => {
   h.competencia = listo(COMPETENCIA);
   h.precio = listo(PRECIO);
 });
-afterEach(() => h.mutate.mockClear());
-
 const titulares = () => screen.getAllByRole("heading", { level: 3 }).map((t) => t.textContent);
 
 /** La presentación con el botón que la abre, como en la cabecera de la ficha. */
-function Montada({ pursuit = PURSUIT }: { pursuit?: Pursuit }) {
+function Montada({ cambios }: { cambios?: Partial<Pursuit> }) {
+  const pursuit = oportunidad({ status: "go_no_go", ...cambios });
   const [abierta, setAbierta] = React.useState(true);
   const boton = React.useRef<HTMLButtonElement>(null);
   return (
@@ -102,14 +77,13 @@ function Montada({ pursuit = PURSUIT }: { pursuit?: Pursuit }) {
 describe("PresentacionComite", () => {
   it("cada bloque empieza por su conclusión, y lo que no se cumple va primero", () => {
     render(<Montada />);
-    expect(screen.getByRole("dialog", { name: "Licencias de analítica" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Plataforma de gestión documental" })).toBeInTheDocument();
     expect(titulares()).toEqual([
       "No se cumple 1 de 2 requisitos",
       "Se esperan unas 4 ofertas",
       expect.stringContaining("La oferta central baja un 12"),
     ]);
-    const requisitos = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(requisitos[0]).toBe("No cumple: Volumen de negocios de 300.000 €");
+    expect(screen.getAllByRole("listitem")[0].textContent).toBe("No cumple: Volumen de negocios de 300.000 €");
   });
 
   it("sin dato dice por qué falta, y un fallo no se lee como «sin dato»", () => {
@@ -183,7 +157,7 @@ describe("PresentacionComite", () => {
   });
 
   it("si el pliego ya no publica el lote, no muestra precios del expediente", () => {
-    render(<Montada pursuit={{ ...PURSUIT, lote_numero: "2" } as Pursuit} />);
+    render(<Montada cambios={{ lote_numero: "2" }} />);
     expect(screen.getByText(/El lote 2 ya no figura publicado/)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Escenarios de precio" })).toBeNull();
   });
@@ -208,9 +182,7 @@ describe("PresentacionComite", () => {
       expected_version: 4,
     });
 
-    rerender(
-      <Montada pursuit={{ ...PURSUIT, decision: "go", decision_reason: "Encaja", status: "preparing" } as Pursuit} />,
-    );
+    rerender(<Montada cambios={{ decision: "go", decision_reason: "Encaja", status: "preparing" }} />);
     expect(screen.queryByRole("button", { name: "Decidir ahora" })).not.toBeInTheDocument();
   });
 

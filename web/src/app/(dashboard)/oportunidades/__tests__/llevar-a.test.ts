@@ -6,7 +6,8 @@ import { llevarA } from "../_lib/llevar-a";
  * `scrollIntoView` se desplazaba también el documento y la cabecera de la
  * ficha se salía de la pantalla.
  */
-function montar() {
+function montar(movimientoReducido: boolean) {
+  vi.stubGlobal("matchMedia", () => ({ matches: movimientoReducido }));
   document.body.innerHTML =
     '<div id="scroll" style="overflow-y: auto"><section id="destino" tabindex="-1">panel</section></div>';
   const contenedor = document.getElementById("scroll") as HTMLElement;
@@ -23,14 +24,12 @@ function montar() {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
 describe("llevarA", () => {
   it("desplaza el contenedor hasta el panel, con aire, y le da el foco", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    const { destino, scrollTo } = montar();
+    const { destino, scrollTo } = montar(false);
     const scrollDelDocumento = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 
     llevarA("destino");
@@ -41,11 +40,8 @@ describe("llevarA", () => {
   });
 
   it("con movimiento reducido salta sin animar", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const { scrollTo } = montar();
-
+    const { scrollTo } = montar(true);
     llevarA("destino");
-
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "auto" }));
   });
 

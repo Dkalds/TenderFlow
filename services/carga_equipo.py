@@ -32,15 +32,6 @@ from services.organizations import OrganizationAccessError
 from services.plan_capacidad import Disponibilidad, PlanCapacidad, TramoOferta, planificar
 from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 
-__all__ = [
-    "CARGA_MAX_OPORTUNIDADES",
-    "HORIZONTE_CARGA_DIAS",
-    "CargaEquipo",
-    "CargaResponsable",
-    "carga_del_equipo",
-    "construir_carga",
-]
-
 #: Horizonte de «plazo próximo». Catorce días, el mismo que el informe semanal
 #: (``services.informes.DIAS_VENCIMIENTO``): preparar una oferta lleva más de
 #: una semana.

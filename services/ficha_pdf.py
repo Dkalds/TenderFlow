@@ -29,8 +29,6 @@ from dataclasses import dataclass, field
 
 from services.pdf_accesible import compilar, sello
 
-__all__ = ["BloqueFicha", "FichaOportunidad", "construir_pdf"]
-
 #: Ancho máximo de una celda de texto antes de recortarla. Un valor de 400
 #: caracteres —un título de expediente— se lee peor envuelto en seis líneas que
 #: recortado, y empuja el bloque entero a la página siguiente.

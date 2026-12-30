@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -24,7 +24,7 @@ class CorreoSettings(EntornoSettings):
     ALERT_SMTP_USER: str = ""
     ALERT_SMTP_PASSWORD: SecretStr = SecretStr("")
     ALERT_SMTP_HOST: str = "smtp.gmail.com"
-    ALERT_SMTP_PORT: int = 587
+    ALERT_SMTP_PORT: int = Field(default=587, ge=1, le=65535)
 
     # ── Correo transaccional (observability/mailer.py) ───────────────────
     # Backend por el que sale TODO el correo (alertas, invitaciones, reset de
@@ -45,14 +45,6 @@ class CorreoSettings(EntornoSettings):
     EMAIL_WEBHOOK_SECRET: SecretStr = SecretStr("")
     # Reply-To opcional para todo el correo (p. ej. un buzón de soporte).
     EMAIL_REPLY_TO: str = ""
-
-    @field_validator("ALERT_SMTP_PORT", mode="before")
-    @classmethod
-    def _validate_smtp_port(cls, v: object) -> int:
-        val = int(str(v))
-        if not (1 <= val <= 65535):
-            raise ValueError("ALERT_SMTP_PORT debe estar entre 1 y 65535")
-        return val
 
     @model_validator(mode="after")
     def _validate_prod_smtp_password(self) -> Self:

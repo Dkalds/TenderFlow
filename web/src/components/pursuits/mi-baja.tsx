@@ -19,7 +19,7 @@
 import { Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { useMiBaja, type MiBajaSegmento } from "@/hooks/use-mi-baja";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -90,21 +90,11 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
             <table className="text-tf-meta w-full">
               <thead className="border-divider border-b">
                 <tr>
-                  <th scope="col" className={cn("px-3 py-2 text-left", CABECERA_COLUMNA)}>
-                    Segmento
-                  </th>
-                  <th scope="col" className={cn("px-3 py-2 text-right", CABECERA_COLUMNA)}>
-                    Tus ofertas
-                  </th>
-                  <th scope="col" className={cn("px-3 py-2 text-right", CABECERA_COLUMNA)}>
-                    Tu baja media
-                  </th>
-                  <th scope="col" className={cn("px-3 py-2 text-right", CABECERA_COLUMNA)}>
-                    Baja ganadora del mercado
-                  </th>
-                  <th scope="col" className={cn("px-3 py-2 text-right", CABECERA_COLUMNA)}>
-                    Diferencia
-                  </th>
+                  <Th className="px-3 py-2 text-left">Segmento</Th>
+                  <Th className="px-3 py-2 text-right">Tus ofertas</Th>
+                  <Th className="px-3 py-2 text-right">Tu baja media</Th>
+                  <Th className="px-3 py-2 text-right">Baja ganadora del mercado</Th>
+                  <Th className="px-3 py-2 text-right">Diferencia</Th>
                 </tr>
               </thead>
               <tbody>

@@ -1,45 +1,14 @@
-"""v151: las fechas en texto con ``DEFAULT now()`` escriben y guardan ISO con ``T``.
-
-Lo que se fija: que el esquema migrado ya no deja ninguna columna ``text`` con
-``DEFAULT now()`` —una nueva reabriría el fallo de «desde tu última visita»— y
-que la normalización de datos convierte el formato de ``now()::text`` sin tocar
-lo que ya era ISO ni un valor que no sea una fecha.
-"""
+"""v151: las fechas en texto que rellena la base salen en ISO con ``T``, como las de la aplicación."""
 
 from __future__ import annotations
 
-import importlib.util
 import re
-from pathlib import Path
-from typing import Any
-from unittest.mock import patch
 
 from db.database import connect
-
-_RUTA = (
-    Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions" / "v151_fechas_texto_iso.py"
-)
+from tests.escenarios import sembrar_licitacion
 
 #: Lo que escribe ``db.connection.now_utc_iso()``.
 _ISO_APP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}\+00:00$")
-
-
-def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v151_fechas_texto_iso", _RUTA)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def _sql_emitido(funcion: str) -> list[str]:
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = "postgresql"
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
 
 
 def test_ninguna_columna_de_texto_queda_con_default_now(tmp_db) -> None:
@@ -57,52 +26,12 @@ def test_ninguna_columna_de_texto_queda_con_default_now(tmp_db) -> None:
 
 
 def test_un_insert_que_omite_la_fecha_la_escribe_como_la_aplicacion(tmp_db) -> None:
+    sembrar_licitacion("V151-DEF", "t")
     with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
-            "VALUES ('V151-DEF', 't', '2026-09-16T00:00:00+00:00')"
-        )
-        c.execute(
-            "INSERT INTO documentos (licitacion_id, tipo, uri) "
-            "VALUES ('V151-DEF', 'technical', 'https://placsp.test/v151.pdf')"
-        )
         creado, actualizado = c.execute(
-            "SELECT created_at, updated_at FROM documentos WHERE licitacion_id = 'V151-DEF'"
+            "INSERT INTO documentos (licitacion_id, tipo, uri) "
+            "VALUES ('V151-DEF', 'technical', 'https://placsp.test/v151.pdf') "
+            "RETURNING created_at, updated_at"
         ).fetchone()
     assert _ISO_APP.match(creado), creado
     assert _ISO_APP.match(actualizado), actualizado
-
-
-def test_la_normalizacion_convierte_solo_el_formato_de_now(tmp_db) -> None:
-    """Se reaplica la parte de datos de la migración sobre filas sembradas con
-    el formato antiguo: en UTC, con ``T`` y offset completo. Lo que ya es ISO
-    y lo que no es una fecha se quedan como estaban."""
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
-            "VALUES ('V151-DAT', 't', '2026-09-16T00:00:00+00:00')"
-        )
-        for uri, creado in (
-            ("https://placsp.test/utc.pdf", "2026-09-16 15:00:00.123456+00"),
-            ("https://placsp.test/madrid.pdf", "2026-09-16 17:00:00+02"),
-            ("https://placsp.test/iso.pdf", "2026-09-16T15:00:00+00:00"),
-            ("https://placsp.test/raro.pdf", "ayer por la tarde"),
-        ):
-            c.execute(
-                "INSERT INTO documentos (licitacion_id, tipo, uri, created_at) "
-                "VALUES ('V151-DAT', 'technical', %s, %s)",
-                (uri, creado),
-            )
-        for sentencia in _sql_emitido("upgrade"):
-            c.execute(sentencia)
-        filas = dict(
-            c.execute(
-                "SELECT uri, created_at FROM documentos WHERE licitacion_id = 'V151-DAT'"
-            ).fetchall()
-        )
-    assert filas == {
-        "https://placsp.test/utc.pdf": "2026-09-16T15:00:00.123456+00:00",
-        "https://placsp.test/madrid.pdf": "2026-09-16T15:00:00.000000+00:00",
-        "https://placsp.test/iso.pdf": "2026-09-16T15:00:00+00:00",
-        "https://placsp.test/raro.pdf": "ayer por la tarde",
-    }

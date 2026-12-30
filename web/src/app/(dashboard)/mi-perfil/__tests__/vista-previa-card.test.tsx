@@ -3,39 +3,26 @@ import { render, screen, within } from "@testing-library/react";
 import type { ScoringPreview, ScoringPreviewItem } from "@/lib/api-types";
 import { VistaPreviaCard } from "../_components/vista-previa-card";
 
-/**
- * La vista previa responde a «¿qué cambia si muevo esto?». Lo que se fija es
- * que el salto de cada oportunidad se lea sin hacer cuentas, que se diga quién
- * deja de estar entre las primeras —lo que una lista de diez no enseña— y que
- * ningún estado intermedio se haga pasar por una respuesta.
- */
+/** «¿Qué cambia si muevo esto?»: el salto se lee sin cuentas y ningún estado intermedio pasa por respuesta. */
 
-function item(sobrescribe: Partial<ScoringPreviewItem>): ScoringPreviewItem {
-  return {
-    id_externo: "L1",
-    titulo: "Mantenimiento SAP",
-    organo_contratacion: "Ayuntamiento de Vigo",
-    importe: 120_000,
-    fecha_limite: "2026-11-01",
-    score: 80,
-    band: "Caliente",
-    posicion: 1,
-    score_actual: 80,
-    posicion_actual: 1,
-    ...sobrescribe,
-  };
-}
+const item = (titulo: string, posicion: number, posicion_actual: number): ScoringPreviewItem => ({
+  id_externo: titulo,
+  titulo,
+  organo_contratacion: "Ayuntamiento de Vigo",
+  importe: 120_000,
+  fecha_limite: "2026-11-01",
+  score: 80,
+  band: "Caliente",
+  posicion,
+  score_actual: 80,
+  posicion_actual,
+});
 
 const PREVIA: ScoringPreview = {
   total_scored: 42,
   afinidad_origen: "perfil",
-  opportunities: [
-    item({ id_externo: "A", titulo: "Sube", posicion: 1, posicion_actual: 3 }),
-    item({ id_externo: "B", titulo: "Igual", posicion: 2, posicion_actual: 2 }),
-    item({ id_externo: "C", titulo: "Baja", posicion: 3, posicion_actual: 1 }),
-    item({ id_externo: "D", titulo: "Entra", posicion: 4, posicion_actual: 12 }),
-  ],
-  salen: [item({ id_externo: "E", titulo: "La que sale", posicion: 9, posicion_actual: 4 })],
+  opportunities: [item("Sube", 1, 3), item("Igual", 2, 2), item("Baja", 3, 1), item("Entra", 4, 12)],
+  salen: [item("La que sale", 9, 4)],
 };
 
 function renderCard(props: Partial<React.ComponentProps<typeof VistaPreviaCard>> = {}) {
@@ -55,7 +42,7 @@ function renderCard(props: Partial<React.ComponentProps<typeof VistaPreviaCard>>
 const fila = (titulo: string) => screen.getByText(titulo).closest("li") as HTMLElement;
 
 describe("VistaPreviaCard", () => {
-  it("dice con palabras cuánto se mueve cada oportunidad", () => {
+  it("dice con palabras cuánto se mueve cada una, quién sale y sobre cuántas se ha calculado", () => {
     renderCard();
 
     expect(within(fila("Sube")).getByText("sube 2 puestos")).toBeInTheDocument();
@@ -64,47 +51,25 @@ describe("VistaPreviaCard", () => {
     expect(within(fila("Igual")).queryByText(/sube|baja|entra/)).not.toBeInTheDocument();
     // Venía de fuera de las que se enseñan: no «sube 8», entra.
     expect(within(fila("Entra")).getByText("entra, estaba la 12.ª")).toBeInTheDocument();
+
+    expect(screen.getByText("Deja de estar entre las primeras")).toBeInTheDocument();
+    expect(fila("La que sale")).toHaveTextContent("de la 4.ª a la 9.ª");
+    expect(screen.getByText(/Las 4 primeras de 42 abiertas en tu ámbito/)).toBeInTheDocument();
   });
 
   it("un salto de un puesto va en singular", () => {
-    renderCard({
-      previa: {
-        ...PREVIA,
-        opportunities: [
-          item({ id_externo: "A", titulo: "Una", posicion: 1, posicion_actual: 2 }),
-          item({ id_externo: "B", titulo: "Otra", posicion: 2, posicion_actual: 1 }),
-        ],
-        salen: [],
-      },
-    });
+    renderCard({ previa: { ...PREVIA, opportunities: [item("Una", 1, 2), item("Otra", 2, 1)], salen: [] } });
 
     expect(within(fila("Una")).getByText("sube 1 puesto")).toBeInTheDocument();
     expect(within(fila("Otra")).getByText("baja 1 puesto")).toBeInTheDocument();
   });
 
-  it("nombra a las que dejan de estar entre las primeras y adónde van", () => {
-    renderCard();
-
-    expect(screen.getByText("Deja de estar entre las primeras")).toBeInTheDocument();
-    expect(fila("La que sale")).toHaveTextContent("de la 4.ª a la 9.ª");
-  });
-
-  it("dice sobre cuántas se ha calculado", () => {
-    renderCard();
-
-    expect(screen.getByText(/Las 4 primeras de 42 abiertas en tu ámbito/)).toBeInTheDocument();
-  });
-
-  it("avisa de que la afinidad no cuenta cuando no hay con qué compararla", () => {
-    renderCard({ previa: { ...PREVIA, afinidad_origen: "ninguno" } });
-
-    expect(screen.getByText(/la afinidad no cuenta/)).toBeInTheDocument();
-  });
-
-  it("dice cuándo la afinidad sale de lo que declaró la organización", () => {
-    renderCard({ previa: { ...PREVIA, afinidad_origen: "organizacion" } });
-
-    expect(screen.getByText(/se mide contra lo que tu organización declaró/)).toBeInTheDocument();
+  it.each([
+    ["no hay con qué compararla", "ninguno", /la afinidad no cuenta/],
+    ["sale de lo que declaró la organización", "organizacion", /se mide contra lo que tu organización declaró/],
+  ] as const)("avisa de que la afinidad %s", (_caso, afinidad_origen, aviso) => {
+    renderCard({ previa: { ...PREVIA, afinidad_origen } });
+    expect(screen.getByText(aviso)).toBeInTheDocument();
   });
 
   it("mientras llega la primera respuesta no enseña ni lista ni error", () => {
@@ -126,7 +91,6 @@ describe("VistaPreviaCard", () => {
 
   it("sin oportunidades abiertas lo dice en vez de enseñar una lista vacía", () => {
     renderCard({ previa: { total_scored: 0, afinidad_origen: "ninguno", opportunities: [], salen: [] } });
-
     expect(screen.getByText("No hay oportunidades abiertas en tu ámbito")).toBeInTheDocument();
   });
 
@@ -137,11 +101,10 @@ describe("VistaPreviaCard", () => {
     expect(screen.queryByText("Sube")).not.toBeInTheDocument();
   });
 
-  it("marca la lista como desfasada mientras llega la nueva", () => {
+  it("marca la lista como desfasada mientras llega la nueva, sin cambiarla por un esqueleto", () => {
     const { container } = renderCard({ desfasada: true });
 
     expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
-    // La anterior sigue a la vista: no se cambia por un esqueleto en cada ajuste.
     expect(screen.getByText("Sube")).toBeInTheDocument();
   });
 

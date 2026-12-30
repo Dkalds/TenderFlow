@@ -1,10 +1,4 @@
-/**
- * «Resultados de tus reglas»: no confunde un fallo con un vacío (antes cada
- * regla que fallaba devolvía `[]` y, con todas caídas, la pantalla decía que
- * ninguna licitación coincidía), ordena por lo que vence antes y deja hacer algo
- * con cada resultado sin salir de la lista.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ResultadoCombinado } from "../_hooks/watchlist-matches";
@@ -50,26 +44,17 @@ function resultado(id: string, over: Partial<ResultadoCombinado> = {}): Resultad
 
 const REGLAS = [
   { id: 1, nombre: "SAP en Madrid", active: true },
-  // Las de antes de 2026-12 guardaban el código de nombre.
   { id: 2, nombre: "CLOUD_INFRA", tecnologia: "CLOUD_INFRA", active: true },
 ] as ApiRule[];
 
 function pintar(props: Partial<Parameters<typeof ResultadosCombinados>[0]>) {
-  render(
-    <TooltipProvider>
-      <ResultadosCombinados combined={undefined} loading={false} {...props} />
-    </TooltipProvider>,
-  );
+  render(<ResultadosCombinados combined={undefined} loading={false} {...props} />, { wrapper: TooltipProvider });
 }
 
 const titulos = () => screen.getAllByRole("link", { name: /^Expediente/ }).map((enlace) => enlace.textContent);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
-  vi.clearAllMocks();
-});
-afterEach(() => {
-  vi.useRealTimers();
 });
 
 describe("ResultadosCombinados", () => {

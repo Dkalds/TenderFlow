@@ -17,49 +17,42 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from scripts import alcance_ci, comparar_puntuacion, ensayo_migracion, entregas
+from tests.workflows_comun import WORKFLOWS, leer, pasos
 
-_REPO = Path(__file__).resolve().parents[1]
-_WORKFLOWS = _REPO / ".github" / "workflows"
 _HEAD_SHA = "${{ github.event.workflow_run.head_sha }}"
+_HORA_DEL_PLAN = "${{ needs.plan.outputs.hora }}"
 
-
-def _leer(nombre: str) -> dict[Any, Any]:
-    datos = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
-    assert isinstance(datos, dict)
-    return datos
-
-
-ENTREGA = _leer("entrega.yml")
-MIGRATE = _leer("migrate.yml")
-DEPLOY = _leer("deploy.yml")
+ENTREGA = leer("entrega.yml")
+MIGRATE = leer("migrate.yml")
+DEPLOY = leer("deploy.yml")
 JOBS: dict[str, Any] = ENTREGA["jobs"]
+RENOVATE = json.loads((WORKFLOWS.parents[1] / "renovate.json").read_text(encoding="utf-8"))
 
 
 def _paso(workflow: dict[Any, Any], job: str, nombre: str) -> dict[str, Any]:
+    """El paso, en su job: en otro no ve ni su ``env`` ni los outputs de ``steps.*``."""
     (paso,) = [p for p in workflow["jobs"][job]["steps"] if p.get("name") == nombre]
     return dict(paso)
 
 
-# ── Quién puede llegar a los secretos ────────────────────────────────────────
+def _condiciones(job: str) -> set[str]:
+    return {c.strip() for c in JOBS[job]["if"].split("&&")}
 
 
 def test_solo_la_ci_de_master_dispara_la_entrega() -> None:
-    # PyYAML lee la clave `on` como el booleano True.
-    disparadores = ENTREGA[True]
-    assert set(disparadores) == {"workflow_run"}
-    assert disparadores["workflow_run"] == {
-        "workflows": [_leer("ci.yml")["name"]],
-        "types": ["completed"],
-        "branches": ["master"],
+    assert ENTREGA[True] == {
+        "workflow_run": {
+            "workflows": [leer("ci.yml")["name"]],
+            "types": ["completed"],
+            "branches": ["master"],
+        }
     }
 
 
 def test_plan_exige_ci_en_verde_de_un_push_a_master_de_este_repo() -> None:
-    condiciones = {c.strip() for c in JOBS["plan"]["if"].split("&&")}
-    assert condiciones == {
+    assert _condiciones("plan") == {
         "github.event.workflow_run.conclusion == 'success'",
         "github.event.workflow_run.event == 'push'",
         "github.event.workflow_run.head_branch == 'master'",
@@ -79,10 +72,9 @@ def test_ningun_job_se_salta_el_plan() -> None:
 
 def test_permisos_minimos() -> None:
     assert ENTREGA["permissions"] == {"contents": "read"}
-    con_permisos = {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j}
     lectura = {"contents": "read", "actions": "read"}
     estado = {"statuses": "write"}
-    assert con_permisos == {
+    assert {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j} == {
         "plan": lectura,
         "migrar": lectura,
         "desplegar": lectura | estado,
@@ -105,27 +97,27 @@ def test_los_secretos_se_pasan_uno_a_uno() -> None:
 
 @pytest.mark.parametrize("nombre", ["entrega.yml", "migrate.yml", "deploy.yml"])
 def test_nada_se_interpola_en_un_run(nombre: str) -> None:
-    for job in _leer(nombre)["jobs"].values():
-        for paso in job.get("steps", []):
-            assert "${{" not in paso.get("run", ""), paso.get("name")
-
-
-# ── Qué se entrega y en qué orden ────────────────────────────────────────────
+    assert not [p.get("name") for p in pasos(leer(nombre)) if "${{" in p.get("run", "")]
 
 
 def test_se_entrega_el_commit_que_paso_ci_y_no_la_punta() -> None:
     assert JOBS["plan"]["env"]["COMMIT_SHA"] == _HEAD_SHA
     assert '--commit "$COMMIT_SHA"' in _paso(ENTREGA, "plan", "Plan")["run"]
     assert JOBS["migrar"]["with"]["commit"] == _HEAD_SHA
-    assert JOBS["desplegar"]["with"]["commit"] == _HEAD_SHA
+    assert JOBS["migrar"]["with"]["planificada"] == _HORA_DEL_PLAN
+    assert JOBS["desplegar"]["with"] == {
+        "commit": _HEAD_SHA,
+        "planificada": _HORA_DEL_PLAN,
+        "servido": "${{ needs.plan.outputs.servido }}",
+        "migrada": "${{ needs.migrar.outputs.migrada == 'true' }}",
+    }
 
 
 def test_ningun_checkout_sale_de_lo_que_dice_el_evento() -> None:
     """En ``workflow_run`` ese commit puede ser de un fork: Semgrep lo bloquea."""
-    for job in JOBS.values():
-        for paso in job.get("steps", []):
-            if paso.get("uses", "").startswith("actions/checkout@"):
-                assert "ref" not in paso.get("with", {})
+    for paso in pasos(ENTREGA):
+        if paso.get("uses", "").startswith("actions/checkout@"):
+            assert "ref" not in paso.get("with", {})
 
 
 def test_no_se_despliega_si_la_migracion_no_quedo_aplicada() -> None:
@@ -160,9 +152,6 @@ def test_los_reutilizables_no_comparten_grupo_con_quien_los_llama() -> None:
     assert MIGRATE["concurrency"]["cancel-in-progress"] is False
 
 
-# ── La web va detrás de la API ───────────────────────────────────────────────
-
-
 def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar() -> None:
     en_entrega, en_deploy = JOBS["web"], DEPLOY["jobs"]["web"]
     assert en_entrega["if"] == "needs.plan.outputs.web == 'true'"
@@ -180,13 +169,8 @@ def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar(
     assert "COMMIT_SHA" not in paso_deploy["env"]  # el del workflow, el mismo que se despliega
 
 
-# ── La vuelta atrás ──────────────────────────────────────────────────────────
-
-
 def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
-    volver = JOBS["volver"]
-    condiciones = {c.strip() for c in volver["if"].split("&&")}
-    assert condiciones == {
+    assert _condiciones("volver") == {
         "!cancelled()",
         "needs.desplegar.result == 'failure'",
         "needs.desplegar.outputs.disparado != 'false'",
@@ -194,32 +178,30 @@ def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
         "needs.plan.outputs.anterior != ''",
         "needs.plan.outputs.smoke_previo == 'success'",
     }
-    assert volver["with"] == {
+    assert JOBS["volver"]["with"] == {
         "commit": "${{ needs.plan.outputs.anterior }}",
         "vuelta_atras": True,
-        "planificada": "${{ needs.plan.outputs.hora }}",
+        "planificada": _HORA_DEL_PLAN,
     }
 
 
-# ── Lo que decide una persona manda ──────────────────────────────────────────
+def test_la_vuelta_atras_no_toca_la_bd() -> None:
+    assert "alembic" not in (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8").replace(
+        "alembic_version", ""
+    ).replace("Apply DB migrations (alembic)", "")
+    for paso in MIGRATE["jobs"]["migrate"]["steps"]:
+        assert "downgrade" not in paso.get("run", "")
 
 
 def test_se_comprueba_que_el_plan_sigue_valiendo_antes_de_desplegar() -> None:
-    pasos = DEPLOY["jobs"]["deploy"]["steps"]
-    nombres = [p["name"] for p in pasos]
+    del_deploy = DEPLOY["jobs"]["deploy"]["steps"]
+    nombres = [p["name"] for p in del_deploy]
     vigente = nombres.index("Comprobar que lo planeado sigue valiendo")
-    assert pasos[vigente]["id"] == "vigente"
+    assert del_deploy[vigente]["id"] == "vigente"
     assert vigente < nombres.index(entregas.PASO_DEPLOY)
-    for paso in pasos[vigente + 1 :]:
+    for paso in del_deploy[vigente + 1 :]:
         if paso["name"] != "Resumen":
             assert "steps.vigente.outputs.retirada != 'true'" in paso["if"], paso["name"]
-    assert JOBS["desplegar"]["with"] == {
-        "commit": _HEAD_SHA,
-        "planificada": "${{ needs.plan.outputs.hora }}",
-        "servido": "${{ needs.plan.outputs.servido }}",
-        "migrada": "${{ needs.migrar.outputs.migrada == 'true' }}",
-    }
-    assert JOBS["migrar"]["with"]["planificada"] == "${{ needs.plan.outputs.hora }}"
     # Obligatorio al llamarlo: sin él la comprobación se saltaría en silencio.
     assert DEPLOY[True]["workflow_call"]["inputs"]["planificada"]["required"] is True
 
@@ -260,8 +242,8 @@ def test_solo_se_exige_ser_la_punta_si_no_se_ha_migrado(
 
 def test_el_mcp_se_comprueba_como_la_api() -> None:
     """Render acepta el deploy y puede no arrancarlo: la versión vieja sigue contestando."""
-    pasos = DEPLOY["jobs"]["deploy"]["steps"]
-    nombres = [p["name"] for p in pasos]
+    del_deploy = DEPLOY["jobs"]["deploy"]["steps"]
+    nombres = [p["name"] for p in del_deploy]
     espera = _paso(DEPLOY, "deploy", "Esperar a que el MCP sirva el commit desplegado")
     assert nombres.index("Disparar deploy del MCP") < nombres.index(espera["name"])
     assert '--commit "$COMMIT_SHA" --ruta /healthz' in espera["run"]
@@ -269,7 +251,7 @@ def test_el_mcp_se_comprueba_como_la_api() -> None:
     # Tras una vuelta atrás el commit puede ser anterior a que `/healthz` lo dijera.
     assert "!inputs.vuelta_atras" in espera["if"]
     # Si una espera vence tiene que fallar su paso, no cancelarse el job.
-    esperas = sum(p.get("timeout-minutes", 0) for p in pasos)
+    esperas = sum(p.get("timeout-minutes", 0) for p in del_deploy)
     assert DEPLOY["jobs"]["deploy"]["timeout-minutes"] > esperas
 
 
@@ -284,14 +266,6 @@ def test_el_historial_se_lee_por_los_nombres_que_tienen_los_workflows() -> None:
     for texto, vuelta in (("", None), (" (vuelta atrás)", " (vuelta atrás)")):
         m = entregas._TITULO_DEPLOY.fullmatch(titulo.replace(sufijo, texto))
         assert m is not None and m.groups() == (sha, vuelta)
-
-
-def test_la_vuelta_atras_no_toca_la_bd() -> None:
-    assert "alembic" not in (_WORKFLOWS / "deploy.yml").read_text(encoding="utf-8").replace(
-        "alembic_version", ""
-    ).replace("Apply DB migrations (alembic)", "")
-    for paso in MIGRATE["jobs"]["migrate"]["steps"]:
-        assert "downgrade" not in paso.get("run", "")
 
 
 def test_deploy_despliega_el_commit_pedido_y_solo_si_esta_en_master() -> None:
@@ -313,17 +287,13 @@ def test_api_verificada_solo_tras_el_smoke() -> None:
     )
 
 
-# ── La migración ─────────────────────────────────────────────────────────────
-
-
 def test_migrate_aplica_solo_con_el_plano_de_datos_parado() -> None:
     nombres = [p.get("name") for p in MIGRATE["jobs"]["migrate"]["steps"]]
-    hueco = "Apply — sin pasadas del plano de datos en curso"
-    upgrade = "Apply — alembic upgrade"
-    grants = "Grants del rol del MCP"
-    assert nombres.index(hueco) < nombres.index(upgrade) < nombres.index(grants)
-    assert "steps.hueco.outputs.superada != 'true'" in _paso(MIGRATE, "migrate", upgrade)["if"]
-    assert "lock_timeout=30s" in _paso(MIGRATE, "migrate", upgrade)["env"]["PGOPTIONS"]
+    hueco = nombres.index("Apply — sin pasadas del plano de datos en curso")
+    upgrade = _paso(MIGRATE, "migrate", "Apply — alembic upgrade")
+    assert hueco < nombres.index(upgrade["name"]) < nombres.index("Grants del rol del MCP")
+    assert "steps.hueco.outputs.superada != 'true'" in upgrade["if"]
+    assert "lock_timeout=30s" in upgrade["env"]["PGOPTIONS"]
 
 
 def test_un_push_no_migra() -> None:
@@ -343,12 +313,15 @@ def test_un_apply_no_migra_sin_pasar_el_ensayo() -> None:
 
 
 def test_una_entrega_superada_ni_se_ensaya_ni_se_migra() -> None:
-    pasos = MIGRATE["jobs"]["ensayo"]["steps"]
-    hueco = [p.get("id") for p in pasos].index("hueco")
+    del_ensayo = MIGRATE["jobs"]["ensayo"]["steps"]
+    hueco = [p.get("id") for p in del_ensayo].index("hueco")
     # Con lo mismo que mira `migrate`: el plano de datos y la punta de master.
     en_migrate = _paso(MIGRATE, "migrate", "Apply — sin pasadas del plano de datos en curso")
-    assert (pasos[hueco]["run"], pasos[hueco]["env"]) == (en_migrate["run"], en_migrate["env"])
-    for paso in pasos[hueco + 1 :]:
+    assert (del_ensayo[hueco]["run"], del_ensayo[hueco]["env"]) == (
+        en_migrate["run"],
+        en_migrate["env"],
+    )
+    for paso in del_ensayo[hueco + 1 :]:
         assert paso["if"] in (
             "steps.hueco.outputs.superada != 'true'",
             "steps.copia.outputs.pendientes != ''",
@@ -394,11 +367,6 @@ def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
     # Primero el rol y la revisión, después el fichero.
     assert orden.index("pg_roles") < orden.index("db.schema_revision")
     assert orden.index("db.schema_revision") < orden.index("setup_pg_role_mcp.sql")
-
-
-# ── Renovate ─────────────────────────────────────────────────────────────────
-
-RENOVATE = json.loads((_REPO / "renovate.json").read_text(encoding="utf-8"))
 
 
 def test_renovate_espera_a_todos_los_checks() -> None:
@@ -448,12 +416,6 @@ def _renovate(
     return efectiva["automerge"], efectiva["minimumReleaseAge"], efectiva.get("groupName")
 
 
-_CREDENCIALES_Y_BD = [
-    *("argon2-cffi", "bcrypt", "cryptography", "pyjwt", "httpx2", "mcp"),
-    *("psycopg", "psycopg-binary", "psycopg-pool", "sqlalchemy", "alembic"),
-]
-
-
 @pytest.mark.parametrize("gestor", ["pip-compile", "npm"])
 def test_renovate_fusiona_las_mayores_de_una_en_una_a_los_14_dias(gestor: str) -> None:
     assert _renovate("cualquiera", "major", gestor) == (True, "14 days", None)
@@ -468,7 +430,13 @@ def test_renovate_exige_puntuar_igual_a_lo_que_carga_modelos() -> None:
         assert _renovate(paquete, "major") == (True, "14 days", None)
 
 
-@pytest.mark.parametrize("paquete", _CREDENCIALES_Y_BD)
+@pytest.mark.parametrize(
+    "paquete",
+    [
+        *("argon2-cffi", "bcrypt", "cryptography", "pyjwt", "httpx2", "mcp"),
+        *("psycopg", "psycopg-binary", "psycopg-pool", "sqlalchemy", "alembic"),
+    ],
+)
 def test_renovate_espera_30_dias_a_credenciales_y_bd(paquete: str) -> None:
     assert _renovate(paquete, "patch") == (True, "30 days", "python credenciales y BD")
     assert _renovate(paquete, "major") == (True, "30 days", None)
@@ -479,8 +447,8 @@ def test_renovate_espera_30_dias_a_credenciales_y_bd(paquete: str) -> None:
 
 def test_el_e2e_de_acceso_corre_en_todos_los_pr() -> None:
     """Lo que se exige a credenciales y BD además de los 30 días."""
-    assert (_REPO / "web" / "e2e" / "login.spec.ts").exists()
-    e2e = _leer("ci.yml")["jobs"]["frontend-e2e-partes"]
+    assert (WORKFLOWS.parents[1] / "web" / "e2e" / "login.spec.ts").exists()
+    e2e = leer("ci.yml")["jobs"]["frontend-e2e-partes"]
     # Su única condición es `base`, que un PR nunca apaga, toque lo que toque.
     assert e2e["if"] == "${{ !cancelled() && needs.cambios.outputs.base != 'false' }}"
     for rutas in ([], ["docs/x.md"], ["shared/auth_core.py"], ["requirements-api.txt"]):
@@ -522,17 +490,15 @@ def test_los_vetos_con_motivo_siguen() -> None:
     assert {"pgvector/pgvector", "prom/prometheus"} <= vetos
 
 
-# ── Que los modelos puntúen igual ────────────────────────────────────────────
-
-
 def test_el_job_de_puntuacion_corre_sin_secretos_y_abre_con_lo_del_pr() -> None:
-    job = _leer("ci.yml")["jobs"]["puntuacion"]
+    """El que comprueba que los modelos puntúan igual con las dependencias nuevas."""
+    job = leer("ci.yml")["jobs"]["puntuacion"]
     assert "secrets." not in str(job)
     comparar = job["steps"][-1]["run"]
     assert "base/bin/python" in comparar.split("guardar")[0]
     assert "pr/bin/python" in comparar.split("guardar")[1]
     # El mismo modelo de embeddings que mide y sirve el resto.
     huellas = re.findall(r"[0-9a-f]{40,64}", str(job["steps"][-2]["run"]))
-    medir = _leer("busqueda-semantica.yml")["jobs"]["medir"]["steps"]
+    medir = leer("busqueda-semantica.yml")["jobs"]["medir"]["steps"]
     (otro,) = [p["run"] for p in medir if "descargar_modelo" in p.get("run", "")]
     assert huellas == re.findall(r"[0-9a-f]{40,64}", otro)

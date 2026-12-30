@@ -10,51 +10,25 @@ import copy
 from typing import Any
 
 import pytest
+import requests
 
 from scraper import reportes_dato as paso
 from scraper.connectors.base import RawNotice, escribir_relectura
 from scraper.connectors.pscp import PscpConnector
 from scraper.connectors.ted import TedConnector
-from services.reportes_dato import contrastar, huella, registrar_reporte
+from services.reportes_dato import cerrar, contrastar, huella, registrar_reporte
+from tests import conectores_comun as comun
+from tests.usuarios import crear_usuario_con_organizacion
 
-TED_ID = "ted:100001-2026"
-AVISO_TED: dict[str, Any] = {
-    "publication-number": "100001-2026",
+AVISO_TED = comun.AVISO_TED | {
     "notice-type": "can-standard",
-    "notice-title": {"spa": ["España - Servicios TIC - Soporte de una plataforma"]},
-    "buyer-name": {"spa": ["Organo de prueba"]},
-    "classification-cpv": ["72000000"],
-    "publication-date": "2026-06-01+02:00",
     "estimated-value-proc": "100000",
-    "place-of-performance": ["ESP", "ES618"],
-    "contract-nature": ["services"],
     "winner-name": {"spa": ["Empresa Alfa S.A."]},
     "result-value-notice": "90000",
 }
-
-FICHA = "11111111-2222-3333-4444-555555555555"
-PSCP_ID = f"pscp:{FICHA}:EXP/1"
-REGISTRO_PSCP: dict[str, Any] = {
-    "codi_expedient": "EXP/1",
-    "objecte_contracte": "Manteniment de SAP",
-    "nom_organ": "Organ de prova",
-    "codi_cpv": "72000000",
-    "fase_publicacio": "Anunci de licitació",
-    "data_publicacio_anunci": "2026-05-20T00:00:00.000",
-    "pressupost_licitacio_sense": "120000",
-    "codi_nuts": "ES511",
-    "enllac_publicacio": {"url": f"https://contractaciopublica.cat/ca/detall-publicacio/{FICHA}/1"},
-}
-
-
-class _Respuesta:
-    def __init__(self, cuerpo: object) -> None:
-        self._cuerpo = cuerpo
-
-    def raise_for_status(self) -> None: ...
-
-    def json(self) -> object:
-        return self._cuerpo
+TED_ID = f"ted:{AVISO_TED['publication-number']}"
+REGISTRO_PSCP = comun.REGISTRO_PSCP | {"pressupost_licitacio_sense": "120000"}
+PSCP_ID = f"pscp:{comun.UUID_PSCP}:{REGISTRO_PSCP['codi_expedient']}"
 
 
 class _Fuente:
@@ -66,16 +40,16 @@ class _Fuente:
         self.caida = False
         self.peticiones = 0
 
-    def _responder(self, cuerpo: object) -> _Respuesta:
+    def _responder(self, cuerpo: object) -> requests.Response:
         self.peticiones += 1
         if self.caida:
             raise RuntimeError("la fuente no contesta")
-        return _Respuesta(cuerpo)
+        return comun.respuesta(cuerpo)
 
-    def post(self, *_a: object, **_kw: object) -> _Respuesta:
+    def post(self, *_a: object, **_kw: object) -> requests.Response:
         return self._responder({"notices": self.ted})
 
-    def get(self, *_a: object, **_kw: object) -> _Respuesta:
+    def get(self, *_a: object, **_kw: object) -> requests.Response:
         return self._responder(self.pscp)
 
 
@@ -89,18 +63,13 @@ def avisos(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 @pytest.fixture()
 def fuente(tmp_db: object, avisos: list[str], monkeypatch: pytest.MonkeyPatch) -> _Fuente:
     """Una fila de TED y otra de PSCP ingeridas, y la red de las dos simulada."""
-    red = _Fuente()
-    ted = lambda: TedConnector(session=red)  # type: ignore[arg-type]  # noqa: E731  # red simulada
-    pscp = lambda: PscpConnector(  # noqa: E731
-        dataset_id="abcd-1234",
-        session=red,  # type: ignore[arg-type]  # red simulada
-    )
-    monkeypatch.setattr(paso, "_CONECTORES", {"ted": ted, "pscp": pscp})
-    for conector, natural_id, crudo in (
-        (ted(), "100001-2026", AVISO_TED),
-        (pscp(), f"{FICHA}:EXP/1", REGISTRO_PSCP),
-    ):
-        parsed = conector.parse(RawNotice(natural_id=natural_id, payload=crudo))
+    red: Any = _Fuente()
+    ted = TedConnector(session=red)
+    pscp = PscpConnector(dataset_id="abcd-1234", session=red)
+    monkeypatch.setattr(paso, "_CONECTORES", {"ted": lambda: ted, "pscp": lambda: pscp})
+    for conector, id_externo, crudo in ((ted, TED_ID, AVISO_TED), (pscp, PSCP_ID, REGISTRO_PSCP)):
+        aviso = RawNotice(natural_id=id_externo.split(":", 1)[1], payload=crudo)
+        parsed = conector.parse(aviso)
         assert parsed is not None
         escribir_relectura(conector, [parsed])
     return red
@@ -122,9 +91,7 @@ def _estados() -> list[tuple[Any, ...]]:
     return _sql("SELECT reporte_estado, reporte_resuelto_por FROM ml_feedback ORDER BY id")
 
 
-# ---------------------------------------------------------------------------
 # La regla
-# ---------------------------------------------------------------------------
 
 
 def _datos(**cambios: Any) -> Any:
@@ -143,6 +110,16 @@ def _datos(**cambios: Any) -> Any:
     } | cambios
 
 
+def _veredicto(tipo: str, antes: Any, ahora: Any) -> str | None:
+    veredicto = contrastar(
+        tipo,
+        creado_en="2026-05-05T00:00:00+00:00",
+        huella_reportada=huella(tipo, antes),
+        datos=ahora,
+    )
+    return veredicto.estado if veredicto else None
+
+
 @pytest.mark.parametrize(
     ("tipo", "despues", "esperado"),
     [
@@ -157,29 +134,20 @@ def _datos(**cambios: Any) -> Any:
         ("ccaa", {"provincia": "Teruel"}, None),
         ("tecnologia", {}, "no_contrastable"),
         ("otro", {}, "no_contrastable"),
-        ("duplicado", {}, None),
-        ("duplicado", {"marcas_duplicado": ["pending X Y", "rejected Z X"]}, None),
-        ("duplicado", {"marcas_duplicado": ["confirmed X Y"]}, "corregido"),
-        ("duplicado", {"marcas_duplicado": ["rejected X Y"]}, "coincide_con_la_fuente"),
     ],
 )
 def test_contrastar(tipo: str, despues: dict[str, Any], esperado: str | None) -> None:
     assert _veredicto(tipo, _datos(), _datos(**despues)) == esperado
 
 
-def _veredicto(tipo: str, antes: Any, ahora: Any) -> str | None:
-    veredicto = contrastar(
-        tipo,
-        creado_en="2026-05-05T00:00:00+00:00",
-        huella_reportada=huella(tipo, antes),
-        datos=ahora,
-    )
-    return veredicto.estado if veredicto else None
-
-
 @pytest.mark.parametrize(
     ("antes", "despues", "esperado"),
     [
+        ([], [], None),
+        ([], ["pending X Y", "rejected Z X"], None),
+        ([], ["confirmed X Y"], "corregido"),
+        ([], ["rejected X Y"], "coincide_con_la_fuente"),
+        # Una marca de antes del reporte no le da la razón.
         (["confirmed T X"], ["confirmed T X"], None),
         (["rejected T X"], ["rejected T X"], None),
         # Esta sí es nueva: la pareja que se reportó, decidida después.
@@ -192,7 +160,7 @@ def _veredicto(tipo: str, antes: Any, ahora: Any) -> str | None:
         ),
     ],
 )
-def test_una_marca_de_antes_del_reporte_no_le_da_la_razon(
+def test_un_duplicado_se_decide_por_las_marcas_nuevas(
     antes: list[str], despues: list[str], esperado: str | None
 ) -> None:
     datos = _datos(marcas_duplicado=antes), _datos(marcas_duplicado=despues)
@@ -215,11 +183,11 @@ def test_una_marca_de_antes_del_reporte_no_le_da_la_razon(
 def test_el_adjudicatario_solo_se_corrige_si_se_va_el_reportado(
     antes: list[Any], despues: list[Any], esperado: str | None
 ) -> None:
-    ahora = _datos(adjudicatarios=despues, fecha_extraccion="2026-05-09")
-    assert _veredicto("adjudicatario", _datos(adjudicatarios=antes), ahora) == esperado
+    reportado = _datos(adjudicatarios=antes)
+    releido = _datos(adjudicatarios=despues, fecha_extraccion="2026-05-09")
+    assert _veredicto("adjudicatario", reportado, releido) == esperado
     # Sin releer la fuente no hay veredicto, haya cambiado o no la lista.
-    sin_releer = _datos(adjudicatarios=despues)
-    assert _veredicto("adjudicatario", _datos(adjudicatarios=antes), sin_releer) is None
+    assert _veredicto("adjudicatario", reportado, _datos(adjudicatarios=despues)) is None
 
 
 def test_un_expediente_que_ya_no_esta_no_se_puede_contrastar() -> None:
@@ -233,9 +201,7 @@ def test_el_real_de_antes_de_v156_no_parece_una_correccion() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
 # El paso, contra Postgres
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("id_externo", [TED_ID, PSCP_ID])
@@ -275,7 +241,8 @@ def test_si_ted_publica_otra_cosa_se_corrige_por_el_upsert(fuente: _Fuente) -> N
 def test_si_la_pscp_publica_otra_cosa_se_corrige(fuente: _Fuente) -> None:
     # El código de expediente se repite entre órganos: esa ficha no es la suya.
     ajeno = copy.deepcopy(REGISTRO_PSCP)
-    ajeno["enllac_publicacio"]["url"] = ajeno["enllac_publicacio"]["url"].replace("1111", "9999")
+    url = ajeno["enllac_publicacio"]["url"]
+    ajeno["enllac_publicacio"]["url"] = url.replace(comun.UUID_PSCP[:4], "9999")
     ajeno["pressupost_licitacio_sense"] = "1"
     fuente.pscp[0]["pressupost_licitacio_sense"] = "150000"
     fuente.pscp.insert(0, ajeno)
@@ -304,12 +271,13 @@ def test_sin_fuente_reintenta_y_acaba_avisando_al_propietario(
 
 
 def test_un_duplicado_antiguo_no_cierra_el_reporte_de_otro(fuente: _Fuente) -> None:
-    marca = (
+    _sql(
         "INSERT INTO licitaciones_duplicados "
         "(licitacion_id, canonical_id, clave_match, confianza, status) "
-        "VALUES (%s, %s, 'x', 1, 'confirmed')"
+        "VALUES (%s, %s, 'x', 1, 'confirmed')",
+        TED_ID,
+        PSCP_ID,
     )
-    _sql(marca, TED_ID, PSCP_ID)
     _reportar(PSCP_ID, "duplicado")
 
     paso.resolver_reportes(presupuesto_s=30)
@@ -328,14 +296,13 @@ def test_un_reporte_que_falla_no_calla_el_aviso_de_los_demas(
     _reportar(TED_ID, "otro")
     _reportar(PSCP_ID, "tecnologia")
     _reportar(TED_ID, "tecnologia")
-    cerrar = paso.cerrar
+    ids = [f[0] for f in _sql("SELECT id FROM ml_feedback ORDER BY id")]
 
     def _falla_el_segundo(reporte_id: int, **kw: Any) -> bool:
         if reporte_id == ids[1]:
             raise RuntimeError("la base no contesta")
         return cerrar(reporte_id, **kw)
 
-    ids = [f[0] for f in _sql("SELECT id FROM ml_feedback ORDER BY id")]
     monkeypatch.setattr(paso, "cerrar", _falla_el_segundo)
 
     resumen = paso.resolver_reportes(presupuesto_s=30)
@@ -365,16 +332,9 @@ def test_un_reporte_anterior_a_v210_se_contrasta_con_el_dato_de_hoy(fuente: _Fue
 
 
 def test_quien_reporto_se_entera_y_una_persona_manda_sobre_la_regla(fuente: _Fuente) -> None:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
     from scheduler.jobs.event_dispatch import dispatch_pending
-    from services.reportes_dato import cerrar
 
-    user_id = create_user(
-        email="reporta@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret
-    )
-    OrganizationRepository().ensure_personal_organization(user_id)
+    user_id, _ = crear_usuario_con_organizacion("reporta@example.test")
     _reportar(TED_ID, "importe", user_id)
     paso.resolver_reportes(presupuesto_s=30)
     ((reporte_id,),) = _sql("SELECT id FROM ml_feedback")

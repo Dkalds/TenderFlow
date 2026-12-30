@@ -1,147 +1,127 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+/**
+ * CU-04 — triaje desde el resumen diario: el correo abre la ficha con la
+ * intención en la URL y la franja la ofrece; nada se escribe hasta pulsar un botón.
+ */
+import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
 import { router } from "@/test/navegacion-superficial";
 import { intencionDeTriaje, type IntencionTriaje } from "../_lib/triaje-resumen";
 import { TriajeResumen } from "../_components/triaje-resumen";
 
-/**
- * Triaje desde el resumen diario: el correo abre la ficha con la intención en
- * la URL y la franja la ofrece; nada se escribe hasta pulsar un botón. Las dos
- * escrituras son las del triaje de siempre (oportunidad y descarte del Radar),
- * con la puntuación de esa licitación pedida por su id.
- *
- * CU-04
- */
+const h = vi.hoisted(() => ({
+  toast: vi.fn(),
+  activarOrganizacion: vi.fn(),
+  descartar: vi.fn(),
+  recuperar: vi.fn(),
+  crear: vi.fn(),
+  fetchWithAuth: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-
-const toastSuccess = vi.fn();
-const toastCall = vi.fn();
-vi.mock("@/lib/toast", () => {
-  const toast = (...a: unknown[]) => toastCall(...a);
-  toast.success = (...a: unknown[]) => toastSuccess(...a);
-  return { toast };
-});
-
-const setActiveOrganizationId = vi.fn();
+vi.mock("@/lib/toast", () => ({ toast: Object.assign(h.toast, { success: vi.fn() }) }));
 vi.mock("@/hooks/use-organization", () => ({
-  useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
+  useOrganizationStore: (selector: (s: unknown) => unknown) =>
+    selector({ setActiveOrganizationId: h.activarOrganizacion }),
   useActiveOrganizationId: () => 7,
   organizacionResuelta: (id: unknown) => id !== undefined,
 }));
-
-const dismissMutate = vi.fn();
-const restoreMutate = vi.fn();
 vi.mock("@/hooks/use-radar", () => ({
-  useDismissRadarTender: () => ({ mutate: dismissMutate, isPending: false }),
-  useRestoreRadarTender: () => ({ mutate: restoreMutate }),
+  useDismissRadarTender: () => ({ mutate: h.descartar, isPending: false }),
+  useRestoreRadarTender: () => ({ mutate: h.recuperar }),
 }));
-
-const createPursuit = vi.fn();
-vi.mock("@/hooks/use-pursuits", () => ({
-  useCreatePursuit: () => ({ mutateAsync: createPursuit, isPending: false }),
-}));
-
-const fetchWithAuth = vi.fn();
-vi.mock("@/lib/api-client", () => ({
-  fetchWithAuth: (...a: unknown[]) => fetchWithAuth(...a),
-}));
+vi.mock("@/hooks/use-pursuits", () => ({ useCreatePursuit: () => ({ mutateAsync: h.crear, isPending: false }) }));
+vi.mock("@/lib/api-client", () => ({ fetchWithAuth: h.fetchWithAuth }));
 
 const DESGLOSE = { afinidad: 30, importe: 12 };
 
-function montar(intencion: IntencionTriaje, onCerrar = vi.fn()) {
-  render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <TriajeResumen idExterno="EXP-1" intencion={intencion} onCerrar={onCerrar} />
-    </QueryClientProvider>,
-  );
+function montar(intencion: IntencionTriaje) {
+  const onCerrar = vi.fn();
+  render(<TriajeResumen idExterno="EXP-1" intencion={intencion} onCerrar={onCerrar} />, { wrapper: conProveedores() });
   return onCerrar;
 }
 
 /** Espera a que la puntuación pedida por id haya llegado al componente. */
 async function conPuntuacion() {
-  await waitFor(() => expect(fetchWithAuth).toHaveBeenCalled());
+  await waitFor(() => expect(h.fetchWithAuth).toHaveBeenCalled());
   await new Promise((resolver) => setTimeout(resolver, 0));
 }
 
+const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
 beforeEach(() => {
-  vi.clearAllMocks();
-  createPursuit.mockResolvedValue({ id: 42, organization_id: 3 });
-  fetchWithAuth.mockResolvedValue({
+  h.crear.mockResolvedValue({ id: 42, organization_id: 3 });
+  h.fetchWithAuth.mockResolvedValue({
     opportunities: [{ id_externo: "EXP-1", score: 81, band: "Caliente", desglose: DESGLOSE }],
   });
 });
 
-describe("intencionDeTriaje", () => {
-  it("solo reconoce las dos intenciones del resumen", () => {
-    expect(intencionDeTriaje("resumen", "interesa")).toBe("interesa");
-    expect(intencionDeTriaje("resumen", "descartar")).toBe("descartar");
-    expect(intencionDeTriaje("resumen", "otra")).toBeNull();
-    expect(intencionDeTriaje("resumen", null)).toBeNull();
-    expect(intencionDeTriaje("radar", "interesa")).toBeNull();
-    expect(intencionDeTriaje(null, "interesa")).toBeNull();
+it.each([
+  ["resumen", "interesa", "interesa"],
+  ["resumen", "descartar", "descartar"],
+  ["resumen", "otra", null],
+  ["resumen", null, null],
+  ["radar", "interesa", null],
+  [null, "interesa", null],
+])("intencionDeTriaje(%s, %s) es %s", (origen, intencion, esperada) => {
+  expect(intencionDeTriaje(origen, intencion)).toBe(esperada);
+});
+
+it("no escribe nada al montarse: la acción la confirma un botón", async () => {
+  montar("interesa");
+  expect(screen.getByText("Desde tu resumen diario")).toBeInTheDocument();
+  await conPuntuacion();
+  expect(String(h.fetchWithAuth.mock.calls[0][0])).toBe("/api/v1/analytics/scoring?ids=EXP-1&organization_id=7");
+  expect(h.crear).not.toHaveBeenCalled();
+  expect(h.descartar).not.toHaveBeenCalled();
+});
+
+it("«Abrir oportunidad» sella score, banda y desglose, y lleva a la oportunidad", async () => {
+  montar("interesa");
+  await conPuntuacion();
+  pulsar("Abrir oportunidad");
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/oportunidades/42"));
+  expect(h.crear).toHaveBeenCalledWith({
+    licitacion_id: "EXP-1",
+    score_al_abrir: 81,
+    banda_al_abrir: "Caliente",
+    desglose_al_abrir: DESGLOSE,
+  });
+  expect(h.activarOrganizacion).toHaveBeenCalledWith(3);
+});
+
+it("sin puntuación para esa licitación no sella nada inventado", async () => {
+  h.fetchWithAuth.mockResolvedValue({ opportunities: [] });
+  montar("interesa");
+  await conPuntuacion();
+  pulsar("Abrir oportunidad");
+  await waitFor(() => expect(h.crear).toHaveBeenCalled());
+  expect(h.crear).toHaveBeenCalledWith({
+    licitacion_id: "EXP-1",
+    score_al_abrir: null,
+    banda_al_abrir: null,
+    desglose_al_abrir: null,
   });
 });
 
-describe("TriajeResumen", () => {
-  it("no escribe nada al montarse: la acción la confirma un botón", async () => {
-    montar("interesa");
-    expect(screen.getByText("Desde tu resumen diario")).toBeInTheDocument();
-    await conPuntuacion();
-    expect(String(fetchWithAuth.mock.calls[0][0])).toBe("/api/v1/analytics/scoring?ids=EXP-1&organization_id=7");
-    expect(createPursuit).not.toHaveBeenCalled();
-    expect(dismissMutate).not.toHaveBeenCalled();
-  });
+it("«Descartar» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
+  const onCerrar = montar("descartar");
+  await conPuntuacion();
+  pulsar("Descartar");
+  expect(h.descartar).toHaveBeenCalledTimes(1);
+  const [descarte, opciones] = h.descartar.mock.calls[0] as [unknown, { onSuccess: () => void }];
+  expect(descarte).toEqual({ idExterno: "EXP-1", score: 81, banda: "Caliente", desglose: DESGLOSE });
+  opciones.onSuccess();
+  expect(onCerrar).toHaveBeenCalled();
+  const aviso = h.toast.mock.calls[0][1] as { action: { onClick: () => void } };
+  aviso.action.onClick();
+  expect(h.recuperar).toHaveBeenCalledWith("EXP-1");
+});
 
-  it("«Abrir oportunidad» sella score, banda y desglose, y lleva a la oportunidad", async () => {
-    montar("interesa");
-    await conPuntuacion();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad" }));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/oportunidades/42"));
-    expect(createPursuit).toHaveBeenCalledWith({
-      licitacion_id: "EXP-1",
-      score_al_abrir: 81,
-      banda_al_abrir: "Caliente",
-      desglose_al_abrir: DESGLOSE,
-    });
-    expect(setActiveOrganizationId).toHaveBeenCalledWith(3);
-  });
-
-  it("sin puntuación para esa licitación no sella nada inventado", async () => {
-    fetchWithAuth.mockResolvedValue({ opportunities: [] });
-    montar("interesa");
-    await conPuntuacion();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad" }));
-    await waitFor(() => expect(createPursuit).toHaveBeenCalled());
-    expect(createPursuit).toHaveBeenCalledWith({
-      licitacion_id: "EXP-1",
-      score_al_abrir: null,
-      banda_al_abrir: null,
-      desglose_al_abrir: null,
-    });
-  });
-
-  it("«Descartar» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
-    const onCerrar = montar("descartar");
-    await conPuntuacion();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
-    expect(dismissMutate).toHaveBeenCalledTimes(1);
-    const [descarte, opciones] = dismissMutate.mock.calls[0] as [unknown, { onSuccess: () => void }];
-    expect(descarte).toEqual({ idExterno: "EXP-1", score: 81, banda: "Caliente", desglose: DESGLOSE });
-    opciones.onSuccess();
-    expect(onCerrar).toHaveBeenCalled();
-    const aviso = toastCall.mock.calls[0][1] as { action: { onClick: () => void } };
-    aviso.action.onClick();
-    expect(restoreMutate).toHaveBeenCalledWith("EXP-1");
-  });
-
-  it("«Ahora no» quita la franja sin decidir nada", () => {
-    const onCerrar = montar("descartar");
-    fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
-    expect(onCerrar).toHaveBeenCalled();
-    expect(dismissMutate).not.toHaveBeenCalled();
-    expect(createPursuit).not.toHaveBeenCalled();
-  });
+it("«Ahora no» quita la franja sin decidir nada", () => {
+  const onCerrar = montar("descartar");
+  pulsar("Ahora no");
+  expect(onCerrar).toHaveBeenCalled();
+  expect(h.descartar).not.toHaveBeenCalled();
+  expect(h.crear).not.toHaveBeenCalled();
 });

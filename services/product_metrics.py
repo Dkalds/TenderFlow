@@ -41,25 +41,12 @@ class ProductStatus(BaseModel):
 
 
 def _hours(start: object, end: object) -> float | None:
-    if not start or not end:
-        return None
     start_dt = instante_utc(start)
     end_dt = instante_utc(end)
     if start_dt is None or end_dt is None:
         return None
     elapsed = (end_dt - start_dt).total_seconds() / 3600
     return elapsed if elapsed >= 0 else None
-
-
-def _as_datetime(value: str | None) -> datetime | None:
-    """Extremo del periodo (ISO, tal como llega por CLI) como ``datetime`` UTC.
-
-    Hace falta para que ``radar_quality`` declare la ventana **pedida** y no la
-    observada: son cosas distintas y el informe tiene que decir cuál mira.
-    """
-    if not value:
-        return None
-    return instante_utc(value)
 
 
 def _aggregate(
@@ -97,8 +84,9 @@ def _aggregate(
         # es una oportunidad y no puede entrar en el denominador de cobertura.
         radar_quality=calcular_radar_quality(
             pursuits,
-            period_from=_as_datetime(period_from),
-            period_to=_as_datetime(period_to),
+            # La ventana pedida, no la observada.
+            period_from=instante_utc(period_from),
+            period_to=instante_utc(period_to),
         ),
     )
 

@@ -3,11 +3,6 @@
 import { Component, type ReactNode } from "react";
 import { PanelError } from "@/components/console/panel";
 
-interface Props {
-  children: ReactNode;
-  className?: string;
-}
-
 interface State {
   hasError: boolean;
   error: Error | null;
@@ -19,11 +14,8 @@ interface State {
  * consola (mensaje humano, «Reintentar» y el detalle técnico plegado), no una
  * caja propia con otro dibujo.
  */
-export class ChartErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
+export class ChartErrorBoundary extends Component<{ children: ReactNode }, State> {
+  state: State = { hasError: false, error: null };
 
   static getDerivedStateFromError(error: Error): State {
     return { hasError: true, error };
@@ -37,7 +29,6 @@ export class ChartErrorBoundary extends Component<Props, State> {
           message="Algo falló al dibujarlo. Vuelve a intentarlo."
           detail={this.state.error?.message}
           onRetry={() => this.setState({ hasError: false, error: null })}
-          className={this.props.className}
         />
       );
     }

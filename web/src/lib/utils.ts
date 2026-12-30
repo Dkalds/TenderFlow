@@ -352,14 +352,6 @@ export function formatDiaYHora(date: string | Date | null | undefined, locale = 
   return d.toLocaleString(locale, { weekday: "long", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Solo la hora ("14:30:05"), para marcas de tiempo del mismo día. */
-export function formatTime(date: string | Date | null | undefined, locale = "es-ES"): string {
-  if (!date) return EMPTY;
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(d.getTime())) return EMPTY;
-  return d.toLocaleTimeString(locale);
-}
-
 /** Día de la semana abreviado y número ("vie 9"): la cabecera de un día de agenda. */
 export function formatDiaSemana(date: Date, locale = "es-ES"): string {
   if (isNaN(date.getTime())) return EMPTY;

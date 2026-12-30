@@ -2,65 +2,29 @@ import { describe, it, expect } from "vitest";
 import { toggleValue, chartClickField } from "@/lib/chart-interaction";
 
 describe("toggleValue", () => {
-  it("adds a value not present in the array", () => {
-    expect(toggleValue("Madrid", ["Barcelona"])).toEqual(["Barcelona", "Madrid"]);
-  });
-
-  it("removes a value already in the array", () => {
-    expect(toggleValue("Madrid", ["Barcelona", "Madrid"])).toEqual(["Barcelona"]);
-  });
-
-  it("adds to an empty array", () => {
-    expect(toggleValue("foo", [])).toEqual(["foo"]);
-  });
-
-  it("removing the last element returns an empty array", () => {
-    expect(toggleValue("foo", ["foo"])).toEqual([]);
-  });
-
-  it("preserves order of remaining elements", () => {
-    expect(toggleValue("b", ["a", "b", "c"])).toEqual(["a", "c"]);
+  it.each([
+    ["Madrid", ["Barcelona"], ["Barcelona", "Madrid"]],
+    ["foo", [], ["foo"]],
+    ["foo", ["foo"], []],
+    ["b", ["a", "b", "c"], ["a", "c"]],
+  ])("alterna %s en %j → %j", (valor, actuales, esperado) => {
+    expect(toggleValue(valor, actuales)).toEqual(esperado);
   });
 });
 
 describe("chartClickField", () => {
-  it("extracts a string field from a flat object", () => {
-    expect(chartClickField({ name: "Madrid" }, "name")).toBe("Madrid");
-  });
-
-  it("extracts a string field from a payload-wrapped object", () => {
-    expect(chartClickField({ payload: { name: "Barcelona" } }, "name")).toBe("Barcelona");
-  });
-
-  it("prefers payload field over root field when both exist", () => {
-    expect(chartClickField({ name: "root", payload: { name: "inner" } }, "name")).toBe("inner");
-  });
-
-  it("falls back to root field when payload does not have the field", () => {
-    expect(chartClickField({ name: "root", payload: { other: "x" } }, "name")).toBe("root");
-  });
-
-  it("returns undefined when field is not found in either level", () => {
-    expect(chartClickField({ other: "x" }, "name")).toBeUndefined();
-  });
-
-  it("returns undefined for null input", () => {
-    expect(chartClickField(null, "name")).toBeUndefined();
-  });
-
-  it("returns undefined for undefined input", () => {
-    expect(chartClickField(undefined, "name")).toBeUndefined();
-  });
-
-  it("returns undefined for primitive input", () => {
-    expect(chartClickField("string", "name")).toBeUndefined();
-  });
-
-  it("returns undefined when field value is not a string (number)", () => {
-    expect(chartClickField({ name: 42 }, "name")).toBeUndefined();
-  });
-
-  it("returns undefined when field value is not a string (object)", () => {
-    expect(chartClickField({ name: {} }, "name")).toBeUndefined();
+  it.each([
+    [{ name: "Madrid" }, "Madrid"],
+    [{ payload: { name: "Barcelona" } }, "Barcelona"],
+    [{ name: "root", payload: { name: "inner" } }, "inner"],
+    [{ name: "root", payload: { other: "x" } }, "root"],
+    [{ other: "x" }, undefined],
+    [{ name: 42 }, undefined],
+    [{ name: {} }, undefined],
+    [null, undefined],
+    [undefined, undefined],
+    ["string", undefined],
+  ])("de %j saca %s", (arg, esperado) => {
+    expect(chartClickField(arg, "name")).toBe(esperado);
   });
 });

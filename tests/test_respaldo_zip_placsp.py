@@ -1,14 +1,11 @@
 """El carril diario cae al ZIP mensual cuando el ATOM de PLACSP no avanza.
 
-Lo que motiva el respaldo (backlog P0, medido el 2026-09-24): el feed ATOM
-dejó de publicar entradas nuevas el 2026-09-08, cada pasada terminaba en
-``success`` con 0 avisos y el ZIP mensual del mismo mes sí se regeneraba a
-diario. El healthcheck ya avisa (``sin_datos_nuevos``); esto recupera el dato
-mientras tanto.
+El feed ATOM dejó de publicar entradas nuevas el 2026-09-08 y cada pasada
+terminaba en ``success`` con 0 avisos, mientras el ZIP del mismo mes sí se
+regeneraba a diario. El healthcheck ya avisa; esto recupera el dato mientras tanto.
 
-Los tests unitarios doblan los cursores con un diccionario y el mes con una
-función. Los ``test_integration_*`` del final pasan por Postgres y por el
-conector bulk de verdad, con un ZIP construido desde un fixture CODICE.
+Los unitarios doblan los cursores con un diccionario y el mes con una función.
+Los ``test_integration_*`` pasan por Postgres y por el conector bulk de verdad.
 """
 
 from __future__ import annotations
@@ -18,13 +15,20 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 import requests
 
+from config import settings
+from config.settings import Settings
+from scheduler import pipeline_carriles
 from scheduler import respaldo_zip_placsp as rz
+from scraper.connectors.base import ConnectorRunResult
 from scraper.resilience import PlazoAgotadoError
+from tests.empresas_comun import filas
 
 _HOY = date(2026, 9, 24)
 _CONGELADO = "2026-09-08T22:31:00+02:00"
@@ -32,30 +36,28 @@ _FIXTURE_ENTRY = Path(__file__).parent / "fixtures" / "placsp" / "07_adjudicacio
 
 
 @pytest.fixture()
-def cursores(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
+def eventos(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    registro = MagicMock()
+    monkeypatch.setattr(rz, "record_event", registro)
+    return registro
+
+
+@pytest.fixture()
+def cursores(monkeypatch: pytest.MonkeyPatch, eventos: MagicMock) -> dict[str, dict[str, Any]]:
     """``ingestion_cursors`` en memoria, con la misma firma que ``db.database``."""
     almacen: dict[str, dict[str, Any]] = {}
-
-    def get_cursor(source: str) -> dict[str, Any] | None:
-        return dict(almacen[source]) if source in almacen else None
 
     def set_cursor(source: str, **campos: Any) -> None:
         almacen[source] = {"source": source, **campos}
 
-    monkeypatch.setattr(rz, "get_cursor", get_cursor)
+    monkeypatch.setattr(rz, "get_cursor", almacen.get)
     monkeypatch.setattr(rz, "set_cursor", set_cursor)
     return almacen
 
 
 @pytest.fixture()
-def eventos(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, float | None, str | None]]:
-    registrados: list[tuple[str, float | None, str | None]] = []
-    monkeypatch.setattr(
-        rz,
-        "record_event",
-        lambda tipo, value=None, detail=None: registrados.append((tipo, value, detail)),
-    )
-    return registrados
+def cursores_rotos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rz, "get_cursor", MagicMock(side_effect=ConnectionError("pooler caído")))
 
 
 class _Meses:
@@ -72,150 +74,94 @@ class _Meses:
         return {"year": year, "month": month, "status": "ok", "nuevas": 3}
 
 
-def _pasada(
-    meses: _Meses,
-    *,
-    antes: str | None = _CONGELADO,
-    despues: str | None = _CONGELADO,
-    fetch_failed: bool = False,
-    umbral: int = 6,
-    hoy: date = _HOY,
-) -> dict[str, Any]:
-    return rz.tras_pasada_atom(
-        cursor_antes=antes,
-        cursor_despues=despues,
-        fetch_failed=fetch_failed,
-        umbral=umbral,
-        hoy=hoy,
-        correr_mes=meses,
-    )
+def _pasada(meses: _Meses, **campos: Any) -> dict[str, Any]:
+    pasada = {
+        "cursor_antes": _CONGELADO,
+        "cursor_despues": _CONGELADO,
+        "fetch_failed": False,
+        "umbral": 6,
+        "hoy": _HOY,
+    }
+    return rz.tras_pasada_atom(**{**pasada, **campos}, correr_mes=meses)
 
 
-# ── Cuándo cae al ZIP ────────────────────────────────────────────────────────
+def _acciones(meses: _Meses, n: int, **campos: Any) -> list[str]:
+    return [_pasada(meses, **campos)["accion"] for _ in range(n)]
 
 
-def test_cinco_pasadas_paradas_no_caen_al_zip_y_la_sexta_si(cursores, eventos):
+# Cuándo cae al ZIP
+
+
+def test_la_sexta_pasada_parada_cae_al_zip_y_la_cuenta_vuelve_a_empezar(cursores):
+    """Con N = 6 y una pasada cada 4 h, un ZIP al día, que es lo que tarda en regenerarse."""
     meses = _Meses()
 
-    acciones = [_pasada(meses)["accion"] for _ in range(5)]
-
-    assert acciones == ["cuenta"] * 5
+    assert _acciones(meses, 5) == ["cuenta"] * 5
     assert meses.pedidos == []
 
     sexta = _pasada(meses)
-
-    assert sexta["accion"] == "respaldo"
-    assert meses.pedidos == [(2026, 9)]
-    assert sexta["meses"] == ["2026-09"]
-
-
-def test_tras_el_respaldo_la_cuenta_vuelve_a_empezar(cursores, eventos):
-    """Como mucho un ZIP cada N pasadas: el ZIP solo se regenera una vez al día.
-
-    Con N = 6 y una pasada cada 4 h, eso es un ZIP al día mientras el ATOM siga
-    parado, en vez de reprocesar el mismo fichero en cada pasada.
-    """
-    meses = _Meses()
-    for _ in range(6):
-        _pasada(meses)
+    assert (sexta["accion"], sexta["meses"]) == ("respaldo", ["2026-09"])
     assert meses.pedidos == [(2026, 9)]
 
-    acciones = [_pasada(meses)["accion"] for _ in range(6)]
-
-    assert acciones == ["cuenta"] * 5 + ["respaldo"]
-    assert meses.pedidos == [(2026, 9), (2026, 9)]
+    assert _acciones(meses, 6) == ["cuenta"] * 5 + ["respaldo"]
+    assert meses.pedidos == [(2026, 9)] * 2
 
 
-def test_si_el_atom_avanza_la_cuenta_se_reinicia(cursores, eventos):
+def test_si_el_atom_avanza_la_cuenta_se_reinicia(cursores):
     meses = _Meses()
-    for _ in range(5):
-        _pasada(meses)
+    nueva = "2026-09-24T10:00:00+02:00"
+    _acciones(meses, 5)
 
-    avanza = _pasada(meses, despues="2026-09-24T10:00:00+02:00")
-    assert avanza["accion"] == "avanza"
+    assert _pasada(meses, cursor_despues=nueva)["accion"] == "avanza"
 
     # Un ATOM que vuelve a pararse en otro instante empieza de cero.
-    nueva = "2026-09-24T10:00:00+02:00"
-    acciones = [_pasada(meses, antes=nueva, despues=nueva)["accion"] for _ in range(5)]
-    assert acciones == ["cuenta"] * 5
+    assert _acciones(meses, 5, cursor_antes=nueva, cursor_despues=nueva) == ["cuenta"] * 5
     assert meses.pedidos == []
 
 
-def test_un_fetch_fallido_no_cuenta_como_atom_parado(cursores, eventos):
+def test_un_fetch_fallido_no_cuenta_como_atom_parado(cursores):
     """Caído no es congelado: el ZIP vive en el mismo host y fallaría igual."""
     meses = _Meses()
-    for _ in range(5):
-        _pasada(meses)
+    _acciones(meses, 5)
 
     fallo = _pasada(meses, fetch_failed=True)
 
-    assert fallo["accion"] == "fallo_fetch"
-    assert fallo["pasadas_sin_avance"] == 5
+    assert (fallo["accion"], fallo["pasadas_sin_avance"]) == ("fallo_fetch", 5)
     assert _pasada(meses)["accion"] == "respaldo"
 
 
-def test_sin_cursor_previo_no_hay_nada_que_comparar(cursores, eventos):
+def test_sin_cursor_previo_no_hay_nada_que_comparar(cursores):
     meses = _Meses()
 
-    resultado = _pasada(meses, antes=None, despues=_CONGELADO)
-
-    assert resultado["accion"] == "sin_referencia"
+    assert _pasada(meses, cursor_antes=None)["accion"] == "sin_referencia"
     assert meses.pedidos == []
 
 
-def test_umbral_cero_apaga_el_respaldo(cursores, eventos):
+def test_umbral_cero_apaga_el_respaldo(cursores):
     meses = _Meses()
 
-    resultados = [_pasada(meses, umbral=0) for _ in range(10)]
-
-    assert {r["accion"] for r in resultados} == {"desactivado"}
-    assert meses.pedidos == []
-    assert cursores == {}
+    assert _acciones(meses, 10, umbral=0) == ["desactivado"] * 10
+    assert (meses.pedidos, cursores) == ([], {})
 
 
-def test_el_umbral_por_defecto_sale_de_settings(cursores, eventos, monkeypatch):
-    from config import settings
-
-    monkeypatch.setattr(settings, "PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP", 2)
-    meses = _Meses()
-
-    acciones = [
-        rz.tras_pasada_atom(
-            cursor_antes=_CONGELADO,
-            cursor_despues=_CONGELADO,
-            fetch_failed=False,
-            hoy=_HOY,
-            correr_mes=meses,
-        )["accion"]
-        for _ in range(2)
-    ]
-
-    assert acciones == ["cuenta", "respaldo"]
-
-
-def test_el_valor_por_defecto_es_un_dia_de_pasadas():
-    """Seis pasadas de 4 h: un ZIP al día, que es lo que tarda en regenerarse."""
-    from config.settings import Settings
-
+def test_el_umbral_por_defecto_sale_de_settings(cursores, monkeypatch):
     assert Settings.model_fields["PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP"].default == 6
+    monkeypatch.setattr(settings, "PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP", 2)
+
+    assert _acciones(_Meses(), 2, umbral=None) == ["cuenta", "respaldo"]
 
 
-# ── Ventana del carril y trazas ──────────────────────────────────────────────
+# Ventana del carril y trazas
 
 
-def test_el_estado_se_escribe_antes_de_bajar_el_zip(cursores, eventos):
-    """Un ZIP que agota el step no puede repetirse en cada pasada siguiente.
-
-    Si el respaldo se apuntara después, una descarga que Actions mata a los
-    45 minutos dejaría la cuenta en N y la pasada siguiente volvería a
-    intentarlo: el carril diario entero dedicado a un ZIP que no cabe.
-    """
+def test_el_estado_se_escribe_antes_de_bajar_el_zip(cursores):
+    """Si se apuntara después, una descarga que Actions mata a los 45 minutos
+    dejaría la cuenta en N y cada pasada siguiente volvería a intentarlo."""
 
     class _Corte(BaseException):
         pass
 
-    for _ in range(5):
-        _pasada(_Meses())
+    _acciones(_Meses(), 5)
     with pytest.raises(_Corte):
         _pasada(_Meses(efecto=_Corte()))
 
@@ -224,9 +170,8 @@ def test_el_estado_se_escribe_antes_de_bajar_el_zip(cursores, eventos):
     assert meses.pedidos == []
 
 
-def test_un_respaldo_roto_no_tumba_el_carril(cursores, eventos):
-    for _ in range(5):
-        _pasada(_Meses())
+def test_un_respaldo_roto_no_tumba_el_carril(cursores):
+    _acciones(_Meses(), 5)
 
     resultado = _pasada(_Meses(efecto=RuntimeError("ZIP corrupto")))
 
@@ -234,31 +179,21 @@ def test_un_respaldo_roto_no_tumba_el_carril(cursores, eventos):
     assert resultado["resultados"] == [{"year": 2026, "month": 9, "status": "error"}]
 
 
-def test_si_falla_leer_el_estado_el_carril_sigue(monkeypatch, eventos):
-    def roto(source: str) -> None:
-        raise ConnectionError("pooler caído")
-
-    monkeypatch.setattr(rz, "get_cursor", roto)
-
-    resultado = _pasada(_Meses())
-
-    assert resultado["accion"] == "error"
+def test_si_falla_leer_el_estado_el_carril_sigue(cursores_rotos):
+    assert _pasada(_Meses())["accion"] == "error"
 
 
 def test_el_respaldo_deja_traza_en_ops_events(cursores, eventos):
-    for _ in range(6):
-        _pasada(_Meses())
+    _acciones(_Meses(), 6)
 
-    assert len(eventos) == 1
-    tipo, valor, detalle = eventos[0]
-    assert tipo == "placsp_atom_respaldo_zip"
-    assert valor == 1
-    assert detalle is not None
-    assert _CONGELADO in detalle
-    assert "2026-09" in detalle
+    (llamada,) = eventos.call_args_list
+    assert llamada.args == ("placsp_atom_respaldo_zip",)
+    assert llamada.kwargs["value"] == 1
+    assert _CONGELADO in llamada.kwargs["detail"]
+    assert "2026-09" in llamada.kwargs["detail"]
 
 
-# ── Qué meses ────────────────────────────────────────────────────────────────
+# Qué meses
 
 
 @pytest.mark.parametrize(
@@ -278,23 +213,20 @@ def test_meses_de_respaldo(hoy, desde, esperado):
     assert rz.meses_de_respaldo(hoy, desde) == esperado
 
 
-def test_tras_un_respaldo_el_siguiente_parte_de_su_fecha(cursores, eventos):
+def test_tras_un_respaldo_el_siguiente_parte_de_su_fecha(cursores):
     """El día 1 el ZIP del mes nuevo está vacío; la cola del anterior, no."""
     meses = _Meses()
-    for _ in range(6):
-        _pasada(meses, hoy=date(2026, 9, 30))
+    _acciones(meses, 6, hoy=date(2026, 9, 30))
     assert meses.pedidos == [(2026, 9)]
 
-    for _ in range(6):
-        _pasada(meses, hoy=date(2026, 10, 1))
-
+    _acciones(meses, 6, hoy=date(2026, 10, 1))
     assert meses.pedidos == [(2026, 9), (2026, 9), (2026, 10)]
 
 
-# ── Sitio para el ZIP en el step ─────────────────────────────────────────────
+# Sitio para el ZIP en el step
 
 
-def test_la_pasada_a_la_que_le_toca_el_zip_recorta_el_atom(cursores, eventos):
+def test_la_pasada_a_la_que_le_toca_el_zip_recorta_el_atom(cursores):
     """Recorrido completo del ATOM y ZIP no caben en el mismo step de 45 minutos."""
     meses = _Meses()
     topes = []
@@ -322,31 +254,28 @@ def test_si_no_toca_zip_el_atom_tiene_su_tope_entero(cursores, cursor_antes, umb
     assert rz.presupuesto_atom_s(cursor_antes, umbral=umbral) is None
 
 
-def test_si_el_estado_no_se_lee_el_atom_tiene_su_tope_entero(monkeypatch):
-    def roto(source: str) -> None:
-        raise RuntimeError("bd caída")
-
-    monkeypatch.setattr(rz, "get_cursor", roto)
-
+def test_si_el_estado_no_se_lee_el_atom_tiene_su_tope_entero(cursores_rotos):
     assert rz.presupuesto_atom_s(_CONGELADO, umbral=6) is None
 
 
-# ── El carril diario lo llama ────────────────────────────────────────────────
+# El carril diario lo llama
 
 
-class _Run:
-    """Las métricas que rellena ``record_run``, sin BD."""
+def _carril(monkeypatch: pytest.MonkeyPatch, run_connector: Callable[..., Any]) -> dict[str, Any]:
+    """El carril diario con *run_connector* y sin BD para las métricas."""
+    monkeypatch.setattr("scraper.connectors.base.run_connector", run_connector)
+    monkeypatch.setattr(
+        "services.extraction_runs.record_run", lambda run_id: nullcontext(SimpleNamespace())
+    )
+    monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
+    monkeypatch.setattr("observability.alerts.notify", lambda *a, **kw: None)
+    return pipeline_carriles.run_daily_pipeline(con_cierre=False)
 
 
 def _sexta_pasada(
-    cursores: dict[str, dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    iter_live_entries: Callable[..., Any],
+    cursores: dict[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, feed: MagicMock
 ) -> tuple[dict[str, Any], _Meses]:
     """El carril diario en la pasada a la que le toca el ZIP, con el feed que se le dé."""
-    from scheduler import pipeline_carriles
-    from scraper.connectors.base import ConnectorRunResult
-
     cursores[rz.CURSOR_ATOM] = {"last_seen_updated": _CONGELADO}
     cursores[rz.CURSOR_ESTADO] = {"last_seen_updated": _CONGELADO, "last_entry_id": "5"}
     meses = _Meses()
@@ -359,94 +288,56 @@ def _sexta_pasada(
             resultado.fetch_failed = True
         return resultado
 
-    monkeypatch.setattr("scraper.atom_live.iter_live_entries", iter_live_entries)
-    monkeypatch.setattr("scraper.connectors.base.run_connector", run_connector)
+    monkeypatch.setattr("scraper.atom_live.iter_live_entries", feed)
     monkeypatch.setattr(rz, "_correr_mes", meses)
-    monkeypatch.setattr("services.extraction_runs.record_run", lambda run_id: nullcontext(_Run()))
-    monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
-    monkeypatch.setattr("observability.alerts.notify", lambda *a, **kw: None)
-
-    return pipeline_carriles._run_daily_pipeline_connector(con_cierre=False), meses
+    return _carril(monkeypatch, run_connector), meses
 
 
-def test_el_carril_diario_pasa_al_conector_el_tope_recortado(cursores, eventos, monkeypatch):
-    pedido: dict[str, Any] = {}
+def test_el_carril_diario_pasa_al_conector_el_tope_recortado(cursores, monkeypatch):
+    feed = MagicMock(return_value=([], {"stopped_reason": "time_budget"}))
 
-    def iter_live_entries(**kw: Any) -> tuple[list[Any], dict[str, Any]]:
-        pedido.update(kw)
-        return [], {"stopped_reason": "time_budget"}
+    _, meses = _sexta_pasada(cursores, monkeypatch, feed)
 
-    _, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
-
-    assert pedido["presupuesto_s"] == rz.PRESUPUESTO_ATOM_CON_RESPALDO_S
+    assert feed.call_args.kwargs["presupuesto_s"] == rz.PRESUPUESTO_ATOM_CON_RESPALDO_S
     assert meses.pedidos
 
 
-def test_un_atom_que_no_da_ni_una_pagina_en_su_plazo_cae_al_zip(cursores, eventos, monkeypatch):
+def test_un_atom_que_no_da_ni_una_pagina_en_su_plazo_cae_al_zip(cursores, monkeypatch):
     """Sin esto la cuenta se quedaba en 5: tope corto y nada de ZIP en cada pasada."""
+    feed = MagicMock(side_effect=PlazoAgotadoError("Página ATOM: plazo agotado"))
 
-    def iter_live_entries(**kw: Any) -> Any:
-        raise PlazoAgotadoError("Página ATOM: plazo agotado")
-
-    resultado, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
+    resultado, meses = _sexta_pasada(cursores, monkeypatch, feed)
 
     assert resultado["status"] == "error_fetch"
     assert resultado["respaldo_zip"]["accion"] == "respaldo"
     assert meses.pedidos
 
 
-def test_un_atom_caido_no_cae_al_zip(cursores, eventos, monkeypatch):
-    def iter_live_entries(**kw: Any) -> Any:
-        raise requests.ConnectionError("caído")
+def test_un_atom_caido_no_cae_al_zip(cursores, monkeypatch):
+    feed = MagicMock(side_effect=requests.ConnectionError("caído"))
 
-    resultado, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
+    resultado, meses = _sexta_pasada(cursores, monkeypatch, feed)
 
     assert resultado["respaldo_zip"]["accion"] == "fallo_fetch"
     assert meses.pedidos == []
 
 
 def test_el_carril_diario_pasa_el_cursor_de_antes_y_el_de_despues(cursores, monkeypatch):
-    from scheduler import pipeline_carriles
-    from scraper.connectors.base import ConnectorRunResult
-
-    cursores_atom = iter([_CONGELADO, _CONGELADO])
-    monkeypatch.setattr(rz, "cursor_atom_actual", lambda: next(cursores_atom))
-    monkeypatch.setattr(
-        "scraper.connectors.base.run_connector",
-        lambda connector: ConnectorRunResult(source_id="placsp"),
-    )
-    monkeypatch.setattr(pipeline_carriles, "_run_post_ingestion_steps", lambda **kw: {})
-    recibido: dict[str, Any] = {}
-
-    def tras(**kw: Any) -> dict[str, Any]:
-        recibido.update(kw)
-        return {"accion": "cuenta"}
-
+    despues = "2026-09-24T10:00:00+02:00"
+    monkeypatch.setattr(rz, "cursor_atom_actual", MagicMock(side_effect=[_CONGELADO, despues]))
+    tras = MagicMock(return_value={"accion": "cuenta"})
     monkeypatch.setattr(rz, "tras_pasada_atom", tras)
+    monkeypatch.setattr(pipeline_carriles, "_run_post_ingestion_steps", lambda **kw: {})
 
-    class _Run:
-        def __enter__(self) -> Any:
-            return type("M", (), {})()
+    resultado = _carril(monkeypatch, lambda connector: ConnectorRunResult(source_id="placsp"))
 
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-    monkeypatch.setattr("services.extraction_runs.record_run", lambda run_id: _Run())
-    monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
-
-    resultado = pipeline_carriles._run_daily_pipeline_connector(con_cierre=False)
-
-    assert recibido == {
-        "cursor_antes": _CONGELADO,
-        "cursor_despues": _CONGELADO,
-        "fetch_failed": False,
-    }
+    tras.assert_called_once_with(
+        cursor_antes=_CONGELADO, cursor_despues=despues, fetch_failed=False
+    )
     assert resultado["respaldo_zip"] == {"accion": "cuenta"}
 
 
-# ---------------------------------------------------------------------------
 # Recorrido real contra Postgres
-# ---------------------------------------------------------------------------
 
 
 def _zip_con_la_entry(tmp_path: Path) -> Path:
@@ -465,18 +356,11 @@ def _zip_con_la_entry(tmp_path: Path) -> Path:
 
 
 def test_integration_el_respaldo_ingiere_el_zip_sin_tocar_el_cursor_del_atom(
-    tmp_db, tmp_path, monkeypatch
+    db, tmp_path, monkeypatch
 ):
-    db_mod, _ = tmp_db
-    db_mod.set_cursor("placsp", last_seen_updated=_CONGELADO, etag='"e1"')
-    zip_path = _zip_con_la_entry(tmp_path)
-    pedidos: list[tuple[int, int]] = []
-
-    def download_month(year: int, month: int, force: bool = False) -> Path:
-        pedidos.append((year, month))
-        return zip_path
-
-    monkeypatch.setattr("scraper.bulk_downloader.download_month", download_month)
+    db.set_cursor("placsp", last_seen_updated=_CONGELADO, etag='"e1"')
+    descarga = MagicMock(return_value=_zip_con_la_entry(tmp_path))
+    monkeypatch.setattr("scraper.bulk_downloader.download_month", descarga)
     # El cierre del lote (empresas, dedupe, eventos) no es lo que se mide aquí.
     monkeypatch.setattr("scraper.connectors.base._post_ingestion", lambda *a, **k: None)
 
@@ -489,41 +373,28 @@ def test_integration_el_respaldo_ingiere_el_zip_sin_tocar_el_cursor_del_atom(
             hoy=_HOY,
         )
         assert resultado["accion"] == "respaldo"
+        assert resultado["resultados"][0]["status"] == "ok"
 
-    assert pedidos == [(2026, 9), (2026, 9)]
-    assert resultado["resultados"][0]["status"] == "ok"
+    assert [c.args for c in descarga.call_args_list] == [(2026, 9)] * 2
     # La clave acotada por el órgano del fixture (`ID_PLATAFORMA`, ADR-038).
     clave = "placsp:99000000000006:2026-PYME-0007"
-    with db_mod.connect_read() as c:
-        filas = c.execute(
-            "SELECT fuente FROM licitaciones WHERE id_externo = %s", (clave,)
-        ).fetchall()
-        adjudicaciones = c.execute(
-            "SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = %s", (clave,)
-        ).fetchone()
     # Idempotente: dos respaldos, una fila y sus adjudicaciones una sola vez.
-    assert [f[0] for f in filas] == ["bulk_202609"]
-    assert adjudicaciones is not None and int(adjudicaciones[0]) == 1
-    cursor_atom = db_mod.get_cursor("placsp")
-    assert cursor_atom is not None
-    assert cursor_atom["last_seen_updated"] == _CONGELADO
-    assert cursor_atom["etag"] == '"e1"'
+    assert filas("SELECT fuente FROM licitaciones WHERE id_externo = %s", clave) == [
+        ("bulk_202609",)
+    ]
+    assert filas("SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = %s", clave) == [(1,)]
+    cursor_atom = db.get_cursor("placsp")
+    assert (cursor_atom["last_seen_updated"], cursor_atom["etag"]) == (_CONGELADO, '"e1"')
 
 
-def test_integration_el_estado_sobrevive_entre_pasadas(tmp_db):
-    db_mod, _ = tmp_db
+def test_integration_el_estado_sobrevive_entre_pasadas(db):
     meses = _Meses()
+    _acciones(meses, 3, umbral=4)
 
-    for _ in range(3):
-        _pasada(meses, umbral=4)
-
-    estado = db_mod.get_cursor(rz.CURSOR_ESTADO)
-    assert estado is not None
-    assert estado["last_seen_updated"] == _CONGELADO
-    assert estado["last_entry_id"] == "3"
+    estado = db.get_cursor(rz.CURSOR_ESTADO)
+    assert (estado["last_seen_updated"], estado["last_entry_id"]) == (_CONGELADO, "3")
     assert meses.pedidos == []
+
     assert _pasada(meses, umbral=4)["accion"] == "respaldo"
-    estado = db_mod.get_cursor(rz.CURSOR_ESTADO)
-    assert estado is not None
-    assert estado["last_entry_id"] == "0"
-    assert estado["last_modified"] == _HOY.isoformat()
+    estado = db.get_cursor(rz.CURSOR_ESTADO)
+    assert (estado["last_entry_id"], estado["last_modified"]) == ("0", _HOY.isoformat())

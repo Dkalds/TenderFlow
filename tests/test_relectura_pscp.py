@@ -10,13 +10,15 @@ from db.database import connect, get_cursor, set_cursor
 from scraper.connectors import pscp
 from scraper.connectors.base import escribir_relectura, run_connector
 from scraper.connectors.pscp import PscpConnector
-from tests.test_avisos_outbox_integracion import _eventos, _seguir, _usuario
-from tests.test_connectors_pscp import _nid, _pscp_record, _SesionConGuion
+from tests.conectores_comun import REGISTRO_PSCP, UUID_PSCP
+from tests.test_avisos_outbox_integracion import _payloads, _seguir
+from tests.test_connectors_pscp import _SesionConGuion
+from tests.usuarios import crear_usuario_con_organizacion
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
 _EXP = "CTTI-2026-00123"
-_ID = f"pscp:{_nid(_EXP)}"
+_ID = f"pscp:{UUID_PSCP}:{_EXP}"
 _CURSOR = {"last_seen_updated": "2026-12-29T09:00:00.000Z", "last_entry_id": "row-zz"}
 #: La marca que comparten 1,8 de los 2,1 millones de filas del dataset.
 _MARCA = "2026-07-13T13:26:08.273Z"
@@ -24,7 +26,7 @@ _MARCA = "2026-07-13T13:26:08.273Z"
 
 def _fila(expediente: str, marca: str, rid: str, **campos: object) -> dict[str, object]:
     return {
-        **_pscp_record(),
+        **REGISTRO_PSCP,
         "codi_expedient": expediente,
         ":updated_at": marca,
         ":id": rid,
@@ -97,8 +99,8 @@ def test_una_fase_vieja_no_pisa_a_la_nueva(releer: Any, muere_en: str) -> None:
     vieja = _fila(_EXP, "2026-07-10T00:00:00.000Z", "row-a")
     nueva = _fila(_EXP, "2026-12-20T00:00:00.000Z", "row-z", fase_publicacio="Formalització")
     _ingerido(nueva)
-    user_id, org_id, clave = _usuario("sigue@example.test")
-    _seguir(_ID, clave=clave, user_id=user_id, org_id=org_id)
+    correo = "sigue@example.test"
+    _seguir(correo, *crear_usuario_con_organizacion(correo), id_externo=_ID)
     antes = _foto()
 
     if muere_en:
@@ -110,7 +112,7 @@ def test_una_fase_vieja_no_pisa_a_la_nueva(releer: Any, muere_en: str) -> None:
         assert _todo("SELECT count(*) FROM licitaciones") == [(206,)]
 
     assert _foto() == antes
-    assert _eventos("licitacion.cambiada") == []
+    assert _payloads("licitacion.cambiada") == []
     cursor = get_cursor("pscp") or {}
     assert {k: cursor[k] for k in _CURSOR} == _CURSOR
 

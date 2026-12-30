@@ -1,15 +1,14 @@
 /**
- * La tarjeta de la cola por desacuerdo (plan de clasificación en tres niveles,
- * F1): por qué está el expediente en la cola, qué propone el LLM, el atajo
- * para aceptarlo de un clic y el formulario de familias y fabricantes sobre la
- * taxonomía entera (spec §3.3), que no depende de que haya modelo.
+ * La tarjeta de la cola por desacuerdo: por qué está el expediente en la cola,
+ * qué propone el LLM, el atajo para aceptarlo de un clic y el formulario de
+ * familias y fabricantes, que no depende de que haya modelo.
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { respuestaDeContrato } from "@/test/contrato";
-import type { EtiquetaTaxonomia, QueueItem } from "../../../_lib/active-learning";
+import { conProveedores } from "@/test/proveedores";
+import type { EtiquetaTaxonomia, LlmProposal, QueueItem } from "../../../_lib/active-learning";
 import { QueueItemCard } from "../queue-item-card";
 
 type Props = ComponentProps<typeof QueueItemCard>;
@@ -30,12 +29,12 @@ const TAXONOMIA: EtiquetaTaxonomia[] = [
   { codigo: "RRHH_NOMINA", etiqueta: "RRHH y nómina", tipo: "categoria" },
 ];
 
-function pintar(cambios: Partial<Props> = {}): Props {
+function pintar(item: Partial<QueueItem> = {}, seleccion: string[] = []): Props {
   const props: Props = {
-    item: ITEM,
+    item: { ...ITEM, ...item },
     activeModel: null,
     taxonomia: TAXONOMIA,
-    seleccion: [],
+    seleccion,
     note: "",
     noteExpanded: false,
     descExpanded: false,
@@ -51,19 +50,38 @@ function pintar(cambios: Partial<Props> = {}): Props {
     onSkip: vi.fn(),
     onAcceptLlm: vi.fn(),
     onTiWithoutFamily: vi.fn(),
-    ...cambios,
   };
-  // `TooltipProvider` porque las acciones llevan `Tooltip`, y `Tooltip.Root`
-  // de Radix revienta sin proveedor (en la app lo pone `components/providers.tsx`).
-  render(
-    <TooltipProvider>
-      <QueueItemCard {...props} />
-    </TooltipProvider>,
-  );
+  render(<QueueItemCard {...props} />, { wrapper: conProveedores() });
   return props;
 }
 
+const aceptar = () => screen.queryByRole("button", { name: "Aceptar propuesta" });
+
 describe("QueueItemCard — cola por desacuerdo", () => {
+  it.each([
+    ["familias_distintas", "El LLM y las reglas ven familias distintas"],
+    ["legado", /Etiqueta heredada/],
+    // Un motivo que no conoce se enseña tal cual.
+    ["motivo_nuevo", "motivo_nuevo"],
+  ])("dice por qué está en la cola: %s", (motivo, texto) => {
+    pintar({ motivo });
+
+    expect(screen.getByText(texto)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Aceptar propuesta", "onAcceptLlm"],
+    ["No es TI", "onNotRelevant"],
+    ["Es TI, sin familia", "onTiWithoutFamily"],
+    ["Es TI: Desarrollo de software", "onConfirm"],
+  ] as const)("«%s» llama a %s", (name, manejador) => {
+    const props = pintar({}, ["DESARROLLO", "SAP"]);
+
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(props[manejador]).toHaveBeenCalledTimes(1);
+  });
+
   it("enseña la propuesta del LLM con su confianza", () => {
     pintar();
 
@@ -71,125 +89,72 @@ describe("QueueItemCard — cola por desacuerdo", () => {
     expect(screen.getByText(/90%/)).toBeInTheDocument();
   });
 
-  it("dice por qué está el expediente en la cola", () => {
-    pintar();
-
-    expect(screen.getByText("El LLM y las reglas ven familias distintas")).toBeInTheDocument();
-  });
-
-  it("un motivo que no conoce se enseña tal cual", () => {
-    pintar({ item: { ...ITEM, motivo: "motivo_nuevo" } });
-
-    expect(screen.getByText("motivo_nuevo")).toBeInTheDocument();
-  });
-
-  it("«Aceptar propuesta» llama a onAcceptLlm", () => {
-    const props = pintar();
-
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
-
-    expect(props.onAcceptLlm).toHaveBeenCalledTimes(1);
-  });
-
-  it("«No es TI» llama a onNotRelevant", () => {
-    const props = pintar();
-
-    fireEvent.click(screen.getByRole("button", { name: "No es TI" }));
-
-    expect(props.onNotRelevant).toHaveBeenCalledTimes(1);
-  });
-
-  it("«Es TI, sin familia» llama a onTiWithoutFamily", () => {
-    const props = pintar();
-
-    fireEvent.click(screen.getByRole("button", { name: "Es TI, sin familia" }));
-
-    expect(props.onTiWithoutFamily).toHaveBeenCalledTimes(1);
-  });
-
-  it("sin propuesta del LLM no pinta «Aceptar propuesta»", () => {
-    pintar({ item: { ...ITEM, llm: null } });
-
-    expect(screen.queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
-    expect(screen.queryByText(/Propuesta del LLM/)).toBeNull();
-  });
-
   it("si el LLM dijo que no es TI, la propuesta lo dice", () => {
-    pintar({ item: { ...ITEM, llm: { es_ti: false, confianza_es_ti: 0.7, familias: [], sin_evidencia: false } } });
+    pintar({ llm: { es_ti: false, confianza_es_ti: 0.7, familias: [], sin_evidencia: false } });
 
     expect(screen.getByText("Propuesta del LLM: no es TI")).toBeInTheDocument();
   });
 
+  it("sin propuesta del LLM no pinta «Aceptar propuesta»", () => {
+    pintar({ llm: null });
+
+    expect(aceptar()).toBeNull();
+    expect(screen.queryByText(/Propuesta del LLM/)).toBeNull();
+  });
+
+  it.each<[string, LlmProposal, (string | RegExp)[]]>([
+    [
+      // Las respuestas anteriores al prompt v3 no traen `relevante` que enviar.
+      "no dijo si es TI",
+      { es_ti: null, confianza_es_ti: null, familias: ["SAP"], sin_evidencia: false },
+      ["Familias del LLM: SAP"],
+    ],
+    [
+      "no sostuvo sus citas",
+      { es_ti: true, confianza_es_ti: 0.9, familias: [], sin_evidencia: true },
+      ["Propuesta del LLM: es TI", /sin una cita del anuncio/],
+    ],
+  ])("si el LLM %s, lo enseña y no ofrece aceptar", (_caso, llm, textos) => {
+    pintar({ llm });
+
+    for (const texto of textos) expect(screen.getByText(texto)).toBeInTheDocument();
+    expect(aceptar()).toBeNull();
+  });
+
+  // `confidence` es un 0,5 de relleno (el contrato lo exige `float`);
+  // `sin_confianza` dice que no es un dato.
+  const SIN_PROBA = { confidence: 0.5, uncertainty: 0, sin_confianza: true };
+
   it("sin ml_proba no enseña una confianza inventada", () => {
-    // `confidence` es un 0,5 de relleno (el contrato lo exige `float`);
-    // `sin_confianza` dice que no es un dato.
-    pintar({ item: { ...ITEM, confidence: 0.5, uncertainty: 0, sin_confianza: true } });
+    pintar(SIN_PROBA);
 
     expect(screen.queryByText(/Confianza en que es TI/)).toBeNull();
     expect(screen.getByText("Sin predicción del modelo para esta licitación.")).toBeInTheDocument();
   });
 
   it("no niega la predicción de un expediente que está en la cola por ella", () => {
-    pintar({
-      item: { ...ITEM, motivo: "modelo_dudoso", confidence: 0.5, uncertainty: 0, sin_confianza: true },
-    });
+    pintar({ ...SIN_PROBA, motivo: "modelo_dudoso" });
 
     expect(screen.getByText("El clasificador le dio una puntuación intermedia")).toBeInTheDocument();
     expect(screen.queryByText(/Sin predicción del modelo/)).toBeNull();
   });
 
   it("con ml_proba enseña la confianza del modelo", () => {
-    pintar({ item: { ...ITEM, confidence: 0.97, uncertainty: 0.47, sin_confianza: false } });
+    pintar({ confidence: 0.97, uncertainty: 0.47, sin_confianza: false });
 
     expect(screen.getByText(/Confianza en que es TI/)).toBeInTheDocument();
-  });
-
-  it("si el LLM no dijo si es TI, enseña sus familias y no ofrece aceptar", () => {
-    // Las respuestas anteriores al prompt v3 traen familias y no el marcador:
-    // aceptar no tendría qué enviar como `relevante`.
-    pintar({ item: { ...ITEM, llm: { es_ti: null, confianza_es_ti: null, familias: ["SAP"], sin_evidencia: false } } });
-
-    expect(screen.getByText("Familias del LLM: SAP")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
-  });
-
-  it("un motivo legado dice que es una etiqueta heredada", () => {
-    pintar({ item: { ...ITEM, motivo: "legado", llm: null } });
-
-    expect(screen.getByText(/Etiqueta heredada/)).toBeInTheDocument();
-  });
-
-  it("si el LLM no sostuvo sus citas, no ofrece aceptar y dice por qué", () => {
-    pintar({
-      item: {
-        ...ITEM,
-        motivo: "llm_si_reglas_no",
-        llm: { es_ti: true, confianza_es_ti: 0.9, familias: [], sin_evidencia: true },
-      },
-    });
-
-    expect(screen.getByText("Propuesta del LLM: es TI")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
-    expect(screen.getByText(/sin una cita del anuncio/)).toBeInTheDocument();
   });
 });
 
 describe("QueueItemCard — familias y fabricantes", () => {
-  it("ofrece la taxonomía entera, agrupada y con sus nombres, aunque no haya modelo", () => {
-    pintar({ item: { ...ITEM, model: null } });
+  it.each([
+    ["Familias", ["Infraestructura, cloud y redes", "Desarrollo de software", "RRHH y nómina"]],
+    ["Fabricantes", ["SAP", "Oracle"]],
+  ])("ofrece la taxonomía entera aunque no haya modelo: %s", (name, etiquetas) => {
+    pintar({ model: null });
 
-    const familias = screen.getByRole("group", { name: "Familias" });
-    const fabricantes = screen.getByRole("group", { name: "Fabricantes" });
-    expect(
-      within(familias)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Infraestructura, cloud y redes", "Desarrollo de software", "RRHH y nómina"]);
-    expect(
-      within(fabricantes)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["SAP", "Oracle"]);
+    const botones = within(screen.getByRole("group", { name })).getAllByRole("button");
+    expect(botones.map((b) => b.textContent)).toEqual(etiquetas);
   });
 
   it("marcar una etiqueta llama a onToggleTech con su código", () => {
@@ -201,24 +166,16 @@ describe("QueueItemCard — familias y fabricantes", () => {
   });
 
   it("la selección se ve marcada, y la primera es la principal", () => {
-    pintar({ seleccion: ["DESARROLLO", "SAP"] });
+    pintar({}, ["DESARROLLO", "SAP"]);
 
-    const principal = screen.getByRole("button", { name: "Desarrollo de software (principal)" });
-    expect(principal).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "SAP" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Oracle" })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("«Es TI» confirma la selección con el nombre de la principal", () => {
-    const props = pintar({ seleccion: ["DESARROLLO", "SAP"] });
-
-    fireEvent.click(screen.getByRole("button", { name: "Es TI: Desarrollo de software" }));
-
-    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    const pulsado = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+    expect(pulsado("Desarrollo de software (principal)")).toBe("true");
+    expect(pulsado("SAP")).toBe("true");
+    expect(pulsado("Oracle")).toBe("false");
   });
 
   it("sin selección, «Es TI» pide elegir y no se puede pulsar", () => {
-    pintar({ seleccion: [] });
+    pintar();
 
     expect(screen.getByRole("button", { name: "Es TI: elige familia" })).toBeDisabled();
   });

@@ -7,8 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from api.concurrency import run_db
 from api.routes._pursuits_schemas import PursuitTaskCreate, PursuitTaskOut, PursuitTaskPatch
 from api.routes.dual_auth import require_any_auth
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-from services.pursuits import PursuitNotFoundError
 from shared.identity import Principal
 
 #: Rutas estáticas (deben declararse antes de ``/pursuits/{pursuit_id}``).
@@ -25,12 +23,7 @@ async def get_tasks_agenda(
     """Tareas abiertas de la organización por urgencia (Mi Pipeline → Agenda)."""
     from services.pursuit_tasks import agenda
 
-    try:
-        filas = await run_db(
-            agenda, int(ctx["user_id"]), organization_id=organization_id, limit=limit
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    filas = await run_db(agenda, int(ctx["user_id"]), organization_id=organization_id, limit=limit)
     return [PursuitTaskOut.model_validate(f) for f in filas]
 
 
@@ -43,14 +36,9 @@ async def get_pursuit_tasks(
     """Tareas de la oportunidad: abiertas primero y por vencimiento."""
     from services.pursuit_tasks import list_tasks
 
-    try:
-        filas = await run_db(
-            list_tasks, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    filas = await run_db(
+        list_tasks, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
+    )
     return [PursuitTaskOut.model_validate(f) for f in filas]
 
 
@@ -80,10 +68,6 @@ async def post_pursuit_task(
             vence=body.vence,
             organization_id=organization_id,
         )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return PursuitTaskOut.model_validate(fila)
@@ -97,7 +81,7 @@ async def patch_pursuit_task(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> PursuitTaskOut:
-    from services.pursuit_tasks import PursuitTaskNotFoundError, update_task
+    from services.pursuit_tasks import update_task
 
     try:
         fila = await run_db(
@@ -116,10 +100,6 @@ async def patch_pursuit_task(
             limpiar_responsable=body.limpiar_responsable,
             limpiar_vence=body.limpiar_vence,
         )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (PursuitNotFoundError, PursuitTaskNotFoundError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return PursuitTaskOut.model_validate(fila)
@@ -135,17 +115,12 @@ async def delete_pursuit_task(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> None:
-    from services.pursuit_tasks import PursuitTaskNotFoundError, delete_task
+    from services.pursuit_tasks import delete_task
 
-    try:
-        await run_db(
-            delete_task,
-            int(ctx["user_id"]),
-            pursuit_id,
-            task_id,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (PursuitNotFoundError, PursuitTaskNotFoundError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await run_db(
+        delete_task,
+        int(ctx["user_id"]),
+        pursuit_id,
+        task_id,
+        organization_id=organization_id,
+    )

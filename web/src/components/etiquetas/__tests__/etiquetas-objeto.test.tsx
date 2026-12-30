@@ -1,13 +1,8 @@
-/**
- * F1.6 — el selector de etiquetas de un objeto: poner, quitar, crear y el tope
- * de treinta. Se mira lo que sale hacia la API, con la organización activa: sin
- * ella el backend resolvería la personal, donde el equipo no tiene ninguna.
- */
-import { QueryClientProvider } from "@tanstack/react-query";
+/** F1.6 — el selector de etiquetas de un objeto: lo que sale hacia la API, con la organización activa. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { describe, expect, it, vi } from "vitest";
+import { conProveedores } from "@/test/proveedores";
+import { escrituras, respuesta, servir } from "@/test/respuesta-api";
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { error: toastError } }));
@@ -26,38 +21,19 @@ const Q4 = { id: 7, nombre: "Q4", color: "#2563eb" };
 const URGENTE = { id: 8, nombre: "Urgente", color: "#dc2626" };
 
 /** API doblada: la lista y las escrituras. `fallaCrear` simula el 409 del servidor. */
-function stubApi(etiquetas: unknown[], { fallaCrear = false } = {}) {
-  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = callUrl([input, init]);
-    if (callMethod([input, init]) === "GET") return jsonResponse(etiquetas);
-    if (/\/etiquetas\/(aplicar|quitar)/.test(url)) return jsonResponse({ cambiado: true });
-    if (fallaCrear) return jsonResponse({ detail: "Ya existe" }, 409);
-    return jsonResponse({ id: 9, nombre: "Nueva", color: "#64748b" });
+const stubApi = (etiquetas: unknown[], { fallaCrear = false } = {}) =>
+  servir((url, metodo) => {
+    if (metodo === "GET") return etiquetas;
+    if (/\/etiquetas\/(aplicar|quitar)/.test(url)) return { cambiado: true };
+    return fallaCrear ? respuesta(409, { detail: "Ya existe" }) : { id: 9, nombre: "Nueva", color: "#64748b" };
   });
-  vi.stubGlobal("fetch", fn);
-  return fn;
-}
-
-/** Escrituras que salieron: ruta y cuerpo. */
-function escrituras(fn: ReturnType<typeof stubApi>) {
-  return fn.mock.calls
-    .filter((llamada) => callMethod(llamada) !== "GET")
-    .map((llamada) => ({ url: callUrl(llamada), cuerpo: JSON.parse(String(llamada[1]?.body)) as unknown }));
-}
 
 function abrir(aplicadas: (typeof Q4)[] = []) {
-  render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <EtiquetasEditor objetoTipo="favorito" objetoId="LIC-1" aplicadas={aplicadas} descripcion="Soporte SAP" />
-    </QueryClientProvider>,
-  );
+  render(<EtiquetasEditor objetoTipo="favorito" objetoId="LIC-1" aplicadas={aplicadas} descripcion="Soporte SAP" />, {
+    wrapper: conProveedores(),
+  });
   fireEvent.click(screen.getByRole("button", { name: "Etiquetas de Soporte SAP" }));
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  toastError.mockClear();
-});
 
 describe("EtiquetasEditor", () => {
   it("marca las aplicadas; pulsar una la quita y pulsar otra la pone", async () => {
@@ -76,8 +52,8 @@ describe("EtiquetasEditor", () => {
     await waitFor(() => expect(escrituras(fetch)).toHaveLength(2));
     const objeto = { objeto_tipo: "favorito", objeto_id: "LIC-1" };
     expect(escrituras(fetch)).toEqual([
-      { url: "/api/v1/etiquetas/quitar?organization_id=3", cuerpo: { etiqueta_id: 7, ...objeto } },
-      { url: "/api/v1/etiquetas/aplicar?organization_id=3", cuerpo: { etiqueta_id: 8, ...objeto } },
+      ["POST", "/api/v1/etiquetas/quitar?organization_id=3", { etiqueta_id: 7, ...objeto }],
+      ["POST", "/api/v1/etiquetas/aplicar?organization_id=3", { etiqueta_id: 8, ...objeto }],
     ]);
   });
 
@@ -97,14 +73,11 @@ describe("EtiquetasEditor", () => {
     fireEvent.click(crear);
 
     await waitFor(() => expect(escrituras(fetch)).toHaveLength(2));
-    expect(escrituras(fetch)[0]).toEqual({
-      url: "/api/v1/etiquetas?organization_id=3",
-      cuerpo: { nombre: "Nueva", color: "#dc2626" },
-    });
-    expect(escrituras(fetch)[1]).toEqual({
-      url: "/api/v1/etiquetas/aplicar?organization_id=3",
-      cuerpo: { etiqueta_id: 9, objeto_tipo: "favorito", objeto_id: "LIC-1" },
-    });
+    const aplicada = { etiqueta_id: 9, objeto_tipo: "favorito", objeto_id: "LIC-1" };
+    expect(escrituras(fetch)).toEqual([
+      ["POST", "/api/v1/etiquetas?organization_id=3", { nombre: "Nueva", color: "#dc2626" }],
+      ["POST", "/api/v1/etiquetas/aplicar?organization_id=3", aplicada],
+    ]);
     expect(campo).toHaveValue("");
   });
 

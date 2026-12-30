@@ -1,17 +1,6 @@
 """``get_overview``: consultas en paralelo acotado y piezas tomadas del snapshot.
 
-Qué se fija, sin Postgres (el repositorio es un doble que anota cada llamada):
-
-- El resultado es **el mismo** en serie y en paralelo: paralelizar cambia el
-  orden de ejecución, nunca la forma ni los números de la respuesta.
-- El paralelismo es real (tres consultas a la vez) y está acotado: por
-  petición y por proceso. Sin cupo, la petición va en serie en su propio hilo
-  en vez de esperar a nadie.
-- Los ayudantes ven el contexto de la petición: la organización de
-  ``shared.tenant_context``, que ``connect_read`` convierte en ``SET LOCAL``.
-- Un fallo se relanza tal cual y no arranca más consultas.
-- Los indicadores de adjudicaciones salen del snapshot **también con
-  filtros**, y una variante por tecnología ahorra sus dos consultas.
+Sin Postgres: el repositorio es un doble que anota cada llamada.
 """
 
 from __future__ import annotations
@@ -34,10 +23,12 @@ _ADJ_SNAPSHOT: dict[str, float | None] = {
     "adj_total": 100.0,
     "adj_con_n_ofertas": 80.0,
 }
-_ADJ_EN_VIVO: dict[str, float | None] = {**_ADJ_SNAPSHOT, "hhi": 999.0}
 
 #: Las tres primeras de la cola con filtros (con filtros, ``ccaa`` no se lanza).
 _EN_BARRERA = {"adj", "tasa", "kpis"}
+
+_SIN_FILTROS = ov.OverviewFilters()
+_MADRID = ov.OverviewFilters(ccaa="Madrid")
 
 
 class _RepoAnotador:
@@ -69,7 +60,7 @@ class _RepoAnotador:
 
     def overview_adjudicaciones_indicadores(self) -> dict[str, float | None]:
         self._anota("adj")
-        return dict(_ADJ_EN_VIVO)
+        return {**_ADJ_SNAPSHOT, "hhi": 999.0}
 
     def overview_ccaa_cubiertas(self, _f: Any) -> int:
         self._anota("ccaa")
@@ -123,9 +114,8 @@ class _RepoAnotador:
         )
 
 
-_TODAS = {
+_SIEMPRE = {
     "adj",
-    "ccaa",
     "tasa",
     "kpis",
     "para_hoy",
@@ -158,16 +148,20 @@ def _preparar(
     return semaforo
 
 
-# ── Mismo resultado, más rápido ────────────────────────────────────────────
-
-
 @pytest.mark.parametrize(
-    "filtros",
-    [ov.OverviewFilters(), ov.OverviewFilters(tecnologia="SAP", q="erp")],
-    ids=["sin_filtros", "con_filtros"],
+    ("filtros", "consultas", "ccaa_cubiertas"),
+    [
+        pytest.param(_SIN_FILTROS, _SIEMPRE | {"ccaa"}, 4, id="sin_filtros"),
+        # Las CCAA cubiertas salen de las cinco filas de `por_ccaa`: su consulta
+        # propia sería un segundo escaneo con el mismo WHERE.
+        pytest.param(ov.OverviewFilters(tecnologia="SAP", q="erp"), _SIEMPRE, 5, id="con_filtros"),
+    ],
 )
 def test_en_serie_y_en_paralelo_dan_la_misma_respuesta(
-    monkeypatch: pytest.MonkeyPatch, filtros: ov.OverviewFilters
+    monkeypatch: pytest.MonkeyPatch,
+    filtros: ov.OverviewFilters,
+    consultas: set[str],
+    ccaa_cubiertas: int,
 ) -> None:
     serie = _RepoAnotador()
     _preparar(monkeypatch, serie, cupo=0)
@@ -175,13 +169,10 @@ def test_en_serie_y_en_paralelo_dan_la_misma_respuesta(
 
     paralelo = _RepoAnotador()
     _preparar(monkeypatch, paralelo, cupo=2)
-    en_paralelo = ov.get_overview(filtros)
+    assert ov.get_overview(filtros).model_dump() == en_serie.model_dump()
 
-    # Con filtros, las CCAA cubiertas salen de `por_ccaa` y su consulta no se lanza.
-    esperadas = _TODAS if filtros == ov.OverviewFilters() else _TODAS - {"ccaa"}
-    assert en_paralelo.model_dump() == en_serie.model_dump()
-    assert set(serie.nombres) == set(paralelo.nombres) == esperadas
-    assert len(paralelo.nombres) == len(esperadas), "ninguna consulta se repite"
+    # Cada consulta, una sola vez.
+    assert sorted(serie.nombres) == sorted(paralelo.nombres) == sorted(consultas)
     # Los números salen de las consultas, no de valores por defecto.
     assert en_serie.total_licitaciones == 20
     assert en_serie.tasa_anulacion == pytest.approx(5.0)
@@ -189,43 +180,29 @@ def test_en_serie_y_en_paralelo_dan_la_misma_respuesta(
     assert [c.ccaa for c in en_serie.por_ccaa] == ["A", "B", "C", "D", "E"]
     assert en_serie.por_ccaa[2].importe == 0.0
     assert en_serie.hhi == 999.0
+    assert en_serie.ccaa_cubiertas == ccaa_cubiertas
 
 
-def test_tres_consultas_corren_a_la_vez(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Las tres primeras de la cola esperan en una barrera de tres: solo pasa si coinciden.
-
-    Si el paralelismo no existiera, la primera se quedaría esperando a las
-    otras dos y la barrera se rompería por tiempo en lugar de colgar el test.
-    """
-    repo = _RepoAnotador(barrera=threading.Barrier(3, timeout=10))
-    _preparar(monkeypatch, repo, cupo=2)
-
-    ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
-
-    hilos = {hilo for nombre, hilo, _org in repo.llamadas if nombre in _EN_BARRERA}
-    assert len(hilos) == 3
-
-
-def test_el_contexto_de_la_peticion_llega_a_los_ayudantes(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("cupo", [2, 10], ids=["cupo_justo", "cupo_de_sobra"])
+def test_tres_hilos_por_peticion_con_su_contexto_y_devolviendo_el_cupo(
+    monkeypatch: pytest.MonkeyPatch, cupo: int
 ) -> None:
-    """Todas las consultas ven la organización fijada, también las de otros hilos.
+    """Las tres primeras de la cola solo pasan la barrera si coinciden.
 
-    Un hilo nuevo no hereda ``contextvars``: sin la copia explícita, las
-    consultas de los ayudantes abrirían su conexión sin ``SET LOCAL
-    app.organization_id`` y RLS vería otra cosa que la petición.
+    Un hilo nuevo no hereda ``contextvars``: sin la copia explícita, los
+    ayudantes abrirían su conexión sin ``SET LOCAL app.organization_id`` y RLS
+    vería otra cosa que la petición.
     """
     repo = _RepoAnotador(barrera=threading.Barrier(3, timeout=10))
-    _preparar(monkeypatch, repo, cupo=2)
+    semaforo = _preparar(monkeypatch, repo, cupo=cupo)
 
     with tenant_scope(42):
-        ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
+        ov.get_overview(_MADRID)
 
+    assert len({hilo for nombre, hilo, _org in repo.llamadas if nombre in _EN_BARRERA}) == 3
+    assert len({hilo for _n, hilo, _org in repo.llamadas}) == 3, "tope por petición"
     assert {org for _n, _hilo, org in repo.llamadas} == {42}
-    assert len({hilo for _n, hilo, _org in repo.llamadas}) >= 2
-
-
-# ── Cotas ──────────────────────────────────────────────────────────────────
+    assert all(semaforo.acquire(blocking=False) for _ in range(cupo))
 
 
 def test_sin_cupo_global_la_peticion_va_en_serie_en_su_propio_hilo(
@@ -235,31 +212,9 @@ def test_sin_cupo_global_la_peticion_va_en_serie_en_su_propio_hilo(
     repo = _RepoAnotador()
     _preparar(monkeypatch, repo, cupo=0)
 
-    ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
+    ov.get_overview(_MADRID)
 
     assert {hilo for _n, hilo, _org in repo.llamadas} == {threading.get_ident()}
-
-
-def test_como_mucho_dos_ayudantes_por_peticion(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Aunque el proceso tuviera cupo de sobra, una petición no pasa de tres hilos."""
-    repo = _RepoAnotador(barrera=threading.Barrier(3, timeout=10))
-    _preparar(monkeypatch, repo, cupo=10)
-
-    ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
-
-    assert len({hilo for _n, hilo, _org in repo.llamadas}) <= 1 + ov._AYUDANTES_POR_PETICION
-
-
-def test_los_ayudantes_devuelven_su_cupo(monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = _RepoAnotador(barrera=threading.Barrier(3, timeout=10))
-    semaforo = _preparar(monkeypatch, repo, cupo=2)
-
-    ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
-
-    assert semaforo.acquire(blocking=False)
-    assert semaforo.acquire(blocking=False)
-    semaforo.release()
-    semaforo.release()
 
 
 @pytest.mark.parametrize(
@@ -275,119 +230,67 @@ def test_el_cupo_global_es_una_cuarta_parte_del_pool_de_lectura_con_tope(
     assert ov._cupo_ayudantes() == esperado
 
 
-# ── Fallos ─────────────────────────────────────────────────────────────────
-
-
 def test_un_fallo_se_relanza_y_no_arranca_mas_consultas(monkeypatch: pytest.MonkeyPatch) -> None:
     """En serie el corte es exacto: lo que venía detrás de la consulta caída no corre."""
     repo = _RepoAnotador(falla="tasa")
     _preparar(monkeypatch, repo, cupo=0)
 
     with pytest.raises(RuntimeError, match="tasa caída"):
-        ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
+        ov.get_overview(_MADRID)
 
     assert repo.nombres == ["adj", "tasa"]
 
 
-# ── CCAA cubiertas ─────────────────────────────────────────────────────────
-
-
-def test_con_filtros_las_ccaa_cubiertas_salen_de_por_ccaa(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mismo WHERE y una fila por comunidad: su consulta propia sería un segundo escaneo."""
-    repo = _RepoAnotador()
-    _preparar(monkeypatch, repo, cupo=0)
-
-    resultado = ov.get_overview(ov.OverviewFilters(tecnologia="SAP"))
-
-    assert "ccaa" not in repo.nombres
-    # Las cinco filas que devuelve `overview_por_ccaa` del doble, no su 4.
-    assert resultado.ccaa_cubiertas == 5
-
-
-def test_sin_filtros_las_ccaa_cubiertas_usan_su_consulta(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Sin filtros, ``overview_ccaa_cubiertas`` va por el índice y se mantiene."""
-    repo = _RepoAnotador()
-    _preparar(monkeypatch, repo, cupo=0)
-
-    resultado = ov.get_overview(ov.OverviewFilters())
-
-    assert repo.nombres.count("ccaa") == 1
-    assert resultado.ccaa_cubiertas == 4
-
-
-def test_un_fallo_en_paralelo_tambien_llega_al_llamante(monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = _RepoAnotador(falla="estados")
-    semaforo = _preparar(monkeypatch, repo, cupo=2)
+def test_un_fallo_en_paralelo_llega_al_llamante_y_devuelve_el_cupo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    semaforo = _preparar(monkeypatch, _RepoAnotador(falla="estados"), cupo=2)
 
     with pytest.raises(RuntimeError, match="estados caída"):
-        ov.get_overview(ov.OverviewFilters(ccaa="Madrid"))
+        ov.get_overview(_MADRID)
 
-    # Y los ayudantes no se quedan con el cupo aunque la petición falle.
     assert semaforo.acquire(blocking=False)
-    semaforo.release()
 
 
-class _LogGrabador:
-    """Sustituye al ``log`` del módulo y guarda los eventos de aviso."""
-
-    def __init__(self) -> None:
-        self.avisos: list[tuple[str, dict[str, Any]]] = []
-        self._lock = threading.Lock()
-
-    def warning(self, evento: str, **campos: Any) -> None:
-        with self._lock:
-            self.avisos.append((evento, campos))
-
-    def info(self, *_a: object, **_k: object) -> None:
-        pass
-
-    debug = info
+@pytest.fixture
+def avisos(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
+    """Los ``log.warning`` del módulo, con sus campos."""
+    grabados: list[tuple[str, dict[str, Any]]] = []
+    # `append` es atómico: lo llaman varios hilos a la vez.
+    monkeypatch.setattr(ov.log, "warning", lambda evento, **kw: grabados.append((evento, kw)))
+    return grabados
 
 
 def test_dos_fallos_a_la_vez_se_relanza_uno_y_quedan_registrados_los_dos(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, avisos: list[tuple[str, dict[str, Any]]]
 ) -> None:
     """Solo una excepción llega al llamante; la otra no puede perderse sin rastro."""
-    grabador = _LogGrabador()
-    monkeypatch.setattr(ov, "log", grabador)
-
-    def _cae(nombre: str) -> int:
-        raise RuntimeError(f"{nombre} caída")
-
     barrera = threading.Barrier(2, timeout=10)
 
     def _cae_a_la_vez(nombre: str) -> int:
         barrera.wait()
-        return _cae(nombre)
+        raise RuntimeError(f"{nombre} caída")
 
-    tareas = [
-        ov._Tarea(lambda: _cae_a_la_vez("a")),
-        ov._Tarea(lambda: _cae_a_la_vez("b")),
-    ]
     monkeypatch.setattr(ov, "_semaforo_ayudantes", lambda: threading.BoundedSemaphore(1))
 
     with pytest.raises(RuntimeError, match=r"^[ab] caída$"):
-        ov._en_paralelo(tareas)
+        ov._en_paralelo([ov._Tarea(partial(_cae_a_la_vez, nombre)) for nombre in "ab"])
 
-    fallidas = [
-        campos for evento, campos in grabador.avisos if evento == "overview_consulta_fallida"
-    ]
-    assert len(fallidas) == 2
-    assert all(campos.get("exc_info") is True for campos in fallidas)
+    fallidas = [campos for evento, campos in avisos if evento == "overview_consulta_fallida"]
+    assert [campos.get("exc_info") for campos in fallidas] == [True, True]
 
 
 def test_el_log_nombra_la_consulta_aunque_vaya_envuelta_en_partial(
-    monkeypatch: pytest.MonkeyPatch,
+    avisos: list[tuple[str, dict[str, Any]]],
 ) -> None:
-    grabador = _LogGrabador()
-    monkeypatch.setattr(ov, "log", grabador)
     repo = _RepoAnotador(falla="estados")
 
     tarea = ov._Tarea(partial(repo.overview_por_estado_y_embudo, None))
     assert isinstance(tarea.ejecutar(), RuntimeError)
 
-    assert grabador.avisos[0][0] == "overview_consulta_fallida"
-    assert grabador.avisos[0][1]["consulta"] == "overview_por_estado_y_embudo"
+    evento, campos = avisos[0]
+    assert evento == "overview_consulta_fallida"
+    assert campos["consulta"] == "overview_por_estado_y_embudo"
 
 
 def test_una_tarea_guarda_su_excepcion_y_la_relanza_al_pedir_el_resultado() -> None:
@@ -396,8 +299,7 @@ def test_una_tarea_guarda_su_excepcion_y_la_relanza_al_pedir_el_resultado() -> N
 
     tarea = ov._Tarea(_cae)
     assert tarea.pendiente
-    error = tarea.ejecutar()
-    assert isinstance(error, KeyError)
+    assert isinstance(tarea.ejecutar(), KeyError)
     assert not tarea.pendiente
     with pytest.raises(KeyError):
         tarea.resultado()
@@ -407,15 +309,12 @@ def test_una_tarea_guarda_su_excepcion_y_la_relanza_al_pedir_el_resultado() -> N
     assert resuelta.resultado() == 7
 
 
-# ── Qué sale del snapshot ──────────────────────────────────────────────────
-
-
 def test_con_filtros_los_indicadores_de_adjudicaciones_salen_del_snapshot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """La pieza más cara del overview ya no se recalcula en cada búsqueda."""
+    """La pieza más cara del overview no se recalcula en cada búsqueda."""
     repo = _RepoAnotador()
-    _preparar(monkeypatch, repo, cupo=2, adj_suelto=dict(_ADJ_SNAPSHOT))
+    _preparar(monkeypatch, repo, cupo=2, adj_suelto=_ADJ_SNAPSHOT)
 
     resultado = ov.get_overview(ov.OverviewFilters(q="erp", ccaa="Madrid"))
 
@@ -424,19 +323,8 @@ def test_con_filtros_los_indicadores_de_adjudicaciones_salen_del_snapshot(
     assert resultado.cobertura_oferta_unica.cobertura_pct == pytest.approx(80.0)
 
 
-def test_sin_fila_de_indicadores_se_calculan_en_vivo(monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = _RepoAnotador()
-    _preparar(monkeypatch, repo, cupo=2, adj_suelto=None)
-
-    resultado = ov.get_overview(ov.OverviewFilters(q="erp"))
-
-    assert repo.nombres.count("adj") == 1
-    assert resultado.hhi == 999.0
-
-
 def test_con_snapshot_aplicable_no_se_relee_la_fila_suelta(monkeypatch: pytest.MonkeyPatch) -> None:
     """Si el snapshot ya trae la pieza (aunque sea ``None`` por ilegible), manda él."""
-    lecturas: list[int] = []
     repo = _RepoAnotador()
     snap = OverviewSnapshot(
         computed_at="2026-09-24T00:00:00+00:00",
@@ -448,22 +336,20 @@ def test_con_snapshot_aplicable_no_se_relee_la_fila_suelta(monkeypatch: pytest.M
     )
     _preparar(monkeypatch, repo, cupo=0, snap=snap)
     monkeypatch.setattr(
-        ov, "read_adj_indicadores_snapshot", lambda **_kw: lecturas.append(1) or None
+        ov, "read_adj_indicadores_snapshot", lambda **_kw: pytest.fail("relee la fila suelta")
     )
 
-    ov.get_overview(ov.OverviewFilters())
+    ov.get_overview(_SIN_FILTROS)
 
-    assert lecturas == []
     assert repo.nombres.count("adj") == 1
 
 
 def test_una_variante_por_tecnologia_ahorra_kpis_y_tasa(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Con ``{tecnologia: X}`` precalculada, esas dos consultas no se lanzan."""
     repo = _RepoAnotador()
     snap = OverviewSnapshot(
         computed_at="2026-09-24T00:00:00+00:00",
         kpis={"total": 7, "importe_total": 70.0, "importe_medio": 10.0, "organos": 2},
-        adj_indicadores=dict(_ADJ_SNAPSHOT),
+        adj_indicadores=_ADJ_SNAPSHOT,
         tasa_anulacion=(2, 8),
         importe_p75=None,
         total_activas=None,

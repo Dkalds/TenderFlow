@@ -1,17 +1,9 @@
 """Entrenamiento de retención sin coste cuadrático, y la muestra de resueltos.
 
-``construir_pares`` recorría el histórico entero dos veces por par;
-``_emparejar`` recorría el segmento entero por vencimiento. Los dos pasan a
-índices con ``bisect``. Lo que fija este fichero, sin Postgres:
-
-- **Paridad exacta** con las implementaciones sin índice, que quedan como
-  referencia aquí y en ``tests/referencia_retencion.py``: los mismos
-  emparejamientos (misma sucesora, también en los empates de distancia) y las
-  mismas features bit a bit, sobre históricos aleatorios con semilla fija,
-  también cargados fuera de orden. La regla del título se le añadió a la
-  referencia el 2026-12-26; con estos datos, parecerse es ser igual.
-- ``muestra_resueltos`` devuelve exactamente los vencimientos de la población
-  de scoring que ``con_sucesora`` da por resueltos.
+Los índices con ``bisect`` tienen que dar **exactamente** lo mismo que recorrer el
+histórico entero, que queda como referencia aquí y en ``tests/referencia_retencion.py``:
+los mismos emparejamientos (también en los empates de distancia) y las mismas features
+bit a bit, sobre históricos aleatorios con semilla fija, también cargados fuera de orden.
 """
 
 from __future__ import annotations
@@ -28,10 +20,14 @@ import services.ml.retencion_labels as rl
 from services.dedupe import normalize_organo
 from shared.cpv import cpv4 as _cpv4
 from tests.referencia_retencion import features_de_referencia
-
-# ---------------------------------------------------------------------------
-# El emparejamiento sin índice, como referencia
-# ---------------------------------------------------------------------------
+from tests.retencion_comun import (
+    adjudicacion,
+    columnas_vacias,
+    con_hora,
+    eventos_de,
+    fila_aleatoria,
+    por_fecha,
+)
 
 
 def _emparejar_viejo(
@@ -120,16 +116,6 @@ def _emparejar_viejo(
     return emparejados
 
 
-# ---------------------------------------------------------------------------
-# Datos sintéticos
-# ---------------------------------------------------------------------------
-
-# Dos grafías del mismo órgano, uno None y uno vacío.
-_ORGANOS = ("Ayuntamiento de Madrid", "AYUNTAMIENTO DE MADRID", "Diputación de Toledo", None, "")
-# Segmentos densos (para que haya sucesoras y empates) y CPV inválidos.
-_CPVS = ("72000000", "72200000", "48000000", "4500", "7", None)
-# ``empresa_id`` 0 es falsy: el HHI lo agrupa por nombre y la cuota por id.
-_EMPRESAS = (None, 0, 1, 2, 3)
 # Sin palabras en común: dos títulos se parecen del todo o nada.
 _TITULOS = ("soporte", "licencias", "servidores", "cartografía")
 # Fines que ``_fecha_opt`` descarta, y un centinela que desbordaría la ventana.
@@ -139,68 +125,50 @@ _FINES_RAROS = ("no-fecha", "0019-12-10", "9999-12-31")
 def _historico(semilla: int, n: int = 600, *, ordenado: bool = True) -> list[dict[str, Any]]:
     """Histórico aleatorio (determinista) con los casos raros a la vez.
 
-    Las fechas caen en una rejilla semanal y los fines a semanas enteras de la
-    adjudicación: así hay candidatas a la misma distancia del fin, que es donde
-    el desempate por orden de carga tiene que coincidir con el de ``min()``.
-    Los ``licitacion_id`` se repiten (multi-lote) y los importes llevan
-    decimales arbitrarios, ``None`` y 0.
+    Fechas y fines caen en una rejilla semanal: así hay candidatas a la misma
+    distancia del fin, que es donde el desempate tiene que coincidir con ``min()``.
+    Los ``licitacion_id`` se repiten (multi-lote).
     """
     rnd = random.Random(semilla)
-    inicio = date(2016, 1, 4)
     filas: list[dict[str, Any]] = []
     for _ in range(n):
-        dia = inicio + timedelta(weeks=rnd.randrange(0, 520))
-        fecha = dia.isoformat()
-        if rnd.random() < 0.15:
-            fecha = f"{fecha} {rnd.randrange(24):02d}:{rnd.randrange(60):02d}"
+        dia = date(2016, 1, 4) + timedelta(weeks=rnd.randrange(0, 520))
+        fecha = con_hora(rnd, dia.isoformat()) if rnd.random() < 0.15 else dia.isoformat()
         dado = rnd.random()
+        fin: str | None = None
         if dado < 0.03:
-            fin: str | None = rnd.choice(_FINES_RAROS)
+            fin = rnd.choice(_FINES_RAROS)
         elif dado < 0.85:
             fin = (dia + timedelta(weeks=rnd.randrange(-4, 220))).isoformat()
-        else:
-            fin = None
-        filas.append(
-            {
-                "licitacion_id": f"L{rnd.randrange(n * 2 // 3)}",
-                "empresa_id": rnd.choice(_EMPRESAS),
-                "nombre": rnd.choice(("Empresa A", "Empresa B", "UTE X", None)),
-                "fecha_adjudicacion": fecha,
-                "importe_adjudicado": rnd.choice(
-                    (None, 0, 0.0, round(rnd.uniform(1_000, 2_000_000), 2), rnd.uniform(1, 1e6))
-                ),
-                "organo": rnd.choice(_ORGANOS),
-                "cpv": rnd.choice(_CPVS),
-                "ccaa": "Madrid",
-                "importe": rnd.choice((None, 0, rnd.uniform(1_000, 3_000_000))),
-                "titulo": rnd.choice(_TITULOS),
-                "fecha_fin_efectiva": fin,
-            }
-        )
+        lic_id = f"L{rnd.randrange(n * 2 // 3)}"
+        filas.append(fila_aleatoria(rnd, lic_id, fecha, fin, rnd.choice(_TITULOS)))
     if ordenado:
-        # El orden de ``load_para_retencion``: cronológico por adjudicación.
-        filas.sort(key=lambda f: str(f["fecha_adjudicacion"]))
-    else:
-        # Una carga que no sale en el orden de texto de Python (otra collation).
-        rnd.shuffle(filas)
+        return por_fecha(filas)
+    # Una carga que no sale en el orden de texto de Python (otra collation).
+    rnd.shuffle(filas)
     return filas
 
 
-def _eventos(adjudicaciones: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
-    ids = sorted({str(a["licitacion_id"]) for a in adjudicaciones})
-    return {lic: {"modificacion": i % 3, "prorroga": i % 2} for i, lic in enumerate(ids[::4])}
+def _argumentos(e: rl._Emparejamiento, excluir: frozenset[str]) -> dict[str, Any]:
+    return {
+        "adj": e.adj,
+        "ancla": e.ancla,
+        "ancla_dt": e.ancla_dt,
+        "organo_n": e.organo_n,
+        "cpv4": e.cpv4,
+        "empresa_id": e.empresa_id,
+        "excluir_licitaciones": excluir,
+    }
 
 
-_SEMILLAS = [1, 2, 3, 5, 8]
+_con_semillas = pytest.mark.parametrize("semilla", [1, 2, 3, 5, 8])
+_en_cualquier_orden = pytest.mark.parametrize(
+    "ordenado", [True, False], ids=["en-orden", "desordenado"]
+)
 
 
-# ---------------------------------------------------------------------------
-# Paridad del emparejamiento
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("ordenado", [True, False], ids=["en-orden", "desordenado"])
-@pytest.mark.parametrize("semilla", _SEMILLAS)
+@_en_cualquier_orden
+@_con_semillas
 def test_el_emparejamiento_por_ventana_es_el_de_la_referencia(semilla, ordenado):
     adjudicaciones = _historico(semilla, ordenado=ordenado)
 
@@ -217,17 +185,20 @@ def test_el_emparejamiento_por_ventana_es_el_de_la_referencia(semilla, ordenado)
     assert {e.ventana_cerrada for e in nuevo} == {True, False}
 
 
-def test_los_empates_de_distancia_se_resuelven_como_min():
+@pytest.mark.parametrize("primera", ["ANTES", "DESPUES"])
+def test_los_empates_de_distancia_se_resuelven_como_min(primera):
     """Dos candidatas a la misma distancia del fin: gana la primera de la carga."""
-    adjudicaciones = [
-        _fila("ORIG", empresa_id=1, fecha="2020-01-06", fin="2022-01-03"),
-        _fila("ANTES", empresa_id=2, fecha="2021-12-27"),  # 7 días antes del fin
-        _fila("DESPUES", empresa_id=3, fecha="2022-01-10"),  # 7 días después
+    original = adjudicacion("ORIG", 1, "2020-01-06", "2022-01-03")
+    empatadas = [
+        adjudicacion("ANTES", 2, "2021-12-27"),  # 7 días antes del fin
+        adjudicacion("DESPUES", 3, "2022-01-10"),  # 7 días después
     ]
-    for orden in (adjudicaciones, [adjudicaciones[0], adjudicaciones[2], adjudicaciones[1]]):
-        nuevo = rl._emparejar(orden)
-        assert nuevo == _emparejar_viejo(orden)
-        assert nuevo[0].sucesor_id == str(orden[1]["licitacion_id"])
+    empatadas.sort(key=lambda a: a["licitacion_id"] != primera)
+
+    nuevo = rl._emparejar([original, *empatadas])
+
+    assert nuevo == _emparejar_viejo([original, *empatadas])
+    assert nuevo[0].sucesor_id == primera
 
 
 @pytest.mark.parametrize(("ventana", "anticipacion"), [(6, 0), (24, 12)])
@@ -238,51 +209,30 @@ def test_la_paridad_vale_con_otras_ventanas(ventana, anticipacion):
     ) == _emparejar_viejo(adjudicaciones, ventana_meses=ventana, anticipacion_meses=anticipacion)
 
 
-# ---------------------------------------------------------------------------
-# Paridad de las features de entrenamiento
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("ordenado", [True, False], ids=["en-orden", "desordenado"])
-@pytest.mark.parametrize("semilla", _SEMILLAS)
+@_en_cualquier_orden
+@_con_semillas
 def test_las_features_del_indice_son_exactamente_las_de_antes(semilla, ordenado):
     """Igualdad EXACTA, no ``approx``: el modelo entrena con los mismos floats."""
     adjudicaciones = _historico(semilla, ordenado=ordenado)
-    eventos = _eventos(adjudicaciones)
+    eventos = eventos_de(adjudicaciones)
     indice = rl._IndiceHistorico(adjudicaciones)
-    emparejados = _emparejar_viejo(adjudicaciones)
-    assert emparejados
+    casos = [
+        _argumentos(e, excluir)
+        for e in _emparejar_viejo(adjudicaciones)
+        for excluir in (frozenset({e.sucesor_id}), frozenset())
+    ]
 
-    vistos: list[dict[str, float | None]] = []
-    for e in emparejados:
-        for excluir in (frozenset({e.sucesor_id}), frozenset()):
-            argumentos: dict[str, Any] = {
-                "adj": e.adj,
-                "ancla": e.ancla,
-                "ancla_dt": e.ancla_dt,
-                "organo_n": e.organo_n,
-                "cpv4": e.cpv4,
-                "empresa_id": e.empresa_id,
-                "excluir_licitaciones": excluir,
-            }
-            nuevo = indice.features(eventos, **argumentos)
-            assert nuevo == features_de_referencia(adjudicaciones, eventos, **argumentos), (
-                e.licitacion_id
-            )
-            vistos.append(nuevo)
+    features = [indice.features(eventos, **caso) for caso in casos]
 
-    # Que la igualdad no sea la de dos diccionarios llenos de None.
-    assert any(f["antiguedad_relacion_meses"] is not None for f in vistos)
-    assert any(f["contratos_previos_organo"] for f in vistos)
-    assert any(f["cuota_segmento"] for f in vistos)
-    assert any(f["hhi_segmento"] is not None for f in vistos)
+    assert features == [features_de_referencia(adjudicaciones, eventos, **caso) for caso in casos]
+    assert columnas_vacias(features) == []
 
 
-@pytest.mark.parametrize("semilla", _SEMILLAS)
+@_con_semillas
 def test_la_paridad_vale_con_anclas_que_empatan_con_fechas_del_historico(semilla):
     """Anclas que son una fecha del histórico, con y sin hora, y fuera de rango."""
     adjudicaciones = _historico(semilla)
-    eventos = _eventos(adjudicaciones)
+    eventos = eventos_de(adjudicaciones)
     indice = rl._IndiceHistorico(adjudicaciones)
     rnd = random.Random(semilla)
     anclas = [str(a["fecha_adjudicacion"]) for a in rnd.sample(adjudicaciones, 40)]
@@ -306,7 +256,7 @@ def test_la_paridad_vale_con_anclas_que_empatan_con_fechas_del_historico(semilla
 
 def test_construir_pares_usa_el_indice_y_da_las_features_de_antes(monkeypatch):
     adjudicaciones = _historico(21)
-    eventos = _eventos(adjudicaciones)
+    eventos = eventos_de(adjudicaciones)
     monkeypatch.setattr(rl, "_cargar_adjudicaciones", lambda: adjudicaciones)
     monkeypatch.setattr(rl, "_eventos_por_licitacion", lambda: eventos)
     indexado = Mock(wraps=rl._IndiceHistorico)
@@ -316,54 +266,19 @@ def test_construir_pares_usa_el_indice_y_da_las_features_de_antes(monkeypatch):
 
     # Una vez por entrenamiento, no una por par.
     indexado.assert_called_once_with(adjudicaciones)
-    esperados = {
+    assert pares
+    assert {p.licitacion_id: p.features for p in pares} == {
         e.licitacion_id: features_de_referencia(
-            adjudicaciones,
-            eventos,
-            adj=e.adj,
-            ancla=e.ancla,
-            ancla_dt=e.ancla_dt,
-            organo_n=e.organo_n,
-            cpv4=e.cpv4,
-            empresa_id=e.empresa_id,
-            excluir_licitaciones=frozenset({e.sucesor_id}),
+            adjudicaciones, eventos, **_argumentos(e, frozenset({e.sucesor_id}))
         )
         for e in _emparejar_viejo(adjudicaciones)
         if e.ventana_cerrada
     }
-    assert pares
-    assert {p.licitacion_id: p.features for p in pares} == esperados
 
 
-# ---------------------------------------------------------------------------
-# Muestra de resueltos
-# ---------------------------------------------------------------------------
+# ── Muestra de resueltos ─────────────────────────────────────────────────────
 
 _HOY = "2024-06-03"
-
-
-def _fila(
-    lic_id: str,
-    *,
-    empresa_id: int | None,
-    fecha: str,
-    fin: str | None = None,
-    organo: str = "Ayuntamiento de Madrid",
-    cpv: str = "72000000",
-) -> dict[str, Any]:
-    return {
-        "licitacion_id": lic_id,
-        "empresa_id": empresa_id,
-        "nombre": f"Empresa {empresa_id}",
-        "fecha_adjudicacion": fecha,
-        "importe_adjudicado": 90_000.0,
-        "organo": organo,
-        "cpv": cpv,
-        "ccaa": "Madrid",
-        "importe": 100_000.0,
-        "titulo": "soporte",
-        "fecha_fin_efectiva": fin,
-    }
 
 
 def _dia(offset: int) -> str:
@@ -380,29 +295,26 @@ def _resueltos_de_scoring(adjudicaciones: list[dict[str, Any]], months_ahead: in
 
 
 def test_muestra_resueltos_saca_los_que_tienen_sucesora_y_no_los_demas(monkeypatch):
-    adjudicaciones = sorted(
+    adjudicaciones = por_fecha(
         [
             # Vence en 100 días y el órgano ya lo re-licitó hace un mes.
-            _fila("CON-SUC", empresa_id=1, fecha="2020-01-01", fin=_dia(100)),
-            _fila("SUCESORA", empresa_id=2, fecha=_dia(-30)),
+            adjudicacion("CON-SUC", 1, "2020-01-01", _dia(100)),
+            adjudicacion("SUCESORA", 2, _dia(-30)),
             # Vence en 200 días y nadie lo ha re-licitado: su segmento está solo.
-            _fila("SIN-SUC", empresa_id=2, fecha="2020-02-01", fin=_dia(200), cpv="48000000"),
+            adjudicacion("SIN-SUC", 2, "2020-02-01", _dia(200), cpv="48000000"),
             # Con sucesora, pero venció hace años: no está en la población.
-            _fila("VENCIDO", empresa_id=3, fecha="2015-01-01", fin="2017-01-01", cpv="45000000"),
-            _fila("SUC-VENCIDO", empresa_id=3, fecha="2017-02-01", cpv="45000000"),
-        ],
-        key=lambda f: str(f["fecha_adjudicacion"]),
+            adjudicacion("VENCIDO", 3, "2015-01-01", "2017-01-01", cpv="45000000"),
+            adjudicacion("SUC-VENCIDO", 3, "2017-02-01", cpv="45000000"),
+        ]
     )
     monkeypatch.setattr(rl, "_cargar_adjudicaciones", lambda: adjudicaciones)
 
-    muestra = rl.muestra_resueltos(50, months_ahead=12, hoy=_HOY)
+    [muestra] = rl.muestra_resueltos(50, months_ahead=12, hoy=_HOY)
 
-    assert [m["original"] for m in muestra] == ["CON-SUC"]
-    assert muestra[0]["sucesor"] == "SUCESORA"
-    assert muestra[0]["label"] == 0
+    assert (muestra["original"], muestra["sucesor"], muestra["label"]) == ("CON-SUC", "SUCESORA", 0)
     # La ventana aún no ha terminado: el scoring lo cuenta igual y aquí sale.
-    assert muestra[0]["ventana_cerrada"] is False
-    assert {m["original"] for m in muestra} == _resueltos_de_scoring(adjudicaciones, 12)
+    assert muestra["ventana_cerrada"] is False
+    assert _resueltos_de_scoring(adjudicaciones, 12) == {"CON-SUC"}
 
 
 @pytest.mark.parametrize("semilla", [1, 2, 3])
@@ -410,12 +322,10 @@ def test_muestra_resueltos_coincide_con_los_resueltos_del_scoring(monkeypatch, s
     adjudicaciones = _historico(semilla)
     monkeypatch.setattr(rl, "_cargar_adjudicaciones", lambda: adjudicaciones)
 
-    muestra = rl.muestra_resueltos(10_000, months_ahead=60, hoy=_HOY)
+    originales = [m["original"] for m in rl.muestra_resueltos(10_000, months_ahead=60, hoy=_HOY)]
 
-    originales = [m["original"] for m in muestra]
-    assert len(originales) == len(set(originales))
-    assert set(originales) == _resueltos_de_scoring(adjudicaciones, 60)
     assert originales, "el sintético tiene que tener resueltos"
+    assert sorted(originales) == sorted(_resueltos_de_scoring(adjudicaciones, 60))
 
 
 def test_muestra_resueltos_es_determinista_y_respeta_n(monkeypatch):

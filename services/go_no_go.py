@@ -45,6 +45,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -61,8 +62,7 @@ from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficial
 from services.normalization import fold_text
 from services.organizations import alcance_resuelto
 from services.rag.ficha_vigente import ficha_vigente
-from shared.dates import fecha_de_plazo as fecha_de_plazo
-from shared.dates import hoy_peninsular
+from shared.dates import fecha_de_plazo, hoy_peninsular
 from shared.dto import (
     CondicionesOficiales,
     OrganizationCapabilities,
@@ -264,43 +264,34 @@ class _Requisito:
     fuente: ChecklistFuente
     tipo_codigo: str | None = None
 
+    def item(self, familia: ChecklistFamilia) -> partial[ChecklistItem]:
+        """El ítem de este requisito, a falta del veredicto y su motivo."""
+        return partial(
+            ChecklistItem,
+            familia=familia,
+            requisito=self.texto,
+            evidencia=list(self.evidencia),
+            fuente=self.fuente,
+        )
+
+    def umbral_efectivo(self) -> float | None:
+        return self.umbral if self.umbral is not None else _importe_en_texto(self.texto)
+
 
 def _origen(fuente: ChecklistFuente) -> str:
     """Sujeto de las frases que hablan de lo que exige la fuente."""
     return "El pliego" if fuente == "pliego" else "La publicación oficial"
 
 
-def _con_evidencia(
-    familia: ChecklistFamilia,
-    requisito: str,
-    *,
-    evidencia: list[EvidenceRef],
-    motivo: str,
-    dato: str | None,
-    fuente: ChecklistFuente = "pliego",
-) -> ChecklistItem:
+def _con_evidencia(item: partial[ChecklistItem], motivo: str, dato: str) -> ChecklistItem:
     """``cumple`` solo con fuente comprobable; si no, ``desconocido`` y por qué.
 
     Una cita del pliego o la publicación oficial (regla 1 del módulo).
     """
-    if not evidencia and fuente == "pliego":
-        return ChecklistItem(
-            familia=familia,
-            requisito=requisito,
-            veredicto="desconocido",
-            motivo=_SIN_EVIDENCIA,
-            evidencia=[],
-            dato_organizacion=dato,
-        )
-    return ChecklistItem(
-        familia=familia,
-        requisito=requisito,
-        veredicto="cumple",
-        motivo=motivo,
-        evidencia=evidencia,
-        dato_organizacion=dato,
-        fuente=fuente,
-    )
+    propuesta = item(veredicto="cumple", motivo=motivo, dato_organizacion=dato)
+    if propuesta.evidencia or propuesta.fuente != "pliego":
+        return propuesta
+    return item(veredicto="desconocido", motivo=_SIN_EVIDENCIA, dato_organizacion=dato)
 
 
 # ── Reglas por familia ─────────────────────────────────────────────────────
@@ -512,7 +503,6 @@ def _evaluar_certificaciones(
     hoy: date,
     fecha_presentacion: date | None = None,
 ) -> list[ChecklistItem]:
-    items: list[ChecklistItem] = []
     # Desde v147 el perfil guarda también documentación administrativa (AEAT,
     # Seguridad Social, ROLECE, clasificación). Encaja contra todo lo declarado
     # —un pliego puede pedir la clasificación por su nombre—, pero «no ha
@@ -520,68 +510,48 @@ def _evaluar_certificaciones(
     # papeleo y no sus certificaciones no ha dicho nada de su ISO, y contestar
     # «no cumple» castigaría haber rellenado otra cosa.
     tecnicas = [c for c in capacidad.certificaciones if c.tipo == "certificacion_tecnica"]
-    for requisito in facts.certifications:
+
+    def evaluar(requisito: CertificationRequirement) -> ChecklistItem:
+        item = partial(
+            ChecklistItem,
+            familia="certifications",
+            requisito=requisito.name,
+            evidencia=list(requisito.evidence),
+        )
         encaje = _certificacion_que_encaja(requisito, capacidad.certificaciones)
         if encaje is None and not tecnicas:
-            items.append(
-                ChecklistItem(
-                    familia="certifications",
-                    requisito=requisito.name,
-                    veredicto="desconocido",
-                    motivo="La organización no ha declarado ninguna certificación.",
-                    evidencia=list(requisito.evidence),
-                )
+            return item(
+                veredicto="desconocido",
+                motivo="La organización no ha declarado ninguna certificación.",
             )
-            continue
         if encaje is None:
-            items.append(
-                ChecklistItem(
-                    familia="certifications",
-                    requisito=requisito.name,
-                    veredicto="no_cumple",
-                    motivo=(
-                        "Ninguna de las certificaciones declaradas corresponde a "
-                        f"«{requisito.name}»."
-                    ),
-                    evidencia=list(requisito.evidence),
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=f"Ninguna de las certificaciones declaradas corresponde a «{requisito.name}».",
             )
-            continue
         if (
             encaje.tipo == "clasificacion_empresarial"
             and (req_clas := parsear_clasificacion(requisito.name)) is not None
             and (decl_clas := parsear_clasificacion(encaje.nombre)) is not None
             and not _clasificacion_cubre(decl_clas, req_clas)
         ):
-            items.append(
-                ChecklistItem(
-                    familia="certifications",
-                    requisito=requisito.name,
-                    veredicto="no_cumple",
-                    motivo=(
-                        f"La clasificación declarada ({decl_clas.etiqueta()}) no alcanza "
-                        f"la exigida ({req_clas.etiqueta()})."
-                    ),
-                    evidencia=list(requisito.evidence),
-                    dato_organizacion=encaje.nombre,
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=(
+                    f"La clasificación declarada ({decl_clas.etiqueta()}) no alcanza "
+                    f"la exigida ({req_clas.etiqueta()})."
+                ),
+                dato_organizacion=encaje.nombre,
             )
-            continue
         if encaje.vigente_hasta is not None and encaje.vigente_hasta < hoy:
-            items.append(
-                ChecklistItem(
-                    familia="certifications",
-                    requisito=requisito.name,
-                    veredicto="no_cumple",
-                    motivo=(
-                        f"«{encaje.nombre}» está declarada pero caducó el "
-                        f"{encaje.vigente_hasta.isoformat()}."
-                    ),
-                    evidencia=list(requisito.evidence),
-                    dato_organizacion=encaje.nombre,
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=(
+                    f"«{encaje.nombre}» está declarada pero caducó el "
+                    f"{encaje.vigente_hasta.isoformat()}."
+                ),
+                dato_organizacion=encaje.nombre,
             )
-            continue
         # La solvencia se acredita a la fecha final de presentación de ofertas,
         # no al día en que se mira (art. 140.4 LCSP). Un certificado vigente hoy
         # que caduca antes de esa fecha no cubre la oferta tal y como está
@@ -592,38 +562,37 @@ def _evaluar_certificaciones(
             and encaje.vigente_hasta is not None
             and encaje.vigente_hasta < fecha_presentacion
         ):
-            items.append(
-                ChecklistItem(
-                    familia="certifications",
-                    requisito=requisito.name,
-                    veredicto="no_cumple",
-                    motivo=(
-                        f"«{encaje.nombre}» está vigente hoy pero caduca el "
-                        f"{encaje.vigente_hasta.isoformat()}, antes de la fecha límite de "
-                        f"presentación ({fecha_presentacion.isoformat()}), que es cuando se "
-                        "acredita la solvencia. Si la renuevas, actualiza su vigencia en la "
-                        "capacidad de la organización."
-                    ),
-                    evidencia=list(requisito.evidence),
-                    dato_organizacion=encaje.nombre,
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=(
+                    f"«{encaje.nombre}» está vigente hoy pero caduca el "
+                    f"{encaje.vigente_hasta.isoformat()}, antes de la fecha límite de "
+                    f"presentación ({fecha_presentacion.isoformat()}), que es cuando se "
+                    "acredita la solvencia. Si la renuevas, actualiza su vigencia en la "
+                    "capacidad de la organización."
+                ),
+                dato_organizacion=encaje.nombre,
             )
-            continue
         vigencia = (
             "sin fecha de caducidad declarada"
             if encaje.vigente_hasta is None
             else f"vigente hasta {encaje.vigente_hasta.isoformat()}"
         )
-        items.append(
-            _con_evidencia(
-                "certifications",
-                requisito.name,
-                evidencia=list(requisito.evidence),
-                motivo=f"La organización declara «{encaje.nombre}» ({vigencia}).",
-                dato=encaje.nombre,
-            )
+        return _con_evidencia(
+            item, f"La organización declara «{encaje.nombre}» ({vigencia}).", encaje.nombre
         )
-    return items
+
+    return [evaluar(requisito) for requisito in facts.certifications]
+
+
+def _por_clasificacion(
+    item: partial[ChecklistItem], cert: OrganizationCertification, clas: ClasificacionEmpresarial
+) -> ChecklistItem:
+    motivo = (
+        f"Acreditada por la clasificación empresarial vigente "
+        f"({clas.etiqueta()}, art. 77.1.b LCSP)."
+    )
+    return _con_evidencia(item, motivo, cert.nombre)
 
 
 def _evaluar_solvencia_economica(
@@ -636,113 +605,54 @@ def _evaluar_solvencia_economica(
     # La LCSP mide el volumen anual de negocio por el **mejor** de los tres
     # últimos ejercicios, así que el contraste es contra el máximo declarado y
     # no contra la media ni el último año.
-    mejor = max((f.importe_eur for f in capacidad.facturacion), default=None)
-    mejor_ejercicio = (
-        max(capacidad.facturacion, key=lambda f: f.importe_eur).ejercicio
-        if capacidad.facturacion
-        else None
-    )
-    items: list[ChecklistItem] = []
-    for requisito in requisitos:
+    mejor = max(capacidad.facturacion, key=lambda f: f.importe_eur, default=None)
+
+    def evaluar(requisito: _Requisito) -> ChecklistItem:
+        item = requisito.item("economic_solvency")
         fuente = requisito.fuente
         # La frase de la publicación oficial dice de dónde sale el umbral: no
         # hay cita del pliego que lo enseñe.
         de_donde = "" if fuente == "pliego" else " que fija la publicación oficial"
         if clasificacion_acreditada is not None:
-            cert, clas = clasificacion_acreditada
-            items.append(
-                _con_evidencia(
-                    "economic_solvency",
-                    requisito.texto,
-                    evidencia=list(requisito.evidencia),
-                    motivo=(
-                        f"Acreditada por la clasificación empresarial vigente "
-                        f"({clas.etiqueta()}, art. 77.1.b LCSP)."
-                    ),
-                    dato=cert.nombre,
-                    fuente=fuente,
-                )
-            )
-            continue
+            return _por_clasificacion(item, *clasificacion_acreditada)
         if requisito.tipo_codigo not in (None, VOLUMEN_NEGOCIOS):
             # Un seguro de RC o un patrimonio neto no se mide con la facturación,
             # y el perfil de capacidad no declara otra cosa con que medirlo.
-            items.append(
-                ChecklistItem(
-                    familia="economic_solvency",
-                    requisito=requisito.texto,
-                    veredicto="desconocido",
-                    motivo=(
-                        f"{_origen(fuente)} pide un requisito económico que no es volumen "
-                        "anual de negocios: no se puede contrastar con la facturación declarada."
-                    ),
-                    evidencia=list(requisito.evidencia),
-                    fuente=fuente,
-                )
-            )
-            continue
-        if mejor is None or mejor_ejercicio is None:
-            items.append(
-                ChecklistItem(
-                    familia="economic_solvency",
-                    requisito=requisito.texto,
-                    veredicto="desconocido",
-                    motivo="La organización no ha declarado su facturación anual.",
-                    evidencia=list(requisito.evidencia),
-                    fuente=fuente,
-                )
-            )
-            continue
-        umbral = requisito.umbral
-        if umbral is None:
-            umbral = _importe_en_texto(requisito.texto)
-        if umbral is None:
-            items.append(
-                ChecklistItem(
-                    familia="economic_solvency",
-                    requisito=requisito.texto,
-                    veredicto="desconocido",
-                    motivo=(
-                        f"{_origen(fuente)} no cifra un umbral que se pueda comparar con la "
-                        "facturación declarada."
-                    ),
-                    evidencia=list(requisito.evidencia),
-                    dato_organizacion=f"{formatear_euros(mejor)} en {mejor_ejercicio}",
-                    fuente=fuente,
-                )
-            )
-            continue
-        dato = f"{formatear_euros(mejor)} en {mejor_ejercicio}"
-        if mejor >= umbral:
-            items.append(
-                _con_evidencia(
-                    "economic_solvency",
-                    requisito.texto,
-                    evidencia=list(requisito.evidencia),
-                    motivo=(
-                        f"El mejor ejercicio declarado ({dato}) alcanza el umbral de "
-                        f"{formatear_euros(umbral)}{de_donde}."
-                    ),
-                    dato=dato,
-                    fuente=fuente,
-                )
-            )
-            continue
-        items.append(
-            ChecklistItem(
-                familia="economic_solvency",
-                requisito=requisito.texto,
-                veredicto="no_cumple",
+            return item(
+                veredicto="desconocido",
                 motivo=(
-                    f"El mejor ejercicio declarado ({dato}) no llega al umbral de "
-                    f"{formatear_euros(umbral)}{de_donde}."
+                    f"{_origen(fuente)} pide un requisito económico que no es volumen "
+                    "anual de negocios: no se puede contrastar con la facturación declarada."
                 ),
-                evidencia=list(requisito.evidencia),
-                dato_organizacion=dato,
-                fuente=fuente,
             )
+        if mejor is None:
+            return item(
+                veredicto="desconocido",
+                motivo="La organización no ha declarado su facturación anual.",
+            )
+        dato = f"{formatear_euros(mejor.importe_eur)} en {mejor.ejercicio}"
+        umbral = requisito.umbral_efectivo()
+        if umbral is None:
+            return item(
+                veredicto="desconocido",
+                motivo=(
+                    f"{_origen(fuente)} no cifra un umbral que se pueda comparar con la "
+                    "facturación declarada."
+                ),
+                dato_organizacion=dato,
+            )
+        cifra = f"{formatear_euros(umbral)}{de_donde}."
+        if mejor.importe_eur >= umbral:
+            return _con_evidencia(
+                item, f"El mejor ejercicio declarado ({dato}) alcanza el umbral de {cifra}", dato
+            )
+        return item(
+            veredicto="no_cumple",
+            motivo=f"El mejor ejercicio declarado ({dato}) no llega al umbral de {cifra}",
+            dato_organizacion=dato,
         )
-    return items
+
+    return [evaluar(requisito) for requisito in requisitos]
 
 
 def _referencia_por_tecnologia(
@@ -800,75 +710,38 @@ def _evaluar_solvencia_tecnica(
       que este código no sepa casar un texto libre no es prueba de que la
       organización no pueda acreditarlo.
     """
-    items: list[ChecklistItem] = []
     con_importe = [r for r in capacidad.referencias if r.importe_eur is not None]
     acumulado = _mejor_acumulado_anual(con_importe, hoy)
-    for requisito in requisitos:
-        fuente = requisito.fuente
-        if clasificacion_acreditada is not None:
-            cert, clas = clasificacion_acreditada
-            items.append(
-                _con_evidencia(
-                    "technical_solvency",
-                    requisito.texto,
-                    evidencia=list(requisito.evidencia),
-                    motivo=(
-                        f"Acreditada por la clasificación empresarial vigente "
-                        f"({clas.etiqueta()}, art. 77.1.b LCSP)."
-                    ),
-                    dato=cert.nombre,
-                    fuente=fuente,
-                )
-            )
-            continue
-        if not capacidad.referencias:
-            items.append(
-                ChecklistItem(
-                    familia="technical_solvency",
-                    requisito=requisito.texto,
-                    veredicto="desconocido",
-                    motivo="La organización no ha declarado referencias de contratos.",
-                    evidencia=list(requisito.evidencia),
-                    fuente=fuente,
-                )
-            )
-            continue
 
-        umbral = (
-            requisito.umbral if requisito.umbral is not None else _importe_en_texto(requisito.texto)
-        )
+    def evaluar(requisito: _Requisito) -> ChecklistItem:
+        item = requisito.item("technical_solvency")
+        if clasificacion_acreditada is not None:
+            return _por_clasificacion(item, *clasificacion_acreditada)
+        if not capacidad.referencias:
+            return item(
+                veredicto="desconocido",
+                motivo="La organización no ha declarado referencias de contratos.",
+            )
+
+        umbral = requisito.umbral_efectivo()
         if umbral is not None:
             if not con_importe:
-                items.append(
-                    ChecklistItem(
-                        familia="technical_solvency",
-                        requisito=requisito.texto,
-                        veredicto="desconocido",
-                        motivo=(
-                            "El requisito exige un importe mínimo y ninguna referencia "
-                            "declarada lleva importe."
-                        ),
-                        evidencia=list(requisito.evidencia),
-                        fuente=fuente,
-                    )
+                return item(
+                    veredicto="desconocido",
+                    motivo=(
+                        "El requisito exige un importe mínimo y ninguna referencia "
+                        "declarada lleva importe."
+                    ),
                 )
-                continue
             if acumulado is None:
-                items.append(
-                    ChecklistItem(
-                        familia="technical_solvency",
-                        requisito=requisito.texto,
-                        veredicto="no_cumple",
-                        motivo=(
-                            f"Ninguna referencia con importe corresponde a los últimos tres "
-                            f"años ({hoy.year - 3}-{hoy.year}, art. 90.1.a LCSP) para cubrir "
-                            f"el umbral de {formatear_euros(umbral)}."
-                        ),
-                        evidencia=list(requisito.evidencia),
-                        fuente=fuente,
-                    )
+                return item(
+                    veredicto="no_cumple",
+                    motivo=(
+                        f"Ninguna referencia con importe corresponde a los últimos tres "
+                        f"años ({hoy.year - 3}-{hoy.year}, art. 90.1.a LCSP) para cubrir "
+                        f"el umbral de {formatear_euros(umbral)}."
+                    ),
                 )
-                continue
             mejor_anio, total_anio, grupo = acumulado
             if len(grupo) == 1:
                 unica = grupo[0]
@@ -883,59 +756,30 @@ def _evaluar_solvencia_tecnica(
                     f"El acumulado anual de {mejor_anio} ({len(grupo)} contratos, "
                     f"{formatear_euros(total_anio)}, art. 90.1.a LCSP)"
                 )
+            cifra = f"{formatear_euros(umbral)}."
             if total_anio >= umbral:
-                items.append(
-                    _con_evidencia(
-                        "technical_solvency",
-                        requisito.texto,
-                        evidencia=list(requisito.evidencia),
-                        motivo=f"{sujeto} alcanza el umbral de {formatear_euros(umbral)}.",
-                        dato=dato,
-                        fuente=fuente,
-                    )
-                )
-            else:
-                items.append(
-                    ChecklistItem(
-                        familia="technical_solvency",
-                        requisito=requisito.texto,
-                        veredicto="no_cumple",
-                        motivo=f"{sujeto} no llega al umbral de {formatear_euros(umbral)}.",
-                        evidencia=list(requisito.evidencia),
-                        dato_organizacion=dato,
-                        fuente=fuente,
-                    )
-                )
-            continue
+                return _con_evidencia(item, f"{sujeto} alcanza el umbral de {cifra}", dato)
+            return item(
+                veredicto="no_cumple",
+                motivo=f"{sujeto} no llega al umbral de {cifra}",
+                dato_organizacion=dato,
+            )
 
         encaje = _referencia_por_tecnologia(requisito.texto, capacidad.referencias)
         if encaje is None:
-            items.append(
-                ChecklistItem(
-                    familia="technical_solvency",
-                    requisito=requisito.texto,
-                    veredicto="desconocido",
-                    motivo=(
-                        "El requisito no cifra un importe ni nombra una tecnología de "
-                        "las referencias declaradas: hay que contrastarlo a mano."
-                    ),
-                    evidencia=list(requisito.evidencia),
-                    fuente=fuente,
-                )
+            return item(
+                veredicto="desconocido",
+                motivo=(
+                    "El requisito no cifra un importe ni nombra una tecnología de "
+                    "las referencias declaradas: hay que contrastarlo a mano."
+                ),
             )
-            continue
         dato = f"{encaje.organo} ({encaje.anio}), {encaje.tecnologia}"
-        items.append(
-            _con_evidencia(
-                "technical_solvency",
-                requisito.texto,
-                evidencia=list(requisito.evidencia),
-                motivo=f"La organización declara una referencia de {encaje.tecnologia}: {dato}.",
-                dato=dato,
-                fuente=fuente,
-            )
+        return _con_evidencia(
+            item, f"La organización declara una referencia de {encaje.tecnologia}: {dato}.", dato
         )
-    return items
+
+    return [evaluar(requisito) for requisito in requisitos]
 
 
 def _perfil_que_encaja(
@@ -967,84 +811,57 @@ def _evaluar_equipo(
     facts: TenderFactSheet,
     capacidad: OrganizationCapabilities,
 ) -> list[ChecklistItem]:
-    items: list[ChecklistItem] = []
-    for requisito in facts.team_requirements:
+    def evaluar(requisito: TeamRequirement) -> ChecklistItem:
         etiqueta = requisito.role or requisito.description
+        item = partial(
+            ChecklistItem,
+            familia="team_requirements",
+            requisito=etiqueta,
+            evidencia=list(requisito.evidence),
+        )
         if not capacidad.perfiles_equipo:
-            items.append(
-                ChecklistItem(
-                    familia="team_requirements",
-                    requisito=etiqueta,
-                    veredicto="desconocido",
-                    motivo="La organización no ha declarado perfiles de equipo.",
-                    evidencia=list(requisito.evidence),
-                )
+            return item(
+                veredicto="desconocido",
+                motivo="La organización no ha declarado perfiles de equipo.",
             )
-            continue
         encaje = _perfil_que_encaja(requisito, capacidad.perfiles_equipo)
+        if encaje is None and requisito.role:
+            return item(
+                veredicto="no_cumple",
+                motivo=f"Ningún perfil declarado corresponde a «{etiqueta}».",
+            )
         if encaje is None:
             # Sin `role`, lo único que hay es texto libre: no casarlo dice más
             # de la extracción que de la plantilla.
-            veredicto: ChecklistVeredicto = "no_cumple" if requisito.role else "desconocido"
-            motivo = (
-                f"Ningún perfil declarado corresponde a «{etiqueta}»."
-                if requisito.role
-                else (
+            return item(
+                veredicto="desconocido",
+                motivo=(
                     "El pliego no identifica el perfil exigido, así que no se puede "
                     "casar con la plantilla declarada."
-                )
+                ),
             )
-            items.append(
-                ChecklistItem(
-                    familia="team_requirements",
-                    requisito=etiqueta,
-                    veredicto=veredicto,
-                    motivo=motivo,
-                    evidencia=list(requisito.evidence),
-                )
-            )
-            continue
         dato = f"{encaje.rol}: {encaje.cantidad} persona(s), {encaje.anios:g} años"
         if requisito.minimum_years is not None and encaje.anios < requisito.minimum_years:
-            items.append(
-                ChecklistItem(
-                    familia="team_requirements",
-                    requisito=etiqueta,
-                    veredicto="no_cumple",
-                    motivo=(
-                        f"El pliego exige {requisito.minimum_years:g} años y la plantilla "
-                        f"declara {encaje.anios:g}."
-                    ),
-                    evidencia=list(requisito.evidence),
-                    dato_organizacion=dato,
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=(
+                    f"El pliego exige {requisito.minimum_years:g} años y la plantilla "
+                    f"declara {encaje.anios:g}."
+                ),
+                dato_organizacion=dato,
             )
-            continue
         if requisito.quantity is not None and encaje.cantidad < requisito.quantity:
-            items.append(
-                ChecklistItem(
-                    familia="team_requirements",
-                    requisito=etiqueta,
-                    veredicto="no_cumple",
-                    motivo=(
-                        f"El pliego exige {requisito.quantity} persona(s) y la plantilla "
-                        f"declara {encaje.cantidad}."
-                    ),
-                    evidencia=list(requisito.evidence),
-                    dato_organizacion=dato,
-                )
+            return item(
+                veredicto="no_cumple",
+                motivo=(
+                    f"El pliego exige {requisito.quantity} persona(s) y la plantilla "
+                    f"declara {encaje.cantidad}."
+                ),
+                dato_organizacion=dato,
             )
-            continue
-        items.append(
-            _con_evidencia(
-                "team_requirements",
-                etiqueta,
-                evidencia=list(requisito.evidence),
-                motivo=f"La plantilla declarada cubre el perfil — {dato}.",
-                dato=dato,
-            )
-        )
-    return items
+        return _con_evidencia(item, f"La plantilla declarada cubre el perfil — {dato}.", dato)
+
+    return [evaluar(requisito) for requisito in facts.team_requirements]
 
 
 # ── Composición ────────────────────────────────────────────────────────────

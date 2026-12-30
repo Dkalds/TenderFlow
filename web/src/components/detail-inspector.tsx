@@ -30,7 +30,6 @@ import {
 } from "@/components/ficha/ficha-secciones";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
 /**
@@ -86,12 +85,10 @@ export function DetailInspector({
   licitacion: l,
   onClose,
   onExpandir,
-  className,
 }: {
   licitacion: LicitacionDetail;
   onClose: () => void;
   onExpandir?: () => void;
-  className?: string;
 }) {
   const [tab, setTab] = React.useState<TabKey>("resumen");
   const { data: resoluciones } = useResoluciones(l.id_externo);
@@ -117,10 +114,7 @@ export function DetailInspector({
   );
 
   return (
-    <aside
-      aria-label="Ficha de la licitación"
-      className={cn("bg-card flex min-h-0 min-w-0 flex-1 flex-col", className)}
-    >
+    <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-2">
         <FichaEstado licitacion={l} className="flex-1" />
         {onExpandir && (

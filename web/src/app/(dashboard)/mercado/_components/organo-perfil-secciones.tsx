@@ -8,10 +8,11 @@
 import dynamic from "next/dynamic";
 
 import { CotaScore } from "@/components/console/chip-banda";
+import { BarraReparto, Muestra } from "@/components/console/dibujos";
 import { PanelLoading, SectionTitle } from "@/components/console/panel";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Pista } from "@/components/ui/pista";
-import { SERIE_PRINCIPAL, SERIE_RESTO } from "@/lib/chart-colors";
+import { SERIE_RESTO } from "@/lib/chart-colors";
 import { urlHttp } from "@/lib/url-http";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -44,20 +45,19 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
     ...conNombre.map((a, i) => ({
       nombre: a.nombre,
       importe: a.importe,
-      tinta: { fill: SERIE_PRINCIPAL, fillOpacity: 1 - i * 0.18 },
+      color: `hsl(var(--chart-1) / ${1 - i * 0.18})`,
     })),
     ...(resto.length > 0
       ? [
           {
             nombre: `Otros ${formatNumber(resto.length)} adjudicatarios`,
             importe: restoImporte,
-            tinta: { fill: SERIE_RESTO },
+            color: SERIE_RESTO,
           },
         ]
       : []),
   ].map((t) => ({ ...t, pct: total > 0 ? (t.importe / total) * 100 : 0 }));
 
-  let x = 0;
   return (
     <section>
       <SectionTitle as="h3" hint={`entre sus ${formatNumber(adjudicatarios.length)} primeros adjudicatarios`}>
@@ -65,25 +65,11 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
       </SectionTitle>
       {total > 0 ? (
         <>
-          <svg
-            role="img"
-            aria-label={tramos.map((t) => `${t.nombre}: ${formatPercent(t.pct, 0)}`).join(", ")}
-            className="h-5 w-full rounded-md"
-            viewBox="0 0 100 8"
-            preserveAspectRatio="none"
-          >
-            {tramos.map((t) => {
-              const inicio = x;
-              x += t.pct;
-              return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" {...t.tinta} />;
-            })}
-          </svg>
+          <BarraReparto tramos={tramos} />
           <ol className="mt-2 space-y-1">
             {tramos.map((t) => (
               <li key={t.nombre} className="text-tf-meta flex items-center gap-2">
-                <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
-                  <rect width="10" height="10" rx="2" {...t.tinta} />
-                </svg>
+                <Muestra color={t.color} />
                 <span className="min-w-0 flex-1 truncate font-medium">{t.nombre}</span>
                 <span className="tf-tnum text-muted-foreground flex-none">{formatCurrency(t.importe)}</span>
                 <span className="tf-tnum w-9 flex-none text-right font-semibold">{formatPercent(t.pct, 0)}</span>

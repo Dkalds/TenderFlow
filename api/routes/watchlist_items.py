@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from api.concurrency import run_db
 from api.identidad import id_vigente, resolver_id_externo
+from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.idempotency import cached_response, store_response
@@ -81,15 +82,7 @@ async def get_items(
 async def post_item(
     body: WatchlistItemBody,
     response: Response,
-    idempotency_key: str | None = Header(
-        default=None,
-        alias="X-Idempotency-Key",
-        max_length=200,
-        description=(
-            "Reintentar con la misma clave devuelve la misma respuesta sin repetir el "
-            "efecto. Caduca según `IDEMPOTENCY_TTL_SECONDS`."
-        ),
-    ),
+    idempotency_key: IdempotencyKeyConRespuesta = None,
     ctx: Principal = Depends(require_any_auth),
 ) -> WatchlistFavoriteCreated:
     ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)

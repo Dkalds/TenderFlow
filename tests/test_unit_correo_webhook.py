@@ -68,12 +68,16 @@ def test_postmark_va_por_http_basica() -> None:
     assert not autenticado("postmark", _POSTMARK, {}, b"{}", 0)
 
 
-def test_el_secreto_de_un_proveedor_no_abre_el_otro() -> None:
-    assert configurado("resend", _SECRETO) and not configurado("postmark", _SECRETO)
-    assert configurado("postmark", _POSTMARK) and not configurado("resend", _POSTMARK)
-    for vacio in ("", "whsec_", ":", "usuario:", "whsec_no-es-base64!"):
-        assert not configurado("resend", vacio)
-        assert not configurado("postmark", vacio)
+@pytest.mark.parametrize(
+    ("secreto", "proveedores"),
+    [
+        (_SECRETO, ["resend"]),
+        (_POSTMARK, ["postmark"]),
+        *((vacio, []) for vacio in ("", "whsec_", ":", "usuario:", "whsec_no-es-base64!")),
+    ],
+)
+def test_el_secreto_de_un_proveedor_no_abre_el_otro(secreto: str, proveedores: list[str]) -> None:
+    assert [p for p in ("resend", "postmark") if configurado(p, secreto)] == proveedores
 
 
 def _resend(tipo: str, **data: Any) -> bytes:

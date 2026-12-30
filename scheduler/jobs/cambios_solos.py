@@ -84,7 +84,7 @@ def _divergencias_fechas() -> int:
 
 def _divergencias_nucleo() -> int:
     total = 0
-    desde: str | None = ""
+    desde: str | int | None = ""
     while desde is not None:
         lote = nucleo_tipado.verificar_lote(desde, _FILAS_POR_LOTE)
         total += lote.afectadas

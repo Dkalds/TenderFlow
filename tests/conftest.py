@@ -1379,6 +1379,29 @@ def tmp_db(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[tuple[Mod
     yield db_mod, tmp_path
 
 
+@pytest.fixture()
+def db(tmp_db: tuple[ModuleType, Path]) -> ModuleType:
+    """El módulo ``db.database`` sobre el schema aislado de ``tmp_db``."""
+    return tmp_db[0]
+
+
+@pytest.fixture()
+def anyio_backend() -> str:
+    """Los tests ``anyio`` corren solo sobre asyncio, el bucle de producción."""
+    return "asyncio"
+
+
+@pytest.fixture()
+def diccionario_semilla(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """El diccionario de tecnologías sale de la semilla, no de la tabla, y sin caché."""
+    import services.tecnologias_diccionario as mod
+
+    monkeypatch.setattr(mod, "_leer", lambda: (mod.semilla(), mod._hash_de(mod.semilla())))
+    mod.invalidar()
+    yield
+    mod.invalidar()
+
+
 # ── Fixtures compartidos para tests de la API REST ───────────────────────
 
 

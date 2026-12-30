@@ -17,14 +17,11 @@ import { Field, ariaDeField } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
+import { FREQ_LABEL, FREQ_NOTE, ccaaLabel, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
 import type { Frequency, ProvinciaDeFiltro } from "../_hooks/watchlist-rule-types";
 
-/** Valor centinela del selector de CCAA para «Todas» (Radix Select no admite `""`). */
-export const TODAS_CCAA = "__all__";
-
 /** Valor de un `Select` que significa «sin filtro». Radix no admite `""`. */
-export const SIN_FILTRO = "__any__";
+const SIN_FILTRO = "__any__";
 
 type PropsCampoInput = Omit<React.ComponentProps<typeof Input>, "id" | "placeholder" | "type"> & {
   id: string;
@@ -35,6 +32,43 @@ export function CampoPalabraClave({ id, error, ...inputProps }: PropsCampoInput)
   return (
     <Field label="Palabra clave" htmlFor={id} error={error}>
       <Input id={id} placeholder="p. ej. SAP, infraestructura…" {...inputProps} />
+    </Field>
+  );
+}
+
+/** Un selector de la regla. La primera opción es «sin filtro» y en la regla se guarda como `""`. */
+export function CampoSelector({
+  label,
+  id,
+  hint,
+  value,
+  onValueChange,
+  sinFiltro = "Cualquiera",
+  opciones,
+}: {
+  label: string;
+  id: string;
+  hint?: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  sinFiltro?: string;
+  opciones: { value: string; label: string }[];
+}) {
+  return (
+    <Field label={label} htmlFor={id} hint={hint}>
+      <Select value={value || SIN_FILTRO} onValueChange={(v) => onValueChange(v === SIN_FILTRO ? "" : v)}>
+        <SelectTrigger id={id} {...ariaDeField(id, { hint: Boolean(hint) })}>
+          <SelectValue placeholder={sinFiltro} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={SIN_FILTRO}>{sinFiltro}</SelectItem>
+          {opciones.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Field>
   );
 }
@@ -53,23 +87,15 @@ export function CampoTecnologia({
 }) {
   // Un valor que el catálogo no trae todavía (el del prefill) se ofrece igual:
   // un `Select` con un valor sin opción se pinta vacío y parece «Cualquiera».
-  const opciones = value && !tecnologiaList.includes(value) ? [...tecnologiaList, value] : tecnologiaList;
+  const codigos = value && !tecnologiaList.includes(value) ? [...tecnologiaList, value] : tecnologiaList;
   return (
-    <Field label="Tecnología" htmlFor={id}>
-      <Select value={value || SIN_FILTRO} onValueChange={(v) => onValueChange(v === SIN_FILTRO ? "" : v)}>
-        <SelectTrigger id={id}>
-          <SelectValue placeholder="Cualquiera" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={SIN_FILTRO}>Cualquiera</SelectItem>
-          {opciones.map((codigo) => (
-            <SelectItem key={codigo} value={codigo}>
-              {nombreTecnologia(codigo)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <CampoSelector
+      label="Tecnología"
+      id={id}
+      value={value}
+      onValueChange={onValueChange}
+      opciones={codigos.map((codigo) => ({ value: codigo, label: nombreTecnologia(codigo) }))}
+    />
   );
 }
 
@@ -116,21 +142,14 @@ export function CampoProvincia({
   // Igual que en `CampoTecnologia`: el valor guardado se ofrece siempre.
   if (value && !opciones.includes(value)) opciones.push(value);
   return (
-    <Field label="Provincia" htmlFor={id}>
-      <Select value={value || SIN_FILTRO} onValueChange={(v) => onValueChange(v === SIN_FILTRO ? "" : v)}>
-        <SelectTrigger id={id}>
-          <SelectValue placeholder="Todas" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={SIN_FILTRO}>Todas</SelectItem>
-          {opciones.map((p) => (
-            <SelectItem key={p} value={p}>
-              {p}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <CampoSelector
+      label="Provincia"
+      id={id}
+      value={value}
+      onValueChange={onValueChange}
+      sinFiltro="Todas"
+      opciones={opciones.map((p) => ({ value: p, label: p }))}
+    />
   );
 }
 
@@ -146,20 +165,14 @@ export function CampoCcaa({
   ccaaList: string[];
 }) {
   return (
-    <Field label="Comunidad autónoma" htmlFor={id}>
-      <Select value={value || TODAS_CCAA} onValueChange={(v) => onValueChange(v === TODAS_CCAA ? "" : v)}>
-        <SelectTrigger id={id}>
-          <SelectValue placeholder="Todas" />
-        </SelectTrigger>
-        <SelectContent>
-          {ccaaList.map((c) => (
-            <SelectItem key={c} value={c}>
-              {ccaaLabel(c)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <CampoSelector
+      label="Comunidad autónoma"
+      id={id}
+      value={value}
+      onValueChange={onValueChange}
+      sinFiltro="Todas"
+      opciones={ccaaList.map((c) => ({ value: c, label: ccaaLabel(c) }))}
+    />
   );
 }
 
@@ -179,9 +192,9 @@ export function CampoFrecuencia({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {FREQ_OPTIONS.map((f) => (
-            <SelectItem key={f.value} value={f.value}>
-              {f.label}
+          {Object.entries(FREQ_LABEL).map(([frecuencia, rotulo]) => (
+            <SelectItem key={frecuencia} value={frecuencia}>
+              {rotulo}
             </SelectItem>
           ))}
         </SelectContent>

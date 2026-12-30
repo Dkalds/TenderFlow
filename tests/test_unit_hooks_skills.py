@@ -1,26 +1,24 @@
 """Hooks que exigen los skills obligatorios de CLAUDE.md antes de editar código."""
 
-import io
 import json
-import runpy
 import subprocess
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
-HOOKS = Path(__file__).resolve().parents[1] / ".claude/hooks"
+from tests.hooks_comun import Salida, cargar, escribir_transcript, lanzar, uso
+
+HOOK = "pretooluse_edit_skills.py"
 
 
-def _hook(nombre: str) -> dict[str, Any]:
-    return runpy.run_path(str(HOOKS / nombre), run_name="hook")
+def _skills(*nombres: str) -> list[Any]:
+    return [uso("Skill", skill=nombre) for nombre in nombres]
 
 
-def _skill(nombre: str) -> dict[str, Any]:
-    return {
-        "type": "assistant",
-        "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": nombre}}]},
-    }
+_SQL = "db/repositories/x.py"
+_LOS_DE_SQL = _skills("ponytail", "supabase-postgres-best-practices")
 
 
 @pytest.fixture
@@ -30,29 +28,19 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _editar(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    rel: str,
-    lineas: list[dict[str, Any] | str],
-) -> tuple[int, str]:
-    """Lanza el hook de edición sobre `repo/rel`; devuelve (exit code, stderr)."""
+    monkeypatch: pytest.MonkeyPatch, repo: Path, rel: str, lineas: list[Any] | None, **payload: str
+) -> Salida:
+    """Lanza el hook sobre `repo/rel`; sin `lineas`, la sesión no tiene transcript."""
     transcript = repo.parent / "sesion.jsonl"
-    transcript.write_text(
-        "\n".join(x if isinstance(x, str) else json.dumps(x) for x in lineas), encoding="utf-8"
-    )
-    payload = {
+    if lineas is not None:
+        escribir_transcript(transcript, lineas)
+    entrada = {
         "tool_input": {"file_path": str(repo / rel)},
         "cwd": str(repo),
         "transcript_path": str(transcript),
+        **payload,
     }
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-    stderr = io.StringIO()
-    monkeypatch.setattr("sys.stderr", stderr)
-    try:
-        _hook("pretooluse_edit_skills.py")["main"]()
-    except SystemExit as salida:
-        return int(salida.code or 0), stderr.getvalue()
-    return 0, stderr.getvalue()
+    return lanzar(monkeypatch, HOOK, entrada)
 
 
 @pytest.mark.parametrize(
@@ -75,185 +63,85 @@ def _editar(
     ],
 )
 def test_tabla_area_skill(rel: str, esperados: list[str]) -> None:
-    exigidos = _hook("pretooluse_edit_skills.py")["skills_exigidos"](rel)
-
-    assert [skill for skill, _ in exigidos] == esperados
+    assert [skill for skill, _ in cargar(HOOK)["skills_exigidos"](rel)] == esperados
 
 
 def test_bloquea_sql_sin_el_skill_de_postgres(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    codigo, stderr = _editar(repo, monkeypatch, "db/repositories/x.py", [_skill("ponytail")])
+    codigo, _, stderr = _editar(monkeypatch, repo, _SQL, _skills("ponytail"))
 
     assert codigo == 2
     assert "`supabase-postgres-best-practices`" in stderr
     assert "`ponytail`" not in stderr
 
 
-def test_deja_pasar_con_los_skills_cargados(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    lineas: list[dict[str, Any] | str] = [
-        _skill("ponytail"),
-        _skill("supabase:supabase-postgres-best-practices"),  # prefijo de plugin
-    ]
-
-    assert _editar(repo, monkeypatch, "db/repositories/x.py", lineas) == (0, "")
+_SLASH = {"type": "user", "message": {"content": "<command-name>/impeccable</command-name>"}}
 
 
-def test_el_slash_command_del_usuario_cuenta_como_cargado(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("rel", "lineas"),
+    [
+        pytest.param(
+            _SQL,
+            _skills("ponytail", "supabase:supabase-postgres-best-practices"),
+            id="cargados-uno-con-prefijo-de-plugin",
+        ),
+        pytest.param("web/src/app/globals.css", [_SLASH], id="slash-command-del-usuario"),
+        pytest.param("docs/README.md", [], id="los-documentos-no-exigen-nada"),
+        pytest.param(
+            "services/x.py", ['{"Skill": roto', *_skills("ponytail")], id="lineas-ilegibles"
+        ),
+        pytest.param("services/x.py", None, id="sin-transcript"),
+    ],
+)
+def test_deja_pasar(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, rel: str, lineas: list[Any] | None
 ) -> None:
-    usuario = {"type": "user", "message": {"content": "<command-name>/impeccable</command-name>"}}
-
-    assert _editar(repo, monkeypatch, "web/src/app/globals.css", [usuario])[0] == 0
+    assert _editar(monkeypatch, repo, rel, lineas) == (0, "", "")
 
 
-def _editar_desde_subagente(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    skills_del_agente: list[str],
-    carpeta: str = "subagents",
-) -> int:
-    """El hook recibe el transcript principal (vacío) y el `agent_id` del subagente."""
-    principal = repo.parent / "sesion.jsonl"
-    principal.write_text("", encoding="utf-8")
-    del_agente = repo.parent / "sesion" / carpeta / "agent-abc123.jsonl"
-    del_agente.parent.mkdir(parents=True, exist_ok=True)
-    del_agente.write_text(
-        "\n".join(json.dumps(_skill(s)) for s in skills_del_agente), encoding="utf-8"
-    )
-    payload = {
-        "tool_input": {"file_path": str(repo / "db/repositories/x.py")},
-        "cwd": str(repo),
-        "transcript_path": str(principal),
-        "agent_id": "abc123",
-    }
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-    monkeypatch.setattr("sys.stderr", io.StringIO())
-    try:
-        _hook("pretooluse_edit_skills.py")["main"]()
-    except SystemExit as salida:
-        return int(salida.code or 0)
-    return 0
-
-
+@pytest.mark.parametrize(
+    ("carpeta", "lineas", "codigo"),
+    [
+        ("subagents", _LOS_DE_SQL, 0),
+        ("subagents/workflows/wf_1", _LOS_DE_SQL, 0),
+        ("subagents", _skills("ponytail"), 2),
+    ],
+)
 def test_dentro_de_un_subagente_cuentan_sus_skills(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, carpeta: str, lineas: list[Any], codigo: int
 ) -> None:
-    """Antes solo se leía el transcript principal y se bloqueaba al subagente que sí los cargó."""
-    skills = ["ponytail", "supabase-postgres-best-practices"]
-    assert _editar_desde_subagente(repo, monkeypatch, skills) == 0
-
-
-def test_un_subagente_de_workflow_cuenta_sus_skills(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Un workflow guarda el transcript del agente en subagents/workflows/<wf>/."""
-    skills = ["ponytail", "supabase-postgres-best-practices"]
-    carpeta = "subagents/workflows/wf_1"
-    assert _editar_desde_subagente(repo, monkeypatch, skills, carpeta) == 0
-
-
-def test_dentro_de_un_subagente_sin_skills_sigue_bloqueando(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert _editar_desde_subagente(repo, monkeypatch, ["ponytail"]) == 2
+    """El hook recibe el transcript principal (vacío) y el `agent_id` del subagente."""
+    escribir_transcript(repo.parent / "sesion" / carpeta / "agent-abc123.jsonl", lineas)
+    assert _editar(monkeypatch, repo, _SQL, [], agent_id="abc123").codigo == codigo
 
 
 def test_un_agent_id_raro_no_sale_del_directorio(tmp_path: Path) -> None:
-    transcripts = _hook("pretooluse_edit_skills.py")["transcripts"]
     principal = tmp_path / "sesion.jsonl"
-    principal.write_text("", encoding="utf-8")
+    principal.touch()
+    payload = {"transcript_path": str(principal), "agent_id": "../../x"}
 
-    assert transcripts({"transcript_path": str(principal), "agent_id": "../../x"}) == [principal]
-
-
-def test_docs_y_configuracion_no_exigen_nada(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _editar(repo, monkeypatch, "docs/README.md", [])[0] == 0
-
-
-def test_lineas_ilegibles_no_rompen_la_lectura(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    lineas: list[dict[str, Any] | str] = ['{"Skill": roto', _skill("ponytail")]
-
-    assert _editar(repo, monkeypatch, "services/x.py", lineas)[0] == 0
-
-
-def test_sin_transcript_deja_pasar(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {
-        "tool_input": {"file_path": str(repo / "services/x.py")},
-        "cwd": str(repo),
-        "transcript_path": str(repo / "no-existe.jsonl"),
-    }
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-
-    _hook("pretooluse_edit_skills.py")["main"]()  # no lanza SystemExit
+    assert cargar(HOOK)["transcripts"](payload) == [principal]
 
 
 def test_fuera_del_repo_no_exige_nada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    transcript = tmp_path / "sesion.jsonl"
-    transcript.write_text("", encoding="utf-8")
-    payload = {
-        "tool_input": {"file_path": str(tmp_path / "scratch/x.py")},
-        "cwd": str(tmp_path),
-        "transcript_path": str(transcript),
-    }
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-    hook = _hook("pretooluse_edit_skills.py")
-    # Sin `.git` por encima de tmp_path la raíz cae en el repo del hook.
-    hook["main"]()
+    """Sin `.git` por encima, la raíz cae en el repo del hook."""
+    assert _editar(monkeypatch, tmp_path / "scratch", "x.py", []).codigo == 0
 
 
-def _entregar(
-    monkeypatch: pytest.MonkeyPatch, comando: str, diff: str
-) -> tuple[str, list[list[str]]]:
-    llamadas: list[list[str]] = []
-
-    def git(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        llamadas.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout=diff, stderr="")
-
+def _entregar(monkeypatch: pytest.MonkeyPatch, comando: str, diff: str) -> tuple[str, bool]:
+    """Lo que dice el aviso de revisión visual, y si llegó a mirar el diff."""
+    git = MagicMock(return_value=subprocess.CompletedProcess([], 0, stdout=diff, stderr=""))
     monkeypatch.setattr(subprocess, "run", git)
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"tool_input": {"command": comando}})))
-    stdout = io.StringIO()
-    monkeypatch.setattr("sys.stdout", stdout)
-    _hook("pretooluse_bash_revision_visual.py")["main"]()
-    return stdout.getvalue(), llamadas
-
-
-@pytest.mark.parametrize("comando", ['git commit -m "x"', "gh pr create --fill"])
-def test_avisa_de_la_revision_visual_si_hay_web_src(
-    monkeypatch: pytest.MonkeyPatch, comando: str
-) -> None:
-    salida, _ = _entregar(monkeypatch, comando, "web/src/a.tsx\napi/x.py\n")
-
-    contexto = json.loads(salida)["hookSpecificOutput"]["additionalContext"]
-    assert "web/src/a.tsx" in contexto
-    assert "api/x.py" not in contexto
-    assert "pantallas renderizadas en local" in contexto
-
-
-def test_sin_web_src_no_avisa(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _entregar(monkeypatch, 'git commit -m "x"', "api/x.py\n")[0] == ""
+    payload = {"tool_input": {"command": comando}}
+    salida = lanzar(monkeypatch, "pretooluse_bash_revision_visual.py", payload)
+    return salida.stdout, git.called
 
 
 @pytest.mark.parametrize(
     "comando",
     [
-        'git commit -m "docs: antes de gh pr create, lanzar el revisor"',
-        "python - <<'EOF'\ntexto = 'antes de gh pr create'\nEOF",
-        "git log --grep 'git commit'",
-    ],
-)
-def test_citar_la_entrega_no_es_entregar_salvo_que_el_comando_lo_sea(
-    monkeypatch: pytest.MonkeyPatch, comando: str
-) -> None:
-    salida, llamadas = _entregar(monkeypatch, comando, "api/x.py\n")
-
-    # El primero sí es un commit (mira el diff, que no trae web/src); los otros no.
-    assert salida == ""
-    assert bool(llamadas) == comando.startswith("git commit")
-
-
-@pytest.mark.parametrize(
-    "comando",
-    [
+        'git commit -m "x"',
+        "gh pr create --fill",
         "cd web && git commit -m x",
         "ENV=dev gh pr create --fill",
         'env -i PATH="$PATH" HOME="$HOME" ENV=dev git commit -m x',
@@ -264,13 +152,29 @@ def test_citar_la_entrega_no_es_entregar_salvo_que_el_comando_lo_sea(
         "npm run dev & git commit -m x",
     ],
 )
-def test_la_entrega_tras_otro_comando_o_una_variable_cuenta(
+def test_avisa_de_la_revision_visual_si_se_entrega_web_src(
     monkeypatch: pytest.MonkeyPatch, comando: str
 ) -> None:
-    assert _entregar(monkeypatch, comando, "web/src/a.tsx\n")[0] != ""
+    salida, _ = _entregar(monkeypatch, comando, "web/src/a.tsx\napi/x.py\n")
+
+    contexto = json.loads(salida)["hookSpecificOutput"]["additionalContext"]
+    assert "web/src/a.tsx" in contexto
+    assert "api/x.py" not in contexto
+    assert "pantallas renderizadas en local" in contexto
 
 
-def test_otros_comandos_no_miran_el_diff(monkeypatch: pytest.MonkeyPatch) -> None:
-    salida, llamadas = _entregar(monkeypatch, "git status", "web/src/a.tsx\n")
+def test_una_entrega_sin_web_src_no_avisa(monkeypatch: pytest.MonkeyPatch) -> None:
+    comando = 'git commit -m "docs: antes de gh pr create, lanzar el revisor"'
+    assert _entregar(monkeypatch, comando, "api/x.py\n") == ("", True)
 
-    assert (salida, llamadas) == ("", [])
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "python - <<'EOF'\ntexto = 'antes de gh pr create'\nEOF",
+        "git log --grep 'git commit'",
+        "git status",
+    ],
+)
+def test_citar_la_entrega_no_es_entregar(monkeypatch: pytest.MonkeyPatch, comando: str) -> None:
+    assert _entregar(monkeypatch, comando, "web/src/a.tsx\n") == ("", False)

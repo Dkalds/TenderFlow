@@ -89,20 +89,20 @@ PURSUIT_COLUMNS = [
 ]
 
 
+def _tabla(records: Sequence[Mapping[str, object]], columns: list[str] | None) -> pd.DataFrame:
+    df = pd.DataFrame([sanitize_spreadsheet_record(record) for record in records])
+    # Keep only requested columns that exist
+    available = [c for c in columns or _DEFAULT_COLUMNS if c in df.columns]
+    return df[available] if available else df
+
+
 def generate_csv(
     records: Sequence[Mapping[str, object]],
     columns: list[str] | None = None,
 ) -> bytes:
     """Generate CSV bytes with UTF-8 BOM and semicolon delimiter for Excel compat."""
-    cols = columns or _DEFAULT_COLUMNS
-    df = pd.DataFrame([sanitize_spreadsheet_record(record) for record in records])
-    # Keep only requested columns that exist
-    available = [c for c in cols if c in df.columns]
-    if available:
-        df = df[available]
-
     buf = io.StringIO()
-    df.to_csv(buf, index=False, sep=";")
+    _tabla(records, columns).to_csv(buf, index=False, sep=";")
     return b"\xef\xbb\xbf" + buf.getvalue().encode("utf-8")
 
 
@@ -112,12 +112,7 @@ def generate_excel(
     sheet_name: str = "Licitaciones",
 ) -> bytes:
     """Generate .xlsx bytes using openpyxl engine via pandas."""
-    cols = columns or _DEFAULT_COLUMNS
-    df = pd.DataFrame([sanitize_spreadsheet_record(record) for record in records])
-    available = [c for c in cols if c in df.columns]
-    if available:
-        df = df[available]
-
+    df = _tabla(records, columns)
     # Strip timezone-aware datetimes (openpyxl doesn't support them)
     for c in df.select_dtypes(include=["datetimetz"]).columns:
         df[c] = df[c].dt.tz_localize(None)
@@ -196,14 +191,7 @@ def filas_de_seccion(
         competidores = CompetitorFilters.model_validate(
             {**_filtros_de(CompetitorFilters, filtros), "limit": 100}
         )
-        try:
-            resultado = get_competitors(competidores, incluir_graficos=False)
-        except TypeError as exc:
-            # Compatibilidad con dobles de test que solo aceptan ``(filtros)``.
-            if "incluir_graficos" not in str(exc):
-                raise
-            resultado = get_competitors(competidores)
-        entradas = resultado.competitors
+        entradas = get_competitors(competidores, incluir_graficos=False).competitors
     elif seccion == "utes":
         entradas = get_utes(
             UTEFilters.model_validate(_filtros_de(UTEFilters, filtros))

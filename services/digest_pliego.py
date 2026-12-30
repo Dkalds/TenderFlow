@@ -55,10 +55,11 @@ from services.email_digest import (
     primero_lo_que_cierra,
     visibles_por_bloque,
 )
-from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate, fecha_de_plazo
+from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate
 from services.jobs import TIPO_FICHA_PLIEGO, enqueue, job_activo, obtener
 from services.rag.ficha_vigente import fichas_vigentes
 from services.watchlist import load_pending_digests
+from shared.dates import fecha_de_plazo
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
 
 log = get_logger(__name__)

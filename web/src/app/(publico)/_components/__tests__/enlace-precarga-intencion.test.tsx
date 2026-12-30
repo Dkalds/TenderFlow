@@ -1,63 +1,35 @@
-import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { EnlacePrecargaIntencion } from "../enlace-precarga-intencion";
 
-/**
- * Lo que se fija es el valor de `prefetch` que recibe `next/link`, porque es lo
- * único que decide si Next precarga la ficha: en el DOM no deja rastro. Por eso
- * se sustituye el `Link` por un ancla que lo expone en un atributo.
- */
+/** El valor de `prefetch` que recibe `next/link` no deja rastro en el DOM: este doble lo expone. */
 vi.mock("next/link", () => ({
-  default: ({
-    prefetch,
-    children,
-    ...resto
-  }: { prefetch?: boolean | null; children?: ReactNode } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
+  default: ({ prefetch, children, ...resto }: { prefetch?: boolean | null } & ComponentProps<"a">) => (
     <a data-prefetch={prefetch === null ? "auto" : String(prefetch)} {...resto}>
       {children}
     </a>
   ),
 }));
 
-function enlace() {
-  return screen.getByRole("link", { name: "Ficha" });
-}
+it.each([
+  ["el puntero", fireEvent.mouseEnter, "onMouseEnter"],
+  ["el foco de teclado", fireEvent.focus, "onFocus"],
+  ["el primer toque", fireEvent.touchStart, "onTouchStart"],
+])("no precarga al entrar en pantalla; con %s sí, y conserva el manejador de quien lo usa", (_caso, gesto, prop) => {
+  const manejador = vi.fn();
+  render(
+    <EnlacePrecargaIntencion href="/licitaciones/madrid/ficha/abc" {...{ [prop]: manejador }}>
+      Ficha
+    </EnlacePrecargaIntencion>,
+  );
+  const enlace = screen.getByRole("link", { name: "Ficha" });
+  expect(enlace).toHaveAttribute("href", "/licitaciones/madrid/ficha/abc");
+  expect(enlace).toHaveAttribute("data-prefetch", "false");
 
-describe("EnlacePrecargaIntencion", () => {
-  it("no precarga la ficha solo por entrar en pantalla", () => {
-    render(<EnlacePrecargaIntencion href="/licitaciones/madrid/ficha/abc">Ficha</EnlacePrecargaIntencion>);
+  gesto(enlace);
 
-    expect(enlace()).toHaveAttribute("data-prefetch", "false");
-    expect(enlace()).toHaveAttribute("href", "/licitaciones/madrid/ficha/abc");
-  });
-
-  it.each([
-    ["el puntero", (el: HTMLElement) => fireEvent.mouseEnter(el)],
-    ["el foco de teclado", (el: HTMLElement) => fireEvent.focus(el)],
-    ["el primer toque", (el: HTMLElement) => fireEvent.touchStart(el)],
-  ])("vuelve a la precarga por defecto de Next con %s", (_nombre, mostrarIntencion) => {
-    render(<EnlacePrecargaIntencion href="/licitaciones/madrid/ficha/abc">Ficha</EnlacePrecargaIntencion>);
-
-    mostrarIntencion(enlace());
-
-    expect(enlace()).toHaveAttribute("data-prefetch", "auto");
-  });
-
-  it("conserva los manejadores que le pasa quien lo usa", () => {
-    const alPasar = vi.fn();
-    const alEnfocar = vi.fn();
-    render(
-      <EnlacePrecargaIntencion href="/x" onMouseEnter={alPasar} onFocus={alEnfocar}>
-        Ficha
-      </EnlacePrecargaIntencion>,
-    );
-
-    fireEvent.mouseEnter(enlace());
-    fireEvent.focus(enlace());
-
-    expect(alPasar).toHaveBeenCalledTimes(1);
-    expect(alEnfocar).toHaveBeenCalledTimes(1);
-  });
+  expect(enlace).toHaveAttribute("data-prefetch", "auto");
+  expect(manejador).toHaveBeenCalledTimes(1);
 });

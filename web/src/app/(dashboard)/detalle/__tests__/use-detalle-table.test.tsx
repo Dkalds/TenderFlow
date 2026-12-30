@@ -1,272 +1,178 @@
-/**
- * Los dos hooks que le añaden estado React al modelo de la tabla.
- *
- * Se testean con `renderHook` y no montando la página: lo que hay que fijar es
- * el estado (orden, página, selección) y las derivaciones sobre la página
- * descargada, y ninguna de las dos cosas necesita el árbol de la pantalla.
- */
+/** Los dos hooks que añaden estado React al modelo de la tabla: orden, página y selección, y lo que se deriva. */
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { PAGE_SIZE, type ScoringResponse } from "../_hooks/detalle-table-model";
+import { PAGE_SIZE } from "../_hooks/detalle-table-model";
 import { useDetalleRows, useDetalleTableState } from "../_hooks/use-detalle-table";
 import { PAGINATION, row } from "./detalle-fixtures";
 
-/* ── hooks ──────────────────────────────────────────────────────────── */
-
 describe("useDetalleTableState", () => {
+  function montar(inicial = "") {
+    const { result, rerender } = renderHook(({ q }) => useDetalleTableState({ filterParams: { q }, q }), {
+      initialProps: { q: inicial },
+    });
+    return { tabla: () => result.current, buscar: (q: string) => rerender({ q }) };
+  }
+
+  /** En la segunda página, a la que se llega con el cursor `c1`. */
+  function enLaSegunda() {
+    const vista = montar();
+    act(() => vista.tabla().registrarSiguiente(0, "c1"));
+    act(() => vista.tabla().irAPagina(1));
+    expect(vista.tabla().pagination.pageIndex).toBe(1);
+    expect(vista.tabla().queryParams.cursor).toBe("c1");
+    return vista;
+  }
+
   it("arranca sin orden, en la primera página y sin selección", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
-    expect(result.current.sorting).toEqual([]);
-    expect(result.current.pagination).toEqual({ pageIndex: 0, pageSize: PAGE_SIZE });
-    expect(result.current.rowSelection).toEqual({});
-    expect(result.current.clientSorted).toBe(false);
+    const { sorting, pagination, rowSelection, clientSorted, alcanzables } = montar().tabla();
+    expect({ sorting, pagination, rowSelection, clientSorted, alcanzables }).toEqual({
+      sorting: [],
+      pagination: { pageIndex: 0, pageSize: PAGE_SIZE },
+      rowSelection: {},
+      clientSorted: false,
+      alcanzables: 1,
+    });
   });
 
-  it("toggleSort recorre el ciclo y actualiza queryParams", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: { q: "sap" }, q: "sap" }));
-
-    act(() => result.current.toggleSort("importe"));
-    expect(result.current.queryParams.sort).toBe("importe");
-    expect(result.current.clientSorted).toBe(false);
-
-    act(() => result.current.toggleSort("importe"));
-    expect(result.current.queryParams.sort).toBe("-importe");
-
-    act(() => result.current.toggleSort("importe"));
-    expect(result.current.queryParams.sort).toBeUndefined();
+  it("toggleSort recorre asc → desc → sin orden y actualiza queryParams", () => {
+    const { tabla } = montar("sap");
+    const pasos = [1, 2, 3].map(() => {
+      act(() => tabla().toggleSort("importe"));
+      return [tabla().sorting, tabla().queryParams.sort, tabla().clientSorted];
+    });
+    expect(pasos).toEqual([
+      [[{ id: "importe", desc: false }], "importe", false],
+      [[{ id: "importe", desc: true }], "-importe", false],
+      [[], undefined, false],
+    ]);
   });
 
   it("una columna de cliente marca clientSorted y no viaja al backend", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
-    act(() => result.current.toggleSort("estado"));
-    expect(result.current.clientSorted).toBe(true);
-    expect(result.current.queryParams.sort).toBeUndefined();
+    const { tabla } = montar();
+    act(() => tabla().toggleSort("estado"));
+    expect(tabla().clientSorted).toBe(true);
+    expect(tabla().queryParams.sort).toBeUndefined();
   });
 
-  it("cambiar la búsqueda global vuelve a la primera página", () => {
-    const { result, rerender } = renderHook(
-      ({ q }: { q: string }) => useDetalleTableState({ filterParams: { q }, q }),
-      { initialProps: { q: "" } },
-    );
+  it("cambiar la búsqueda vuelve a la primera página y olvida los cursores; repetirla, no", () => {
+    const { tabla, buscar } = enLaSegunda();
+    buscar("");
+    expect(tabla().pagination.pageIndex).toBe(1);
 
-    act(() => result.current.registrarSiguiente(0, "c1"));
-    act(() => result.current.irAPagina(1));
-    expect(result.current.queryParams.cursor).toBe("c1");
-
-    rerender({ q: "sap" });
-    expect(result.current.pagination.pageIndex).toBe(0);
-    expect(result.current.queryParams.cursor).toBeUndefined();
-    // Los cursores aprendidos eran de otra búsqueda: se olvidan.
-    expect(result.current.alcanzables).toBe(1);
-  });
-
-  it("sólo se va a páginas cuyo cursor ya se conoce", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
-    expect(result.current.alcanzables).toBe(1);
-
-    // Sin cursor de la 2 no se puede saltar a ella.
-    act(() => result.current.irAPagina(2));
-    expect(result.current.pagination.pageIndex).toBe(0);
-
-    act(() => result.current.registrarSiguiente(0, "c1"));
-    act(() => result.current.registrarSiguiente(0, "otro")); // ya conocido: no pisa
-    act(() => result.current.registrarSiguiente(5, "c6")); // fuera de secuencia: no entra
-    expect(result.current.alcanzables).toBe(2);
-
-    act(() => result.current.irAPagina(1));
-    expect(result.current.pagination.pageIndex).toBe(1);
-    expect(result.current.queryParams.cursor).toBe("c1");
-
-    act(() => result.current.irAPagina(0));
-    expect(result.current.queryParams.cursor).toBeUndefined();
+    buscar("sap");
+    expect(tabla().pagination.pageIndex).toBe(0);
+    expect(tabla().queryParams.cursor).toBeUndefined();
+    expect(tabla().alcanzables).toBe(1);
   });
 
   it("cambiar el orden vuelve a la primera página: el cursor es de otro orden", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
-    act(() => result.current.registrarSiguiente(0, "c1"));
-    act(() => result.current.irAPagina(1));
-    expect(result.current.pagination.pageIndex).toBe(1);
-
-    act(() => result.current.toggleSort("importe"));
-    expect(result.current.pagination.pageIndex).toBe(0);
-    expect(result.current.queryParams.cursor).toBeUndefined();
-    expect(result.current.queryParams.sort).toBe("importe");
-    expect(result.current.alcanzables).toBe(1);
+    const { tabla } = enLaSegunda();
+    act(() => tabla().toggleSort("importe"));
+    expect(tabla().pagination.pageIndex).toBe(0);
+    expect(tabla().queryParams.cursor).toBeUndefined();
+    expect(tabla().queryParams.sort).toBe("importe");
+    expect(tabla().alcanzables).toBe(1);
   });
 
-  it("no reinicia la página si la búsqueda no cambia", () => {
-    const { result, rerender } = renderHook(({ q }: { q: string }) => useDetalleTableState({ filterParams: {}, q }), {
-      initialProps: { q: "sap" },
-    });
-    act(() => result.current.setPagination({ pageIndex: 2, pageSize: PAGE_SIZE }));
-    rerender({ q: "sap" });
-    expect(result.current.pagination.pageIndex).toBe(2);
+  it("sólo se va a páginas cuyo cursor ya se conoce", () => {
+    const { tabla } = montar();
+    act(() => tabla().irAPagina(2));
+    expect(tabla().pagination.pageIndex).toBe(0);
+
+    act(() => tabla().registrarSiguiente(0, "c1"));
+    act(() => tabla().registrarSiguiente(0, "otro")); // ya conocido: no pisa
+    act(() => tabla().registrarSiguiente(5, "c6")); // fuera de secuencia: no entra
+    expect(tabla().alcanzables).toBe(2);
+
+    act(() => tabla().irAPagina(1));
+    expect(tabla().pagination.pageIndex).toBe(1);
+    expect(tabla().queryParams.cursor).toBe("c1");
+
+    act(() => tabla().irAPagina(0));
+    expect(tabla().queryParams.cursor).toBeUndefined();
   });
 
   it("toggleRow alterna la selección", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
-    act(() => result.current.toggleRow("A"));
-    expect(result.current.rowSelection).toEqual({ A: true });
-    act(() => result.current.toggleRow("A"));
-    expect(result.current.rowSelection).toEqual({});
+    const { tabla } = montar();
+    act(() => tabla().toggleRow("A"));
+    expect(tabla().rowSelection).toEqual({ A: true });
+    act(() => tabla().toggleRow("A"));
+    expect(tabla().rowSelection).toEqual({});
   });
 });
 
 describe("useDetalleRows", () => {
-  const items = [row({ id_externo: "A", ccaa: "Madrid" }), row({ id_externo: "B", ccaa: "Galicia" })];
-  const scoring: ScoringResponse = {
-    opportunities: [{ id_externo: "A", score: 70, band: "media", desglose: {} }],
+  type Entrada = Parameters<typeof useDetalleRows>[0];
+  const puntuada = (id_externo: string, score: number, band: string, ccaa: number) => ({
+    opportunities: [{ id_externo, score, band, desglose: { ccaa } }],
     total_scored: 1,
-  };
-
-  function setup(rowSelection: RowSelectionState = {}) {
-    const state = { current: rowSelection };
-    const hook = renderHook(() =>
-      useDetalleRows({
-        items,
-        total: 60,
-        scoring,
-        lastViewed: 0,
-        activeSort: undefined,
-        pagination: PAGINATION,
-        rowSelection: state.current,
-        setRowSelection: (updater) => {
-          state.current = typeof updater === "function" ? updater(state.current) : updater;
-        },
-      }),
-    );
-    return { hook, state };
-  }
-
-  it("calcula totalPages y la ventana desde el total del servidor", () => {
-    const { hook } = setup();
-    expect(hook.result.current.totalPages).toBe(3);
-    expect(hook.result.current.pageWindow).toEqual([0, 1, 2]);
   });
 
-  it("mezcla el scoring en las filas", () => {
-    const { hook } = setup();
-    expect(hook.result.current.mergedRows[0].score).toBe(70);
-    expect(hook.result.current.mergedRows[1].score).toBeUndefined();
+  /** Dos filas, «A» y «B», de un total de 60; solo «A» tiene puntuación. */
+  function montar(cambios: Partial<Entrada> = {}) {
+    const seleccion: { actual: RowSelectionState } = { actual: cambios.rowSelection ?? {} };
+    const base: Entrada = {
+      items: [row({ id_externo: "A" }), row({ id_externo: "B" })],
+      total: 60,
+      scoring: puntuada("A", 85, "alta", 30),
+      lastViewed: 0,
+      pagination: PAGINATION,
+      rowSelection: seleccion.actual,
+      setRowSelection: (updater) => {
+        seleccion.actual = typeof updater === "function" ? updater(seleccion.actual) : updater;
+      },
+      ...cambios,
+    };
+    const { result, rerender } = renderHook((props: Entrada) => useDetalleRows(props), { initialProps: base });
+    const cambiar = (otros: Partial<Entrada>) => rerender({ ...base, ...otros });
+    return { filas: () => result.current, seleccion, cambiar };
+  }
+
+  it("pagina con el total del servidor y mezcla el scoring en las filas", () => {
+    const filas = montar().filas();
+    expect(filas.totalPages).toBe(3);
+    expect(filas.pageWindow).toEqual([0, 1, 2]);
+    expect(filas.mergedRows.map((r) => r.score)).toEqual([85, undefined]);
   });
 
   it("selectedItems son filas reales, no ids sueltos", () => {
-    const { hook } = setup({ A: true, fantasma: true });
-    expect(hook.result.current.selectedItems.map((r) => r.id_externo)).toEqual(["A"]);
+    const { filas } = montar({ rowSelection: { A: true, fantasma: true } });
+    expect(filas().selectedItems.map((r) => r.id_externo)).toEqual(["A"]);
   });
 
-  it("allPageSelected es falso con la página vacía", () => {
-    const { result } = renderHook(() =>
-      useDetalleRows({
-        items: [],
-        total: 0,
-        scoring: undefined,
-        lastViewed: 0,
-        pagination: PAGINATION,
-        rowSelection: {},
-        setRowSelection: () => {},
-      }),
-    );
-    expect(result.current.allPageSelected).toBe(false);
-    expect(result.current.totalPages).toBe(1);
+  it.each([
+    ["vacía", { items: [], total: 0, scoring: undefined }],
+    ["cargando", { items: undefined, total: undefined, scoring: null }],
+  ])("con la página %s hay una página, sin filas ni «todas seleccionadas»", (_, cambios) => {
+    expect(montar(cambios).filas()).toMatchObject({ mergedRows: [], totalPages: 1, allPageSelected: false });
   });
 
-  it("allPageSelected solo con todas las filas visibles marcadas", () => {
-    expect(setup({ A: true }).hook.result.current.allPageSelected).toBe(false);
-    expect(setup({ A: true, B: true }).hook.result.current.allPageSelected).toBe(true);
+  it("toggleAllPage marca la página, salvo que ya lo esté entera: entonces la limpia", () => {
+    const parcial = montar({ rowSelection: { A: true } });
+    expect(parcial.filas().allPageSelected).toBe(false);
+    act(() => parcial.filas().toggleAllPage());
+    expect(parcial.seleccion.actual).toEqual({ A: true, B: true });
+
+    const entera = montar({ rowSelection: { A: true, B: true } });
+    expect(entera.filas().allPageSelected).toBe(true);
+    act(() => entera.filas().toggleAllPage());
+    expect(entera.seleccion.actual).toEqual({});
   });
 
-  it("toggleAllPage marca la página entera y luego la limpia", () => {
-    const { hook, state } = setup();
-    act(() => hook.result.current.toggleAllPage());
-    expect(state.current).toEqual({ A: true, B: true });
+  it("al cambiar de organización, lo seleccionado en otra página pierde la puntuación de la anterior", () => {
+    const { filas, cambiar } = montar({ rowSelection: { A: true }, organizationId: 7 });
+    expect(filas().selectedItems).toMatchObject([{ id_externo: "A", score: 85, band: "alta", desglose: { ccaa: 30 } }]);
 
-    const marcada = setup({ A: true, B: true });
-    act(() => marcada.hook.result.current.toggleAllPage());
-    expect(marcada.state.current).toEqual({});
-  });
-
-  it("tolera `items` y `total` sin definir mientras carga", () => {
-    const { result } = renderHook(() =>
-      useDetalleRows({
-        items: undefined,
-        total: undefined,
-        scoring: null,
-        lastViewed: 0,
-        pagination: PAGINATION,
-        rowSelection: {},
-        setRowSelection: () => {},
-      }),
-    );
-    expect(result.current.mergedRows).toEqual([]);
-    expect(result.current.totalPages).toBe(1);
-  });
-
-  it("limpia score, band y desglose de filas cacheadas de otra página al cambiar de organización", () => {
-    const pagina1 = [row({ id_externo: "A", ccaa: "Madrid" })];
-    const pagina2 = [row({ id_externo: "C", ccaa: "Cataluña" })];
-    const scoringOrgA: ScoringResponse = {
-      opportunities: [{ id_externo: "A", score: 85, band: "alta", desglose: { ccaa: 30 } }],
-      total_scored: 1,
-    };
-    const scoringOrgB: ScoringResponse = {
-      opportunities: [{ id_externo: "C", score: 42, band: "baja", desglose: { ccaa: 5 } }],
-      total_scored: 1,
-    };
-
-    const { result, rerender } = renderHook(
-      ({
-        filas,
-        puntaje,
-        seleccion,
-        organizationId,
-      }: {
-        filas: typeof pagina1;
-        puntaje: ScoringResponse | undefined;
-        seleccion: RowSelectionState;
-        organizationId: number | null;
-      }) =>
-        useDetalleRows({
-          items: filas,
-          total: 50,
-          scoring: puntaje,
-          lastViewed: 0,
-          pagination: PAGINATION,
-          rowSelection: seleccion,
-          setRowSelection: () => {},
-          organizationId,
-        }),
-      {
-        initialProps: {
-          filas: pagina1,
-          puntaje: scoringOrgA as ScoringResponse | undefined,
-          seleccion: { A: true } as RowSelectionState,
-          organizationId: 7 as number | null,
-        },
-      },
-    );
-
-    expect(result.current.selectedItems[0]).toMatchObject({
-      id_externo: "A",
-      score: 85,
-      band: "alta",
-      desglose: { ccaa: 30 },
-    });
-
-    // Paginamos a la página 2 y cambiamos a la Organización B: «A» sigue
-    // seleccionada para comparar, pero sin el score de la Organización A.
-    rerender({
-      filas: pagina2,
-      puntaje: scoringOrgB,
-      seleccion: { A: true, C: true },
+    // Otra página y otra organización: «A» sigue seleccionada para comparar.
+    cambiar({
+      items: [row({ id_externo: "C" })],
+      scoring: puntuada("C", 42, "baja", 5),
+      rowSelection: { A: true, C: true },
       organizationId: 9,
     });
-
-    const porId = Object.fromEntries(result.current.selectedItems.map((r) => [r.id_externo, r]));
-    expect(porId.A.score).toBeUndefined();
-    expect(porId.A.band).toBeUndefined();
-    expect(porId.A.desglose).toBeUndefined();
+    const porId = Object.fromEntries(filas().selectedItems.map((r) => [r.id_externo, r]));
+    expect([porId.A.score, porId.A.band, porId.A.desglose]).toEqual([undefined, undefined, undefined]);
     expect(porId.C).toMatchObject({ score: 42, band: "baja", desglose: { ccaa: 5 } });
   });
 });

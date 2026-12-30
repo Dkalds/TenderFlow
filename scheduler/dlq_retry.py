@@ -27,6 +27,7 @@ import re as _re
 import time
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from config import settings
@@ -52,10 +53,15 @@ log = get_logger(__name__)
 # Tiempo base de espera entre reintentos (segundos): 2^retry_count * BASE_BACKOFF_S
 _BASE_BACKOFF_S = 300  # 5 minutos
 _MAX_BACKOFF_S = 86_400  # 24 horas
-_DEFAULT_MAX_RETRIES = 5
-_DEFAULT_BATCH_SIZE = 10
 _MIN_SCAN_LIMIT = 200
 _MAX_SCAN_LIMIT = 5_000
+#: Fuentes cuyo reintento es correr su conector sin argumentos: (módulo, clase).
+_CONECTORES = {
+    "pscp": ("pscp", "PscpConnector"),
+    "ted": ("ted", "TedConnector"),
+    "galicia_rss": ("galicia", "GaliciaRssConnector"),
+    "euskadi_rss": ("euskadi", "EuskadiRssConnector"),
+}
 #: Segundos para releer el ATOM al reintentarlo. Corre en el step de cierre de
 #: ``scrape-daily.yml`` (45 min), que sin reintentos tarda 18 (2026-12-01), más
 #: 9 de presupuesto de los pasos que deciden solos, y
@@ -70,20 +76,12 @@ _PLAZO_DESCARGA_S = 20 * 60.0
 _TURNO_LIBRE_S = 5 * 60.0
 
 
-def _get_max_retries() -> int:
-    """Lee DLQ_MAX_RETRIES del entorno; fallback a _DEFAULT_MAX_RETRIES."""
+def _del_entorno(nombre: str, defecto: int) -> int:
+    """Entero positivo del entorno, o *defecto* si falta o no se entiende."""
     try:
-        return max(1, int(os.environ.get("DLQ_MAX_RETRIES", _DEFAULT_MAX_RETRIES)))
-    except (ValueError, TypeError):
-        return _DEFAULT_MAX_RETRIES
-
-
-def _get_batch_size() -> int:
-    """Lee DLQ_BATCH_SIZE del entorno; fallback a _DEFAULT_BATCH_SIZE."""
-    try:
-        return max(1, int(os.environ.get("DLQ_BATCH_SIZE", _DEFAULT_BATCH_SIZE)))
-    except (ValueError, TypeError):
-        return _DEFAULT_BATCH_SIZE
+        return max(1, int(os.environ.get(nombre, defecto)))
+    except ValueError:
+        return defecto
 
 
 def _backoff_seconds(retry_count: int) -> float:
@@ -182,12 +180,6 @@ class FuenteApagadaError(Exception):
     """La fuente está apagada (sin URL): no hay pasada que reintentar."""
 
 
-def _pasada_sin_errores(fuente: str, resultado: ConnectorRunResult | None) -> bool:
-    if resultado is None:
-        raise FuenteApagadaError(fuente)
-    return resultado.errores == 0
-
-
 def _recayo(failure_id: int, desde: datetime) -> bool:
     """¿La pasada que empezó en *desde* volvió a registrar este mismo fallo?
 
@@ -210,6 +202,8 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
         ValueError: si *fuente* es desconocida (no se puede reintentar).
         FuenteApagadaError: si la fuente está apagada (sin URL configurada).
     """
+    from scraper.connectors.base import run_connector
+
     bulk_match = _BULK_SOURCE_RE.match(fuente)
     if bulk_match:
         year = int(bulk_match.group("year"))
@@ -232,7 +226,6 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
         # ``dlq_retry`` ES un paso post-ingesta, y cualquiera de sus
         # ``run_*_pipeline`` termina en ``_finalize_ingestion`` →
         # ``_run_post_ingestion_steps`` → ``dlq_retry`` otra vez.
-        from scraper.connectors.base import run_connector
         from scraper.connectors.placsp import PlacspBulkConnector
 
         run_result = run_connector(PlacspBulkConnector(year, month))
@@ -243,7 +236,6 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
 
     if _es_feed_atom(fuente):
         from scraper.connectors import watched_company_awards
-        from scraper.connectors.base import run_connector
         from scraper.connectors.placsp import PlacspAtomConnector
 
         connector = PlacspAtomConnector(presupuesto_s=PRESUPUESTO_ATOM_S)
@@ -255,29 +247,10 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
     # Conectores multi-fuente (ADR-009). Hasta 2026-08 sus entradas DLQ no
     # tenían dispatch: quemaban los 5 ciclos de reintento sin hacer nada y
     # acababan en una alerta de "agotó reintentos" que atribuía mal la causa.
-    if fuente == "pscp":
-        from scraper.connectors.base import run_connector
-        from scraper.connectors.pscp import PscpConnector
-
-        return run_connector(PscpConnector()).errores == 0
-
-    if fuente == "ted":
-        from scraper.connectors.base import run_connector
-        from scraper.connectors.ted import TedConnector
-
-        return run_connector(TedConnector()).errores == 0
-
-    if fuente == "galicia_rss":
-        from scraper.connectors.base import run_connector
-        from scraper.connectors.galicia import GaliciaRssConnector
-
-        return run_connector(GaliciaRssConnector()).errores == 0
-
-    if fuente == "euskadi_rss":
-        from scraper.connectors.base import run_connector
-        from scraper.connectors.euskadi import EuskadiRssConnector
-
-        return run_connector(EuskadiRssConnector()).errores == 0
+    if fuente in _CONECTORES:
+        modulo, clase = _CONECTORES[fuente]
+        conector = getattr(import_module(f"scraper.connectors.{modulo}"), clase)
+        return run_connector(conector()).errores == 0
 
     if fuente == "tacrc":
         from scraper.connectors.tacrc import run as run_tacrc
@@ -286,7 +259,6 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
 
     if fuente == "placsp_watched_company_awards":
         from db.repositories.watched_companies import WatchedCompanyRepository
-        from scraper.connectors.base import run_connector
         from scraper.connectors.watched_company_awards import (
             PlacspWatchedCompanyAwardsConnector,
         )
@@ -298,7 +270,6 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
     watched_bulk = _WATCHED_BULK_SOURCE_RE.match(fuente)
     if watched_bulk:
         from db.repositories.watched_companies import WatchedCompanyRepository
-        from scraper.connectors.base import run_connector
         from scraper.connectors.watched_company_awards import (
             AMBITO_HUECO,
             PlacspWatchedCompanyAwardsBulkConnector,
@@ -318,20 +289,13 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
 
     # Sindicaciones de PLACSP con URL propia: su ``ejecutar`` devuelve None si
     # la fuente está apagada.
-    if fuente == "placsp_agregadas":
-        from scraper.connectors.placsp_agregadas import ejecutar as ejecutar_agregadas
-
-        return _pasada_sin_errores(fuente, ejecutar_agregadas())
-
-    if fuente == "placsp_menores":
-        from scraper.connectors.placsp_menores import ejecutar as ejecutar_menores
-
-        return _pasada_sin_errores(fuente, ejecutar_menores())
-
-    if fuente == "placsp_consultas":
-        from scraper.connectors.placsp_consultas import ejecutar as ejecutar_consultas
-
-        return _pasada_sin_errores(fuente, ejecutar_consultas())
+    if fuente in ("placsp_agregadas", "placsp_menores", "placsp_consultas"):
+        resultado: ConnectorRunResult | None = import_module(
+            f"scraper.connectors.{fuente}"
+        ).ejecutar()
+        if resultado is None:
+            raise FuenteApagadaError(fuente)
+        return resultado.errores == 0
 
     raise ValueError(f"Unsupported DLQ source: {fuente!r}")
 
@@ -416,9 +380,9 @@ def retry_failed_extractions(
         Número de fallos que se han resuelto exitosamente.
     """
     if max_retries is None:
-        max_retries = _get_max_retries()
+        max_retries = _del_entorno("DLQ_MAX_RETRIES", 5)
     if batch_size is None:
-        batch_size = _get_batch_size()
+        batch_size = _del_entorno("DLQ_BATCH_SIZE", 10)
 
     # ── Paso 1: marcar y alertar entradas agotadas ───────────────────────────
     exhausted = sweep_exhausted(max_retries)

@@ -1,12 +1,5 @@
 """Política de retención de datos — módulo del scheduler.
 
-Extrae la lógica de ``scripts/retention_cleanup.py`` como módulo propio del
-paquete ``scheduler`` para evitar el hack ``sys.path.insert`` que era necesario
-para importar desde ``scripts/``.
-
-El script CLI en ``scripts/retention_cleanup.py`` sigue funcionando y llama
-esta función directamente.
-
 Aquí vive la **política** (qué tabla, qué columna, qué plazo y por qué). La
 purga —el SQL, los savepoints por tabla— vive en :mod:`db.retention` desde el
 2026-10-25 (ADR-022, ratchet TID251).
@@ -16,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from config.settings import settings
 from db import audit
@@ -24,19 +18,6 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-
-#: Meses que se conservan las solicitudes de acceso.
-#:
-#: **Es un plazo publicado, no una preferencia operativa**: el aviso legal lo
-#: anuncia al visitante en el momento de la recogida
-#: (`web/src/lib/legal.ts::LEGAL_MESES_RETENCION_SOLICITUDES`), que es lo que
-#: exige el RGPD. Antes no había ninguno y el aviso lo decía —«hoy no existe un
-#: borrado automático por plazo»—, que es honesto y no es cumplir.
-#:
-#: Los dos números tienen que coincidir; lo comprueba
-#: `tests/test_retention_solicitudes.py`, porque una divergencia aquí convierte
-#: el aviso en una promesa falsa sin que falle nada.
-SOLICITUDES_ACCESO_RETENTION_MESES = settings.RETENTION_SOLICITUDES_ACCESO_MESES
 
 # Columna de fecha por la que se purga cada tabla. Vive fuera de
 # ``run_retention`` para que un test la pueda cotejar contra el schema real,
@@ -158,6 +139,9 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "Historial de entregas para depurar un webhook que falla. "
         "El reintento vive en horas, no en meses.",
     ),
+    # Tiene que coincidir con `web/src/lib/legal.ts::LEGAL_MESES_RETENCION_SOLICITUDES`,
+    # que es lo que lee el visitante (`tests/test_retention_solicitudes.py`). Se borran
+    # sea cual sea su estado: una solicitud de hace dos años ya no tiene finalidad.
     ReglaRetencion(
         "solicitudes_acceso",
         "RETENTION_SOLICITUDES_ACCESO_MESES",
@@ -296,118 +280,48 @@ def exigir_completa(resultado: Mapping[str, object]) -> None:
 
 def _plazo(tabla: str) -> int:
     """Plazo configurado para *tabla*, desde `POLITICA_RETENCION`."""
-    for regla in POLITICA_RETENCION:
-        if regla.tabla == tabla:
-            return regla.dias
-    raise KeyError(f"{tabla} no está en POLITICA_RETENCION")
+    return next(regla.dias for regla in POLITICA_RETENCION if regla.tabla == tabla)
 
 
 def run_retention(
-    *,
-    runs_days: int | None = None,
-    audit_days: int | None = None,
-    dlq_days: int | None = None,
-    history_days: int | None = None,
-    access_days: int | None = None,
-    idempotency_days: int | None = None,
-    webhook_deliveries_days: int | None = None,
-    solicitudes_acceso_days: int | None = None,
-    apply: bool,
+    *, apply: bool, plazos: Mapping[str, int] = MappingProxyType({})
 ) -> dict[str, int]:
     """Purga registros históricos según la política de retención configurada.
 
     No toca las tablas ``licitaciones`` ni ``adjudicaciones``.
 
     Los plazos salen de `POLITICA_RETENCION` —y por tanto de `RETENTION_*` en
-    `config/settings.py`— salvo que se pasen explícitamente. Ese override existe
-    para el CLI (`scripts/retention_cleanup.py --audit-days 60`) y para los
+    `config/settings.py`— salvo los que traiga *plazos* (tabla → días). Ese override
+    existe para el CLI (`scripts/retention_cleanup.py --audit-days 60`) y para los
     tests; el job programado **no** lo usa, porque un plazo que el job decide
     por su cuenta es un plazo que `docs/SECURITY.md` no puede publicar.
 
-    Args:
-        runs_days: Override de extraction_runs (días). `None` = política.
-        audit_days: Override de audit_log y mcp_audit_log (días). `None` = política.
-        dlq_days: Override de failed_extractions resueltos. `None` = política.
-        history_days: Override de licitaciones_history. `None` = política.
-        access_days: Override de access_log. `None` = política.
-        idempotency_days: Override de idempotency_keys. `None` = política.
-        webhook_deliveries_days: Override de webhook_deliveries. `None` = política.
-        solicitudes_acceso_days: Override de solicitudes_acceso. `None` =
-            política, que es el plazo publicado en el aviso legal.
-        apply: Si False, modo dry-run (cuenta sin borrar).
-
-    Returns:
-        Dict tabla → número de registros afectados (-1 si error). No lanza por
-        una tabla fallida: el job lo decide con :func:`exigir_completa`.
+    Con ``apply=False`` cuenta sin borrar. Devuelve tabla → número de registros
+    afectados (-1 si error). No lanza por una tabla fallida: el job lo decide
+    con :func:`exigir_completa`.
     """
-    results: dict[str, int] = {}
-
-    runs_days = _plazo("extraction_runs") if runs_days is None else runs_days
-    audit_days = _plazo("audit_log") if audit_days is None else audit_days
-    dlq_days = _plazo("failed_extractions") if dlq_days is None else dlq_days
-    history_days = _plazo("licitaciones_history") if history_days is None else history_days
-    access_days = _plazo("access_log") if access_days is None else access_days
-    idempotency_days = _plazo("idempotency_keys") if idempotency_days is None else idempotency_days
-    webhook_deliveries_days = (
-        _plazo("webhook_deliveries") if webhook_deliveries_days is None else webhook_deliveries_days
-    )
-    solicitudes_acceso_days = (
-        _plazo("solicitudes_acceso") if solicitudes_acceso_days is None else solicitudes_acceso_days
-    )
-    if apply and audit_days and not audit.puede_firmar():
+    dias = {regla.tabla: regla.dias for regla in POLITICA_RETENCION} | dict(plazos)
+    if apply and dias["audit_log"] and not audit.puede_firmar():
         # Purgar la cadena exige firmar su ancla, y la clave solo la tiene la API:
         # la purga ella, a diario y tras verificarla (`scheduler/custodia.py`).
         # Intentarlo aquí pondría en rojo un paso bloqueante desde la primera
         # fila que cumpla el plazo (hacia el 2027-01-16).
-        log.info("retention.audit_log_delegada_en_la_api", days=audit_days)
-        audit_days = 0
-
-    rules = [
-        (tabla, COLUMNA_FECHA[tabla], dias)
-        for tabla, dias in (
-            ("extraction_runs", runs_days),
-            ("audit_log", audit_days),
-            ("mcp_audit_log", audit_days),
-            ("licitaciones_history", history_days),
-            ("access_log", access_days),
-            ("idempotency_keys", idempotency_days),
-            ("webhook_deliveries", webhook_deliveries_days),
-            # Datos de contacto de personas que escribieron desde la página
-            # pública. Se borran por plazo con independencia de su estado: una
-            # solicitud de hace dos años está abandonada, atendida o
-            # descartada, y en los tres casos ya no hay finalidad que
-            # justifique conservarla.
-            ("solicitudes_acceso", solicitudes_acceso_days),
-            # Tokens usados o caducados no aportan valor operativo. La tabla
-            # sólo contiene hashes, pero la minimización también aplica a
-            # identificadores indirectos y a credenciales ya inválidas.
-            ("password_reset_tokens", _plazo("password_reset_tokens")),  # pragma: allowlist secret
-            # Mismo plazo y mismo motivo que los del reset: el enlace de
-            # activación del alta (RFC 2026-10-21) caduca en 24 horas.
-            (
-                "email_verification_tokens",
-                _plazo("password_reset_tokens"),
-            ),  # pragma: allowlist secret
-            ("client_errors", _plazo("client_errors")),
-            ("csp_violations", _plazo("csp_violations")),
-            ("asistente_feedback", _plazo("asistente_feedback")),
-            ("organization_invitations", _plazo("organization_invitations")),
-            ("email_supresiones", _plazo("email_supresiones")),
-            ("email_eventos", _plazo("email_eventos")),
-            ("domain_events", _plazo("domain_events")),
-            ("pending_digests", _plazo("pending_digests")),
-            ("jobs", _plazo("jobs")),
-            ("diario_reparaciones", _plazo("diario_reparaciones")),
-        )
-    ]
+        log.info("retention.audit_log_delegada_en_la_api", days=dias["audit_log"])
+        dias["audit_log"] = 0
+    # La cadena del MCP lleva el plazo de la general, también con override o delegada.
+    dias["mcp_audit_log"] = dias["audit_log"]
 
     # Un plazo de 0 días no purga la tabla (lo decide `purgar_por_fecha`).
-    results.update(purgar_por_fecha(rules, dlq_days=dlq_days, apply=apply))
+    results = purgar_por_fecha(
+        [(tabla, columna, dias[tabla]) for tabla, columna in COLUMNA_FECHA.items()],
+        dlq_days=dias["failed_extractions"],
+        apply=apply,
+    )
 
     # `users`: solo las altas cerradas que nadie verificó, por camino propio
-    # (`db.email_verification`). Fuera del `with` de arriba porque abre su
-    # propia transacción; un fallo aquí se anota como -1, como el resto.
-    dias_altas = _plazo("users")
+    # (`db.email_verification`), que abre su propia transacción; un fallo aquí
+    # se anota como -1, como el resto.
+    dias_altas = dias["users"]
     if dias_altas == 0:
         # Mismo criterio que `purgar_por_fecha`: 0 es «sin purga», no «todas».
         log.info("retention.table_disabled", table="users", apply=apply)

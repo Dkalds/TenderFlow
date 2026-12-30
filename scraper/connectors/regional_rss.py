@@ -20,7 +20,7 @@ from lxml import etree
 
 from config.keywords import KEYWORDS_DE_TRAMITACION, etiquetas_con_senal_firme
 from db.upsert import Licitacion
-from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.connectors.base import ParsedTender, RawNotice, correr_cli
 from scraper.filters import matches_technology
 from scraper.resilience import leer_cuerpo_acotado, pedir_con_reintentos
 from services.classification import normalizar_estado
@@ -30,7 +30,7 @@ from shared.numeric import importes_en_texto
 from shared.procedimientos import codigo_tipo_contrato
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 _TIMEOUT = 45
 _MAX_FEED_BYTES = 5 * 1024 * 1024
@@ -348,3 +348,13 @@ class RegionalRssConnector:
 
     def new_cursor(self) -> dict[str, Any] | None:
         return {"last_seen_updated": self._max_seen} if self._max_seen else None
+
+
+def main_rss(ejecutar: Callable[..., object], argv: list[str] | None) -> int:
+    """CLI común de los RSS autonómicos: una pasada incremental de *ejecutar*."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=ejecutar.__doc__)
+    parser.add_argument("--url", help="URL RSS alternativa para diagnostico o backfill")
+    args = parser.parse_args(argv)
+    return correr_cli(lambda: ejecutar(feed_url=args.url))

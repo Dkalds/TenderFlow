@@ -27,7 +27,6 @@ from db.repositories.organization_capabilities import OrganizationCapabilitiesRe
 from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
-from observability.logging import get_logger
 from services.docx_minimo import componer_docx
 from services.kit_presentacion import TipoPlantilla, nombra_plantilla
 from services.organizations import ajustes_guardados, alcance_resuelto
@@ -41,16 +40,6 @@ from services.pursuits import PursuitNotFoundError
 from shared.dates import hoy_peninsular
 from shared.dto import DatosLicitador
 from shared.tender_facts import EvidenceRef, FactItem
-
-log = get_logger(__name__)
-
-__all__ = [
-    "DocumentoKit",
-    "ModeloPliego",
-    "documento_docx",
-    "documento_kit",
-    "modelos_del_pliego",
-]
 
 #: Quién ve los NIF con los que concurre la organización; el mismo escalón que
 #: ``GET /organizations/{id}/nifs``. A quien no lo tiene le salen marcados.

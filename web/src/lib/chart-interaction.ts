@@ -1,6 +1,15 @@
 /**
- * Helpers for click-to-filter (cross-filter) interactions on Recharts charts.
+ * Helpers for click-to-filter (cross-filter) interactions on Recharts charts,
+ * y la mediana que parte en cuadrantes los dos mapas de burbujas.
  */
+
+/** La mediana de los puntos dibujados; `null` con menos de dos. */
+export function mediana(valores: number[]): number | null {
+  if (valores.length < 2) return null;
+  const ordenados = [...valores].sort((a, b) => a - b);
+  const mitad = Math.floor(ordenados.length / 2);
+  return ordenados.length % 2 === 0 ? (ordenados[mitad - 1] + ordenados[mitad]) / 2 : ordenados[mitad];
+}
 
 /** Add/remove a value from a multi-select filter array (toggle semantics). */
 export function toggleValue(value: string, current: string[]): string[] {

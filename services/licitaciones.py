@@ -16,13 +16,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from db.repositories.licitaciones import (
-    DriftRow,
-    ExportPdfRow,
-    LicitacionBusquedaRow,
-    LicitacionRepository,
-    RecienteRow,
-)
+from db.repositories.licitaciones import DriftRow, LicitacionRepository, RecienteRow
 from observability.histograms import timed_query
 from services.investigador.consulta import Filtro
 from services.precalculo import Precalculo
@@ -50,62 +44,12 @@ def get_licitacion_detail(id_externo: str) -> dict[str, Any] | None:
 # ── Búsqueda avanzada (POST /licitaciones/search) ────────────────────────
 
 
-def search_advanced(
-    *,
-    q: str | None = None,
-    estado: list[str] | None = None,
-    ccaa: list[str] | None = None,
-    tecnologia: list[str] | None = None,
-    importe_min: float | None = None,
-    importe_max: float | None = None,
-    fecha_desde: str | None = None,
-    fecha_hasta: str | None = None,
-    sort: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
-    with_total: bool = True,
-    solo_con_tecnologia: bool = True,
-    incluir_ml_tecnologia: bool = False,
-    excluir_duplicados: bool = False,
-    excluir_agregadas: bool = False,
-    usar_fts: bool = False,
-    solo_abiertas: bool = False,
-    cierre_desde: str | None = None,
-    cierre_hasta: str | None = None,
-    organo: str | None = None,
-    cpv: list[str] | None = None,
-) -> tuple[list[LicitacionBusquedaRow], int]:
-    """Búsqueda avanzada con criterios complejos (multi-CCAA, rangos de importe...).
+#: Búsqueda con criterios complejos (multi-CCAA, rangos de importe...) de
+#: POST ``/licitaciones/search`` y de la tool MCP ``buscar_licitaciones``.
+search_advanced = timed_query("svc_search_advanced")(_repo.search_advanced)
 
-    Usada por el endpoint POST ``/licitaciones/search`` y la tool MCP
-    ``buscar_licitaciones``. Delega a ``LicitacionRepository.search_advanced``
-    para construcción type-safe de queries via SQLAlchemy Core.
-    """
-    with timed_query("svc_search_advanced"):
-        return _repo.search_advanced(
-            q=q,
-            estado=estado,
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-            importe_min=importe_min,
-            importe_max=importe_max,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-            sort=sort,
-            limit=limit,
-            offset=offset,
-            with_total=with_total,
-            solo_con_tecnologia=solo_con_tecnologia,
-            incluir_ml_tecnologia=incluir_ml_tecnologia,
-            excluir_duplicados=excluir_duplicados,
-            excluir_agregadas=excluir_agregadas,
-            usar_fts=usar_fts,
-            solo_abiertas=solo_abiertas,
-            cierre_desde=cierre_desde,
-            cierre_hasta=cierre_hasta,
-            organo=organo,
-            cpv=cpv,
-        )
+#: Filas de la exportación (CSV, Excel y PDF).
+fetch_for_pdf = _repo.fetch_for_pdf
 
 
 # ── Carga para drift detection ───────────────────────────────────────────
@@ -125,42 +69,6 @@ def fetch_recent(since_iso: str, limit: int = 20) -> list[RecienteRow]:
     return _repo.fetch_recent(
         since_extraccion=since_iso,
         since_actualizacion=since_iso,
-        limit=limit,
-    )
-
-
-def fetch_for_pdf(
-    *,
-    ccaa: str | None = None,
-    estado: str | None = None,
-    q: str | None = None,
-    tecnologia: str | None = None,
-    fecha_desde: str | None = None,
-    fecha_hasta: str | None = None,
-    importe_min: float | None = None,
-    importe_max: float | None = None,
-    provincia: str | None = None,
-    procedimiento: str | None = None,
-    solo_abiertas: bool = False,
-    cierre_desde: str | None = None,
-    cierre_hasta: str | None = None,
-    limit: int = 500,
-) -> list[ExportPdfRow]:
-    """Carga licitaciones para exportación (CSV, Excel y PDF)."""
-    return _repo.fetch_for_pdf(
-        ccaa=ccaa,
-        estado=estado,
-        q=q,
-        tecnologia=tecnologia,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        importe_min=importe_min,
-        importe_max=importe_max,
-        provincia=provincia,
-        procedimiento=procedimiento,
-        solo_abiertas=solo_abiertas,
-        cierre_desde=cierre_desde,
-        cierre_hasta=cierre_hasta,
         limit=limit,
     )
 

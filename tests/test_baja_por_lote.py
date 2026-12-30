@@ -1,9 +1,8 @@
 """La baja de una oferta a un lote se mide contra el presupuesto de ese lote.
 
-«Mi baja» y «Contra mí» dividían el precio ofertado a un lote entre el
-presupuesto del expediente entero: una oferta de 90.000 € a un lote de 100.000 €
-salía como una baja del 91 % en un expediente de un millón. La base es siempre
-sin IVA (ADR-032); si no se conoce la que toca, no hay baja.
+Dividir entre el presupuesto del expediente entero daría una baja del 91 % a una
+oferta de 90.000 € por un lote de 100.000 €. La base es siempre sin IVA (ADR-032);
+si no se conoce la que toca, no hay baja.
 """
 
 from __future__ import annotations
@@ -12,7 +11,24 @@ from typing import Any
 
 import pytest
 
+from db.database import connect, connect_read
+from db.monitorizacion import adjudicaciones_ultimas_24h
+from db.repositories.adjudicaciones import AdjudicacionRepository
+from db.repositories.bajas import filas_bajas_agregadas
+from db.repositories.ml_dataset import MlDatasetRepository
+from db.repositories.pricing import PricingRepository
+from db.repositories.pursuits import PursuitRepository
+from db.repositories.similares import candidatos_a_predecesor
+from db.sql_fragments import bajas_por_lote_sql
+from db.upsert import Licitacion, upsert_licitaciones
+from services.analytics.forecast_svc import RetenderingFilters, get_retendering_forecast
+from services.analytics.organo_detail import _adj_lookup_for
+from services.analytics.resumen import TopLicitacionesFilters, get_top_licitaciones
 from services.competitive.batallas import construir_batallas
+from services.ml.scoring import prediccion_baja
+from services.similares import _a_candidato
+from tests.glosario import ejemplos_sql_del_glosario
+from tests.usuarios import crear_organizacion
 
 _RIVAL = "A11111111"
 _OTRO = "B22222222"
@@ -20,24 +36,13 @@ _OTRO = "B22222222"
 
 @pytest.fixture
 def equipo(tmp_db: object) -> int:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    owner = create_user(
-        email="baja-por-lote@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-        display_name="Baja por lote",
-    )
-    return int(OrganizationRepository().create_organization("Baja por lote", owner)["id"])
+    return crear_organizacion("baja-por-lote")
 
 
 def _expediente(
     lic: str, *, tipo: str = "sin_iva", lotes: dict[str, float | None] | None = None
 ) -> None:
     """Un expediente de un millón sin IVA, con los lotes que se pidan."""
-    from db.database import connect
-    from db.upsert import Licitacion, upsert_licitaciones
-
     upsert_licitaciones([Licitacion(id_externo=lic, titulo=f"Servicio {lic}", importe=1_000_000.0)])
     with connect() as conn:
         conn.execute(
@@ -54,8 +59,7 @@ def _expediente(
 
 
 def _adjudicar(lic: str, nif: str, importe: float | None, lote: str | None = None) -> None:
-    from db.database import connect
-
+    """Sin `empresa_id`, la clave del competidor es su NIF normalizado (`empresa_key_sql`)."""
     with connect() as conn:
         conn.execute(
             "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, importe_adjudicado, "
@@ -67,8 +71,6 @@ def _adjudicar(lic: str, nif: str, importe: float | None, lote: str | None = Non
 
 
 def _ofertar(equipo: int, lic: str, precio: float, lote: str | None = None) -> None:
-    from db.database import connect
-
     with connect() as conn:
         conn.execute(
             "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, outcome, "
@@ -80,22 +82,18 @@ def _ofertar(equipo: int, lic: str, precio: float, lote: str | None = None) -> N
 
 
 def _presupuestos(equipo: int) -> dict[str, float]:
-    from db.repositories.pursuits import PursuitRepository
-
     return {
         fila["licitacion_id"]: fila["presupuesto"]
         for fila in PursuitRepository().ofertas_presentadas(equipo)
     }
 
 
+def _cruces(equipo: int, *claves: str) -> list[Any]:
+    return PursuitRepository().cruces_con_competidor(equipo, claves, desde_iso="2026-01-01")
+
+
 def _batallas(equipo: int, clave: str = _RIVAL) -> list[Any]:
-    from db.repositories.pursuits import PursuitRepository
-
-    cruces = PursuitRepository().cruces_con_competidor(equipo, [clave], desde_iso="2026-01-01")
-    return construir_batallas(clave, cruces).batallas
-
-
-# ── Mi baja ─────────────────────────────────────────────────────────────────
+    return construir_batallas(clave, _cruces(equipo, clave)).batallas
 
 
 def test_mi_baja_compara_cada_oferta_con_lo_que_se_ofertaba(equipo: int) -> None:
@@ -118,9 +116,6 @@ def test_mi_baja_no_inventa_el_presupuesto_de_un_lote(equipo: int) -> None:
     assert _presupuestos(equipo) == {}
 
 
-# ── Contra mí ───────────────────────────────────────────────────────────────
-
-
 def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> None:
     _expediente("LOTE", lotes={"1": 100_000.0, "2": 900_000.0})
     _adjudicar("LOTE", _RIVAL, 80_000.0, lote="1")
@@ -138,8 +133,6 @@ def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> No
 
 
 def test_la_base_del_lote_es_independiente_de_la_del_expediente(equipo: int) -> None:
-    from db.database import connect
-
     _expediente("BASE", lotes={"1": 121_000.0})
     _adjudicar("BASE", _RIVAL, 80_000.0, lote="1")
     _ofertar(equipo, "BASE", 90_000.0, lote="1")
@@ -155,25 +148,17 @@ def test_la_base_del_lote_es_independiente_de_la_del_expediente(equipo: int) -> 
 
 
 def test_contra_mi_con_el_expediente_entero_mide_cada_baja_sobre_lo_suyo(equipo: int) -> None:
-    """Ofertamos al expediente, pero se adjudica lote a lote."""
-    _expediente("ENTERO", lotes={"1": 100_000.0, "2": 900_000.0})
-    _adjudicar("ENTERO", _RIVAL, 80_000.0, lote="1")
-    _ofertar(equipo, "ENTERO", 800_000.0)
+    """Ofertamos al expediente, y se adjudicó lote a lote o entero."""
+    _expediente("POR-LOTES", lotes={"1": 100_000.0, "2": 900_000.0})
+    _adjudicar("POR-LOTES", _RIVAL, 80_000.0, lote="1")
+    _expediente("SIN-LOTES")
+    _adjudicar("SIN-LOTES", _RIVAL, 700_000.0)
+    for lic in ("POR-LOTES", "SIN-LOTES"):
+        _ofertar(equipo, lic, 800_000.0)
 
-    [batalla] = _batallas(equipo)
+    bajas = {b.licitacion_id: (b.nuestra_baja, b.baja_ganadora) for b in _batallas(equipo)}
 
-    assert batalla.nuestra_baja == 0.2
-    assert batalla.baja_ganadora == 0.2
-
-
-def test_contra_mi_sin_lotes_usa_el_presupuesto_del_expediente(equipo: int) -> None:
-    _expediente("SIMPLE")
-    _adjudicar("SIMPLE", _RIVAL, 700_000.0)
-    _ofertar(equipo, "SIMPLE", 800_000.0)
-
-    [batalla] = _batallas(equipo)
-
-    assert (batalla.nuestra_baja, batalla.baja_ganadora) == (0.2, 0.3)
+    assert bajas == {"POR-LOTES": (0.2, 0.2), "SIN-LOTES": (0.2, 0.3)}
 
 
 def test_contra_mi_sin_base_conocida_no_da_baja(equipo: int) -> None:
@@ -194,14 +179,23 @@ def test_contra_mi_sin_base_conocida_no_da_baja(equipo: int) -> None:
     assert por_lic["SIN-BASE"].precio_registrado is True
 
 
+def test_contra_mi_cruza_las_adjudicaciones_de_todas_las_claves(equipo: int) -> None:
+    for lic, nif in (("GRP-1", _RIVAL), ("GRP-2", _OTRO), ("GRP-3", "C33333333")):
+        _expediente(lic)
+        _adjudicar(lic, nif, 88_000.0)
+        _ofertar(equipo, lic, 90_000.0)
+
+    assert {f["licitacion_id"] for f in _cruces(equipo, _RIVAL, _OTRO)} == {"GRP-1", "GRP-2"}
+    assert [f["licitacion_id"] for f in _cruces(equipo, _RIVAL)] == ["GRP-1"]
+    assert _cruces(equipo) == []
+
+
 # ── El histórico del que salen el modelo de baja y los escenarios de precio ─
 
 
 def test_el_dataset_cuenta_una_vez_el_presupuesto_de_un_lote_con_dos_adjudicatarias(
     tmp_db: object,
 ) -> None:
-    from db.repositories.ml_dataset import MlDatasetRepository
-
     _expediente("DOS", lotes={"1": 100_000.0})
     _adjudicar("DOS", _RIVAL, 40_000.0, lote="1")
     _adjudicar("DOS", _OTRO, 35_000.0, lote="1")
@@ -216,9 +210,6 @@ def test_el_historico_de_precios_mide_contra_la_base_declarada(tmp_db: object) -
 
     Si no, una baja del 21 % podía ser exactamente el impuesto.
     """
-    from db.database import connect
-    from db.repositories.pricing import PricingRepository
-
     _expediente("CON-BASE")
     _expediente("SIN-BASE", tipo="desconocido")
     with connect() as conn:
@@ -233,9 +224,6 @@ def test_el_historico_de_precios_mide_contra_la_base_declarada(tmp_db: object) -
 
 def test_competidores_no_mide_un_lote_sin_base_sin_iva(tmp_db: object) -> None:
     """Ni contra el importe con IVA del lote ni contra el expediente entero (ADR-032)."""
-    from db.database import connect
-    from db.repositories.adjudicaciones import AdjudicacionRepository
-
     _expediente("BUENO", lotes={"1": 100_000.0})
     _expediente("SIN-IMPORTE", lotes={"1": None})
     _expediente("CON-IVA", lotes={"1": 121_000.0})
@@ -253,6 +241,8 @@ def test_competidores_no_mide_un_lote_sin_base_sin_iva(tmp_db: object) -> None:
     }
 
 
+# ── La misma regla en todas las superficies que enseñan una baja (ADR-049) ──
+
 _TODOS = [
     "LIMPIO",
     "PARCIALES",
@@ -265,35 +255,40 @@ _TODOS = [
 ]
 
 
-def _sembrar_pares_no_comparables() -> None:
+@pytest.fixture
+def pares(tmp_db: object) -> None:
     """Una baja de verdad (10 %) y siete adjudicaciones que no son una puja por el total."""
-    from db.database import connect
-
-    for lic in ("LIMPIO", "PARCIALES", "TED", "UNITARIO", "AGREGADO", "ESTIMADO", "INCOMPLETO"):
-        _expediente(lic)
-    _expediente("SIN-DECIR-LOTE", lotes={"1": 100_000.0, "2": 900_000.0})
-    _adjudicar("INCOMPLETO", _RIVAL, 600_000.0)
+    for lic in _TODOS:
+        lotes = {"1": 100_000.0, "2": 900_000.0} if lic == "SIN-DECIR-LOTE" else None
+        _expediente(lic, lotes=lotes)
+    for lic, importe in (
+        ("LIMPIO", 900_000.0),
+        ("PARCIALES", 300_000.0),
+        ("PARCIALES", 310_000.0),
+        ("PARCIALES", 320_000.0),
+        ("SIN-DECIR-LOTE", 90_000.0),
+        ("TED", 1_000_000.0),
+        ("UNITARIO", 40.0),
+        ("AGREGADO", 500_000.0),
+        ("ESTIMADO", 600_000.0),
+        ("INCOMPLETO", 600_000.0),
+    ):
+        _adjudicar(lic, _RIVAL, importe)
     _adjudicar("INCOMPLETO", _OTRO, None)
-    _adjudicar("ESTIMADO", _RIVAL, 600_000.0)
     with connect() as conn:
-        conn.execute(
-            "UPDATE licitaciones SET importe_base_sin_iva = NULL WHERE id_externo = 'ESTIMADO'"
-        )
         conn.execute("UPDATE licitaciones SET organo_contratacion = 'Ayuntamiento de Prueba'")
-        conn.execute("UPDATE licitaciones SET fuente = 'ted' WHERE id_externo = 'TED'")
-        conn.execute("UPDATE licitaciones SET estado = 'AGR' WHERE id_externo = 'AGREGADO'")
-    _adjudicar("LIMPIO", _RIVAL, 900_000.0)
-    for importe in (300_000.0, 310_000.0, 320_000.0):
-        _adjudicar("PARCIALES", _RIVAL, importe)
-    _adjudicar("SIN-DECIR-LOTE", _RIVAL, 90_000.0)
-    _adjudicar("TED", _RIVAL, 1_000_000.0)
-    _adjudicar("UNITARIO", _RIVAL, 40.0)
-    _adjudicar("AGREGADO", _RIVAL, 500_000.0)
+        for campo, lic in (
+            ("importe_base_sin_iva = NULL", "ESTIMADO"),
+            ("fuente = 'ted'", "TED"),
+            ("estado = 'AGR'", "AGREGADO"),
+        ):
+            conn.execute(
+                f"UPDATE licitaciones SET {campo} WHERE id_externo = %s",  # noqa: S608 -- literales de este test
+                (lic,),
+            )
 
 
 def _bajas_del_ranking() -> dict[str, float]:
-    from db.repositories.bajas import filas_bajas_agregadas
-
     [fila] = filas_bajas_agregadas(
         group_by="organo",
         filtro_base="TRUE",
@@ -310,8 +305,6 @@ def _bajas_del_ranking() -> dict[str, float]:
 
 
 def _bajas_de_competidores() -> dict[str, float]:
-    from db.repositories.adjudicaciones import AdjudicacionRepository
-
     return {
         f["licitacion_id"]: round(100 * (1 - f["importe_adjudicado"] / f["presupuesto_efectivo"]))
         for f in AdjudicacionRepository().load_for_competitors()
@@ -320,9 +313,6 @@ def _bajas_de_competidores() -> dict[str, float]:
 
 
 def _bajas_de_la_ficha_del_organo() -> dict[str, float]:
-    from db.repositories.adjudicaciones import AdjudicacionRepository
-    from services.analytics.organo_detail import _adj_lookup_for
-
     filas = AdjudicacionRepository().mejor_adjudicacion_por_licitacion(
         "Ayuntamiento de Prueba", _TODOS
     )
@@ -335,9 +325,6 @@ def _bajas_de_la_ficha_del_organo() -> dict[str, float]:
 
 
 def _bajas_del_predecesor() -> dict[str, float]:
-    from db.repositories.similares import candidatos_a_predecesor
-    from services.similares import _a_candidato
-
     filas = candidatos_a_predecesor(
         id_externo="OTRO",
         organo_id=None,
@@ -351,9 +338,6 @@ def _bajas_del_predecesor() -> dict[str, float]:
 
 
 def _bajas_de_la_alerta() -> dict[str, float]:
-    from db.database import connect
-    from db.monitorizacion import adjudicaciones_ultimas_24h
-
     with connect() as conn:
         conn.execute(
             "UPDATE adjudicaciones SET fecha_adjudicacion = to_char(CURRENT_DATE, 'YYYY-MM-DD')"
@@ -366,33 +350,8 @@ def _bajas_de_la_alerta() -> dict[str, float]:
     }
 
 
-@pytest.mark.parametrize(
-    "bajas",
-    [
-        _bajas_del_ranking,
-        _bajas_de_competidores,
-        _bajas_de_la_ficha_del_organo,
-        _bajas_del_predecesor,
-        _bajas_de_la_alerta,
-    ],
-)
-def test_solo_se_ensena_la_baja_de_una_puja_por_el_total(tmp_db: object, bajas: Any) -> None:
-    """Un tercio del expediente contra el expediente entero daba una baja del 70 %."""
-    _sembrar_pares_no_comparables()
-
-    assert bajas() == {"LIMPIO": 10.0}
-
-
 def _bajas_contra_mi() -> dict[str, float]:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    persona = create_user(
-        email="contra-mi@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-        display_name="Contra mí",
-    )
-    equipo = int(OrganizationRepository().create_organization("Contra mí", persona)["id"])
+    equipo = crear_organizacion("contra-mi")
     for lic in _TODOS:
         _ofertar(equipo, lic, 800_000.0)
     return {
@@ -402,34 +361,36 @@ def _bajas_contra_mi() -> dict[str, float]:
     }
 
 
-def test_contra_mi_solo_ensena_la_baja_de_una_puja_por_el_total(tmp_db: object) -> None:
-    _sembrar_pares_no_comparables()
+@pytest.mark.parametrize(
+    "bajas",
+    [
+        _bajas_del_ranking,
+        _bajas_de_competidores,
+        _bajas_de_la_ficha_del_organo,
+        _bajas_del_predecesor,
+        _bajas_de_la_alerta,
+        _bajas_contra_mi,
+    ],
+)
+def test_solo_se_ensena_la_baja_de_una_puja_por_el_total(pares: None, bajas: Any) -> None:
+    """Un tercio del expediente contra el expediente entero daba una baja del 70 %."""
+    assert bajas() == {"LIMPIO": 10.0}
 
-    assert _bajas_contra_mi() == {"LIMPIO": 10}
 
-
-# ── Las bajas que suman todo lo adjudicado antes de dividir ─────────────────
+# Las que suman todo lo adjudicado antes de dividir.
 
 
 def _bajas_de_la_ficha() -> dict[str, float]:
-    from services.ml.scoring import prediccion_baja
-
-    datos = {lic: prediccion_baja(lic) for lic in _TODOS}
-    return {lic: 100 * d["baja_real"] for lic, d in datos.items() if d}
+    return {lic: 100 * d["baja_real"] for lic in _TODOS if (d := prediccion_baja(lic))}
 
 
 def _bajas_de_los_mayores_contratos() -> dict[str, float]:
-    from services.analytics.resumen import TopLicitacionesFilters, get_top_licitaciones
-
     items = get_top_licitaciones(TopLicitacionesFilters(n=50)).items
     assert {i.id_externo for i in items} == set(_TODOS)
     return {i.id_externo: i.baja_pct for i in items if i.baja_pct is not None}
 
 
 def _bajas_de_la_relicitacion() -> dict[str, float]:
-    from db.database import connect
-    from services.analytics.forecast_svc import RetenderingFilters, get_retendering_forecast
-
     with connect() as conn:
         conn.execute("UPDATE licitaciones SET fecha_fin = to_char(CURRENT_DATE + 30, 'YYYY-MM-DD')")
     filtros = RetenderingFilters(solo_mantenimiento=False)
@@ -439,17 +400,12 @@ def _bajas_de_la_relicitacion() -> dict[str, float]:
 
 
 def _bajas_del_investigador() -> dict[str, float]:
-    from db.database import connect_read
-    from db.sql_fragments import bajas_por_lote_sql
-
     with connect_read() as conn:
         filas = conn.execute(bajas_por_lote_sql()).fetchall()
     return {str(fila[0]): float(fila[5]) for fila in filas}
 
 
 def _bajas_del_simulador() -> dict[str, float]:
-    from db.repositories.pricing import PricingRepository
-
     return {
         f["licitacion_id"]: 100 * (1 - f["importe_adjudicado"] / f["importe_licitacion"])
         for f in PricingRepository().load_history()
@@ -466,51 +422,32 @@ def _bajas_del_simulador() -> dict[str, float]:
         _bajas_del_simulador,
     ],
 )
-def test_la_baja_del_contrato_entero_suma_sus_partes(tmp_db: object, bajas: Any) -> None:
+def test_la_baja_del_contrato_entero_suma_sus_partes(pares: None, bajas: Any) -> None:
     """Las tres partes suman 930.000 €; lo que no es una puja por el total no da baja."""
-    _sembrar_pares_no_comparables()
-
     assert bajas() == {"LIMPIO": pytest.approx(10.0), "PARCIALES": pytest.approx(7.0)}
 
 
 @pytest.mark.parametrize("dataset", ["pares_baja_agregada", "pares_baja_por_lote"])
-def test_el_modelo_aprende_de_las_mismas_pujas_que_se_ensenan(tmp_db: object, dataset: str) -> None:
+def test_el_modelo_aprende_de_las_mismas_pujas_que_se_ensenan(pares: None, dataset: str) -> None:
     """Salvo la de importe incompleto, que cuenta por lo que consta (ADR-049)."""
-    from db.repositories.ml_dataset import MlDatasetRepository
-
-    _sembrar_pares_no_comparables()
-
     filas = getattr(MlDatasetRepository(), dataset)()
-
     assert {f["id_externo"] for f in filas} == {"LIMPIO", "PARCIALES", "INCOMPLETO"}
 
 
 def test_el_modelo_mide_contra_la_base_sin_iva_del_expediente(tmp_db: object) -> None:
-    from db.database import connect
-    from db.repositories.ml_dataset import MlDatasetRepository
-
-    for lic in ("CON-BASE", "CON-IVA"):
-        _expediente(lic)
+    for lic, tipo in (("CON-BASE", "sin_iva"), ("CON-IVA", "con_iva")):
+        _expediente(lic, tipo=tipo)
         _adjudicar(lic, _RIVAL, 800_000.0)
     with connect() as conn:
         conn.execute("UPDATE licitaciones SET importe = 1210000")
-        conn.execute(
-            "UPDATE licitaciones SET importe_tipo = 'con_iva', importe_base_sin_iva = NULL "
-            "WHERE id_externo = 'CON-IVA'"
-        )
 
     repo = MlDatasetRepository()
     for [fila] in (repo.pares_baja_agregada(), repo.pares_baja_por_lote()):
         assert (fila["id_externo"], fila["presupuesto_efectivo"]) == ("CON-BASE", 1_000_000.0)
 
 
-def test_el_ejemplo_del_asistente_aplica_la_misma_regla(tmp_db: object) -> None:
-    from db.database import connect_read
-    from tests.glosario import ejemplos_sql_del_glosario
-
-    _sembrar_pares_no_comparables()
+def test_el_ejemplo_del_asistente_aplica_la_misma_regla(pares: None) -> None:
     [sql] = [s for s in ejemplos_sql_del_glosario() if "baja_media_pct" in s]
-
     with connect_read() as conn:
         n, baja = conn.execute(sql).fetchone()
     assert (n, float(baja)) == (1, 10.0)
@@ -527,8 +464,6 @@ def test_con_un_solo_lote_no_hace_falta_decir_cual(tmp_db: object) -> None:
 
 def test_dos_miembros_de_una_ute_siguen_teniendo_su_baja(tmp_db: object) -> None:
     """El mismo importe repetido es un contrato, no dos mitades."""
-    from services.ml.scoring import prediccion_baja
-
     _expediente("UTE")
     _adjudicar("UTE", _RIVAL, 900_000.0)
     _adjudicar("UTE", _OTRO, 900_000.0)

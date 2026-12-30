@@ -11,10 +11,11 @@ import {
   CABECERA_COLUMNA,
 } from "@/components/ui/table";
 
-describe("Table components", () => {
-  it("monta una tabla semántica completa dentro de su contenedor con desplazamiento", () => {
+describe("Table", () => {
+  it("es una tabla con su título, cabeceras y filas, y respeta clase y ref del llamador", () => {
+    const ref = { current: null as HTMLTableElement | null };
     render(
-      <Table>
+      <Table ref={ref} className="tabla-propia">
         <TableCaption>Listado de licitaciones</TableCaption>
         <TableHeader>
           <TableRow>
@@ -23,88 +24,32 @@ describe("Table components", () => {
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow>
+          <TableRow className="fila-propia">
             <TableCell>Proyecto A</TableCell>
-            <TableCell>10.000 €</TableCell>
-          </TableRow>
-          <TableRow>
-            <TableCell>Proyecto B</TableCell>
-            <TableCell>25.000 €</TableCell>
+            <TableCell numeric>10.000 €</TableCell>
           </TableRow>
         </TableBody>
       </Table>,
     );
-
+    expect(screen.getByRole("table", { name: "Listado de licitaciones" })).toBe(ref.current);
+    expect(ref.current).toHaveClass("tabla-propia");
     // La tabla se desplaza dentro de su contenedor, no en la página.
-    expect(screen.getByRole("table").parentElement).toHaveClass("overflow-auto");
-    expect(screen.getByText("Listado de licitaciones").tagName).toBe("CAPTION");
-    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
-    expect(screen.getAllByRole("row")).toHaveLength(3);
-    expect(screen.getByText("Nombre").closest("thead")).toBeInTheDocument();
-    expect(screen.getByText("Proyecto A").closest("tbody")).toBeInTheDocument();
+    expect(ref.current?.parentElement).toHaveClass("overflow-auto");
+    expect(screen.getAllByRole("rowgroup").map((grupo) => grupo.tagName)).toEqual(["THEAD", "TBODY"]);
+    expect(screen.getByRole("row", { name: "Proyecto A 10.000 €" })).toHaveClass("fila-propia");
+    // La columna de cifras va a la derecha, sin pasar la prop al DOM.
+    const cifra = screen.getByRole("cell", { name: "10.000 €" });
+    expect(cifra).toHaveClass("text-right");
+    expect(cifra).not.toHaveAttribute("numeric");
+
+    const cabecera = screen.getByRole("columnheader", { name: "Nombre" });
+    expect(cabecera).toHaveClass(...CABECERA_COLUMNA.split(" "));
+    expect(cabecera.className).not.toMatch(/font-mono|text-\[/);
   });
 
-  it("applies custom className to Table", () => {
-    const { container } = render(<Table className="custom-table" />);
-    expect(container.querySelector("table")).toHaveClass("custom-table");
-  });
-
-  it("applies custom className to TableRow", () => {
-    render(
-      <Table>
-        <TableBody>
-          <TableRow className="highlighted">
-            <TableCell>x</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>,
-    );
-    expect(document.querySelector("tr")).toHaveClass("highlighted");
-  });
-
-  it("forwards ref on Table", () => {
-    const ref = { current: null as HTMLTableElement | null };
-    render(<Table ref={ref} />);
-    expect(ref.current?.tagName).toBe("TABLE");
-  });
-});
-
-describe("CABECERA_COLUMNA", () => {
-  it("TableHead la usa: sans en versal a 12 px, sin mono", () => {
-    render(
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Órgano</TableHead>
-          </TableRow>
-        </TableHeader>
-      </Table>,
-    );
-    const th = screen.getByText("Órgano");
-    for (const clase of CABECERA_COLUMNA.split(" ")) expect(th).toHaveClass(clase);
-    expect(th.className).not.toMatch(/font-mono|text-\[/);
-  });
-
-  it("es la única versal: sans, 12 px y un tracking corto", () => {
+  it("la cabecera de columna es la única versal: sans, 12 px y un tracking corto", () => {
     expect(CABECERA_COLUMNA).toContain("uppercase");
     expect(CABECERA_COLUMNA).toContain("text-tf-micro");
     expect(CABECERA_COLUMNA).not.toContain("font-mono");
-  });
-});
-
-describe("TableCell numeric", () => {
-  it("alinea a la derecha las columnas de cifras sin pasar la prop al DOM", () => {
-    render(
-      <Table>
-        <TableBody>
-          <TableRow>
-            <TableCell numeric>1.000 €</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>,
-    );
-    const td = screen.getByText("1.000 €");
-    expect(td).toHaveClass("text-right");
-    expect(td).not.toHaveAttribute("numeric");
   });
 });

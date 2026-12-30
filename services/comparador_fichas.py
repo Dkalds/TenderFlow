@@ -22,8 +22,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from shared.tender_facts import TenderFactSheet
 
-__all__ = ["MAX_EXPEDIENTES", "ComparacionFichas", "FilaComparacion", "comparar"]
-
 #: Tope de expedientes a comparar. Tres caben en una tabla legible y es lo que
 #: el plan fija; con cuatro columnas la tabla deja de leerse en pantalla y
 #: empieza a necesitar scroll horizontal, que es donde se pierde la

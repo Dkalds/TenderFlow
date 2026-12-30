@@ -29,12 +29,13 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.pagination import MAX_OFFSET, PageParams, pagina
+from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
@@ -67,7 +68,6 @@ from services.competitive.renovaciones import (
     listado_renovaciones,
 )
 from services.competitive.socios import SugerenciaSocios, socios_del_segmento
-from services.organizations import OrganizationAccessError
 from services.segmento_renovaciones import Segmento
 from shared.cache import ainvalidate_organization_scoped
 from shared.dto import (
@@ -592,17 +592,14 @@ async def get_batallas(
     """
     grupo = [str(empresa_id) for empresa_id in _split_int_filter(empresa_ids) or []]
 
-    try:
-        return await run_db(
-            batallas_de_usuario,
-            int(ctx["user_id"]),
-            empresa_key,
-            organization_id=organization_id,
-            meses=meses,
-            grupo=grupo,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        batallas_de_usuario,
+        int(ctx["user_id"]),
+        empresa_key,
+        organization_id=organization_id,
+        meses=meses,
+        grupo=grupo,
+    )
 
 
 @router.get("/watchlist", summary="Empresas vigiladas por el usuario")
@@ -656,15 +653,7 @@ async def _invalidar_movimientos(organization_id: int | None) -> None:
 @router.post("/watchlist", status_code=status.HTTP_201_CREATED, summary="Vigilar una empresa")
 async def post_watchlist(
     body: WatchlistEmpresaRequest,
-    idempotency_key: str | None = Header(
-        default=None,
-        alias="X-Idempotency-Key",
-        max_length=200,
-        description=(
-            "Reintentar con la misma clave devuelve la misma respuesta sin repetir el "
-            "efecto. Caduca según `IDEMPOTENCY_TTL_SECONDS`."
-        ),
-    ),
+    idempotency_key: IdempotencyKeyConRespuesta = None,
     ctx: Principal = Depends(require_any_auth),
 ) -> WatchlistEmpresaStatus:
     ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)

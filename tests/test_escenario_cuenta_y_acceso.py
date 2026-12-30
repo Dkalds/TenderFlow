@@ -1,19 +1,11 @@
-"""Escenarios de la cuenta y el acceso: contraseña, segundo factor y organización.
-
-Recorridos completos por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-"""
+"""Escenarios de la cuenta y el acceso: contraseña, segundo factor y organización."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
-from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
-from api.app import app
 from tests.escenarios import (
     PASSWORD,
     Sesion,
@@ -22,21 +14,19 @@ from tests.escenarios import (
     esperar_al_siguiente_codigo,
     sembrar_licitacion,
 )
+from tests.recorridos import Buzon, abrir_oportunidad, crear_equipo, exigir, maquina, navegador
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
-#: Lo que se busca en el correo de recuperación para seguir el enlace.
-_TOKEN_DEL_ENLACE = re.compile(r"#token=(\S+)")
 #: Una contraseña actual que no es la de la cuenta.
 _EQUIVOCADA = "-".join(("No", "Es", "2026", "La"))
 
 
 def _volver_a_entrar(sesion: Sesion) -> Sesion:
     """Cierra la sesión y entra de nuevo con contraseña: la cookie y el CSRF cambian."""
-    assert sesion.post("/auth/logout").status_code == 200
-    login = sesion.client.post(
-        "/api/v1/auth/login", json={"email": sesion.email, "password": PASSWORD}
-    )
+    exigir(sesion.post("/auth/logout"))
+    credenciales = {"email": sesion.email, "password": PASSWORD}
+    login = sesion.client.post("/api/v1/auth/login", json=credenciales)
     assert login.status_code == 200, login.text
     return replace(sesion, csrf=str(login.cookies["csrf_token"]))
 
@@ -46,49 +36,48 @@ def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db, 
     sesion = abrir_sesion("dosfactores@example.com", client)
     assert sesion.get("/auth/me").json()["mfa_required"] is False
 
+    def verificar(codigo: str, estado: int) -> None:
+        exigir(sesion.post("/auth/totp/verify", json={"code": codigo}), estado)
+
     # Un alta a medias no bloquea: el segundo intento empieza de cero.
-    assert sesion.post("/auth/totp/setup").status_code == 200
-    alta = sesion.post("/auth/totp/setup")
-    assert alta.status_code == 200, alta.text
-    uri = alta.json()["otpauth_uri"]
+    exigir(sesion.post("/auth/totp/setup"))
+    uri = exigir(sesion.post("/auth/totp/setup"))["otpauth_uri"]
     assert "issuer=TenderFlow" in uri
 
     primero = codigo_totp(uri)
-    confirmada = sesion.post("/auth/totp/confirm", json={"code": primero})
-    assert confirmada.status_code == 200, confirmada.text
-    recuperacion = confirmada.json()["recovery_codes"]
+    confirmada = exigir(sesion.post("/auth/totp/confirm", json={"code": primero}))
+    recuperacion = confirmada["recovery_codes"]
     assert len(recuperacion) == 10
     assert sesion.get("/auth/me").json()["mfa_required"] is True
 
     # Entrar con la contraseña ya no basta: la sesión queda pendiente del código.
     sesion = _volver_a_entrar(sesion)
-    assert sesion.get("/me/keys").status_code == 403
+    exigir(sesion.get("/me/keys"), 403)
     # Cada código vale una vez: el del alta ya no abre, el siguiente sí.
-    assert sesion.post("/auth/totp/verify", json={"code": primero}).status_code == 401
+    verificar(primero, 401)
     esperar_al_siguiente_codigo(monkeypatch)
-    assert sesion.post("/auth/totp/verify", json={"code": codigo_totp(uri)}).status_code == 200
-    assert sesion.get("/me/keys").status_code == 200
+    verificar(codigo_totp(uri), 200)
+    exigir(sesion.get("/me/keys"))
 
     # Sin el móvil, un código de recuperación abre la cuenta… una sola vez.
     sesion = _volver_a_entrar(sesion)
-    assert sesion.post("/auth/totp/verify", json={"code": recuperacion[0]}).status_code == 200
-    assert sesion.get("/me/keys").status_code == 200
+    verificar(recuperacion[0], 200)
+    exigir(sesion.get("/me/keys"))
     sesion = _volver_a_entrar(sesion)
-    assert sesion.post("/auth/totp/verify", json={"code": recuperacion[0]}).status_code == 401
-    assert sesion.post("/auth/totp/verify", json={"code": recuperacion[1]}).status_code == 200
+    verificar(recuperacion[0], 401)
+    verificar(recuperacion[1], 200)
 
     # Quitarla pide un código: ni la sesión sola ni uno inventado bastan.
-    assert sesion.delete("/auth/totp").status_code == 422
+    exigir(sesion.delete("/auth/totp"), 422)
     assert sesion.delete("/auth/totp", json={"code": "000000"}).status_code in (400, 429)
     assert sesion.get("/auth/me").json()["mfa_required"] is True
     esperar_al_siguiente_codigo(monkeypatch)
-    quitada = sesion.delete("/auth/totp", json={"code": codigo_totp(uri)})
-    assert quitada.status_code == 200, quitada.text
+    exigir(sesion.delete("/auth/totp", json={"code": codigo_totp(uri)}))
 
     # Y la cuenta vuelve a abrirse solo con la contraseña.
     sesion = _volver_a_entrar(sesion)
     assert sesion.get("/auth/me").json()["mfa_required"] is False
-    assert sesion.get("/me/keys").status_code == 200
+    exigir(sesion.get("/me/keys"))
 
 
 def _organizaciones(sesion: Sesion) -> set[int]:
@@ -102,50 +91,32 @@ def test_cu26_salir_traspasar_y_borrar_la_organizacion(client, api_db):
     colega = abrir_sesion("colega-ciclo@example.com", nombre="Carla Colega")
     socia = abrir_sesion("socia-ciclo@example.com", nombre="Sara Socia")
 
-    oid = duena.post("/organizations", json={"name": "Consultora Ciclo"}).json()["id"]
+    oid = crear_equipo(duena, "Consultora Ciclo", member=colega, admin=socia)
+    org = f"/organizations/{oid}"
     en = {"organization_id": oid}
-    for persona, rol in ((colega, "member"), (socia, "admin")):
-        alta = duena.post(
-            f"/organizations/{oid}/members", json={"email": persona.email, "role": rol}
-        )
-        assert alta.status_code == 201, alta.text
-    pid = duena.post("/pursuits", json={"licitacion_id": "EXP-CICLO-1", **en}).json()["id"]
-    comentario = duena.post(
-        f"/pursuits/{pid}/comments", params=en, json={"body": "Pedir el pliego"}
-    )
-    assert comentario.status_code == 201, comentario.text
+    pid = abrir_oportunidad(duena, "EXP-CICLO-1", oid)["id"]
+    comentario = {"body": "Pedir el pliego"}
+    exigir(duena.post(f"/pursuits/{pid}/comments", params=en, json=comentario), 201)
 
     # La propietaria no puede irse dejando la organización sin nadie al mando,
     # y el motivo dice qué hacer, en castellano.
-    sin_salida = duena.post(f"/organizations/{oid}/leave")
-    assert sin_salida.status_code == 409
-    assert "traspasa la propiedad" in sin_salida.json()["detail"]
+    assert "traspasa la propiedad" in exigir(duena.post(f"{org}/leave"), 409)["detail"]
 
     # Una miembro sí se va, y deja de ver la organización.
-    assert colega.post(f"/organizations/{oid}/leave").status_code == 200
+    exigir(colega.post(f"{org}/leave"))
     assert oid not in _organizaciones(colega)
-    assert colega.get("/pursuits", params=en).status_code == 403
+    exigir(colega.get("/pursuits", params=en), 403)
 
     # Traspasar es solo de la propietaria; tras hacerlo queda como administradora.
-    assert (
-        socia.post(
-            f"/organizations/{oid}/transfer-ownership", json={"nuevo_owner_user_id": duena.user_id}
-        ).status_code
-        == 403
-    )
-    traspaso = duena.post(
-        f"/organizations/{oid}/transfer-ownership", json={"nuevo_owner_user_id": socia.user_id}
-    )
-    assert traspaso.status_code == 200, traspaso.text
-    roles = {m["email"]: m["role"] for m in duena.get(f"/organizations/{oid}/members").json()}
-    assert roles[socia.email] == "owner"
-    assert roles[duena.email] == "admin"
+    traspaso = f"{org}/transfer-ownership"
+    exigir(socia.post(traspaso, json={"nuevo_owner_user_id": duena.user_id}), 403)
+    exigir(duena.post(traspaso, json={"nuevo_owner_user_id": socia.user_id}))
+    roles = {m["email"]: m["role"] for m in duena.get(f"{org}/members").json()}
+    assert (roles[socia.email], roles[duena.email]) == ("owner", "admin")
 
     # Borrar avisa antes de lo que se lleva, y solo lo ve quien puede borrar.
-    assert duena.get(f"/organizations/{oid}/deletion-preview").status_code == 403
-    vista_previa = socia.get(f"/organizations/{oid}/deletion-preview")
-    assert vista_previa.status_code == 200, vista_previa.text
-    assert vista_previa.json() == {
+    exigir(duena.get(f"{org}/deletion-preview"), 403)
+    assert exigir(socia.get(f"{org}/deletion-preview")) == {
         "oportunidades": 1,
         "comentarios": 1,
         "miembros": 2,
@@ -154,79 +125,66 @@ def test_cu26_salir_traspasar_y_borrar_la_organizacion(client, api_db):
     }
 
     # Sin la palabra exacta no se borra nada.
-    erronea = socia.post(f"/organizations/{oid}/delete", json={"confirmacion": "borrar"})
-    assert erronea.status_code == 409
+    exigir(socia.post(f"{org}/delete", json={"confirmacion": "borrar"}), 409)
     assert oid in _organizaciones(socia)
 
-    borrada = socia.post(f"/organizations/{oid}/delete", json={"confirmacion": "BORRAR"})
-    assert borrada.status_code == 200, borrada.text
-    assert borrada.json()["oportunidades"] == 1
+    borrada = exigir(socia.post(f"{org}/delete", json={"confirmacion": "BORRAR"}))
+    assert borrada["oportunidades"] == 1
     assert oid not in _organizaciones(socia)
     assert oid not in _organizaciones(duena)
-    assert duena.get("/pursuits", params=en).status_code == 403
+    exigir(duena.get("/pursuits", params=en), 403)
 
     # La personal no se borra por aquí: el motivo dice dónde se cierra la cuenta.
-    personal = socia.post(
-        f"/organizations/{socia.organization_id}/delete", json={"confirmacion": "BORRAR"}
-    )
-    assert personal.status_code == 409
-    assert "Ajustes, en Datos y cuenta" in personal.json()["detail"]
+    de_la_personal = f"/organizations/{socia.organization_id}/delete"
+    personal = exigir(socia.post(de_la_personal, json={"confirmacion": "BORRAR"}), 409)
+    assert "Ajustes, en Datos y cuenta" in personal["detail"]
 
 
 def test_cu19_cambiar_la_contrasena_y_recuperarla(client, api_db, monkeypatch):
     """CU-19 — la cambia con la actual sin salir; la recupera por correo; las dos avisan."""
-    from services import app_urls
-
     monkeypatch.setattr(
-        app_urls.settings, "CORS_ALLOWED_ORIGINS", "https://app.example", raising=False
+        "services.app_urls.settings.CORS_ALLOWED_ORIGINS", "https://app.example", raising=False
     )
+    buzon = Buzon()
+    monkeypatch.setattr("services.password_reset.enviar_email_transaccional", buzon)
+    aviso = "Tu contraseña de TenderFlow ha cambiado"
     nueva = "-".join(("Cambiada", "2026", "Segura"))
     recuperada = "-".join(("Recuperada", "2026", "Segura"))
     sesion = abrir_sesion("contrasena@example.com", client)
-    portatil = TestClient(app)
-    entrada = portatil.post(
-        "/api/v1/auth/login", json={"email": sesion.email, "password": PASSWORD}
-    )
-    assert entrada.status_code == 200, entrada.text
-    clave = sesion.post("/me/keys", json={"name": "Integración"}).json()["api_key"]
-    maquina = TestClient(app)
-    assert maquina.get("/api/v1/licitaciones", headers={"X-API-Key": clave}).status_code == 200
+    portatil, fuera = navegador(), navegador()
+    credenciales = {"email": sesion.email, "password": PASSWORD}
+    exigir(portatil.post("/api/v1/auth/login", json=credenciales))
+
+    def nueva_integracion() -> object:
+        volcado = maquina(sesion.post("/me/keys", json={"name": "Integración"}).json()["api_key"])
+        exigir(volcado.get("/api/v1/licitaciones"))
+        return volcado
+
+    volcado = nueva_integracion()
 
     # Con una actual equivocada no cambia nada.
-    mal = sesion.post(
-        "/auth/password/change", json={"current_password": _EQUIVOCADA, "new_password": nueva}
-    )
-    assert mal.status_code == 400
-    assert portatil.get("/api/v1/auth/me").status_code == 200
+    cambio = {"current_password": _EQUIVOCADA, "new_password": nueva}
+    exigir(sesion.post("/auth/password/change", json=cambio), 400)
+    exigir(portatil.get("/api/v1/auth/me"))
+    assert buzon.enviados == []
 
     # Con la buena: sigue dentro, el portátil y la clave dejan de valer, y avisa.
-    with patch("services.password_reset.enviar_email_transaccional", return_value=True) as correo:
-        cambio = sesion.post(
-            "/auth/password/change", json={"current_password": PASSWORD, "new_password": nueva}
-        )
-    assert cambio.status_code == 200, cambio.text
-    assert sesion.get("/auth/me").status_code == 200
-    assert portatil.get("/api/v1/auth/me").status_code == 401
-    assert maquina.get("/api/v1/licitaciones", headers={"X-API-Key": clave}).status_code == 401
-    assert correo.call_args.kwargs["subject"] == "Tu contraseña de TenderFlow ha cambiado"
+    cambio["current_password"] = PASSWORD
+    exigir(sesion.post("/auth/password/change", json=cambio))
+    exigir(sesion.get("/auth/me"))
+    exigir(portatil.get("/api/v1/auth/me"), 401)
+    exigir(volcado.get("/api/v1/licitaciones"), 401)
+    assert buzon.enviados[-1]["subject"] == aviso
+    buzon.enviados.clear()
 
     # La olvida: pide el enlace, elige otra, y le llega otra vez el aviso. Las
     # sesiones —también la de antes— y las claves nuevas caen igual.
-    otra_clave = sesion.post("/me/keys", json={"name": "Otra integración"}).json()["api_key"]
-    with patch("services.password_reset.enviar_email_transaccional", return_value=True) as correo:
-        pedido = maquina.post("/api/v1/auth/password-reset/request", json={"email": sesion.email})
-        assert pedido.status_code == 202, pedido.text
-        enlace = _TOKEN_DEL_ENLACE.search(correo.call_args.kwargs["texto"])
-        assert enlace is not None
-        confirmado = maquina.post(
-            "/api/v1/auth/password-reset/confirm",
-            json={"token": enlace.group(1), "password": recuperada},
-        )
-        assert confirmado.status_code == 200, confirmado.text
-        assert correo.call_args.kwargs["subject"] == "Tu contraseña de TenderFlow ha cambiado"
-    assert sesion.get("/auth/me").status_code == 401
-    assert maquina.get("/api/v1/licitaciones", headers={"X-API-Key": otra_clave}).status_code == 401
-    vuelta = maquina.post(
-        "/api/v1/auth/login", json={"email": sesion.email, "password": recuperada}
-    )
-    assert vuelta.status_code == 200, vuelta.text
+    volcado = nueva_integracion()
+    exigir(fuera.post("/api/v1/auth/password-reset/request", json={"email": sesion.email}), 202)
+    token = buzon.enlace(r"#token=\S+").removeprefix("#token=")
+    eleccion = {"token": token, "password": recuperada}
+    exigir(fuera.post("/api/v1/auth/password-reset/confirm", json=eleccion))
+    assert buzon.enviados[-1]["subject"] == aviso
+    exigir(sesion.get("/auth/me"), 401)
+    exigir(volcado.get("/api/v1/licitaciones"), 401)
+    exigir(fuera.post("/api/v1/auth/login", json={**credenciales, "password": recuperada}))

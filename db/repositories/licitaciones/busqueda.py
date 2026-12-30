@@ -2,50 +2,47 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from functools import partial
 from typing import Any
 
-from sqlalchemy import (
-    ColumnElement,
-    Select,
-    Text,
-    TextClause,
-    UnaryExpression,
-    and_,
-    cast,
-    func,
-    literal_column,
-    or_,
-    select,
-    text,
-)
+from sqlalchemy import Text, UnaryExpression, and_, cast, func, literal_column, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read
-from db.models import compile_query, licitaciones
-from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
+from db.models import licitaciones
+from db.repositories.base import dia_siguiente, rows_to_dicts
 from db.repositories.licitaciones.filas import LicitacionBusquedaRow
 from db.repositories.licitaciones.filtros import (
     _DATE_RE,
-    _DEFAULT_ORDER,
-    _SORT_MAP,
-    _SUMMARY_COLS,
-    _dia_siguiente,
-    _iso_guard,
+    Clausula,
+    _columnas_resumen,
+    _nucleo,
+    _orden,
     _plegado,
     tecnologia_en_csv,
 )
-from db.sql_fragments import escape_like, exclude_duplicados_sql, tecnologia_tokens_sql
-from db.terminos_busqueda import a_core, plegar, texto_libre_sql
+from db.repositories.licitaciones.listado import pagina
+from db.sql_fragments import (
+    escape_like,
+    exclude_duplicados_sql,
+    fecha_valida_sql,
+    tecnologia_tokens_sql,
+)
+from db.terminos_busqueda import a_core, patron_literal, texto_libre_sql
 from shared.estados import abierta_core
 
-#: Los órdenes del listado y dos que solo ofrece la búsqueda. Van con
-#: ``NULLS LAST``: en Postgres un ``DESC`` a secas abre con las filas sin importe.
-_ORDENES_BUSQUEDA: dict[str, UnaryExpression[object]] = {
-    **_SORT_MAP,
-    "fecha_limite": licitaciones.c.fecha_limite.asc().nulls_last(),
-    "importe_mayor": licitaciones.c.importe.desc().nulls_last(),
-}
+
+def _orden_busqueda(sort: str | None) -> UnaryExpression[object]:
+    """Los órdenes del listado y dos que solo ofrece la búsqueda.
+
+    Esos dos van con ``NULLS LAST``: en Postgres un ``DESC`` a secas abre con las
+    filas sin importe.
+    """
+    if sort == "fecha_limite":
+        return _nucleo("fecha_limite").asc().nulls_last()
+    if sort == "importe_mayor":
+        return _nucleo("importe").desc().nulls_last()
+    return _orden(sort)
 
 
 class BusquedaMixin:
@@ -89,8 +86,8 @@ class BusquedaMixin:
         y ``usar_fts``). ``cpv`` casa por prefijo y ``organo`` por subcadena
         plegada, como en el listado.
         """
-        order = _ORDENES_BUSQUEDA.get(sort or "", _DEFAULT_ORDER)
-        base_clauses: list[ColumnElement[bool] | TextClause] = []
+        order = _orden_busqueda(sort)
+        base_clauses: list[Clausula] = []
         if solo_con_tecnologia:
             base_clauses.append(
                 and_(
@@ -131,45 +128,30 @@ class BusquedaMixin:
         if solo_abiertas:
             base_clauses.append(abierta_core(licitaciones.c.estado))
         if cierre_desde or cierre_hasta:
-            base_clauses.append(_iso_guard(licitaciones.c.fecha_limite))
+            base_clauses.append(text(fecha_valida_sql("fecha_limite", "licitaciones")))
         if cierre_desde:
-            base_clauses.append(licitaciones.c.fecha_limite >= cierre_desde)
+            base_clauses.append(_nucleo("fecha_limite") >= cierre_desde)
         if cierre_hasta:
-            base_clauses.append(licitaciones.c.fecha_limite < _dia_siguiente(cierre_hasta))
+            base_clauses.append(_nucleo("fecha_limite") < dia_siguiente(cierre_hasta))
         if organo:
             base_clauses.append(
-                _plegado(licitaciones.c.organo_contratacion).like(
-                    f"%{escape_like(plegar(organo))}%"
-                )
+                _plegado(licitaciones.c.organo_contratacion).like(patron_literal(organo))
             )
         if cpv:
             base_clauses.append(
                 or_(*[licitaciones.c.cpv.like(f"{escape_like(codigo)}%") for codigo in cpv])
             )
 
-        def _ejecutar(
-            clauses: list[ColumnElement[bool] | TextClause], orden: ColumnElement[object]
-        ) -> tuple[list[LicitacionBusquedaRow], int]:
-            base: Select[tuple[object, ...]] = select(
-                *_SUMMARY_COLS, licitaciones.c.importe_tipo
-            ).select_from(licitaciones)
-            if clauses:
-                base = base.where(and_(*clauses))
-            count_stmt = select(func.count()).select_from(base.subquery())
-            # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
-            data_stmt = base.order_by(orden, licitaciones.c.id_externo).limit(limit).offset(offset)
-            count_sql, count_params = compile_query(count_stmt)
-            data_sql, data_params = compile_query(data_stmt)
-            with connect_read() as c:
-                total = -1
-                if with_total:
-                    row = c.execute(count_sql, count_params).fetchone()
-                    total = int(row[0]) if row else 0
-                items = typed_rows(
-                    LicitacionBusquedaRow, rows_to_dicts(c.execute(data_sql, data_params))
-                )
-            return items, total
-
+        ejecutar = partial(
+            pagina,
+            LicitacionBusquedaRow,
+            [*_columnas_resumen(), licitaciones.c.importe_tipo],
+            limit=limit,
+            offset=offset,
+            with_total=with_total,
+        )
+        # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
+        desempate = licitaciones.c.id_externo
         texto_q = q.strip() if q else ""
         if texto_q and usar_fts:
             tsq = func.websearch_to_tsquery("spanish", texto_q)
@@ -179,34 +161,16 @@ class BusquedaMixin:
                 if sort
                 else func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq).desc()
             )
-            items, total = _ejecutar([*base_clauses, fts_clause], fts_order)
+            items, total = ejecutar([*base_clauses, fts_clause], fts_order, desempate)
             if total > 0 or (not with_total and items):
                 return items, total
 
-        clauses = list(base_clauses)
         if texto_q:
-            clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
-        return _ejecutar(clauses, order)
+            base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
+        return ejecutar(base_clauses, order, desempate)
 
-    def search_fts_docs(
-        self,
-        query: str,
-        *,
-        ccaa: str | Sequence[str] | None = None,
-        tecnologia: str | Sequence[str] | None = None,
-        fecha_desde: str | None = None,
-        fecha_hasta: str | None = None,
-        limit: int = 20,
-    ) -> list[dict[str, Any]]:
-        """Búsqueda por ``search_vector`` con metadatos completos (para RAG endpoint).
-
-        Los filtros son los de :func:`ambito_busqueda_sql`, los mismos que
-        aplica la fusión híbrida.
-        """
-        ambito, valores = ambito_busqueda_sql(
-            "l", ccaa=ccaa, tecnologia=tecnologia, fecha_desde=fecha_desde, fecha_hasta=fecha_hasta
-        )
-        where = " AND ".join(["l.search_vector @@ websearch_to_tsquery('spanish', %s)", *ambito])
+    def search_fts_docs(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Búsqueda por ``search_vector`` con metadatos completos (para el MCP y el RAG)."""
         cols = (
             "l.id_externo, l.titulo, l.organo_contratacion, l.importe, "
             "l.descripcion, l.url, l.fecha_publicacion, l.ccaa, l.estado, l.tecnologia"
@@ -214,9 +178,9 @@ class BusquedaMixin:
         with connect_read() as c:
             cur = c.execute(
                 f"SELECT {cols} FROM licitaciones l "
-                f"WHERE {where} "
+                "WHERE l.search_vector @@ websearch_to_tsquery('spanish', %s) "
                 "ORDER BY ts_rank_cd(l.search_vector, websearch_to_tsquery('spanish', %s)) DESC "
                 "LIMIT %s",
-                [query, *valores, query, limit],
+                (query, query, limit),
             )
             return rows_to_dicts(cur)

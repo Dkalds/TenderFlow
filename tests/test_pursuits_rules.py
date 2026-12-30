@@ -1,595 +1,330 @@
-"""Reglas de negocio del workflow de oportunidades.
+"""Reglas de negocio del workflow de oportunidades, su ledger y sus métricas.
 
-``test_pursuits.py`` cubre el camino feliz completo (crear → cualificar →
-decidir → presentar → ganar) y el ledger append-only. Este módulo cubre lo
-contrario: cada guarda que impide que una oportunidad llegue a un estado
-incoherente. Son las validaciones que separan un funnel fiable de uno que
-acumula datos que ninguna métrica puede interpretar después.
-
-Expediente u oportunidad inexistentes, decisión sin motivo y versión caducada se
-prueban por HTTP, con su código, en ``test_pursuits_api_contract.py``.
+Cada guarda que impide que una oportunidad llegue a un estado incoherente: son
+las que separan un funnel fiable de uno cuyos datos ninguna métrica puede
+interpretar después. Los códigos HTTP de cada error, en
+``test_pursuits_api_contract.py``.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+import json
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+from unittest.mock import MagicMock
 
+import psycopg.errors
 import pytest
 
+from db.database import connect
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
+from services.analytics.scoring import ScoringFilters, get_scoring
 from services.organizations import OrganizationAccessError
 from services.pursuits import (
     PursuitTransitionError,
     PursuitValidationError,
     create_pursuit,
     get_pursuit,
+    list_pursuits,
     update_pursuit,
 )
 from services.pursuits_metricas import get_metrics
 from shared.dates import hoy_peninsular
-from shared.dto import PursuitCreate, PursuitUpdate
+from shared.dto import PursuitCreate, PursuitDetail, PursuitMetrics, PursuitUpdate
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
+
+_LIC = "LIC-RULES-1"
+_GO = {"decision": "go", "decision_reason": "Encaje estratégico"}
+_NO_GO = {"decision": "no_go", "decision_reason": "Fuera de perímetro"}
+
+# Parches con los que se llega a cada fase por el camino canónico.
+_CUALIFICADA = [{"status": "qualifying"}]
+_CON_GO = [*_CUALIFICADA, {"status": "go_no_go", **_GO}]
+_PRESENTADA = [*_CON_GO, {"status": "preparing"}, {"status": "submitted", "offer_price_eur": 900}]
+_GANADA = [*_PRESENTADA, {"status": "won", "awarded_amount_eur": 900}]
 
 
-def _user(email: str) -> int:
-    from db.users import create_user
+@dataclass(frozen=True)
+class Oportunidad:
+    owner: int
+    org: int
+    id: int
 
-    return create_user(email=email, password_hash="test-hash", display_name=email.split("@")[0])
+    def ver(self) -> PursuitDetail:
+        return get_pursuit(self.owner, self.id, organization_id=self.org)
 
-
-def _licitacion(db_mod, id_externo: str = "LIC-RULES-1") -> None:
-    with db_mod.connect() as conn:
-        conn.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, fecha_limite, fecha_extraccion) VALUES (%s, %s, %s, %s)",
-            (id_externo, "Servicio SAP", "2026-12-01T12:00:00+00:00", "2026-07-30T10:00:00+00:00"),
+    def mover(self, *, clave: str | None = None, **campos: Any) -> PursuitDetail:
+        return update_pursuit(
+            self.owner,
+            self.id,
+            PursuitUpdate(**campos),
+            organization_id=self.org,
+            idempotency_key=clave,
         )
 
+    def recorrer(self, parches: list[dict[str, Any]]) -> None:
+        for parche in parches:
+            self.mover(**parche)
 
-def _org(db_mod, email: str = "rules-owner@example.test") -> tuple[int, int]:
-    """Devuelve ``(owner_id, organization_id)`` con una licitación disponible."""
-    owner = _user(email)
-    organization = OrganizationRepository().create_organization("Equipo reglas", owner)
-    _licitacion(db_mod)
-    return owner, int(organization["id"])
+    def metricas(self, **periodo: datetime) -> PursuitMetrics:
+        return get_metrics(self.owner, organization_id=self.org, **periodo)
+
+    def forzar(self, **columnas: str | None) -> None:
+        """Escribe en la fila sin pasar por el servicio."""
+        asignaciones = ", ".join(f"{columna} = %s" for columna in columnas)
+        with connect() as conn:
+            conn.execute(
+                f"UPDATE pursuits SET {asignaciones} WHERE id = %s",  # noqa: S608 -- columnas fijadas por el test
+                (*columnas.values(), self.id),
+            )
 
 
-def _open(owner: int, organization_id: int, licitacion_id: str = "LIC-RULES-1") -> int:
-    pursuit, _ = create_pursuit(
-        owner,
-        PursuitCreate(licitacion_id=licitacion_id, organization_id=organization_id),
-    )
-    return pursuit.id
-
-
-def _advance(owner: int, organization_id: int, pursuit_id: int, **fields: object) -> None:
-    update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(**fields),  # type: ignore[arg-type]  # kwargs tipados por el DTO
-        organization_id=organization_id,
+def _abrir(user_id: int, org: int, licitacion_id: str = _LIC, **campos: Any) -> tuple[Any, bool]:
+    return create_pursuit(
+        user_id, PursuitCreate(licitacion_id=licitacion_id, organization_id=org, **campos)
     )
 
 
-def _reach_submitted(owner: int, organization_id: int, pursuit_id: int) -> None:
-    """Lleva la oportunidad hasta ``submitted`` por el camino canónico."""
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="go_no_go",
-        decision="go",
-        decision_reason="Encaje estratégico",
-    )
-    _advance(owner, organization_id, pursuit_id, status="preparing")
-    _advance(owner, organization_id, pursuit_id, status="submitted", offer_price_eur=900)
+@pytest.fixture()
+def pursuit(tmp_db: Any) -> Oportunidad:
+    """Una oportunidad recién abierta en una organización compartida."""
+    owner = crear_usuario("owner@example.test")
+    org = int(OrganizationRepository().create_organization("Equipo", owner)["id"])
+    sembrar_licitacion(_LIC, "Servicio SAP")
+    return Oportunidad(owner, org, _abrir(owner, org)[0].id)
 
 
-# ── Responsable y edición ────────────────────────────────────────────────
+def test_personal_organization_is_idempotent(tmp_db):
+    user_id = crear_usuario("personal@example.test")
+    repo = OrganizationRepository()
+
+    first = repo.ensure_personal_organization(user_id)
+
+    assert first["role"] == "owner"
+    assert repo.ensure_personal_organization(user_id)["id"] == first["id"]
+    with connect() as conn:
+        [count] = conn.execute(
+            "SELECT COUNT(*) FROM organizations WHERE personal_owner_user_id = %s", (user_id,)
+        ).fetchone()
+    assert count == 1
 
 
-def test_responsible_must_be_an_active_member(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    outsider = _user("rules-outsider@example.test")
-    pursuit_id = _open(owner, organization_id)
+def test_shared_members_see_the_same_pursuit(pursuit):
+    member = crear_usuario("member@example.test")
+    OrganizationRepository().add_membership(pursuit.org, member, "member")
+
+    sembrar_licitacion("LIC-RULES-2", "Otra")
+    _, created = _abrir(pursuit.owner, pursuit.org, "LIC-RULES-2", responsible_user_id=member)
+    duplicate, duplicate_created = _abrir(member, pursuit.org)
+
+    assert (created, duplicate_created) == (True, False)
+    assert duplicate.id == pursuit.id
+    assert list_pursuits(member, organization_id=pursuit.org).total == 2
+    assert len(pursuit.ver().events) == 1
+
+
+def test_responsible_must_be_an_active_member(pursuit):
+    outsider = crear_usuario("outsider@example.test")
 
     with pytest.raises(OrganizationAccessError, match="miembro activo"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(responsible_user_id=outsider),
-            organization_id=organization_id,
-        )
+        pursuit.mover(responsible_user_id=outsider)
 
 
-def test_an_unchanged_patch_is_a_no_op_without_a_new_event(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    before = get_pursuit(owner, pursuit_id, organization_id=organization_id)
-    after = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(status="identified"),
-        organization_id=organization_id,
-    )
+def test_an_unchanged_patch_is_a_no_op_without_a_new_event(pursuit):
+    before = pursuit.ver()
+    after = pursuit.mover(status="identified")
 
     assert after.version == before.version
     assert len(after.events) == len(before.events) == 1
 
 
-# ── Decisión go/no-go ────────────────────────────────────────────────────
+# ── Guardas ──────────────────────────────────────────────────────────────
 
 
-def test_reverting_a_decision_to_pending_clears_its_timestamp(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="go_no_go",
-        decision="go",
-        decision_reason="Encaje estratégico",
-    )
+@pytest.mark.parametrize(
+    ("previos", "parche", "motivo"),
+    [
+        pytest.param(
+            [*_CUALIFICADA, {"status": "go_no_go", "decision": "pending"}],
+            {"status": "preparing"},
+            "decisión go",
+            id="preparar_exige_go",
+        ),
+        # Un no-go dejando la oportunidad en ``identified`` la abandonaría abierta.
+        pytest.param([], _NO_GO, "no-go", id="no_go_cierra"),
+        pytest.param(
+            _PRESENTADA,
+            {"status": "won", "outcome": "lost", "awarded_amount_eur": 100},
+            "no coincide",
+            id="resultado_contradictorio",
+        ),
+        pytest.param(
+            [], {"status": "qualifying", "outcome": "won"}, "estado terminal", id="final_en_abierta"
+        ),
+        pytest.param(_PRESENTADA, {"status": "won"}, "importe adjudicado", id="ganar_sin_importe"),
+    ],
+)
+def test_a_broken_rule_is_rejected(pursuit, previos, parche, motivo):
+    pursuit.recorrer(previos)
 
-    decided = get_pursuit(owner, pursuit_id, organization_id=organization_id)
-    assert decided.decision_at is not None
-
-    reverted = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(decision="pending", decision_reason=None),
-        organization_id=organization_id,
-    )
-    assert reverted.decision_at is None
-
-
-def test_preparing_an_offer_requires_a_go_decision(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="go_no_go",
-        decision="pending",
-    )
-
-    with pytest.raises(PursuitValidationError, match="decisión go"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="preparing"),
-            organization_id=organization_id,
-        )
+    with pytest.raises(PursuitValidationError, match=motivo):
+        pursuit.mover(**parche)
 
 
-def test_a_no_go_decision_must_close_the_pursuit(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
+@pytest.mark.parametrize(
+    ("previos", "parche", "salto"),
+    [
+        ([], {"status": "won", "awarded_amount_eur": 100}, "identified -> won"),
+        ([], {"status": "preparing"}, "identified -> preparing"),
+        # El atajo del GO no llega más allá: presentar es otro paso.
+        ([], {"status": "submitted", **_GO}, "identified -> submitted"),
+        ([{"status": "withdrawn", **_NO_GO}], {"status": "qualifying"}, "withdrawn -> qualifying"),
+    ],
+)
+def test_a_jump_over_the_workflow_is_rejected(pursuit, previos, parche, salto):
+    pursuit.recorrer(previos)
 
-    # Un no-go dejando la oportunidad en ``identified`` la abandonaría abierta.
-    with pytest.raises(PursuitValidationError, match="no-go"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(decision="no_go", decision_reason="Fuera de perímetro"),
-            organization_id=organization_id,
-        )
-
-
-def test_a_no_go_that_withdraws_the_pursuit_is_accepted(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    withdrawn = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(status="withdrawn", decision="no_go", decision_reason="Fuera de perímetro"),
-        organization_id=organization_id,
-    )
-
-    assert withdrawn.status == "withdrawn"
-    assert withdrawn.outcome == "cancelled"
-    assert withdrawn.closed_at is not None
+    with pytest.raises(PursuitTransitionError, match=salto):
+        pursuit.mover(**parche)
 
 
-# ── Coherencia estado ↔ resultado ────────────────────────────────────────
-
-
-def test_an_outcome_alone_infers_its_terminal_status(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _reach_submitted(owner, organization_id, pursuit_id)
-
-    # F3.1/D37: cerrar como perdida exige el motivo **codificado**, no sólo el
-    # texto libre. El texto sigue viajando porque explica el caso concreto; el
-    # código es lo que permite agregarlo.
-    detail = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(outcome="lost", outcome_reason="Precio", outcome_reason_code="precio"),
-        organization_id=organization_id,
-    )
-
-    assert detail.status == "lost"
-    assert detail.closed_at is not None
-    assert detail.outcome_reason_code == "precio"
-
-
-def test_a_cancelled_outcome_infers_withdrawn(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    detail = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(outcome="cancelled", outcome_reason="Cliente cancela"),
-        organization_id=organization_id,
-    )
-
-    assert detail.status == "withdrawn"
-
-
-def test_a_terminal_status_rejects_a_contradictory_outcome(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _reach_submitted(owner, organization_id, pursuit_id)
-
-    with pytest.raises(PursuitValidationError, match="no coincide"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="won", outcome="lost", awarded_amount_eur=100),
-            organization_id=organization_id,
-        )
-
-
-def test_a_non_terminal_status_rejects_a_final_outcome(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    with pytest.raises(PursuitValidationError, match="estado terminal"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="qualifying", outcome="won"),
-            organization_id=organization_id,
-        )
-
-
-def test_winning_requires_an_amount_or_a_justification(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _reach_submitted(owner, organization_id, pursuit_id)
-
-    with pytest.raises(PursuitValidationError, match="importe adjudicado"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="won"),
-            organization_id=organization_id,
-        )
-
-    justified = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(status="won", outcome_reason="Adjudicación pendiente de importe"),
-        organization_id=organization_id,
-    )
-    assert justified.outcome == "won"
-
-
-def test_closing_requires_a_submitted_offer(tmp_db):
-    """Guarda defensiva: ``won``/``lost`` sin oferta presentada es incoherente.
-
-    El workflow no permite llegar aquí, porque pasar por ``submitted`` sella
-    ``submitted_at``. Se fuerza el estado inconsistente en BD para comprobar
-    que la regla sigue defendiendo el dato si algo lo corrompiera.
-    """
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _reach_submitted(owner, organization_id, pursuit_id)
-
-    with db_mod.connect() as conn:
-        conn.execute("UPDATE pursuits SET submitted_at = NULL WHERE id = %s", (pursuit_id,))
+def test_closing_requires_a_submitted_offer(pursuit):
+    """El workflow sella ``submitted_at`` siempre: se corrompe la fila para probar la guarda."""
+    pursuit.recorrer(_PRESENTADA)
+    pursuit.forzar(submitted_at=None)
 
     with pytest.raises(PursuitValidationError, match="oferta presentada"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="won", awarded_amount_eur=100),
-            organization_id=organization_id,
-        )
+        pursuit.mover(status="won", awarded_amount_eur=100)
 
 
-def test_the_transition_table_rejects_a_jump_over_the_workflow(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
+@pytest.mark.parametrize(
+    ("previos", "parche", "cierre"),
+    [
+        pytest.param([], {"status": "withdrawn", **_NO_GO}, ("withdrawn", "cancelled"), id="no_go"),
+        pytest.param(
+            [],
+            {"outcome": "cancelled", "outcome_reason": "Cliente cancela"},
+            ("withdrawn", "cancelled"),
+            id="solo_resultado_cancelada",
+        ),
+        pytest.param(
+            _PRESENTADA,
+            {"outcome": "lost", "outcome_reason": "Precio", "outcome_reason_code": "precio"},
+            ("lost", "lost"),
+            id="solo_resultado_perdida",
+        ),
+        pytest.param(
+            _PRESENTADA,
+            {"status": "won", "outcome_reason": "Adjudicación pendiente de importe"},
+            ("won", "won"),
+            id="ganada_sin_importe_justificada",
+        ),
+    ],
+)
+def test_status_and_outcome_infer_each_other_when_closing(pursuit, previos, parche, cierre):
+    pursuit.recorrer(previos)
 
-    with pytest.raises(PursuitTransitionError, match="identified -> preparing"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="preparing"),
-            organization_id=organization_id,
-        )
+    detail = pursuit.mover(**parche)
 
-
-def test_a_terminal_pursuit_accepts_no_further_transition(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="withdrawn",
-        decision="no_go",
-        decision_reason="Fuera de perímetro",
-    )
-
-    with pytest.raises(PursuitTransitionError):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="qualifying"),
-            organization_id=organization_id,
-        )
+    assert (detail.status, detail.outcome) == cierre
+    assert detail.closed_at is not None
+    assert detail.outcome_reason_code == parche.get("outcome_reason_code")
 
 
-# ── Métricas ─────────────────────────────────────────────────────────────
+def test_reverting_a_decision_to_pending_clears_its_timestamp(pursuit):
+    pursuit.recorrer(_CON_GO)
+    assert pursuit.ver().decision_at is not None
+
+    assert pursuit.mover(decision="pending", decision_reason=None).decision_at is None
 
 
-def test_metrics_reject_an_inverted_period(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-
-    with pytest.raises(PursuitValidationError, match="period_to"):
-        get_metrics(
-            owner,
-            organization_id=organization_id,
-            period_from=datetime(2026, 7, 1, tzinfo=UTC),
-            period_to=datetime(2026, 6, 1, tzinfo=UTC),
-        )
-
-
-def test_metrics_window_excludes_pursuits_outside_the_period(tmp_db):
-    """Un periodo naive se interpreta como UTC, no se rechaza."""
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    with db_mod.connect() as conn:
-        conn.execute(
-            "UPDATE pursuits SET identified_at = %s WHERE id = %s",
-            ("2020-01-01T00:00:00+00:00", pursuit_id),
-        )
-
-    inside = get_metrics(
-        owner,
-        organization_id=organization_id,
-        period_from=datetime(2019, 1, 1),
-        period_to=datetime(2021, 1, 1),
-    )
-    outside = get_metrics(
-        owner,
-        organization_id=organization_id,
-        period_from=datetime(2026, 1, 1),
-        period_to=datetime(2027, 1, 1),
-    )
-
-    assert inside.pursuits_identified == 1
-    assert outside.pursuits_identified == 0
-    assert outside.win_rate is None
-    assert outside.awarded_amount_eur == 0
-
-
-def test_median_decision_time_is_reported_in_hours(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="go_no_go",
-        decision="go",
-        decision_reason="Encaje estratégico",
-    )
-
-    with db_mod.connect() as conn:
-        conn.execute(
-            "UPDATE pursuits SET identified_at = %s, decision_at = %s WHERE id = %s",
-            ("2026-07-01T00:00:00+00:00", "2026-07-02T12:00:00+00:00", pursuit_id),
-        )
-
-    metrics = get_metrics(owner, organization_id=organization_id)
-    assert metrics.median_decision_time_hours == 36.0
-
-
-def test_unparseable_timestamps_do_not_break_the_metrics(tmp_db):
-    """Una fila con fechas corruptas se omite del cálculo, no lo tumba."""
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    with db_mod.connect() as conn:
-        conn.execute(
-            "UPDATE pursuits SET identified_at = %s, decision_at = %s WHERE id = %s",
-            ("no-es-una-fecha", "tampoco", pursuit_id),
-        )
-
-    metrics = get_metrics(owner, organization_id=organization_id)
-    assert metrics.pursuits_identified == 1
-    assert metrics.median_decision_time_hours is None
-
-
-# ── Repositorio: filtros y ledger ────────────────────────────────────────
-
-
-def test_list_filters_by_status_and_responsible(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    _licitacion(db_mod, "LIC-RULES-2")
-    first = _open(owner, organization_id)
-    second = _open(owner, organization_id, "LIC-RULES-2")
-    _advance(owner, organization_id, second, status="qualifying")
-
-    repo = PursuitRepository()
-    qualifying, total_qualifying = repo.list_scoped(organization_id, status="qualifying")
-    mine, _ = repo.list_scoped(organization_id, responsible_user_id=owner)
-    nobody, total_nobody = repo.list_scoped(organization_id, responsible_user_id=owner + 999)
-
-    assert [row["id"] for row in qualifying] == [second]
-    assert total_qualifying == 1
-    assert {row["id"] for row in mine} == {first, second}
-    assert nobody == [] and total_nobody == 0
-
-
-def test_update_refuses_a_column_outside_the_allowlist(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    with pytest.raises(ValueError, match="no permitidas"):
-        PursuitRepository().update(
-            organization_id=organization_id,
-            pursuit_id=pursuit_id,
-            actor_user_id=owner,
-            changes={"organization_id": 42},
-            expected_version=1,
-            event_payload={},
-        )
-
-
-def test_gdpr_export_returns_each_table_under_its_own_key(tmp_db):
-    """Regresión: la conexión expone un solo cursor y ``execute`` lo reemplaza.
-
-    Con dos cursores abiertos antes de consumirlos, el export devolvía las filas
-    de ``pursuit_events`` bajo la clave ``pursuits`` y una lista vacía de
-    eventos — un derecho de acceso que entrega la tabla equivocada.
-    """
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    repo = PursuitRepository()
-
-    exported = repo.export_personal_data(owner)
-
-    assert [row["id"] for row in exported["pursuits"]] == [pursuit_id]
-    assert [row["licitacion_id"] for row in exported["pursuits"]] == ["LIC-RULES-1"]
-    assert [row["event_type"] for row in exported["pursuit_events"]] == ["pursuit.created"]
-    assert exported["pursuit_events"][0]["actor_user_id"] == owner
-
-
-def test_gdpr_anonymisation_keeps_the_ledger_intact(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    repo = PursuitRepository()
-
-    repo.anonymize_user_references(owner)
-
-    row = repo.get(organization_id, pursuit_id)
-    assert row is not None
-    assert row["responsible_user_id"] is None
-    # El ledger es append-only: el actor histórico no se reescribe.
-    assert repo.list_events(organization_id, pursuit_id)[0]["actor_user_id"] == owner
-
-
-def test_a_corrupt_event_payload_degrades_to_an_empty_dict(tmp_db):
-    """El ledger es append-only, así que la fila corrupta se inserta, no se edita."""
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    with db_mod.connect() as conn:
-        conn.execute(
-            "INSERT INTO pursuit_events "
-            "(pursuit_id, organization_id, event_type, actor_user_id, payload_json, created_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
-            (
-                pursuit_id,
-                organization_id,
-                "pursuit.updated",
-                owner,
-                "{no es json",
-                "2026-07-30T11:00:00+00:00",
-            ),
-        )
-
-    events = PursuitRepository().list_events(organization_id, pursuit_id)
-    assert len(events) == 2
-    assert events[0]["payload"]["status"] == "identified"
-    assert events[1]["payload"] == {}
-
-
-# ── El GO salta a preparación ────────────────────────────────────────────
-
-
-def test_a_go_decision_can_jump_straight_to_preparing(tmp_db):
-    """Decidir desde la agenda: un solo cambio, de «Identificada» a preparar.
-
-    Las fases previas existen para llegar a la decisión; con el GO y su motivo
-    en el mismo cambio no queda nada que tengan que frenar. El salto deja el
-    mismo rastro que el camino largo: decisión fechada y un evento con el
-    cambio de fase.
-    """
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    detail = update_pursuit(
-        owner,
-        pursuit_id,
-        PursuitUpdate(status="preparing", decision="go", decision_reason="Encaje estratégico"),
-        organization_id=organization_id,
-    )
+def test_a_go_decision_can_jump_straight_to_preparing(pursuit):
+    """Decidir desde la agenda deja el mismo rastro que el camino largo."""
+    detail = pursuit.mover(status="preparing", **_GO)
 
     assert (detail.status, detail.decision) == ("preparing", "go")
     assert detail.decision_at is not None
     # Por tipo y no por posición: entrar en preparación instancia la plantilla
     # de tareas, que puede dejar sus propios eventos detrás.
-    cambios = [
-        evento.payload.get("changes", {})
-        for evento in detail.events
-        if evento.event_type == "pursuit.updated"
-    ]
+    cambios = [e.payload["changes"] for e in detail.events if e.event_type == "pursuit.updated"]
     assert cambios[-1]["status"] == {"from": "identified", "to": "preparing"}
 
 
-def test_the_jump_does_not_reach_past_preparing(tmp_db):
-    """Lo que sigue a la decisión no se salta: presentar es otro paso."""
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
+def test_un_importe_ya_guardado_se_puede_corregir(pursuit):
+    """El importe anterior va al historial, y la BD lo da como ``Decimal``."""
+    pursuit.mover(offer_price_eur=900)
+    detail = pursuit.mover(offer_price_eur=850.5)
 
-    with pytest.raises(PursuitTransitionError, match="identified -> submitted"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="submitted", decision="go", decision_reason="Encaje"),
-            organization_id=organization_id,
-        )
+    assert detail.offer_price_eur == 850.5
+    cambios = [e.payload["changes"] for e in detail.events if e.event_type == "pursuit.updated"]
+    assert {"offer_price_eur": {"from": 900, "to": 850.5}} in cambios
+
+
+# ── La puntuación que se sella al abrir ──────────────────────────────────
+
+
+@pytest.fixture()
+def alcance(tmp_db: Any) -> tuple[int, int]:
+    return crear_usuario_con_organizacion("owner@example.test")
+
+
+def _publicar(estado: str = "PUB", dias: int = 20) -> None:
+    limite = (hoy_peninsular() + timedelta(days=dias)).isoformat()
+    sembrar_licitacion(_LIC, "Servicio SAP", estado=estado, fecha_limite=limite)
+
+
+def _sellada(pursuit_id: int) -> tuple[int | None, str | None, dict[str, Any] | None]:
+    with connect() as conn:
+        score, banda, desglose = conn.execute(
+            "SELECT score_al_abrir, banda_al_abrir, desglose_al_abrir FROM pursuits WHERE id = %s",
+            (pursuit_id,),
+        ).fetchone()
+    return score, banda, desglose and json.loads(desglose)
+
+
+def test_abrir_sin_puntuacion_la_sella_y_reabrir_no_vuelve_a_puntuar(alcance, monkeypatch):
+    """CU-10: las entradas que no la mandan (ficha, API…) quedaban en NULL."""
+    _publicar()
+    owner, org = alcance
+    pursuit, _ = _abrir(owner, org)
+
+    del_radar = get_scoring(ScoringFilters(ids=[_LIC]), org, user_id=owner).opportunities[0]
+    esperada = (del_radar.score, del_radar.band, del_radar.desglose)
+    assert _sellada(pursuit.id) == esperada
+
+    puntuar = MagicMock()
+    monkeypatch.setattr("services.analytics.scoring.get_scoring", puntuar)
+    assert _abrir(owner, org)[1] is False
+    puntuar.assert_not_called()
+    assert _sellada(pursuit.id) == esperada
+
+
+def test_abrir_conserva_la_puntuacion_que_se_vio_en_pantalla(alcance):
+    _publicar()
+    pursuit, _ = _abrir(*alcance, score_al_abrir=99, banda_al_abrir="Caliente")
+    assert _sellada(pursuit.id) == (99, "Caliente", None)
+
+
+@pytest.mark.parametrize(("estado", "dias"), [("RES", 20), ("PUB", -1)])
+def test_lo_que_el_radar_no_puntuaria_se_abre_sin_puntuacion(alcance, estado, dias):
+    _publicar(estado, dias)
+    pursuit, _ = _abrir(*alcance)
+    assert _sellada(pursuit.id) == (None, None, None)
+
+
+def test_si_falla_la_puntuacion_la_oportunidad_se_abre_igual(alcance, monkeypatch):
+    _publicar()
+    roto = MagicMock(side_effect=RuntimeError("señales no disponibles"))
+    monkeypatch.setattr("services.analytics.scoring.get_scoring", roto)
+
+    pursuit, created = _abrir(*alcance)
+
+    roto.assert_called_once()
+    assert created is True
+    assert _sellada(pursuit.id) == (None, None, None)
 
 
 # ── Fechas reales de presentación y cierre ───────────────────────────────
@@ -599,36 +334,19 @@ def _hace(dias: int) -> date:
     return hoy_peninsular() - timedelta(days=dias)
 
 
-def test_a_result_recorded_late_counts_on_the_day_it_happened(tmp_db):
+def test_a_result_recorded_late_counts_on_the_day_it_happened(pursuit):
     """CU-24: registrarla hoy no la mete en el trimestre de hoy."""
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="preparing",
-        decision="go",
-        decision_reason="Encaje",
-    )
-    _advance(owner, organization_id, pursuit_id, status="submitted", fecha_presentacion=_hace(300))
-    _advance(
-        owner,
-        organization_id,
-        pursuit_id,
-        status="won",
-        awarded_amount_eur=900,
-        fecha_cierre=_hace(200),
-    )
+    pursuit.mover(status="preparing", **_GO)
+    pursuit.mover(status="submitted", fecha_presentacion=_hace(300))
+    pursuit.mover(status="won", awarded_amount_eur=900, fecha_cierre=_hace(200))
 
-    detail = get_pursuit(owner, pursuit_id, organization_id=organization_id)
+    detail = pursuit.ver()
     assert hoy_peninsular(detail.submitted_at) == _hace(300)
     assert hoy_peninsular(detail.closed_at) == _hace(200)
 
     # Y se corrige después de cerrada, dejando rastro de qué cambió.
-    _advance(owner, organization_id, pursuit_id, fecha_cierre=_hace(100))
-    detail = get_pursuit(owner, pursuit_id, organization_id=organization_id)
+    pursuit.mover(fecha_cierre=_hace(100))
+    detail = pursuit.ver()
     assert hoy_peninsular(detail.closed_at) == _hace(100)
     cambio = detail.events[-1].payload["changes"]["closed_at"]
     assert cambio["from"].startswith(_hace(200).isoformat())
@@ -636,32 +354,151 @@ def test_a_result_recorded_late_counts_on_the_day_it_happened(tmp_db):
 
 
 @pytest.mark.parametrize(
-    ("fields", "motivo"),
+    ("previos", "campo", "hace_dias", "motivo"),
     [
-        ({"fecha_cierre": -1}, "futura"),
-        ({"fecha_cierre": 400}, "anterior a la presentación"),
-        ({"fecha_presentacion": -1}, "futura"),
+        (_GANADA, "fecha_cierre", -1, "futura"),
+        (_GANADA, "fecha_cierre", 400, "anterior a la presentación"),
+        (_GANADA, "fecha_presentacion", -1, "futura"),
+        ([], "fecha_cierre", 3, "oportunidad cerrada"),
+        ([], "fecha_presentacion", 3, "oferta presentada"),
     ],
 )
-def test_impossible_dates_are_rejected(tmp_db, fields, motivo):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _reach_submitted(owner, organization_id, pursuit_id)
-    _advance(owner, organization_id, pursuit_id, status="won", awarded_amount_eur=900)
+def test_impossible_dates_are_rejected(pursuit, previos, campo, hace_dias, motivo):
+    pursuit.recorrer(previos)
 
     with pytest.raises(PursuitValidationError, match=motivo):
-        _advance(
-            owner, organization_id, pursuit_id, **{campo: _hace(d) for campo, d in fields.items()}
+        pursuit.mover(**{campo: _hace(hace_dias)})
+
+
+# ── Métricas ─────────────────────────────────────────────────────────────
+
+
+def test_workflow_events_and_metrics(pursuit):
+    pursuit.recorrer(_PRESENTADA)
+    detail = pursuit.mover(status="won", awarded_amount_eur=950, clave="close-won-1")
+    retried = pursuit.mover(status="won", awarded_amount_eur=950, clave="close-won-1")
+
+    assert (detail.status, detail.outcome) == ("won", "won")
+    assert retried.version == detail.version
+    assert len(detail.events) == 6
+    metrics = pursuit.metricas()
+    assert metrics.pursuits_identified == 1
+    assert metrics.pursuits_submitted == 1
+    assert metrics.pursuits_won == 1
+    assert metrics.win_rate == 1
+    assert metrics.awarded_amount_eur == 950
+
+
+def test_metrics_window_excludes_pursuits_outside_the_period(pursuit):
+    """Un periodo naive se interpreta como UTC, no se rechaza."""
+    pursuit.forzar(identified_at="2020-01-01T00:00:00+00:00")
+
+    inside = pursuit.metricas(period_from=datetime(2019, 1, 1), period_to=datetime(2021, 1, 1))
+    outside = pursuit.metricas(period_from=datetime(2026, 1, 1), period_to=datetime(2027, 1, 1))
+
+    assert inside.pursuits_identified == 1
+    assert outside.pursuits_identified == 0
+    assert outside.win_rate is None
+    assert outside.awarded_amount_eur == 0
+
+
+@pytest.mark.parametrize(
+    ("identified_at", "decision_at", "horas"),
+    [
+        ("2026-07-01T00:00:00+00:00", "2026-07-02T12:00:00+00:00", 36.0),
+        # Una fila con fechas corruptas se omite del cálculo, no lo tumba.
+        ("no-es-una-fecha", "tampoco", None),
+    ],
+)
+def test_median_decision_time_is_reported_in_hours(pursuit, identified_at, decision_at, horas):
+    pursuit.recorrer(_CON_GO)
+    pursuit.forzar(identified_at=identified_at, decision_at=decision_at)
+
+    metrics = pursuit.metricas()
+
+    assert metrics.pursuits_identified == 1
+    assert metrics.median_decision_time_hours == horas
+
+
+# ── Repositorio: filtros y ledger ────────────────────────────────────────
+
+
+def test_list_filters_by_status_and_responsible(pursuit):
+    sembrar_licitacion("LIC-RULES-2", "Otra")
+    second = Oportunidad(
+        pursuit.owner, pursuit.org, _abrir(pursuit.owner, pursuit.org, "LIC-RULES-2")[0].id
+    )
+    second.recorrer(_CUALIFICADA)
+
+    repo = PursuitRepository()
+    qualifying, total_qualifying = repo.list_scoped(pursuit.org, status="qualifying")
+    mine, _ = repo.list_scoped(pursuit.org, responsible_user_id=pursuit.owner)
+
+    assert [row["id"] for row in qualifying] == [second.id]
+    assert total_qualifying == 1
+    assert {row["id"] for row in mine} == {pursuit.id, second.id}
+    assert repo.list_scoped(pursuit.org, responsible_user_id=pursuit.owner + 999) == ([], 0)
+
+
+def test_update_refuses_a_column_outside_the_allowlist(pursuit):
+    with pytest.raises(ValueError, match="no permitidas"):
+        PursuitRepository().update(
+            organization_id=pursuit.org,
+            pursuit_id=pursuit.id,
+            actor_user_id=pursuit.owner,
+            changes={"organization_id": 42},
+            expected_version=1,
+            event_payload={},
         )
 
 
-def test_an_open_pursuit_has_no_closing_or_submission_date(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
+def test_gdpr_export_returns_each_table_under_its_own_key(pursuit):
+    """La conexión expone un solo cursor: con dos abiertos a la vez, ``pursuits``
+    llevaba las filas de ``pursuit_events``."""
+    exported = PursuitRepository().export_personal_data(pursuit.owner)
 
-    with pytest.raises(PursuitValidationError, match="oportunidad cerrada"):
-        _advance(owner, organization_id, pursuit_id, fecha_cierre=_hace(3))
-    with pytest.raises(PursuitValidationError, match="oferta presentada"):
-        _advance(owner, organization_id, pursuit_id, fecha_presentacion=_hace(3))
+    assert [(r["id"], r["licitacion_id"]) for r in exported["pursuits"]] == [(pursuit.id, _LIC)]
+    assert [(r["event_type"], r["actor_user_id"]) for r in exported["pursuit_events"]] == [
+        ("pursuit.created", pursuit.owner)
+    ]
+
+
+def test_gdpr_anonymisation_keeps_the_ledger_intact(pursuit):
+    repo = PursuitRepository()
+
+    repo.anonymize_user_references(pursuit.owner)
+
+    row = repo.get(pursuit.org, pursuit.id)
+    assert row is not None
+    assert row["responsible_user_id"] is None
+    # El ledger es append-only: el actor histórico no se reescribe.
+    assert repo.list_events(pursuit.org, pursuit.id)[0]["actor_user_id"] == pursuit.owner
+
+
+@pytest.mark.parametrize(
+    "sentencia",
+    [
+        "UPDATE pursuit_events SET event_type = 'tampered' WHERE pursuit_id = %s",
+        "DELETE FROM pursuit_events WHERE pursuit_id = %s",
+    ],
+)
+def test_pursuit_events_reject_update_and_delete(pursuit, sentencia):
+    with (
+        pytest.raises((psycopg.errors.DatabaseError, ValueError), match="append-only"),
+        connect() as conn,
+    ):
+        conn.execute(sentencia, (pursuit.id,))
+
+
+def test_a_corrupt_event_payload_degrades_to_an_empty_dict(pursuit):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO pursuit_events "
+            "(pursuit_id, organization_id, event_type, actor_user_id, payload_json, created_at) "
+            "VALUES (%s, %s, 'pursuit.updated', %s, '{no es json', '2099-07-30T11:00:00+00:00')",
+            (pursuit.id, pursuit.org, pursuit.owner),
+        )
+
+    creado, corrupto = PursuitRepository().list_events(pursuit.org, pursuit.id)
+    assert creado["payload"]["status"] == "identified"
+    assert corrupto["payload"] == {}

@@ -1,173 +1,107 @@
-"""Valida que las reglas de alerta de Prometheus son coherentes (ADR-004).
-
-Los tripwires de persistencia (``observability/alert_rules.yml``) son la
-materialización de los umbrales de ADR-004. Este test garantiza que el YAML es
-parseable, que está cableado en ``prometheus.yml`` vía ``rule_files``, y que las
-alertas documentadas siguen presentes — para que no se borren por accidente al
-editar la config de observabilidad.
-
-``SQLiteBusyErrorsHigh`` y ``DBWriteLatencyHigh`` (nombres pre-ADR-016) se
-retiraron a propósito en 2026-08: la primera monitoreaba
-``sqlite_busy_errors_total``, un contador que ya no existe (ADR-021,
-Postgres-only) y que ``PgPoolAcquireTimeoutHigh`` cubre de forma nativa para
-Postgres; la segunda quedó duplicada por ``PgWriteLatencyHigh`` (mismo
-histograma ``db_write_duration_seconds``, umbral ajustado). No van en
-``_EXPECTED_ALERTS``.
-"""
+"""Las reglas de alerta de Prometheus son coherentes (ADR-004) y miran métricas reales."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
-yaml = pytest.importorskip("yaml")
+from db.events import UMBRAL_PENDIENTES_ALERTA
 
-_ROOT = Path(__file__).resolve().parent.parent
-_RULES = _ROOT / "observability" / "alert_rules.yml"
-_PROM = _ROOT / "observability" / "prometheus.yml"
+_OBSERVABILITY = Path(__file__).resolve().parent.parent / "observability"
 
-_EXPECTED_ALERTS = {
-    "PgWriteLatencyHigh",
-    "PgConcurrentWritersHigh",
+
+def _leer(fichero: str) -> dict[str, Any]:
+    return yaml.safe_load((_OBSERVABILITY / fichero).read_text(encoding="utf-8"))
+
+
+_REGLAS: dict[str, dict[str, Any]] = {
+    regla["alert"]: regla
+    for grupo in _leer("alert_rules.yml")["groups"]
+    for regla in grupo["rules"]
+    if "alert" in regla
 }
 
 
-def _all_alert_names() -> set[str]:
-    data = yaml.safe_load(_RULES.read_text(encoding="utf-8"))
-    names: set[str] = set()
-    for group in data.get("groups", []):
-        for rule in group.get("rules", []):
-            if "alert" in rule:
-                names.add(rule["alert"])
-    return names
+def _expr(nombre: str) -> str:
+    return " ".join(_REGLAS[nombre]["expr"].split())
 
 
-def test_alert_rules_yaml_parses() -> None:
-    data = yaml.safe_load(_RULES.read_text(encoding="utf-8"))
-    assert data.get("groups"), "alert_rules.yml sin grupos"
+def test_los_tripwires_de_persistencia_siguen_presentes() -> None:
+    assert {"PgWriteLatencyHigh", "PgConcurrentWritersHigh"} <= _REGLAS.keys()
 
 
-def test_persistence_tripwires_present() -> None:
-    assert _all_alert_names() >= _EXPECTED_ALERTS, (
-        "Faltan tripwires de persistencia (ADR-004) en alert_rules.yml: "
-        f"{_EXPECTED_ALERTS - _all_alert_names()}"
-    )
+@pytest.mark.parametrize("nombre", sorted(_REGLAS))
+def test_cada_alerta_lleva_expr_y_summary(nombre: str) -> None:
+    assert _REGLAS[nombre].get("expr")
+    assert _REGLAS[nombre].get("annotations", {}).get("summary")
 
 
-def test_every_alert_has_expr_and_annotations() -> None:
-    data = yaml.safe_load(_RULES.read_text(encoding="utf-8"))
-    for group in data["groups"]:
-        for rule in group.get("rules", []):
-            if "alert" not in rule:
-                continue
-            name = rule["alert"]
-            assert rule.get("expr"), f"{name} sin expr"
-            assert rule.get("annotations", {}).get("summary"), f"{name} sin summary"
+def test_las_reglas_estan_cableadas_en_prometheus() -> None:
+    assert any("alert_rules.yml" in f for f in _leer("prometheus.yml").get("rule_files", []))
 
 
-def test_rules_wired_into_prometheus_config() -> None:
-    prom = yaml.safe_load(_PROM.read_text(encoding="utf-8"))
-    rule_files = prom.get("rule_files", [])
-    assert any("alert_rules.yml" in rf for rf in rule_files), (
-        "prometheus.yml no referencia alert_rules.yml en rule_files"
-    )
+# ── Latencia de la API (docs/sli-slo.md) ────────────────────────────────────
 
 
-# ── C3.3: los dos SLO de latencia dejan de ser una frase sin alerta ──────────
-
-_ALERTAS_DE_LATENCIA = {
-    "ApiLatencyP99High": "6",
-    "PublicSurfaceSlow": "3",
-}
-
-
-def test_existen_las_alertas_de_latencia() -> None:
-    """SLO 3 y SLO 6 tenían «Alerta: No implementada» en su propia ficha."""
-    faltan = sorted(_ALERTAS_DE_LATENCIA.keys() - _all_alert_names())
-    assert not faltan, f"faltan las reglas de latencia de C3.3: {faltan}"
-
-
-def _regla(nombre: str) -> dict:
-    data = yaml.safe_load(_RULES.read_text(encoding="utf-8"))
-    for group in data.get("groups", []):
-        for rule in group.get("rules", []):
-            if rule.get("alert") == nombre:
-                return dict(rule)
-    raise AssertionError(f"regla {nombre} no encontrada")
-
-
-@pytest.mark.parametrize("nombre", sorted(_ALERTAS_DE_LATENCIA))
-def test_la_alerta_de_latencia_espera_dos_ventanas(nombre: str) -> None:
-    """`for: 10m` sobre un rate de 5m: dos ventanas completas.
-
-    Sin `for`, un pico de despliegue o un backfill puntual despertaría a
-    alguien. Con menos de 10m, una sola ventana basta y vuelve a ser ruido.
-    """
-    assert _regla(nombre).get("for") == "10m"
-
-
-@pytest.mark.parametrize("nombre", sorted(_ALERTAS_DE_LATENCIA))
-def test_la_alerta_de_latencia_declara_su_slo(nombre: str) -> None:
-    etiquetas = _regla(nombre).get("labels", {})
-    assert etiquetas.get("slo") == _ALERTAS_DE_LATENCIA[nombre], (
-        f"{nombre} debe declarar a qué SLO de docs/sli-slo.md responde"
-    )
-
-
-@pytest.mark.parametrize("nombre", sorted(_ALERTAS_DE_LATENCIA))
-def test_la_alerta_de_latencia_mide_la_metrica_que_dice(nombre: str) -> None:
-    """Sobre `http_request_duration_seconds`, que es la que emite la API.
-
-    Una regla sobre una métrica que nadie emite es una alerta muerta: da
-    impresión de cobertura y no puede dispararse nunca. Es el mismo error que
-    la cabecera de este fichero documenta para la frescura del dato.
-    """
-    expr = _regla(nombre)["expr"]
-    assert "http_request_duration_seconds_bucket" in expr
-    assert "histogram_quantile" in expr
+@pytest.mark.parametrize(
+    ("nombre", "slo"), [("ApiLatencyP99High", "6"), ("PublicSurfaceSlow", "3")]
+)
+def test_la_alerta_de_latencia_mide_su_slo_durante_dos_ventanas(nombre: str, slo: str) -> None:
+    """Con menos de 10m sobre un rate de 5m, un pico de despliegue ya es ruido."""
+    regla = _REGLAS[nombre]
+    assert regla.get("for") == "10m"
+    assert regla.get("labels", {}).get("slo") == slo
+    # La que emite la API: sobre otra métrica no podría dispararse nunca.
+    assert "http_request_duration_seconds_bucket" in regla["expr"]
+    assert "histogram_quantile" in regla["expr"]
 
 
 def test_la_superficie_publica_se_filtra_por_handler() -> None:
-    """`PublicSurfaceSlow` tiene que mirar solo `/api/v1/publico/*`.
-
-    Sin el filtro sería una copia con otro umbral de `ApiLatencyP99High`, y las
-    dos se dispararían juntas sin distinguir qué se degradó.
-    """
-    expr = _regla("PublicSurfaceSlow")["expr"]
-    assert "/api/v1/publico" in expr
+    """Sin el filtro sería una copia de `ApiLatencyP99High` con otro umbral."""
+    assert "/api/v1/publico" in _expr("PublicSurfaceSlow")
 
 
-# ── S4.1: la cola de la outbox tiene alerta, con el umbral de db/events.py ───
+# ── Lectura: un proceso que da 500 a todo sigue sirviendo `/metrics` con `up` a 1 ──
+
+
+def test_api_error_rate_high_mira_los_5xx_del_trafico_real() -> None:
+    regla, expr = _REGLAS["ApiErrorRateHigh"], _expr("ApiErrorRateHigh")
+
+    assert 'http_requests_total{status=~"5.."}' in expr
+    assert "clamp_min" in expr, "sin clamp_min alertaría con tráfico ~0"
+    assert "> 0.05" in expr
+    assert regla["for"] == "5m"
+    assert regla["labels"]["severity"] == "critical"
+    assert regla["annotations"].get("description")
+
+
+def test_pg_read_latency_high_observa_el_histograma_de_lectura() -> None:
+    regla, expr = _REGLAS["PgReadLatencyHigh"], _expr("PgReadLatencyHigh")
+
+    assert "db_read_duration_seconds_bucket" in expr
+    assert "histogram_quantile(0.99" in expr
+    assert "> 5.0" in expr
+    assert regla["for"] == "10m"
+    assert regla["labels"]["severity"] == "warning"
+    assert regla["annotations"].get("description")
+
+
+# ── Outbox y MCP ────────────────────────────────────────────────────────────
 
 
 def test_la_cola_de_eventos_alerta_con_el_umbral_del_codigo() -> None:
-    """`DomainEventsBacklogHigh` y `UMBRAL_PENDIENTES_ALERTA` son el mismo número.
-
-    El umbral vive en dos sitios (la constante de Python y la regla de
-    Prometheus). Si solo cambia uno, la alerta miente sobre lo que vigila.
-    """
-    import re
-
-    from db.events import UMBRAL_PENDIENTES_ALERTA
-
-    regla = _regla("DomainEventsBacklogHigh")
-    match = re.fullmatch(r"\s*domain_events_pending\s*>\s*(\d+)\s*", regla["expr"])
-    assert match, f"expr inesperada: {regla['expr']!r}"
+    """El umbral vive en dos sitios: si solo cambia uno, la alerta miente."""
+    match = re.fullmatch(r"domain_events_pending > (\d+)", _expr("DomainEventsBacklogHigh"))
+    assert match, f"expr inesperada: {_expr('DomainEventsBacklogHigh')!r}"
     assert int(match.group(1)) == UMBRAL_PENDIENTES_ALERTA
-
-
-def test_la_cola_de_eventos_espera_una_hora() -> None:
-    """El plan pide «más de 1.000 durante una hora», no un pico puntual."""
-    assert _regla("DomainEventsBacklogHigh").get("for") == "1h"
+    assert _REGLAS["DomainEventsBacklogHigh"].get("for") == "1h"
 
 
 def test_existen_las_alertas_del_mcp_y_su_scrape_en_render() -> None:
-    """``tenderflow-mcp`` se scrapea en Render y sus alertas vigilan métricas reales."""
-    assert {"McpDown", "McpErrorRateHigh", "McpPoolSaturated"} <= _all_alert_names()
-    render_prom = yaml.safe_load(
-        (_ROOT / "observability" / "prometheus.render.yml").read_text(encoding="utf-8")
-    )
-    jobs = {j["job_name"]: j for j in render_prom.get("scrape_configs", [])}
-    assert "tenderflow-mcp" in jobs
+    assert {"McpDown", "McpErrorRateHigh", "McpPoolSaturated"} <= _REGLAS.keys()
+    jobs = {j["job_name"]: j for j in _leer("prometheus.render.yml")["scrape_configs"]}
     assert jobs["tenderflow-mcp"]["metrics_path"] == "/metrics"

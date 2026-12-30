@@ -1,200 +1,119 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NUMBER_SHORTCUTS, teclaDeOtroControl, useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { legacyRedirects, redirectsDeEspaciosAbsorbidos, SUBRUTAS_MOVIDAS } from "@/lib/space-views";
 import { useUiStore } from "@/lib/ui-store";
 
 const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
-}));
-
-function dispatchKey(key: string, opts: Partial<KeyboardEventInit> = {}) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { key, ...opts }));
+/** Pinta el HTML y devuelve el elemento donde está el foco: el marcado con `id=foco`. */
+function pintar(html: string): HTMLElement {
+  document.body.innerHTML = html;
+  return document.getElementById("foco")!;
 }
 
-beforeEach(() => {
-  push.mockClear();
-  useUiStore.setState({ commandOpen: false, shortcutsHelpOpen: false });
-});
+function pulsar(key: string, opciones: KeyboardEventInit = {}, target: EventTarget = window) {
+  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...opciones }));
+}
 
-afterEach(() => {
-  vi.restoreAllMocks();
+const paletaAbierta = () => useUiStore.getState().commandOpen;
+
+beforeEach(() => useUiStore.setState({ commandOpen: false, shortcutsHelpOpen: false }));
+afterEach(() => void (document.body.innerHTML = ""));
+
+describe("NUMBER_SHORTCUTS", () => {
+  it("cubren los dos espacios primarios y ninguna ruta retirada que solo sobrevive como redirect", () => {
+    const destinos = NUMBER_SHORTCUTS.map((s) => s.href);
+    expect(destinos).toEqual(expect.arrayContaining(["/radar", "/oportunidades"]));
+    const retiradas = [...legacyRedirects(), ...redirectsDeEspaciosAbsorbidos(), ...SUBRUTAS_MOVIDAS];
+    expect(retiradas.filter((r) => destinos.includes(r.source))).toEqual([]);
+  });
 });
 
 describe("useKeyboardShortcuts", () => {
-  it("Ctrl+K toggles the command palette", () => {
+  it.each([
+    ["Ctrl+K", { ctrlKey: true }, ""],
+    ["Cmd+K", { metaKey: true }, ""],
+    ["Ctrl+K escribiendo en un campo", { ctrlKey: true }, '<input id="foco">'],
+  ])("%s abre la paleta", (_caso, opciones, html) => {
     renderHook(() => useKeyboardShortcuts());
-    dispatchKey("k", { ctrlKey: true });
-    expect(useUiStore.getState().commandOpen).toBe(true);
+    pulsar("k", opciones, pintar(html) ?? window);
+    expect(paletaAbierta()).toBe(true);
   });
 
-  it("Cmd+K (metaKey) toggles the command palette", () => {
+  it.each(NUMBER_SHORTCUTS)("«$key» lleva a $href", ({ key, href }) => {
     renderHook(() => useKeyboardShortcuts());
-    dispatchKey("k", { metaKey: true });
-    expect(useUiStore.getState().commandOpen).toBe(true);
-  });
-
-  it.each(NUMBER_SHORTCUTS.map((s) => [s.key, s.href] as const))("pressing '%s' navigates to %s", (key, href) => {
-    renderHook(() => useKeyboardShortcuts());
-    dispatchKey(key);
+    pulsar(key);
     expect(push).toHaveBeenCalledWith(href);
   });
 
-  it("reaches the two primary product spaces, not only the legacy pages", () => {
-    // Los atajos apuntaban a las cinco páginas analíticas legacy; Radar y
-    // Oportunidades, que el producto declara primarios, no tenían ninguno.
-    const destinations = NUMBER_SHORTCUTS.map((s) => s.href);
-    expect(destinations).toContain("/radar");
-    expect(destinations).toContain("/oportunidades");
-  });
-
-  it("ningún atajo apunta a una ruta retirada que solo sobrevive como redirect", () => {
-    // «5» llevaba a `/competidores`, slug heredado que `next.config.ts`
-    // redirige a `/competencia?vista=competidores`: un salto de más y una
-    // etiqueta que no es la del rail.
-    const retiradas = [...legacyRedirects(), ...redirectsDeEspaciosAbsorbidos(), ...SUBRUTAS_MOVIDAS].map(
-      (r) => r.source,
-    );
-    for (const { href } of NUMBER_SHORTCUTS) {
-      expect(retiradas).not.toContain(href);
-    }
-  });
-
-  it("ignores number shortcuts inside a contenteditable", () => {
-    // El guard sólo excluía input/textarea, así que escribir en un editor rico
-    // navegaba fuera de la página.
+  it.each([
+    ["en un campo", '<input id="foco">'],
+    ["en un editor rico", '<div id="foco" contenteditable="true"></div>'],
+    ["en un listbox con su propio typeahead", '<div role="listbox"><div id="foco"></div></div>'],
+  ])("los números no navegan %s", (_caso, html) => {
     renderHook(() => useKeyboardShortcuts());
-    const editor = document.createElement("div");
-    editor.contentEditable = "true";
+    const foco = pintar(html);
     // jsdom no implementa `isContentEditable` a partir del atributo.
-    Object.defineProperty(editor, "isContentEditable", { value: true });
-    document.body.appendChild(editor);
-
-    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
-
-    expect(push).not.toHaveBeenCalled();
-    document.body.removeChild(editor);
-  });
-
-  it("ignores number shortcuts inside a listbox that does its own typeahead", () => {
-    renderHook(() => useKeyboardShortcuts());
-    const listbox = document.createElement("div");
-    listbox.setAttribute("role", "listbox");
-    const option = document.createElement("div");
-    listbox.appendChild(option);
-    document.body.appendChild(listbox);
-
-    option.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
-
-    expect(push).not.toHaveBeenCalled();
-    document.body.removeChild(listbox);
-  });
-
-  it("leaves modified number keys to the browser", () => {
-    // Alt+1 / Ctrl+1 cambian de pestaña; interceptarlos rompía el navegador.
-    renderHook(() => useKeyboardShortcuts());
-    dispatchKey("1", { altKey: true });
+    if (foco.hasAttribute("contenteditable")) Object.defineProperty(foco, "isContentEditable", { value: true });
+    pulsar("1", {}, foco);
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("'?' opens the shortcuts help overlay", () => {
+  it("deja al navegador los números con modificador, y una tecla sin atajo no hace nada", () => {
     renderHook(() => useKeyboardShortcuts());
-    dispatchKey("?");
+    pulsar("1", { altKey: true });
+    pulsar("z");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("«?» abre la ayuda de atajos", () => {
+    renderHook(() => useKeyboardShortcuts());
+    pulsar("?");
     expect(useUiStore.getState().shortcutsHelpOpen).toBe(true);
   });
 
-  it("ignores number shortcuts while typing in an input", () => {
+  it("«/» lleva el foco al buscador de la pantalla", () => {
     renderHook(() => useKeyboardShortcuts());
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    const buscador = pintar('<div data-search-input><input id="foco"></div>');
+    pulsar("/");
+    expect(buscador).toHaveFocus();
+    expect(paletaAbierta()).toBe(false);
+  });
+
+  it.each([
+    ["sin buscador", ""],
+    ["cuyo buscador no admite foco", "<input data-search-input disabled>"],
+  ])("«/» abre la paleta en una pantalla %s", (_caso, html) => {
+    renderHook(() => useKeyboardShortcuts());
+    pintar(html);
+    pulsar("/");
+    expect(paletaAbierta()).toBe(true);
+  });
+
+  it("al desmontar deja de escuchar", () => {
+    renderHook(() => useKeyboardShortcuts()).unmount();
+    pulsar("1");
     expect(push).not.toHaveBeenCalled();
-    document.body.removeChild(input);
-  });
-
-  it("still handles Ctrl+K even when focused on an input", () => {
-    renderHook(() => useKeyboardShortcuts());
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
-    expect(useUiStore.getState().commandOpen).toBe(true);
-    document.body.removeChild(input);
-  });
-
-  it("'/' focuses the search input when present", () => {
-    renderHook(() => useKeyboardShortcuts());
-    const wrapper = document.createElement("div");
-    wrapper.setAttribute("data-search-input", "");
-    const input = document.createElement("input");
-    wrapper.appendChild(input);
-    document.body.appendChild(wrapper);
-    const focusSpy = vi.spyOn(input, "focus");
-
-    dispatchKey("/");
-    expect(focusSpy).toHaveBeenCalled();
-    expect(useUiStore.getState().commandOpen).toBe(false);
-    document.body.removeChild(wrapper);
-  });
-
-  it("'/' abre la paleta en una pantalla sin buscador, o si el suyo no admite foco", () => {
-    // Ninguna pantalla marcaba su buscador, así que la tecla no hacía nada.
-    renderHook(() => useKeyboardShortcuts());
-    dispatchKey("/");
-    expect(useUiStore.getState().commandOpen).toBe(true);
-
-    useUiStore.setState({ commandOpen: false });
-    const inactivo = document.createElement("input");
-    inactivo.setAttribute("data-search-input", "");
-    inactivo.disabled = true;
-    document.body.appendChild(inactivo);
-    dispatchKey("/");
-    expect(useUiStore.getState().commandOpen).toBe(true);
-    document.body.removeChild(inactivo);
-  });
-
-  it("does nothing for an unmapped key", () => {
-    renderHook(() => useKeyboardShortcuts());
-    dispatchKey("z");
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  it("removes the listener on unmount", () => {
-    const removeSpy = vi.spyOn(window, "removeEventListener");
-    const { unmount } = renderHook(() => useKeyboardShortcuts());
-    unmount();
-    expect(removeSpy).toHaveBeenCalledWith("keydown", expect.any(Function));
   });
 });
 
 describe("teclaDeOtroControl", () => {
-  function evento(key: string, target: HTMLElement): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", { key, bubbles: true });
-    Object.defineProperty(event, "target", { value: target });
-    return event;
-  }
-
-  it("las flechas de un select cambian su opción, no la fila", () => {
-    expect(teclaDeOtroControl(evento("ArrowDown", document.createElement("select")))).toBe(true);
-  });
-
-  it("X dentro de un diálogo no descarta la fila de detrás", () => {
-    const dialogo = document.createElement("div");
-    dialogo.setAttribute("role", "dialog");
-    const boton = document.createElement("button");
-    dialogo.append(boton);
-    expect(teclaDeOtroControl(evento("x", boton))).toBe(true);
-  });
-
-  it("las flechas desplazan una región con scroll propio", () => {
-    const region = document.createElement("div");
-    region.setAttribute("role", "region");
-    expect(teclaDeOtroControl(evento("ArrowDown", region))).toBe(true);
-    expect(teclaDeOtroControl(evento("j", region))).toBe(false);
-  });
-
-  it("fuera de esos casos, la tecla es de la lista", () => {
-    expect(teclaDeOtroControl(evento("j", document.body))).toBe(false);
+  it.each([
+    ["las flechas de un select cambian su opción, no la fila", "ArrowDown", '<select id="foco"></select>', true],
+    [
+      "X dentro de un diálogo no descarta la fila de detrás",
+      "x",
+      '<div role="dialog"><button id="foco"></button></div>',
+      true,
+    ],
+    ["las flechas desplazan una región con scroll propio", "ArrowDown", '<div id="foco" role="region"></div>', true],
+    ["las demás teclas en una región son de la lista", "j", '<div id="foco" role="region"></div>', false],
+    ["fuera de esos casos, la tecla es de la lista", "j", '<p id="foco"></p>', false],
+  ])("%s", (_caso, key, html, deOtro) => {
+    const event = new KeyboardEvent("keydown", { key });
+    pintar(html).dispatchEvent(event);
+    expect(teclaDeOtroControl(event)).toBe(deOtro);
   });
 });

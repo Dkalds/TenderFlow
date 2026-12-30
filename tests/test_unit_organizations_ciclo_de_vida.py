@@ -1,362 +1,201 @@
-"""Ciclo de vida de la organización, ejecutado (C2.2, ADR-030 §D).
+"""Traspaso, salida y borrado de una organización: las reglas de decisión (ADR-030 §D).
 
-Es el código donde el fuzzing encontró uno de los dos 5xx de esta ola: seis
-sentencias escribían `organization_members` cuando la tabla se llama
-`organization_memberships` desde `v61`, y `transfer-ownership` y `leave`
-devolvían 500 **solo** cuando quien llamaba era realmente el owner —los demás
-recibían 403 antes de llegar al SQL—. El guardarraíl estructural
-(`test_tablas_citadas_existen.py`) evita que vuelva a pasar; esto cubre la otra
-mitad, que es que las reglas de decisión se ejecuten.
-
-Cada regla de aquí responde a un modo de fallo concreto, y el test dice cuál.
+Las carreras contra Postgres están en ``test_organizacion_carrera_propietario.py``.
 """
 
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import MagicMock, call
 
 import pytest
 
+import services.organizations as mod
+import services.pursuit_attachments as adjuntos
 
-class _RepoDoble:
-    def __init__(
-        self,
-        *,
-        membresia: dict[str, Any] | None = None,
-        personal: bool = False,
-        traspaso_ok: bool = True,
-        borrado_ok: bool = True,
-        conteos: dict[str, int] | None = None,
-    ) -> None:
-        self._membresia = membresia
-        self._personal = personal
-        self._traspaso_ok = traspaso_ok
-        self._borrado_ok = borrado_ok
-        self._conteos = conteos if conteos is not None else {"pursuits": 14, "comentarios": 37}
-        self.salidas: list[tuple[int, int]] = []
-        self.traspasos: list[dict[str, Any]] = []
-        self.borrados: list[int] = []
+#: Lo que delata el voseo: estos textos llegan tal cual a la consola, que habla
+#: de tú (`docs/UX_AUDIT.md`, regla 15).
+_VOSEO = ("Sos ", "podés", "traspasá", "borrá", "querés", "Invitalo")
 
-    def get_active_membership(self, organization_id: int, user_id: int) -> dict[str, Any] | None:
-        return self._membresia
-
-    def es_personal(self, organization_id: int) -> bool:
-        return self._personal
-
-    def traspasar_propiedad(self, organization_id: int, *, de_user_id: int, a_user_id: int) -> bool:
-        self.traspasos.append({"de": de_user_id, "a": a_user_id})
-        return self._traspaso_ok
-
-    def salir(self, organization_id: int, user_id: int) -> bool:
-        self.salidas.append((organization_id, user_id))
-        return True
-
-    def contar_dato_corporativo(self, organization_id: int) -> dict[str, int]:
-        return dict(self._conteos)
-
-    def borrar(self, organization_id: int) -> bool:
-        self.borrados.append(organization_id)
-        return self._borrado_ok
+_NO_ES_TRANSICION = mod.OrganizationLifecycleError
+_NO_AUTORIZADO = mod.OrganizationPermissionError
+_NO_ENCONTRADO = mod.OrganizationMemberNotFoundError
 
 
-@pytest.fixture
-def mod():
-    import services.organizations as modulo
+@pytest.fixture()
+def repo(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Una organización compartida en la que las escrituras salen bien.
 
-    return modulo
-
-
-def _repo(monkeypatch: pytest.MonkeyPatch, mod: Any, doble: _RepoDoble) -> _RepoDoble:
+    Las llamadas a la purga de adjuntos se registran en el mismo doble, para ver
+    el orden.
+    """
+    doble = MagicMock()
+    doble.es_personal.return_value = False
+    doble.contar_dato_corporativo.return_value = {"pursuits": 14, "comentarios": 37}
+    for escritura in (doble.traspasar_propiedad, doble.salir, doble.borrar):
+        escritura.return_value = True
+    doble.purgar.return_value = 3
     monkeypatch.setattr(mod, "_repo", doble)
+    monkeypatch.setattr(adjuntos, "purgar_organizacion", doble.purgar)
     return doble
 
 
-#: Lo que el voseo delata en un mensaje. Estos textos llegan tal cual a la
-#: consola (la pestaña Organización de Equipo enseña el `detail`), y la consola
-#: habla de tú en castellano peninsular (`docs/UX_AUDIT.md`, regla 15).
-_VOSEO = ("Sos ", "podés", "traspasá", "borrá", "querés", "Invitalo")
-
-
-def _sin_voseo(mensaje: str) -> None:
-    for marca in _VOSEO:
-        assert marca not in mensaje, f"voseo en un mensaje de la API: {mensaje!r}"
-
-
-class TestTraspaso:
-    def test_traspasarse_a_uno_mismo_no_es_una_transicion(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-
-        with pytest.raises(mod.OrganizationLifecycleError, match="a ti mismo"):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=5)
-        assert doble.traspasos == []
-
-    def test_un_admin_no_se_autoasciende(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Si un admin pudiera traspasar, se traspasaría a sí mismo."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "admin"}))
-
-        with pytest.raises(mod.OrganizationPermissionError):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-        assert doble.traspasos == []
-
-    def test_un_admin_que_se_la_pide_a_si_mismo_no_oye_que_ya_es_suya(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """El mensaje decía «el owner ya eres tú», falso para un admin."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "admin"}))
-
-        with pytest.raises(mod.OrganizationLifecycleError, match="a ti mismo") as exc:
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=5)
-        assert "owner" not in str(exc.value)
-        assert doble.traspasos == []
-
-    def test_quien_no_es_miembro_tampoco_traspasa(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _repo(monkeypatch, mod, _RepoDoble(membresia=None))
-
-        with pytest.raises(mod.OrganizationPermissionError):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-
-    def test_la_personal_no_se_regala(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Es el contenedor por defecto de la cuenta: sin ella no hay dónde escribir."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}, personal=True))
-
-        with pytest.raises(mod.OrganizationLifecycleError, match="personal"):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-        assert doble.traspasos == []
-
-    def test_el_destino_tiene_que_ser_miembro_activo(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Invitar y traspasar son cosas distintas: juntarlas convierte un typo
-        en el email en una organización cuyo owner no existe."""
-        _repo(
-            monkeypatch,
-            mod,
-            _RepoDoble(membresia={"role": "owner"}, traspaso_ok=False),
-        )
-
-        with pytest.raises(mod.OrganizationMemberNotFoundError, match="Invítalo primero"):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-
-    def test_el_owner_traspasa(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-
-        mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-        assert doble.traspasos == [{"de": 5, "a": 9}]
-
-    def test_quien_deja_de_ser_owner_durante_el_traspaso_recibe_403_y_no_404(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Dos traspasos simultáneos del mismo owner: el segundo ve, ya dentro de
-        la transacción, que el rol cambió y el repositorio devuelve `False`. Eso
-        no es un destinatario que falta (404): es que ya no es el propietario."""
-
-        class _RepoConCarrera(_RepoDoble):
-            def __init__(self) -> None:
-                super().__init__(membresia={"role": "owner"}, traspaso_ok=False)
-                self._lecturas = 0
-
-            def get_active_membership(
-                self, organization_id: int, user_id: int
-            ) -> dict[str, Any] | None:
-                self._lecturas += 1
-                # La primera lectura (previa a la transacción) lo ve owner; la
-                # segunda, tras perder la carrera, ya admin.
-                return {"role": "owner" if self._lecturas == 1 else "admin"}
-
-        _repo(monkeypatch, mod, _RepoConCarrera())
-
-        with pytest.raises(mod.OrganizationPermissionError, match="propietario"):
-            mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
-
-
-class TestSalida:
-    def test_quien_no_es_miembro_no_puede_salir(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _repo(monkeypatch, mod, _RepoDoble(membresia=None))
-
-        with pytest.raises(mod.OrganizationMemberNotFoundError):
-            mod.salir_de_organizacion(organization_id=1, user_id=5)
-
-    def test_el_owner_no_se_va_sin_traspasar(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Una organización sin owner queda sin nadie que pueda administrarla, y ese
-        estado no tiene salida desde el producto."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-
-        with pytest.raises(mod.OrganizationLifecycleError, match="traspas") as exc:
-            mod.salir_de_organizacion(organization_id=1, user_id=5)
-        assert doble.salidas == []
-        _sin_voseo(str(exc.value))
-        assert "propietario" in str(exc.value)
-
-    def test_de_la_personal_no_se_sale(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "member"}, personal=True))
-
-        with pytest.raises(mod.OrganizationLifecycleError, match="personal") as exc:
-            mod.salir_de_organizacion(organization_id=1, user_id=5)
-        assert doble.salidas == []
-        _sin_voseo(str(exc.value))
-
-    def test_un_miembro_raso_si_se_va(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "member"}))
-
-        mod.salir_de_organizacion(organization_id=1, user_id=5)
-        assert doble.salidas == [(1, 5)]
-
-    @pytest.mark.parametrize(
-        ("despues", "error", "mensaje"),
-        [
-            ({"role": "owner"}, "OrganizationLifecycleError", "traspas"),
-            (None, "OrganizationMemberNotFoundError", "No eres miembro"),
-        ],
-        ids=["recibio-la-propiedad", "ya-habia-salido"],
+def _roles(repo: MagicMock, *roles: str | None) -> None:
+    """El rol de quien llama, en cada lectura; el último se repite."""
+    lecturas = [{"role": rol} if rol else None for rol in roles]
+    repo.get_active_membership.side_effect = lambda *_: (
+        lecturas.pop(0) if len(lecturas) > 1 else lecturas[0]
     )
-    def test_si_la_base_no_lo_saca_se_dice_por_que(
-        self,
-        mod: Any,
-        monkeypatch: pytest.MonkeyPatch,
-        despues: dict[str, Any] | None,
-        error: str,
-        mensaje: str,
-    ) -> None:
-        """Entre leer el rol y escribir pudo recibir la propiedad: antes respondía «ok»."""
-
-        class _RepoConCarrera(_RepoDoble):
-            def salir(self, organization_id: int, user_id: int) -> bool:
-                self._membresia = despues
-                return False
-
-        _repo(monkeypatch, mod, _RepoConCarrera(membresia={"role": "member"}))
-
-        with pytest.raises(getattr(mod, error), match=mensaje):
-            mod.salir_de_organizacion(organization_id=1, user_id=5)
 
 
-class TestResumenDeBorrado:
-    def test_solo_el_owner_ve_el_resumen(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "admin"}))
-
-        with pytest.raises(mod.OrganizationPermissionError):
-            mod.resumen_de_borrado(organization_id=1, actor_user_id=5)
-
-    def test_el_resumen_cuenta_lo_que_se_va_a_perder(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """«Vas a borrar 14 oportunidades» es una advertencia; «¿seguro?» no."""
-        _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-
-        assert mod.resumen_de_borrado(organization_id=1, actor_user_id=5) == {
-            "pursuits": 14,
-            "comentarios": 37,
-        }
+def _traspasar(a: int = 9) -> None:
+    mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=a)
 
 
-class TestBorrado:
-    def _sin_adjuntos(self, monkeypatch: pytest.MonkeyPatch, purgados: int = 0) -> None:
-        import services.pursuit_attachments as adjuntos
+def _salir() -> None:
+    mod.salir_de_organizacion(organization_id=1, user_id=5)
 
-        monkeypatch.setattr(adjuntos, "purgar_organizacion", lambda org: purgados)
 
-    def test_sin_la_palabra_literal_no_se_borra_nada(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """No tiene deshacer y se lleva trabajo de otras personas."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
+def _borrar(confirmacion: str = "BORRAR") -> dict[str, int]:
+    return mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion=confirmacion)
 
-        with pytest.raises(mod.OrganizationLifecycleError, match="BORRAR"):
-            mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="si")
-        assert doble.borrados == []
 
-    def test_la_confirmacion_admite_espacios_alrededor(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-        self._sin_adjuntos(monkeypatch)
+@pytest.mark.parametrize(
+    ("accion", "rol", "personal", "error", "mensaje"),
+    [
+        pytest.param(
+            lambda: _traspasar(a=5),
+            "owner",
+            False,
+            _NO_ES_TRANSICION,
+            "a ti mismo",
+            id="a-si-mismo",
+        ),
+        # Ni «el owner ya eres tú», que es falso para un admin.
+        pytest.param(
+            lambda: _traspasar(a=5),
+            "admin",
+            False,
+            _NO_ES_TRANSICION,
+            "^(?!.*owner).*a ti mismo",
+            id="admin-a-si-mismo",
+        ),
+        pytest.param(_traspasar, "admin", False, _NO_AUTORIZADO, None, id="traspasa-un-admin"),
+        pytest.param(_traspasar, None, False, _NO_AUTORIZADO, None, id="traspasa-un-extrano"),
+        pytest.param(
+            _traspasar, "owner", True, _NO_ES_TRANSICION, "personal", id="traspasa-la-personal"
+        ),
+        pytest.param(_salir, None, False, _NO_ENCONTRADO, None, id="sale-un-extrano"),
+        # Quedaría sin nadie que pueda administrarla, y sin salida desde el producto.
+        pytest.param(
+            _salir, "owner", False, _NO_ES_TRANSICION, "propietario.*traspas", id="sale-el-owner"
+        ),
+        pytest.param(
+            _salir, "member", True, _NO_ES_TRANSICION, "personal", id="sale-de-la-personal"
+        ),
+        pytest.param(
+            lambda: _borrar("si"), "owner", False, _NO_ES_TRANSICION, "BORRAR", id="sin-la-palabra"
+        ),
+        pytest.param(_borrar, "admin", False, _NO_AUTORIZADO, None, id="borra-un-admin"),
+        pytest.param(
+            _borrar,
+            "owner",
+            True,
+            _NO_ES_TRANSICION,
+            "Ajustes, en Datos y cuenta",
+            id="borra-la-personal",
+        ),
+    ],
+)
+def test_lo_que_no_se_puede_hacer_no_escribe_y_lo_dice(
+    repo: MagicMock, accion: Any, rol: str | None, personal: bool, error: Any, mensaje: str | None
+) -> None:
+    _roles(repo, rol)
+    repo.es_personal.return_value = personal
+    with pytest.raises(error, match=mensaje) as exc:
+        accion()
+    for escritura in (repo.traspasar_propiedad, repo.salir, repo.borrar, repo.purgar):
+        escritura.assert_not_called()
+    assert not [marca for marca in _VOSEO if marca in str(exc.value)]
 
-        mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="  BORRAR  ")
-        assert doble.borrados == [1]
 
-    def test_un_admin_no_borra_aunque_escriba_la_palabra(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "admin"}))
+def test_el_owner_traspasa(repo: MagicMock) -> None:
+    _roles(repo, "owner")
+    _traspasar()
+    repo.traspasar_propiedad.assert_called_once_with(1, de_user_id=5, a_user_id=9)
 
-        with pytest.raises(mod.OrganizationPermissionError):
-            mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="BORRAR")
-        assert doble.borrados == []
 
-    def test_la_personal_no_se_borra_por_aqui(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}, personal=True))
+@pytest.mark.parametrize(
+    ("despues", "error", "mensaje"),
+    [
+        # Invitar y traspasar no se juntan: un typo dejaría un owner que no existe.
+        pytest.param("owner", _NO_ENCONTRADO, "Invítalo primero", id="destino-no-es-miembro"),
+        # Otro traspaso simultáneo se adelantó: no falta el destinatario.
+        pytest.param("admin", _NO_AUTORIZADO, "propietario", id="ya-no-es-owner"),
+    ],
+)
+def test_si_la_base_no_traspasa_se_dice_por_que(
+    repo: MagicMock, despues: str, error: Any, mensaje: str
+) -> None:
+    _roles(repo, "owner", despues)
+    repo.traspasar_propiedad.return_value = False
+    with pytest.raises(error, match=mensaje):
+        _traspasar()
 
-        with pytest.raises(
-            mod.OrganizationLifecycleError, match="Ajustes, en Datos y cuenta"
-        ) as exc:
-            mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="BORRAR")
-        assert doble.borrados == []
-        _sin_voseo(str(exc.value))
 
-    def test_los_binarios_se_purgan_antes_de_borrar_la_fila(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """El `ON DELETE CASCADE` se lleva las filas, y sin ellas no habría forma
-        de saber qué objetos quedaron huérfanos en el almacén."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
-        orden: list[str] = []
+def test_un_miembro_raso_si_se_va(repo: MagicMock) -> None:
+    _roles(repo, "member")
+    _salir()
+    repo.salir.assert_called_once_with(1, 5)
 
-        import services.pursuit_attachments as adjuntos
 
-        def _purgar(org: int) -> int:
-            orden.append("purga")
-            return 3
+@pytest.mark.parametrize(
+    ("despues", "error", "mensaje"),
+    [
+        pytest.param("owner", _NO_ES_TRANSICION, "traspas", id="recibio-la-propiedad"),
+        pytest.param(None, _NO_ENCONTRADO, "No eres miembro", id="ya-habia-salido"),
+    ],
+)
+def test_si_la_base_no_lo_saca_se_dice_por_que(
+    repo: MagicMock, despues: str | None, error: Any, mensaje: str
+) -> None:
+    """Entre leer el rol y escribir pudo recibir la propiedad."""
+    _roles(repo, "member", despues)
+    repo.salir.return_value = False
+    with pytest.raises(error, match=mensaje):
+        _salir()
 
-        monkeypatch.setattr(adjuntos, "purgar_organizacion", _purgar)
-        borrar_original = doble.borrar
 
-        def _borrar(org: int) -> bool:
-            orden.append("borrado")
-            return borrar_original(org)
+def test_solo_el_owner_ve_cuanto_se_va_a_perder(repo: MagicMock) -> None:
+    _roles(repo, "owner")
+    resumen = mod.resumen_de_borrado(organization_id=1, actor_user_id=5)
+    assert resumen == {"pursuits": 14, "comentarios": 37}
 
-        monkeypatch.setattr(doble, "borrar", _borrar)
+    _roles(repo, "admin")
+    with pytest.raises(_NO_AUTORIZADO):
+        mod.resumen_de_borrado(organization_id=1, actor_user_id=5)
 
-        conteos = mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="BORRAR")
-        assert orden == ["purga", "borrado"]
-        assert conteos["adjuntos_purgados"] == 3
 
-    def test_un_fallo_del_bucket_no_bloquea_la_supresion(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """El derecho de supresión no puede depender de que S3 responda; lo que
-        no se pudo purgar queda marcado con -1 para repasarlo."""
-        doble = _repo(monkeypatch, mod, _RepoDoble(membresia={"role": "owner"}))
+def test_los_binarios_se_purgan_antes_de_borrar_la_fila(repo: MagicMock) -> None:
+    """El ``ON DELETE CASCADE`` se lleva las filas, y sin ellas no se sabría qué
+    objetos quedaron huérfanos. La palabra admite espacios alrededor."""
+    _roles(repo, "owner")
+    assert _borrar("  BORRAR  ")["adjuntos_purgados"] == 3
+    escrituras = [c for c in repo.mock_calls if c[0] in ("purgar", "borrar")]
+    assert escrituras == [call.purgar(1), call.borrar(1)]
 
-        import services.pursuit_attachments as adjuntos
 
-        def _explota(org: int) -> int:
-            raise RuntimeError("bucket no responde")
+def test_un_fallo_del_bucket_no_bloquea_la_supresion(repo: MagicMock) -> None:
+    """El derecho de supresión no depende de que S3 responda: lo que no se pudo
+    purgar queda con -1 para repasarlo."""
+    _roles(repo, "owner")
+    repo.purgar.side_effect = RuntimeError("bucket no responde")
+    assert _borrar()["adjuntos_purgados"] == -1
+    repo.borrar.assert_called_once_with(1)
 
-        monkeypatch.setattr(adjuntos, "purgar_organizacion", _explota)
 
-        conteos = mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="BORRAR")
-        assert conteos["adjuntos_purgados"] == -1
-        assert doble.borrados == [1]
-
-    def test_una_organizacion_que_ya_no_esta_lo_dice(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _repo(
-            monkeypatch,
-            mod,
-            _RepoDoble(membresia={"role": "owner"}, borrado_ok=False),
-        )
-        self._sin_adjuntos(monkeypatch)
-
-        with pytest.raises(mod.OrganizationMemberNotFoundError):
-            mod.borrar_organizacion(organization_id=1, actor_user_id=5, confirmacion="BORRAR")
+def test_una_organizacion_que_ya_no_esta_lo_dice(repo: MagicMock) -> None:
+    _roles(repo, "owner")
+    repo.borrar.return_value = False
+    with pytest.raises(_NO_ENCONTRADO):
+        _borrar()

@@ -2,45 +2,39 @@
 
 from __future__ import annotations
 
-import importlib
 from typing import Any
 
+import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+
+from db.alembic.versions import v211_consenso_y_diccionario_auto as v211
 from db.database import connect
 from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
-
-
-def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v211_consenso_y_diccionario_auto")
+from tests.conftest import _pg_test_url
 
 
 def test_downgrade_y_upgrade_conservan_los_terminos_de_una_persona(tmp_db: Any) -> None:
-    import sqlalchemy as sa
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-
     repo = TecnologiasKeywordsRepository()
     repo.upsert(tecnologia="T", keyword="manual-x", origen="manual")
     repo.guardar_auto(tecnologia="T", keyword="auto-x", activa=True, medida={"organos": 20})
 
-    modulo = _migracion()
     with connect() as c:
-        esquema = c.execute("SELECT current_schema()").fetchone()
-    assert esquema is not None
-    from tests.conftest import _pg_test_url
-
+        esquema = c.execute("SELECT current_schema()").fetchone()[0]
     engine = sa.create_engine(
         _pg_test_url().replace("postgresql://", "postgresql+psycopg://", 1),
-        connect_args={"options": f"-csearch_path={esquema[0]},public"},
+        connect_args={"options": f"-csearch_path={esquema},public"},
     )
+    existe = sa.text("SELECT to_regclass('etiquetas_consenso') IS NOT NULL")
     try:
-        for funcion in ("downgrade", "upgrade"):
-            with engine.begin() as conexion:
-                with Operations.context(MigrationContext.configure(conexion)):
-                    getattr(modulo, funcion)()
-                existe = conexion.execute(
-                    sa.text("SELECT to_regclass('etiquetas_consenso') IS NOT NULL")
-                ).scalar()
-                assert existe is (funcion == "upgrade")
+        with engine.begin() as conexion:
+            with Operations.context(MigrationContext.configure(conexion)):
+                v211.downgrade()
+            assert conexion.execute(existe).scalar() is False
+        with engine.begin() as conexion:
+            with Operations.context(MigrationContext.configure(conexion)):
+                v211.upgrade()
+            assert conexion.execute(existe).scalar() is True
     finally:
         engine.dispose()
     assert [(f["keyword"], f["origen"]) for f in repo.decisiones()] == [("manual-x", "manual")]
@@ -51,4 +45,4 @@ def test_la_tabla_queda_con_rls(tmp_db: Any) -> None:
         fila = c.execute(
             "SELECT relrowsecurity FROM pg_class WHERE oid = 'etiquetas_consenso'::regclass"
         ).fetchone()
-    assert fila is not None and fila[0] is True
+    assert fila[0] is True

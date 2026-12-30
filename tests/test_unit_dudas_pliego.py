@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from itertools import accumulate
+from typing import Any
 
 import pytest
 
@@ -47,21 +49,18 @@ def _doc(doc_id: int, filename: str, tipo: str = "legal") -> VersionPliego:
 
 
 def _paginas(doc_id: int, *textos: str, ocr: bool = False) -> list[PaginaDocumento]:
-    salida: list[PaginaDocumento] = []
-    offset = 0
-    for n, texto in enumerate(textos, start=1):
-        salida.append(
-            PaginaDocumento(
-                documento_id=doc_id,
-                page_number=n,
-                texto=texto,
-                start_offset=offset,
-                end_offset=offset + len(texto),
-                ocr=ocr,
-            )
+    inicios = accumulate((len(texto) + 1 for texto in textos), initial=0)
+    return [
+        PaginaDocumento(
+            documento_id=doc_id,
+            page_number=n,
+            texto=texto,
+            start_offset=inicio,
+            end_offset=inicio + len(texto),
+            ocr=ocr,
         )
-        offset += len(texto) + 1
-    return salida
+        for n, (texto, inicio) in enumerate(zip(textos, inicios, strict=False), start=1)
+    ]
 
 
 def _material(
@@ -110,8 +109,6 @@ def _una(material: MaterialDudas) -> DudaPliego:
     [duda] = detectar_dudas(material)
     return duda
 
-
-# ── Fecha límite ────────────────────────────────────────────────────────────
 
 FIN = _hito(
     "Presentación de ofertas",
@@ -173,8 +170,6 @@ def test_fecha_limite_dudosa_no_se_propone(hito: DeadlineFact) -> None:
     assert _codigos(m) == []
 
 
-# ── Presupuesto ─────────────────────────────────────────────────────────────
-
 PBL = "2. Presupuesto base de licitación. Asciende a {} euros, IVA excluido."
 
 
@@ -226,24 +221,26 @@ def test_presupuesto_ambiguo_no_se_propone(texto: str) -> None:
     assert _codigos(replace(_material((texto,)), importe=90_000.0)) == []
 
 
+LOTES = [LotFact(description=f"Lote {n}", confidence=0.9) for n in (1, 2)]
+
+
+@pytest.mark.parametrize(
+    "extra", [{"ficha": TenderFactSheet(lots=LOTES)}, {"ocr": True}], ids=["lotes", "escaneado"]
+)
+def test_presupuesto_con_lotes_o_escaneado_no_se_juzga(extra: dict[str, Any]) -> None:
+    m = _material((PBL.format("120.000,00"),), **extra)
+    assert _codigos(replace(m, importe=90_000.0)) == []
+
+
 def test_la_cuota_de_iva_no_es_otro_presupuesto() -> None:
-    texto = (
-        "Presupuesto base de licitación: 100.000,00 euros, más 21.000,00 euros de IVA, "
-        "total 121.000,00 euros."
+    m = _material(
+        (
+            "Presupuesto base de licitación: 100.000,00 euros, más 21.000,00 euros de IVA, "
+            "total 121.000,00 euros.",
+        )
     )
-    assert _codigos(replace(_material((texto,)), importe=100_000.0)) == []
-    assert _codigos(replace(_material((texto,)), importe=64_000.0)) == ["presupuesto_anuncio"]
-
-
-def test_presupuesto_con_lotes_o_escaneado_no_se_juzga() -> None:
-    lotes = [LotFact(description=f"Lote {n}", confidence=0.9) for n in (1, 2)]
-    m = _material((PBL.format("120.000,00"),), ficha=TenderFactSheet(lots=lotes))
-    assert _codigos(replace(m, importe=90_000.0)) == []
-    m = _material((PBL.format("120.000,00"),), ocr=True)
-    assert _codigos(replace(m, importe=90_000.0)) == []
-
-
-# ── Criterios ───────────────────────────────────────────────────────────────
+    assert _codigos(replace(m, importe=100_000.0)) == []
+    assert _codigos(replace(m, importe=64_000.0)) == ["presupuesto_anuncio"]
 
 
 def _condiciones(*pesos: float | None, lote: str | None = None) -> CondicionesOficiales:
@@ -324,8 +321,6 @@ def test_con_formula_o_sin_leerlo_todo_no_se_dice_que_falte() -> None:
     extraida = ficha.model_copy(update={"price_formula": [leida]})
     assert _codigos(_material(texto, ficha=extraida)) == []
 
-
-# ── Penalidades y anexos ────────────────────────────────────────────────────
 
 INCUMPLIR = "El incumplimiento de los niveles de servicio dará lugar a penalidades."
 
@@ -424,9 +419,6 @@ def test_el_anexo_puede_ser_otro_fichero_o_estar_escaneado() -> None:
     )
     assert _codigos(con_fichero) == []
     assert _codigos(_material(ANEXOS, ocr=True)) == []
-
-
-# ── Clave y plazo ───────────────────────────────────────────────────────────
 
 
 def test_la_clave_cambia_con_la_contradiccion_y_no_con_el_orden() -> None:

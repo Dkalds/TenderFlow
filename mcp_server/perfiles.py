@@ -27,26 +27,6 @@ from mcp.server.auth.provider import AccessToken, AuthorizationCode, RefreshToke
 
 from config.settings import RUTA_MCP_CLIENTE, mcp_public_url
 
-__all__ = [
-    "HERRAMIENTAS_POR_PERFIL",
-    "RUTA_MCP",
-    "RUTA_MCP_CLIENTE",
-    "SCOPE",
-    "SCOPE_CLIENTE",
-    "AccesoMcp",
-    "CodigoMcp",
-    "Concesion",
-    "IdentidadCliente",
-    "Perfil",
-    "RefrescoMcp",
-    "concesion_de_datos",
-    "fijar_identidad",
-    "identidad_actual",
-    "perfil_pedido",
-    "url_mcp_cliente",
-    "url_publica",
-]
-
 Perfil = Literal["admin", "cliente"]
 
 #: Ámbito OAuth del perfil de administración: todo es lectura.

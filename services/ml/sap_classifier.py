@@ -67,7 +67,6 @@ from services.ml.classifier_pipeline import (
     _augment_text,
     _expected_calibration_error,
     _make_pipeline,
-    _make_pipeline_with_embeddings,
     _tune_pipeline,
 )
 from shared.model_integrity import verify_model_integrity, write_checksum
@@ -104,26 +103,19 @@ class SAPClassifier:
     """Pipeline FeatureUnion(TF-IDF) + CalibratedLR para detección de licitaciones SAP."""
 
     def __init__(self) -> None:
-        use_embeddings = getattr(settings, "ML_USE_EMBEDDINGS", False)
         # Si la calibración la aplica una capa externa (calibrate_and_tune en
         # train() cuando ML_USE_CALIBRATION=True), el pipeline base NO debe
         # calibrar internamente: así se evita la doble calibración que degrada
         # las probabilidades (oversmoothing).
-        calibrate_internally = not bool(getattr(settings, "ML_USE_CALIBRATION", False))
-        if use_embeddings:
-            self.pipeline = _make_pipeline_with_embeddings(calibrate=calibrate_internally)
-            log.info(
-                "ml_classifier.init",
-                pipeline_variant="embeddings",
-                calibrate_internally=calibrate_internally,
-            )
-        else:
-            self.pipeline = _make_pipeline(calibrate=calibrate_internally)
-            log.info(
-                "ml_classifier.init",
-                pipeline_variant="tfidf_only",
-                calibrate_internally=calibrate_internally,
-            )
+        calibrate_internally = not settings.ML_USE_CALIBRATION
+        self.pipeline = _make_pipeline(
+            calibrate=calibrate_internally, embeddings=settings.ML_USE_EMBEDDINGS
+        )
+        log.info(
+            "ml_classifier.init",
+            pipeline_variant="embeddings" if settings.ML_USE_EMBEDDINGS else "tfidf_only",
+            calibrate_internally=calibrate_internally,
+        )
         self._trained = False
         # Umbral óptimo aprendido en train(); fallback al de settings si no entrenado.
         self._threshold: float = settings.ML_CONFIDENCE_THRESHOLD
@@ -142,8 +134,6 @@ class SAPClassifier:
         import numpy as np
         from sklearn.model_selection import GroupKFold, cross_validate
 
-        from services.ml.classifier_pipeline import _make_pipeline as _make_ml_pipeline
-
         # ``min(3, len(set(y_train)))`` daba SIEMPRE 2 folds: aquí y_train
         # tiene dos clases por construcción. El límite real son los grupos y la
         # clase minoritaria.
@@ -152,12 +142,11 @@ class SAPClassifier:
         if len(X_train) < 10 or n_grupos < 2 or n_minoritaria < 2:
             return 0.0, 0.0
         n_cv_splits = max(2, min(3, n_grupos, n_minoritaria))
-        pipeline_cv = _make_ml_pipeline(calibrate=False)
         try:
             # GroupKFold: los lotes y republicaciones de un mismo expediente no
             # pueden repartirse entre folds, o la CV mide memorización.
             cv_res = cross_validate(
-                pipeline_cv,
+                _make_pipeline(calibrate=False),
                 X_train,
                 y_train,
                 groups=g_train,
@@ -173,33 +162,25 @@ class SAPClassifier:
 
     @staticmethod
     def _dividir_fit_val(
-        filas: list[DatasetRow],
-        split: DatasetSplit,
-        w_train: list[float] | None,
+        filas_train: list[DatasetRow],
     ) -> tuple[list[str], list[int], list[float] | None, list[str], list[int]]:
         """Corta validación dentro de ``train`` para elegir umbral y calibración sin fuga."""
         from services.ml.classifier_pipeline import TemporalSplitImposible, split_dataset_rows
 
-        filas_train = [filas[i] for i in split.train]
+        fit = filas_train
+        val: list[DatasetRow] = []
         try:
             inner = split_dataset_rows(filas_train, seed=7)
+            fit = [filas_train[i] for i in inner.train]
+            val = [filas_train[i] for i in inner.test]
         except TemporalSplitImposible as _inner_exc:
             log.warning("ml_classifier.no_validation_split", error=str(_inner_exc))
-            inner = None
-
-        if inner is not None:
-            X_fit = [filas_train[i].text for i in inner.train]
-            y_fit = [filas_train[i].label for i in inner.train]
-            w_fit = [filas_train[i].weight for i in inner.train] if w_train is not None else None
-            X_val = [filas_train[i].text for i in inner.test]
-            y_val = [filas_train[i].label for i in inner.test]
-            return X_fit, y_fit, w_fit, X_val, y_val
         return (
-            [f.text for f in filas_train],
-            [f.label for f in filas_train],
-            w_train,
-            [],
-            [],
+            [f.text for f in fit],
+            [f.label for f in fit],
+            [f.weight for f in fit] if settings.ML_PU_LEARNING else None,
+            [f.text for f in val],
+            [f.label for f in val],
         )
 
     def _ajustar_y_calibrar(
@@ -211,26 +192,21 @@ class SAPClassifier:
         y_val: list[int],
     ) -> tuple[dict[str, object] | None, str | None]:
         """Ajusta el pipeline (con tuning opcional) y aplica calibración externa si procede."""
-        tune_on_train = bool(getattr(settings, "ML_TUNE_ON_TRAIN", False))
         best_params: dict[str, object] | None = None
-        if tune_on_train:
+        if settings.ML_TUNE_ON_TRAIN:
             log.info("ml_classifier.tuning_start")
             try:
-                tuned_pipeline, best_params = _tune_pipeline(X_fit, y_fit)
-                self.pipeline = tuned_pipeline
-                self._trained = True
+                self.pipeline, best_params = _tune_pipeline(X_fit, y_fit)
                 log.info("ml_classifier.tuning_done", best_params=best_params)
             except Exception as _tune_exc:
                 log.warning("ml_classifier.tuning_failed", error=str(_tune_exc))
                 self.pipeline.fit(X_fit, y_fit)
-                self._trained = True
+        elif w_fit is not None:
+            # PU learning: los negativos ambiguos pesan menos en el ajuste.
+            self.pipeline.fit(X_fit, y_fit, clf__sample_weight=w_fit)
         else:
-            if w_fit is not None:
-                # PU learning: los negativos ambiguos pesan menos en el ajuste.
-                self.pipeline.fit(X_fit, y_fit, clf__sample_weight=w_fit)
-            else:
-                self.pipeline.fit(X_fit, y_fit)
-            self._trained = True
+            self.pipeline.fit(X_fit, y_fit)
+        self._trained = True
 
         # Calibración externa ANTES de medir: así brier/ece/pr_auc describen el
         # pipeline que de verdad se serializa y se sirve.
@@ -245,8 +221,8 @@ class SAPClassifier:
                     y_train=list(y_fit),
                     X_val=X_val,
                     y_val=list(y_val),
-                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
-                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
+                    cost_fp=settings.ML_COST_FP,
+                    cost_fn=settings.ML_COST_FN,
                 )
                 self.pipeline = tune_result.calibrated
                 calibration_method = tune_result.method
@@ -288,9 +264,7 @@ class SAPClassifier:
                 from services.ml_eval import tune_threshold_on_golden
 
                 golden = tune_threshold_on_golden(
-                    self,
-                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
-                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
+                    self, cost_fp=settings.ML_COST_FP, cost_fn=settings.ML_COST_FN
                 )
                 if golden is not None:
                     self._threshold = float(golden["threshold"])
@@ -319,6 +293,8 @@ class SAPClassifier:
             brier_score_loss,
             f1_score,
             fbeta_score,
+            precision_score,
+            recall_score,
         )
 
         from services.ml_eval import metricas_operativas
@@ -336,16 +312,14 @@ class SAPClassifier:
         brier = float(brier_score_loss(y_test_arr, proba_test))
         ece = _expected_calibration_error(y_test_arr, proba_test, n_bins=10)
 
-        tp = int(((y_pred_opt == 1) & (y_test_arr == 1)).sum())
-        fp = int(((y_pred_opt == 1) & (y_test_arr == 0)).sum())
-        fn = int(((y_pred_opt == 0) & (y_test_arr == 1)).sum())
-        precision_opt = tp / (tp + fp) if (tp + fp) else 0.0
-        recall_opt = tp / (tp + fn) if (tp + fn) else 0.0
+        precision_opt = float(precision_score(y_test_arr, y_pred_opt, zero_division=0))
+        recall_opt = float(recall_score(y_test_arr, y_pred_opt, zero_division=0))
 
-        cost_fn_v = float(getattr(settings, "ML_COST_FN", 1.0))
-        cost_fp_v = float(getattr(settings, "ML_COST_FP", 1.0))
         operativas = metricas_operativas(
-            y_test_arr.tolist(), proba_test.tolist(), cost_fp=cost_fp_v, cost_fn=cost_fn_v
+            y_test_arr.tolist(),
+            proba_test.tolist(),
+            cost_fp=settings.ML_COST_FP,
+            cost_fn=settings.ML_COST_FN,
         )
 
         # Métricas restringidas a la población de serving (CPV 48/72).
@@ -418,17 +392,12 @@ class SAPClassifier:
         # Ordenar por fecha si está disponible: no lo necesita el split (que
         # corta por fecha, no por posición) pero deja los logs y el dataset
         # legibles en orden cronológico.
-        _has_date = bool(
-            "fecha_publicacion" in df.columns and df["fecha_publicacion"].notna().any()
-        )
-        if _has_date:
+        if "fecha_publicacion" in df.columns and df["fecha_publicacion"].notna().any():
             df = df.sort_values("fecha_publicacion", na_position="first").reset_index(drop=True)
 
-        pu_learning = bool(getattr(settings, "ML_PU_LEARNING", False))
         filas = build_dataset_rows(df)
         texts = [f.text for f in filas]
         labels = [f.label for f in filas]
-        weights_all: list[float] | None = [f.weight for f in filas] if pu_learning else None
         if len(texts) < MIN_TRAIN_SAMPLES:
             log.warning(
                 "ml_classifier.insufficient_data",
@@ -437,7 +406,7 @@ class SAPClassifier:
             )
             return {"error": "insufficient_data", "n_samples": len(texts)}
 
-        n_pos_total = int(sum(1 for label in labels if label == 1))
+        n_pos_total = sum(labels)
         n_neg_total = len(labels) - n_pos_total
         if len(set(labels)) < 2:
             log.warning(
@@ -466,9 +435,6 @@ class SAPClassifier:
         X_test = [texts[i] for i in split.test]
         y_test = [labels[i] for i in split.test]
         g_train = [filas[i].grupo for i in split.train]
-        w_train: list[float] | None = (
-            [weights_all[i] for i in split.train] if weights_all is not None else None
-        )
 
         if len(set(y_train)) < 2:
             log.warning("ml_classifier.single_class_train", n_train=len(y_train))
@@ -479,12 +445,12 @@ class SAPClassifier:
             }
 
         cv_f1, cv_pr_auc = self._evaluar_cv(X_train, y_train, g_train)
-        X_fit, y_fit, w_fit, X_val, y_val = self._dividir_fit_val(filas, split, w_train)
+        X_fit, y_fit, w_fit, X_val, y_val = self._dividir_fit_val([filas[i] for i in split.train])
         best_params, calibration_method = self._ajustar_y_calibrar(
             X_fit, y_fit, w_fit, X_val, y_val
         )
 
-        beta = float(getattr(settings, "ML_FBETA", 1.0))
+        beta = settings.ML_FBETA
         optimal_threshold, threshold_source, golden_metrics = self._elegir_umbral(
             X_val, y_val, beta
         )

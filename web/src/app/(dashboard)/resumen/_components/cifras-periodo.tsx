@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
+import { EMPTY, formatNumber, formatPercent } from "@/lib/utils";
 
 /**
  * Las cifras del periodo — lo publicado en 30 días y lo que se puso en juego.
@@ -33,7 +33,7 @@ import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
  * prefetch en servidor (`_lib/prefetch.ts`) la hidrata. El fallo lo dice la
  * celda de «Importe 30 d»; aquí la cifra queda en raya.
  */
-export function CifrasPeriodo({ className }: { className?: string }) {
+export function CifrasPeriodo() {
   const overview = useFilteredQuery(["analytics", "overview"], "/api/v1/analytics/overview", {
     staleTime: 5 * 60 * 1000,
     meta: META_ERROR_EN_LINEA,
@@ -42,7 +42,7 @@ export function CifrasPeriodo({ className }: { className?: string }) {
   const delta = data?.yoy_delta;
 
   return (
-    <dl className={cn("flex flex-wrap gap-x-6 gap-y-2", className)}>
+    <dl className="flex flex-wrap gap-x-6 gap-y-2">
       <div className="min-w-0">
         <dt className={ROTULO_DATO}>Publicadas 30 d</dt>
         <dd className="flex items-baseline gap-2">

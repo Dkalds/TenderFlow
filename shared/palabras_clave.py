@@ -4,8 +4,7 @@
 del MCP interno (:mod:`services.rag.fragmentos`) y la interpretación de la frase
 (:mod:`services.investigador.consulta`). Viven
 en ``shared/`` porque los consume la persistencia, que no puede importar de la
-capa de dominio (AGENTS.md §2); ``services.investigador.search_engine`` los
-reexporta. Solo biblioteca estándar.
+capa de dominio (AGENTS.md §2). Solo biblioteca estándar.
 """
 
 from __future__ import annotations

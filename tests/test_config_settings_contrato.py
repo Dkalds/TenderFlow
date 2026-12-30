@@ -1,14 +1,8 @@
 """Contrato de ``Settings``: campos, defaults, tipos, validadores y exports.
 
-``config/settings.py`` se partió en módulos por dominio (P3 «Los dos
-módulos-dios»). La partición es un movimiento: cada variable de entorno sigue
-llamándose igual, con el mismo tipo, el mismo default y los mismos validadores.
-Este test lo fija contra ``tests/fixtures/settings_contrato.json``, una
-instantánea tomada con el fichero único **antes** de partirlo.
-
-Los nombres de las variables de entorno se derivan del nombre del campo, del
-``model_config`` (prefijo y sensibilidad a mayúsculas) y de los alias; los tres
-están en la instantánea, así que un cambio de nombre de variable la rompe.
+Se comparan con ``tests/fixtures/settings_contrato.json``. El nombre de cada
+variable de entorno sale del campo, del ``model_config`` y de los alias; los tres
+están en la instantánea, así que renombrarla la rompe.
 
 Si cambias un setting a propósito, regenera la instantánea y revisa el diff::
 
@@ -24,10 +18,11 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from config.settings import _ROOT, Settings
+
 _INSTANTANEA = Path(__file__).parent / "fixtures" / "settings_contrato.json"
 
-# Nombres que el repo importa de `config.settings` (grep de `from config.settings
-# import` en todo el árbol, incluidos los privados que usa la suite).
+# Nombres que el repo importa de `config.settings`, incluidos los privados de la suite.
 _EXPORTS = (
     "JOBS_LOCK_TTL_SEGUNDOS_DEFAULT",
     "LONGITUD_MINIMA_CLAVE",
@@ -75,8 +70,6 @@ def _default(valor: object, raiz: Path) -> str:
 
 
 def _contrato() -> dict[str, object]:
-    from config.settings import _ROOT, Settings
-
     decoradores = Settings.__pydantic_decorators__
     config = Settings.model_config
     return {

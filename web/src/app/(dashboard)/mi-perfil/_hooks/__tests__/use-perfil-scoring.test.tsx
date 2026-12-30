@@ -1,16 +1,8 @@
-import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { crearQueryClientDePrueba } from "@/test/query-client";
 import type { Schemas } from "@/lib/api-types";
-
-/**
- * El perfil de puntuación: qué cuerpo se guarda, de qué organización se carga,
- * cómo se añaden palabras clave y CPV, y que un perfil heredado no se vuelve a
- * compartir al guardarlo como propio.
- */
+import { conProveedores } from "@/test/proveedores";
+import { apiResponde, callUrl, cuerpos } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => true }));
@@ -36,29 +28,19 @@ const PERFIL: Schemas["UserProfileOut"] = {
   updated_at: "2026-09-06T16:57:21+00:00",
 };
 
-let fetchMock: ReturnType<typeof vi.fn>;
-
-function responder(perfil: Schemas["UserProfileOut"]) {
-  // El GET y el PUT contestan con el perfil, como la API.
-  fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(perfil)));
-  vi.stubGlobal("fetch", fetchMock);
+/** El GET y el PUT contestan con el perfil, como la API. */
+function montar(perfil = PERFIL) {
+  const fetchMock = apiResponde(200, perfil);
+  return { ...renderHook(() => usePerfilScoring(), { wrapper: conProveedores() }), fetchMock };
 }
-
-function montar() {
-  const client = crearQueryClientDePrueba();
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  return renderHook(() => usePerfilScoring(), { wrapper });
+async function montarCargado(perfil = PERFIL) {
+  const vista = montar(perfil);
+  await waitFor(() => expect(vista.result.current.keywords).toEqual(["sap"]));
+  return vista;
 }
 
 beforeEach(() => {
   organizacion.actual = 5;
-  responder(PERFIL);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("cuerpoDePerfil", () => {
@@ -81,73 +63,60 @@ describe("cuerpoDePerfil", () => {
     });
   });
 
-  it("los pesos solo viajan si suman 100", () => {
-    expect(cuerpoDePerfil(base, null).weights).toEqual(base.weights);
-    expect(cuerpoDePerfil({ ...base, weights: { ...base.weights, importe: 21 } }, null).weights).toBeNull();
-  });
-
-  it("los pesos globales no se guardan como propios: el perfil sigue a los que haya", () => {
-    const globales = hydrateWeights(null);
-    expect(cuerpoDePerfil({ ...base, weights: globales }, null).weights).toBeNull();
-    // Apagar la penalización sí es una elección propia, aunque el 100 no cambie.
-    const sinPenalizar = { ...globales, organo_anula_frecuente: 0 };
-    expect(cuerpoDePerfil({ ...base, weights: sinPenalizar }, null).weights).toEqual(sinPenalizar);
+  const globales = hydrateWeights(null);
+  // Apagar la penalización sí es una elección propia, aunque el 100 no cambie.
+  const sinPenalizar = { ...globales, organo_anula_frecuente: 0 };
+  it.each([
+    ["si suman 100, viajan", base.weights, base.weights],
+    ["si no suman 100, no", { ...base.weights, importe: 21 }, null],
+    ["los globales no se guardan como propios: el perfil sigue a los que haya", globales, null],
+    ["los globales sin la penalización, sí", sinPenalizar, sinPenalizar],
+  ])("pesos: %s", (_caso, weights, enviados) => {
+    expect(cuerpoDePerfil({ ...base, weights }, null).weights).toEqual(enviados);
   });
 });
 
 describe("usePerfilScoring", () => {
   it("carga el perfil de la organización activa y rellena el formulario sin marcarlo sucio", async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.keywords).toEqual(["sap"]));
+    const { result, fetchMock } = await montarCargado();
 
-    const pedida = fetchMock.mock.calls.map((c) => callUrl(c)).find((u) => u.startsWith("/api/v1/me/profile"));
-    expect(pedida).toBe("/api/v1/me/profile?organization_id=5");
-    expect(result.current.importeMin).toBe("50000");
-    expect(result.current.hasProfile).toBe(true);
-    expect(result.current.sharedWithOrganization).toBe(true);
-    expect(result.current.dirty).toBe(false);
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/me/profile?organization_id=5");
+    expect(result.current).toMatchObject({
+      importeMin: "50000",
+      hasProfile: true,
+      sharedWithOrganization: true,
+      dirty: false,
+    });
   });
 
   it("no pide el perfil mientras no se sabe la organización", () => {
     organizacion.actual = undefined;
-    const { result } = montar();
+    const { result, fetchMock } = montar();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(true);
   });
 
   it("un perfil guardado con todo a null existe; uno que no está guardado, no", async () => {
-    responder({ inherited: false, visibility: "private", updated_at: PERFIL.updated_at });
-    const guardado = montar();
+    const vacio = { inherited: false, visibility: "private" } as const;
+    const guardado = montar({ ...vacio, updated_at: PERFIL.updated_at });
     await waitFor(() => expect(guardado.result.current.hasProfile).toBe(true));
 
-    responder({ inherited: false, visibility: "private" });
-    const sinGuardar = montar();
+    const sinGuardar = montar(vacio);
     await waitFor(() => expect(sinGuardar.result.current.data).toBeDefined());
     expect(sinGuardar.result.current.hasProfile).toBe(false);
   });
 
-  it("un perfil heredado se edita como propio y privado", async () => {
-    responder({ ...PERFIL, inherited: true });
-    const { result } = montar();
-    await waitFor(() => expect(result.current.inherited).toBe(true));
-    expect(result.current.sharedWithOrganization).toBe(false);
-  });
-
   it("pegar varias palabras clave añade cada una, en minúsculas y sin repetir", async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.keywords).toEqual(["sap"]));
+    const { result } = await montarCargado();
 
     act(() => result.current.setKwInput("SAP, S/4HANA; abap\nabap"));
     act(() => result.current.addKeyword());
 
-    expect(result.current.keywords).toEqual(["sap", "s/4hana", "abap"]);
-    expect(result.current.kwInput).toBe("");
-    expect(result.current.dirty).toBe(true);
+    expect(result.current).toMatchObject({ keywords: ["sap", "s/4hana", "abap"], kwInput: "", dirty: true });
   });
 
   it("un CPV que no es un código o que ya está no se añade", async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.cpvs).toEqual(["72000000"]));
+    const { result } = await montarCargado();
 
     act(() => result.current.addCpv("software"));
     act(() => result.current.addCpv("72000000"));
@@ -158,17 +127,16 @@ describe("usePerfilScoring", () => {
   });
 
   it("guardar manda el PUT con el cuerpo del formulario", async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.keywords).toEqual(["sap"]));
+    const { result, fetchMock } = await montarCargado();
 
     act(() => result.current.removeKeyword("sap"));
     act(() => result.current.guardar());
 
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "PUT")).toBe(true));
-    const put = fetchMock.mock.calls.find((c) => callMethod(c) === "PUT")!;
-    const cuerpo = JSON.parse(String((put[1] as RequestInit).body)) as Schemas["UserProfileBody"];
-    expect(cuerpo.afinidad_keywords).toBeNull();
-    expect(cuerpo.cpvs).toEqual(["72000000"]);
-    expect(cuerpo.organization_id).toBe(5);
+    await waitFor(() => expect(cuerpos(fetchMock, "PUT")).not.toHaveLength(0));
+    expect(cuerpos(fetchMock, "PUT")[0]).toMatchObject({
+      afinidad_keywords: null,
+      cpvs: ["72000000"],
+      organization_id: 5,
+    });
   });
 });

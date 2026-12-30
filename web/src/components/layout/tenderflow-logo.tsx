@@ -13,32 +13,6 @@ const LADO_CAJA = {
   32: "size-[32px]",
 } as const;
 
-/**
- * Monograma TF en trazo. Toma el color de `currentColor`, así que quien lo
- * monta decide sobre qué fondo va. El trazo sale de `lib/marca.ts`, la única
- * copia que comparten el logo, el rail y las imágenes OG.
- */
-function TFMark({ size = 24, className }: { size?: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={TF_MARK_VIEWBOX}
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={TF_MARK_STROKE}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {TF_MARK_PATHS.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
-}
-
 interface TenderFlowLogoProps {
   /** Muestra u oculta el wordmark junto a la marca. */
   showText?: boolean;
@@ -69,7 +43,22 @@ export function TenderFlowLogo({ showText = true, boxSize = 32, sobreMarco = fal
           LADO_CAJA[boxSize],
         )}
       >
-        <TFMark size={iconSize} />
+        {/* El trazo sale de `lib/marca.ts`, la única copia que comparten el logo, el rail y las imágenes OG. */}
+        <svg
+          width={iconSize}
+          height={iconSize}
+          viewBox={TF_MARK_VIEWBOX}
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={TF_MARK_STROKE}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {TF_MARK_PATHS.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
       </span>
 
       {showText && (

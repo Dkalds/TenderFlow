@@ -1,16 +1,9 @@
-"""F2.8 — ``/ask`` con varios expedientes, sin BD.
-
-``AskRequest.id_externo`` era un único ``str``: la bandeja de comparación podía
-poner tres fichas lado a lado pero no preguntar sobre las tres. Aquí se fija el
-contrato de ``ids_externos`` (hasta tres, compatible con ``id_externo``), el
-reparto del contexto —que el tercer expediente llegue al modelo— y la
-declaración por expediente en ``ask_meta`` y en las citas.
-"""
+"""``/ask`` con varios expedientes, sin BD: contrato, reparto del contexto y declaración."""
 
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -24,23 +17,34 @@ from llm.prompts import (
     excerpt_chars_for,
     prompt_version,
 )
+from services.rag.citas import evento_sources
 
 
 class TestContrato:
-    def test_compatible_hacia_atras(self) -> None:
-        assert AskRequest(question="¿plazo?", id_externo="A").expedientes() == ["A"]
-        assert AskRequest(question="¿plazo?").expedientes() == []
+    @pytest.mark.parametrize(
+        ("cuerpo", "expedientes"),
+        [
+            ({"id_externo": "A"}, ["A"]),
+            ({}, []),
+            ({"id_externo": "A", "ids_externos": ["B", " A ", "C"]}, ["A", "B", "C"]),
+            ({"ids_externos": ["", "B"]}, ["B"]),
+        ],
+    )
+    def test_combina_y_deduplica_en_orden(
+        self, cuerpo: dict[str, Any], expedientes: list[str]
+    ) -> None:
+        assert AskRequest(question="¿plazo?", **cuerpo).expedientes() == expedientes
 
-    def test_combina_y_deduplica_en_orden(self) -> None:
-        req = AskRequest(question="¿plazo?", id_externo="A", ids_externos=["B", " A ", "C"])
-        assert req.expedientes() == ["A", "B", "C"]
-        assert AskRequest(question="¿plazo?", ids_externos=["", "B"]).expedientes() == ["B"]
-
-    def test_como_mucho_tres(self) -> None:
+    @pytest.mark.parametrize(
+        "cuerpo",
+        [
+            {"ids_externos": ["A", "B", "C", "D"]},
+            {"id_externo": "Z", "ids_externos": ["A", "B", "C"]},
+        ],
+    )
+    def test_como_mucho_tres(self, cuerpo: dict[str, Any]) -> None:
         with pytest.raises(ValidationError):
-            AskRequest(question="¿plazo?", ids_externos=["A", "B", "C", "D"])
-        with pytest.raises(ValidationError):
-            AskRequest(question="¿plazo?", id_externo="Z", ids_externos=["A", "B", "C"])
+            AskRequest(question="¿plazo?", **cuerpo)
 
 
 class TestPresupuesto:
@@ -77,68 +81,59 @@ def _ctx(id_externo: str, *, n_chunks: int = 2, truncated: bool = False) -> dict
     }
 
 
+def _preparar(ids: list[str], existen: str, truncado: str = "") -> tuple[Any, MagicMock]:
+    """Prepara el contexto de ``ids``; solo hay ficha para los de ``existen``."""
+
+    def _build(id_externo: str, _q: str, **_kw: object) -> Any:
+        if id_externo in existen:
+            return _ctx(id_externo, truncated=id_externo == truncado)
+        return None
+
+    with (
+        patch("services.rag.context.build_licitacion_context", side_effect=_build) as build,
+        patch("api.routes._ask_contexto._retrieve_docs", return_value=[]),
+    ):
+        return _prepare_ask_context(AskRequest(question="¿plazo?", ids_externos=ids)), build
+
+
 class TestContexto:
     def test_tres_expedientes_son_una_comparacion(self) -> None:
-        llamadas: list[tuple[str, int, int]] = []
-
-        def _build(id_externo: str, _q: str, *, max_chars: int, max_chunks: int) -> Any:
-            llamadas.append((id_externo, max_chars, max_chunks))
-            return _ctx(id_externo, truncated=id_externo == "C")
-
-        req = AskRequest(question="¿Qué solvencia piden?", ids_externos=["A", "B", "C"])
-        with patch("services.rag.context.build_licitacion_context", side_effect=_build):
-            docs, mode, declarados, _fallida = _prepare_ask_context(req)
+        (docs, mode, declarados, _fallida), build = _preparar(["A", "B", "C"], "ABC", truncado="C")
 
         assert mode == "comparacion"
         assert [d["id_externo"] for d in docs] == ["A", "B", "C"]
         # Cada chunk sabe de qué expediente es: es lo que deja citar por expediente.
         assert {c["id_externo"] for c in docs[2]["chunks"]} == {"C"}
         # Todos con el presupuesto repartido, no el de un expediente.
-        assert {(c, m) for _i, c, m in llamadas} == {_presupuesto_por_expediente(3)}
+        max_chars, max_chunks = _presupuesto_por_expediente(3)
+        assert [c.kwargs for c in build.call_args_list] == [
+            {"max_chars": max_chars, "max_chunks": max_chunks}
+        ] * 3
         assert [d["truncado"] for d in declarados] == [False, False, True]
         assert all(d["encontrado"] for d in declarados)
 
-    def test_un_expediente_que_no_existe_se_declara(self) -> None:
-        def _build(id_externo: str, _q: str, **_kw: object) -> Any:
-            return None if id_externo == "B" else _ctx(id_externo)
+    @pytest.mark.parametrize(
+        ("ids", "existen", "modo", "encontrados"),
+        [
+            ("ABC", "AC", "comparacion", [True, False, True]),
+            # Si solo existe uno, es una pregunta sobre ese.
+            ("AB", "A", "licitacion", [True, False]),
+            # Si no existe ninguno, cae al corpus.
+            ("AB", "", "general", [False, False]),
+        ],
+    )
+    def test_un_expediente_que_no_existe_se_declara(
+        self, ids: str, existen: str, modo: str, encontrados: list[bool]
+    ) -> None:
+        (docs, mode, declarados, _fallida), _build = _preparar(list(ids), existen)
 
-        req = AskRequest(question="¿plazo?", ids_externos=["A", "B", "C"])
-        with patch("services.rag.context.build_licitacion_context", side_effect=_build):
-            docs, mode, declarados, _fallida = _prepare_ask_context(req)
-
-        assert mode == "comparacion"
-        assert [d["id_externo"] for d in docs] == ["A", "C"]
+        assert mode == modo
+        assert [d["id_externo"] for d in docs] == list(existen)
+        assert [d["encontrado"] for d in declarados] == encontrados
         assert declarados[1] == {"id_externo": "B", "encontrado": False}
 
-    def test_si_solo_existe_uno_es_una_pregunta_sobre_ese(self) -> None:
-        def _build(id_externo: str, _q: str, **_kw: object) -> Any:
-            return _ctx(id_externo) if id_externo == "A" else None
-
-        req = AskRequest(question="¿plazo?", ids_externos=["A", "B"])
-        with patch("services.rag.context.build_licitacion_context", side_effect=_build):
-            docs, mode, declarados, _fallida = _prepare_ask_context(req)
-
-        assert mode == "licitacion"
-        assert [d["id_externo"] for d in docs] == ["A"]
-        assert [d["encontrado"] for d in declarados] == [True, False]
-
-    def test_si_no_existe_ninguno_cae_al_corpus_y_lo_declara(self) -> None:
-        req = AskRequest(question="¿plazo?", ids_externos=["A", "B"])
-        with (
-            patch("services.rag.context.build_licitacion_context", return_value=None),
-            patch("api.routes._ask_contexto._retrieve_docs", return_value=[]),
-        ):
-            docs, mode, declarados, _fallida = _prepare_ask_context(req)
-
-        assert (docs, mode) == ([], "general")
-        assert [d["encontrado"] for d in declarados] == [False, False]
-
     def test_un_solo_id_en_la_lista_es_el_camino_de_siempre(self) -> None:
-        req = AskRequest(question="¿plazo?", ids_externos=["A"])
-        with patch(
-            "services.rag.context.build_licitacion_context", return_value=_ctx("A")
-        ) as build:
-            _docs, mode, declarados, _fallida = _prepare_ask_context(req)
+        (_docs, mode, declarados, _fallida), build = _preparar(["A"], "A")
 
         assert mode == "licitacion"
         assert declarados == []
@@ -151,13 +146,10 @@ class TestContexto:
         docs = []
         for id_externo in ("A", "B", "C"):
             ctx = _ctx(id_externo, n_chunks=max_chunks)
-            usados, chunks = 0, []
-            for c in ctx["chunks"]:
-                if usados + len(c["texto"]) > max_chars:
-                    break
-                chunks.append(c)
-                usados += len(c["texto"])
-            docs.append({"id_externo": id_externo, **ctx["detail"], "chunks": chunks})
+            caben = max_chars // len(ctx["chunks"][0]["texto"])
+            docs.append(
+                {"id_externo": id_externo, **ctx["detail"], "chunks": ctx["chunks"][:caben]}
+            )
         bloque = build_context_block(
             docs,
             [],
@@ -172,18 +164,12 @@ class TestPromptYCitas:
     def test_prompt_propio(self) -> None:
         texto = build_system_prompt("comparacion", has_corpus_context=True)
         assert "expediente" in texto and "[doc:N p.M]" in texto
-        assert prompt_version("comparacion") != prompt_version("licitacion")
-
-    def test_la_tabla_titula_cada_columna_con_el_id_entre_corchetes(self) -> None:
-        """Sin esta regla, el modelo titulaba «Proyecto Fénix (EVAL-001)»: un ID
-        entre paréntesis no es la cita que se pide (eval del 2026-09-25, 9 de 20)."""
-        texto = build_system_prompt("comparacion", has_corpus_context=True)
+        # Un ID entre paréntesis no es la cita que se pide.
         assert "titulada con su ID entre corchetes" in texto
         assert "nunca pongas el ID entre paréntesis" in texto
+        assert prompt_version("comparacion") != prompt_version("licitacion")
 
     def test_las_citas_dicen_de_que_expediente_son(self) -> None:
-        from services.rag.citas import evento_sources
-
         chunks = [
             {"documento_id": 10, "page_number": 1, "texto": "a", "id_externo": "A"},
             {"documento_id": 20, "page_number": 3, "texto": "b", "id_externo": "B"},
@@ -192,7 +178,5 @@ class TestPromptYCitas:
         assert [s["id_externo"] for s in evento["sources"]] == ["A", "B"]
 
     def test_sin_expediente_la_clave_no_viaja(self) -> None:
-        from services.rag.citas import evento_sources
-
         evento = evento_sources("x [doc:10]", [{"documento_id": 10, "texto": "a"}])
         assert "id_externo" not in evento["sources"][0]

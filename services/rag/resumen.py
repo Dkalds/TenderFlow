@@ -105,7 +105,8 @@ def cargar_contexto_resumen(
     doc = primary_doc_from_context(id_externo, loaded)
     ficha_at: str | None = None
     try:
-        from services.rag.fact_sheet import facts_summary_text, get_fact_sheet
+        from services.rag._fact_sheet_parsing import facts_summary_text
+        from services.rag.fact_sheet import get_fact_sheet
 
         ficha = get_fact_sheet(id_externo)
         if (
