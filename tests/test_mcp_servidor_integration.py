@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
 
-import httpx
+import httpx2 as httpx
 import pytest
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from starlette.testclient import TestClient

@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_protocol_members
 
-import httpx
+import httpx2 as httpx
 import pytest
 from mcp.server.auth.provider import (
     AuthorizeError,

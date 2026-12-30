@@ -195,21 +195,22 @@ class _FakeConn:
 
 
 _TIMEOUTS = {"statement_timeout": "30000", "idle_in_transaction_session_timeout": "60000"}
-#: Supabase sirve ``extra_float_digits = 0``: sin esto los ``real`` llegan con 6 cifras.
-_PRECISION = {"extra_float_digits": "3"}
+#: No dependen de ningún setting. Supabase sirve ``extra_float_digits = 0`` (los ``real``
+#: llegarían con 6 cifras) y ``hnsw.iterative_scan = off`` (la búsqueda filtrada saldría corta).
+_SIEMPRE = {
+    "extra_float_digits": "3",
+    "hnsw.iterative_scan": "strict_order",
+    "hnsw.max_scan_tuples": "400",
+}
 
 
 @pytest.mark.parametrize(
     ("read_only", "cambios", "esperado"),
     [
-        (False, {}, {**_TIMEOUTS, **_PRECISION}),
-        (
-            True,
-            {},
-            {**_TIMEOUTS, **_PRECISION, "default_transaction_read_only": "on"},
-        ),
+        (False, {}, {**_TIMEOUTS, **_SIEMPRE}),
+        (True, {}, {**_TIMEOUTS, **_SIEMPRE, "default_transaction_read_only": "on"}),
         # 0 = sin límite: no se emite ningún timeout.
-        (False, {"DB_STATEMENT_TIMEOUT_MS": 0, "DB_IDLE_TX_TIMEOUT_MS": 0}, _PRECISION),
+        (False, {"DB_STATEMENT_TIMEOUT_MS": 0, "DB_IDLE_TX_TIMEOUT_MS": 0}, _SIEMPRE),
     ],
     ids=["escritura", "lectura", "sin-limite"],
 )

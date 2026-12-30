@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 import api.routes.publico_solicitudes as modulo
 from db.events import get_events_by_type

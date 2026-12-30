@@ -322,8 +322,7 @@ mano pide las mismas.
 | | Sucesora reconocida por el título (desde 2026-12-26): cambian las etiquetas y la prevalencia, así que ninguna métrica **se compara** con las de v9 y anteriores. Con una prevalencia de 0,85 o más, `prevalencia + 0,15` sería inalcanzable; en la validación de la v10 es 0,64 | `retencion_labels._emparejar` |
 | Los dos | Sin dispersión medida **no se activa**: una mejora sin error asociado no se distingue del ruido | `evaluar_promocion_predictiva` |
 
-Aplicado a lo registrado (backlog P2 «`baja_model` v2 y `retencion_model` v1
-están entrenados…»):
+Aplicado a lo registrado:
 
 - **`baja_model` v2: no promocionable.** Mejora 0,005 en `mae_p50`
   (0,12494 vs 0,12999, un 3,3 %) frente a una dispersión entre folds de 0,01287:

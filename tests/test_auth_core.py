@@ -147,9 +147,9 @@ class TestOAuthState:
 
 @pytest.fixture()
 def jwks_get() -> Iterator[MagicMock]:
-    """``httpx.get`` sustituido, con la caché de claves vacía antes y después."""
+    """``httpx2.get`` sustituido, con la caché de claves vacía antes y después."""
     identity.reset_oidc_caches()
-    with patch("httpx.get") as get:
+    with patch("httpx2.get") as get:
         yield get
     identity.reset_oidc_caches()
 

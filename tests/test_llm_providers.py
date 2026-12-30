@@ -195,7 +195,7 @@ def test_openai_sdk_timeout_is_one_http_request_per_attempt() -> None:
     de arriba no lo detecta y este sí.
     """
     openai = pytest.importorskip("openai")
-    import httpx
+    import httpx2 as httpx
 
     seen: list[httpx.Request] = []
 

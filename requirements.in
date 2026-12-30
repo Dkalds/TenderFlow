@@ -3,7 +3,8 @@
 # pyproject.toml la lee de aquí, así que solo especificadores y comentarios de
 # línea entera (nada de `-r`, `-c` ni comentarios al final de una línea).
 requests>=2.31.0,<3
-httpx>=0.27.0,<1
+# Sucesor de httpx con la misma API; openai y mcp ya lo traían y así no van los dos.
+httpx2>=2.12,<3
 lxml>=5.0.0,<7
 pandas>=3,<4
 python-dateutil>=4.0.0,<5
@@ -20,7 +21,7 @@ pybreaker>=1.0.0,<2
 # (services/pdf_accesible.py). Sustituyó a reportlab el 2026-11-24.
 typst>=0.15.2,<0.16
 # ML — clasificador TF-IDF + LogisticRegression para detección SAP
-# `<1.9`: la 1.9.0 tiene una regresión en HistGradientBoostingRegressor —
+# Suelo en 1.10: la 1.9.0 tiene una regresión en HistGradientBoostingRegressor —
 # _find_binning_thresholds (sklearn/ensemble/_hist_gradient_boosting/binning.py)
 # solo guarda el caso de una columna con 1 valor distinto (`len==1`), pero una
 # columna NUMÉRICA enteramente NaN (`len==0`, habitual: duracion_valor,
@@ -32,9 +33,8 @@ typst>=0.15.2,<0.16
 # pasa en 1.8.0. Rompía tests/test_ml_baja_model.py con datos sintéticos
 # reales, no un caso de laboratorio — cualquier entrenamiento con una columna
 # de FEATURE_COLUMNS sin cobertura en el fold lo dispararía en producción.
-# Dependabot ensancha este techo cuando propone 1.9.x (en #294 pasó a `<1.10`
-# sin que nadie lo notara), así que la serie 1.9 está además en el `ignore` de
-# .github/dependabot.yml y vetada en renovate.json (`allowedVersions`).
+# La serie 1.9 está además en el `ignore` de .github/dependabot.yml y vetada en
+# renovate.json (`allowedVersions`).
 scikit-learn>=1.10,<1.11
 # Persistencia de los modelos (services/ml/*: `joblib.dump`/`joblib.load`). Llega
 # con scikit-learn, pero el código lo importa directamente.
