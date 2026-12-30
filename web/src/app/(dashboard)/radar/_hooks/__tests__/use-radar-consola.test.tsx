@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
-import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { type OnUrlUpdateFunction, withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { RadarTender } from "@/hooks/use-radar";
 import { getJSON, setJSON } from "@/lib/storage";
 
@@ -217,6 +217,54 @@ describe("useRadarConsola", () => {
     act(() => result.current.setSelected(7));
     expect(result.current.activeIndex).toBe(0);
     expect(result.current.active?.id_externo).toBe("C");
+  });
+
+  describe("al volver de otra pantalla", () => {
+    /** Monta con historial: `url()` es la query que quedaría al irse. */
+    function montarConUrl(search = "") {
+      const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+      const vista = renderHook(() => useRadarConsola(), {
+        wrapper: withNuqsTestingAdapter({ searchParams: search, onUrlUpdate, hasMemory: true }),
+      });
+      return { ...vista, url: () => onUrlUpdate.mock.lastCall?.[0].queryString ?? search };
+    }
+
+    it("CU-10: conserva la bandeja, el orden, los elegibles y la fila", async () => {
+      const ida = montarConUrl();
+      act(() => ida.result.current.setSegment("todas"));
+      act(() => ida.result.current.setSort("importe"));
+      act(() => ida.result.current.setSoloElegibles(true));
+      act(() => ida.result.current.setSelected(2));
+      expect(ida.result.current.active?.id_externo).toBe("A");
+      await waitFor(() => expect(ida.url()).toContain("fila=A"));
+      ida.unmount();
+
+      const vuelta = montarConUrl(ida.url());
+      expect(vuelta.result.current).toMatchObject({ segment: "todas", sort: "importe", soloElegibles: true });
+      expect(vuelta.result.current.active?.id_externo).toBe("A");
+    });
+
+    it("encuentra la fila aunque la lista haya cambiado de orden", () => {
+      estado.items = [tender("NUEVA", { score: 99 }), ...estado.items];
+      const { result } = montarConUrl("?fila=A");
+      expect(result.current.activeIndex).toBe(2);
+      expect(result.current.active?.id_externo).toBe("A");
+    });
+
+    it("si la fila ya no está, guarda la que ocupa su sitio", async () => {
+      const { result, rerender, url } = montarConUrl("?bandeja=todas&fila=C");
+      expect(result.current.activeIndex).toBe(1);
+      estado.descartadas = ["D", "C"];
+      rerender();
+      expect(result.current.active?.id_externo).toBe("A");
+      await waitFor(() => expect(url()).toContain("fila=A"));
+    });
+
+    it("sin tocar nada, la URL se queda limpia", async () => {
+      const { url } = montarConUrl();
+      await new Promise((resolver) => setTimeout(resolver, 100));
+      expect(url()).toBe("");
+    });
   });
 
   it("las descartadas se hidratan aparte y sólo con su bandeja abierta", () => {
