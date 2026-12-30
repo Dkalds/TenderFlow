@@ -77,7 +77,7 @@ jobs:
           fi
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
 
-      # El rol dueño si existe, igual que `migrate.yml`; si no, el de la app.
+      # El rol dueño si existe; si no, el de la app: solo lee.
       - name: Copiar, restaurar, comprobar y servir
         env:
           ENV: prod

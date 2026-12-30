@@ -100,13 +100,8 @@ def export_my_data(ctx: Principal = Depends(require_any_auth)) -> Response:
         zf.writestr("feedback.json", json.dumps(feedback, ensure_ascii=False, indent=2))
         zf.writestr("audit.json", json.dumps(audit, ensure_ascii=False, indent=2))
 
-        for filename, rows in collaboration.items():
-            zf.writestr(
-                f"{filename}.json",
-                json.dumps(rows, ensure_ascii=False, indent=2),
-            )
-
-        for filename, rows in cuenta.items():
+        # `default=str`: llevan importes (Decimal) y fechas.
+        for filename, rows in {**collaboration, **cuenta}.items():
             zf.writestr(
                 f"{filename}.json",
                 json.dumps(rows, ensure_ascii=False, indent=2, default=str),
