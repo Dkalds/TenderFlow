@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,6 +54,7 @@ export function ParaTi() {
           actions={<EnlaceIr href="/radar">Abrir el Radar</EnlaceIr>}
           className="mb-2"
         />
+        {!radar.error && <AvisoSinPerfil signals={radar.data?.signals} className="mb-2" />}
 
         {radar.error ? (
           <PanelError
@@ -68,7 +70,7 @@ export function ParaTi() {
         ) : filas.length === 0 ? (
           <PanelEmpty
             title="Nada por revisar en tu bandeja"
-            hint="Aquí salen las licitaciones abiertas que mejor encajan con tu perfil, en cuanto el Radar las puntúa."
+            hint="Aquí salen las licitaciones abiertas con mejor puntuación, en cuanto el Radar las puntúa."
           />
         ) : (
           <ul className="flex flex-col">

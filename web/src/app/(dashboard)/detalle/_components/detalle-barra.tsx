@@ -62,7 +62,7 @@ export function DetalleBarra({
       <h1 className="font-display text-tf-lede font-semibold">Licitaciones</h1>
       <span className="text-tf-meta text-muted-foreground hidden lg:inline">Todas las del ámbito.</span>
       <EnlaceIr href={withFilters("/radar")} className="hidden lg:inline-flex">
-        Las que encajan contigo
+        Las mejor puntuadas
       </EnlaceIr>
       <div className="flex-1" />
       {/* La «×» es decorativa: lo que el lector anuncia es la etiqueta más
