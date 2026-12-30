@@ -47,7 +47,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 **Infraestructura y pagos**
 
 - Alertas de pago (`tenderflow-prometheus` y `tenderflow-alertmanager`, unos 17 $ al mes según la tarifa del 2026-12-30): **aplazadas por el propietario ese día**. Se retoman con clientes de pago, o si una caída llega tarde por el correo del healthcheck y Sentry; entonces, la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
-- Checklist F3d de Supabase (rotar el rol dueño, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Checklist F3d de Supabase (rotar el rol dueño) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
 - Staging — [Entorno de staging](#p3-entorno-de-staging) (aplazado por el plan 2026-10)
 - Techo de memoria de WSL en la máquina de desarrollo: `memory=` y `autoMemoryReclaim` en `%UserProfile%\.wslconfig`, aplicado con `wsl --shutdown` (corta Docker Desktop y las shells de la distro); después, medir otra vez la suite completa y anotarla en [entorno-wsl.md](runbooks/entorno-wsl.md): los 34 min 33 s del 2026-10-11 se midieron con la VM tirando de swap.
@@ -146,12 +146,11 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-12-30):** `propietario` — hecho el paso a `tenderflow_app` en GitHub y Render, con `DATABASE_ADMIN_URL` aparte, y comprobado en producción que `v52_rls_lockdown` está aplicada y que `anon` y `authenticated` no tienen permisos en ninguna tabla. Falta rotar la contraseña del rol dueño (paso 10 de la Parte 1 del runbook) y revocar Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — hecho el paso a `tenderflow_app` en GitHub y Render, con `DATABASE_ADMIN_URL` aparte, y comprobado en producción que `v52_rls_lockdown` está aplicada y que `anon` y `authenticated` no tienen permisos en ninguna tabla. Turso, revocado y sin secrets (lo confirma el propietario). Falta rotar la contraseña del rol dueño (paso 10 de la Parte 1 del runbook).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
 - **Problema:** la contraseña del rol dueño, que bypassa la RLS, viajó en el runtime hasta el 2026-12-30: si se filtró, da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
   - Password del rol dueño rotada; `DATABASE_ADMIN_URL` reconstruida con `sslmode=verify-full`.
-  - Turso ya salió del código y de los workflows (ADR-020): falta revocar su token en el dashboard y borrar los GH Secrets `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`.
 - **Files de partida:** [docs/runbooks/persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2: el cutover y sus controles), [docs/SECURITY.md](SECURITY.md) (rotación de la password, `verify-full` y Data API), [scripts/setup_pg_roles.sql](../scripts/setup_pg_roles.sql)
 - **Riesgo:** bajo — al rotar, un cliente que siga conectando como dueño se cae; el paso 10 dice cómo mirarlo antes.
 
