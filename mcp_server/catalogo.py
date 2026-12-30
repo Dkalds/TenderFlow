@@ -497,6 +497,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _OPS,
         "Último simulacro de restauración, informes mensuales y marca del vigía de turnos.",
     ),
+    (
+        "diario_reparaciones",
+        _O,
+        _OPS,
+        "Contenido previo de cada fila que tocó una reparación masiva: copia nombres y NIF de "
+        "adjudicatarios fuera de las tablas donde se corrigen o se borran.",
+    ),
     ("client_errors", _V, _OPS, "Errores del cliente web agrupados por huella."),
 )
 
