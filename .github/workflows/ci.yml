@@ -757,8 +757,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install Python dependencies
         run: |
@@ -767,7 +765,7 @@ jobs:
           uv pip install -e .
 
       - name: Install web dependencies
-        run: npm ci
+        run: npm run instalar
         working-directory: web
 
       - name: Export OpenAPI schema (offline)
@@ -882,11 +880,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm run instalar
 
       # `--expect-min=1`: el mínimo de ficheros de run-vitest.mjs es el de la
       # suite entera, y se exige al juntar las partes.
@@ -932,11 +928,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm run instalar
 
       - name: Download blob reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -972,11 +966,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm run instalar
 
       - name: Type check
         run: npm run typecheck
@@ -1073,8 +1065,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install Python dependencies
         run: |
@@ -1103,7 +1093,7 @@ jobs:
 
       - name: Install web dependencies
         working-directory: web
-        run: npm ci
+        run: npm run instalar
 
       # `API_BASE_URL` se hornea aquí: los rewrites de next.config.ts se
       # resuelven en build time, no al arrancar. Con la API ya viva, el

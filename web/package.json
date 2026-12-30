@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "instalar": "npx --yes --allow-scripts=bun bun@$(node -p \"require('./package.json').devDependencies.bun\") install --frozen-lockfile",
     "dev": "next dev --port 3000",
     "build": "npm run codegen:best-effort && next build",
     "start": "next start --port 3000",

@@ -146,6 +146,13 @@ lo que un test cambie en `window` o en un prototipo lo deshace él. CI ejecuta l
 suite con `make web-test-coverage`, en vitest, porque Bun no mide ramas ni admite
 umbrales por carpeta: un test nuevo tiene que pasar en los dos.
 
+**CI, Vercel y Docker instalan `web/` con `npm run instalar`**: es `bun install
+--frozen-lockfile` con la versión de Bun de `web/package.json`. Lee el
+`package-lock.json` y no escribe `bun.lock`; el lockfile sigue siendo el de npm
+porque Dependabot no hace actualizaciones de seguridad para Bun. Las dependencias
+se añaden con `npm install`. En local vale igual que `npm ci`, salvo en Windows
+sin una shell POSIX.
+
 **`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos
 ficheros de test se ejecutaron de verdad (ratchet `MIN_TEST_FILES`) y busca

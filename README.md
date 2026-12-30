@@ -81,7 +81,7 @@ Para arrancar las piezas por separado:
 
 ```bash
 make api                            # FastAPI en modo desarrollo
-cd web && npm ci && cd ..
+cd web && npm ci && cd ..           # o `npm run instalar`: lo mismo con Bun, más rápido
 make web-dev                        # Next.js en http://localhost:3000
 ```
 
