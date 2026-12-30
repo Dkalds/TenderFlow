@@ -74,10 +74,8 @@ class ScraperSettings(EntornoSettings):
     PSCP_APP_TOKEN: SecretStr = SecretStr("")
     # Sindicaciones secundarias de PLACSP (revisión de D16). Vacías = fuente
     # APAGADA: el conector declara `disabled` y no descarga nada, como PSCP sin
-    # dataset. Se encienden fijando la URL documentada en cada módulo
-    # (`URL_SINDICACION_1143` en `scraper/connectors/placsp_menores.py`,
-    # `URL_SINDICACION_1044` en `placsp_agregadas.py`, `URL_SINDICACION_1403`
-    # en `placsp_consultas.py`) tras validarla con
+    # dataset. Menores se enciende fijando la URL documentada en su módulo
+    # (`URL_SINDICACION_1143` en `scraper/connectors/placsp_menores.py`) tras validarla con
     # `python -m scraper.connectors.<módulo> --check`. Se usa la URL como
     # interruptor —y no un booleano— porque así viaja por `vars.` en el
     # workflow igual que `PSCP_DATASET_ID`: una variable de repo sin definir
@@ -90,7 +88,11 @@ class ScraperSettings(EntornoSettings):
         "https://contrataciondelsectorpublico.gob.es/sindicacion/"
         "sindicacion_1044/PlataformasAgregadasSinMenores.atom"
     )
-    PLACSP_CONSULTAS_ATOM_URL: str = ""
+    # Encendida el 2026-12-30, igual que agregadas: `URL_SINDICACION_1403`; `off` la apaga.
+    PLACSP_CONSULTAS_ATOM_URL: str = (
+        "https://contrataciondelsectorpublico.gob.es/sindicacion/"
+        "sindicacion_1403/CPM_SectorPublico.atom"
+    )
     # Índice de resoluciones TACRC (Ministerio de Hacienda).
     #
     # URL validada con `python -m scraper.connectors.tacrc --check` (2026-06-11):

@@ -44,7 +44,7 @@ def github() -> Iterator[MagicMock]:
 
 
 def _vigia() -> VigiaTurnos:
-    return VigiaTurnos(repo="Dkalds/TenderFlow", token="t0k3n", minutos=12)
+    return VigiaTurnos(repo="Dkalds/TenderFlow", pedir_token=lambda: "t0k3n", minutos=12)
 
 
 @pytest.mark.parametrize(
@@ -130,9 +130,19 @@ def test_el_hilo_sobrevive_a_una_ronda_que_revienta_y_se_para_al_momento() -> No
     assert time.monotonic() - inicio < 2
 
 
-def _configurar(monkeypatch, *, env: str = "prod", token: str = "", minutos: int = 12) -> None:
+def _configurar(
+    monkeypatch,
+    *,
+    env: str = "prod",
+    token: str = "",
+    app_id: str = "",
+    clave: str = "",
+    minutos: int = 12,
+) -> None:
     monkeypatch.setattr(settings, "ENV", env)
     monkeypatch.setattr(settings, "VIGIA_TURNOS_GITHUB_TOKEN", SecretStr(token))
+    monkeypatch.setattr(settings, "VIGIA_TURNOS_APP_ID", app_id)
+    monkeypatch.setattr(settings, "VIGIA_TURNOS_APP_PRIVATE_KEY", SecretStr(clave))
     monkeypatch.setattr(settings, "VIGIA_TURNOS_MINUTOS", minutos)
 
 
@@ -165,3 +175,42 @@ def test_con_token_arranca_y_se_detiene(monkeypatch) -> None:
     assert vigia._hilo.is_alive()
     vigia.detener()
     assert not vigia._hilo.is_alive()
+
+
+@pytest.mark.parametrize(
+    ("puesto", "esperado"),
+    [
+        # Con la App completa manda ella, aunque siga el token personal.
+        ({"app_id": "123", "clave": "pem", "token": "t0k3n"}, "de-la-app"),
+        # A medias, o sin ella, todo sigue como antes.
+        ({"app_id": "123", "token": "t0k3n"}, "t0k3n"),
+        ({"clave": "pem", "token": "t0k3n"}, "t0k3n"),
+        ({"token": "t0k3n"}, "t0k3n"),
+    ],
+)
+def test_con_que_credencial_entra_en_github(tmp_db, monkeypatch, github, puesto, esperado) -> None:
+    _configurar(monkeypatch, **puesto)
+    with patch.object(vigia_turnos, "token_de_instalacion", return_value="de-la-app") as pedir:
+        vigia = vigia_turnos.arrancar_en_hilo()
+        assert vigia is not None
+        vigia.detener()
+        pedir.assert_not_called()  # vale una hora: se pide en la ronda, no al arrancar
+        github.ultimo["scrape-daily.yml"] = _AHORA - timedelta(hours=9)
+
+        assert vigia.ronda(_AHORA) is True
+
+    assert github.dispatch.call_args.kwargs["token"] == esperado
+
+
+def test_si_la_app_no_da_token_la_ronda_falla_a_la_vista(tmp_db, monkeypatch) -> None:
+    """Sin caer al personal: taparía una App desinstalada hasta que caducase."""
+    _configurar(monkeypatch, app_id="123", clave="no-es-un-pem", token="t0k3n")
+    vigia = vigia_turnos.arrancar_en_hilo()
+    assert vigia is not None
+    vigia.detener()
+
+    assert vigia.ronda(_AHORA) is False
+
+    fallida = registros.ultimo(registros.VIGIA)
+    assert fallida is not None
+    assert not fallida.ok
