@@ -66,6 +66,11 @@ describe("ListadoLicitaciones", () => {
     if (cerrada) expect(screen.getByRole("link")).not.toHaveTextContent(/Hasta el|quedan/);
   });
 
+  it("de una adjudicada antes de su fecha dice que ya no admite ofertas", () => {
+    pintar({ estado: "ADJ", fecha_limite: "2026-08-30" });
+    expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
+  });
+
   it("omite el chip de plazo cuando el anuncio no trae fecha límite", () => {
     pintar();
     expect(screen.queryByText(/Hasta el|Plazo cerrado/)).not.toBeInTheDocument();

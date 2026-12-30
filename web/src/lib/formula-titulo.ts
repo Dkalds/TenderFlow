@@ -12,11 +12,12 @@
 // se compra en «El objeto del suministro de licencias Oracle es la renovación».
 const PAPEL = String.raw`(?:principal|del?|la|el|est[ea]|presente|contrato|contrataci[oó]n|licitaci[oó]n|expediente|procedimiento|pliego|documento|concurso|concurrencia|acuerdo|marco|mixto|administrativo|negociado|basado|aquest|aquesta|present|contract(?:e|ació)|licitació|expedient|procediment|plec)`;
 // Aquí no hay un verbo detrás que cierre la fórmula: el complemento va entero, o
-// se llevaría el principio de «…objeto del contrato el concurso de proyectos».
+// se llevaría el principio de «…objeto del contrato el concurso de proyectos». Si
+// sigue con un calificativo que no se conoce («mixto», «de servicios»), no se aparta.
 const DEL_CONTRATO = String.raw`(?:del|de\s+la|de\s+est[ea])\s+(?:presente\s+)?(?:contrato|contrataci[oó]n|licitaci[oó]n|expediente|procedimiento|pliego|concurso|acuerdo\s+marco)(?:\s+(?:administrativo(?:\s+especial)?|de\s+(?:contrataci[oó]n|licitaci[oó]n)(?:\s+(?:p[uú]blica|electr[oó]nica))?))?`;
 const OBJETO = [
   String.raw`(?:el\s+)?objeto\s+(?:${PAPEL}\s+)*(?:es|ser[aá]|consiste\s+en|lo\s+constituye)`,
-  String.raw`(?:es|constituye)\s+(?:el\s+)?objeto\s+(?:principal\s+)?${DEL_CONTRATO}`,
+  String.raw`(?:es|constituye)\s+(?:el\s+)?objeto\s+(?:principal\s+)?${DEL_CONTRATO}(?!\s+(?:del?|mixt[oa]|p[uú]blic[oa]|privad[oa]|administrativ[oa]|especial|electr[oó]nic[oa])\s)`,
   String.raw`(?:el|la)\s+presente\s+\p{L}+\s+tiene\s+por\s+objeto`,
   String.raw`l['’]objecte\s+(?:${PAPEL}\s+)*(?:és|serà|consisteix\s+en)`,
   String.raw`(?:el|la)\s+present\s+\p{L}+\s+té\s+per\s+objecte`,

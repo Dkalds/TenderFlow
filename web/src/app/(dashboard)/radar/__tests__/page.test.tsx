@@ -167,8 +167,8 @@ function renderRadar(searchParams: { ver?: string; alertas?: string } = {}) {
   });
 }
 
-/** La ficha que `abrirFicha` dejó en la URL. */
 const ABRIR = "Abrir oportunidad para el equipo: Mantenimiento SAP";
+/** La ficha que `abrirFicha` dejó en la URL. */
 const fichaEnUrl = () => new URLSearchParams(window.location.search).get("ver");
 
 function tender(overrides: Partial<RadarTender> = {}): RadarTender {

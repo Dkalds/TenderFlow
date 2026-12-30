@@ -38,6 +38,9 @@ describe("separarFormula", () => {
     "El Contrato de servicios para el diseño del Hub tiene por objeto la asistencia técnica",
     "Contratación de obras",
     "El objeto del suministro de licencias Oracle para la Universidad es la renovación de soporte",
+    "Es objeto del contrato mixto el suministro e instalación de equipos",
+    "Es objeto del contrato administrativo de servicios el mantenimiento de equipos",
+    "Es objeto del pliego de prescripciones técnicas la contratación del servicio de soporte",
     "Objeto del lote 2, renovación Oracle, es el soporte de la base de datos",
     "",
   ])("deja entero «%s»", (titulo) => {
