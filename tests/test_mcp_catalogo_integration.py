@@ -33,7 +33,7 @@ _PARECE_SECRETO = re.compile(
 
 
 def _columnas_por_tabla(db_mod: Any) -> dict[str, list[str]]:
-    """Columnas de las BASE TABLE del schema del test, sin ``alembic_version``."""
+    """Columnas de las tablas del schema del test (sin ``alembic_version``) y de la única vista visible."""
     with db_mod.connect() as c:
         filas = c.execute(
             """
@@ -42,7 +42,7 @@ def _columnas_por_tabla(db_mod: Any) -> dict[str, list[str]]:
             JOIN information_schema.columns c
               ON c.table_schema = t.table_schema AND c.table_name = t.table_name
             WHERE t.table_schema = current_schema()
-              AND t.table_type = 'BASE TABLE'
+              AND (t.table_type = 'BASE TABLE' OR t.table_name = 'licitaciones_unicas')
               AND t.table_name <> 'alembic_version'
             ORDER BY t.table_name, c.ordinal_position
             """
@@ -163,7 +163,8 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
             ).fetchall()
         }
         visibles = {e.tabla for e in CATALOGO.values() if e.visibilidad is not Visibilidad.OCULTA}
-        assert con_politica == visibles
+        # Una vista no admite políticas: valen las de sus tablas.
+        assert con_politica == visibles - {"licitaciones_unicas"}
         # password_hash no es legible, el resto de users sí.
         puede = c.execute(
             "SELECT has_column_privilege(%s, %s, 'password_hash', 'SELECT'), "

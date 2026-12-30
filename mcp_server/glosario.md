@@ -1,6 +1,6 @@
 # Glosario de TenderFlow (léelo antes de escribir SQL)
 
-Base: Postgres, solo lectura, 500 filas por consulta y 15 s por sentencia. `licitaciones` es la tabla grande (su tamaño actual es `filas_aprox` en `describir_esquema`): filtra siempre (fecha, `estado`, `fuente`, órgano) y agrega en SQL en vez de traer filas. Cada ejemplo de abajo es válido contra el esquema visible.
+Base: Postgres, solo lectura, 500 filas por consulta y 15 s por sentencia. Para contar, sumar o listar contratos, `FROM licitaciones_unicas` (§1). `licitaciones`, la tabla de debajo, es grande (su tamaño actual es `filas_aprox` en `describir_esquema`): filtra siempre (fecha, `estado`, `fuente`, órgano) y agrega en SQL en vez de traer filas. Cada ejemplo de abajo es válido contra el esquema visible.
 
 ## 1. Duplicados entre fuentes: cuenta solo la canónica
 
@@ -11,16 +11,14 @@ Un mismo contrato puede estar varias veces en `licitaciones`: lo publican PLACSP
 - `status`: `confirmed` (duplicado seguro), `pending` (lo detectó el job por órgano + CPV4 + año-mes + título y todavía no se ha decidido, o solo la fila duplicada tiene la adjudicación), `rejected` (se decidió que NO es duplicado: cuéntala). `resolved_by` dice quién decidió: `auto:<regla>` si fue una regla, el id de un usuario si fue una persona, vacío si lo confirmó el propio detector.
 - Canónica = PLACSP primero (`fuente = 'placsp'` o `bulk_YYYYMM`), TED (`fuente = 'ted'`) la última y el resto en medio; empatadas ahí, la de `fecha_publicacion` más antigua; si no, la de `primera_extraccion` (o `fecha_extraccion`) más antigua; al final `id_externo`. Con TED confirmada, la canónica es siempre la otra fuente.
 
-Reglas, según la pregunta (ADR-026):
-- Métricas (cuota de mercado, importes, bajas, conteos): excluye solo `confirmed`.
-- Listados que se van a enseñar: excluye `confirmed` y `pending`.
-- La fila duplicada sigue existiendo y su ficha responde; solo se deja fuera del conteo.
+**Usa la vista `licitaciones_unicas` en vez de `licitaciones`**: las mismas filas y nombres de columna, ya sin los `confirmed`. Es lo correcto para contar, sumar, sacar cuotas y cruzar con `adjudicaciones` o `lotes`. No trae las columnas internas del pipeline (`raw_keywords`, `filter_version`…) y conserva los avisos `AGR` (§3).
+- Listados que se van a enseñar: quita además los `pending` (`id_externo NOT IN (SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'pending')`) (ADR-026).
+- `licitaciones` entera, solo para ver las filas de cada fuente o estudiar los propios duplicados. La fila duplicada sigue existiendo y su ficha responde.
 
 ```sql
 SELECT count(*) AS contratos
-FROM licitaciones l
-WHERE l.fecha_publicacion >= '2026-01-01'
-  AND l.id_externo NOT IN (SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'confirmed')
+FROM licitaciones_unicas
+WHERE fecha_publicacion >= '2026-01-01'
 ```
 
 Para saber con qué fila se quedó un duplicado:
@@ -55,18 +53,17 @@ La web pública además colapsa por clave (órgano plegado + CPV4 + año-mes + t
 SELECT count(*) AS n,
        round(avg((l.importe_base_sin_iva - a.importe_adjudicado) / l.importe_base_sin_iva * 100)::numeric, 2) AS baja_media_pct
 FROM adjudicaciones a
-JOIN licitaciones l ON l.id_externo = a.licitacion_id
+JOIN licitaciones_unicas l ON l.id_externo = a.licitacion_id
 WHERE l.importe_tipo = 'sin_iva'
   AND l.importe_base_sin_iva > 0
   AND a.lote_id IS NULL
   AND a.importe_adjudicado > 0
   AND a.importe_adjudicado <= l.importe_base_sin_iva * 1.5
-  AND l.id_externo NOT IN (SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'confirmed')
 ```
 
 ```sql
 SELECT estado, count(*) AS n, round(avg(importe_base_sin_iva)::numeric, 0) AS base_media_sin_iva
-FROM licitaciones
+FROM licitaciones_unicas
 WHERE importe_tipo = 'sin_iva' AND importe_base_sin_iva > 0
 GROUP BY estado
 ORDER BY n DESC
@@ -82,12 +79,12 @@ Código de texto de la fuente, normalizado. `NULL` significa sin dato.
 - «Abierta» = `estado IS NULL OR estado NOT IN ('RES','ADJ','ANUL','AGR','EJEC')`; para «aún admite ofertas» añade además `fecha_limite` futura.
 
 ```sql
-SELECT estado, count(*) AS n FROM licitaciones GROUP BY estado ORDER BY n DESC
+SELECT estado, count(*) AS n FROM licitaciones_unicas GROUP BY estado ORDER BY n DESC
 ```
 
 ```sql
 SELECT count(*) AS abiertas_con_plazo
-FROM licitaciones
+FROM licitaciones_unicas
 WHERE (estado IS NULL OR estado NOT IN ('RES','ADJ','ANUL','AGR','EJEC'))
   AND fecha_limite >= to_char(now(), 'YYYY-MM-DD')
 ```
@@ -109,7 +106,7 @@ WHERE a.id_anterior = '2026/LIC/0049'
 
 ```sql
 SELECT o.nombre_canonico AS organo, o.dir3, count(*) AS n
-FROM licitaciones l
+FROM licitaciones_unicas l
 JOIN organos o ON o.organo_id = l.organo_id
 WHERE l.estado IS DISTINCT FROM 'AGR'
 GROUP BY o.nombre_canonico, o.dir3
@@ -121,8 +118,8 @@ LIMIT 10
 SELECT e.nombre_canonico AS empresa, count(DISTINCT a.licitacion_id) AS contratos, sum(a.importe_adjudicado) AS adjudicado_sin_iva
 FROM adjudicaciones a
 JOIN empresas e ON e.empresa_id = a.empresa_id
+JOIN licitaciones_unicas l ON l.id_externo = a.licitacion_id
 WHERE a.fecha_adjudicacion >= '2026-01-01'
-  AND a.licitacion_id NOT IN (SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'confirmed')
 GROUP BY e.nombre_canonico
 ORDER BY adjudicado_sin_iva DESC
 LIMIT 10
@@ -161,7 +158,7 @@ LIMIT 10
 
 ```sql
 SELECT t AS tecnologia, count(*) AS n
-FROM licitaciones l, unnest(string_to_array(replace(l.tecnologia, ' ', ''), ',')) AS t
+FROM licitaciones_unicas l, unnest(string_to_array(replace(l.tecnologia, ' ', ''), ',')) AS t
 WHERE l.tecnologia IS NOT NULL AND l.tecnologia <> '' AND l.fecha_publicacion >= '2026-01-01'
 GROUP BY t
 ORDER BY n DESC
@@ -169,7 +166,7 @@ ORDER BY n DESC
 
 ```sql
 SELECT count(*) AS n
-FROM licitaciones
+FROM licitaciones_unicas
 WHERE 'SAP' = ANY (string_to_array(replace(COALESCE(tecnologia, ''), ' ', ''), ','))
   AND fecha_publicacion >= '2026-01-01'
 ```
@@ -185,7 +182,7 @@ Casi todas las fechas son `text` ISO-8601 (`2026-09-01`, o `2026-09-01T10:00:00+
 
 ```sql
 SELECT substr(fecha_publicacion, 1, 7) AS mes, count(*) AS n
-FROM licitaciones
+FROM licitaciones_unicas
 WHERE fecha_publicacion >= '2026-01-01' AND fecha_publicacion < '2027-01-01'
   AND estado IS DISTINCT FROM 'AGR'
 GROUP BY mes
@@ -203,7 +200,7 @@ ORDER BY mes
 
 ```sql
 SELECT id_externo, titulo, fecha_publicacion
-FROM licitaciones
+FROM licitaciones_unicas
 WHERE search_vector @@ websearch_to_tsquery('spanish', 'mantenimiento sap')
   AND fecha_publicacion >= '2026-01-01'
 ORDER BY fecha_publicacion DESC

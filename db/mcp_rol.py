@@ -132,7 +132,8 @@ def _politicas(rol: str, schema: str, tablas: Sequence[str], politica: str, regl
     """Crea ``politica`` para ``rol`` en cada tabla que no la tenga.
 
     Las tablas tienen RLS activo (v52): sin política el rol vería cero filas.
-    ``IF NOT EXISTS`` porque ``CREATE POLICY`` no admite ``OR REPLACE``.
+    ``IF NOT EXISTS`` porque ``CREATE POLICY`` no admite ``OR REPLACE``. Una vista no
+    lleva políticas: con ``security_invoker`` valen las de sus tablas.
     """
     _ident(politica)
     nombres = ", ".join(f"'{tabla}'" for tabla in tablas)
@@ -141,6 +142,8 @@ def _politicas(rol: str, schema: str, tablas: Sequence[str], politica: str, regl
         "DECLARE t text;\n"
         "BEGIN\n"
         f"    FOREACH t IN ARRAY ARRAY[{nombres}] LOOP\n"
+        "        CONTINUE WHEN (SELECT relkind = 'v' FROM pg_class\n"
+        f"            WHERE oid = to_regclass(format('%I.%I', '{schema}', t)));\n"
         "        IF NOT EXISTS (\n"
         "            SELECT 1 FROM pg_policies\n"
         f"            WHERE schemaname = '{schema}' AND tablename = t\n"

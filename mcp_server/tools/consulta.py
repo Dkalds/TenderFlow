@@ -50,7 +50,7 @@ def consultar_sql(
             max_length=MAX_CHARS_SQL,
             description=(
                 "Una única sentencia SELECT (o WITH … SELECT) de PostgreSQL, sin ';' "
-                "intermedios. Ejemplo: SELECT estado, count(*) FROM licitaciones "
+                "intermedios. Ejemplo: SELECT estado, count(*) FROM licitaciones_unicas "
                 "GROUP BY estado ORDER BY 2 DESC"
             ),
         ),

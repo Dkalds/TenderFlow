@@ -16,6 +16,7 @@ from db.consulta_libre import (
     inspeccionar_tabla,
 )
 from mcp_server.catalogo import DOMINIOS, Visibilidad, tablas_visibles
+from mcp_server.tools.consulta import consultar_sql
 from mcp_server.tools.esquema import (
     describir_esquema,
     describir_tabla,
@@ -118,6 +119,35 @@ def test_describir_tabla_licitaciones_con_ejemplo(rol_mcp: str, tmp_db: Any) -> 
     assert "ejemplo" not in sin_ejemplo
     assert sin_ejemplo["indices"]
     json.dumps(d)
+
+
+def test_licitaciones_unicas_quita_solo_los_duplicados_confirmados(
+    rol_mcp: str, tmp_db: Any
+) -> None:
+    """El rol del MCP la lee, y un ``pending`` o un ``rejected`` siguen contando."""
+    db_mod, _ = tmp_db
+    ids = ["U-CANONICA", "U-CONFIRMADA", "U-PENDIENTE", "U-RECHAZADA"]
+    with db_mod.connect() as c:
+        c.executemany(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) VALUES (%s, %s, %s)",
+            [(i, i, "2026-09-01T00:00:00+00:00") for i in ids],
+        )
+        c.executemany(
+            "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, confianza, status) "
+            "VALUES (%s, 'U-CANONICA', 1, %s)",
+            [
+                ("U-CONFIRMADA", "confirmed"),
+                ("U-PENDIENTE", "pending"),
+                ("U-RECHAZADA", "rejected"),
+            ],
+        )
+    r = consultar_sql(
+        "SELECT id_externo FROM licitaciones_unicas WHERE id_externo LIKE 'U-%' ORDER BY 1"
+    )
+    assert r["filas"] == [["U-CANONICA"], ["U-PENDIENTE"], ["U-RECHAZADA"]]
+    d = describir_tabla("licitaciones_unicas")
+    assert "raw_keywords" not in _nombres_de_columnas(d)
+    assert _dict(d["ejemplo"])["n_filas"] == 3
 
 
 def test_describir_tabla_claves_foraneas(rol_mcp: str) -> None:

@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v230_mcp_audit_log`.
+Revisión Alembic aplicada: `v231_licitaciones_unicas`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -2261,3 +2261,4 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, event_type)`
 | `licitaciones_history_2024` | — |
 | `licitaciones_history_2025` | — |
 | `licitaciones_history_2026` | — |
+| `licitaciones_unicas` | — |
