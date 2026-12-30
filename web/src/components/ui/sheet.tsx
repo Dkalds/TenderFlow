@@ -53,9 +53,10 @@ function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
   return <div className={cn("flex flex-col space-y-2 text-center sm:text-left", className)} {...props} />;
 }
 
-export { SheetContent, SheetHeader };
-export {
-  Dialog as Sheet,
-  DialogTitle as SheetTitle,
-  DialogDescription as SheetDescription,
-} from "@/components/ui/dialog";
+// Sin el `pr-8` de `DialogTitle`: en varias hojas el título va centrado o comparte fila.
+function SheetTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+  return <DialogPrimitive.Title className={cn("text-tf-lede text-foreground font-semibold", className)} {...props} />;
+}
+
+export { SheetContent, SheetHeader, SheetTitle };
+export { Dialog as Sheet, DialogDescription as SheetDescription } from "@/components/ui/dialog";

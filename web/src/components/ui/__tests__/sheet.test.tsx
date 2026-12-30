@@ -22,6 +22,8 @@ describe("Sheet", () => {
     rerender(hoja({ open: true }));
     expect(screen.getByRole("dialog", { name: "Panel" })).toHaveAccessibleDescription("Descripción");
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+    // El hueco del aspa es del diálogo: aquí descentraría el título.
+    expect(screen.getByText("Panel")).not.toHaveClass("pr-8");
     // Un solo scrim para diálogo, hoja y paleta: negro al 50 %.
     expect(document.querySelector(".fixed.inset-0.bg-scrim")).toBeInTheDocument();
 
