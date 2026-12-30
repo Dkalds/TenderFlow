@@ -69,6 +69,7 @@ EXPORT_TOPES: dict[str, int] = {
     "asistente_feedback": 5000,
     "vigilancia_empresas": 5000,
     "avisos_por_correo": 5000,
+    "descartes_radar": 5000,
 }
 
 
@@ -164,7 +165,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
 
     La fila de ``users`` (sin credenciales), los accesos, las sesiones activas
     (con el id público, nunca el hash), las preferencias de notificación, los
-    descartes vigentes del Radar, los votos del asistente, las tareas asignadas,
+    descartes del Radar con su motivo, los votos del asistente, las tareas asignadas,
     las empresas que vigila (con su correo de aviso), los avisos por correo
     encolados o enviados, las consultas recientes del Investigador, sus llamadas
     al MCP y las fichas de la biblioteca de su organización personal
@@ -187,7 +188,9 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
             for fila in sessions.list_active_sessions(user_id)
         ],
         "preferencias_notificacion": notification_preferences.listar(user_id),
-        "descartes_radar": [dict(d) for d in radar_dismissals.list_detalle(user_id=user_id)],
+        "descartes_radar": radar_dismissals.exportar_de_usuario(
+            user_id, limit=EXPORT_TOPES["descartes_radar"]
+        ),
         "asistente_feedback": asistente_feedback.exportar_de_usuario(user_id),
         "pursuit_tasks": _pursuit_task_repo.export_for_user(user_id),
         "vigilancia_empresas": watchlist_empresas.exportar_de_usuario(user_id),
