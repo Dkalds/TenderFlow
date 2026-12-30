@@ -148,8 +148,8 @@ contratada. Los servicios declarados en `render.yaml` usan `region: frankfurt`. 
 de Supabase está en `eu-west-3` (París) y las funciones de Vercel en `fra1` (Fráncfort),
 confirmado por el propietario el 2026-12-30.
 
-**Pendiente del propietario:** confirmar la región del proveedor LLM, y anotar el mecanismo de transferencia (cláusulas contractuales tipo o
-decisión de adecuación) de los que estén fuera del EEE.
+**Pendiente del propietario:** confirmar la región del proveedor LLM, y anotar el
+mecanismo de transferencia (cláusulas contractuales tipo o decisión de adecuación) de los que estén fuera del EEE.
 
 ---
 

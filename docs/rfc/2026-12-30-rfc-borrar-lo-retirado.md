@@ -32,8 +32,8 @@ Dar por aprobada, sin otro RFC, la migración que cumpla todo esto:
 La escribe una sesión de Claude Code en un PR normal. No hay un job que borre por su
 cuenta: el esquema solo cambia con una revisión de Alembic (AGENTS.md §3.3).
 
-Ya se comprueban el punto 2 y, del 1, que lo borrado se llame `retirada_…`. Falta que `clasificar_migracion.py` reconozca la clase, con el `CASCADE`
-prohibido, y que `plan_entrega.py` la aplique tras mirar la copia.
+Ya se comprueban el punto 2 y, del 1, que lo borrado se llame `retirada_…`. Falta que
+`clasificar_migracion.py` reconozca la clase, con el `CASCADE` prohibido, y que `plan_entrega.py` la aplique tras mirar la copia.
 
 ## Qué se pierde y cómo se recupera
 

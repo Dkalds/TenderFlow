@@ -157,10 +157,12 @@ def codigo_tocado(numstat: str) -> tuple[int, bool]:
     return total, toca
 
 
-def solo_sube_versiones(autor: str, numstat: str) -> bool:
-    """Si es un PR de Renovate que no sale de los ficheros donde se fijan versiones."""
+def solo_sube_versiones(autor: str, commits: str, numstat: str) -> bool:
+    """Si es un PR de Renovate, sin commits de nadie más, que solo toca donde se fijan versiones."""
     ficheros = [fila.split("\t", 2)[2] for fila in numstat.splitlines()]
-    return autor == "renovate[bot]" and all(_DE_VERSIONES.fullmatch(f) for f in ficheros)
+    return {autor, *commits.splitlines()} == {"renovate[bot]"} and all(
+        _DE_VERSIONES.fullmatch(f) for f in ficheros
+    )
 
 
 def fallos_de_la_descripcion(
@@ -209,7 +211,9 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
         numstat = _git(root, "diff", "--numstat", "--no-renames", f"{args.base}...HEAD") or ""
         nuevas = migraciones_nuevas(root, args.base)
         codigo, toca_codigo = codigo_tocado(numstat)
-        if solo_sube_versiones(os.environ.get("PR_AUTHOR", ""), numstat):
+        # Sin merges: en CI, HEAD es el que GitHub hace con la base.
+        commits = _git(root, "log", "--no-merges", "--format=%an", f"{args.base}..HEAD") or ""
+        if solo_sube_versiones(os.environ.get("PR_AUTHOR", ""), commits, numstat):
             toca_codigo = False
         fallos += fallos_de_la_descripcion(
             os.environ.get("PR_BODY", ""),

@@ -100,7 +100,8 @@ ensayo falle por algo ajeno a la migración.
 
 `renovate.json` permite que Renovate fusione solo, con todos los checks en verde, lo de
 la tabla. «Reglas del PR» no le exige la sección `## Revisión`, que los suyos no llevan, si
-el PR solo toca ficheros de versiones (`_DE_VERSIONES` en `scripts/check_pr.py`). Es relajar
+todos los commits son suyos y solo tocan ficheros de versiones (`solo_sube_versiones` en
+`scripts/check_pr.py`), también en los que después fusiona una persona. Es relajar
 un gate, y lo aprobó el propietario el 2026-12-30. Las demás reglas se le aplican igual.
 
 | Qué | Antigüedad | Además |
