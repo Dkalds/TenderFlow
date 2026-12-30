@@ -39,6 +39,31 @@ def test_callback_sin_un_state_valido_redirige_a_login(client, monkeypatch, caso
     assert any("oauth_pkce=" in c and "Max-Age=0" in c for c in cookies)
 
 
+@pytest.mark.parametrize("proveedor", ["google", "microsoft"])
+@pytest.mark.parametrize(
+    ("vuelta", "slug"),
+    [
+        ({"error": "access_denied", "state": "x"}, "access_denied"),
+        ({"error": "access_denied"}, "access_denied"),
+        ({"error": "server_error", "error_description": "AADSTS90094 <b>"}, "oauth_failed"),
+        ({"state": "x"}, "oauth_failed"),
+        ({"code": "x"}, "invalid_state"),
+    ],
+)
+def test_callback_sin_codigo_vuelve_a_login(client, proveedor, vuelta, slug):
+    """Quien cancela en el proveedor vuelve sin ``code``: antes veía un 422 en JSON crudo."""
+    resp = client.get(
+        f"/api/v1/auth/oauth/{proveedor}/callback", params=vuelta, follow_redirects=False
+    )
+
+    assert resp.status_code == 302
+    # El final entero: lo que escriba el proveedor no viaja a la pantalla.
+    assert resp.headers["location"].endswith(f"/login?error={slug}")
+    cookies = resp.headers.get_list("set-cookie")
+    assert any("oauth_pkce=" in c and "Max-Age=0" in c for c in cookies)
+    assert not any(c.startswith("session=") for c in cookies)
+
+
 @pytest.fixture()
 def pasos(monkeypatch) -> MagicMock:
     """Deja pasar todo lo anterior a la allowlist y apunta lo que ocurre después.

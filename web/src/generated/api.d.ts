@@ -23297,9 +23297,10 @@ export interface operations {
     };
     google_callback_api_v1_auth_oauth_google_callback_get: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path?: never;
@@ -23380,9 +23381,10 @@ export interface operations {
     };
     oauth_callback_api_v1_auth_oauth__provider__callback_get: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path: {
