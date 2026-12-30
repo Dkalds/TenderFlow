@@ -120,6 +120,7 @@ copia coincida:
 | `make gates` | `check_env_parity.py` | settings ↔ render.yaml ↔ .env.example |
 | `make gates` | `check_requirements_sync.py` | requirements.txt cubre requirements.in |
 | `make gates` | `check_backlog_freshness.py --strict` | Estado actual, frescura y tamaño del backlog (ratchet) |
+| `make gates` | `check_pr.py` | ninguna migración integrada editada ni borrada (append-only) |
 | `make gates` | `check_docs_codigo.py` | símbolos, imports, alertas y rutas citados existen |
 | `make gates` | `check_agent_docs.py` | instrucciones, skills, commands y hooks |
 | `make gates-deps` | `check_job_parity.py` | todo job tiene plano (ADR-012) |
@@ -193,6 +194,7 @@ python scripts/code_map.py simbolo classify_licitacion   # definición y usos
 python scripts/code_map.py importadores db.upsert        # quién importa el módulo
 python scripts/code_map.py paquete services/rag          # módulos y API pública
 python scripts/code_map.py fichero api/routes/ask.py     # esquema e imports del repo
+python scripts/code_map.py tests db.upsert               # tests que llegan al módulo
 ```
 
 Omití el `update` del post-flight y decilo en el PR.
@@ -325,7 +327,7 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 3. **Upsert**: usa `db.upsert` (idempotente). Si falla, va a DLQ automáticamente. Ver runbook [dlq-replay.md](runbooks/dlq-replay.md).
 4. **Circuit breaker / reintentos**: usa los wrappers existentes en `scraper/` (no implementes uno nuevo).
 5. **Tests integration**: `tests/test_<pipeline>_integration.py` (queda marcado `integration` por usar `tmp_db`; sin marker manual, AGENTS.md §3.4).
-6. **Schedule**: registrá en `scheduler/run_update.py` y si corresponde en `.github/workflows/scrape*.yml` (**requiere confirmación humana**).
+6. **Schedule**: registrá en `scheduler/run_update.py` y si corresponde en `.github/workflows/scrape*.yml` (condiciones en AGENTS.md §6).
 
 ### 3.4 Fix de bug
 

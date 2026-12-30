@@ -1,0 +1,66 @@
+name: Issues de fallos
+
+# Cada workflow que acaba en rojo en `master` deja una issue `fallo-automatico`, y
+# la cierra cuando vuelve a verde (scripts/issue_de_fallo.py). El correo sigue
+# saliendo de cada workflow; esto es lo que ve la sesión siguiente al arrancar.
+
+on:
+  workflow_run:
+    # Todos los que corren sobre `master`. La lista la exige
+    # tests/test_unit_issue_de_fallo.py: uno nuevo sin añadir aquí falla en CI.
+    # `+` se escapa: aquí los nombres son patrones.
+    workflows:
+      - CI
+      - Deploy a producción (Render)
+      - Domain truth audit
+      - Entrega continua (migrar y desplegar)
+      - Etiquetas de tecnología (medir / recalcular)
+      - Healthcheck
+      - Mantenimiento mensual (simulacro e informe)
+      - Apply DB migrations (alembic)
+      - Entrenar y publicar modelos ML
+      - ML scoring predicciones
+      - Mutation sample
+      - Operaciones manuales de datos
+      - Pliegos (fetch \+ chunking \+ embeddings \+ fichas)
+      - Reprocesos nocturnos (reglas nuevas sobre datos guardados)
+      - Rescate de turnos programados
+      - Scrape PLACSP bulk (refresh de N meses — manual)
+      - Scrape PLACSP diario (ATOM live feed \+ conectores)
+      - Custodia de secretos
+      - Security scans
+      - Smoke sintético post-deploy
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Dos pasadas del mismo workflow terminando a la vez abrirían dos issues.
+  group: fallos-${{ github.event.workflow_run.workflow_id }}
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    name: Abrir, actualizar o cerrar la issue
+    # `branches` mira el nombre de la rama de origen: el PR de un fork cuya rama se
+    # llama `master` también lo cumple.
+    if: >-
+      github.event.workflow_run.event != 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Sincronizar la issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/issue_de_fallo.py

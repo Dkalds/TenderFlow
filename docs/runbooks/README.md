@@ -53,6 +53,7 @@ declara `SCHEDULER_PLANE=docker`).
 
 ### Operación y procedimientos puntuales
 
+- **Rutina diaria** (qué mira, arregla y fusiona sola la sesión programada) — [rutina-diaria.md](rutina-diaria.md)
 - **Fuentes opcionales** (encender PSCP, TACRC completo, agregadas y contratos menores de PLACSP; respaldo ZIP del ATOM) — [fuentes-opcionales.md](fuentes-opcionales.md)
 - **Reprocesos nocturnos** (una regla mejorada se aplica sola a lo guardado) — [reprocesos.md](reprocesos.md)
 - **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; automático al subir su versión) — [documentos-reencolar.md](documentos-reencolar.md)
