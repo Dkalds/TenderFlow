@@ -283,7 +283,7 @@ def list_detalle(*, user_id: int, organization_id: int | None = None) -> list[De
     El Radar necesita distinguir «silenciada hasta el 6 de octubre» de
     «descartada», y con :func:`list_ids` no puede: sólo devuelve ids.
 
-    Sin organización (exportación GDPR), solo lo propio de todas las organizaciones.
+    Sin organización, solo lo propio de todas las organizaciones.
 
     Con ``FOLLOWS_LECTURA`` encendido, qué está descartado y hasta cuándo lo
     decide ``follows``; esta tabla sólo aporta acción, score y banda (ver
@@ -309,6 +309,26 @@ def list_detalle(*, user_id: int, organization_id: int | None = None) -> list[De
             }
             for row in filas
         ]
+
+
+def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
+    """Descartes del usuario con su motivo (RGPD Art. 15/20), también los ya cerrados.
+
+    Incluye las decisiones de equipo que firmó: no tienen dueño (``user_id``
+    nulo), pero el motivo lo escribió él. Las que firmó un compañero son dato
+    de ese compañero.
+    """
+    with connect_read() as c:
+        return rows_to_dicts(
+            c.execute(
+                "SELECT id_externo, organization_id, user_id IS NULL AS equipo, motivo, revisar_si, "
+                "       accion, hasta, score, banda, created_at, restaurado_at "
+                "FROM radar_dismissals "
+                "WHERE user_id = %s OR (user_id IS NULL AND autor_id = %s) "
+                "ORDER BY id DESC LIMIT %s",
+                (user_id, user_id, limit),
+            )
+        )
 
 
 class PospuestoVencido(TypedDict):
