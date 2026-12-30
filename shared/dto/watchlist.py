@@ -24,6 +24,7 @@ class WatchlistRuleMatch(BaseModel):
     fecha_publicacion: str | None
     fecha_limite: str | None
     url: str | None
+    motivo: str | None = None
 
 
 class WatchlistRuleMatchesResult(BaseModel):

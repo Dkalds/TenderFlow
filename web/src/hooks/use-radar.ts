@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { apiGet, apiMutate } from "@/lib/api-client";
 import { registrarEvento } from "@/lib/analytics";
@@ -10,7 +10,7 @@ import type {
   ScoredOpportunity,
   ScoringSignalsHealth,
 } from "@/lib/api-types";
-import { pursuitKeys, radarKeys } from "@/lib/query-keys";
+import { followKeys, pursuitKeys, radarKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 /**
@@ -24,7 +24,18 @@ export type RadarTender = ScoredOpportunity;
 /** De qué señales está hecho el score que se está mostrando. */
 export type ScoringSignals = ScoringSignalsHealth;
 
-const DISMISSALS_KEY = radarKeys.dismissals;
+function refrescarTriaje(qc: QueryClient) {
+  for (const queryKey of [
+    radarKeys.scoring,
+    radarKeys.dismissals,
+    followKeys.lista("licitacion", "descartar"),
+    pursuitKeys.agenda,
+    pursuitKeys.weightsProposal,
+    pursuitKeys.direccionTodos,
+  ]) {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
 
 /**
  * Fuente del Radar: el ranking de mercado, no el listado reordenado.
@@ -157,11 +168,18 @@ export function useRadarFollowedTenders(ids: readonly string[], enabled: boolean
 
 /** Señales que el usuario descartó, persistidas server-side. */
 export function useRadarDismissals() {
-  return useQuery({
-    queryKey: DISMISSALS_KEY,
-    queryFn: ({ signal }) => apiGet("/api/v1/radar/dismissals", { signal }).then((response) => response.ids),
+  const organizationId = useActiveOrganizationId();
+  const query = useQuery({
+    queryKey: radarKeys.descartes(organizationId),
+    queryFn: ({ signal }) =>
+      apiGet("/api/v1/radar/dismissals", {
+        signal,
+        params: { query: { organization_id: organizationId ?? undefined } },
+      }),
+    enabled: organizacionResuelta(organizationId),
     staleTime: 60_000,
   });
+  return { ...query, data: query.data?.ids, decisiones: query.data, organizationId };
 }
 
 /**
@@ -214,7 +232,8 @@ export type AccionDescarte = "descartar" | "silenciar" | "posponer";
 /** Las dos acciones que caducan: ocultan la señal hasta dentro de `dias` días. */
 export type AccionAplazar = Exclude<AccionDescarte, "descartar">;
 
-export type DescarteRadar = {
+export type OpcionesDescarte = Partial<Pick<RadarDismissalBody, "motivo" | "revisar_si" | "equipo">>;
+export type DescarteRadar = OpcionesDescarte & {
   idExterno: string;
   score?: number | null;
   banda?: BandaScore | null;
@@ -238,10 +257,28 @@ export type DescarteRadar = {
  */
 export function useDismissRadarTender() {
   const qc = useQueryClient();
-  return useMutation<string[], unknown, DescarteRadar, { previous: string[] | undefined }>({
-    mutationFn: ({ idExterno, score, banda, desglose, accion = "descartar", dias }: DescarteRadar) =>
-      apiMutate<RadarDismissalsResult>("POST", "/api/v1/radar/dismissals", {
+  const organizationId = useActiveOrganizationId();
+  const key = radarKeys.descartes(organizationId);
+  return useMutation({
+    mutationKey: key,
+    mutationFn: ({
+      idExterno,
+      score,
+      banda,
+      desglose,
+      accion = "descartar",
+      dias,
+      motivo,
+      revisar_si,
+      equipo = false,
+    }: DescarteRadar) => {
+      if (organizationId === undefined) throw new Error("Espera a que se cargue la organización.");
+      return apiMutate<RadarDismissalsResult>("POST", "/api/v1/radar/dismissals", {
         id_externo: idExterno,
+        organization_id: organizationId,
+        motivo,
+        revisar_si,
+        equipo,
         score: score ?? null,
         banda: banda ?? null,
         desglose: desglose ?? null,
@@ -250,19 +287,22 @@ export function useDismissRadarTender() {
         // llega, precisamente para que «silenciar sin días» no acabe siendo un
         // descarte permanente que el usuario cree temporal.
         dias: accion === "descartar" ? null : (dias ?? null),
-      } satisfies RadarDismissalBody).then((response) => response.ids),
+      } satisfies RadarDismissalBody);
+    },
     onMutate: async ({ idExterno }: DescarteRadar) => {
-      await qc.cancelQueries({ queryKey: DISMISSALS_KEY });
-      const previous = qc.getQueryData<string[]>(DISMISSALS_KEY);
-      qc.setQueryData<string[]>(DISMISSALS_KEY, (old) => [idExterno, ...(old ?? [])]);
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<RadarDismissalsResult>(key);
+      qc.setQueryData<RadarDismissalsResult>(key, (old) =>
+        old && !old.ids.includes(idExterno) ? { ...old, ids: [idExterno, ...old.ids] } : old,
+      );
       return { previous };
     },
     meta: { errorTitle: "No se pudo quitar la señal de la bandeja" },
     onError: (_err, _descarte, ctx) => {
-      qc.setQueryData(DISMISSALS_KEY, ctx?.previous);
+      qc.setQueryData(key, ctx?.previous);
     },
-    onSuccess: (ids: string[], { accion = "descartar", explicacionAbierta }: DescarteRadar) => {
-      qc.setQueryData<string[]>(DISMISSALS_KEY, ids);
+    onSuccess: (result, { accion = "descartar", explicacionAbierta }) => {
+      qc.setQueryData(key, result);
       // Se mide el descarte confirmado por el servidor, no el optimista de
       // `onMutate`: un rollback dejaría contada una decisión que no ocurrió.
       // Las tres acciones se separan porque miden cosas distintas: descartar
@@ -273,41 +313,35 @@ export function useDismissRadarTender() {
         ...(explicacionAbierta ? { explicacion_abierta: "si" as const } : {}),
       });
     },
-    onSettled: () => {
-      // El ranking se pide con `exclude_dismissed`: hay que volver a pedirlo
-      // para que entre la señal que ocupa el hueco.
-      void qc.invalidateQueries({ queryKey: radarKeys.scoring });
-      // La Agenda (`/mi-pipeline`) excluye señales descartadas: comparte triaje.
-      void qc.invalidateQueries({ queryKey: pursuitKeys.agenda });
-    },
+    onSettled: () => refrescarTriaje(qc),
   });
 }
 
 export function useRestoreRadarTender() {
   const qc = useQueryClient();
-  return useMutation<void, unknown, string, { previous: string[] | undefined }>({
-    mutationFn: (idExterno: string) =>
-      apiMutate<void>("DELETE", `/api/v1/radar/dismissals/${encodeURIComponent(idExterno)}`),
-    onMutate: async (idExterno: string) => {
-      await qc.cancelQueries({ queryKey: DISMISSALS_KEY });
-      const previous = qc.getQueryData<string[]>(DISMISSALS_KEY);
-      qc.setQueryData<string[]>(DISMISSALS_KEY, (old) => (old ?? []).filter((id) => id !== idExterno));
-      return { previous };
+  const organizationId = useActiveOrganizationId();
+  type Restaurar = string | { idExterno: string; equipo: boolean };
+  const mutation = useMutation({
+    mutationFn: ({ destino, org }: { destino: Restaurar; org: typeof organizationId }) => {
+      if (org === undefined) throw new Error("Espera a que se cargue la organización.");
+      const id = typeof destino === "string" ? destino : destino.idExterno;
+      const query = new URLSearchParams();
+      if (org !== null) query.set("organization_id", String(org));
+      if (typeof destino !== "string" && destino.equipo) query.set("equipo", "true");
+      return apiMutate<void>("DELETE", `/api/v1/radar/dismissals/${encodeURIComponent(id)}?${query}`);
     },
     meta: { errorTitle: "No se pudo recuperar la señal" },
-    onError: (_err, _idExterno, ctx) => {
-      qc.setQueryData(DISMISSALS_KEY, ctx?.previous);
-    },
     // Recuperar dice cuánto se arrepiente la gente del triaje: si sube, es que
     // la tarjeta no da suficiente para decidir de un vistazo.
     onSuccess: () => {
       registrarEvento("radar_triaje", { accion: "recuperar" });
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: DISMISSALS_KEY });
-      void qc.invalidateQueries({ queryKey: radarKeys.scoring });
-      // La Agenda (`/mi-pipeline`) excluye señales descartadas: comparte triaje.
-      void qc.invalidateQueries({ queryKey: pursuitKeys.agenda });
-    },
+    onSettled: () => refrescarTriaje(qc),
   });
+  // «Deshacer» puede ejecutarse después de cambiar de equipo.
+  return {
+    ...mutation,
+    mutate: (destino: Restaurar) => mutation.mutate({ destino, org: organizationId }),
+    mutateAsync: (destino: Restaurar) => mutation.mutateAsync({ destino, org: organizationId }),
+  };
 }

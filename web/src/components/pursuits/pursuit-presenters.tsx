@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { PursuitDecision, PursuitOutcome, PursuitStatus } from "@/hooks/use-pursuits";
-import { daysLeft, formatDate as formatDateBase } from "@/lib/utils";
+import { daysLeft, formatDate as formatDateBase, formatFechaExpediente, formatHoraMinuto, ZONA_ES } from "@/lib/utils";
 
 const statusCopy: Record<PursuitStatus, string> = {
   identified: "Identificada",
@@ -51,17 +51,20 @@ export function formatDate(value: string | null | undefined): string {
   return formatDateBase(value);
 }
 
-export function daysUntil(value: string | null | undefined, ahora: number = Date.now()): string | null {
-  const difference = daysLeft(value, ahora);
-  if (difference === null) return null;
+// Una fecha sola también puede llegar como medianoche sin zona desde el DTO.
+function tieneHora(value: string): boolean {
+  return /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
+}
+
+function textoDePlazo(difference: number, vencido: boolean): string {
   if (difference < 0) return `Vencida hace ${Math.abs(difference)} d`;
-  if (difference === 0) return "Vence hoy";
+  if (difference === 0) return vencido ? "Venció hoy" : "Vence hoy";
   return `${difference} d para cierre`;
 }
 
 /**
  * El plazo en la tarjeta del tablero, donde es lo primero que se lee: una frase
- * entera, sin abreviar. `daysUntil` es la forma corta de tablas y fichas.
+ * entera, sin abreviar. El `texto` de `plazoVisual` es la forma corta de tablas y fichas.
  */
 export function plazoEnFrase(dias: number): string {
   if (dias < -1) return `Venció hace ${-dias} días`;
@@ -144,6 +147,8 @@ const PLAZO_CLASES: Record<BandaPlazo, { texto: string }> = {
 
 export interface PlazoVisual {
   dias: number;
+  fecha: string;
+  hora: string | null;
   banda: BandaPlazo;
   /** Relleno de la barra, 0–100: cuanto más cerca el plazo, más llena. */
   pct: number;
@@ -164,16 +169,29 @@ export interface PlazoVisual {
  * es lo que lee quien no distingue los tonos de la rampa.
  */
 export function plazoVisual(value: string | null | undefined, ahora: number = Date.now()): PlazoVisual | null {
-  const dias = daysLeft(value, ahora);
+  if (!value) return null;
+  const conHora = tieneHora(value);
+  const fecha = conHora ? value : value.slice(0, 10);
+  const dias = daysLeft(fecha, ahora);
   if (dias === null) return null;
-  const banda: BandaPlazo =
-    dias < 0 ? "pasado" : dias <= 3 ? "critico" : dias <= 7 ? "alto" : dias <= 21 ? "medio" : "holgado";
-  const pct = dias < 0 ? 0 : Math.max(6, Math.round(((60 - Math.min(dias, 60)) / 60) * 100));
+  const vencido = dias < 0 || (conHora && Date.parse(value) <= ahora);
+  const banda: BandaPlazo = vencido
+    ? "pasado"
+    : dias <= 3
+      ? "critico"
+      : dias <= 7
+        ? "alto"
+        : dias <= 21
+          ? "medio"
+          : "holgado";
+  const pct = vencido ? 0 : Math.max(6, Math.round(((60 - Math.min(dias, 60)) / 60) * 100));
   return {
     dias,
+    fecha: formatFechaExpediente(fecha),
+    hora: conHora ? formatHoraMinuto(value, "es-ES", ZONA_ES) : null,
     banda,
     pct,
-    texto: daysUntil(value, ahora) ?? formatDate(value),
+    texto: textoDePlazo(dias, vencido),
     clases: PLAZO_CLASES[banda],
   };
 }

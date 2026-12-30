@@ -9,6 +9,7 @@ from services.docx_minimo import CONTENT_TYPE_DOCX
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
     abrir_oportunidad,
+    almacen,  # noqa: F401 -- fixture
     crear_equipo,
     declarar_nif,
     exigir,
@@ -18,7 +19,9 @@ from tests.recorridos import (
     sembrar_documento,
     sembrar_ficha,
     sembrar_lote,
+    subir_adjunto,
 )
+from tests.test_escenario_biblioteca import _PDF, _dia, _subir
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
 
 _NIF = "B12345674"  # pragma: allowlist secret -- NIF de prueba
@@ -80,6 +83,80 @@ def _word(sesion: Sesion, pid: int, plantilla: str, **params: Any) -> str:
     assert descarga.headers["content-type"] == CONTENT_TYPE_DOCX
     assert descarga.headers["content-disposition"].startswith("attachment;")
     return "\n".join(_extract_docx_paginas(descarga.content))
+
+
+def test_cu46_control_de_entrega_y_esfuerzo(client, api_db, rol_runtime):  # noqa: F811
+    """CU-46, CU-24 — ni una revisión obsoleta ni otra organización pisan la entrega."""
+    sembrar_licitacion("EXP-ENTREGA", "Soporte")
+    _sembrar_pliego("EXP-ENTREGA")
+    sesion = abrir_sesion("entrega@example.com", client)
+    pid = abrir_oportunidad(sesion, "EXP-ENTREGA")["id"]
+    url = f"/pursuits/{pid}/kit/control"
+
+    def guardar(cuerpo: dict[str, Any], codigo: int = 200, **cambios: Any) -> Any:
+        return exigir(sesion.put(url, json={**cuerpo, **cambios}), codigo)
+
+    control = sesion.get(url).json()
+    assert control["bloqueos"]
+    datos = {"revision": 0, "huella": control["huella"], "horas": 2.5, "coste_eur": 100}
+    guardar(datos, 422, confirmar=True)
+    assert guardar(datos)["horas"] == 2.5
+    guardar(datos, 409)
+    item = sesion.get(f"/pursuits/{pid}/kit").json()["items"][0]
+    marca = {"clave": item["clave"], "listo": True, "huella": item["huella"]}
+    exigir(sesion.post(f"/pursuits/{pid}/kit", json=marca))
+    guardar(datos, 409, revision=1)
+    actual = sesion.get(url).json()
+    assert actual["revisar"] and not actual["vigente"]
+    revision = {**datos, "revision": 1, "huella": actual["huella"], "confirmar": True}
+    guardar(revision, 422, excepcion="   ")
+    guardar(revision, 409, excepcion="En papel", oferta_id=99999)
+    revisada = guardar(revision, excepcion="Revisado en papel")
+    assert revisada["vigente"]
+    assert revisada["historial"][0]["excepcion"] == "Revisado en papel"
+    preventa = sesion.get("/pursuits/direccion").json()["preventa"]
+    assert preventa["coste_eur"] == 100 and preventa["horas"] == 2.5
+    otra = abrir_sesion("otra-entrega@example.com", client)
+    exigir(otra.get(url), 404)
+
+
+def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noqa: F811
+    sembrar_licitacion("EXP-DOBLE", "Soporte")
+    documento = _sembrar_pliego("EXP-DOBLE")
+    primera = abrir_sesion("primera@example.com", client)
+    segunda = abrir_sesion("segunda@example.com")
+    oid = crear_equipo(primera, "Comité", member=segunda)
+    pid = abrir_oportunidad(primera, "EXP-DOBLE", oid)["id"]
+    original = exigir(_subir(primera, oid, "DEUC.pdf", vigente_hasta=_dia(7)), 201)
+    adjunto = exigir(subir_adjunto(primera, pid, "DEUC.pdf", _PDF, "application/pdf", oid=oid), 201)
+    url = f"/pursuits/{pid}/kit/control?organization_id={oid}"
+    control = primera.get(url).json()
+    requisito = control["requisitos"][0]
+    assert requisito["origen"][0]["documento_id"] == documento
+    datos = {
+        "revision": 0,
+        "huella": control["huella"],
+        "doble": True,
+        "confirmar": True,
+        "evidencias": {requisito["clave"]: adjunto["id"]},
+        "excepcion": "Resto en papel",
+    }
+    exigir(primera.put(url, json={**datos, "evidencias": {"inexistente": 1}}), 422)
+    guardada = exigir(primera.put(url, json=datos))
+    assert guardada["pendiente_segunda"] and not guardada["vigente"]
+    validar = {**datos, "segunda": True, "revision": 1}
+    exigir(primera.put(url, json=validar), 422)
+    exigir(segunda.put(url, json={**validar, "evidencias": {}}), 409)
+    exigir(segunda.put(url, json={**validar, "doble": False}), 422)
+    final = exigir(segunda.put(url, json=validar))
+    assert final["vigente"] and not final["pendiente_segunda"]
+    assert final["historial"][0]["evidencias"] == datos["evidencias"]
+
+    vencido = {"titulo": "DEUC", "tipo": "certificado", "vigente_hasta": _dia(-1)}
+    exigir(primera.patch(f"/organizations/{oid}/documentos/{original['id']}", json=vencido))
+    caducada = segunda.get(url).json()
+    assert caducada["revisar"] and not caducada["vigente"]
+    assert any("Evidencia caducada: DEUC.pdf" in aviso for aviso in caducada["avisos"])
 
 
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):

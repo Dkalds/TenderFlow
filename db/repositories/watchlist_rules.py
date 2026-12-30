@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import date
-from typing import Any, TypedDict
+from datetime import date, timedelta
+from typing import Any, Literal, NotRequired, TypedDict
 
 from psycopg import Connection
 from psycopg.rows import TupleRow
@@ -43,10 +43,17 @@ from sqlalchemy import (
 )
 
 from db.database import connect, connect_read
+from db.events import append_domain_event
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula, Columna
-from db.sql_fragments import instante_sql, param_instante_sql
+from db.sql_fragments import (
+    dia_plazo_sql,
+    instante_plazo_sql,
+    instante_sql,
+    param_instante_sql,
+    plazo_vivo_sql,
+)
 from observability.logging import get_logger
 from shared.dates import hoy_peninsular
 from shared.types import JsonDict
@@ -66,6 +73,44 @@ TIPO_NOTIFICACION_REGLA = "rule_match"
 #: ``clave_legada_de_usuario`` (v181, ADR-030 fase 3) calcula con tu correo
 #: actual. Recibe siempre el par ``(user_id, user_id)``.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
+
+
+def plazo_vigente(hoy: date) -> Clausula:
+    """El día sin hora sigue vivo; la hora con zona se compara con el reloj."""
+    return and_(
+        licitaciones.c.fecha_limite >= (hoy - timedelta(days=1)).isoformat(),
+        text(plazo_vivo_sql("licitaciones.fecha_limite", ":wr_hoy")).bindparams(
+            wr_hoy=hoy.isoformat()
+        ),
+    )
+
+
+def margen_al_publicarse(dias: int) -> Clausula:
+    """Margen en días peninsulares; si constan dos horas, el plazo debe seguir vivo."""
+    limite = "licitaciones.fecha_limite"
+    publicacion = "licitaciones.fecha_publicacion"
+    return text(  # nosemgrep: avoid-sqlalchemy-text -- columnas constantes, margen enlazado
+        f"(nucleo_iso_a_timestamptz({dia_plazo_sql(limite)})"
+        f" - nucleo_iso_a_timestamptz({dia_plazo_sql(publicacion)}))"
+        " >= make_interval(days => :wr_dias)"
+        f" AND COALESCE(({instante_plazo_sql(limite)}) > ({instante_plazo_sql(publicacion)}), TRUE)"
+    ).bindparams(wr_dias=dias)
+
+
+def evaluar_criterios(
+    ids: list[str], criterios: dict[str, Clausula], sin_duplicadas: Clausula
+) -> list[JsonDict]:
+    """Para explicar exclusiones, evaluar cada criterio por separado en la misma consulta."""
+    stmt = select(
+        licitaciones.c.id_externo,
+        licitaciones.c.fecha_publicacion,
+        licitaciones.c.fecha_limite,
+        literal_column("licitaciones.primera_extraccion").label("primera_extraccion"),
+        *(func.coalesce(condicion, False).label(nombre) for nombre, condicion in criterios.items()),
+    ).where(licitaciones.c.id_externo.in_(ids), sin_duplicadas)
+    sql, params = compile_query(stmt)
+    with connect_read() as c:
+        return rows_to_dicts(c.execute(sql, params))
 
 
 def _bounded_count_stmt(clauses: Sequence[Clausula]) -> Select[tuple[int]]:
@@ -192,7 +237,9 @@ def _llego_desde(desde: str) -> Clausula:
     return and_(
         entro,
         or_(
-            licitaciones.c.fecha_limite >= hoy_peninsular().isoformat(),
+            # Prefiltro indexable: el cierre de madrugada puede caer ayer en UTC.
+            # La regla comprueba después el instante exacto.
+            licitaciones.c.fecha_limite >= (hoy_peninsular() - timedelta(days=1)).isoformat(),
             licitaciones.c.fecha_publicacion >= desde,
         ),
     )
@@ -322,39 +369,169 @@ _RULE_COLS = (
 
 #: Mismo SELECT sin las columnas de la revisión v47/v64. Existe para bases sin
 #: migrar (tests contra schema viejo, entornos a medio desplegar): sin él, un
-#: `UndefinedColumn` deja el listado de reglas en 500 en vez de degradarse.
+#: `UndefinedColumn` abortaría el job de alertas en vez de degradarse.
 _RULE_COLS_LEGACY = (
     "id, user_key, nombre, keyword, cpv, min_importe, ccaa, frequency, active, last_notified_at"
 )
 
 
 def list_rules_rows(user_id: int, organization_id: int) -> list[dict[str, Any]]:
-    """Filas crudas de las reglas visibles en la organización, ordenadas por id.
-
-    Devuelve dicts y no DTOs a propósito: quien llama necesita tanto los campos
-    de la regla como el ``email`` de entrega, que no forma parte del modelo de
-    dominio ``WatchlistRule``.
-    """
-    with connect_read() as c:
-        try:
-            cur = c.execute(
-                "SELECT " + _RULE_COLS + " FROM watchlist_rules "
-                "WHERE organization_id = %s "
-                f"AND (visibility = 'organization' OR {_IDENT}) ORDER BY id",
-                (organization_id, user_id, user_id),
-            )
-            return rows_to_dicts(cur)
-        except Exception as exc:
-            if not _columna_ausente(exc):
-                raise
-    log.warning("watchlist_rules_schema_legacy", user_id=user_id)
+    """Solo la propia suscripción y el responsable; nunca el correo de otra persona."""
     with connect_read() as c:
         cur = c.execute(
-            "SELECT " + _RULE_COLS_LEGACY + " FROM watchlist_rules "
-            "WHERE user_key = clave_legada_de_usuario(%s) ORDER BY id",
-            (user_id,),
+            f"WITH visibles AS (SELECT {_COLS_REGLA}, {_IDENT} AS propia, "
+            "email, ultimo_aviso_equipo FROM watchlist_rules WHERE organization_id = %s "
+            f"AND (visibility = 'organization' OR {_IDENT})) "
+            "SELECT r.*, m.user_id IS NOT NULL AS suscrita, m.solo_urgentes, "
+            "m.escalado_desde IS NOT NULL AS escalado, "
+            "a.user_id AS responsable_id, NULLIF(u.display_name, u.email) AS responsable_nombre, "
+            "a.revisada_hasta = r.ultimo_aviso_equipo AS revisada "
+            "FROM visibles r "
+            "LEFT JOIN watchlist_rule_members m ON m.rule_id = r.id "
+            "AND m.organization_id = r.organization_id AND m.user_id = %s "
+            "LEFT JOIN watchlist_rule_members a ON a.rule_id = r.id "
+            "AND a.organization_id = r.organization_id AND a.responsable "
+            "LEFT JOIN users u ON u.id = a.user_id ORDER BY r.id",
+            (user_id, user_id, organization_id, user_id, user_id, user_id),
         )
-        return rows_to_dicts(cur)
+        filas = rows_to_dicts(cur)
+    for fila in filas:
+        if not fila["propia"]:
+            fila["email"] = None
+    return filas
+
+
+AccionEquipo = Literal[
+    "suscribir", "urgentes", "baja", "asumir", "soltar", "revisar", "escalar", "no_escalar"
+]
+
+
+def participar_en_regla(
+    user_id: int,
+    organization_id: int,
+    rule_id: int,
+    accion: AccionEquipo,
+    ultimo_aviso: int | None,
+) -> Literal["ok", "ausente", "conflicto"]:
+    """La regla serializa reparto, baja, cambio de visibilidad y toma de responsabilidad."""
+    clave = (rule_id, organization_id, user_id)
+    with connect() as c:
+        miembro = c.execute(
+            "SELECT 1 FROM organization_memberships WHERE organization_id = %s AND user_id = %s "
+            "AND status = 'active' AND role <> 'viewer' FOR SHARE",
+            (organization_id, user_id),
+        ).fetchone()
+        if not miembro:
+            return "ausente"
+        regla = c.execute(
+            f"SELECT {_IDENT}, ultimo_aviso_equipo FROM watchlist_rules "
+            "WHERE id = %s AND organization_id = %s AND visibility = 'organization' FOR UPDATE",
+            (user_id, user_id, rule_id, organization_id),
+        ).fetchone()
+        if not regla:
+            return "ausente"
+        propia, aviso = regla
+        if propia and accion in ("baja", "suscribir", "urgentes", "escalar", "no_escalar"):
+            return "conflicto"
+        if accion == "baja" or (propia and accion == "soltar"):
+            c.execute(
+                "DELETE FROM watchlist_rule_members "
+                "WHERE rule_id = %s AND organization_id = %s AND user_id = %s",
+                clave,
+            )
+        elif accion in ("suscribir", "urgentes"):
+            c.execute(
+                "INSERT INTO watchlist_rule_members (rule_id, organization_id, user_id, solo_urgentes) "
+                "VALUES (%s, %s, %s, %s) ON CONFLICT (rule_id, user_id) DO UPDATE "
+                "SET solo_urgentes = excluded.solo_urgentes, suscrita_desde = clock_timestamp() "
+                "WHERE watchlist_rule_members.solo_urgentes <> excluded.solo_urgentes",
+                (*clave, accion == "urgentes"),
+            )
+        elif accion in ("escalar", "no_escalar"):
+            cur = c.execute(
+                "UPDATE watchlist_rule_members SET escalado_desde = CASE WHEN %s "
+                "THEN COALESCE(escalado_desde, clock_timestamp()) END, "
+                "aviso_pendiente = CASE WHEN %s THEN aviso_pendiente END, "
+                "escalar_el = CASE WHEN %s THEN escalar_el END "
+                "WHERE rule_id = %s AND organization_id = %s AND user_id = %s",
+                (accion == "escalar", accion == "escalar", accion == "escalar", *clave),
+            )
+            if not cur.rowcount:
+                return "conflicto"
+        elif accion == "asumir":
+            # Asumir no suscribe: el titular ya recibe sus propios avisos.
+            if propia:
+                c.execute(
+                    "INSERT INTO watchlist_rule_members "
+                    "(rule_id, organization_id, user_id, responsable) "
+                    "VALUES (%s, %s, %s, TRUE) ON CONFLICT DO NOTHING",
+                    clave,
+                )
+            cur = c.execute(
+                "UPDATE watchlist_rule_members SET responsable = TRUE "
+                "WHERE rule_id = %s AND organization_id = %s AND user_id = %s "
+                "AND NOT EXISTS (SELECT 1 FROM watchlist_rule_members "
+                "WHERE rule_id = %s AND responsable AND user_id <> %s)",
+                (*clave, rule_id, user_id),
+            )
+            if not cur.rowcount:
+                return "conflicto"
+        elif accion == "soltar":
+            c.execute(
+                "UPDATE watchlist_rule_members SET responsable = FALSE, revisada_hasta = NULL "
+                "WHERE rule_id = %s AND organization_id = %s AND user_id = %s AND responsable",
+                clave,
+            )
+        else:
+            if ultimo_aviso is None or aviso != ultimo_aviso:
+                return "conflicto"
+            cur = c.execute(
+                "UPDATE watchlist_rule_members SET revisada_hasta = %s "
+                "WHERE rule_id = %s AND organization_id = %s AND user_id = %s AND responsable",
+                (ultimo_aviso, *clave),
+            )
+            if not cur.rowcount:
+                return "conflicto"
+            c.execute(
+                "UPDATE watchlist_rule_members SET aviso_pendiente = NULL, escalar_el = NULL "
+                "WHERE rule_id = %s AND organization_id = %s AND aviso_pendiente IS NOT NULL",
+                (rule_id, organization_id),
+            )
+    return "ok"
+
+
+def encolar_escalados(reglas: list[int]) -> None:
+    """Una vez por ciclo sin revisar, también en pasadas sin coincidencias nuevas."""
+    if not reglas:
+        return
+    with connect() as c:
+        vencidos = c.execute(
+            "UPDATE watchlist_rule_members SET escalar_el = NULL "
+            "WHERE rule_id = ANY(%s) AND escalar_el <= now() AND escalado_desde IS NOT NULL "
+            "RETURNING rule_id, organization_id, aviso_pendiente",
+            (reglas,),
+        ).fetchall()
+        for regla, organizacion, aviso in vencidos:
+            append_domain_event(
+                "watchlist_rule.sin_revision",
+                regla,
+                "watchlist_rule",
+                {"rule_id": regla, "aviso": aviso},
+                organization_id=organizacion,
+                conn=c,
+            )
+
+
+def exportar_participaciones(user_id: int) -> list[dict[str, object]]:
+    with connect_read() as c:
+        return rows_to_dicts(
+            c.execute(
+                "SELECT rule_id, organization_id, suscrita_desde::text, solo_urgentes, "
+                "responsable, revisada_hasta, escalado_desde::text, escalar_el::text, "
+                "aviso_pendiente FROM watchlist_rule_members WHERE user_id = %s",
+                (user_id,),
+            )
+        )
 
 
 def _columna_ausente(exc: Exception) -> bool:
@@ -440,6 +617,7 @@ class FilaRegla(TypedDict):
     """
 
     id: int
+    user_id: NotRequired[int | None]
     nombre: str | None
     keyword: str | None
     cpv: str | None
@@ -700,11 +878,13 @@ def filas_de_reglas_activas() -> list[FilaRegla]:
 
     Barrido global a propósito: lo usa la priorización nocturna de la ficha del
     pliego (``scheduler/jobs/documentos_embeddings.py``), que pregunta «¿este
-    expediente le importa a alguien?» y no «¿a quién?». Devuelve los criterios
-    de la regla, no su dueño ni su correo.
+    expediente le importa a alguien?». El id resuelve el perfil del Radar
+    para las reglas privadas; no se lee el correo.
     """
     with connect_read() as c:
-        cur = c.execute(f"SELECT {_COLS_REGLA} FROM watchlist_rules WHERE active = 1 ORDER BY id")
+        cur = c.execute(
+            f"SELECT {_COLS_REGLA}, user_id FROM watchlist_rules WHERE active = 1 ORDER BY id"
+        )
         return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
@@ -763,6 +943,8 @@ def actualizar_regla(
     # COALESCE: sin visibilidad nueva, la columna se queda como estaba.
     sets = (*_valores_set(valores), visibility)
     sql_sets = f"{_SETS_REGLA}, visibility = COALESCE(%s, visibility)"
+    if visibility == "private":
+        sql_sets += ", ultimo_aviso_equipo = NULL"
     with connect() as c:
         if organization_id is None:
             cur = c.execute(
@@ -775,7 +957,10 @@ def actualizar_regla(
                 f"WHERE id = %s AND {_IDENT} AND organization_id = %s",
                 (*sets, rule_id, user_id, user_id, organization_id),
             )
-        return bool(cur.rowcount > 0)
+        actualizada = bool(cur.rowcount > 0)
+        if actualizada and visibility == "private":
+            c.execute("DELETE FROM watchlist_rule_members WHERE rule_id = %s", (rule_id,))
+        return actualizada
 
 
 def borrar_regla(user_id: int, rule_id: int, organization_id: int | None = None) -> bool:
@@ -797,6 +982,7 @@ def borrar_regla(user_id: int, rule_id: int, organization_id: int | None = None)
 def borrar_reglas_de_usuario(user_id: int) -> int:
     """Borra todas las reglas del usuario (GDPR). Filas borradas."""
     with connect() as c:
+        c.execute("DELETE FROM watchlist_rule_members WHERE user_id = %s", (user_id,))
         cur = c.execute(
             f"DELETE FROM watchlist_rules WHERE {_IDENT}",
             (user_id, user_id),
@@ -825,7 +1011,7 @@ def ids_que_casan(clauses: Sequence[Clausula], *, limit: int) -> list[str]:
     stmt = select(licitaciones.c.id_externo).select_from(licitaciones)
     if clauses:
         stmt = stmt.where(and_(*clauses))
-    sql, params = compile_query(stmt.limit(limit))
+    sql, params = compile_query(stmt.order_by(licitaciones.c.id_externo).limit(limit))
     with connect_read() as c:
         return [str(row[0]) for row in c.execute(sql, params).fetchall()]
 

@@ -75,6 +75,14 @@ def _clave_de_la_ruta() -> str:
 
 
 class TestPregenerarResumen:
+    def test_no_cachea_una_obligacion_sin_prueba(self, monkeypatch, cache):
+        monkeypatch.setattr(svc, "cargar_contexto_resumen", lambda _id: _contexto())
+        monkeypatch.setattr(
+            "llm.client.stream_llm_response", lambda **_kw: iter(["La visita es obligatoria."])
+        )
+        assert svc.pregenerar_resumen("EXP-1", model="modelo-x") == "vacio"
+        assert cache.datos == {}
+
     def test_escribe_la_clave_que_la_ruta_lee(
         self, monkeypatch: pytest.MonkeyPatch, cache: _CacheFalsa, llamadas_llm: list[Any]
     ) -> None:

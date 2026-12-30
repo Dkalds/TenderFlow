@@ -9,6 +9,7 @@ from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
+from db.repositories.documentos import registrar_demanda
 from db.sql_fragments import iso_guard, tecnologia_tokens_sql
 from shared.estados import abierta_sql
 
@@ -95,8 +96,8 @@ class TenderFactSheetsRepository:
            seguidos ya no entra ni por versión ni por proveedor; solo un
            cambio en sus documentos le da otra oportunidad.
 
-        Por encima de esos tres casos manda la **demanda**: oportunidad
-        abierta (0), favorito (1), ``casan_regla`` (2), abierta con plazo que
+        Por encima de esos tres casos manda la **demanda**: en preparación
+        (-1), otra oportunidad abierta (0), favorito (1), ``casan_regla`` (2), abierta con plazo que
         encaja con las tecnologías de alguna organización (3), abierta con
         plazo (4) y el resto (5). ``casan_regla`` son los ``id_externo``
         abiertos con plazo vigente que casan con alguna regla de vigilancia
@@ -183,6 +184,8 @@ class TenderFactSheetsRepository:
                 # documentos descargados, el orden decide si la promesa «qué pide
                 # el pliego» se cumple para quien la está mirando o para nadie.
                 "  CASE WHEN EXISTS (SELECT 1 FROM pursuits p "
+                "        WHERE p.licitacion_id = b.licitacion_id AND p.status = 'preparing') THEN -1 "
+                "       WHEN EXISTS (SELECT 1 FROM pursuits p "
                 "        WHERE p.licitacion_id = b.licitacion_id "
                 "        AND p.status NOT IN ('won', 'lost', 'withdrawn')) THEN 0 "
                 "       WHEN EXISTS (SELECT 1 FROM watchlist_items w "
@@ -204,7 +207,7 @@ class TenderFactSheetsRepository:
                 "       ELSE 5 END AS demanda "
                 "  FROM base b CROSS JOIN tecnologias_org tec_org"
                 ") "
-                "SELECT licitacion_id FROM clasificados k "
+                "SELECT licitacion_id, demanda FROM clasificados k "
                 # Con fallo de documentos, o con el tope de intentos alcanzado
                 # sea cual sea el fallo, solo vuelve si cambió algún documento.
                 "WHERE k.tier <> 2 OR ((k.abierta OR k.demanda <= 1) AND CASE "
@@ -236,6 +239,7 @@ class TenderFactSheetsRepository:
                     max(1, min(int(limit), 200)),
                 ),
             ).fetchall()
+            registrar_demanda("ficha", (row[1] for row in rows))
             return [str(row[0]) for row in rows]
 
     def list_candidatas_golden(

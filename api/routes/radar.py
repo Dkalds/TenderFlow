@@ -19,7 +19,7 @@ transforma nada no se añade).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, model_validator
@@ -29,14 +29,14 @@ from api.identidad import id_vigente, resolver_id_externo
 from api.pagination import PageParams, pagina
 from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
-from api.tenancy import resolve_organization_ctx
+from api.tenancy import require_organization, resolve_organization_ctx
 from db import radar_dismissals
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
 from services.classification import ESTADOS_PRE_LICITACION
-from shared.cache import ainvalidate_user_scoped
+from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
 from shared.dto import RadarBanda, SafeStr
 from shared.identity import Principal
 
@@ -52,48 +52,26 @@ def _user_id(ctx: Principal) -> int:
     return int(ctx["user_id"])
 
 
-async def _organizacion_activa(ctx: Principal) -> int | None:
-    """La organización desde la que el usuario descarta o pospone, o ``None``.
-
-    Hace falta para dos cosas: `posponer` la necesita para entregar el
-    recordatorio, porque la campana lee `user_notifications` siempre con
-    ámbito de organización y una alerta sin él no la ve nadie; y un descarte
-    con desglose (`v169`) la necesita para contar en la propuesta de pesos de
-    esa organización, que compara lo que su equipo abre con lo que descarta.
-
-    Devuelve ``None`` —y el job no avisa, pero el aplazamiento sí oculta la
-    señal— cuando la sesión no tiene usuario detrás (llamadas con API key) o
-    cuando la resolución falla. Es la degradación correcta: posponer sin
-    recordatorio sigue siendo útil; reventar el descarte porque no se pudo
-    resolver una organización, no. Lo mismo para el descarte: sin organización
-    no cuenta en la propuesta de pesos, pero se descarta igual.
-    """
-    user_id = ctx.get("user_id")
-    if user_id is None:
-        return None
-    try:
-        resuelta = await resolve_organization_ctx(ctx, None)
-    except Exception as exc:  # degradar, nunca romper el descarte por la organización
-        log.warning("radar_dismissal_org_unresolved", error=str(exc)[:200])
-        return None
-    organization_id = resuelta.get("organization_id")
-    return int(organization_id) if organization_id is not None else None
+_ROLES_EQUIPO = frozenset({"owner", "admin"})
+CondicionRadar = Literal[
+    "plazo", "presupuesto", "solvencia", "documentos", "tecnologia", "lotes", "capacidad"
+]
 
 
-async def _resultado(user_id: int) -> RadarDismissalsResult:
-    """La respuesta de las tres rutas: una sola lectura, no dos.
-
-    `list_detalle` ya trae el id, así que pedir además `list_ids` sería una
-    segunda consulta para derivar una columna que ya está en la mano — y dos
-    consultas separadas pueden además discrepar si un descarte vence entre
-    ellas.
-    """
-    filas = await run_db(radar_dismissals.list_detalle, user_id=user_id)
+def _resultado(ctx: Principal) -> RadarDismissalsResult:
+    org = int(ctx["organization_id"])
+    filas = radar_dismissals.list_detalle(user_id=_user_id(ctx), organization_id=org)
     detalle = [RadarDismissal(**fila) for fila in filas]
-    return RadarDismissalsResult(ids=[d.id_externo for d in detalle], detalle=detalle)
+    historial = radar_dismissals.historial(user_id=_user_id(ctx), organization_id=org)
+    return RadarDismissalsResult(
+        ids=list(dict.fromkeys(d.id_externo for d in detalle)),
+        detalle=detalle,
+        historial=[DecisionRadar.model_validate(d) for d in historial],
+        puede_decidir_equipo=ctx["organization_role"] in _ROLES_EQUIPO,
+    )
 
 
-async def _invalidar_ranking(user_id: int) -> None:
+async def _invalidar_ranking(ctx: Principal, equipo: bool) -> None:
     """Tira la caché del scoring de este usuario tras cambiar sus descartes.
 
     El Radar pide el ranking con ``exclude_dismissed=true`` y la respuesta se
@@ -102,7 +80,10 @@ async def _invalidar_ranking(user_id: int) -> None:
     Redis la invalidación hace E/S por índice ``O(K)``: va a un hilo porque
     quien la llama es un handler ``async``.
     """
-    await ainvalidate_user_scoped("analytics", "scoring", user_id)
+    if equipo:
+        await ainvalidate_organization_scoped("analytics", "scoring", int(ctx["organization_id"]))
+    else:
+        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))
 
 
 class RadarDismissalBody(BaseModel):
@@ -152,6 +133,10 @@ class RadarDismissalBody(BaseModel):
     # que nadie lo haya decidido así. Mínimo 1: silenciar cero días es no hacer
     # nada, y aceptarlo dejaría una fila que ya nació vencida.
     dias: int | None = Field(default=None, ge=1, le=365)
+    organization_id: int | None = Field(default=None, ge=1)
+    equipo: bool = False
+    motivo: SafeStr | None = Field(default=None, max_length=500)
+    revisar_si: CondicionRadar | None = None
 
     @model_validator(mode="after")
     def _coherencia_accion_dias(self) -> RadarDismissalBody:
@@ -161,6 +146,11 @@ class RadarDismissalBody(BaseModel):
         descarte permanente que el usuario cree temporal — el peor de los dos
         fallos posibles, porque no se nota hasta que la señal no vuelve.
         """
+        self.motivo = (self.motivo or "").strip() or None
+        if self.equipo and not self.motivo:
+            raise ValueError("Justifica el descarte para el equipo.")
+        if self.accion != "descartar" and (self.equipo or self.revisar_si):
+            raise ValueError("Solo un descarte admite alcance de equipo o aviso de revisión.")
         if self.accion == "descartar":
             if self.dias is not None:
                 raise ValueError("`dias` no aplica a `descartar`: el descarte no caduca")
@@ -180,6 +170,21 @@ class RadarDismissal(BaseModel):
     banda: str | None = None
 
 
+class DecisionRadar(BaseModel):
+    id_externo: str
+    equipo: bool
+    autor_id: int | None
+    creado: datetime
+    motivo: str | None
+    accion: str | None
+    hasta: datetime | None
+    revisar_si: CondicionRadar | None
+    cambio: bool
+    restaurado_at: datetime | None
+    restaurado_por: int | None
+    vigente: bool
+
+
 class RadarDismissalsResult(BaseModel):
     """``id_externo`` que el usuario tiene descartados, recientes primero.
 
@@ -191,13 +196,15 @@ class RadarDismissalsResult(BaseModel):
 
     ids: list[str]
     detalle: list[RadarDismissal] = Field(default_factory=list)
+    historial: list[DecisionRadar] = Field(default_factory=list)
+    puede_decidir_equipo: bool = False
 
 
 @router.get("/dismissals", summary="Listar las señales descartadas por el usuario")
 async def get_dismissals(
-    ctx: Principal = Depends(require_any_auth),
+    ctx: Principal = Depends(require_organization()),
 ) -> RadarDismissalsResult:
-    return await _resultado(_user_id(ctx))
+    return await run_db(_resultado, ctx)
 
 
 @router.post(
@@ -211,26 +218,25 @@ async def post_dismissal(
     idempotency_key: IdempotencyKeyConRespuesta = None,
     ctx: Principal = Depends(require_any_auth),
 ) -> RadarDismissalsResult:
-    # Obligatorio desde v135: la PK del descarte es `(user_id, id_externo)`.
-    # `require_any_auth` lo adjunta a todo principal, sesión o API key.
+    ctx = await resolve_organization_ctx(
+        ctx, body.organization_id, write=True, roles=_ROLES_EQUIPO if body.equipo else None
+    )
+    organization_id = int(ctx["organization_id"])
     user_id = _user_id(ctx)
-    ambito = idem_scope("radar_dismissals", actor=str(user_id))
+    ambito = idem_scope(
+        "radar_equipo" if body.equipo else "radar_dismissals",
+        actor=str(user_id),
+        organization_id=organization_id,
+    )
     hasta = (
         (datetime.now(UTC) + timedelta(days=body.dias)).isoformat()
         if body.dias is not None
         else None
     )
-    # Fuera del threadpool porque resolverla es `async`. Solo cuando sirve:
-    # `posponer` para recordar, y un descarte con desglose para la propuesta
-    # de pesos de la organización (`v169`).
-    necesita_org = body.accion == "posponer" or (
-        body.accion == "descartar" and body.desglose is not None
-    )
-    organization_id = await _organizacion_activa(ctx) if necesita_org else None
     # Un id anterior a una re-key se descarta con el id vigente.
     body = body.model_copy(update={"id_externo": await id_vigente(body.id_externo, response)})
 
-    def _trabajo() -> dict[str, Any]:
+    def _trabajo() -> RadarDismissalsResult:
         """Clave, descarte y lectura del listado, en UN salto al threadpool.
 
         La respuesta cacheada se devuelve tal cual: reintentar con la misma
@@ -239,25 +245,26 @@ async def post_dismissal(
         """
         cacheada = cached_response(idempotency_key, ambito)
         if cacheada is not None:
-            return cacheada
-        radar_dismissals.add(
+            return RadarDismissalsResult.model_validate(cacheada)
+        guardado = radar_dismissals.add(
             body.id_externo,
             score=body.score,
             banda=body.banda,
             hasta=hasta,
             organization_id=organization_id,
+            equipo=body.equipo,
+            motivo=body.motivo,
+            revisar_si=body.revisar_si,
             desglose=body.desglose,
             # `descartar` no escribe acción: la fila queda como las de v76, y así
             # `accion IS NULL` sigue significando exactamente «permanente».
             accion=None if body.accion == "descartar" else body.accion,
             user_id=user_id,
         )
-        filas = radar_dismissals.list_detalle(user_id=user_id)
-        detalle = [RadarDismissal(**fila) for fila in filas]
-        respuesta = RadarDismissalsResult(
-            ids=[d.id_externo for d in detalle], detalle=detalle
-        ).model_dump(mode="json")
-        store_response(idempotency_key, ambito, respuesta)
+        if guardado is None:
+            raise HTTPException(409, "Restaura primero el descarte vigente.")
+        respuesta = _resultado(ctx)
+        store_response(idempotency_key, ambito, respuesta.model_dump(mode="json"))
         return respuesta
 
     resultado = await run_db(_trabajo)
@@ -267,8 +274,8 @@ async def post_dismissal(
         accion=body.accion,
         dias=body.dias,
     )
-    await _invalidar_ranking(user_id)
-    return RadarDismissalsResult(**resultado)
+    await _invalidar_ranking(ctx, body.equipo)
+    return resultado
 
 
 @router.delete(
@@ -282,16 +289,25 @@ async def post_dismissal(
     summary="Deshacer el descarte de una señal",
 )
 async def delete_dismissal(
-    ctx: Principal = Depends(require_any_auth),
+    equipo: bool = False,
+    ctx: Principal = Depends(require_organization(write=True)),
     id_externo: str = Depends(resolver_id_externo),
 ) -> None:
-    ok = await run_db(radar_dismissals.remove, id_externo, user_id=_user_id(ctx))
+    if equipo and ctx["organization_role"] not in _ROLES_EQUIPO:
+        raise HTTPException(403, "Solo la administración puede restaurar descartes del equipo.")
+    ok = await run_db(
+        radar_dismissals.remove,
+        id_externo,
+        user_id=_user_id(ctx),
+        organization_id=int(ctx["organization_id"]),
+        equipo=equipo,
+    )
     if not ok:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="La señal no estaba descartada.",
         )
-    await _invalidar_ranking(_user_id(ctx))
+    await _invalidar_ranking(ctx, equipo)
 
 
 # ── /radar/proximas — la bandeja «Próximas» (T5) ──────────────────────────

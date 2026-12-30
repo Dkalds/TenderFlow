@@ -173,9 +173,8 @@ class _PlacspParseCore:
 
             adjs: list[Adjudicacion] = parse_adjudicaciones(entry_elem, lic.id_externo)
             docs: list[DocumentoReferencia] = parse_document_references(entry_elem)
-            lotes: list[Lote] = parse_lotes(
-                entry_elem, lic.id_externo, fallback_fecha_limite=lic.fecha_limite
-            )
+            # El plazo común se resuelve al leer: si se rectifica no queda una copia obsoleta.
+            lotes: list[Lote] = parse_lotes(entry_elem, lic.id_externo)
             return ParsedTender(
                 licitacion=lic,
                 adjudicaciones=adjs,

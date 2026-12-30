@@ -180,6 +180,7 @@ class CambiosPliego(BaseModel):
     #: Llegaron después del primer lote y no sustituyen a ninguno.
     documentos_nuevos: list[VersionDocumento] = Field(default_factory=list)
     cambios_anuncio: list[CambioAnuncio] = Field(default_factory=list)
+    acciones: list[str] = Field(default_factory=list)
 
 
 # ── Limpieza del texto ──────────────────────────────────────────────────────
@@ -1022,7 +1023,7 @@ def comparar_material(material: MaterialPliego) -> CambiosPliego:
             comparacion.comparado_hasta = hasta
         comparaciones.append(comparacion)
     comparaciones.sort(key=lambda c: c.nueva.detectado_at, reverse=True)
-    return CambiosPliego(
+    resultado = CambiosPliego(
         id_externo=material.id_externo,
         con_documentos=bool(material.versiones),
         comparaciones=comparaciones,
@@ -1037,3 +1038,26 @@ def comparar_material(material: MaterialPliego) -> CambiosPliego:
         ),
         cambios_anuncio=_cambios_anuncio(material),
     )
+    acciones = {
+        "plazo": "Ajusta los vencimientos de tareas y confirma el plazo del lote.",
+        "presupuesto": "Recalcula el precio y el margen con la nueva base sin IVA.",
+        "solvencia": "Repite el contraste de solvencia y revisa la decisión GO.",
+        "criterios": "Revisa la puntuación prevista y la memoria técnica.",
+        "garantias": "Comprueba la garantía exigida y su justificante en el kit.",
+        "penalidades": "Reevalúa el riesgo de ejecución antes de mantener el GO.",
+        "otros": "Contrasta los sobres y los documentos del kit con la última versión.",
+    }
+    familias = {c.familia for par in comparaciones for c in par.cambios}
+    for anuncio in resultado.cambios_anuncio:
+        familias.add("plazo" if anuncio.campo == "fecha_limite" else "presupuesto")
+    if (
+        resultado.sin_sustituto
+        or resultado.documentos_nuevos
+        or any(
+            p.estado == "no_comparable" or p.comparado_hasta or p.total_cambios > len(p.cambios)
+            for p in comparaciones
+        )
+    ):
+        familias.add("otros")
+    resultado.acciones = [acciones[f] for f in _ORDEN_FAMILIA if f in familias]
+    return resultado

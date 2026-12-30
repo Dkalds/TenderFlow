@@ -239,6 +239,11 @@ def test_run_toma_de_settings_el_lote_y_el_tope_de_cada_fase(monkeypatch):
         if con_tope:
             monkeypatch.setattr(settings, f"{ajuste}_MAX_SECONDS", i * 100)
             esperado[fase]["max_seconds"] = i * 100
+    # Las tres colas de pliegos comparten las reglas, leídas una sola vez.
+    reglas = MagicMock(side_effect=[["R"]])
+    monkeypatch.setattr(documentos_embeddings, "_abiertas_que_casan_reglas", reglas)
+    for fase in ("fetch", "chunk", "facts"):
+        esperado[fase]["casan_regla"] = ["R"]
     # Sin argumentos: no lee documentos, solo rellena vectores.
     esperado["memoria_organizacion"] = {}
     for fase in esperado:

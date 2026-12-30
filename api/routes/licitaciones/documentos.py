@@ -47,6 +47,8 @@ class DocumentoSummary(BaseModel):
     size_bytes: int | None = None
     status: str
     created_at: str | None = None
+    #: Última descarga comprobada contra el origen, no una reextracción local.
+    comprobado_at: str | None = None
     #: PLACSP ha anunciado el documento pero todavía no lo sirve: lo referencia
     #: desde el anuncio de licitación y su enlace contesta 500 hasta que publica
     #: el pliego. No es un enlace caducado, y la ficha no debe ofrecerlo como
@@ -69,6 +71,8 @@ class DocumentosResult(BaseModel):
 
     id_externo: str
     items: list[DocumentoSummary]
+    #: Última comprobación del listado de adjuntos en el portal de origen.
+    comprobado_at: str | None = None
 
 
 @router.get(
@@ -107,6 +111,7 @@ async def get_documentos(
     return DocumentosResult(
         id_externo=id_externo,
         items=[DocumentoSummary.model_validate(d) for d in items],
+        comprobado_at=items[0].get("listado_comprobado_at") if items else None,
     )
 
 

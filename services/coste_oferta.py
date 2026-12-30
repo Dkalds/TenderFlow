@@ -189,14 +189,19 @@ def importes_de(lineas: list[LineaCosteRow]) -> tuple[list[Decimal], Decimal, De
 def _presupuesto(oferta: OfertaRow) -> tuple[Decimal | None, PresupuestoOferta]:
     """``(presupuesto comparable, lo que se enseña)``.
 
-    El de un lote es siempre sin IVA (sale de su ``TaxExclusiveAmount``), y si
-    el lote no publica el suyo no se rellena con el del expediente.
+    Ni el importe ni la base fiscal de un lote se heredan del expediente.
     """
     if oferta["lote_numero"] is not None:
         importe = _decimal(oferta["lote_importe"])
         if importe is None or importe <= 0:
             return None, PresupuestoOferta(base="sin_dato", ambito="lote")
-        return importe, PresupuestoOferta(importe_eur=float(importe), base="sin_iva", ambito="lote")
+        tipo = oferta.get("lote_importe_tipo")
+        visto = PresupuestoOferta(
+            importe_eur=float(importe),
+            base=tipo or "desconocido",
+            ambito="lote",
+        )
+        return importe if tipo == "sin_iva" else None, visto
     base_sin_iva = _decimal(oferta["importe_base_sin_iva"])
     if oferta["importe_tipo"] == "sin_iva" and base_sin_iva is not None and base_sin_iva > 0:
         return base_sin_iva, PresupuestoOferta(

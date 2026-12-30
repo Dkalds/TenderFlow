@@ -14,7 +14,14 @@ import { FeedbackButtons } from "@/components/feedback-buttons";
 import { MarkdownAnswer } from "@/components/markdown-answer";
 import { CitasOrganizacion } from "@/components/pursuits/citas-organizacion";
 import type { ChatTurn } from "@/hooks/use-ask";
-import type { AskMeta, DegradedInfo, FuenteDocumento, ResumenMeta, SourcesInfo } from "@/lib/ask-stream";
+import type {
+  AskMeta,
+  CoberturaDocumento,
+  DegradedInfo,
+  FuenteDocumento,
+  ResumenMeta,
+  SourcesInfo,
+} from "@/lib/ask-stream";
 
 /**
  * Mensaje humano para el fallo de una llamada del asistente. `ask-stream` lanza
@@ -96,7 +103,13 @@ function FuentesBlock({ fuentes }: { fuentes: FuenteDocumento[] }) {
                 {f.chunks?.map((c, j) => (
                   <blockquote key={j} className="border-border text-tf-meta text-muted-foreground mt-1 border-l-2 pl-2">
                     {(c.tipo || c.filename) && (
-                      <span className="font-medium">[{[c.tipo, c.filename].filter(Boolean).join(" · ")}] </span>
+                      <span className="font-medium">
+                        [
+                        {[c.tipo, c.filename, c.page_number != null ? `p. ${c.page_number}` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        ]{" "}
+                      </span>
                     )}
                     {c.texto}
                   </blockquote>
@@ -222,6 +235,40 @@ const ESTADO_DOCUMENTO: Record<string, string> = {
   sin_texto: "escaneado sin texto",
 };
 
+function coberturaDe(d: CoberturaDocumento) {
+  if (d.status !== "extracted") return ESTADO_DOCUMENTO[d.status] ?? d.status;
+  const incluidos =
+    d.incluidos === 0
+      ? "sin fragmentos incluidos"
+      : d.incluidos === 1
+        ? "1 fragmento incluido"
+        : `${d.incluidos} fragmentos incluidos`;
+  if (!d.vectores) return `${incluidos} · solo búsqueda por texto`;
+  return `${incluidos} · búsqueda por significado en ${d.vectores} de ${d.fragmentos} fragmentos`;
+}
+
+function CoberturaPliegos({ documentos }: { documentos: CoberturaDocumento[] }) {
+  const parcial = documentos.some((d) => !d.incluidos || d.incluidos < d.fragmentos);
+  return (
+    <details className="text-tf-meta text-muted-foreground mt-2">
+      <summary className="text-foreground cursor-pointer font-medium">
+        {parcial ? "Cobertura parcial de los pliegos" : "Cobertura de los pliegos"}
+      </summary>
+      <ul className="mt-1 space-y-1 wrap-anywhere">
+        {documentos.map((d) => (
+          <li key={`${d.id_externo}-${d.documento_id}`}>
+            <span className="text-foreground">
+              {d.id_externo} · {d.filename || `Documento ${d.documento_id}`}
+            </span>
+            {": "}
+            {coberturaDe(d)}.
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /**
  * Un resumen sin pliego se apoya solo en el anuncio, y se dice con el estado de
  * cada documento: «pendiente» explica por qué falta, «error» que no va a
@@ -334,6 +381,7 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
   const esperaExpediente = turno.expedientesPedidos?.length === 1;
   // Los expedientes que el modelo pudo citar: los pedidos y los del contexto.
   const { askMeta, expedientesPedidos, fuentes } = turno;
+  const cobertura = askMeta?.cobertura ?? turno.resumenMeta?.cobertura;
   const expedientes = React.useMemo(
     () => [
       ...(expedientesPedidos ?? []),
@@ -369,6 +417,9 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
       {turno.fuentesOrganizacion ? <CitasOrganizacion citas={turno.fuentesOrganizacion} /> : null}
       {turno.askMeta?.citas_propias_fallidas ? <CitasPropiasFallidasNotice /> : null}
       {turno.sources?.sinFuentes ? <SinFuentesNotice /> : null}
+      {cobertura?.length && (!esResumen || turno.resumenMeta?.has_pliego_text) ? (
+        <CoberturaPliegos documentos={cobertura} />
+      ) : null}
       {turno.fuentes && turno.fuentes.length > 0 ? <FuentesBlock fuentes={turno.fuentes} /> : null}
       {turno.content && !turno.degraded && fase === "terminado" ? (
         <>

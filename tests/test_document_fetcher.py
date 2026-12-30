@@ -386,6 +386,39 @@ def test_con_el_circuito_abierto_la_fila_sigue_en_la_cola(repo):
     assert (fila["status"], fila["error_detail"]) == ("pending", None)
 
 
+def test_revalidar_navarra_no_sobrescribe_el_binario_anterior() -> None:
+    nuevo = binario("pliego_con_texto.pdf")
+    sha = hashlib.sha256(nuevo).hexdigest()
+    doc = {
+        "id": 7,
+        "uri": _URI,
+        "source_hash": "navarra-a-1",
+        "blob_key": "anterior",
+        "sha256_previo": "viejo",
+    }
+    with (
+        patch("db.repositories.documentos.DocumentosRepository") as clase,
+        patch.object(document_fetcher, "_guardar_binario", return_value="otro") as guardar,
+    ):
+        repo = clase.return_value
+        with descarga(nuevo):
+            repo.comprobar_navarra.return_value = 8
+            assert fetch_and_extract(doc) == "extracted"
+            repo.comprobar_navarra.assert_called_once_with(7, "viejo", sha)
+            assert guardar.call_args.args[0] == sha
+            assert repo.mark_extracted.call_args.args[0] == 8
+
+            repo.comprobar_navarra.return_value = 7
+            assert fetch_and_extract({**doc, "sha256_previo": sha}) == "sin_cambios"
+            guardar.assert_called_once()
+
+        # Una caída del portal no dice nada del documento: ni se compara ni se marca.
+        with descarga(TimeoutError()):
+            assert fetch_and_extract(doc) == "skipped"
+        assert repo.comprobar_navarra.call_count == 2
+        repo.mark_error.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("respuesta", "uri", "causa", "de_la_fuente"),
     [

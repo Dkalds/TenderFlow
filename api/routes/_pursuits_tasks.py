@@ -56,15 +56,20 @@ async def post_pursuit_task(
     """Crea una tarea y recalcula `next_action`, que pasa a derivarse de estas."""
     from services.pursuit_tasks import create_task
 
-    fila = await run_db(
-        create_task,
-        int(ctx["user_id"]),
-        pursuit_id,
-        titulo=body.titulo,
-        responsable_user_id=body.responsable_user_id,
-        vence=body.vence,
-        organization_id=organization_id,
-    )
+    try:
+        fila = await run_db(
+            create_task,
+            int(ctx["user_id"]),
+            pursuit_id,
+            titulo=body.titulo,
+            horas_estimadas=body.horas_estimadas,
+            dependencias=body.dependencias,
+            responsable_user_id=body.responsable_user_id,
+            vence=body.vence,
+            organization_id=organization_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return PursuitTaskOut.model_validate(fila)
 
 
@@ -86,6 +91,9 @@ async def patch_pursuit_task(
             task_id,
             organization_id=organization_id,
             titulo=body.titulo,
+            horas_estimadas=body.horas_estimadas,
+            dependencias=body.dependencias,
+            limpiar_horas=bool(body.limpiar_horas),
             responsable_user_id=body.responsable_user_id,
             vence=body.vence,
             estado=body.estado,

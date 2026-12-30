@@ -14,7 +14,8 @@
  */
 
 import { Aviso } from "@/components/console/panel";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { formatDate, formatFechaExpediente, formatNumber } from "@/lib/utils";
 import type { PreviewRegla } from "../_hooks/use-preview-regla";
 
 const ANCHO = 240;
@@ -107,6 +108,71 @@ export function VistaPreviaRuido({ preview }: { preview: PreviewRegla }) {
           va a hacer ruido. Acótala con un CPV, un importe mínimo o una comunidad autónoma.
         </Aviso>
       )}
+      <p className="text-tf-micro text-muted-foreground">
+        Simulación al publicarse, con los criterios y señales actuales. No confirma que se enviaran avisos.
+      </p>
+      {preview.revision && <RevisionDeRegla revision={preview.revision} />}
     </figure>
+  );
+}
+
+function RevisionDeRegla({ revision }: { revision: NonNullable<PreviewRegla["revision"]> }) {
+  const media = (n: number) => formatNumber(n, "es-ES", { decimales: 1 });
+  return (
+    <section className="text-tf-meta border-divider space-y-2 border-t pt-3" aria-label="Oportunidades omitidas">
+      <h3 className="font-medium">Oportunidades omitidas por esta regla</h3>
+      <p>
+        Coincidencias por semana: {media(revision.media_semanal_actual)} con la regla guardada y{" "}
+        {media(revision.media_semanal_simulada)} con la propuesta.
+      </p>
+      {revision.analizadas === 0 ? (
+        <p className="text-muted-foreground">
+          No hay expedientes para comparar desde el {formatDate(revision.desde)}. Vigila empresas en Competencia para
+          revisar sus adjudicaciones.
+        </p>
+      ) : (
+        <>
+          <p className="text-muted-foreground">
+            {revision.analizadas} expedientes de empresas vigiladas, entre las últimas {revision.limite_adjudicaciones}{" "}
+            adjudicaciones desde el {formatDate(revision.desde)}. Con el cambio recuperarías {revision.recuperadas} con
+            llegada a tiempo y perderías {revision.perdidas}.
+          </p>
+          {revision.omitidas.length === 0 ? (
+            <p>La regla guardada cubre todos los expedientes analizados.</p>
+          ) : (
+            <details>
+              <summary className="text-primary cursor-pointer font-medium">
+                Ver exclusiones y llegadas tardías ({revision.omitidas.length})
+              </summary>
+              <ul className="divide-divider divide-y">
+                {revision.omitidas.map((item) => (
+                  <li key={item.id_externo} className="space-y-1 py-3 wrap-anywhere">
+                    <EnlaceFicha idExterno={item.id_externo} className="font-medium hover:underline">
+                      {item.titulo ?? item.id_externo}
+                    </EnlaceFicha>
+                    <p>
+                      {item.empresa} · {formatDate(item.adjudicacion)}
+                    </p>
+                    <p className="text-tf-micro text-muted-foreground">
+                      Publicación: {formatFechaExpediente(item.publicacion)} · Primera captura:{" "}
+                      {formatFechaExpediente(item.primera_extraccion)} · Cierre: {formatFechaExpediente(item.cierre)}
+                    </p>
+                    <p>Guardada: {item.exclusiones.join(" · ") || "coincide"}</p>
+                    <p>Propuesta: {item.exclusiones_simuladas.join(" · ") || "coincide"}</p>
+                    <p className="text-muted-foreground">
+                      {item.llegada_tardia === true
+                        ? "La primera captura llegó con el plazo vencido. Cambiar filtros no lo corrige."
+                        : item.llegada_tardia === null
+                          ? "Sin datos suficientes para saber si llegó a tiempo."
+                          : "La primera captura llegó en plazo."}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
   );
 }

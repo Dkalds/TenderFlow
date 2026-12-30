@@ -18,6 +18,7 @@ from api.routes._ask_sse import _stream_sse
 from config import settings
 from llm.budget import LLMBudgetExceeded
 from llm.client import stream_llm_response
+from services.rag.citas import SIN_RESPALDO
 from shared.cache import LLM_NAMESPACE, get_cache, reset_cache
 from tests.claves import clave_de_prueba
 
@@ -342,15 +343,65 @@ class TestAskSobreUnaLicitacion:
 
     def test_un_id_inexistente_cae_al_corpus_y_lo_declara(self, ask_client):
         """Sin declararlo, la UI presentaría la respuesta como si fuera del expediente."""
-        llm = _LLM("ok")
+        llm = _LLM("Solvencia de 100.000 euros.")
+        cuerpo = {"question": "¿qué solvencia exige?", "id_externo": "EXP-STALE"}
         with patch("services.rag.context.build_licitacion_context", return_value=None):
-            resp = _preguntar(ask_client, llm, id_externo="EXP-STALE")
+            resp = _preguntar(ask_client, llm, **cuerpo)
 
+        # El corpus general no acredita lo que exige el expediente pedido.
+        assert _evento(resp, "text")["text"] == SIN_RESPALDO
+        assert "100.000" not in resp.text
         assert llm.llamadas[0]["mode"] == "general"
         assert llm.llamadas[0]["docs"][0]["id_externo"] == "LIC-001"
         meta = _evento(resp, "ask_meta")["ask_meta"]
         assert meta["contexto"] == "general"
         assert meta["id_externo"] == "EXP-STALE"
+
+    @pytest.mark.parametrize(
+        ("pregunta", "ctx", "cacheada"),
+        [
+            pytest.param(
+                "¿Qué se pide?",
+                _fake_ctx(
+                    chunks=[{"documento_id": 1, "page_number": 2, "texto": "Garantía del 5%"}]
+                ),
+                "Garantía del 10% [doc:1 p.2].",
+                id="otra_cifra_con_cita_real",
+            ),
+            pytest.param(
+                "¿Qué solvencia hay?", _fake_ctx(), "Un millón [doc:999].", id="cita_ajena"
+            ),
+        ],
+    )
+    def test_lo_cacheado_sin_respaldo_no_se_sirve(self, ask_client, pregunta, ctx, cacheada):
+        llm = _LLM("ok")
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=ctx),
+            patch("shared.cache.aget_cache") as cache,
+        ):
+            cache.return_value.aget.return_value = cacheada
+            resp = _preguntar(ask_client, llm, question=pregunta, id_externo="EXP-1")
+
+        assert llm.llamadas == []
+        assert _evento(resp, "text")["text"] == SIN_RESPALDO
+
+    def test_una_pregunta_de_pliego_sin_pliego_se_abstiene_sin_proveedor(self, ask_client):
+        llm = _LLM("ok")
+        ctx = _fake_ctx(chunks=[])
+        with patch("services.rag.context.build_licitacion_context", return_value=ctx):
+            resp = _preguntar(ask_client, llm, question="¿Qué garantías hay?", id_externo="EXP-1")
+
+        assert llm.llamadas == []
+        assert _evento(resp, "text")["text"] == SIN_RESPALDO
+        assert '"sin_fuentes": true' in resp.text
+
+    def test_una_cita_inventada_no_sale_como_respuesta(self, ask_client):
+        llm = _LLM("Un millón [doc:999].")
+        with patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()):
+            resp = _preguntar(ask_client, llm, question="¿Qué solvencia hay?", id_externo="EXP-1")
+
+        assert _evento(resp, "text")["text"] == SIN_RESPALDO
+        assert "999" not in resp.text
 
 
 class TestResumenEndpoint:
@@ -384,7 +435,8 @@ class TestResumenEndpoint:
         (llamada,) = llm.llamadas
         assert llamada["mode"] == "resumen"
         assert llamada["max_tokens"] == 1500
-        assert llamada["question"] == "Genera el resumen estructurado de esta licitación."
+        assert llamada["question"].startswith("Genera el resumen estructurado de esta licitación.")
+        assert "[doc:N p.M]" in llamada["question"]
         assert llamada["docs"][0]["chunks"]
 
     def test_la_meta_dice_que_falta_el_texto_del_pliego(self, ask_client):

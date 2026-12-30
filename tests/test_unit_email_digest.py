@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +10,7 @@ import pytest
 from services.email_digest import (
     BloqueDigest,
     asunto_digest,
+    cierra_pronto,
     enlace_ficha,
     enlaces_de_triaje,
     etiqueta_de_regla,
@@ -92,6 +93,29 @@ def test_lo_que_cierra_pronto_va_delante_y_en_el_asunto() -> None:
     assert orden == ["D0", "D5", "D30", "S", "D-2"]
     assert asunto_digest("daily", 5, urgentes=2).endswith("de hoy · 2 cierran esta semana")
     assert asunto_digest("daily", 5, urgentes=1).endswith("· 1 cierra esta semana")
+
+
+def test_cierre_intradia_del_correo_y_la_alerta(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 7, 14, 23, 30, tzinfo=UTC)
+
+    monkeypatch.setattr("shared.dates.datetime", Reloj)
+    cerrada = {**_LIC, "fecha_limite": "2026-07-14T23:30:00Z"}
+    abierta = {**_LIC, "fecha_limite": "2026-07-15T00:00:00Z"}
+    assert not cierra_pronto(cerrada)
+    assert cierra_pronto(abierta)
+    orden = primero_lo_que_cierra([cerrada, abierta])
+    assert orden == [abierta, cerrada]
+    for cuerpo in render_digest(
+        bloques=[BloqueDigest(etiqueta="r", licitaciones=orden)],
+        frecuencia="daily",
+        base_url=None,
+        baja_url=None,
+    ):
+        assert "2026-07-15 a las 01:30 (hora peninsular) (ya cerrada)" in cuerpo
+        assert "2026-07-15 a las 02:00 (hora peninsular) (cierra hoy)" in cuerpo
 
 
 def test_enlace_ficha_apunta_a_la_consola_cuando_hay_sitio() -> None:

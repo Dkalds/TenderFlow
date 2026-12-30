@@ -44,7 +44,7 @@ from services.watchlist_rules import (
     list_rules,
     predicado_de_regla,
 )
-from shared.dates import a_fecha, hora_local_de_plazo, hoy_peninsular
+from shared.dates import hoy_peninsular, plazo_presentacion
 from shared.dto import PipelineAgendaItem, PipelineAgendaResponse
 
 _repo = PursuitRepository()
@@ -229,7 +229,10 @@ def _agenda_senales(
                 licitacion_id = str(row["id_externo"])
                 if licitacion_id in recogidas:
                     continue
-                deadline = a_fecha(row.get("fecha_limite"))
+                plazo = plazo_presentacion(row.get("fecha_limite"), hoy=hoy)
+                if plazo.vencido:
+                    continue
+                deadline = plazo.fecha
                 dias = (deadline - hoy).days if deadline is not None else None
                 recogidas[licitacion_id] = PipelineAgendaItem.model_validate(
                     {
@@ -237,7 +240,7 @@ def _agenda_senales(
                         "urgencia": _urgencia(dias),
                         "banda": _urgencia(dias),
                         "due_date": deadline,
-                        "due_hora": hora_local_de_plazo(row.get("fecha_limite")),
+                        "due_hora": plazo.hora,
                         "due_kind": "plazo",
                         "dias_restantes": dias,
                         "licitacion_id": licitacion_id,

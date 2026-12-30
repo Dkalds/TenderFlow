@@ -26,14 +26,15 @@
  */
 import Link from "next/link";
 
-import { PanelError } from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { Button } from "@/components/ui/button";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { etiquetaPeriodo } from "@/lib/periodo";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatNumber } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
 import { CortesDireccion } from "./cortes-direccion";
 import { DireccionEsqueleto } from "./direccion-esqueleto";
@@ -68,6 +69,102 @@ function Ventana({ cuadro }: { cuadro: Cuadro | undefined }) {
       Cierres del {desde} a {hasta}
       {cuadro.anterior_desde ? " · frente al mismo periodo de hace un año" : null}
     </>
+  );
+}
+
+const euros = (valor: number) => `${formatNumber(valor, "es-ES", { decimales: 2 })} €`;
+
+function Preventa({ cuadro }: { cuadro: Cuadro }) {
+  const p = cuadro.preventa;
+  if (!p) return null;
+  return (
+    <Panel>
+      <PanelTitle as="h2" title="Preventa y resultado" />
+      <p className="text-tf-meta mb-3">
+        Margen de ejecución ponderado hoy:{" "}
+        {cuadro.margen_ponderado_eur == null ? "sin datos suficientes" : euros(cuadro.margen_ponderado_eur)}.{" "}
+        {cuadro.con_margen_ponderado ?? 0} de {cuadro.ofertas_abiertas ?? 0} ofertas abiertas con costes. Se aplican las
+        mismas probabilidades de etapa que al pipeline, sin descontar la preventa.
+      </p>
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Altas del periodo: {formatNumber(p.oportunidades)} · Importes sin IVA
+      </p>
+      <dl className="text-tf-meta tf-tnum grid gap-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-muted-foreground">Hasta la decisión · mediana de {p.decisiones}</dt>
+          <dd>
+            {p.horas_hasta_decision == null
+              ? "Sin base suficiente"
+              : `${formatNumber(p.horas_hasta_decision, "es-ES", { decimales: 1 })} h`}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            Horas de preventa · {p.con_horas} de {p.oportunidades}
+          </dt>
+          <dd>{p.horas == null ? "Sin registro" : `${formatNumber(p.horas, "es-ES", { decimales: 2 })} h`}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            Coste de preventa · {p.con_coste} de {p.oportunidades}
+          </dt>
+          <dd>{p.coste_eur == null ? "Sin registro" : euros(p.coste_eur)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            Margen de ejecución · {p.con_margen} de {p.ganadas} ganadas
+          </dt>
+          <dd>{p.margen_ejecucion_eur == null ? "Sin registro" : euros(p.margen_ejecucion_eur)}</dd>
+        </div>
+      </dl>
+      <p className="text-tf-meta mt-3">
+        {p.saldo_eur == null
+          ? "Para calcular el saldo, cierra todas las oportunidades y registra la preventa y los costes reales de los contratos ganados."
+          : `Saldo sin IVA: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}
+      </p>
+      {cuadro.retrospectiva?.length ? (
+        <details className="text-tf-meta mt-3">
+          <summary className="cursor-pointer py-2 font-medium">
+            Revisar victorias y derrotas · últimos {cuadro.retrospectiva.length} cierres del periodo
+          </summary>
+          <ol className="divide-divider divide-y">
+            {cuadro.retrospectiva.map((c) => (
+              <li key={c.pursuit_id} className="py-2 break-words">
+                <Link className="text-primary underline" href={`/oportunidades/${c.pursuit_id}`}>
+                  {c.titulo}
+                </Link>
+                <p>
+                  {c.ganada ? "Ganada" : "Perdida"}
+                  {c.motivo && ` · ${etiquetaMotivo(c.motivo)}`} · Adjudicatario: {c.adjudicatarios ?? "sin publicar"}
+                </p>
+                <p>
+                  Oferta: {c.oferta_eur == null ? "sin dato" : euros(c.oferta_eur)} · Preventa:{" "}
+                  {c.preventa_eur == null ? "sin dato" : euros(c.preventa_eur)} · Saldo:{" "}
+                  {c.saldo_eur == null ? "incompleto" : euros(c.saldo_eur)}
+                </p>
+              </li>
+            ))}
+          </ol>
+          <p className="text-muted-foreground">
+            Abre la oportunidad para contrastar las diferencias por criterio cuando haya acta. En las pérdidas, el saldo
+            descuenta solo la preventa registrada.
+          </p>
+        </details>
+      ) : null}
+      {cuadro.recomendaciones?.length ? (
+        <div className="border-divider-subtle text-tf-meta mt-3 border-t pt-3">
+          <h3 className="font-medium">Ajustes para revisar con el equipo</h3>
+          <ul className="mt-1 list-disc pl-5">
+            {cuadro.recomendaciones.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <Link className="text-primary hover:underline" href="/mi-perfil">
+            Revisar perfil y pesos del Radar
+          </Link>
+        </div>
+      ) : null}
+    </Panel>
   );
 }
 
@@ -162,6 +259,7 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
       </div>
       <div className={isPlaceholderData ? "flex flex-col gap-6 opacity-60" : "flex flex-col gap-6"}>
         <Contenido cuadro={data} onVerHistorico={() => cambiarPeriodo("historico")} />
+        <Preventa cuadro={data} />
       </div>
     </div>
   );

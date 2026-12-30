@@ -214,7 +214,7 @@ export function useMiWatchlist(): MiWatchlistState {
 
   // F5.5 — vista previa de ruido del alta rápida, con el mismo cuerpo que se
   // guardará (`reglaDelAlta`).
-  const previewNueva = usePreviewRegla();
+  const previewNueva = usePreviewRegla(organizationId);
   /** Valida y entrega el cuerpo; una regla sin criterios avisaría de todo el mercado. */
   const conCuerpo = (usar: (body: RuleBody) => void) =>
     void nuevaForm.handleSubmit((valores) => {
@@ -265,7 +265,7 @@ export function useMiWatchlist(): MiWatchlistState {
       submit: () => conCuerpo(crear),
       // También mientras no se sabe la organización: el botón espera a ella.
       creating: createMut.isPending || !organizacionResuelta(organizationId),
-      probar: () => conCuerpo((body) => previewNueva.mutate(body)),
+      probar: () => organizacionResuelta(organizationId) && conCuerpo((body) => previewNueva.mutate(body)),
       preview: previewNueva,
       criteriosDelPrefill: delPrefill.criterios,
       quitarCriteriosDelPrefill: () => (delPrefill.vaciar(), previewNueva.reset()),

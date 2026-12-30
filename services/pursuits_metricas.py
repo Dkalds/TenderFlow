@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
+from decimal import Decimal
 from statistics import median
 from typing import Any, NamedTuple, get_args
 
@@ -24,7 +25,7 @@ from observability.logging import get_logger
 from services.analytics.lead_time import estimar_adjudicacion
 from services.organizations import ajustes_guardados, alcance_resuelto
 from services.pursuits_reglas import PursuitValidationError
-from shared.dates import a_fecha, hoy_peninsular, instante_utc
+from shared.dates import a_fecha, hoy_peninsular, instante_utc, plazo_presentacion
 from shared.dto import (
     PROBABILIDADES_ETAPA_DEFAULT,
     EstadoDelPipeline,
@@ -158,11 +159,11 @@ def _por_estado(rows: Sequence[Mapping[str, Any]], hoy: date) -> list[EstadoDelP
             sin_importe[estado] = sin_importe.get(estado, 0) + 1
         else:
             importe[estado] = importe.get(estado, 0.0) + float(valor)
-        plazo = a_fecha(row.get("tender_deadline"))
-        if estado not in _ESTADOS_CON_PLAZO or plazo is None or plazo < hoy:
+        plazo = plazo_presentacion(row.get("tender_deadline"), hoy=hoy)
+        if estado not in _ESTADOS_CON_PLAZO or plazo.fecha is None or plazo.vencido:
             continue
-        if estado not in cierre or plazo < cierre[estado]:
-            cierre[estado] = plazo
+        if estado not in cierre or plazo.fecha < cierre[estado]:
+            cierre[estado] = plazo.fecha
     return [
         EstadoDelPipeline(
             estado=estado,
@@ -196,12 +197,15 @@ class PipelinePonderado(NamedTuple):
     plazo_vencido: int
     #: Probabilidad aplicada a cada etapa presente.
     probabilidades: dict[str, int]
+    margen: float | None = None
+    con_margen: int = 0
 
 
 def _valor_ponderado(
     rows: Sequence[Mapping[str, Any]],
     ajustes: OrganizationSettings,
     hoy: date | None = None,
+    costes: Mapping[int, Decimal] | None = None,
 ) -> PipelinePonderado:
     """El valor ponderado del pipeline abierto y su previsión por trimestre.
 
@@ -232,6 +236,8 @@ def _valor_ponderado(
     """
     corte = hoy or hoy_peninsular()
     valor = 0.0
+    margen = Decimal(0)
+    con_margen = 0
     prevision: dict[str, float] = {}
     con_importe = con_oferta = sin_importe = plazo_vencido = 0
     usadas: dict[str, int] = {}
@@ -249,8 +255,8 @@ def _valor_ponderado(
         if etapa not in PROBABILIDADES_ETAPA_DEFAULT:
             continue  # etapa terminal o desconocida: fuera del pipeline
         probabilidad = ajustes.probabilidad_de(etapa)
-        plazo = a_fecha(row.get("tender_deadline"))
-        if etapa in _ESTADOS_CON_PLAZO and plazo is not None and plazo < corte:
+        plazo = plazo_presentacion(row.get("tender_deadline"), hoy=corte)
+        if etapa in _ESTADOS_CON_PLAZO and plazo.vencido:
             plazo_vencido += 1
             continue
         usadas[etapa] = probabilidad
@@ -261,12 +267,16 @@ def _valor_ponderado(
             continue
         con_importe += 1
         con_oferta += ofertado is not None
+        coste = costes.get(row.get("pursuit_id", 0)) if costes else None
+        if ofertado is not None and coste is not None:
+            margen += (Decimal(str(ofertado)) - coste) * probabilidad / 100
+            con_margen += 1
         aporte = float(importe) * probabilidad / 100
         valor += aporte
         prevista = estimar_adjudicacion(
             row.get("tender_deadline"), stats.get(str(row.get("tender_organo") or ""))
         )
-        trimestre = _trimestre(prevista.fecha if prevista else row.get("tender_deadline"))
+        trimestre = _trimestre(prevista.fecha if prevista else plazo.fecha)
         if trimestre is not None:
             prevision[trimestre] = round(prevision.get(trimestre, 0.0) + aporte, 2)
 
@@ -278,6 +288,8 @@ def _valor_ponderado(
         sin_importe=sin_importe,
         plazo_vencido=plazo_vencido,
         probabilidades=usadas,
+        margen=float(round(margen, 2)) if con_margen else None,
+        con_margen=con_margen,
     )
 
 

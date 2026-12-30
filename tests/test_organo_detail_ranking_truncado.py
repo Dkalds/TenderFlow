@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from db.database import connect_read
+from db.database import connect, connect_read
 from db.repositories.aggregates import LicitacionesFilters
 from db.repositories.aggregates.filtros import _build_where
 from db.repositories.base import rows_to_dicts
@@ -198,6 +198,21 @@ def test_la_estacionalidad_cuenta_las_fechas_de_otro_formato(tmp_db) -> None:
     # Tres publicaciones en los dos abriles del tramo: round(1,5) = 2. Con la
     # fecha con hora descartada, como hacía pandas, saldría round(2 / 2) = 1.
     assert {e.mes_numero: e.count for e in result.estacionalidad}[4] == 2
+
+
+def test_peso_del_comprador_exige_cinco_pesos_conocidos(tmp_db) -> None:
+    _insertar(*(_fila(f"PESO-{i}", "2026-04-20") for i in range(6)))
+    with connect() as conn:
+        for i, peso in enumerate([20, 40, 90, 60]):
+            conn.execute(
+                "UPDATE licitaciones SET peso_precio_pct=%s WHERE id_externo=%s",
+                (peso, f"PESO-{i}"),
+            )
+    assert get_organo_detail(ORGANO, OrganoDetailFilters()).kpis.peso_mediano is None
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET peso_precio_pct=50 WHERE id_externo='PESO-4'")
+    kpis = get_organo_detail(ORGANO, OrganoDetailFilters()).kpis
+    assert (kpis.total_licitaciones, kpis.con_peso, kpis.peso_mediano) == (6, 5, 50)
 
 
 def test_con_mas_licitaciones_que_el_tope_corta_el_ranking_y_no_los_kpis(tmp_db) -> None:

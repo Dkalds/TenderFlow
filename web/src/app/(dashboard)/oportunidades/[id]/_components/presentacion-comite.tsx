@@ -67,10 +67,10 @@ export function PresentacionComite({
             <Cifra
               etiqueta="Plazo de presentación"
               vacio="Sin fecha límite"
-              pie={plazo ? formatDate(pursuit.tender_deadline) : undefined}
+              pie={plazo ? [plazo.fecha, plazo.hora].filter(Boolean).join(" · ") : undefined}
               className={plazo?.clases.texto}
             >
-              {plazo ? (plazo.dias < 0 ? "Vencido" : plazo.texto) : null}
+              {plazo ? (plazo.banda === "pasado" ? "Vencido" : plazo.texto) : null}
             </Cifra>
             <Cifra etiqueta="Duración" vacio={sinDato}>
               {duracionLegible(licitacion?.duracion_valor, licitacion?.duracion_unidad)}

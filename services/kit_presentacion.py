@@ -35,6 +35,7 @@ siguiente lectura.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -46,7 +47,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.repositories.pursuit_tasks import TareaRow
 from db.repositories.pursuits import KitEventRow, PursuitRepository
 from observability.logging import get_logger
-from shared.tender_facts import RequiredDocumentFact
+from shared.tender_facts import EvidenceRef, RequiredDocumentFact
 
 log = get_logger(__name__)
 
@@ -112,6 +113,9 @@ class ItemKit(BaseModel):
     #: nombre normalizado, no un id de fila: la ficha se re-extrae y una clave
     #: sintética se perdería en cada reproceso, dejando el checklist en blanco.
     clave: str
+    huella: str
+    origen: list[EvidenceRef] = Field(default_factory=list)
+    revisar: bool = False
     nombre: str
     #: Lo que el pliego dice del documento, incluida la condición si solo se
     #: pide en un caso («si el órgano la exige», «en caso de UTE»). Sin ella,
@@ -173,6 +177,12 @@ def _estado_actual(organization_id: int, pursuit_id: int) -> dict[str, dict[str,
     return reducir_eventos(_repo.kit_events(organization_id, pursuit_id))
 
 
+def _huella(documento: RequiredDocumentFact) -> str:
+    # La confianza del extractor puede variar sin cambiar el requisito.
+    texto = documento.model_dump_json(exclude={"confidence"})
+    return hashlib.sha256(texto.encode()).hexdigest()
+
+
 def reducir_eventos(filas: Sequence[KitEventRow]) -> dict[str, dict[str, Any]]:
     """Estado por clave a partir de los eventos del ledger, en orden.
 
@@ -195,6 +205,10 @@ def reducir_eventos(filas: Sequence[KitEventRow]) -> dict[str, dict[str, Any]]:
             continue
         actual = estado.setdefault(clave, {})
         if "listo" in payload:
+            if "huella" in payload:
+                actual["huella"] = payload["huella"]
+            else:
+                actual.pop("huella", None)
             actual["listo"] = bool(payload.get("listo"))
             actual["marcado_por"] = fila.get("actor_user_id")
             actual["marcado_en"] = str(fila.get("created_at") or "") or None
@@ -240,15 +254,21 @@ def construir_kit(
     for indice, documento in enumerate(documentos):
         clave = clave_de(indice, documento)
         marca = estado.get(clave, {})
+        huella = _huella(documento)
+        marcado = bool(marca.get("listo"))
+        revisar = marcado and marca.get("huella") != huella
         tarea = (tareas or {}).get(int(marca.get("tarea_id") or 0))
         items.append(
             ItemKit(
                 clave=clave,
+                huella=huella,
+                origen=documento.evidence,
+                revisar=revisar,
                 nombre=documento.name,
                 descripcion=documento.description,
                 sobre=documento.scope,
                 subsanable=documento.subsanable,
-                listo=bool(marca.get("listo")),
+                listo=marcado and not revisar,
                 marcado_por=marca.get("marcado_por"),
                 marcado_en=marca.get("marcado_en"),
                 tarea_id=int(tarea["id"]) if tarea else None,
@@ -271,6 +291,7 @@ def marcar_item(
     actor_user_id: int,
     clave: str,
     listo: bool,
+    huella: str,
 ) -> None:
     """Anota en el ledger que alguien marcó (o desmarcó) un ítem.
 
@@ -282,7 +303,7 @@ def marcar_item(
         organization_id=organization_id,
         pursuit_id=pursuit_id,
         actor_user_id=actor_user_id,
-        payload={"clave": clave, "listo": listo},
+        payload={"clave": clave, "listo": listo, "huella": huella},
     )
 
 

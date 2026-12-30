@@ -25,9 +25,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from db.connection import lecturas_agrupadas
 from db.repositories.organizations import OrganizationRepository
+from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
-from shared.dates import a_fecha, hoy_peninsular
+from services.organizations import OrganizationAccessError
+from services.plan_capacidad import Disponibilidad, PlanCapacidad, TramoOferta, planificar
+from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 
 #: Horizonte de «plazo próximo». Catorce días, el mismo que el informe semanal
 #: (``services.informes.DIAS_VENCIMIENTO``): preparar una oferta lleva más de
@@ -82,6 +85,7 @@ class CargaEquipo(BaseModel):
     #: `True` si había más de `CARGA_MAX_OPORTUNIDADES` abiertas y la carga se
     #: calculó sobre las primeras: las cifras son un mínimo, no el total.
     truncado: bool = False
+    plan: PlanCapacidad | None = None
 
 
 def construir_carga(
@@ -123,10 +127,10 @@ def construir_carga(
             carga.sin_importe += 1
         else:
             carga.importe_en_preparacion_eur += float(importe)
-        plazo = a_fecha(fila.get("tender_deadline"))
-        if plazo is not None and plazo < hoy:
+        plazo = plazo_presentacion(fila.get("tender_deadline"), hoy=hoy)
+        if plazo.vencido:
             carga.plazos_vencidos += 1
-        elif plazo is not None and plazo <= limite:
+        elif plazo.fecha is not None and plazo.fecha <= limite:
             carga.plazos_proximos += 1
         if not str(fila.get("next_action") or "").strip():
             carga.sin_proxima_accion += 1
@@ -149,7 +153,25 @@ def construir_carga(
     )
 
 
-def carga_del_equipo(user_id: int, organization_id: int | None) -> CargaEquipo:
+def guardar_disponibilidad(
+    user_id: int, organization_id: int, datos: Disponibilidad
+) -> Disponibilidad:
+    with direccion_resuelta(user_id, organization_id) as org:
+        datos.ausencias = sorted(set(datos.ausencias))
+        if not PursuitTasksRepository().guardar_capacidad(
+            org, datos.user_id, datos.horas_semanales, datos.ausencias
+        ):
+            raise OrganizationAccessError("Selecciona una persona activa del equipo.")
+        return datos
+
+
+def carga_del_equipo(
+    user_id: int,
+    organization_id: int | None,
+    *,
+    incluir_plan: bool = True,
+    simulacion: TramoOferta | None = None,
+) -> CargaEquipo:
     """Quién tiene qué abierto. Mismo permiso que el cuadro: owner y admin.
 
     El ``with`` envuelve las dos lecturas: el ámbito de tenencia (ADR-034)
@@ -159,4 +181,25 @@ def carga_del_equipo(user_id: int, organization_id: int | None) -> CargaEquipo:
         filas, truncado = PursuitRepository().agenda_rows(resuelta, limit=CARGA_MAX_OPORTUNIDADES)
         miembros = OrganizationRepository().list_members(resuelta)
         # El día peninsular, como el filtro del tablero: cada cifra enlaza allí.
-        return construir_carga(resuelta, filas, miembros, hoy=hoy_peninsular(), truncado=truncado)
+        carga = construir_carga(resuelta, filas, miembros, hoy=hoy_peninsular(), truncado=truncado)
+        if incluir_plan:
+            activos = {
+                m["user_id"]: str(m["display_name"] or m["email"] or f"Usuario #{m['user_id']}")
+                for m in miembros
+                if m["status"] == "active"
+            }
+            if simulacion and simulacion.user_id not in activos:
+                raise OrganizationAccessError("Selecciona una persona activa del equipo.")
+            cierres = {
+                f["pursuit_id"]: f["tender_deadline"] for f in filas if f["status"] != "submitted"
+            }
+            repo = PursuitTasksRepository()
+            carga.plan = planificar(
+                carga.hoy,
+                activos,
+                repo.capacidades(resuelta),
+                repo.para_planificar(resuelta, list(cierres)),
+                cierres,
+                simulacion,
+            )
+        return carga

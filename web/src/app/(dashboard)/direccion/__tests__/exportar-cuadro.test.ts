@@ -13,6 +13,19 @@ const CUADRO = {
   perdidas: 7,
   desiertas: 2,
   retiradas: 1,
+  preventa: {
+    oportunidades: 5,
+    decisiones: 2,
+    horas_hasta_decision: null,
+    horas: 0,
+    con_horas: 1,
+    coste_eur: 54.75,
+    con_coste: 2,
+    ganadas: 0,
+    con_margen: 0,
+    margen_ejecucion_eur: null,
+    saldo_eur: null,
+  },
   pendientes_resultado: 4,
   tarjetas: [
     {
@@ -58,6 +71,9 @@ describe("filasDelCuadro", () => {
   });
 
   it("lo que no tiene base sale vacío y con el motivo, nunca como cero", () => {
+    expect(fila("Horas registradas")?.slice(2, 5)).toEqual([0, "h", 1]);
+    expect(fila("Coste registrado")?.slice(2, 5)).toEqual([54.75, "€", 2]);
+    expect(fila("Saldo tras preventa")?.[2]).toBeNull();
     expect(fila("Ciclo")?.[2]).toBeNull();
     expect(fila("Ciclo")?.[9]).toBe("Sin base: 2 cierre(s).");
     expect(fila("Segovia")?.[2]).toBeNull();

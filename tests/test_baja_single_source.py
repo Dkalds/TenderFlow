@@ -70,7 +70,7 @@ def test_nadie_reinventa_la_formula_rota(rota: re.Pattern[str]) -> None:
         ),
         ("db/repositories/bajas.py", ("BAJA_PCT_SQL", "VALID_PAIR_LOTE")),
         # Lo que se sabe que lleva IVA queda fuera: una baja del 21 % podía ser el impuesto.
-        ("db/repositories/pricing.py", ("BASE_COMPARABLE_SQL", "SIN_IVA_CONOCIDO_SQL")),
+        ("db/repositories/pricing.py", ("BASE_COMPARABLE_SQL", "BASE_DECLARADA_SQL")),
     ],
 )
 def test_los_consumidores_conocidos_usan_la_formula_compartida(
@@ -80,5 +80,6 @@ def test_los_consumidores_conocidos_usan_la_formula_compartida(
     assert all(pieza in texto for pieza in piezas)
 
 
-def test_el_presupuesto_efectivo_prefiere_el_lote_y_luego_la_base_declarada() -> None:
-    assert BASE_COMPARABLE_SQL == "COALESCE(lo.importe, l.importe_base_sin_iva, l.importe)"
+def test_el_presupuesto_del_lote_solo_cuenta_si_declara_que_va_sin_iva() -> None:
+    assert "lo.importe_tipo = 'sin_iva' THEN lo.importe" in BASE_COMPARABLE_SQL
+    assert "COALESCE(lo.importe," not in BASE_COMPARABLE_SQL

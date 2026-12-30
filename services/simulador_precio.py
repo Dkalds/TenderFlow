@@ -21,6 +21,7 @@ no se calcula, por lo mismo.
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -66,6 +67,7 @@ class SimulacionPrecio(BaseModel):
     #: Puntos que reparte el criterio de precio, y de dónde salió ese número.
     puntos_precio: float | None = None
     puntos_precio_origen: Literal["pliego", "peso_precio", "desconocido"] = "desconocido"
+    peso_de_ted: bool = False
     escenarios: list[EscenarioPuntos] = Field(default_factory=list)
     #: Puntos que le sacaría (o que le faltarían) a la baja de referencia. El
     #: signo es lo informativo: negativo = hay que compensar en juicio de valor.
@@ -259,6 +261,7 @@ def simular_precio_de(
     bajas: list[float] | None = None,
     baja_referencia: float | None = None,
     baja_media: float | None = None,
+    exigir_formula_unica: bool = False,
 ) -> SimulacionPrecio:
     """Lee la ficha del pliego y simula. Es la entrada que usa la ruta.
 
@@ -275,20 +278,73 @@ def simular_precio_de(
 
     record = get_fact_sheet(licitacion_id)
     formulas = list(record.facts.price_formula) if record and record.facts else []
+    if exigir_formula_unica and len(formulas) > 1:
+        return SimulacionPrecio(licitacion_id=licitacion_id, sin_calculo="formula_no_calculable")
 
     peso_precio: float | None = None
+    de_ted = False
     try:
-        fila = LicitacionRepository().get_by_id(licitacion_id)
+        repo = LicitacionRepository()
+        fila = repo.get_by_id(licitacion_id)
         if fila is not None and fila.get("peso_precio_pct") is not None:
             peso_precio = float(fila["peso_precio_pct"])
+        elif fila and fila.get("id_externo") and formulas and formulas[0].max_points is None:
+            peso_precio = repo.peso_precio_ted(licitacion_id)
+            de_ted = peso_precio is not None
     except Exception as exc:
         log.warning("simulador_peso_precio_error", error=str(exc)[:200])
 
-    return simular(
+    resultado = simular(
         licitacion_id,
         formulas,
         bajas=list(bajas) if bajas else list(BAJAS_POR_DEFECTO),
         baja_referencia=baja_referencia,
         peso_precio_pct=peso_precio,
         baja_media=baja_media,
+    )
+    resultado.peso_de_ted = de_ted
+    return resultado
+
+
+class SupuestoComite(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    baja_pct: float = Field(ge=0, le=100)
+    rival_pct: float = Field(ge=0, le=100)
+    tecnica_rival: float = Field(ge=0, le=1000)
+    media_pct: float | None = Field(default=None, ge=0, le=100)
+
+
+class EscenarioComite(BaseModel):
+    supuesto: SupuestoComite
+    precio_eur: float | None
+    margen_eur: float | None
+    puntos: SimulacionPrecio
+    tecnica_para_empatar: float | None
+
+
+def escenario_comite(
+    lic: str, supuesto: SupuestoComite, presupuesto: float | None, coste: Decimal | None
+) -> EscenarioComite:
+    simulacion = simular_precio_de(
+        lic,
+        bajas=[supuesto.baja_pct / 100],
+        baja_referencia=supuesto.rival_pct / 100,
+        baja_media=supuesto.media_pct / 100 if supuesto.media_pct is not None else None,
+        exigir_formula_unica=True,
+    )
+    precio = None
+    if presupuesto is not None:
+        precio = (Decimal(str(presupuesto)) * (1 - Decimal(str(supuesto.baja_pct)) / 100)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    hueco = simulacion.hueco_vs_referencia
+    return EscenarioComite(
+        supuesto=supuesto,
+        precio_eur=float(precio) if precio is not None else None,
+        margen_eur=float(precio - coste) if precio is not None and coste is not None else None,
+        puntos=simulacion,
+        tecnica_para_empatar=max(0, round(supuesto.tecnica_rival - hueco, 2))
+        if hueco is not None
+        else None,
     )

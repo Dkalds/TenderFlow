@@ -46,7 +46,7 @@ from __future__ import annotations
 import contextvars
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
@@ -151,7 +151,10 @@ def _revivir_descargas_fallidas(repo: DocumentosRepository) -> int:
 
 
 def _run_fetch_phase(
-    limit: int = _FETCH_BATCH_SIZE, max_seconds: float | None = None
+    limit: int = _FETCH_BATCH_SIZE,
+    max_seconds: float | None = None,
+    *,
+    casan_regla: Sequence[str] = (),
 ) -> dict[str, int]:
     """Descarga + extrae texto de documentos ``pending``, por lotes.
 
@@ -169,7 +172,11 @@ def _run_fetch_phase(
 
     repo = DocumentosRepository()
     revividos = _revivir_descargas_fallidas(repo)
-    pendientes = repo.list_pendientes(limit=limit)
+    pendientes = repo.list_pendientes(limit=limit, casan_regla=casan_regla)
+    if limit >= 10:
+        # Reserva hasta el 10 % (máximo ocho) sin ampliar el lote ni su reloj.
+        revisiones = repo.navarra_para_revalidar(limit=limit // 10)
+        pendientes = pendientes[: limit - len(revisiones)] + revisiones
     # ``skipped`` (breaker abierto), ``unsupported`` (formato que no sabemos
     # leer, S8.2) y ``aplazados`` (no cupieron en el tope de reloj) se declaran
     # aquí para que el informe del cron tenga siempre la misma forma: un lote
@@ -278,7 +285,8 @@ def _descargar_documento(repo: DocumentosRepository, doc: DocumentoPendiente) ->
             error=str(e),
             exc_info=True,
         )
-        _marcar_error_inesperado(repo, doc, e)
+        if not doc.get("sha256_previo"):
+            _marcar_error_inesperado(repo, doc, e)
         status = "error"
     documentos_fetched_total.labels(status=status).inc()
     return status
@@ -359,7 +367,10 @@ def _embeber_documentos(
 
 
 def _run_chunk_phase(
-    limit: int = _CHUNK_BATCH_SIZE, max_seconds: float | None = None
+    limit: int = _CHUNK_BATCH_SIZE,
+    max_seconds: float | None = None,
+    *,
+    casan_regla: Sequence[str] = (),
 ) -> dict[str, int]:
     """Trocea los documentos ``extracted`` y guarda el texto, sin su vector.
 
@@ -375,7 +386,7 @@ def _run_chunk_phase(
     from db.repositories.documentos import DocumentosRepository
 
     repo = DocumentosRepository()
-    candidatos = repo.list_extracted_without_chunks(limit=limit)
+    candidatos = repo.list_extracted_without_chunks(limit=limit, casan_regla=casan_regla)
     inicio = time.monotonic()
     # Uno de cada N por hilo: todos empiezan por lo más pedido. Cada hilo lleva
     # su cuenta, porque ``+=`` sobre un dict compartido pierde sumas.
@@ -477,9 +488,8 @@ def _run_embed_phase(
 def _abiertas_que_casan_reglas() -> list[str]:
     """Lo abierto con plazo que casa con alguna regla de vigilancia activa.
 
-    Es el tercer nivel de prioridad de la ficha (D52 del plan 2026-10), tras
-    oportunidades y favoritos. Fail-open: si el casado falla, el lote sale con
-    el orden de antes en vez de no salir.
+    Se calcula una vez por pasada para descarga, troceado y ficha. Si falla,
+    las tres fases siguen con las demás prioridades.
     """
     from services.watchlist_rules import ids_abiertas_que_casan
 
@@ -491,7 +501,10 @@ def _abiertas_que_casan_reglas() -> list[str]:
 
 
 def _run_facts_phase(
-    limit: int = _FACTS_BATCH_SIZE, max_seconds: float | None = None
+    limit: int = _FACTS_BATCH_SIZE,
+    max_seconds: float | None = None,
+    *,
+    casan_regla: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Extrae fichas tipadas; fail-open por licitación y con gate de gasto.
 
@@ -530,7 +543,8 @@ def _run_facts_phase(
     from services.tech_signal import ingest_llm_technologies
 
     repo = TenderFactSheetsRepository()
-    casan_regla = _abiertas_que_casan_reglas()
+    if casan_regla is None:
+        casan_regla = _abiertas_que_casan_reglas()
     counts["casan_regla"] = len(casan_regla)
     pendientes = repo.list_pending_licitaciones(
         extraction_version=EXTRACTION_VERSION,
@@ -837,17 +851,24 @@ def run() -> dict[str, Any]:
     """
     from config import settings
 
+    casan_regla = _abiertas_que_casan_reglas()
     fetch_result = _run_fetch_phase(
-        limit=settings.PLIEGO_FETCH_BATCH, max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS
+        limit=settings.PLIEGO_FETCH_BATCH,
+        max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS,
+        casan_regla=casan_regla,
     )
     chunk_result = _run_chunk_phase(
-        limit=settings.PLIEGO_CHUNK_BATCH, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS
+        limit=settings.PLIEGO_CHUNK_BATCH,
+        max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS,
+        casan_regla=casan_regla,
     )
     embed_result = _run_embed_phase(
         limit=settings.PLIEGO_EMBED_BATCH, max_seconds=settings.PLIEGO_EMBED_MAX_SECONDS
     )
     facts_result = _run_facts_phase(
-        limit=settings.PLIEGO_FACTS_BATCH, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS
+        limit=settings.PLIEGO_FACTS_BATCH,
+        max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS,
+        casan_regla=casan_regla,
     )
     tech_signal_result = _run_tech_signal_phase(
         limit=settings.PLIEGO_TECH_SIGNAL_BATCH,
@@ -955,7 +976,10 @@ def run_cli() -> int:
 
     fetch = resumen["fetch"]
     if fetch.get("error") and not (
-        fetch.get("extracted") or fetch.get("unsupported") or fetch.get("sin_texto")
+        fetch.get("extracted")
+        or fetch.get("unsupported")
+        or fetch.get("sin_texto")
+        or fetch.get("sin_cambios")
     ):
         log.error("documentos_embeddings_cli_batch_failed", fetch=fetch)
         fallo = True

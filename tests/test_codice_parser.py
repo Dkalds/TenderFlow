@@ -123,30 +123,33 @@ def test_sin_tendering_process_no_se_infiere_el_plazo_de_la_ejecucion() -> None:
 # ── Lotes y adjudicaciones ───────────────────────────────────────────────────
 
 
-def _lote(numero: str, titulo: str, cpv: str, importe: str) -> str:
+def _lote(
+    numero: str, titulo: str, cpv: str, importe: str, campo: str = "TaxExclusiveAmount"
+) -> str:
     return (
         f"<cac:ProcurementProjectLot><cbc:ID>{numero}</cbc:ID><cac:ProcurementProject>"
         f"<cbc:Name>{titulo}</cbc:Name><cac:RequiredCommodityClassification>"
         f"<cbc:ItemClassificationCode>{cpv}</cbc:ItemClassificationCode>"
         "</cac:RequiredCommodityClassification><cac:BudgetAmount>"
-        f"<cbc:TaxExclusiveAmount>{importe}</cbc:TaxExclusiveAmount></cac:BudgetAmount>"
+        f"<cbc:{campo}>{importe}</cbc:{campo}></cac:BudgetAmount>"
         "</cac:ProcurementProject></cac:ProcurementProjectLot>"
     )
 
 
-def test_parse_lotes_hereda_el_plazo_del_expediente() -> None:
+def test_parse_lotes_hereda_el_plazo_del_expediente_y_dice_la_base_del_importe() -> None:
     lotes = parse_lotes(
         entry(
             _lote("1", "Lote informático", "72000000-5", "10000.00")
-            + _lote("2", "Lote soporte", "72200000-7", "20000.00")
+            # Con solo el total, no se simula una base sin IVA.
+            + _lote("2", "Lote soporte", "72200000-7", "20000.00", campo="TotalAmount")
         ),
         "LOTE-001",
         fallback_fecha_limite="2026-08-15T21:59:00+00:00",
     )
 
-    assert [(x.numero, x.titulo, x.cpv, x.importe) for x in lotes] == [
-        ("1", "Lote informático", "72000000-5", 10_000.0),
-        ("2", "Lote soporte", "72200000-7", 20_000.0),
+    assert [(x.numero, x.titulo, x.cpv, x.importe, x.importe_tipo) for x in lotes] == [
+        ("1", "Lote informático", "72000000-5", 10_000.0, "sin_iva"),
+        ("2", "Lote soporte", "72200000-7", 20_000.0, "con_iva"),
     ]
     assert {(x.licitacion_id, x.fecha_limite) for x in lotes} == {
         ("LOTE-001", "2026-08-15T21:59:00+00:00")

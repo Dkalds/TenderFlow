@@ -48,6 +48,7 @@ def sembrar_licitacion(c: Any, lic_id: str, importe: float = 100_000.0, **campos
 
 def sembrar_lote(c: Any, lic_id: str, numero: str, importe: float, cpv: str | None = None) -> int:
     fila = {"licitacion_id": lic_id, "numero": numero, "importe": importe, "cpv": cpv}
+    fila["importe_tipo"] = "sin_iva"  # sin declarar la base, el importe no cuenta para la baja
     return int(_insertar(c, "lotes", "RETURNING id", **fila).fetchone()[0])
 
 

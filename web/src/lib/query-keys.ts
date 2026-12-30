@@ -231,10 +231,8 @@ export const radarKeys = {
     organizationId: OrganizacionDeClave,
     visibles: readonly string[],
   ) => ["radar", segmento, organizationId, visibles] as const,
-  // Estas dos las usa también el prefetch en servidor del Radar
-  // (`radar/page.tsx`): son las del Radar que no dependen de la organización
-  // activa, que vive en `localStorage` y el servidor no puede leer.
   dismissals: ["radar", "dismissals"] as const,
+  descartes: (organizationId: OrganizacionDeClave) => ["radar", "dismissals", organizationId] as const,
   proximas: (limite: number) => ["radar", "proximas", limite] as const,
 };
 
@@ -511,6 +509,8 @@ export const pursuitKeys = {
    */
   kit: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "kit", String(pursuitId), organizationId] as const,
+  controlOferta: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "detail", String(pursuitId), "control", organizationId] as const,
   /** Prefijo de `preguntas`: las propuestas y el plazo salen de la ficha del pliego. */
   preguntasTodas: ["pursuits", "preguntas"] as const,
   /** Preguntas al órgano de una oportunidad (`GET /pursuits/{id}/preguntas`, CU-48). */

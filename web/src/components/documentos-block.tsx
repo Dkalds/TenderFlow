@@ -9,7 +9,7 @@ import { documentosNuevos } from "@/lib/documento-nuevo";
 import { urlHttp } from "@/lib/url-http";
 import { ExternalLink, FileText } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
-import { cn, formatDate, formatTamano } from "@/lib/utils";
+import { cn, formatDate, formatDateTime, formatTamano } from "@/lib/utils";
 
 const TIPO_LABELS: Record<string, string> = {
   legal: "Pliego administrativo (PCAP)",
@@ -160,6 +160,11 @@ export function DocumentosBlock({
   return (
     <div className="mt-6 space-y-3">
       <SectionTitle as="h3">Documentos</SectionTitle>
+      <p className="text-tf-meta text-muted-foreground">
+        {data?.comprobado_at
+          ? `Listado comprobado en origen: ${formatDateTime(data.comprobado_at)}`
+          : "Sin fecha de comprobación del listado en origen."}
+      </p>
       {haySinPublicar && (
         <p className="text-tf-meta text-muted-foreground">
           PLACSP ha anunciado estos documentos, pero todavía no ha publicado el pliego: hasta que lo haga, sus enlaces
@@ -212,6 +217,7 @@ export function DocumentosBlock({
                   )}
                   {etiquetaTipo(doc)}
                   {doc.size_bytes != null && ` · ${formatTamano(doc.size_bytes)}`}
+                  {doc.comprobado_at && ` · archivo comprobado el ${formatDateTime(doc.comprobado_at)}`}
                   {sinPublicar && " · sin publicar todavía"}
                   {caducado && " · el enlace original puede haber caducado"}
                   {escaneado && " · escaneado sin texto: la ficha no lo ha podido leer"}

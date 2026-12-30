@@ -26,6 +26,8 @@ class _FakePricingRepository:
             "organo_contratacion": "Órgano A",
             "cpv": "72000000",
             "importe": 100_000.0,
+            "importe_tipo": "sin_iva",
+            "importe_base_sin_iva": 100_000.0,
         }
 
     def load_history(self, *, limit: int = 10_000) -> list[dict[str, Any]]:
@@ -101,13 +103,14 @@ def test_price_scenarios_relax_cohort_and_flag_small_sample() -> None:
     ],
 )
 def test_price_scenarios_declaran_la_base_del_presupuesto(importe_tipo, base) -> None:
-    """El precio de un escenario lleva IVA o no según el presupuesto del que sale."""
+    """El presupuesto conserva su base; solo se calculan precios si es sin IVA."""
     repo = _FakePricingRepository(_history(40))
     fila = {**(repo.get_target("TARGET") or {}), "importe_tipo": importe_tipo}
     with patch.object(repo, "get_target", return_value=fila):
         result = get_price_scenarios("TARGET", repository=repo)
     assert result is not None
     assert result.tender_amount_base == base
+    assert bool(result.scenarios) == (base == "sin_iva")
 
 
 def test_price_scenarios_missing_tender_returns_none() -> None:

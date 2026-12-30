@@ -714,10 +714,7 @@ def parse_detalle_navarra(pagina: bytes, cod: str) -> list[DocumentoReferencia]:
                 tipo=tipo,
                 uri=f"{_SICP_NAVARRA}/mtoGeneraDocumento.aspx?DOA={cod}&DOL={orden}",
                 filename=nombre or None,
-                # shortcut: un adjunto que el portal sustituye en el mismo `DOL` no se ve:
-                # nada relee un anuncio que ya tiene pliegos (`ted_vigentes_sin_pliegos`)
-                # y la misma URI con otra identidad no se escribe en `upsert_meta`. Subirlo
-                # releyendo los destinos con pliegos y tratando ese caso como versión nueva.
+                # Identifica la posición, no los bytes: el fetcher revalida su SHA.
                 source_hash=f"navarra-{cod}-{orden}",
             ),
         )
@@ -859,7 +856,8 @@ def _volcar_lote_documentos(
 ) -> None:
     """Persiste *lote* con ``upsert_meta_batch`` conservando ``origen``, aislamiento y contadores."""
     try:
-        fallos = repo.upsert_meta_batch(lote, origen=origen)
+        # La búsqueda andaluza por expediente no garantiza una lista completa.
+        fallos = repo.upsert_meta_batch(lote, origen=origen, lista_completa=origen == "navarra")
     except Exception as e:
         fallos = dict.fromkeys(lote, e)
     for licitacion_id, docs in lote.items():
@@ -891,7 +889,7 @@ def completar_pliegos_ted_en_origen(
     portal: por el enlace al expediente —el del aviso o el de su pareja— o por
     el número de expediente (:func:`_buscar_en_origen`). Una petición por fila.
 
-    *filas* son las convocatorias sin pliegos
+    *filas* son las convocatorias sin pliegos o pendientes de revisión
     (``DocumentosRepository.ted_vigentes_sin_pliegos``) y *origenes*, lo que su
     aviso dice del expediente, releído de la API por el conector. Los pliegos
     se escriben en ``destino``, la fila cuya ficha los lee: la canónica si hay
@@ -1003,6 +1001,10 @@ def descargar_pliegos(
     inicio = reloj()
     lentos: set[str | None] = set()
     cola = repo.list_pendientes_de(licitaciones, limit=limite)
+    if len(cola) < limite:
+        cola.extend(
+            repo.navarra_para_revalidar(licitaciones=licitaciones, limit=limite - len(cola))
+        )
     # La cola trae los pliegos delante de los anexos: cada clase aplaza dentro de sí misma.
     for _, clase in groupby(cola, key=lambda d: d.get("tipo") in ("legal", "technical")):
         aplazados: list[DocumentoPendiente] = []

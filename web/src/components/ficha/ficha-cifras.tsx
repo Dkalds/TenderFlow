@@ -125,7 +125,7 @@ export function FichaCifras({ licitacion: l, columnas }: { licitacion: Licitacio
       label="Fecha límite"
       value={formatFechaExpediente(l.fecha_limite)}
       grafico={
-        plazo && plazo.dias >= 0 ? (
+        plazo && plazo.banda !== "pasado" ? (
           <BarraPct pct={plazo.pct} color="currentColor" className={plazo.clases.texto} />
         ) : undefined
       }

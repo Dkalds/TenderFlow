@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
@@ -24,14 +25,18 @@ import {
 } from "@/components/onboarding/pasos";
 import { registrarEvento } from "@/lib/analytics";
 import { useSenalesOnboarding } from "@/hooks/use-estado-onboarding";
+import { useActiveOrganizationId } from "@/hooks/use-organization";
+
+const Descubrir = dynamic(() => import("./descubrir"), {
+  loading: () => <p role="status">Cargando búsqueda…</p>,
+});
 
 /**
  * Primeros pasos — la banda que le faltaba a la entrada.
  *
  * No es un tour, ni un modal, ni un carrusel: el repo tiene un presupuesto de
- * movimiento explícito (`docs/frontend-motion.md`) y una cultura de densidad,
- * así que esto son tres filas del mismo alto que las de «Tu día», cada una con
- * lo que el usuario se está perdiendo y el enlace al sitio donde se arregla.
+ * movimiento explícito (`docs/frontend-motion.md`) y una cultura de densidad.
+ * Solo se carga la búsqueda si todavía no hay oportunidades.
  *
  * Lo que la hace distinta de un cartel de bienvenida es que **se apaga sola**:
  * el estado sale de la API (`components/onboarding/pasos.ts` documenta de dónde
@@ -147,6 +152,7 @@ export function PrimerosPasos({
   const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
 
   const senales = useSenalesOnboarding(!descartado);
+  const organizacion = useActiveOrganizationId();
   const pasos = derivarPasos(senales);
 
   if (descartado) return null;
@@ -189,27 +195,30 @@ export function PrimerosPasos({
         className="mb-2.5"
       />
 
-      <ol className={cn(SUPERFICIE_PANEL, "overflow-hidden")}>
-        {pasos.map((paso) => (
-          <li key={paso.id} className="border-divider-subtle border-b last:border-b-0">
-            {paso.estado === "pendiente" ? (
-              <Link
-                href={paso.href}
-                className={cn(
-                  FILA,
-                  "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0",
-                )}
-              >
-                <ContenidoFila paso={paso} />
-              </Link>
-            ) : (
-              <div className={FILA}>
-                <ContenidoFila paso={paso} />
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
+      <div className={cn(SUPERFICIE_PANEL, "overflow-hidden")}>
+        {senales.pursuit === false && <Descubrir key={organizacion} />}
+        <ol>
+          {pasos.map((paso) => (
+            <li key={paso.id} className="border-divider-subtle border-b last:border-b-0">
+              {paso.estado === "pendiente" ? (
+                <Link
+                  href={paso.href}
+                  className={cn(
+                    FILA,
+                    "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0",
+                  )}
+                >
+                  <ContenidoFila paso={paso} />
+                </Link>
+              ) : (
+                <div className={FILA}>
+                  <ContenidoFila paso={paso} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
 
       {/* El equipo no es un paso: quien trabaja solo no lo hará nunca y la banda
           no podría apagarse. Va como nota, y no cuenta en el progreso. */}

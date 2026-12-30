@@ -90,17 +90,23 @@ def test_el_comparador_recorta_al_maximo() -> None:
     assert len(comparar(fichas).licitacion_ids) == MAX_EXPEDIENTES
 
 
-def _payload(titulo: str | None = "x", status: str = "identified") -> PayloadCRM:
+def _payload(
+    titulo: str | None = "x", status: str = "identified", fecha_limite: str | None = None
+) -> PayloadCRM:
     return payload_de_pursuit(
         licitacion_id="EXP-1",
         titulo=titulo,
         organo=None,
         importe=None,
         status=status,
-        fecha_limite=None,
+        fecha_limite=fecha_limite,
         responsable=None,
         url=None,
     )
+
+
+def test_la_fecha_de_cierre_es_el_dia_peninsular_del_plazo() -> None:
+    assert _payload(fecha_limite="2026-09-30T23:00:00Z").close_date == "2026-10-01"
 
 
 # Un CRM con lista cerrada rechazaría el registro entero por una etapa desconocida.

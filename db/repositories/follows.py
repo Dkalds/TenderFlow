@@ -44,11 +44,14 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
 
@@ -143,6 +146,42 @@ def _fila(row: _FilaFollowCruda) -> FollowRow:
     }
 
 
+def sincronizar_descarte(
+    c: _PgConnAdapter,
+    user_id: int | None,
+    organization_id: int | None,
+    id_externo: str,
+    hasta: str | None,
+) -> FollowRow:
+    """El negativo del equipo pertenece a la organización, no al autor (ADR-030)."""
+    filas = typed_rows(
+        _FilaFollowCruda,
+        rows_to_dicts(
+            c.execute(
+                "INSERT INTO follows "
+                "(organization_id, user_id, user_key, target_type, target_id, kind, visibility, hasta) "
+                "VALUES (%s, %s, COALESCE(clave_legada_de_usuario(%s), %s), "
+                "'licitacion', %s, 'descartar', %s, %s) "
+                "ON CONFLICT (user_id, organization_id, target_id) "
+                "WHERE target_type = 'licitacion' AND kind = 'descartar' "
+                "AND (user_id IS NOT NULL OR visibility = 'organization') "
+                "DO UPDATE SET hasta = EXCLUDED.hasta, visibility = EXCLUDED.visibility "
+                f"RETURNING {_COLS}",
+                (
+                    organization_id,
+                    user_id,
+                    user_id,
+                    f"org:{organization_id}",
+                    id_externo,
+                    "private" if user_id is not None else "organization",
+                    hasta,
+                ),
+            )
+        ),
+    )
+    return _fila(filas[0])
+
+
 def registrar(
     *,
     user_id: int,
@@ -170,6 +209,18 @@ def registrar(
         log.warning("follow_tipo_desconocido", target_type=target_type, kind=kind)
         return None
     try:
+        if target_type == "licitacion" and kind == "descartar":
+            from db import radar_dismissals
+
+            if visibility != "private":
+                return None
+            return radar_dismissals.add(
+                target_id,
+                user_id=user_id,
+                organization_id=organization_id,
+                hasta=hasta,
+                accion="silenciar" if hasta else None,
+            )
         with connect() as c:
             filas = typed_rows(
                 _FilaFollowCruda,
@@ -182,7 +233,8 @@ def registrar(
                         # Árbitro por id (v181): tras un cambio de correo la clave
                         # nueva no chocaba con la fila de la antigua y la duplicaba.
                         "ON CONFLICT (user_id, target_type, target_id, kind) "
-                        "WHERE user_id IS NOT NULL DO UPDATE SET "
+                        "WHERE user_id IS NOT NULL "
+                        "AND NOT (target_type = 'licitacion' AND kind = 'descartar') DO UPDATE SET "
                         " organization_id = COALESCE(EXCLUDED.organization_id, follows.organization_id),"
                         " visibility = EXCLUDED.visibility,"
                         " hasta = EXCLUDED.hasta "
@@ -218,6 +270,7 @@ def olvidar(
     target_type: str,
     target_id: str,
     kind: str = "seguir",
+    organization_id: int | None = None,
 ) -> bool:
     """Borra un seguimiento propio. `True` si había algo que borrar.
 
@@ -227,6 +280,12 @@ def olvidar(
     `registrar`.
     """
     try:
+        if target_type == "licitacion" and kind == "descartar":
+            from db import radar_dismissals
+
+            return radar_dismissals.remove(
+                target_id, user_id=user_id, organization_id=organization_id
+            )
         with connect() as c:
             cur = c.execute(
                 "DELETE FROM follows WHERE target_type = %s AND target_id = %s "
@@ -264,6 +323,9 @@ def listar_con_total(
     filtro_params: list[object] = [user_id, user_id, organization_id]
     condiciones.append("kind = %s")
     filtro_params.append(kind)
+    if kind == "descartar" and organization_id is not None:
+        condiciones.append("organization_id = %s")
+        filtro_params.append(organization_id)
     if target_type is not None:
         condiciones.append("target_type = %s")
         filtro_params.append(target_type)
@@ -474,30 +536,33 @@ class DescarteVigente(TypedDict):
     banda: str | None
 
 
-def descartes_desde_follows(*, user_id: int) -> list[DescarteVigente]:
+def descartes_desde_follows(
+    *, user_id: int, organization_id: int | None = None
+) -> list[DescarteVigente]:
     """Forma de ``db.radar_dismissals.list_detalle``, con la pertenencia de ``follows``.
 
     Vigencia y caducidad (``hasta``) salen de ``follows``; ``accion``,
     ``score`` y ``banda`` del descarte de origen más reciente, que es lo que
-    ``follows`` no guarda. ``DISTINCT ON`` por lo mismo que la gemela: dos
-    claves de un mismo usuario (antes de v129) son dos filas y un descarte.
-    Recientes primero.
+    ``follows`` no guarda. Nunca se cruza el motivo de otro ámbito.
     """
     with connect_read() as c:
         cur = c.execute(
-            "SELECT DISTINCT ON (f.target_id) f.target_id, f.hasta, rd.accion, rd.score, "
+            "SELECT f.target_id, f.hasta, rd.accion, rd.score, "
             "       rd.banda, f.created_at "
             "FROM follows f "
             "LEFT JOIN LATERAL ("
             "  SELECT accion, score, banda FROM radar_dismissals "
-            "  WHERE id_externo = f.target_id AND user_key = f.user_key "
+            "  WHERE id_externo = f.target_id AND user_id IS NOT DISTINCT FROM f.user_id "
+            "  AND organization_id IS NOT DISTINCT FROM f.organization_id "
+            "  AND restaurado_at IS NULL "
             "  ORDER BY created_at DESC LIMIT 1"
             ") rd ON TRUE "
             "WHERE f.target_type = 'licitacion' AND f.kind = 'descartar' "
             "AND (f.hasta IS NULL OR f.hasta > now()) "
-            "AND (f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s))) "
-            "ORDER BY f.target_id, f.created_at DESC",
-            (user_id, user_id),
+            "AND (f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)) "
+            "OR (f.visibility = 'organization' AND f.organization_id = %s)) "
+            "AND (%s::int IS NULL OR f.organization_id = %s) ORDER BY f.created_at DESC",
+            (user_id, user_id, organization_id, organization_id, organization_id),
         )
         return a_descartes(sorted(cur.fetchall(), key=lambda row: row[5], reverse=True))
 
@@ -573,6 +638,13 @@ def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str
         "SELECT user_key, target_id FROM follows "
         f"WHERE target_type = '{target_type}' AND kind = '{kind}'"
     )
+    if tabla == "radar_dismissals":
+        identidad = "concat_ws(':', COALESCE(user_id::text, 'equipo'), organization_id, hasta)"
+        origen = f"SELECT {identidad}, id_externo FROM radar_dismissals WHERE restaurado_at IS NULL"
+        destino = (
+            f"SELECT {identidad}, target_id FROM follows "
+            "WHERE target_type = 'licitacion' AND kind = 'descartar'"
+        )
     vacio: ParidadOrigen = {
         "tabla": tabla,
         "target_type": target_type,

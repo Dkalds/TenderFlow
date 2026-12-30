@@ -1,19 +1,29 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import * as React from "react";
 import { useDensity } from "@/lib/density";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
 import { RadarCalidad } from "./radar-calidad";
 import { RadarControles } from "./radar-controles";
+import { RadarDescartes } from "./radar-descartes";
+import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarInspectorPanel } from "./radar-inspector-panel";
 import { RadarCabecera, RadarLista } from "./radar-lista";
 import { RadarPie } from "./radar-pie";
-import { RadarProximas } from "./radar-proximas";
 import { RestaurarDescartadas } from "./restaurar-descartadas";
 import { useAnchoDeTabla, useModoInspector } from "../_hooks/use-media-query";
 import { useRadarConsola } from "../_hooks/use-radar-consola";
 import { useRadarTeclado } from "../_hooks/use-radar-teclado";
+
+const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.RadarProximas), {
+  loading: () => (
+    <div role="status" aria-label="Cargando próximas" className="min-h-0 flex-1 overflow-hidden">
+      <RadarEsqueleto barras={5} />
+    </div>
+  ),
+});
 
 /**
  * Radar — consola de decisión diaria.
@@ -123,6 +133,7 @@ export function RadarView() {
           <RadarProximas consola={consola.proximas} />
         ) : (
           <>
+            <RadarDescartes key={consola.organizationId} consola={consola} />
             <RadarAvisoSenales signals={consola.signals} />
 
             {/* Debajo del aviso de señales y encima de la lista: las dos franjas

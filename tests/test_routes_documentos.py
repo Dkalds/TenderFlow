@@ -47,6 +47,29 @@ def test_llegan_los_metadatos_sin_el_texto_y_en_orden_documental(documentos):
     assert "texto" not in legal
 
 
+def test_el_visor_distingue_consultar_la_lista_y_descargar_el_binario(client, auth, documentos):
+    pcap = DocumentoReferencia(tipo="legal", uri="https://x/pcap.pdf")
+
+    def comprobado() -> tuple[str | None, str | None]:
+        cuerpo = client.get(RUTA, headers=auth).json()
+        return cuerpo["comprobado_at"], cuerpo["items"][0]["comprobado_at"]
+
+    (doc,) = documentos(pcap)
+    assert comprobado() == (None, None)
+
+    repo = DocumentosRepository()
+    repo.upsert_meta("DOC001", [pcap], origen="pscp", lista_completa=True)
+    lista, binario = comprobado()
+    assert lista and binario is None
+
+    repo.mark_extracted(doc["id"], texto="pliego", sha256="a", desde_origen=True)
+    descargado = comprobado()[1]
+    assert descargado
+    # Volver a leer el binario guardado no lo comprueba en su fuente.
+    repo.mark_extracted(doc["id"], texto="otro extractor", sha256="a")
+    assert comprobado()[1] == descargado
+
+
 def test_un_pliego_sin_publicar_va_marcado(documentos):
     """PLACSP lo anuncia antes de servirlo: la ficha no puede ofrecer un enlace que da 500."""
     uri = (

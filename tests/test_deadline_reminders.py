@@ -13,12 +13,14 @@ import pytest
 
 from db import connection
 from db.database import connect, connect_read
+from db.notifications import listar_alertas
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
 from scheduler.jobs import event_dispatch
 from services.deadline_reminders import _notificar_favoritos, check_all_users_deadlines
 from services.notifications import get_user_alerts
 from services.pursuits import create_pursuit
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
@@ -69,8 +71,11 @@ def _favorito_legado(
         )
 
 
-def _campana(monkeypatch: pytest.MonkeyPatch, user_id: int) -> set[tuple[str, str]]:
-    """``(tipo, expediente)`` de lo que el despachador lleva del outbox a la campana."""
+def _campana(monkeypatch: pytest.MonkeyPatch, user_id: int) -> list[tuple[str, str]]:
+    """``(aviso, expediente)`` de lo que el despachador lleva del outbox a la campana.
+
+    El tipo lleva detrás el vencimiento y la organización, que aquí sobran.
+    """
     monkeypatch.setattr(event_dispatch, "_canal_webhook", lambda _e, _s: 0)
     monkeypatch.setattr(event_dispatch, "_canal_cache", lambda: None)
     event_dispatch.dispatch_pending()
@@ -79,44 +84,83 @@ def _campana(monkeypatch: pytest.MonkeyPatch, user_id: int) -> set[tuple[str, st
             "SELECT type, licitacion_id FROM user_notifications WHERE user_id = %s", (user_id,)
         ).fetchall()
     assert len(filas) == len(set(map(tuple, filas)))
-    return {(str(f[0]), str(f[1])) for f in filas}
+    return sorted((str(f[0]).split(":")[0], str(f[1])) for f in filas)
 
 
-def _claves_del_outbox() -> set[str]:
+def _claves_del_outbox() -> set[tuple[str, ...]]:
+    """``(aviso, expediente, persona, organización)``; el vencimiento va en medio."""
     with connect_read() as c:
         filas = c.execute(
             "SELECT aggregate_id FROM domain_events WHERE aggregate_type = 'recordatorio'"
         ).fetchall()
-    return {str(f[0]) for f in filas}
+    return {(str(f[0]).split(":")[0], *str(f[0]).rsplit(":", 3)[-3:]) for f in filas}
 
 
 @pytest.mark.parametrize(
     ("campo", "dias", "esperado"),
     [
-        ("fecha_limite", 0.5, {"deadline_1", "deadline_7", "deadline_30"}),
-        ("fecha_limite", 5, {"deadline_7", "deadline_30"}),
-        ("fecha_limite", 20, {"deadline_30"}),
+        ("fecha_limite", 0.5, ["deadline_1"]),
+        ("fecha_limite", 5, ["deadline_7"]),
+        ("fecha_limite", 20, ["deadline_30"]),
         # `fecha_fin` es fin de contrato: su aviso es de renovación.
-        ("fecha_fin", 5, {"renovacion_7", "renovacion_30"}),
-        ("fecha_limite", -3, set()),
+        ("fecha_fin", 5, ["renovacion_7"]),
+        ("fecha_limite", -3, []),
     ],
 )
-def test_cada_fecha_avisa_en_sus_ventanas_y_una_sola_vez(
+def test_cada_fecha_avisa_en_su_ventana_mas_proxima_y_una_sola_vez(
     monkeypatch: pytest.MonkeyPatch,
     organizacion: int,
     alice: int,
     campo: str,
     dias: float,
-    esperado: set[str],
+    esperado: list[str],
 ) -> None:
     _favorito(alice, organizacion, "EXP-1", **{campo: _iso_in(dias)})
-    en_campana = {(tipo, "EXP-1") for tipo in esperado}
+    en_campana = [(tipo, "EXP-1") for tipo in esperado]
 
     assert _notificar_favoritos([alice], {}) == len(esperado)
     assert _campana(monkeypatch, alice) == en_campana
     # Re-ejecutar no duplica: es lo que hace seguro correrlo cada día.
     assert _notificar_favoritos([alice], {}) == 0
     assert _campana(monkeypatch, alice) == en_campana
+
+
+def test_cambiar_la_hora_renueva_el_aviso_pero_no_repetir_el_instante(
+    monkeypatch: pytest.MonkeyPatch, organizacion: int, alice: int
+) -> None:
+    dia = (hoy_peninsular() + timedelta(days=1)).isoformat()
+    _favorito(alice, organizacion, "EXP-HORA", fecha_limite=f"{dia}T10:00:00Z")
+    assert _notificar_favoritos([alice], {}) == 1
+    assert _campana(monkeypatch, alice) == [("deadline_1", "EXP-HORA")]
+
+    for hora, nuevas in [("12:00:00+02:00", 0), ("11:00:00Z", 1), ("11:00:00Z", 0)]:
+        with connect() as c:
+            c.execute("UPDATE licitaciones SET fecha_limite = %s", (f"{dia}T{hora}",))
+        assert _notificar_favoritos([alice], {}) == nuevas
+    assert _campana(monkeypatch, alice) == [("deadline_1", "EXP-HORA")] * 2
+
+
+def test_favorito_y_oportunidad_comparten_aviso_pero_cada_lote_abre_su_ficha(
+    monkeypatch: pytest.MonkeyPatch, organizacion: int, alice: int
+) -> None:
+    _favorito(alice, organizacion, "EXP-LOTES", fecha_limite=_iso_in(3))
+    with connect() as c:
+        ids = {
+            c.execute(
+                "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, "
+                "responsible_user_id, created_at, updated_at) VALUES "
+                "(%s, 'EXP-LOTES', %s, 'identified', %s, '2026-10-01', '2026-10-01') RETURNING id",
+                (organizacion, lote, alice),
+            ).fetchone()[0]
+            for lote in (None, "1", "2")
+        }
+
+    assert check_all_users_deadlines() == 3
+    assert check_all_users_deadlines() == 0
+    assert len(_campana(monkeypatch, alice)) == 3
+    pagina = listar_alertas(organizacion, user_id=alice, estado="todas", limit=10, offset=0)
+    assert pagina["total"] == 3
+    assert {alerta["pursuit_id"] for alerta in pagina["items"]} == ids
 
 
 def test_fecha_ilegible_no_rompe_el_job(
@@ -126,8 +170,8 @@ def test_fecha_ilegible_no_rompe_el_job(
     _favorito(alice, organizacion, "EXP-5", fecha_limite="2026-13-45")
     _favorito(alice, organizacion, "EXP-6", fecha_limite=_iso_in(5))
 
-    assert _notificar_favoritos([alice], {}) == 2
-    assert {lic for _, lic in _campana(monkeypatch, alice)} == {"EXP-6"}
+    assert _notificar_favoritos([alice], {}) == 1
+    assert _campana(monkeypatch, alice) == [("deadline_7", "EXP-6")]
 
 
 def _lecturas_del_job(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -169,7 +213,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(
     _favorito(alice, organizacion, "EXP-L0", fecha_fin=_iso_in(5), **en_plazo)
     lecturas = _lecturas_del_job(monkeypatch)
 
-    assert check_all_users_deadlines() == 4
+    assert check_all_users_deadlines() == 2
     con_uno = len(lecturas)
 
     otros = [crear_usuario(f"lote{i}@example.test") for i in range(6)]
@@ -179,19 +223,18 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(
     _favorito_legado(otros[0], "lote0@example.test", organizacion, "EXP-LEG", **renovacion)
     lecturas.clear()
 
-    # Seis usuarios con un plazo a 5 días (ventanas de 30 y 7) y la renovación
+    # Seis usuarios con un plazo a 5 días (solo la ventana de 7) y la renovación
     # del favorito legado; alice ya tiene los suyos.
-    assert check_all_users_deadlines() == 6 * 2 + 2
+    assert check_all_users_deadlines() == 7
     assert len(lecturas) == con_uno
     assert any("licitacion_solvencia" in s for s in lecturas), "no se leyeron las condiciones"
 
     con_plazo = [(f"EXP-L{i}", user_id) for i, user_id in enumerate([alice, *otros])]
     con_renovacion = [("EXP-L0", alice), ("EXP-LEG", otros[0])]
     assert _claves_del_outbox() == {
-        f"{tipo}_{ventana}:{lic}:{user_id}:{organizacion}"
-        for tipo, seguidos in (("deadline", con_plazo), ("renovacion", con_renovacion))
+        (aviso, lic, str(user_id), str(organizacion))
+        for aviso, seguidos in (("deadline_7", con_plazo), ("renovacion_7", con_renovacion))
         for lic, user_id in seguidos
-        for ventana in (30, 7)
     }
 
 
@@ -203,10 +246,8 @@ def test_quien_solo_tiene_favoritos_legados_tambien_recibe_el_recordatorio(
 
     # Por su clave: la fila sin id no aporta un usuario nulo.
     assert WatchlistRepository().usuarios_con_favoritos() == [alice]
-    assert check_all_users_deadlines() == 2
-    assert _claves_del_outbox() == {
-        f"{aviso}:EXP-LEG:{alice}:{organizacion}" for aviso in ("deadline_30", "deadline_7")
-    }
+    assert check_all_users_deadlines() == 1
+    assert _claves_del_outbox() == {("deadline_7", "EXP-LEG", str(alice), str(organizacion))}
 
 
 def test_el_aviso_hereda_la_organizacion_del_favorito(
@@ -215,11 +256,10 @@ def test_el_aviso_hereda_la_organizacion_del_favorito(
     """La campana lee con ámbito: un aviso sin organización existe y no lo ve nadie."""
     _favorito(alice, organizacion, "EXP-ORG", fecha_limite=_iso_in(5))
     _notificar_favoritos([alice], {})
-    en_campana = _campana(monkeypatch, alice)
+    assert _campana(monkeypatch, alice) == [("deadline_7", "EXP-ORG")]
 
-    avisos = get_user_alerts(organization_id=organizacion, user_id=alice)
-    assert {(a["type"], a["licitacion_id"]) for a in avisos} == en_campana
-    assert en_campana == {("deadline_30", "EXP-ORG"), ("deadline_7", "EXP-ORG")}
+    (aviso,) = get_user_alerts(organization_id=organizacion, user_id=alice)
+    assert (aviso["type"].split(":")[0], aviso["licitacion_id"]) == ("deadline_7", "EXP-ORG")
 
 
 def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(
@@ -230,7 +270,7 @@ def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(
     _favorito_legado(alice, _ALICE, None, "EXP-LEGACY", fecha_limite=_iso_in(5))
 
     assert _notificar_favoritos([alice], {}) == 0
-    assert _campana(monkeypatch, alice) == set()
+    assert _campana(monkeypatch, alice) == []
 
 
 def test_deadline_rows_incluye_lo_publicado_desde_el_horizonte_aunque_cierre_lejos(

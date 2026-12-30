@@ -63,7 +63,8 @@ function mockFetchRouter(handlers: {
       if (url === "/api/v1/meta/filters") {
         return jsonResponse(handlers.meta ?? { ccaas: ["Madrid", "Cataluna"] });
       }
-      if (url === "/api/v1/watchlist/rules/preview" && method === "POST") {
+      const comparar = url === "/api/v1/watchlist/rules/preview?comparar_regla_id=42";
+      if ((comparar || url === "/api/v1/watchlist/rules/preview") && method === "POST") {
         // Forma de `PreviewResult` (F5.5): ocho semanas, antiguas primero.
         return jsonResponse({
           total: 12,
@@ -79,6 +80,28 @@ function mockFetchRouter(handlers: {
           ].map((semana, i) => ({ semana, n: 60 + i })),
           umbral_semanal: 50,
           ruido_alto: true,
+          revision: comparar
+            ? {
+                desde: "2026-06-01",
+                analizadas: 1,
+                limite_adjudicaciones: 200,
+                recuperadas: 0,
+                perdidas: 0,
+                media_semanal_actual: 2,
+                media_semanal_simulada: 63.5,
+                omitidas: [
+                  {
+                    id_externo: "EXP-1",
+                    titulo: "Soporte técnico",
+                    empresa: "Rival",
+                    adjudicacion: "2026-07-20",
+                    llegada_tardia: true,
+                    exclusiones: ["Comunidad: Madrid"],
+                    exclusiones_simuladas: [],
+                  },
+                ],
+              }
+            : null,
         });
       }
       if (url.match(/\/api\/v1\/watchlist\/rules\/\d+$/) && method === "PUT") {
@@ -183,6 +206,13 @@ describe("MiWatchlistPage — edición de reglas", () => {
     // Dentro del panel de edición: detrás puede haber otro `status` (el vacío
     // de «Resultados de tus reglas», que también se anuncia).
     expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent(/esta regla va a hacer ruido/);
+    const revision = screen.getByRole("region", { name: "Oportunidades omitidas" });
+    fireEvent.click(within(revision).getByText(/Ver exclusiones/));
+    expect(revision).toHaveTextContent(/Comunidad: Madrid/);
+    expect(revision).toHaveTextContent(/La primera captura llegó con el plazo vencido/);
+    expect(screen.getByText(/No confirma que se enviaran avisos/)).toBeInTheDocument();
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Palabra clave"), { target: { value: "BI" } });
+    await waitFor(() => expect(revision).not.toBeInTheDocument());
     expect(onPut).not.toHaveBeenCalled();
   });
 });
@@ -195,7 +225,7 @@ describe("MiWatchlistPage — alta con vista previa de ruido (F5.5)", () => {
     // Con reglas creadas, el alta nace plegada.
     await screen.findByRole("heading", { name: "Reglas (2)" });
     fireEvent.click(screen.getByRole("button", { name: "Nueva regla de seguimiento" }));
-    fireEvent.change(screen.getByLabelText(/Palabra clave/), { target: { value: "ERP" } });
+    fireEvent.change(await screen.findByLabelText(/Palabra clave/), { target: { value: "ERP" } });
     fireEvent.click(screen.getByRole("button", { name: /Ver cuántas alertas daría/ }));
     // El aviso es un `status`; no el único de la página (el vacío de
     // «Resultados de tus reglas» también se anuncia), así que se busca por texto.

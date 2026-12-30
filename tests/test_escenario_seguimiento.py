@@ -115,6 +115,51 @@ def test_cu04_regla_de_alerta_de_la_vista_previa_a_los_avisos(client, api_db):
     assert sesion.get(f"/watchlist/rules/{rid}/matches").status_code == 404
 
 
+def test_cu04_simular_omitidas_distingue_llegadas_tardias_y_no_guarda(client, api_db):
+    """CU-04 — probar una regla contra adjudicaciones de un rival sin cambiarla."""
+    from datetime import timedelta
+
+    import db.database as db
+    from shared.dates import hoy_peninsular
+    from tests.test_competitive import insert_contract, resolve
+
+    hoy = hoy_peninsular()
+    publicada = (hoy - timedelta(days=20)).isoformat()
+    cierre = (hoy - timedelta(days=6)).isoformat() + "T10:00:00Z"
+    for lic, entrada in (("RECUPERABLE", publicada), ("TARDIA", cierre)):
+        insert_contract(
+            db, lic, "Rival SL", nif="B11111111", fecha_adjudicacion=hoy.isoformat(), ccaa="Madrid"
+        )
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE licitaciones SET estado='ADJ', fecha_publicacion=%s, fecha_limite=%s, "
+                "primera_extraccion=%s WHERE id_externo=%s",
+                (publicada, cierre, entrada, lic),
+            )
+    resolve(db)
+    sesion = abrir_sesion("simulacion@example.com", client)
+    rival = sesion.get("/analytics/competitors").json()["competitors"][0]
+    vigilada = sesion.post("/competitive/watchlist", json={"empresa_id": rival["empresa_id"]})
+    assert vigilada.status_code == 201
+    regla = sesion.post("/watchlist/rules", json={"ccaa": "Galicia", "cpv": "72"}).json()["id"]
+    url = f"/watchlist/rules/preview?comparar_regla_id={regla}"
+    propuesta = {"cpv": "72", "plazo_min_dias": 10}
+    previa = sesion.post(url, json=propuesta)
+    assert previa.status_code == 200, previa.text
+    revision = previa.json()["revision"]
+    assert revision["analizadas"] == 2
+    assert revision["recuperadas"] == 1
+    assert revision["media_semanal_actual"] == 0
+    assert revision["media_semanal_simulada"] == 2 / 8
+    casos = {i["id_externo"]: i for i in revision["omitidas"]}
+    assert casos["TARDIA"]["llegada_tardia"] is True
+    assert casos["RECUPERABLE"]["exclusiones"] == ["Comunidad: Galicia"]
+    assert casos["RECUPERABLE"]["exclusiones_simuladas"] == []
+    assert sesion.get("/watchlist/rules").json()["items"][0]["ccaa"] == "Galicia"
+    otra = abrir_sesion("otra-simulacion@example.com")
+    assert otra.post(url, json=propuesta).status_code == 404
+
+
 def test_cu04_alerta_por_defecto_al_guardar_el_ambito(client, api_db):
     """CU-04 — guardar las tecnologías de la organización deja una alerta editable."""
     _sembrar_mercado()
@@ -189,6 +234,69 @@ def test_cu10_descartar_del_radar_y_deshacerlo(client, api_db):
 
     assert sesion.delete("/radar/dismissals/EXP-SEG-OBRA").status_code == 204
     assert sesion.get("/radar/dismissals").json()["ids"] == []
+
+
+def test_cu10_descartes_independientes_y_revision_del_equipo(client, api_db, monkeypatch):
+    """CU-10 — un cambio avisa sin reabrir; cada ámbito conserva su decisión."""
+    from config import settings
+    from db import radar_dismissals
+    from db.database import connect
+    from db.repositories import agenda, follows
+    from db.repositories.organizations import OrganizationRepository
+
+    _sembrar_mercado()
+    responsable = abrir_sesion("responsable-radar@example.com", client)
+    colega = abrir_sesion("colega-radar@example.com")
+    orgs = OrganizationRepository()
+    org = orgs.create_organization("Consultoría", responsable.user_id)["id"]
+    orgs.add_membership(org, colega.user_id, "member")
+    ruta = "/radar/dismissals"
+    lic = "EXP-SEG-SAP"
+    baja = f"{ruta}/{lic}"
+    alcance = {"organization_id": org}
+    datos = {"id_externo": lic, "desglose": {"afinidad": 7}}
+    assert responsable.post(ruta, json=datos).status_code == 201
+    temporal = {**datos, "accion": "silenciar", "dias": 1}
+    assert responsable.post(ruta, json=temporal).status_code == 409
+    assert responsable.get(ruta, params=alcance).json()["ids"] == []
+    assert responsable.post(ruta, json={**datos, **alcance}).status_code == 201
+    assert colega.get(ruta, params=alcance).json()["historial"] == []
+    assert responsable.delete(baja, params=alcance).status_code == 204
+    personal = responsable.get(ruta).json()
+    assert personal["ids"] == [lic]
+    assert personal["historial"][0]["hasta"] is None
+    assert radar_dismissals.descartes_con_desglose(org) == []
+    equipo = {**datos, **alcance, "equipo": True, "motivo": "Plazo corto", "revisar_si": "plazo"}
+    assert colega.post(ruta, json=equipo).status_code == 403
+    alta = responsable.post(ruta, json=equipo)
+    assert alta.status_code == 201, alta.text
+    assert alta.json()["historial"][0]["cambio"] is False
+    assert radar_dismissals.descartes_con_desglose(org) == ['{"afinidad": 7.0}']
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET fecha_limite = '2099-12-01' WHERE id_externo = %s", (lic,)
+        )
+    for flag in (True, False):
+        monkeypatch.setattr(settings, "FOLLOWS_LECTURA", flag)
+        vista = colega.get(ruta, params=alcance).json()
+        assert vista["ids"] == [lic]
+        (decision,) = vista["historial"]
+        assert decision["cambio"] and decision["vigente"]
+        assert decision["motivo"] == "Plazo corto"
+        assert lic not in {
+            d["id_externo"]
+            for d in agenda.signal_rows([], organization_id=org, user_id=colega.user_id)
+        }
+    assert not follows.paridad_con_origen(*follows.PARES_DE_ORIGEN[-1])["faltan"]
+    assert colega.delete(baja, params={**alcance, "equipo": True}).status_code == 403
+    assert colega.delete(baja, params=alcance).status_code == 404
+    assert responsable.delete(baja, params={**alcance, "equipo": True}).status_code == 204
+    vista = colega.get(ruta, params=alcance).json()
+    assert vista["ids"] == []
+    assert vista["historial"][0]["restaurado_por"] == responsable.user_id
+    personal = responsable.get(ruta).json()
+    assert personal["ids"] == [lic]
+    assert personal["historial"][0]["cambio"] is False
 
 
 def test_cu23_el_investigador_entiende_la_frase_y_ensena_donde_casa(client, api_db):

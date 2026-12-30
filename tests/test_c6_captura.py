@@ -19,7 +19,7 @@ import pytest
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
-from db.repositories.pursuits import PursuitRepository
+from db.repositories.pursuits import _PRESUPUESTO_DEL_PURSUIT_SQL, PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
 from services import pursuit_attachments as adjuntos
 from services.pursuit_bajas import agrupar, baja_propia_pct
@@ -143,15 +143,22 @@ def test_el_delta_compara_contra_el_mercado(
     assert segmento.delta_pct == delta
 
 
+def test_el_presupuesto_de_la_oportunidad_exige_base_sin_iva() -> None:
+    """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1)."""
+    for fragmento in (
+        "l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva",
+        "lo.importe_tipo = 'sin_iva' THEN lo.importe",
+    ):
+        assert fragmento in _PRESUPUESTO_DEL_PURSUIT_SQL
+
+
 _SOLO_SI_ES_SUYA = "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s"
 
 
 @pytest.mark.parametrize(
     ("metodo", "fragmento"),
     [
-        # Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1).
-        (PursuitRepository.ofertas_presentadas, "importe_base_sin_iva"),
-        (PursuitRepository.ofertas_presentadas, "l.importe_tipo = 'sin_iva'"),
+        (PursuitRepository.ofertas_presentadas, "_PRESUPUESTO_DEL_PURSUIT_SQL"),
         # Un SELECT previo dejaría ventana entre comprobar y escribir.
         (PursuitTasksRepository.create, _SOLO_SI_ES_SUYA),
         (PursuitAttachmentsRepository.create, _SOLO_SI_ES_SUYA),

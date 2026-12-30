@@ -2,10 +2,30 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { PathFases } from "../_components/path-fases";
+import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const revision = vi.hoisted(() => ({ guardar: vi.fn(), escribe: true }));
+vi.mock("@/hooks/use-organization", () => ({
+  usePuedeEscribir: () => revision.escribe,
+  useOrganizationMembers: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/use-pursuit-kit", () => ({
+  useControlOferta: () => ({
+    consulta: {
+      data: {
+        revision: 3,
+        huella: "a".repeat(64),
+        bloqueos: ["Falta precio"],
+        avisos: [],
+        revisar: true,
+        adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
+        historial: [],
+      },
+    },
+    guardar: { mutate: revision.guardar },
+  }),
   usePursuitKit: () => ({ data: undefined }),
   resumenKit: () => ({ listos: 0, total: 0 }),
 }));
@@ -55,6 +75,56 @@ describe("PathFases", () => {
     const casillas = screen.getAllByRole("listitem");
     expect(casillas[casillas.length - 1]).toHaveTextContent("Ganada");
     expect(screen.queryByText("Cerrada")).not.toBeInTheDocument();
+  });
+});
+
+describe("Revisión de oferta", () => {
+  it("no traslada la comprobación de firma a otra versión", () => {
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    const version = screen.getByRole("combobox");
+    const firma = screen.getByLabelText(/comprobado la firma/);
+    fireEvent.change(version, { target: { value: "8" } });
+    fireEvent.click(firma);
+    expect(firma).toBeChecked();
+    fireEvent.change(version, { target: { value: "" } });
+    expect(firma).not.toBeChecked();
+  });
+
+  it("confirma la versión que se ha revisado sin confundir cero y ausencia", () => {
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Ha cambiado la oferta");
+    fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
+    fireEvent.click(screen.getByLabelText(/comprobado la firma/));
+    fireEvent.change(screen.getByLabelText(/Excepción/), { target: { value: "Importe en el anexo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar revisión" }));
+    expect(revision.guardar).toHaveBeenCalledWith(
+      {
+        confirmar: true,
+        doble: false,
+        segunda: false,
+        evidencias: {},
+        supuesto: null,
+        revision: 3,
+        huella: "a".repeat(64),
+        oferta_id: 8,
+        justificante_id: null,
+        horas: 0,
+        coste_eur: null,
+        coste_real_eur: null,
+        firma: true,
+        excepcion: "Importe en el anexo",
+      },
+      expect.anything(),
+    );
+  });
+
+  it("permite consultar, pero no confirmar, con rol de lectura", () => {
+    revision.escribe = false;
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
+    revision.escribe = true;
   });
 });
 

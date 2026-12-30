@@ -64,6 +64,16 @@ describe("KitPresentacionPanel — documento de la biblioteca (CU-45)", () => {
     items: [{ clave: "0:iso", nombre: "Certificado UNE-EN ISO/IEC 27001", sobre: "otro", listo }],
   });
 
+  it("vuelve a pedir confirmación sobre la huella actual del documento rectificado", () => {
+    const kit = kitCon(false);
+    const huella = "a".repeat(64);
+    h.kit = { ...kit, items: [{ ...kit.items[0], revisar: true, huella }] };
+    render(<KitPresentacionPanel pursuitId={17} organizationId={21} />);
+    expect(screen.getByText(/Revisar: confirma/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(h.marcar).toHaveBeenCalledWith({ clave: "0:iso", huella, listo: true });
+  });
+
   it("ofrece el que casa, avisa de que está caducado y añadirlo no marca nada como listo", () => {
     h.kit = kitCon(false);
     h.biblioteca = [ISO, { ...ISO, id: 5, titulo: "Seguro de responsabilidad civil" }];

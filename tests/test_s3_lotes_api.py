@@ -149,7 +149,13 @@ def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(e
     from db.repositories.pursuits import PursuitRepository
 
     with connect() as conn:
-        conn.execute("UPDATE lotes SET importe = 300000 WHERE id = %s", (equipo.lotes["1"],))
+        conn.execute(
+            "UPDATE licitaciones SET importe_base_sin_iva = importe, importe_tipo = 'sin_iva'"
+        )
+        conn.execute(
+            "UPDATE lotes SET importe = 300000, importe_tipo = 'sin_iva' WHERE id = %s",
+            (equipo.lotes["1"],),
+        )
     con_importe, sin_importe = equipo.abierta("1")["id"], equipo.abierta("2")["id"]
     esperado = {con_importe: 300_000, sin_importe: None}
 

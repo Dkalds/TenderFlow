@@ -29,7 +29,8 @@ def ficheros_py(*rutas: str) -> list[str]:
         text=True,
         check=True,
     ).stdout
-    return sorted(r for r in salida.splitlines() if r.endswith(".py") and (RAIZ / r).is_file())
+    # Un conjunto: en mitad de un merge git lista cada fichero en conflicto tres veces.
+    return sorted({r for r in salida.splitlines() if r.endswith(".py") and (RAIZ / r).is_file()})
 
 
 def reemplaza_bloque(doc: Path, marcas: tuple[str, str], bloque: str) -> tuple[str, str]:

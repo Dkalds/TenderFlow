@@ -894,6 +894,36 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
     if "blob_key" not in documento or "source_hash" not in documento:
         documento = {**documento, **(repo.get(documento_id) or {})}
 
+    if previo := documento.get("sha256_previo"):
+        # No usar el blob como prueba de vigencia ni desactivar un documento
+        # legible por una caída del portal o su página HTML de error.
+        try:
+            content, content_type = _download_bytes(uri)
+        except Exception as exc:
+            log.warning("documento_revalidacion_fallida", documento_id=documento_id, error=str(exc))
+            return "skipped"
+        if (
+            not content
+            or content_type == "text/html"
+            or content[:512].lstrip().lower().startswith((b"<!doctype html", b"<html"))
+        ):
+            return "skipped"
+        sha = hashlib.sha256(content).hexdigest()
+        vigente = repo.comprobar_navarra(documento_id, previo, sha)
+        if vigente is None:
+            return "skipped"
+        if vigente == documento_id:
+            return "sin_cambios"
+        # La versión nueva puede necesitar OCR: el proceso de ingesta sin OCR
+        # la deja pendiente para el lote nocturno sin tocar el id retirado.
+        resultado = _persistir_descarga(
+            {**documento, "id": vigente, "blob_key": None}, content, content_type, desde_blob=False
+        )
+        if resultado == "sin_texto" and ocr_binario() is None:
+            repo.reencolar_escaneado(vigente)
+            return "sustituido"
+        return resultado
+
     desde_blob = False
     try:
         content, content_type = _download_bytes(uri)
@@ -930,14 +960,26 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
         content, content_type = recuperado
         desde_blob = True
 
+    return _persistir_descarga(documento, content, content_type, desde_blob=desde_blob)
+
+
+def _persistir_descarga(
+    documento: Mapping[str, object], content: bytes, content_type: str | None, *, desde_blob: bool
+) -> str:
+    from db.repositories.documentos import DocumentosRepository
+
+    repo = DocumentosRepository()
+    documento_id = int(str(documento["id"]))
+    filename = str(documento["filename"]) if documento.get("filename") else None
+    source_hash = str(documento["source_hash"]) if documento.get("source_hash") else None
     content_type = _resolver_content_type(content, content_type)
     sha256 = hashlib.sha256(content).hexdigest()
     size_bytes = len(content)
 
     if not desde_blob:
-        clave = _guardar_binario(
-            documento.get("source_hash"), documento_id, content, content_type, sha256
-        )
+        if source_hash and source_hash.startswith("navarra-"):
+            source_hash = sha256
+        clave = _guardar_binario(source_hash, documento_id, content, content_type, sha256)
         if clave is not None and clave != documento.get("blob_key"):
             repo.mark_blob(documento_id, blob_key=clave)
 
@@ -960,7 +1002,8 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
         # útil para diagnóstico (¿fue la red o el contenido lo que falló?).
         repo.mark_downloaded(
             documento_id,
-            filename=documento.get("filename"),
+            filename=filename,
+            desde_origen=not desde_blob,
             content_type=content_type,
             size_bytes=size_bytes,
             sha256=sha256,
@@ -980,7 +1023,8 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
         pages=[DocumentoPagina(texto=p.texto, ocr=p.ocr) for p in paginas],
         content_type=content_type,
         size_bytes=size_bytes,
-        filename=documento.get("filename"),
+        filename=filename,
+        desde_origen=not desde_blob,
     )
     log.info(
         "document_fetch_extracted",

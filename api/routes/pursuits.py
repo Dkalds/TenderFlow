@@ -33,6 +33,7 @@ from api.routes._pursuits_schemas import (
 )
 from api.routes.dual_auth import require_any_auth
 from observability.logging import get_logger
+from services.control_oferta import ControlOferta, GuardarRevision, control_de_oferta
 from services.kit_presentacion import KitPresentacion
 from services.pursuit_comments import add_comment, delete_comment, list_comments
 from services.pursuits import (
@@ -436,6 +437,35 @@ async def get_pursuit_kit(
     )
 
 
+@router.get("/pursuits/{pursuit_id}/kit/control", summary="Revisar la oferta y su entrega")
+async def get_pursuit_control(
+    pursuit_id: int,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> ControlOferta:
+    return await run_db(
+        control_de_oferta, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
+    )
+
+
+@router.put(
+    "/pursuits/{pursuit_id}/kit/control", summary="Registrar revisión y esfuerzo de la oferta"
+)
+async def put_pursuit_control(
+    pursuit_id: int,
+    body: GuardarRevision,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> ControlOferta:
+    return await run_db(
+        control_de_oferta,
+        int(ctx["user_id"]),
+        pursuit_id,
+        organization_id=organization_id,
+        datos=body,
+    )
+
+
 @router.post(
     "/pursuits/{pursuit_id}/kit",
     status_code=status.HTTP_200_OK,
@@ -460,6 +490,7 @@ async def post_pursuit_kit_item(
         pursuit_id,
         clave=body.clave,
         listo=body.listo,
+        huella=body.huella,
         organization_id=organization_id,
     )
 

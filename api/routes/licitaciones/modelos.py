@@ -21,6 +21,8 @@ mismo nombre y campos distintos hacen que nadie sepa cuál está leyendo.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from shared.dto import ModificacionesDeLicitacion
@@ -75,10 +77,12 @@ class LoteOut(BaseModel):
     resolver del lado de lo que el usuario ve.
     """
 
+    id: int | None = None
     numero: str
     titulo: str | None = None
     cpv: str | None = None
     importe: float | None = None
+    importe_tipo: Literal["sin_iva", "con_iva", "desconocido"] | None = None
     fecha_limite: str | None = None
 
 

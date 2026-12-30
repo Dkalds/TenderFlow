@@ -341,10 +341,10 @@ class PursuitSummary(BaseModel):
     #: prevista es esa ni enlazar a la cuenta.
     tender_organo: str | None = None
     #: Campo ADITIVO. Importe de licitación del expediente o, si se persigue un
-    #: lote, el del lote (`None` si no se publicó). Es el mismo que suman las
-    #: métricas del pipeline cuando no hay oferta; la base la dice el expediente
-    #: en su `importe_tipo` (ADR-032).
+    #: lote, el del lote (`None` si no se publicó). Puede incluir IVA.
     tender_importe: float | None = None
+    #: Solo esta base entra en la previsión cuando no hay oferta (ADR-032).
+    presupuesto_sin_iva: float | None = None
     #: Campo ADITIVO (F4.4). `None` = sin estimación, y la UI lo dice; nunca se
     #: rellena con una fecha de menor calidad. Ver `services/analytics/
     #: lead_time.py` para por qué el mínimo de expedientes no es negociable.
@@ -607,7 +607,7 @@ class PursuitMetrics(BaseModel):
     #: ponderado por la fecha prevista de adjudicación o, si no la hay, por la
     #: fecha límite. Vacío cuando ninguna oportunidad abierta tiene fecha.
     prevision_trimestral: dict[str, float] = Field(default_factory=dict)
-    #: Oportunidades abiertas sin importe publicado, que por tanto **no**
+    #: Oportunidades sin oferta ni presupuesto comparable sin IVA que **no**
     #: entran en el valor ponderado. Se publica el hueco en vez de tratar el
     #: importe ausente como cero: un pipeline que ignora en silencio la mitad
     #: de su cartera es peor que uno que dice cuánta no pudo valorar.

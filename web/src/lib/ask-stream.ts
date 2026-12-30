@@ -19,6 +19,7 @@ export interface ChatMessage {
 
 export interface FuenteChunk {
   chunk_index?: number;
+  page_number?: number | null;
   texto?: string;
   tipo?: string;
   filename?: string;
@@ -60,7 +61,19 @@ export interface SourcesInfo {
   descartadas: number;
 }
 
+export interface CoberturaDocumento {
+  id_externo: string;
+  documento_id: number;
+  tipo: string;
+  filename: string | null;
+  status: string;
+  fragmentos: number;
+  vectores: number;
+  incluidos: number;
+}
+
 export interface ResumenMeta {
+  cobertura?: CoberturaDocumento[];
   has_pliego_text: boolean;
   truncated: boolean;
   /** True cuando el resumen se sirvió del caché del servidor (sin llamada LLM). */
@@ -75,6 +88,7 @@ export interface ResumenMeta {
  * respuesta como si fuera del expediente.
  */
 export interface AskMeta {
+  cobertura?: CoberturaDocumento[];
   contexto: "licitacion" | "general" | "comparacion";
   id_externo?: string | null;
   /** Las licitaciones que recibió el modelo, tengan pliego o no: las que puede citar. */

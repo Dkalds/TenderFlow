@@ -59,7 +59,7 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.organizations import alcance_resuelto
-from shared.dates import a_fecha, hoy_peninsular
+from shared.dates import fecha_de_plazo, hoy_peninsular
 from shared.dto import (
     CondicionesOficiales,
     OrganizationCapabilities,
@@ -846,7 +846,7 @@ def build_checklist(
             hoy=hoy or hoy_peninsular(),
             oficiales=oficiales,
             lote_numero=str(lote) if lote is not None else None,
-            fecha_presentacion=a_fecha(row.get("tender_deadline")),
+            fecha_presentacion=fecha_de_plazo(row.get("tender_deadline")),
         )
 
         # Sin ficha ni condiciones oficiales no hay nada que sellar: el ledger

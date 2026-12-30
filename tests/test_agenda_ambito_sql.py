@@ -8,16 +8,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from db.database import connect
+from db.repositories.agenda import signal_rows
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.pursuits import PursuitRepository
 from services.watchlist_rules import WatchlistRule
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
 from tests.usuarios import crear_usuario
@@ -36,6 +38,18 @@ _EXPEDIENTES: dict[str, tuple[str | None, str | None]] = {
     _SIN_DATO: (None, None),
     _CERRADA: ("SAP", "Galicia"),
 }
+
+
+def test_senales_descartan_cierres_intradia_antes_del_limite(tmp_db: Any) -> None:
+    ahora = datetime.now(UTC)
+    for nombre, fecha in (
+        ("ANTES", (ahora - timedelta(minutes=1)).isoformat()),
+        ("DESPUES", (ahora + timedelta(minutes=1)).isoformat()),
+        ("SIN-HORA", hoy_peninsular(ahora).isoformat()),
+    ):
+        sembrar_licitacion(nombre, "Soporte TI", estado="PUB", fecha_limite=fecha)
+    filas = signal_rows([], user_id=1, organization_id=1, limit=2)
+    assert {fila["id_externo"] for fila in filas} == {"DESPUES", "SIN-HORA"}
 
 
 @dataclass(frozen=True)
@@ -311,7 +325,6 @@ def test_la_senal_aplica_todos_los_criterios_de_la_regla(
 ) -> None:
     """Mismo predicado que la vista previa y las alertas de la regla."""
     from services.pursuits_agenda_montaje import _agenda_senales
-    from shared.dates import hoy_peninsular
 
     hoy = hoy_peninsular()
     for id_externo, titulo, organo, tecnologia, dias in (

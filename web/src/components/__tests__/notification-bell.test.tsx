@@ -224,6 +224,7 @@ describe("NotificationBell — solo lo tuyo", () => {
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/radar/dismissals", {
         id_externo: "LIC-9",
+        organization_id: 7,
         score: null,
         banda: null,
         accion: "silenciar",

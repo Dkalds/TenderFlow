@@ -9,8 +9,8 @@ despachador los reparte a la campana y a los webhooks.
 Ventanas: 30 dias, 7 dias, 1 dia. El plazo para recurrir los pliegos de un
 expediente con indicios (``recurso_<n>``) avisa a 5 y 1 días, y los hitos del
 pliego (``hito_<tipo>-<fecha>_<n>``), a 7 y 1.
-El ``aviso`` de cada evento lleva la ventana y es el ``type`` de la alerta en la
-campana, como antes de pasar al outbox. La idempotencia entre pasadas la da la
+Solo se avisa de la ventana más próxima. El ``aviso`` lleva el vencimiento
+efectivo y es el ``type`` de la campana. La idempotencia entre pasadas la da la
 clave del agregado ``recordatorio`` (:func:`_emitir`), y la campana deduplica
 además por ``(user_id, licitacion_id, type)`` (v162).
 """
@@ -25,9 +25,10 @@ from db.events import agregados_con_evento, append_domain_event
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
 from observability.logging import get_logger
+from services.avisos import texto_plazo
 from services.condiciones_oficiales import condiciones_oficiales_de
 from services.plazos_pursuits import hitos_pendientes
-from shared.dates import hoy_peninsular, instante_utc
+from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo, plazo_presentacion
 
 log = get_logger(__name__)
 
@@ -61,6 +62,14 @@ _PlazosRecurso = dict[str, date | None]
 _Candidato = tuple[str, str, dict[str, Any], int]
 
 
+def _ventana(dias: int, ventanas: list[int]) -> int | None:
+    return min((w for w in ventanas if 0 <= dias <= w), default=None)
+
+
+def _cuando(dias: int) -> str:
+    return {0: "hoy", 1: "mañana"}.get(dias, f"en {dias} días")
+
+
 def _candidato(
     *,
     aviso: str,
@@ -70,6 +79,7 @@ def _candidato(
     aviso_titulo: str,
     detalle: str,
     user_id: int,
+    vence: date | None = None,
     fecha_fin: str | None = None,
 ) -> _Candidato:
     """Un recordatorio listo para el outbox.
@@ -77,6 +87,9 @@ def _candidato(
     La clave es la misma identidad que la alerta: aviso, expediente, persona y
     organización.
     """
+    if vence is not None:
+        # El índice único de la campana no incluye la organización.
+        aviso = f"{aviso}:{vence.isoformat()}:o{organization_id}"
     destinatario = str(user_id)
     seguidor: dict[str, Any] = {"user_id": user_id, "organization_id": organization_id}
     payload: dict[str, Any] = {
@@ -156,6 +169,7 @@ def _candidatos_recurso(
     user_id: int,
     hoy: date,
     plazos: _PlazosRecurso,
+    sufijo: str = "",
 ) -> list[_Candidato]:
     """Los avisos ``recurso_<n>`` del expediente para esa persona.
 
@@ -169,21 +183,23 @@ def _candidatos_recurso(
     if vence is None:
         return []
     dias = (vence - hoy).days
+    ventana = _ventana(dias, _RECURSO_WINDOWS)
+    if ventana is None:
+        return []
     return [
         _candidato(
-            aviso=f"recurso_{window}",
+            aviso=f"recurso_{ventana}{sufijo}",
+            vence=vence,
             lic_id=lic_id,
             organization_id=organization_id,
             titulo=titulo[:80],
-            aviso_titulo=f"Plazo para recurrir los pliegos en {dias} dia(s)",
+            aviso_titulo=f"Plazo para recurrir los pliegos {_cuando(dias)}",
             detalle=(
-                f"La licitacion '{titulo[:80]}' tiene condiciones a revisar y el plazo "
+                f"La licitación '{titulo[:80]}' tiene condiciones a revisar y el plazo "
                 f"orientativo del recurso especial vence el {vence.isoformat()}."
             ),
             user_id=user_id,
         )
-        for window in _RECURSO_WINDOWS
-        if 0 <= dias <= window
     ]
 
 
@@ -225,10 +241,40 @@ def _favoritos_por_usuario(user_ids: list[int]) -> dict[int, dict[str, int]]:
     return por_usuario
 
 
-def _deadline_type(days_left: int, field: str) -> str:
-    """Genera el tipo de notificacion segun la ventana y el campo."""
-    prefix = "renovacion" if field == "fecha_fin" else "deadline"
-    return f"{prefix}_{days_left}"
+def _candidatos_plazo(
+    valor: object,
+    *,
+    lic_id: str,
+    organization_id: int,
+    titulo: str,
+    user_id: int,
+    hoy: date,
+    sufijo: str = "",
+    renovacion: bool = False,
+) -> list[_Candidato]:
+    """Favorito y oportunidad comparten vencimiento y aviso, salvo los lotes."""
+    plazo = plazo_presentacion(valor, hoy=hoy)
+    if plazo.fecha is None or plazo.vencido:
+        return []
+    dias = (plazo.fecha - hoy).days
+    ventana = _ventana(dias, _DEADLINE_WINDOWS)
+    if ventana is None:
+        return []
+    prefijo = "renovacion" if renovacion else "deadline"
+    etiqueta = "Fin de contrato" if renovacion else "Plazo de presentación"
+    return [
+        _candidato(
+            aviso=f"{prefijo}_{ventana}{sufijo}",
+            vence=instante_de_plazo(valor) or plazo.fecha,
+            lic_id=lic_id,
+            organization_id=organization_id,
+            titulo=titulo[:80],
+            aviso_titulo=f"{etiqueta} {_cuando(dias)}",
+            detalle=f"Vence el {texto_plazo(plazo.fecha, plazo.hora)}. {titulo}",
+            user_id=user_id,
+            fecha_fin=plazo.fecha.isoformat() if renovacion else None,
+        )
+    ]
 
 
 def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
@@ -297,36 +343,15 @@ def _candidatos_favoritos(
         )
 
         for field in ("fecha_limite", "fecha_fin"):
-            raw_date = lic.get(field)
-            if not raw_date:
-                continue
-            dt = instante_utc(raw_date)
-            if dt is None:
-                continue
-
-            # Días de calendario, como en las oportunidades: restar instantes
-            # daba «0 dias» la víspera y callaba el propio día del plazo.
-            days_left = (dt.date() - hoy).days
-            if days_left < 0:
-                continue  # ya vencida
-
-            for window in _DEADLINE_WINDOWS:
-                if days_left > window:
-                    continue
-                label = "presentacion" if field == "fecha_limite" else "fin de contrato"
-                candidatos.append(
-                    _candidato(
-                        aviso=_deadline_type(window, field),
-                        lic_id=lic_id,
-                        organization_id=organization_id,
-                        titulo=titulo[:80],
-                        aviso_titulo=f"Plazo de {label} en {days_left} dia(s)",
-                        detalle=f"La licitacion '{titulo}' vence el "
-                        f"{dt.date().isoformat()} ({days_left} dias).",
-                        user_id=user_id,
-                        fecha_fin=dt.date().isoformat() if field == "fecha_fin" else None,
-                    )
-                )
+            candidatos += _candidatos_plazo(
+                lic.get(field),
+                lic_id=lic_id,
+                organization_id=organization_id,
+                titulo=titulo,
+                user_id=user_id,
+                hoy=hoy,
+                renovacion=field == "fecha_fin",
+            )
     return candidatos
 
 
@@ -378,6 +403,7 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
         lic_id = str(row["licitacion_id"])
         titulo = str(row.get("titulo") or lic_id)
         organization_id = int(row["organization_id"])
+        sufijo = f"_p{row['pursuit_id']}" if row.get("lote_numero") is not None else ""
         candidatos += _candidatos_recurso(
             lic_id,
             fecha_publicacion=row.get("fecha_publicacion"),
@@ -386,46 +412,38 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
             user_id=int(responsable),
             hoy=hoy,
             plazos=plazos,
+            sufijo=sufijo,
         )
 
         # Las ventanas filtran el resto: lo publicado hace poco entra en la
         # consulta aunque su presentación quede más allá de 30 días.
-        dias = _dias_hasta(row.get("fecha_limite"), hoy)
-        if dias is not None and dias >= 0:
-            for window in _DEADLINE_WINDOWS:
-                if dias > window:
-                    continue
-                candidatos.append(
-                    _candidato(
-                        aviso=_deadline_type(window, "fecha_limite"),
-                        lic_id=lic_id,
-                        organization_id=organization_id,
-                        titulo=titulo[:80],
-                        aviso_titulo=f"Plazo de presentacion en {dias} dia(s)",
-                        detalle=f"La oportunidad '{titulo}' vence el "
-                        f"{str(row.get('fecha_limite'))[:10]} ({dias} dias).",
-                        user_id=int(responsable),
-                    )
+        candidatos += _candidatos_plazo(
+            row.get("fecha_limite"),
+            lic_id=lic_id,
+            organization_id=organization_id,
+            titulo=titulo,
+            user_id=responsable,
+            hoy=hoy,
+            sufijo=sufijo,
+        )
+        vence = a_fecha(row.get("next_action_due"))
+        if vence is None:
+            continue
+        dias = (vence - hoy).days
+        ventana = _ventana(dias, _ACCION_WINDOWS)
+        if ventana is not None:
+            candidatos.append(
+                _candidato(
+                    aviso=f"accion_{ventana}{sufijo}",
+                    vence=vence,
+                    lic_id=lic_id,
+                    organization_id=organization_id,
+                    titulo=str(row.get("next_action") or "Próxima acción")[:80],
+                    aviso_titulo=f"Próxima acción {_cuando(dias)}",
+                    detalle=f"Vence el {vence.isoformat()}. {titulo}",
+                    user_id=responsable,
                 )
-
-        accion_dias = _dias_hasta(row.get("next_action_due"), hoy)
-        if accion_dias is not None and accion_dias >= 0:
-            accion = str(row.get("next_action") or "Próxima acción")[:80]
-            cuando = "hoy" if accion_dias == 0 else f"en {accion_dias} dia(s)"
-            for window in _ACCION_WINDOWS:
-                if accion_dias > window:
-                    continue
-                candidatos.append(
-                    _candidato(
-                        aviso=f"accion_{window}",
-                        lic_id=lic_id,
-                        organization_id=organization_id,
-                        titulo=accion,
-                        aviso_titulo=f"Proxima accion {cuando}",
-                        detalle=f"Oportunidad '{titulo[:80]}'.",
-                        user_id=int(responsable),
-                    )
-                )
+            )
     written = _emitir(candidatos)
     if written:
         log.info("pursuit_deadline_notifications_written", count=written)
@@ -451,22 +469,22 @@ def check_hitos_del_pliego() -> int:
         if hito.fecha is None or responsable is None or not fila["responsible_email"]:
             continue
         dias = (hito.fecha - hoy).days
-        ventana = min((w for w in _HITO_WINDOWS if dias <= w), default=None)
+        ventana = _ventana(dias, _HITO_WINDOWS)
         if ventana is None:
             continue
         # Lo que no encaja en un tipo se distingue por su huella: dos hitos
         # distintos el mismo día son dos avisos.
         cual = hito.clave if hito.tipo == "otro" else f"{hito.tipo}-{hito.fecha.isoformat()}"
-        cuando = {0: "hoy", 1: "mañana"}.get(dias, f"en {dias} días")
+        sufijo = f"_p{fila['pursuit_id']}" if fila.get("lote_numero") is not None else ""
         titulo = fila["titulo"] or fila["licitacion_id"]
         origen = hito.explicacion or "Fecha escrita en el pliego."
         candidatos.append(
             _candidato(
-                aviso=f"hito_{cual}_{ventana}",
+                aviso=f"hito_{cual}_{ventana}{sufijo}",
                 lic_id=fila["licitacion_id"],
                 organization_id=fila["organization_id"],
                 titulo=titulo[:80],
-                aviso_titulo=f"{hito.nombre[:80]} {cuando}",
+                aviso_titulo=f"{hito.nombre[:80]} {_cuando(dias)}",
                 detalle=f"Oportunidad «{titulo[:80]}»: {hito.fecha:%d/%m/%Y}. {origen}",
                 user_id=responsable,
             )
@@ -512,9 +530,9 @@ def check_radar_postponements() -> int:
 
     «Recuérdamelo en N días» sólo es una promesa si alguien la cumple. Este
     check convierte cada aplazamiento vencido en un recordatorio, con la
-    misma idempotencia que el resto: el ``aviso`` lleva la fecha del
+    misma idempotencia que el resto: el ``aviso`` lleva el instante del
     vencimiento, así que no se repite aunque el job pase cada hora, y un
-    segundo aplazamiento del mismo expediente —con otra fecha— sí genera su
+    segundo aplazamiento del mismo expediente —incluso ese día— sí genera su
     propio aviso.
 
     Ventana de dos días hacia atrás: cubre de sobra la cadencia del pipeline
@@ -545,15 +563,18 @@ def check_radar_postponements() -> int:
             # mismo razonamiento en `_favoritos_por_usuario`.
             sin_organizacion += 1
             continue
-        vencimiento = str(fila.get("hasta") or "")[:10]
+        vencimiento = instante_de_plazo(fila["hasta"])
+        if vencimiento is None:
+            continue
         candidatos.append(
             _candidato(
-                aviso=f"radar_recordatorio_{vencimiento}",
+                aviso="radar_recordatorio",
+                vence=vencimiento,
                 lic_id=str(fila["id_externo"]),
                 organization_id=int(organization_id),
                 titulo=str(fila["id_externo"]),
                 aviso_titulo="Vuelve a tu Radar la licitación que aplazaste",
-                detalle="Pediste que te la recordáramos hoy. Ya está otra vez en la bandeja.",
+                detalle="Terminó el aplazamiento que pediste.",
                 user_id=int(fila["user_id"]),
             )
         )

@@ -94,16 +94,21 @@ export function FichaDatos({
 
         <Celda etiqueta="Plazo de presentación">
           {plazo ? (
-            <span className="flex items-baseline gap-1.5">
+            <span className="flex flex-wrap items-baseline gap-1.5">
               <span
                 className={cn(
-                  plazo.dias < 0 ? "text-tf-body font-semibold" : "tf-tnum text-tf-lede leading-none font-semibold",
+                  plazo.banda === "pasado"
+                    ? "text-tf-body font-semibold"
+                    : "tf-tnum text-tf-lede leading-none font-semibold",
                   plazo.clases.texto,
                 )}
               >
-                {plazo.dias < 0 ? "Vencido" : `${plazo.dias} d`}
+                {plazo.banda === "pasado" ? "Vencido" : `${plazo.dias} d`}
               </span>
-              <span className="text-muted-foreground text-tf-micro">{formatDate(pursuit.tender_deadline)}</span>
+              <span className="text-muted-foreground text-tf-micro">
+                {plazo.fecha}
+                {plazo.hora && ` · ${plazo.hora} (hora peninsular)`}
+              </span>
             </span>
           ) : (
             <span className="text-tf-body font-medium">Sin fecha límite</span>

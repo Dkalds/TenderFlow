@@ -16,7 +16,7 @@ primeras se aplastaban en un mismo ``due_date`` del que nadie sabía cuál era.
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -48,6 +48,24 @@ from tests.dobles_tenencia import alcance_fijo
 )
 def test_urgencia_bandas(dias: int | None, banda: str) -> None:
     assert spa._urgencia(dias) == banda
+
+
+def test_la_agenda_no_confunde_hoy_con_todavia_presentable(monkeypatch):
+    import shared.dates
+
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 8, 13, 12, tzinfo=tz)
+
+    monkeypatch.setattr(shared.dates, "datetime", Reloj)
+    hoy = date(2026, 8, 13)
+    fila = _pursuit_row(tender_deadline="2026-08-13T10:00:00Z")
+    item = spa._pursuit_item(fila, hoy)
+    assert (item.dias_restantes, item.urgencia, item.banda) == (0, "vencida", "plazo_pasado")
+    assert item.due_hora == "12:00"
+    fila["status"] = "submitted"
+    assert spa._pursuit_item(fila, hoy).banda == "en_resolucion"
 
 
 # ── Construcción de items ───────────────────────────────────────────────────
@@ -492,6 +510,12 @@ def _item(kind: str, *, dias: int | None, licitacion_id: str) -> Any:
 
 
 class TestOrden:
+    def test_primero_la_senal_que_cierra_antes_en_el_dia(self) -> None:
+        items = [_item("senal", dias=0, licitacion_id=clave) for clave in "ABC"]
+        items[1].due_hora = "11:00"
+        items[2].due_hora = "09:00"
+        assert [i.licitacion_id for i in sorted(items, key=spa._agenda_orden)] == ["C", "B", "A"]
+
     def test_sin_fecha_al_final_aunque_todo_lo_demas_este_vencido(self) -> None:
         items = [
             _item("pursuit", dias=None, licitacion_id="A"),

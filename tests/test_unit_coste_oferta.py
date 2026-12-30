@@ -38,6 +38,7 @@ def _oferta(**cambios: object) -> OfertaRow:
         "lote_id": None,
         "offer_price_eur": None,
         "lote_importe": None,
+        "lote_importe_tipo": None,
         "importe": 100_000.0,
         "importe_tipo": "sin_iva",
         "importe_base_sin_iva": 100_000.0,
@@ -151,7 +152,17 @@ def test_si_fallan_los_escenarios_del_mercado_quedan_los_del_simulador():
             "sin_dato",
             "expediente",
         ),
-        ({"lote_numero": "2", "lote_id": 9, "lote_importe": 40_000.0}, "sin_iva", "lote"),
+        (
+            {"lote_numero": "2", "lote_importe": 40_000.0, "lote_importe_tipo": "sin_iva"},
+            "sin_iva",
+            "lote",
+        ),
+        (
+            {"lote_numero": "2", "lote_importe": 48_400.0, "lote_importe_tipo": "con_iva"},
+            "con_iva",
+            "lote",
+        ),
+        ({"lote_numero": "2", "lote_importe": 40_000.0}, "desconocido", "lote"),
         # El lote sin importe no hereda el del expediente (ADR-014).
         ({"lote_numero": "2", "lote_id": 9}, "sin_dato", "lote"),
     ],

@@ -28,7 +28,8 @@ def oportunidad(client: TestClient) -> Iterator[int]:
     """Una oportunidad del usuario con sesión, en su organización."""
     owner, organizacion = crear_usuario_con_organizacion("owner-ficha-pdf@example.test")
     # Sin CPV no hay segmento comparable, y la ficha se imprime igual.
-    sembrar_licitacion(_LICITACION, "Mantenimiento de la plataforma", cpv=None)
+    plazo = "2026-12-01T12:00:00+00:00"
+    sembrar_licitacion(_LICITACION, "Mantenimiento de la plataforma", cpv=None, fecha_limite=plazo)
     creado, _ = create_pursuit(
         owner, PursuitCreate(licitacion_id=_LICITACION, organization_id=organizacion)
     )
@@ -53,6 +54,7 @@ def test_el_owner_baja_la_ficha_en_pdf(client: TestClient, oportunidad: int) -> 
     # Va a dirección: las fases con su nombre, no con el código de la base.
     texto = _texto(respuesta.content)
     assert "Identificada" in texto and "Pendiente" in texto
+    assert "2026-12-01 a las 13:00" in texto
     assert "identified" not in texto and "pending" not in texto
 
 

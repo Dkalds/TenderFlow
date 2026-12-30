@@ -78,7 +78,7 @@ def insert_contract(
     )
     lote_id = None
     if importe_lote is not None:
-        lote = Lote(licitacion_id=lic_id, numero="1", importe=importe_lote)
+        lote = Lote(licitacion_id=lic_id, numero="1", importe=importe_lote, importe_tipo="sin_iva")
         lote_id = replace_lotes(lic_id, [lote])["1"]
     adj = Adjudicacion(
         licitacion_id=lic_id,

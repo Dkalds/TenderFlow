@@ -76,6 +76,12 @@ def test_licitacion_cambiada_sale_con_subtipo_y_titular() -> None:
     assert payload["history_id"] == 77
 
 
+def test_cambiar_solo_el_offset_sin_mover_el_cierre_no_emite() -> None:
+    antes = {"fecha_limite": "2026-09-30T22:30:00Z"}
+    despues = {"fecha_limite": "2026-10-01T00:30:00+02:00"}
+    assert _emitir_cambio(antes, despues, ["fecha_limite"]) is None
+
+
 def test_una_duracion_que_no_teniamos_no_avisa_a_quien_sigue() -> None:
     changed = ["duracion_valor", "duracion_unidad", "descripcion"]
     con_dato = {"duracion_valor": 12.0, "duracion_unidad": "MON", "descripcion": "Serveis"}

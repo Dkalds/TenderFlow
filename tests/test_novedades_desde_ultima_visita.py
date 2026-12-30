@@ -305,8 +305,8 @@ def test_el_cambio_que_escribe_la_ingesta_llega_con_nombre(novedades):
 
     [novedad] = resultado.items
     assert novedad.subtipo == "plazo_ampliado"
-    assert novedad.titulo == "Plazo ampliado al 30/11/2026"
-    assert novedad.detalle == "Antes cerraba el 15/11/2026."
+    assert novedad.titulo == "Plazo ampliado al 30/11/2026 a las 22:59 (hora peninsular)"
+    assert novedad.detalle == "Antes cerraba el 15/11/2026 a las 22:59 (hora peninsular)."
     assert novedad.licitacion_id == _LIC
     assert novedad.cuando >= resultado.desde
 

@@ -68,6 +68,17 @@ def test_todo_subtipo_tiene_etiqueta_y_uno_desconocido_degrada_al_generico() -> 
 def test_subtipo_del_cambio(antes: dict[str, Any], despues: dict[str, Any], subtipo: str) -> None:
     assert clasificar_cambio(_lic(**antes), _lic(**despues)).subtipo == subtipo
 
+    def test_cambio_de_hora_se_compara_por_instante_y_se_cuenta_en_madrid(self) -> None:
+        antes = _lic(fecha_limite="2026-09-30T22:30:00Z")
+        despues = _lic(fecha_limite="2026-10-01T00:15:00+02:00")
+        aviso = clasificar_cambio(antes, despues)
+        assert aviso.subtipo == "plazo_acortado"
+        assert "01/10/2026 a las 00:15 (hora peninsular)" in aviso.titulo
+        assert aviso.detalle and "01/10/2026 a las 00:30" in aviso.detalle
+        assert clasificar_cambio(despues, antes).subtipo == "plazo_ampliado"
+        equivalente = _lic(fecha_limite="2026-10-01T00:30:00+02:00")
+        assert clasificar_cambio(antes, equivalente).subtipo == "cambio"
+
 
 @pytest.mark.parametrize(
     ("despues", "subtipo", "en_titulo", "en_detalle"),

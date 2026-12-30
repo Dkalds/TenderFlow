@@ -143,7 +143,7 @@ def test_la_frecuencia_por_defecto(canal: str, frecuencia: str) -> None:
 def test_ajustes_ofrece_todo_lo_que_llega_y_nada_mas() -> None:
     """Un control sin lector no hace nada; un aviso sin control no se puede callar."""
     # Sus frecuencias son de cada regla o entrada, en Mi Watchlist.
-    por_regla = {"watchlist_rule.matched", "watchlist_match"}
+    por_regla = {"watchlist_rule.matched", "watchlist_rule.sin_revision", "watchlist_match"}
     personales = {
         spec.tipo: spec
         for spec in CATALOGO.values()

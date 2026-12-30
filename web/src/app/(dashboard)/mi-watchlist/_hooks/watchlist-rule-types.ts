@@ -52,6 +52,7 @@ export type ApiRule = WatchlistRuleOut & Partial<RuleCriteriosS4>;
 export type MatchItem = WatchlistRuleMatch;
 
 export interface RuleBody extends RuleCriteriosS4 {
+  visibility?: ApiRule["visibility"];
   nombre: string | null;
   keyword: string | null;
   cpv: string | null;

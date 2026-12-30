@@ -12,11 +12,11 @@ crear/editar. Contextos API-key sin email quedan con email=NULL (solo in-app).
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Self
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.concurrency import run_cpu, run_db
 from api.routes._cabeceras import IdempotencyKeyConRespuesta
@@ -27,20 +27,27 @@ from db.audit import log_event
 from db.email_supresion import levantar
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
-from db.repositories.watchlist_rules import list_rules_rows, set_rule_email
+from db.repositories.watchlist_rules import (
+    AccionEquipo,
+    list_rules_rows,
+    participar_en_regla,
+    set_rule_email,
+)
 from observability.logging import get_logger
 from services.organizations import claim_legacy_scope
 from services.watchlist_rules import (
     UMBRAL_RUIDO_SEMANAL,
     Frequency,
+    RevisionOmitidas,
     WatchlistRule,
     comprobar_criterios,
     count_matches,
     count_matches_bounded,
     create_rule,
     delete_rule,
-    list_matches,
+    detalle_con_total,
     list_rules,
+    revisar_omitidas,
     serie_semanal,
     update_rule,
 )
@@ -59,6 +66,7 @@ from shared.dto import (
     WatchlistRuleMatchesResult,
 )
 from shared.identity import Principal
+from shared.tenant_context import organizacion_de_la_credencial
 
 log = get_logger(__name__)
 
@@ -155,6 +163,20 @@ class WatchlistRuleBody(BaseModel):
         return WatchlistRule(**self.model_dump())
 
 
+class EquipoRegla(BaseModel):
+    """La suscripción propia es privada; la responsabilidad y la revisión son del equipo."""
+
+    propia: bool
+    suscrita: bool
+    solo_urgentes: bool
+    escalado: bool
+    responsable_id: int | None
+    responsable_nombre: str | None
+    soy_responsable: bool
+    ultimo_aviso: int | None
+    revisada: bool
+
+
 class WatchlistRuleOut(WatchlistRule):
     """Regla devuelta al cliente, enriquecida con el conteo real de matches.
 
@@ -171,7 +193,8 @@ class WatchlistRuleOut(WatchlistRule):
     # tope, y la UI lo pinta como «999+». El exacto vive en el detalle
     # (``/{rule_id}/matches``), que se pide de una regla cada vez.
     match_count: int
-    email: str | None  # email de entrega, si lo tiene
+    email: str | None  # Solo se devuelve al titular.
+    equipo: EquipoRegla | None = None
 
 
 class WatchlistRulesResult(BaseModel):
@@ -187,6 +210,7 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
     rules = [
         WatchlistRule(
             id=r.get("id"),
+            user_id=user_id,
             nombre=r.get("nombre"),
             keyword=r.get("keyword"),
             cpv=r.get("cpv"),
@@ -216,13 +240,26 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
     # ``statement_timeout`` para todo el conjunto.
     counts = count_matches_bounded(rules)
     return [
-        WatchlistRuleOut(**rule.model_dump(), match_count=count, email=r.get("email"))
+        WatchlistRuleOut(
+            **rule.model_dump(),
+            match_count=count,
+            email=r.get("email") if r.get("propia") else None,
+            equipo=EquipoRegla(
+                propia=bool(r.get("propia")),
+                suscrita=bool(r.get("suscrita") and not r.get("propia")),
+                solo_urgentes=bool(r.get("solo_urgentes")),
+                escalado=bool(r.get("escalado")),
+                responsable_id=r.get("responsable_id"),
+                responsable_nombre=r.get("responsable_nombre"),
+                soy_responsable=r.get("responsable_id") == user_id,
+                ultimo_aviso=r.get("ultimo_aviso_equipo"),
+                revisada=bool(r.get("revisada")),
+            )
+            if rule.visibility == "organization"
+            else None,
+        )
         for rule, count, r in zip(rules, counts, rows_raw, strict=True)
     ]
-
-
-def _matches_for(rule: WatchlistRule, limit: int) -> list[dict[str, Any]]:
-    return list_matches(rule, limit=limit)
 
 
 @router.get("", summary="Listar reglas del usuario (con conteo real de matches)")
@@ -318,6 +355,39 @@ async def put_rule(
     return StatusOk(status="ok")
 
 
+class ParticipacionRegla(BaseModel):
+    """Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana."""
+
+    model_config = ConfigDict(extra="forbid")
+    organization_id: int = Field(ge=1)
+    accion: AccionEquipo
+    ultimo_aviso: int | None = Field(default=None, ge=1)
+
+
+@router.put("/{rule_id}/equipo", summary="Suscribirme o revisar los avisos de una regla compartida")
+async def put_equipo(
+    rule_id: int,
+    body: ParticipacionRegla,
+    ctx: Principal = Depends(require_any_auth),
+) -> StatusOk:
+    ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
+    if organizacion_de_la_credencial() is not None:
+        raise HTTPException(status_code=403, detail="Usa una credencial personal.")
+    resultado = await run_db(
+        participar_en_regla,
+        _user_id(ctx),
+        ctx["organization_id"],
+        rule_id,
+        body.accion,
+        body.ultimo_aviso,
+    )
+    if resultado == "ausente":
+        raise HTTPException(status_code=404, detail="Regla compartida no encontrada.")
+    if resultado == "conflicto":
+        raise HTTPException(status_code=409, detail="Actualiza la regla y revisa su responsable.")
+    return StatusOk(status="ok")
+
+
 @router.delete("/{rule_id}", summary="Eliminar una regla propia")
 async def delete_rule_route(
     rule_id: int,
@@ -349,8 +419,8 @@ async def get_rule_matches(
     rule = by_id.get(rule_id)
     if rule is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
-    items = await run_db(_matches_for, rule, limit)
-    total = await run_db(count_matches, rule)
+    ejecutar = run_cpu if rule.banda_min else run_db
+    items, total = await ejecutar(detalle_con_total, rule, limit)
     return WatchlistRuleMatchesResult(
         items=[WatchlistRuleMatch(**item) for item in items], total=total
     )
@@ -380,6 +450,7 @@ class PreviewResult(TotalCount):
     #: servidor y no el cliente para que el aviso no dependa de qué pantalla
     #: lo pinte.
     ruido_alto: bool = False
+    revision: RevisionOmitidas | None = None
 
 
 @router.post(
@@ -390,6 +461,7 @@ class PreviewResult(TotalCount):
 async def preview_matches(
     body: WatchlistRuleBody,
     _ctx: Principal = Depends(require_any_auth),
+    comparar_regla_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> PreviewResult:
     """Cuántos expedientes casan hoy y cuántos casaron cada una de las últimas
     ocho semanas.
@@ -398,19 +470,34 @@ async def preview_matches(
     responde a la otra pregunta de quien crea una regla —«¿cuánto correo me va
     a llegar?»—: esa es la serie, que cuenta por semana de publicación.
     """
-    regla = body.to_rule()
+    ctx = await resolve_organization_ctx(_ctx, body.organization_id)
+    user_id, org_id = _user_id(ctx), ctx["organization_id"]
+    regla = body.to_rule().model_copy(update={"organization_id": org_id, "user_id": user_id})
+    guardada = None
+    if comparar_regla_id is not None:
+        visibles = await run_db(list_rules, user_id, org_id)
+        guardada = next((r for r in visibles if r.id == comparar_regla_id), None)
+        if guardada is None:
+            raise HTTPException(status_code=404, detail="Regla no encontrada.")
+        if "visibility" not in body.model_fields_set:
+            regla.visibility = guardada.visibility
     # Con `banda_min` el conteo puntúa el universo con el scorer del Radar
     # (pandas): va al carril de CPU, como el ranking y el preview del perfil, y
     # no al pool general que comparten las lecturas baratas.
     contar = run_cpu if regla.banda_min else run_db
     total = await contar(count_matches, regla)
-    serie = await run_db(serie_semanal, regla)
+    serie = await contar(serie_semanal, regla)
     media = (sum(int(s["n"]) for s in serie) / len(serie)) if serie else 0.0
+    revision = None
+    if guardada is not None:
+        ejecutar = run_cpu if guardada.banda_min or regla.banda_min else run_db
+        revision = await ejecutar(revisar_omitidas, user_id, org_id, guardada, regla, media)
     return PreviewResult(
         total=total,
         serie_semanal=[SemanaMatches(**s) for s in serie],
         umbral_semanal=UMBRAL_RUIDO_SEMANAL,
         ruido_alto=media > UMBRAL_RUIDO_SEMANAL,
+        revision=revision,
     )
 
 

@@ -43,7 +43,7 @@ from datetime import UTC, date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from shared.dates import a_fecha
+from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 
 if TYPE_CHECKING:
@@ -198,14 +198,11 @@ def construir(
         elif resultado == "lost":
             informe.perdidas += 1
 
-    # `instante.date()` y no `hasta`: la ventana mira al pasado y cierra ayer
-    # —días completos—, pero el horizonte de plazos mira al futuro y se cuenta
-    # desde hoy. Pasarle `hasta` sumaba un día a todos los «faltan N días».
-    informe.vencimientos = _vencimientos(repo, organization_id, instante.date())
+    informe.vencimientos = _vencimientos(repo, organization_id, instante)
     return informe
 
 
-def _vencimientos(repo: Any, organization_id: int, hoy: date) -> list[Vencimiento]:
+def _vencimientos(repo: Any, organization_id: int, instante: datetime) -> list[Vencimiento]:
     """Plazos de la organización dentro del horizonte, del más próximo al último.
 
     Se reutiliza ``deadline_rows`` para mantener una sola definición de «plazo
@@ -217,6 +214,7 @@ def _vencimientos(repo: Any, organization_id: int, hoy: date) -> list[Vencimient
     informe, sin error en ninguna parte y con el agravante de leer las mismas
     5.000 filas una vez por organización en la misma pasada.
     """
+    hoy = hoy_peninsular(instante)
     limite = hoy + timedelta(days=DIAS_VENCIMIENTO)
     salida: list[Vencimiento] = []
     for fila in repo.deadline_rows(
@@ -224,12 +222,9 @@ def _vencimientos(repo: Any, organization_id: int, hoy: date) -> list[Vencimient
     ):
         # De las dos fechas gana la más próxima: las dos son compromisos, y el
         # informe avisa del primero que llega.
-        candidatas = [
-            f
-            for f in (a_fecha(fila.get("fecha_limite")), a_fecha(fila.get("next_action_due")))
-            if f
-        ]
-        proximas = [f for f in candidatas if hoy <= f <= limite]
+        plazo = plazo_presentacion(fila.get("fecha_limite"), hoy=hoy, ahora=instante)
+        candidatas = (None if plazo.vencido else plazo.fecha, a_fecha(fila.get("next_action_due")))
+        proximas = [f for f in candidatas if f and hoy <= f <= limite]
         if not proximas:
             continue
         fecha = min(proximas)

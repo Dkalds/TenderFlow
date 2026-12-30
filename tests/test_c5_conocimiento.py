@@ -12,7 +12,14 @@ from fastapi.testclient import TestClient
 from api.routes.ask import AskRequest, _huella_contexto, _stream_ask
 from db.repositories import asistente_feedback
 from services.rag.chunking import chunk_text, chunk_text_with_offsets, pagina_de_offset
-from services.rag.citas import evento_sources, extraer_marcadores, validar
+from services.rag.citas import (
+    SIN_RESPALDO,
+    con_respaldo,
+    evento_sources,
+    extraer_marcadores,
+    requiere_cita,
+    validar,
+)
 from shared.cache import LLM_NAMESPACE, llm_cache_key, reset_cache
 from tests.usuarios import autenticado_como, principal_de_sesion
 
@@ -102,6 +109,116 @@ def test_la_cita_trae_el_extracto_de_su_fragmento() -> None:
     assert "24 meses" in cita.cita
 
 
+def test_las_citas_llevan_el_literal_y_la_naturaleza_de_cada_afirmacion() -> None:
+    """También con varias afirmaciones de la misma página."""
+    fuentes = [
+        {"documento_id": 1, "page_number": 1, "texto": "Portada. " * 60},
+        {"documento_id": 1, "page_number": 1, "texto": "Visita obligatoria. Garantía del 5 %."},
+    ]
+    respuesta = (
+        "Obligación: visita obligatoria [doc:1 p.1]. "
+        "Interpretación: garantía del 5% [doc:1 p.1]. "
+        "Recomendación: preparar la visita [doc:1 p.1]."
+    )
+    citas, _ = validar(respuesta, fuentes)
+    assert [(c.naturaleza, c.cita) for c in citas] == [
+        ("obligacion", "Visita obligatoria"),
+        ("interpretacion", "Garantía del 5 %"),
+        ("recomendacion", "Visita obligatoria"),
+    ]
+
+
+_GARANTIA = {"documento_id": 1, "texto": "Garantía del 5% y penalidad del 10%."}
+_DOS_EXPEDIENTES = [
+    {"documento_id": 1, "id_externo": "A", "texto": "Garantía del 5%"},
+    {"documento_id": 2, "id_externo": "B", "texto": "Garantía del 10%"},
+]
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "fuentes"),
+    [
+        ("24 meses [doc:5 p.2].", _CHUNKS),
+        ("Garantía del 5% [doc:1]. Penalidad del 10% [doc:1].", [_GARANTIA]),
+        ("[A] Garantía del 5% [doc:1]. [B] Garantía del 10% [doc:2].", _DOS_EXPEDIENTES),
+    ],
+)
+def test_una_respuesta_con_respaldo_sale_tal_cual(
+    respuesta: str, fuentes: list[dict[str, Any]]
+) -> None:
+    assert list(con_respaldo(iter(respuesta), fuentes)) == [respuesta]
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "fuentes"),
+    [
+        *(
+            (respuesta, _CHUNKS)
+            for respuesta in (
+                "Sin cita.",
+                "Mal [doc:5 p.404]",
+                "Mixta [doc:5 p.2] y [doc:99]",
+                "24 meses [doc:5 p.2]. La visita es obligatoria.",
+                "24 meses [doc:5 p.2] y se admiten variantes.",
+                "Se admiten variantes [doc:5 p.2].",
+                "La solvencia técnica exige cinco proyectos [doc:5 p.9].",
+                "«La solvencia técnica exige tres proyectos europeos» [doc:5 p.9].",
+                "24 días [doc:5 p.2].",
+                "24 meses [doc:5].",
+            )
+        ),
+        # La cifra es de la penalidad, no de la garantía.
+        ("Garantía del 10% [doc:1].", [_GARANTIA]),
+        ("5% [doc:1].", [_GARANTIA, {"documento_id": 2, "texto": "Garantía del 10%."}]),
+        # La cita es real, pero de otro expediente.
+        ("[B] Garantía del 5% [doc:1]", _DOS_EXPEDIENTES),
+    ],
+)
+def test_cada_condicion_exige_su_propia_evidencia(
+    respuesta: str, fuentes: list[dict[str, Any]]
+) -> None:
+    assert list(con_respaldo(iter(respuesta), fuentes)) == [SIN_RESPALDO]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Garantía del 5 %", "Garantía del 10%"),
+        ("Visita obligatoria", "Visita opcional"),
+        ("Se aceptan variantes", "No se aceptan variantes"),
+        ("Entrega el 02/03/2027", "Entrega el 03/02/2027"),
+        ("Entrega el 2 de marzo de 2027", "Entrega el 2 de abril de 2027"),
+        ("Solvencia de 15.000 €", "Solvencia de 25.000 euros"),
+        ("Plazo de 20 días", "Plazo de 30 días"),
+    ],
+)
+def test_no_se_elige_entre_condiciones_incompatibles(a: str, b: str) -> None:
+    fuentes = [{"documento_id": i, "page_number": 1, "texto": t} for i, t in ((1, a), (2, b))]
+    respuesta = f"{a} [doc:1 p.1]."
+    assert list(con_respaldo(iter([respuesta]), fuentes)) == [SIN_RESPALDO]
+    assert list(con_respaldo(iter([respuesta]), fuentes[:1])) == [respuesta]
+    assert list(con_respaldo(iter([f"{b} [doc:1 p.1]"]), fuentes[:1])) == [SIN_RESPALDO]
+
+
+def test_ni_el_stream_vacio_ni_el_aviso_de_resumen_sin_pliegos_son_una_condicion() -> None:
+    assert list(con_respaldo(iter([]), _CHUNKS)) == []
+
+    aviso = (
+        "Resumen basado solo en los metadatos del anuncio; "
+        "los pliegos no están disponibles o no se han procesado aún."
+    )
+    assert list(con_respaldo(iter([aviso]), [], exigir=False)) == [aviso]
+    con_condicion = iter([aviso, " Visita obligatoria."])
+    assert list(con_respaldo(con_condicion, [], exigir=False)) == [SIN_RESPALDO]
+
+
+@pytest.mark.parametrize(
+    "pregunta", ["¿Hay que visitar las instalaciones?", "¿Se admiten variantes?"]
+)
+def test_preguntar_por_una_condicion_del_pliego_requiere_cita(pregunta: str) -> None:
+    assert requiere_cita(pregunta)
+
+
 class TestRuta:
     """Citas y caché, por el stream de ``/ask``."""
 
@@ -123,25 +240,28 @@ class TestRuta:
 
     @pytest.mark.anyio
     @pytest.mark.parametrize(
-        ("modo", "respuesta", "cita"),
+        ("modo", "respuesta", "sin_fuentes", "sale"),
         [
-            ("licitacion", ["Son 24 meses [doc:88]."], True),
-            ("comparacion", ["Son 24 meses [doc:88]."], True),
-            ("general", ["Son 24 meses [doc:88]."], False),
+            ("licitacion", ["24 meses [doc:5 p.2]."], False, True),
+            # Borrar solo la cita inventada dejaría la afirmación con aspecto de
+            # fundada: no sale nada de la respuesta.
+            ("licitacion", ["Son 24 meses [doc:88]."], True, False),
+            ("comparacion", ["Son 24 meses [doc:88]."], True, False),
+            ("general", ["Son 24 meses [doc:88]."], None, True),
             # Degradada: `sin_fuentes` ahí sería una afirmación falsa.
-            ("licitacion", [], False),
+            ("licitacion", [], None, True),
         ],
-        ids=["licitacion", "comparacion", "general", "degradada"],
+        ids=["licitacion", "licitacion_inventada", "comparacion", "general", "degradada"],
     )
     async def test_cuando_se_emiten_las_fuentes(
-        self, modo: str, respuesta: list[str], cita: bool
+        self, modo: str, respuesta: list[str], sin_fuentes: bool | None, sale: bool
     ) -> None:
         salida = await self._preguntar(MagicMock(return_value=iter(respuesta)), modo)
 
-        assert ('"descartadas": 1' in salida) is cita
-        assert ('"sources"' in salida) is cita
-        # Borrar la cita inventada dejaría la afirmación con aspecto de fundada.
-        assert all(trozo in salida for trozo in respuesta)
+        assert ('"sources"' in salida) is (sin_fuentes is not None)
+        assert ('"sin_fuentes": true' in salida) is bool(sin_fuentes)
+        assert all((trozo in salida) is sale for trozo in respuesta)
+        assert (SIN_RESPALDO[:30] in salida) is not sale
 
     @pytest.mark.anyio
     async def test_la_misma_pregunta_no_se_paga_dos_veces_salvo_con_force(self) -> None:

@@ -386,7 +386,9 @@ def _marco_puntuable(rows: list[dict[str, Any]]) -> pd.DataFrame:
     )
 
 
-def _sin_descartadas(df: pd.DataFrame, user_id: int) -> tuple[pd.DataFrame, int]:
+def _sin_descartadas(
+    df: pd.DataFrame, user_id: int, organization_id: int | None
+) -> tuple[pd.DataFrame, int]:
     """``df`` sin lo que el usuario descartó en el Radar, y cuántas eran.
 
     Si la lectura falla se puntúa el universo entero: un ranking con filas de
@@ -395,7 +397,9 @@ def _sin_descartadas(df: pd.DataFrame, user_id: int) -> tuple[pd.DataFrame, int]
     try:
         from db import radar_dismissals
 
-        descartadas = set(radar_dismissals.list_ids(user_id=user_id))
+        descartadas = set(
+            radar_dismissals.list_ids(user_id=user_id, organization_id=organization_id)
+        )
     except Exception as exc:
         log.warning("scoring_dismissals_load_error", error=str(exc))
         descartadas = set()
@@ -475,7 +479,7 @@ def get_scoring(
     # rellene con las siguientes. En modo page-aligned no aplica: ahí manda el
     # listado, y una fila que el usuario descartó sigue mereciendo su score.
     if filters.exclude_dismissed and user_id is not None and not filters.ids:
-        df, descartadas = _sin_descartadas(df, user_id)
+        df, descartadas = _sin_descartadas(df, user_id, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0, descartadas=descartadas)
             return ScoringResult()
@@ -555,7 +559,7 @@ def previsualizar_scoring(
     if not rows:
         return ScoringPreview()
 
-    df, _descartadas = _sin_descartadas(_marco_puntuable(rows), user_id)
+    df, _descartadas = _sin_descartadas(_marco_puntuable(rows), user_id, organization_id)
     if df.empty:
         return ScoringPreview()
 

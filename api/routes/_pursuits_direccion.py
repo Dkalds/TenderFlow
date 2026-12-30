@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
-from services.carga_equipo import CargaEquipo, carga_del_equipo
+from services.carga_equipo import CargaEquipo, carga_del_equipo, guardar_disponibilidad
 from services.direccion import (
     CuadroDireccion,
     FeedActividad,
     actividad_de_organizacion,
     cuadro_de_direccion,
 )
+from services.plan_capacidad import Disponibilidad, TramoOferta
 from shared.identity import Principal
 
 router = APIRouter()
@@ -43,15 +44,27 @@ async def get_direccion(
     Cada tarjeta lleva universo, `n` y mínimo; por debajo del mínimo sale sin
     `valor` y con la `nota` que dice por qué, nunca con un número inventado.
     Con ventana, cada tarjeta trae además la del mismo periodo de hace un año
-    y la diferencia (`anterior`, `delta`).
+    y la diferencia (`anterior`, `delta`). Los datos de preventa, como los
+    costes de la oferta, solo se muestran con sesión personal.
     """
-    return await run_db(
+    cuadro = await run_db(
         cuadro_de_direccion,
         int(ctx["user_id"]),
         organization_id,
         period_from=period_from,
         period_to=period_to,
     )
+    if ctx.get("auth_method") == "api_key":
+        return cuadro.model_copy(
+            update={
+                "preventa": None,
+                "margen_ponderado_eur": None,
+                "con_margen_ponderado": 0,
+                "ofertas_abiertas": 0,
+                "retrospectiva": [],
+            }
+        )
+    return cuadro
 
 
 @router.get(
@@ -61,18 +74,52 @@ async def get_direccion(
 )
 async def get_direccion_carga(
     organization_id: int | None = Query(default=None, ge=1),
+    simular_persona: int | None = Query(default=None, ge=1),
+    simular_horas: float | None = Query(default=None, gt=0, le=10000, multiple_of=0.01),
+    simular_cierre: date | None = Query(default=None),
     ctx: Principal = Depends(require_any_auth),
 ) -> CargaEquipo:
     """Quién tiene qué abierto hoy y qué de eso pide atención.
 
     Mismo permiso que el cuadro, comprobado en el servicio. Una fila por
-    miembro activo, también los que no tienen nada abierto.
+    miembro activo, también los que no tienen nada abierto. Con sesión personal
+    incluye planificación y admite simular una oferta sin guardar cambios.
     """
-    return await run_db(
-        carga_del_equipo,
-        int(ctx["user_id"]),
-        organization_id,
-    )
+    personal = ctx.get("auth_method") != "api_key"
+
+    def _carga() -> CargaEquipo:
+        simulacion = None
+        if any(v is not None for v in (simular_persona, simular_horas, simular_cierre)):
+            if not personal:
+                raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
+            if None in (simular_persona, simular_horas, simular_cierre):
+                raise HTTPException(status_code=422, detail="Indica persona, horas y cierre.")
+            simulacion = TramoOferta(
+                user_id=simular_persona, horas=simular_horas, limite=simular_cierre
+            )
+        return carga_del_equipo(
+            int(ctx["user_id"]),
+            organization_id,
+            incluir_plan=personal,
+            simulacion=simulacion,
+        )
+
+    return await run_db(_carga)
+
+
+@router.put(
+    "/pursuits/direccion/carga",
+    summary="Disponibilidad semanal y días de ausencia de un miembro",
+    responses={403: {"description": "Solo dirección con sesión personal y miembro activo"}},
+)
+async def put_direccion_carga(
+    body: Disponibilidad,
+    organization_id: int = Query(ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> Disponibilidad:
+    if ctx.get("auth_method") == "api_key":
+        raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
+    return await run_db(guardar_disponibilidad, int(ctx["user_id"]), organization_id, body)
 
 
 @router.get(

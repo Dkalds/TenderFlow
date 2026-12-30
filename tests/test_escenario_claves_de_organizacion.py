@@ -122,6 +122,8 @@ def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(duena):
         vetadas = [
             volcado.get(f"{pursuit}/costes", params=suyo),
             volcado.put(f"{pursuit}/costes", params=suyo, json=lineas),
+            volcado.get(f"{pursuit}/kit/control", params=suyo),
+            volcado.put(f"{pursuit}/kit/control", params=suyo, json={}),
             volcado.get(f"{pursuit}/kit/documentos/deuc", params=suyo),
             volcado.get(f"{pursuit}/kit/documentos/deuc.docx", params=suyo),
             volcado.get(f"/api/v1/organizations/{oid}/documentos"),
@@ -131,7 +133,11 @@ def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(duena):
             assert resp.status_code == 403, resp.request.url
             assert "sesión de una persona" in resp.json()["detail"]
 
-    for ruta in ("costes", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
+    cuadro = exigir(maquina(personal).get("/api/v1/pursuits/direccion", params=suyo))
+    assert cuadro["preventa"] is None
+    assert cuadro["margen_ponderado_eur"] is None
+    assert cuadro["retrospectiva"] == []
+    for ruta in ("costes", "kit/control", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
         con_sesion = duena.client.get(f"{pursuit}/{ruta}", params=suyo)
         assert con_sesion.status_code == 200, con_sesion.text
 

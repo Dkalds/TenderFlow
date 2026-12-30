@@ -70,9 +70,9 @@ def _condiciones(*, vence: str | None, indicios: bool = True) -> CondicionesOfic
     )
 
 
-def _pursuits(outbox: Any, **campos: Any) -> list[dict[str, Any]]:
-    """Payloads de una pasada con una sola oportunidad."""
-    fila = {
+def _pursuits(outbox: Any, *filas: dict[str, Any], **campos: Any) -> list[dict[str, Any]]:
+    """Payloads de una pasada con una oportunidad de ``campos``, o una por cada ``filas``."""
+    base = {
         "pursuit_id": 1,
         "organization_id": 7,
         "licitacion_id": "LIC-1",
@@ -83,9 +83,9 @@ def _pursuits(outbox: Any, **campos: Any) -> list[dict[str, Any]]:
         "fecha_publicacion": _en(-10),
         "next_action": None,
         "next_action_due": None,
-        **campos,
     }
-    with patch.object(mod.PursuitRepository, "deadline_rows", return_value=[fila]):
+    filas_leidas = [base | fila for fila in filas or (campos,)]
+    with patch.object(mod.PursuitRepository, "deadline_rows", return_value=filas_leidas):
         assert mod.check_pursuit_deadlines() == len(outbox.escritos)
     return outbox.escritos
 
@@ -108,22 +108,57 @@ def _avisos(escritos: list[dict[str, Any]]) -> list[str]:
     return sorted(e["aviso"] for e in escritos)
 
 
+def _aviso(ventana: str, dias: int, organizacion: int = 7) -> str:
+    """El ``aviso`` de algo que vence dentro de ``dias``: lleva la fecha y la organización."""
+    return f"{ventana}:{_en(dias)}:o{organizacion}"
+
+
 # ── Oportunidades ───────────────────────────────────────────────────────────
 
 
-def test_plazo_a_cinco_dias_cae_en_las_ventanas_de_30_y_7_pero_no_en_la_de_1(outbox: Any) -> None:
-    escritos = _pursuits(outbox, fecha_limite=_en(5))
-    assert _avisos(escritos) == ["deadline_30", "deadline_7"]
-    for e in escritos:
-        assert (e["licitacion_id"], e["organization_id"]) == ("LIC-1", 7)
-        assert e["seguidores"] == [{"user_id": 3, "organization_id": 7}]
-        assert "5 dia(s)" in e["aviso_titulo"]
+def test_plazo_a_cinco_dias_solo_avisa_en_la_ventana_de_7(outbox: Any) -> None:
+    [escrito] = _pursuits(outbox, fecha_limite=_en(5))
+    assert escrito["aviso"] == _aviso("deadline_7", 5)
+    assert (escrito["licitacion_id"], escrito["organization_id"]) == ("LIC-1", 7)
+    assert escrito["seguidores"] == [{"user_id": 3, "organization_id": 7}]
+    assert "5 días" in escrito["aviso_titulo"]
 
 
-def test_accion_para_hoy_dispara_las_tres_ventanas_con_el_texto_hoy(outbox: Any) -> None:
-    escritos = _pursuits(outbox, next_action="Llamar al órgano", next_action_due=_en(0))
-    assert _avisos(escritos) == ["accion_0", "accion_1", "accion_7"]
-    assert all("hoy" in e["aviso_titulo"] and e["titulo"] == "Llamar al órgano" for e in escritos)
+def test_accion_para_hoy_solo_dispara_la_ventana_hoy(outbox: Any) -> None:
+    [escrito] = _pursuits(outbox, next_action="Llamar al órgano", next_action_due=_en(0))
+    assert escrito["aviso"] == _aviso("accion_0", 0)
+    assert "hoy" in escrito["aviso_titulo"] and escrito["titulo"] == "Llamar al órgano"
+
+
+def test_dos_lotes_no_se_pisan_y_no_se_avisa_tras_el_cierre(
+    outbox: Any, reloj: Callable[[str], None]
+) -> None:
+    reloj("2026-07-14T23:30:00+00:00")
+    escritos = _pursuits(
+        outbox,
+        {"pursuit_id": 1, "lote_numero": "1", "fecha_limite": "2026-07-15"},
+        {"pursuit_id": 2, "lote_numero": "2", "fecha_limite": "2026-07-15T02:00:00+02:00"},
+        {"pursuit_id": 3, "lote_numero": "3", "fecha_limite": "2026-07-15T01:00:00+02:00"},
+    )
+    assert len(escritos) == len(set(_avisos(escritos))) == 2
+    assert sum("02:00 (hora peninsular)" in e["detalle"] for e in escritos) == 1
+
+
+def test_la_misma_hora_en_otra_zona_no_repite_pero_otro_plazo_o_lote_si(outbox: Any) -> None:
+    fecha = _en(1)
+    escritos = _pursuits(
+        outbox,
+        {"fecha_limite": f"{fecha}T10:00:00Z", "next_action_due": fecha},
+        {"fecha_limite": f"{fecha}T12:00:00+02:00", "next_action_due": _en(0)},
+        {"fecha_limite": f"{fecha}T11:00:00Z"},
+        {"pursuit_id": 2, "lote_numero": "2", "fecha_limite": f"{fecha}T11:00:00Z"},
+    )
+    assert len(escritos) == len(set(_avisos(escritos))) == 5
+
+
+def test_reprogramar_la_proxima_accion_dentro_de_la_misma_ventana(outbox: Any) -> None:
+    escritos = _pursuits(outbox, *({"next_action_due": _en(dias)} for dias in (4, 4, 6)))
+    assert [e["aviso"] for e in escritos] == [_aviso("accion_7", 4), _aviso("accion_7", 6)]
 
 
 def test_de_madrugada_el_dia_es_el_peninsular(outbox: Any, reloj: Callable[[str], None]) -> None:
@@ -136,8 +171,8 @@ def test_de_madrugada_el_dia_es_el_peninsular(outbox: Any, reloj: Callable[[str]
         outbox, fecha_limite="2026-07-17", next_action="Llamar", next_action_due="2026-07-15"
     )
     por_aviso = {e["aviso"]: e["aviso_titulo"] for e in escritos}
-    assert por_aviso["deadline_7"] == "Plazo de presentacion en 2 dia(s)"
-    assert por_aviso["accion_0"] == "Proxima accion hoy"
+    assert por_aviso["deadline_7:2026-07-17:o7"] == "Plazo de presentación en 2 días"
+    assert por_aviso["accion_0:2026-07-15:o7"] == "Próxima acción hoy"
 
 
 @pytest.mark.parametrize(
@@ -165,15 +200,16 @@ def test_lo_ya_emitido_no_se_vuelve_a_emitir(outbox: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    ("limite", "deadlines"), [(20, ["deadline_30"]), (-3, [])], ids=["abierta", "ya-cerrada"]
+    ("limite", "ventanas"), [(20, ["deadline_30"]), (-3, [])], ids=["abierta", "ya-cerrada"]
 )
-def test_plazo_de_recurso_con_indicios_avisa_a_cinco_y_a_un_dia(
-    outbox: Any, limite: int, deadlines: list[str]
+def test_plazo_de_recurso_con_indicios_avisa_solo_en_la_ventana_mas_cercana(
+    outbox: Any, limite: int, ventanas: list[str]
 ) -> None:
     """No depende de ``fecha_limite``: también avisa con la presentación cerrada."""
     outbox.condiciones.return_value = {"LIC-1": _condiciones(vence=_en(1))}
     escritos = _pursuits(outbox, fecha_limite=_en(limite))
-    assert _avisos(escritos) == [*deadlines, "recurso_1", "recurso_5"]
+    deadlines = [_aviso(v, limite) for v in ventanas]
+    assert _avisos(escritos) == [*deadlines, _aviso("recurso_1", 1)]
     assert all(_en(1) in e["detalle"] for e in escritos if e["aviso"].startswith("recurso_"))
 
 
@@ -190,7 +226,7 @@ def test_plazo_de_recurso_sin_indicios_vencido_o_lejano_no_avisa(
     outbox: Any, condiciones: CondicionesOficiales
 ) -> None:
     outbox.condiciones.return_value = {"LIC-1": condiciones}
-    assert _avisos(_pursuits(outbox, fecha_limite=_en(20))) == ["deadline_30"]
+    assert _avisos(_pursuits(outbox, fecha_limite=_en(20))) == [_aviso("deadline_30", 20)]
 
 
 def test_lo_publicado_antes_del_horizonte_no_lee_las_condiciones(outbox: Any) -> None:
@@ -207,7 +243,7 @@ def test_la_consulta_pide_lo_publicado_dentro_del_horizonte_del_recurso() -> Non
 def test_un_fallo_al_leer_las_condiciones_no_tapa_el_plazo_de_presentacion(outbox: Any) -> None:
     outbox.condiciones.side_effect = _FALLO
     escritos = _pursuits(outbox, fecha_limite=_en(1))
-    assert _avisos(escritos) == ["deadline_1", "deadline_30", "deadline_7"]
+    assert _avisos(escritos) == [_aviso("deadline_1", 1)]
 
 
 # ── Favoritos ───────────────────────────────────────────────────────────────
@@ -218,30 +254,32 @@ def test_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano(outbox:
     escritos = _favoritos(
         outbox, [(3, "EXP-A", 42), (3, "EXP-HUERFANO", None)], fecha_limite=_en(5)
     )
-    assert _avisos(escritos) == ["deadline_30", "deadline_7"]
+    assert _avisos(escritos) == [_aviso("deadline_7", 5, 42)]
     assert {(e["licitacion_id"], e["organization_id"]) for e in escritos} == {("EXP-A", 42)}
 
 
 @pytest.mark.parametrize(
-    ("ahora", "fecha_limite", "dias"),
+    ("ahora", "fecha_limite", "avisos"),
     [
-        # Mañana es mañana, no «0 dias» porque falten menos de 24 horas.
-        ("2026-07-15T10:00:00+00:00", "2026-07-16", 1),
+        # Mañana es mañana, no «hoy» porque falten menos de 24 horas.
+        ("2026-07-15T10:00:00+00:00", "2026-07-16", ["mañana"]),
         # El propio día del plazo todavía se puede presentar.
-        ("2026-07-15T10:00:00+00:00", "2026-07-15", 0),
+        ("2026-07-15T10:00:00+00:00", "2026-07-15", ["hoy"]),
         # A la 01:30 de la península ya es el 15.
-        ("2026-07-14T23:30:00+00:00", "2026-07-17", 2),
-        ("2026-07-14T23:30:00+00:00", "2026-07-14", None),
+        ("2026-07-14T23:30:00+00:00", "2026-07-17", ["en 2 días"]),
+        ("2026-07-14T23:30:00+00:00", "2026-07-14", []),
+        # Con hora publicada manda el instante, no el día.
+        ("2026-07-14T23:30:00+00:00", "2026-07-14T23:45:00Z", ["hoy"]),
+        ("2026-07-14T23:30:00+00:00", "2026-07-15T01:30:00+02:00", []),
     ],
 )
 def test_el_favorito_cuenta_dias_del_calendario_peninsular(
-    outbox: Any, reloj: Callable[[str], None], ahora: str, fecha_limite: str, dias: int | None
+    outbox: Any, reloj: Callable[[str], None], ahora: str, fecha_limite: str, avisos: list[str]
 ) -> None:
     """Los mismos días que cuenta la oportunidad del mismo expediente."""
     reloj(ahora)
     escritos = _favoritos(outbox, [(3, "EXP-A", 42)], fecha_limite=fecha_limite)
-    esperado = set() if dias is None else {f"Plazo de presentacion en {dias} dia(s)"}
-    assert {e["aviso_titulo"] for e in escritos} == esperado
+    assert [e["aviso_titulo"] for e in escritos] == [f"Plazo de presentación {a}" for a in avisos]
 
 
 def test_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_presentacion_cerrada(
@@ -251,7 +289,7 @@ def test_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_presentacion
     escritos = _favoritos(
         outbox, [(3, "EXP-R", 42)], fecha_limite=_en(-3), fecha_publicacion=_en(-14)
     )
-    assert _avisos(escritos) == ["recurso_1", "recurso_5"]
+    assert _avisos(escritos) == [_aviso("recurso_1", 1, 42)]
     assert {e["organization_id"] for e in escritos} == {42}
 
 
@@ -292,7 +330,7 @@ def test_un_fallo_en_los_avisos_de_un_usuario_no_tapa_los_de_otro(
     monkeypatch.setattr(mod, "_candidatos_favoritos", _falla_para_7)
 
     escritos = _favoritos(outbox, [(7, "LIC-1", 70), (8, "LIC-2", 80)], fecha_limite=_en(5))
-    assert [e["organization_id"] for e in escritos] == [80, 80]
+    assert [e["organization_id"] for e in escritos] == [80]
 
 
 def test_un_evento_que_la_base_rechaza_no_corta_el_lote(
@@ -327,8 +365,20 @@ def test_el_recordatorio_del_radar_nombra_al_seguidor_por_id(
 
     ((tipo, clave, payload, organization_id),) = emitir.call_args.args[0]
     assert (tipo, organization_id) == ("plazo.recordatorio", 7)
-    assert clave == "radar_recordatorio_2026-11-22:EXP-1:5:7"
+    assert clave == "radar_recordatorio:2026-11-22T08:00:00+00:00:o7:EXP-1:5:7"
     assert payload["seguidores"] == [{"user_id": 5, "organization_id": 7}]
+
+
+def test_posponer_dos_veces_el_mismo_dia_renueva_el_aviso(
+    outbox: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = {"id_externo": "EXP-1", "organization_id": 7, "user_id": 5}
+    # Las dos primeras son el mismo instante.
+    horas = ("08:00:00+00:00", "09:00:00+01:00", "10:00:00+01:00")
+    filas = [{**base, "hasta": f"2026-11-22T{hora}"} for hora in horas]
+    monkeypatch.setattr("db.radar_dismissals.pospuestos_vencidos", lambda **_k: filas)
+
+    assert mod.check_radar_postponements() == len(set(_avisos(outbox.escritos))) == 2
 
 
 def test_sin_poder_leer_los_aplazamientos_no_hay_recordatorios(

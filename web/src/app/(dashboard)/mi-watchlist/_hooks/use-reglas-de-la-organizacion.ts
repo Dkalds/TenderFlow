@@ -1,15 +1,28 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { fetchWithAuth } from "@/lib/api-client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiMutate, fetchWithAuth } from "@/lib/api-client";
+import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { watchlistKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
-import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
+import { organizacionResuelta, useActiveOrganizationId, useOrganizations } from "@/hooks/use-organization";
 import type { ApiRule, RuleBody } from "./watchlist-rule-types";
 
 /** Raíz de los endpoints de reglas (sesión por cookie, como el resto del dash). */
 export const RULES_KEY = "/api/v1/watchlist/rules";
+
+export function useEquipoRegla(ruleId: number, organizationId: number) {
+  const qc = useQueryClient();
+  const org = useOrganizations().data?.find((o) => o.id === organizationId);
+  const actualizar = useMutation({
+    meta: { errorTitle: "No se pudo actualizar la alerta de equipo" },
+    mutationFn: (cambio: Omit<Schemas["ParticipacionRegla"], "organization_id">) =>
+      apiMutate("PUT", `${RULES_KEY}/${ruleId}/equipo`, { ...cambio, organization_id: organizationId }),
+    onSettled: () => qc.invalidateQueries({ queryKey: watchlistKeys.reglasDe(organizationId) }),
+  });
+  return { actualizar, puedeEscribir: !!org && org.role !== "viewer" && !org.is_personal };
+}
 
 /**
  * Las reglas de Mi Watchlist son las de la organización activa, la misma

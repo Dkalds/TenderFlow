@@ -9,13 +9,13 @@ la alerta de la regla y la mención.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
-from tests.recorridos import abrir_oportunidad, bandeja, crear_equipo, exigir
+from tests.recorridos import abrir_oportunidad, bandeja, crear_equipo, exigir, invitar
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -104,3 +104,197 @@ def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_d
 
     # La bandeja de Bea es la suya: mencionar no se avisa a quien menciona.
     assert bandeja(bea, oid)["total"] == 0
+
+
+def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
+    """CU-04 y CU-29 — compartir no suscribe; la baja manda incluso con el aviso en cola."""
+    from db.database import connect
+    from scheduler.jobs.event_dispatch import dispatch_pending
+    from scheduler.watchlist_rules_alerts import check_rules_and_notify
+    from shared.dates import hoy_peninsular
+
+    ana = abrir_sesion("equipo-ana@example.com", client, nombre="Ana")
+    bea = abrir_sesion("equipo-bea@example.com", nombre="Bea")
+    leo = abrir_sesion("equipo-leo@example.com", nombre="Leo")
+    oid = crear_equipo(ana, "Equipo SAP", member=bea)
+    invitar(ana, oid, leo, "member")
+
+    ruta = "/watchlist/rules"
+    org = {"organization_id": oid}
+    criterio = {**org, "keyword": "SAP", "frequency": "immediate"}
+    rid = ana.post(ruta, json=criterio).json()["id"]
+    regla = f"{ruta}/{rid}"
+    equipo = f"{regla}/equipo"
+    alta = {**org, "accion": "suscribir"}
+    assert bea.get(ruta, params=org).json()["items"] == []
+    assert bea.put(equipo, json=alta).status_code == 404
+    compartir = {**criterio, "visibility": "organization"}
+    assert ana.put(regla, json=compartir).status_code == 200
+    assert bea.put(regla, json=criterio).status_code == 404
+    assert bea.put(equipo, json={**alta, "user_id": leo.user_id}).status_code == 422
+    assert bea.put(equipo, json={**alta, "organization_id": bea.organization_id}).status_code == 404
+
+    def estado():
+        (fila,) = bea.get(ruta, params=org).json()["items"]
+        assert fila["email"] is None and not fila["equipo"]["propia"]
+        return fila["equipo"]
+
+    def entrada(codigo, dias):
+        ahora = datetime.now(UTC).isoformat()
+        sembrar_licitacion(
+            codigo,
+            "Soporte SAP",
+            fecha_extraccion=ahora,
+            fecha_publicacion=ahora[:10],
+            fecha_limite=(hoy_peninsular() + timedelta(days=dias)).isoformat(),
+        )
+
+    assert not estado()["suscrita"]
+    entrada("ANTERIOR", 4)
+    assert check_rules_and_notify() == 1
+    assert bea.put(equipo, json=alta).status_code == 200
+    dispatch_pending()
+    assert bandeja(bea, oid)["total"] == 0
+    assert bandeja(leo, oid)["total"] == 0
+
+    assert bea.put(equipo, json=alta).status_code == 200
+    assert bea.put(equipo, json={**org, "accion": "asumir"}).status_code == 200
+    assert ana.put(equipo, json={**org, "accion": "asumir"}).status_code == 409
+    assert leo.put(equipo, json={**org, "accion": "urgentes"}).status_code == 200
+    entrada("URGENTE", 2)
+    entrada("NORMAL", 20)
+    assert check_rules_and_notify() == 1
+    dispatch_pending()
+    assert check_rules_and_notify() == 0
+    dispatch_pending()
+    assert bandeja(ana, oid)["total"] == 3
+    assert bandeja(bea, oid)["total"] == 2
+    assert bandeja(bea, bea.organization_id)["total"] == 0
+    assert [a["licitacion_id"] for a in bandeja(leo, oid)["items"]] == ["URGENTE"]
+    with connect() as c:
+        assert c.execute(
+            "SELECT DISTINCT recipient_email FROM pending_digests WHERE entry_id = %s", (rid,)
+        ).fetchall() == [(ana.email,)]
+
+    actual = estado()
+    assert actual["soy_responsable"] and not actual["revisada"]
+    revisar = {**org, "accion": "revisar", "ultimo_aviso": actual["ultimo_aviso"]}
+    assert leo.put(equipo, json=revisar).status_code == 409
+    assert bea.put(equipo, json=revisar).status_code == 200
+    assert estado()["revisada"]
+    entrada("SIGUIENTE", 3)
+    assert check_rules_and_notify() == 1
+    assert leo.put(equipo, json={**org, "accion": "baja"}).status_code == 200
+    dispatch_pending()
+    assert bandeja(leo, oid)["total"] == 1
+    assert not estado()["revisada"]
+    assert bea.put(equipo, json=revisar).status_code == 409
+
+    assert ana.put(regla, json={**criterio, "visibility": "private"}).status_code == 200
+    assert bea.get(ruta, params=org).json()["items"] == []
+    assert ana.put(regla, json=compartir).status_code == 200
+    assert not estado()["suscrita"] and estado()["responsable_id"] is None
+
+    assert ana.put(equipo, json={**org, "accion": "baja"}).status_code == 409
+    assert ana.put(equipo, json={**org, "accion": "asumir"}).status_code == 200
+    assert estado()["responsable_nombre"] == "Ana"
+    assert ana.put(equipo, json={**org, "accion": "soltar"}).status_code == 200
+    assert bea.put(equipo, json=alta).status_code == 200
+    assert bea.put(equipo, json={**org, "accion": "asumir"}).status_code == 200
+    for rol in ("viewer", "member"):
+        cambio = {"user_id": bea.user_id, "role": rol, "status": "active"}
+        exigir(ana.put(f"/organizations/{oid}/members/{bea.user_id}", json=cambio))
+        assert not estado()["suscrita"] and estado()["responsable_id"] is None
+
+
+def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
+    """Un aviso por ciclo, nunca si se revisa, se retira el permiso o deja de compartirse."""
+    from db.database import connect
+    from db.events import pending_events
+    from scheduler.jobs.event_dispatch import dispatch_pending
+    from scheduler.watchlist_rules_alerts import check_rules_and_notify
+
+    ana = abrir_sesion("escalado-ana@example.com", client, nombre="Ana")
+    bea = abrir_sesion("escalado-bea@example.com", nombre="Bea")
+    oid = crear_equipo(ana, "Equipo de revisión", member=bea)
+    org = {"organization_id": oid}
+    criterios = {**org, "keyword": "SAP", "frequency": "immediate", "visibility": "organization"}
+    rid = ana.post("/watchlist/rules", json=criterios).json()["id"]
+    regla = f"/watchlist/rules/{rid}"
+
+    def participar(persona, accion, codigo=200, **datos):
+        exigir(persona.put(f"{regla}/equipo", json={**org, "accion": accion, **datos}), codigo)
+
+    def estado():
+        return bea.get("/watchlist/rules", params=org).json()["items"][0]["equipo"]
+
+    def revisar():
+        participar(ana, "revisar", ultimo_aviso=estado()["ultimo_aviso"])
+
+    def recibir(codigo, horas=240):
+        ahora = datetime.now(UTC)
+        sembrar_licitacion(
+            codigo,
+            "Soporte SAP",
+            fecha_extraccion=ahora.isoformat(),
+            fecha_publicacion=ahora.date().isoformat(),
+            fecha_limite=(ahora + timedelta(hours=horas)).isoformat(),
+        )
+        assert check_rules_and_notify() == 1
+        dispatch_pending()
+
+    def vencer():
+        with connect() as c:
+            c.execute(
+                "UPDATE watchlist_rule_members SET escalar_el = now() - interval '1 minute' "
+                "WHERE rule_id = %s AND escalar_el IS NOT NULL",
+                (rid,),
+            )
+        check_rules_and_notify()
+        check_rules_and_notify()
+        return [e for e in pending_events() if e["event_type"] == "watchlist_rule.sin_revision"]
+
+    def escalados(persona):
+        return [a for a in bandeja(persona, oid)["items"] if a["type"] == "rule_sin_revision"]
+
+    participar(ana, "asumir")
+    participar(bea, "escalar", 409)
+    participar(bea, "suscribir")
+    recibir("SIN-PERMISO")
+    assert not estado()["escalado"] and not vencer()
+    participar(bea, "escalar")
+    assert estado()["escalado"] and not vencer()
+    recibir("UNO")
+    recibir("DOS")
+    assert not escalados(bea)
+    assert len(vencer()) == 1
+    dispatch_pending()
+    assert [a["licitacion_id"] for a in escalados(bea)] == ["UNO"]
+    assert not escalados(ana) and not vencer()
+    revisar()
+
+    # Una urgencia adelanta el aviso pendiente; otro expediente nunca lo retrasa.
+    recibir("LEJANO")
+    recibir("URGENTE", horas=3)
+    recibir("POSTERIOR")
+    check_rules_and_notify()
+    dispatch_pending()
+    assert [a["licitacion_id"] for a in escalados(bea)] == ["URGENTE", "UNO"]
+    assert "24 h" not in escalados(bea)[0]["title"]
+    assert not escalados(ana) and not vencer()
+    revisar()
+
+    recibir("REVISADO")
+    assert len(vencer()) == 1
+    revisar()
+    dispatch_pending()
+    recibir("CANCELADO")
+    assert len(vencer()) == 1
+    participar(bea, "no_escalar")
+    participar(bea, "escalar")
+    dispatch_pending()
+    recibir("PRIVADO")
+    assert len(vencer()) == 1
+    assert ana.put(regla, json={**criterios, "visibility": "private"}).status_code == 200
+    dispatch_pending()
+    assert [a["licitacion_id"] for a in escalados(bea)] == ["URGENTE", "UNO"]

@@ -91,6 +91,17 @@ def test_una_observacion_por_unidad_de_compra(db, lotes, adjudicado, esperadas):
     ]
 
 
+def test_no_se_mezclan_bases_de_lote_ni_se_sustituye_la_suma_por_el_expediente(db):
+    with db.connect() as c:
+        lotes = {"1": 60_000, "2": 48_400}
+        ids = sembrar_expediente(c, "IVA", lotes, ("1", 25_000), ("2", 20_000))
+        c.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE id = %s", (ids["2"],))
+
+    repo = MlDatasetRepository()
+    assert [fila["lote_id"] for fila in repo.pares_baja_por_lote()] == [ids["1"]]
+    assert repo.pares_baja_agregada() == []
+
+
 def test_excluye_duplicados_confirmados_por_lote(db):
     with db.connect() as c:
         sembrar_expediente(c, "DUP1", {"1": 100_000}, ("1", 80_000))
@@ -172,7 +183,8 @@ def test_impide_duplicados_en_cada_granularidad(db, lote_numero):
 
 def test_guardar_baja_es_idempotente_en_las_dos_granularidades(db):
     with db.connect() as c:
-        sembrar_licitacion(c, "UPS1")
+        # Solo se sirve la predicción de un lote con base acreditada.
+        sembrar_expediente(c, "UPS1", {"1": 60_000, "2": 40_000})
     repo = PrediccionesRepository()
     for p50 in (0.20, 0.99):
         repo.guardar_baja(
@@ -196,10 +208,18 @@ def test_la_prediccion_del_lote_sobrevive_a_la_reingesta(db):
         sembrar_expediente(c, "REI1", {"1": 60_000})
         sembrar_prediccion(c, "REI1", lote_numero="1")
 
-    nuevos = replace_lotes("REI1", [Lote(licitacion_id="REI1", numero="1", importe=60_000.0)])
+    lote = Lote(licitacion_id="REI1", numero="1", importe=60_000.0, importe_tipo="sin_iva")
+    nuevos = replace_lotes("REI1", [lote])
 
-    desglose = PrediccionesRepository().predicciones_por_lote("REI1")
+    repo = PrediccionesRepository()
+    desglose = repo.predicciones_por_lote("REI1")
     assert [(f["lote_id"], f["lote_numero"]) for f in desglose] == [(nuevos["1"], "1")]
+
+    # Sin base acreditada, la predicción guardada deja de servirse.
+    lote.importe_tipo = "desconocido"
+    replace_lotes("REI1", [lote])
+    assert repo.predicciones_por_lote("REI1") == []
+    assert repo.prediccion_materializada("REI1", "1") is None
 
 
 # Comparación: mide y recomienda; la granularidad servida no se mueve

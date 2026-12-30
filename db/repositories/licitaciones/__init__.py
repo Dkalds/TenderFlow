@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import and_, func, select
 
@@ -42,13 +42,14 @@ from db.repositories.licitaciones.filtros import (
 from db.repositories.licitaciones.listado import ListadoMixin
 from db.repositories.licitaciones.ml import PREFIJO_REPORTE, MlMixin, etiqueta_humana
 from db.repositories.publico import FilaLotePublico
-from db.sql_fragments import fechas_ts_lectura_activa, instante_sql
+from db.sql_fragments import PLAZO_EFECTIVO_SQL, fechas_ts_lectura_activa, instante_sql
 from shared.estados import abierta_core
 
 __all__ = [
     "PREFIJO_REPORTE",
     "DriftRow",
     "ExportPdfRow",
+    "FilaLoteFicha",
     "HistorialRow",
     "LicitacionLoteRow",
     "LicitacionRepository",
@@ -120,6 +121,18 @@ _COLS_DETALLE = (
 
 class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
     """Acceso de lectura a la tabla ``licitaciones``."""
+
+    def peso_precio_ted(self, canonica: str) -> float | None:
+        with connect_read() as conn:
+            row = conn.execute(
+                "SELECT l.peso_precio_pct FROM licitaciones_duplicados d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.canonical_id = %s AND d.status = 'confirmed' AND l.fuente = 'ted' "
+                "AND l.peso_precio_pct BETWEEN 0 AND 100 "
+                "ORDER BY l.fecha_pub_d DESC NULLS LAST, l.id_externo LIMIT 1",
+                (canonica,),
+            ).fetchone()
+        return float(row[0]) if row else None
 
     def get_by_id(self, id_externo: str) -> dict[str, Any] | None:
         """Las columnas de ``_COLS_DETALLE`` del expediente, o None."""
@@ -325,7 +338,12 @@ class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
             return typed_rows(HistorialRow, rows_to_dicts(cur))
 
 
-def lotes_de(id_externo: str) -> list[FilaLotePublico]:
+class FilaLoteFicha(FilaLotePublico):
+    id: int
+    importe_tipo: Literal["sin_iva", "con_iva", "desconocido"] | None
+
+
+def lotes_de(id_externo: str) -> list[FilaLoteFicha]:
     """Lotes de un expediente, ordenados por número (C1.4).
 
     `db/repositories/publico.py` ya tenía esta consulta para la superficie
@@ -340,12 +358,14 @@ def lotes_de(id_externo: str) -> list[FilaLotePublico]:
     números que no son enteros ("1.A", "Lote 3"), que existen en PLACSP.
     """
     sql = (
-        "SELECT numero, titulo, cpv, importe, fecha_limite FROM lotes "
-        "WHERE licitacion_id = %s "
+        "SELECT lo.id, lo.numero, lo.titulo, lo.cpv, lo.importe, lo.importe_tipo, "
+        f"{PLAZO_EFECTIVO_SQL} AS fecha_limite "
+        "FROM lotes lo JOIN licitaciones l ON l.id_externo = lo.licitacion_id "
+        "WHERE lo.licitacion_id = %s "
         "ORDER BY CASE WHEN numero ~ '^[0-9]+$' THEN CAST(numero AS INTEGER) END, numero"
     )
     with connect_read() as c:
-        return typed_rows(FilaLotePublico, rows_to_dicts(c.execute(sql, (id_externo,))))
+        return typed_rows(FilaLoteFicha, rows_to_dicts(c.execute(sql, (id_externo,))))
 
 
 def licitaciones_por_lote(ids: list[str]) -> list[LicitacionLoteRow]:
@@ -362,7 +382,8 @@ def licitaciones_por_lote(ids: list[str]) -> list[LicitacionLoteRow]:
         "SELECT l.id_externo, l.titulo, l.organo_contratacion, l.importe, "
         "       l.cpv, l.estado, l.ccaa, l.fecha_publicacion, l.fecha_limite, l.url, "
         "       lo.numero AS lote_numero, lo.titulo AS lote_titulo, lo.cpv AS lote_cpv, "
-        "       lo.importe AS lote_importe, lo.fecha_limite AS lote_fecha_limite "
+        "       lo.importe AS lote_importe, CASE WHEN lo.id IS NOT NULL THEN "
+        f"       {PLAZO_EFECTIVO_SQL} END AS lote_fecha_limite "
         "FROM licitaciones l "
         "LEFT JOIN lotes lo ON lo.licitacion_id = l.id_externo "
         f"WHERE l.id_externo IN ({marcadores}) "

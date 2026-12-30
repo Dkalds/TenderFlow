@@ -843,7 +843,9 @@ def _titulo_de_regla(regla: JsonDict, n: int) -> str:
     return f"{n} licitacion(es) nueva(s) para «{nombre}»"
 
 
-def _campana_de_regla(regla: JsonDict, licitaciones: list[str], created_at: str) -> int:
+def _campana_de_regla(
+    regla: JsonDict, licitaciones: list[str], created_at: str, evento: int | None = None
+) -> int:
     """Una fila de campana por licitación, con ``rule_id``. Devuelve las nuevas.
 
     Idempotente: la puerta hace ``ON CONFLICT DO NOTHING`` sobre la identidad
@@ -853,7 +855,8 @@ def _campana_de_regla(regla: JsonDict, licitaciones: list[str], created_at: str)
     """
     from psycopg import errors as pg_errors
 
-    from db.notifications import insert_user_notifications
+    from db.notifications import insert_user_notifications, insertar_avisos_equipo
+    from services.email_digest import cierra_pronto
 
     rule_id = int(regla["id"])
     organization_id = regla.get("organization_id")
@@ -873,7 +876,7 @@ def _campana_de_regla(regla: JsonDict, licitaciones: list[str], created_at: str)
         )
     raw_user_id = regla.get("user_id")
     try:
-        return insert_user_notifications(
+        nuevas = insert_user_notifications(
             type_="rule_match",
             title=_titulo_de_regla(regla, len(licitaciones)),
             filas=filas,
@@ -886,6 +889,18 @@ def _campana_de_regla(regla: JsonDict, licitaciones: list[str], created_at: str)
     except pg_errors.UndefinedTable as exc:
         log.warning("user_notifications_write_skip", error=str(exc)[:100])
         return 0
+    if regla.get("visibility") == "organization" and raw_user_id is not None and evento is not None:
+        nuevas += insertar_avisos_equipo(
+            rule_id=rule_id,
+            organization_id=int(organization_id),
+            titular=int(raw_user_id),
+            evento=evento,
+            created_at=created_at,
+            titulo=f"Alerta de equipo · {regla.get('nombre') or regla.get('keyword') or rule_id}",
+            filas=filas,
+            urgentes=[i for i in licitaciones if cierra_pronto(textos.get(i, {}))],
+        )
+    return nuevas
 
 
 def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
@@ -925,8 +940,10 @@ def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
     return len(licitaciones)
 
 
-def _canal_regla(canal: Canal, evento: EventoPendiente, resultado: ResultadoDespacho) -> None:
-    """Campana y digest de ``watchlist_rule.matched``, con la regla leída ahora."""
+def _canal_regla(
+    canal: Canal, evento: EventoPendiente, spec: EspecificacionEvento, resultado: ResultadoDespacho
+) -> None:
+    """Reparte las alertas de equipo con la regla leída ahora."""
     from db.repositories.watchlist_rules import fila_de_regla
 
     payload = evento.get("payload") or {}
@@ -934,12 +951,32 @@ def _canal_regla(canal: Canal, evento: EventoPendiente, resultado: ResultadoDesp
     if regla is None:
         log.info("event_dispatch_regla_borrada", event_id=evento.get("id"))
         return
+    mismo_equipo = regla.get("organization_id") == evento.get("organization_id")
+    if not regla.get("active", True) or not mismo_equipo:
+        return
+    if spec.tipo == "watchlist_rule.sin_revision":
+        from db.notifications import insertar_escalado
+
+        if canal == "in_app" and regla.get("user_id") and evento["organization_id"] is not None:
+            resultado.in_app += insertar_escalado(
+                int(regla["id"]),
+                evento["organization_id"],
+                int(regla["user_id"]),
+                int(payload["aviso"]),
+            )
+        return
+    # Una regla que era privada al evaluar o lo es ahora no sale al equipo.
+    compartida = regla.get("visibility") == "organization" and payload.get("regla_compartida")
     licitaciones = _ids(payload.get("licitaciones"))
     if canal == "in_app":
         created_at = str(evento.get("created_at") or now_utc_iso())
-        resultado.in_app += _campana_de_regla(regla, licitaciones, created_at)
+        resultado.in_app += _campana_de_regla(
+            regla, licitaciones, created_at, evento["id"] if compartida else None
+        )
     elif canal == "digest" and regla.get("email") and licitaciones:
         resultado.digest += _encolar_digest(regla, licitaciones)
+    elif canal == "webhook" and compartida:
+        resultado.webhooks += _canal_webhook(evento, spec)
 
 
 def _entradas_de_watchlist(payload: JsonDict) -> dict[int, JsonDict]:
@@ -1004,8 +1041,8 @@ def _canal_cache() -> None:
 def _despachar_canal(
     canal: Canal, evento: EventoPendiente, spec: EspecificacionEvento, resultado: ResultadoDespacho
 ) -> None:
-    if spec.tipo == "watchlist_rule.matched" and canal in ("in_app", "digest"):
-        _canal_regla(canal, evento, resultado)
+    if spec.tipo in ("watchlist_rule.matched", "watchlist_rule.sin_revision"):
+        _canal_regla(canal, evento, spec, resultado)
     elif spec.tipo == "watchlist_match" and canal == "digest":
         _digest_de_watchlist(evento, resultado)
     elif canal == "in_app":

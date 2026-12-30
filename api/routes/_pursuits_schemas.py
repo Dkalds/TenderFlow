@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 
-class PursuitTaskCreate(BaseModel):
+class _EsfuerzoTarea(BaseModel):
+    horas_estimadas: float | None = Field(default=None, gt=0, le=10000, multiple_of=0.01)
+    dependencias: list[Annotated[int, Field(gt=0, le=2147483647)]] | None = Field(
+        default=None, max_length=100, description="Tareas previas de la misma oferta; [] las quita."
+    )
+
+
+class PursuitTaskCreate(_EsfuerzoTarea):
     """Alta de una tarea. `vence` es `YYYY-MM-DD` o ausente."""
 
     titulo: str = Field(..., min_length=1, max_length=300)
@@ -15,7 +22,7 @@ class PursuitTaskCreate(BaseModel):
     vence: str | None = Field(default=None, max_length=10)
 
 
-class PursuitTaskPatch(BaseModel):
+class PursuitTaskPatch(_EsfuerzoTarea):
     """Cambios sobre una tarea. Ausente = no tocar.
 
     `limpiar_responsable` y `limpiar_vence` existen porque `null` ya significa
@@ -31,9 +38,12 @@ class PursuitTaskPatch(BaseModel):
     )
     limpiar_responsable: bool = False
     limpiar_vence: bool = False
+    limpiar_horas: bool | None = None
 
 
 class PursuitTaskOut(BaseModel):
+    horas_estimadas: float | None = None
+    dependencias: list[int] = Field(default_factory=list)
     id: int
     pursuit_id: int
     organization_id: int
@@ -179,6 +189,7 @@ class KitItemBody(BaseModel):
 
     clave: str = Field(min_length=1, max_length=120)
     listo: bool
+    huella: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
 
 class KitResponsableBody(BaseModel):

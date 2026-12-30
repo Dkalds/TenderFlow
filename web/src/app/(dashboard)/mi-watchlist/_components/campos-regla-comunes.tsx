@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Los seis campos base compartidos entre el alta rápida (`nueva-regla-card.tsx`)
+ * Los seis campos base compartidos entre el alta rápida (`formulario-nueva-regla.tsx`)
  * y el panel de edición (`rule-form-fields.tsx`): palabra clave, tecnología,
  * CPV, importe mínimo, comunidad autónoma y frecuencia de notificación. Más las
  * parejas de dos de ellos, importe máximo y provincia, que son solo del panel.

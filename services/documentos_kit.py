@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date
 from decimal import Decimal
 from typing import Final
 
@@ -38,6 +37,7 @@ from services.plantillas_kit import (
     redactar,
 )
 from services.pursuits import PursuitNotFoundError
+from shared.dates import hoy_peninsular
 from shared.dto import DatosLicitador
 from shared.tender_facts import EvidenceRef, FactItem
 
@@ -210,7 +210,7 @@ def _reunir(
         nif=nif,
         licitador=ajustes.datos_licitador or DatosLicitador(),
         capacidad=OrganizationCapabilitiesRepository().get(organization_id),
-        hoy=date.today(),
+        hoy=hoy_peninsular(),
     )
     ficha = get_fact_sheet(licitacion_id) if plantilla == "deuc" else None
     if ficha is not None and ficha.facts is not None:

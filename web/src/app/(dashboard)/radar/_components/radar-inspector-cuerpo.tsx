@@ -10,6 +10,7 @@ import type { RadarTender } from "@/hooks/use-radar";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { daysLeft, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { urgency } from "./radar-shared";
+import { RadarDecision } from "./radar-decision";
 
 /**
  * Cuerpo del inspector: los ocho datos del anuncio, el desglose del score, la
@@ -44,6 +45,10 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       tabIndex={0}
       className="focus-visible:ring-ring relative min-h-0 flex-1 overflow-y-auto px-4.5 pt-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
+      <div className="mb-4">
+        <SectionTitle as="h3">Siguiente paso</SectionTitle>
+        <RadarDecision tender={tender} />
+      </div>
       <div className="border-divider bg-divider mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border">
         <Fact label="Órgano" value={tender.organo_contratacion} />
         <Fact label="Importe" value={tender.importe != null ? formatCurrency(tender.importe) : null} variant="cifra" />
@@ -80,7 +85,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
         Desglose de score
       </SectionTitle>
       <div className="mb-5.5">
-        <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} />
+        <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} explicacion={tender.explicacion} />
       </div>
 
       <SectionTitle as="h3">Línea de tiempo</SectionTitle>

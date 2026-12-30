@@ -28,6 +28,20 @@ class TestContratoDelDescarte:
         body = RadarDismissalBody(id_externo="EXP-1")
         assert body.accion == "descartar"
         assert body.dias is None
+        assert body.revisar_si is None and not body.equipo
+
+    @pytest.mark.parametrize(
+        "opciones",
+        [
+            {"equipo": True, "motivo": "   "},
+            {"equipo": True, "motivo": "Falta personal", "accion": "posponer", "dias": 7},
+            {"accion": "silenciar", "dias": 3, "revisar_si": "plazo"},
+            {"revisar_si": "otra"},
+        ],
+    )
+    def test_justificacion_y_aviso_solo_al_descartar(self, opciones: dict[str, object]) -> None:
+        with pytest.raises(ValidationError):
+            RadarDismissalBody.model_validate({"id_externo": "EXP-1", **opciones})
 
     def test_silenciar_exige_dias(self) -> None:
         """Sin esto, silenciar sin `dias` escribiría un descarte permanente

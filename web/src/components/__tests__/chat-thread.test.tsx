@@ -68,6 +68,37 @@ afterEach(() => {
 });
 
 describe("ChatThread mientras se emite una respuesta", () => {
+  it("distingue los fragmentos incluidos de lo pendiente y de las citas", () => {
+    const documento = { id_externo: "A", tipo: "legal", status: "extracted", fragmentos: 4, vectores: 2, incluidos: 1 };
+    const respuesta: ChatTurn = {
+      ...respuesta1,
+      askMeta: {
+        contexto: "licitacion",
+        cobertura: [
+          { ...documento, documento_id: 1, filename: "PCAP.pdf" },
+          { ...documento, documento_id: 2, filename: "PPT.pdf", vectores: 0 },
+          {
+            ...documento,
+            documento_id: 3,
+            filename: "Anexo.pdf",
+            status: "pending",
+            fragmentos: 0,
+            vectores: 0,
+            incluidos: 0,
+          },
+        ],
+      },
+    };
+    render(hilo([pregunta1, respuesta], false));
+    fireEvent.click(screen.getByText("Cobertura parcial de los pliegos"));
+    expect(screen.getByText(/A · PCAP.pdf/).closest("li")).toHaveTextContent("búsqueda por significado en 2 de 4");
+    expect(screen.getByText(/A · PPT.pdf/).closest("li")).toHaveTextContent(
+      "1 fragmento incluido · solo búsqueda por texto",
+    );
+    expect(screen.getByText(/A · Anexo.pdf/).closest("li")).toHaveTextContent("pendiente");
+    expect(screen.queryByText(/Citado del pliego/)).not.toBeInTheDocument();
+  });
+
   it("solo vuelve a parsear el turno cuyo texto cambió", () => {
     const { rerender } = render(hilo([pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un" }]));
     expect(parseados).toEqual(["Tres meses.", "Un"]);

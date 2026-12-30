@@ -231,6 +231,32 @@ def test_el_item_lleva_el_responsable_de_su_tarea(
     ) == esperado
 
 
+def test_rectificar_el_sobre_exige_revalidar_sin_perder_la_tarea(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (original,) = construir_kit("EXP-1", [_doc("DEUC", "sobre_a")]).items
+    eventos = [
+        _evento({"clave": original.clave, "tarea_id": 9}),
+        _evento({"clave": original.clave, "listo": True, "huella": original.huella}),
+    ]
+    monkeypatch.setattr(kit_mod._repo, "kit_events", lambda org, pid: eventos)
+
+    igual, cambiado = (
+        construir_kit(
+            "EXP-1",
+            [_doc("DEUC", sobre)],
+            organization_id=7,
+            pursuit_id=3,
+            tareas={9: {"id": 9}},
+        ).items[0]
+        for sobre in ("sobre_a", "sobre_b")
+    )
+
+    assert igual.listo
+    assert cambiado.revisar and not cambiado.listo
+    assert (cambiado.marcado_por, cambiado.tarea_id) == (1, 9)
+
+
 _GARANTIA = _doc("Garantía provisional")
 _CLAVE = clave_de(0, _GARANTIA)
 

@@ -297,7 +297,7 @@ def test_las_senales_leen_licitaciones_una_sola_vez(monkeypatch: pytest.MonkeyPa
     sql, params = capturado["sql"], capturado["params"]
     assert len(re.findall(r"FROM licitaciones\b", sql)) == 1
     assert sql.count("%s") == len(params)
-    assert params[:3] == (21, 7, "SAP")
+    assert params[:4] == (21, 7, 21, "SAP")
     assert params[-3:] == ("ORACLE", "Madrid", 9)
 
 

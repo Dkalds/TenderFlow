@@ -9,7 +9,7 @@ import type { Pursuit } from "@/hooks/use-pursuits";
 import { useAsistente } from "@/lib/asistente-store";
 import { triggerDownload } from "@/lib/export";
 
-// Trae Radix Dialog y solo se abre en el comité: llega al pulsar «Presentar».
+// Trae Radix Dialog y solo se abre en el comité.
 const PresentacionComite = dynamic(() => import("./presentacion-comite").then((modulo) => modulo.PresentacionComite));
 
 /**
@@ -40,7 +40,7 @@ export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
     <div className="flex flex-none flex-wrap items-center gap-2">
       <Button ref={presentarRef} type="button" variant="outline" size="sm" onClick={() => setPresentando(true)}>
         <Presentation aria-hidden="true" />
-        Presentar
+        Presentar al comité
       </Button>
       {presentando ? (
         <PresentacionComite pursuit={pursuit} onCerrar={() => setPresentando(false)} volverA={presentarRef} />
