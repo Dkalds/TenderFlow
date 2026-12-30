@@ -10803,9 +10803,14 @@ export interface components {
         Estacionalidad: {
             /**
              * Count
-             * @description Media de licitaciones publicadas ese mes del año, con un decimal.
+             * @description `media` redondeada al entero.
              */
             count: number;
+            /**
+             * Media
+             * @description Media de licitaciones publicadas ese mes del año, con un decimal.
+             */
+            media?: number | null;
             /** Mes Numero */
             mes_numero: number;
         };
@@ -22623,7 +22628,7 @@ export interface operations {
                 band?: string | null;
                 /** @description Filter by tecnologia (se aplica al universo, antes del top-N) */
                 tecnologia?: string | null;
-                /** @description CSV de id_externo (maximo 500): puntua exactamente esas licitaciones (alineado a la pagina del listado), ignorando min_score/band/limit/tecnologia */
+                /** @description CSV de id_externo (maximo 500): puntua exactamente esas licitaciones (alineado a la pagina del listado), ignorando min_score/band/limit. tecnologia no filtra filas, pero si cuenta en la puntuacion. */
                 ids?: string | null;
                 /** @description Excluye del ranking las senales que el usuario descarto, antes de ordenar y cortar. Se ignora en modo ids. */
                 exclude_dismissed?: boolean;

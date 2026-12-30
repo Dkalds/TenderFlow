@@ -20,7 +20,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from psycopg.errors import CheckViolation
+from pydantic import ValidationError
 
+from api.routes._pursuits_schemas import PursuitTaskCreate, PursuitTaskPatch
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
@@ -424,6 +426,24 @@ def test_la_misma_accion_como_tarea_no_se_duplica(
     create_task(user_id, pursuit_id, titulo=" llamar al órgano ", vence=vence)
 
     assert [t[1] for t in _tareas(org_id, pursuit_id)] == [esperado]
+
+
+def test_la_fecha_escrita_sin_texto_la_hereda_la_primera_tarea(tmp_db: object) -> None:
+    user_id, org_id, pursuit_id = _con_accion_manual("solo-fecha", "", "2027-01-10")
+
+    create_task(user_id, pursuit_id, titulo="Pedir el aval")
+
+    assert _proxima(org_id, pursuit_id) == ("Pedir el aval", "2027-01-10")
+
+
+@pytest.mark.parametrize("dto", [PursuitTaskCreate, PursuitTaskPatch])
+def test_el_titulo_de_una_tarea_se_guarda_sin_espacios_sobrantes(
+    dto: type[PursuitTaskCreate | PursuitTaskPatch],
+) -> None:
+    """La próxima acción sale de él, y el PATCH de la oportunidad compara sin espacios."""
+    assert dto(titulo=" Pedir el aval ").titulo == "Pedir el aval"
+    with pytest.raises(ValidationError):
+        dto(titulo="   ")
 
 
 @pytest.mark.parametrize("repetida", [False, True])

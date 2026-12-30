@@ -192,10 +192,11 @@ def adoptar_accion_manual(
         "WHERE id = %s AND organization_id = %s FOR NO KEY UPDATE",
         (pursuit_id, organization_id),
     ).fetchone()
-    if accion is None or not accion[0]:
+    if accion is None or not (accion[0] or accion[1]):
         return None
-    titulo, vence = str(accion[0])[:MAX_TITULO], accion[1]
-    repetida = titulo_nuevo is not None and titulo_nuevo.strip().casefold() == titulo.casefold()
+    titulo, vence = str(accion[0] or "")[:MAX_TITULO], accion[1]
+    # Solo la fecha, sin texto, no da para una tarea: la hereda la que se crea.
+    repetida = not titulo or (titulo_nuevo or "").strip().casefold() == titulo.casefold()
     hay_abiertas = conn.execute(
         "SELECT 1 FROM pursuit_tasks WHERE organization_id = %s AND pursuit_id = %s "
         "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL LIMIT 1",
