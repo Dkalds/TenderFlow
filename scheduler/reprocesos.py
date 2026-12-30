@@ -58,6 +58,8 @@ from typing import TYPE_CHECKING
 from db.database import get_cursor, set_cursor
 from observability.alerts import AlertLevel, notify
 from observability.logging import configure_logging, get_logger
+from scraper.bulk_downloader import descargas_hasta
+from scraper.resilience import PlazoAgotadoError
 from shared.dates import instante_utc
 from shared.github_actions import runs_sin_terminar
 
@@ -86,6 +88,8 @@ _PRIMER_MES_ADSCRIPCION = "2025-01"
 _MESES_TED = 6
 #: Días entre dos pasadas de un reproceso que se repite por datos (``repetir_si``).
 _DIAS_ENTRE_REPETICIONES = 7
+#: Días cortándose en el mismo ZIP antes de avisar.
+_DIAS_SIN_AVANZAR = 3
 
 
 @dataclass(frozen=True)
@@ -592,6 +596,17 @@ def _completada(reproceso: Reproceso) -> int:
     return int((get_cursor(_fila(reproceso.nombre)) or {}).get("last_modified") or 0)
 
 
+def _sin_avanzar(reproceso: Reproceso, completada: int) -> bool:
+    """¿Lleva días cortándose en el mismo trozo? Entonces ya no es una mala noche."""
+    fila = get_cursor(_fila(reproceso.nombre)) or {}
+    if str(fila.get("etag") or "") != str(reproceso.version):
+        # Se cortó en el primer trozo: la cuenta empieza ahora.
+        _guardar(reproceso.nombre, completada=completada, en_curso=reproceso.version)
+        return False
+    ultima = instante_utc(fila.get("updated_at"))
+    return ultima is not None and datetime.now(UTC) - ultima >= timedelta(days=_DIAS_SIN_AVANZAR)
+
+
 def terminado(nombre: str, registro: tuple[Reproceso, ...] = REPROCESOS) -> bool:
     """¿Se completó su versión actual? Sin fila de estado, no."""
     (reproceso,) = (r for r in registro if r.nombre == nombre)
@@ -620,6 +635,7 @@ def correr(
     Devuelve ``False`` si alguno lanzó. Ese se queda donde estaba, no frena a
     los demás y la noche siguiente se vuelve a intentar.
     """
+    limite = time.monotonic() + presupuesto_s
     inicio = reloj()
     mirado = inicio
     for reproceso in registro:
@@ -648,7 +664,8 @@ def correr(
                     if ceder():
                         log.info("reprocesos_cede_a_la_ingesta", reproceso=reproceso.nombre)
                         return ok
-                avance = reproceso.trozo(cursor)
+                with descargas_hasta(limite):
+                    avance = reproceso.trozo(cursor)
                 cursor = avance.cursor
                 for clave, n in avance.contadores.items():
                     totales[clave] = totales.get(clave, 0) + n
@@ -664,6 +681,11 @@ def correr(
                 if avance.pausa:
                     break
         except Exception as exc:
+            if isinstance(exc, PlazoAgotadoError) and not _sin_avanzar(reproceso, completada):
+                log.info(
+                    "reprocesos_presupuesto_agotado", reproceso=reproceso.nombre, motivo=str(exc)
+                )
+                return ok
             ok = False
             log.exception("reproceso_fallido", reproceso=reproceso.nombre, cursor=cursor)
             notify(
