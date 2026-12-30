@@ -65,6 +65,15 @@ export const EJEMPLOS = [
   "¿Qué es un PCAP y qué contiene?",
 ];
 
+/** Con las preguntas encendidas: contratos, un ranking, una cifra y lo que vence. */
+export const EJEMPLOS_PREGUNTA = [
+  "licitaciones de SAP en defensa con una baja superior al 20 %",
+  "contratos de Oracle que vencen en los próximos seis meses",
+  "quién gana más contratos de ciberseguridad en sanidad",
+  "cuánto se ha licitado de SAP en 2025 y en 2026",
+  "licitaciones con una tarifa de más de 60 €/hora",
+];
+
 /** Lo que admite el deslizador «Resultados»: la primera tanda de una búsqueda. */
 export const MIN_TOP_K = 1;
 export const MAX_TOP_K = 50;

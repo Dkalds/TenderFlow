@@ -16,13 +16,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 _SCAN_DIRS = ("api", "db", "scheduler", "scraper", "services")
 
-_ALLOWED_FILES = frozenset(
-    {
-        "db/sql_fragments.py",
-        # Calcula la fórmula rota a propósito, para medir el delta (`make audit-truth`).
-        "db/domain_truth_audit.py",
-    }
-)
+_ALLOWED_FILES = frozenset({"db/sql_fragments.py"})
 
 _ROTA_SQL = re.compile(
     r"\(\s*l\.importe\s*-\s*a\.importe_adjudicado\s*\)"

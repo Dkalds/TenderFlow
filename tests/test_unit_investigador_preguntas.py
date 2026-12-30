@@ -280,6 +280,12 @@ def test_listado(bd: _Bd) -> None:
     assert bd.firmes == {"SAP": ["s/4hana"]}
 
 
+def test_la_ficha_que_vuelve_no_lleva_la_comunidad_que_no_filtra(bd: _Bd) -> None:
+    """La pantalla la enseña tal cual: «Andalucía o Málaga» sería falso, solo se filtra Málaga."""
+    r = _responder(ccaa=("Andalucía", "Madrid"), provincia=("Málaga",))
+    assert (r.ficha.ccaa, r.ficha.provincia) == (("Madrid",), ("Málaga",))
+
+
 def test_cercanos_solo_si_no_hay_ninguno(bd: _Bd) -> None:
     _responder(baja_min=20)
     assert bd.cercanos_pedidos == []

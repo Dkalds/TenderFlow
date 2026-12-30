@@ -10,9 +10,16 @@
  */
 
 import { ArrowUpRight } from "lucide-react";
-import { EJEMPLOS } from "../_lib/config-storage";
+import { EJEMPLOS, EJEMPLOS_PREGUNTA } from "../_lib/config-storage";
 
-export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => void }) {
+export function ConsultasDeEjemplo({
+  onPick,
+  preguntas = false,
+}: {
+  onPick: (consulta: string) => void;
+  /** La frase la lee la IA y responde ella, no el asistente. */
+  preguntas?: boolean;
+}) {
   return (
     <>
       <section aria-labelledby="investigador-ejemplos" className="min-w-0 basis-full pt-2">
@@ -20,7 +27,7 @@ export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => v
           Prueba con
         </h3>
         <ul className="divide-divider border-divider divide-y border-b">
-          {EJEMPLOS.map((ejemplo) => (
+          {(preguntas ? EJEMPLOS_PREGUNTA : EJEMPLOS).map((ejemplo) => (
             <li key={ejemplo}>
               <button
                 type="button"
@@ -38,8 +45,9 @@ export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => v
         </ul>
       </section>
       <p className="text-tf-meta text-muted-foreground min-w-0 flex-1 basis-72 py-1 text-pretty">
-        El lugar, el importe o «abiertas» se leen como filtros. Si es una pregunta, el asistente la responde y cita los
-        expedientes que usa.
+        {preguntas
+          ? "Puedes preguntar por tecnología, organismo, empresa, lugar, importe, baja, tarifa y fechas, y seguir afinando con otra frase."
+          : "El lugar, el importe o «abiertas» se leen como filtros. Si es una pregunta, el asistente la responde y cita los expedientes que usa."}
       </p>
     </>
   );

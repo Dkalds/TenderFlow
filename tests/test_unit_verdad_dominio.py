@@ -35,11 +35,7 @@ _EN_RANGO: dict[str, Any] = {
         "por_fuente": [_fuente("placsp", 1000, 100, 10.0), _fuente("nueva", 3, 3, 100)]
     },
     "ute": {"pct_filas_afectadas": 0.0, "filas_afectadas": 0, "total_filas": 10},
-    "baja": {
-        "baja_media_pct_por_adjudicacion": 20.0,
-        "baja_media_pct_por_licitacion": 19.5,
-        "delta_puntos": 0.5,
-    },
+    "baja": {"baja_media_pct": 20.0, "n_excluidas": 0, "n_pares": 10, "pct_excluidas": 0.0},
     "ml_proba": {
         "umbral": 0.7,
         "puntuadas": 10,
@@ -130,7 +126,7 @@ def test_una_seccion_que_no_pudo_medirse_es_error_y_no_tumba_las_demas() -> None
 
 
 def test_sin_dato_no_hay_metrica() -> None:
-    secciones = _por_clave(baja={"delta_puntos": None}, fechas_imposibles={})
+    secciones = _por_clave(baja={"pct_excluidas": None}, fechas_imposibles={})
 
     assert secciones["baja"].metricas[0].valor is None
     assert secciones["baja"].estado == "ok"

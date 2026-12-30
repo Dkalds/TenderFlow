@@ -9,6 +9,7 @@ La IA convierte la frase en una ficha de filtros y la respuesta sale de la base
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 
 from api.concurrency import run_db, run_llm
 from api.tenancy import require_organization
@@ -21,6 +22,23 @@ from shared.dto import PreguntaIn, RespuestaInvestigador
 from shared.identity import Principal, sujeto_del_principal
 
 router = APIRouter(prefix="/investigador", tags=["investigador"])
+
+
+class EstadoPreguntas(BaseModel):
+    activo: bool
+
+
+@router.get(
+    "/preguntar",
+    summary="Dice si quien pregunta tiene encendidas las preguntas",
+    responses={
+        401: {"description": "Autenticación inválida"},
+        403: {"description": "Sin membresía en la organización pedida"},
+    },
+)
+async def estado_preguntas(ctx: Principal = Depends(require_organization())) -> EstadoPreguntas:
+    """La pantalla avisa de que la frase va a la IA antes de que se escriba."""
+    return EstadoPreguntas(activo=await run_db(preguntas.preguntas_activas, ctx.get("email")))
 
 
 @router.post(

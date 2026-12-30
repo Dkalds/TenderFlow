@@ -162,5 +162,5 @@ def test_notify_sin_los_dos_parametros_no_deduplica(smtp, ventanas):
 def test_notify_suelta_la_ventana_si_el_correo_no_sale(smtp, ventanas):
     """Un SMTP caído un día no puede callar la alerta el resto de la semana."""
     smtp.return_value = False
-    assert _avisar() == "enviada"
+    assert _avisar() == "fallida"
     ventanas.release.assert_called_once_with("alert:monitor:crit", holder="observability.alerts")

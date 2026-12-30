@@ -11,13 +11,23 @@ from typing import Any
 
 import pytest
 
-from db.database import connect
+from db.database import connect, connect_read
+from db.monitorizacion import adjudicaciones_ultimas_24h
 from db.repositories.adjudicaciones import AdjudicacionRepository
+from db.repositories.bajas import filas_bajas_agregadas
 from db.repositories.ml_dataset import MlDatasetRepository
 from db.repositories.pricing import PricingRepository
 from db.repositories.pursuits import PursuitRepository
+from db.repositories.similares import candidatos_a_predecesor
+from db.sql_fragments import bajas_por_lote_sql
 from db.upsert import Licitacion, upsert_licitaciones
+from services.analytics.forecast_svc import RetenderingFilters, get_retendering_forecast
+from services.analytics.organo_detail import _adj_lookup_for
+from services.analytics.resumen import TopLicitacionesFilters, get_top_licitaciones
 from services.competitive.batallas import construir_batallas
+from services.ml.scoring import prediccion_baja
+from services.similares import _a_candidato
+from tests.glosario import ejemplos_sql_del_glosario
 from tests.usuarios import crear_organizacion
 
 _RIVAL = "A11111111"
@@ -48,7 +58,7 @@ def _expediente(
             )
 
 
-def _adjudicar(lic: str, nif: str, importe: float, lote: str | None = None) -> None:
+def _adjudicar(lic: str, nif: str, importe: float | None, lote: str | None = None) -> None:
     """Sin `empresa_id`, la clave del competidor es su NIF normalizado (`empresa_key_sql`)."""
     with connect() as conn:
         conn.execute(
@@ -229,3 +239,236 @@ def test_competidores_no_mide_un_lote_sin_base_sin_iva(tmp_db: object) -> None:
         "SIN-IMPORTE": None,
         "CON-IVA": None,
     }
+
+
+# ── La misma regla en todas las superficies que enseñan una baja (ADR-049) ──
+
+_TODOS = [
+    "LIMPIO",
+    "PARCIALES",
+    "SIN-DECIR-LOTE",
+    "TED",
+    "UNITARIO",
+    "AGREGADO",
+    "ESTIMADO",
+    "INCOMPLETO",
+]
+
+
+@pytest.fixture
+def pares(tmp_db: object) -> None:
+    """Una baja de verdad (10 %) y siete adjudicaciones que no son una puja por el total."""
+    for lic in _TODOS:
+        lotes = {"1": 100_000.0, "2": 900_000.0} if lic == "SIN-DECIR-LOTE" else None
+        _expediente(lic, lotes=lotes)
+    for lic, importe in (
+        ("LIMPIO", 900_000.0),
+        ("PARCIALES", 300_000.0),
+        ("PARCIALES", 310_000.0),
+        ("PARCIALES", 320_000.0),
+        ("SIN-DECIR-LOTE", 90_000.0),
+        ("TED", 1_000_000.0),
+        ("UNITARIO", 40.0),
+        ("AGREGADO", 500_000.0),
+        ("ESTIMADO", 600_000.0),
+        ("INCOMPLETO", 600_000.0),
+    ):
+        _adjudicar(lic, _RIVAL, importe)
+    _adjudicar("INCOMPLETO", _OTRO, None)
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET organo_contratacion = 'Ayuntamiento de Prueba'")
+        for campo, lic in (
+            ("importe_base_sin_iva = NULL", "ESTIMADO"),
+            ("fuente = 'ted'", "TED"),
+            ("estado = 'AGR'", "AGREGADO"),
+        ):
+            conn.execute(
+                f"UPDATE licitaciones SET {campo} WHERE id_externo = %s",  # noqa: S608 -- literales de este test
+                (lic,),
+            )
+
+
+def _bajas_del_ranking() -> dict[str, float]:
+    [fila] = filas_bajas_agregadas(
+        group_by="organo",
+        filtro_base="TRUE",
+        min_contratos=1,
+        cpv_prefix=None,
+        ccaa=None,
+        limit=10,
+        fecha_desde=None,
+        fecha_hasta=None,
+        importe_min=None,
+    )
+    assert fila["contratos"] == 1
+    return {"LIMPIO": float(fila["baja_media_pct"])}
+
+
+def _bajas_de_competidores() -> dict[str, float]:
+    return {
+        f["licitacion_id"]: round(100 * (1 - f["importe_adjudicado"] / f["presupuesto_efectivo"]))
+        for f in AdjudicacionRepository().load_for_competitors()
+        if f["presupuesto_efectivo"]
+    }
+
+
+def _bajas_de_la_ficha_del_organo() -> dict[str, float]:
+    filas = AdjudicacionRepository().mejor_adjudicacion_por_licitacion(
+        "Ayuntamiento de Prueba", _TODOS
+    )
+    assert len(filas) == len(_TODOS)
+    return {
+        lic: round(a["baja_pct"])
+        for lic, a in _adj_lookup_for(filas).items()
+        if a["baja_pct"] is not None
+    }
+
+
+def _bajas_del_predecesor() -> dict[str, float]:
+    filas = candidatos_a_predecesor(
+        id_externo="OTRO",
+        organo_id=None,
+        organo_contratacion="Ayuntamiento de Prueba",
+        cpv4="7222",
+        antes_de=None,
+    )
+    candidatos = [_a_candidato(f, 1.0, con_adjudicacion=True) for f in filas]
+    assert {c.id_externo for c in candidatos} >= {"LIMPIO", "PARCIALES", "TED"}
+    return {c.id_externo: c.baja_pct for c in candidatos if c.baja_pct is not None}
+
+
+def _bajas_de_la_alerta() -> dict[str, float]:
+    with connect() as conn:
+        conn.execute(
+            "UPDATE adjudicaciones SET fecha_adjudicacion = to_char(CURRENT_DATE, 'YYYY-MM-DD')"
+        )
+    return {
+        str(f["licitacion_id"]): round(
+            100 * (1 - float(str(f["importe_adjudicado"])) / float(str(f["importe_licitacion"])))
+        )
+        for f in adjudicaciones_ultimas_24h()
+    }
+
+
+def _bajas_contra_mi() -> dict[str, float]:
+    equipo = crear_organizacion("contra-mi")
+    for lic in _TODOS:
+        _ofertar(equipo, lic, 800_000.0)
+    return {
+        b.licitacion_id: round(100 * b.baja_ganadora)
+        for b in _batallas(equipo)
+        if b.baja_ganadora is not None
+    }
+
+
+@pytest.mark.parametrize(
+    "bajas",
+    [
+        _bajas_del_ranking,
+        _bajas_de_competidores,
+        _bajas_de_la_ficha_del_organo,
+        _bajas_del_predecesor,
+        _bajas_de_la_alerta,
+        _bajas_contra_mi,
+    ],
+)
+def test_solo_se_ensena_la_baja_de_una_puja_por_el_total(pares: None, bajas: Any) -> None:
+    """Un tercio del expediente contra el expediente entero daba una baja del 70 %."""
+    assert bajas() == {"LIMPIO": 10.0}
+
+
+# Las que suman todo lo adjudicado antes de dividir.
+
+
+def _bajas_de_la_ficha() -> dict[str, float]:
+    return {lic: 100 * d["baja_real"] for lic in _TODOS if (d := prediccion_baja(lic))}
+
+
+def _bajas_de_los_mayores_contratos() -> dict[str, float]:
+    items = get_top_licitaciones(TopLicitacionesFilters(n=50)).items
+    assert {i.id_externo for i in items} == set(_TODOS)
+    return {i.id_externo: i.baja_pct for i in items if i.baja_pct is not None}
+
+
+def _bajas_de_la_relicitacion() -> dict[str, float]:
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET fecha_fin = to_char(CURRENT_DATE + 30, 'YYYY-MM-DD')")
+    filtros = RetenderingFilters(solo_mantenimiento=False)
+    entradas = get_retendering_forecast(filtros).forecast_entries
+    assert {e.id_externo for e in entradas} == set(_TODOS)
+    return {e.id_externo: e.baja_pct for e in entradas if e.baja_pct is not None}
+
+
+def _bajas_del_investigador() -> dict[str, float]:
+    with connect_read() as conn:
+        filas = conn.execute(bajas_por_lote_sql()).fetchall()
+    return {str(fila[0]): float(fila[5]) for fila in filas}
+
+
+def _bajas_del_simulador() -> dict[str, float]:
+    return {
+        f["licitacion_id"]: 100 * (1 - f["importe_adjudicado"] / f["importe_licitacion"])
+        for f in PricingRepository().load_history()
+    }
+
+
+@pytest.mark.parametrize(
+    "bajas",
+    [
+        _bajas_de_la_ficha,
+        _bajas_de_los_mayores_contratos,
+        _bajas_de_la_relicitacion,
+        _bajas_del_investigador,
+        _bajas_del_simulador,
+    ],
+)
+def test_la_baja_del_contrato_entero_suma_sus_partes(pares: None, bajas: Any) -> None:
+    """Las tres partes suman 930.000 €; lo que no es una puja por el total no da baja."""
+    assert bajas() == {"LIMPIO": pytest.approx(10.0), "PARCIALES": pytest.approx(7.0)}
+
+
+@pytest.mark.parametrize("dataset", ["pares_baja_agregada", "pares_baja_por_lote"])
+def test_el_modelo_aprende_de_las_mismas_pujas_que_se_ensenan(pares: None, dataset: str) -> None:
+    """Salvo la de importe incompleto, que cuenta por lo que consta (ADR-049)."""
+    filas = getattr(MlDatasetRepository(), dataset)()
+    assert {f["id_externo"] for f in filas} == {"LIMPIO", "PARCIALES", "INCOMPLETO"}
+
+
+def test_el_modelo_mide_contra_la_base_sin_iva_del_expediente(tmp_db: object) -> None:
+    for lic, tipo in (("CON-BASE", "sin_iva"), ("CON-IVA", "con_iva")):
+        _expediente(lic, tipo=tipo)
+        _adjudicar(lic, _RIVAL, 800_000.0)
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = 1210000")
+
+    repo = MlDatasetRepository()
+    for [fila] in (repo.pares_baja_agregada(), repo.pares_baja_por_lote()):
+        assert (fila["id_externo"], fila["presupuesto_efectivo"]) == ("CON-BASE", 1_000_000.0)
+
+
+def test_el_ejemplo_del_asistente_aplica_la_misma_regla(pares: None) -> None:
+    [sql] = [s for s in ejemplos_sql_del_glosario() if "baja_media_pct" in s]
+    with connect_read() as conn:
+        n, baja = conn.execute(sql).fetchone()
+    assert (n, float(baja)) == (1, 10.0)
+
+
+def test_con_un_solo_lote_no_hace_falta_decir_cual(tmp_db: object) -> None:
+    """La fuente omite el número cuando el expediente publica un lote: es ese."""
+    _expediente("LOTE-UNICO", lotes={"1": 1_000_000.0})
+    _adjudicar("LOTE-UNICO", _RIVAL, 900_000.0)
+
+    assert _bajas_de_competidores() == {"LOTE-UNICO": 10}
+    assert _bajas_del_investigador() == {"LOTE-UNICO": pytest.approx(10.0)}
+
+
+def test_dos_miembros_de_una_ute_siguen_teniendo_su_baja(tmp_db: object) -> None:
+    """El mismo importe repetido es un contrato, no dos mitades."""
+    _expediente("UTE")
+    _adjudicar("UTE", _RIVAL, 900_000.0)
+    _adjudicar("UTE", _OTRO, 900_000.0)
+
+    assert _bajas_de_competidores() == {"UTE": 10.0}
+    datos = prediccion_baja("UTE")
+    assert datos is not None
+    assert (datos["baja_real"], datos["importe_adjudicado"]) == (pytest.approx(0.1), 900_000.0)

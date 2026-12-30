@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts
+from db.sql_fragments import BASE_COMPARABLE_SQL, VALID_PAIR_LOTE
 
 
 def importes_del_organo(organo: str, meses: int) -> list[float]:
@@ -41,16 +42,16 @@ def licitaciones_ultimas_24h() -> list[dict[str, object]]:
 
 
 def adjudicaciones_ultimas_24h() -> list[dict[str, object]]:
-    """Adjudicaciones del último día con importe adjudicado y de licitación (para la baja)."""
+    """Adjudicaciones del último día cuya baja se puede medir, con su presupuesto."""
     with connect() as c:
         cur = c.execute(
             "SELECT a.id, a.licitacion_id, a.nombre, a.importe_adjudicado, "
-            "       l.importe AS importe_licitacion, l.titulo, l.organo_contratacion "
+            f"      {BASE_COMPARABLE_SQL} AS importe_licitacion, l.titulo, l.organo_contratacion "
             "FROM adjudicaciones a "
             "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+            "LEFT JOIN lotes lo ON lo.id = a.lote_id "
             "WHERE a.fecha_adjudicacion >= to_char(CURRENT_DATE - INTERVAL '1 day', 'YYYY-MM-DD') "
-            "  AND a.importe_adjudicado IS NOT NULL "
-            "  AND l.importe IS NOT NULL AND l.importe > 0",
+            f"  AND {VALID_PAIR_LOTE}",
         )
         return rows_to_dicts(cur)
 

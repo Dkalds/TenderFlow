@@ -18,8 +18,13 @@ from collections.abc import Collection
 from typing import TypedDict
 
 from db.database import connect, connect_read
+from db.repositories.bajas import BajaDeExpediente, bajas_de_expedientes
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import exclude_duplicados_sql, fecha_referencia_abierta_sql
+from db.sql_fragments import (
+    bajas_por_lote_sql,
+    exclude_duplicados_sql,
+    fecha_referencia_abierta_sql,
+)
 from shared.estados import ESTADOS_CERRADOS
 
 
@@ -74,13 +79,6 @@ class BajaRealLote(TypedDict):
     """Una fila de :meth:`PrediccionesRepository.baja_real_de_lote`."""
 
     presupuesto: float | None
-    total_adjudicado: float | None
-
-
-class BajaRealExpediente(TypedDict):
-    """Una fila de :meth:`PrediccionesRepository.baja_real_de_expediente`."""
-
-    presupuesto_efectivo: float | None
     total_adjudicado: float | None
 
 
@@ -484,91 +482,23 @@ class PrediccionesRepository:
         ``total_adjudicado`` suma las adjudicaciones **de ese lote**: un lote
         puede repartirse entre varias empresas y cada una es una fila.
         """
-        # S608 no aplica: el único fragmento interpolado es una constante de
-        # este mismo paquete; los valores viajan como parámetros.
         sql = f"""
-            SELECT lo.importe AS presupuesto,
-                   (
-                       SELECT SUM(a.importe_adjudicado)
-                       FROM adjudicaciones a
-                       WHERE a.lote_id = lo.id
-                         AND a.licitacion_id = lo.licitacion_id
-                         AND a.importe_adjudicado > 0
-                         AND {exclude_duplicados_sql("a.licitacion_id")}
-                   ) AS total_adjudicado
-            FROM lotes lo
-            WHERE lo.id = %s AND lo.licitacion_id = %s AND lo.importe_tipo = 'sin_iva'
-        """
+            SELECT v.base AS presupuesto, v.adjudicado AS total_adjudicado
+            FROM ({bajas_por_lote_sql()}) v
+            WHERE v.licitacion_id = %s AND v.lote_id = %s
+              AND {exclude_duplicados_sql("v.licitacion_id")}
+        """  # Interpola solo fragmentos constantes; los valores van con %s.
         with connect_read() as c:
-            rows = typed_rows(BajaRealLote, rows_to_dicts(c.execute(sql, (lote_id, licitacion_id))))
+            rows = typed_rows(BajaRealLote, rows_to_dicts(c.execute(sql, (licitacion_id, lote_id))))
         return rows[0] if rows else None
 
-    def baja_real_de_expediente(self, licitacion_id: str) -> BajaRealExpediente | None:
-        """``{presupuesto_efectivo, total_adjudicado}`` del expediente, o ``None``.
+    def baja_real_de_expediente(self, licitacion_id: str) -> BajaDeExpediente | None:
+        """Lo adjudicado en el expediente y lo que medía, o ``None`` si no hay baja que dar.
 
-        Gemela por expediente de :meth:`baja_real_de_lote`, y la regla de
-        denominador es la parte delicada. El modelo aprende y ``calibration.py``
-        mide contra la de ``db.repositories.ml_dataset._sql_agregado``: si TODAS
-        las adjudicaciones del expediente tienen ``lote_id`` resuelto, el
-        presupuesto es la suma de los lotes **distintos** adjudicados (un lote
-        ganado por dos empresas no cuenta su presupuesto dos veces); si alguna
-        no lo tiene (datos anteriores a v65_lotes), ``licitaciones.importe``.
-        Dividir siempre entre ``licitaciones.importe`` hacía que un expediente
-        de tres lotes con dos adjudicados enseñara una "baja real" del 61% junto
-        a un intervalo entrenado contra el 22% de la porción adjudicada.
-
-        Lo que **no** se importa del dataset son sus filtros de validez
-        (universo ``technology_observed``, tolerancia de sobrecoste):
-        seleccionan filas de entrenamiento, no filas que enseñar. Aplicarlos
-        aquí convertiría en 404 expedientes reales por no ser aptos para
-        entrenar.
-
-        Estaba inline en ``services.ml.scoring._baja_real`` (whitelist TID251);
-        la división sigue allí, que es lógica de dominio. ``None`` si el
-        expediente no existe, no tiene importe o no tiene nada adjudicado.
+        Es la regla de toda baja que se enseña (ADR-049): una de TED o contra un precio
+        por hora no es una puja, y sin ella la ficha no afirma ninguna.
         """
-        # S608 no aplica: el único fragmento interpolado es una constante de
-        # este mismo paquete; los valores viajan como parámetros.
-        sql = f"""
-            WITH adj AS (
-                SELECT SUM(a.importe_adjudicado) AS total_adjudicado,
-                       COUNT(*) AS n_adjudicaciones,
-                       COUNT(a.lote_id) AS n_con_lote
-                FROM adjudicaciones a
-                WHERE a.licitacion_id = %s
-                  AND a.importe_adjudicado > 0
-                  AND {exclude_duplicados_sql("a.licitacion_id")}
-            ),
-            lotes_adjudicados AS (
-                SELECT SUM(lo.importe) AS presupuesto_lotes
-                FROM (
-                    SELECT DISTINCT licitacion_id, lote_id
-                    FROM adjudicaciones
-                    WHERE licitacion_id = %s
-                      AND lote_id IS NOT NULL
-                      AND importe_adjudicado > 0
-                ) d
-                JOIN lotes lo ON lo.id = d.lote_id
-                HAVING BOOL_AND(COALESCE(lo.importe_tipo = 'sin_iva', FALSE)
-                                AND COALESCE(lo.importe, 0) > 0)
-            )
-            SELECT CASE
-                       WHEN adj.n_adjudicaciones = adj.n_con_lote
-                       THEN la.presupuesto_lotes
-                       ELSE l.importe
-                   END AS presupuesto_efectivo,
-                   adj.total_adjudicado
-            FROM adj
-            JOIN licitaciones l ON l.id_externo = %s
-            LEFT JOIN lotes_adjudicados la ON TRUE
-            WHERE l.importe > 0 AND adj.total_adjudicado > 0
-        """
-        with connect_read() as c:
-            rows = typed_rows(
-                BajaRealExpediente,
-                rows_to_dicts(c.execute(sql, (licitacion_id, licitacion_id, licitacion_id))),
-            )
-        return rows[0] if rows else None
+        return bajas_de_expedientes([licitacion_id]).get(licitacion_id)
 
     def purgar_cerradas(self, *, antes_de: str) -> int:
         """Borra predicciones de baja de expedientes cerrados antes de ``antes_de``.

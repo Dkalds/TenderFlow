@@ -527,7 +527,7 @@ def _calcular_competidores(
 _FILTROS_DE_ENTRADA = CompetitorFilters(limit=100)
 
 COMPETIDORES = Precalculo(
-    "cm_competidores",
+    "cm_competidores_v2",
     TypeAdapter(CompetitorResult),
     lambda: _calcular_competidores(_FILTROS_DE_ENTRADA),
 )

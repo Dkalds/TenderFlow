@@ -109,7 +109,7 @@ def empresa_de(lic_id: str) -> int | None:
 def test_market_aggregates_exclude_watched_company_awards_universe(db):
     """El namespace de observación NIF no duplica el corpus tecnológico."""
     observado = "watched_company_awards_observed"
-    insert_contract(db, "TECH-ONE", "Tecnológica S.L.", adjudicado=100.0)
+    insert_contract(db, "TECH-ONE", "Tecnológica S.L.", importe=120.0, adjudicado=100.0)
     insert_contract(
         db, "WATCHED-ONE", "Empresa vigilada S.L.", adjudicado=900.0, analysis_universe=observado
     )

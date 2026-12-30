@@ -519,6 +519,24 @@ que para un cron que no llegó.
 Una regla que se reactiva tras semanas en pausa, o que pasa de semanal a diaria, puede dar
 el aviso hasta que la evalúe la pasada siguiente.
 
+### 7.9 Auditoría de verdad del dato: cambios en los umbrales
+
+Sale de `domain-truth.yml` **una vez por cambio**, no cada día: que mañana no llegue no
+quiere decir que se haya arreglado. Lo que sigue fuera está en la consola (Revisión →
+Verdad del dato) y en el informe mensual. Cada línea dice qué hace el sistema con ello
+([ADR-049](../adr/ADR-049-cada-umbral-tiene-consecuencia.md)):
+
+- **«Lo repara solo «…»»**: nada que hacer; esa relectura se repite una vez. Si acaba y no
+  llega «de vuelta en rango», el dato no está en la fuente.
+- **«Esas filas las deja fuera de la cifra…»**: la cifra que se enseña no las cuenta, pero
+  hay código que las produce o las deja pasar. Se arregla ahí.
+- **«Se vigila»**: el dato empeoró. Buscá qué cambió en la fuente o en su conector.
+- **«límite ajustado … porque cambió el corpus»**: comprobá que las dos cifras cuadran con
+  una purga conocida. Si no hubo ninguna, es un defecto: volvé a escribir el `medido` bueno
+  en `services/verdad_dominio.py` con la fecha de hoy: manda sobre el guardado, también
+  si el ajuste es de hoy mismo.
+- **«no pudo medirse»**: esta sí llega cada día. Falló la consulta; el error va en la línea.
+
 ---
 
 ## Notas generales

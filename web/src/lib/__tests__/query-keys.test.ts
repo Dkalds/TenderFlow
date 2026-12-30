@@ -61,6 +61,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.radarKeys.descartes, [1], [2]),
   muestra(k.radarKeys.proximas, [5], [10]),
   muestra(k.investigadorKeys.busqueda, [{ q: "sap", top_k: 10 }], [{ q: "sap", top_k: 20 }]),
+  muestra(k.investigadorKeys.pregunta, [{ frase: "SAP" }], [{ frase: "SAP", anteriores: ["Oracle"] }]),
   muestra(k.watchlistKeys.combined, [1, "1,2"], [1, "1,3"], [2, "1,2"]),
   // La misma regla vista desde otra organización es otra consulta.
   muestra(k.watchlistKeys.reglasDe, [1], [2]),

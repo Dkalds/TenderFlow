@@ -12,20 +12,22 @@ import structlog
 
 import scripts.audit_domain_truth as auditoria
 from db.domain_truth_audit import (
-    baja_media_delta,
     fecha_limite_gap_by_source,
     fechas_no_iso,
     follows_huerfanos,
+    importe_sin_base_declarada,
     ute_candidate_stats,
 )
+from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
 from scripts.audit_domain_truth import (
     MAX_FECHAS_NO_ISO,
     MIN_LICITACIONES_PARA_EVALUAR,
-    UMBRAL_DELTA_BAJA,
+    UMBRAL_BAJAS_EXCLUIDAS,
     UMBRAL_FOLLOWS_HUERFANOS,
     UMBRAL_UTE,
     evaluar,
 )
+from services.verdad_dominio import _medir_baja
 from tests.escenarios import sembrar_licitacion
 
 
@@ -68,19 +70,66 @@ def test_ute_candidatas_cuenta_filas_y_proporcion(db) -> None:
     assert stats["muestra"][0]["licitacion_id"] == "LIC-UTE"
 
 
-def test_baja_delta_detecta_el_efecto_multilote(db) -> None:
-    """Por adjudicación, cada lote se compara contra el presupuesto entero (55 %);
-    agregadas suman y dan la baja real (10 %)."""
+def test_un_acuerdo_marco_no_cuenta_como_ute(db) -> None:
+    """El mismo importe para cada admitida es como se publica un marco, no una UTE repartida."""
+    for id_externo, sistema, empresas in (
+        # Lo dice la fuente.
+        ("MARCO", "marco", 2),
+        ("BASADO", "basado_marco", 2),
+        # No lo dice, y son demasiadas empresas para una UTE.
+        ("MUCHAS", None, 4),
+        # Dice que no lo es: ni con cuatro.
+        ("UTE-GRANDE", "ninguno", 4),
+    ):
+        sembrar_licitacion(id_externo, "x", sistema_contratacion=sistema)
+        with db.connect() as conn:
+            for i in range(empresas):
+                _insertar_adjudicacion(conn, id_externo, f"A1111111{i}", 50000.0)
+
+    stats = ute_candidate_stats()
+
+    # Un basado se adjudica como cualquier contrato: su repetición sí es sospechosa.
+    assert {g["licitacion_id"] for g in stats["muestra"]} == {"BASADO", "UTE-GRANDE"}
+    assert (stats["filas_afectadas"], stats["filas_de_marco"]) == (6, 6)
+
+
+def test_se_vigila_cuantas_adjudicaciones_deja_fuera_la_baja(db) -> None:
+    assert _medir_baja()["pct_excluidas"] is None
+
     sembrar_licitacion("LIC-LOTES", "x", importe=100000.0)
+    # Diez veces su presupuesto: no hay par del que decir nada.
+    sembrar_licitacion("IMPOSIBLE", "x", importe=8000.0)
+    for n in range(6):
+        sembrar_licitacion(f"ENTERA-{n}", "x", importe=100000.0)
     with db.connect() as conn:
         _insertar_adjudicacion(conn, "LIC-LOTES", "A11111111", 45000.0)
-        _insertar_adjudicacion(conn, "LIC-LOTES", "B22222222", 45000.0)
+        _insertar_adjudicacion(conn, "LIC-LOTES", "B22222222", 46000.0)
+        for lic in ("IMPOSIBLE", *(f"ENTERA-{n}" for n in range(6))):
+            _insertar_adjudicacion(conn, lic, "C33333333", 80000.0)
 
-    stats = baja_media_delta()
+    stats = _medir_baja()
 
-    assert round(float(stats["baja_media_pct_por_adjudicacion"])) == 55
-    assert round(float(stats["baja_media_pct_por_licitacion"])) == 10
-    assert (stats["n_por_adjudicacion"], stats["n_por_licitacion"]) == (2, 1)
+    # Las dos parciales (54 y 55 % contra el total) no son la baja de nadie.
+    assert float(stats["baja_media_pct"]) == 20
+    assert (stats["n_excluidas"], stats["n_pares"], stats["n_adjudicaciones"]) == (2, 8, 9)
+    [aviso] = evaluar({"baja": stats})
+    assert aviso.startswith("baja: 25.0% de las adjudicaciones con presupuesto")
+
+    # Si una fuente deja de decir el presupuesto, no queda ninguna: también avisa.
+    with db.connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = NULL")
+    assert _medir_baja()["pct_excluidas"] == 100.0
+
+
+def test_los_negativos_sembrados_no_son_importes_sin_tipo(db) -> None:
+    for id_externo, universo in (
+        ("SEMBRADA", UNIVERSO_NEGATIVOS_SEMBRADOS),
+        ("REAL", "technology_observed"),
+        ("SIN-UNIVERSO", None),
+    ):
+        sembrar_licitacion(id_externo, "x", analysis_universe=universo)
+
+    assert importe_sin_base_declarada(desde="2026-01-01")["sin_tipo"] == 2
 
 
 def test_fechas_no_iso_ve_lo_que_el_CHECK_de_v59_no_protege(db) -> None:
@@ -132,7 +181,7 @@ def _datos(**secciones: Any) -> dict[str, Any]:
         "fecha_limite": {"por_fuente": []},
         "multi_lote": {"disponible": False, "motivo": "Sin ZIP cacheados en /data"},
         "ute": {"pct_filas_afectadas": 0.0, "filas_afectadas": 0, "total_filas": 0},
-        "baja": {"delta_puntos": 0.0},
+        "baja": {"pct_excluidas": 0.0},
         **secciones,
     }
 
@@ -188,9 +237,9 @@ def test_evaluar_no_dispara(secciones: dict[str, Any]) -> None:
                     "filas_afectadas": 100,
                     "total_filas": 500,
                 },
-                "baja": {"delta_puntos": UMBRAL_DELTA_BAJA.limite + 1},
+                "baja": {"pct_excluidas": UMBRAL_BAJAS_EXCLUIDAS.limite + 1},
             },
-            [["UTE"], ["baja_media_pct"]],
+            [["UTE"], ["baja:"]],
         ),
         # Un error de medición es una violación: callarlo dejaría el gate verde
         # justo cuando la auditoría dejó de funcionar.
@@ -231,7 +280,7 @@ def test_evaluar_detecta_un_solo_follow_huerfano_con_su_desglose() -> None:
         "follows: 1 seguimientos apuntan a algo que no existe "
         "(empresa 1 de 5 · cpv sin comprobar (2)); umbral 0. "
         "O un borrado no arrastra sus seguimientos, o se siguió un objetivo "
-        "que nunca existió."
+        f"que nunca existió. {UMBRAL_FOLLOWS_HUERFANOS.consecuencia.frase}"
     ]
 
 

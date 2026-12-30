@@ -18,6 +18,7 @@ import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import AggregateRepository
+from db.repositories.bajas import bajas_de_expedientes
 from observability.logging import get_logger
 from services.analytics._comun import filas_sin_nulos, to_repo_filters
 from services.analytics.forecast import (
@@ -407,8 +408,7 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
     adj_df = pd.DataFrame(_repo.adjudicaciones_para_forecast(df["id_externo"].astype(str).tolist()))
     if not adj_df.empty:
         adj_df = adj_df.assign(
-            fecha_adjudicacion=pd.to_datetime(adj_df["fecha_adjudicacion"], errors="coerce"),
-            importe_adjudicado=pd.to_numeric(adj_df["importe_adjudicado"], errors="coerce"),
+            fecha_adjudicacion=pd.to_datetime(adj_df["fecha_adjudicacion"], errors="coerce")
         )
 
     forecast_df = build_forecast_df(df, adj_df, solo_mantenimiento=filters.solo_mantenimiento)
@@ -428,6 +428,7 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
         mas_doce_m=int(estado_counts.get(">12 meses", 0)),
     )
 
+    bajas = bajas_de_expedientes(forecast_df["id_externo"].astype(str).tolist())
     entries = [
         ForecastEntry(
             id_externo=str(row["id_externo"]),
@@ -438,7 +439,7 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
             dias_hasta_fin=int(row["dias_hasta_fin"]),  # el filtro de arriba exige notna
             estado_forecast=row["estado_forecast"],
             adjudicatarios=row.get("adjudicatarios"),
-            baja_pct=row.get("baja_pct"),
+            baja_pct=baja["baja_pct"] if (baja := bajas.get(str(row["id_externo"]))) else None,
         )
         for row in filas_sin_nulos(forecast_df)
     ]

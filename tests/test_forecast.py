@@ -56,24 +56,14 @@ def test_el_fin_sale_de_la_duracion_y_ordena_el_resultado():
     assert result["fecha_adj_calc"].isna().all()
 
 
-def test_la_adjudicacion_aporta_ganador_y_baja():
+def test_la_adjudicacion_aporta_el_ganador():
     adjudicacion = pd.DataFrame(
-        {
-            "licitacion_id": ["lic-0", "lic-1"],
-            "fecha_adjudicacion": "2024-03-01",
-            "importe_adjudicado": [45_000.0, float("nan")],
-            "n_ofertas_recibidas": 3,
-            "nombre": "Empresa X",
-        }
+        {"licitacion_id": ["lic-0"], "fecha_adjudicacion": "2024-03-01", "nombre": "Empresa X"}
     )
     result = build_forecast_df(_licitaciones(), adjudicacion).set_index("id_externo")
 
     assert result.loc["lic-0", "adjudicatarios"] == "Empresa X"
-    assert result.loc["lic-0", "baja_pct"] == pytest.approx(10.0)
-    # Adjudicada sin importe publicado: su baja no se conoce, y no es del 100 %.
-    assert result.loc["lic-1", "adjudicatarios"] == "Empresa X"
-    assert pd.isna(result.loc["lic-1", "baja_pct"])
-    assert pd.isna(result.loc["lic-2", "baja_pct"])
+    assert pd.isna(result.loc["lic-1", "adjudicatarios"])
 
 
 def test_estado_segun_lo_que_falta_para_el_fin():

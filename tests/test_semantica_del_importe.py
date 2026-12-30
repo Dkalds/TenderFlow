@@ -70,8 +70,9 @@ _EXPEDIENTES = (
 @pytest.mark.parametrize(
     ("estricto", "base", "entran"),
     [
-        # El histórico sin base entra, y por eso la etiqueta no puede ser «sin IVA».
-        (False, BASE_MIXTA, {"Declarada", "Sin la cifra", "Desconocido", "Sin tipo"}),
+        # El histórico sin base entra, y por eso la etiqueta no puede ser «sin IVA». Un
+        # `sin_iva` sin la cifra de la base no: es el valor estimado o lo adjudicado (ADR-049).
+        (False, BASE_MIXTA, {"Declarada", "Desconocido", "Sin tipo"}),
         (True, BASE_SIN_IVA, {"Declarada"}),
     ],
     ids=["por defecto", "estricto"],

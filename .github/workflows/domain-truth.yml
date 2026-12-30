@@ -12,7 +12,8 @@ name: Domain truth audit
 # medir sobre datos frescos y sin ingesta a medias.
 # La alerta viaja por email (observability.notify): el job en rojo significa
 # "la auditoría no pudo ejecutarse", no "el dato está mal". Mismo contrato que
-# healthcheck.yml.
+# healthcheck.yml. Avisa una vez por cambio: lo ya avisado y los límites que se
+# recalibran solos se guardan en `registros_mantenimiento`.
 
 on:
   schedule:

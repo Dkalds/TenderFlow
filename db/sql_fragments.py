@@ -399,13 +399,18 @@ BASE_DECLARADA_SQL = (
     "ELSE l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva IS NOT NULL END)"
 )
 
+#: El presupuesto del expediente entero, o ``NULL`` si lleva IVA.
+BASE_DEL_EXPEDIENTE_SQL = (
+    "CASE WHEN l.importe_tipo IS NULL OR l.importe_tipo <> 'con_iva' "
+    "THEN COALESCE(l.importe_base_sin_iva, l.importe) END"
+)
+
 #: Presupuesto efectivo prefiriendo la base sin IVA cuando está declarada.
 #: Sin base acreditada del lote no se divide por el total del expediente.
 BASE_COMPARABLE_SQL = (
     "CASE WHEN a.lote_id IS NOT NULL THEN "
     "CASE WHEN lo.importe_tipo = 'sin_iva' THEN lo.importe END "
-    "WHEN l.importe_tipo IS NULL OR l.importe_tipo <> 'con_iva' "
-    "THEN COALESCE(l.importe_base_sin_iva, l.importe) END"
+    f"ELSE {BASE_DEL_EXPEDIENTE_SQL} END"
 )
 
 #: Filas cuyo ``importe`` es un presupuesto base contra el que medir una baja.
@@ -414,6 +419,26 @@ BASE_COMPARABLE_SQL = (
 #: ``scraper/connectors/ted.py``. Contra lo adjudicado da una baja inflada o un
 #: 0 por construcción: medido el 2026-11-07, el 83 % de sus pares valía 0.
 CON_PRESUPUESTO_BASE_SQL = "l.fuente <> 'ted'"
+
+#: Además, que haya habido una puja contra él: los avisos agregados (``AGR``) juntan
+#: contratos ya celebrados.
+CON_PUJA_SQL = f"{CON_PRESUPUESTO_BASE_SQL} AND COALESCE(l.estado, '') <> 'AGR'"
+
+#: Un ``importe`` sin IVA que no es la base es el valor estimado o lo adjudicado
+#: (``scraper/connectors/pscp.py``).
+IMPORTE_ES_BASE_SQL = (
+    "(l.importe_base_sin_iva IS NOT NULL OR (l.importe_tipo = 'sin_iva') IS NOT TRUE)"
+)
+
+#: Lo que se pide a cualquier adjudicación (``a``) para medirla contra su presupuesto.
+#: La que no dice su lote se mide contra el expediente entero, salvo que publique dos
+#: lotes o más: con uno solo es ese (``scraper/codice_parser.py``). El ``NOT EXISTS`` va
+#: fuera del ``OR``: dentro, Postgres lo evalúa dos veces por fila.
+PUJA_CON_PRESUPUESTO_SQL = (
+    f"{CON_PUJA_SQL} AND (a.lote_id IS NOT NULL OR {IMPORTE_ES_BASE_SQL}) "
+    "AND NOT EXISTS (SELECT 1 FROM lotes suyo "
+    "WHERE a.lote_id IS NULL AND suyo.licitacion_id = a.licitacion_id OFFSET 1)"
+)
 
 #: Valores del campo `base` que las respuestas comparativas declaran.
 BASE_SIN_IVA = "sin_iva"
@@ -447,10 +472,28 @@ SUELO_PRECIO_UNITARIO = 0.05
 # importes positivos y outliers donde el adjudicado supera el presupuesto en
 # más de un 50 % (errores de fuente o modificados mal atribuidos). Asume alias
 # ``l`` (licitaciones), ``a`` (adjudicaciones) y ``lo`` (``LEFT JOIN lotes``).
+#
+# Y descarta lo que no es una puja por todo lo que mide el presupuesto (ADR-049):
+# lo de `PUJA_CON_PRESUPUESTO_SQL`, los precios unitarios y la adjudicación
+# parcial, que contra el total da una baja de más de la mitad sin que nadie la
+# ofertara. Es parcial la que comparte unidad con otra de importe distinto o sin
+# publicar (el mismo importe repetido es una UTE o un acuerdo marco).
+NO_ES_PARCIAL_SQL = (
+    "NOT EXISTS (SELECT 1 FROM adjudicaciones otra "
+    "WHERE otra.licitacion_id = a.licitacion_id "
+    "AND otra.importe_adjudicado IS DISTINCT FROM a.importe_adjudicado "
+    "AND otra.lote_id IS NOT DISTINCT FROM a.lote_id)"
+)
 VALID_PAIR_LOTE = (
     f"({BASE_COMPARABLE_SQL}) > 0 AND a.importe_adjudicado > 0 "
-    f"AND a.importe_adjudicado <= ({BASE_COMPARABLE_SQL}) * {TOLERANCIA_SOBRECOSTE}"
+    f"AND a.importe_adjudicado <= ({BASE_COMPARABLE_SQL}) * {TOLERANCIA_SOBRECOSTE} "
+    f"AND a.importe_adjudicado >= ({BASE_COMPARABLE_SQL}) * {SUELO_PRECIO_UNITARIO} "
+    f"AND {PUJA_CON_PRESUPUESTO_SQL} AND {NO_ES_PARCIAL_SQL}"
 )
+
+#: El presupuesto contra el que se mide la baja de una fila, o ``NULL`` si el par no
+#: se puede comparar. Para quien divide en Python.
+PRESUPUESTO_DE_LA_BAJA_SQL = f"CASE WHEN {VALID_PAIR_LOTE} THEN {BASE_COMPARABLE_SQL} END"
 
 # Baja porcentual de una fila de adjudicación contra su presupuesto real.
 # Único punto de esta fórmula fuera de la agregación por licitación
@@ -466,9 +509,8 @@ def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE")
     = confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, un importe
     repetido cuenta una vez y los distintos se suman antes de comparar. Con varias empresas
     siempre queda en duda: la fuente no dice si van en UTE o si es un acuerdo marco con
-    varios ganadores. Los avisos agregados no entran: juntan contratos ya celebrados, no
-    una puja. Tampoco un ``importe`` sin IVA que no es la base: es el valor estimado o lo
-    adjudicado (``scraper/connectors/pscp.py``).
+    varios ganadores. Solo entra lo de :data:`PUJA_CON_PRESUPUESTO_SQL`, y no el lote
+    con alguna adjudicación sin importe: la suma no lo cubriría.
 
     ``licitaciones`` es la tabla o el CTE del que salen los contratos y ``cumple``, lo que
     tiene que cumplir alguna adjudicación del lote (alias ``a`` y ``l``).
@@ -486,12 +528,9 @@ FROM (
     FROM adjudicaciones a
     JOIN {licitaciones} l ON l.id_externo = a.licitacion_id
     LEFT JOIN lotes lo ON lo.id = a.lote_id
-    WHERE a.importe_adjudicado > 0 AND {CON_PRESUPUESTO_BASE_SQL}
-      AND COALESCE(l.estado, '') <> 'AGR'
-      AND (a.lote_id IS NOT NULL OR l.importe_base_sin_iva IS NOT NULL
-           OR (l.importe_tipo = 'sin_iva') IS NOT TRUE)
+    WHERE {PUJA_CON_PRESUPUESTO_SQL}
     GROUP BY a.licitacion_id, a.lote_id
-    HAVING bool_or({cumple})
+    HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0) AND bool_or({cumple})
 ) t
 WHERE t.base > 0 AND t.adjudicado <= t.base * {TOLERANCIA_SOBRECOSTE}
   AND t.adjudicado >= t.base * {SUELO_PRECIO_UNITARIO}

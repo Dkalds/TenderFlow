@@ -66,7 +66,9 @@ from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from db.repositories.feedback import FUENTE_REVISION_TI, FUENTES_HUMANAS
 from db.sql_fragments import (
-    CON_PRESUPUESTO_BASE_SQL,
+    BASE_DEL_EXPEDIENTE_SQL,
+    CON_PUJA_SQL,
+    IMPORTE_ES_BASE_SQL,
     SUELO_PRECIO_UNITARIO,
     TECHNOLOGY_OBSERVED_SQL,
     TOLERANCIA_SOBRECOSTE,
@@ -88,9 +90,10 @@ _NO_DUPLICADOS = exclude_duplicados_sql("a.licitacion_id")
 
 _UNIVERSO = TECHNOLOGY_OBSERVED_SQL
 
-# TED no publica presupuesto base (ver el fragmento). Solo sale del target; el
-# scoring de abiertas no cambia.
-_CON_PRESUPUESTO = CON_PRESUPUESTO_BASE_SQL
+# Una adjudicación sin lote se mide contra el expediente entero: solo si su importe es la
+# base y no publica dos lotes o más. Como en toda baja que se enseña (ADR-049); solo sale
+# del target, el scoring de abiertas no cambia.
+_CONTRA_EL_EXPEDIENTE = f"({IMPORTE_ES_BASE_SQL} AND COALESCE(lp.n_lotes, 0) < 2)"
 
 # Par presupuesto↔adjudicado que mide una baja de verdad. Lo comparten los dos
 # datasets, y con ellos el entrenamiento, el baseline y la calibración.
@@ -229,13 +232,14 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                    CASE
                        WHEN adj.n_adjudicaciones = adj.n_con_lote
                        THEN la.presupuesto_lotes
-                       ELSE l.importe
+                       WHEN {_CONTRA_EL_EXPEDIENTE}
+                       THEN {BASE_DEL_EXPEDIENTE_SQL}
                    END AS presupuesto_efectivo
             FROM adj
             JOIN licitaciones l ON l.id_externo = adj.lic_id
             LEFT JOIN lotes_adjudicados la ON la.lic_id = adj.lic_id
             LEFT JOIN lotes_publicados lp ON lp.lic_id = adj.lic_id
-            WHERE l.importe > 0 AND {_UNIVERSO} AND {_CON_PRESUPUESTO}
+            WHERE l.importe > 0 AND {_UNIVERSO} AND {CON_PUJA_SQL}
         ) t
         WHERE {_PAR_COMPARABLE}
     """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
@@ -269,10 +273,9 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
     ``_sql_agregado`` aplica con ``n_adjudicaciones = n_con_lote``, resuelto
     aquí por fila en vez de por expediente.
 
-    El ``COALESCE(lo.importe, l.importe)`` del denominador nunca cae al
-    expediente para una fila **con** lote, porque esas se exigen con
-    ``lo.importe > 0``: un lote sin presupuesto publicado no tiene denominador
-    propio y no puede entrar en el dataset por lote.
+    Una fila **con** lote se exige con ``lo.importe > 0``: un lote sin
+    presupuesto publicado no tiene denominador propio y no puede entrar en el
+    dataset por lote.
     """
     filtro_adj, params = _filtro_fecha_adj("a.fecha_adjudicacion", hasta)
     filtro_mixto, params_mixto = _filtro_fecha_adj("fecha_adjudicacion", hasta)
@@ -323,15 +326,16 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
                    lo.importe AS importe_lote,
                    COALESCE(lp.n_lotes, 0) AS n_lotes,
                    adj.total_adjudicado, adj.n_ofertas_media,
-                   COALESCE(lo.importe, l.importe) AS presupuesto_efectivo
+                   CASE WHEN adj.lote_id IS NOT NULL THEN lo.importe
+                        ELSE {BASE_DEL_EXPEDIENTE_SQL} END AS presupuesto_efectivo
             FROM adj
             JOIN licitaciones l ON l.id_externo = adj.lic_id
             LEFT JOIN lotes lo ON lo.id = adj.lote_id
             LEFT JOIN lotes_publicados lp ON lp.lic_id = adj.lic_id
-            WHERE l.importe > 0 AND {_UNIVERSO} AND {_CON_PRESUPUESTO}
+            WHERE l.importe > 0 AND {_UNIVERSO} AND {CON_PUJA_SQL}
               AND (
                   (adj.lote_id IS NOT NULL AND lo.importe_tipo = 'sin_iva' AND lo.importe > 0)
-                  OR (adj.lote_id IS NULL AND NOT EXISTS (
+                  OR (adj.lote_id IS NULL AND {_CONTRA_EL_EXPEDIENTE} AND NOT EXISTS (
                           SELECT 1 FROM con_algun_lote cal WHERE cal.lic_id = adj.lic_id
                       ))
               )

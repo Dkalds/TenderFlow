@@ -158,7 +158,8 @@ def test_con_embeddings_ordena_el_modelo_y_si_falla_los_terminos(
 def test_un_parecido_suficiente_se_propone_con_su_baja(repo: _RepoDoble) -> None:
     repo.previos = [
         _fila(
-            importe_base_sin_iva=100_000.0,
+            importe_base_sin_iva=500_000.0,
+            presupuesto_de_la_baja=100_000.0,
             importe_adjudicado=80_000.0,
             adjudicatario="Integradora S.A.",
             fecha_adjudicacion="2022-06-01",
