@@ -187,12 +187,15 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         dicho = argumentos.get("asunto")
         asunto: Asunto = next((a for a in get_args(Asunto) if a == dicho), "otro")
         return Traduccion("no_cubierto", motivo=_texto(argumentos.get("que")), asunto=asunto)
+    ficha = None
     try:
         ficha = Ficha.model_validate(argumentos)
     except ValidationError as exc:
         # Ni el mensaje, que repite el valor, ni un campo inventado: los escribe la IA.
         campos = sorted({str(x) for e in exc.errors() for x in e["loc"]} & set(Ficha.model_fields))
         tipos = sorted({e["type"] for e in exc.errors()})
+    if ficha is None:
+        # Fuera del ``except``: si el log falla, ``logging`` vuelca la excepción en curso.
         log.warning("investigador.ficha_invalida", campos=campos, tipos=tipos)
         return Traduccion("palabras", motivo="ia_no_disponible")
     if ficha.ministerio is not None and ficha.ministerio not in lista_ministerios:

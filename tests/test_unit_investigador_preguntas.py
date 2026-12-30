@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from datetime import date
 from typing import Any
 
@@ -296,6 +297,17 @@ def test_el_log_no_lleva_la_frase(
     assert registrado.count("investigador.pregunta") >= len(casos)
     assert "empresas" in registrado
     assert "apatillas" not in registrado
+
+
+def test_se_anota_fuera_de_la_excepcion(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con una en curso, ``logging`` la vuelca, frase incluida, si un handler falla."""
+    en_curso: list[object] = []
+    monkeypatch.setattr(
+        preguntas.log, "warning", lambda *_, **__: en_curso.append(sys.exc_info()[0])
+    )
+    ia.eligira = Eleccion("buscar", {"baja_min": "Zapatillas"})
+    assert _traducir().salida == "palabras"
+    assert en_curso == [None]
 
 
 @pytest.mark.parametrize("fallo", [False, True])

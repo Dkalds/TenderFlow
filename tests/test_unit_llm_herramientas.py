@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -219,6 +220,19 @@ def test_los_tokens_llegan_al_presupuesto(sdk: _Sdk, guardia: _Guardia) -> None:
         _elegir()
     entrada, salida = llm_client._PRICE_PER_MTOK[SUPER]
     assert guardia.gastado == [pytest.approx((1000 * entrada + 500 * salida) / 1_000_000)]
+
+
+def test_se_anota_fuera_de_la_excepcion(sdk: _Sdk, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con una en curso, ``logging`` la vuelca, frase incluida, si un handler falla."""
+    en_curso: list[object] = []
+    for nivel in ("warning", "error"):
+        monkeypatch.setattr(
+            openai_provider.log, nivel, lambda *_, **__: en_curso.append(sys.exc_info()[0])
+        )
+    sdk.cola = [_ErrorHTTP(429), _ErrorHTTP(410), _ErrorHTTP(401)]
+    with pytest.raises(SinEleccion):
+        _elegir()
+    assert en_curso == [None] * 3
 
 
 def test_la_frase_no_llega_a_los_logs(

@@ -316,6 +316,7 @@ def elegir(
     intento = 0
     while (queda := limite - time.monotonic()) > 0:
         intento += 1
+        fallo: Exception | None = None
         try:
             # shortcut: el SDK aplica el plazo a cada lectura y no al total, así que un
             # proveedor que conteste a trozos lo alarga; cortar por reloj si se ve en ``ms_ia``.
@@ -333,14 +334,17 @@ def elegir(
                 ),
             )
         except Exception as exc:
-            codigo = getattr(exc, "status_code", None)
-            error = type(exc).__name__
+            fallo = exc
+        # Fuera del ``except``: si el log falla, ``logging`` vuelca la excepción en curso.
+        if fallo is not None:
+            codigo = getattr(fallo, "status_code", None)
+            error = type(fallo).__name__
             if codigo in AUTH_HTTP_CODES:
                 log.error("llm_openai.auth_rejected", model=model, status_code=codigo)
-                raise LLMAuthError(model=model, status_code=int(codigo)) from None
+                raise LLMAuthError(model=model, status_code=int(codigo))
             if codigo in MODEL_UNAVAILABLE_HTTP_CODES:
                 log.error("llm_openai.model_unavailable", model=model, status_code=codigo)
-                raise LLMModelUnavailableError(model=model, status_code=int(codigo)) from None
+                raise LLMModelUnavailableError(model=model, status_code=int(codigo))
             log.warning(
                 "llm_openai.eleccion_fallida",
                 model=model,
@@ -348,8 +352,8 @@ def elegir(
                 error=error,
                 status_code=codigo,
             )
-            if not _is_retryable(exc):
-                raise ConnectionError(error) from None
+            if not _is_retryable(fallo):
+                raise ConnectionError(error)
             espera = 2 ** (intento - 1)
             if time.monotonic() + espera >= limite:
                 break
