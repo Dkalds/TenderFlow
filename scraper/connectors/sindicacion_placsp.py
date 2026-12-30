@@ -11,16 +11,13 @@ por ``rel="next"`` (página de datos abiertos del Ministerio de Hacienda)—:
   plataformas autonómicas vierten en PLACSP por agregación, sin contratos
   menores (``scraper.connectors.placsp_agregadas``).
 
-Los dos conectores están **apagados por defecto** (decisión del dueño al
-revisar D16): su variable de URL —``PLACSP_MENORES_ATOM_URL`` y
-``PLACSP_AGREGADAS_ATOM_URL``— va vacía, y sin ella declaran ``disabled`` y no
-descargan nada, igual que PSCP sin ``PSCP_DATASET_ID``. La URL documentada de
-cada uno está en su módulo (``URL_SINDICACION_*``) y se valida con ``--check``
-antes de fijarla. Ninguna de las dos se pudo descargar desde la sesión que las
-escribió (2026-10-12; el proxy denegaba el host): el nombre de cada fichero sale
-de la página de datos abiertos del Ministerio de Hacienda y el contenido de cada
-entrada se asume CODICE, como el del feed principal. ``--check --dump`` es lo
-primero que hay que correr al activar una.
+Cada una tiene su variable de URL, que es también su interruptor: vacía, o con
+``off``, declara ``disabled`` y no descarga nada, igual que PSCP sin
+``PSCP_DATASET_ID``. Agregadas y las consultas preliminares (1403,
+``scraper.connectors.placsp_consultas``) llevan la suya por defecto; menores
+sigue apagada. La URL documentada de cada una está en su módulo
+(``URL_SINDICACION_*``) y se valida con ``--check`` sin escribir nada
+(docs/runbooks/fuentes-opcionales.md).
 """
 
 from __future__ import annotations
@@ -117,7 +114,7 @@ def ejecutar_sindicacion(
         base.record_source_disabled(
             source_id,
             motivo=(
-                f"{variable} vacía: fuente apagada por defecto (revisión de D16). "
+                f"{variable} vacía u `off`: fuente apagada. "
                 f"Validá la URL con `python -m scraper.connectors.{source_id} --check` "
                 "y fijala por entorno para encenderla"
             ),
