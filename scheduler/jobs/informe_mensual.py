@@ -268,7 +268,7 @@ def _cambios_solos() -> list[Metrica]:
             nota = "la lleva una persona"
         else:
             nota = f"{ultimo.datos['motivo']}, el {ultimo.registrado_at:%Y-%m-%d}"
-        estado = {True: "encendida", False: "apagada", None: "solo para algunos"}[vigente]
+        estado = {True: "encendida", False: "apagada", None: "con reparto a mano"}[vigente]
         notas.append(f"{flag}: {estado} ({nota})")
     return [
         Metrica(

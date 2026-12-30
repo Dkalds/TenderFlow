@@ -290,7 +290,7 @@ def olvidar(
     kind: str = "seguir",
     organization_id: int | None = None,
 ) -> bool:
-    """Borra un seguimiento propio. `True` si había algo que borrar.
+    """Borra un seguimiento propio, también en su tabla de origen. `True` si había algo.
 
     No acota por organización: se borra **lo tuyo**. Un seguimiento compartido
     lo ve toda la organización, pero la fila es de quien la creó, igual que la
@@ -313,10 +313,11 @@ def olvidar(
             borrado = bool(cur.rowcount > 0)
             if kind == "seguir" and target_type in _ORIGEN_DE_SEGUIR:
                 tabla, objetivo = _ORIGEN_DE_SEGUIR[target_type]
-                c.execute(
+                origen = c.execute(
                     f"DELETE FROM {tabla} WHERE {objetivo} = %s AND {_IDENT}",
                     (str(target_id), user_id, user_id),
                 )
+                borrado = borrado or bool(origen.rowcount > 0)
             return borrado
     except Exception as exc:
         log.warning("follow_olvidar_fallido", target_type=target_type, error=str(exc))

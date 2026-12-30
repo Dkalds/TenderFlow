@@ -134,7 +134,8 @@ def _poner(flag: str, encendida: bool, motivo: str, *, de_serie: bool) -> None:
             "Función apagada sola",
             f"«{flag}» se apagó: {motivo}. Se vuelve a encender sola cuando la medición "
             "lo permita. Para llevarla a mano, Administración → Feature flags: activa al "
-            "100 % la enciende ya, y activa al 0 % la deja apagada hasta que la cambies.",
+            "100 % la enciende ya y no se vuelve a apagar sola; activa al 0 % la deja "
+            "apagada hasta que la cambies.",
         )
 
 

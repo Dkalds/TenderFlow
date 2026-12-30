@@ -65,8 +65,14 @@ python scripts/check_follows_paridad.py --detalle 20
 
 ### Si hay diferencias
 
-**Faltan filas.** El backfill de v130 es idempotente: reejecutarlo es seguro y es lo primero que
-hay que probar. Si tras reejecutarlo siguen faltando, **no es el backfill**:
+**La misma pareja sale en «sin reflejar» y en «sin origen».** La fila está en los dos
+sitios con otra organización u otra visibilidad. El backfill no la toca: hay que
+ver quién la movió en uno solo. Manda la tabla de origen, que es la que se ha
+leído siempre; las filas antiguas sin organización las reclama
+`claim_legacy_rows` en las dos cuando la persona entra.
+
+**Faltan filas.** El backfill de v130 es idempotente: reejecutarlo es seguro y
+es lo primero que hay que probar. Si tras reejecutarlo siguen faltando, **no es el backfill**:
 es la escritura doble, y hay un camino de alta que no pasa por ella. Buscar en
 `db/repositories/watchlist.py`, `db/watchlist_empresas.py` y
 `db/radar_dismissals.py` — los tres tienen la escritura doble al lado del alta;
@@ -101,7 +107,8 @@ Para llevarla a mano hay dos formas, y ninguna la deshace el proceso:
 
 Con las lecturas movidas, la escritura doble **sigue puesta**: las tablas
 antiguas siguen recibiendo, así que la vuelta atrás es apagar la flag y nada
-más. Dejarla al menos un ciclo de facturación antes del paso 3.
+más. La excepción es un favorito o una empresa creados por `POST /follows`, que la
+web no usa: no tienen fila en la tabla antigua y dejarían de verse. Dejarla al menos un ciclo de facturación antes del paso 3.
 
 El paso `follows_paridad` sigue corriendo y ahora mide la dirección contraria
 de lo mismo: si aparecen diferencias **después** de mover la lectura, es que la
