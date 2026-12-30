@@ -123,7 +123,7 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "- El MCP: mirá Render → tenderflow-mcp → Events y lanzá `gh workflow run "
             "deploy.yml`. «Re-run failed jobs» no lo reintenta.\n"
             "- «Dar paso a la web»: «Re-run failed jobs», o «Force Promote» en Vercel. Sin esa "
-            "marca Vercel puede no publicar la web de este commit.",
+            "marca Vercel no publica la web de este commit.",
         )
     return (
         "Entrega: el deploy no se verificó y no se volvió atrás",

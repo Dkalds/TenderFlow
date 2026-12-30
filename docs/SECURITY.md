@@ -265,10 +265,9 @@ procedimiento y sus dos controles de aceptación están en
 [persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2). Cierra el
 DDL desde la app y es lo que hace efectiva la RLS por tenant de la sección siguiente.
 
-El servicio MCP tiene su propio rol, `tenderflow_mcp_app`, y su cutover no depende del
-de la API ([mcp-interno.md](runbooks/mcp-interno.md), paso 6). Mientras no se haga, el
-acceso de clientes no puede encenderse en prod: el arranque lo rechaza si el rol de
-`DATABASE_URL` se salta la RLS.
+El servicio MCP ya conecta con el suyo, `tenderflow_mcp_app`, desde el 2026-12-30
+([mcp-interno.md](runbooks/mcp-interno.md), paso 6). Si volviera a un rol que se salta la
+RLS, el arranque en prod rechazaría el acceso de clientes.
 
 Para que no se deshaga por descuido:
 
