@@ -120,10 +120,7 @@ jobs:
         run: |
           set -uo pipefail
           # Solo lectura: sirve cualquiera de las dos credenciales. Se prefiere la
-          # de administración porque tras el cutover de roles el rol de runtime
-          # necesita la política RLS de lectura sobre `alembic_version` que añade
-          # scripts/setup_pg_roles.sql; con la admin este job funciona igual antes
-          # y después.
+          # de administración, que no depende de los permisos del rol de la app.
           if [ -n "${DATABASE_ADMIN_URL:-}" ]; then
             export DATABASE_URL="$DATABASE_ADMIN_URL"
           fi
@@ -315,9 +312,8 @@ jobs:
     # Antes esto era `${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}`
     # repetido cuatro veces, con dos problemas: (1) el fallback era SILENCIOSO —
     # sin el secret admin, migrar producción usaba el rol de runtime y nadie se
-    # enteraba, que es justo lo que el cutover de docs/SECURITY.md quiere
-    # terminar; (2) es el idioma `|| 'literal'` que scripts/check_env_parity.py
-    # prohíbe ahora en bloques `env:`.
+    # enteraba (ahora para en «Credencial de migración»); (2) es el idioma
+    # `|| 'literal'` que scripts/check_env_parity.py prohíbe en bloques `env:`.
     env:
       ENV: prod
       APP_PROFILE: scraper
@@ -346,12 +342,7 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
-      # El fallback deja de ser invisible. No falla el job a propósito: hoy
-      # `DATABASE_ADMIN_URL` no existe como secret (el cutover de roles está
-      # pendiente, docs/SECURITY.md), y convertirlo en error dejaría a
-      # producción sin manera de migrar. Lo que sí hace es que la degradación se
-      # vea: anotación `::warning` + banner en el resumen del run. Cuando el
-      # cutover se complete, cambiar el `exit 0` de abajo por `exit 1`.
+      # `DATABASE_URL` es la de la app, sin DDL: migrar con ella fallaría a mitad.
       - name: Credencial de migración
         run: |
           set -uo pipefail
@@ -359,14 +350,8 @@ jobs:
             echo "Migrando con DATABASE_ADMIN_URL (rol administrador)."
             exit 0
           fi
-          echo "::warning title=Migrando con la credencial de runtime::secrets.DATABASE_ADMIN_URL no está definido: este run usa DATABASE_URL, el mismo rol que la app. Mientras siga así, once workflows llevan una credencial con DDL y la RLS de v52 es inerte (el dueño del schema la bypassea). Cutover: scripts/setup_pg_roles.sql + docs/SECURITY.md."
-          {
-            echo "> ⚠️ **Fallback de credencial.** Sin \`DATABASE_ADMIN_URL\`, este run"
-            echo "> migró con \`DATABASE_URL\` — el mismo rol que usa la app en runtime."
-            echo "> Cutover pendiente: \`scripts/setup_pg_roles.sql\` + docs/SECURITY.md."
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit 0
+          echo "::error title=Falta la credencial de migración::secrets.DATABASE_ADMIN_URL no está definido, y el rol de DATABASE_URL no puede cambiar el esquema. Cómo se guarda: docs/runbooks/persistence-tripwires.md, Parte 1."
+          exit 1
 
       - name: Estado actual del schema
         run: |

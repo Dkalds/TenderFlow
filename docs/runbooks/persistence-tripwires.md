@@ -16,13 +16,12 @@ existe tal equipo.)
 
 ## Qué separa y por qué
 
-Hoy **una sola** `DATABASE_URL` con el rol dueño del schema la comparten la API,
-el scheduler, el scraper, `alembic` y el backup. Ese rol puede hacer DDL y, por
-ser el dueño de las tablas, **bypassa la RLS** de `v52_rls_lockdown` — que es
-justo por lo que aquella migración no rompió nada al aplicarse, y también por lo
-que la RLS es hoy inerte para el runtime.
+Hasta el 2026-12-30 **una sola** `DATABASE_URL` con el rol dueño del schema la
+compartían la API, el scheduler, el scraper, `alembic` y el backup. Ese rol puede hacer
+DDL y, por ser el dueño de las tablas, **bypassa la RLS** de `v52_rls_lockdown`, que era
+inerte para el runtime.
 
-El cutover parte esa credencial en dos:
+El cutover partió esa credencial en dos:
 
 | Variable | Rol | Quién la lleva | Puede |
 |---|---|---|---|
@@ -34,11 +33,12 @@ schema.
 
 ## Estado a 2026-12-30
 
-**Falta el paso del propietario.** `migrate.yml` aplica `scripts/setup_pg_roles.sql`
-detrás de cada migración y cuando cambia el fichero: crea `tenderflow_app` sin
-permiso de entrada (`NOLOGIN`) y le reaplica permisos y políticas, también en las
-tablas nuevas. No se cambia nada en producción hasta que alguien le da contraseña y
-la pone en `DATABASE_URL`. Se ve en el editor SQL de Supabase:
+**Hecho, salvo el paso 10.** Actions y la API conectan como `tenderflow_app` y
+`DATABASE_ADMIN_URL` está guardada como secret. `migrate.yml` aplica
+`scripts/setup_pg_roles.sql` detrás de cada migración y cuando cambia el fichero: crea
+el rol si falta, sin permiso de entrada (`NOLOGIN`), y le reaplica permisos y políticas,
+también en las tablas nuevas. Los pasos se repiten al montar otra base. Se ve en el
+editor SQL de Supabase:
 
 ```sql
 SELECT rolname, rolcanlogin, rolsuper, rolbypassrls
@@ -50,8 +50,8 @@ WHERE datname = 'postgres' GROUP BY 1;
 -- la app en `postgres` → pendiente; en `tenderflow_app` → hecho
 ```
 
-En GitHub Actions lo dice el banner que `migrate.yml` deja en el resumen del run
-(«Fallback de credencial») cuando `DATABASE_ADMIN_URL` no existe como secret.
+En GitHub Actions, `migrate.yml` falla en «Credencial de migración» cuando
+`DATABASE_ADMIN_URL` no existe como secret.
 
 ### Barreras que ya están en el repositorio
 
@@ -69,8 +69,8 @@ Son las que hacen que el cutover no se pueda deshacer por descuido:
 - `scripts/check_env_parity.py` — prohíbe `DATABASE_ADMIN_URL` en `render.yaml`.
   Declararla en un servicio web volvería a ponerla en el entorno de un proceso
   que atiende internet.
-- `.github/workflows/migrate.yml` — usa `DATABASE_ADMIN_URL` y avisa a gritos
-  cuando cae al fallback de `DATABASE_URL`.
+- `.github/workflows/migrate.yml` — usa `DATABASE_ADMIN_URL` y falla sin ella: no
+  cae a `DATABASE_URL`.
 
 ## Procedimiento
 
@@ -112,16 +112,10 @@ Lo hace el propietario: son credenciales de producción (AGENTS.md §6). No hace
 [ ] 8. `/health/ready` de la API con `schema: ok`, y en la web, entrar, abrir una
        licitación y añadirla y quitarla de favoritos.
 
-[ ] 9. `gh workflow run migrate.yml -f mode=plan`: sin el banner «Fallback de
-       credencial».
+[ ] 9. `gh workflow run migrate.yml -f mode=grants-mcp`: en verde demuestra que
+       `DATABASE_ADMIN_URL` es la del rol dueño.
 
-[ ] 10. En el paso «Credencial de migración» de `migrate.yml`, cambiar el `exit 0`
-        final por `exit 1`: si no, un `DATABASE_ADMIN_URL` borrado por error solo
-        deja un aviso.
-
-[ ] 11. Anotar aquí la fecha y actualizar «Cutover pendiente» en docs/SECURITY.md.
-
-[ ] 12. Pasado un día, y con la consulta de `pg_stat_activity` sin ningún cliente
+[ ] 10. Pasado un día, y con la consulta de `pg_stat_activity` sin ningún cliente
         de la app en `postgres`, rotar la contraseña del rol dueño, que hasta ahora
         viajaba en el runtime: actualizar `DATABASE_ADMIN_URL` y la copia del paso 4.
         Después, `DATABASE_URL` cada 90 días (docs/SECURITY.md).
