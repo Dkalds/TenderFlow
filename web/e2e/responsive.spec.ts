@@ -330,11 +330,14 @@ test.describe("Móvil (375×812)", () => {
     // y el desborde que quedaba era el mismo de la barra de ámbito que el test
     // de la watchlist. `fixme` retirado el 2026-09-18.
     //
-    // La lista se monta diciendo «Cargando agenda…»; que se vaya es lo que
-    // dice que ya hay filas, o su vacío.
+    // La lista se monta diciendo «Cargando agenda…». Que se vaya no basta: si la
+    // petición falla también se va, con la lista entera, y por eso se vuelve a
+    // exigir la lista.
+    const filas = page.locator('[data-slot="agenda-filas"]');
     await page.goto("/mi-pipeline");
-    await expect(page.locator('[data-slot="agenda-filas"]')).toBeVisible({ timeout: 20_000 });
+    await expect(filas).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Cargando agenda…")).toBeHidden({ timeout: 20_000 });
+    await expect(filas).toBeVisible();
 
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);

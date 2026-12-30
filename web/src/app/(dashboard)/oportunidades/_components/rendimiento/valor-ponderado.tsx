@@ -26,8 +26,8 @@ export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
         {formatCompactCurrency(metrics.pipeline_value_eur)}
       </p>
       <p className="text-tf-micro text-muted-foreground mt-1.5 leading-normal">
-        Importe de cada oportunidad abierta por la probabilidad de su etapa: el precio ofertado si lo hay y, si no, el
-        presupuesto sin IVA. Es un supuesto, no una previsión de cobro.
+        Importe de cada oportunidad abierta del periodo por la probabilidad de su etapa: el precio ofertado si lo hay y,
+        si no, el presupuesto sin IVA. Es un supuesto, no una previsión de cobro.
         {metrics.pipeline_sin_importe > 0
           ? ` ${formatNumber(metrics.pipeline_sin_importe)} sin importe comparable no cuentan.`
           : null}

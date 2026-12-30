@@ -39,8 +39,9 @@ paths:
   una edición que nadie podría desbloquear.
 - **Uno por trabajo.** Antes de añadir uno se mira si ya lo cubren otro instalado,
   un comando de `impeccable`, un gate del repo o un MCP (Context7 para la
-  documentación de una librería). Uno que nadie puede invocar solo, o que su
-  autor retiró, se quita.
+  documentación de una librería). Uno que nadie usa, que choca con el
+  repo o que su autor retiró, se quita. `learn-taste` se queda aunque solo
+  arranque con `/`: así lo pidió el dueño.
 - **Excepción al lock: el plugin `ponytail`**, declarado en `.claude/settings.json`.
   Trae hooks propios, así que va fijado a un commit completo (`ref`): antes de
   subirlo se leen los hooks de la versión nueva. Las sesiones cloud no leen los

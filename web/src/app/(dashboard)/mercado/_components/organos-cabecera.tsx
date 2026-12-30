@@ -6,8 +6,9 @@
  *
  * El titular es la conclusión, no un rótulo: «10 órganos concentran el 62 % de
  * las 1.284 licitaciones del ámbito». Las dos cifras son de la API —la
- * concentración viene con el ranking y el total con el recuento del ámbito—;
- * mientras falte alguna, el titular se queda en la pregunta de la vista.
+ * concentración viene con el ranking y el total con el recuento del ámbito—: sin
+ * el total se dice igual, sin él; sin la concentración queda la pregunta de la
+ * vista. El panel de concentración cuenta con que su cifra sale aquí.
  */
 
 import { Search } from "lucide-react";
@@ -46,7 +47,7 @@ export function OrganosCabecera({
   sugerencias: string[];
   isLoading: boolean;
 }) {
-  const conTitular = !isLoading && concentracionTop10 != null && totalLicitaciones != null;
+  const conTitular = !isLoading && concentracionTop10 != null;
 
   return (
     <TitularVista
@@ -55,7 +56,8 @@ export function OrganosCabecera({
         conTitular ? (
           <>
             10 órganos concentran el <Dato>{formatPercent(concentracionTop10, 0)}</Dato> de las{" "}
-            <span className="tf-tnum">{formatNumber(totalLicitaciones)}</span> licitaciones del ámbito
+            {totalLicitaciones != null && <span className="tf-tnum">{formatNumber(totalLicitaciones)} </span>}
+            licitaciones del ámbito
           </>
         ) : null
       }

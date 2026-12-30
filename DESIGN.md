@@ -492,6 +492,7 @@ autor las retiró: `design-taste-frontend` (en todas sus versiones), `gpt-taste`
 |---|---|
 | Papel cálido, serif de titular y acento terracota como «rasgos de página generada» (`frontend-design`) | **No aplica** mientras la paleta y D1 sigan vigentes: es la identidad elegida. Cambiarla es decisión del dueño |
 | Stagger en lo que entra a la vez (`emil-design-eng`) | **No aplica** en la consola: el stagger solo va en el hero de la portada |
+| Desplegables hasta 250 ms, modales y cajones hasta 500 (`emil-design-eng`) | **No aplica**: 150 ms por defecto y ≤ 200 ms en la consola; `Sheet` y `Dialog`, 300 al entrar y 200 al salir |
 | Muelles, Motion y gestos (`emil-design-eng`, `apple-design`) | **No aplica**: `docs/frontend-motion.md` los excluye |
 | Desenfoque, máscaras y más allá de `transform`/`opacity` (`impeccable`) | **No aplica**: se mueve con `transform` y `opacity`; color, fondo y borde sí transicionan |
 | Pasar a `/prototype` tras la investigación (`ui-research`) | **No está instalada**: las versiones para comparar salen de `impeccable generate` |

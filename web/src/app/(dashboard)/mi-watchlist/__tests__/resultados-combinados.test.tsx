@@ -117,7 +117,8 @@ describe("ResultadosCombinados", () => {
     });
     const [nueva, vieja] = screen.getAllByRole("listitem");
     expect(within(nueva).getByText("Nueva")).toBeInTheDocument();
-    expect(within(nueva).getByText(/Reglas: SAP en Madrid, Infraestructura, cloud y redes$/)).toBeInTheDocument();
+    // En su propia línea: detrás del órgano, el recorte se la podía comer.
+    expect(within(nueva).getByText("Reglas: SAP en Madrid, Infraestructura, cloud y redes")).toBeInTheDocument();
     expect(within(vieja).queryByText("Nueva")).toBeNull();
     expect(screen.getByText("2 abiertas · 1 nueva · 1 descartada")).toBeInTheDocument();
   });
@@ -128,6 +129,8 @@ describe("ResultadosCombinados", () => {
       combined: [
         resultado("a", { motivo: "Comunidad: Madrid" }),
         resultado("b", { reglas: [2], motivo: "Caliente · Banda mínima del Radar: Caliente" }),
+        // La trajeron las dos, y el motivo que queda es el de la primera.
+        resultado("c", { reglas: [1, 2], motivo: "Comunidad: Madrid" }),
       ],
     });
     expect(screen.queryByText("Comunidad: Madrid")).toBeNull();

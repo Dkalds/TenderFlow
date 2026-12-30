@@ -91,6 +91,13 @@ describe("MiembrosCard — permisos", () => {
     expect(await screen.findByText("alta de miembros")).toBeInTheDocument();
   });
 
+  it("solo escribe el estado que no es el normal", async () => {
+    stubApi();
+    pintar();
+    expect((await fila("Usuario 3")).getByText("Revocado")).toBeInTheDocument();
+    expect((await fila("Bruno")).queryByText("Activo")).toBeNull();
+  });
+
   it("quien no gestiona lee la tabla sin ningún control", async () => {
     stubApi();
     pintar({ canManage: false });

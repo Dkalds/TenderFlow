@@ -189,8 +189,8 @@ paneles desaparecían de golpe al cerrarse.
   sobrescribe `transform-origin` — a diferencia de Sheet/DropdownMenu/Popover
   (anclados al trigger), un modal centrado mantiene el origin por defecto
   (apple-design §7 ancla al disparador lo que tiene disparador; la exención
-  de los modales viene de emil-design-eng —«modals are exempt — keep
-  centered»— y de `improve-animations/REVIEW.md`).
+  de los modales viene de `emil-design-eng` y de
+  `improve-animations/REVIEW.md`).
 
 ## Tooltip
 

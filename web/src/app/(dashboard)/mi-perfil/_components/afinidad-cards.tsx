@@ -176,7 +176,7 @@ export function CpvsInteresCard({
       <PanelTitle title="CPV de interés" />
       <p className="text-tf-meta text-muted-foreground mb-3">
         El mismo código da la afinidad máxima; otro de su rama, un 80 %. La rama de 72000000 es todo lo que empieza por
-        72.
+        72; la de 72267000, por 7226.
       </p>
       <div className="space-y-3">
         <div className="flex gap-2">

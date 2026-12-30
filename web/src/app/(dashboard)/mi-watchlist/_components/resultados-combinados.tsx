@@ -117,7 +117,8 @@ export function ResultadosCombinados({
         <ListaResultados
           filas={filas}
           origen={reglas.length > 1 ? origen : undefined}
-          conBanda={(fila) => reglas.some((r) => r.banda_min && fila.reglas.includes(r.id))}
+          // El motivo que guarda la fila es el de la primera regla que la trajo.
+          conBanda={(fila) => Boolean(reglas.find((r) => r.id === fila.reglas[0])?.banda_min)}
         />
       ) : descartadas > 0 ? (
         <PanelEmpty
@@ -226,12 +227,17 @@ function ListaResultados({
                   {[
                     fila.organo_contratacion,
                     fila.fecha_publicacion && `Publicada ${formatDate(fila.fecha_publicacion)}`,
-                    origen && `${fila.reglas.length > 1 ? "Reglas" : "Regla"}: ${origen(fila)}`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
               </p>
+              {/* En su línea: detrás de un órgano largo, el recorte se la comía. */}
+              {origen && (
+                <p className="text-tf-micro text-muted-foreground wrap-anywhere">
+                  {`${fila.reglas.length > 1 ? "Reglas" : "Regla"}: ${origen(fila)}`}
+                </p>
+              )}
               {fila.motivo && conBanda(fila) && (
                 <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>
               )}

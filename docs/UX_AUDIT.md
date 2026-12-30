@@ -27,7 +27,8 @@ documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
   cronológica.
 - **Entre los controles del Radar y la lista cabe una sola banda** (2026-12-30),
   la que matiza la puntuación. Lo que habla de una señal va en su inspector; el
-  historial de descartes, en «Descartadas»; el acierto del Radar, en el pie.
+  historial de descartes, en «Descartadas», encima de la suya; el acierto del
+  Radar, en el pie.
 - **Móvil es consulta y triaje** (2026-09-01): Radar, ficha, watchlist y agenda.
   Las matrices analíticas no se editan ahí y pueden conservar scroll interno.
 - **Una página no pasa de 300 líneas** (`max-lines` en `web/oxlint.config.ts`,

@@ -210,7 +210,7 @@ export function TusOportunidades() {
                   ))}
                 </ul>
               )
-            )}{" "}
+            )}
           </>
         )}
       </section>

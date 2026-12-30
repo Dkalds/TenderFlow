@@ -79,11 +79,7 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
   if (!p) return null;
   return (
     <Panel>
-      <PanelTitle
-        as="h2"
-        title="Preventa y resultado"
-        hint={`Altas del periodo: ${formatNumber(p.oportunidades)} · Importes sin IVA`}
-      />
+      <PanelTitle as="h2" title="Preventa y resultado" hint={`Altas del periodo: ${formatNumber(p.oportunidades)}`} />
       <dl className="text-tf-meta tf-tnum grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-muted-foreground">Hasta la decisión · mediana de {p.decisiones}</dt>
@@ -115,7 +111,9 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
       <p className="text-tf-meta mt-3">
         {p.saldo_eur == null
           ? "Para calcular el saldo, cierra todas las oportunidades y registra la preventa y los costes reales de los contratos ganados."
-          : `Saldo: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}
+          : `Saldo: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}{" "}
+        {/* Aquí y no en el `hint` del título, que en el móvil se recorta. */}
+        Importes sin IVA.
       </p>
       <p className="text-tf-meta mt-1">
         Margen de ejecución ponderado hoy, con las probabilidades de etapa del pipeline y sin descontar la preventa:{" "}

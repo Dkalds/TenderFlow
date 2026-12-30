@@ -69,7 +69,9 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
     <section className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-col overflow-hidden md:min-h-0")}>
       <div className="border-divider flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2 md:px-3.5">
         {agenda.sinReglas ? (
-          <h2 className="text-tf-body px-1 font-semibold">Compromisos</h2>
+          <h2 className="text-tf-body px-1 font-semibold">
+            Compromisos{!isLoading && !filtrado && ` · ${formatNumber(items.length)}`}
+          </h2>
         ) : (
           // `PanelTabs` trae su propia línea inferior, pensada para separarse
           // del gráfico que hay debajo; aquí la cabecera ya tiene la suya.
@@ -111,10 +113,8 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         <span className="text-tf-micro text-muted-foreground truncate">
           {isLoading
             ? "Cargando agenda…"
-            : filtrado
-              ? `${formatNumber(items.length)} con el filtro «${filtrado.label}»`
-              : // Con pestañas, el recuento ya va en la suya.
-                agenda.sinReglas && formatNumber(items.length)}
+            : // Sin filtro, el recuento ya va en la pestaña o en el título.
+              filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.label}»`}
         </span>
         {agenda.sinReglas && (
           <span className="text-tf-micro text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5">
