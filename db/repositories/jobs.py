@@ -211,6 +211,19 @@ class JobsRepository:
             ).fetchone()
         return fila is not None
 
+    def actualizar_progreso(
+        self, job_id: int, *, resultado_json: str, locked_by: str | None = None
+    ) -> bool:
+        """Escribe el progreso intermedio en ``resultado_json`` mientras el job corre."""
+        valla, dueno = _valla(locked_by)
+        with connect() as c:
+            fila = c.execute(
+                "UPDATE jobs j SET resultado_json = %s, updated_at = NOW() "
+                "WHERE j.id = %s AND j.estado = 'running'" + valla + " RETURNING j.id",
+                (resultado_json, job_id, *dueno),
+            ).fetchone()
+        return fila is not None
+
     # Los tres cierres devuelven cómo era el intento ANTES de cerrarlo —tipo,
     # ``run_after`` y ``locked_at``— y el ``NOW()`` del cierre: con eso
     # ``services.jobs`` mide la espera en cola y la duración con el reloj del

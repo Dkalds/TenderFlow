@@ -227,6 +227,11 @@ class FactSheetExtractionState(BaseModel):
     #: el id no se publica, porque ``GET /jobs/{id}`` responde 404 a quien no es
     #: su dueño y devolverlo aquí sería prometer una consulta que no funciona.
     job_id: int | None = None
+    #: Etapa real en curso cuando el job está ejecutándose (``en_cola``,
+    #: ``descargando``, ``seleccionando``, ``extrayendo_hechos``,
+    #: ``extrayendo_documentos``).
+    etapa: str | None = None
+    etapa_detalle: str | None = None
 
 
 @router.post(
@@ -315,8 +320,20 @@ async def get_tender_fact_sheet_state(
 
     job = await run_db(job_activo, TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=id_externo)
     propio = job is not None and job.organization_id == int(ctx["organization_id"])
+    etapa: str | None = None
+    etapa_detalle: str | None = None
+    if job is not None:
+        if job.estado == "pending":
+            etapa = "en_cola"
+            etapa_detalle = "En cola esperando turno de extracción…"
+        elif isinstance(job.resultado, dict) and isinstance(job.resultado.get("etapa"), str):
+            etapa = job.resultado["etapa"]
+            raw_detalle = job.resultado.get("detalle")
+            etapa_detalle = raw_detalle if isinstance(raw_detalle, str) else None
     return FactSheetExtractionState(
         licitacion_id=id_externo,
         running=job is not None,
         job_id=job.id if (job is not None and propio) else None,
+        etapa=etapa,
+        etapa_detalle=etapa_detalle,
     )

@@ -32,7 +32,6 @@ export const revalidate = 3600;
 
 const TINTA = MARCA_HEX.papel;
 const FONDO = MARCA_HEX.tinta;
-const NARANJA = MARCA_HEX.naranja;
 const GRIS = MARCA_HEX.gris;
 
 function Chip({ texto }: { texto: string }) {
@@ -104,7 +103,7 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
               width: 56,
               height: 56,
               borderRadius: 15,
-              backgroundColor: NARANJA,
+              backgroundColor: MARCA_HEX.brand,
               marginRight: 18,
             }}
           >
@@ -113,7 +112,7 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
               height={32}
               viewBox={TF_MARK_VIEWBOX}
               fill="none"
-              stroke={FONDO}
+              stroke={MARCA_HEX.brandInk}
               strokeWidth={TF_MARK_STROKE}
               strokeLinecap="round"
               strokeLinejoin="round"

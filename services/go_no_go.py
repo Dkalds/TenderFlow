@@ -40,6 +40,8 @@ hace lo que hace.
 
 from __future__ import annotations
 
+import re
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -303,6 +305,163 @@ def _con_evidencia(
 # ── Reglas por familia ─────────────────────────────────────────────────────
 
 
+# ── Clasificación empresarial estructurada (art. 77.1.b LCSP) ──────────────
+
+#: Equivalencia entre categorías heredadas en letra y las numéricas vigentes
+#: del RD 773/2015 (art. 38 RGLCAP): A→1, B→2, C→3, D→4, E→5.
+_CATEGORIA_LETRA: dict[str, int] = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
+
+#: «Grupo V, Subgrupo 2, Categoría 5» (o con «cat.» / «categoría D»).
+_CLASIFICACION_LARGA_RE = re.compile(
+    r"\bgrupo\s+([a-z])\b(?:\s*[,;:/-]?\s*subgrupo\s+(\d{1,2})\b)?"
+    r"(?:\s*[,;:/-]?\s*cat(?:egoria|\.)?\s*([1-5a-e])\b)?",
+    re.IGNORECASE,
+)
+#: Forma compacta de tres partes habitual en PCAP y CODICE: «V-2-5», «V-2-D».
+_CLASIFICACION_CORTA_3_RE = re.compile(
+    r"(?<![a-z0-9])([a-z])\s*[-/]\s*(\d{1,2})\s*[-/]\s*([1-5a-e])(?![a-z0-9])",
+    re.IGNORECASE,
+)
+#: Dos partes («V-2») solo cuando el texto nombra clasificación, para no casar
+#: códigos de expediente o referencias ajenas («A/12»).
+_CLASIFICACION_CORTA_2_RE = re.compile(
+    r"(?<![a-z0-9])([a-z])\s*[-/]\s*(\d{1,2})(?![a-z0-9])",
+    re.IGNORECASE,
+)
+#: Código CODICE sin guion cuando viene solo en ``tipo_codigo`` («V2», «V25»).
+_CLASIFICACION_CODIGO_RE = re.compile(r"^([a-z])(\d)(?:-?([1-5a-e]))?$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ClasificacionEmpresarial:
+    """Grupo, subgrupo y categoría de una clasificación del contratista."""
+
+    grupo: str
+    subgrupo: int | None = None
+    categoria: int | None = None
+
+    def etiqueta(self) -> str:
+        partes = [f"Grupo {self.grupo}"]
+        if self.subgrupo is not None:
+            partes.append(f"Subgrupo {self.subgrupo}")
+        if self.categoria is not None:
+            partes.append(f"Categoría {self.categoria}")
+        return ", ".join(partes)
+
+
+def _categoria_num(crudo: str | None) -> int | None:
+    if not crudo:
+        return None
+    limpio = crudo.strip().upper()
+    if limpio.isdigit() and 1 <= int(limpio) <= 5:
+        return int(limpio)
+    return _CATEGORIA_LETRA.get(limpio)
+
+
+def parsear_clasificacion(texto: str) -> ClasificacionEmpresarial | None:
+    """Extrae ``(grupo, subgrupo, categoria)`` de un texto o código CODICE."""
+    plegado = fold_text(texto).strip()
+    if not plegado:
+        return None
+    if m := _CLASIFICACION_LARGA_RE.search(plegado):
+        return ClasificacionEmpresarial(
+            grupo=m.group(1).upper(),
+            subgrupo=int(m.group(2)) if m.group(2) else None,
+            categoria=_categoria_num(m.group(3)),
+        )
+    if m := _CLASIFICACION_CORTA_3_RE.search(plegado):
+        return ClasificacionEmpresarial(
+            grupo=m.group(1).upper(),
+            subgrupo=int(m.group(2)),
+            categoria=_categoria_num(m.group(3)),
+        )
+    if "clasificac" in plegado and (m := _CLASIFICACION_CORTA_2_RE.search(plegado)):
+        return ClasificacionEmpresarial(
+            grupo=m.group(1).upper(),
+            subgrupo=int(m.group(2)),
+            categoria=None,
+        )
+    if m := _CLASIFICACION_CODIGO_RE.fullmatch(plegado):
+        return ClasificacionEmpresarial(
+            grupo=m.group(1).upper(),
+            subgrupo=int(m.group(2)),
+            categoria=_categoria_num(m.group(3)),
+        )
+    return None
+
+
+def _clasificacion_cubre(
+    declarada: ClasificacionEmpresarial, exigida: ClasificacionEmpresarial
+) -> bool:
+    if declarada.grupo != exigida.grupo:
+        return False
+    if exigida.subgrupo is not None and declarada.subgrupo != exigida.subgrupo:
+        return False
+    if exigida.categoria is not None:
+        return declarada.categoria is not None and declarada.categoria >= exigida.categoria
+    return True
+
+
+def _clasificacion_vigente(
+    cert: OrganizationCertification, hoy: date, fecha_presentacion: date | None
+) -> bool:
+    if cert.vigente_hasta is None:
+        return True
+    if cert.vigente_hasta < hoy:
+        return False
+    return not (fecha_presentacion is not None and cert.vigente_hasta < fecha_presentacion)
+
+
+def _clasificaciones_declaradas(
+    capacidad: OrganizationCapabilities,
+) -> list[tuple[OrganizationCertification, ClasificacionEmpresarial]]:
+    salida: list[tuple[OrganizationCertification, ClasificacionEmpresarial]] = []
+    for cert in capacidad.certificaciones:
+        if cert.tipo != "clasificacion_empresarial":
+            continue
+        parsed = parsear_clasificacion(cert.nombre)
+        if parsed is not None:
+            salida.append((cert, parsed))
+    return salida
+
+
+def _clasificaciones_oficiales(
+    oficiales: CondicionesOficiales | None, lote_numero: str | None
+) -> list[ClasificacionEmpresarial]:
+    """Clasificaciones admitidas en la publicación oficial para este ámbito."""
+    if oficiales is None or oficiales.fuente == "ted":
+        return []
+    salida: list[ClasificacionEmpresarial] = []
+    for ambito in oficiales.ambitos:
+        if lote_numero is not None and ambito.lote_numero not in (None, lote_numero):
+            continue
+        for oficial in ambito.solvencia:
+            if oficial.clase != "clasificacion":
+                continue
+            for candidato in (oficial.descripcion or "", oficial.tipo_codigo or ""):
+                if parsed := parsear_clasificacion(candidato):
+                    salida.append(parsed)
+                    break
+    return salida
+
+
+def _clasificacion_acreditadora(
+    exigidas: list[ClasificacionEmpresarial],
+    capacidad: OrganizationCapabilities,
+    hoy: date,
+    fecha_presentacion: date | None,
+) -> tuple[OrganizationCertification, ClasificacionEmpresarial] | None:
+    """Primera clasificación vigente de la organización que cubre alguna de ``exigidas``."""
+    if not exigidas:
+        return None
+    for cert, declarada in _clasificaciones_declaradas(capacidad):
+        if not _clasificacion_vigente(cert, hoy, fecha_presentacion):
+            continue
+        if any(_clasificacion_cubre(declarada, req) for req in exigidas):
+            return cert, declarada
+    return None
+
+
 def _certificacion_que_encaja(
     requisito: CertificationRequirement,
     declaradas: list[OrganizationCertification],
@@ -318,6 +477,27 @@ def _certificacion_que_encaja(
     declarada cuenta como la más lejana, porque aquí se lee como vigente.
     """
     del_ambito = [cert for cert in declaradas if requisito.scope in ("other", cert.ambito)]
+    if req_clas := parsear_clasificacion(requisito.name):
+        emparejadas = [
+            (cert, parsed)
+            for cert in del_ambito
+            if cert.tipo == "clasificacion_empresarial"
+            and (parsed := parsear_clasificacion(cert.nombre)) is not None
+            and parsed.grupo == req_clas.grupo
+            and (req_clas.subgrupo is None or parsed.subgrupo == req_clas.subgrupo)
+        ]
+        if emparejadas:
+            # Entre varias del mismo grupo/subgrupo, prioriza la que cubre la
+            # categoría exigida y, a igualdad, la categoría mayor y mayor vigencia.
+            mejor_cert, _ = max(
+                emparejadas,
+                key=lambda par: (
+                    _clasificacion_cubre(par[1], req_clas),
+                    par[1].categoria or 0,
+                    par[0].vigente_hasta or date.max,
+                ),
+            )
+            return mejor_cert
     return max(
         _coincidencias(requisito.name, del_ambito, lambda cert: cert.nombre),
         key=lambda cert: cert.vigente_hasta or date.max,
@@ -363,6 +543,26 @@ def _evaluar_certificaciones(
                         f"«{requisito.name}»."
                     ),
                     evidencia=list(requisito.evidence),
+                )
+            )
+            continue
+        if (
+            encaje.tipo == "clasificacion_empresarial"
+            and (req_clas := parsear_clasificacion(requisito.name)) is not None
+            and (decl_clas := parsear_clasificacion(encaje.nombre)) is not None
+            and not _clasificacion_cubre(decl_clas, req_clas)
+        ):
+            items.append(
+                ChecklistItem(
+                    familia="certifications",
+                    requisito=requisito.name,
+                    veredicto="no_cumple",
+                    motivo=(
+                        f"La clasificación declarada ({decl_clas.etiqueta()}) no alcanza "
+                        f"la exigida ({req_clas.etiqueta()})."
+                    ),
+                    evidencia=list(requisito.evidence),
+                    dato_organizacion=encaje.nombre,
                 )
             )
             continue
@@ -428,6 +628,9 @@ def _evaluar_certificaciones(
 def _evaluar_solvencia_economica(
     requisitos: list[_Requisito],
     capacidad: OrganizationCapabilities,
+    *,
+    clasificacion_acreditada: tuple[OrganizationCertification, ClasificacionEmpresarial]
+    | None = None,
 ) -> list[ChecklistItem]:
     # La LCSP mide el volumen anual de negocio por el **mejor** de los tres
     # últimos ejercicios, así que el contraste es contra el máximo declarado y
@@ -444,6 +647,22 @@ def _evaluar_solvencia_economica(
         # La frase de la publicación oficial dice de dónde sale el umbral: no
         # hay cita del pliego que lo enseñe.
         de_donde = "" if fuente == "pliego" else " que fija la publicación oficial"
+        if clasificacion_acreditada is not None:
+            cert, clas = clasificacion_acreditada
+            items.append(
+                _con_evidencia(
+                    "economic_solvency",
+                    requisito.texto,
+                    evidencia=list(requisito.evidencia),
+                    motivo=(
+                        f"Acreditada por la clasificación empresarial vigente "
+                        f"({clas.etiqueta()}, art. 77.1.b LCSP)."
+                    ),
+                    dato=cert.nombre,
+                    fuente=fuente,
+                )
+            )
+            continue
         if requisito.tipo_codigo not in (None, VOLUMEN_NEGOCIOS):
             # Un seguro de RC o un patrimonio neto no se mide con la facturación,
             # y el perfil de capacidad no declara otra cosa con que medirlo.
@@ -535,16 +754,45 @@ def _referencia_por_tecnologia(
     return None
 
 
+def _mejor_acumulado_anual(
+    referencias: list[OrganizationReferencia], hoy: date
+) -> tuple[int, float, list[OrganizationReferencia]] | None:
+    """Año de mayor importe acumulado en los últimos tres años (art. 90.1.a LCSP).
+
+    Solo entran referencias con importe informado cuyo ``anio`` esté dentro de la
+    ventana ``[hoy.year - 3, hoy.year]``. Si ninguna cae en esa ventana,
+    devuelve ``None`` para que el motivo diga expresamente que las referencias
+    declaradas quedan fuera de los últimos tres años.
+    """
+    desde = hoy.year - 3
+    por_anio: dict[int, list[OrganizationReferencia]] = defaultdict(list)
+    for ref in referencias:
+        if ref.importe_eur is not None and desde <= ref.anio <= hoy.year:
+            por_anio[ref.anio].append(ref)
+    if not por_anio:
+        return None
+    mejor_anio, grupo = max(
+        por_anio.items(),
+        key=lambda par: (sum(r.importe_eur or 0.0 for r in par[1]), par[0]),
+    )
+    return mejor_anio, sum(r.importe_eur or 0.0 for r in grupo), grupo
+
+
 def _evaluar_solvencia_tecnica(
     requisitos: list[_Requisito],
     capacidad: OrganizationCapabilities,
+    hoy: date,
+    *,
+    clasificacion_acreditada: tuple[OrganizationCertification, ClasificacionEmpresarial]
+    | None = None,
 ) -> list[ChecklistItem]:
     """Contrasta cada requisito técnico contra las referencias declaradas.
 
     Dos caminos, y solo dos, porque son los que se pueden defender:
 
     * **Con importe en el requisito** («contratos similares por importe igual o
-      superior a X»): se compara con la mejor referencia que declare importe.
+      superior a X»): se compara con el mayor importe anual acumulado de las
+      referencias de los últimos tres años (art. 90.1.a LCSP).
     * **Sin importe**: se busca que alguna referencia sea de la tecnología que
       el requisito nombra. Si el requisito no nombra ninguna que la
       organización tenga, el veredicto es ``desconocido`` y no ``no_cumple``:
@@ -553,8 +801,25 @@ def _evaluar_solvencia_tecnica(
     """
     items: list[ChecklistItem] = []
     con_importe = [r for r in capacidad.referencias if r.importe_eur is not None]
+    acumulado = _mejor_acumulado_anual(con_importe, hoy)
     for requisito in requisitos:
         fuente = requisito.fuente
+        if clasificacion_acreditada is not None:
+            cert, clas = clasificacion_acreditada
+            items.append(
+                _con_evidencia(
+                    "technical_solvency",
+                    requisito.texto,
+                    evidencia=list(requisito.evidencia),
+                    motivo=(
+                        f"Acreditada por la clasificación empresarial vigente "
+                        f"({clas.etiqueta()}, art. 77.1.b LCSP)."
+                    ),
+                    dato=cert.nombre,
+                    fuente=fuente,
+                )
+            )
+            continue
         if not capacidad.referencias:
             items.append(
                 ChecklistItem(
@@ -587,19 +852,43 @@ def _evaluar_solvencia_tecnica(
                     )
                 )
                 continue
-            mejor = max(con_importe, key=lambda r: r.importe_eur or 0.0)
-            importe_mejor = mejor.importe_eur or 0.0
-            dato = f"{mejor.organo} ({mejor.anio}), {formatear_euros(importe_mejor)}"
-            if importe_mejor >= umbral:
+            if acumulado is None:
+                items.append(
+                    ChecklistItem(
+                        familia="technical_solvency",
+                        requisito=requisito.texto,
+                        veredicto="no_cumple",
+                        motivo=(
+                            f"Ninguna referencia con importe corresponde a los últimos tres "
+                            f"años ({hoy.year - 3}-{hoy.year}, art. 90.1.a LCSP) para cubrir "
+                            f"el umbral de {formatear_euros(umbral)}."
+                        ),
+                        evidencia=list(requisito.evidencia),
+                        fuente=fuente,
+                    )
+                )
+                continue
+            mejor_anio, total_anio, grupo = acumulado
+            if len(grupo) == 1:
+                unica = grupo[0]
+                dato = f"{unica.organo} ({mejor_anio}), {formatear_euros(total_anio)}"
+                sujeto = f"La mejor referencia declarada —{dato}—"
+            else:
+                organos = ", ".join(r.organo for r in grupo[:3])
+                if len(grupo) > 3:
+                    organos += f" y {len(grupo) - 3} más"
+                dato = f"{len(grupo)} contratos en {mejor_anio} ({organos}): {formatear_euros(total_anio)}"
+                sujeto = (
+                    f"El acumulado anual de {mejor_anio} ({len(grupo)} contratos, "
+                    f"{formatear_euros(total_anio)}, art. 90.1.a LCSP)"
+                )
+            if total_anio >= umbral:
                 items.append(
                     _con_evidencia(
                         "technical_solvency",
                         requisito.texto,
                         evidencia=list(requisito.evidencia),
-                        motivo=(
-                            f"La mejor referencia declarada —{dato}— alcanza el umbral "
-                            f"de {formatear_euros(umbral)}."
-                        ),
+                        motivo=f"{sujeto} alcanza el umbral de {formatear_euros(umbral)}.",
                         dato=dato,
                         fuente=fuente,
                     )
@@ -610,10 +899,7 @@ def _evaluar_solvencia_tecnica(
                         familia="technical_solvency",
                         requisito=requisito.texto,
                         veredicto="no_cumple",
-                        motivo=(
-                            f"La mejor referencia declarada —{dato}— no llega al umbral "
-                            f"de {formatear_euros(umbral)}."
-                        ),
+                        motivo=f"{sujeto} no llega al umbral de {formatear_euros(umbral)}.",
                         evidencia=list(requisito.evidencia),
                         dato_organizacion=dato,
                         fuente=fuente,
@@ -891,10 +1177,18 @@ def evaluate(
         "team_requirements": "pliego",
     }
 
+    clas_oficiales = _clasificaciones_oficiales(oficiales, lote_numero)
+    clas_acreditada = _clasificacion_acreditadora(
+        clas_oficiales, capabilities, hoy, fecha_presentacion
+    )
     por_familia: dict[ChecklistFamilia, list[ChecklistItem]] = {
         "certifications": _evaluar_certificaciones(facts, capabilities, hoy, fecha_presentacion),
-        "economic_solvency": _evaluar_solvencia_economica(economica, capabilities),
-        "technical_solvency": _evaluar_solvencia_tecnica(tecnica, capabilities),
+        "economic_solvency": _evaluar_solvencia_economica(
+            economica, capabilities, clasificacion_acreditada=clas_acreditada
+        ),
+        "technical_solvency": _evaluar_solvencia_tecnica(
+            tecnica, capabilities, hoy, clasificacion_acreditada=clas_acreditada
+        ),
         "team_requirements": _evaluar_equipo(facts, capabilities),
     }
 

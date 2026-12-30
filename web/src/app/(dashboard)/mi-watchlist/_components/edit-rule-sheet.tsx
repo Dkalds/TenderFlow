@@ -71,8 +71,20 @@ export function EditRuleSheet({
       formulario.setValue(campo, valor, { shouldDirty: true, shouldValidate: isSubmitted });
     }
   };
-  const probar = () => formulario.handleSubmit((valores) => previewMut.mutate(formStateToBody(valores, rule.active)))();
-  const guardar = () => formulario.handleSubmit((valores) => onSave(rule.id, formStateToBody(valores, rule.active)))();
+  const extrasDe = (cuerpo: ReturnType<typeof formStateToBody>) => ({
+    ...cuerpo,
+    ...(rule.ccaas?.length ? { ccaas: rule.ccaas } : {}),
+    ...(rule.provincias?.length ? { provincias: rule.provincias } : {}),
+    ...(rule.cpvs?.length ? { cpvs: rule.cpvs } : {}),
+    ...(rule.tecnologias?.length ? { tecnologias: rule.tecnologias } : {}),
+    ...(rule.excluir_organos?.length ? { excluir_organos: rule.excluir_organos } : {}),
+    ...(rule.excluir_cpvs?.length ? { excluir_cpvs: rule.excluir_cpvs } : {}),
+    ...(rule.webhook_id != null ? { webhook_id: rule.webhook_id } : {}),
+  });
+  const probar = () =>
+    formulario.handleSubmit((valores) => previewMut.mutate(extrasDe(formStateToBody(valores, rule.active))))();
+  const guardar = () =>
+    formulario.handleSubmit((valores) => onSave(rule.id, extrasDe(formStateToBody(valores, rule.active))))();
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>

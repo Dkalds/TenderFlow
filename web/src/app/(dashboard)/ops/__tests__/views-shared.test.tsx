@@ -95,7 +95,7 @@ describe("vistas de Ops — módulo compartido", () => {
   it("el espacio tiene título de documento propio", () => {
     // Las seis rutas absorbidas lo tenían en su layout; retiradas ellas, el
     // único título que se llega a emitir es el del espacio (WCAG 2.2 §2.4.2).
-    expect(opsMeta.title).toBe("Ops y Admin");
+    expect(opsMeta.title).toBe("Administración");
   });
 });
 

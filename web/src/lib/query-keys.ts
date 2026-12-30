@@ -224,8 +224,10 @@ export const analyticsKeys = {
 export const radarKeys = {
   all: ["radar"] as const,
   scoring: ["radar", "scoring"] as const,
-  scopedScoring: (organizationId: OrganizacionDeClave, tecnologia: string | null) =>
-    ["radar", "scoring", organizationId, tecnologia] as const,
+  scopedScoring: (organizationId: OrganizacionDeClave, tecnologia: string | null, soloElegibles = false) =>
+    soloElegibles
+      ? (["radar", "scoring", organizationId, tecnologia, "elegibles"] as const)
+      : (["radar", "scoring", organizationId, tecnologia] as const),
   porIds: (
     segmento: "dismissed-tenders" | "followed-tenders",
     organizationId: OrganizacionDeClave,
@@ -443,6 +445,8 @@ export const pursuitKeys = {
    * pursuits las alcanza sin enumerarlas.
    */
   tasks: (pursuitId: number | string) => ["pursuits", "tasks", String(pursuitId)] as const,
+  /** Enlaces compartibles revocables de comité (CU-40). */
+  enlacesCompartidos: (pursuitId: number | string) => ["pursuits", "enlaces-compartidos", String(pursuitId)] as const,
   /**
    * Adjuntos propios de una oportunidad (`GET /pursuits/{id}/adjuntos`, C6.3).
    * Cuelga de la raíz `pursuits` como las tareas: son trabajo de la oportunidad.

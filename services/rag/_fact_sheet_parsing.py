@@ -82,6 +82,11 @@ _TOPIC_TERMS = (
     # contratación»… en cualquier página.
     "sobre electrónico",
     "archivo electrónico",
+    # Art. 130 y 146.3 LCSP: subrogación de personal y corte técnico eliminatorio.
+    "subrogación",
+    "subrogacion",
+    "umbral mínimo",
+    "puntuación mínima",
 )
 
 # v2 (plan "categorización alimentada por los pliegos"): la selección de
@@ -611,11 +616,12 @@ _SUMMARY_FAMILY_LABELS: dict[str, str] = {
     "extensions": "Prórrogas",
     "critical_deadlines": "Fechas críticas",
     "technologies": "Tecnologías",
+    "subrogation": "Subrogación de personal (art. 130 LCSP)",
 }
 _SUMMARY_MAX_ITEMS_PER_FAMILY = 8
 
 
-# ``Any``: recibe cualquiera de las trece familias de ``TenderFactSheet``
+# ``Any``: recibe cualquiera de las familias de ``TenderFactSheet``
 # (LotFact, WeightedCriterion, MonetaryFact…), que solo comparten FactItem;
 # los campos extra se consultan con getattr.
 def _summary_item_line(item: Any) -> str:
@@ -624,8 +630,16 @@ def _summary_item_line(item: Any) -> str:
     detalles: list[str] = []
     if getattr(item, "weight_pct", None) is not None:
         detalles.append(f"peso {item.weight_pct}%")
+    if getattr(item, "minimum_threshold_points", None) is not None:
+        detalles.append(f"corte mín. {item.minimum_threshold_points} pts")
+    elif getattr(item, "minimum_threshold_pct", None) is not None:
+        detalles.append(f"corte mín. {item.minimum_threshold_pct}%")
     if getattr(item, "amount_eur", None) is not None:
         detalles.append(f"{item.amount_eur} EUR")
+    if getattr(item, "num_personas", None) is not None:
+        detalles.append(f"{item.num_personas} personas")
+    if getattr(item, "coste_anual_eur", None) is not None:
+        detalles.append(f"coste anual {item.coste_anual_eur} EUR")
     if getattr(item, "target", None):
         detalles.append(f"objetivo {item.target}")
     if getattr(item, "minimum_years", None) is not None:
