@@ -526,14 +526,17 @@ llamadas al modelo.
 1. Sacar un access token: MCP Inspector (`npx @modelcontextprotocol/inspector`)
    → *Streamable HTTP* → `https://<host>/mcp` → *OAuth* con un admin. El token
    aparece en el panel de autenticación; vale una hora.
-2. Ejecutar el script de evaluación del skill `mcp-builder` (no está en el
-   repo: `scripts/evaluation.py` dentro de la carpeta del skill), con
-   `pip install anthropic mcp` y `ANTHROPIC_API_KEY`, desde la raíz del repo:
+2. Con `MCP_TOKEN` y `NVIDIA_API_KEY` en el entorno, desde la raíz del repo:
 
    ```bash
-   python <carpeta-del-skill>/scripts/evaluation.py -t http -u https://<host>/mcp \
-     -H "Authorization: Bearer <token>" -o informe.md mcp_server/evaluacion.xml
+   make eval-mcp ARGS="--salida antes.json"
    ```
+
+   Tras desplegar el cambio, con `--contra antes.json`: sale con 1 si falla una
+   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM) y no le da
+   `consultar_sql_clientes`: al proveedor solo le llegan datos de mercado. El modelo
+   no contesta siempre igual, así que una pregunta que cambia se repite antes de
+   tocar nada.
 
 3. Una pregunta que falla se arregla en el glosario o en la descripción de la
    tool, nunca en la pregunta. El token caduca solo en una hora; `mcp_revocar.py`
