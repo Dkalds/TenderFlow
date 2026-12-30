@@ -393,17 +393,23 @@ def master_al_dia() -> bool:
     esa referencia, `revisor` y el aviso de revisión visual ven como propios
     los commits que ya están en master. Y viene recortado a 50 commits: `git log`
     y `git blame`, que es donde está el porqué de las reglas, mienten sin avisar.
+    Completarlo va después y aparte: si tarda de más, `origin/master` ya está al día.
     """
     if not run(["git", "remote", "get-url", "origin"], 5):
         return True  # sin remoto no hay nada que traer ni que avisar
-    recortado = run(["git", "rev-parse", "--is-shallow-repository"], 5) == "true"
-    completo = ["--unshallow"] if recortado else []
+    al_dia = _fetch(10)
+    if al_dia and run(["git", "rev-parse", "--is-shallow-repository"], 5) == "true":
+        _fetch(25, "--unshallow")
+    return al_dia
+
+
+def _fetch(tope: int, *opciones: str) -> bool:
     try:
         proc = subprocess.run(
-            ["git", "fetch", "--quiet", *completo, "origin", "master"],  # noqa: S607 - git del PATH, como el resto de hooks
+            ["git", "fetch", "--quiet", *opciones, "origin", "master"],  # noqa: S607 - git del PATH, como el resto de hooks
             cwd=ROOT,
             capture_output=True,
-            timeout=25 if recortado else 10,
+            timeout=tope,
             check=False,
             # Sin esto, un clon HTTPS sin credencial la pide por la terminal.
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
@@ -452,7 +458,7 @@ def main() -> None:
     if lineas:
         bloques.append(
             "Producción en rojo (GitHub Actions; decíselo al usuario antes de empezar, "
-            "aunque su tarea sea otra; si nadie lo está arreglando, arreglalo):\n"
+            "aunque su tarea sea otra; se arregla si lo pide o si esta es la rutina diaria):\n"
             + "\n".join(f"- {x}" for x in lineas)
         )
     lineas = trabajo_en_curso()

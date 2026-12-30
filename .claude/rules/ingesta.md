@@ -19,4 +19,5 @@ paths:
 - Un anuncio puede llegar por varias fuentes y se cuenta una vez
   ([ADR-026](../../docs/adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)).
 - Lanzar un scrape, un workflow o un script contra producción es una acción
-  externa: solo si el usuario pidió esa acción concreta.
+  externa: solo si el usuario pidió esa acción concreta, o si cumple la condición
+  que AGENTS.md §6 le pone (`migrate.yml`).

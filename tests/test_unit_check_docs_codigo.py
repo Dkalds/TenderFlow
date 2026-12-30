@@ -36,6 +36,7 @@ def repo(tmp_path: Path) -> Path:
         ("Corré `make puertas`.", "Makefile"),
         ("**Trigger**: Alerta `cola_vacia`.", "nada emite"),
         ('```python\nc.execute("DELETE FROM x WHERE id = ?", (1,))\n```', "psycopg"),
+        ("| `db/a.py` | se retiró |\n| `db/no_existe.py` | en uso |", "db/no_existe.py"),
     ],
 )
 def test_una_cita_falsa_se_dice(repo: Path, texto: str, esperado: str) -> None:

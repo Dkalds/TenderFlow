@@ -3,11 +3,13 @@
 ``pending_digests`` guardó durante meses el correo del destinatario sin que el
 borrado la nombrara, y nada lo señalaba: la tabla se creó, el borrado no se
 tocó y todo siguió en verde. Aquí una columna nueva con un identificador directo
-(correo, IP, navegador, nombre) pone el test en rojo hasta que alguien escribe
-qué la limpia.
+(correo, destinatarios, IP, navegador, teléfono) pone el test en rojo hasta que
+alguien escribe qué la limpia.
 
 No mira ``user_id``/``user_key``: tras anonimizar ``users`` son un número y una
-clave sin correo al que volver.
+clave sin correo al que volver. Tampoco ``name``/``nombre``, que casi siempre
+nombran una cosa (un filtro, un modelo, un órgano): si una tabla nueva guarda ahí
+el nombre de una persona, este test no lo ve.
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from pathlib import Path
 _ESQUEMA = Path(__file__).resolve().parents[1] / "docs" / "database-schema.md"
 
 _IDENTIFICADOR = re.compile(
-    r"(^|_)(e?mails?|correo|ip|user_agent|telefono|phone|display_name|oauth_sub)$"
+    r"(^|_)(e?mails?|correos?|destinatarios?|recipients?|ip|ip_address|user_agent"
+    r"|telefono|phone|display_name|apellidos?|oauth_sub)(_json)?$"
 )
 
 #: ``tabla.columna`` → qué la limpia. Un motivo vago no vale: nombrá la función
@@ -35,6 +38,7 @@ CLASIFICADAS: dict[str, str] = {
     "watchlist_empresas.email": "db.watchlist_empresas.borrar_de_usuario",
     "watchlist_rules.email": "services.watchlist_rules.delete_all_for_user",
     "organization_invitations.email": "remove_memberships_for_user; retención",
+    "organization_report_schedules.destinatarios_json": "report_schedules.quitar_destinatario",
     "feature_flags.user_emails": "ninguna ruta la rellena: la escribe a mano quien opera",
     "solicitudes_acceso.email": "retención de solicitudes_acceso (plazo publicado)",
 }

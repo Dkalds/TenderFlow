@@ -229,14 +229,16 @@ def anonymize_user_data(
 ) -> None:
     """Anonimiza/borra los datos personales del usuario (RGPD Art. 17).
 
-    Cubre watchlist CPV, empresas vigiladas (``watchlist_empresas``),
-    favoritos, avisos por correo (``pending_digests``), reglas de watchlist por criterio, perfil de scoring, alertas in-app y sus marcas de lectura, descartes del Radar, seguimientos
-    (``follows``), votos del asistente, consultas recientes del Investigador, preferencias de notificación y de
-    correo, el segundo factor (TOTP), las tareas asignadas y el nombre de la
-    organización personal — todo lo persistido bajo ``user_key`` **o** ``user_id`` (v129: un
-    borrado que sólo mirase la clave del correo actual dejaría vivo lo
-    guardado con el anterior). Si se pasa ``key_id`` (autenticación por API
-    key), además revoca esa key.
+    Cubre watchlist CPV, empresas vigiladas (``watchlist_empresas``), favoritos,
+    avisos por correo (``pending_digests``), las listas de destinatarios de los
+    informes programados, reglas de watchlist por criterio, perfil de scoring,
+    alertas in-app y sus marcas de lectura, descartes del Radar, seguimientos
+    (``follows``), votos del asistente, consultas recientes del Investigador,
+    preferencias de notificación y de correo, el segundo factor (TOTP), las tareas
+    asignadas y el nombre de la organización personal — todo lo persistido bajo
+    ``user_key`` **o** ``user_id`` (v129: un borrado que sólo mirase la clave del
+    correo actual dejaría vivo lo guardado con el anterior). Si se pasa ``key_id``
+    (autenticación por API key), además revoca esa key.
 
     La biblioteca de su organización personal no va aquí: ``biblioteca.purgar_personal``
     espera a un almacén externo y se llama cuando la cuenta ya está cerrada.
@@ -247,6 +249,7 @@ def anonymize_user_data(
         consultas_recientes,
         follows,
         notification_preferences,
+        report_schedules,
     )
     from db.saved_filters import delete_all_for_user as delete_all_saved_filters
     from services.watchlist_rules import delete_all_for_user
@@ -262,6 +265,7 @@ def anonymize_user_data(
         _watchlist_repo.anonymize_cpv(user_id)
         _watchlist_repo.anonymize_items(user_id)
         _watchlist_repo.borrar_digests(user_id)
+        report_schedules.quitar_destinatario(user_id)
         watchlist_empresas.borrar_de_usuario(user_id)
         delete_all_for_user(user_id)
         follows.borrar_de_usuario(user_id=user_id)

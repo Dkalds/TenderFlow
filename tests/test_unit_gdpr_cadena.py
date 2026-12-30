@@ -78,6 +78,7 @@ def test_la_cadena_de_borrado_alcanza_tareas_y_segundo_factor(
         ("db.repositories.consultas_recientes", "borrar_de_usuario"),
         ("db.repositories.notification_preferences", "borrar_de_usuario"),
         ("db.watchlist_empresas", "borrar_de_usuario"),
+        ("db.repositories.report_schedules", "quitar_destinatario"),
     ):
         monkeypatch.setattr(f"{modulo}.{funcion}", lambda *a, **k: 0)
     monkeypatch.setattr(gdpr, "delete_user_profile", lambda *a, **k: None)

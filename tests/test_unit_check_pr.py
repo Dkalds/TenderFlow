@@ -61,7 +61,20 @@ def test_solo_cuentan_las_lineas_de_codigo_de_produccion() -> None:
         "10\t2\tservices/a.py\n5\t0\tweb/src/b.tsx\n900\t0\ttests/test_a.py\n"
         "900\t0\tweb/src/b.test.tsx\n900\t0\tdocs/a.md\n-\t-\tweb/public/x.py\n"
     )
-    assert gate.lineas_de_codigo(numstat) == 15
+    assert gate.codigo_tocado(numstat) == (15, True)
+
+
+@pytest.mark.parametrize(
+    ("numstat", "esperado"),
+    [
+        ("0\t40\tservices/a.py\n", (0, True)),  # borrar código también se revisa
+        ("900\t1\trequirements.txt\n", (0, True)),
+        ("3\t0\tDockerfile.api\n", (0, True)),
+        ("3\t0\tdocs/a.md\n9\t0\ttests/test_a.py\n", (0, False)),
+    ],
+)
+def test_que_obliga_a_revisar(numstat: str, esperado: tuple[int, bool]) -> None:
+    assert gate.codigo_tocado(numstat) == esperado
 
 
 _REVISION = "## Revisión\n\nSubagente `revisor`: dos hallazgos, los dos aplicados en el PR.\n"
@@ -76,7 +89,10 @@ _REVISION = "## Revisión\n\nSubagente `revisor`: dos hallazgos, los dos aplicad
         ("## Revisión\n\n<!-- quién, qué encontró y qué se hizo con cada hallazgo -->\n", 10, 1),
         (_REVISION, gate.TOPE + 1, 1),
         (_REVISION + "\nTamaño: renombrado mecánico de un paquete.\n", gate.TOPE + 1, 0),
+        (_REVISION + "\n**Tamaño**: renombrado mecánico de un paquete.\n", gate.TOPE + 1, 0),
+        (_REVISION + "\nTamaño:\n\nOtro párrafo que no es el motivo.\n", gate.TOPE + 1, 1),
+        ("## Revisión\n\n### Hallazgos\n\n" + "Dos hallazgos, aplicados. " * 3, 10, 0),
     ],
 )
 def test_la_descripcion(cuerpo: str, codigo: int, fallos: int) -> None:
-    assert len(gate.fallos_de_la_descripcion(cuerpo, codigo)) == fallos
+    assert len(gate.fallos_de_la_descripcion(cuerpo, codigo, codigo > 0)) == fallos

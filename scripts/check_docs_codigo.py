@@ -202,8 +202,11 @@ def _targets(root: Path) -> set[str]:
 
 
 def _tokens_vigentes(texto: str) -> list[str]:
-    """Lo citado entre backticks, salvo en un párrafo que dice que algo se retiró."""
-    parrafos = re.split(r"\n\s*\n", _BLOQUE.sub("\n\n", texto))
+    """Lo citado entre backticks, salvo en un párrafo que dice que algo se retiró.
+
+    Cada fila de una tabla cuenta como un párrafo: una fila retirada no exime al resto.
+    """
+    parrafos = re.split(r"\n\s*\n|\n(?=\|)", _BLOQUE.sub("\n\n", texto))
     return [t for p in parrafos if not _RETIRADO.search(p) for t in _BACKTICK.findall(p)]
 
 
