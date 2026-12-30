@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from observability.ops_events import flush_events, record_event
 from scheduler import healthcheck
 from scheduler.jobs import informe_mensual as informe
 from scheduler.jobs.informe_mensual import Metrica
+from scheduler.reparacion_protegida import Estado
 from scripts import simulacro_restauracion as simulacro
 
 _AHORA = datetime(2026, 12, 2, 2, 41, tzinfo=UTC)
@@ -148,6 +150,25 @@ def test_el_gasto_que_se_pide_es_el_del_mes_que_cierra(monkeypatch) -> None:
     informe._gasto_llm(informe._mes_cerrado(_AHORA))
 
     assert claves[0].endswith(":monthly:2026-11")
+
+
+def test_el_informe_cuenta_lo_que_no_se_pudo_reparar(tmp_db) -> None:
+    (sin_empezar,) = informe._reparaciones()
+    assert (sin_empezar.valor, sin_empezar.nota) == (None, "ninguna ha empezado")
+
+    # La 9 aún tiene su segundo intento pendiente: no cuenta.
+    estado = Estado(contadas=13263, ensayada=True, apartadas={"7": 2, "8": 2, "9": 1})
+    registros.registrar(registros.REPARACION, "separar-empresas:v1", ok=True, datos=asdict(estado))
+    metricas = {m.clave: m for m in informe.medir(_AHORA)}
+    medida = metricas["reparaciones_apartadas"]
+    assert (medida.valor, medida.cumple) == (2, None)
+    assert medida.nota == "separar-empresas:v1: 2 de 13263"
+
+    estado = Estado(contadas=13263, descartada=True)
+    registros.registrar(registros.REPARACION, "separar-empresas:v1", ok=False, datos=asdict(estado))
+    (descartada,) = informe._reparaciones()
+    assert descartada.nota == "separar-empresas:v1: descartada, 13263 sin arreglar"
+    assert descartada.valor == 13263
 
 
 def test_la_factura_de_vercel_suma_los_cargos_y_sin_token_no_se_mide(monkeypatch) -> None:

@@ -21,7 +21,7 @@ tampoco reprocesa, que es lo que toca cuando corre un commit anterior (ADR-041).
 Una vez terminada, ``--rehacer <nombre>`` la vuelve a pasar sin subir versión.
 
 Las que reparten o borran filas guardadas van por ``scheduler.reparacion_protegida``
-(:func:`_protegidas`): ensayan, comprueban cada lote y ``--deshacer <nombre>`` las
+(:func:`protegidas`): ensayan, comprueban cada lote y ``--deshacer <nombre>`` las
 revierte.
 
 **Se quedan a mano** (``operaciones-datos.yml``, ``scrape-bulk.yml``):
@@ -178,7 +178,7 @@ def _importe_tipo_pscp(cursor: str) -> Avance:
     return Avance(cursor, corregidas == 0, {"licitaciones": corregidas})
 
 
-def _protegidas() -> dict[str, Protegida]:
+def protegidas() -> dict[str, Protegida]:
     """Las reparaciones con ensayo y diario, con la versión de su reproceso."""
     from scheduler.reparacion_protegida import Protegida
     from services import empresas_mezcladas
@@ -195,7 +195,7 @@ def _protegidas() -> dict[str, Protegida]:
 
 
 def _separar_empresas(cursor: str) -> Avance:
-    return _protegidas()["separar-empresas"].trozo(cursor)
+    return protegidas()["separar-empresas"].trozo(cursor)
 
 
 def _empresas(cursor: str) -> Avance:
@@ -601,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--deshacer",
         default="",
-        choices=["", *_protegidas()],
+        choices=["", *protegidas()],
         help="revierte lo que hizo esta reparación en los últimos 30 días, y sale",
     )
     parser.add_argument("--huellas", action="store_true", help="imprime las huellas y sale")
@@ -612,7 +612,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     configure_logging()
     if args.deshacer:
-        hecho = _protegidas()[args.deshacer].deshacer()
+        hecho = protegidas()[args.deshacer].deshacer()
         log.info(
             "reparacion_deshecha",
             reparacion=args.deshacer,

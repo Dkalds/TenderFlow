@@ -70,6 +70,13 @@ class Estado:
     #: en el diario, y deshacer un ensayo no se lleva lo que hizo bien la anterior.
     pasada: int = 1
 
+    @property
+    def sin_arreglar(self) -> int:
+        """Las que ya no se van a volver a intentar."""
+        if self.descartada:
+            return self.contadas
+        return sum(n >= _MAX_INTENTOS for n in self.apartadas.values())
+
 
 @dataclass(frozen=True)
 class Protegida:
@@ -88,12 +95,17 @@ class Protegida:
     def clave(self) -> str:
         return f"{self.nombre}:v{self.version}"
 
+    def estado(self) -> Estado | None:
+        """Cómo va; ``None`` si no ha empezado."""
+        registro = leer(REPARACION, self.clave)
+        return Estado(**registro.datos) if registro else None
+
     def _corrida(self, pasada: int) -> str:
         return self.clave if pasada == 1 else f"{self.clave}:{pasada}"
 
     def trozo(self, cursor: str) -> Avance:
         """Un lote, o el paso de una fase a otra."""
-        estado = _leer(self.clave)
+        estado = self.estado()
         if not cursor or estado is None:
             nuevo = Estado(
                 contadas=len(self.pendientes()), pasada=estado.pasada + 1 if estado else 1
@@ -220,7 +232,7 @@ class Protegida:
 
     def deshacer(self) -> Deshecho:
         """Deshace todas sus pasadas, de la última a la primera, y la descarta."""
-        estado = _leer(self.clave)
+        estado = self.estado()
         if estado is None:
             return Deshecho(0, 0)
         # Antes de deshacer: si se corta a mitad, la noche siguiente no sigue reparando.
@@ -239,11 +251,6 @@ def _es_un_corte(exc: Exception) -> bool:
     return isinstance(exc, psycopg.OperationalError | psycopg.InterfaceError) and not isinstance(
         exc, psycopg.errors.QueryCanceled
     )
-
-
-def _leer(clave: str) -> Estado | None:
-    registro = leer(REPARACION, clave)
-    return Estado(**registro.datos) if registro else None
 
 
 def _guardar(clave: str, estado: Estado) -> None:
