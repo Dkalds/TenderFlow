@@ -96,12 +96,23 @@ test("Intro sobre una señal abre su ficha al lado de la lista y no crea la opor
   const ficha = page.getByRole("complementary", { name: "Ficha de la licitación" });
   await expect(ficha.getByRole("heading", { name: TITULO })).toBeVisible({ timeout: 20_000 });
   await expect(ficha.getByRole("button", { name: "Abrir oportunidad" })).toBeVisible();
-  // Sigue en el Radar, con su fila marcada, y al cerrar vuelve el inspector.
+  // Sigue en el Radar, con su fila marcada, y el Tab entra en la ficha.
   await expect(page).toHaveURL(/\/radar\?.*ver=/);
   await expect(fila).toHaveAttribute("data-active", "true");
+  await page.keyboard.press("Tab");
+  await expect(ficha.locator(":focus")).toHaveCount(1);
+  // J pasa a la siguiente y su ficha; al cerrar, el foco vuelve a esa fila.
+  await page.keyboard.press("j");
+  await expect(fila).toHaveAttribute("data-active", "false");
+  const activa = page.locator('[data-active="true"]');
+  const id = new URL(page.url()).searchParams.get("ver");
+  expect(id).not.toBe(ID);
+  await expect(activa).toContainText(id!);
   await page.keyboard.press("Escape");
   await expect(ficha).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Detalle de la señal" })).toBeVisible();
+  await expect(activa).toContainText(id!);
+  await expect(activa.locator(":focus")).toHaveCount(1);
   expect(altas).toEqual([]);
 });
 

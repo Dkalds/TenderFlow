@@ -68,7 +68,7 @@ export function useAnchoDeTabla(): boolean {
  * Dónde vive el inspector al ancho actual.
  *
  * - `tarjeta` (< md): no hay inspector. La fila es una ficha con sus acciones y
- *   el contexto de lectura vive en `/detalle?lic=`.
+ *   lo que se lee es la ficha del expediente, en su panel.
  * - `sheet` (md–xl): no caben dos superficies a la vez, pero sí una encima: el
  *   inspector se abre como panel lateral y se cierra con Esc o con la X. En el
  *   Radar, entre `md` y `lg` la lista es de fichas y no de filas; la ficha lleva

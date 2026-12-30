@@ -253,22 +253,28 @@ vi.mock("@/lib/filters", () => ({
 // prefetch, que en jsdom no tiene cabeceras de petición que leer.
 import { RadarView as RadarPage } from "@/app/(dashboard)/radar/_components/radar-view";
 
+let client: QueryClient;
+
 /** `ver` es la ficha flotante que la URL trae abierta. */
 function renderRadar(ver?: string) {
-  const client = new QueryClient({
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  return render(arbol(ver));
+}
+
+function arbol(ver?: string) {
   // Las acciones de fila (seguir / descartar / abrir) llevan `Tooltip`, y
   // `Tooltip.Root` de Radix revienta sin un `TooltipProvider` por encima: en la
   // app lo pone `components/providers.tsx`, aquí hay que ponerlo a mano.
-  return render(
+  return (
     <NuqsTestingAdapter searchParams={ver ? { ver } : {}} onUrlUpdate={onUrlUpdate} hasMemory>
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <RadarPage />
         </TooltipProvider>
       </QueryClientProvider>
-    </NuqsTestingAdapter>,
+    </NuqsTestingAdapter>
   );
 }
 
@@ -849,14 +855,36 @@ describe("RadarPage — foco y teclado", () => {
     expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
   });
 
-  it("una ficha abierta desde otro sitio no cambia al recorrer la lista", async () => {
+  it("al cargar con la ficha de una fila abierta, esa es la activa", () => {
     tresFilas();
-    const { container } = renderRadar("OTRA");
+    const { container } = renderRadar("LIC-3");
 
-    fireEvent.keyDown(document.body, { key: "j" });
+    expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila tres");
+  });
 
-    await waitFor(() => expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila dos"));
+  it("si la fila sale de la lista sin tocarla, la ficha no cambia de expediente", async () => {
+    // «Seguir» dentro de la ficha la saca de la bandeja: con la siguiente en su
+    // sitio, «Abrir oportunidad» la creaba sobre un expediente que nadie pidió.
+    tresFilas();
+    const { container, rerender } = renderRadar("LIC-1");
+    radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
+    rerender(arbol("LIC-1"));
+
+    expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila dos");
+    await new Promise((resolver) => setTimeout(resolver, 100));
     expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it("al descartar la fila que se lee, la ficha pasa a la siguiente", async () => {
+    tresFilas();
+    const { rerender } = renderRadar("LIC-1");
+    fireEvent.keyDown(document.body, { key: "x" });
+    // La escritura es optimista: la fila sale un poco después.
+    radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
+    rerender(arbol("LIC-1"));
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
   });
 
   it("anclada, la ficha ocupa el sitio del inspector", async () => {

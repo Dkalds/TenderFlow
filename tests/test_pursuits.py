@@ -164,6 +164,25 @@ def test_lo_que_el_radar_no_puntuaria_se_abre_sin_puntuacion(tmp_db, estado, dia
     assert _al_abrir(db_mod, pursuit.id) == (None, None, None)
 
 
+def test_reabrir_la_que_ya_existe_no_vuelve_a_puntuar(tmp_db, monkeypatch):
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    _poner(db_mod, estado="PUB", dias=20)
+    body = PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id)
+    pursuit, _ = create_pursuit(owner, body)
+    antes = _al_abrir(db_mod, pursuit.id)
+    llamadas: list[object] = []
+    monkeypatch.setattr(
+        "services.analytics.scoring.get_scoring", lambda *a, **_k: llamadas.append(a)
+    )
+
+    _, created = create_pursuit(owner, body)
+
+    assert created is False
+    assert llamadas == []
+    assert _al_abrir(db_mod, pursuit.id) == antes
+
+
 def test_si_falla_la_puntuacion_la_oportunidad_se_abre_igual(tmp_db, monkeypatch):
     db_mod, _ = tmp_db
     owner, _member, _outsider, organization_id = _shared_team(db_mod)
@@ -172,7 +191,7 @@ def test_si_falla_la_puntuacion_la_oportunidad_se_abre_igual(tmp_db, monkeypatch
     def _roto(*_args, **_kwargs):
         raise RuntimeError("señales no disponibles")
 
-    monkeypatch.setattr("services.pursuits.get_scoring", _roto)
+    monkeypatch.setattr("services.analytics.scoring.get_scoring", _roto)
     pursuit, created = create_pursuit(
         owner, PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id)
     )

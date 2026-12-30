@@ -238,7 +238,7 @@ export function useRadarConsola(): RadarConsola {
 
   const openPursuit = React.useCallback(
     async (tender: RadarTender) => {
-      if (createPursuit.isPending) return; // un doble clic o ⏎ repetido abría dos veces
+      if (createPursuit.isPending) return; // un doble clic abría dos veces
       try {
         const pursuit = await createPursuit.mutateAsync({
           licitacion_id: tender.id_externo,

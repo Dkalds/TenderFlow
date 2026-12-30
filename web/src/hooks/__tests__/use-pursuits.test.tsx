@@ -13,6 +13,7 @@ import {
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { callUrl, jsonResponse } from "./fetch-call";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
+import { fichaKeys } from "@/lib/query-keys";
 
 // Telemetría doblada: lo que se fija es qué evento sale de cada mutación.
 vi.mock("@/lib/analytics", () => ({
@@ -115,6 +116,24 @@ describe("pursuit hooks", () => {
     // Activación. Ni el id del pursuit ni el de la organización entran en el
     // evento: el hecho es "alguien se comprometió", no quién con qué.
     expect(registrarEvento).toHaveBeenCalledWith("pursuit_creado", { primera_vez: "si" });
+  });
+
+  it("al abrir, vuelve a preguntar si el pliego se está leyendo", async () => {
+    // La ficha desde la que se abre deja `{running: false}` fresco 5 minutos, y
+    // el checklist mandaba lanzar la lectura que el alta acababa de encolar.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(pursuit)),
+    );
+    const client = new QueryClient();
+    client.setQueryData(fichaKeys.estado("lic-1"), { running: false });
+    const { result } = renderHook(() => useCreatePursuit(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+
+    await result.current.mutateAsync({ licitacion_id: "lic-1" });
+
+    expect(client.getQueryState(fichaKeys.estado("lic-1"))?.isInvalidated).toBe(true);
   });
 
   it("seeds the detail cache under the key the detail view reads", async () => {

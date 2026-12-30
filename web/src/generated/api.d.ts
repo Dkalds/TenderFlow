@@ -15834,7 +15834,8 @@ export interface components {
          *     bien —la promesa central del producto—, y el dato es irrecuperable a
          *     posteriori (revisión ``v93``).
          *
-         *     Opcionales: si no llegan, el servidor puntúa el expediente al abrirlo. La
+         *     Opcionales: si no llegan, el servidor puntúa el expediente al abrirlo, sin
+         *     el filtro de tecnología que el Radar pudiera tener puesto en pantalla. La
          *     fila queda con ``NULL`` cuando el Radar tampoco lo puntuaría —cerrado o sin
          *     plazo vivo— o cuando el cálculo falla, que nunca impide abrir.
          */

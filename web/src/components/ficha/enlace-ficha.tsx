@@ -35,7 +35,10 @@ export function rutaFicha(idExterno: string): string {
  */
 export function abrirFicha(idExterno: string) {
   const url = new URL(window.location.href);
-  url.searchParams.set(url.pathname === "/detalle" ? "lic" : PARAMETRO_FICHA_FLOTANTE, idExterno);
+  const parametro = url.pathname === "/detalle" ? "lic" : PARAMETRO_FICHA_FLOTANTE;
+  // Ya abierta: otra entrada en el historial dejaría un «atrás» que no hace nada.
+  if (url.searchParams.get(parametro) === idExterno) return;
+  url.searchParams.set(parametro, idExterno);
   window.history.pushState(null, "", url);
 }
 

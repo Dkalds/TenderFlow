@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import * as React from "react";
 import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
-import { abrirFicha, useFichaFlotante } from "@/components/ficha/enlace-ficha";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { useDensity } from "@/lib/density";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
@@ -15,6 +15,7 @@ import { RadarInspectorPanel } from "./radar-inspector-panel";
 import { RadarCabecera, RadarLista } from "./radar-lista";
 import { RadarPie } from "./radar-pie";
 import { RestaurarDescartadas } from "./restaurar-descartadas";
+import { useFichaDeLaFila } from "../_hooks/use-ficha-de-la-fila";
 import { useAnchoDeTabla, useModoInspector } from "../_hooks/use-media-query";
 import { useRadarConsola } from "../_hooks/use-radar-consola";
 import { useRadarTeclado } from "../_hooks/use-radar-teclado";
@@ -70,7 +71,7 @@ const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.Rad
  * dependen de la organización activa (`_lib/prefetch.ts`).
  */
 export function RadarView() {
-  const consola = useRadarConsola();
+  const { consola, ver } = useFichaDeLaFila(useRadarConsola());
   const compact = useDensity((s) => s.compact);
   const enTabla = useAnchoDeTabla();
   const modo = useModoInspector();
@@ -86,19 +87,6 @@ export function RadarView() {
   });
 
   const { active, rows, setSelected, openPursuit, dismiss } = consola;
-
-  // La ficha abierta desde la fila activa la sigue: sin esto, tras J/K o un
-  // descarte se leía un expediente mientras S y X actuaban sobre otro. Una
-  // abierta desde otro sitio (la campana, un enlace) no se toca.
-  const [ver, setVer] = useFichaFlotante();
-  const idActivo = active?.id_externo;
-  const idAnterior = React.useRef(idActivo);
-  React.useEffect(() => {
-    if (ver && idActivo && idActivo !== idAnterior.current && ver === idAnterior.current) {
-      void setVer(idActivo, { history: "replace" });
-    }
-    idAnterior.current = idActivo;
-  }, [ver, idActivo, setVer]);
 
   const verFicha = React.useCallback(
     (index: number) => {

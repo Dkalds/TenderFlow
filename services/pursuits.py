@@ -22,7 +22,6 @@ from db.repositories.pursuits import (
 )
 from observability.logging import get_logger
 from services.analytics.lead_time import estimar_adjudicacion
-from services.analytics.scoring import ScoringFilters, get_scoring
 from services.jobs import solicitar_despacho_de_eventos
 from services.organizations import alcance_resuelto, require_active_member
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
@@ -79,7 +78,10 @@ def create_pursuit(
         responsible_user_id = body.responsible_user_id or user_id
         require_active_member(organization_id, responsible_user_id)
         lote_numero = _resolver_lote(body.licitacion_id, body.lote_id)
-        if body.score_al_abrir is None:
+        # Si ya existe, `create` devuelve la que hay y conserva su puntuación.
+        if body.score_al_abrir is None and not _repo.abierta(
+            organization_id, body.licitacion_id, lote_numero
+        ):
             body = body.model_copy(
                 update=_puntuacion_al_abrir(body.licitacion_id, organization_id, user_id)
             )
@@ -114,6 +116,9 @@ def _puntuacion_al_abrir(
 
     Nunca lanza: abrir la oportunidad es la acción y medir, el efecto secundario.
     """
+    # Aquí y no arriba: arrastra pandas, y el MCP importa este módulo sin él.
+    from services.analytics.scoring import ScoringFilters, get_scoring
+
     try:
         with lecturas_agrupadas():
             puntuadas = get_scoring(
