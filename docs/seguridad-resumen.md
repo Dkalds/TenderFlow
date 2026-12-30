@@ -86,7 +86,8 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
 
 - Tipado estricto, `ruff`, `mypy`, `bandit`, `codespell`, `gitleaks` y
   `detect-secrets` en pre-commit y en CI; Semgrep (OWASP Top 10) en cada
-  PR y sobre el repo entero cada semana; Trivy sobre la imagen; `pip-audit` y `npm audit` en cada push.
+  PR y sobre el repo entero cada semana; `pip-audit` y `npm audit` en cada PR; Trivy
+  sobre la imagen antes de cada despliegue.
 - Fuzzing de contrato de la API sin 5xx (`scripts/fuzz_api_contract.py`),
   mutación semanal, cobertura mínima por módulo.
 - Dependencias fijadas y actualizadas por Dependabot/Renovate.

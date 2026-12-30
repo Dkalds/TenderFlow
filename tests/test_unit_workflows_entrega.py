@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from scripts import comparar_puntuacion, ensayo_migracion, entregas
+from scripts import alcance_ci, comparar_puntuacion, ensayo_migracion, entregas
 from tests.workflows_comun import WORKFLOWS, leer, pasos
 
 _HEAD_SHA = "${{ github.event.workflow_run.head_sha }}"
@@ -449,7 +449,10 @@ def test_el_e2e_de_acceso_corre_en_todos_los_pr() -> None:
     """Lo que se exige a credenciales y BD además de los 30 días."""
     assert (WORKFLOWS.parents[1] / "web" / "e2e" / "login.spec.ts").exists()
     e2e = leer("ci.yml")["jobs"]["frontend-e2e-partes"]
-    assert "if" not in e2e
+    # Su única condición es `base`, que un PR nunca apaga, toque lo que toque.
+    assert e2e["if"] == "${{ !cancelled() && needs.cambios.outputs.base != 'false' }}"
+    for rutas in ([], ["docs/x.md"], ["shared/auth_core.py"], ["requirements-api.txt"]):
+        assert alcance_ci.alcance_pr(rutas)["base"] is True
     # Todas las specs, sin filtro por fichero.
     assert any(
         p.get("run", "").startswith("npx playwright test --project=chromium --shard=")

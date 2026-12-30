@@ -165,7 +165,7 @@ cumple, no se hace: se abre una issue que diga qué falta.
 | Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR. Un PR de Renovate lo fusiona una persona: «Reglas del PR» le exige la revisión escrita |
 | Borrar un test | Se borra con el código que probaba, y el PR lo nombra. Relajar uno para que pase, nunca |
 | Abrir PR e issues, cerrar los propios | Con la plantilla y la revisión de `revisor` escrita. Ni el PR ni sus commits llevan firma de Claude |
-| Fusionar un PR propio | Un hook activa el automerge al abrirlo: GitHub lo fusiona con los checks obligatorios en verde y al día con `master`. Con hallazgos sin resolver, o si el usuario quiere verlo antes, se abre en borrador |
+| Fusionar un PR propio | Un hook activa el automerge al abrirlo: GitHub lo fusiona con los checks obligatorios en verde, sin exigir que esté al día con `master`. Con hallazgos sin resolver, o si el usuario quiere verlo antes, se abre en borrador |
 | Force-push | Solo con `--force-with-lease` en la rama propia |
 
 **Sigue siendo del propietario**, siempre: secretos, `.env*`, `.gitleaks.toml` y
