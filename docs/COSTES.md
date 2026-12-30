@@ -195,6 +195,15 @@ en uno de esos días y 0,96 con seis pasadas llenas, sin contar los reintentos d
 la cola (hasta dos por ficha que falle). La hace la API, así que cuenta en su
 `LLM_BUDGET_USD_MONTHLY`; `PLIEGO_FACTS_ENABLED` no la apaga.
 
+Los huecos que el resumen deja en ese mismo cupo de 10 van a las 10 primeras del Radar
+de cada persona (`services/fichas_del_radar.py`), repartidas por rondas. El máximo por
+pasada no cambia, pero ahora se llena mientras quede alguna sin leer: con seis pasadas
+son hasta 60 fichas al día, entre 0,96 USD nocionales (0,016 por ficha) y 1,62 (0,027,
+con segundo lector), y de 29 a 49 al mes. Lo anticipado para cuando el mes lleva
+gastada la mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD); lo del correo y lo que pide una
+persona siguen. Sin medir aún: el log `radar_fichas_pedidas` dice cuántas pide cada
+pasada y `ficha_anticipada_omitida`, las que se dejaron.
+
 | Concepto | Valor |
 |---|---|
 | Coste por ficha medido (USD, con fecha) | **por medir** tras la primera semana con Redis compartido |

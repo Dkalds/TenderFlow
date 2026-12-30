@@ -75,7 +75,7 @@ def test_los_hubs_se_leen_una_vez_para_varias_visitas(cliente: TestClient, repo:
     assert primera["ccaa"] == [{**_HUB_CCAA, "en_plazo": 2}]
     assert primera["en_plazo"] == 4, "cuenta también lo que no tiene página de comunidad"
     assert [h["nombre"] for h in primera["cpv"]] == [
-        "Servicios TI: consultoría, desarrollo, internet",
+        "Servicios TI: consultoría, desarrollo de software, Internet y apoyo",
         None,
     ]
     # El índice pide umbral; `organo_slugs`, que va al sitemap, es toda página de órgano.

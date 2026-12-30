@@ -175,3 +175,10 @@ constan
 profesional
 leve
 leves
+accidentes
+blocs
+calles
+codos
+continuos
+nieve
+torpedos

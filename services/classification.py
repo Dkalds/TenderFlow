@@ -11,13 +11,16 @@ Exports principales:
     normalizar_estado(fase)  →  str | None
     tipo_contrato_label(code) →  str
     CPV_NAMES                →  dict[str, str]
+    CPV_SUGERIDOS            →  tuple[str, ...]
     TECHNOLOGY_LABELS        →  dict[str, str]
     ESTADO_LABELS            →  dict[str, str]
 """
 
 from __future__ import annotations
 
+import csv
 import re
+from pathlib import Path
 
 from config.keywords import TECH_CATEGORIAS
 from services.normalization import fold_text
@@ -29,51 +32,63 @@ from shared.procedimientos import etiqueta_tipo_contrato
 __all__ = ["ESTADOS_PRE_LICITACION"]
 
 # ── Decoder CPV ─────────────────────────────────────────────────────────
+#: El vocabulario principal del CPV 2008 (Reglamento CE 213/2008), entero y con su
+#: denominación oficial en español. Sale del esquema ``http://data.europa.eu/cpv/cpv``
+#: (``skos:prefLabel``, ``es``) del SPARQL de la Oficina de Publicaciones de la UE.
 CPV_NAMES: dict[str, str] = {
-    "32000000": "Equipos de comunicaciones y telecomunicaciones",
-    "48000000": "Software y sistemas información",
-    "48100000": "Software industria específica",
-    "48200000": "Software de redes/internet",
-    "48218000": "Software de gestión de licencias",
-    "48300000": "Software creación documentos",
-    "48400000": "Software transacciones/asuntos personales",
-    "48440000": "Software financiero/análisis",
-    "48450000": "Software facturación",
-    "48460000": "Software gestión",
-    "48490000": "Software gestión de proyectos",
-    "48500000": "Software comunicaciones/multimedia",
-    "48600000": "Software bases de datos/sistemas operativos",
-    "48700000": "Utilidades de software",
-    "48800000": "Sistemas de información y servidores",
-    "48900000": "Diversos paquetes de software",
-    "72000000": "Servicios TI: consultoría, desarrollo, internet",
-    "72100000": "Consultoría de hardware",
-    "72200000": "Servicios de programación de software",
-    "72210000": "Programación de paquetes de software",
-    "72220000": "Consultoría de sistemas y técnica",
-    "72230000": "Desarrollo de software personalizado",
-    "72240000": "Análisis sistemas y programación",
-    "72250000": "Servicios mantenimiento sistemas",
-    "72260000": "Servicios relacionados con software",
-    "72261000": "Servicios de apoyo al software",
-    "72262000": "Servicios de desarrollo de software",
-    "72263000": "Servicios de implantación de software",
-    "72265000": "Servicios de configuración de software",
-    "72266000": "Servicios consultoría sobre software",
-    "72267000": "Mantenimiento y reparación de software",
-    "72267100": "Mantenimiento software TI",
-    "72268000": "Servicios de suministro de software",
-    "72300000": "Servicios de datos",
-    "72400000": "Servicios de internet",
-    "72500000": "Servicios informáticos",
-    "72510000": "Servicios gestión relacionados con informática",
-    "72600000": "Servicios apoyo y consultoría informática",
-    "72700000": "Servicios de redes informáticas",
-    "72800000": "Servicios auditoría/pruebas informáticas",
-    "72900000": "Servicios de copia de seguridad",
-    "51000000": "Servicios de instalación",
-    "92000000": "Servicios esparcimiento/cultura/deporte",
+    fila["codigo"]: fila["nombre"]
+    for fila in csv.DictReader(
+        (Path(__file__).parent / "cpv_2008_es.csv").read_text(encoding="utf-8").splitlines()
+    )
 }
+
+#: Los que un formulario sugiere al escribir: los niveles altos de lo que ingiere el producto.
+CPV_SUGERIDOS = (
+    "32000000",
+    "48000000",
+    "48100000",
+    "48200000",
+    "48218000",
+    "48300000",
+    "48331000",
+    "48400000",
+    "48440000",
+    "48450000",
+    "48460000",
+    "48490000",
+    "48500000",
+    "48600000",
+    "48700000",
+    "48800000",
+    "48900000",
+    "51000000",
+    "72000000",
+    "72100000",
+    "72200000",
+    "72210000",
+    "72220000",
+    "72230000",
+    "72240000",
+    "72250000",
+    "72260000",
+    "72261000",
+    "72262000",
+    "72263000",
+    "72265000",
+    "72266000",
+    "72267000",
+    "72267100",
+    "72268000",
+    "72300000",
+    "72400000",
+    "72500000",
+    "72510000",
+    "72600000",
+    "72700000",
+    "72800000",
+    "72900000",
+    "92000000",
+)
 
 
 def cpv_label(code: str | None) -> str:

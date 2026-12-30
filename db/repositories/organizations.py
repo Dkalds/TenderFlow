@@ -285,6 +285,19 @@ class OrganizationRepository:
             ).fetchall()
         return {(int(org), int(user)) for org, user in filas}
 
+    def membresias_con_cuenta_activa(self) -> list[tuple[int, int]]:
+        """Todos los pares ``(organización, usuario)`` que pueden entrar hoy.
+
+        Al azar: quien los recorre con un tope no deja fuera siempre a los mismos.
+        """
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT m.organization_id, m.user_id FROM organization_memberships m "
+                "JOIN users u ON u.id = m.user_id "
+                "WHERE m.status = 'active' AND u.deactivated_at IS NULL ORDER BY random()"
+            ).fetchall()
+        return [(int(org), int(user)) for org, user in filas]
+
     def get_membership_role(self, organization_id: int, user_id: int) -> str | None:
         """Rol en la membresía en cualquier estado (también ``revoked``); ``None`` si no hay fila."""
         with connect_read() as conn:

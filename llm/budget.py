@@ -420,6 +420,17 @@ def get_budget_guard() -> BudgetGuard:
     return _guard
 
 
+def medio_mes_gastado() -> bool:
+    """¿Se ha ido ya la mitad del presupuesto LLM del mes? El resto es del asistente.
+
+    Sin ``REDIS_URL`` solo cuenta lo de este proceso: hay que preguntarlo donde la haya.
+    """
+    from config import settings
+
+    tope = settings.LLM_BUDGET_USD_MONTHLY / 2
+    return tope > 0 and get_budget_guard().spent("monthly") >= tope
+
+
 def reset_budget_guard() -> None:
     """Descarta el singleton (para tests que cambian settings)."""
     global _guard

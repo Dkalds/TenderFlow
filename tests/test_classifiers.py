@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from services.classification import (
+    CPV_NAMES,
+    CPV_SUGERIDOS,
     cpv_label,
     detect_project_type,
     estado_label,
@@ -50,7 +52,13 @@ def test_estado_label(codigo: str | None, etiqueta: str) -> None:
 @pytest.mark.parametrize(
     ("codigo", "etiqueta"),
     [
-        ("72000000", "72000000 · Servicios TI: consultoría, desarrollo, internet"),
+        (
+            "72000000",
+            "72000000 · Servicios TI: consultoría, desarrollo de software, Internet y apoyo",
+        ),
+        ("30200000", "30200000 · Equipo y material informático"),
+        # No es del vocabulario: lleva el nombre de su familia más cercana.
+        ("48490001", "48490001 · Paquetes de software de contratación administrativa"),
         (None, "—"),
         ("", "—"),
         ("99999999", "99999999"),
@@ -58,6 +66,12 @@ def test_estado_label(codigo: str | None, etiqueta: str) -> None:
 )
 def test_cpv_label(codigo: str | None, etiqueta: str) -> None:
     assert cpv_label(codigo) == etiqueta
+
+
+def test_el_vocabulario_cpv_esta_entero_y_nombra_lo_que_se_sugiere() -> None:
+    assert len(CPV_NAMES) == 9454
+    assert all(len(codigo) == 8 and nombre.strip() for codigo, nombre in CPV_NAMES.items())
+    assert set(CPV_SUGERIDOS) <= CPV_NAMES.keys()
 
 
 @pytest.mark.parametrize(
