@@ -316,19 +316,30 @@ def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
 
     Incluye las decisiones de equipo que firmó: no tienen dueño (``user_id``
     nulo), pero el motivo lo escribió él. Las que firmó un compañero son dato
-    de ese compañero.
+    de ese compañero. De un equipo que ya dejó queda la constancia de que
+    decidió, no el contenido (ver ``PursuitRepository.export_personal_data``).
     """
+    legible = (
+        "CASE WHEN rd.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM organization_memberships m "
+        "WHERE m.organization_id = rd.organization_id AND m.user_id = rd.autor_id "
+        "AND m.status = 'active') THEN rd.{0} END AS {0}"
+    )
+    columnas = ", ".join(legible.format(c) for c in ("motivo", "revisar_si", "score", "banda"))
     with connect_read() as c:
-        return rows_to_dicts(
+        filas = rows_to_dicts(
             c.execute(
-                "SELECT id_externo, organization_id, user_id IS NULL AS equipo, motivo, revisar_si, "
-                "       accion, hasta, score, banda, created_at, restaurado_at "
-                "FROM radar_dismissals "
-                "WHERE user_id = %s OR (user_id IS NULL AND autor_id = %s) "
-                "ORDER BY id DESC LIMIT %s",
+                "SELECT rd.id_externo, rd.organization_id, rd.user_id IS NULL AS equipo, "
+                f"rd.accion, rd.hasta, rd.created_at, rd.restaurado_at, {columnas} "
+                "FROM radar_dismissals rd "
+                "WHERE rd.user_id = %s OR (rd.user_id IS NULL AND rd.autor_id = %s) "
+                "ORDER BY rd.id DESC LIMIT %s",
                 (user_id, user_id, limit),
             )
         )
+    return [
+        {k: v.isoformat() if isinstance(v, datetime) else v for k, v in fila.items()}
+        for fila in filas
+    ]
 
 
 class PospuestoVencido(TypedDict):

@@ -275,6 +275,18 @@ def test_export_lleva_el_motivo_de_los_descartes_que_firmo_la_persona(tmp_db):
     }
     assert [f["id_externo"] for f in filas if f["restaurado_at"]] == ["LIC-CERRADA"]
 
+    # Al salir del equipo conserva lo privado; de lo corporativo, solo que decidió.
+    with db_mod.connect() as conn:
+        conn.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s", (yo,)
+        )
+    saliente = {f["id_externo"]: f["motivo"] for f in export_account_data(yo)["descartes_radar"]}
+    assert saliente == {
+        "LIC-MIA": "Lo llevo yo",
+        "LIC-CERRADA": "Cambié de idea",
+        "LIC-EQUIPO": None,
+    }
+
 
 # ── pending_digests: lleva la dirección del destinatario ───────────────────
 
