@@ -170,8 +170,7 @@ Estas acciones requieren **OK explícito** antes de ejecutar:
 - Crear/cerrar PRs e issues en GitHub (incluso desde una rama ya autorizada).
 - Ejecutar la capacidad real de un skill con efectos externos (deploy,
     automatización de navegador contra un sitio real, CLI de infraestructura
-    contra recursos reales — ej. `deploy-to-vercel`, `agent-browser`,
-    `upstash-cli`) sin que el usuario haya pedido esa acción puntual. Esto
+    contra recursos reales) sin que el usuario haya pedido esa acción puntual. Esto
     aplica sin importar el `trust` del skill: `trust: first-party` clasifica
     la confianza en el *origen* (el vendor que lo publica), no si la *acción*
     en sí es segura de ejecutar sin permiso. El skill puede estar instalado y

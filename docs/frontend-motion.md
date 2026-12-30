@@ -1,13 +1,12 @@
 # Motion en `web/` (design engineering, principios de Emil Kowalski)
 
-Fuente: las 7 skills `emilkowalski/skill` (`skills-lock.json`) — `emil-design-eng`,
-`review-animations`, `apple-design`, `find-animation-opportunities`,
-`improve-animations`, `pick-ui-library`, `animation-vocabulary`. Este documento
+Fuente: las skills de `emilkowalski/skill` (`skills-lock.json`) — `emil-design-eng`,
+`improve-animations` y `apple-design`. Este documento
 es la referencia rápida de lo que ya está implementado en el repo; para el
 catálogo completo de reglas, ver las skills directamente
 (`.claude/skills/<nombre>/SKILL.md`).
-`review-animations`, `improve-animations` y `pick-ui-library` no se invocan
-solas (`disable-model-invocation: true`): se piden por nombre o se leen.
+`improve-animations` tiene seis usos: `review` (un diff), `audit`, `find` (dónde
+falta), `remove` (qué sobra), `interrupt` y `performance`.
 
 ## Tokens
 
@@ -118,29 +117,20 @@ el 2026-09-26 con su único consumidor, la tira de KPIs de Competencia.
 | CSS gana a JS bajo carga | `motion`/Framer Motion salió del bundle: `MotionProvider`, `FadeIn`, `PageTransition` y `AnimatedNumber` se eliminaron; `Stagger` se reescribió en CSS puro y después se retiró |
 
 `motion` como dependencia solo se justifica para springs/gestos reales
-(drag-to-dismiss, interacciones interrumpibles). Si algún componente futuro
-lo necesita genuinamente, `pick-ui-library` sigue recomendando `motion`
-(Framer Motion) para ese caso — no hay que reintroducirla para timers o
-transiciones predeterminadas.
+(drag-to-dismiss, interacciones interrumpibles); no hay que reintroducirla para
+timers o transiciones predeterminadas.
 
-**Desviaciones conscientes de las skills.** Tres reglas de las skills de motion
+**Desviaciones conscientes de las skills.** Dos reglas de las skills de motion
 no se aplican aquí, y no es un olvido:
 
-- `emil-design-eng` («Elements all appear at once → Add stagger») y
-  `find-animation-opportunities`: en la consola las filas, los KPI y los paneles
+- `emil-design-eng` («Everything entering at once → 30–80ms stagger») e
+  `improve-animations`: en la consola las filas, los KPI y los paneles
   aparecen a la vez. El stagger solo vive en el hero de la portada.
-- `pick-ui-library` recomienda NumberFlow para «counters, prices, stats»: no
-  aplica, porque `StatCell` pinta la cifra en su valor (fila «datos» de arriba).
 - `apple-design` §14 pide suavizar el salto de brillo al cambiar entre claro y
   oscuro. Los dos `ThemeProvider` (`components/providers.tsx` y
   `app/(publico)/layout.tsx`) usan `disableTransitionOnChange`: el cambio es
   instantáneo, para que las transiciones de color de 150 ms de cada control no
   se disparen a destiempo y la página no pase por estados intermedios.
-
-Las skills de estética generales (`frontend-design`, `design-taste-frontend`,
-`minimalist-ui`, `redesign-existing-projects`) piden GSAP o Motion, reveals de
-500-900 ms, bucles infinitos o stagger en todo. Ninguna de esas reglas aplica
-aquí: la tabla de `DESIGN.md` dice qué se toma de cada una.
 
 ## Toasts
 
@@ -200,7 +190,7 @@ paneles desaparecían de golpe al cerrarse.
   (anclados al trigger), un modal centrado mantiene el origin por defecto
   (apple-design §7 ancla al disparador lo que tiene disparador; la exención
   de los modales viene de emil-design-eng —«modals are exempt — keep
-  centered»— y de `review-animations/STANDARDS.md`).
+  centered»— y de `improve-animations/REVIEW.md`).
 
 ## Tooltip
 
@@ -284,12 +274,6 @@ overflow-auto>` que envuelve `Table` normalmente — Virtuoso es dueño del
 único contenedor con scroll. Los componentes `Virtuoso*` van a **module
 scope** (no recreados en cada render); los datos por-render (el callback de
 navegación) se pasan por `context`, no por closure.
-
-## Vocabulario
-
-Para nombrar un efecto sin adivinar el término, `animation-vocabulary` es el
-glosario de referencia (*Pop in*, *Stagger*, *Scroll edge effect*,
-*Materialize*, *Rubber-banding*, …).
 
 ## Cuándo NO animar (recordatorio rápido)
 
