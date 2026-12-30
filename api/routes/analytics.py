@@ -325,8 +325,8 @@ def scoring(
         default=False,
         description=(
             "Excluye las licitaciones donde consta un impedimento comprobable "
-            "(basado en acuerdo marco sin admision o solvencia economica oficial "
-            "por encima de la facturacion declarada)."
+            "(basado en acuerdo marco sin admisión o solvencia económica oficial "
+            "por encima de la facturación declarada)."
         ),
     ),
     _user: Principal = Depends(require_organization()),

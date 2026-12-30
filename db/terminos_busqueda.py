@@ -246,7 +246,7 @@ _GRUPOS_EQUIVALENCIA: tuple[tuple[str, ...], ...] = (
     ("router", "routers", "enrutador", "enrutadores"),
     ("backup", "backups", "copia de seguridad", "copias de seguridad", "còpia de seguretat"),
     ("cloud", "nube", "núvol"),
-    ("wifi", "wi-fi", "inalambrica", "inalámbrica", "wireless", "sense fils"),
+    ("wifi", "wi-fi", "inalambrica", "inalámbrica", "wireless", "sense fil"),
     # Siglas y términos de oficio TI
     ("soc", "centro de operaciones de seguridad", "centre d'operacions de seguretat"),
     (

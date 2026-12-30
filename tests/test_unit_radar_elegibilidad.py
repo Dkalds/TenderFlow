@@ -29,12 +29,12 @@ def test_contrato_basado_en_marco_marca_no_elegible_si_nif_no_admitido() -> None
     )
     resultado = evaluar_elegibilidad_lote(
         df,
-        nifs_org={"B12345678"},
+        nifs_org={"B12345678"},  # pragma: allowlist secret
         mejor_facturacion=1_000_000.0,
         umbrales_economicos={},
         admitidos_marcos={
             "ted:100-2026": ({"A99999999", "B88888888"}, False),
-            "ted:200-2026": ({"B12345678", "A99999999"}, False),
+            "ted:200-2026": ({"B12345678", "A99999999"}, False),  # pragma: allowlist secret
             # Un admitido sin NIF publicado: no se afirma «no elegible» (ADR-014).
             "ted:300-2026": ({"A99999999"}, True),
         },
