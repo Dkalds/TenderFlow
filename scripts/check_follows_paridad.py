@@ -20,26 +20,28 @@ Tres pares, cada uno con la proyección que el backfill de v130 declaró:
 * ``watchlist_empresas`` → ``(user_key, 'empresa', empresa_id::text, 'seguir')``
 * ``radar_dismissals``   → ``(user_key, 'licitacion', id_externo, 'descartar')``
 
+Con su ámbito (organización y visibilidad, o caducidad en los descartes), porque las
+lecturas filtran por él: un favorito guardado en otra organización tampoco se vería.
+
 Y devuelve, por par:
 
 - ``faltan``  — está en la tabla de origen y no en ``follows``. **Es el que
   bloquea la migración:** cada fila aquí es un favorito que el usuario perdería
   el día que la lectura cambie de sitio.
-- ``sobran``  — está en ``follows`` y no en el origen. Menos grave, pero no
-  inocuo: normalmente es un borrado que no se propagó, y el usuario vería
-  reaparecer algo que quitó.
+- ``sobran``  — está en ``follows`` y no en el origen. En los descartes bloquea
+  igual: escondería en el Radar una licitación que el usuario ya restauró. En
+  favoritos y empresas no: es algo de más a la vista, casi siempre un borrado
+  que no se propagó o un seguimiento creado por ``POST /follows``.
 - ``usuarios_con_diferencias`` — porque «12 filas» no dice si es un usuario
   raro o el sistema entero.
 
 Uso::
 
-    python scripts/check_follows_paridad.py            # texto, exit 1 si faltan
+    python scripts/check_follows_paridad.py            # texto, exit 1 si algo bloquea
     python scripts/check_follows_paridad.py --json     # para un job
     python scripts/check_follows_paridad.py --detalle 20
 
-Exit 0 sólo con ``faltan == 0`` en los tres pares. ``sobran`` avisa pero no
-tumba: no impide que la lectura se mueva, y su causa suele ser el histórico de
-un borrado anterior a la escritura doble.
+Exit 0 sólo si no bloquea ninguna fila en los tres pares.
 """
 
 from __future__ import annotations
@@ -66,9 +68,13 @@ class Diferencia:
     ejemplos_sobran: list[str] = field(default_factory=list)
 
     @property
+    def bloquean(self) -> int:
+        """Las que falten y, en los descartes, también las que sobren. Ver la cabecera."""
+        return self.faltan + (self.sobran if self.kind == "descartar" else 0)
+
+    @property
     def ok(self) -> bool:
-        """Sólo ``faltan`` bloquea. Ver la cabecera."""
-        return self.faltan == 0
+        return self.bloquean == 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -136,19 +142,19 @@ def _render(diferencias: list[Diferencia]) -> str:
 
     if all(d.ok for d in diferencias):
         lineas.append(
-            "\nCero filas sin reflejar: la condición de ADR-031 §B se cumple en esta base. "
+            "\nNinguna fila bloquea: la condición de ADR-031 §B se cumple en esta base. "
             "Mover la lectura a `follows` deja de ser una apuesta."
         )
     else:
         lineas.append(
-            "\nHay filas de origen sin reflejar en `follows`. NO mover ninguna lectura: "
-            "cada una es un seguimiento que el usuario perdería. "
-            "Reejecutá el backfill de v130 (es idempotente) y volvé a medir."
+            "\nNO mover ninguna lectura: cada fila que falta es un seguimiento que el "
+            "usuario perdería, y cada descarte que sobra, una licitación que no vería. "
+            "Qué hacer: docs/runbooks/cutover-follows.md."
         )
-    if any(d.sobran for d in diferencias):
+    if any(d.ok and d.sobran for d in diferencias):
         lineas.append(
-            "Las filas que sobran no bloquean, pero revisalas: suelen ser borrados "
-            "anteriores a la escritura doble que nadie propagó."
+            "Los favoritos y las empresas que sobran no bloquean, pero revisalos: suelen "
+            "ser borrados anteriores a la escritura doble que nadie propagó."
         )
     return "\n".join(lineas)
 

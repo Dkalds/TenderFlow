@@ -114,15 +114,15 @@ class OverviewMixin:
     ) -> KpisOverview:
         """total, importe_total, importe_medio, organos_unicos — un SELECT.
 
-        Una de las cinco consultas calientes de T2: filtros e importe pasan por
-        el núcleo tipado (``nucleo=True`` e :func:`importe_sql`).
+        Lee las columnas de siempre, como el resto del Resumen: son las que cubre
+        ``idx_lic_analitica``. Con las sombras del núcleo tipado, que no están en
+        ese índice, la consulta va a la tabla y cuesta el doble.
         """
-        where, params = _build_where(filters, nucleo=True, presentacion=True)
-        importe = importe_sql(None)
+        where, params = _build_where(filters, presentacion=True)
         sql = (
             "SELECT COUNT(*) AS total, "
-            f"       COALESCE(SUM({importe}), 0) AS importe_total, "
-            f"       AVG({importe}) AS importe_medio, "
+            "       COALESCE(SUM(importe), 0) AS importe_total, "
+            "       AVG(importe) AS importe_medio, "
             "       COUNT(DISTINCT organo_contratacion) AS organos "
             "FROM licitaciones WHERE " + where
         )

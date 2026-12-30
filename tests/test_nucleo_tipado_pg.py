@@ -292,3 +292,60 @@ def test_indices_de_v134_existen_y_son_validos(db: Any) -> None:
         ("idx_lic_fecha_limite_ts", True),
         ("idx_lic_fecha_publicacion_ts", True),
     ]
+
+
+# ── Los mismos resultados con la lectura vieja y con la nueva ─────────────
+
+
+def test_encender_la_lectura_no_cambia_ningun_resultado(
+    db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La flag se enciende sola: nadie compara antes los resultados a mano."""
+    from config import settings
+    from db.repositories.aggregates import AggregateRepository
+    from db.repositories.licitaciones import LicitacionRepository
+    from db.upsert import upsert_licitaciones
+    from shared.dto import FiltrosLicitacion
+
+    limites = ("2099-07-31", "2099-07-31T14:00:00+00:00", "2099-08-01T00:00:00+00:00", None)
+    upsert_licitaciones(
+        [
+            _lic(
+                id_externo=f"L-{i:02d}",
+                organo_contratacion=f"Órgano {i}",
+                estado="PUB",
+                importe=[1000.0, 250_000.55, None, 1000.0, 90_000_000.0][i % 5],
+                fecha_publicacion=["2026-01-15", "2026-01-31T23:59:59+00:00", "2026-02-01"][i % 3],
+                fecha_limite=limites[i % 4],
+            )
+            for i in range(24)
+        ]
+    )
+    repo = LicitacionRepository()
+    filtros = (
+        {},
+        {"fecha_desde": "2026-01-31", "fecha_hasta": "2026-02-01"},
+        {"fecha_hasta": "2026-01-31"},
+        {"cierre_desde": "2099-07-31", "cierre_hasta": "2099-07-31"},
+        {"importe_min": 1000.0, "importe_max": 250_000.55},
+    )
+
+    def todo() -> list[Any]:
+        salida: list[Any] = []
+        for f in filtros:
+            filas, total = repo.list_paginated(FiltrosLicitacion(**f))
+            # Sin orden: el listado por offset no desempata las fechas iguales.
+            salida.append((f, total, sorted((x["id_externo"], x["importe"]) for x in filas)))
+            for orden in (None, "importe", "-importe", "fecha_publicacion", "-fecha_publicacion"):
+                filas = repo.list_cursor(FiltrosLicitacion(**f), sort=orden)
+                salida.append((f, orden, [x["id_externo"] for x in filas]))
+        candidatas = AggregateRepository().scoring_candidates(hoy_iso="2099-07-31T12:00:00+00:00")
+        salida.append(sorted(c["id_externo"] for c in candidatas))
+        return salida
+
+    monkeypatch.setattr(settings, "NUCLEO_TIPADO_LECTURA", False)
+    antes = todo()
+    assert antes[-1]
+    monkeypatch.setattr(settings, "NUCLEO_TIPADO_LECTURA", True)
+    for viejo, nuevo in zip(antes, todo(), strict=True):
+        assert nuevo == viejo

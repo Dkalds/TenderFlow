@@ -51,6 +51,7 @@ CANONICAL_STEPS: list[str] = [
     "webhook_reintentos",
     "anomaly_checks",
     "follows_paridad",
+    "cambios_solos",
     "llm_models_canary",
     "model_artifacts_canary",
     "custodia",
@@ -148,8 +149,12 @@ STEP_TIER: dict[str, StepTier] = {
     "anomaly_checks": "advisory",
     # Mide, no repara: que la paridad de `follows` esté rota no rompe la
     # pasada ni lo nota ningún cliente. Lo que bloquea es la migración de
-    # ADR-031 §B, y eso lo decide una persona mirando la serie.
+    # ADR-031 §B, y eso lo decide `cambios_solos` con la serie.
     "follows_paridad": "advisory",
+    # advisory: elige de qué columnas se lee, y las dos se siguen escribiendo. Si
+    # falla, se sigue leyendo de donde se leía. Va detrás de la paridad para decidir
+    # con la medición de hoy.
+    "cambios_solos": "advisory",
     "llm_models_canary": "advisory",
     # advisory: compara `model_versions` con las Releases y avisa. Si el
     # artefacto que falta es el del clasificador SAP, quien pone la pasada en

@@ -146,6 +146,7 @@ class TestCanonicalPipelineSteps:
             ),
             "scheduler.pipeline_pasos_impl._run_anomaly_checks": _make_mock("anomaly_checks"),
             "scheduler.pipeline_pasos_impl._run_follows_paridad": _make_mock("follows_paridad"),
+            "scheduler.pipeline_pasos_impl._run_cambios_solos": _make_mock("cambios_solos"),
             "scheduler.pipeline_pasos_impl._run_llm_models_canary": _make_mock("llm_models_canary"),
             "scheduler.pipeline_pasos_impl._run_model_artifacts_canary": _make_mock(
                 "model_artifacts_canary"

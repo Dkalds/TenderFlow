@@ -60,8 +60,10 @@ PASOS_ADVISORY = {
     "anomaly_checks",
     # Mide la paridad de `follows` (ADR-031 §B) y no repara nada: que esté rota
     # no rompe la pasada ni lo nota ningún cliente. Lo que bloquea es la
-    # migración, y eso lo decide una persona leyendo la serie.
+    # migración, y eso lo decide `cambios_solos` con la serie.
     "follows_paridad",
+    # Elige de qué columnas se lee, y las dos se siguen escribiendo.
+    "cambios_solos",
     # F4.3: avisos de fin de contrato con meses de margen; la pasada
     # siguiente recupera una fallida.
     "cartera_avisos",

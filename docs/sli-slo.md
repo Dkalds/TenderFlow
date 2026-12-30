@@ -209,9 +209,13 @@ saliendo corta y en frío puede pasar del presupuesto. Todo lo de arriba se midi
 sobre el índice de `documento_chunks` (995 MB); hay que repetirlo con
 `documento_vectores` lleno, que debería caber en memoria.
 
-Pendiente tras encender la flag: P95 real de `fusion_ms` en Render, el MRR de
-`tests/eval/test_eval_rag.py` antes/después, y el RSS tras la primera
-búsqueda.
+**La calidad de la lista se mide sola cada domingo** (`busqueda-semantica.yml`): si
+con significado sale peor que solo con texto, la flag se apaga hasta que deje de
+hacerlo. Primera medida, 2026-12-30, 19 consultas: MRR 0,758 y recall 0,816 con
+significado; 0,947 y 0,947 solo con texto.
+
+Pendiente tras encender la flag: P95 real de `fusion_ms` en Render y el RSS tras
+la primera búsqueda.
 
 ---
 

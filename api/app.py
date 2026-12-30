@@ -93,6 +93,7 @@ from api.routes.watchlist_rules import router as watchlist_rules_router
 from api.routes.webhooks import router as webhooks_router
 from api.routes.webhooks_correo import router as webhooks_correo_router
 from config import settings
+from db import lecturas
 from db.database import init_db
 from observability import configure_logging, configure_sentry
 from observability.logging import get_logger
@@ -230,7 +231,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
         vigia = arrancar_vigia()
 
+    await asyncio.to_thread(lecturas.refrescar)
+
+    async def releer_lecturas() -> None:
+        while True:
+            await asyncio.sleep(lecturas.REFRESCO_S)
+            await asyncio.to_thread(lecturas.refrescar)
+
+    relectura = asyncio.create_task(releer_lecturas())
+
     yield
+
+    relectura.cancel()
 
     if vigia is not None:
         # En un hilo: espera a la petición a GitHub que tenga a medias.

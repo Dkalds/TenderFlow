@@ -1,0 +1,105 @@
+name: Medir la búsqueda por significado
+
+# Cada semana corre las consultas ya juzgadas de tests/eval/ con el texto solo y con
+# la búsqueda por significado, en un Postgres de este runner. Si con significado sale
+# peor, apaga la flag `busqueda_semantica`; cuando deja de salir peor, la vuelve a
+# encender (scheduler/jobs/cambios_solos.py). Un valor puesto a mano no lo toca.
+
+on:
+  schedule:
+    # Domingo, 13:27 UTC: entre dos pasadas de la ingesta. Si GitHub descarta el turno,
+    # se queda lo que decidió la semana anterior.
+    - cron: "27 13 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: busqueda-semantica
+  cancel-in-progress: false
+
+jobs:
+  medir:
+    name: Texto solo contra texto y significado
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      resultado: ${{ steps.medir.outputs.resultado }}
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17
+        env:
+          POSTGRES_USER: tenderflow
+          POSTGRES_PASSWORD: tenderflow # pragma: allowlist secret
+          POSTGRES_DB: tenderflow_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenderflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+        with:
+          requirements: requirements-dev.txt
+
+      # El mismo commit y las mismas huellas que la API (docs/runbooks/model-rollback.md,
+      # «Modelo ONNX de embeddings»): medir otro modelo no diría nada del que se sirve.
+      - name: Descargar el modelo que sirve la API
+        run: >-
+          python scripts/descargar_modelo_embeddings.py
+          --destino "$RUNNER_TEMP/modelo"
+          --revision e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+          --sha256-modelo 10f7a088420252b26caf819236ca2c9d2987afd0fc06fec7553b542a5655a05a
+          --sha256-tokenizador 2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8
+          --sha256-config 70f4448f31320443fe3557cacea5abf2dcc4915dda8c80646bec9f3bb0aa5a1f
+
+      - name: Medir
+        id: medir
+        env:
+          ENV: dev
+          TEST_DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_eval # pragma: allowlist secret
+          EMBEDDINGS_ONNX_DIR: ${{ runner.temp }}/modelo
+          SEMANTICA_RESULTADO: ${{ runner.temp }}/resultado.json
+        run: |
+          set -euo pipefail
+          python -m pytest tests/eval/test_eval_semantica.py -q
+          echo "resultado=$(cat "$SEMANTICA_RESULTADO")" >> "$GITHUB_OUTPUT"
+
+  aplicar:
+    name: Encender o apagar
+    needs: medir
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Aplicar la medición
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          RESULTADO: ${{ needs.medir.outputs.resultado }}
+        run: |
+          printf '%s' "$RESULTADO" > "$RUNNER_TEMP/resultado.json"
+          python -m scheduler.jobs.cambios_solos --semantica "$RUNNER_TEMP/resultado.json"
