@@ -67,7 +67,7 @@ mkdir -p "${CACHE}/venvs"
     if [[ ! -f "${VENV}/.completo" ]]; then
         echo "wsl_run: creando el entorno ${HUELLA_LOCK} (solo la primera vez con este lockfile)" >&2
         rm -rf "$VENV"
-        uv venv --quiet --python 3.13 "$VENV"
+        uv venv --quiet --python 3.14 "$VENV"
         uv pip sync --quiet --python "${VENV}/bin/python" --require-hashes requirements-dev.txt
         # El `pip install -e .` de CI no se repite aquí: el entorno se comparte
         # entre checkouts y un editable lo ataría a uno.

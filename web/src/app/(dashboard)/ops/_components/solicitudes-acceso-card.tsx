@@ -15,9 +15,6 @@
  * con la explicación de por qué son dos consultas y no una lista filtrada en
  * cliente. Aquí queda la composición: el conmutador de vista, los estados de
  * carga/vacío/error y las dos listas.
- *
- * Vive en su propio fichero y no dentro de `administracion-view.tsx`, que ya
- * pasa de 800 líneas y está en el roadmap de descomposición del UX_AUDIT.
  */
 
 import { useState } from "react";

@@ -16,6 +16,12 @@ def _job_colgado(pid_file: Path) -> None:
     time.sleep(30)
 
 
+def _logging_configurado() -> bool:
+    from observability import logging as obs_logging
+
+    return obs_logging._configured
+
+
 def _proceso_vivo(pid: int) -> bool:
     """El pid existe y no es un zombi a la espera de que lo recojan."""
     try:
@@ -194,7 +200,7 @@ class TestRunJob:
         ``shutdown(cancel_futures=True)`` solo cancela lo que no ha empezado: el
         worker colgado seguía vivo (con su conexión a la BD) mientras el pool
         nuevo arrancaba otro. Como en ``main()``, hay un handler de SIGTERM
-        instalado: con ``fork`` el worker lo hereda y un SIGTERM no lo mata.
+        instalado.
         """
         from scheduler import loop
 
@@ -203,7 +209,7 @@ class TestRunJob:
         try:
             with patch("scheduler.loop.notify"), patch("scheduler.loop.log"):
                 ok = loop._run_heavy_job(
-                    "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=1
+                    "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=3
                 )
         finally:
             signal.signal(signal.SIGTERM, previo)
@@ -216,6 +222,25 @@ class TestRunJob:
         while _proceso_vivo(pid) and time.monotonic() < limite:
             time.sleep(0.02)
         assert not _proceso_vivo(pid)
+
+    def test_el_worker_pesado_configura_su_logging(self) -> None:
+        """El worker no hereda el logging de ``main()``, que es quien redacta secretos."""
+        from scheduler import loop
+
+        with loop._nuevo_pool() as pool:
+            assert pool.submit(_logging_configurado).result(timeout=60) is True
+
+    def test_el_worker_pesado_usa_el_formato_y_el_servicio_de_main(self) -> None:
+        from scheduler import loop
+
+        with (
+            patch.dict(os.environ, {"LOG_FORMAT": "json"}),
+            patch("scheduler.loop.configure_logging") as logging_,
+            patch("scheduler.loop.configure_sentry") as sentry,
+        ):
+            loop._preparar_worker()
+        logging_.assert_called_once_with(json_logs=True)
+        sentry.assert_called_once_with(service="scheduler")
 
 
 class TestBackoff:

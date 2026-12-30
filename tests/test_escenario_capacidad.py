@@ -29,6 +29,7 @@ def test_cu24_capacidad_y_dependencias(client, api_db):
     plan = duena.get(carga, params={**org, **simular}).json()["plan"]
     assert plan["simulacion"]["horas"] == 4
     assert [t["horas"] for t in plan["tareas"]] == [2.5, 2.5]
+    assert {t["oportunidad"] for t in plan["tareas"]} == {"Soporte TI"}
     assert plan["personas"][0]["ausencias"] == datos["ausencias"]
     assert duena.get(carga, params=org).json()["plan"]["simulacion"] is None
 

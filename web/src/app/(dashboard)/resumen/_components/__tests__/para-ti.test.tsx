@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import type { RadarTender } from "@/hooks/use-radar";
+import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
 
 /**
  * «Para ti» es la bandeja del Radar recortada: mismo ranking, mismo orden, y
@@ -8,7 +8,7 @@ import type { RadarTender } from "@/hooks/use-radar";
  */
 
 const radarState: {
-  data?: { items: RadarTender[]; signals: null };
+  data?: { items: RadarTender[]; signals: ScoringSignals | null };
   isLoading: boolean;
   error: unknown;
   refetch: () => void;
@@ -87,5 +87,16 @@ describe("ParaTi", () => {
     render(<ParaTi />);
     expect(screen.getByText("Nada por revisar en tu bandeja")).toBeInTheDocument();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("solo avisa de que falta el perfil cuando el backend lo dice", () => {
+    const signals = { afinidad_origen: "organizacion", perfil: "ok" } as ScoringSignals;
+    radarState.data = { items: [senal("A", 77)], signals };
+    const { rerender } = render(<ParaTi />);
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).toBeNull();
+
+    radarState.data = { items: [senal("A", 77)], signals: { ...signals, afinidad_origen: "ninguno" } };
+    rerender(<ParaTi />);
+    expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
   });
 });

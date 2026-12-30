@@ -20,7 +20,8 @@ añade aquí en el mismo cambio.
 - [STATUS.md](STATUS.md) — estado calculado desde el código (generado).
 - [IMPROVEMENT_BACKLOG.md](IMPROVEMENT_BACKLOG.md) — el trabajo priorizado, solo
   lo abierto; lo cerrado se borra y su rastro es el PR.
-- [UX_AUDIT.md](UX_AUDIT.md) — diagnóstico UX/UI del frontend y su roadmap por olas.
+- [UX_AUDIT.md](UX_AUDIT.md) — las reglas de la interfaz, las decisiones que las
+  fijan, el uso medido y lo que queda.
 - [casos-de-uso.md](casos-de-uso.md) — lo que una persona hace con el producto
   de punta a punta, y el test que lo recorre.
 
@@ -89,6 +90,6 @@ enlaces salen como no resueltos, igual que los del código.
 ## Lo ya cerrado
 
 No hay carpeta de archivo. El backlog cerrado, los planes y runbooks ejecutados,
-el rediseño de consola y los RFC cerrados antes de 2026-09 se borraron el
+el rediseño de consola y los RFC anteriores a 2026-09 se borraron el
 2026-12-30; se leen en
 [el último commit que los tenía](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs).

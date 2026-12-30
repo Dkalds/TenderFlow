@@ -5,10 +5,8 @@ on:
     branches: ["master", "main", "develop"]
   pull_request:
     branches: ["master", "main", "develop"]
-  # Sin `schedule`: el barrido semanal existía solo para la matriz de Python
-  # 3.12 del job `test`. Desde 2026-10 `requires-python` es `>=3.13`, la misma
-  # menor de `.python-version`, la imagen y los lockfiles, y no queda otra
-  # versión que probar.
+  # Sin `schedule`: `requires-python` es la misma menor de `.python-version`, la
+  # imagen y los lockfiles, y no hay otra versión que barrer cada semana.
 
 permissions:
   contents: read
@@ -64,7 +62,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install dev dependencies
         run: |
@@ -177,7 +175,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install dev dependencies
         run: |
@@ -239,11 +237,12 @@ jobs:
           if-no-files-found: error
 
   # Junta la cobertura de las partes y aplica los gates que necesitan la suite
-  # entera: el piso global, los pisos por módulo y el del diff. Conserva el id
-  # `test`, el nombre y la matriz: la protección de `master` exige el check
-  # `Tests (Postgres) (3.13)`.
+  # entera: el piso global, los pisos por módulo y el del diff. El `(3.13)` del
+  # nombre no es la versión de Python que corre: es el check que exige la
+  # protección de `master`, y con otro nombre ningún PR se podría fusionar.
+  # Se cambia allí y aquí a la vez.
   test:
-    name: Tests (Postgres)
+    name: Tests (Postgres) (3.13)
     needs: [test-partes]
     # Si una parte falla, sin `always()` este job acabaría «skipped», y un
     # check requerido «skipped» cuenta como verde en GitHub. Corre siempre y
@@ -257,15 +256,6 @@ jobs:
     runs-on: ubuntu-latest
     # Combinar e informar son minutos: el techo solo corta un cuelgue.
     timeout-minutes: 10
-    strategy:
-      matrix:
-        # Una sola versión: la de `.python-version`, la imagen de producción y
-        # `requires-python` (>=3.13). Hasta 2026-10 el barrido semanal añadía
-        # 3.12; con el suelo en 3.13 ya no es una versión soportada. Sigue siendo
-        # matriz para que el check conserve su nombre, `Tests (Postgres) (3.13)`,
-        # que es el que exige la protección de `master`.
-        # tests/test_unit_version_python.py ata esta lista a `.python-version`.
-        python-version: ["3.13"]
     steps:
       - name: Las partes de la suite pasaron
         env:
@@ -282,7 +272,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.14"
 
       # Solo lo que corre este job. Con `-c` pip toma del lock la versión y los
       # hashes de los dos y de sus dependencias: coverage combina con la misma
@@ -346,14 +336,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: coverage-xml-${{ matrix.python-version }}
+          name: coverage-xml
           path: coverage.xml
 
       # E5: gate de cobertura sobre el diff del PR.
       # Falla el job si las líneas modificadas no están cubiertas al >= 80 %.
       # Solo aplica en pull_request — no bloquea pushes a main.
       - name: Diff coverage gate (PR only)
-        if: github.event_name == 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
@@ -371,7 +361,7 @@ jobs:
         continue-on-error: false
 
       - name: Upload diff-cover report
-        if: github.event_name == 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diff-cover-report
@@ -417,7 +407,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install dependencies
         run: |
@@ -493,7 +483,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install dev dependencies
         run: |
@@ -545,7 +535,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
           cache: pip
 
       - name: Install dependencies
@@ -615,7 +605,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install bandit
         run: pip install "bandit[toml]==1.9.4"
@@ -752,7 +742,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -808,7 +798,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install Python dependencies
         run: |
@@ -836,7 +826,7 @@ jobs:
           # entorno: con el de la PR, retirar una dependencia que la base
           # todavía importa tumbaba este paso.
           cd /tmp/base
-          uv venv --python 3.13 /tmp/venv-base
+          uv venv --python "$(cat .python-version)" /tmp/venv-base
           uv pip install --python /tmp/venv-base/bin/python --require-hashes -r requirements.txt
           /tmp/venv-base/bin/python scripts/export_openapi.py /tmp/openapi-base.json
 
@@ -1060,7 +1050,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

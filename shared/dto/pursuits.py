@@ -55,17 +55,13 @@ PursuitFiltroAccion = Literal["sin_accion", "vencida"]
 #: este alias.** Precisamente porque son iguales por conjunto, dos
 #: declaraciones de las mismas cuatro bandas en distinto orden son el MISMO
 #: tipo (``==`` y ``hash()`` coinciden), y las cachés de ``typing`` van por
-#: igualdad: en CPython 3.13 —el intérprete del CI— ``Banda | None`` pasa por
-#: ``typing.Union``, que está memoizado, así que la segunda declaración
-#: recupera la primera y el enumerado sale en el orden de quien se importase
-#: antes. Eso dependía del orden de importación de los routers: el mismo código
-#: generaba dos ``api/openapi.json`` distintos y el job «Codegen Drift Check»
-#: fallaba al azar sobre una línea de ``web/src/generated/api.d.ts`` que nadie
-#: había tocado. (En 3.14 ``|`` ya no pasa por esa caché y cada declaración
-#: conserva su orden — que es peor, no mejor: el drift solo aparece en CI.) Un
-#: gate que falla por azar deja de leerse, y este es el que impide que el
-#: cliente TS y la API se separen. Una sola declaración cierra el problema en
-#: cualquier versión; alinear copias a mano solo lo aplaza hasta la siguiente.
+#: igualdad. Hasta CPython 3.13 ``Banda | None`` pasaba por ``typing.Union``,
+#: que está memoizado: el enumerado salía en el orden de quien se importase
+#: antes, el mismo código generaba dos ``api/openapi.json`` distintos y el job
+#: «Codegen Drift Check» fallaba al azar. Desde 3.14 ``|`` no pasa por esa caché
+#: y cada declaración conserva su orden, así que dos copias dan dos enumerados
+#: distintos en el contrato. Una sola declaración cierra el problema en
+#: cualquier versión.
 RadarBanda = Literal["Caliente", "Atractiva", "Tibia", "Descarte"]
 
 #: Motivos de pérdida (D37). **Lista cerrada**, y ésa es la decisión: una lista
@@ -313,8 +309,8 @@ class ExpectedAward(BaseModel):
     #: Expedientes del órgano que sostienen la estimación. Con ``metodo="hito"``
     #: es 0: el dato no viene de una muestra.
     n: int = Field(default=0, ge=0)
-    #: ``estimacion`` hoy; ``hito`` cuando F2.1 traiga la fecha publicada por
-    #: el procedimiento y sustituya a la estimada.
+    #: Siempre ``estimacion`` hoy; ``hito`` sería la fecha publicada por el
+    #: procedimiento (por qué no se lee, en ``services/analytics/lead_time.py``).
     metodo: Literal["hito", "estimacion"] = "estimacion"
 
 

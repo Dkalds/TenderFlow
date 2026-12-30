@@ -386,7 +386,7 @@ describe("RadarPage", () => {
     // `GET /analytics/scoring?limit=24`, el top-24 del corpus abierto.
     renderRadar();
 
-    expect(screen.getByText(/hasta 24 abiertas, las que mejor encajan/)).toBeInTheDocument();
+    expect(screen.getByText(/hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
     // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
@@ -487,6 +487,7 @@ describe("RadarPage", () => {
       historial: [
         {
           id_externo: "LIC-1",
+          titulo: "Soporte del padrón municipal",
           creado: "2026-10-01",
           equipo: true,
           vigente: true,
@@ -494,10 +495,17 @@ describe("RadarPage", () => {
           revisar_si: "plazo",
           motivo: "Falta tiempo",
         },
+        // Un expediente que ya no está en la base conserva su código.
+        { id_externo: "LIC-9", titulo: null, creado: "2026-09-01", equipo: false, vigente: false, cambio: false },
       ],
     };
     renderRadar();
     fireEvent.click(screen.getByText("Historial de descartes"));
+    expect(screen.getByRole("link", { name: "Soporte del padrón municipal" })).toHaveAttribute(
+      "href",
+      "/detalle?lic=LIC-1",
+    );
+    expect(screen.getByRole("link", { name: "LIC-9" })).toBeInTheDocument();
     expect(screen.getByText(/Plazo: ha cambiado/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Restaurar/ })).toBeNull();
     expect(restoreMutate).not.toHaveBeenCalled();
@@ -571,6 +579,27 @@ describe("RadarPage", () => {
     renderRadar();
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
+  });
+
+  it("sin perfil dice que la puntuación no mide encaje y lleva a completarlo", () => {
+    radarState.data = { items: [tender({})], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
+
+    renderRadar();
+
+    expect(screen.getByRole("note")).toHaveTextContent(/no mide si el trabajo encaja con lo que haces/);
+    expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+  });
+
+  it("con el perfil caído no afirma que falte", () => {
+    radarState.data = {
+      items: [tender({})],
+      signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno", perfil: "error" },
+    };
+
+    renderRadar();
+
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
   });
 
   it("cuenta todas las descartadas del usuario, no solo las del top-24", () => {

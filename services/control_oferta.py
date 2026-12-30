@@ -292,7 +292,6 @@ def control_de_oferta(
                 datos.evidencias != anterior.evidencias
                 or datos.oferta_id != anterior.oferta_id
                 or datos.justificante_id != anterior.justificante_id
-                or datos.firma != anterior.firma
                 or datos.excepcion != anterior.excepcion
                 or escenario != anterior.escenario
                 or any(
@@ -306,6 +305,13 @@ def control_de_oferta(
             ):
                 raise PursuitConflictError(
                     "Ha cambiado la versión. Registra una nueva primera revisión."
+                )
+            if datos.firma != anterior.firma:
+                raise PursuitValidationError(
+                    "Comprueba la firma y marca su casilla: la primera persona la dio por buena."
+                    if anterior.firma
+                    else "La primera persona no comprobó la firma: desmarca la casilla "
+                    "o reinicia la revisión."
                 )
         if datos.confirmar and not datos.excepcion:
             if any(a.caducado and a.id in datos.evidencias.values() for a in actual.adjuntos):

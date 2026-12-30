@@ -16,7 +16,7 @@ más que el valor que dan.
 
 Las tres primeras son de analítica y **no tienen un solo consumidor en el
 frontend**. Medido el 2026-09-05 sobre `web/src` (hecho 9 del plan
-[2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md)):
+de arquitectura 2026-09 v2):
 `web/src/lib/analytics.ts:40-46` las declara en el cliente tipado y ningún
 componente llama a esas tres funciones.
 

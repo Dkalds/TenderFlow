@@ -8,9 +8,9 @@ import { useOrganizationMembers, usePuedeEscribir } from "@/hooks/use-organizati
 import { useControlOferta } from "@/hooks/use-pursuit-kit";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
-import { formatDateTime } from "@/lib/utils";
+import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
-import { Escenario, SupuestoComite, Matriz, Documento } from "./revision-documentos";
+import { Escenario, HistorialRevisiones, SupuestoComite, Matriz, Documento } from "./revision-documentos";
 
 type Control = Schemas["ControlOferta"];
 
@@ -34,6 +34,8 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
   }
   const ultima = control.historial[0];
   const supuesto = ultima?.escenario?.supuesto;
+  // «accion»: un 422 aquí dice qué falta en la revisión, no que falle un filtro.
+  const errorAlGuardar = getErrorMessage(guardar.error, "accion");
   const estado = control.revisar
     ? "Ha cambiado la oferta. Revisa de nuevo la decisión, las tareas y el kit."
     : control.vigente
@@ -221,7 +223,12 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
         </fieldset>
         {guardar.error && (
           <>
-            <PanelError variant="inline" title="No se guardó la revisión" error={guardar.error} />
+            <PanelError
+              variant="inline"
+              title="No se guardó la revisión"
+              message={errorAlGuardar}
+              detail={detalleTecnico(guardar.error, errorAlGuardar)}
+            />
             <Button
               type="button"
               variant="outline"
@@ -243,37 +250,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           </>
         )}
       </form>
-      {ultima && (
-        <details>
-          <summary className="cursor-pointer">Historial de revisiones · últimas {control.historial.length}</summary>
-          <ol className="divide-divider divide-y">
-            {control.historial.map((r) => (
-              <li key={r.revision} className="py-2 break-words">
-                #{r.revision} · {formatDateTime(r.created_at)} ·{" "}
-                {r.confirmada
-                  ? r.segunda
-                    ? "Segunda validación"
-                    : r.doble
-                      ? "Primera validación"
-                      : "Confirmada"
-                  : "Borrador"}
-                {" · "}
-                {miembros.find((m) => m.user_id === r.actor_user_id)?.display_name ?? "Sin nombre"}
-                {r.firma ? " · firma comprobada" : " · firma sin verificar"}
-                {r.oferta_id && ` · oferta #${r.oferta_id}`}
-                {r.justificante_id && ` · justificante #${r.justificante_id}`}
-                {r.excepcion && <p>Excepción: {r.excepcion}</p>}
-                {Object.entries(r.evidencias ?? {}).map(([clave, adjunto]) => (
-                  <p key={clave}>
-                    {clave} · adjunto #{adjunto}
-                  </p>
-                ))}
-                {r.escenario && <Escenario dato={r.escenario} />}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
+      {ultima && <HistorialRevisiones control={control} miembros={miembros} />}
     </div>
   );
 }

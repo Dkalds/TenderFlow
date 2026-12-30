@@ -1,7 +1,6 @@
 """Núcleo tipado (T2) contra Postgres: lo que sin motor real no prueba nada.
 
-Criterios del plan (``docs/plans/2026-09-plan-arquitectura-v2.md`` §6 T2) que
-viven aquí:
+Criterios de T2 (plan de arquitectura 2026-09 v2) que viven aquí:
 
 * «``values_equal`` deja de necesitarse para ``importe``: un test de round-trip
   exacto pasa **contra Postgres**» — con la columna vieja alineada con

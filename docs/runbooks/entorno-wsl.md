@@ -115,6 +115,6 @@ subconjunto de 82 tests, 97 s antes y 124 s después), así que no se dejó pues
 - Las sesiones remotas (Claude Code web, CI de agentes) no usan esto: su
   Postgres lo provisiona `.claude/hooks/session_start_pg.py`.
 - `.devcontainer/` sigue valiendo para Codespaces.
-- La receta anterior —un contenedor `python:3.13-slim` con `socat` hacia un
+- La receta anterior —un contenedor `python:3.14-slim` con `socat` hacia un
   `pgvector/pgvector:0.8.2-pg17`— queda como alternativa donde Docker Desktop sea
   fiable; en esta máquina no lo es.

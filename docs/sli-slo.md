@@ -16,17 +16,14 @@ Definición de los indicadores de nivel de servicio (SLI) y objetivos (SLO) del 
 | Tiempo de respuesta API REST | P99 < 500 ms | 7 días | `http_request_duration_seconds` (Prometheus) + alerta `ApiLatencyP99High` desde 2026-09-06 |
 | Búsqueda por significado (flag `busqueda_semantica`) | `fusion_ms` P95 ≤ 1,5 s; respuesta P95 ≤ 2,5 s; `semantica=error` < 1 % | 7 días | log `semantic_search.ok` (sin alerta: presupuesto para decidir la flag) |
 
-### Nota sobre la medición real (2026-07-26)
+### Nota sobre la medición real (2026-12-30)
 
-Hasta esta fecha **cinco de los seis SLOs no tenían medición alguna**: el
-código expone `/metrics` desde siempre, pero el único Prometheus definido
-vivía en `docker-compose.yml` apuntando a hostnames de compose local
-(`api:8080`, `scheduler:9091`). En producción nadie scrapeaba nada, así que
-el error budget no era computable y las reglas de `observability/alert_rules.yml`
-no se evaluaban.
-
-Con el despliegue de Prometheus + Grafana en Render (ADR-019) pasan a medirse
-la disponibilidad y la latencia de API. Quedan dos matices:
+La disponibilidad y la latencia de la API **siguen sin medirse en producción**: el
+código expone `/metrics` y [ADR-019](adr/ADR-019-observabilidad-desplegada.md)
+decidió desplegar Prometheus y Grafana en Render, pero esos servicios no existen allí.
+Hasta crearlos ([observability-alerts.md §5](runbooks/observability-alerts.md)), el
+error budget no es computable y las reglas de `observability/alert_rules.yml` no se
+evalúan. Dos matices más:
 
 - **Latencia del frontend web**: Prometheus no la ve, pero el layout raíz monta
   `@vercel/speed-insights` y ya emite RUM. Falta verificar en Vercel que el plan
@@ -149,7 +146,7 @@ en un documento de SLO es peor que ninguna.
 
 Qué hay que hacer cuando el run ocurra: anotar aquí segundos por página y coste
 por corrida, y decidir si el tope de páginas es el adecuado. S8.3 del
-[plan 2026-09 v2](plans/2026-09-plan-arquitectura-v2.md) lo pide explícitamente,
+plan 2026-09 v2 lo pide explícitamente,
 y el riesgo que declara ese ítem —«medio, coste de OCR»— no se puede cerrar sin
 este dato.
 
@@ -234,8 +231,8 @@ búsqueda.
   importe presente (§5), sondeos de producción correctos, turnos de `scrape-daily` en
   los que no hubo ningún run (objetivo: ≤ 5 %), turnos relanzados por el vigía y el último
   [simulacro de restauración](runbooks/disaster-recovery.md#8-ensayo).
-- **Lo que sigue a mano**: la latencia P99 de la API (§6), que vive en el Prometheus
-  privado, y la de carga del navegador (§3), en Vercel. Avisan sus alertas.
+- **Lo que sigue a mano**: la latencia P99 de la API (§6), sin serie mientras no se despliegue
+  Prometheus, y la de carga del navegador (§3), en Vercel.
 - **Acción correctiva**: Si un SLO se incumple 2 meses consecutivos, revisar las causas raíz y ajustar el objetivo o implementar mejoras de resiliencia.
 
 ---

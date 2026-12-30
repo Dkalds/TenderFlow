@@ -111,7 +111,7 @@ const CONCEPTOS: Record<string, EntradaGlosario> = {
   score: {
     termino: "Puntuación",
     definicion:
-      "De 0 a 100, cuánto encaja una licitación con tu perfil, combinando importe, plazo, competencia esperada, margen y afinidad. No es una probabilidad de ganar.",
+      "De 0 a 100, combina importe, plazo, competencia esperada, margen y, si consta a qué se dedica tu empresa, afinidad. No es una probabilidad de ganar.",
   },
   temeridad: {
     termino: "Oferta anormalmente baja",
