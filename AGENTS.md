@@ -162,7 +162,7 @@ cumple, no se hace: se abre una issue que diga qué falta.
 | Migración aditiva | `python scripts/clasificar_migracion.py` la da por aditiva y `upgrade` + `downgrade` corren en el Postgres local |
 | Migración no aditiva | RFC (§5), aprobado por el propietario si destruye datos; el código desplegado ya no usa lo que se quita, y la migración que lo preparó (`PREPARADA_POR`) lleva 7 días en producción; `upgrade` y `downgrade` ensayados con filas; copia de Supabase del mismo día. Solo entonces se lanza `migrate.yml`, que la ensaya antes en una copia ([ADR-047](docs/adr/ADR-047-ampliar-contraer-y-ensayar.md)) |
 | Workflows | Los tests `test_unit_workflow*` en verde, permisos mínimos y ningún secreto en un paso que ejecute código de un PR |
-| Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR. Renovate fusiona solo lo que permite `renovate.json`, con su antigüedad |
+| Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR. Un PR de Renovate lo fusiona una persona: «Reglas del PR» le exige la revisión escrita |
 | Borrar un test | Se borra con el código que probaba, y el PR lo nombra. Relajar uno para que pase, nunca |
 | Abrir PR e issues, cerrar los propios | Con la plantilla y la revisión de `revisor` escrita |
 | Fusionar un PR propio | Todos los checks en verde sobre su último commit, al día con `master`, sin hallazgos ni hilos abiertos, y la tarea incluía integrarlo |

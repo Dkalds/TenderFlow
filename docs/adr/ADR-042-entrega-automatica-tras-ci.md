@@ -38,7 +38,8 @@ tags: [adr]
   que decide una persona manda» y «Cuándo no se vuelve atrás».
 - **Revisión (2026-12-30, cuarta):** «Dependencias» la sustituye
   [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md): las mayores, lo que carga modelos,
-  credenciales y la capa de BD también se fusionan solos, con más antigüedad. Cada
+  credenciales y la capa de BD también se podrán fusionar solos, con más antigüedad; hoy
+  «Reglas del PR» impide que Renovate fusione nada. Cada
   migración se ensaya en una copia antes de aplicarse, y una no aditiva declara cuál
   la preparó.
 

@@ -46,8 +46,10 @@ COMPROBACION_PREVIA = {"nif repetido": "SELECT COUNT(*) FROM ..."}
   desplegado a mano desde entonces. Así el código al que se puede volver también
   funciona. Los días salen del historial de `deploy.yml` y `entrega.yml` en Actions; si
   no se puede leer, el PR no pasa.
-- **`COMPROBACION_PREVIA`** cuenta, por cada restricción nueva, las filas que la
-  incumplen. Se lanza en producción justo antes de aplicar.
+- **`COMPROBACION_PREVIA`** lleva una consulta por cada restricción nueva, que cuenta las
+  filas que la incumplen. Se lanza en producción al empezar el ensayo, así que entre el
+  recuento y la migración puede entrar una fila que la incumpla. Entonces falla la
+  migración.
 - Lo que cambia filas no va en una migración: es una reparación
   ([ADR-043](ADR-043-reparaciones-sin-ok-previo.md)).
 - Una tabla o columna se retira renombrándola a `retirada_…`. Borrarla exige que el
@@ -58,26 +60,49 @@ COMPROBACION_PREVIA = {"nif repetido": "SELECT COUNT(*) FROM ..."}
 
 `migrate.yml` tiene un job `ensayo` del que depende el que migra:
 
-1. Lanza las comprobaciones previas en producción, en una sesión de solo lectura. Al
+1. Espera a que no haya pasadas del plano de datos y mira si la entrega sigue valiendo.
+   Si `master` ya avanzó, se retira sin ensayar. `migrate` lo vuelve a mirar.
+2. Pregunta a la API qué commit sirve. Si no lo sabe en un par de minutos, falla: sin
+   ese dato el ensayo no probaría nada de lo que promete.
+3. Lanza las comprobaciones previas en producción, en una sesión de solo lectura. Al
    log va el número. Si no es cero, no se migra.
-2. Copia a un Postgres del runner las tablas de mercado, como el simulacro mensual. De
-   personas y clientes viaja solo la definición de las tablas.
-3. Siembra usuarios inventados y llena con filas inventadas las tablas que quedaron
-   vacías. Las que reciben una restricción nueva no: las cubre el paso 1.
-4. Aplica cada migración pendiente, cronometrada y con los topes de producción
+4. Copia el esquema a un Postgres del runner. Si todas las pendientes son aditivas, nada
+   más. Si alguna no lo es, copia también las filas de una lista cerrada de tablas
+   (`_CON_DATOS`): licitaciones, lotes, órganos, criterios, garantías, solvencia y
+   predicciones de baja.
+5. Siembra usuarios inventados y llena con filas inventadas las tablas que quedaron
+   vacías. Las que reciben una restricción nueva no: las cubre el paso 3.
+6. Aplica cada migración pendiente, cronometrada y con los topes de producción
    (`lock_timeout` de 30 s). Ninguna tabla puede perder filas.
-5. Pasa el smoke con **el commit que sirve la API hoy**, antes y después de migrar. Si
+7. Pasa el smoke con **el commit que sirve la API hoy**, antes y después de migrar. Si
    ya fallaba antes, lo dice: la culpable no es la migración.
 
-El paso que ejecuta las migraciones y el código de otro commit no recibe secretos. Un
-`apply` lanzado desde una rama que no es `master` falla antes de leer nada.
+El paso que ejecuta las migraciones y el código de otro commit no recibe secretos ni
+encuentra el token. Un `apply` lanzado desde una rama que no es `master` falla antes de
+leer nada, también con el ensayo apagado.
+
+**Se aparta del diseño aprobado**, que pedía «tablas de mercado con datos reales, como el
+simulacro mensual»:
+
+- **Sin adjudicatarios ni licitadores.** El mismo diseño exige que no se copien datos
+  personales al runner, y esas tablas llevan el NIF y el nombre de autónomos. Van con filas
+  inventadas, igual que lo que guarda texto donde pueden aparecer: documentos, fichas,
+  historial, modificaciones y recursos. Un test busca columnas de personas en lo que se
+  copia y falla si encuentra una. El simulacro mensual no cambia.
+- **Sin filas cuando todo es aditivo**, que es lo que aplica sola la entrega. Una aditiva
+  no depende de lo que hay en las tablas. Copiarlas costaba tráfico de salida de Supabase
+  y minutos en los que `master` avanza y la entrega se retira.
 
 **Apagarlo**: variable de repo `ENSAYO_MIGRACIONES=off`, para una urgencia en la que el
 ensayo falle por algo ajeno a la migración.
 
 ### Dependencias
 
-Renovate fusiona solo, con todos los checks en verde:
+`renovate.json` permite que Renovate fusione solo, con todos los checks en verde, lo de
+la tabla. **Hoy no llega a fusionar nada**: «Reglas del PR» exige la sección `## Revisión`
+en todo PR que toque código, y los suyos no la llevan. Quitarle esa exigencia es relajar un
+gate, así que lo decide el propietario («Acciones del propietario» del
+[backlog](../IMPROVEMENT_BACKLOG.md)).
 
 | Qué | Antigüedad | Además |
 |---|---|---|
@@ -91,7 +116,8 @@ artefactos con las del PR y compara lo que predicen (tolerancia 1e-6). Para el c
 de la búsqueda por significado usa el modelo que sirve la API.
 
 Siguen a mano las menores de una 0.x, las mayores de acciones y de imágenes, las
-herramientas de lint y las acciones de terceros. Los vetos con motivo de
+herramientas de lint y las acciones de terceros. También una mayor de credenciales,
+cifrado o BD que llega como parche de seguridad: esos no esperan la antigüedad. Los vetos con motivo de
 `renovate.json` siguen.
 
 ## Alternativas
@@ -111,10 +137,20 @@ privado y el job ejecuta código de un PR.
 
 ## Consecuencias
 
-- Una entrega con migración tarda más: la copia y dos arranques de la API. El simulacro
-  mensual da la medida de la copia; el total no se ha medido todavía.
-- Cada ensayo descarga de Supabase las tablas de mercado, que cuentan como tráfico de
-  salida. Varias entregas con migración el mismo día lo repiten.
+- Una entrega con migración tarda más: la copia del esquema y dos arranques de la API.
+  En local, 21 s si todo es aditivo y 71 s con una no aditiva y 200.000 licitaciones
+  sintéticas. En el runner, con la red y la base reales, no se ha medido.
+- La entrega que `master` deja atrás se sigue retirando, y la recoge la siguiente. Entre el
+  28 y el 30 de diciembre de 2026, 34 de 59 merges tuvieron otro detrás en menos de 10
+  minutos: con ráfagas así se entrega el último.
+- Con todo aditivo, los segundos de cada migración no dicen lo que tardará en producción:
+  un índice se crea sobre tablas casi vacías.
+- Solo un ensayo con una no aditiva descarga filas de Supabase, y cuentan como tráfico de
+  salida.
+- Una no aditiva sobre adjudicaciones, empresas o documentos no se ensaya con filas
+  reales. Lo que depende de sus datos solo lo ve la comprobación previa.
+- El título y la descripción de una licitación sí se copian. Los publica la fuente y
+  podrían nombrar a alguien.
 - Si el ensayo falla, no se despliega ese commit. Si el fallo es ajeno a la migración,
   se relanza el run o se apaga el ensayo.
 - El control no juzga si la migración que se declara es de verdad la que preparó el

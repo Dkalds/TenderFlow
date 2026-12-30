@@ -187,6 +187,9 @@ Si sale en rojo, producción no cambió. Lo que dice y qué hacer:
 - «no funciona con el esquema nuevo»: el código que sirve hoy se rompería. Falta la
   migración que lo prepara, o desplegar antes.
 - «antes de migrar ya falla»: el fallo no es de la migración. Mirá el smoke de producción.
+- «no se sabe qué commit sirve la API»: `/api/v1/health/ready` no contesta o no trae
+  `commit`, o falta la variable `SMOKE_BASE_URL`. Cuando conteste, relanzá.
+- «Plano de datos en curso»: hay una pasada escribiendo. Relanzá cuando termine.
 - En una urgencia, si el fallo es ajeno a la migración:
   `gh variable set ENSAYO_MIGRACIONES --body off`, relanzar, y después
   `gh variable delete ENSAYO_MIGRACIONES`.
