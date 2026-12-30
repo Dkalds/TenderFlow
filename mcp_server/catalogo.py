@@ -1,8 +1,9 @@
 """Catálogo de visibilidad del MCP interno: qué ve el rol ``tenderflow_mcp``.
 
-El equipo interno consulta **datos de mercado y datos de cliente** (oportunidades,
-comentarios, favoritos, organizaciones, auditoría, usuarios…). Lo único que el
-rol nunca puede leer son credenciales y secretos: claves de API, sesiones,
+El equipo interno consulta **datos de mercado**, con ``consultar_sql``, y **datos de
+cliente** (oportunidades, comentarios, favoritos, organizaciones, auditoría,
+usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee qué lo
+dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
 contraseña o secretos de webhook.
@@ -37,17 +38,25 @@ __all__ = [
     "CATALOGO",
     "COLUMNAS_REVISADAS",
     "DOMINIOS",
+    "ESCRITURA_SERVICIO",
+    "LECTURA_SERVICIO",
     "ROL_MCP",
+    "ROL_SERVICIO",
     "EntradaCatalogo",
     "Visibilidad",
     "entrada_visible",
     "sentencias_grants",
+    "sentencias_grants_servicio",
     "sentencias_rol",
+    "sentencias_rol_servicio",
     "tablas_visibles",
 ]
 
 ROL_MCP = "tenderflow_mcp"
+#: Rol del proceso (su ``DATABASE_URL``): OAuth, auditoría y las tools con SQL fijo.
+ROL_SERVICIO = "tenderflow_mcp_app"
 POLITICA_LECTURA = "tenderflow_mcp_read"
+POLITICA_LECTURA_CLIENTES = "tenderflow_mcp_clientes_read"
 
 
 class Visibilidad(StrEnum):
@@ -64,6 +73,11 @@ class EntradaCatalogo:
     descripcion: str
     columnas_permitidas: tuple[str, ...] = ()
     columnas_excluidas: tuple[str, ...] = ()
+
+    @property
+    def de_cliente(self) -> bool:
+        """Datos de clientes, personas o auditoría: solo los lee ``consultar_sql_clientes``."""
+        return self.dominio in _DOMINIOS_DE_CLIENTE or self.tabla in _TABLAS_DE_CLIENTE
 
 
 #: Encabezados ``##`` de ``docs/database-schema.md`` que agrupan tablas, en el
@@ -84,6 +98,24 @@ DOMINIOS: tuple[str, ...] = (
 
 _LIC, _DOC, _EMP, _ORG, _IDE, _SEG, _ML, _OPS = DOMINIOS
 
+#: Todo lo de estos dominios es dato de cliente: una tabla nueva aquí nace cerrada.
+_DOMINIOS_DE_CLIENTE = frozenset({_ORG, _IDE, _SEG})
+#: Tablas de los demás dominios que identifican a una persona o a una organización.
+#: Un test obliga a apuntar aquí a la que tenga ``user_id``, ``organization_id`` o correos.
+_TABLAS_DE_CLIENTE = frozenset(
+    {
+        "asistente_feedback",
+        "client_errors",
+        "domain_event_dispatches",
+        "domain_events",
+        "feature_flags",
+        "jobs",
+        "ml_feedback",
+        # `detail` es texto libre y los informes programados escriben ahí la organización.
+        "ops_events",
+    }
+)
+
 _V = Visibilidad.VISIBLE
 _C = Visibilidad.COLUMNAS_EXCLUIDAS
 _O = Visibilidad.OCULTA
@@ -96,7 +128,8 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "licitaciones",
         _V,
         _LIC,
-        "Licitaciones públicas ingeridas (PLACSP y otras fuentes), una fila por expediente.",
+        "Licitaciones públicas ingeridas (PLACSP y otras fuentes), una fila por fuente y "
+        "expediente: incluye duplicados. Para contar o listar, `licitaciones_unicas`.",
     ),
     (
         "adjudicaciones",
@@ -140,6 +173,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _V,
         _LIC,
         "Requisitos de solvencia económica y técnica de la licitación.",
+    ),
+    (
+        "licitaciones_unicas",
+        _V,
+        _LIC,
+        "Vista de `licitaciones` ya sin duplicados confirmados: la que hay que usar para "
+        "contar, sumar y listar. Usa los índices de `licitaciones`.",
     ),
     (
         "licitaciones_duplicados",
@@ -209,7 +249,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     # ── Empresas y mercado ─────────────────────────────────────────────────
     ("empresas", _V, _EMP, "Empresas canónicas (NIF y nombre normalizado), con marca UTE y pyme."),
     ("empresa_aliases", _V, _EMP, "Alias y variantes de NIF que resuelven a una empresa canónica."),
-    ("empresa_review_queue", _V, _EMP, "Cola de revisión de coincidencias dudosas de empresas."),
+    ("empresa_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de empresas."),
     ("grupos_empresariales", _V, _EMP, "Grupos empresariales a los que pertenecen las empresas."),
     ("ute_miembros", _V, _EMP, "Empresas miembro de cada UTE."),
     ("organos", _V, _EMP, "Órganos de contratación canónicos (DIR3, CCAA, tipo, perfil)."),
@@ -219,7 +259,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _EMP,
         "Alias de nombre que resuelven a un órgano de contratación canónico.",
     ),
-    ("organo_review_queue", _V, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
+    ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
     ("organizations", _V, _ORG, "Organizaciones cliente (cuentas multiusuario) y sus ajustes."),
     (
@@ -345,6 +385,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("access_log", _V, _IDE, "Registro de inicios de sesión por usuario y método."),
     ("api_key_tiers", _V, _IDE, "Niveles de cuota de las claves de API."),
     ("audit_log", _V, _IDE, "Registro de auditoría encadenado: quién hizo qué y cuándo."),
+    (
+        "mcp_audit_log",
+        _V,
+        _IDE,
+        "Auditoría de este MCP: cada llamada (action 'mcp.<tool>') y su OAuth. Lo anterior a "
+        "esta tabla sigue en audit_log.",
+    ),
     ("csp_violations", _V, _IDE, "Violaciones de la política CSP notificadas por los navegadores."),
     (
         "solicitudes_acceso",
@@ -488,7 +535,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ),
     ("asistente_feedback", _V, _ML, "Votos de utilidad sobre las respuestas del asistente."),
     ("tasas_anulacion_organo", _V, _ML, "Tasa de anulación de expedientes por órgano y CPV."),
-    ("tecnologias_keywords", _V, _ML, "Palabras clave que definen cada tecnología."),
+    ("tecnologias_keywords", _C, _ML, "Palabras clave que definen cada tecnología."),
     # ── Operación y observabilidad ─────────────────────────────────────────
     ("domain_events", _V, _OPS, "Outbox de eventos de dominio."),
     ("domain_event_dispatches", _V, _OPS, "Despacho de cada evento de dominio por canal."),
@@ -510,6 +557,50 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
 #: La unión debe ser exactamente el conjunto de columnas reales (lo comprueba el
 #: ratchet), así una columna añadida por una migración obliga a decidir.
 _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # Las tres primeras son de mercado: solo se les quita quién las tocó
+    # (`empresa_review_queue` guarda el correo).
+    "empresa_review_queue": (
+        (
+            "id",
+            "nombre_original",
+            "alias_normalizado",
+            "nif",
+            "candidato_empresa_id",
+            "score",
+            "status",
+            "created_at",
+            "resolved_at",
+            "empresa_resuelta_id",
+        ),
+        ("resolved_by",),
+    ),
+    "organo_review_queue": (
+        (
+            "id",
+            "nombre_original",
+            "alias_normalizado",
+            "dir3",
+            "candidato_organo_id",
+            "score",
+            "status",
+            "created_at",
+            "resolved_at",
+        ),
+        ("resolved_by",),
+    ),
+    "tecnologias_keywords": (
+        (
+            "id",
+            "tecnologia",
+            "keyword",
+            "activa",
+            "origen",
+            "created_at",
+            "updated_at",
+            "medida",
+        ),
+        ("created_by_user_id",),
+    ),
     "users": (
         (
             "id",
@@ -613,6 +704,12 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         # Hash truncado de 16 hex de la sesión, solo para correlacionar eventos;
         # con ``"-"`` cuando no hay sesión. No sirve para suplantarla.
         ("audit_log", "session_hash"),
+        # Las mismas columnas en la cadena del MCP (v232); su sesión es siempre «mcp».
+        ("mcp_audit_log", "user_key"),
+        ("mcp_audit_log", "session_hash"),
+        ("mcp_audit_log", "prev_hash"),
+        ("mcp_audit_log", "this_hash"),
+        ("mcp_audit_log", "hash_version"),
         # Hash de la pregunta del asistente para agrupar votos repetidos.
         ("asistente_feedback", "pregunta_hash"),
         # FK al webhook configurado (``webhooks.id``): un entero, no su secreto de
@@ -667,13 +764,72 @@ def sentencias_rol(rol: str = ROL_MCP) -> list[str]:
     return mcp_rol.sentencias_rol(rol)
 
 
+#: Tablas ocultas que el proceso del MCP sí lee: su OAuth, el 2FA del
+#: consentimiento, la cuota, la cabecera de las cadenas de auditoría y las claves
+#: de API (solo su hash), que protegen ``/metrics``.
+LECTURA_SERVICIO: tuple[str, ...] = (
+    "api_keys",
+    "audit_chain_state",
+    "mcp_oauth_clients",
+    "mcp_oauth_tokens",
+    "rate_limits",
+    "totp_recovery_codes",
+    "totp_secrets",
+)
+
+#: Lo único que el proceso escribe. ``audit_log`` recibe las conexiones y
+#: desconexiones de clientes; el resto de la auditoría va a ``mcp_audit_log``.
+ESCRITURA_SERVICIO: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "audit_chain_state": ("INSERT", "UPDATE"),
+        "audit_log": ("INSERT",),
+        "mcp_audit_log": ("INSERT",),
+        # Los avisos de `db.connection` (escrituras lentas, errores de conexión).
+        "ops_events": ("INSERT",),
+        "mcp_oauth_clients": ("INSERT", "UPDATE", "DELETE"),
+        "mcp_oauth_tokens": ("INSERT", "UPDATE", "DELETE"),
+        "rate_limits": ("INSERT", "DELETE"),
+        "totp_recovery_codes": ("UPDATE",),
+        "totp_secrets": ("UPDATE",),
+    }
+)
+
+
+def sentencias_rol_servicio(rol: str = ROL_SERVICIO) -> list[str]:
+    """El rol del proceso; ver :func:`db.mcp_rol.sentencias_rol_servicio`."""
+    return mcp_rol.sentencias_rol_servicio(rol)
+
+
+def sentencias_grants_servicio(rol: str = ROL_SERVICIO, schema: str = "public") -> list[str]:
+    """Lo que el proceso lee y escribe; ver :func:`db.mcp_rol.sentencias_grants_servicio`."""
+    lectura = [*_lectura_visible(), *((tabla, None) for tabla in LECTURA_SERVICIO)]
+    return mcp_rol.sentencias_grants_servicio(rol, schema, lectura, ESCRITURA_SERVICIO, rol)
+
+
 def sentencias_grants(rol: str = ROL_MCP, schema: str = "public") -> list[str]:
-    """``GRANT`` y política RLS de las tablas visibles; ver :func:`db.mcp_rol.sentencias_grants`."""
-    tablas = [
+    """Lectura del SQL libre: ``rol``, el mercado; ``<rol>_clientes``, todo lo visible.
+
+    El segundo también lee el mercado porque sus consultas lo cruzan (una
+    oportunidad con su licitación). Ver :func:`db.mcp_rol.sentencias_grants`.
+    """
+    return [
+        *mcp_rol.sentencias_grants(
+            rol, schema, _lectura_visible(solo_mercado=True), POLITICA_LECTURA
+        ),
+        *mcp_rol.sentencias_rol_clientes(rol),
+        *mcp_rol.sentencias_grants(
+            mcp_rol.rol_clientes(rol), schema, _lectura_visible(), POLITICA_LECTURA_CLIENTES
+        ),
+    ]
+
+
+def _lectura_visible(*, solo_mercado: bool = False) -> list[tuple[str, tuple[str, ...] | None]]:
+    """``(tabla, columnas)`` de las tablas visibles; ``None`` = la tabla entera."""
+    return [
         (
             e.tabla,
             e.columnas_permitidas if e.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS else None,
         )
         for e in tablas_visibles()
+        if not (solo_mercado and e.de_cliente)
     ]
-    return mcp_rol.sentencias_grants(rol, schema, tablas, POLITICA_LECTURA)

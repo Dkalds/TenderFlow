@@ -43,7 +43,7 @@ from __future__ import annotations
 import importlib
 import os
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -53,6 +53,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from shared.tenant_context import current_organization, tenant_scope
+from tests.rol_sonda import pools_como_rol
 
 #: Tablas con ``organization_id`` que **no** llevan políticas por tenant, con
 #: el motivo. Añadir una entrada aquí es una decisión, no un atajo: hay que
@@ -104,7 +105,7 @@ def _tablas_corporativas() -> set[str]:
 
 
 @pytest.fixture()
-def rol_runtime(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+def rol_runtime(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
     """Hace que ambos pools conecten como un rol no-superusuario con acceso total.
 
     El rol es efímero y con nombre único por test (los roles son globales al
@@ -112,7 +113,6 @@ def rol_runtime(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
     retira grants y políticas ``TO rol`` y ``DROP ROLE`` lo elimina.
     """
     db_mod, _ = tmp_db
-    import db.connection as conn_mod
 
     rol = f"tf_rls_probe_{os.getpid()}_{secrets.token_hex(4)}"
     with db_mod.connect() as c:
@@ -135,27 +135,10 @@ def rol_runtime(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
                 f'CREATE POLICY tf_probe_full_access ON "{schema}"."{tabla}" '
                 f'FOR ALL TO "{rol}" USING (true) WITH CHECK (true)'
             )
-    db_mod.close_pool()
-
-    original = conn_mod._make_pg_configure
-
-    def _configure_como_sonda(*, read_only: bool) -> Callable[[Any], None]:
-        base = original(read_only=read_only)
-
-        def _configure(conn: Any) -> None:
-            base(conn)
-            conn.execute(f'SET ROLE "{rol}"')
-            if not getattr(conn, "autocommit", False):
-                conn.commit()
-
-        return _configure
-
-    monkeypatch.setattr(conn_mod, "_make_pg_configure", _configure_como_sonda)
     try:
-        yield rol
+        with pools_como_rol(rol):
+            yield rol
     finally:
-        monkeypatch.setattr(conn_mod, "_make_pg_configure", original)
-        db_mod.close_pool()
         with db_mod.connect() as c:
             c.execute(f'DROP OWNED BY "{rol}"')
             c.execute(f'DROP ROLE "{rol}"')

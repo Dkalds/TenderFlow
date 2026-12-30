@@ -630,29 +630,35 @@ def _incorporar_auditoria(
     if "error" in (resultado.get("secretos") or {}):
         warnings.append("secretos_edad_api_sin_medir")
         info["secretos_edad_api_error"] = resultado["secretos"]["error"]
-    auditoria = resultado.get("auditoria") or {}
-    if auditoria.get("apagada"):
+    if (resultado.get("auditoria") or {}).get("apagada"):
         info["auditoria"] = "verificación apagada (AUDITORIA_VERIFICACION_ENABLED)"
         return
-    if "purga_error" in auditoria:
-        warnings.append("auditoria_purga_fallida")
-        info["auditoria_purga_error"] = auditoria["purga_error"]
 
-    rota = auditoria.get("valid") is False
+    alguna_rota = False
+    # La general y la del MCP. Un resultado sin la segunda es de antes de v232.
+    for clave in ("auditoria", "auditoria_mcp"):
+        auditoria = resultado.get(clave)
+        if auditoria is None:
+            continue
+        if "purga_error" in auditoria:
+            warnings.append(f"{clave}_purga_fallida")
+            info[f"{clave}_purga_error"] = auditoria["purga_error"]
+        rota = auditoria.get("valid") is False
+        if rota:
+            alguna_rota = True
+            fila = auditoria.get("first_tampered_id")
+            errors.append(f"{clave}_rota:{fila if fila is not None else 'cabecera'}")
+        if ultimo:
+            desde = auditoria.get("reconocida_hasta")
+            info[clave] = (
+                f"{'ROTA' if rota else 'íntegra'}, {auditoria.get('checked')} filas, "
+                f"{ultimo['updated_at'].isoformat(timespec='minutes')}"
+                + (f", desde la rotura reconocida en la fila {desde}" if desde is not None else "")
+            )
     limite = datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS)
-    if rota:
-        fila = auditoria.get("first_tampered_id")
-        errors.append(f"auditoria_rota:{fila if fila is not None else 'cabecera'}")
-    elif (ultimo["updated_at"] if ultimo else jobs[-1]["created_at"]) < limite:
+    if not alguna_rota and (ultimo["updated_at"] if ultimo else jobs[-1]["created_at"]) < limite:
         warnings.append("auditoria_sin_verificar")
-    if ultimo:
-        desde = auditoria.get("reconocida_hasta")
-        info["auditoria"] = (
-            f"{'ROTA' if rota else 'íntegra'}, {auditoria.get('checked')} filas, "
-            f"{ultimo['updated_at'].isoformat(timespec='minutes')}"
-            + (f", desde la rotura reconocida en la fila {desde}" if desde is not None else "")
-        )
-    checks.append({"name": "auditoria_integra", "ok": not rota})
+    checks.append({"name": "auditoria_integra", "ok": not alguna_rota})
 
 
 def _incorporar_secretos_de_actions(warnings: list[str], info: dict[str, object]) -> None:
@@ -1336,6 +1342,7 @@ _CAUSA_CRITICA = {
     "sin_runs_registrados": "ninguna ingesta registrada",
     "last_run_failed": "la última ingesta falló",
     "auditoria_rota": "cadena de auditoría rota",
+    "auditoria_mcp_rota": "cadena de auditoría del MCP rota",
 }
 
 
@@ -1358,7 +1365,9 @@ def alertar(result: dict[str, Any]) -> None:
     # pasada y cada seis horas, diez veces al día con los mismos avisos.
     clave: str | None = _clave_aviso_degradado(result["warnings"])
     if critico:
-        rotura = all(e.startswith("auditoria_rota:") for e in result["errors"])
+        rotura = all(
+            e.startswith(("auditoria_rota:", "auditoria_mcp_rota:")) for e in result["errors"]
+        )
         clave = f"{clave}:{','.join(result['errors'])}" if rotura and result["errors"] else None
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,

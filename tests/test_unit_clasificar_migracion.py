@@ -122,6 +122,8 @@ def test_las_que_cambian_o_borran_esperan_a_una_persona(
         "CREATE TABLE n (id int); INSERT INTO n (id) VALUES (funcion_propia(1))",
         "CREATE TABLE n (id int); UPDATE n SET id = pg_catalog.setval('users_id_seq', 1)",
         "CREATE MATERIALIZED VIEW mv AS SELECT setval('users_id_seq', 1)",
+        "CREATE VIEW v WITH (security_invoker = false) AS SELECT titulo FROM licitaciones",
+        "CREATE VIEW v WITH (security_invoker = true) AS SELECT setval('users_id_seq', 1)",
         # Sin límite de espera, el ALTER encola todas las lecturas de la API.
         "SET lock_timeout = 0; ALTER TABLE licitaciones ADD COLUMN x text",
         "SET LOCAL lock_timeout TO '0'",
@@ -172,6 +174,7 @@ def test_trampas_en_sql(sql: str) -> None:
         " fecha DESC NULLS LAST) INCLUDE (importe) WITH (fillfactor = 90)"
         " WHERE coalesce(titulo::text, '') <> '' AND estado IN ('a', 'b')",
         "CREATE MATERIALIZED VIEW mv AS SELECT organo, sum(importe) FROM licitaciones GROUP BY 1",
+        "CREATE VIEW v WITH (security_invoker = true) AS SELECT titulo FROM licitaciones",
         "CREATE TABLE n (id int); INSERT INTO n (id) SELECT max(id) FROM licitaciones",
         "COMMENT ON TABLE licitaciones IS 'DROP TABLE; no es una sentencia'",
         "CREATE TABLE n (id int PRIMARY KEY, lic text REFERENCES licitaciones ON UPDATE CASCADE);"

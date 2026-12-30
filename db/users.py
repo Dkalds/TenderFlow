@@ -84,8 +84,7 @@ class UsuarioListado(TypedDict):
 #
 # ``get_user_by_id``: ``api/auth.py`` → ``dual_auth``/``metrics`` (is_admin),
 # ``admin_users._safe_user`` (oauth_provider, is_admin, created_at,
-# deactivated_at), cambio de contraseña (password_hash), login del MCP
-# (is_admin, deactivated_at) y los tests de vinculación y verificación
+# deactivated_at), cambio de contraseña (password_hash) y los tests de vinculación y verificación
 # (oauth_sub, email_verified_at).
 _COLUMNAS_POR_ID = (
     "id, email, display_name, oauth_provider, oauth_sub, password_hash, is_admin, "
@@ -100,8 +99,9 @@ _COLUMNAS_POR_EMAIL = (
 # ``get_users_by_email_ci``: ``scripts/mcp_revocar.py`` (id, email) y los
 # tests del alta cerrada (password_hash, email_verified_at).
 _COLUMNAS_POR_EMAIL_CI = "id, email, password_hash, email_verified_at"
-# ``get_active_user_by_email_ci``: alta de miembros (id) y login del MCP (id,
-# email, is_admin, deactivated_at, oauth_provider, oauth_sub).
+# ``get_active_user_by_email_ci`` y ``get_active_user_by_id``: alta de miembros
+# (id), ``/metrics`` del MCP (is_admin) y su login (id, email, is_admin,
+# deactivated_at, oauth_provider, oauth_sub).
 _COLUMNAS_ACTIVA_POR_EMAIL_CI = "id, email, is_admin, deactivated_at, oauth_provider, oauth_sub"
 
 
@@ -246,6 +246,18 @@ def get_user_by_id(user_id: int, *, include_deactivated: bool = False) -> Usuari
         if not include_deactivated:
             sql += " AND deactivated_at IS NULL"
         filas = typed_rows(UsuarioPorId, rows_to_dicts(c.execute(sql, (user_id,))))
+    return filas[0] if filas else None
+
+
+def get_active_user_by_id(user_id: int) -> UsuarioActivo | None:
+    """La cuenta activa ``user_id``, sin ``password_hash``: el rol del MCP no puede leerlo."""
+    with connect_read() as c:
+        cur = c.execute(
+            f"SELECT {_COLUMNAS_ACTIVA_POR_EMAIL_CI} FROM users "
+            "WHERE id = %s AND deactivated_at IS NULL",
+            (user_id,),
+        )
+        filas = typed_rows(UsuarioActivo, rows_to_dicts(cur))
     return filas[0] if filas else None
 
 

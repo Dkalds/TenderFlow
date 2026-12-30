@@ -342,7 +342,9 @@ _LOCK_TIMEOUT = re.compile(
 _LOCK_MAXIMO_MS = 30_000
 _CREA_TABLA = re.compile(rf"create table (?:if not exists )?{_ID} ?\(.*\)")
 _CREA_VISTA = re.compile(
-    rf"create (?:materialized view(?: if not exists)?|view) {_ID} as (?:\( ?)?select .*"
+    rf"create (?:materialized view(?: if not exists)?|view) {_ID}"
+    # Con ella la vista lee con los permisos de quien consulta: es la forma segura.
+    r"(?: with \( ?security_invoker ?= ?true ?\))? as (?:\( ?)?select .*"
 )
 _CREA_INDICE = re.compile(
     rf"create (unique )?index (concurrently )?(?:if not exists )?{_ID} on (?:only )?{_ID}\b.*"
@@ -546,7 +548,8 @@ def _reparo(s: str, nuevas: set[str], recreados: set[str]) -> str | None:
     if espera := _LOCK_TIMEOUT.fullmatch(s):
         return _espera_de_bloqueo(espera)
     if vista := _CREA_VISTA.fullmatch(s):
-        if not _llamadas(s) <= _LLAMADAS_DE_CONSULTA:
+        # Solo el cuerpo: en la cabecera, `with (security_invoker…)` no llama a nada.
+        if not _llamadas(s.split(" as ", 1)[1]) <= _LLAMADAS_DE_CONSULTA:
             return "llama a una función que no está entre las de solo lectura"
         return None if vista[1] in nuevas else "crea algo que una migración anterior ya nombra"
     if creada := _CREA_TABLA.fullmatch(s):

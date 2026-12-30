@@ -8,7 +8,7 @@ ninguna lleva ``{id_externo}`` y todas devuelven un envoltorio paginado.
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from typing import NamedTuple
 
 from fastapi import (
@@ -511,7 +511,7 @@ async def search_licitaciones(
     offset = max(0, body.offset)
 
     def _run() -> tuple[list[LicitacionSummary], int]:
-        filas: list[LicitacionResumenRow]
+        filas: Sequence[LicitacionResumenRow]
         filas, total = search_advanced(
             q=body.q,
             estado=body.estado,

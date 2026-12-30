@@ -109,6 +109,8 @@ licitaciones = Table(
     # (`shared/identidad_placsp.py`). NULL en lo anterior a v163 y en las
     # fuentes que no lo publican.
     Column("organo_ref_fuente", Text),
+    # Qué base lleva `importe`: sin_iva, con_iva o desconocido (ADR-032).
+    Column("importe_tipo", Text),
 )
 
 # ---------------------------------------------------------------------------

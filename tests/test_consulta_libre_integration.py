@@ -22,13 +22,14 @@ from db.consulta_libre import (
     MAX_CHARS_RESPUESTA,
     ErrorConsulta,
     ejecutar_select,
+    explicar_select,
 )
 from tests.test_rls_tenant_scope_integration import _sembrar
 
 
-def _err(sql: str) -> ErrorConsulta:
+def _err(sql: str, *, clientes: bool = False) -> ErrorConsulta:
     with pytest.raises(ErrorConsulta) as exc:
-        ejecutar_select(sql)
+        ejecutar_select(sql, clientes=clientes)
     return exc.value
 
 
@@ -44,6 +45,25 @@ def test_select_devuelve_filas(rol_mcp: str) -> None:
     assert r.filas == [[1]]
     assert r.n_filas == 1
     assert not r.truncado
+
+
+def test_columna_inexistente_dice_las_columnas_legibles_de_la_tabla(rol_mcp: str) -> None:
+    sql = "SELECT u.correo FROM users u JOIN licitaciones l ON true"
+    e = _err(sql, clientes=True)
+    assert e.sqlstate == "42703"
+    pista = e.pista or ""
+    assert "users: id" in pista
+    # Por la tool de mercado, las columnas de una tabla de cliente tampoco se nombran.
+    assert "users: " not in (_err(sql).pista or "")
+    assert "licitaciones: " in pista and "organo_contratacion" in pista
+    # Lo que el rol no puede leer no se nombra, ni en la ayuda.
+    assert "password_hash" not in pista
+
+
+def test_explain_tambien_dice_las_columnas(rol_mcp: str) -> None:
+    with pytest.raises(ErrorConsulta) as exc:
+        explicar_select("SELECT plazo FROM licitaciones")
+    assert "fecha_limite" in (exc.value.pista or "")
 
 
 def test_tope_de_filas(rol_mcp: str) -> None:
@@ -195,29 +215,53 @@ def test_escritura_en_cte_falla(rol_mcp: str) -> None:
     assert err.sqlstate in {"25006", "42501", "0A000"}
 
 
-def test_tabla_oculta_denegada(rol_mcp: str) -> None:
-    err = _err("SELECT * FROM api_keys")
+@pytest.mark.parametrize("clientes", [False, True])
+def test_tabla_oculta_denegada(rol_mcp: str, clientes: bool) -> None:
+    err = _err("SELECT * FROM api_keys", clientes=clientes)
     assert err.sqlstate == "42501"
     assert err.pista
 
 
 def test_columna_excluida_denegada(rol_mcp: str) -> None:
-    assert _err("SELECT password_hash FROM users").sqlstate == "42501"
+    assert _err("SELECT password_hash FROM users", clientes=True).sqlstate == "42501"
 
 
 def test_columnas_permitidas_de_users(rol_mcp: str, dos_organizaciones_con_pursuits: Any) -> None:
-    r = ejecutar_select("SELECT id, email, is_admin FROM users ORDER BY id")
+    r = ejecutar_select("SELECT id, email, is_admin FROM users ORDER BY id", clientes=True)
     assert r.columnas == ["id", "email", "is_admin"]
     assert [fila[1] for fila in r.filas] == ["rls-a@example.test", "rls-b@example.test"]
 
 
 def test_select_estrella_de_users_denegado(rol_mcp: str) -> None:
-    assert _err("SELECT * FROM users").sqlstate == "42501"
+    assert _err("SELECT * FROM users", clientes=True).sqlstate == "42501"
 
 
 def test_ve_dos_organizaciones(rol_mcp: str, dos_organizaciones_con_pursuits: Any) -> None:
-    r = ejecutar_select("SELECT DISTINCT organization_id FROM pursuits")
+    r = ejecutar_select("SELECT DISTINCT organization_id FROM pursuits", clientes=True)
     assert r.n_filas == 2
+
+
+def test_el_rol_de_clientes_no_sobrevive_a_su_consulta(
+    rol_mcp: str, dos_organizaciones_con_pursuits: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con una sola conexión en el pool: ni tras un éxito ni tras un error se queda puesto."""
+    from db import consulta_libre
+
+    monkeypatch.setattr(consulta_libre, "_POOL_MAX", 1)
+    consulta_libre.cerrar_pool_mcp()
+    sql = "SELECT count(*) FROM pursuits"
+    assert _err(sql).sqlstate == "42501"
+    assert ejecutar_select(sql, clientes=True).n_filas == 1
+    assert _err(sql).sqlstate == "42501"
+    assert _err("SELECT 1/0 FROM pursuits", clientes=True).sqlstate == "22012"
+    assert _err(sql).sqlstate == "42501"
+
+
+def test_el_sql_no_puede_asumir_el_rol_de_clientes(rol_mcp: str) -> None:
+    escalada = f"SELECT set_config('role', '{rol_mcp}_clientes', true)"
+    assert "set_config" in _err(escalada).mensaje
+    _err(f'SET ROLE "{rol_mcp}_clientes"')
+    assert ejecutar_select("SELECT current_user::text").filas == [[rol_mcp]]
 
 
 def test_timeout(rol_mcp: str) -> None:

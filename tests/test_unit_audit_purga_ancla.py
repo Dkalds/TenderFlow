@@ -183,7 +183,7 @@ def test_el_dry_run_cuenta_sin_borrar(fake: FakeAuditDb) -> None:
     _escribir(6)
     assert audit.purgar_extremo_antiguo(_ts(4), apply=False) == 3
     assert len(fake.rows) == 6
-    assert audit._PURGE_CHAIN_NAME not in fake.state
+    assert audit.CADENA_GENERAL.purga not in fake.state
 
 
 def test_purgas_sucesivas_acumulan_el_total_y_siguen_verificando(fake: FakeAuditDb) -> None:
@@ -197,7 +197,7 @@ def test_purgas_sucesivas_acumulan_el_total_y_siguen_verificando(fake: FakeAudit
     # Todo es anterior al plazo: se conserva la cola, que es el ancla de la cabecera.
     assert [r["id"] for r in fake.rows] == [9]
     assert audit.verify_hash_chain()["valid"] is True
-    anclada = audit._read_purge_anchor(FakeConn(fake))
+    anclada = audit._read_purge_anchor(FakeConn(fake), audit.CADENA_GENERAL)
     assert anclada[1] == 8
 
 
@@ -218,7 +218,9 @@ def test_la_purga_cura_una_bd_cuyo_prefijo_ya_se_borro_a_secas(fake: FakeAuditDb
     audit.purgar_extremo_antiguo(_ts(6), apply=True)  # borra id 4 y 5
 
     assert audit.verify_hash_chain()["valid"] is True
-    assert audit._read_purge_anchor(FakeConn(fake))[1] == 5  # ids 1..5, los 3 viejos incluidos
+    assert (
+        audit._read_purge_anchor(FakeConn(fake), audit.CADENA_GENERAL)[1] == 5
+    )  # ids 1..5, los 3 viejos incluidos
 
 
 def test_la_purga_se_niega_a_blanquear_una_cadena_rota_en_la_frontera(
@@ -231,7 +233,7 @@ def test_la_purga_se_niega_a_blanquear_una_cadena_rota_en_la_frontera(
         audit.purgar_extremo_antiguo(_ts(4), apply=True)
 
     assert len(fake.rows) == 6
-    assert audit._PURGE_CHAIN_NAME not in fake.state
+    assert audit.CADENA_GENERAL.purga not in fake.state
 
 
 def test_la_purga_se_niega_si_la_cabecera_no_cuadra_con_la_cola(fake: FakeAuditDb) -> None:
@@ -246,13 +248,13 @@ def test_quitar_el_ancla_o_alterarla_se_detecta(fake: FakeAuditDb) -> None:
     _escribir(6)
     audit.purgar_extremo_antiguo(_ts(4), apply=True)
 
-    firmada = fake.state[audit._PURGE_CHAIN_NAME]
-    fake.state[audit._PURGE_CHAIN_NAME] = (firmada[0], firmada[1] + 1, *firmada[2:])
+    firmada = fake.state[audit.CADENA_GENERAL.purga]
+    fake.state[audit.CADENA_GENERAL.purga] = (firmada[0], firmada[1] + 1, *firmada[2:])
     alterada = audit.verify_hash_chain()
     assert alterada["valid"] is False
     assert "ancla" in str(alterada["error"])
 
-    del fake.state[audit._PURGE_CHAIN_NAME]
+    del fake.state[audit.CADENA_GENERAL.purga]
     assert audit.verify_hash_chain()["valid"] is False
 
 
@@ -352,7 +354,7 @@ def test_el_candado_de_la_cadena_lleva_lock_timeout_en_el_mismo_viaje(
     fake: FakeAuditDb,
 ) -> None:
     with fake.connection() as c:
-        audit._serialize_audit_chain_write(c)
+        audit._serialize_audit_chain_write(c, audit.CADENA_GENERAL)
 
     (sentencia,) = fake.executed
     assert sentencia.startswith(f"SET LOCAL lock_timeout = {audit._AUDIT_LOCK_TIMEOUT_MS};")
