@@ -47,7 +47,8 @@ de modelos sí: el catálogo de NVIDIA las sirve con la misma clave.
    menos. Si NVIDIA lo retira o suspende, entra el mejor que quede, aunque acierte menos;
    la tarea queda marcada como degradada si la diferencia pasa de 5 puntos. Uno que no
    contesta queda descartado solo si contesta algún otro modelo conocido; si no, el
-   problema es de NVIDIA y no se toca a nadie.
+   problema es de NVIDIA y no se toca a nadie. Si era apto, antes se le pregunta otra vez
+   a los cinco minutos.
 4. **Los dos lectores del consenso son de familias distintas.** Dos de la misma familia
    se equivocan juntos. Sin segunda familia no se crean etiquetas nuevas; lo demás sigue.
 5. **Cambiar de modelo no rehace lo ya etiquetado.** Solo lo rehace cambiar la pregunta.

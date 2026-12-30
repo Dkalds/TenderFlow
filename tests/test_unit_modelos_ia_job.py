@@ -96,6 +96,7 @@ def mundo(monkeypatch: pytest.MonkeyPatch) -> _Mundo:
     monkeypatch.setattr(modelos_ia, "casos_de", lambda _tarea: ["caso"])
     monkeypatch.setattr(modelos_ia, "leer_catalogo", lambda: set(m.catalogo))
     monkeypatch.setattr(modelos_ia, "provider_key_available", lambda _p: True)
+    monkeypatch.setattr(modelos_ia, "_PAUSA_SEGUNDOS", 0)
     monkeypatch.setattr(
         modelos_ia, "sondear", lambda modelo: "unserved" if modelo in m.retirados else m.sondeo
     )
@@ -177,8 +178,26 @@ def test_con_nvidia_caida_no_se_descarta_a_nadie_y_se_avisa(mundo: _Mundo) -> No
     mundo.fallo = _mudos
     r = modelos_ia.run()
     assert mundo.filas == {}
-    assert r["corte"] == "NVIDIA no contesta con varios modelos"
+    assert r["corte"] == "NVIDIA no contesta"
     assert r["avisar"], "no hay quien haga el trabajo"
+
+
+def test_un_mal_minuto_no_quita_al_que_valia(mundo: _Mundo) -> None:
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(
+            _B, tarea, titular_desde=_AHORA, referencia=0.9, evaluado_at=_AHORA - timedelta(days=8)
+        )
+        mundo.evaluado(_C, tarea, medida=0.86)
+    mundo.catalogo = [_B, _C]
+
+    def _calla_la_primera(modelo: str) -> None:
+        if len(mundo.probados) == 1:
+            raise ModeloMudoError(modelo)
+
+    mundo.fallo = _calla_la_primera
+    modelos_ia.run()
+    assert [t for _, t in mundo.probados] == ["etiquetado", "etiquetado", "fichas"]
+    assert (mundo.titular(), mundo.titular("fichas")) == (_B, _B)
 
 
 def test_un_titular_que_calla_se_examina_hoy_y_se_releva(mundo: _Mundo, monkeypatch) -> None:
@@ -228,6 +247,8 @@ def test_sin_presupuesto_se_para_y_se_sigue_otro_dia(mundo: _Mundo) -> None:
     def _falla(_modelo: str) -> None:
         raise LLMBudgetExceeded("daily", 5.0, 5.0)
 
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(_B, tarea, titular_desde=_AHORA)
     mundo.fallo = _falla
     r = modelos_ia.run()
     assert len(mundo.probados) == 1
@@ -283,4 +304,24 @@ def test_sin_tiempo_sigue_otro_dia(mundo: _Mundo) -> None:
     r = modelos_ia.run(max_segundos=-1)
     assert mundo.filas == {}
     assert "tiempo" in r["corte"]
-    assert modelos_ia.main(["--max-minutos", "-1"]) == 0, "mañana continúa"
+
+
+def test_sin_modelo_apto_se_calla_mientras_estrena_y_avisa_si_se_atasca(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mundo.medidas = {_A: 0.1, _B: 0.1, _C: 0.1}
+
+    def _una_por_pasada() -> modelos_ia.Resumen:
+        quedan = iter([True, False])
+        monkeypatch.setattr(modelos_ia._Pasada, "_seguir", lambda _self: next(quedan))
+        return modelos_ia.run()
+
+    for _ in range(2):
+        r = _una_por_pasada()
+        assert r["sin_titular"] and not r["avisar"], "mañana estrena otro"
+    r = _una_por_pasada()
+    assert r["corte"] is None and r["avisar"], "ya se probaron todos"
+    for clave, f in mundo.filas.items():
+        mundo.filas[clave] = replace(f, evaluado_at=_AHORA - timedelta(days=1))
+    r = _una_por_pasada()
+    assert "tiempo" in r["corte"] and r["avisar"]

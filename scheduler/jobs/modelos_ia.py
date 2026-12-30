@@ -10,10 +10,10 @@ Una vez al día (``.github/workflows/modelos-ia.yml``):
 3. Vuelve a elegir con lo medido.
 
 Sale con error, y deja una issue, solo si la clave no vale, si faltan casos de
-prueba o si una tarea se queda sin ningún modelo apto con todo probado. Lo demás
-sigue al día siguiente::
+prueba o si una tarea sigue sin ningún modelo apto y hoy no se estrenó ninguno. Lo
+demás sigue al día siguiente::
 
-    python -m scheduler.jobs.modelos_ia [--max-minutos 80]
+    python -m scheduler.jobs.modelos_ia [--max-minutos 70]
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from observability.logging import configure_logging, get_logger
 from observability.ops_events import flush_events, record_event
 from scheduler.jobs.llm_models_canary import leer_catalogo
 from services import modelos_llm
-from services.bateria_modelos import ModeloMudoError, casos_de, evaluar
+from services.bateria_modelos import Caso, ModeloMudoError, casos_de, evaluar
 
 log = get_logger(__name__)
 
@@ -50,6 +50,9 @@ _VALIDEZ_SIN_APTOS: Final = timedelta(hours=20)
 #: Con esta parte del presupuesto diario gastada se deja de probar: el resto es del
 #: asistente y de las fichas del día.
 _PARTE_DEL_PRESUPUESTO: Final = 0.5
+#: Entre el silencio de un modelo que valía y volver a preguntarle: la cuota de NVIDIA
+#: es por minuto.
+_PAUSA_SEGUNDOS: Final = 300
 
 #: Cada tarea y el ajuste con el modelo que usaba antes de tener titular.
 _TAREAS: Final[tuple[tuple[Tarea, str], ...]] = (
@@ -87,10 +90,12 @@ def _descartado(modelo: str, tarea: Tarea, motivo: str) -> Evaluacion:
 
 def _nvidia_contesta(modelo: str) -> bool:
     """¿Contesta algún otro modelo conocido? Entonces el problema es de ``modelo``."""
-    conocidos = {f.modelo for f in repo.listar() if f.estado != "descartado"}
-    conocidos |= {m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"}
-    # Uno a uno: con el primero que conteste basta.
-    return any(sondear(m) == "ok" for m in sorted(conocidos - {modelo}))
+    conocidos = [m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"]
+    conocidos += [f.modelo for f in repo.listar() if f.estado != "descartado"]
+    # Con el primero basta, y «ya no existe» también es contestar. Solo dos: con NVIDIA
+    # colgada cada uno son minutos.
+    otros = [m for m in dict.fromkeys(conocidos) if m != modelo][:2]
+    return any(sondear(m) in ("ok", "unserved") for m in otros)
 
 
 def _tocan(tarea: Tarea, configurado: str, catalogo: set[str], callados: set[str]) -> list[str]:
@@ -118,6 +123,8 @@ class _Pasada:
         self.relevos: dict[str, str] = {}
         #: Lo que no se pudo probar y no es culpa de ningún modelo.
         self.pendiente: str | None = None
+        #: Exámenes a modelos que nunca se habían probado en su tarea.
+        self.estrenos = 0
         self._fin = time.monotonic() + max_segundos
         self._callados: set[str] = set()
 
@@ -153,23 +160,33 @@ class _Pasada:
             casos = casos_de(tarea) if modelos else []
             if modelos and not casos:
                 raise _Corte(f"no hay casos de prueba para «{tarea}»", avisar=True)
+            filas = {f.modelo: f.estado for f in repo.listar() if f.tarea == tarea}
+            repetir: list[str] = []
             for modelo in modelos:
-                try:
-                    evaluacion = evaluar(modelo, tarea, casos, seguir=self._seguir)
-                except (ModeloMudoError, LLMAuthError) as exc:
-                    if _nvidia_contesta(modelo):
-                        evaluacion = _descartado(modelo, tarea, str(exc))
-                    elif isinstance(exc, LLMAuthError):
-                        raise _Corte("NVIDIA rechaza la clave", avisar=True) from exc
-                    else:
-                        # Sin nadie conocido en pie no se sabe de quién es la culpa: se
-                        # prueba a los demás, que alguno puede contestar.
-                        self.probados[f"{modelo} · {tarea}"] = "no contesta"
-                        self.pendiente = "NVIDIA no contesta con varios modelos"
-                        continue
-                if evaluacion is None:
-                    raise _Corte("sin tiempo o con medio presupuesto del día gastado")
+                evaluacion = self._examinar(modelo, tarea, casos)
+                if evaluacion.medida is None and filas.get(modelo) == "apto":
+                    repetir.append(modelo)
+                    continue
                 self._anotar(evaluacion)
+                self.estrenos += modelo not in filas
+            if repetir:
+                # A uno que valía no lo quita un mal minuto: se le pregunta otra vez.
+                time.sleep(_PAUSA_SEGUNDOS)
+            for modelo in repetir:
+                self._anotar(self._examinar(modelo, tarea, casos))
+
+    def _examinar(self, modelo: str, tarea: Tarea, casos: list[Caso]) -> Evaluacion:
+        try:
+            evaluacion = evaluar(modelo, tarea, casos, seguir=self._seguir)
+        except (ModeloMudoError, LLMAuthError) as exc:
+            if _nvidia_contesta(modelo):
+                return _descartado(modelo, tarea, str(exc))
+            if isinstance(exc, LLMAuthError):
+                raise _Corte("NVIDIA rechaza la clave", avisar=True) from exc
+            raise _Corte("NVIDIA no contesta") from exc
+        if evaluacion is None:
+            raise _Corte("sin tiempo o con medio presupuesto del día gastado")
+        return evaluacion
 
     def _anotar(self, e: Evaluacion) -> None:
         repo.guardar(e)
@@ -186,7 +203,7 @@ class _Pasada:
         )
 
 
-def run(*, max_segundos: float = 4800.0) -> Resumen:
+def run(*, max_segundos: float = 4200.0) -> Resumen:
     """Una pasada. Nunca lanza por lo que responda NVIDIA: queda en ``corte``."""
     pasada = _Pasada(max_segundos)
     corte: str | None = None
@@ -211,8 +228,8 @@ def run(*, max_segundos: float = 4800.0) -> Resumen:
         "degradadas": sorted(t for t, f in titulares.items() if modelos_llm.degradado(f)),
         "sin_titular": sin_titular,
         "corte": corte or pasada.pendiente,
-        # Un corte sigue mañana por donde iba; haber mirado todo sin hallar a nadie, no.
-        "avisar": avisar or (corte is None and bool(sin_titular)),
+        # Un corte sigue mañana mientras queden modelos por estrenar; si no, está atascada.
+        "avisar": avisar or (bool(sin_titular) and (corte is None or not pasada.estrenos)),
     }
     record_event(
         EVENTO, value=float(len(sin_titular)), detail=json.dumps(resumen, ensure_ascii=False)
@@ -224,7 +241,7 @@ def run(*, max_segundos: float = 4800.0) -> Resumen:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--max-minutos", type=float, default=80.0)
+    parser.add_argument("--max-minutos", type=float, default=70.0)
     args = parser.parse_args(argv)
     configure_logging()
     return int(run(max_segundos=args.max_minutos * 60)["avisar"])

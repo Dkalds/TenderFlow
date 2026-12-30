@@ -33,6 +33,8 @@ log = get_logger(__name__)
 
 #: Preguntas seguidas sin respuesta con las que se deja de preguntar.
 _MUDAS_SEGUIDAS: Final = 3
+#: Parte del examen que puede quedar sin respuesta sin repetirlo.
+_PARTE_MUDA: Final = 0.25
 #: Con cuántas respuestas se da por buena la velocidad de un modelo.
 _CASOS_PARA_LATENCIA: Final = 3
 _TOLERANCIA_PESO: Final = 0.5
@@ -74,7 +76,7 @@ def evaluar(
     posibles = {g: sum(c.posibles for c in casos if c.grupo == g) for g in {c.grupo for c in casos}}
     fallos = dict.fromkeys(posibles, 0)
     segundos: list[float] = []
-    hechos = probados = mudas = 0
+    hechos = probados = seguidas = mudas = 0
 
     def _resultado(estado: Estado, motivo: str | None) -> Evaluacion:
         return Evaluacion(
@@ -106,21 +108,24 @@ def evaluar(
             return Evaluacion(modelo, tarea, "descartado", None, hechos, None, str(exc)[:300])
         except (LLMBudgetExceeded, LLMAuthError):
             raise
-        except ValueError as exc:
-            log.info("bateria_respuesta_ilegible", modelo=modelo, tarea=tarea, error=str(exc)[:200])
         except Exception as exc:
-            # Vacía, cortada por el tope o rota a mitad. Cuenta como fallo, pero ni
-            # su tiempo ni tres seguidas dicen si es él o es NVIDIA.
-            log.info("bateria_sin_respuesta", modelo=modelo, tarea=tarea, error=str(exc)[:200])
-            probados += caso.posibles
-            fallos[caso.grupo] += caso.posibles
-            mudas += 1
-            if mudas >= _MUDAS_SEGUIDAS:
-                raise ModeloMudoError(
-                    f"{modelo}: {mudas} preguntas seguidas sin respuesta"
-                ) from exc
-            continue
-        mudas = 0
+            error = f"{type(exc).__name__}: {exc}"[:200]
+            # El vacío de las fichas también es un ``ValueError``.
+            vacia = isinstance(exc, fact_sheet.RespuestaVaciaError)
+            if not isinstance(exc, ValueError) or vacia:
+                # Vacía, cortada por el tope o rota a mitad: no dice si es él o es
+                # NVIDIA, así que la pregunta no cuenta. Demasiadas, y no hay examen.
+                log.info("bateria_sin_respuesta", modelo=modelo, tarea=tarea, error=error)
+                posibles[caso.grupo] -= caso.posibles
+                seguidas += 1
+                mudas += 1
+                if seguidas >= _MUDAS_SEGUIDAS or mudas > len(casos) * _PARTE_MUDA:
+                    raise ModeloMudoError(
+                        f"no contesta: {mudas} de {hechos} preguntas ({error})"
+                    ) from exc
+                continue
+            log.info("bateria_respuesta_ilegible", modelo=modelo, tarea=tarea, error=error)
+        seguidas = 0
         segundos.append(time.monotonic() - empieza)
         probados += caso.posibles
         fallos[caso.grupo] += caso.posibles - aciertos

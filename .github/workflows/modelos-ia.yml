@@ -72,7 +72,8 @@ jobs:
           LOG_FORMAT: json
         run: python -m db.schema_revision
 
-      # 80 min de trabajo; el resto es el margen de la última respuesta.
+      # 70 min de trabajo; el resto, para que con NVIDIA colgada dé tiempo a la última
+      # respuesta, a preguntar a otros modelos y a cerrar el relevo.
       - name: Probar y relevar
         timeout-minutes: 95
         env:
@@ -92,4 +93,4 @@ jobs:
             echo "::notice title=Sin pasada::El commit compatible con la BD aún no la trae: falta migrar."
             exit 0
           fi
-          python -m scheduler.jobs.modelos_ia --max-minutos 80
+          python -m scheduler.jobs.modelos_ia --max-minutos 70

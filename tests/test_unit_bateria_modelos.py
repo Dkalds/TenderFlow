@@ -16,13 +16,21 @@ from services import bateria_modelos as bateria
 from services import lectura_pliego
 from services.bateria_modelos import BATERIAS, Caso, ModeloMudoError, evaluar
 from services.llm_tech_labeling import RespuestaVaciaError
+from services.rag import fact_sheet
 
 _MODELO = "qwen/qwen4-35b-a3b"
 
 
+_RELOJ = {"ahora": 0.0, "por_respuesta": 0.0}
+
+
 def _casos(prueba: Callable[[str, str], int], n: int = 10) -> list[Caso]:
+    def _tarda(modelo: str, grupo: str) -> int:
+        _RELOJ["ahora"] += _RELOJ["por_respuesta"]
+        return prueba(modelo, grupo)
+
     return [
-        Caso(grupo=g, posibles=1, probar=lambda m, g=g: prueba(m, g))  # type: ignore[misc]  # lambda del test
+        Caso(grupo=g, posibles=1, probar=lambda m, g=g: _tarda(m, g))  # type: ignore[misc]  # lambda del test
         for _ in range(n)
         for g in ("si", "no")
     ]
@@ -37,9 +45,8 @@ def reloj(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
     """Cada respuesta tarda lo que se diga."""
 
     def _fijar(segundos: float) -> None:
-        # Dos lecturas por caso: al empezar y al terminar.
-        tics = itertools.chain.from_iterable((i * 1000, i * 1000 + segundos) for i in range(999))
-        monkeypatch.setattr(bateria.time, "monotonic", lambda: next(tics))
+        monkeypatch.setitem(_RELOJ, "por_respuesta", segundos)
+        monkeypatch.setattr(bateria.time, "monotonic", lambda: _RELOJ["ahora"])
 
     return _fijar
 
@@ -89,7 +96,12 @@ def test_una_respuesta_ilegible_es_un_fallo_y_no_corta(reloj) -> None:
 
 @pytest.mark.parametrize(
     "fallo",
-    [RespuestaVaciaError(), TimeoutError("cortada"), httpx.RemoteProtocolError("a medias")],
+    [
+        RespuestaVaciaError(),
+        fact_sheet.RespuestaVaciaError("vacía"),
+        TimeoutError("cortada"),
+        httpx.RemoteProtocolError("a medias"),
+    ],
 )
 @pytest.mark.parametrize("segundos", [1.0, 90.0])
 def test_tres_fallos_seguidos_son_un_modelo_mudo(reloj, segundos: float, fallo: Exception) -> None:
@@ -99,20 +111,46 @@ def test_tres_fallos_seguidos_son_un_modelo_mudo(reloj, segundos: float, fallo: 
     def _falla(_m: str, _g: str) -> int:
         raise fallo
 
-    with pytest.raises(ModeloMudoError):
+    with pytest.raises(ModeloMudoError, match=type(fallo).__name__):
         evaluar(_MODELO, "etiquetado", _casos(_falla), seguir=_siempre)
 
 
-def test_los_fallos_del_final_tambien_cuentan(reloj) -> None:
-    reloj(1.0)
-    pesos = itertools.count()
+def _calla_cada(n: int) -> Callable[[str, str], int]:
+    preguntas = itertools.count(1)
 
-    def _falla_al_final(_m: str) -> int:
-        if next(pesos) >= 4:
+    def _prueba(_m: str, _g: str) -> int:
+        if next(preguntas) % n == 0:
             raise RespuestaVaciaError
         return 1
 
-    casos = [Caso("pesos", n, _falla_al_final) for n in (1, 1, 1, 1, 9, 9)]
+    return _prueba
+
+
+def test_un_silencio_suelto_no_suspende_al_que_acierta(reloj) -> None:
+    reloj(1.0)
+    e = evaluar(_MODELO, "etiquetado", _casos(_calla_cada(4)), seguir=_siempre)
+    assert e is not None
+    assert (e.estado, e.medida) == ("apto", 1.0)
+
+
+def test_con_demasiados_silencios_no_hay_examen(reloj) -> None:
+    reloj(1.0)
+    with pytest.raises(ModeloMudoError):
+        evaluar(_MODELO, "etiquetado", _casos(_calla_cada(2)), seguir=_siempre)
+
+
+def test_lo_que_no_contesta_no_tapa_un_suspenso(reloj) -> None:
+    """Al quitar preguntas, los fallos que quedan pesan más."""
+    reloj(1.0)
+    respuestas = iter([0, 1, 1, None])
+
+    def _prueba(_m: str) -> int:
+        aciertos = next(respuestas)
+        if aciertos is None:
+            raise RespuestaVaciaError
+        return aciertos
+
+    casos = [Caso("pesos", n, _prueba) for n in (4, 1, 1, 3)]
     e = evaluar(_MODELO, "fichas", casos, seguir=_siempre)
     assert e is not None and e.estado == "descartado"
 
