@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, TypeAlias
 
 from psycopg import Connection
@@ -195,6 +195,16 @@ def levantar(email: str, *, motivo: MotivoSupresion | None = None) -> bool:
     """:func:`levantar_supresion` en su propia transacción."""
     with connect() as connection:
         return levantar_supresion(connection, email, motivo=motivo)
+
+
+def enviados_desde(momento: datetime) -> int:
+    """Correos aceptados desde ``momento``. No dice a quién: la tabla no lo guarda."""
+    with connect_read() as connection:
+        fila = connection.execute(
+            "SELECT count(*) FROM email_eventos WHERE tipo = 'enviado' AND created_at >= %s",
+            (momento,),
+        ).fetchone()
+    return 0 if fila is None else int(str(fila[0]))
 
 
 def recuento_de_eventos(horas: int) -> dict[str, int]:

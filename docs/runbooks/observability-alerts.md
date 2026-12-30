@@ -194,18 +194,49 @@ minutos y con la misma lista, un hilo de la API de producción
 run. Un `schedule` de `scrape-daily` que llega después termina sin repetir la pasada,
 salvo que la encolada fallara: entonces hace de reintento.
 
-**Puesta en marcha (una vez, el propietario).** Crear en GitHub un token fino solo para
-este repositorio, con **Actions: Read and write** y ningún otro permiso, y guardarlo en
-Render, en `tenderflow-api`, como `VIGIA_TURNOS_GITHUB_TOKEN`. Sin él, la API deja
+Entra en GitHub como una **GitHub App**: en cada ronda firma con su clave y pide un token
+que vale una hora, solo para este repositorio y solo de Actions. La clave no caduca, pero
+su edad se vigila como la de los demás secretos: a los 80 días avisa y a los 90 vuelve a
+avisar, sin que el vigía deje de funcionar. Se rota como se dice abajo.
+Mientras no esté la App usa, como hasta ahora, un token personal
+(`VIGIA_TURNOS_GITHUB_TOKEN`), que caduca; sin ninguno de los dos la API deja
 `vigia_turnos_sin_token` en el log al arrancar y solo queda el rescate.
+
+**Puesta en marcha (una vez, el propietario).**
+
+1. Abrir <https://github.com/settings/apps/new> con la cuenta dueña del repositorio.
+2. Rellenar: *GitHub App name*, uno libre (p. ej. `tenderflow-turnos`); *Homepage URL*, la
+   del repositorio; en *Webhook*, desmarcar **Active**.
+3. En *Permissions → Repository permissions*, **Actions: Read and write**. Nada más:
+   *Metadata: Read-only* se marca solo y es obligatorio.
+4. En *Where can this GitHub App be installed?*, **Only on this account**. Crear.
+5. En la página de la App, apuntar el **App ID** (un número). Más abajo, en *Private keys*,
+   **Generate a private key**: descarga un fichero `.pem`.
+6. En *Install App*, instalarla con **Only select repositories** → solo este.
+7. En Render, servicio `tenderflow-api` → *Environment*, añadir y guardar (redespliega):
+   - `VIGIA_TURNOS_APP_ID`: el número del paso 5.
+   - `VIGIA_TURNOS_APP_PRIVATE_KEY`: el contenido entero del `.pem`, con sus líneas
+     `BEGIN` y `END`. Vale en varias líneas o en una con `\n`.
+8. Comprobar en los logs `vigia_turnos_arrancado` con `credencial` a `app` y, pasados 12
+   minutos, que `info.vigia_turnos` del healthcheck diga una ronda buena reciente.
+9. Borrar el `.pem` del ordenador, y quitar de Render `VIGIA_TURNOS_GITHUB_TOKEN` si
+   estaba y revocarlo en GitHub.
+
+**Rotar la clave**: una App admite varias a la vez. Generar otra (paso 5), cambiarla en
+Render, comprobar el paso 8 y borrar la vieja en la página de la App.
 
 **Cómo se sabe que funciona.** `info.vigia_turnos` del healthcheck lleva la última ronda
 buena. Avisos:
 
 | Aviso | Causa |
 |---|---|
-| `vigia_turnos_parado:<horas>` | Más de 2 h sin ronda buena: token caducado o revocado, GitHub sin responder o la API parada |
-| `vigia_turnos_sin_ronda_buena` | Corre y ninguna ronda ha salido bien: el token es de otro repositorio, no tiene el permiso o nació caducado |
+| `vigia_turnos_parado:<horas>` | Más de 2 h sin ronda buena: App desinstalada, clave borrada, token personal caducado, GitHub sin responder o la API parada |
+| `vigia_turnos_sin_ronda_buena` | Corre y ninguna ronda ha salido bien: la credencial no es de este repositorio, no tiene el permiso o está mal pegada |
+
+Con la App, el log dice en qué paso falla (`github_app_token_fallido`, campo `paso`):
+`firma` es la clave mal pegada; `instalacion`, que el App ID no es el suyo o no está
+instalada en este repositorio; `token`, que le falta el permiso de Actions. No se cae
+al token personal: taparía la avería hasta que ese caducara.
 
 El informe mensual cuenta los turnos relanzados y los que se quedaron sin ningún run.
 

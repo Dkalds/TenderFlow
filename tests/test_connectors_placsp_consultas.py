@@ -187,14 +187,22 @@ def test_una_entrada_sin_identificador_de_organo_se_descarta_y_se_cuenta():
     assert conector.contadores_de_descarte()["placsp_consultas_sin_identificador_de_organo"] == 1
 
 
-# ── Apagada por defecto ──────────────────────────────────────────────────────
+# ── Encendida por defecto ────────────────────────────────────────────────────
 
 
-def test_sin_su_variable_la_fuente_se_declara_apagada_y_no_descarga(monkeypatch, feed):
+def test_la_url_por_defecto_es_la_documentada():
+    """``config/`` no importa ``scraper/``: el literal se copia y aquí se ata."""
     from config import settings
 
-    assert settings.__class__.model_fields[consultas.VARIABLE].default == ""
-    monkeypatch.setattr(settings, consultas.VARIABLE, "")
+    por_defecto = settings.__class__.model_fields[consultas.VARIABLE].default
+    assert por_defecto == consultas.URL_SINDICACION_1403
+
+
+@pytest.mark.parametrize("valor", ["", "off"])
+def test_apagada_se_declara_disabled_y_no_descarga(valor, monkeypatch, feed):
+    from config import settings
+
+    monkeypatch.setattr(settings, consultas.VARIABLE, valor)
     apagadas: list[tuple[str, str]] = []
     monkeypatch.setattr(
         "scraper.connectors.base.record_source_disabled",
@@ -213,7 +221,8 @@ def test_esta_registrada_como_opcional():
 
     assert fuente.estado == "opcional"
     assert fuente.modulo == consultas.__name__
-    assert "apagad" in fuente.alcance.lower()
+    # El alcance se publica en `/cobertura`: encendida, no puede decir que no ingiere.
+    assert "apagad" not in fuente.alcance.lower()
 
 
 def test_la_url_documentada_es_la_de_la_sindicacion():

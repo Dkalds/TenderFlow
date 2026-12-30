@@ -44,7 +44,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - `NEXT_PUBLIC_LEGAL_NIF` y `NEXT_PUBLIC_LEGAL_DOMICILIO` reales en Production del proyecto `tenderflow` de Vercel (el 2026-12-30 `/aviso-legal` dice «Pendiente de completar» en los dos); después, restaurar el `throw` del guard legal en `web/next.config.ts` (su `shortcut:` del 2026-12-05), que avisa en vez de romper el build para que `master` se despliegue.
 - `NEXT_PUBLIC_CONTACT_EMAIL` en Vercel: `/aviso-legal` publica un buzón de `tenderflow.es`, y ese dominio es de otra empresa con un producto del mismo nombre (visto el 2026-12-30), así que las peticiones de protección de datos irían a un tercero. Poner un buzón tuyo y redesplegar.
 - Check externo del latido (healthchecks.io o equivalente; periodo 6 h, gracia 2 h) con su URL en el secret de Actions `HEALTHCHECK_HEARTBEAT_URL`; lanzar `healthcheck.yml` a mano y ver `latido_enviado` en el log y el ping en el panel ([observability-alerts.md §3.1](runbooks/observability-alerts.md)). Al pasar el cron al worker, la misma URL en `tenderflow-worker`. Sin él, si el cron del healthcheck deja de correr nadie lo nota (`scheduler/latido.py`).
-- Token del vigía de turnos (`VIGIA_TURNOS_GITHUB_TOKEN` en Render, [observability-alerts.md §3.2](runbooks/observability-alerts.md)): sin él, los turnos que GitHub descarta solo los cubre un cron que también descarta — [Medir que el rescate de turnos devuelve a la ingesta las pasadas que GitHub descarta](#p1-medir-que-el-rescate-de-turnos-devuelve-a-la-ingesta-las-pasadas-que-github-descarta)
+- GitHub App del vigía de turnos, una vez (los nueve pasos, en [observability-alerts.md §3.2](runbooks/observability-alerts.md)): crearla en <https://github.com/settings/apps/new> con *Actions: Read and write* y nada más, instalarla solo en este repositorio y poner en Render → `tenderflow-api` su App ID en `VIGIA_TURNOS_APP_ID` y su clave privada en `VIGIA_TURNOS_APP_PRIVATE_KEY`. Hasta entonces, los turnos que GitHub descarta solo los cubre un cron que también descarta — [Medir que el rescate de turnos devuelve a la ingesta las pasadas que GitHub descarta](#p1-medir-que-el-rescate-de-turnos-devuelve-a-la-ingesta-las-pasadas-que-github-descarta)
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Quitar `ENV` del entorno cloud «Tenderflow» de Claude Code: es la única variable de producción que queda y una sesión no puede tocarla, y ampliar `permissions.allow` de `.claude/settings.json` — [Harness de agentes: entorno cloud sin producción y allow-list (acción del propietario)](#p2-harness-de-agentes-entorno-cloud-sin-producción-y-allow-list-acción-del-propietario)
 - Antes de activar Microsoft (aplazado por el plan 2026-10): anotar con fecha el valor de `OAUTH_MICROSOFT_CLIENT_ID` en Render (vacío = apagado), añadir `email` y `xms_edov` como claims opcionales del ID token en Entra ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3) y probar un login real sin `oidc_id_token_email_not_verified` en el log. Sin el claim, nadie entra con Microsoft.
@@ -67,8 +67,6 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - Las tres preguntas del RFC de la convención de la API — [Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación](#p2-fijar-la-convención-de-la-api-pública-antes-de-más-consumidores-idioma-errores-y-una-sola-paginación)
 - RFC del `offset` público — [Auditorías del 2026-11-04 y del 2026-11-16: lo que quedó pendiente](#p2-auditorías-del-2026-11-04-y-del-2026-11-16-lo-que-quedó-pendiente)
 - Aprobar la fase 2 de la [RFC de retirada de la campana antigua](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md) (propone el 2027-02-01).
-- Decidir si se consulta el buscador del portal de PLACSP, que no es un feed y pide revisar antes sus condiciones de uso. PLACSP publica a rachas: medido el 2026-12-25, tres huecos de más de una semana sin altas en un mes, y 62 de las 451 que llegaron el 12-dic ya habían vencido o cerraban en 7 días o menos. No hay otra vía de sindicación: los dos hosts oficiales sirven el mismo fichero y los ZIP de respaldo no trajeron ninguna alta.
-- Copy de la portada (`web/src/app/(publico)/_content/landing.ts`): decidir por escrito qué se reescribe de lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). Si se reescribe, el cambio es de copy.
 - Casillas de `docs/legal/`, incluido si el registro de tratamientos recoge la memoria de la organización — [Memoria de la organización: ponerla en producción, decidir sus topes y medir sus citas](#p2-memoria-de-la-organización-ponerla-en-producción-decidir-sus-topes-y-medir-sus-citas). Y anotar en él que la frase escrita en el Investigador llega al proveedor de IA (hoy solo consta la de `/ask`), antes de encender la flag `investigador_preguntas`; las otras tres condiciones: `python scripts/medir_adscripcion.py` da 95 % con cadena en PLACSP y PSCP, `make eval-investigador ARGS="--pasadas 3"` sale con 0 (gasta IA) y la pantalla ya usa el endpoint ([spec](superpowers/specs/2026-12-30-investigador-preguntas-design.md) §7).
 - Preguntar a las 2 organizaciones que retiran oportunidades (la 21, 16 de sus 22, y la 10, su única) por qué lo hacen: 17 de 27 el 2026-12-01.
 
@@ -109,7 +107,7 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — un pliego cerrado sin oportunidad ni favorito solo se encuentra por texto, y si lo que está en juego crece mucho el índice deja otra vez de caber en memoria. Para que el Radar puntúe por significado haría falta además guardar el vector de cada licitación (migración, §6).
 
 ### [P1] Medir que el rescate de turnos devuelve a la ingesta las pasadas que GitHub descarta
-- **Estado actual (2026-12-30):** `mixto` — El vigía que relanza los turnos descartados está en el código (`scheduler/vigia_turnos.py`, un hilo de la API; `rescate-turnos.yml` queda de respaldo), pero sigue apagado: Render no tiene su token ni hay ningún `turno_relanzado`. Propietario: crear el token y ponerlo en Render ([observability-alerts.md §3.2](runbooks/observability-alerts.md)). Medir una semana después, en el informe mensual o en `ops_events`: pasadas por día (`mv_canonicas_refresh`), turnos relanzados (`turno_relanzado`) y turnos sin ningún run. Punto de partida: del 12-20 al 12-29, entre 2 y 7 pasadas completas al día (media 4,0 de 6).
+- **Estado actual (2026-12-30):** `mixto` — El vigía que relanza los turnos descartados está en el código (`scheduler/vigia_turnos.py`, un hilo de la API; `rescate-turnos.yml` queda de respaldo), pero sigue apagado: Render no tiene su credencial ni hay ningún `turno_relanzado`. Propietario: instalar la GitHub App y poner sus dos variables en Render ([observability-alerts.md §3.2](runbooks/observability-alerts.md)). Medir una semana después, en el informe mensual o en `ops_events`: pasadas por día (`mv_canonicas_refresh`), turnos relanzados (`turno_relanzado`) y turnos sin ningún run. Punto de partida: del 12-20 al 12-29, entre 2 y 7 pasadas completas al día (media 4,0 de 6).
 - **Área:** .github/workflows/{rescate-turnos,scrape-daily,healthcheck,pliegos}.yml, scheduler/rescate_turnos.py
 - **Problema:** GitHub descarta `schedule` con carga, sobre todo en el minuto 0. La ingesta llegó a pasar 35,9 h sin correr y el healthcheck 28,9 h, y `pliegos.yml` arrancaba entre 8 y 12 h tarde (medido el 2026-12-06).
 - **Acceptance criteria:**
@@ -231,13 +229,13 @@ _Sin ítems abiertos._
 ---
 
 ### [P1] Recuperación de contraseña: comprobar la entrega en producción y decidir lo que la auditoría dejó fuera
-- **Estado actual (2026-12-30):** `mixto` — No queda código: faltan dos comprobaciones en producción. Propietario: un reset de extremo a extremo con un buzón real. Las credenciales de correo están en Render desde el 2026-11-08, pero nadie ha pedido un reset desde entonces (10 solicitudes en total, la última del 2026-10-24), así que la entrega sigue sin probarse. Medir: los pasos 4 a 6 de la verificación del [runbook de IP](runbooks/ip-del-cliente.md) y que `CF-Connecting-IP` llega al MCP.
+- **Estado actual (2026-12-30):** `medir` — No queda código: faltan dos comprobaciones en producción. La de la entrega la hace sola cada miércoles `recuperacion-contrasena.yml` ([correo-transaccional.md §6.1](runbooks/correo-transaccional.md#61-la-prueba-semanal)): falta ver su primera pasada, que se puede adelantar lanzándolo a mano. Las credenciales de correo están en Render desde el 2026-11-08, pero nadie ha pedido un reset desde entonces (10 solicitudes en total, la última del 2026-10-24). Medir también: los pasos 4 a 6 de la verificación del [runbook de IP](runbooks/ip-del-cliente.md) y que `CF-Connecting-IP` llega al MCP.
 - **Área:** services/password_reset.py, api/routes/auth/, api/middleware.py, mcp_server/servidor.py, variables de Render (acción del usuario)
 - **Problema:** de la auditoría del issue #243 ([RFC](rfc/243-recuperacion-contrasena-local.md)) quedan dos puntos; los otros seis están hechos.
   1. **[P1] La entrega del correo en producción no está comprobada.** Si el transporte falla, quien pide el enlace lee «te llegará un enlace» y no llega nada: el 2026-10-24, antes de poner las credenciales, le pasó a un usuario real. En el log se ve como `password_reset_email sent=false` o, si falta la URL del frontend, `password_reset_frontend_url_unavailable`. El alta con contraseña depende del mismo correo.
   2. **[P1] La IP con la que cuentan las cuotas.** La API contaba por nodo del proxy de Render, y un usuario podía agotar a los demás la cuota de recuperación y el bloqueo de login. Se resolvió con el secreto de origen que Vercel añade y la API verifica ([RFC](rfc/2026-10-24-rfc-ip-del-cliente-tras-vercel-y-render.md), opción B). Comprobado en el log de Render el 2026-11-07: la IP es pública, distinta por persona y estable en la sesión. Descartado ampliar `FORWARDED_ALLOW_IPS`, porque el salto siguiente es la salida de Vercel, común a todos.
 - **Acceptance criteria:**
-  - (1) Un reset real de extremo a extremo en producción: pedir el enlace para una cuenta local, recibir el correo, cambiar la contraseña y entrar. Anotado con fecha, y con el backend de correo que usa la API.
+  - (1) Una pasada de `recuperacion-contrasena.yml` en verde y sin aviso amarillo (el amarillo dice que el buzón no se pudo leer y solo se comprobó el envío). Anotada con fecha, y con el backend de correo que usa la API.
   - (2) Del runbook de IP: la petición directa a Render con un secreto falso no elige su IP, la cuota de logins fallidos es por persona y `/me/sesiones` enseña la IP del visitante.
   - (MCP) `CF-Connecting-IP` llega al servicio ([mcp-interno.md](runbooks/mcp-interno.md)): sin ella, los cubos por IP del DCR y de `/authorize` son por nodo de Cloudflare. Se mira en el log de Render, porque el `audit_log` del MCP no guarda la IP.
 - **Files de partida:** [services/password_reset.py](../services/password_reset.py), [api/middleware.py](../api/middleware.py), [mcp_server/servidor.py](../mcp_server/servidor.py), [docs/runbooks/correo-transaccional.md](runbooks/correo-transaccional.md)
@@ -256,6 +254,7 @@ _Sin ítems abiertos._
   - **Externos del informe semanal:** no tienen `List-Unsubscribe`, porque no hay mecanismo de baja para quien no es cuenta.
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
+  - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
   - Si el SDK sale del spec público, y qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar `api/model_cache.py` y la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
@@ -301,13 +300,13 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — casi todo toca la ingesta o el dato publicado.
 
 ### [P1] Analítica: corregir el interanual de Mercado y encender el techo de sentencia
-- **Estado actual (2026-12-30):** `mixto` — El interanual está cerrado; queda el techo de sentencia. Medir: la distribución de duraciones de `/analytics` y `/competitive`. Propietario: `API_ANALYTICS_STATEMENT_TIMEOUT_MS` ya existe en Render, con un valor que desde aquí no se lee; confirmarlo o fijarlo con esa medida (0 = apagado).
+- **Estado actual (2026-12-30):** `medir` — El interanual está cerrado; queda el techo de sentencia. Medir: la distribución de duraciones de `/analytics` y `/competitive`. Con ella, el valor va como defecto de `API_ANALYTICS_STATEMENT_TIMEOUT_MS` en `config/settings_api.py`; hasta entonces sigue en 0 (apagado), porque ningún documento trae un valor medido. Ojo: la variable ya existe en Render, con un valor que desde aquí no se lee, y manda sobre el defecto.
 - **Área:** config/settings_api.py (`API_ANALYTICS_STATEMENT_TIMEOUT_MS`), variables de Render
 - **Problema:** el mecanismo existe (`api/techo_analitica.py`, `db.connection.techo_de_sentencia`) pero nace apagado: no se sabe cuántas agregaciones filtradas tardan hoy entre 15 y 30 s y pasarían a fallar. Una consulta cancelada ya no se reintenta (503 `query-timeout`), así que encenderlo no multiplica la carga.
 - **El importe interanual no se lee como tendencia:** en PLACSP, los 20 expedientes mayores suman 5.220 M€ frente a 1.526 M€ y la mediana no se mueve (68.186 € frente a 67.900 €, medido el 2026-12-25).
 - **Acceptance criteria:**
   - Distribución de duraciones de las consultas de `/analytics` y `/competitive` medida con `pg_stat_statements`, anotada con fecha. `http_request_duration_seconds` por ruta solo sirve desde el último arranque de la API: no hay Prometheus que lo guarde (2026-12-30).
-  - El valor elegido fijado en Render (o el default del setting cambiado) con el motivo.
+  - El valor elegido como defecto del setting, con el motivo, y la variable de Render retirada.
 - **Riesgo:** medio — un techo corto convierte consultas lentas en errores.
 
 ### [P2] `render.yaml` no gobierna el servicio que corre en producción
@@ -441,11 +440,11 @@ _Sin ítems abiertos._
 ---
 
 ### [P2] Encender las fuentes nuevas: contratos menores, plataformas agregadas y TACRC completo
-- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Siguen apagadas las consultas preliminares, ya programadas, y los contratos menores. Propietario: fijar `PLACSP_CONSULTAS_ATOM_URL`, y para los menores decidir sobre las personas físicas y ejecutar `make medir-solape`. Medir, tras fijar la URL: la primera pasada de consultas.
+- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`; y si se consulta el buscador de PLACSP.
 - **Área:** scraper/connectors/{placsp_menores,placsp_consultas,placsp_agregadas,tacrc}.py, [runbooks/fuentes-opcionales.md](runbooks/fuentes-opcionales.md) (cómo se encienden y se comprueban)
 - **Problema:** los conectores están escritos y verificados contra las fuentes reales, pero sin su variable no leen nada: el 2026-12-01 no había ninguna fila `CPM` de PLACSP y `placsp_menores` seguía `disabled`.
 - **Lo que queda del propietario:**
-  - **Consultas preliminares:** la variable de repo `PLACSP_CONSULTAS_ATOM_URL` con la URL del runbook. En la primera página había 400 consultas y 59 pasaban el filtro (2026-10-31).
+  - **Buscador del portal de PLACSP:** decidir si se consulta; no es un feed y pide revisar antes sus condiciones de uso. PLACSP publica a rachas: medido el 2026-12-25, tres huecos de más de una semana sin altas en un mes, y 62 de las 451 que llegaron el 12-dic ya habían vencido o cerraban en 7 días o menos. No hay otra vía de sindicación: los dos hosts oficiales sirven el mismo fichero y los ZIP de respaldo no trajeron ninguna alta.
   - **Contratos menores:** decidir si se guardan los adjudicatarios persona física con NIF y nombre visibles (12 de 241 admitidos; registro de tratamientos) antes de fijar `PLACSP_MENORES_ATOM_URL`.
   - **Solape:** `make medir-solape` contra producción con un `DATABASE_URL` de lectura; el número se anota aquí, con fecha, antes de revisar D16 ([regional-source-coverage.md](regional-source-coverage.md)).
 - **Decidido:**
@@ -453,7 +452,7 @@ _Sin ítems abiertos._
   - Una consulta no lleva `fecha_limite`: va a «Próximas», no al Radar.
   - Descartado el índice completo del TACRC: la API candidata no existe y el buscador exige Cloudflare Turnstile. Queda el Pleno, o pedir a Hacienda un listado abierto.
 - **Acceptance criteria:**
-  - `placsp_consultas` en `success`, con leídas, los cuatro contadores de descarte y los duplicados con otras fuentes anotados aquí (runbook).
+  - `placsp_consultas` en `success`, con leídas, los cuatro contadores de descarte y los duplicados con otras fuentes anotados aquí (runbook). Punto de partida: en la primera página había 400 consultas y 59 pasaban el filtro (2026-10-31).
   - Menores encendida, o escrito aquí por qué no.
   - Guardados los documentos de la consulta (el `shortcut:` de `placsp_consultas.py`), si las consultas se usan.
 - **Riesgo:** medio — volumen nuevo en `adjudicaciones` y `empresas`.
@@ -597,11 +596,10 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] Memoria de la organización: ponerla en producción, decidir sus topes y medir sus citas
-- **Estado actual (2026-12-01):** `mixto` — El código está completo y desplegado ([ADR-040](adr/ADR-040-memoria-de-la-organizacion.md), CU-37). Propietario: decidir los topes y la cuota, y revisar el registro de tratamientos. Medir: la relevancia de las citas y lo que tarda el indexado; el 2026-12-01 aún no había qué medir, porque nadie había subido un adjunto (0 filas en `pursuit_attachments`). Código: OCR de PDF escaneados en la API (pide cambiar la imagen: OK).
+- **Estado actual (2026-12-30):** `mixto` — El código está completo y desplegado ([ADR-040](adr/ADR-040-memoria-de-la-organizacion.md), CU-37). Los topes y la cuota son los que lleva el código por defecto (diseño del 2026-12-30): no hay que fijar nada. Propietario: revisar el registro de tratamientos. Medir: la relevancia de las citas y lo que tarda el indexado; el 2026-12-01 aún no había qué medir, porque nadie había subido un adjunto (0 filas en `pursuit_attachments`). Código: OCR de PDF escaneados en la API (pide cambiar la imagen: OK).
 - **Área:** services/memoria_organizacion.py, services/pursuit_attachments.py, web/src/components/pursuits
-- **Problema:** una organización ya puede permitir, fichero a fichero, que el Investigador y el guion de la oferta citen sus adjuntos, pero los tres números que acotan su coste son un suelo provisional y no una decisión: 5 documentos indexados por organización, 5 MiB por documento y 2 GiB de adjuntos.
+- **Problema:** una organización ya puede permitir, fichero a fichero, que el Investigador y el guion de la oferta citen sus adjuntos, pero no se ha medido con documentos reales si las citas ayudan. Su coste está acotado por defecto en 5 documentos indexados por organización, 5 MiB por documento y 2 GiB de adjuntos ([config/settings_memoria.py](../config/settings_memoria.py)); `MEMORIA_ORG_MAX_DOCUMENTOS=0` apaga el indexado y las citas sin desplegar.
 - **Acceptance criteria:**
-  - Decididos `MEMORIA_ORG_MAX_DOCUMENTOS`, `MEMORIA_ORG_MAX_BYTES_POR_DOCUMENTO` y `PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION` (con `MEMORIA_ORG_MAX_DOCUMENTOS=0` el indexado y las citas quedan apagados sin desplegar). El coste de embeddings es CPU del job nocturno: no hay proveedor externo, pero sí reloj.
   - El registro de tratamientos dice si indexar propuestas —que pueden llevar currículos— cambia algo; no se rellena por el propietario.
   - Medido con documentos reales: cuántas citas propias se enseñan por pregunta y cuántas vienen a cuento. El umbral de significado (0,4) y la cobertura mínima por palabras (2 términos) de `services/memoria_organizacion.py` están sin calibrar.
   - Medido lo que tarda un `indexado_adjunto` en el hilo de la cola de la API (extrae el PDF en un proceso hijo) y cuántos documentos quedan sin vectores hasta la pasada nocturna (`memoria_organizacion` en el resultado del job de embeddings).
@@ -613,9 +611,9 @@ _Sin ítems abiertos._
 - **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. El paso de `ci.yml` y los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
-  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS` ni `UVICORN_LIMIT_CONCURRENCY`. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
+  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
   - La imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** las cuatro variables en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
+- **Acceptance criteria:** las seis variables en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
 - **Riesgo:** bajo.
 
 ### [P3] Entorno de staging

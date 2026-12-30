@@ -16,6 +16,7 @@ hace por sus órganos, comparando ``cuenta_organos.organo_norm`` con
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Literal, TypeAlias, TypedDict
 
 from psycopg import errors as pg_errors
@@ -38,6 +39,7 @@ from db.sql_fragments import (
     technology_observed_sql,
 )
 from shared.estados import abierta_sql
+from shared.identidad_placsp import FUENTE_CONSULTAS
 
 __all__ = [
     "ActividadRepository",
@@ -360,6 +362,10 @@ _ORDEN_CUENTAS = "ORDER BY COALESCE(c.nombre_norm, lower(c.organo_nombre)), c.id
 #: entero de su comunidad —``pscp_observed`` son ~584k filas de Cataluña de
 #: cualquier materia—, que el criterio de F1.5 prohíbe sumar como censo.
 _UNIVERSO = technology_observed_sql("l")
+
+#: Antigüedad con la que una consulta preliminar aún se avisa. Un mes, porque
+#: PLACSP publica a rachas y deja huecos de más de una semana.
+_DIAS_CONSULTA_ES_NOTICIA = 30
 
 #: Plazo de ofertas abierto hoy: estado no terminal y fecha límite no pasada.
 #: Sin la fecha, «abierta» contaría expedientes de 2019 que nadie cerró.
@@ -1189,6 +1195,11 @@ class CuentasRepository:
         el aviso tiene que salir cuando el comercial puede enterarse, no
         cuando la fuente dice que pasó.
 
+        La excepción son las consultas preliminares: su sindicación trae en la
+        primera página meses de histórico, y sin plazo que lo diga una de enero
+        parece recién salida. Solo cuentan las publicadas como mucho
+        :data:`_DIAS_CONSULTA_ES_NOTICIA` días antes de ``desde_iso``.
+
         ``organo`` es el órgano que publicó y ``cuenta_nombre`` el cliente al
         que pertenece: en una cuenta de varios órganos no son lo mismo.
 
@@ -1210,6 +1221,11 @@ class CuentasRepository:
             if despues
             else ""
         )
+        consultas_desde = (
+            (datetime.fromisoformat(desde_iso) - timedelta(days=_DIAS_CONSULTA_ES_NOTICIA))
+            .date()
+            .isoformat()
+        )
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT co.organization_id, co.cuenta_id, co.organo_nombre, "
@@ -1220,10 +1236,18 @@ class CuentasRepository:
                 f"JOIN cuenta_organos co ON co.organo_norm = {organo_normalizado_sql('l')} "
                 "JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
                 f"WHERE {primera} > {param} AND {primera} <= {param} "
+                "  AND (l.fuente IS DISTINCT FROM %s OR l.fecha_publicacion >= %s) "
                 f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} {pagina}"
                 f"ORDER BY {primera}, l.id_externo, co.organization_id "
                 "LIMIT %s",
-                (desde_iso, hasta_iso, *(despues or ()), limit),
+                (
+                    desde_iso,
+                    hasta_iso,
+                    FUENTE_CONSULTAS,
+                    consultas_desde,
+                    *(despues or ()),
+                    limit,
+                ),
             )
             return typed_rows(PublicacionNuevaRow, rows_to_dicts(cur))
 

@@ -1200,12 +1200,12 @@ def _incorporar_mantenimiento(
     if marca is None and ronda is not None and ahora - ronda.registrado_at <= PARADO_TRAS:
         vigia_ok = False
         info["vigia_turnos"] = (
-            "ninguna ronda buena: revisar el repositorio, el permiso y la caducidad "
-            "de VIGIA_TURNOS_GITHUB_TOKEN"
+            "ninguna ronda buena: revisar que la GitHub App (o el token personal) siga "
+            "instalada en el repositorio y con permiso de Actions"
         )
         warnings.append("vigia_turnos_sin_ronda_buena")
     elif marca is None:
-        info["vigia_turnos"] = "sin rondas: falta VIGIA_TURNOS_GITHUB_TOKEN o está apagado"
+        info["vigia_turnos"] = "sin rondas: falta la GitHub App del vigía o está apagado"
     else:
         edad = ahora - marca.registrado_at
         horas = edad.total_seconds() / 3600
