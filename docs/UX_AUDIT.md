@@ -254,8 +254,7 @@ cadenas, no por reintroducir media capa.
 
 **2. ¿Se unifican los dos árboles de navegación, y cuándo? — DECIDIDA y
 ejecutada.** `CONSOLE_SPACES` + `SPACE_VIEWS` son hoy la única fuente y
-`PRODUCT_SPACES`/`SECTIONS` desaparecieron (ver _Cerrados_ del backlog,
-2026-08-03). Se conserva el párrafo de abajo porque explica por qué el breadcrumb
+`PRODUCT_SPACES`/`SECTIONS` desaparecieron (2026-08-03). Se conserva el párrafo de abajo porque explica por qué el breadcrumb
 de entonces tenía que colapsar niveles, no porque siga habiendo nada que decidir.
 
 Mientras estuvo abierta, cualquier arreglo de navegación fue contención: el

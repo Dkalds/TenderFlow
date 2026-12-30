@@ -459,7 +459,7 @@ del `scrape-daily`.
 **Fase 5 — Cierre.** El ADR nuevo, la documentación de abajo, el RFC a
 `implemented` con el delta de `make audit-truth-check` antes y después; el
 2027-04-30, retirar la resolución por alias en la API (la 308 pública se
-queda); el runbook a `docs/archive/runbooks/`.
+queda) y borrar el runbook.
 
 ### Compatibilidad durante la transición
 
