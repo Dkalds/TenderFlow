@@ -210,6 +210,8 @@ def test_los_avisos_no_llevan_triaje() -> None:
         base_url=_SITIO,
         baja_url=None,
     )
-    assert "Me interesa" not in texto and "No encaja" not in texto
-    assert "Me interesa" not in html
+    assert "Abrir oportunidad" not in texto and "Descartar" not in texto
+    assert "Abrir oportunidad" not in html
+    # Sin licitaciones de una regla no hay nada que revisar en el Radar.
+    assert "/radar" not in texto and "/radar" not in html
     assert "Abrir la ficha" in html

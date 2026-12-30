@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { PanelError } from "@/components/console/panel";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarFila } from "./radar-fila";
 import { OCULTO_SI_ESTRECHA, RADAR_GRID } from "./radar-shared";
+import { RadarVacio, type VacioDeAlertas } from "./radar-vacio";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
@@ -58,6 +58,7 @@ export function RadarLista({
   onOpenFicha,
   onExplicacion,
   afinidadOrigen,
+  alertas,
 }: {
   listRef: React.RefObject<HTMLDivElement | null>;
   rows: RadarTender[];
@@ -78,6 +79,8 @@ export function RadarLista({
   /** Origen del portfolio de afinidad (S2.4). Viaja de la respuesta a cada
    *  desglose: es de la petición, no de la fila. */
   afinidadOrigen?: string | null;
+  /** Con «De mis alertas» puesto, para que el vacío hable de las reglas. */
+  alertas?: VacioDeAlertas;
 }) {
   const showEmpty = !isLoading && !error && rows.length === 0;
 
@@ -95,23 +98,7 @@ export function RadarLista({
       ) : isLoading ? (
         <RadarEsqueleto barras={9} />
       ) : showEmpty ? (
-        // Un vacío que dice qué hacer (C7.3). Las dos salidas existen: el Radar
-        // aplica la tecnología del ámbito, y las reglas de Mi Watchlist avisan
-        // desde el servidor según su frecuencia.
-        <PanelEmpty
-          className="py-16"
-          title="Bandeja al día"
-          hint={
-            <>
-              No quedan señales con el ámbito actual. Si has acotado la tecnología en la barra de ámbito, quítala para
-              ver el resto. Para enterarte de lo que se publique sin volver aquí, crea una regla en{" "}
-              <Link href="/mi-watchlist" className="text-primary font-medium hover:underline">
-                Mi Watchlist
-              </Link>
-              .
-            </>
-          }
-        />
+        <RadarVacio alertas={alertas} />
       ) : (
         rows.map((tender, index) => {
           const publicado = tender.fecha_publicacion ? new Date(tender.fecha_publicacion).getTime() : 0;

@@ -43,6 +43,26 @@ describe("useRadar", () => {
     ]);
   });
 
+  it("«De mis alertas» lo filtra el backend y pide más filas que el ranking", async () => {
+    const fetchMock = servirApi(() => ({ opportunities: [scored("A")], reglas_activas: 1 }));
+
+    const { result } = montar(() => useRadar(null, false, true));
+    await waitFor(() => expect(result.current.data).toMatchObject({ items: [scored("A")], reglasActivas: 1 }));
+
+    expect(pedidas(fetchMock).filter((p) => !p.includes("/organizations"))).toEqual([
+      "GET /api/v1/analytics/scoring?limit=100&exclude_dismissed=true&de_mis_alertas=true&organization_id=7",
+    ]);
+  });
+
+  it("con una API que aún no conoce «De mis alertas» da error, no el mercado entero", async () => {
+    servirApi(() => ({ opportunities: [scored("DEL-MERCADO")] }));
+
+    const { result } = montar(() => useRadar(null, false, true));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.data).toBeUndefined();
+  });
+
   it("aborta la petición si nadie la espera ya", async () => {
     const fetchMock = servirApi(() => SIN_RESPUESTA);
     const ranking = () => fetchMock.mock.calls.find((call) => callUrl(call).includes("/scoring"))?.[0] as Request;
@@ -98,6 +118,17 @@ describe("datos previos mientras llega la respuesta nueva", () => {
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.items.map((item) => item.id_externo)).toEqual(visibles);
+  });
+
+  it("al poner «De mis alertas» no enseña mientras tanto lo que ninguna regla encontró", async () => {
+    const api = servirUnaVez();
+    const { result, rerender } = montar((alertas: boolean) => useRadar(null, false, alertas), { initialProps: false });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(1));
+
+    api.callar();
+    rerender(true);
+
+    expect(result.current).toMatchObject({ isLoading: true, data: undefined });
   });
 
   it("no conserva lo de otra organización, ni el ranking ni las seguidas", async () => {

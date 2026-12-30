@@ -26,7 +26,7 @@ _NO_SON_TABLAS = frozenset(
     {"base", "d", "datos", "filas", "s", "sub", "t", "x"}
     # Funciones de conjunto de Postgres, no relaciones.
     | {"generate_series", "jsonb_array_elements", "jsonb_array_elements_text", "jsonb_each"}
-    | {"unnest"}
+    | {"jsonb_populate_record", "unnest"}
     # La crea Alembic, no una migración, y el catálogo del sistema.
     | {"alembic_version", "information_schema"}
 )

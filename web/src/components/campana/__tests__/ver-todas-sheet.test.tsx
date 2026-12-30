@@ -52,7 +52,9 @@ describe("VerTodasSheet", () => {
     expect(await screen.findByText("21–21 de 21")).toBeInTheDocument();
     expect(apiGet).toHaveBeenLastCalledWith(
       "/api/v1/notifications/alerts",
-      expect.objectContaining({ params: { query: { organization_id: 7, estado: "todas", limit: 20, offset: 20 } } }),
+      expect.objectContaining({
+        params: { query: { organization_id: 7, estado: "todas", limit: 20, offset: 20, agrupadas: true } },
+      }),
     );
     expect(screen.getByRole("button", { name: "Siguientes" })).toBeDisabled();
   });

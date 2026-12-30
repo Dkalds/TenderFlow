@@ -68,7 +68,9 @@ const SIGNALS_SANAS: ScoringSignals = {
 };
 
 const radarState = {
-  data: undefined as { items: RadarTender[]; signals?: ScoringSignals | null } | undefined,
+  data: undefined as
+    | { items: RadarTender[]; signals?: ScoringSignals | null; total?: number; reglasActivas?: number | null }
+    | undefined,
   isLoading: false,
   error: null as unknown,
   refetch: vi.fn(),
@@ -152,9 +154,9 @@ import { RadarView } from "../_components/radar-view";
 
 const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
 
-/** `ver` es la ficha flotante que la URL trae abierta. */
-function renderRadar(ver?: string) {
-  const Nuqs = withNuqsTestingAdapter({ searchParams: ver ? { ver } : {}, onUrlUpdate, hasMemory: true });
+/** Lo que trae la URL: `ver`, la ficha flotante abierta; `alertas`, el filtro «De mis alertas». */
+function renderRadar(searchParams: { ver?: string; alertas?: string } = {}) {
+  const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
   const Proveedores = conProveedores();
   return render(<RadarView />, {
     wrapper: ({ children }) => (
@@ -274,6 +276,38 @@ describe("RadarPage", () => {
 
     expect(screen.getByText(/hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
+  });
+
+  it("«De mis alertas» se pone desde la barra, y queda en la URL", async () => {
+    renderRadar();
+    pulsar("De mis alertas");
+
+    expect(screen.getByRole("button", { name: "De mis alertas" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("alertas")).toBe("1");
+    expect(screen.queryByText(/hasta 24 abiertas/)).not.toBeInTheDocument();
+  });
+
+  it("con «De mis alertas» dice cuántas quedan fuera del corte", () => {
+    const dos = [tender(), tender({ id_externo: "LIC-2", titulo: "Soporte SAP" })];
+    radarState.data = { items: dos, signals: SIGNALS_SANAS, total: 130, reglasActivas: 2 };
+    renderRadar({ alertas: "1" });
+
+    expect(screen.getByText(/las 2 mejores de 130/)).toBeInTheDocument();
+  });
+
+  it("vacío con «De mis alertas»: distingue no tener reglas de haberlo revisado todo", () => {
+    const vacio = { items: [], signals: SIGNALS_SANAS, total: 0 };
+    radarState.data = { ...vacio, reglasActivas: 0 };
+    const { unmount } = renderRadar({ alertas: "1" });
+    expect(screen.getByText("No tienes ninguna regla activa")).toBeInTheDocument();
+    unmount();
+
+    radarState.data = { ...vacio, reglasActivas: 2 };
+    renderRadar({ alertas: "1" });
+    expect(screen.getByText("Nada por revisar de tus alertas")).toBeInTheDocument();
+    pulsar("Ver todo el Radar");
+    expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
   });
 
   it("«Abrir» crea la oportunidad con el score sellado y navega a ella", async () => {
@@ -490,7 +524,7 @@ function montarTresFilas(ver?: string) {
     items: ["uno", "dos", "tres"].map((n, i) => tender({ id_externo: `LIC-${i + 1}`, titulo: `Fila ${n}` })),
     signals: SIGNALS_SANAS,
   };
-  return renderRadar(ver);
+  return renderRadar(ver ? { ver } : {});
 }
 const renderTresFilas = (ver?: string) => montarTresFilas(ver).container;
 

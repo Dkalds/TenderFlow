@@ -15,7 +15,7 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { analyticsKeys, metaKeys, organizationKeys } from "@/lib/query-keys";
 import { setJSON } from "@/lib/storage";
-import { conProveedores } from "@/test/proveedores";
+import { conAmbito } from "@/test/con-ambito";
 import { servir } from "@/test/respuesta-api";
 import { useCalidadDatos } from "@/app/(dashboard)/ops/_hooks/use-calidad-datos";
 import { useDetalleFavoritos } from "@/app/(dashboard)/detalle/_hooks/use-detalle-favoritos";
@@ -82,7 +82,7 @@ it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>
   ],
   ["la última visita al Radar", VisitaRadar, () => setJSON("radar-last-visit", 1_000), "", "nueva"],
 ])("hidrata con el dato ya en el navegador: %s", async (_caso, Pantalla, yaSabido, delServidor, despues) => {
-  const pagina = (cliente: QueryClient) => conProveedores(cliente)({ children: <Pantalla /> });
+  const pagina = (cliente: QueryClient) => conAmbito("", cliente)({ children: <Pantalla /> });
   const raiz = document.createElement("div");
   document.body.appendChild(raiz);
   raiz.innerHTML = renderToString(pagina(clienteNuevo()));

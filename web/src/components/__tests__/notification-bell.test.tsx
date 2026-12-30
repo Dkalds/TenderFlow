@@ -23,13 +23,15 @@ vi.mock("next/dynamic", async () => {
 });
 
 import { NotificationBell } from "@/components/notification-bell";
+import { radarKeys } from "@/lib/query-keys";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
 const REGLA_ALERTA = {
   id: 5,
   created_at: "2026-10-11T09:00:00+00:00",
   type: "watchlist_rule",
   title: "SAP en Madrid",
-  body: null,
+  body: null as string | null,
   licitacion_id: "LIC-9" as string | null,
   rule_id: 3 as number | null,
   pursuit_id: null as number | null,
@@ -57,7 +59,10 @@ const REGLA = {
   match_count: 4,
 };
 
-function renderBell(items = [REGLA_ALERTA, MENCION], total = items.length) {
+function renderBell(
+  items: Array<typeof REGLA_ALERTA & { ids?: number[] }> = [REGLA_ALERTA, MENCION],
+  total = items.length,
+) {
   apiGet.mockImplementation(async (path: string, init?: { params?: { query?: object } }) => {
     if (path === "/api/v1/notifications/alerts") {
       return { items, total, sin_leer: items.filter((a) => !a.read).length, ...init?.params?.query };
@@ -65,7 +70,9 @@ function renderBell(items = [REGLA_ALERTA, MENCION], total = items.length) {
     if (path === "/api/v1/watchlist/rules") return { items: [REGLA] };
     throw new Error(`ruta inesperada ${path}`);
   });
-  render(<NotificationBell />, { wrapper: conProveedores() });
+  const client = crearQueryClientDePrueba();
+  render(<NotificationBell />, { wrapper: conProveedores(client) });
+  return client;
 }
 
 /** Radix abre con `pointerdown`, no con un `click` sintético, y solo entonces monta el contenido. */
@@ -74,9 +81,10 @@ function abrirMenu(name = /Notificaciones/) {
 }
 
 async function abrirConAvisos(...datos: Parameters<typeof renderBell>) {
-  renderBell(...datos);
+  const client = renderBell(...datos);
   await screen.findByRole("button", { name: /sin leer/ });
   abrirMenu();
+  return client;
 }
 
 const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("menuitem", { name }));
@@ -91,7 +99,7 @@ describe("NotificationBell — solo lo tuyo", () => {
     expect(apiGet).toHaveBeenCalledWith(
       "/api/v1/notifications/alerts",
       expect.objectContaining({
-        params: { query: { organization_id: 7, estado: "todas", limit: 8, offset: 0 } },
+        params: { query: { organization_id: 7, estado: "todas", limit: 8, offset: 0, agrupadas: true } },
       }),
     );
 
@@ -121,6 +129,29 @@ describe("NotificationBell — solo lo tuyo", () => {
     expect(apiMutate).toHaveBeenCalledTimes(1);
   });
 
+  it("lo que una regla encontró de golpe es un aviso: lleva al Radar y se marca entero", async () => {
+    const title = "3 licitaciones nuevas para «SAP»";
+    const client = await abrirConAvisos([{ ...REGLA_ALERTA, title, body: "Mantenimiento SAP", ids: [5, 4, 3] }]);
+    client.setQueryData(radarKeys.scoring, { opportunities: [] });
+
+    const aviso = screen.getByRole("menuitem", { name: /^3 licitaciones nuevas para «SAP»/ });
+    expect(aviso).toHaveAttribute("href", "/radar?alertas=1");
+    expect(within(aviso).getByText("Mantenimiento SAP · y 2 más")).toBeInTheDocument();
+    // Aplazar es de una licitación; de varias, silenciaría solo la primera.
+    expect(screen.queryByRole("menuitem", { name: /Silenciar 30 días/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Silenciar esta regla/ })).toBeInTheDocument();
+
+    fireEvent.click(aviso);
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/notifications/alerts/read", {
+        ids: [5, 4, 3],
+        organization_id: 7,
+      }),
+    );
+    // El ranking en caché puede ser de antes de lo que el aviso anuncia.
+    expect(client.getQueryState(radarKeys.scoring)?.isInvalidated).toBe(true);
+  });
+
   it("sin nada pendiente no ofrece marcar y lo dice en lenguaje de usuario", async () => {
     renderBell([]);
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
@@ -137,9 +168,9 @@ describe("NotificationBell — solo lo tuyo", () => {
       { ...REGLA_ALERTA, id: 8, title: "Sin expediente", licitacion_id: null, rule_id: null },
     ]);
 
-    // Sin expediente no hay nada que ocultar: solo una pareja de acciones.
-    expect(screen.getAllByRole("menuitem", { name: /Ocultar del Radar 30 días/ })).toHaveLength(1);
-    pulsar("Ocultar del Radar 30 días: SAP en Madrid");
+    // Sin expediente no hay nada que aplazar: solo una pareja de acciones.
+    expect(screen.getAllByRole("menuitem", { name: /Silenciar 30 días/ })).toHaveLength(1);
+    pulsar("Silenciar 30 días: SAP en Madrid");
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/radar/dismissals", {
         id_externo: "LIC-9",
@@ -174,7 +205,7 @@ describe("NotificationBell — solo lo tuyo", () => {
       expect(apiGet).toHaveBeenCalledWith(
         "/api/v1/notifications/alerts",
         expect.objectContaining({
-          params: { query: { organization_id: 7, estado: "sin_leer", limit: 20, offset: 0 } },
+          params: { query: { organization_id: 7, estado: "sin_leer", limit: 20, offset: 0, agrupadas: true } },
         }),
       ),
     );

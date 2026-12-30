@@ -49,6 +49,7 @@ from db.events import (
     release_channel,
 )
 from observability.logging import get_logger
+from shared.cache import invalidate_organization_scoped
 from shared.events import (
     CATALOGO,
     CLAVES_INTERNAS,
@@ -858,7 +859,8 @@ def _titulo_de_regla(regla: JsonDict, n: int) -> str:
         or (f"CPV {regla['cpv']}" if regla.get("cpv") else None)
         or "tu regla"
     )
-    return f"{n} licitacion(es) nueva(s) para «{nombre}»"
+    cuantas = "1 licitación nueva" if n == 1 else f"{n} licitaciones nuevas"
+    return f"{cuantas} para «{nombre}»"
 
 
 def _campana_de_regla(
@@ -991,6 +993,9 @@ def _canal_regla(
         resultado.in_app += _campana_de_regla(
             regla, licitaciones, created_at, evento["id"] if compartida else None
         )
+        if regla.get("organization_id") is not None:
+            # El aviso lleva al Radar filtrado: que no abra el ranking de antes.
+            invalidate_organization_scoped("analytics", "scoring", int(regla["organization_id"]))
     elif canal == "digest" and regla.get("email") and licitaciones:
         resultado.digest += _encolar_digest(regla, licitaciones)
     elif canal == "webhook" and compartida:

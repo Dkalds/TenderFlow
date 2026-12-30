@@ -57,6 +57,7 @@ from shared.audit_events import (
     WATCHLIST_RULE_PAUSED_ALL,
     WATCHLIST_RULE_UPDATED,
 )
+from shared.cache import ainvalidate_organization_scoped
 from shared.dto import (
     CreatedId,
     RadarBanda,
@@ -71,6 +72,15 @@ from shared.tenant_context import organizacion_de_la_credencial
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/watchlist/rules", tags=["watchlist"])
+
+
+async def _invalidar_ranking(organization_id: int) -> None:
+    """El Radar «De mis alertas» sale de estas reglas y su respuesta se cachea.
+
+    La organización entera y no solo quien edita: una regla compartida entra en
+    la bandeja de todo el equipo.
+    """
+    await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
 
 
 def _auditar(
@@ -354,6 +364,7 @@ async def post_rule(
         return payload
 
     creado = await run_db(_create)
+    await _invalidar_ranking(organization_id)
     log.info("watchlist_rule_created", rule_id=creado["id"], has_email=email is not None)
     return CreatedId(**creado)
 
@@ -416,6 +427,7 @@ async def put_rule(
     ok = await run_db(_update)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
+    await _invalidar_ranking(organization_id)
     return StatusOk(status="ok")
 
 
@@ -469,6 +481,7 @@ async def delete_rule_route(
     ok = await run_db(_delete)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
+    await _invalidar_ranking(organization_id)
     return StatusOk(status="ok")
 
 

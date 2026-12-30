@@ -10,7 +10,7 @@ favorito u oportunidad) y el fallo puede no repetirse.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -180,6 +180,16 @@ class TestReglasDeVigilancia:
         # El fallo de la primera no descarta a su gemela; la tercera ya no consulta.
         assert ids == ["PRI-2", "PRI-3"]
         assert len(llamadas) == 3
+
+    def test_estricta_propaga_la_regla_que_no_se_pudo_evaluar(self, monkeypatch):
+        """«De mis alertas» no puede decir «nada por revisar» sobre una lectura fallida."""
+        fallida = Mock(side_effect=RuntimeError("lectura fallida"))
+        monkeypatch.setattr(watchlist_rules, "ids_que_casan", fallida)
+        reglas = [WatchlistRule(keyword="backup")]
+
+        assert ids_abiertas_que_casan(reglas) == []
+        with pytest.raises(RuntimeError, match="lectura fallida"):
+            ids_abiertas_que_casan(reglas, estricta=True)
 
     def test_lo_que_casa_va_tras_el_favorito_y_antes_del_resto(self, corpus):
         pendientes = _pendientes(casan_regla=["PRI-REGLA"])

@@ -323,7 +323,7 @@ function pintar(overrides: Partial<PipelineAgenda> = {}) {
 
 /**
  * Las filas y el inspector enseñan el mismo compromiso, así que las consultas
- * se acotan a uno de los dos: el título o el botón «Seguir» existen en ambos.
+ * se acotan a uno de los dos: el título o el botón «Abrir oportunidad» existen en ambos.
  */
 const filas = () => within(document.querySelector('[data-slot="agenda-filas"]') as HTMLElement);
 const inspector = () => within(screen.getByRole("complementary", { name: "Detalle del compromiso" }));
@@ -494,9 +494,10 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(push).toHaveBeenCalledWith("/oportunidades/123");
   });
 
-  it("una señal se sigue, se descarta con deshacer o se pospone", async () => {
+  it("una señal se abre como oportunidad, se descarta con deshacer, se pospone o se revisa en el Radar", async () => {
     irA("/mi-pipeline?carril=triaje");
     pintar();
+    expect(screen.getByRole("link", { name: "Revisarlas en el Radar" })).toHaveAttribute("href", "/radar?alertas=1");
 
     pulsar("Descartar señal", filas());
     // La agenda descarta sin el score delante: no manda uno inventado.
@@ -512,7 +513,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
       expect.any(Object),
     );
 
-    pulsar("Seguir", filas());
+    pulsar("Abrir oportunidad", filas());
     await waitFor(() => expect(push).toHaveBeenCalledWith("/oportunidades/42"));
     expect(createPursuit).toHaveBeenCalledWith({ licitacion_id: "SEN-1" });
   });
@@ -748,15 +749,16 @@ describe("AgendaView — teclado", () => {
   });
 
   it("solo anuncia los atajos que hacen algo en lo que hay delante", () => {
-    // Compromisos sin ninguna tarea: ni seguir, ni descartar, ni completar.
+    // Compromisos sin ninguna tarea: ni abrir oportunidad, ni descartar, ni completar.
     const { unmount } = pintar({ items: [item(), SENAL] });
     for (const atajo of ["navegar", "abrir"]) expect(screen.getByText(atajo)).toBeInTheDocument();
-    for (const atajo of ["seguir", "descartar", "completar tarea"]) expect(screen.queryByText(atajo)).toBeNull();
+    for (const atajo of ["abrir oportunidad", "descartar", "completar tarea"])
+      expect(screen.queryByText(atajo)).toBeNull();
     unmount();
 
     irA("/mi-pipeline?carril=triaje");
     pintar();
-    for (const atajo of ["seguir", "descartar"]) expect(screen.getByText(atajo)).toBeInTheDocument();
+    for (const atajo of ["abrir oportunidad", "descartar"]) expect(screen.getByText(atajo)).toBeInTheDocument();
     expect(screen.queryByText("completar tarea")).toBeNull();
   });
 });

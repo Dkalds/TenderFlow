@@ -51,7 +51,7 @@ function pintar(props: Partial<Parameters<typeof ResultadosCombinados>[0]>) {
   render(<ResultadosCombinados combined={undefined} loading={false} {...props} />, { wrapper: TooltipProvider });
 }
 
-const titulos = () => screen.getAllByRole("link").map((enlace) => enlace.textContent);
+const titulos = () => screen.getAllByRole("link", { name: /^Expediente/ }).map((enlace) => enlace.textContent);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
@@ -86,6 +86,7 @@ describe("ResultadosCombinados", () => {
     expect(titulos()).toEqual(["Expediente cerca", "Expediente lejos", "Expediente sin-fecha"]);
     expect(screen.getByText("2 d para cierre")).toBeInTheDocument();
     expect(screen.getByText("Sin fecha límite")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Revisarlas en el Radar" })).toHaveAttribute("href", "/radar?alertas=1");
 
     fireEvent.click(screen.getByRole("button", { name: "Más recientes" }));
     expect(titulos()).toEqual(["Expediente sin-fecha", "Expediente cerca", "Expediente lejos"]);

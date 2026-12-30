@@ -41,6 +41,12 @@ describe("destinoDeAviso", () => {
       { type: "renovacion_segmento:9", rule_id: 3, destino: RENOVACIONES },
       RENOVACIONES,
     ],
+    [
+      "varias licitaciones de un mismo disparo, al Radar",
+      { licitacion_id: "A/1", rule_id: 3, ids: [1, 2] },
+      "/radar?alertas=1",
+    ],
+    ["una sola de un disparo, a su ficha", { licitacion_id: "A/1", rule_id: 3, ids: [1] }, "/detalle?lic=A%2F1"],
     ["sin expediente ni tipo conocido no inventa destino", {}, null],
   ])("%s", (_caso, aviso, destino) => {
     expect(destinoDeAviso({ ...BASE, ...aviso })).toBe(destino);

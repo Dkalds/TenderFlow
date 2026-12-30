@@ -67,21 +67,36 @@ const deshacer = (aviso: typeof toast | typeof toast.success) =>
   (aviso.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
 
 describe("useAgendaAcciones", () => {
-  // Abrir una señal también la sigue: no hay ficha a la que ir todavía.
-  it.each(["seguir", "abrir"] as const)(
-    "%s una señal crea la oportunidad, activa su organización y lleva a su ficha",
-    async (gesto) => {
-      createPursuit.mockResolvedValue({ id: 42, organization_id: 3 });
-      const result = montar();
+  it("seguir una señal crea la oportunidad, activa su organización y lleva a su ficha", async () => {
+    createPursuit.mockResolvedValue({ id: 42, organization_id: 3 });
+    const result = montar();
 
-      await act(async () => result.current[gesto](SENAL));
+    await act(async () => result.current.seguir(SENAL));
 
-      expect(createPursuit).toHaveBeenCalledWith({ licitacion_id: "SEN-1" });
-      expect(setActiveOrganizationId).toHaveBeenCalledWith(3);
-      expect(router.push).toHaveBeenCalledWith("/oportunidades/42");
-      expect(toast.success).toHaveBeenCalledWith("Oportunidad abierta");
-    },
-  );
+    expect(createPursuit).toHaveBeenCalledWith({ licitacion_id: "SEN-1" });
+    expect(setActiveOrganizationId).toHaveBeenCalledWith(3);
+    expect(router.push).toHaveBeenCalledWith("/oportunidades/42");
+    expect(toast.success).toHaveBeenCalledWith("Oportunidad abierta");
+  });
+
+  it("abrir una señal enseña su ficha sin crear la oportunidad", () => {
+    const result = montar();
+
+    act(() => result.current.abrir(SENAL));
+
+    expect(new URLSearchParams(window.location.search).get("ver")).toBe("SEN-1");
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["triaje", "/radar?alertas=1"],
+    ["compromisos", "/radar"],
+  ] as const)("desde el carril %s el Radar se abre en %s", (carril, destino) => {
+    const result = montar();
+    act(() => result.current.irAlRadar(carril));
+    expect(router.push).toHaveBeenCalledWith(destino);
+  });
 
   it("si abrir la oportunidad falla, no navega ni cambia de organización", async () => {
     createPursuit.mockRejectedValue(new Error("409"));

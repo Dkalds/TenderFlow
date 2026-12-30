@@ -104,10 +104,10 @@ it("sin puntuación para esa licitación no sella nada inventado", async () => {
   });
 });
 
-it("«No encaja» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
+it("«Descartar» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
   const onCerrar = montar("descartar");
   await conPuntuacion();
-  pulsar("No encaja");
+  pulsar("Descartar");
   expect(h.descartar).toHaveBeenCalledTimes(1);
   const [descarte, opciones] = h.descartar.mock.calls[0] as [unknown, { onSuccess: () => void }];
   expect(descarte).toEqual({ idExterno: "EXP-1", score: 81, banda: "Caliente", desglose: DESGLOSE });

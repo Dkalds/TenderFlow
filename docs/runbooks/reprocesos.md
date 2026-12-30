@@ -24,19 +24,36 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reetiquetar-sap` | cambia qué señal basta para la etiqueta SAP |
 | `reencolar-documentos` | se aprende a leer un formato, o cambia el lector de PDF |
 | `importe-tipo-pscp` | cambia la base que se deduce de un importe adjudicado |
+| `separar-empresas` | cambia cómo se reparte una ficha que mezcla empresas |
 | `empresas` | cambia cómo se normaliza o se empareja una empresa y eso daría ficha a adjudicaciones que siguen sin empresa; no revisa las ya enlazadas |
 | `reproceso-lotes` | cambia cómo se lee el lote de una adjudicación |
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
 
-Al estrenarse, todos cuentan como hechos: ya se habían corrido a mano en
-producción. Queda una excepción, que lanza una vez el propietario: la versión 2
-de `empresas`. (`importe-tipo-pscp`, la otra, se lanzó el 2026-12-30: 26.452
-filas en unos 3 minutos.)
+Al estrenarse cuentan como hechos los que ya se habían corrido a mano en
+producción. `empresas` espera a que termine `separar-empresas`: antes enlazaría
+contratos a fichas que todavía mezclan empresas.
 
-## Una vez, el propietario
+## Reparaciones protegidas
 
-`empresas` va después de separar las fichas mezcladas: es el último paso de
-[empresas-dudosas.md](empresas-dudosas.md#una-sola-vez-separar-las-fichas-mezcladas).
+`separar-empresas` cambia de ficha contratos ya guardados. Va por
+`scheduler/reparacion_protegida.py`, que ocupa el sitio del OK previo
+([ADR-043](../adr/ADR-043-reparaciones-sin-ok-previo.md)):
+
+- La primera noche ensaya con el 1 %. Si falla más de una de cada diez, lo deshace
+  y lo repite la noche siguiente; al segundo ensayo malo queda descartada y llega el
+  correo «Reparación de datos descartada».
+- Cada lote se comprueba antes de confirmarse. Una ficha que no pasa se aparta y se
+  reintenta otra noche, una vez.
+- Hay un tope por noche, también si se relanza el mismo día.
+- Todo lo que cambia queda 30 días en `diario_reparaciones`. *Run workflow* con
+  `deshacer` lo revierte, también lo de versiones anteriores, y no repara más. Funciona
+  con `REPROCESOS_ENABLED=false`. Las fichas que cambiaron después se quedan como están.
+  Si el run se corta por tiempo, repetilo: sigue por donde iba. Un run en rojo con
+  `reparacion_nada_que_deshacer` es que no había nada, o ya pasaron los 30 días.
+
+**Si llega «Reparación de datos descartada»**, los datos están como antes. Los
+eventos `reparacion_lote_fallido` del log dicen qué comprobación falló; necesita
+código y subir la versión.
 
 ## Volver a pasar uno sin cambiar el código
 

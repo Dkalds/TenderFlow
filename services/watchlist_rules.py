@@ -1198,7 +1198,10 @@ def reglas_activas() -> list[WatchlistRule]:
 
 
 def ids_abiertas_que_casan(
-    reglas: Sequence[WatchlistRule] | None = None, *, hoy_iso: str | None = None
+    reglas: Sequence[WatchlistRule] | None = None,
+    *,
+    hoy_iso: str | None = None,
+    estricta: bool = False,
 ) -> list[str]:
     """``id_externo`` abiertos con plazo vigente que casan con alguna regla.
 
@@ -1215,7 +1218,8 @@ def ids_abiertas_que_casan(
 
     Fail-open por regla: una regla que no se puede evaluar (un criterio
     corrupto, el scorer caído) se registra y se salta. Lo que está en juego es
-    un orden, y perderlo para todas por una regla rota sería peor.
+    un orden, y perderlo para todas por una regla rota sería peor. Con
+    ``estricta`` el fallo se propaga: es para quien enseña la lista como completa.
 
     Un predicado repetido se evalúa una sola vez. Con banda, el perfil
     forma parte del predicado.
@@ -1246,6 +1250,8 @@ def ids_abiertas_que_casan(
                 error=str(exc),
                 exc_info=True,
             )
+            if estricta:
+                raise
             continue
         evaluadas.add(clave)
         vistos.update(dict.fromkeys(ids))

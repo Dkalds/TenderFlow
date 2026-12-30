@@ -33,6 +33,10 @@ class ScoringFilters(BaseModel):
     # Excluye las señales marcadas como ``no_elegible`` para la organización
     # activa (basados en marco sin admisión o solvencia oficial inalcanzable).
     solo_elegibles: bool = False
+    # Solo lo que casa con las reglas activas de quien mira y aún no tiene
+    # oportunidad: el carril «Por triar» de la Agenda, puntuado. Necesita
+    # usuario y organización; se ignora en modo ids.
+    de_mis_alertas: bool = False
 
 
 class ScoredOpportunity(BaseModel):
@@ -123,6 +127,13 @@ class ScoringResult(BaseModel):
         ),
     )
     signals: ScoringSignalsHealth | None = None
+    reglas_activas: int | None = Field(
+        default=None,
+        description=(
+            "Con `de_mis_alertas`, cuantas reglas activas se han evaluado: 0 dice que no hay "
+            "alertas, no que este todo revisado. null sin ese filtro."
+        ),
+    )
 
 
 class ScoringPreviewItem(BaseModel):

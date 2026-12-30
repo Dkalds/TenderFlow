@@ -378,9 +378,17 @@ EstadoLectura = Literal["todas", "sin_leer", "leidas"]
 
 _PREDICADO_LECTURA: dict[str, str] = {
     "todas": "",
-    "sin_leer": " AND n.read_at IS NULL",
-    "leidas": " AND n.read_at IS NOT NULL",
+    "sin_leer": " AND NOT g.leida",
+    "leidas": " AND g.leida",
 }
+
+#: Qué filas son el mismo aviso para quien las lee. Un disparo de una regla deja
+#: una fila por licitación —esa identidad es el anti-join de ``matches_since`` y
+#: no se toca—, todas con la misma regla, hora y título.
+_CLAVE_DE_AVISO = (
+    "CASE WHEN n.type = 'rule_match' "
+    "THEN CONCAT_WS('|', n.rule_id, n.created_at, n.title) ELSE n.id::text END"
+)
 
 #: :data:`_IDENT_ID` con el alias de ``user_notifications``.
 _IDENT_N = "(n.user_id = %s OR (n.user_id IS NULL AND n.user_key = clave_legada_de_usuario(%s)))"
@@ -407,10 +415,9 @@ _DESTINO_DE_LA_ALERTA = (
 )
 
 
-_SELECT_ALERTA = (
-    "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
-    f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
-    "FROM user_notifications n "
+_COLUMNAS_ALERTA = (
+    "n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, n.rule_id, "
+    f"{_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA}"
 )
 
 
@@ -439,6 +446,7 @@ def listar_alertas(
     estado: EstadoLectura = "todas",
     limit: int = 20,
     offset: int = 0,
+    agrupadas: bool = False,
 ) -> PaginaAlertas:
     """La bandeja completa de la campana, paginada y con filtro de lectura.
 
@@ -459,12 +467,25 @@ def listar_alertas(
     ``pursuit_id`` llega resuelto igual que en
     ``services.notifications.get_user_alerts``: si el expediente ya es una
     oportunidad de la organización, la campana enlaza a su ficha.
+
+    Con ``agrupadas``, las licitaciones de un mismo disparo de una regla son una
+    sola entrada: ``ids`` trae todas, el resto de columnas son de la primera que
+    se escribió (la publicada más tarde, que es el orden del disparo), está
+    leída cuando lo están todas y los recuentos son de entradas.
     """
     filtro = _PREDICADO_LECTURA[estado]
     en_org, params = _ambito(user_id, organization_id)
+    grupos = (
+        "WITH g AS (SELECT MIN(n.id) AS id, ARRAY_AGG(n.id ORDER BY n.id) AS ids, "
+        "BOOL_AND(n.read_at IS NOT NULL) AS leida FROM user_notifications n "
+        f"WHERE {_IDENT_N}{en_org} "
+        f"GROUP BY {_CLAVE_DE_AVISO if agrupadas else 'n.id'}) "
+    )
     with connect_read() as c:
         cur = c.execute(
-            f"{_SELECT_ALERTA}WHERE {_IDENT_N}{en_org}{filtro} "
+            f"{grupos}SELECT {_COLUMNAS_ALERTA}, "
+            "CASE WHEN g.leida THEN n.read_at END AS read_at, g.ids "
+            f"FROM g JOIN user_notifications n ON n.id = g.id WHERE TRUE{filtro} "
             f"ORDER BY {instante_sql('user_notifications', 'created_at', 'n')} DESC, "
             "n.id DESC LIMIT %s OFFSET %s",
             (*params, limit, offset),
@@ -473,9 +494,8 @@ def listar_alertas(
         # Los dos recuentos en una sola consulta: ``FILTER`` ahorra el segundo
         # viaje que pediría el número del distintivo.
         fila = c.execute(
-            f"SELECT COUNT(*) FILTER (WHERE TRUE{filtro}), "
-            "COUNT(*) FILTER (WHERE n.read_at IS NULL) "
-            f"FROM user_notifications n WHERE {_IDENT_N}{en_org}",
+            f"{grupos}SELECT COUNT(*) FILTER (WHERE TRUE{filtro}), "
+            "COUNT(*) FILTER (WHERE NOT g.leida) FROM g",
             params,
         ).fetchone()
     total, sin_leer = (int(fila[0]), int(fila[1])) if fila else (0, 0)
@@ -508,7 +528,8 @@ def alertas_de_usuario(
     creado = instante_sql("user_notifications", "created_at", "n")
     with connect_read() as c:
         cur = c.execute(
-            f"{_SELECT_ALERTA}WHERE {_IDENT_N}{en_org} ORDER BY n.read_at IS NOT NULL, {creado} DESC LIMIT %s",
+            f"SELECT {_COLUMNAS_ALERTA}, n.read_at FROM user_notifications n "
+            f"WHERE {_IDENT_N}{en_org} ORDER BY n.read_at IS NOT NULL, {creado} DESC LIMIT %s",
             (*params, limit),
         )
         return rows_to_dicts(cur)

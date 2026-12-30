@@ -26,6 +26,7 @@ import {
 import { daysLeft } from "@/lib/utils";
 import type { SegmentKey, SortKey } from "./radar-segmentos";
 import { useExplicacionesAbiertas } from "./use-explicaciones-abiertas";
+import { type RadarFiltros, useRadarFiltros } from "./use-radar-filtros";
 import { type RadarProximasConsola, useRadarProximas } from "./use-radar-proximas";
 import { type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
 
@@ -36,7 +37,7 @@ export { SEGMENTS, SORTS, type SegmentKey, type SortKey } from "./radar-segmento
 /** Marca de la última visita, para el punto «nueva» de cada fila. */
 const LAST_VISIT_KEY = "radar-last-visit";
 
-export interface RadarConsola {
+export interface RadarConsola extends RadarFiltros {
   rows: RadarTender[];
   active: RadarTender | undefined;
   activeIndex: number;
@@ -48,8 +49,6 @@ export interface RadarConsola {
   isLoading: boolean;
   error: unknown;
   refetch: () => void;
-  segment: SegmentKey;
-  setSegment: (segment: SegmentKey) => void;
   sort: SortKey;
   setSort: (sort: SortKey) => void;
   setSelected: React.Dispatch<React.SetStateAction<number>>;
@@ -72,16 +71,15 @@ export interface RadarConsola {
   marcarExplicacion: (tender: RadarTender) => void;
   /** F1.6 — filtro por etiqueta de favorito, sobre las filas ya cargadas. */
   etiqueta: FiltroEtiqueta;
-  soloElegibles: boolean;
-  setSoloElegibles: React.Dispatch<React.SetStateAction<boolean>>;
+  ranking: ReturnType<typeof useRadar>["data"];
 }
 
 export function useRadarConsola(): RadarConsola {
   const router = useRouter();
   const filters = useFilters();
   const tecnologia = filters.tecnologias[0] ?? null;
-  const [soloElegibles, setSoloElegibles] = React.useState(false);
-  const { data, isLoading, error, refetch } = useRadar(tecnologia, soloElegibles);
+  const filtros = useRadarFiltros();
+  const { data, isLoading, error, refetch } = useRadar(tecnologia, filtros.soloElegibles, filtros.deMisAlertas);
   const descartes = useRadarDismissals();
   const { data: dismissedIds = [], decisiones, organizationId } = descartes;
   const dismissTender = useDismissRadarTender();
@@ -93,7 +91,7 @@ export function useRadarConsola(): RadarConsola {
   const createPursuit = useCreatePursuit({ errorTitle: "No se pudo abrir la oportunidad" });
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
 
-  const [segment, setSegmentState] = React.useState<SegmentKey>("bandeja");
+  const { segment, setSegment: setSegmentState } = filtros;
   const [sort, setSort] = React.useState<SortKey>("score");
   const [selected, setSelected] = React.useState(0);
   const dismissed = React.useMemo(() => new Set(dismissedIds), [dismissedIds]);
@@ -169,10 +167,13 @@ export function useRadarConsola(): RadarConsola {
   const activeIndex = Math.min(selected, Math.max(0, rows.length - 1));
   const active: RadarTender | undefined = rows[activeIndex];
 
-  const setSegment = React.useCallback((next: SegmentKey) => {
-    setSegmentState(next);
-    setSelected(0);
-  }, []);
+  const setSegment = React.useCallback(
+    (next: SegmentKey) => {
+      setSegmentState(next);
+      setSelected(0);
+    },
+    [setSegmentState],
+  );
 
   const { marcar: marcarExplicacion, abierta: explicacionAbierta } = useExplicacionesAbiertas();
 
@@ -266,8 +267,8 @@ export function useRadarConsola(): RadarConsola {
     activeIndex,
     counts,
     proximas,
-    soloElegibles,
-    setSoloElegibles,
+    ...filtros,
+    ranking: data,
     signals: data?.signals,
     isLoading:
       isLoading ||
@@ -275,7 +276,6 @@ export function useRadarConsola(): RadarConsola {
       (segment === "descartadas" && descartadas.isLoading),
     error: error ?? descartes.error,
     refetch: descartes.error ? descartes.refetch : refetch,
-    segment,
     setSegment,
     sort,
     setSort,
