@@ -4,7 +4,7 @@ title: "Borrar sin preguntar las tablas y columnas que llevan 30 días retiradas
 issue: "(sin issue: operación sin intervención humana, pedida por el propietario el 2026-12-30)"
 author: agent:claude-code
 date: 2026-12-30
-status: review
+status: approved
 related:
   - "[[ADR-047-ampliar-contraer-y-ensayar]]"
   - "[[ADR-042-entrega-automatica-tras-ci]]"
@@ -13,10 +13,11 @@ related:
 ## Por qué RFC
 
 Borrar una tabla o una columna no tiene vuelta atrás, y AGENTS.md §5 y §6 piden un RFC
-aprobado por el propietario cada vez. Este pide aprobar **la clase entera** una sola vez.
+aprobado por el propietario cada vez. Este aprueba **la clase entera** una sola vez.
 
-**Hoy no se borra nada solo.** Mientras esto no se apruebe, cada borrado sigue
-necesitando su propio OK, y el código que lo haría sin él no está escrito.
+**Hoy no se borra nada solo.** El propietario aprobó la clase el 2026-12-30, pero el
+código que la reconoce y la aplica no está integrado: la entrega se para ante cualquier
+borrado y hay que lanzarlo a mano.
 
 ## Qué se propone
 
@@ -32,9 +33,9 @@ Dar por aprobada, sin otro RFC, la migración que cumpla todo esto:
 La escribe una sesión de Claude Code en un PR normal. No hay un job que borre por su
 cuenta: el esquema solo cambia con una revisión de Alembic (AGENTS.md §3.3).
 
-Ya se comprueban el punto 2 y, del 1, que lo borrado se llame `retirada_…`. Si se
-aprueba, falta que `clasificar_migracion.py` reconozca la clase, con el `CASCADE`
-prohibido, y que `plan_entrega.py` la aplique tras mirar la copia.
+Ya se comprueban el punto 2 y, del 1, que lo borrado se llame `retirada_…`. Falta
+que `clasificar_migracion.py` reconozca la clase, con el `CASCADE` prohibido, y que
+`plan_entrega.py` la aplique tras mirar la copia.
 
 ## Qué se pierde y cómo se recupera
 
@@ -50,7 +51,7 @@ Siguen necesitando su propio OK, aunque lleven 30 días retiradas:
   organización) o con registros que la ley obliga a conservar;
 - `audit_log`, `access_log` y `diario_reparaciones`.
 
-## Decisión que se pide
+## Decisión
 
-- [ ] Aprobado como clase, con las excepciones de arriba.
+- [x] Aprobado como clase, con las excepciones de arriba (el propietario, 2026-12-30).
 - [ ] Rechazado: cada borrado sigue pidiendo su RFC.

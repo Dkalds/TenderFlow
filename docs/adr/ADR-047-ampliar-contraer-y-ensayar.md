@@ -53,8 +53,9 @@ COMPROBACION_PREVIA = {"nif repetido": "SELECT COUNT(*) FROM ..."}
 - Lo que cambia filas no va en una migración: es una reparación
   ([ADR-043](ADR-043-reparaciones-sin-ok-previo.md)).
 - Una tabla o columna se retira renombrándola a `retirada_…`. Borrarla exige que el
-  renombrado lleve 30 días y, mientras no se apruebe el
-  [RFC](../rfc/2026-12-30-rfc-borrar-lo-retirado.md), el OK del propietario.
+  renombrado lleve 30 días. El [RFC](../rfc/2026-12-30-rfc-borrar-lo-retirado.md),
+  aprobado el 2026-12-30, evita pedir el OK del propietario cada vez, salvo en sus
+  excepciones. La entrega aún no aplica sola esos borrados.
 
 ### Ensayo antes de cada `apply`
 
