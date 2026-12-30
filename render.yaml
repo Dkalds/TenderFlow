@@ -352,7 +352,7 @@ services:
   #   - `REQUIREMENTS_FILE` llega como build arg: la imagen instala
   #     `requirements-mcp.txt` (con `mcp-2.3.0`).
   # SIN VERIFICAR: que `plan: starter` (512 MB) baste bajo uso real. El proceso
-  # es uvicorn + el SDK y un pool de 5 conexiones; las respuestas están acotadas
+  # es uvicorn + el SDK y un pool de 3 conexiones; las respuestas están acotadas
   # a 100 000 caracteres y `consultar_sql` lee por lotes de 50 filas (para en
   # cuanto no caben). Las celdas `text`/`varchar`/`xml`, los `json`/`jsonb`, los
   # arrays (nativos y de tipos propios/enums) y los tipos sin tope (`bit`,
@@ -459,8 +459,9 @@ services:
         sync: false
       # Presupuesto de conexiones al pooler de Supabase (ver la nota larga de
       # `tenderflow-api`): el tráfico de la app es mínimo (login y tokens).
-      # Aparte, el pool de `MCP_DATABASE_URL` tiene su máximo de 5 en código y
-      # el rol tiene `CONNECTION LIMIT 5`.
+      # Aparte, el pool de `MCP_DATABASE_URL` tiene su máximo de 3 en código y
+      # el rol tiene `CONNECTION LIMIT 8`: caben la instancia vieja y la nueva de
+      # un deploy.
       - key: DB_POOL_SIZE
         value: "2"
       - key: DB_READ_POOL_SIZE

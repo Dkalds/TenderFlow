@@ -45,7 +45,7 @@ _CABECERA = """\
 -- desde `consultar_sql_clientes`. Ninguno ve credenciales ni secretos (api_keys,
 -- sessions, TOTP, tokens, tablas OAuth del MCP, cadena de auditoría), ni columnas
 -- con hashes de contraseña o secretos de webhook.
--- Transacciones de solo lectura, timeouts y 5 conexiones como máximo.
+-- Transacciones de solo lectura, timeouts y 8 conexiones como máximo.
 --
 -- Cómo ejecutar (acción manual del usuario — gate secrets+ops, AGENTS.md §6):
 --   1. Generar una password fuerte: openssl rand -base64 32
