@@ -26,9 +26,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pr-title-${{ github.ref }}
-  cancel-in-progress: true
+# Sin `concurrency`: un push y una edición en el mismo segundo pueden dejar cancelado
+# el run más nuevo, que es el que GitHub mira. El PR no se fusiona y nada sale en rojo.
 
 jobs:
   commitlint:
