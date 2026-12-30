@@ -11,7 +11,8 @@ name: Apply DB migrations (alembic)
 # Quién lo lanza (ADR-042): `entrega.yml`, solo si todas las migraciones pendientes
 # son aditivas (`scripts/clasificar_migracion.py`); y una persona, para todo lo
 # demás. Un `apply`, venga de donde venga, reaplica al final los permisos del rol
-# del MCP.
+# del MCP. `reindex-gin` no migra: vive aquí porque es DDL, y la credencial que lo
+# permite no se lleva a otro workflow (docs/SECURITY.md).
 
 on:
   # El `push` NO aplica nada: activa únicamente el job `drift` de más abajo,
@@ -25,12 +26,13 @@ on:
         default: "head"
         required: false
       mode:
-        description: "plan = solo informa qué se aplicaría · apply = lo ejecuta · grants-mcp = reaplica los GRANT del rol del MCP"
+        description: "plan = solo informa qué se aplicaría · apply = lo ejecuta · grants-mcp = reaplica los GRANT del rol del MCP · reindex-gin = rehace los índices de la búsqueda por texto"
         type: choice
         options:
           - plan
           - apply
           - grants-mcp
+          - reindex-gin
         default: plan
         required: true
   workflow_call:
@@ -336,6 +338,19 @@ jobs:
           fi
           psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f scripts/setup_pg_role_mcp.sql
           echo "Grants del rol tenderflow_mcp reaplicados." >> "$GITHUB_STEP_SUMMARY"
+
+      # §4.3 de docs/runbooks/postgres-version-menor.md. No cambia ningún dato ni
+      # bloquea lecturas o escrituras; tras un corte se relanza y empieza de nuevo.
+      - name: Rehacer los índices GIN
+        if: inputs.mode == 'reindex-gin'
+        run: |
+          set -euo pipefail
+          if [ -n "${DATABASE_SSL_ROOT_CERT:-}" ]; then
+            export PGSSLROOTCERT="$DATABASE_SSL_ROOT_CERT"
+          fi
+          psql -X -v ON_ERROR_STOP=1 "${DATABASE_ADMIN_URL:-$DATABASE_URL}" -f scripts/reindexar_gin.sql \
+            | tee "$RUNNER_TEMP/reindex.txt"
+          printf '```\n%s\n```\n' "$(cat "$RUNNER_TEMP/reindex.txt")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Estado final del schema
         if: always()
