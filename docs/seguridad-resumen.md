@@ -149,6 +149,5 @@ Triaje registrado con fecha; los avisos de Dependabot se cierran con motivo.
 - SAML y SCIM (solo OIDC; se construyen contra contrato, ADR-030 §B).
 - Página de estado pública y SLA contractual de disponibilidad (SLO suspendido
   hasta confirmar el plan del servicio, `docs/sli-slo.md`).
-- Región de Supabase y de las funciones de Vercel documentadas: **propietario**.
 - Ensayo completo de recuperación con tiempo medido.
 - Segunda persona con acceso operativo a todos los proveedores.

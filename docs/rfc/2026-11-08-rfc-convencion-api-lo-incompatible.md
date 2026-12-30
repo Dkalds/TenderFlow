@@ -4,7 +4,7 @@ title: "Lo que la convención de la API dejó congelado: sobres de paginación, 
 issue: "(sin issue: P2 «Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación» de docs/IMPROVEMENT_BACKLOG.md, apartado «Queda (pide RFC, es incompatible)»)"
 author: agent:claude-code
 date: 2026-11-08
-status: draft
+status: approved
 related:
   - "[[2026-09-06-rfc-retirada-endpoints-analitica]]"
   - "[[2026-11-06-rfc-offset-publico]]"
@@ -192,3 +192,9 @@ Cada paso es un PR independiente con `make check-api-convencion`,
 2. ¿El catálogo inicial del 429, y retirar `too-many-requests` con aviso de
    90 días?
 3. ¿Ningún renombre en `/api/v1`, con los nombres de v2 fijados aquí?
+
+## Aprobación
+
+2026-12-30, propietario: sí a las tres preguntas. Paginación estructural, el catálogo del 429
+con retirada de `too-many-requests` a los 90 días de anunciarla, y ningún renombre en
+`/api/v1`.

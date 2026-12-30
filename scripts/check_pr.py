@@ -6,7 +6,8 @@
 * **Tamaño**: más de ``TOPE`` líneas de código añadidas exigen una línea
   ``Tamaño: <motivo>`` en la descripción. Lo normal es partir el PR.
 * **Revisión**: si el PR toca código, la descripción lleva una sección
-  ``## Revisión`` con quién lo revisó, qué encontró y qué se hizo con ello.
+  ``## Revisión`` con quién lo revisó, qué encontró y qué se hizo con ello. No se le
+  pide a un PR de Renovate que solo toque ficheros de versiones (ADR-047).
 * **Migración a mano**: una migración nueva que no es aditiva para la entrega de
   todo lo que se integre después, hasta que alguien la aplique (ADR-042). El PR lo
   dice antes, con una línea ``Migración: <quién la aplica y cuándo>``.
@@ -46,6 +47,12 @@ _CONFIGURACION = re.compile(
 )
 _NO_CUENTA = re.compile(
     r"^(tests/|web/e2e/|web/src/generated/|\.claude/skills/)|\.test\.tsx?$|/__tests__/"
+)
+#: Lo que editan los gestores de ``enabledManagers`` en ``renovate.json``.
+_DE_VERSIONES = re.compile(
+    r"requirements(-[a-z]+)?\.(in|txt)|web/package(-lock)?\.json|\.pre-commit-config\.yaml"
+    r"|\.github/(workflows/[^/]+|actions/[^/]+/action)\.yml"
+    r"|docker/Dockerfile\.[a-z]+|docker-compose(\.override)?\.yml"
 )
 _SECCION = re.compile(r"^## +Revisión[^\n]*\n(.*?)(?=^#{1,2} |\Z)", re.M | re.S)
 
@@ -150,6 +157,14 @@ def codigo_tocado(numstat: str) -> tuple[int, bool]:
     return total, toca
 
 
+def solo_sube_versiones(autor: str, commits: str, numstat: str) -> bool:
+    """Si es un PR de Renovate, sin commits de nadie más, que solo toca donde se fijan versiones."""
+    ficheros = [fila.split("\t", 2)[2] for fila in numstat.splitlines()]
+    return {autor, *commits.splitlines()} == {"renovate[bot]"} and all(
+        _DE_VERSIONES.fullmatch(f) for f in ficheros
+    )
+
+
 def fallos_de_la_descripcion(
     cuerpo: str, codigo: int, toca_codigo: bool, a_mano: Sequence[str] = ()
 ) -> list[str]:
@@ -195,9 +210,15 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
     if args.pr:
         numstat = _git(root, "diff", "--numstat", "--no-renames", f"{args.base}...HEAD") or ""
         nuevas = migraciones_nuevas(root, args.base)
+        codigo, toca_codigo = codigo_tocado(numstat)
+        # Sin merges: en CI, HEAD es el que GitHub hace con la base.
+        commits = _git(root, "log", "--no-merges", "--format=%an", f"{args.base}..HEAD") or ""
+        if solo_sube_versiones(os.environ.get("PR_AUTHOR", ""), commits, numstat):
+            toca_codigo = False
         fallos += fallos_de_la_descripcion(
             os.environ.get("PR_BODY", ""),
-            *codigo_tocado(numstat),
+            codigo,
+            toca_codigo,
             migraciones_a_mano(root, nuevas),
         )
         fallos += migraciones_sin_preparar(

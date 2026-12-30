@@ -4,7 +4,7 @@ title: "Acotar el `offset` de `/publico` y paginar el sitemap por cursor"
 issue: "(sin issue: P2 «Auditoría del 2026-11-04: lo que quedó pendiente de migración o de decisión» de docs/IMPROVEMENT_BACKLOG.md, viñeta «API pública»)"
 author: agent:claude-code
 date: 2026-11-06
-status: draft
+status: approved
 related:
   - "[[ADR-035-camino-de-peticion-sin-bloquear-el-event-loop]]"
 ---
@@ -74,4 +74,20 @@ cara.
 
 ## Decisión pendiente
 
-Del propietario: aprobar (`approved`) o descartar tras la medición del paso 1.
+Ninguna.
+
+## Aprobación
+
+2026-12-30, propietario: aprobado, con un tope distinto en el listado: `offset`
+`le=10_000`, no 250.000. La medición del paso 1, por HTTP contra la API de producción y
+sin caché (dos pasadas; 114.317 filas en el listado):
+
+| Ruta | `offset` 0 | `offset` 100.000 | `offset` máximo de hoy |
+|---|---|---|---|
+| `GET /publico/licitaciones?limit=50` | 0,3-0,5 s | 4,8-16,8 s | 3,7-4,6 s |
+| `GET /publico/sitemap/entradas?limit=100` | 0,3-0,4 s | 2,3 s | 0,3-0,5 s |
+
+Con 250.000 seguiría entrando la página de 100.000, que es la más lenta. La paginación de
+los hubs (`web/src/app/(publico)/_components/paginacion.tsx`) enlaza hasta la última página
+que da `total`: en el mismo cambio se corta en el tope, para no enlazar un 422. El test de
+contrato del paso 3 pasa a ser `offset=10_001`. Falta el `EXPLAIN` antes y después.
