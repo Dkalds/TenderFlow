@@ -119,6 +119,18 @@ def test_una_dependencia_rota_si_frena_a_quien_depende() -> None:
     assert pasos_bloqueantes_fallidos(results) == ["watchlist_notify"]
 
 
+def test_sin_despacho_el_resumen_espera_y_la_pasada_no_sale_en_rojo() -> None:
+    """Las coincidencias llegan a ``pending_digests`` por ``event_dispatch``."""
+    with (
+        _patch_todos(event_dispatch=MagicMock(side_effect=RuntimeError("bd"))),
+        patch("scheduler.pipeline_cierre._notify_step_failure"),
+    ):
+        results = _run_post_ingestion_steps()
+
+    assert results["digests"] == STEP_SKIPPED_DEP
+    assert pasos_bloqueantes_fallidos(results) == []
+
+
 def test_un_paso_saltado_por_dependencia_no_se_ejecuta() -> None:
     digests = MagicMock()
     with (

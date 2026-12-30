@@ -615,6 +615,27 @@ de 2026 con todas las pasadas en verde.
 Los vectores (`embed=`) van aparte y más despacio: que falten no dispara este
 aviso ni impide buscar por palabras.
 
+### 7.8 Alertas que no llegan
+
+**`reglas_sin_evaluar:<n>`** y **`resumenes_sin_enviar:<n>`**: `n` reglas de
+watchlist activas sin evaluar, o `n` avisos encolados sin enviar, pasado el plazo
+de su frecuencia (24 h las inmediatas, 40 h las diarias, 8 días las semanales).
+Miden el resultado: valen igual para un error que para un cron que no llegó.
+
+1. Mirá si `scrape-daily.yml` tuvo alguna pasada terminada entre las 6 y las 21,
+   hora peninsular. Fuera de esa franja el resumen no sale: basta una pasada
+   dentro.
+2. Con pasadas dentro, buscá en `cierre_pasada_completado` el estado de
+   `watchlist_notify`, `event_dispatch` y `digests`. Los dos primeros en `error`
+   dejan `digests` en `skipped_por_dependencia`, y la pasada siguiente reintenta.
+3. Con los tres en `ok`: `watchlist_rule_fallo` da la regla que lanza,
+   `watchlist_rule_aviso_en_cola` la que espera al despachador, y
+   `watchlist_digest_fallo` el correo que no sale
+   ([correo-transaccional.md](correo-transaccional.md)).
+
+Una regla que se reactiva tras semanas en pausa, o que pasa de semanal a diaria,
+puede dar el aviso hasta que la evalúe la pasada siguiente.
+
 ---
 
 ## Notas generales

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from observability.logging import get_logger
@@ -392,13 +393,16 @@ def _run_watchlist_notify() -> None:
     except Exception as e:
         _contar_error("avisos_competidores")
         log.warning("competitor_alerts_failed", error=str(e), exc_info=True)
-    # Alertas de reglas de watchlist por criterio (mi-watchlist, v43)
+    # Alertas de reglas de watchlist por criterio (mi-watchlist, v43). Son el
+    # contenido del resumen diario: si no se evalúan, el paso falla al final
+    # (tras los demás avisos) y `digests` espera a la pasada siguiente.
+    error_reglas: Exception | None = None
     try:
         from scheduler.watchlist_rules_alerts import check_rules_and_notify
 
         check_rules_and_notify()
     except Exception as e:
-        _contar_error("avisos_reglas_watchlist")
+        error_reglas = e
         log.warning("watchlist_rules_alerts_failed", error=str(e), exc_info=True)
     # Recordatorios de plazo (favoritos y pursuits). Existían desde la Feature D
     # y nadie los invocaba desde ningún plano: en producción nunca corrieron.
@@ -427,34 +431,47 @@ def _run_watchlist_notify() -> None:
     except Exception as e:
         _contar_error("puntuaciones_acta")
         log.warning("puntuaciones_acta_failed", error=str(e), exc_info=True)
+    if error_reglas is not None:
+        raise RuntimeError("No se evaluaron las reglas de watchlist") from error_reglas
 
 
-#: Horas locales (Madrid) en las que se entregan los digests diario y semanal:
-#: la pasada de las 04:00/08:00 UTC según la estación. Un digest que llega a
-#: las tres de la tarde no es «el correo de la mañana» que alguien abre con el
-#: café, y con la cadencia de 4 h el momento de entrega derivaba de una pasada
-#: a otra hasta caer en cualquier hora.
-_VENTANA_MATINAL_HORAS = (6, 12)
-#: Margen bajo el periodo del lock para que la ventana del día siguiente lo
+#: Horas locales (Madrid) en las que salen los digests diario y semanal: con la
+#: primera pasada a partir de las 6. Acababa a las 12, y GitHub retrasa el cron
+#: varias horas: el 2026-12-24 y el 12-29 ninguna pasada programada cayó dentro,
+#: y el 29 nadie recibió el resumen. Tarde sigue sirviendo; de noche, ya no.
+_VENTANA_ENTREGA_HORAS = (6, 21)
+#: Margen bajo el periodo del lock para que la pasada del día siguiente lo
 #: encuentre libre aunque el cron llegue unos minutos antes que ayer.
 _MARGEN_VENTANA_SEGUNDOS = 4 * 60 * 60
 
 
-def _es_ventana_matinal(ahora: Any | None = None) -> bool:
-    """¿Estamos en la franja de entrega de la mañana, hora peninsular?"""
-    from datetime import UTC, datetime, timedelta, timezone
-
+def _hora_peninsular(ahora: datetime | None) -> datetime:
     momento = ahora or datetime.now(UTC)
     try:
         from zoneinfo import ZoneInfo
 
-        local = momento.astimezone(ZoneInfo("Europe/Madrid"))
+        return momento.astimezone(ZoneInfo("Europe/Madrid"))
     # Sin tzdata: aproximar con el horario de invierno. `ZoneInfoNotFoundError`
     # es un `KeyError`; el `ImportError` cubre un intérprete sin `zoneinfo`.
     except (ImportError, KeyError):
-        local = momento.astimezone(timezone(timedelta(hours=1)))
-    inicio, fin = _VENTANA_MATINAL_HORAS
-    return inicio <= local.hour < fin
+        return momento.astimezone(timezone(timedelta(hours=1)))
+
+
+def _es_ventana_de_entrega(ahora: datetime | None = None) -> bool:
+    """¿Estamos en la franja de entrega de los resúmenes, hora peninsular?"""
+    inicio, fin = _VENTANA_ENTREGA_HORAS
+    return inicio <= _hora_peninsular(ahora).hour < fin
+
+
+def _segundos_hasta_la_entrega(dias: int, ahora: datetime | None = None) -> int:
+    """Segundos hasta que se abra la ventana dentro de ``dias`` días.
+
+    Es el TTL del lock de cada resumen. Un periodo fijo contado desde el envío
+    haría que el de un día que salió por la tarde retrasara el del siguiente.
+    """
+    local = _hora_peninsular(ahora)
+    apertura = local.replace(hour=_VENTANA_ENTREGA_HORAS[0], minute=0, second=0, microsecond=0)
+    return int((apertura + timedelta(days=dias)).timestamp() - local.timestamp())
 
 
 def _run_digests() -> dict[str, str]:
@@ -467,9 +484,8 @@ def _run_digests() -> dict[str, str]:
       los resúmenes cuyo correo falló en la pasada anterior. Hasta 2026-09 estas
       filas se encolaban y **nunca** se enviaban: ``send_pending_digests`` sólo
       admitía daily/weekly y aquí sólo se invocaban esas dos.
-    - ``daily`` y ``weekly``: una vez por periodo y sólo en la ventana matinal
-      (:func:`_es_ventana_matinal`), para que el digest sea el correo de la
-      mañana y no el de la pasada que casualmente cumplía las 24 h.
+    - ``daily`` y ``weekly``: una vez por periodo, con la primera pasada que caiga
+      en la ventana de entrega (:func:`_es_ventana_de_entrega`).
 
     Antes de 2026-08 ni daily ni weekly se enviaban en producción, porque
     ``send_pending_digests`` sólo estaba registrado en el plano APScheduler,
@@ -480,20 +496,16 @@ def _run_digests() -> dict[str, str]:
     resultado: dict[str, str] = {}
     send_pending_digests("immediate")
     resultado["immediate"] = "ok"
-    if not _es_ventana_matinal():
+    if not _es_ventana_de_entrega():
         log.debug("pipeline_digests_fuera_de_ventana")
         resultado["daily"] = "skipped"
         resultado["weekly"] = "skipped"
         return resultado
     resultado["daily"] = _run_periodic(
-        "digest_daily",
-        _SEGUNDOS_DIA - _MARGEN_VENTANA_SEGUNDOS,
-        lambda: send_pending_digests("daily"),
+        "digest_daily", _segundos_hasta_la_entrega(1), lambda: send_pending_digests("daily")
     )
     resultado["weekly"] = _run_periodic(
-        "digest_weekly",
-        _SEGUNDOS_SEMANA - _MARGEN_VENTANA_SEGUNDOS,
-        lambda: send_pending_digests("weekly"),
+        "digest_weekly", _segundos_hasta_la_entrega(7), lambda: send_pending_digests("weekly")
     )
     return resultado
 

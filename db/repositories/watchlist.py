@@ -290,6 +290,17 @@ class WatchlistRepository:
             )
             return rows_to_dicts(cur)
 
+    def digests_sin_enviar(self, *, inmediatas: str, diarias: str, semanales: str) -> int:
+        """Avisos encolados antes del límite de su frecuencia que siguen sin salir."""
+        with connect_read() as c:
+            total: int = c.execute(
+                "SELECT COUNT(*) FROM pending_digests "
+                "WHERE sent = 0 AND matched_at < CASE frequency "
+                "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END",
+                (inmediatas, semanales, diarias),
+            ).fetchone()[0]
+        return total
+
     def mark_digests_sent(self, digest_ids: list[int]) -> None:
         """Marca los digests como enviados."""
         if not digest_ids:

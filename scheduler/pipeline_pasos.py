@@ -197,6 +197,10 @@ STEP_SKIPPED_DEP = "skipped_por_dependencia"
 #:   ``_run_periodic`` no se libera al terminar bien), así que el usuario
 #:   recibiría un correo con menos coincidencias de las que hubo y ninguno
 #:   correcto hasta el día siguiente.
+#: - ``digests`` ← ``event_dispatch``: lo mismo un paso después. Las
+#:   coincidencias de las reglas llegan a ``pending_digests`` por el despachador;
+#:   si el paso lanza, el resumen del día saldría vacío y gastaría su turno. Los
+#:   avisos inmediatos ya encolados esperan también a la pasada siguiente.
 #: - ``tech_signal_merge`` ← ``ml_tecnologias``: el merge existe para sanar el
 #:   clobber que ``precompute_ml_tecnologias`` acaba de hacer sobre esas mismas
 #:   columnas (ver su docstring). Sin el precompute no hay clobber que sanar, y
@@ -204,7 +208,7 @@ STEP_SKIPPED_DEP = "skipped_por_dependencia"
 #:   a pisar.
 STEP_DEPS: dict[str, tuple[str, ...]] = {
     "tech_signal_merge": ("ml_tecnologias",),
-    "digests": ("watchlist_notify",),
+    "digests": ("watchlist_notify", "event_dispatch"),
 }
 
 
