@@ -1163,6 +1163,90 @@ def reemparejar_ted_por_id_evl() -> DedupeResult:
     return detect_duplicados_por_referencia(fuente=FUENTE_TED, referencias=referencias)
 
 
+def _orden_de_publicacion_ted(fila: FilaDedupe) -> tuple[str, int]:
+    """Fecha y, dentro del mismo día, número de anuncio: TED los asigna crecientes."""
+    numero = str(fila["id_externo"]).removeprefix(f"{FUENTE_TED}:").partition("-")[0]
+    return (str(fila.get("fecha_publicacion") or ""), int(numero) if numero.isdigit() else 0)
+
+
+def emparejar_rectificaciones_ted(grupos: Mapping[str, Sequence[str]]) -> DedupeResult:
+    """Deja visible solo la última versión de cada convocatoria TED.
+
+    ``grupos`` va del identificador de procedimiento (BT-04) a los ``id_externo`` de sus
+    convocatorias. TED publica cada rectificación como un anuncio entero con otro
+    número, y la vigente es la última: trae el plazo y el importe corregidos. Por
+    título solo se emparejaban las del mismo mes, y detrás de la más antigua. El
+    2026-12-30 eran 245 procedimientos desde junio; uno de 10.000 M€ contaba tres veces.
+
+    Solo ``PUB``: el aviso de adjudicación comparte BT-04, pero trae las suyas. Si
+    alguna versión ya está detrás del expediente de otra fuente, van todas ahí. Es
+    ``confirmed`` porque BT-04 es un identificador.
+
+    Un grupo se queda como está si una persona ya decidió, en un sentido u otro, sobre
+    dos de sus versiones, o si la última no se publica y otra sí: detrás de ella el
+    contrato desaparecería entero.
+    """
+    result = DedupeResult(fuente=FUENTE_TED)
+    filas = {
+        str(f["id_externo"]): f
+        for f in dedupe_repo.filas_por_id(sorted({i for ids in grupos.values() for i in ids}))
+        if f.get("fuente") == FUENTE_TED and f.get("estado") == "PUB"
+    }
+    previas = dedupe_repo.marcas_de(sorted(filas))
+    publicables = dedupe_repo.publicables_sin_mirar_marcas(sorted(filas))
+    marcas: list[tuple[str, str, str, float, str]] = []
+    vigentes: list[str] = []
+    for procedimiento, ids in grupos.items():
+        versiones = sorted(
+            (filas[i] for i in set(ids) if i in filas), key=_orden_de_publicacion_ted, reverse=True
+        )
+        if len(versiones) < 2:
+            continue
+        orden = [str(f["id_externo"]) for f in versiones]
+        result.evaluadas += len(orden)
+        suyas = [previas[i] for i in orden if i in previas]
+        if any(m["humana"] and m["canonical_id"] in orden for m in suyas):
+            continue
+        canonica = next(
+            (
+                m["canonical_id"]
+                for m in suyas
+                if m["status"] == "confirmed" and not m["canonical_id"].startswith(f"{FUENTE_TED}:")
+            ),
+            orden[0],
+        )
+        if canonica == orden[0] and canonica not in publicables and publicables & set(orden):
+            continue
+        previa = previas.get(canonica)
+        if previa is not None and previa["canonical_id"] in orden:
+            vigentes.append(canonica)
+        for id_externo in orden:
+            hecha = previas.get(id_externo)
+            if id_externo == canonica or (
+                hecha is not None
+                and (
+                    hecha["humana"]
+                    or (hecha["canonical_id"], hecha["status"]) == (canonica, "confirmed")
+                )
+            ):
+                continue
+            marcas.append(
+                (
+                    id_externo,
+                    canonica,
+                    f"rectificacion_ted:{procedimiento}",
+                    CONFIANZA_EXACTA,
+                    "confirmed",
+                )
+            )
+            dedupe_marked_total.labels(source_pair="ted|ted", status="confirmed").inc()
+            result.confirmados += 1
+    if marcas or vigentes:
+        dedupe_repo.marcar_rectificaciones(marcas, vigentes)
+        log.info("dedupe_rectificaciones_ted", **result.as_dict())
+    return result
+
+
 @dataclass(frozen=True)
 class RepublicacionesTed:
     """Qué pasó con los anuncios TED que cita una ficha de la plataforma del comprador."""

@@ -249,6 +249,18 @@ def _ted(cursor: str) -> Avance:
     )
 
 
+def _rectificaciones_ted(cursor: str) -> Avance:
+    """300 convocatorias por trozo: tres peticiones por su BT-04 y otras tres por sus versiones."""
+    from db.repositories.dedupe import convocatorias_ted_desde
+    from scraper.connectors.ted import TedConnector
+
+    ids = convocatorias_ted_desde(cursor, 300)
+    if not ids:
+        return Avance(cursor, True)
+    resumen = TedConnector().emparejar_rectificaciones_de(ids)
+    return Avance(ids[-1], False, {"evaluadas": len(ids), "escondidas": resumen.confirmados})
+
+
 def _hay_ted_sin_expediente() -> bool:
     """El aviso del healthcheck: convocatorias TED vigentes cuyo expediente no llegó."""
     from db.repositories.dedupe import ted_esperando_placsp
@@ -347,6 +359,14 @@ REPROCESOS: tuple[Reproceso, ...] = (
         ),
         huella="8bb0ddaca0a199cc",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
+    ),
+    Reproceso(
+        nombre="rectificaciones-ted",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_rectificaciones_ted,
+        regla=("services.dedupe:emparejar_rectificaciones_ted",),
+        huella="a7b309f184c7c238",  # pragma: allowlist secret
     ),
 )
 
