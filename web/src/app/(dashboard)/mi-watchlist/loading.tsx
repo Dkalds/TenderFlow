@@ -3,21 +3,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * Esqueleto de ruta de Mi Watchlist con la forma de la página: el marco del
- * espacio, las dos pestañas, el alta plegada, los resultados y la rejilla de
+ * espacio, las dos pestañas y, a dos columnas desde `xl`, los resultados y las
  * reglas.
  */
 export default function MiWatchlistLoading() {
   return (
-    <SpaceShellEsqueleto spaceKey="mi-watchlist">
-      <div className="space-y-6">
-        <Skeleton className="h-7 w-44 rounded-md" />
-        <Skeleton className="h-11 w-full rounded-xl" />
+    <SpaceShellEsqueleto spaceKey="mi-watchlist" pestanas={2}>
+      <div className="space-y-8 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6 xl:space-y-0">
         <div className="space-y-2">
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-14 w-full rounded-md" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-md" />
           ))}
         </div>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1">
           {Array.from({ length: 3 }, (_, i) => (
             <Skeleton key={i} className="h-36 w-full rounded-xl" />
           ))}

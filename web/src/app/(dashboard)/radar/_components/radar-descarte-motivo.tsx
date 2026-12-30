@@ -98,7 +98,7 @@ export function DescarteConMotivoBoton({ tender, descarte }: { tender: RadarTend
         <button
           type="button"
           aria-label="Descartar con motivo"
-          className="tf-pressable border-border text-muted-foreground hover:border-destructive/50 hover:text-destructive -ml-px grid h-8.5 w-7 flex-none place-items-center rounded-r-md border"
+          className="tf-pressable border-border text-muted-foreground hover:border-destructive/50 hover:text-destructive -ml-px grid h-9 w-7 flex-none place-items-center rounded-r-md border"
         >
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

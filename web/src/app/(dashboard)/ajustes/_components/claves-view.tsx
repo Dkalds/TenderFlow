@@ -23,7 +23,7 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { EnlaceIr, PanelEmpty, PanelError } from "@/components/console/panel";
 import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useClaves, useCrearClave } from "@/hooks/use-ajustes";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { AsistenteCard } from "./asistente-card";
+import { BloqueAjuste } from "./bloque-ajuste";
 import { ClaveFila } from "./clave-fila";
 import { FeedAlertas, SCOPE_FEED_ALERTAS } from "./feed-alertas";
 import { SecretoNuevo } from "./secreto-nuevo";
@@ -86,13 +87,19 @@ export default function ClavesView() {
       ) : null}
       {reciente?.conFeed ? <FeedAlertas token={reciente.token} organizationId={organizationId ?? null} /> : null}
 
-      <Panel>
-        <PanelTitle title="Nueva clave" as="h2" />
-        <p className="text-tf-meta text-muted-foreground mb-3">
-          Una clave personal actúa en tu nombre y deja de valer si cambias la contraseña. Para una integración del
-          equipo, quien administra la organización puede crear una clave que no depende de nadie.
-        </p>
-        <div className="flex flex-wrap items-end gap-2">
+      <BloqueAjuste
+        titulo="Nueva clave"
+        explicacion={
+          <>
+            <p>Una clave personal actúa en tu nombre y deja de valer si cambias la contraseña.</p>
+            <p>
+              Para una integración del equipo, quien administra la organización puede crear una clave que no depende de
+              nadie.
+            </p>
+          </>
+        }
+      >
+        <div className="flex max-w-xl flex-wrap items-end gap-2">
           <Field label="Nombre" htmlFor="nombre-clave" className="min-w-[220px] flex-1">
             <Input
               id="nombre-clave"
@@ -102,7 +109,7 @@ export default function ClavesView() {
               onChange={(e) => setNombre(e.target.value)}
             />
           </Field>
-          <Button size="sm" onClick={crearClave} disabled={crear.isPending}>
+          <Button onClick={crearClave} disabled={crear.isPending}>
             <Plus aria-hidden="true" />
             Crear
           </Button>
@@ -114,9 +121,9 @@ export default function ClavesView() {
             onCheckedChange={(valor) => setConFeed(valor === true)}
             className="mt-0.5"
           />
-          <label htmlFor="clave-con-feed" className="text-tf-meta">
+          <label htmlFor="clave-con-feed" className="text-tf-body">
             Leer también mis alertas desde un lector de feeds
-            <span className="text-muted-foreground block">
+            <span className="text-tf-meta text-muted-foreground mt-0.5 block">
               Al crearla verás la URL del feed, con la clave dentro, para pegarla en Feedly, Inoreader o Thunderbird.
             </span>
           </label>
@@ -126,10 +133,12 @@ export default function ClavesView() {
             <ErrorDeAccion error={crear.error} accion="crear la clave" />
           </div>
         ) : null}
-      </Panel>
+      </BloqueAjuste>
 
-      <Panel>
-        <PanelTitle title={data ? `Tus claves (${claves.length})` : "Tus claves"} as="h2" />
+      <BloqueAjuste
+        titulo={data ? `Tus claves (${claves.length})` : "Tus claves"}
+        explicacion="El último uso dice cuál puedes retirar. Al rotar una eliges hasta cuándo sigue valiendo la anterior."
+      >
         {isLoading ? (
           <Skeleton className="h-20 w-full rounded-md" />
         ) : error ? (
@@ -141,7 +150,7 @@ export default function ClavesView() {
           />
         ) : claves.length === 0 ? (
           <PanelEmpty
-            size="sm"
+            size="linea"
             title="Todavía no tienes ninguna clave"
             hint="Con una clave de API, tus sistemas consultan TenderFlow sin pasar por el navegador."
           />
@@ -152,7 +161,7 @@ export default function ClavesView() {
             ))}
           </ul>
         )}
-      </Panel>
+      </BloqueAjuste>
       <AsistenteCard />
       <EnlaceIr href="/equipo">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
     </div>

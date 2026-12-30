@@ -11,11 +11,13 @@ import { triggerDownload } from "@/lib/export";
 
 // Trae Radix Dialog y solo se abre en el comité.
 const PresentacionComite = dynamic(() => import("./presentacion-comite").then((modulo) => modulo.PresentacionComite));
+const AccionesMovil = dynamic(() => import("./acciones-movil").then((modulo) => modulo.AccionesMovil));
 
 /**
  * Las acciones de la cabecera de una oportunidad: presentarla a pantalla
  * completa en el comité, el one-pager para dirección, preguntar a la IA sobre su
- * expediente, abrirlo en Detalle y cerrar la ficha.
+ * expediente, abrirlo en Detalle y cerrar la ficha. Bajo `lg` caben en un menú
+ * (`acciones-movil.tsx`) y el título se queda con el ancho.
  *
  * «Preguntar a la IA» llegó en 2026-10 con el asistente único: lo abre con el
  * expediente de la oportunidad como contexto —con su resumen a un clic—, el
@@ -25,7 +27,18 @@ const PresentacionComite = dynamic(() => import("./presentacion-comite").then((m
 export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
   const [presentando, setPresentando] = React.useState(false);
   const presentarRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLButtonElement>(null);
+  // Cuál de los dos disparadores abrió la presentación: el otro está oculto.
+  const volverA = React.useRef<HTMLElement | null>(null);
   const abrirAsistente = useAsistente((s) => s.abrir);
+  const hrefLicitacion = `/detalle?lic=${encodeURIComponent(pursuit.licitacion_id)}`;
+  const presentar = (desde: React.RefObject<HTMLElement | null>) => {
+    volverA.current = desde.current;
+    setPresentando(true);
+  };
+  // F2.7 — el one-pager para dirección. La API lo servía desde
+  // `GET /pursuits/{id}/ficha.pdf` y ninguna pantalla lo pedía.
+  const descargar = () => void triggerDownload(`/api/v1/pursuits/${pursuit.id}/ficha.pdf`);
   const preguntar = () =>
     abrirAsistente({
       contexto: {
@@ -37,45 +50,44 @@ export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
     });
 
   return (
-    <div className="flex flex-none flex-wrap items-center gap-2">
-      <Button ref={presentarRef} type="button" variant="outline" size="sm" onClick={() => setPresentando(true)}>
-        <Presentation aria-hidden="true" />
-        Presentar al comité
-      </Button>
+    <div className="flex flex-none items-center gap-2">
+      <div className="hidden items-center gap-2 lg:flex">
+        <Button ref={presentarRef} type="button" variant="outline" size="sm" onClick={() => presentar(presentarRef)}>
+          <Presentation aria-hidden="true" />
+          Presentar al comité
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={descargar}>
+          <Download aria-hidden="true" />
+          Descargar PDF
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={preguntar}>
+          <MessageSquareText aria-hidden="true" />
+          Preguntar a la IA
+        </Button>
+        {/* Destino de TenderFlow: sin icono de «salir». */}
+        <Link href={hrefLicitacion} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Ver la licitación
+        </Link>
+      </div>
+      <div className="lg:hidden">
+        <AccionesMovil
+          disparador={menuRef}
+          onPresentar={() => presentar(menuRef)}
+          onDescargar={descargar}
+          onPreguntar={preguntar}
+          hrefLicitacion={hrefLicitacion}
+        />
+      </div>
       {presentando ? (
-        <PresentacionComite pursuit={pursuit} onCerrar={() => setPresentando(false)} volverA={presentarRef} />
+        <PresentacionComite pursuit={pursuit} onCerrar={() => setPresentando(false)} volverA={volverA} />
       ) : null}
-      {/* F2.7 — el one-pager para dirección. La API lo servía desde
-          `GET /pursuits/{id}/ficha.pdf` y ninguna pantalla lo pedía. */}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => void triggerDownload(`/api/v1/pursuits/${pursuit.id}/ficha.pdf`)}
-      >
-        <Download aria-hidden="true" />
-        Descargar PDF
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={preguntar}>
-        <MessageSquareText aria-hidden="true" />
-        Preguntar a la IA
-      </Button>
-      {/* Destino de TenderFlow: sin icono de «salir». */}
-      <Link
-        href={`/detalle?lic=${encodeURIComponent(pursuit.licitacion_id)}`}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-      >
-        Ver la licitación
-      </Link>
-      {/* `ml-auto`: bajo el título, el cierre queda en el extremo derecho
-          de la fila; al lado del título el margen no mueve nada. */}
       <Link
         href="/oportunidades"
         aria-label="Cerrar la ficha"
         className={buttonVariants({
           variant: "ghost",
           size: "icon-sm",
-          className: "text-muted-foreground ml-auto flex-none",
+          className: "text-muted-foreground diana-tactil flex-none",
         })}
       >
         <X aria-hidden="true" />

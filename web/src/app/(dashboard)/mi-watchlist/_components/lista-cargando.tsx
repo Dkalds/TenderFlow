@@ -8,8 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function ListaCargando() {
   return (
     <div className="space-y-2">
-      {[1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-14 w-full rounded-md" />
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Skeleton key={i} className="h-20 w-full rounded-md" />
       ))}
     </div>
   );

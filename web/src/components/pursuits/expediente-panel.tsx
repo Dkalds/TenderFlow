@@ -28,15 +28,8 @@ import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { SociosUte } from "@/components/competitors/socios-ute";
-import {
-  EnlaceIr,
-  Fact,
-  Panel,
-  PanelError,
-  PanelLoading,
-  REJILLA_DATOS,
-  SectionTitle,
-} from "@/components/console/panel";
+import { EnlaceIr, Fact, Panel, PanelError, PanelTitle, REJILLA_DATOS, SectionTitle } from "@/components/console/panel";
+import { PanelEsqueleto } from "@/components/pursuits/panel-esqueleto";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useLicitacion } from "@/hooks/use-licitacion";
@@ -58,7 +51,7 @@ function esResumenDeMetadatos(descripcion: string): boolean {
 export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
   const { data: licitacion, isLoading, error, refetch } = useLicitacion(licitacionId);
 
-  if (isLoading) return <PanelLoading height={320} />;
+  if (isLoading) return <PanelEsqueleto filas={5} />;
 
   if (error || !licitacion) {
     return (
@@ -80,13 +73,15 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="flex flex-col gap-4">
         <Panel>
-          <SectionTitle hint={l.estado ? <StatusBadge value={l.estado} kind="estado" showIcon /> : undefined}>
-            Ficha del expediente
-          </SectionTitle>
+          <PanelTitle
+            title="Ficha del expediente"
+            actions={l.estado ? <StatusBadge value={l.estado} kind="estado" showIcon /> : undefined}
+          />
           {/* Rótulos y valores con el `Fact` de la consola, el mismo del
-              inspector de Detalle: cifras en sans y mono solo para el CPV. */}
-          <div className={cn(REJILLA_DATOS, "grid-cols-2")}>
-            <Fact label="Órgano" value={l.organo_contratacion || null} />
+              inspector de Detalle: cifras en sans y mono solo para el CPV. El
+              órgano ocupa dos: con él son doce celdas y no queda hueco. */}
+          <div className={cn(REJILLA_DATOS, "grid-cols-2 lg:grid-cols-4")}>
+            <Fact label="Órgano" value={l.organo_contratacion || null} className="col-span-2" />
             <Fact
               label="Importe de licitación"
               variant="cifra"
@@ -115,9 +110,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
           {l.descripcion && !esResumenDeMetadatos(l.descripcion) && (
             <div className="mt-4">
               <SectionTitle>Descripción</SectionTitle>
-              <p className="text-muted-foreground text-tf-body leading-relaxed text-pretty whitespace-pre-wrap">
-                {l.descripcion}
-              </p>
+              <p className="text-tf-body max-w-[75ch] text-pretty whitespace-pre-wrap">{l.descripcion}</p>
             </div>
           )}
 
@@ -139,7 +132,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
         </Panel>
 
         <Panel>
-          <SectionTitle>Pliegos y documentos</SectionTitle>
+          <PanelTitle title="Pliegos y documentos" />
           {/* `fichaUrl` da salida cuando el enlace directo al adjunto ya no
               responde (los tokens de PLACSP rotan) o cuando no hemos indexado
               ningún pliego todavía. */}
@@ -150,22 +143,22 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
 
       <div className="flex flex-col gap-4">
         <Panel>
-          <SectionTitle>Señal tecnológica</SectionTitle>
+          <PanelTitle title="Señal tecnológica" />
           <TecnologiasBlock licitacionId={licitacionId} conTitulo={false} />
         </Panel>
 
         <Panel>
-          <SectionTitle>Cronología</SectionTitle>
+          <PanelTitle title="Cronología" />
           <EventosTimeline licitacionId={licitacionId} />
         </Panel>
 
         <Panel>
-          <SectionTitle hint={<GlosarioHint termino="ute" />}>Socios de UTE sugeridos</SectionTitle>
+          <PanelTitle title="Socios de UTE sugeridos" actions={<GlosarioHint termino="ute" />} />
           <SociosUte cpv={l.cpv} ccaa={l.ccaa} />
         </Panel>
 
         <Panel>
-          <SectionTitle>Recursos</SectionTitle>
+          <PanelTitle title="Recursos" />
           {/* El vacío («Sin recursos registrados») y el fallo los dice el
               propio bloque; el rótulo es el de este panel. */}
           <ResolucionesBlock licitacionId={licitacionId} conTitulo={false} />

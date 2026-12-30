@@ -10,8 +10,9 @@
  */
 
 import dynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,6 +25,7 @@ import {
   useOrganizationMembers,
   useUpdateOrganizationMember,
 } from "@/hooks/use-organization";
+import { organizationKeys } from "@/lib/query-keys";
 import { ROLE_LABELS, STATUS_LABELS, type RolAsignable } from "../_lib/etiquetas";
 
 // El alta solo la ve quien gestiona, y solo se sabe en el navegador (depende de
@@ -32,10 +34,7 @@ import { ROLE_LABELS, STATUS_LABELS, type RolAsignable } from "../_lib/etiquetas
 const AnadirMiembroForm = dynamic(() => import("./anadir-miembro-form").then((modulo) => modulo.AnadirMiembroForm), {
   ssr: false,
   loading: () => (
-    <div
-      className="border-divider flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3"
-      aria-hidden="true"
-    >
+    <div className="border-divider flex flex-wrap items-end gap-2 border-b pb-4" aria-hidden="true">
       <div className="min-w-56 flex-1 space-y-1.5">
         <Skeleton className="h-4 w-36" />
         <Skeleton className="h-9 w-full" />
@@ -131,12 +130,15 @@ function MemberRow({
 
 export function MiembrosCard({
   organizations,
+  estadoOrganizaciones = "listo",
   activeOrganization,
   activeOrganizationId,
   onSelectOrganization,
   canManage,
 }: {
   organizations: Organization[];
+  /** Sin el listado no se sabe qué organización es, y «no hay miembros» sería mentira. */
+  estadoOrganizaciones?: "cargando" | "error" | "listo";
   activeOrganization: Organization | undefined;
   activeOrganizationId: OrganizacionActiva;
   onSelectOrganization: (id: number | null) => void;
@@ -145,46 +147,60 @@ export function MiembrosCard({
   // El fallo se pinta abajo con PanelError: sin toast además.
   const members = useOrganizationMembers(activeOrganizationId, { errorEnLinea: true });
   const rows = members.data ?? [];
+  const queryClient = useQueryClient();
+
+  if (!activeOrganization && estadoOrganizaciones === "error") {
+    return (
+      <PanelError
+        title="No se pudo cargar tu organización"
+        message="Sin ella no podemos enseñarte quién está en tu equipo."
+        onRetry={() => void queryClient.invalidateQueries({ queryKey: organizationKeys.all })}
+      />
+    );
+  }
 
   return (
     <Panel>
-      <PanelTitle
-        title="Organización activa"
-        actions={
-          <Select
-            value={activeOrganizationId ? String(activeOrganizationId) : ""}
-            onValueChange={(value) => onSelectOrganization(value ? Number(value) : null)}
-          >
-            {/* Un combobox se nombra por lo que elige, no por lo que tiene
-                elegido: sin `aria-label` su nombre era el valor, y con una
-                organización activa que aún no está en la lista (la carga llega
-                después), ni eso — axe `button-name`, crítico. */}
-            <SelectTrigger className="w-56" aria-label="Organización activa">
-              <SelectValue placeholder="Selecciona una organización" />
-            </SelectTrigger>
-            <SelectContent>
-              {organizations.map((organization) => (
-                <SelectItem key={organization.id} value={String(organization.id)}>
-                  {organization.name} · {ROLE_LABELS[organization.role]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      />
+      {/* En móvil el selector ocupa su propia línea entera, no el hueco de `actions`. */}
+      <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <PanelTitle title="Organización activa" as="h2" className="mb-0" />
+        <Select
+          value={activeOrganizationId ? String(activeOrganizationId) : ""}
+          onValueChange={(value) => onSelectOrganization(value ? Number(value) : null)}
+        >
+          {/* Un combobox se nombra por lo que elige, no por lo que tiene
+              elegido: sin `aria-label` su nombre era el valor, y con una
+              organización activa que aún no está en la lista (la carga llega
+              después), ni eso — axe `button-name`, crítico. */}
+          <SelectTrigger className="md:w-72" aria-label="Organización activa">
+            <SelectValue
+              placeholder={estadoOrganizaciones === "cargando" ? "Cargando…" : "Selecciona una organización"}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            {organizations.map((organization) => (
+              <SelectItem key={organization.id} value={String(organization.id)}>
+                {organization.name} · {ROLE_LABELS[organization.role]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="space-y-4">
         {activeOrganization?.is_personal ? (
-          <Aviso tone="info" role="note">
-            Esta es tu organización personal: no admite más miembros. Para trabajar en equipo,{" "}
-            <a href="#crear-organizacion" className="text-primary font-medium hover:underline">
-              crea una organización compartida
-            </a>
-            .
-          </Aviso>
+          <p role="note" className="text-tf-body text-muted-foreground max-w-[62ch]">
+            Esta es tu organización personal: solo la ves tú y no admite más miembros.
+          </p>
+        ) : !activeOrganization && estadoOrganizaciones === "listo" ? (
+          <PanelEmpty
+            size="linea"
+            title="Elige una organización para ver su equipo"
+            hint="El selector de arriba tiene las tuyas."
+          />
         ) : (
           <>
             {canManage && activeOrganizationId != null && <AnadirMiembroForm organizationId={activeOrganizationId} />}
-            {members.isLoading ? (
+            {members.isLoading || !activeOrganization ? (
               <div className="grid gap-3">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />

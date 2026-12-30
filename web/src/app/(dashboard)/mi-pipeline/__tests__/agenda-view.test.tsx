@@ -532,6 +532,21 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(filas.getByRole("button", { name: "Ver renovación" })).toBeInTheDocument();
   });
 
+  it("solo lleva énfasis la acción de lo que urge o de la fila activa", () => {
+    const tarea = (id: number, urgencia: AgendaItem["urgencia"]) =>
+      item({ ...TAREA, urgencia, tarea_id: id, tarea_texto: `Tarea ${id}` });
+    agendaState.data = payload({ items: [tarea(1, "vencida"), tarea(2, "hoy"), tarea(3, "mes")] });
+    render(<AgendaView />);
+
+    const [vencida, hoy, mes] = within(lista()).getAllByRole("button", { name: "Completar" });
+    expect(vencida).toHaveClass("text-primary");
+    expect(hoy).toHaveClass("text-primary");
+    expect(mes).not.toHaveClass("text-primary");
+
+    fireEvent.click(within(lista()).getByRole("button", { name: /^Tarea: Tarea 3/ }));
+    expect(mes).toHaveClass("text-primary");
+  });
+
   it("el doble clic abre la fila, pero no cuando cae en uno de sus botones", () => {
     render(<AgendaView />);
 
@@ -999,6 +1014,14 @@ describe("AgendaView — contadores que filtran", () => {
     expect(grupo.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
     // Lo que está en juego es lo que todavía se puede presentar.
     expect(grupo.getByRole("button", { name: /Presentar en 7 días/ })).toHaveTextContent("940 mil €");
+  });
+
+  it("sin importes publicados no dice «0 €»", () => {
+    const base = payload();
+    agendaState.data = payload({ contadores: { ...base.contadores!, plazo_semana_importe_eur: 0 } });
+    render(<AgendaView />);
+
+    expect(within(contadores()).getByRole("button", { name: /Presentar en 7 días/ })).not.toHaveTextContent("€");
   });
 
   it("pulsar uno deja solo sus filas y lo escribe en la URL sin navegar", () => {

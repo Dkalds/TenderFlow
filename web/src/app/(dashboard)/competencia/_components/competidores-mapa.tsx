@@ -17,6 +17,7 @@
 import dynamic from "next/dynamic";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
+import { Muestra } from "@/components/console/dibujos";
 import { Badge } from "@/components/ui/badge";
 import { ALTO_MAPA_COMPETIDORES } from "@/components/charts/alturas";
 import { CHART_SERIES } from "@/lib/chart-colors";
@@ -38,6 +39,12 @@ const OPCIONES_LENTE: { value: Lente; label: string }[] = [
 const PISTA: Record<Lente, string> = {
   precio: "a qué baja gana cada empresa y de qué tamaño son sus contratos",
   clientes: "a cuántos órganos adjudica cada empresa y cuánto depende del primero",
+};
+
+/** El cuadrante tintado de cada lente: en móvil sus rótulos no caben en el plano. */
+const ZONA_TINTADA: Record<Lente, string> = {
+  precio: "Contratos grandes ganados con baja agresiva",
+  clientes: "Pocos clientes y uno manda",
 };
 
 /** Qué le falta a una empresa para dibujarse en cada lente. */
@@ -93,13 +100,13 @@ export function CompetidoresMapa({
         <PanelLoading height={ALTO_MAPA_COMPETIDORES} />
       ) : mapa.puntos.length === 0 ? (
         <PanelEmpty
+          size="sm"
           title="Ninguna empresa que dibujar"
           hint={
             mapa.sinDato > 0
               ? `Lo que hay en la lista está ${SIN_DATO[lente]}. Prueba la otra lente.`
               : "Ningún competidor con adjudicaciones en el ámbito actual o con esa búsqueda."
           }
-          height={ALTO_MAPA_COMPETIDORES}
         />
       ) : (
         <>
@@ -110,7 +117,7 @@ export function CompetidoresMapa({
             medianaY={mapa.medianaY}
             onEmpresaClick={onEmpresaClick}
           />
-          <ul className="text-tf-micro text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <ul className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <li className="flex items-center gap-1.5">
               <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
                 <circle cx="5" cy="5" r="5" fill={CHART_SERIES[0]} />
@@ -138,6 +145,12 @@ export function CompetidoresMapa({
               </svg>
               Perfil abierto
             </li>
+            {conMedianas && (
+              <li className="flex items-center gap-1.5">
+                <Muestra color="hsl(var(--primary) / 0.2)" />
+                {ZONA_TINTADA[lente]}
+              </li>
+            )}
             {conMedianas && (
               <li className="flex items-center gap-1.5">
                 <svg aria-hidden="true" className="h-2.5 w-4 flex-none" viewBox="0 0 16 10">

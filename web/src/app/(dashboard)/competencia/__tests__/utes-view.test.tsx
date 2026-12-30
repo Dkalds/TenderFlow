@@ -111,7 +111,8 @@ describe("UTE — el contrato de la API llega a pantalla", () => {
   it("titula con los dos importes medios, dichos tal cual", () => {
     montar({ data: RESPUESTA });
 
-    expect(screen.getByRole("heading", { level: 1, name: "UTE" })).toBeInTheDocument();
+    // El h1 es el del espacio (`SpaceShell`): la vista no pone otro.
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
       plano(
         `En UTE, el contrato medio es de ${formatCompactCurrency(1_900_000)}; en solitario, de ${formatCompactCurrency(560_000)}`,
@@ -262,30 +263,58 @@ describe("UTE — socios de una lectura con tope", () => {
   });
 
   it("con corte y sin pares lo dicen los dos vacíos, sin proponer ampliar las fechas", () => {
-    montar({ data: { ...SIN_UTE, socios_truncado: true, socios_corte: "2024-03-12" } });
+    montar({
+      data: {
+        ...RESPUESTA,
+        socios_frecuentes: [],
+        socios_truncado: true,
+        socios_corte: "2024-03-12",
+      },
+    });
+    expect(screen.getByText("Ningún par de socios")).toBeInTheDocument();
+    expect(screen.getByText("Ninguna alianza que listar")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Cuentan las UTE adjudicadas después del 12 mar 2024. Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Cuentan las UTE adjudicadas después del 12 mar 2024.")).toBeInTheDocument();
-    // Los demás paneles sí lo proponen: ellos cuentan todo el ámbito, sin corte.
+    expect(screen.queryByText(/para ver quién se alía con quién/)).not.toBeInTheDocument();
+    // Los demás paneles cuentan todo el ámbito, sin corte, y siguen con su dato.
+    expect(screen.getByText(/^3 de 3 UTE\./)).toBeInTheDocument();
+  });
+
+  it("con corte y sin ninguna UTE, el vacío único conserva el alcance", () => {
+    montar({ data: { ...SIN_UTE, socios_truncado: true, socios_corte: "2024-03-12" } });
+    expect(
+      screen.getByText(
+        "Cuentan las UTE adjudicadas después del 12 mar 2024. Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/para ver quién se alía con quién/)).not.toBeInTheDocument();
   });
 });
 
 describe("UTE — sin dato", () => {
-  it("sin UTE en el ámbito cada panel lo dice, y el titular no afirma un importe medio de cero", () => {
+  it("sin UTE en el ámbito lo dice una sola vez, y el titular no afirma un importe medio de cero", () => {
     montar({ data: SIN_UTE });
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Con quién se alía cada competidor para ganar");
-    expect(screen.getByText("Ningún par de socios")).toBeInTheDocument();
-    expect(
-      screen.getByText("Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Ninguna alianza que listar")).toBeInTheDocument();
-    expect(screen.getByText("Ningún mes con UTE")).toBeInTheDocument();
-    expect(screen.getByText("Ninguna UTE")).toBeInTheDocument();
+    expect(screen.getByText("Ninguna UTE ha ganado en este ámbito")).toBeInTheDocument();
+    expect(screen.getByText(/^Ninguna adjudicación del ámbito es de una unión temporal/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver quién gana en solitario" })).toHaveAttribute(
+      "href",
+      "/competencia?vista=competidores",
+    );
+    // Eran cuatro paneles vacíos repitiendo la misma ausencia.
+    for (const repetido of [
+      "Ningún par de socios",
+      "Ninguna alianza que listar",
+      "Ningún mes con UTE",
+      "Ninguna UTE",
+    ]) {
+      expect(screen.queryByText(repetido)).not.toBeInTheDocument();
+    }
     // En solitario sí hay contratos: su barra y su cifra siguen ahí.
     const celda = screen.getByText("Importe medio por contrato").parentElement as HTMLElement;
     expect(within(celda).getByText("En UTE").nextElementSibling).toHaveTextContent("—");

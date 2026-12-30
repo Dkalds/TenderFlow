@@ -34,16 +34,15 @@ function repartoPublicado(datos: CondicionesOficiales | undefined) {
  * hueco no parezca un fallo de esta ficha. Los pesos extraídos del pliego no se
  * dibujan: pueden mezclar lotes y contratos basados, y entonces no suman 100.
  */
-export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId: string; className?: string }) {
+export function FichaComoSeAdjudica({ licitacionId }: { licitacionId: string }) {
   const id = React.useId();
   const { data, isPending } = useCondicionesOficiales(licitacionId);
   const pliego = useLecturaDelPliego(licitacionId);
   const reparto = repartoPublicado(data);
-  const marco = cn("rounded-xl border border-divider px-3.5 py-3", className);
   if (!reparto) {
     const publicados = (data?.ambitos ?? []).some((a) => (a.criterios ?? []).length > 0);
     return (
-      <section aria-labelledby={id} className={marco}>
+      <section aria-labelledby={id}>
         <SectionTitle as="h3" id={id}>
           Cómo se adjudica
         </SectionTitle>
@@ -75,7 +74,7 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
     ancho: (criterio.peso_pct / total) * 100,
   }));
   return (
-    <section aria-labelledby={id} className={marco}>
+    <section aria-labelledby={id}>
       <SectionTitle as="h3" id={id}>
         {lote == null ? "Cómo se adjudica" : `Cómo se adjudica el lote ${lote}`}
       </SectionTitle>

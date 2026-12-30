@@ -30,6 +30,7 @@ export function ErroresNavegadorCard() {
     <Panel>
       <PanelTitle
         title="Errores en el navegador"
+        as="h2"
         hint="Fallos de JavaScript que han visto los usuarios, agrupados por huella"
       />
       {isLoading ? (
@@ -45,7 +46,7 @@ export function ErroresNavegadorCard() {
         <PanelEmpty size="linea" title="Ningún error registrado" />
       ) : (
         <div className="overflow-x-auto">
-          <table className="text-tf-body w-full min-w-[640px] text-left">
+          <table className="text-tf-body w-full min-w-[640px] text-left [&_:is(td,th):first-child]:pl-0">
             <caption className="sr-only">Errores de JavaScript del navegador, agrupados</caption>
             <thead className="border-divider border-y">
               <tr>

@@ -7,10 +7,11 @@
 
 import dynamic from "next/dynamic";
 
-import { ChipBanda, PanelLoading, SectionTitle } from "@/components/console/panel";
+import { CotaScore } from "@/components/console/chip-banda";
+import { PanelLoading, SectionTitle } from "@/components/console/panel";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Pista } from "@/components/ui/pista";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIE_PRINCIPAL, SERIE_RESTO } from "@/lib/chart-colors";
 import { urlHttp } from "@/lib/url-http";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -32,18 +33,25 @@ const PUNTUADAS_EN_PERFIL = 3;
 /** La cuota del importe adjudicado, como barra apilada al 100 % con su leyenda. */
 export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudicatario[] }) {
   const total = adjudicatarios.reduce((suma, a) => suma + a.importe, 0);
-  const conNombre = adjudicatarios.slice(0, ADJUDICATARIOS_CON_NOMBRE);
-  const resto = adjudicatarios.slice(ADJUDICATARIOS_CON_NOMBRE);
+  // La API los ordena por contratos y aquí se reparte el importe: sin reordenar,
+  // el grupo «Otros» se tragaba a alguno de los mayores.
+  const porImporte = [...adjudicatarios].sort((a, b) => b.importe - a.importe);
+  const conNombre = porImporte.slice(0, ADJUDICATARIOS_CON_NOMBRE);
+  const resto = porImporte.slice(ADJUDICATARIOS_CON_NOMBRE);
   const restoImporte = resto.reduce((suma, a) => suma + a.importe, 0);
-  // «Otros» va siempre en `chart-8`, nunca en otro índice.
   const tramos = [
-    ...conNombre.map((a, i) => ({ nombre: a.nombre, importe: a.importe, color: CHART_SERIES[i] })),
+    // Un solo tono que se aclara con el puesto, como el reparto por comunidad.
+    ...conNombre.map((a, i) => ({
+      nombre: a.nombre,
+      importe: a.importe,
+      tinta: { fill: SERIE_PRINCIPAL, fillOpacity: 1 - i * 0.18 },
+    })),
     ...(resto.length > 0
       ? [
           {
             nombre: `Otros ${formatNumber(resto.length)} adjudicatarios`,
             importe: restoImporte,
-            color: CHART_SERIES[7],
+            tinta: { fill: SERIE_RESTO },
           },
         ]
       : []),
@@ -67,16 +75,14 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
             {tramos.map((t) => {
               const inicio = x;
               x += t.pct;
-              return (
-                <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />
-              );
+              return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" {...t.tinta} />;
             })}
           </svg>
           <ol className="mt-2 space-y-1">
             {tramos.map((t) => (
               <li key={t.nombre} className="text-tf-meta flex items-center gap-2">
                 <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
-                  <rect width="10" height="10" rx="2" fill={t.color} />
+                  <rect width="10" height="10" rx="2" {...t.tinta} />
                 </svg>
                 <span className="min-w-0 flex-1 truncate font-medium">{t.nombre}</span>
                 <span className="tf-tnum text-muted-foreground flex-none">{formatCurrency(t.importe)}</span>
@@ -104,8 +110,8 @@ export function CuandoPublica({ estacionalidad }: { estacionalidad: { mes_numero
 }
 
 /**
- * Las mejor puntuadas, una línea cada una. El color del distintivo sale de la
- * **banda que da la API**, la misma que colorea el Radar; el score va al lado.
+ * Las mejor puntuadas, una línea cada una. El color de la cota sale de la
+ * **banda que da la API**, la misma que colorea el Radar.
  */
 export function MejorPuntuadas({
   items,
@@ -136,7 +142,10 @@ export function MejorPuntuadas({
           const enlace = urlHttp(s.url);
           return (
             <li key={s.id_externo} className="text-tf-meta flex items-center gap-2">
-              <ChipBanda banda={s.banda} className="w-[4.5rem] flex-none justify-center" />
+              <span className="flex-none">
+                <span className="sr-only">Puntuación, banda {s.banda ?? "sin puntuar"}: </span>
+                <CotaScore score={s.score} banda={s.banda} />
+              </span>
               <Pista contenido={titulo}>
                 {enlace ? (
                   <a
@@ -152,7 +161,6 @@ export function MejorPuntuadas({
                   <span className="min-w-0 flex-1 truncate font-medium">{titulo}</span>
                 )}
               </Pista>
-              <span className="tf-tnum flex-none font-semibold">{s.score}</span>
             </li>
           );
         })}

@@ -104,7 +104,7 @@ function FormularioInerte({
         onIntencion();
       }}
     >
-      <Field label="Nombre de la organización" htmlFor={idCampo} className="min-w-56 flex-1">
+      <Field label="Nombre de la organización" htmlFor={idCampo} className="max-w-sm min-w-56 flex-1">
         <Input
           ref={campo}
           id={idCampo}

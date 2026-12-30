@@ -31,14 +31,15 @@
  * organización (CU-32): la API se lo niega a los demás.
  */
 
+import * as React from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Panel, PanelTitle } from "@/components/console/panel";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Panel } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from "@/hooks/use-organization";
+import { cn } from "@/lib/utils";
 import { CrearOrganizacion } from "./_components/crear-organizacion";
 import { InvitacionesPendientes } from "./_components/invitaciones-pendientes";
 import { MatrizPermisos } from "./_components/matriz-permisos";
@@ -71,15 +72,23 @@ const ActividadEquipo = dynamic(
 );
 
 /**
- * Pestañas a las que se puede llegar con `?tab=`. El aviso de caducidad de un
- * documento (la campana) abre «Organización», donde está el perfil de
- * capacidad; «Integraciones» no entra porque solo existe para owner y admin.
+ * Las pestañas de cualquier miembro, y a las que se puede llegar con `?tab=`. El
+ * aviso de caducidad de un documento (la campana) abre «Organización», donde
+ * está el perfil de capacidad.
  */
-const PESTANAS_ENLAZABLES = new Set(["miembros", "organizacion", "actividad"]);
+const PESTANAS = [
+  { key: "miembros", label: "Miembros" },
+  { key: "organizacion", label: "Organización" },
+  { key: "actividad", label: "Actividad" },
+];
+/** Con «Integraciones», que solo existe para owner y admin. */
+const PESTANAS_GESTOR = [...PESTANAS, { key: "integraciones", label: "Integraciones" }];
 
 export default function EquipoPage() {
   const pestanaPedida = useSearchParams().get("tab");
-  const pestanaInicial = pestanaPedida && PESTANAS_ENLAZABLES.has(pestanaPedida) ? pestanaPedida : "miembros";
+  const [elegida, setElegida] = React.useState(
+    () => PESTANAS.find(({ key }) => key === pestanaPedida)?.key ?? "miembros",
+  );
   // El servidor nunca sabe las organizaciones ni la activa (regla 2 de
   // «Prefetch en servidor» en web/AGENTS.md), y el navegador muchas veces ya
   // las tiene al hidratar: el marco pide `/organizations` antes de que se
@@ -97,71 +106,77 @@ export default function EquipoPage() {
   const activeOrganization = listado?.find((organization) => organization.id === activeOrganizationId);
   const canManage = activeOrganization ? ["owner", "admin"].includes(activeOrganization.role) : false;
   const isPersonal = activeOrganization?.is_personal ?? false;
+  const pestanas = canManage ? PESTANAS_GESTOR : PESTANAS;
+  // Al pasar a una organización donde no se gestiona, «Integraciones» deja de
+  // existir: se vuelve a la primera, que es la que `SpaceShell` marca.
+  const pestana = pestanas.some(({ key }) => key === elegida) ? elegida : "miembros";
+
+  // Con `key`: el alta sube al principio si solo hay organización personal, y al
+  // reordenarla React la mueve sin perder lo que ya se hubiera escrito.
+  const alta = (
+    <Panel key="alta" tono={isPersonal ? "accent" : undefined}>
+      <h2 className={cn("font-display font-semibold", isPersonal ? "text-tf-title" : "text-tf-lede")}>
+        {isPersonal ? "Crea una organización para trabajar en equipo" : "Crear otra organización"}
+      </h2>
+      <p className="text-tf-body text-muted-foreground mt-1 mb-4 max-w-[62ch]">
+        Quien invites verá las mismas oportunidades, y cada persona tendrá su rol.
+      </p>
+      <CrearOrganizacion />
+    </Panel>
+  );
+  const miembros = (
+    <React.Fragment key="miembros">
+      <MiembrosCard
+        organizations={listado ?? []}
+        estadoOrganizaciones={organizations.isError ? "error" : listado ? "listo" : "cargando"}
+        activeOrganization={activeOrganization}
+        activeOrganizationId={activeOrganizationId}
+        onSelectOrganization={setActiveOrganizationId}
+        canManage={canManage}
+      />
+      {!isPersonal && activeOrganizationId != null && (
+        <InvitacionesPendientes organizationId={activeOrganizationId} canManage={canManage} />
+      )}
+    </React.Fragment>
+  );
 
   return (
-    <SpaceShell spaceKey="equipo">
-      <div className="space-y-5">
-        <Tabs defaultValue={pestanaInicial}>
-          <TabsList>
-            <TabsTrigger value="miembros">Miembros</TabsTrigger>
-            <TabsTrigger value="organizacion">Organización</TabsTrigger>
-            <TabsTrigger value="actividad">Actividad</TabsTrigger>
-            {canManage && <TabsTrigger value="integraciones">Integraciones</TabsTrigger>}
-          </TabsList>
+    <SpaceShell spaceKey="equipo" pestanas={pestanas} view={pestana} onViewChange={setElegida}>
+      {pestana === "miembros" && (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+          <div className="space-y-5">{isPersonal ? [alta, miembros] : [miembros, alta]}</div>
+          <MatrizPermisos />
+        </div>
+      )}
 
-          <TabsContent value="miembros" className="space-y-5">
-            <MiembrosCard
-              organizations={listado ?? []}
-              activeOrganization={activeOrganization}
-              activeOrganizationId={activeOrganizationId}
-              onSelectOrganization={setActiveOrganizationId}
-              canManage={canManage}
-            />
+      {pestana === "organizacion" && (
+        <OrganizacionTab
+          organizationId={activeOrganizationId}
+          canManage={canManage}
+          isPersonal={isPersonal}
+          organizacion={activeOrganization}
+        />
+      )}
 
-            {!isPersonal && activeOrganizationId != null && (
-              <InvitacionesPendientes organizationId={activeOrganizationId} canManage={canManage} />
-            )}
-
-            <MatrizPermisos />
-
-            {/* Al final: se crea una vez. A quien solo tiene la personal lo
-                trae hasta aquí el aviso de `MiembrosCard`. */}
-            <div id="crear-organizacion">
-              <Panel>
-                <PanelTitle title="Crear otra organización" hint="para trabajar en equipo con otras personas" />
-                <CrearOrganizacion />
-              </Panel>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="organizacion">
-            <OrganizacionTab
-              organizationId={activeOrganizationId}
-              canManage={canManage}
-              isPersonal={isPersonal}
-              organizacion={activeOrganization}
-            />
-          </TabsContent>
-
-          <TabsContent value="actividad" className="space-y-5">
-            <ActividadEquipo organizationId={activeOrganizationId} />
-            {canManage && activeOrganizationId != null && (
-              <AuditoriaOrganizacionCard organizationId={activeOrganizationId} />
-            )}
-          </TabsContent>
-
-          {canManage && (
-            <TabsContent value="integraciones" className="space-y-4">
-              <WebhooksEquipoView />
-              {/* `key`: el secreto recién creado no puede seguir en pantalla al
-                  cambiar de organización. */}
-              {!isPersonal && activeOrganizationId != null && (
-                <ClavesOrganizacionCard key={activeOrganizationId} organizationId={activeOrganizationId} />
-              )}
-            </TabsContent>
+      {pestana === "actividad" && (
+        <div className="space-y-5">
+          <ActividadEquipo organizationId={activeOrganizationId} />
+          {canManage && activeOrganizationId != null && (
+            <AuditoriaOrganizacionCard organizationId={activeOrganizationId} />
           )}
-        </Tabs>
-      </div>
+        </div>
+      )}
+
+      {pestana === "integraciones" && (
+        <div className="space-y-4">
+          <WebhooksEquipoView />
+          {/* `key`: el secreto recién creado no puede seguir en pantalla al
+              cambiar de organización. */}
+          {!isPersonal && activeOrganizationId != null && (
+            <ClavesOrganizacionCard key={activeOrganizationId} organizationId={activeOrganizationId} />
+          )}
+        </div>
+      )}
     </SpaceShell>
   );
 }

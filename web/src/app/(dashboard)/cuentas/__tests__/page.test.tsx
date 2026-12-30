@@ -15,7 +15,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
   cuentas: [] as unknown[],
@@ -132,9 +132,9 @@ afterEach(() => {
 
 function fila(nombre: string): HTMLElement {
   const enlace = screen.getByRole("link", { name: nombre });
-  const tr = enlace.closest("tr");
-  if (!tr) throw new Error(`sin fila para ${nombre}`);
-  return tr;
+  const ficha = enlace.closest("li");
+  if (!ficha) throw new Error(`sin ficha para ${nombre}`);
+  return ficha;
 }
 
 describe("CuentasPage", () => {
@@ -170,13 +170,17 @@ describe("CuentasPage", () => {
     expect(screen.queryByText("Qué cuentan estas cifras")).toBeNull();
   });
 
-  it("un viewer no ve crear, editar ni dejar de seguir, y sabe por qué", () => {
+  it("un viewer no ve crear, editar ni dejar de seguir, y sabe por qué", async () => {
     estado.puedeEscribir = false;
     estado.rol = "viewer";
 
     render(<CuentasPage />);
 
     expect(screen.queryByRole("button", { name: /Nueva cuenta/ })).toBeNull();
+    // Editar y dejar de seguir viven en el menú de cada ficha, que llega aparte:
+    // se le da tiempo a cargar para que su ausencia signifique algo.
+    await act(async () => void (await import("../_components/cuenta-menu")));
+    expect(screen.queryByRole("button", { name: /Acciones de/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Dejar de seguir/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Etiquetas de/ })).toBeNull();
@@ -193,10 +197,14 @@ describe("CuentasPage", () => {
     expect(screen.getAllByRole("button", { name: /Nueva cuenta/ }).length).toBeGreaterThan(0);
   });
 
-  it("dejar de seguir avisa con deshacer, que rehace la cuenta con sus órganos", () => {
+  it("dejar de seguir avisa con deshacer, que rehace la cuenta con sus órganos", async () => {
     render(<CuentasPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Dejar de seguir Ayuntamiento de Madrid" }));
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Acciones de Ayuntamiento de Madrid" }), {
+      key: "Enter",
+    });
+    expect(await screen.findByRole("menuitem", { name: "Editar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dejar de seguir" }));
 
     expect(estado.dejar).toHaveBeenCalledTimes(1);
     const [variables, opciones] = estado.dejar.mock.calls[0] as [{ id: number }, { onSuccess: () => void }];

@@ -109,7 +109,7 @@ describe("StatusBadge — la banda es el chip único de banda", () => {
     const { container } = render(<StatusBadge value="Caliente" kind="band" />);
     const chip = container.querySelector('[data-slot="chip-banda"]');
     expect(chip).not.toBeNull();
-    expect(chip?.className).toContain("--score-hot");
+    expect(chip?.className).toContain("bg-cota-hot");
     // Una banda alta no es un error: sin la variante destructiva.
     expect(chip?.className).not.toMatch(/destructive/);
   });

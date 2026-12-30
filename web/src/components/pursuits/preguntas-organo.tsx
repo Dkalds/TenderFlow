@@ -10,7 +10,7 @@
  */
 import * as React from "react";
 import { Copy, Download, ExternalLink } from "lucide-react";
-import { Panel, PanelError, PanelLoading, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { Panel, PanelError, PanelLoading, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { PreguntaFila } from "@/components/pursuits/pregunta-organo";
 import { PlazoPreguntas, PropuestasPreguntas, type VerPagina } from "@/components/pursuits/preguntas-organo-propuestas";
@@ -136,7 +136,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
   if (error || !datos) {
     return (
       <Panel>
-        <SectionTitle>Preguntas al órgano</SectionTitle>
+        <PanelTitle title="Preguntas al órgano" />
         <PanelError
           variant="inline"
           title="No se pudieron cargar las preguntas"
@@ -172,9 +172,11 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
 
   return (
     <Panel aria-labelledby={tituloId}>
-      <SectionTitle hint="Lo que hay que aclarar antes de presentar la oferta">
-        <span id={tituloId}>Preguntas al órgano</span>
-      </SectionTitle>
+      <PanelTitle
+        id={tituloId}
+        title="Preguntas al órgano"
+        hint="Lo que hay que aclarar antes de presentar la oferta"
+      />
       <div className="space-y-5">
         <PlazoPreguntas datos={datos} onVerPagina={verPagina} />
         <PropuestasPreguntas
@@ -191,7 +193,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
         />
         {vivas.length > 0 ? (
           <section aria-label="Preguntas del equipo">
-            <h5 className={cn("mb-1.5", ROTULO_DATO)}>Preguntas del equipo</h5>
+            <h4 className={cn("mb-1.5", ROTULO_DATO)}>Preguntas del equipo</h4>
             {filas(vivas)}
           </section>
         ) : (

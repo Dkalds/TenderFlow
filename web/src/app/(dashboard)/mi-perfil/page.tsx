@@ -39,7 +39,7 @@ import { VistaPreviaCard } from "./_components/vista-previa-card";
 /** Título de una de las dos mitades del formulario. */
 function TituloSeccion({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <h2 id={id} className="font-display text-tf-lede font-semibold">
+    <h2 id={id} className="font-display text-tf-title font-semibold">
       {children}
     </h2>
   );
@@ -83,8 +83,8 @@ export default function MiPerfilPage() {
     <SpaceShell spaceKey="mi-perfil">
       <AvisoCambiosSinGuardar activo={perfil.dirty} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] xl:items-start">
-        <div className="space-y-6">
-          <p className="text-tf-meta text-muted-foreground">
+        <div className="space-y-8">
+          <p className="text-tf-body text-muted-foreground text-pretty">
             Decide cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado, por separado en cada
             organización. Las alertas por banda y las fichas de órgano usan la puntuación general.
             {perfil.hasProfile && data?.updated_at && ` Guardado el ${formatDateTime(data.updated_at)}.`}
@@ -176,7 +176,7 @@ export default function MiPerfilPage() {
           />
         </div>
 
-        <aside aria-label="Vista previa del Radar" className="xl:sticky xl:top-0 xl:max-w-xl">
+        <aside aria-label="Vista previa del Radar" className="xl:sticky xl:top-0">
           <VistaPreviaCard
             previa={previa.data}
             cargando={previa.cargando}

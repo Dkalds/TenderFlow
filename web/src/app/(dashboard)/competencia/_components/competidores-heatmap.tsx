@@ -21,7 +21,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { pasoIntensidad } from "../_hooks/casillas-ccaa";
 import type { HeatmapModel } from "../_hooks/competidores-cruces";
 
-/** Alto reservado para carga y vacío: diez filas y su cabecera. */
+/** Alto reservado para la carga: diez filas y su cabecera. */
 const ALTO = 300;
 
 /** Clase de cada paso de intensidad; el más alto invierte el texto. */
@@ -66,9 +66,9 @@ export function CompetidoresHeatmap({
         <PanelLoading height={ALTO} />
       ) : heatmap.empresas.length === 0 ? (
         <PanelEmpty
-          title="Sin adjudicaciones por comunidad"
-          hint="Ningún competidor con adjudicaciones en el ámbito actual o con esa búsqueda."
-          height={ALTO}
+          size="linea"
+          title="Sin adjudicaciones por comunidad."
+          hint="Ninguna adjudicación del ámbito, o de esa búsqueda, trae comunidad autónoma."
         />
       ) : (
         <>

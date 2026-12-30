@@ -72,7 +72,7 @@ describe("BarraInferior", () => {
       expect(enlace).not.toHaveAttribute("aria-current");
     }
     const mas = within(barra()).getByRole("button", { name: `Más, estás en ${espacio}` });
-    expect(mas).toHaveClass("text-foreground");
+    expect(mas).toHaveClass("text-rail-foreground");
   });
 
   it("cada destino se nombra como el espacio, igual que en la hoja «Más»", () => {

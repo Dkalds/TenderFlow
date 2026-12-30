@@ -7,23 +7,23 @@ viven aquí.
 Los colores replican ``web/src/lib/marca.ts`` (``MARCA_HEX``), que es la copia
 de la marca para lo que se pinta fuera del navegador. Si cambia allí, cambia
 aquí. Todo color de texto sobre blanco cumple 4,5:1 (WCAG AA); lo comprueba
-``tests/test_unit_email_html.py``. El naranja claro de la marca (``naranja``,
-``#F39349``) no está a propósito: sobre blanco no llega a 2,5:1.
+``tests/test_unit_email_html.py``. El verde claro de la marca (``acento``,
+``#52CB97``) no está a propósito: sobre blanco no llega a 2,5:1.
 """
 
 from __future__ import annotations
 
 #: ``MARCA_HEX.tinta``: texto principal.
-TINTA = "#0E0D0C"
-#: ``MARCA_HEX.oxido`` (el ``--primary`` del tema claro): enlaces y botones.
-OXIDO = "#9A4513"
+TINTA = "#0B1312"
+#: ``MARCA_HEX.brand`` (el ``--primary`` del tema claro): enlaces y botones.
+PINO = "#09674E"
 #: ``MARCA_HEX.papel``: fondo de cabeceras de tabla y bordes suaves.
-PAPEL = "#EFEEEB"
+PAPEL = "#EBF0EC"
 #: Texto secundario. ``marca.ts`` no tiene un gris válido sobre blanco (``gris``
-#: está pensado para ir sobre ``tinta`` y aquí daría 3:1), así que es el
-#: ``--muted-foreground`` del tema claro de ``web/src/app/globals.css``.
-SECUNDARIO = "#5E5850"
-#: Fondo del correo y texto sobre ``OXIDO``.
+#: está pensado para ir sobre ``tinta``), así que es el ``--muted-foreground``
+#: del tema claro de ``web/src/app/globals.css``.
+SECUNDARIO = "#4D5B58"
+#: Fondo del correo y texto sobre ``PINO``.
 BLANCO = "#FFFFFF"
 
 #: Estilo base del ``<body>``: 14 px para el cuerpo y las tablas. Solo el pie
@@ -33,7 +33,7 @@ ESTILO_BODY = (
     f"background:{BLANCO};line-height:1.5;margin:0 auto"
 )
 ESTILO_PIE = f"font-size:12px;color:{SECUNDARIO}"
-ESTILO_ENLACE = f"color:{OXIDO}"
+ESTILO_ENLACE = f"color:{PINO}"
 
 
 def abrir_documento(*, max_ancho: int = 640) -> str:
@@ -41,7 +41,7 @@ def abrir_documento(*, max_ancho: int = 640) -> str:
 
     ``color-scheme: light`` le dice al cliente que el correo está pensado para
     fondo claro: sin eso, algunos invierten los colores en modo oscuro y el
-    óxido sobre negro deja de leerse.
+    pino sobre negro deja de leerse.
     """
     return (
         '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'

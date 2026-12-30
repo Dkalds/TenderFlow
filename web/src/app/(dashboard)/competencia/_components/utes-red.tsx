@@ -15,13 +15,13 @@
  */
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
 import { RED_ALTO, RED_ANCHO, type RedMarcada } from "../_hooks/utes-red";
 
 const PRIMARIO = "hsl(var(--primary))";
-const COLOR_LINEA = CHART_SERIES[1];
+const COLOR_LINEA = SERIES_SOBRIAS[2];
 
 /** Opacidad de una línea según lo que le toque de la selección. */
 const OPACIDAD_LINEA = { normal: 0.6, resaltada: 0.9, atenuada: 0.14 } as const;
@@ -159,13 +159,13 @@ export function UtesRed({
         <PanelLoading height={RED_ALTO} />
       ) : pares === 0 ? (
         <PanelEmpty
+          size="sm"
           title="Ningún par de socios"
           hint={
             alcance
               ? `${alcance} Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.`
               : "Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."
           }
-          height={RED_ALTO}
         />
       ) : (
         <>

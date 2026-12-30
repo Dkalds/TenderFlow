@@ -159,7 +159,7 @@ export function NextActionEditor({
         size="sm"
         disabled={!dirty || updatePursuit.isPending}
         onClick={guardar}
-        className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary w-full"
+        className="w-full"
       >
         {updatePursuit.isPending ? "Guardando…" : "Guardar"}
       </Button>

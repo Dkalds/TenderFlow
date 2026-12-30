@@ -9,7 +9,7 @@
 import { PanelError } from "@/components/console/panel";
 
 import { useTendenciasCpvView } from "../_hooks/use-tendencias-cpv-view";
-import { TendenciasCpvForecast, TendenciasCpvSeries, TendenciasCpvTop } from "./tendencias-cpv-graficos";
+import { TendenciasCpvForecast, TendenciasCpvSeries } from "./tendencias-cpv-graficos";
 import { TendenciasCpvSelector } from "./tendencias-cpv-selector";
 import { TendenciasCpvTabla } from "./tendencias-cpv-tabla";
 import { TitularVista } from "./titular-vista";
@@ -43,16 +43,8 @@ export default function TendenciasCpvView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Tendencias por CPV"
         titular={isLoading ? null : titularCpv(topCpvs[0])}
         pregunta="Cómo evoluciona el importe de cada CPV"
-      />
-
-      <TendenciasCpvSelector
-        allCpvs={allCpvs}
-        effectiveCpvs={effectiveCpvs}
-        onToggle={toggleCpv}
-        isLoading={isLoading}
       />
 
       <TendenciasCpvSeries
@@ -62,7 +54,14 @@ export default function TendenciasCpvView() {
         showForecast={showForecast}
         onToggleForecast={() => setShowForecast((f) => !f)}
         isLoading={isLoading}
-      />
+      >
+        <TendenciasCpvSelector
+          allCpvs={allCpvs}
+          effectiveCpvs={effectiveCpvs}
+          onToggle={toggleCpv}
+          isLoading={isLoading}
+        />
+      </TendenciasCpvSeries>
 
       {showForecast && (
         <TendenciasCpvForecast
@@ -75,9 +74,12 @@ export default function TendenciasCpvView() {
         />
       )}
 
-      <TendenciasCpvTop topCpvs={topCpvs} isLoading={isLoading} />
-
-      <TendenciasCpvTabla filas={cpvTableData} onToggle={toggleCpv} isLoading={isLoading} />
+      <TendenciasCpvTabla
+        filas={cpvTableData}
+        effectiveCpvs={effectiveCpvs}
+        onToggle={toggleCpv}
+        isLoading={isLoading}
+      />
     </div>
   );
 }

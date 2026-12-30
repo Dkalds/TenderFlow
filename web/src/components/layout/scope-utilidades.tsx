@@ -35,8 +35,13 @@ export function UtilidadesBarra({
           propia exportación con el corte de esa sección, y dos botones con la
           misma etiqueta a cuatro dedos de distancia no se distinguen. Este
           saca lo que gobierna esta barra, el ámbito activo; sin ámbito no
-          está, porque bajaba licitaciones que esa pantalla no enseña. */}
-      {filtersApply && <ExportarDiferido label="Exportar ámbito" extraParams={extraParams} />}
+          está, porque bajaba licitaciones que esa pantalla no enseña. Por
+          debajo de `lg` queda el icono: con el texto, la campana se salía. */}
+      {filtersApply && (
+        <span className="contents max-lg:[&_button>span]:sr-only">
+          <ExportarDiferido label="Exportar ámbito" extraParams={extraParams} />
+        </span>
+      )}
       <CampanaDiferida />
     </div>
   );

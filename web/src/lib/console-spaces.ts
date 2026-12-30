@@ -333,7 +333,7 @@ export function landingHref(space: ConsoleSpace): string {
  * Espacio que absorbió una ruta heredada, si la absorbió alguno.
  *
  * La ruta de una vista que después se fundió en otra (`/feature-flags`, hoy una
- * sección de Ops › Administración) sigue siendo del mismo espacio: se devuelve
+ * sección de Ops › Accesos y claves) sigue siendo del mismo espacio: se devuelve
  * la vista donde vive ahora, que es la única que existe.
  */
 export function spaceAbsorbing(slug: string): { space: ConsoleSpace; view: string } | undefined {

@@ -22,8 +22,10 @@ import type { TecnologiasResponse } from "../_hooks/use-tecnologias-view";
 export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse | undefined; isLoading: boolean }) {
   return (
     // La tecnología líder es el titular de la vista: aquí no se repite.
-    <StatStrip columns={3}>
+    <StatStrip columns={4}>
       <StatCell
+        destacado
+        className="col-span-2"
         label="Tecnologías detectadas"
         value={formatNumber(data?.n_tecnologias ?? 0)}
         hint={data?.sin_clasificar ? `${formatNumber(data.sin_clasificar)} licitaciones sin clasificar` : undefined}
@@ -35,6 +37,8 @@ export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse
         loading={isLoading}
       />
       <StatCell
+        // Tras la protagonista quedan dos celdas: sin esto la última ocuparía otra fila entera.
+        className="max-md:!col-span-1"
         label="Tasa de adjudicación"
         value={valorOEmpty(data?.tasa_adjudicacion_media, formatPercent)}
         hint="Media por tecnología"

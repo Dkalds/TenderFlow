@@ -54,7 +54,7 @@ export default function AjustesPage() {
     <SpaceShell spaceKey="ajustes" view={effective} onViewChange={setView}>
       {/* Un solo ancho para las cinco: cada vista llevaba el suyo y el contenido
           saltaba al cambiar de pestaña. */}
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="w-full max-w-5xl">
         <View ancla={fusionada?.ancla} />
       </div>
     </SpaceShell>

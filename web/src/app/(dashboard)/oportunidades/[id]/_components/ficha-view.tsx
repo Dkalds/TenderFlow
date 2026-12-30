@@ -3,32 +3,28 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { PursuitLoteBadge, loteEtiqueta, plazoVisual } from "@/components/pursuits/pursuit-presenters";
-import { ChecklistGoNoGo } from "@/components/pursuits/checklist-go-no-go";
-import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
-import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
-import { Panel, PanelError, PanelLoading, PanelTabs, panelDePestana } from "@/components/console/panel";
+import { Panel, PanelError, PanelLoading, panelDePestana } from "@/components/console/panel";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuit } from "@/hooks/use-pursuits";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { llevarA } from "../../_lib/llevar-a";
 import type { LugarPaso } from "../../_lib/salida-fase";
-import { AccionesCabecera } from "./acciones-cabecera";
 import { ANCLA_CAMPOS, CamposCompletos } from "./campos-completos";
 import { ColumnaDatos, type Editable } from "./columna-datos";
 import { DecisionComite } from "./decision-comite";
+import { FichaCabecera } from "./ficha-cabecera";
 import { FichaEsqueleto } from "./ficha-esqueleto";
+import { FilasPlegables, Tramo } from "./fila-plegable";
 import { HistorialFicha } from "./historial-ficha";
 import { MatrizPlegada } from "./matriz-plegada";
-import { PathFases } from "./path-fases";
 import { PrecargaFicha, idDeRuta } from "./precarga-ficha";
-import { SalidaDeFase } from "./salida-fase";
-import { PestanaDiferida, pestanasDeFicha, type TabKey } from "./secciones-diferidas";
+import { QueToca } from "./que-toca";
+import { PestanaDiferida, type TabKey } from "./secciones-diferidas";
 
 const RevisionOferta = dynamic(() => import("./revision-oferta").then((modulo) => modulo.RevisionOferta), {
-  loading: () => <PanelLoading height={140} />,
+  loading: () => <PanelLoading height={56} />,
 });
 
 const TareasOferta = dynamic(() => import("./tareas-oferta").then((modulo) => modulo.TareasOferta), {
@@ -54,18 +50,25 @@ const AdjudicacionDetectada = dynamic(
 );
 
 /** Los paneles del Resumen a los que lleva un paso pendiente. */
-const ANCLA_DE_LUGAR = { decision: "ficha-decision", contraste: "ficha-requisitos", kit: "ficha-kit" } as const;
+const ANCLA_DE_LUGAR = {
+  decision: "ficha-decision",
+  contraste: "ficha-requisitos",
+  kit: "ficha-kit",
+} as const;
+
+const REJILLA = "grid items-start gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_340px]";
 
 /**
- * Ficha de la oportunidad — el checklist primero.
+ * Ficha de la oportunidad, en tres preguntas: dónde está, qué toca y cuánto
+ * vale.
  *
- * La cabecera dice **en qué punto del workflow está**; el primer bloque, qué
- * pide el pliego y si la organización lo cumple (`cumple | no_cumple |
- * desconocido`, D54 del plan 2026-10), y el siguiente, qué falta para salir
- * de la fase y cuál es el único paso posible. La matriz ponderada, que en
- * producción no tenía ni una puntuación, va plegada al final
- * (`matriz-plegada.tsx`). Avanzar, decidir y apuntar la próxima acción
- * mandan cada uno su propio PATCH con `expected_version`.
+ * La cabecera dice **en qué punto del workflow está** (`ficha-cabecera.tsx`);
+ * el primer tramo, qué pide el pliego y si la organización lo cumple, qué falta
+ * para salir de la fase y la decisión (`que-toca.tsx`); la columna de datos,
+ * cuánto vale y para cuándo. Debajo, preparar la oferta, y al final el
+ * historial y lo que se usa de vez en cuando, plegado. Avanzar, decidir y
+ * apuntar la próxima acción mandan cada uno su propio PATCH con
+ * `expected_version`.
  *
  * En `xl` la ficha se parte: a la izquierda lo que se trabaja, a la derecha los
  * datos y la próxima acción, fijos, con la cabecera fija y el scroll en la
@@ -85,6 +88,7 @@ export function FichaOportunidad() {
   const [tab, setTab] = React.useState<TabKey>("resumen");
   const [editando, setEditando] = React.useState<Editable | null>(null);
   const [camposAbiertos, setCamposAbiertos] = React.useState(false);
+  const [entregaAbierta, setEntregaAbierta] = React.useState(false);
   const idUrl = idDeRuta(params.id);
   // F1.6 — el id de la oportunidad es la clave del objeto etiquetable. Mientras
   // llega el pursuit vale el de la URL, que es el mismo: la petición sale ya.
@@ -118,6 +122,7 @@ export function FichaOportunidad() {
     return (
       <div className="grid h-full place-items-center p-10">
         {precarga}
+        <h1 className="sr-only">Oportunidad</h1>
         <PanelError
           title="No se pudo abrir esta oportunidad"
           error={error}
@@ -128,8 +133,6 @@ export function FichaOportunidad() {
     );
   }
 
-  const alcance = loteEtiqueta(pursuit);
-  const plazo = plazoVisual(pursuit.tender_deadline);
   const version = `${pursuit.id}:${pursuit.version}`;
 
   const completar = (lugar: LugarPaso) => {
@@ -169,73 +172,18 @@ export function FichaOportunidad() {
           <ScrollEdgeDelProveedor />
         </div>
       </ScrollEdgeProvider>
-      <header className="border-divider bg-card flex-none border-b px-4 pt-3.5">
-        {/* Bajo `md` las acciones van debajo del título: en la misma fila sus
-            ~290px dejaban el título a una palabra por línea. */}
-        <div className="flex flex-col gap-2 break-words lg:flex-row lg:items-start lg:gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground text-tf-micro font-mono break-all">{pursuit.licitacion_id}</span>
-              {/* El lote va aquí y no en el título: dos oportunidades del mismo
-                  expediente comparten título y sólo el lote las separa. */}
-              {alcance ? (
-                <PursuitLoteBadge pursuit={pursuit} />
-              ) : (
-                <span className="text-muted-foreground text-tf-micro">Expediente completo</span>
-              )}
-              <EtiquetaChips etiquetas={etiquetas.data?.[objetoId]} />
-              <EtiquetasEditor
-                objetoTipo="oportunidad"
-                objetoId={objetoId}
-                aplicadas={etiquetas.data?.[objetoId]}
-                descripcion="esta oportunidad"
-              />
-            </div>
-
-            <h1 className="font-display text-tf-title max-w-[74ch] font-semibold text-pretty">
-              {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
-            </h1>
-
-            <p className="text-muted-foreground text-tf-body mt-1">
-              {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`} ·{" "}
-              {pursuit.responsible_name ?? "Sin responsable"}
-            </p>
-            {tab === "resumen" && (
-              <nav aria-label="Acciones rápidas de la oportunidad" className="mt-2 xl:hidden">
-                <p className="text-tf-meta">
-                  {plazo?.banda === "pasado" ? "Vencido" : "Plazo"}: {plazo?.fecha ?? "sin confirmar"}
-                  {plazo?.hora && ` · ${plazo.hora} (hora peninsular)`}
-                </p>
-                <div className="mt-1 flex flex-wrap gap-2">
-                  <Button className="min-h-11" variant="outline" onClick={() => completar("decision")}>
-                    GO / NO-GO
-                  </Button>
-                  <Button className="min-h-11" variant="outline" onClick={() => completar("responsable")}>
-                    Responsable
-                  </Button>
-                  <Button className="min-h-11" variant="outline" onClick={() => llevarA("ficha-entrega")}>
-                    Entrega
-                  </Button>
-                </div>
-              </nav>
-            )}
-          </div>
-
-          <AccionesCabecera pursuit={pursuit} />
-        </div>
-
-        <PathFases pursuit={pursuit} className="mt-3.5" />
-
-        <div className="mt-3">
-          <PanelTabs
-            label="Secciones de la oportunidad"
-            idBase="ficha"
-            value={tab}
-            onChange={setTab}
-            tabs={pestanasDeFicha(pursuit)}
-          />
-        </div>
-      </header>
+      <FichaCabecera
+        pursuit={pursuit}
+        objetoId={objetoId}
+        etiquetas={etiquetas.data}
+        tab={tab}
+        onTab={setTab}
+        onCompletar={completar}
+        onEntrega={() => {
+          setEntregaAbierta(true);
+          requestAnimationFrame(() => llevarA("ficha-entrega"));
+        }}
+      />
 
       {/* Solo en `xl` es esta la caja con scroll, y solo ahí la columna de
           datos es `sticky`: por debajo scrollea la raíz, cabecera incluida.
@@ -243,19 +191,18 @@ export function FichaOportunidad() {
           `xl`: sin él, los `<select>` ocultos del editor colgaban del viewport
           y el documento medía 1356 px a 1366×768. En la raíz solo movería el
           desborde a `#main-content`. */}
-      <div className="px-4 pt-4 pb-8 xl:relative xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+      <div className="px-4 pt-5 pb-10 md:px-6 xl:relative xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         <div {...panelDePestana("ficha", tab)} className="rounded-md">
           {tab === "resumen" ? (
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className={cn(REJILLA, "gap-y-8")}>
+              {/* Qué toca. Sin titular propio: lo es el de la salida de fase. */}
               <div className="flex min-w-0 flex-col gap-3">
                 {/* Cierre asistido: sólo aparece cuando la ingesta ya conoce una
                     adjudicación de este expediente. */}
                 {pursuit.adjudicacion && <AdjudicacionDetectada pursuit={pursuit} />}
-                {/* D54: lo primero es qué pide el pliego y si la organización
-                    lo cumple; la decisión se toma debajo, con eso delante. */}
-                <ChecklistGoNoGo
-                  pursuitId={pursuit.id}
-                  licitacionId={pursuit.licitacion_id}
+                <QueToca
+                  pursuit={pursuit}
+                  onCompletar={completar}
                   onAbrirPliego={() => {
                     setTab("pliego");
                     // El enlace desaparece con la pestaña: el foco va a la
@@ -263,27 +210,37 @@ export function FichaOportunidad() {
                     requestAnimationFrame(() => document.getElementById("ficha-tab-pliego")?.focus());
                   }}
                 />
-                <SalidaDeFase pursuit={pursuit} onCompletar={completar} />
-                <div id="ficha-entrega" tabIndex={-1}>
-                  <RevisionOferta key={pursuit.id} pursuit={pursuit} />
-                </div>
                 <DecisionComite key={version} pursuit={pursuit} />
               </div>
 
               {columnaDatos}
 
-              {/* El trabajo de la oferta, lo que ha pasado y, plegados, la
-                  matriz ponderada y el formulario entero. */}
-              <div className="flex min-w-0 flex-col gap-3 xl:col-start-1">
-                <TareasOferta key={pursuit.id} pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
-                <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
-                <HistorialFicha pursuit={pursuit} miembros={miembros.data ?? []} />
-                <MatrizPlegada pursuit={pursuit} />
-                <CamposCompletos pursuit={pursuit} abierto={camposAbiertos} onAlternar={setCamposAbiertos} />
+              <div className="flex min-w-0 flex-col gap-8 xl:col-start-1">
+                <Tramo titulo="Preparar la oferta">
+                  <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
+                  <FilasPlegables>
+                    <TareasOferta key={pursuit.id} pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
+                    <div id="ficha-entrega" tabIndex={-1} className="outline-none">
+                      <RevisionOferta
+                        key={pursuit.id}
+                        pursuit={pursuit}
+                        abierta={entregaAbierta}
+                        onAlternar={setEntregaAbierta}
+                      />
+                    </div>
+                  </FilasPlegables>
+                </Tramo>
+                <Tramo titulo="Historial y ajustes">
+                  <FilasPlegables>
+                    <HistorialFicha pursuit={pursuit} miembros={miembros.data ?? []} />
+                    <MatrizPlegada pursuit={pursuit} />
+                    <CamposCompletos pursuit={pursuit} abierto={camposAbiertos} onAlternar={setCamposAbiertos} />
+                  </FilasPlegables>
+                </Tramo>
               </div>
             </div>
           ) : tab === "pliego" || tab === "precio" ? (
-            <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className={REJILLA}>
               <div className="min-w-0">
                 <PestanaDiferida tab={tab} pursuit={pursuit} />
               </div>

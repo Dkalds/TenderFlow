@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { EMPTY, formatCompactCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { cn, EMPTY, formatCompactCurrency, formatDate, formatNumber } from "@/lib/utils";
 import { Panel, PanelError, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { RadarQualityTabla } from "@/components/pursuits/radar-quality";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
@@ -11,7 +11,7 @@ import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { useMetricasPeriodo } from "../_hooks/use-metricas-periodo";
 import { PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo, type PeriodoClave } from "@/lib/periodo";
 import { FunnelPanel } from "./rendimiento/funnel-panel";
-import { CierresPorMotivo } from "./rendimiento/perdidas-por-motivo";
+import { CierresPorMotivo, faltanCierres } from "./rendimiento/perdidas-por-motivo";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { ValorPonderado } from "./rendimiento/valor-ponderado";
 
@@ -81,6 +81,9 @@ export default function RendimientoView() {
     );
   }
 
+  const conDatos = isPending || (data?.pursuits_identified ?? 0) > 0;
+  const perdidas = data ? perdidasAnteOtro(data) : 0;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -88,12 +91,19 @@ export default function RendimientoView() {
         <p className="text-tf-meta text-muted-foreground">{ventanaDelPayload(data)}</p>
       </div>
 
-      <StatStrip columns={4}>
+      <StatStrip columns={5}>
         <StatCell
           label="Tasa de éxito"
+          destacado
+          className="col-span-2"
           loading={isPending}
-          value={data?.win_rate != null ? `${Math.round(data.win_rate * 100)}%` : EMPTY}
-          hint="Sobre ganadas + perdidas"
+          value={data?.win_rate != null ? `${Math.round(data.win_rate * 100)} %` : EMPTY}
+          // Con la muestra al lado, un 100 % de un solo cierre no engaña.
+          hint={
+            data
+              ? `${formatNumber(data.pursuits_won)} ${data.pursuits_won === 1 ? "ganada" : "ganadas"} y ${formatNumber(perdidas)} ${perdidas === 1 ? "perdida" : "perdidas"}`
+              : "Sobre ganadas y perdidas"
+          }
         />
         <StatCell
           label="Importe adjudicado"
@@ -109,8 +119,10 @@ export default function RendimientoView() {
         />
         <StatCell
           label="Perdidas"
+          // Tras la destacada quedan tres: a dos columnas, esta cierra la fila.
+          className="max-lg:col-span-2"
           loading={isPending}
-          value={data ? formatNumber(perdidasAnteOtro(data)) : EMPTY}
+          value={data ? formatNumber(perdidas) : EMPTY}
           hint={
             data?.pursuits_desiertas
               ? `Aparte, ${formatNumber(data.pursuits_desiertas)} desiertas o anuladas`
@@ -119,34 +131,54 @@ export default function RendimientoView() {
         />
       </StatStrip>
 
-      <FunnelPanel metrics={data} cargando={isPending} onAbrirRadar={() => router.push("/radar")} />
-
-      {data && data.pursuits_identified > 0 ? (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className={cn("grid", conDatos ? "lg:col-span-3" : "lg:col-span-5")}>
+          <FunnelPanel metrics={data} cargando={isPending} onAbrirRadar={() => router.push("/radar")} />
+        </div>
+        {conDatos && data ? (
+          <div className="grid lg:col-span-2">
             <ValorPonderado metrics={data} />
-            <div className="space-y-4">
-              <CierresPorMotivo metrics={data} />
-            </div>
           </div>
+        ) : null}
+      </div>
 
-          {/*
-           * ¿Lo que el Radar puso arriba es lo que el equipo ganó?
-           *
-           * `radar_quality` viajaba en `/pursuits/metrics` y sólo lo leían
-           * Dirección y una nota del propio Radar. Aquí es panel propio porque
-           * es la otra mitad del rendimiento: el embudo dice cuánto se
-           * convierte y esto dice si se está trabajando lo que había que
-           * trabajar. Cuando el backend no manda la métrica —ninguna
-           * oportunidad con banda sellada— el panel lo dice; no se pinta una
-           * tabla de ceros.
-           */}
-          <Panel>
-            <PanelTitle title="Calidad del Radar" hint="Qué pasó con lo que cada banda puso por delante" />
-            <RadarQualityTabla calidad={data.radar_quality} />
-          </Panel>
-        </>
-      ) : null}
+      {conDatos && data ? <MotivosYRadar metrics={data} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Por qué se pierde, y si lo que el Radar puso arriba es lo que el equipo ganó.
+ *
+ * `radar_quality` es la otra mitad del rendimiento: el embudo dice cuánto se
+ * convierte y esto dice si se está trabajando lo que había que trabajar. Cuando
+ * el backend no manda la métrica —ninguna oportunidad con banda sellada— se
+ * dice; no se pinta una tabla de ceros.
+ *
+ * Si ninguna de las dos cosas tiene todavía muestra comparten un panel: dos
+ * hojas para decir dos veces que no hay datos es hueco, no información.
+ */
+function MotivosYRadar({ metrics }: { metrics: PursuitMetrics }) {
+  const faltan = faltanCierres(metrics);
+  const radar = (
+    <div>
+      <PanelTitle title="Calidad del Radar" hint="Qué pasó con lo que cada banda puso por delante" />
+      <RadarQualityTabla calidad={metrics.radar_quality} />
+    </div>
+  );
+  if (faltan && !metrics.radar_quality?.bandas?.length) {
+    return (
+      <Panel className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+        {faltan}
+        {radar}
+      </Panel>
+    );
+  }
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      {faltan ? <Panel>{faltan}</Panel> : <CierresPorMotivo metrics={metrics} />}
+      {/* Con los dos repartos delante es el tercero: solo en su fila, la ocupa entera. */}
+      <Panel className="lg:odd:last:col-span-2">{radar}</Panel>
     </div>
   );
 }

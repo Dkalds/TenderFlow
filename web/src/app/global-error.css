@@ -11,24 +11,24 @@
  * falla hasta que esta hoja la siga.
  *
  * En claro, el texto secundario es la tinta al 72 % (`B8`) sobre el papel: el
- * gris de la marca da 2,7:1 sobre papel y no llega a AA; así llega a ~7:1.
+ * gris de la marca, pensado para ir sobre tinta, ahí no llega a AA.
  */
 :root {
   color-scheme: dark;
-  --ge-fondo: #0E0D0C;
-  --ge-texto: #EFEEEB;
-  --ge-tenue: #98928B;
-  --ge-acento: #F39349;
-  --ge-sobre-acento: #0E0D0C;
+  --ge-fondo: #0B1312;
+  --ge-texto: #EBF0EC;
+  --ge-tenue: #A4B2AB;
+  --ge-acento: #52CB97;
+  --ge-sobre-acento: #0B1312;
 }
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --ge-fondo: #EFEEEB;
-    --ge-texto: #0E0D0C;
-    --ge-tenue: #0E0D0CB8;
-    --ge-acento: #9A4513;
-    --ge-sobre-acento: #EFEEEB;
+    --ge-fondo: #EBF0EC;
+    --ge-texto: #0B1312;
+    --ge-tenue: #0B1312B8;
+    --ge-acento: #09674E;
+    --ge-sobre-acento: #EBF0EC;
   }
 }
 .ge-cuerpo {

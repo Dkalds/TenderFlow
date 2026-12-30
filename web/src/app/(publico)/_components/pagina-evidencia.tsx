@@ -1,90 +1,115 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { ANCLA_SOLICITUD } from "@/lib/contacto";
+import { slugificar } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { CONTENIDO } from "../_content/landing";
-import { CTA_PRIMARIO, KICKER, TITULO_SECCION } from "./piel-publica";
+import { BandaPagina, EntradaBanda } from "./banda-pagina";
+import { CTA_PRIMARIO, TITULO_SECCION } from "./piel-publica";
 
 export interface SeccionEvidencia {
   titulo: string;
   texto: string[];
   puntos?: string[];
+  /** El dibujo de lo que dice la prosa, tras ella y antes de los puntos. */
+  figura?: ReactNode;
 }
 
 /**
  * Plantilla de las tres páginas de evidencia: /cobertura, /metodologia y
- * /seguridad.
+ * /seguridad. Son textos largos que se consultan por partes, así que desde `lg`
+ * el índice de secciones acompaña a la lectura; en móvil, donde ocuparía una
+ * pantalla antes del texto, no está.
  *
- * Sin los numerales 01/02/03 al margen ni un check naranja por viñeta
- * (auditoría F46): son justo lo que la portada retiró como esqueleto de
- * plantilla, y aquí seguían. Las secciones se separan por filete y los puntos
- * van en una lista con filete a la izquierda; el rótulo es el `KICKER` de toda
- * la superficie pública.
+ * `children` va tras las secciones y antes del cierre: es donde /cobertura pone
+ * el inventario que lee de la API.
  */
 export function PaginaEvidencia({
-  kicker,
   titulo,
   introduccion,
   secciones,
+  masSecciones = [],
+  children,
 }: {
-  kicker: string;
   titulo: string;
   introduccion: string;
   secciones: SeccionEvidencia[];
+  /** Titulares de las secciones que van en `children`, para el índice; su `id` es el titular en slug. */
+  masSecciones?: readonly string[];
+  children?: ReactNode;
 }) {
   return (
-    <article className="mx-auto w-full max-w-4xl px-6 py-12 md:py-16">
-      <Link
-        href="/"
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+    <article>
+      <BandaPagina
+        conHoja={false}
+        titulo={titulo}
+        antes={
+          <Link
+            href="/"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-8 inline-flex min-h-8 items-center gap-2 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Volver a TenderFlow
+          </Link>
+        }
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Volver a TenderFlow
-      </Link>
+        <EntradaBanda>{introduccion}</EntradaBanda>
+      </BandaPagina>
 
-      <header className="mt-10 max-w-3xl">
-        <p className={KICKER}>{kicker}</p>
-        <h1 className="font-display mt-3 text-4xl leading-tight font-semibold tracking-[-0.02em] text-balance md:text-5xl">
-          {titulo}
-        </h1>
-        <p className="text-muted-foreground mt-5 text-lg leading-relaxed text-pretty">{introduccion}</p>
-      </header>
-
-      <div className="mt-12">
-        {secciones.map((seccion) => (
-          <section key={seccion.titulo} className="border-divider border-t py-9">
-            <div className="max-w-[68ch]">
-              <h2 className={TITULO_SECCION}>{seccion.titulo}</h2>
-              {seccion.texto.map((parrafo) => (
-                <p key={parrafo} className="text-muted-foreground mt-4 text-base leading-relaxed">
-                  {parrafo}
-                </p>
+      <div className="mx-auto w-full max-w-6xl px-6 pb-16">
+        <div className="gap-x-16 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <nav aria-label="En esta página" className="hidden lg:block">
+            <ul className="sticky top-24 mt-16 space-y-1">
+              {[...secciones.map((seccion) => seccion.titulo), ...masSecciones].map((nombre) => (
+                <li key={nombre}>
+                  <a
+                    href={`#${slugificar(nombre)}`}
+                    className="text-muted-foreground hover:text-primary focus-visible:ring-ring block rounded-sm py-1.5 text-sm leading-snug transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    {nombre}
+                  </a>
+                </li>
               ))}
-              {seccion.puntos ? (
-                <ul className="border-divider mt-6 space-y-3 border-l pl-4">
-                  {seccion.puntos.map((punto) => (
-                    <li key={punto} className="text-sm leading-relaxed md:text-base">
-                      {punto}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </section>
-        ))}
-      </div>
+            </ul>
+          </nav>
 
-      <footer className="border-divider mt-4 border-t pt-10">
-        <p className={cn(TITULO_SECCION, "max-w-[34ch]")}>Contrasta estas reglas con tus propios expedientes.</p>
-        {/* Misma etiqueta que los otros cuatro CTA del sitio. Decía «Solicitar
-            revisión», que nombraba una acción distinta de la que ocurre y
-            rompía el recuento del test que exige que todos los botones de
-            acceso lleven al mismo formulario. */}
-        <Link href={`/#${ANCLA_SOLICITUD}`} className={cn(CTA_PRIMARIO, "mt-6 px-5")}>
-          {CONTENIDO.ctaPrimario}
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      </footer>
+          <div className="divide-divider divide-y">
+            {secciones.map((seccion) => (
+              <section key={seccion.titulo} id={slugificar(seccion.titulo)} className="scroll-mt-20 py-12 md:py-16">
+                <h2 className={cn(TITULO_SECCION, "max-w-[28ch]")}>{seccion.titulo}</h2>
+                {seccion.texto.map((parrafo) => (
+                  <p key={parrafo} className="mt-5 max-w-[66ch] text-base leading-relaxed text-pretty md:text-lg">
+                    {parrafo}
+                  </p>
+                ))}
+                {seccion.figura && <div className="mt-10">{seccion.figura}</div>}
+                {seccion.puntos ? (
+                  <ul className="divide-divider-subtle mt-8 max-w-[72ch] divide-y">
+                    {seccion.puntos.map((punto) => (
+                      <li key={punto} className="text-muted-foreground py-3 text-base leading-relaxed">
+                        {punto}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ))}
+          </div>
+        </div>
+
+        {children}
+
+        <footer className="dark bg-rail text-foreground rounded-xl p-7 sm:flex sm:items-center sm:justify-between sm:gap-10 sm:p-10">
+          <p className={cn(TITULO_SECCION, "max-w-[34ch]")}>Contrasta estas reglas con tus propios expedientes.</p>
+          {/* La misma etiqueta que los demás CTA del sitio: hay un test que
+              exige que todos los botones de acceso lleven al mismo formulario. */}
+          <Link href={`/#${ANCLA_SOLICITUD}`} className={cn(CTA_PRIMARIO, "mt-6 shrink-0 sm:mt-0")}>
+            {CONTENIDO.ctaPrimario}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </footer>
+      </div>
     </article>
   );
 }

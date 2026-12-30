@@ -39,9 +39,10 @@ const ITEMS = {
 };
 
 describe("DocumentosBlock", () => {
-  it("renders nothing when there are no documents and no ficha link", () => {
-    const { container } = withData("L-empty", { items: [] }, <DocumentosBlock licitacionId="L-empty" />);
-    expect(container.firstChild).toBeNull();
+  it("says so when there are no documents and no ficha link, without promising one", () => {
+    withData("L-empty", { items: [] }, <DocumentosBlock licitacionId="L-empty" />);
+    expect(screen.getByText("No hemos indexado pliegos de este expediente.")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("offers the PLACSP ficha when there are no documents but a ficha link", () => {

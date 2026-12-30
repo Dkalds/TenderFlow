@@ -46,11 +46,7 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
   });
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      className="border-divider flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3"
-    >
+    <form onSubmit={submit} noValidate className="border-divider flex flex-wrap items-end gap-2 border-b pb-4">
       <Field label="Correo de la persona" htmlFor={CAMPO_CORREO} className="min-w-56 flex-1">
         <Input
           id={CAMPO_CORREO}

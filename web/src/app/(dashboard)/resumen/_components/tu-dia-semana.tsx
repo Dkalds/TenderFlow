@@ -17,9 +17,56 @@ import {
   tipoDeFecha,
   tituloDe,
 } from "@/app/(dashboard)/mi-pipeline/_components/agenda/agenda-texto";
-import { cn, formatCompactCurrency } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { ROTULO_DATO } from "@/components/console/panel";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import type { TonoCarril, TramoSemana } from "./tu-dia-semana-data";
+import type { DiaSemana, TonoCarril, TramoSemana } from "./tu-dia-semana-data";
+
+/** Bloques apilados por día antes de pasar a texto: los que caben en el alto de la tira. */
+const TOPE_BLOQUES_DIA = 4;
+
+/**
+ * El perfil de la semana: una columna por día con un bloque apilado por
+ * compromiso, así que un viernes cargado se ve más alto antes de leer nada. El
+ * recuento va escrito para el lector de pantalla.
+ */
+export function TiraDeDias({ dias, etiquetadaPor }: { dias: DiaSemana[]; etiquetadaPor: string }) {
+  return (
+    <ol aria-labelledby={etiquetadaPor} className="grid grid-cols-8 gap-1 sm:gap-2">
+      {dias.map((dia) => {
+        const visibles = Math.min(dia.n, TOPE_BLOQUES_DIA);
+        return (
+          <li
+            key={dia.clave}
+            className={cn(
+              "flex min-w-0 flex-col items-center rounded-md px-1 pt-2 pb-1.5 sm:px-2",
+              dia.hoy ? "bg-accent" : dia.findeSemana && "bg-muted/40",
+            )}
+          >
+            <span className={cn(ROTULO_DATO, dia.hoy && "text-primary font-semibold")}>{dia.etiqueta}</span>
+            <span
+              className={cn("tf-tnum text-tf-lede font-semibold", dia.n === 0 && !dia.hoy && "text-muted-foreground")}
+            >
+              {dia.numero}
+            </span>
+            <span className="sr-only">: {dia.n === 1 ? "1 compromiso" : `${formatNumber(dia.n)} compromisos`}</span>
+            <span
+              aria-hidden="true"
+              className="border-border order-first mb-1.5 flex h-14 w-full flex-col items-center justify-end gap-0.5 border-b pb-px"
+            >
+              {dia.n > visibles && (
+                <span className="tf-tnum text-tf-micro text-muted-foreground font-medium">+{dia.n - visibles}</span>
+              )}
+              {Array.from({ length: visibles }, (_, indice) => (
+                <span key={indice} className="bg-primary h-2 w-full max-w-10 flex-none rounded-sm" />
+              ))}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 /**
  * La clase de fecha en una palabra: el carril es estrecho y «Plazo de
@@ -69,14 +116,14 @@ function TarjetaCompromiso({ item }: { item: PipelineAgendaItem }) {
         </span>
         <span className={cn(FORMA_CHIP_PLAZO, "flex-none", claseChip(item))}>{plazoChip(item)}</span>
       </span>
-      <span className="text-tf-meta line-clamp-2 leading-snug font-medium">{tituloDe(item)}</span>
+      <span className="text-tf-body line-clamp-2 leading-snug font-medium">{tituloDe(item)}</span>
       {(item.hito ? item.titulo : item.organo) && (
         <span className="text-tf-micro text-muted-foreground truncate">
           {/* «Visita» no dice de qué licitación es; el órgano tampoco. */}
           {item.hito ? item.titulo : item.organo}
         </span>
       )}
-      {item.importe_eur != null && (
+      {!!item.importe_eur && (
         <span className="tf-tnum text-tf-meta font-semibold">{formatCompactCurrency(item.importe_eur)}</span>
       )}
     </Link>

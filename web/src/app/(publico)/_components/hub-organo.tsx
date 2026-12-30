@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listarLicitaciones, obtenerHubs } from "@/lib/publico-api";
-import { cn, formatNumber } from "@/lib/utils";
 import { migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { esSlugOrgano, rutaHubOrgano } from "@/lib/slug";
+import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagina";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos } from "./metadatos-publicos";
-import { KICKER, TITULO_PAGINA } from "./piel-publica";
 
 /**
  * Hub público por órgano de contratación (F6.5).
@@ -93,20 +92,21 @@ export async function paginaHubOrgano(slug: string, pagina: number) {
         dangerouslySetInnerHTML={{ __html: serializarJsonLd(migasJsonLd(migas)) }}
       />
 
-      <div className="mx-auto w-full max-w-5xl px-6 py-12">
-        {/* El rótulo de toda la superficie pública, con el total al lado: sin
-            icono ni píldora. El total lo da el endpoint del listado; aquí no
-            se cuenta nada. */}
-        <p className={KICKER}>
-          Por órgano de contratación · <span className="tf-tnum">{formatNumber(total)}</span> publicadas
-        </p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones de {nombre}</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
+      <BandaPagina titulo={`Licitaciones de ${nombre}`}>
+        <EntradaBanda>
           Concursos públicos con componente de tecnología enterprise publicados por {nombre}. Cada ficha enlaza al
           anuncio original del perfil del contratante.
-        </p>
+        </EntradaBanda>
+        <TotalBanda total={total} />
+      </BandaPagina>
 
-        <ListadoLicitaciones licitaciones={licitaciones} jsonLdNombre={`Licitaciones de ${nombre}`} />
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <ListadoLicitaciones
+          licitaciones={licitaciones}
+          jsonLdNombre={`Licitaciones de ${nombre}`}
+          omitir={[nombre]}
+          className={HOJA_BANDA}
+        />
 
         <Paginacion base={rutaHubOrgano(slug)} paginaActual={pagina} total={total} porPagina={POR_PAGINA} />
 

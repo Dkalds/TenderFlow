@@ -178,7 +178,8 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
           </Link>
           <div className="mt-2 flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
             <div className="min-w-0">
-              <div className="mb-3 flex flex-wrap items-center gap-2 empty:hidden">
+              <h1 className="font-display text-tf-title md:text-tf-display font-semibold">{profile.empresa.nombre}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
                 {profile.empresa.nif ? (
                   <Badge variant="outline">
                     NIF <span className="font-mono">{profile.empresa.nif}</span>
@@ -187,8 +188,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
                 {profile.empresa.es_ute ? <Badge variant="info">UTE</Badge> : null}
                 {profile.empresa.grupo ? <Badge variant="secondary">Grupo {profile.empresa.grupo}</Badge> : null}
               </div>
-              <h1 className="font-display text-tf-title max-w-4xl">{profile.empresa.nombre}</h1>
-              <p className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap gap-x-1.5 gap-y-1">
+              <p className="text-tf-body text-muted-foreground mt-2 flex flex-wrap gap-x-1.5 gap-y-1">
                 <span>
                   Trayectoria: {formatDate(profile.actividad_historica.primera_adjudicacion)} –{" "}
                   {formatDate(profile.actividad_historica.ultima_adjudicacion)}
@@ -212,7 +212,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
               clases={{
                 base: "shrink-0",
                 activo: buttonVariants({ variant: "secondary", size: "sm" }),
-                inactivo: buttonVariants({ variant: "outline", size: "sm" }),
+                inactivo: buttonVariants({ size: "sm" }),
               }}
             />
           </div>

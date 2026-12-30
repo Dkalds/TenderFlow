@@ -10,6 +10,7 @@ import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { licitacionKeys } from "@/lib/query-keys";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 
 const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
@@ -96,17 +97,21 @@ function stubApi() {
 function pintar(searchParams = "") {
   const onUrlUpdate = vi.fn();
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
+  const client = crearQueryClientDePrueba();
   render(
     <Nuqs>
-      <QueryClientProvider client={crearQueryClientDePrueba()}>
+      <QueryClientProvider client={client}>
         <TooltipProvider>
           <DetalleView />
         </TooltipProvider>
       </QueryClientProvider>
     </Nuqs>,
   );
-  /** Parámetros de la URL tras el último cambio. */
-  return { url: () => (onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? new URLSearchParams()) as URLSearchParams };
+  return {
+    client,
+    /** Parámetros de la URL tras el último cambio. */
+    url: () => (onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? new URLSearchParams()) as URLSearchParams,
+  };
 }
 
 const seleccionar = async (...ids: string[]) => {
@@ -183,6 +188,21 @@ describe("DetalleView — ficha", () => {
     fireEvent.click(screen.getByRole("button", { name: "cerrar inspector" }));
     await waitFor(() => expect(url().has("lic")).toBe(false));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull());
+  });
+
+  it("si falla el refresco con el inspector abierto, la tabla no recupera las columnas que no caben", async () => {
+    const api = stubApi();
+    const { client } = pintar("?lic=1a");
+    expect(await screen.findByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+    const columnas = screen.getAllByRole("columnheader").length;
+
+    api.mockImplementation(async () => new Response("{}", { status: 500 }));
+    const clave = licitacionKeys.detail("1a");
+    await client.invalidateQueries({ queryKey: clave });
+    await waitFor(() => expect(client.getQueryState(clave)?.status).toBe("error"));
+
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(columnas);
   });
 
   it("la ficha completa sustituye a la tabla, y volver regresa al inspector", async () => {

@@ -169,7 +169,7 @@ Revocar impide nuevos logins y deja sin efecto las claves de API personales de
 quien entraba solo por esa concesión (401 desde la petición siguiente; vuelven a
 valer si se concede de nuevo). Las claves de una organización siguen vivas: no
 son de la persona. Las sesiones ya abiertas mantienen su política de caducidad;
-para cortar una cuenta existente, desactívala desde Administración.
+para cortar una cuenta existente, desactívala desde Ops › Accesos y claves.
 Una entrada estática de entorno no puede revocarse desde este endpoint.
 
 ---

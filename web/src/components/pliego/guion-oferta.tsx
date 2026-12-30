@@ -48,7 +48,9 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
 
   const descargar = () => {
     if (!guion) return;
-    const blob = new Blob([guionAMarkdown(guion, nombreDoc)], { type: "text/markdown;charset=utf-8" });
+    const blob = new Blob([guionAMarkdown(guion, nombreDoc)], {
+      type: "text/markdown;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const enlace = document.createElement("a");
     enlace.href = url;
@@ -92,7 +94,7 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
   const criterios = guion?.criterios ?? [];
 
   return (
-    <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, "mt-5 p-4")}>
+    <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, "mt-5 px-5 py-4")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 id={tituloId} className="text-tf-body font-semibold">
@@ -128,7 +130,7 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
               ))}
             </>
           )}
-          <Button size="sm" onClick={() => generar.mutate()} disabled={generar.isPending}>
+          <Button size="sm" variant="outline" onClick={() => generar.mutate()} disabled={generar.isPending}>
             {generar.isPending ? (
               <Loader2 className="animate-spin" aria-hidden="true" />
             ) : guion ? (

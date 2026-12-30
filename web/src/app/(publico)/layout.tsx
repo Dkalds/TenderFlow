@@ -6,24 +6,6 @@ import { CONTACT_EMAIL, solicitarAccesoHref } from "@/lib/contacto";
 import { CONTENIDO } from "./_content/landing";
 import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
 
-/*
- * Tipografía de titulares: Fraunces, la misma que en la consola.
- *
- * Esta superficie fue la primera en dejar Space Grotesk. Junto a Geist dejaba
- * la página con el aspecto de una plantilla —es la fuente a la que converge
- * medio internet generado—, y una grotesca geométrica no dice nada de un
- * producto que vende lectura de un mercado. Fraunces, una serif del linaje de
- * la prensa económica, sí. El cuerpo de texto sigue en Geist —una serif a 14 px
- * en pantalla se lee peor—, así que el contraste entre las dos es deliberado.
- *
- * Hasta el 2026-09-26 este layout cargaba Fraunces por su cuenta y la acotaba a
- * lo público, mientras la consola seguía en Space Grotesk. Desde entonces es la
- * `--font-display` de toda la aplicación: se declara una vez en
- * `lib/tipografia.ts` y el layout raíz la pone en `<html>`. La regla que la acota
- * ya no es la superficie sino el tamaño: `font-display` solo en titulares de
- * 15 px o más (ver la escala tipográfica de `globals.css`).
- */
-
 /**
  * Layout de la superficie pública.
  *
@@ -37,10 +19,10 @@ import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
  * cliente que exigen sesión. Todo el **contenido** que cuelga de este layout se
  * renderiza en servidor, que es lo que un rastreador puede leer; las dos islas
  * cliente que hay —`ThemeProvider` y el ancla con evento del CTA— no aportan
- * texto que dependa de la hidratación. El header es sticky con
- * la superficie `tf-glass` de la casa (CSS puro, con fallback sólido); por eso
- * los anclajes de la landing llevan `scroll-mt-*`, o el header taparía el
- * título al que se salta.
+ * texto que dependa de la hidratación. La cabecera y el pie son el mismo marco
+ * pino que el rail de la consola, con `dark` fijo para que sus controles tomen
+ * las tintas de fondo oscuro. La cabecera es sticky; por eso los anclajes de la
+ * landing llevan `scroll-mt-*`, o taparía el título al que se salta.
  *
  * Los providers de la aplicación (react-query, sesión, tooltips, nuqs) no se
  * montan aquí: viven en los grupos que los usan, porque en esta superficie sólo
@@ -64,18 +46,16 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-/* Piel de los enlaces del pie. `py-1.5` no es decorativo: sin él estos enlaces
- * miden 16 px de alto y quedan por debajo del mínimo de 24×24 px que exige
- * WCAG 2.5.8. Estaba copiada carácter a carácter en los cinco.
- *
- * Sin `-my-1.5`: ese margen negativo devolvía al renglón la altura que el
- * padding le daba, y con ocho enlaces repartidos en varias líneas las cajas de
- * dos filas contiguas se solapaban 8 px. Un objetivo táctil que invade al de
- * arriba incumple el mismo criterio que el padding venía a satisfacer, así que
- * la altura se recupera con el `gap-y` del contenedor, no comiéndosela. */
+/* Enlace de la cabecera. `py-2` da una diana de 36 px; `whitespace-nowrap`, que
+ * «Iniciar sesión» no parta en dos renglones a 320 px. */
+const ENLACE_CABECERA =
+  "text-rail-muted hover:text-rail-foreground focus-visible:ring-ring rounded-sm py-2 text-sm font-medium " +
+  "whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+
+/* Enlace del pie: `py-2` da una diana de más de 32 px sin solapar la fila de al lado. */
 const ENLACE_PIE =
-  "hover:text-foreground focus-visible:ring-ring inline-flex items-center rounded-sm px-1 " +
-  "py-1.5 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+  "hover:text-rail-foreground focus-visible:ring-ring inline-flex items-center rounded-sm px-1 " +
+  "py-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
 
 /* Orden deliberado: primero la superficie de datos que se puede ver sin cuenta,
  * después las tres páginas que responden a «de dónde sale esto» y sólo al final
@@ -93,41 +73,29 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
   return (
     <ThemeProvider attribute="class" defaultTheme="system">
       <div className="bg-background flex min-h-dvh flex-col">
-        <header className="tf-glass border-divider sticky top-0 z-40 border-b">
-          {/* El header se reparte en varias filas por debajo de `sm` y vuelve a
-              una sola línea a partir de ahí, con una sola nav en el DOM. Antes
-              era `hidden sm:flex` sin alternativa, así que en un teléfono
-              —donde no cabe el rail del dashboard ni hay menú— las dos páginas
-              que reparten autoridad interna hacia los hubs desaparecían del
-              chrome. Duplicar el menú para la versión estrecha habría sido lo
-              fácil y lo peor: dos veces cada enlace en el HTML que lee un
-              rastreador.
-
-              Sin `order-*`: la primera versión bajaba la nav al último renglón
-              con `order-last`, y eso dejaba el orden de tabulación (logo → nav →
-              acceso, el del DOM) al revés del orden visual (logo → acceso →
-              nav). Quien navega con teclado saltaba a una fila que veía debajo y
-              luego volvía arriba. Dejando mandar al DOM, las dos secuencias
-              coinciden a cualquier ancho. */}
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-7 gap-y-2 px-6 py-3.5">
+        <header className="dark bg-rail text-rail-foreground border-rail-line sticky top-0 z-40 border-b">
+          {/* Una sola fila a cualquier ancho y una sola nav en el DOM. En móvil
+              se queda el símbolo sin el nombre y el CTA pasa al cuerpo, que lo
+              lleva en el hero, en los hubs y en los índices (`CierrePublico`):
+              con las tres filas de antes, la cabecera se comía un quinto de la
+              pantalla. Los enlaces no se esconden: son la vía de los hubs. */}
+          <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-x-3 px-4 min-[360px]:px-6 sm:h-16 sm:gap-x-7">
             <Link
               href="/"
               aria-label="TenderFlow — inicio"
-              className="focus-visible:ring-ring mr-auto rounded-sm focus-visible:ring-2 focus-visible:outline-none sm:mr-0"
+              className="focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
             >
-              <TenderFlowLogo boxSize={30} />
+              <TenderFlowLogo boxSize={30} sobreMarco showText={false} className="sm:hidden" />
+              <TenderFlowLogo boxSize={30} sobreMarco className="hidden sm:flex" />
             </Link>
             {/* Estos dos enlaces son la vía por la que la superficie de datos
               recibe autoridad interna. Sin ellos los hubs solo existen en el
               sitemap: rastreables, pero sin nada que los respalde. */}
-            <nav aria-label="Secciones" className="flex w-full items-center gap-5 text-sm sm:mr-auto sm:w-auto">
-              <Link
-                href="/licitaciones"
-                className="text-muted-foreground hover:text-foreground transition-colors duration-150"
-              >
+            <nav aria-label="Secciones" className="mr-auto flex items-center gap-x-3 sm:gap-x-6">
+              <Link href="/licitaciones" className={ENLACE_CABECERA}>
                 Licitaciones
               </Link>
-              <Link href="/cpv" className="text-muted-foreground hover:text-foreground transition-colors duration-150">
+              <Link href="/cpv" className={ENLACE_CABECERA}>
                 Por CPV
               </Link>
             </nav>
@@ -141,26 +109,18 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
 
               Ahora la jerarquía coincide con el producto: solicitar acceso es
               el botón, y acceder es un enlace para quien ya tiene cuenta y sabe
-              lo que busca. En móvil, donde la nav de secciones está oculta,
-              esto es además lo único accionable del header — razón de más para
-              que no sea un callejón sin salida.
+              lo que busca.
 
               utm_content distingue en Vercel Analytics desde qué CTA se llega a
               /login; el canonical de /login colapsa las variantes. */}
-            <div className="flex items-center gap-4">
-              <Link
-                href="/login?utm_source=publico&utm_content=header"
-                // `whitespace-nowrap`: al dejar de ser un botón con padding,
-                // a 375 px "Iniciar sesión" partía en dos renglones junto a un
-                // CTA de una sola línea. El texto es corto y cabe entero.
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm text-sm whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-              >
+            <div className="flex items-center gap-5">
+              <Link href="/login?utm_source=publico&utm_content=header" className={ENLACE_CABECERA}>
                 Iniciar sesión
               </Link>
               <EnlaceSolicitarAcceso
                 href={solicitarAccesoHref()}
                 ubicacion="header"
-                className="bg-primary text-primary-foreground hover:bg-primary-solid-hover focus-visible:ring-ring focus-visible:ring-offset-background inline-flex h-9 items-center justify-center rounded-md px-4 text-sm font-medium transition-[scale,background-color] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.97]"
+                className="bg-primary text-primary-foreground hover:bg-primary-solid-hover focus-visible:ring-ring focus-visible:ring-offset-background hidden h-9 items-center justify-center rounded-md px-4 text-sm font-semibold whitespace-nowrap transition-[scale,background-color] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.97] sm:inline-flex"
               >
                 {CONTENIDO.ctaPrimario}
               </EnlaceSolicitarAcceso>
@@ -176,12 +136,12 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
           {children}
         </main>
 
-        <footer className="border-divider border-t">
-          <div className="mx-auto w-full max-w-6xl px-6 py-10">
-            <div className="flex flex-wrap items-start justify-between gap-6">
+        <footer className="dark bg-rail text-rail-foreground border-rail-line border-t">
+          <div className="mx-auto w-full max-w-6xl px-6 py-12">
+            <div className="flex flex-wrap items-start justify-between gap-x-14 gap-y-8">
               <div className="max-w-[38ch]">
-                <TenderFlowLogo boxSize={26} />
-                <p className="text-muted-foreground mt-3 text-xs leading-relaxed">
+                <TenderFlowLogo boxSize={30} sobreMarco />
+                <p className="text-rail-muted text-tf-body mt-4 leading-relaxed">
                   Inteligencia de licitaciones públicas de tecnología enterprise en España, sobre fuentes oficiales.
                 </p>
               </div>
@@ -193,7 +153,7 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
                 buscan. */}
               <nav
                 aria-label="Enlaces del pie"
-                className="text-muted-foreground -my-1.5 flex flex-wrap items-center gap-x-5 text-xs font-medium"
+                className="text-rail-muted text-tf-body -mx-1 grid grid-cols-2 gap-x-10 font-medium sm:grid-cols-3"
               >
                 {ENLACES_PIE.map((enlace) => (
                   <Link key={enlace.href} href={enlace.href} className={ENLACE_PIE}>

@@ -27,6 +27,7 @@ export function CspViolacionesCard() {
     <Panel>
       <PanelTitle
         title="Bloqueos de la política CSP"
+        as="h2"
         hint={`Recursos que el navegador bloqueó en los últimos ${dias} días, por directiva y origen`}
       />
       {isLoading ? (
@@ -42,7 +43,7 @@ export function CspViolacionesCard() {
         <PanelEmpty size="linea" title="Ningún bloqueo registrado" />
       ) : (
         <div className="overflow-x-auto">
-          <table className="text-tf-body w-full min-w-[560px] text-left">
+          <table className="text-tf-body w-full min-w-[560px] text-left [&_:is(td,th):first-child]:pl-0">
             <caption className="sr-only">Violaciones de la política CSP, agrupadas</caption>
             <thead className="border-divider border-y">
               <tr>
@@ -64,7 +65,7 @@ export function CspViolacionesCard() {
               {filas.map((fila) => (
                 <tr key={`${fila.directiva}|${fila.origen}`} className="border-divider border-b last:border-0">
                   <td className="text-tf-meta px-3 py-2 font-mono whitespace-nowrap">{fila.directiva}</td>
-                  <td className="max-w-0 px-3 py-2">
+                  <td className="w-full max-w-0 px-3 py-2">
                     <Pista contenido={fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined}>
                       <span className="text-tf-meta text-muted-foreground block truncate font-mono">{fila.origen}</span>
                     </Pista>

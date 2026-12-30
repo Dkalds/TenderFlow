@@ -16,11 +16,12 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { Aviso, EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle, SectionTitle } from "@/components/console/panel";
+import { Aviso, EnlaceIr, Panel, PanelEmpty, PanelError } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type NotificationPreference, useGuardarPreferencias, usePreferencias } from "@/hooks/use-ajustes";
 import type { NotificationPreferencesResult } from "@/lib/api-types";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import { BloqueAjuste } from "./bloque-ajuste";
 import { type Canal, type Frecuencia, PreferenciaControl } from "./preferencia-control";
 
 type Tipo = NonNullable<NotificationPreferencesResult["tipos"]>[number];
@@ -33,6 +34,9 @@ const COLUMNAS = [
 ] as const;
 
 const REJILLA = "sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_10rem] sm:items-center sm:gap-x-4";
+
+/** Las mismas columnas que `BloqueAjuste`: aquí los grupos comparten hoja y rótulos. */
+const DOS_COLUMNAS = "lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-x-10";
 
 function porGrupo(tipos: Tipo[]): [string, Tipo[]][] {
   const grupos = new Map<string, Tipo[]>();
@@ -125,23 +129,23 @@ function Preferencias({ data }: { data: NotificationPreferencesResult }) {
 
   return (
     <>
-      <Panel>
-        <PanelTitle title="Qué avisos quieres recibir" as="h2" />
-        <div className="space-y-6">
-          {porGrupo(personales).map(([grupo, avisos], indice) => (
-            <section key={grupo} aria-label={grupo}>
-              <div className={REJILLA}>
-                <SectionTitle as="h3" className="mb-0">
-                  {grupo}
-                </SectionTitle>
-                {/* Los rótulos de columna, una vez: se repetían en cada aviso. */}
-                {indice === 0 &&
-                  COLUMNAS.map(({ canal, label }) => (
-                    <span key={canal} className="text-tf-meta text-muted-foreground max-sm:hidden" aria-hidden="true">
-                      {label}
-                    </span>
-                  ))}
-              </div>
+      <Panel className="py-5 md:px-6">
+        <div className={DOS_COLUMNAS}>
+          <h2 className="font-display text-tf-lede font-semibold">Qué avisos quieres recibir</h2>
+          {/* Los rótulos de columna, una vez: se repetían en cada aviso. */}
+          <div className={`items-end max-sm:hidden ${REJILLA}`} aria-hidden="true">
+            <span />
+            {COLUMNAS.map(({ canal, label }) => (
+              <span key={canal} className="text-tf-meta text-muted-foreground font-medium">
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="divide-divider border-divider mt-3 divide-y border-t">
+          {porGrupo(personales).map(([grupo, avisos]) => (
+            <section key={grupo} aria-label={grupo} className={`py-4 last:pb-0 ${DOS_COLUMNAS}`}>
+              <h3 className="text-tf-body font-semibold max-lg:mb-1 lg:pt-5">{grupo}</h3>
               <ul className="divide-divider divide-y">
                 {avisos.map((tipo) => (
                   <Fila key={tipo.tipo} tipo={tipo} valorDe={valorDe} onCambiar={cambiar} />
@@ -153,15 +157,13 @@ function Preferencias({ data }: { data: NotificationPreferencesResult }) {
       </Panel>
 
       {deWebhook.length > 0 && (
-        <Panel>
-          <PanelTitle title="Webhooks de tu organización" as="h2" />
-          <p className="text-tf-meta text-muted-foreground">
-            Si tu organización envía estos avisos a Slack, Teams u otro sistema, el envío es de todo el equipo: solo se
-            detiene cuando lo apagan todas las personas a las que avisa.
-          </p>
-          <ul className="divide-divider mt-1 divide-y">
+        <BloqueAjuste
+          titulo="Webhooks de tu organización"
+          explicacion="Si tu organización envía estos avisos a Slack, Teams u otro sistema, el envío es de todo el equipo: solo se detiene cuando lo apagan todas las personas a las que avisa."
+        >
+          <ul className="divide-divider divide-y">
             {deWebhook.map(({ tipo, canal }) => (
-              <li key={tipo.tipo} className="flex items-center justify-between gap-4 py-3 last:pb-0">
+              <li key={tipo.tipo} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                 <span className="text-tf-body">{tipo.label}</span>
                 <PreferenciaControl
                   nombre={`${tipo.label}: webhook`}
@@ -172,7 +174,7 @@ function Preferencias({ data }: { data: NotificationPreferencesResult }) {
               </li>
             ))}
           </ul>
-        </Panel>
+        </BloqueAjuste>
       )}
     </>
   );

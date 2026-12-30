@@ -121,7 +121,7 @@ export function CredentialsForm({ login }: { login: LoginForm }) {
         {!isRegister && (
           <Link
             href="/restablecer-contrasena"
-            className="text-foreground text-tf-meta focus-visible:ring-ring inline-block rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="text-foreground text-tf-meta focus-visible:ring-ring -my-2 inline-block rounded-sm py-2 font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
             ¿Has olvidado tu contraseña?
           </Link>

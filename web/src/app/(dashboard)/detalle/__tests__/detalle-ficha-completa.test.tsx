@@ -8,7 +8,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
-const { fetchWithAuth, apiMutate } = vi.hoisted(() => ({ fetchWithAuth: vi.fn(), apiMutate: vi.fn() }));
+const { fetchWithAuth, apiMutate } = vi.hoisted(() => ({
+  fetchWithAuth: vi.fn(),
+  apiMutate: vi.fn(),
+}));
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -20,6 +23,8 @@ vi.mock("@/components/ficha/ficha-oportunidad", () => ({
   OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
   DossierBoton: () => <button type="button">Dossier PDF</button>,
   ExtraerPliegoBoton: () => <button type="button">Extraer pliego</button>,
+  useDossier: () => ({ generando: false, descargar: vi.fn() }),
+  useExtraerPliego: () => ({ extrayendo: false, disponible: true, extraer: vi.fn() }),
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -144,7 +149,7 @@ describe("DetalleFichaCompleta", () => {
       siguiente: null,
     };
     const { onIr } = pintar({ pasos });
-    expect(screen.getByText("3 de 25 en esta página")).toBeInTheDocument();
+    expect(screen.getByText("3 de 25")).toHaveTextContent(/^3 de 25 en esta página$/);
 
     fireEvent.click(screen.getByRole("button", { name: "Licitación anterior" }));
     expect(onIr).toHaveBeenCalledWith({ indice: 1, id: "A" });
@@ -153,6 +158,15 @@ describe("DetalleFichaCompleta", () => {
     expect(siguiente).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(siguiente);
     expect(onIr).toHaveBeenCalledOnce();
+  });
+
+  it("deja a la vista el dossier y el enlace al portal, con abrir la oportunidad por delante", () => {
+    pintar();
+    const ficha = screen.getByRole("article");
+    expect(within(ficha).getByRole("button", { name: "Abrir oportunidad" })).toBeInTheDocument();
+    expect(within(ficha).getByRole("button", { name: "Dossier PDF" })).toBeInTheDocument();
+    expect(within(ficha).getAllByRole("link", { name: /PLACSP/ })[0]).toHaveAttribute("href", LICITACION.url);
+    expect(within(ficha).queryByRole("button", { name: "Reportar dato" })).not.toBeInTheDocument();
   });
 
   it("«Volver a la tabla» sale de la ficha", () => {

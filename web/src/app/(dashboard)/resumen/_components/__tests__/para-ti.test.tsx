@@ -58,6 +58,8 @@ beforeEach(() => {
       senal("E", 64),
       senal("F", 60),
       senal("G", 55),
+      senal("H", 52),
+      senal("I", 50),
     ],
     signals: null,
   };
@@ -69,17 +71,19 @@ describe("ParaTi", () => {
     const filas = within(screen.getByRole("list")).getAllByRole("link");
     expect(filas).toHaveLength(VISIBLES_PARA_TI);
     expect(filas.map((fila) => fila.getAttribute("href"))).toEqual(
-      ["A", "B", "C", "D", "E"].map((id) => `/detalle?lic=${id}`),
+      ["A", "B", "C", "D", "E", "F", "G"].map((id) => `/detalle?lic=${id}`),
     );
+    // La banda no va solo en el color de la cota: el lector la oye.
+    expect(filas[3]).toHaveTextContent("69 Atractiva.");
     expect(tecnologia).toHaveBeenLastCalledWith("SAP");
-    expect(screen.getByText("7 por revisar en tu bandeja · por score")).toBeInTheDocument();
+    expect(screen.getByText("9 por revisar en tu bandeja · por score")).toBeInTheDocument();
   });
 
   it("deja fuera lo que ya sigues, como la bandeja del Radar", () => {
     seguidas.ids = new Set(["A"]);
     render(<ParaTi />);
     expect(screen.queryByText("Licencias A")).toBeNull();
-    expect(screen.getByText("6 por revisar en tu bandeja · por score")).toBeInTheDocument();
+    expect(screen.getByText("8 por revisar en tu bandeja · por score")).toBeInTheDocument();
   });
 
   it("con la bandeja vacía lo dice y no pinta filas", () => {

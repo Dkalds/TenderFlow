@@ -87,10 +87,13 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
         <h2 id="profile-kpis-title" className="sr-only">
           Perfil operativo
         </h2>
-        <p className="text-tf-body mb-4 max-w-5xl">{buildExecutiveSummary(profile)}</p>
+        <p className="text-tf-lede mb-4 max-w-4xl font-normal text-pretty">{buildExecutiveSummary(profile)}</p>
 
-        <StatStrip columns={5}>
+        {/* Las dos celdas dobles cuadran las filas a 2, 3 y 6 columnas. */}
+        <StatStrip columns={6}>
           <StatCell
+            destacado
+            className="col-span-2"
             label="Importe adjudicado"
             value={formatCurrency(totals.importe_total)}
             hint={variacionFrenteAnterior(comparison.variacion_importe_pct)}
@@ -100,12 +103,13 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
             value={formatNumber(totals.contratos)}
             hint={variacionFrenteAnterior(comparison.variacion_contratos_pct)}
           />
+          <StatCell label="Contrato típico" value={formatCurrency(totals.importe_mediano)} hint="Mediana adjudicada" />
           <StatCell
+            className="col-span-2"
             label="Cuota y posición"
             value={`${formatPercent(position.cuota_pct)}${position.rank ? ` · #${position.rank}` : ""}`}
             hint={position.rank ? `Entre ${formatNumber(position.empresas)} empresas` : "Sin posición calculable"}
           />
-          <StatCell label="Contrato típico" value={formatCurrency(totals.importe_mediano)} hint="Mediana adjudicada" />
           <StatCell label="Baja media" value={formatPercent(totals.baja_media_pct)} hint="Sobre el presupuesto" />
           <StatCell
             label="Presión competitiva"
@@ -133,7 +137,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
         <CompanyYearTrend rows={profile.por_anio ?? []} />
       </Panel>
 
-      <Panel className="p-0">
+      <Panel className="p-0 md:px-0">
         <PanelTitle className="mb-0 px-4 pt-3.5" title="Dónde y para quién opera" />
         <div className="divide-divider grid divide-y xl:grid-cols-3 xl:divide-x xl:divide-y-0">
           <BreakdownColumn
@@ -162,7 +166,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
       </Panel>
 
       {(profile.por_procedimiento?.length ?? 0) + (profile.por_tramo_importe?.length ?? 0) > 0 ? (
-        <Panel className="p-0">
+        <Panel className="p-0 md:px-0">
           <PanelTitle
             className="mb-0 px-4 pt-3.5"
             title="Procedimiento y tamaño"

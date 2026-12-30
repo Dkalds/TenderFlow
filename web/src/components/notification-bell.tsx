@@ -58,7 +58,7 @@ import {
 // First Load de todas las pantallas.
 const VerTodasSheet = dynamic(() => import("./campana/ver-todas-sheet").then((m) => m.VerTodasSheet));
 
-const CLASE_SECUNDARIA = "h-6 px-1.5 py-0 text-tf-micro text-muted-foreground";
+const CLASE_SECUNDARIA = "h-6 px-1.5 py-0 text-tf-micro text-muted-foreground max-md:h-8";
 
 export function NotificationBell(montaje: MontajeDiferido = {}) {
   const queryClient = useQueryClient();
@@ -91,9 +91,9 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
         >
           <ContenidoDisparadorCampana sinLeer={sinLeer} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80 p-2">
-          <div className="mb-1 flex items-center justify-between gap-2 px-2">
-            <h4 className="text-tf-meta text-muted-foreground font-semibold">Notificaciones</h4>
+        <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-2">
+          <div className="mb-1 flex min-h-8 items-center justify-between gap-2 px-2">
+            <h4 className="font-display text-tf-lede font-semibold">Notificaciones</h4>
             {sinLeer > 0 && (
               <DropdownMenuItem
                 className={CLASE_SECUNDARIA}
@@ -109,7 +109,7 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           </div>
 
           {avisos.length === 0 ? (
-            <p className="text-tf-body text-muted-foreground px-2 py-4 text-center">
+            <p className="text-tf-body text-muted-foreground px-2 pt-1 pb-3">
               {vistaPrevia.isError
                 ? "No se pudieron cargar tus avisos."
                 : "Nada por ahora. Aquí llegan las alertas de tus reglas, las menciones y los plazos de tus oportunidades."}
@@ -232,10 +232,11 @@ function FilaAviso({
   };
 
   const contenido = (
-    <span className="flex min-w-0 items-start gap-2">
-      {!aviso.read && <span className="bg-primary mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />}
+    <span className="group/aviso flex min-w-0 items-start gap-2" data-leido={aviso.read || undefined}>
+      {/* Leído también guarda el hueco: los títulos quedan en la misma vertical. */}
+      <span className="bg-primary mt-1.5 size-1.5 shrink-0 rounded-full group-data-leido/aviso:invisible" aria-hidden />
       <span className="min-w-0">
-        <span className="block truncate">{titulo}</span>
+        <span className="block truncate font-medium group-data-leido/aviso:font-normal">{titulo}</span>
         {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
         {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
       </span>

@@ -26,7 +26,7 @@ import { OPCIONES_METRICA } from "./organos-cabecera";
 function Ala({ pct, lado, color }: { pct: number; lado: "izquierda" | "derecha"; color: string }) {
   const ancho = Math.max(0, Math.min(100, pct));
   return (
-    <svg aria-hidden="true" className="h-3.5 w-full" viewBox="0 0 100 10" preserveAspectRatio="none">
+    <svg aria-hidden="true" className="h-2.5 w-full" viewBox="0 0 100 10" preserveAspectRatio="none">
       <rect x={lado === "izquierda" ? 100 - ancho : 0} y="0" width={ancho} height="10" fill={color} />
     </svg>
   );
@@ -79,7 +79,8 @@ export function OrganosMariposa({
           ))}
         </div>
       ) : (
-        <Table>
+        // En el móvil cada cifra va sobre su ala: en línea, las alas no caben y la mariposa se corta.
+        <Table className="max-md:table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[30%] text-right">
@@ -109,14 +110,14 @@ export function OrganosMariposa({
                 onClick={() => onOrganoClick(fila.organo)}
               >
                 <TableCell>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 max-md:flex-col max-md:items-end max-md:gap-1">
                     <span className="tf-tnum text-tf-meta w-12 shrink-0 text-right font-semibold">
                       {formatNumber(fila.count)}
                     </span>
                     <Ala pct={fila.pctCount} lado="izquierda" color={CHART_SERIES[0]} />
                   </div>
                 </TableCell>
-                <TableCell className="max-w-xs">
+                <TableCell className="max-w-xs max-md:px-0">
                   <div className="flex items-center justify-center gap-2">
                     <span
                       className={cn(
@@ -129,7 +130,7 @@ export function OrganosMariposa({
                     <Pista contenido={fila.organo}>
                       <button
                         type="button"
-                        className="hover:text-primary block max-w-full min-w-0 cursor-pointer truncate text-left transition-colors"
+                        className="hover:text-primary block max-w-full min-w-0 cursor-pointer truncate text-left transition-colors max-md:text-balance max-md:whitespace-normal"
                         onClick={(e) => {
                           // Sin esto el clic sube al `<tr>` y el handler corre
                           // dos veces por pulsación.
@@ -143,7 +144,7 @@ export function OrganosMariposa({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 max-md:flex-col-reverse max-md:items-start max-md:gap-1">
                     <Ala pct={fila.pctImporte} lado="derecha" color={SERIES_SOBRIAS[2]} />
                     <span className="tf-tnum text-tf-meta w-20 shrink-0 font-semibold">
                       {formatCurrency(fila.importe)}

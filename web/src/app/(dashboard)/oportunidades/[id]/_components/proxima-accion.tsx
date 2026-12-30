@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { toast } from "@/lib/toast";
+import { ROTULO_DATO } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -129,20 +130,23 @@ export function ProximaAccion({
           </div>
         </form>
       ) : (
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "h-1.5 w-1.5 flex-none rounded-full",
-              urgente ? "bg-[hsl(var(--urgency-critical))]" : "bg-muted-foreground",
-            )}
-          />
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
+            <p className={cn("mb-1", ROTULO_DATO)}>Próxima acción</p>
             {pursuit.next_action ? (
               <>
-                <p className="text-tf-body truncate font-semibold">{pursuit.next_action}</p>
-                <p className="text-muted-foreground text-tf-micro mt-0.5">
-                  {vencimiento} · {pursuit.responsible_name ?? "Sin responsable"}
+                <p className="text-tf-lede font-semibold text-pretty break-words">{pursuit.next_action}</p>
+                <p
+                  className={cn(
+                    "text-tf-meta mt-1",
+                    urgente ? cn("font-medium", plazo.clases.texto) : "text-muted-foreground",
+                  )}
+                >
+                  {vencimiento}
+                  <span className="text-muted-foreground font-normal">
+                    {" "}
+                    · {pursuit.responsible_name ?? "Sin responsable"}
+                  </span>
                 </p>
               </>
             ) : (

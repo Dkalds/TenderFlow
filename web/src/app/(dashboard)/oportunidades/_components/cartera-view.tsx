@@ -88,6 +88,7 @@ export default function CarteraView() {
   if (contratos.length === 0) {
     return (
       <PanelEmpty
+        size="pagina"
         title="Todavía no hay contratos en cartera"
         hint="Cuando una oportunidad se cierra como ganada pasa aquí, con su fecha de fin y la ventana de relicitación."
       />
@@ -111,9 +112,11 @@ export default function CarteraView() {
 
       {/* Sin contrato elegido no hay inspector: la tabla se queda con el ancho
           en vez de compartirlo con un panel que solo pedía elegir uno. */}
-      <div className={cn("grid grid-cols-1 gap-4", seleccionado && "xl:grid-cols-[minmax(0,1fr)_320px]")}>
+      <div className={cn("grid grid-cols-1 items-start gap-4", seleccionado && "xl:grid-cols-[minmax(0,1fr)_320px]")}>
         <Panel className="min-w-0">
           <PanelTitle
+            // En móvil los dos filtros no caben en una fila: se apilan a todo el ancho.
+            className="max-sm:[&>div]:w-full max-sm:[&>div]:flex-col"
             title="Contratos en ejecución"
             hint={`${visibles.length} de ${contratos.length} contratos ganados`}
             actions={

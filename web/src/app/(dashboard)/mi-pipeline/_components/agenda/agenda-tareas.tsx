@@ -221,7 +221,9 @@ export function AgendaTareas({ pursuitId }: { pursuitId: number }) {
 
   return (
     <div>
-      <SectionTitle hint={tareas.length ? `${abiertas} abiertas` : undefined}>Tareas</SectionTitle>
+      <SectionTitle hint={tareas.length ? `${abiertas} ${abiertas === 1 ? "abierta" : "abiertas"}` : undefined}>
+        Tareas
+      </SectionTitle>
 
       {error ? (
         <PanelError
@@ -285,7 +287,7 @@ export function AgendaTareas({ pursuitId }: { pursuitId: number }) {
               variant="outline"
               size="sm"
               disabled={!titulo.trim() || crear.isPending}
-              className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary flex-none md:h-8"
+              className="flex-none md:h-8"
             >
               {crear.isPending ? "Añadiendo…" : "Añadir"}
             </Button>

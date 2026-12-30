@@ -27,9 +27,15 @@ export function TendenciasKpis({
   isLoading: boolean;
 }) {
   return (
-    <StatStrip columns={4}>
+    <StatStrip columns={5}>
+      <StatCell
+        destacado
+        className="col-span-2"
+        label="Importe total"
+        value={formatCurrency(totalImporte)}
+        loading={isLoading}
+      />
       <StatCell label="Licitaciones" value={formatNumber(totalCount)} loading={isLoading} />
-      <StatCell label="Importe total" value={formatCurrency(totalImporte)} loading={isLoading} />
       <StatCell
         label="Variación interanual del importe"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
@@ -39,6 +45,7 @@ export function TendenciasKpis({
         loading={isLoading}
       />
       <StatCell
+        className="max-lg:col-span-2"
         label="Mes con más importe"
         value={mesPico ? formatMonth(mesPico.mes, true) : EMPTY}
         hint={mesPico ? `${formatCurrency(mesPico.importe)} · ${formatNumber(mesPico.count)} licitaciones` : undefined}

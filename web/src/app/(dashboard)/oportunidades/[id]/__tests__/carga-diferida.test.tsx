@@ -12,6 +12,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 const h = vi.hoisted(() => ({
   descargados: new Set<string>(),
   params: { id: "9" } as { id: string },
+  checklist: undefined as { requisitos_extraidos: number } | undefined,
   pursuit: {
     isPending: false,
     error: null as Error | null,
@@ -38,8 +39,13 @@ vi.mock("@/hooks/use-etiquetas", () => ({
   useEtiquetasDe: vi.fn(() => ({ data: undefined })),
   useEtiquetas: vi.fn(),
 }));
-vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: vi.fn() }));
-vi.mock("@/hooks/use-pursuit-kit", () => ({ usePursuitKit: vi.fn(() => ({ data: undefined })) }));
+vi.mock("@/hooks/use-pursuit-checklist", () => ({
+  usePursuitChecklist: vi.fn(() => ({ data: h.checklist })),
+}));
+vi.mock("@/hooks/use-pursuit-kit", () => ({
+  usePursuitKit: vi.fn(() => ({ data: undefined })),
+  useControlOferta: () => ({ consulta: { data: undefined, error: null }, guardar: {} }),
+}));
 vi.mock("@/lib/export", () => ({ triggerDownload: vi.fn() }));
 
 // Lo que se pinta de entrada: estático, doblado a lo mínimo.
@@ -57,7 +63,7 @@ vi.mock("../_components/decision-comite", () => ({ DecisionComite: () => <p>deci
 vi.mock("../_components/ficha-datos", () => ({ FichaDatos: () => null }));
 vi.mock("../_components/path-fases", () => ({ PathFases: () => null }));
 vi.mock("../_components/proxima-accion", () => ({ ProximaAccion: () => null }));
-vi.mock("../_components/salida-fase", () => ({ SalidaDeFase: () => null }));
+vi.mock("../_components/salida-fase", () => ({ SalidaDeFase: () => <p>salida de fase</p> }));
 
 // Lo diferido: cada factoría anota su descarga.
 vi.mock("../_components/matriz-go-no-go", () => {
@@ -137,6 +143,7 @@ function cargado() {
 
 beforeEach(() => {
   h.params.id = "9";
+  h.checklist = undefined;
   cargado();
   vi.mocked(usePursuitChecklist).mockClear();
   vi.mocked(usePursuitKit).mockClear();
@@ -167,6 +174,18 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     const checklist = screen.getByText("contraste");
     const decision = screen.getByText("decisión del comité");
     expect(checklist.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ["con requisitos que contrastar, el checklist abre", 6, true],
+    ["sin ninguno, abre lo que falta para salir de la fase", 0, false],
+  ])("%s", (_caso, requisitos_extraidos, checklistPrimero) => {
+    h.checklist = { requisitos_extraidos };
+    render(<OpportunityDetailPage />);
+
+    const salida = screen.getByText("salida de fase");
+    const detras = screen.getByText("contraste").compareDocumentPosition(salida) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(Boolean(detras)).toBe(checklistPrimero);
   });
 
   it("la matriz ponderada va plegada y no se descarga hasta abrirla", async () => {

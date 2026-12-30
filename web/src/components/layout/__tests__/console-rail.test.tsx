@@ -215,7 +215,7 @@ describe("ConsoleRail", () => {
   it("el rail es una superficie sólida, sin degradado, y su marca no lleva halo", () => {
     renderRail("/resumen");
     const nav = railNav();
-    expect(nav).toHaveClass("bg-card");
+    expect(nav).toHaveClass("bg-rail");
     expect(nav.className).not.toMatch(/gradient/);
     const marca = within(nav).getByRole("link", { name: "TenderFlow · ir al resumen" });
     // La marca es la de `TenderFlowLogo`, no una copia en línea del trazo.
@@ -233,7 +233,7 @@ describe("ConsoleRail", () => {
   it("la barra móvil lleva la marca con su wordmark, sin vidrio", () => {
     const { container } = renderRail("/resumen");
     const barraMovil = container.querySelector<HTMLElement>('[data-slot="barra-superior-movil"]')!;
-    expect(barraMovil).toHaveClass("bg-background");
+    expect(barraMovil).toHaveClass("bg-rail");
     expect(barraMovil.className).not.toContain("tf-glass");
     expect(within(barraMovil).getByText("TenderFlow")).toHaveClass("font-display", "text-tf-lede");
   });

@@ -114,21 +114,13 @@ export function ResultadosCombinados({
       ) : loading ? (
         <ListaCargando />
       ) : filas.length > 0 ? (
-        <>
-          <p className="text-tf-meta text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1.5">
-            Las que tienen plazo y aún no son oportunidad están también en el Radar, por puntuación.
-            <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-meta">
-              Revisarlas en el Radar
-            </EnlaceIr>
-          </p>
-          {/* Con una sola regla, decir cuál trajo cada fila es repetir su nombre. */}
-          <ListaResultados
-            filas={filas}
-            origen={reglas.length > 1 ? origen : undefined}
-            // El motivo que guarda la fila es el de la primera regla que la trajo.
-            conBanda={(fila) => Boolean(reglas.find((r) => r.id === fila.reglas[0])?.banda_min)}
-          />
-        </>
+        <ListaResultados
+          filas={filas}
+          // Con una sola regla, decir cuál trajo cada fila es repetir su nombre.
+          origen={reglas.length > 1 ? origen : undefined}
+          // El motivo que guarda la fila es el de la primera regla que la trajo.
+          conBanda={(fila) => Boolean(reglas.find((r) => r.id === fila.reglas[0])?.banda_min)}
+        />
       ) : descartadas > 0 ? (
         <PanelEmpty
           title="No queda nada por revisar"
@@ -190,13 +182,13 @@ function ListaResultados({
                       seguir: `Guardar en favoritos: ${titulo}`,
                       dejar: `Quitar de favoritos: ${titulo}`,
                     }}
-                    className="h-8 w-8 md:h-7 md:w-7"
                   />
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
                         variant="ghost"
                         size="icon-sm"
+                        className="text-muted-foreground"
                         aria-label={`Descartar: ${titulo}`}
                         data-descartar
                         onClick={() => {
@@ -210,8 +202,10 @@ function ListaResultados({
                     <TooltipContent>Descartar, también en el Radar</TooltipContent>
                   </Tooltip>
                   <Button
-                    variant="outline"
+                    variant="quiet"
                     size="sm"
+                    // Se enciende con su fila: quince iguales hacían una columna.
+                    className="group-focus-within/fila:border-primary-line group-focus-within/fila:text-primary group-hover/fila:border-primary-line group-hover/fila:text-primary ml-1"
                     aria-label={`Abrir oportunidad: ${titulo}`}
                     disabled={abriendo}
                     onClick={() => abrir(fila)}
@@ -221,7 +215,7 @@ function ListaResultados({
                 </>
               }
             >
-              <p className="text-tf-meta text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5">
+              <p className="text-tf-meta text-muted-foreground mt-1 flex min-w-0 items-center gap-1.5">
                 {esNueva(fila.fecha_publicacion) && (
                   <Badge variant="success" size="sm" className="flex-none">
                     Nueva
@@ -249,11 +243,23 @@ function ListaResultados({
           );
         })}
       </ul>
-      {filas.length > VISIBLES && (
-        <Button variant="ghost" size="sm" className="mt-2" aria-expanded={todas} onClick={() => setTodas((t) => !t)}>
-          {todas ? "Ver menos" : `Ver las ${formatNumber(filas.length)}`}
-        </Button>
-      )}
+      <div className="text-tf-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+        {filas.length > VISIBLES && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mr-3"
+            aria-expanded={todas}
+            onClick={() => setTodas((t) => !t)}
+          >
+            {todas ? "Ver menos" : `Ver las ${formatNumber(filas.length)}`}
+          </Button>
+        )}
+        Las que tienen plazo y aún no son oportunidad están también en el Radar, por puntuación.
+        <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-meta">
+          Revisarlas en el Radar
+        </EnlaceIr>
+      </div>
     </>
   );
 }

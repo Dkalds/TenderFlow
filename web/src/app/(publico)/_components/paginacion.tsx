@@ -61,11 +61,11 @@ export function Paginacion({
   const href = (pagina: number) => (pagina === 1 ? base : `${base}?p=${pagina}`);
 
   return (
-    <nav aria-label="Paginación" className="border-divider mt-10 border-t pt-6">
-      <p className="text-muted-foreground text-tf-meta">
+    <nav aria-label="Paginación" className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <p className="text-muted-foreground text-sm">
         Página {paginaActual} de {ultima} · {formatNumber(total)} licitaciones
       </p>
-      <ul className="mt-3 flex flex-wrap items-center gap-1.5">
+      <ul className="flex flex-wrap items-center gap-1.5">
         {paginaActual > 1 && (
           <li>
             <Link href={href(paginaActual - 1)} rel="prev" className={cn(BOTON_SECUNDARIO, "px-3")}>

@@ -47,7 +47,6 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
   return (
     <Button
       type="button"
-      variant="outline"
       size="sm"
       onClick={() => void abrir()}
       // Mientras no se sabe si ya hay una, crearla podría duplicar la intención.
@@ -61,20 +60,18 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
 }
 
 /**
- * Lanza la extracción del pliego desde la cabecera, sin ir a la pestaña
- * Pliegos. Comparte consultas con la ficha del pliego (`TenderFactSheetPanel`),
- * así que lanzarla aquí la pone en «Extrayendo…» allí también. Con una ficha ya
- * extraída desaparece: reprocesarla es raro y sigue en la propia ficha.
+ * La extracción del pliego lanzada desde fuera de la pestaña Pliegos. Comparte
+ * consultas con la ficha del pliego (`TenderFactSheetPanel`), así que lanzarla
+ * aquí la pone en «Extrayendo…» allí también. Con una ficha ya extraída no se
+ * ofrece: reprocesarla es raro y sigue en la propia ficha.
  */
-export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {
+export function useExtraerPliego(licitacionId: string) {
   const ficha = useTenderFactSheet(licitacionId);
   const extraccion = useTenderFactSheetExtraction(licitacionId);
   const extrayendo = extraccion.isStarting || extraccion.running;
   const record = ficha.data;
   const yaExtraida =
     record != null && record.facts != null && (record.status === "extracted" || record.status === "needs_review");
-
-  if (!extrayendo && (ficha.isLoading || yaExtraida)) return null;
 
   const extraer = async () => {
     try {
@@ -85,6 +82,12 @@ export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {
     }
   };
 
+  return { extrayendo, disponible: !extrayendo && !ficha.isLoading && !yaExtraida, extraer };
+}
+
+export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {
+  const { extrayendo, disponible, extraer } = useExtraerPliego(licitacionId);
+  if (!extrayendo && !disponible) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -105,7 +108,7 @@ export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {
   );
 }
 
-export function DossierBoton({ licitacionId }: { licitacionId: string }) {
+export function useDossier(licitacionId: string) {
   const organizationId = useActiveOrganizationId();
   // El PDF se compone al pedirlo y tarda: sin estado, un segundo clic lo bajaba dos veces.
   const [generando, setGenerando] = React.useState(false);
@@ -120,6 +123,11 @@ export function DossierBoton({ licitacionId }: { licitacionId: string }) {
       setGenerando(false);
     }
   };
+  return { generando, descargar };
+}
+
+export function DossierBoton({ licitacionId }: { licitacionId: string }) {
+  const { generando, descargar } = useDossier(licitacionId);
   return (
     <Button
       type="button"

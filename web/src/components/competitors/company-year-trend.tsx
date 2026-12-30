@@ -3,7 +3,7 @@
 import { ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
-import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { CompanyYear } from "./company-profile-types";
 
@@ -96,10 +96,10 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
                 key={row.anio}
                 contenido={`${row.anio}: ${formatCurrency(row.importe)}, ${formatNumber(row.contratos)} adjudicaciones${isCurrentPartial ? ", dato parcial" : ""}`}
               >
-                <li className="group flex h-full min-w-0 flex-col justify-end gap-2 rounded-sm">
+                <li className="group mx-auto flex h-full w-full max-w-24 min-w-0 flex-col justify-end gap-2 rounded-sm">
                   {!compact ? (
-                    <div className="text-tf-micro text-center font-medium opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                      {formatCurrency(row.importe)}
+                    <div className="tf-tnum text-tf-meta text-center font-semibold whitespace-nowrap">
+                      {formatCompactCurrency(row.importe)}
                     </div>
                   ) : null}
                   <div className="bg-muted relative flex min-h-0 flex-1 items-end rounded-sm">

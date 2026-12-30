@@ -42,10 +42,10 @@ describe("404 raíz", () => {
 });
 
 describe("404 de la consola", () => {
-  it("es un h2 bajo el h1 del marco y ofrece volver a Resumen", () => {
+  it("es el h1 de la pantalla y ofrece volver a Resumen", () => {
     render(<DashboardNotFound />);
 
-    expect(screen.getByRole("heading", { level: 2, name: "Esta pantalla no existe" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Esta pantalla no existe" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir a Resumen" })).toHaveAttribute("href", "/resumen");
   });
 });
@@ -56,6 +56,7 @@ describe("error de la consola", () => {
     const error = Object.assign(new Error("fetch failed at /api/v1/x"), { digest: "abc123" });
     render(<DashboardError error={error} retry={retry} />);
 
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     const aviso = screen.getByRole("alert");
     expect(aviso).toHaveTextContent("No se ha podido cargar esta pantalla");
     expect(reportError).toHaveBeenCalledWith("DashboardError", error);

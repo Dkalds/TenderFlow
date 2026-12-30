@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
@@ -12,27 +12,35 @@ const revision = vi.hoisted(() => ({
   escribe: true,
   extra: {} as object,
   error: null as Error | null,
+  sinControl: null as Error | null,
+  pedido: vi.fn(),
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
   useOrganizationMembers: () => ({ data: [] }),
 }));
 vi.mock("@/hooks/use-pursuit-kit", () => ({
-  useControlOferta: () => ({
-    consulta: {
-      data: {
-        revision: 3,
-        huella: "a".repeat(64),
-        bloqueos: ["Falta precio"],
-        avisos: [],
-        revisar: true,
-        adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
-        historial: [],
-        ...revision.extra,
+  useControlOferta: (...args: unknown[]) => {
+    revision.pedido(...args);
+    return {
+      consulta: {
+        error: revision.sinControl,
+        data: revision.sinControl
+          ? undefined
+          : {
+              revision: 3,
+              huella: "a".repeat(64),
+              bloqueos: ["Falta precio"],
+              avisos: [],
+              revisar: true,
+              adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
+              historial: [],
+              ...revision.extra,
+            },
       },
-    },
-    guardar: { mutate: revision.guardar, error: revision.error },
-  }),
+      guardar: { mutate: revision.guardar, error: revision.error },
+    };
+  },
   usePursuitKit: () => ({ data: undefined }),
   resumenKit: () => ({ listos: 0, total: 0 }),
 }));
@@ -86,8 +94,12 @@ describe("PathFases", () => {
 });
 
 describe("Revisión de oferta", () => {
+  afterEach(() => {
+    revision.sinControl = null;
+  });
+
   it("no traslada la comprobación de firma a otra versión", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     const version = screen.getByRole("combobox");
     const firma = screen.getByLabelText(/comprobado la firma/);
     fireEvent.change(version, { target: { value: "8" } });
@@ -98,7 +110,7 @@ describe("Revisión de oferta", () => {
   });
 
   it("confirma la versión que se ha revisado sin confundir cero y ausencia", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Ha cambiado la oferta");
     fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "0" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
@@ -126,9 +138,28 @@ describe("Revisión de oferta", () => {
     );
   });
 
+  it("plegada, dice que no se pudo comprobar si el control falla", () => {
+    revision.sinControl = new Error("500");
+    const { rerender } = render(
+      <RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={vi.fn()} />,
+    );
+    expect(screen.getByText(/No se pudo comprobar la revisión/)).toBeInTheDocument();
+    // Fuera de preparación y presentada el control no se pide: no hay nada que avisar.
+    rerender(<RevisionOferta pursuit={en({ status: "qualifying" })} abierta={false} onAlternar={vi.fn()} />);
+    expect(screen.queryByText(/No se pudo comprobar la revisión/)).not.toBeInTheDocument();
+    expect(revision.pedido).toHaveBeenLastCalledWith(expect.anything(), false);
+  });
+
+  it("lo escrito sobrevive al cambio de fase", () => {
+    const { rerender } = render(<RevisionOferta pursuit={en({ status: "go_no_go" })} abierta onAlternar={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "12" } });
+    rerender(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    expect(screen.getByLabelText("Horas de preventa")).toHaveValue(12);
+  });
+
   it("permite consultar, pero no confirmar, con rol de lectura", () => {
     revision.escribe = false;
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
     revision.escribe = true;
@@ -136,7 +167,7 @@ describe("Revisión de oferta", () => {
 
   it("si la API rechaza la revisión, dice qué falta y no un aviso de filtros", () => {
     revision.error = new ApiError(422, "Comprueba la firma y marca su casilla.", undefined, "PUT /kit/control");
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     expect(screen.getByText("Comprueba la firma y marca su casilla.")).toBeInTheDocument();
     expect(screen.queryByText(/filtro/)).not.toBeInTheDocument();
     revision.error = null;
@@ -157,7 +188,7 @@ describe("Revisión de oferta", () => {
         },
       ],
     };
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     fireEvent.click(screen.getByText(/Historial de revisiones/));
     expect(screen.getByText("DEUC: oferta.pdf · #8")).toBeInTheDocument();
     expect(screen.getByText("memoria técnica: archivo no disponible · #5")).toBeInTheDocument();
@@ -171,7 +202,7 @@ describe("Revisión de oferta", () => {
       revisar: false,
       historial: [{ revision: 3, created_at: "2026-10-01T10:00:00Z", confirmada: true, doble: true, evidencias: {} }],
     };
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Pendiente de revisión por otra persona");
     // Una vez exigida no se quita. Y una casilla deshabilitada no viaja en el
     // formulario: `doble` tiene que salir de la última revisión.
@@ -190,6 +221,19 @@ describe("Revisión de oferta", () => {
       expect.anything(),
     );
     revision.extra = {};
+  });
+
+  it("plegada, dice cómo está la revisión y qué la bloquea", () => {
+    const alternar = vi.fn();
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={alternar} />);
+    const fila = screen.getByRole("button", {
+      name: /Control de entrega y preventa.*Ha cambiado la oferta/,
+    });
+    expect(fila).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/Un bloqueo.*Falta precio/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Horas de preventa")).not.toBeInTheDocument();
+    fireEvent.click(fila);
+    expect(alternar).toHaveBeenCalledWith(true);
   });
 });
 

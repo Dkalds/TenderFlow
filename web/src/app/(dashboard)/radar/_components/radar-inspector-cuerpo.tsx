@@ -13,8 +13,9 @@ import { urgency } from "./radar-shared";
 import { RadarDecision } from "./radar-decision";
 
 /**
- * Cuerpo del inspector: los ocho datos del anuncio, el desglose del score, la
- * línea de tiempo y la competencia esperada. Es la única parte que hace scroll.
+ * Cuerpo del inspector: el desglose del score, el siguiente paso, los ocho datos
+ * del anuncio, la línea de tiempo y la competencia esperada. Es la única parte
+ * que hace scroll.
  *
  * La competencia esperada es el bloque compartido con Detalle y la oportunidad
  * (`components/competencia-esperada.tsx`): sobre el segmento del expediente, no
@@ -45,12 +46,22 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       tabIndex={0}
       className="focus-visible:ring-ring relative min-h-0 flex-1 overflow-y-auto px-4.5 pt-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <div className="mb-4">
-        <SectionTitle as="h3">Siguiente paso</SectionTitle>
+      {/* Primero de qué está hecho el número que abre la ficha, con la ayuda del
+          glosario al lado: a quien lee le importa qué mide. */}
+      <SectionTitle as="h3" hint={<GlosarioHint termino="score" />}>
+        Desglose de score
+      </SectionTitle>
+      <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} explicacion={tender.explicacion} />
+
+      <div className="bg-primary-hover my-5 rounded-md px-3.5 py-3">
+        <SectionTitle as="h3" className="mb-1">
+          Siguiente paso
+        </SectionTitle>
         <RadarDecision tender={tender} />
       </div>
-      <div className="border-divider bg-divider mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border">
-        <Fact label="Órgano" value={tender.organo_contratacion} />
+
+      {/* Sin caja: el aire separa los datos, y los dos que deciden van primero. */}
+      <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-3 [&>*]:p-0">
         <Fact label="Importe" value={tender.importe != null ? formatCurrency(tender.importe) : null} variant="cifra" />
         <Fact
           label="Cierre"
@@ -63,33 +74,32 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
           }
           variant="cifra"
         />
+        <Fact label="Órgano" value={tender.organo_contratacion} className="col-span-2" />
         <Fact label="Tecnología" value={nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal)} />
-        <Fact label="CPV" value={tender.cpv} variant="codigo" />
         <Fact label="Comunidad" value={tender.ccaa} />
-        {/* F1.7 — quien no vive en la Ley 9/2017 lee «Abierto» y no «1»; la
-            etiqueta y la definición las sirve `/meta/filters`. */}
-        <Fact
-          label="Procedimiento"
-          value={tender.procedimiento ? <CodigoLegible familia="procedimiento" codigo={tender.procedimiento} /> : null}
-        />
-        <Fact
-          label="Tramitación"
-          value={tender.tramitacion ? <CodigoLegible familia="tramitacion" codigo={tender.tramitacion} /> : null}
-        />
-      </div>
-
-      {/* De dónde sale el número, dicho con la ayuda del glosario y no con
-          «calculado en servidor»: lo que le importa a quien lee es qué mide la
-          puntuación, no dónde se calcula. */}
-      <SectionTitle as="h3" hint={<GlosarioHint termino="score" />}>
-        Desglose de score
-      </SectionTitle>
-      <div className="mb-5.5">
-        <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} explicacion={tender.explicacion} />
+        <Fact label="CPV" value={tender.cpv} variant="codigo" />
+        {tender.procedimiento || tender.tramitacion ? (
+          <>
+            {/* F1.7 — quien no vive en la Ley 9/2017 lee «Abierto» y no «1»; la
+                etiqueta y la definición las sirve `/meta/filters`. */}
+            <Fact
+              label="Procedimiento"
+              value={
+                tender.procedimiento ? <CodigoLegible familia="procedimiento" codigo={tender.procedimiento} /> : null
+              }
+            />
+            <Fact
+              label="Tramitación"
+              value={tender.tramitacion ? <CodigoLegible familia="tramitacion" codigo={tender.tramitacion} /> : null}
+            />
+          </>
+        ) : (
+          <p className="text-tf-meta text-muted-foreground self-end">Sin procedimiento ni tramitación publicados.</p>
+        )}
       </div>
 
       <SectionTitle as="h3">Línea de tiempo</SectionTitle>
-      <div className="mb-5.5">
+      <div className="mb-6">
         {tender.fecha_publicacion && tender.fecha_limite ? (
           <FichaCalendario licitacion={tender} />
         ) : (

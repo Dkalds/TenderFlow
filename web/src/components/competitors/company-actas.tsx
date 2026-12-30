@@ -29,7 +29,7 @@ export function CompanyActas({ acta }: { acta: CompanyActaScores }) {
   return (
     <Panel>
       <PanelTitle title="Cómo puntúa en las actas" />
-      <StatStrip columns={3}>
+      <StatStrip columns={3} sinMarco>
         <MediaActa label="Puntos de precio" criterio={acta.precio} />
         <MediaActa label="Puntos técnicos" criterio={acta.tecnica} />
         <StatCell

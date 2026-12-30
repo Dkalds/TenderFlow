@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import { DecidirGoNoGo, cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
-import { decisionLabel, loteEtiqueta, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { decisionLabel, loteEtiqueta, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { duracionLegible } from "@/components/ficha/ficha-fechas";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -51,7 +51,7 @@ export function PresentacionComite({
           evento.preventDefault();
           volverA.current?.focus();
         }}
-        className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0"
+        className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0 p-0"
       >
         <header className="px-5 pt-8 sm:px-10 lg:px-14 lg:pt-12">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
@@ -72,7 +72,7 @@ export function PresentacionComite({
               etiqueta="Plazo de presentación"
               vacio="Sin fecha límite"
               pie={plazo ? [plazo.fecha, plazo.hora].filter(Boolean).join(" · ") : undefined}
-              className={plazo?.clases.texto}
+              className={plazo ? tonoPlazo(plazo) : undefined}
             >
               {plazo ? (plazo.banda === "pasado" ? "Vencido" : plazo.texto) : null}
             </Cifra>

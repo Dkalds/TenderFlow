@@ -141,7 +141,7 @@ export function AgendaFila({
           {anidada ? null : item.importe_eur != null ? formatCompactCurrency(item.importe_eur) : EMPTY}
         </span>
         <span className="relative z-10 flex min-w-0 flex-none justify-end">
-          <AgendaAccion item={item} acciones={acciones} filtro={filtro} />
+          <AgendaAccion item={item} acciones={acciones} activa={activa} filtro={filtro} />
         </span>
       </div>
     </div>

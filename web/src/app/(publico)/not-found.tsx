@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { cn } from "@/lib/utils";
 import { EnlaceIrPublico } from "./_components/enlace-ir";
-import { KICKER, TITULO_PAGINA } from "./_components/piel-publica";
+import { TITULO_PAGINA } from "./_components/piel-publica";
 
 /**
  * 404 de la superficie pública.
@@ -30,22 +29,26 @@ const DESTINOS = [
 
 export default function PublicoNotFound() {
   return (
-    <section className="mx-auto w-full max-w-2xl px-6 py-24">
-      <p className={KICKER}>Error 404</p>
-      <h1 className={cn(TITULO_PAGINA, "mt-3")}>Esta página no existe</h1>
-      <p className="text-muted-foreground mt-4 max-w-[58ch] text-base leading-relaxed">
-        Puede que el anuncio ya no esté publicado, o que la dirección esté mal escrita. Los anuncios públicos se pueden
-        recorrer enteros desde los índices por comunidad autónoma y por código CPV.
+    <section className="mx-auto grid w-full max-w-6xl items-center gap-x-14 gap-y-8 px-6 py-20 md:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <p className="font-display text-primary text-8xl leading-none font-semibold tracking-[-0.04em] md:text-9xl">
+        404
       </p>
-      <ul className="mt-8 space-y-3">
-        {DESTINOS.map((destino) => (
-          <li key={destino.href}>
-            <EnlaceIrPublico href={destino.href} className="text-base">
-              {destino.texto}
-            </EnlaceIrPublico>
-          </li>
-        ))}
-      </ul>
+      <div>
+        <h1 className={TITULO_PAGINA}>Esta página no existe</h1>
+        <p className="text-muted-foreground mt-5 max-w-[58ch] text-base leading-relaxed text-pretty">
+          Puede que el anuncio ya no esté publicado, o que la dirección esté mal escrita. Los anuncios públicos se
+          pueden recorrer enteros desde los índices por comunidad autónoma y por código CPV.
+        </p>
+        <ul className="divide-divider border-divider mt-8 divide-y border-y">
+          {DESTINOS.map((destino) => (
+            <li key={destino.href}>
+              <EnlaceIrPublico href={destino.href} className="py-3 text-base">
+                {destino.texto}
+              </EnlaceIrPublico>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

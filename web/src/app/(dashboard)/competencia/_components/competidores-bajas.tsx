@@ -17,6 +17,8 @@
 import { useState } from "react";
 
 import { Panel, PanelEmpty, PanelError, PanelTitle, Segmented } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
+import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFilterParams } from "@/lib/filters";
@@ -33,6 +35,9 @@ import {
   type BajasPor,
 } from "../_hooks/mercado-segmentos";
 import { MIN_CONTRATOS_BAJAS, useBajasPorGrupo } from "../_hooks/use-mercado-segmentos";
+
+/** Filas a la vista antes de pedir el resto: el alto del panel de al lado. */
+const FILAS_BAJAS = 6;
 
 /** Rango mínima-máxima con la media marcada, sobre la escala de la tabla. */
 function RangoBaja({ fila, escala }: { fila: BajaAgregada; escala: { min: number; max: number } }) {
@@ -66,6 +71,7 @@ function RangoBaja({ fila, escala }: { fila: BajaAgregada; escala: { min: number
 
 export function CompetidoresBajas() {
   const [por, setPor] = useState<BajasPor>("organo");
+  const [todas, setTodas] = useState(false);
   const filtros = useFilterParams();
   const noAplicados = filtrosNoAplicados(filtros);
   const { data, isLoading, error, refetch } = useBajasPorGrupo(por);
@@ -120,11 +126,13 @@ export function CompetidoresBajas() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((fila, i) => (
+              {(todas ? items : items.slice(0, FILAS_BAJAS)).map((fila, i) => (
                 <TableRow key={`${fila.grupo_id ?? ""}-${fila.grupo ?? i}`}>
-                  <TableCell className="max-w-64 truncate" title={fila.grupo ?? undefined}>
-                    {nombreSegmento(por, fila.grupo)}
-                    <span className="text-tf-micro text-muted-foreground block">
+                  <TableCell className="max-w-44 sm:max-w-64">
+                    <Pista contenido={nombreSegmento(por, fila.grupo)}>
+                      <span className="block truncate font-medium">{nombreSegmento(por, fila.grupo)}</span>
+                    </Pista>
+                    <span className="text-tf-meta text-muted-foreground block">
                       {formatCurrency(fila.importe_total)}
                     </span>
                   </TableCell>
@@ -142,7 +150,14 @@ export function CompetidoresBajas() {
               ))}
             </TableBody>
           </Table>
-          <p className="text-tf-micro text-muted-foreground mt-2">{textoBase(data?.base)}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-tf-meta text-muted-foreground">{textoBase(data?.base)}</p>
+            {items.length > FILAS_BAJAS && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setTodas((valor) => !valor)}>
+                {todas ? `Ver solo los ${FILAS_BAJAS} primeros` : `Ver los ${formatNumber(items.length)}`}
+              </Button>
+            )}
+          </div>
         </>
       )}
     </Panel>

@@ -1,35 +1,24 @@
 "use client";
 
 /**
- * Los tres gráficos de Tendencias CPV: el multilínea de importe por periodo
- * (con el botón que abre la previsión), la previsión —de un CPV pintado o del
- * mercado entero, rotulada con el ámbito que declara la API— y el ranking Top
- * 15 por importe.
+ * Los dos gráficos de Tendencias CPV: el multilínea de importe por periodo (con
+ * el botón que abre la previsión) y la previsión, de un CPV pintado o del
+ * mercado entero, rotulada con el ámbito que declara la API.
  */
 
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import type { ReactNode } from "react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CHART_SERIES, getSeriesColor } from "@/lib/chart-colors";
+import { getSeriesColor } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
-import type { CpvChartRow, CpvSeries, TopCpv } from "../_hooks/use-tendencias-cpv-view";
+import type { CpvChartRow, CpvSeries } from "../_hooks/use-tendencias-cpv-view";
+import { GraficoPrevision } from "./grafico-prevision";
 
 const VACIO_CPV = "Ningún CPV con licitaciones en el ámbito actual. Amplía las fechas o quita filtros.";
 
@@ -40,7 +29,10 @@ export function TendenciasCpvSeries({
   showForecast,
   onToggleForecast,
   isLoading,
+  children,
 }: {
+  /** El selector de CPV, que hace de leyenda encima del gráfico. */
+  children?: ReactNode;
   allCpvs: CpvSeries[];
   effectiveCpvs: Set<string>;
   data: CpvChartRow[];
@@ -64,16 +56,17 @@ export function TendenciasCpvSeries({
           </Button>
         }
       />
+      {children}
       {isLoading ? (
         <PanelLoading height={350} />
       ) : data.length > 0 ? (
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={350}>
-            <LineChart accessibilityLayer data={data}>
-              <CartesianGrid />
+            <LineChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} />
               <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-              <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-              <Tooltip formatter={(value) => [formatCurrency(value as number), ""]} />
+              <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+              <Tooltip formatter={(value) => formatCurrency(value as number)} />
               {allCpvs
                 .filter((c) => effectiveCpvs.has(c.cpv))
                 .map((c) => (
@@ -124,7 +117,7 @@ export function TendenciasCpvForecast({
         className="mb-1"
         actions={
           <>
-            <Badge variant={esGlobal ? "warning" : "outline"} size="sm">
+            <Badge variant="outline" size="sm">
               {esGlobal ? "Todo el mercado" : `CPV ${cpvRespuesta}`}
             </Badge>
             <label className="text-tf-meta flex items-center gap-2">
@@ -162,81 +155,13 @@ export function TendenciasCpvForecast({
       {isLoading ? (
         <PanelLoading height={300} />
       ) : data.length > 0 ? (
-        <ChartErrorBoundary>
-          <ResponsiveContainer width="100%" height={300}>
-            <AreaChart accessibilityLayer data={data}>
-              <CartesianGrid />
-              <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Area
-                type="monotone"
-                dataKey="upper"
-                stroke="none"
-                fill={CHART_SERIES[0]}
-                fillOpacity={0.1}
-                name="Banda (máximo)"
-              />
-              {/* Goma theme-safe: token de fondo de la card, no blanco (rompía en dark mode). */}
-              <Area
-                type="monotone"
-                dataKey="lower"
-                stroke="none"
-                fill="hsl(var(--card))"
-                fillOpacity={1}
-                name="Banda (mínimo)"
-              />
-              <Line
-                type="monotone"
-                dataKey="historico"
-                stroke={CHART_SERIES[0]}
-                strokeWidth={2}
-                dot={{ r: 2 }}
-                name="Histórico"
-              />
-              <Line
-                type="monotone"
-                dataKey="forecast_val"
-                stroke={CHART_SERIES[0]}
-                strokeWidth={2}
-                strokeDasharray="6 3"
-                dot={{ r: 2 }}
-                name="Previsión"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartErrorBoundary>
+        <GraficoPrevision data={data} />
       ) : (
         <PanelEmpty
           title="Sin previsión"
           hint="La serie de este CPV es demasiado corta para prever. Prueba con otro o con el mercado entero."
           height={300}
         />
-      )}
-    </Panel>
-  );
-}
-
-export function TendenciasCpvTop({ topCpvs, isLoading }: { topCpvs: TopCpv[]; isLoading: boolean }) {
-  return (
-    <Panel>
-      <PanelTitle title="Los 15 CPV con más importe" />
-      {isLoading ? (
-        <PanelLoading height={400} />
-      ) : topCpvs.length > 0 ? (
-        <ChartErrorBoundary>
-          <ResponsiveContainer width="100%" height={Math.max(300, topCpvs.length * 30)}>
-            <BarChart accessibilityLayer data={topCpvs} layout="vertical">
-              <CartesianGrid />
-              <YAxis dataKey="cpv" type="category" tick={{ fontSize: 12 }} width={140} />
-              <XAxis type="number" tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-              <Tooltip formatter={(value) => [formatCurrency(value as number), "Importe"]} />
-              <Bar dataKey="importe_total" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} name="Importe" />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartErrorBoundary>
-      ) : (
-        <PanelEmpty title="Ningún CPV" hint={VACIO_CPV} height={400} />
       )}
     </Panel>
   );

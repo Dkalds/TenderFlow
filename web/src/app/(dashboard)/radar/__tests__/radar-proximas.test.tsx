@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { RadarProximas } from "@/app/(dashboard)/radar/_components/radar-proximas";
@@ -48,10 +48,10 @@ function consola(overrides: Partial<RadarProximasConsola> = {}): RadarProximasCo
   };
 }
 
-function renderBandeja(estado: Partial<RadarProximasConsola>) {
+function renderBandeja(estado: Partial<RadarProximasConsola>, onVerBandeja = () => {}) {
   return render(
     <TooltipProvider>
-      <RadarProximas consola={consola(estado)} />
+      <RadarProximas consola={consola(estado)} onVerBandeja={onVerBandeja} />
     </TooltipProvider>,
   );
 }
@@ -115,10 +115,13 @@ describe("RadarProximas", () => {
   });
 
   it("la bandeja vacía explica qué es una próxima, no dice «sin resultados»", () => {
-    renderBandeja({ items: [], total: 0, conFechaPrevista: 0 });
+    const verBandeja = vi.fn();
+    renderBandeja({ items: [], total: 0, conFechaPrevista: 0 }, verBandeja);
 
     expect(screen.getByText(/Ninguna compra anunciada por ahora/)).toBeInTheDocument();
     expect(screen.getByText(/es lo habitual, no un fallo de carga/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver las licitaciones abiertas" }));
+    expect(verBandeja).toHaveBeenCalledOnce();
   });
 
   it("con la bandeja vacía no se pinta ninguna proporción", () => {

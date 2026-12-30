@@ -388,6 +388,26 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Sin puntuar").length).toBeGreaterThan(0);
   });
 
+  it("«Orden» reordena la bandeja por el criterio elegido", () => {
+    radarState.data = {
+      items: [
+        tender({ id_externo: "LIC-1", titulo: "Mejor puntuada", score: 90, importe: 1000 }),
+        tender({ id_externo: "LIC-2", titulo: "Más cara", score: 40, importe: 900000 }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+    renderRadar();
+    const titulos = () =>
+      screen.getAllByRole("button", { name: /^Seleccionar / }).map((fila) => fila.getAttribute("aria-label"));
+    expect(titulos()).toEqual(["Seleccionar Mejor puntuada", "Seleccionar Más cara"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Orden" }), {
+      target: { value: "importe" },
+    });
+
+    expect(titulos()).toEqual(["Seleccionar Más cara", "Seleccionar Mejor puntuada"]);
+  });
+
   it("declara que la lista es el ranking de mercado, que es lo que ahora entrega", () => {
     // El copy anterior ("las 24 abiertas más recientes") describía con
     // honestidad una limitación que ya no existe: la fuente es
@@ -759,10 +779,11 @@ describe("RadarPage", () => {
     // pliego: no tienen score que ordenar ni ficha de señal que inspeccionar, y
     // ofrecer los controles de la otra bandeja prometería algo que no hacen.
     renderRadar();
+    expect(screen.getByRole("combobox", { name: "Orden" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Próximas/ }));
 
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Plazo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Orden" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Selecciona una señal/)).not.toBeInTheDocument();
     expect(await screen.findByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
   });
@@ -981,9 +1002,9 @@ describe("RadarPage — foco y teclado", () => {
     tresFilas();
     renderRadar();
 
-    const orden = screen.getByRole("button", { name: "Plazo" });
-    act(() => orden.focus());
-    const noCancelado = fireEvent.keyDown(orden, { key: "Enter" });
+    const filtro = screen.getByRole("button", { name: "Solo elegibles" });
+    act(() => filtro.focus());
+    const noCancelado = fireEvent.keyDown(filtro, { key: "Enter" });
 
     expect(noCancelado).toBe(true);
     expect(createPursuit).not.toHaveBeenCalled();

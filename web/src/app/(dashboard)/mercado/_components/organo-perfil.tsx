@@ -16,13 +16,13 @@ import {
   EnlaceIr,
   PanelEmpty,
   PanelError,
-  ROTULO_DATO,
   StatCell,
   StatStrip,
   SUPERFICIE_PANEL,
   TONO_PANEL,
 } from "@/components/console/panel";
 import { SeguirBoton } from "@/components/seguir-boton";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCuentaDeOrgano } from "@/hooks/use-seguir-cuenta";
 import { usePuedeEscribir } from "@/hooks/use-organization";
@@ -73,9 +73,8 @@ export function OrganoPerfil({
   const puedeEscribir = usePuedeEscribir();
   const scopedHref = useScopedHref();
   const kpis = detalle?.kpis;
-  const eyebrow = [
-    "Perfil del órgano",
-    rango != null && rango > 0 ? `nº ${formatNumber(rango)} por ${ordenTxt}` : null,
+  const subtitulo = [
+    rango != null && rango > 0 ? `N.º ${formatNumber(rango)} por ${ordenTxt}` : "Perfil del órgano",
     ccaa ?? null,
   ]
     .filter((pieza): pieza is string => pieza != null)
@@ -87,8 +86,8 @@ export function OrganoPerfil({
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <p className={ROTULO_DATO}>{eyebrow}</p>
-              <h2 className="font-display text-tf-title mt-0.5 leading-tight font-semibold">{organo}</h2>
+              <h2 className="font-display text-tf-title leading-tight font-semibold">{organo}</h2>
+              <p className="text-tf-meta text-muted-foreground mt-1">{subtitulo}</p>
             </div>
             {/* El control único «Seguir», que para un órgano crea o completa la
                 cuenta objetivo de la organización activa (`/cuentas`). Un
@@ -104,21 +103,22 @@ export function OrganoPerfil({
             ) : (
               <CuentaSoloLectura organo={organo} />
             )}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               aria-label="Cerrar perfil del órgano"
               onClick={() => startTransition(onClose)}
-              className="tf-pressable border-divider text-muted-foreground hover:text-foreground grid h-6 w-6 flex-none place-items-center rounded-md border"
+              className="flex-none"
             >
-              <X className="h-3 w-3" aria-hidden="true" />
-            </button>
+              <X aria-hidden="true" />
+            </Button>
           </div>
 
           {isLoading ? (
             <Skeleton className="h-36 w-full" />
           ) : kpis ? (
             <>
-              <StatStrip columns={2}>
+              <StatStrip columns={2} sinMarco>
                 <StatCell label="Licitaciones" value={formatNumber(kpis.total_licitaciones)} />
                 <StatCell
                   label="Importe total"

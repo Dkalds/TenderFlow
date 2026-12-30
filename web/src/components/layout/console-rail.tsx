@@ -39,6 +39,10 @@ import { useUiStore } from "@/lib/ui-store";
  * nombre real solo existía en un `sr-only`: el nombre accesible salía pegado
  * («RESResumen»). Ahora el texto que se ve es el nombre accesible entero.
  *
+ * El rail es el marco del atlas: verde pino en los dos temas, y `sol` (el
+ * amarillo de «estás aquí») solo en la pastilla del espacio activo y en el
+ * anillo de foco, que en el verde de la marca no se vería sobre este fondo.
+ *
  * El marcador de activo es la pastilla detrás del icono y no una caja del
  * ancho del rail: así el nombre dispone de todo el ancho del enlace. El nombre
  * más largo, «Oportunidades», mide 77 px a 11 px en Windows (medido en
@@ -73,18 +77,18 @@ function RailButton({ space, active, href }: { space: ConsoleSpace; active: bool
           onClick={() => registrarEvento("espacio_abierto", { espacio: space.key, origen: "rail" })}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "group flex w-full flex-none flex-col items-center gap-0.5 rounded-md px-px py-1 transition-colors focus-visible:-outline-offset-2",
-            active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            "group flex w-full flex-none flex-col items-center gap-0.5 rounded-md px-px py-0.5 transition-colors focus-visible:-outline-offset-2",
+            active ? "text-rail-foreground" : "text-rail-muted hover:text-rail-foreground",
           )}
         >
           <span
             aria-hidden="true"
             className={cn(
-              "grid h-6 w-10 place-items-center rounded-md transition-colors",
-              active ? "bg-primary-selected text-primary" : "group-hover:bg-primary-hover",
+              "grid h-7 w-12 place-items-center rounded-md transition-colors",
+              active ? "bg-sol text-sol-foreground" : "group-hover:bg-rail-hover",
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-5 w-5" />
           </span>
           <span className="text-tf-micro w-full truncate text-center font-medium">{space.label}</span>
         </Link>
@@ -128,20 +132,22 @@ export function ConsoleRail() {
         // `w-[84px]` y no `style`: el rail se pinta en el HTML del servidor y una
         // CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8). El test lo ata
         // a `RAIL_WIDTH`.
-        className="border-border bg-card sticky top-0 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-1 border-r py-3 md:flex"
+        className="bg-rail sticky top-0 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
         <Link
           href={withFilters("/resumen")}
           aria-label="TenderFlow · ir al resumen"
           className="mb-3 shrink-0 rounded-md"
         >
-          <TenderFlowLogo showText={false} boxSize={32} />
+          <TenderFlowLogo showText={false} boxSize={32} sobreMarco />
         </Link>
 
         {/* `relative`, como toda caja con scroll del dashboard: un absoluto de
             dentro (el `sr-only` que llevó cada destino) colgaba del `<nav>` y no
-            de este scroll, y con poco alto (1280×600) alargaba el documento. */}
-        <div className="relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto [&::-webkit-scrollbar]:hidden">
+            de este scroll, y con poco alto (1280×600) alargaba el documento.
+            `desvanecer-abajo` y no una barra de scroll: con quince destinos y
+            menos de ~850 px de alto, el último se corta y eso dice que hay más. */}
+        <div className="desvanecer-abajo relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto pb-4 [&::-webkit-scrollbar]:hidden">
           {groups.map((entry, index) => (
             <React.Fragment key={entry.group}>
               {/* El primer grupo del pie se come el hueco libre: arriba queda lo
@@ -149,7 +155,7 @@ export function ConsoleRail() {
               {GRUPOS_AL_PIE.has(entry.group) && !GRUPOS_AL_PIE.has(groups[index - 1]?.group) && (
                 <span className="mt-auto" aria-hidden="true" />
               )}
-              {index > 0 && <span className="bg-divider my-1.5 h-px w-8 flex-none" aria-hidden="true" />}
+              {index > 0 && <span className="bg-rail-line my-1.5 h-px w-8 flex-none" aria-hidden="true" />}
               {entry.items.map((space) => (
                 <RailButton
                   key={space.key}
@@ -180,12 +186,14 @@ export function ConsoleRail() {
           (`TenderFlowLogo`), con el wordmark en la display a 15 px. */}
       <div
         data-slot="barra-superior-movil"
-        className="bg-background sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 md:hidden"
+        className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
       >
         <Link href={withFilters("/resumen")} aria-label="TenderFlow · ir al resumen" className="min-w-0 rounded-md">
-          <TenderFlowLogo boxSize={28} />
+          <TenderFlowLogo boxSize={28} sobreMarco />
         </Link>
-        <span className="ml-auto flex flex-none items-center gap-1">
+        {/* Los tres botones son los de la consola (`ghost`), pensados para ir
+            sobre papel: aquí su tinta y su hover son los del marco. */}
+        <span className="[&_button]:text-rail-foreground [&_button:hover]:bg-rail-hover ml-auto flex flex-none items-center gap-1">
           <Button
             variant="ghost"
             size="icon-sm"

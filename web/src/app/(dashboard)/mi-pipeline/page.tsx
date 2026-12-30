@@ -31,6 +31,11 @@ const VIEWS: Record<string, React.ComponentType> = {
   agenda: dynamic(() => import("./_components/agenda-view"), { loading: Loading }),
 };
 
+// Diferido como la vista: con él, su petición y su capa entrarían en el primer JS.
+const CalendarioSuscripcion = dynamic(() =>
+  import("@/components/pursuits/calendario-suscripcion").then((modulo) => modulo.CalendarioSuscripcion),
+);
+
 /**
  * `?vista=` heredados que siguen aterrizando aquí. `pipeline` era la pantalla
  * de plazos del mercado, absorbida por la agenda: un marcador viejo entra en
@@ -82,7 +87,12 @@ export default function MiPipelinePage() {
   const View = VIEWS[effective] ?? VIEWS.agenda;
 
   return (
-    <SpaceShell spaceKey="mi-pipeline" view={effective} onViewChange={setView}>
+    <SpaceShell
+      spaceKey="mi-pipeline"
+      view={effective}
+      onViewChange={setView}
+      actions={!reubicada && <CalendarioSuscripcion />}
+    >
       {/* Mientras se reenvía no se monta la agenda: pediría sus datos para una
           pantalla que se va a ir en el siguiente tick. */}
       {reubicada ? <Loading /> : <View />}

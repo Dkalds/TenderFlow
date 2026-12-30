@@ -6,12 +6,12 @@
  * no vive en el `page.tsx` de la ruta.
  */
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 
 import { useTecnologiasView } from "../_hooks/use-tecnologias-view";
-import { TecnologiasBarras, TecnologiasDistribucion, TecnologiasEvolucion } from "./tecnologias-graficos";
+import { TecnologiasBarras, TecnologiasEvolucion } from "./tecnologias-graficos";
 import { TecnologiasCobertura, TecnologiasKpis } from "./tecnologias-kpis";
 import { TecnologiasDetalle } from "./tecnologias-detalle";
 import { TecnologiasHeatmap } from "./tecnologias-heatmap";
@@ -20,19 +20,29 @@ import { TecnologiasTabla, TecnologiasTopScore } from "./tecnologias-tablas";
 import { TitularVista } from "./titular-vista";
 import { titularTecnologias } from "./titulares";
 
+/** Un capítulo de la vista: diez paneles seguidos no dicen por dónde se empieza. */
+function Seccion({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="space-y-4 pt-6">
+      <h2 id={id} className="font-display text-tf-title font-semibold">
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 export default function TecnologiasView({ ancla }: { ancla?: string }) {
   const {
     data,
     items,
     filteredItems,
-    donutData,
     volumeBar,
     importeBar,
     evolData,
     evolTechs,
-    heatmap,
-    geoData,
-    geoTechs,
+    heatmapOrganos,
+    heatmapCcaa,
     detalle,
     detalleLoading,
     detalleError,
@@ -61,7 +71,6 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Tecnologías"
         titular={isLoading ? null : titularTecnologias(data)}
         pregunta="Qué tecnologías se licitan en el ámbito actual"
         detalle="Una licitación puede llevar varias tecnologías."
@@ -70,38 +79,52 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
       </TitularVista>
 
       <TecnologiasKpis data={data} isLoading={isLoading} />
-
       <TecnologiasCobertura data={data} isLoading={isLoading} />
-
-      <TecnologiasEvolucion
-        data={evolData}
-        techs={evolTechs}
-        trendMetric={trendMetric}
-        onTrendMetricChange={setTrendMetric}
-        isLoading={isLoading}
-      />
-
       <TecnologiasBarras volumeBar={volumeBar} importeBar={importeBar} isLoading={isLoading} />
 
-      <TecnologiasDistribucion donutData={donutData} geoData={geoData} geoTechs={geoTechs} isLoading={isLoading} />
+      <Seccion id="tecnologias-evolucion" titulo="Cómo evolucionan">
+        <TecnologiasEvolucion
+          data={evolData}
+          techs={evolTechs}
+          trendMetric={trendMetric}
+          onTrendMetricChange={setTrendMetric}
+          isLoading={isLoading}
+        />
+      </Seccion>
 
-      {heatmap && <TecnologiasHeatmap heatmap={heatmap} />}
+      {(heatmapCcaa || heatmapOrganos) && (
+        <Seccion id="tecnologias-donde" titulo="Dónde y quién las pide">
+          {heatmapCcaa && (
+            <TecnologiasHeatmap
+              heatmap={heatmapCcaa}
+              title="Por comunidad autónoma"
+              hint="Las comunidades con más licitaciones"
+            />
+          )}
+          {heatmapOrganos && (
+            <TecnologiasHeatmap heatmap={heatmapOrganos} title="Por órgano" hint="Los órganos con más licitaciones" />
+          )}
+        </Seccion>
+      )}
 
-      <TecnologiasDetalle
-        items={items}
-        selectedTech={selectedTech}
-        onSelectTech={setSelectedTech}
-        detalle={detalle}
-        isLoading={detalleLoading}
-        error={detalleError}
-        onRetry={refetchDetalle}
-      />
-
-      <TecnologiasTabla filas={filteredItems} filter={filter} onFilterChange={setFilter} isLoading={isLoading} />
-
-      <TecnologiasModulosSap filas={data?.modulos_sap ?? []} isLoading={isLoading} />
-
-      {scoredItems.length > 0 && <TecnologiasTopScore items={scoredItems} />}
+      <Seccion id="tecnologias-detalle" titulo="Una a una">
+        <TecnologiasDetalle
+          items={items}
+          selectedTech={selectedTech}
+          onSelectTech={setSelectedTech}
+          detalle={detalle}
+          isLoading={detalleLoading}
+          error={detalleError}
+          onRetry={refetchDetalle}
+        />
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <TecnologiasTabla filas={filteredItems} filter={filter} onFilterChange={setFilter} isLoading={isLoading} />
+          <div className="space-y-4">
+            <TecnologiasModulosSap filas={data?.modulos_sap ?? []} isLoading={isLoading} />
+            {scoredItems.length > 0 && <TecnologiasTopScore items={scoredItems} />}
+          </div>
+        </div>
+      </Seccion>
     </div>
   );
 }

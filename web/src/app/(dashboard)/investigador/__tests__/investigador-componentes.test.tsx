@@ -109,6 +109,20 @@ describe("InvestigadorResultCard", () => {
     expect(screen.queryByText(/^(Alta|Media|Baja)$/)).toBeNull();
   });
 
+  it("calla un extracto que solo repite el título, y lo enseña si detrás casa algo", () => {
+    const eco = { texto: "Mantenimiento de licencias SAP", resaltado: false };
+    const { container, rerender } = render(
+      <InvestigadorResultCard result={resultado({ extracto: [eco] })} {...props} />,
+    );
+    const veces = () => container.textContent!.split("Mantenimiento de licencias SAP").length - 1;
+    expect(veces()).toBe(1);
+
+    const casa = { texto: " y su soporte", resaltado: true };
+    rerender(<InvestigadorResultCard result={resultado({ extracto: [eco, casa] })} {...props} />);
+    expect(veces()).toBe(2);
+    expect(screen.getByText("y su soporte")).toBeInTheDocument();
+  });
+
   it("dice qué términos le faltan", () => {
     render(<InvestigadorResultCard result={resultado({ terminos_ausentes: ["temeraria", "baja"] })} {...props} />);
 

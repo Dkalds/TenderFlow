@@ -1,46 +1,65 @@
 ---
 name: TenderFlow
-description: Inteligencia de licitaciones TI del sector público español; consola densa, papel cálido, un solo acento.
+description: Inteligencia de licitaciones TI del sector público español; un atlas del mercado, marco verde pino y la puntuación pintada como altitud.
 colors:
-  primary: "hsl(22 78% 34%)"
-  primary-foreground: "hsl(36 100% 97%)"
-  accent: "hsl(26 70% 92%)"
-  accent-foreground: "hsl(22 75% 28%)"
-  ring: "hsl(22 78% 34%)"
-  background: "hsl(40 22% 96%)"
-  foreground: "hsl(30 14% 10%)"
+  primary: "hsl(164 84% 22%)"
+  primary-foreground: "hsl(140 40% 97%)"
+  accent: "hsl(150 28% 90%)"
+  accent-foreground: "hsl(164 70% 16%)"
+  ring: "hsl(164 84% 22%)"
+  background: "hsl(132 14% 95%)"
+  foreground: "hsl(168 30% 9%)"
   card: "hsl(0 0% 100%)"
-  muted: "hsl(42 14% 91%)"
-  muted-foreground: "hsl(34 8% 34%)"
-  secondary: "hsl(42 14% 91%)"
-  secondary-foreground: "hsl(30 14% 12%)"
-  border: "hsl(30 12% 40% / 0.28)"
-  input: "hsl(30 12% 40% / 0.3)"
-  shadow-ink: "hsl(30 20% 10%)"
-  success: "hsl(150 70% 25%)"
-  warning: "hsl(42 95% 25%)"
-  info: "hsl(210 90% 37%)"
-  destructive: "hsl(355 75% 42%)"
-  primary-dark: "hsl(26 88% 62%)"
-  background-dark: "hsl(30 8% 5%)"
-  foreground-dark: "hsl(36 12% 93%)"
-  card-dark: "hsl(30 8% 8%)"
-  muted-foreground-dark: "hsl(34 8% 65%)"
+  muted: "hsl(136 12% 89%)"
+  muted-foreground: "hsl(166 8% 33%)"
+  secondary: "hsl(136 12% 89%)"
+  secondary-foreground: "hsl(168 30% 11%)"
+  border: "hsl(166 14% 34% / 0.26)"
+  input: "hsl(166 14% 34% / 0.32)"
+  shadow-ink: "hsl(166 40% 8%)"
+  success: "hsl(150 72% 24%)"
+  warning: "hsl(38 96% 25%)"
+  info: "hsl(208 88% 35%)"
+  destructive: "hsl(356 74% 42%)"
+  rail: "hsl(166 58% 11%)"
+  rail-foreground: "hsl(140 16% 90%)"
+  rail-muted: "hsl(150 12% 70%)"
+  sol: "hsl(47 96% 60%)"
+  sol-foreground: "hsl(166 60% 9%)"
+  cota-hot: "hsl(12 80% 44%)"
+  cota-hot-foreground: "hsl(0 0% 100%)"
+  cota-warm: "hsl(41 94% 60%)"
+  cota-warm-foreground: "hsl(30 70% 12%)"
+  cota-cold: "hsl(84 44% 74%)"
+  cota-cold-foreground: "hsl(96 60% 13%)"
+  cota-skip: "hsl(176 10% 85%)"
+  cota-skip-foreground: "hsl(176 12% 28%)"
+  primary-dark: "hsl(154 54% 56%)"
+  background-dark: "hsl(168 26% 6%)"
+  foreground-dark: "hsl(132 14% 93%)"
+  card-dark: "hsl(168 20% 10%)"
+  muted-foreground-dark: "hsl(150 8% 67%)"
 typography:
   display:
-    fontFamily: "Fraunces, Georgia, serif"
+    fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "2rem"
     fontWeight: 650
     lineHeight: 1.05
     letterSpacing: "-0.02em"
+  page-title:
+    fontFamily: "Archivo, system-ui, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 650
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
   headline:
-    fontFamily: "Fraunces, Georgia, serif"
+    fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "-0.015em"
   kpi:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: 1.2
@@ -142,102 +161,126 @@ mismo commit. La verdad de producto (usuarios, voz, posicionamiento) está en
 
 ## Overview
 
-**Creative North Star: "El parte de la mañana"**
+**Creative North Star: "El atlas del mercado"**
 
-Un boletín diario denso y fiable: se lee rápido, de arriba abajo, y cada cifra
-lleva su fuente. La consola es una herramienta de trabajo para leer un mercado:
-papel cálido, tinta oscura y un solo acento naranja para lo que se puede hacer.
-La densidad es la de un documento de trabajo, no la de un panel de marketing.
+La contratación pública es un territorio, y TenderFlow es su mapa físico: papel
+claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve
+y la puntuación pintada como altitud. Lo alto es cálido y se ve desde lejos; lo
+bajo se aplana. El color hace un trabajo, que es enseñar dónde mirar, y por eso
+puede ser intenso donde está y no estar donde no toca.
 
-La portada pública habla el mismo idioma con más aire y composición editorial
-(texto a la izquierda, sin ornamento de fondo). Nada se mueve si no explica
-algo; el movimiento completo está en [docs/frontend-motion.md](docs/frontend-motion.md).
+**Aire arriba, listas densas** (decisión del dueño, 2026-12-30): la cabecera, las
+cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas
+once filas en el Radar y diez en Licitaciones a 1440 × 900).
+
+La portada pública habla el mismo idioma con más superficie de pino, más tamaño y
+composición editorial. Las páginas públicas abren con una banda de pino
+(`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa
+lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo
+está en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 **Key Characteristics:**
 
-- Neutros cálidos de una sola familia y un único acento.
-- Densidad alta en la consola: cuerpo a 13 px, cifras tabulares.
-- Fraunces solo en titulares; todo lo demás en Geist.
-- Paneles opacos con borde; la sombra solo en lo que flota.
+- Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.
+- Verde pino para actuar; sol solo para decir «estás aquí»; altitud para puntuar.
+- Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
+- Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
 
 ## Colors
 
-Papel y tinta cálidos con un naranja tostado como única voz de acción. Los
-tokens viven en `:root` (claro) y `.dark` como tripletes HSL, expuestos a
-Tailwind como `bg-background`, `text-foreground`, `border-border`, etc.
+Los tokens viven en `:root` (claro) y `.dark` como tripletes HSL, expuestos a
+Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 
 ### Primary
 
-- **Naranja tostado** (`primary`; en oscuro `primary-dark`): «lo que se puede
-  hacer». Botón principal, enlaces de acción, anillo de foco (`ring`) y el tono
-  de `accent` para hover y selección. No decora.
+- **Verde pino** (`primary`; en oscuro, el verde claro `primary-dark`): «lo que se
+  puede hacer». Botón principal, enlaces de acción, anillo de foco (`ring`),
+  pestaña activa y el tono de `accent` para hover y selección. No decora.
+
+### Marco
+
+- **Pino profundo** (`rail`): el fondo del rail, de la barra superior y de la
+  inferior del móvil. No cambia con el tema claro u oscuro más que de matiz.
+- **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
+  marco, activo y en reposo.
+- **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás y
+  el anillo de foco dentro del marco. Fuera del marco y de la portada no se usa.
+
+### Cota (la puntuación como altitud)
+
+- **Cumbre** (`cota-hot`): Caliente. **Ladera** (`cota-warm`): Atractiva.
+  **Pradera** (`cota-cold`): Tibia. **Llano** (`cota-skip`): Descarte.
+- Cada una lleva su `-foreground` y se pinta como relleno con la cifra encima
+  (`CotaScore`, `ChipBanda`). El nombre o la cifra van siempre con el color.
 
 ### Neutral
 
-- **Papel** (`background`): el fondo de toda la aplicación; en oscuro
-  `background-dark` (#0E0D0C).
-- **Blanco de panel** (`card`): la superficie de paneles, popovers y campos.
-- **Tinta** (`foreground`): texto principal.
-- **Gris cálido** (`muted-foreground`): texto secundario, rótulos de dato.
-- **Arena** (`muted`, `secondary`): fondos de chips, pistas y botones secundarios.
+- **Papel** (`background`): el fondo de la aplicación, claro y apenas verde.
+- **Lámina** (`card`): paneles, tablas de trabajo, popovers y campos.
+- **Tinta** (`foreground`) y **tinta suave** (`muted-foreground`): texto principal
+  y secundario.
+- **Bruma** (`muted`, `secondary`): fondos de chips, pistas y botones secundarios.
 - **Línea** (`border`, `input`): bordes semitransparentes del mismo tono.
 - **Tinta de sombra** (`shadow-ink`): tiñe sombras y el velo de modales
   (`bg-scrim`, al 50 %).
 
 ### Semantic
 
-`success`, `warning`, `info` y `destructive`, más la rampa de urgencia y las
-bandas de score. Sus luminosidades están fijadas por contraste WCAG, no por
-gusto: [contraste-tokens.test.ts](web/src/lib/__tests__/contraste-tokens.test.ts)
-recalcula los ratios leyendo `globals.css`, y un token que se aclare de más
-rompe el test. Las series de gráficos (`--chart-1` … `--chart-10`) están
-medidas a 3:1 como objeto gráfico.
+`success`, `warning`, `info` y `destructive`, más la rampa de urgencia. Sus
+luminosidades están fijadas por contraste WCAG, no por gusto:
+[contraste-tokens.test.ts](web/src/lib/__tests__/contraste-tokens.test.ts)
+recalcula los ratios leyendo `globals.css`, y un token que se aclare de más rompe
+el test. La urgencia baja va en gris.
 
-Las bandas de score siguen la regla del acento: solo Caliente es naranja
-(`score-hot`); Atractiva va en tinta y Tibia y Descarte en gris. La urgencia
-baja también es gris. Un gráfico de una serie usa `SERIE_PRINCIPAL`; de varias,
-`getSerieSobria` (naranja, tinta, gris) y `SERIE_RESTO` para «el resto»
-([lib/chart-colors.ts](web/src/lib/chart-colors.ts)). La rampa `--chart-*`
-completa queda para las series categóricas que de verdad necesitan distinguirse.
+Las series de gráficos (`--chart-1` … `--chart-10`) están medidas a 3:1 como
+objeto gráfico y entre vecinas para daltonismo. Un gráfico de una serie usa
+`SERIE_PRINCIPAL`; de varias, `getSerieSobria`, y `SERIE_RESTO` para «el resto»
+([lib/chart-colors.ts](web/src/lib/chart-colors.ts)). La rampa completa queda para
+las series categóricas que de verdad necesitan distinguirse.
 
 ### Named Rules
 
-**The One Accent Rule.** El naranja es la única voz de acción; nada más en la
-pantalla compite con él.
+**The Green Acts, Altitude Scores Rule.** El verde es la única voz de acción y la
+rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
+banda en verde de acción.
 
-**The One Grey Family Rule.** Un solo gris, cálido, en todo el producto: nada de
-pizarra (tono ~200) junto al papel, ni negro puro, ni la paleta cruda de
+**The One Sun Rule.** El sol aparece una vez por pantalla, en el marco, y dice
+dónde estás.
+
+**The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
+producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
 Tailwind (`bg-black`, `text-slate-500`…).
 
 **The Tint Ladder Rule.** Tintes del mismo color a `/5` en hover, `/10` en
 seleccionado y `/15` en énfasis; nunca más de `/16` detrás de texto del mismo
-color.
+color. Las cotas son la excepción: van a pleno, con su propio `-foreground`.
 
 ## Typography
 
-**Display Font:** Fraunces (con Georgia, serif)
+**Display Font:** Archivo, instancia ancha (112), servida desde el repo (con system-ui)
 **Body Font:** Geist (con system-ui)
 **Label/Mono Font:** Geist Mono, solo para identificadores
 
-**Character:** una serif con eje óptico para dar voz a los titulares sobre una
-sans técnica y neutra que carga con todas las cifras.
+**Character:** una grotesca ancha, de rótulo de mapa, para titulares y cifras
+protagonistas, sobre una sans técnica y neutra que carga con el resto.
 
 ### Hierarchy
 
-Escala de seis pasos (`text-tf-*` en `globals.css`); el lint bloquea
+Escala de siete pasos (`text-tf-*` en `globals.css`); el lint bloquea
 `text-[Npx]`. La superficie pública trabaja con `text-sm`/`text-base` y tamaños
 de titular propios.
 
-- **Display** (`text-tf-hero`, 32 px, Fraunces): titular de portada y de
-  pantalla destacada.
-- **Headline** (`text-tf-title`, 20 px, Fraunces): titulares de sección.
-- **KPI** (`text-tf-title`, 20 px, Geist con `tnum`): cifras de `StatCell`
-  (decisión D7).
-- **Title** (`text-tf-lede`, 15 px, 600): títulos de espacio, de ficha lateral y
-  de diálogo; en Fraunces solo cuando es titular.
-- **Body** (`text-tf-body`, 13 px): cuerpo de la consola y, en semibold, títulos
-  de panel (`PanelTitle`); el body activa `tnum`.
+- **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada y cifra única.
+- **Page title** (`text-tf-display`, 26 px, Archivo): el `h1` de cada espacio desde
+  `md` (20 px en móvil) y la cifra de `StatCell`.
+- **Headline** (`text-tf-title`, 20 px, Archivo): titulares de sección y el de cada
+  vista, por debajo del `h1`.
+- **KPI** (`text-tf-title`, 20 px, Archivo): la cifra de `StatCell` en una celda
+  estrecha.
+- **Title** (`text-tf-lede`, 15 px, 600): títulos de panel (`PanelTitle`), de ficha
+  lateral y de diálogo.
+- **Body** (`text-tf-body`, 13 px): cuerpo de la consola; el body activa `tnum`.
 - **Meta** (`text-tf-meta`, 12 px): metadatos y botones `size="sm"`.
 - **Label** (`text-tf-micro`, 11 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
@@ -252,8 +295,7 @@ arriba, y los del frontmatter, son los de escritorio; el cambio vive en
 
 ### Named Rules
 
-**The Fifteen Pixel Rule.** Fraunces solo a 15 px o más (D1); por debajo,
-Geist.
+**The Fifteen Pixel Rule.** Archivo solo a 15 px o más (D1); por debajo, Geist.
 
 **The Sentence Case Rule.** Los rótulos de dato van en sans, en frase, a 11 px
 (D2); la versal queda solo para cabeceras de columna (`CABECERA_COLUMNA`,
@@ -261,12 +303,18 @@ Geist.
 
 ## Layout
 
-Consola densa para escritorio, organizada en espacios a los que se llega desde
+Consola para escritorio, organizada en espacios a los que se llega desde
 el rail (D3). El móvil cubre consulta y triaje (Radar, ficha,
 watchlist, agenda), no la edición de matrices; el resto de pantallas se lee sin
 cortes ni scroll horizontal de página, y las tablas analíticas grandes
 conservan su scroll interno.
 
+- **Cabecera de espacio** (`SpaceShell`): título y descripción a la izquierda,
+  acciones a la derecha y, debajo, las vistas como pestañas con subrayado. El
+  esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`).
+- **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una
+  rejilla de paneles iguales no tiene foco.
+- **La tabla de trabajo es una lámina** (`bg-card`) sobre el papel.
 - Alturas de pantalla completa en `dvh` (`h-dvh`, `min-h-dvh`), no `h-screen`:
   en iOS Safari `100vh` no descuenta la barra de direcciones.
 - Los campos usan `text-campo`: 16 px en móvil (iOS no hace zoom al enfocar) y
@@ -290,8 +338,8 @@ conservan su scroll interno.
   estrujar el texto en una columna; la tabla de /detalle se pinta como tarjetas.
 - Las filas que se desplazan en horizontal sin barra (ámbito, pestañas de un
   espacio) llevan `desvanecer-derecha` en móvil para decir que hay más.
-- La portada no usa filas de tres columnas iguales (`landing-como-funciona.tsx`
-  es asimétrica).
+- La portada no usa filas de tres tarjetas iguales. Tres notas cortas de texto,
+  sin caja ni icono, sí pueden ir en columnas (`SeccionCorpus`).
 
 ## Elevation & Depth
 
@@ -319,8 +367,8 @@ llevan sombra.
 
 Esquinas suaves y contenidas: `rounded-md` (8 px) en controles, chips y badges;
 `rounded-xl` (14 px) en paneles; `rounded-sm` (6 px) en lo que va dentro de un
-control (opción de menú, tecla, código en línea); `rounded-full` solo en puntos y
-avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por encima
+control (opción de menú, tecla, código en línea); `rounded-xs` (4 px) solo en la
+casilla; `rounded-full` solo en puntos y avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por encima
 de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono que
 los neutros.
 
@@ -336,6 +384,9 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   la consola `size="sm"` (28 px desde `md`, `text-tf-meta`).
 - **Hover / Focus:** el fondo baja a `/90`; foco con anillo de 2 px en `ring`
   separado del fondo; al pulsar escala a 0,97 (sin escala con reduced-motion).
+- **Deshabilitado:** el botón sólido pasa a gris neutro; no es el verde aclarado.
+- **Énfasis:** un botón sólido por zona. En una fila, solo lo vencido, lo de hoy o
+  lo activo lleva tinte; el resto, `outline` o `ghost`.
 - **Outline / Ghost / Link:** outline sobre `card` con borde `input`; ghost sin
   fondo hasta el hover en `accent`; link en `primary` subrayado al hover.
 - **Chip pulsable:** `size="xs"` (24 px, `text-tf-micro`) con `variant="quiet"`
@@ -352,6 +403,9 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   semántico (`neutral`, `success`, `warning`, `info`, `destructive`).
 - **Plazo:** el chip de días de la Agenda y de «Tu día» comparte forma
   (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); el color lo da `claseChip`.
+
+- **Cota:** `CotaScore` (la cifra sobre su altitud, `sm`, `md`, `lg`) donde manda
+  el número, y `ChipBanda` donde manda el nombre. No van los dos juntos.
 
 ### Teclas
 
@@ -382,10 +436,13 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 ### Navigation
 
 - **Rail:** icono propio por espacio y, debajo, la palabra completa en
-  castellano; unos 72 px de ancho (D3).
-- **Barra inferior (móvil):** la misma pastilla de activo que el rail, con el
-  icono a `h-5` (la única excepción a la escala de iconos: es la diana del
-  pulgar) y el rótulo corto debajo.
+  castellano; 84 px de ancho sobre pino (D3). El activo es una pastilla de sol con
+  el icono dentro; iconos a `h-5`.
+- **Barra inferior (móvil):** el mismo pino y la misma pastilla de sol, con el
+  rótulo corto debajo.
+- **Pestañas:** las vistas de un espacio y las pestañas de una pantalla (`pestanas`
+  de `SpaceShell`) llevan subrayado `primary` de 2 px
+  (`claseVista`); las de dentro de un panel, caja en `accent` (`clasePestana`).
 
 ### Dianas táctiles
 
@@ -398,8 +455,9 @@ un control `absolute` o con `truncate`. Los botones `sm` miden 32 px en móvil.
 
 ### StatStrip
 
-El KPI canónico: `StatCell`/`StatStrip`, cifra a 20 px sans tabular con el
-rótulo en frase encima (D7).
+El KPI canónico: `StatCell`/`StatStrip`, cifra en Archivo a 26 px (20 en una celda
+estrecha) con el rótulo en frase encima (D7). `destacado` marca la cifra que manda
+en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel.
 
 ### Estados
 
@@ -415,8 +473,8 @@ rótulo en frase encima (D7).
 
 ### Iconos
 
-Solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` solo en la barra inferior de
-móvil); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
+Solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` solo en el rail y en la barra inferior
+de móvil); un icono, un concepto ([lib/iconos.ts](web/src/lib/iconos.ts)). Sin
 emojis ni Sparkles (D5).
 
 ## Do's and Don'ts
@@ -490,7 +548,6 @@ autor las retiró: `design-taste-frontend` (en todas sus versiones), `gpt-taste`
 
 | Regla de la skill | En TenderFlow |
 |---|---|
-| Papel cálido, serif de titular y acento terracota como «rasgos de página generada» (`frontend-design`) | **No aplica** mientras la paleta y D1 sigan vigentes: es la identidad elegida. Cambiarla es decisión del dueño |
 | Stagger en lo que entra a la vez (`emil-design-eng`) | **No aplica** en la consola: el stagger solo va en el hero de la portada |
 | Desplegables hasta 250 ms, modales y cajones hasta 500 (`emil-design-eng`) | **No aplica**: 150 ms por defecto y ≤ 200 ms en la consola; `Sheet` y `Dialog`, 300 al entrar y 200 al salir |
 | Muelles, Motion y gestos (`emil-design-eng`, `apple-design`) | **No aplica**: `docs/frontend-motion.md` los excluye |
