@@ -3,7 +3,6 @@ import { SuperficiePrivada } from "@/components/layout/superficie-privada";
 import { ConnectionBanner } from "@/components/connection-banner";
 import { ConsoleFrame } from "@/components/layout/console-frame";
 import { FichaFlotanteDiferida, OverlaysDashboard } from "@/components/layout/overlays-dashboard";
-import { CorreoTelemetry } from "@/components/correo-telemetry";
 import { OAuthLoginTelemetry } from "@/components/oauth-login-telemetry";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -55,7 +54,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <SuperficiePrivada>
       <TooltipProvider>
         <OAuthLoginTelemetry />
-        <CorreoTelemetry />
         {/* Dentro de `Providers`: lee el caché de React Query para saber si hay
             reintentos en vuelo (arranque en frío de la API). */}
         <ConnectionBanner />
