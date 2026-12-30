@@ -131,9 +131,11 @@ jobs:
     name: Avisar por email si el barrido falla
     needs: [semgrep, pip-audit, trivy-image]
     # `always()` para que el job llegue a evaluarse pese al fallo anterior;
-    # `contains(needs.*.result, 'failure')` lo acota a fallos de verdad. Solo en
+    # `cancelled` cuenta porque es como acaba un job que agota su tiempo. Solo en
     # el cron: un `workflow_dispatch` lo lanza alguien que ya está mirando.
-    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    if: >-
+      ${{ always() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

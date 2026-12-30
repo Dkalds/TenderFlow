@@ -203,15 +203,19 @@ def test_los_overrides_se_exportan_solo_si_estan_definidos() -> None:
         entradas = sorted(paso["env"])
         for entrada in entradas:
             assert entrada.removeprefix("IN_") in ajustes, f"{nombre}: {entrada} no es un ajuste"
-        salida = subprocess.run(
-            ["bash", "-c", paso["run"]],
-            # La primera, definida; las demás, vacías, como llega una `vars.X` sin crear.
-            env={"GITHUB_ENV": "/dev/stdout", **dict.fromkeys(entradas, ""), entradas[0]: "a b"},
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        assert salida.stdout == f"{entradas[0].removeprefix('IN_')}=a b\n", nombre
+        # Todas definidas y, por turnos, una vacía, como llega una `vars.X` sin crear.
+        for vacia in (None, *entradas):
+            valores = {entrada: "" if entrada == vacia else "a b" for entrada in entradas}
+            salida = subprocess.run(
+                ["bash", "-c", paso["run"]],
+                env={"GITHUB_ENV": "/dev/stdout", **valores},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            assert sorted(salida.stdout.splitlines()) == sorted(
+                f"{entrada.removeprefix('IN_')}=a b" for entrada in entradas if entrada != vacia
+            ), f"{nombre}: con {vacia} vacía"
 
 
 def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:

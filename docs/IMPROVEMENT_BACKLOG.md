@@ -255,7 +255,7 @@ _Sin ítems abiertos._
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
   - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
-  - Si el SDK sale del spec público, y qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
+  - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar `api/model_cache.py` y la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
@@ -492,7 +492,7 @@ _Sin ítems abiertos._
 ### [P2] Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación
 - **Estado actual (2026-12-30):** `mixto` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está en `draft`. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Propietario: responder las tres preguntas del RFC 2026-11-08. Código después: sobres congelados, catálogo de `type` y tabla de errores generada.
 - **Área:** api/routes/*, api/errors.py, scripts/check_api_convencion.py, docs/api-design.md
-- **Problema:** la API tiene claves para terceros (CU-14) y un SDK Python generado del OpenAPI, así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
+- **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
 - **Lo que propone el RFC 2026-11-08, por decidir:**
   - Los sobres congelados heredan de `Pagina[T]` sin cambiar lo que viaja, y el cursor queda como segunda forma aceptada.
   - Un catálogo cerrado de `type`, empezando por partir el 429 en `rate-limit-exceeded`, `budget-exhausted` y `quota-exceeded`.
