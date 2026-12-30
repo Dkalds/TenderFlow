@@ -94,6 +94,13 @@ _OBJETO = re.compile(
 )
 #: Media frase: «con más de un 20 % de baja», «las de Salesforce».
 _FRAGMENTO = re.compile(r"(?:con|de|del|en|desde|hasta|por|para|l[ao]s (?:de|del|que|mas|menos))\b")
+#: Pide las que aún admiten ofertas. Sin «abierto», que es un procedimiento, ni «hasta ahora».
+_EN_PLAZO = re.compile(
+    r"\b(?:admit\w+|abiertas?|(?:contratos|proyectos|siguen|estan) abiertos|"
+    r"plazo(?! de ejecucion)|a tiempo|present(?:ar\w*|o|amos)|ofertar|licitar|concurr\w+|optar|"
+    r"vender|cierr\w+|cerr\w+|no (?:\w+ )?(?:venc|caduc)\w+|vigentes?|activas?|viv[ao]s|"
+    r"disponibles?|(?<!hasta )ahora|actuales|actualmente|todavia|aun|siguen|pendientes?)\b"
+)
 _TRABAJO = re.compile(r"\b(?:servicio|suministro|obra|mantenimiento|oportunidad)(?:e?s)?\b")
 
 
@@ -189,8 +196,10 @@ def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
     inicio = time.monotonic()
     traduccion = _consultar_ia(system, mensajes, herramientas, lista)
     if traduccion.ficha is not None:
+        ficha = _sin_plazo_inventado(traduccion.ficha, pregunta)
+        traduccion = replace(traduccion, ficha=ficha)
         with _cerrojo:
-            _fichas[clave] = traduccion.ficha
+            _fichas[clave] = ficha
     return replace(traduccion, ms_ia=int((time.monotonic() - inicio) * 1000))
 
 
@@ -314,6 +323,26 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         log.warning("investigador.ficha_invalida", campos=["ministerio"], tipos=["enum"])
         return Traduccion("palabras", motivo="ia_no_disponible")
     return Traduccion("resultado", ficha=ficha)
+
+
+def _sin_plazo_inventado(ficha: Ficha, pregunta: PreguntaIn) -> Ficha:
+    """«¿Cuántas se han publicado en 2026?»: a ratos la IA cuenta solo las que siguen abiertas."""
+    plegada = _plegar(pregunta.frase or "")
+    vigente = pregunta.ficha or Ficha()
+    fechas = (ficha.publicada_desde, ficha.publicada_hasta)
+    por_publicacion = "publicad" in plegada or (
+        any(fechas) and fechas != (vigente.publicada_desde, vigente.publicada_hasta)
+    )
+    if (
+        ficha.situacion != "admite_ofertas"
+        or vigente.situacion == "admite_ofertas"
+        or not por_publicacion
+        or ficha.cierra_desde
+        or ficha.cierra_hasta
+        or _EN_PLAZO.search(plegada)
+    ):
+        return ficha
+    return ficha.model_copy(update={"situacion": None})
 
 
 def _sin_envolver(nombre: str, valor: object) -> object:

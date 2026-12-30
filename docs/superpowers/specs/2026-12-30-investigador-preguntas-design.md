@@ -126,6 +126,9 @@ Reglas fijas:
   ficha ni frases anteriores. Lo decide el código por cómo empieza y qué nombra la
   frase; la IA, con la ficha delante, copiaba sus filtros aunque se le dijera que
   no. En la duda, la frase afina lo que hay en pantalla.
+- **Publicada no quiere decir abierta.** Si la frase habla de publicación y no de
+  plazo, el código quita «admite ofertas»: a ratos la IA lo añade por su cuenta y el
+  recuento salía de menos.
 - **Los nombres los resuelve la base, no la IA.** Órganos y empresas se buscan
   sin tildes y por palabras completas («INTA» no casa con «Quintanar»), tanto en
   el nombre canónico como en el publicado: NTT Data tiene 60 contratos en la

@@ -218,6 +218,75 @@ def test_chip_quitado_no_vuelve(ia: _Ia) -> None:
     assert "defensa" not in ultimo.lower()
 
 
+_ABIERTAS_2026: dict[str, object] = {
+    "tecnologias": ["SAP"],
+    "situacion": "admite_ofertas",
+    "publicada_desde": "2026-01-01",
+}
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "cuántas licitaciones de SAP se han publicado en 2026",
+        "cuántas licitaciones de SAP se han publicado hasta ahora en 2026",
+        "licitaciones de SAP publicadas en el presente año",
+        "licitaciones de SAP publicadas en el año en curso",
+        "cuántas oportunidades de SAP se han publicado en 2026",
+        "licitaciones de SAP de 2026 por procedimiento abierto",
+        "licitaciones de gestión de activos publicadas en 2026",
+        "publicadas en 2026 con plazo de ejecución de más de un año",
+    ],
+)
+def test_publicada_no_quiere_decir_abierta(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", _ABIERTAS_2026)
+    assert _traducir(frase).ficha == Ficha(tecnologias=("SAP",), publicada_desde=date(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "licitaciones de SAP publicadas en 2026 que siguen abiertas",
+        "contratos abiertos de SAP publicados en 2026",
+        "licitaciones de SAP en plazo publicadas en 2026",
+        "licitaciones de SAP publicadas en 2026 que admiten ofertas",
+        "licitaciones de SAP de 2026 a las que me puedo presentar",
+        "licitaciones de SAP de 2026 a las que puedo licitar",
+        "publicadas este mes a las que podamos ofertar",
+        "publicadas esta semana a las que llego a tiempo",
+        "licitaciones de SAP publicadas en 2026 que no hayan vencido",
+        "dónde puedo vender SAP este mes",
+    ],
+)
+def test_publicada_y_abierta_si_lo_dice(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", _ABIERTAS_2026)
+    ficha = _traducir(frase).ficha
+    assert ficha is not None
+    assert ficha.situacion == "admite_ofertas"
+
+
+def test_la_fecha_que_ya_estaba_en_pantalla_no_quita_las_abiertas(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", _ABIERTAS_2026)
+    vigente = Ficha(tecnologias=("SAP",), publicada_desde=date(2026, 1, 1))
+    ficha = _traducir("¿y las que me interesan?", ficha=vigente).ficha
+    assert ficha == vigente.model_copy(update={"situacion": "admite_ofertas"})
+
+
+def test_sin_fecha_de_publicacion_abierta_se_respeta(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"], "situacion": "admite_ofertas"})
+    ficha = _traducir("dónde puedo vender SAP").ficha
+    assert ficha == Ficha(tecnologias=("SAP",), situacion="admite_ofertas")
+
+
+def test_las_abiertas_de_la_pantalla_siguen_abiertas(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", _ABIERTAS_2026)
+    ficha = _traducir(
+        "¿y las de 2026?", ficha=Ficha(tecnologias=("SAP",), situacion="admite_ofertas")
+    ).ficha
+    assert ficha is not None
+    assert ficha.situacion == "admite_ofertas"
+
+
 _EN_PANTALLA = Ficha(tecnologias=("SAP",), sector="defensa")
 
 
