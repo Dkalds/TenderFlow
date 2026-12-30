@@ -33,6 +33,7 @@ def _commit(comando: str, cwd: Path) -> int:
         f'git add . && git -C sub commit -m "fix: algo" -m "{FIRMA}"',
         'git commit -m "fix: algo\n\n🤖 Generated with [Claude Code](https://claude.com)"',
         "git commit -F mensaje.txt",
+        "git commit -qF mensaje.txt",
         f"git commit -m $'fix: algo\\n\\n{FIRMA}'",
         f"printf 'fix: algo\\n\\n{FIRMA}' | git commit -F -",
         'git commit -m "fix: algo" --trailer "Co-Authored-By=Claude <noreply@anthropic.com>"',
@@ -139,6 +140,7 @@ def test_activa_el_automerge_y_limpia_la_descripcion(
     ("comando", "respuesta", "herramienta"),
     [
         ("git push && gh pr new --fill", {"stdout": URL}, "Bash"),
+        ("cat x; gh pr create --fill", {"stdout": f"https://github.com/o/r/pull/3\n{URL}"}, "Bash"),
         ("gh api repos/o/r/pulls -f head=x --jq .number", {"stdout": "7\n"}, "Bash"),
         (
             "gh api -H 'Accept: application/json' repos/o/r/pulls --input pr.json",
@@ -169,6 +171,7 @@ def test_usa_el_numero_del_pr_de_la_llamada(
     [
         "gh api repos/o/r/pulls/7/comments -f body=hola",
         "gh pr view 7",
+        "gh api repos/o/r/pulls --jq '.[].number'",
         "git push -u origin claude/rama",
         "echo 'después: gh pr create --fill'",
         "gh pr ready 7 --undo",
@@ -218,6 +221,29 @@ def test_no_activa_el_automerge_donde_no_toca(
     gh = _Gh(_pr(**cambios))
     assert aviso in _tras(monkeypatch, gh)
     assert gh.activaciones == []
+
+
+def test_si_no_sabe_que_pr_se_abrio_lo_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+    gh = _Gh(_pr())
+    assert "a mano" in _tras(monkeypatch, gh, "gh pr create --fill > pr.txt", {"stdout": ""})
+    assert gh.leidos == []
+
+
+@pytest.mark.parametrize(
+    ("hook", "patron"),
+    [
+        ("pretooluse_bash_firma.py", "_COMMIT"),
+        ("pretooluse_bash_revision_visual.py", "_ENTREGA"),
+        ("posttooluse_pr_automerge.py", "_CREA"),
+        ("posttooluse_pr_automerge.py", "_LISTO"),
+    ],
+)
+def test_muchas_asignaciones_no_cuelgan_el_hook(hook: str, patron: str) -> None:
+    codigo = (
+        f"import runpy; r = runpy.run_path({str(HOOKS / hook)!r})[{patron!r}];"
+        "assert r.search('V=\"x\"\\n' * 60 + 'ls') is None"
+    )
+    subprocess.run([sys.executable, "-c", codigo], check=True, timeout=10)
 
 
 def test_si_github_lo_rechaza_lo_dice(monkeypatch: pytest.MonkeyPatch) -> None:

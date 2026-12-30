@@ -19,10 +19,12 @@ _PULLS = "repos/{owner}/{repo}/pulls"  # `gh` rellena las llaves con el repo del
 # Solo un comando de la línea, no una cita: como `_ENTREGA` en pretooluse_bash_revision_visual.py.
 _GH = (
     r"(?:^|[;|&(]|\b(?:then|else|do|time)\b)\s*(?:env\b[^\n;|&]*?\s)?"
-    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*gh\s+"""
+    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*+gh\s+"""
 )
 _CREA = re.compile(
-    _GH + r"""(?:pr\s+(?:create|new)\b|api\b.*?/pulls(?=["'\s]|$))""", re.MULTILINE | re.DOTALL
+    _GH
+    + r"""(?:pr\s+(?:create|new)\b|api\b(?=.*?(?:\s-[fF]|--(?:raw-)?field|--input|POST)).*?/pulls(?=["'\s]|$))""",
+    re.MULTILINE | re.DOTALL,
 )
 _LISTO = re.compile(
     _GH
@@ -30,8 +32,14 @@ _LISTO = re.compile(
     re.MULTILINE,
 )
 _MARCADO = re.compile(r"#(\d+) is marked as")  # lo que escribe `gh pr ready`, por stderr
-# La URL va primero: es lo primero del JSON de la API y lo único que imprime `gh pr create`.
-_NUMERO = (r"/pulls?/(\d+)", r'"number\\?":\s*(\d+)', r"(?m)^\s*(\d+)\s*$")
+# `gh pr create` acaba en una línea con la URL, detrás de lo que imprima el resto del comando;
+# en el JSON de la API, la suya es la primera.
+_NUMERO = (
+    r"(?ms).*^https://\S+/pull/(\d+)\s*$",
+    r"/pulls?/(\d+)",
+    r'"number\\?":\s*(\d+)',
+    r"(?m)^\s*(\d+)\s*$",
+)
 _RECIEN_ABIERTO = datetime.timedelta(minutes=10)
 _FIRMA = re.compile(
     r"(?:\s*\n-{3,}\s*)?(?:^|\n)[^a-z\n\[]*generated (?:by|with) \[claude code\]\([^)]*\)[^\n]*"
@@ -128,7 +136,11 @@ def atender(d: dict[str, object], raiz: str) -> str:
     if d.get("tool_name") == "Bash" and not _CREA.search(comando):
         return ""
     numero = numero_devuelto(d.get("tool_response"))
-    return preparar_pr(raiz, numero, recien_creado=True) if numero else ""
+    if numero is None:
+        return (
+            "Automerge: el comando no devolvió el número del PR; si abriste uno, activalo a mano."
+        )
+    return preparar_pr(raiz, numero, recien_creado=True)
 
 
 def main() -> None:

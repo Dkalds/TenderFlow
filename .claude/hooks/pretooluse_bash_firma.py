@@ -15,7 +15,7 @@ import sys
 # Como `_ENTREGA` en pretooluse_bash_revision_visual.py: un comando de la línea, no una cita.
 _COMMIT = re.compile(
     r"(?:^|[;|&(]|\b(?:then|else|do|time)\b)\s*(?:env\b[^\n;|&]*?\s)?"
-    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*git\b[^\n;|&]*\scommit\b""",
+    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*+git\b[^\n;|&]*\scommit\b""",
     re.MULTILINE,
 )
 # Solo como línea propia (o como `-m` propio): citada en mitad de una frase es texto.
@@ -25,7 +25,7 @@ _FIRMA = re.compile(
     r"(?:co-authored-by[:=][^\n]*(?:claude|anthropic)|[^a-z\n]*generated (?:by|with) \[?claude code)",
     re.IGNORECASE | re.MULTILINE,
 )
-_FICHERO = re.compile(r"""\s(?:-F|--file)[ =]?["']?([^\s"']+)""")
+_FICHERO = re.compile(r"""\s(?:-\w*F|--file)[ =]?["']?([^\s"']+)""")
 
 
 def firmado(comando: str, cwd: str) -> bool:
