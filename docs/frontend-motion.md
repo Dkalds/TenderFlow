@@ -137,10 +137,9 @@ no se aplican aquí, y no es un olvido:
   instantáneo, para que las transiciones de color de 150 ms de cada control no
   se disparen a destiempo y la página no pase por estados intermedios.
 
-Las skills de estética generales (`frontend-design`, `design-taste-frontend`,
-`minimalist-ui`, `redesign-existing-projects`) piden GSAP o Motion, reveals de
-500-900 ms, bucles infinitos o stagger en todo. Ninguna de esas reglas aplica
-aquí: la tabla de `DESIGN.md` dice qué se toma de cada una.
+El skill `frontend-design` pide GSAP o Motion, reveals de 500-900 ms, bucles
+infinitos o stagger en todo. Ninguna de esas reglas aplica aquí: la tabla de
+`DESIGN.md` dice qué se toma de cada skill.
 
 ## Toasts
 

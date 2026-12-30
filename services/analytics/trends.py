@@ -31,6 +31,7 @@ from db.repositories.aggregates import (
 from observability.logging import get_logger
 from services.analytics._comun import to_repo_filters
 from services.precalculo import PrecalculoPorDimension
+from shared.dates import a_fecha
 
 log = get_logger(__name__)
 
@@ -210,9 +211,8 @@ def _period_label(dia: str, freq: str) -> str | None:
         return dia[:7]
     if freq == "day":
         return dia[:10]
-    try:
-        d = date.fromisoformat(dia[:10])
-    except ValueError:
+    d = a_fecha(dia)
+    if d is None:
         return None
     monday = d - timedelta(days=d.weekday())
     return monday.strftime("%Y-W%V")

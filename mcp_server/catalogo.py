@@ -274,6 +274,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Control de entrega y costes de preventa internos de la organización.",
     ),
     (
+        "pursuit_share_links",
+        _O,
+        _ORG,
+        "Enlaces compartibles revocables de comité (v231): guarda el hash del token portador.",
+    ),
+    (
         "pursuit_cost_lines",
         _O,
         _ORG,
@@ -599,6 +605,7 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         # FK al webhook configurado (``webhooks.id``): un entero, no su secreto de
         # firma (``webhooks.secret`` y la URL están excluidas).
         ("webhook_deliveries", "webhook_id"),
+        ("watchlist_rules", "webhook_id"),
         # Token efímero de propiedad del lease de despacho (UUID por pasada, v197):
         # evita que un worker lento pise el reclamo de otro, no autentica nada.
         ("domain_event_dispatches", "lease_token"),

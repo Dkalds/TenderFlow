@@ -103,8 +103,8 @@ ResultadoAlerta = Literal["enviada", "suprimida_nivel", "suprimida_cooldown"]
 
 # Deduplicación de ``notify(dedup_key=..., cooldown_s=...)`` sin tabla nueva:
 # reutiliza ``db.job_locks`` con el truco de
-# ``scheduler/pipeline_runs.py::_run_periodic`` —un lock que no se libera es una
-# ventana temporal—. Un solo holder para todas las claves basta porque
+# ``scheduler/pipeline_pasos_impl.py::_run_periodic`` —un lock que no se libera es
+# una ventana temporal—. Un solo holder para todas las claves basta porque
 # ``acquire`` no mira el holder mientras el lock está vigente: su ``ON CONFLICT
 # … WHERE expires_at <= now`` solo cede un lock caducado, así que el mismo
 # holder reintentando dentro del TTL recibe ``False``, que es la supresión. El

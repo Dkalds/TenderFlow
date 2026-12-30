@@ -166,13 +166,6 @@ Corren en el job `frontend` de CI y en local con `npm run lint` y `npm run test`
 
 ### Lo que queda
 
-- **F19, el naranja de marca.** Sin elegir entre `#E8823E` (el del favicon),
-  `#F39349` (el del tema oscuro y la OG) y `#9A4513` (el óxido del tema claro).
-  Faltan los tokens `--brand`/`--brand-ink`, iguales en los dos temas y medidos por
-  contraste, el favicon y un lockup con Fraunces local para Satori.
-- **D8, «Ops y Admin»** (`lib/console-spaces.ts`, `ops/layout.tsx` y
-  `ops/__tests__/views-shared.test.tsx`). «Administración» cabe en el rail; «Ops y
-  administración», no. Pendiente del dueño; si cambia, en los tres sitios a la vez.
 - `equipo/_components/` conserva dos cajas de borde discontinuo en formularios
   (`anadir-miembro-form.tsx` y `miembros-card.tsx`). La regla 10 solo las prohíbe en
   los vacíos; queda a criterio del dueño.

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from db.terminos_busqueda import casa_con_todos_sql, terminos_de, variantes_de
 from services.investigador.consulta import (
     ALIAS_CCAA,
     MAX_TERMINOS,
@@ -551,3 +552,24 @@ def test_la_consulta_alinea_las_tildes_con_sus_terminos(
     frase: str, esperado: dict[str, Any]
 ) -> None:
     _lee(frase, **esperado)
+
+
+@pytest.mark.parametrize(
+    ("termino", "variante"),
+    [
+        ("firewall", "firewalls"),
+        ("firewalls", "firewall"),
+        ("software", "programari"),
+        ("SOC", "centro de operaciones de seguridad"),
+        ("CPD", "centro de proceso de datos"),
+        ("licencias", "llicències"),
+    ],
+)
+def test_las_variantes_unen_plurales_anglicismos_y_catalan(termino: str, variante: str) -> None:
+    assert variante in variantes_de(termino)
+
+
+def test_la_consulta_sql_busca_tambien_las_variantes() -> None:
+    sql, params = casa_con_todos_sql("l", terminos_de("firewall"))
+    assert {"firewalls", "tallafocs"} <= set(params)
+    assert "plainto_tsquery('spanish', %s)" in sql

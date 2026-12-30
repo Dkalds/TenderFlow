@@ -22,7 +22,7 @@ from services.simulador_precio import (
     simular,
     simular_precio_de,
 )
-from shared.tender_facts import EvidenceRef, PriceFormulaFact
+from shared.tender_facts import EvidenceRef, PriceFormulaFact, WeightedCriterion
 
 
 def _formula(formula_type: str, max_points: float | None = None, **campos) -> PriceFormulaFact:
@@ -207,6 +207,9 @@ def test_sin_formula_la_respuesta_no_trae_ningun_dato_inventado() -> None:
         "umbral_temeridad": None,
         "temeridad_sobre_media": False,
         "baja_media": None,
+        "corte_tecnico_puntos": None,
+        "corte_tecnico_pct": None,
+        "lote_numero": None,
         "sin_calculo": "sin_formula",
     }
 
@@ -220,10 +223,17 @@ def test_cada_motivo_de_abstencion_esta_en_la_lista_publicada() -> None:
 
 
 def _preparar(
-    monkeypatch: pytest.MonkeyPatch, formula: PriceFormulaFact | None, fila: object
+    monkeypatch: pytest.MonkeyPatch,
+    formulas: PriceFormulaFact | list[PriceFormulaFact] | None,
+    fila: object,
+    criterios: tuple[WeightedCriterion, ...] = (),
 ) -> None:
     """Sustituye la ficha del pliego y la fila de la licitación."""
-    ficha = formula and SimpleNamespace(facts=SimpleNamespace(price_formula=[formula]))
+    if isinstance(formulas, PriceFormulaFact):
+        formulas = [formulas]
+    ficha = formulas and SimpleNamespace(
+        facts=SimpleNamespace(price_formula=formulas, award_criteria=list(criterios))
+    )
     monkeypatch.setattr(fact_sheet, "get_fact_sheet", lambda _lic: ficha)
 
     def get_by_id(_self: object, _lic: str) -> object:
@@ -281,3 +291,33 @@ def test_comite_con_peso_ted_y_baja_rival(monkeypatch: pytest.MonkeyPatch) -> No
     assert (caso.precio_eur, caso.margen_eur) == (90000, -3000)
     sin_base = escenario_comite("EXP", supuesto, None, Decimal("93000"))
     assert (sin_base.precio_eur, sin_base.margen_eur) == (None, None)
+
+
+def test_por_lote_elige_su_formula_y_el_comite_respeta_el_corte_tecnico(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    memoria = WeightedCriterion(
+        name="Memoria técnica",
+        description="Mínimo 50% en juicio de valor",
+        weight_pct=50,
+        criterion_type="judgement",
+        minimum_threshold_pct=50,
+        confidence=0.9,
+        evidence=[EvidenceRef(documento_id=1, page_number=4, quote="Mínimo 25 puntos técnicos")],
+    )
+    formulas = [
+        _formula("proporcional_inversa", 40, lot_number="1"),
+        _formula("inversa_precio", 60, lot_number="2"),
+    ]
+    _preparar(monkeypatch, formulas, None, (memoria,))
+
+    sim = simular_precio_de("EXP", bajas=[0.10], lote_numero="Lote 2", exigir_formula_unica=True)
+    assert sim.sin_calculo is None
+    assert (sim.formula_tipo, sim.puntos_precio) == ("inversa_precio", 60.0)
+    assert (sim.corte_tecnico_puntos, sim.corte_tecnico_pct) == (25.0, 50.0)
+
+    # Empatar con el rival solo exigiría 10 puntos técnicos, pero el corte del
+    # art. 146.3 LCSP exige al menos 25 para abrir el sobre económico.
+    supuesto = SupuestoComite(baja_pct=20, rival_pct=20, tecnica_rival=10)
+    caso = escenario_comite("EXP", supuesto, 100_000, Decimal("70000"), lote_numero="2")
+    assert caso.tecnica_para_empatar == 25.0

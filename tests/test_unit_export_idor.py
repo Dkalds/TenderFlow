@@ -1,9 +1,8 @@
 """Aislamiento entre usuarios en la superficie de exports (issue #50).
 
 El fallo original era un almacén de trabajos en memoria con ids adivinables. Se
-retiró con los endpoints asíncronos
-(``docs/rfc/2026-09-03-rfc-retirada-exports-asincronos.md``); el invariante —nadie
-se descarga la exportación de otro— se fija aquí sobre el diseño síncrono.
+retiró con los endpoints asíncronos; el invariante —nadie se descarga la
+exportación de otro— se fija aquí sobre el diseño síncrono.
 """
 
 from __future__ import annotations

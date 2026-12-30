@@ -216,6 +216,12 @@
       "matchPackageNames": ["pgvector/pgvector"],
       "minimumReleaseAge": "7 days",
       "enabled": false
+    },
+    {
+      "description": "Prometheus sigue la LTS 3.13, con soporte hasta el 2027-07-31: las demás menores dejan de recibir arreglos a las seis semanas. Pasar a la LTS siguiente (prevista para 2027-06) es cambiar esta línea.",
+      "matchPackageNames": ["prom/prometheus"],
+      "minimumReleaseAge": "7 days",
+      "allowedVersions": "/^v3\\.13\\./"
     }
   ]
 }

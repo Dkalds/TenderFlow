@@ -52,6 +52,7 @@ _POR_USER_ID = {
     "db.repositories.notification_preferences.borrar_de_usuario": call(5),
     "db.repositories.consultas_recientes.borrar_de_usuario": call(5),
     "db.watchlist_empresas.borrar_de_usuario": call(5),
+    "db.repositories.report_schedules.quitar_destinatario": call(5),
     "services.gdpr.delete_totp": call(5),
     "services.gdpr._pursuit_repo.anonymize_user_references": call(5),
     "services.gdpr._pursuit_task_repo.anonymize_user_references": call(5),
@@ -157,6 +158,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "db.repositories.consultas_recientes.listar": ["sap"],
         "services.biblioteca.exportar_personal": [],
         "services.gdpr.watchlist_empresas.exportar_de_usuario": [empresa],
+        "services.gdpr._watchlist_repo.exportar_digests": [],
     }.items():
         monkeypatch.setattr(ruta, MagicMock(return_value=filas))
 
@@ -174,6 +176,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "asistente_feedback": [],
         "pursuit_tasks": [],
         "vigilancia_empresas": [empresa],
+        "avisos_por_correo": [],
         "consultas_recientes": [{"consulta": "sap"}],
         "biblioteca_personal": [],
     }

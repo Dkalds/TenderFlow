@@ -98,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = DocumentosRepository()
     filas: list[Any] = []
+    salida: dict[str, object]
     if args.fallos_pypdf:
         total = repo.reencolar_fallos_de_pypdf(aplicar=args.aplicar)
         salida = {"fallos_pypdf": total}

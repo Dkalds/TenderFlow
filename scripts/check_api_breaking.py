@@ -192,7 +192,8 @@ def _params(operacion: dict[str, Any], doc: dict[str, Any]) -> dict[str, dict[st
 
 def _cotas(esquema: dict[str, Any]) -> dict[str, Any]:
     """Cotas de un parámetro, mirando también dentro de su `schema`."""
-    fuente = esquema.get("schema") if isinstance(esquema.get("schema"), dict) else esquema
+    interno = esquema.get("schema")
+    fuente = interno if isinstance(interno, dict) else esquema
     return {
         k: v for k, v in fuente.items() if k in (*_COTAS_SUPERIORES, *_COTAS_INFERIORES, "enum")
     }

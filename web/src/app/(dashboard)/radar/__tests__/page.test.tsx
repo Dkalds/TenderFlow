@@ -1,6 +1,7 @@
 import * as React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
+import { withNuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
 import { fetchWithAuth } from "@/lib/api-client";
 import { diaISOEnDias } from "@/lib/utils";
@@ -149,7 +150,23 @@ vi.mock("@/lib/filters", () => ({
 // `page.tsx` solo envuelve esta vista en servidor con el prefetch.
 import { RadarView } from "../_components/radar-view";
 
-const renderRadar = () => render(<RadarView />, { wrapper: conProveedores() });
+const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+
+/** `ver` es la ficha flotante que la URL trae abierta. */
+function renderRadar(ver?: string) {
+  const Nuqs = withNuqsTestingAdapter({ searchParams: ver ? { ver } : {}, onUrlUpdate, hasMemory: true });
+  const Proveedores = conProveedores();
+  return render(<RadarView />, {
+    wrapper: ({ children }) => (
+      <Nuqs>
+        <Proveedores>{children}</Proveedores>
+      </Nuqs>
+    ),
+  });
+}
+
+/** La ficha que `abrirFicha` dejó en la URL. */
+const fichaEnUrl = () => new URLSearchParams(window.location.search).get("ver");
 
 function tender(overrides: Partial<RadarTender> = {}): RadarTender {
   return {
@@ -193,6 +210,7 @@ beforeEach(() => {
   radarState.error = null;
   watchedItems.length = 0;
   metricsState.data = undefined;
+  window.history.replaceState(null, "", "/radar");
 });
 
 afterEach(() => {
@@ -473,13 +491,14 @@ describe("RadarPage", () => {
 });
 
 /** Tres señales, para distinguir la fila activa (la primera) de las demás. */
-function renderTresFilas() {
+function montarTresFilas(ver?: string) {
   radarState.data = {
     items: ["uno", "dos", "tres"].map((n, i) => tender({ id_externo: `LIC-${i + 1}`, titulo: `Fila ${n}` })),
     signals: SIGNALS_SANAS,
   };
-  return renderRadar().container;
+  return renderRadar(ver);
 }
+const renderTresFilas = (ver?: string) => montarTresFilas(ver).container;
 
 /**
  * Abrir una oportunidad crea un pursuit y navega: una fila equivocada no se
@@ -489,37 +508,84 @@ function renderTresFilas() {
 describe("RadarPage — foco y teclado", () => {
   const nombreFicha = /^Ver ficha de /;
 
-  it("Intro abre la fila enfocada, no la que quedó seleccionada", async () => {
+  it("CU-10: Intro abre la ficha de la fila enfocada, no la seleccionada, sin crear la oportunidad del equipo", () => {
     const filas = renderTresFilas().querySelectorAll<HTMLElement>('[data-slot="radar-fila-seleccion"]');
     act(() => filas[2].focus());
     // Desde la fila propaga hasta `window`, donde escucha el atajo global.
     fireEvent.keyDown(filas[2], { key: "Enter" });
 
-    await waitFor(() =>
-      expect(createPursuit).toHaveBeenCalledWith(expect.objectContaining({ licitacion_id: "LIC-3" })),
-    );
-    // Ni el atajo global ni la fila duplican la creación del pursuit.
-    expect(createPursuit).toHaveBeenCalledTimes(1);
+    expect(fichaEnUrl()).toBe("LIC-3");
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("Intro sin foco en ninguna fila abre la ficha de la seleccionada", () => {
+    renderTresFilas();
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+
+    expect(fichaEnUrl()).toBe("LIC-2");
+    expect(createPursuit).not.toHaveBeenCalled();
+  });
+
+  // Si no, se lee un expediente mientras S y X actúan sobre otro.
+  it.each([
+    ["recorrer la lista", "j"],
+    ["descartar la fila que se lee", "x"],
+  ])("al %s, la ficha abierta pasa a la siguiente", async (_caso, key) => {
+    renderTresFilas("LIC-1");
+    fireEvent.keyDown(document.body, { key });
+
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
+  });
+
+  it("al cargar con la ficha de una fila abierta, esa es la activa", () => {
+    expect(renderTresFilas("LIC-3").querySelector('[data-active="true"]')).toHaveTextContent("Fila tres");
+  });
+
+  it("si la fila sale de la lista sin tocarla, la ficha no cambia de expediente", async () => {
+    // «Seguir» dentro de la ficha la saca de la bandeja: con la siguiente en su
+    // sitio, «Abrir oportunidad» la creaba sobre un expediente que nadie pidió.
+    const { container, rerender } = montarTresFilas("LIC-1");
+    radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
+    rerender(<RadarView />);
+
+    expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila dos");
+    // nuqs escribe la URL en diferido.
+    await new Promise((resolver) => setTimeout(resolver, 100));
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it("anclada, la ficha ocupa el sitio del inspector", async () => {
+    conAnchoDePantalla(1366);
+    const { unmount } = montarTresFilas();
+    expect(await screen.findByText("Desglose de score")).toBeInTheDocument();
+    unmount();
+
+    renderTresFilas("LIC-1");
+    expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
   });
 
   it.each([
     ["un botón de la página", "Plazo"],
     ["un botón de la fila", "Descartar Fila uno"],
-  ])("Intro sobre %s lo deja actuar y no abre además la oportunidad", (_caso, name) => {
+  ])("Intro sobre %s lo deja actuar y no abre además la ficha", (_caso, name) => {
     renderTresFilas();
     const boton = screen.getByRole("button", { name });
     act(() => boton.focus());
     const noCancelado = fireEvent.keyDown(boton, { key: "Enter" });
 
     expect(noCancelado).toBe(true);
+    expect(fichaEnUrl()).toBeNull();
     expect(createPursuit).not.toHaveBeenCalled();
   });
 
-  // «Ver ficha» solo existe donde el inspector es un `Sheet` (de `md` a `xl`);
-  // fuera de esa franja no llevaría a ninguna parte.
+  // «Ver ficha» existe donde el inspector no está anclado; al lado de la lista
+  // no llevaría a ninguna parte.
   it.each([
-    ["ficha móvil: las tres acciones de cada fila", 375, 0, 9],
-    ["ficha con `Sheet`: y además «Ver ficha»", 768, 3, 12],
+    ["ficha móvil: las cuatro acciones de cada fila", 375, 3, 12],
+    ["ficha con `Sheet`: las mismas cuatro", 768, 3, 12],
     ["tabla: solo las cuatro de la fila activa", 1024, 3, 4],
     ["tabla con el inspector anclado: las tres de la fila activa", 1366, 0, 3],
   ])("acciones alcanzables con el teclado, %s (%i px)", (_caso, ancho, fichas, alcanzables) => {
@@ -551,6 +617,14 @@ describe("RadarPage — foco y teclado", () => {
     const panel = await screen.findByRole("dialog");
     await waitFor(() => expect(panel).toHaveTextContent(titulo));
     expect(panel).toHaveTextContent("Desglose de score");
+  });
+
+  it("en móvil «Ver ficha» abre la del expediente: se lee antes de crear nada", () => {
+    renderTresFilas();
+    fireEvent.click(screen.getByRole("button", { name: "Ver ficha de Fila dos" }));
+
+    expect(fichaEnUrl()).toBe("LIC-2");
+    expect(createPursuit).not.toHaveBeenCalled();
   });
 });
 

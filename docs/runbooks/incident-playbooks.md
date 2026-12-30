@@ -1,6 +1,25 @@
-# Runbooks de Incidentes — Licitaciones SAP
+# Runbooks de incidentes
 
-Playbooks de respuesta rápida para los incidentes más comunes del sistema.
+Qué mirar y qué hacer ante los incidentes más comunes. Producción es Vercel
+(web), Render (API y MCP), Supabase (base de datos) y GitHub Actions (ingesta):
+los comandos `docker compose` solo valen en local. Un bloque de Python de aquí
+necesita la `DATABASE_URL` del entorno que se diagnostica; para solo leer basta
+el MCP `Tenderflow`.
+
+## Por síntoma
+
+| Qué se ve | Dónde |
+|---|---|
+| La web no carga o da 5xx | [§1](#1-frontend-web-inaccesible) |
+| No entran licitaciones nuevas | [§2](#2-scraper-sin-ejecutarse-36h), y si la ingesta sí corre, [§5](#5-caída-de-frescura-de-datos) |
+| Falta una licitación o una adjudicación concreta | [dlq-replay.md](dlq-replay.md), por su expediente |
+| Nadie, o una persona, puede entrar | [§6](#6-errores-de-autenticación-en-cascada); si es el alta, [conceder-acceso.md](conceder-acceso.md) |
+| Respuestas 429 | [rate-limit-reset.md](rate-limit-reset.md) |
+| No llegan los correos | [correo-transaccional.md](correo-transaccional.md); los avisos de reglas, [despachador-eventos.md](despachador-eventos.md) |
+| Clasificaciones absurdas de golpe | [model-rollback.md](model-rollback.md) |
+| Un pliego no se lee | [documentos-reencolar.md](documentos-reencolar.md) |
+| Empresas mezcladas o partidas | [empresas-dudosas.md](empresas-dudosas.md) |
+| La base no responde o se perdieron datos | [disaster-recovery.md](disaster-recovery.md) |
 
 ---
 
@@ -19,32 +38,22 @@ Playbooks de respuesta rápida para los incidentes más comunes del sistema.
 
 ## 1. Frontend web inaccesible
 
-**Síntomas:** HTTP 5xx o timeout en la URL del frontend web. Alertas del healthcheck.
+**Síntomas:** 5xx o timeout en la web, o la pasada de `smoke.yml` en rojo.
 
-**Diagnóstico:**
+**Diagnóstico**, en este orden:
 
-```bash
-# 1. Verificar que el servicio está en marcha
-docker compose ps web
-
-# 2. Ver logs recientes
-docker compose logs web --tail 100  # local; en producción, Vercel → Runtime Logs
-
-# 3. Comprobar healthcheck interno
-curl -fsS http://localhost:3000/ > /dev/null
-```
+1. ¿Es la web o la API? `GET /api/v1/health/ready` contra la API de Render. Si
+   falla, el problema es la API: logs del servicio en Render.
+2. Último despliegue de Vercel del proyecto `tenderflow`: estado y log de build,
+   y después los errores de runtime.
+3. ¿Coincide con un merge? Vercel publica `web/` al fusionar, **antes** que la API:
+   una pantalla que llama a un endpoint nuevo falla hasta que `entrega.yml` termina.
 
 **Resolución:**
 
-```bash
-# Reiniciar el servicio
-docker compose restart web  # local; en producción, Vercel → Redeploy
-
-# Si el problema persiste: revisar si la API responde
-curl -fsS http://localhost:8080/api/v1/health/ready
-```
-
-**Escalado:** Si el frontend web no vuelve en 10 minutos → notificar al equipo.
+- Si lo trajo un merge: revertirlo con un PR. En Vercel, además, se puede volver al
+  despliegue anterior (*Instant Rollback*) mientras el PR pasa CI.
+- Si la API está caída sin despliegue de por medio: reiniciar el servicio en Render.
 
 ---
 
@@ -54,37 +63,34 @@ curl -fsS http://localhost:8080/api/v1/health/ready
 
 **Diagnóstico:**
 
-```bash
-# Ver últimos runs
-python -c "
-from db.database import connect
-rows = connect().__enter__().execute(
-    'SELECT run_id, started_at, status, errores_parseo FROM extraction_runs ORDER BY started_at DESC LIMIT 5'
-).fetchall()
-for r in rows: print(r)
-"
-
-# Ver DLQ
-python -c "from db.dlq import list_unresolved; [print(f) for f in list_unresolved(10)]"
-```
-
-**Resolución:**
+1. Últimas pasadas de `scrape-daily.yml`:
+   `gh api "repos/{owner}/{repo}/actions/workflows/scrape-daily.yml/runs?per_page=10"`.
+   GitHub descarta muchas ejecuciones programadas; si no hay ninguna reciente, no
+   falló: no arrancó.
+2. Si las hay en rojo, el error está en el job (subagente `ci-log`). Con una
+   migración pendiente la ingesta corre con el código anterior
+   ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
+3. Qué quedó registrado:
 
 ```bash
-# Ejecutar scraping manual
-python scheduler/run_update.py --once
+python - <<'EOF'
+from db.database import connect_read
+from db.dlq import list_unresolved
 
-# O via make
-make scrape
-
-# Verificar que el scheduler sigue programado (Windows Task Scheduler / cron)
-# Windows:
-schtasks /query /tn "LicitacionesSAP_Daily"
-# Linux:
-crontab -l | grep licitaciones
+with connect_read() as c:
+    for fila in c.execute(
+        "SELECT run_id, started_at, status, errores_parseo FROM extraction_runs "
+        "ORDER BY started_at DESC LIMIT 5"
+    ).fetchall():
+        print(fila)
+for fallo in list_unresolved(10):
+    print(fallo)
+EOF
 ```
 
-**Escalado:** Si falla 3 veces consecutivas → revisar conectividad con PLACSP y variables de entorno.
+**Resolución:** relanzar `scrape-daily.yml` (`rescate-turnos.yml` lo hace solo
+cuando su propio turno no se descarta). Es idempotente. Si falla tres veces
+seguidas con el mismo error, no es pasajero: se corrige el código o la fuente.
 
 ---
 
@@ -105,16 +111,16 @@ for r in unresolved_summary():
 **Resolución:**
 
 ```bash
-# Opción 1: Reintentar automáticamente via DLQ retry
+# Reintentar lo que ya venció (el cierre de cada pasada lo hace solo)
 python -c "from scheduler.dlq_retry import retry_failed_extractions; print(retry_failed_extractions())"
 
-# Opción 2: Marcar como resueltos los fallos de una fuente específica (si son transitorios)
-python -c "from db.dlq import mark_matching_resolved; print(mark_matching_resolved('bulk_202401'))"
-
-# Opción 3: Panel Admin → pestaña DLQ → marcar resueltos
 ```
 
-**Causa habitual:** PLACSP devuelve HTTP 503 durante mantenimiento — los fallos se resuelven solos al reintentar.
+Cerrar una fuente entera sin reintentarla (`db.dlq.mark_matching_resolved`) da
+por perdido su dato: antes, [dlq-replay.md](dlq-replay.md).
+
+**Causa habitual:** PLACSP devuelve HTTP 503 durante mantenimiento; se resuelven
+solos al reintentar.
 
 ---
 
@@ -128,79 +134,55 @@ ADR-021. Diagnóstico y restauración (backups gestionados por Supabase) en
 
 ## 5. Caída de frescura de datos
 
-**Síntomas:** Datos del frontend web parecen no actualizarse aunque el scraper ejecuta.
+**Síntomas:** la ingesta corre, pero la web enseña datos viejos.
 
 **Diagnóstico:**
 
 ```bash
-# ¿Se invalidó la caché?
-python -c "
-from db.cache_signal import read_signal_timestamp
+python - <<'EOF'
 import time
-print(f'Señal: {read_signal_timestamp()}, ahora: {time.time()}')
-"
 
-# ¿Cuántos registros hay en la DB?
-python -c "
-from db.database import connect
-print(connect().__enter__().execute('SELECT COUNT(*), MAX(fecha_publicacion) FROM licitaciones').fetchone())
-"
+from db.cache_signal import get_signal_timestamp
+from db.database import connect_read
+
+print(f"Última invalidación: hace {time.time() - get_signal_timestamp():.0f} s")
+with connect_read() as c:
+    print(c.execute("SELECT MAX(fecha_extraccion) FROM licitaciones").fetchone())
+EOF
 ```
 
-**Resolución:**
+- `fecha_extraccion` vieja: no entró nada. Es el caso [§2](#2-scraper-sin-ejecutarse-36h).
+- Reciente, pero la invalidación es anterior: el cierre de la pasada no avisó a la API.
+
+**Resolución**, en el segundo caso:
 
 ```bash
-# Forzar invalidación de caché de la aplicación (crea el fichero de señal)
-python -c "from db.cache_signal import write_cache_signal; write_cache_signal()"
-
-# Si la app está en ejecución, también se puede usar la acción
-# de observabilidad para invalidar la caché
+python -c "from db.cache_signal import signal_cache_invalidation as s; s()"
 ```
+
+La API lee esa señal de la base, así que se puede lanzar desde cualquier sitio con
+la misma `DATABASE_URL`.
 
 ---
 
 ## 6. Errores de autenticación en cascada
 
-**Síntomas:** Múltiples usuarios reportan no poder iniciar sesión. Logs con `login_lockout_triggered`.
+**Síntomas:** varias personas no pueden entrar. En los logs de la API,
+`login_cuenta_en_pausa` (la cuenta acumula fallos desde varias IP),
+`login_failed` con su `reason`, o `is_login_lockout_db_error`.
 
 **Diagnóstico:**
 
-```bash
-# Ver access_log reciente
-python -c "
-from db.database import connect
-rows = connect().__enter__().execute(
-    'SELECT email, auth_method, logged_in_at FROM access_log ORDER BY logged_in_at DESC LIMIT 20'
-).fetchall()
-for r in rows: print(r)
-"
+- `is_login_lockout_db_error`: la tabla de límites no responde y el login se cierra
+  a propósito. El problema es la base, no las cuentas: [§4](#4-base-de-datos-corrupta-o-inaccesible).
+- `login_failed` con `access_not_granted` o `email_not_verified`: la contraseña es
+  buena y falta la concesión ([conceder-acceso.md](conceder-acceso.md)).
+- Muchos 429 a la vez y ningún ataque: suele ser la IP del cliente mal leída tras un
+  cambio de proxy, que mete a todos en el mismo cubo
+  ([ip-del-cliente.md](ip-del-cliente.md)).
 
-# Ver rate_limits activos
-python -c "
-from db.database import connect
-import time
-rows = connect().__enter__().execute(
-    'SELECT key, COUNT(*) FROM rate_limits WHERE ts > ? GROUP BY key ORDER BY 2 DESC',
-    (time.time() - 3600,)
-).fetchall()
-for r in rows: print(r)
-"
-```
-
-**Resolución:**
-
-```bash
-# Si es un ataque de fuerza bruta legítimo → rate_limits se limpian solos tras la ventana
-# Si es un falso positivo (todos los usuarios bloqueados):
-python -c "
-from db.database import connect
-import time
-# Limpiar ventana de 1 hora
-c = connect().__enter__()
-c.execute('DELETE FROM rate_limits WHERE ts < ?', (time.time() - 3600,))
-print('Limpiado')
-"
-```
+**Resolución:** los bloqueos por fallos caducan solos (5 min por IP y correo, 1 h por
+cuenta). Para levantar uno antes, [rate-limit-reset.md](rate-limit-reset.md).
 
 ---
 
@@ -213,8 +195,7 @@ reenviado, calendario compartido, captura de pantalla).
 **Qué expone:** el del calendario devuelve solo fechas de compromisos (plazos
 de pursuits abiertos y de favoritos) de esa persona; el de baja pausa sus
 reglas de watchlist, que se reactivan desde Mi Watchlist. Ninguno abre sesión
-ni lee el corpus (RFC
-[2026-09-02-enlaces-firmados](../rfc/2026-09-02-rfc-enlaces-firmados-sin-sesion.md)).
+ni lee el corpus.
 
 **Remedio:** los enlaces van firmados con `shared/signing`, así que se revocan
 rotando la clave activa. La rotación es **global**: invalida todos los enlaces
@@ -280,13 +261,3 @@ un ancla, y se detiene sola mientras la cadena no esté íntegra.
 una vez al día. Para callarlo sin reconocerla, `AUDITORIA_VERIFICACION_ENABLED=false`
 en la API de Render apaga la verificación, **y con ella la retención** de `audit_log`:
 el healthcheck lo refleja tras la siguiente custodia. Es provisional.
-
----
-
-## Contactos de escalado
-
-| Nivel | Acción | Tiempo máximo respuesta |
-|-------|--------|------------------------|
-| L1 — Auto-remediación | Scheduler reintentos DLQ | 30 min |
-| L2 — Operaciones | Ejecutar runbook manual | 2h |
-| L3 — Ingeniería | Investigar causa raíz | 1 día hábil |

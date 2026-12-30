@@ -17,10 +17,9 @@ activo, 503 ante error de BD) y el scope lo comprueba
 Lo único propio de este endpoint es **de dónde sale la credencial**:
 
 * ``X-API-Key``, como el resto de la API.
-* ``Authorization: Bearer`` — Prometheus (``prom/prometheus:v2.53``) no puede
-  enviar cabeceras custom, solo el header estándar de su bloque
-  ``authorization``. Sin esta rama el scrape de Render recibía 401 en cada
-  pasada y los SLOs de ADR-019 se quedaban sin medición.
+* ``Authorization: Bearer`` — el header estándar del bloque ``authorization``
+  de Prometheus. Sin esta rama el scrape de Render recibía 401 en cada pasada y
+  los SLOs de ADR-019 se quedaban sin medición.
 * En ``ENV=dev``, la IP allowlist (``METRICS_ALLOWED_IPS``) basta y no hace
   falta credencial. En prod/staging **no**: la allowlist es condición
   adicional, nunca suficiente — detrás de un gateway Docker la IP del cliente

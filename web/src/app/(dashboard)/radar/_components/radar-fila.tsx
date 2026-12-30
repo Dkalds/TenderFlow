@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
+import { Pista } from "@/components/ui/pista";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { HuellaScore } from "@/components/huella-score";
 import { ScoreDesglose } from "@/components/score-desglose";
 import { nombreTecnologia } from "@/lib/tecnologias";
@@ -10,7 +12,8 @@ import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
 import { accionRadar, RadarDecision } from "./radar-decision";
-import { RADAR_GRID, claseFondoBanda, claseTextoBanda, urgency } from "./radar-shared";
+import { OCULTO_SI_ESTRECHA, RADAR_GRID, claseFondoBanda, claseTextoBanda, urgency } from "./radar-shared";
+import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
  * Una señal del Radar: fila de la tabla a partir de `lg`, ficha en columna por
@@ -33,7 +36,7 @@ export function RadarFila({
   isNew,
   rowHeight,
   enTabla,
-  conFicha,
+  modo,
   onSelect,
   onDismiss,
   onFollowed,
@@ -56,7 +59,7 @@ export function RadarFila({
   afinidadOrigen?: string | null;
   /** A partir de `lg` las acciones ocultas salen del orden de tabulación. */
   enTabla: boolean;
-  conFicha: boolean;
+  modo: ModoInspector;
   onSelect: (index: number) => void;
   onDismiss: (tender: RadarTender) => void;
   /** Tras alternar «Seguir» (lo hace `SeguirBoton`), con el estado nuevo. */
@@ -78,7 +81,7 @@ export function RadarFila({
       // ocupa dos líneas y recortarla a 44 px la dejaría sin nada.
       style={{ "--tf-radar-fila": `${rowHeight}px` } as React.CSSProperties}
       className={cn(
-        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 md:px-3.5",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 md:px-3.5 [@media(max-height:460px)]:gap-1 [@media(max-height:460px)]:py-1.5",
         "lg:grid lg:h-[var(--tf-radar-fila)] lg:items-center lg:py-0",
         RADAR_GRID,
         // `/9` y no `/10` en la fila activa: es el tinte que mide
@@ -94,36 +97,19 @@ export function RadarFila({
             ),
       )}
     >
-      {/* Seleccionar la fila es un botón EN CAPA, hermano de las
-          acciones y no su ancestro. Antes la fila entera era
-          `role="button"` con cinco botones dentro: eso es
-          `nested-interactive` —la regla que C7.1 saca primero de
-          `disableRules`— y es también por lo que «Seguir» no
-          registraba desde la fila.
-          El contenido que sí actúa (la puntuación y las acciones)
-          sube con `relative z-10`; el resto queda debajo, así que
-          un clic en el título sigue seleccionando. */}
+      {/* Botón en capa (hermano, no ancestro) para evitar nested-interactive; acciones suben con z-10. */}
       <button
         type="button"
         data-slot="radar-fila-seleccion"
         aria-label={`Seleccionar ${tender.titulo}`}
         onClick={() => onSelect(index)}
-        // Tabular movía el foco sin mover la selección, así que el
-        // inspector, la banda lateral y los atajos globales seguían
-        // hablando de otra fila. Foco y selección son la misma cosa:
-        // lo que estás mirando es sobre lo que actúas.
         onFocus={() => onSelect(index)}
         onKeyDown={(event) => {
-          // Espacio lo resuelve el click nativo del botón. Intro lo
-          // resuelve la fila, con su propio `index`: el listener de
-          // `window` trabaja sobre `active` y abría un pursuit
-          // —escritura en backend y navegación— sobre la fila
-          // seleccionada, no sobre la enfocada. `preventDefault`
-          // evita además el click sintético que Intro dispararía.
+          // Intro solo lee: crear la oportunidad es de todo el equipo y tiene su botón.
           if (event.key !== "Enter") return;
           event.preventDefault();
           onSelect(index);
-          onOpenPursuit(tender);
+          abrirFicha(tender.id_externo);
         }}
         className="focus-visible:ring-ring absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
@@ -180,7 +166,7 @@ export function RadarFila({
             className="max-h-[75dvh] w-[300px] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            {!enTabla && !conFicha && (
+            {modo === "tarjeta" && (
               <div className="mb-3">
                 <RadarDecision tender={tender} />
               </div>
@@ -207,16 +193,25 @@ export function RadarFila({
                 Nueva
               </Badge>
             )}
-            {/* Dos líneas en móvil, una en la tabla. Un título del
-                TED ronda los 120 caracteres y empieza por el
-                preámbulo administrativo: cortarlo en una línea a
-                375 px deja fuera el objeto del contrato, que es lo
-                único por lo que se mira el Radar.
-                `line-clamp-1` y no `truncate` para la tabla: son la
-                misma utilidad en las dos anchuras, así que el orden
-                en cascada lo decide el prefijo `lg:` y no la
-                ordenación interna de Tailwind entre dos familias
-                distintas que escriben `display`. */}
+            {(tender.elegibilidad === "no_elegible" || tender.elegibilidad === "revisar") && (
+              <Pista
+                contenido={
+                  tender.motivos_inelegibilidad?.join(" ") ||
+                  (tender.elegibilidad === "no_elegible"
+                    ? "Consta un impedimento de acceso o solvencia."
+                    : "Comprueba el acceso o la admisión en el marco.")
+                }
+              >
+                <Badge
+                  variant={tender.elegibilidad === "no_elegible" ? "destructive" : "warning"}
+                  size="sm"
+                  className="relative z-10 flex-none"
+                >
+                  {tender.elegibilidad === "no_elegible" ? "No elegible" : "Revisar acceso"}
+                </Badge>
+              </Pista>
+            )}
+            {/* Dos líneas en móvil, una en tabla (`line-clamp-1` en vez de `truncate` para que mande `lg:`). */}
             <span
               className={cn(
                 "text-tf-body line-clamp-2 min-w-0 lg:line-clamp-1",
@@ -248,7 +243,7 @@ export function RadarFila({
           en móvil: siguen ahí, en una línea secundaria bajo el
           título, en vez de competir con score, plazo e importe. */}
       <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
-        <span className="text-tf-meta text-muted-foreground min-w-0 flex-1 truncate">
+        <span className={cn("text-tf-meta text-muted-foreground min-w-0 flex-1 truncate", OCULTO_SI_ESTRECHA)}>
           {tender.organo_contratacion ?? "—"}
         </span>
 
@@ -288,7 +283,7 @@ export function RadarFila({
         tender={tender}
         isActive={isActive}
         inerte={enTabla && !isActive}
-        conFicha={conFicha}
+        conFicha={modo !== "anclado"}
         onDismiss={() => onDismiss(tender)}
         onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
         onOpenPursuit={() => onOpenPursuit(tender)}

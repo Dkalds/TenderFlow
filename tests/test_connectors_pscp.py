@@ -324,6 +324,30 @@ def test_sin_keyword_solo_entra_por_cpv_ti_y_sin_etiquetas(titulo, cpv, motivo):
     assert (senal.tecnologias, senal.keywords) == ((), ())
 
 
+def test_pscp_guarda_lote_en_adjudicaciones_y_acumula_varios_lotes() -> None:
+    """Cada fila de lote de la PSCP conserva su ``lote_numero_raw`` y no pisa
+    las adjudicaciones de los demás lotes del mismo expediente."""
+    conector = PscpConnector(dataset_id="t-t")
+    lote_pendiente = base._LoteDeIngesta(
+        conector, ConnectorRunResult(source_id="pscp"), advances_incrementally=True
+    )
+    for numero, publicado in (("1", "Lot 1"), ("2", "Lote 2")):
+        parsed = parsear_pscp(
+            conector,
+            numero_lot=publicado,
+            denominacio=f"Lote {numero} SAP",
+            denominacio_adjudicatari=f"Empresa {numero} S.L.",
+            import_adjudicacio_sense="50000",
+        )
+        assert parsed.acumular_lotes is True
+        assert [a.lote_numero_raw for a in parsed.adjudicaciones] == [numero]
+        lote_pendiente.anadir(parsed)
+
+    lic_id = parsed.licitacion.id_externo
+    assert {lote.numero for lote in lote_pendiente.lotes_por_lic[lic_id]} == {"1", "2"}
+    assert {a.lote_numero_raw for a in lote_pendiente.adj_por_lic[lic_id]} == {"1", "2"}
+
+
 def test_cada_keyword_ambigua_existe_en_la_semilla() -> None:
     """Una keyword renombrada en el diccionario dejaría aquí una entrada muerta."""
     semilla = {kw.casefold() for kws in TECHNOLOGY_KEYWORDS.values() for kw in kws}

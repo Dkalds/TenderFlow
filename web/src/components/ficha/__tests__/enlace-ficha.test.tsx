@@ -24,6 +24,15 @@ describe("EnlaceFicha", () => {
     expect(params.get("ambito")).toBe("madrid");
   });
 
+  it("con la ficha ya abierta no añade otra entrada al historial", () => {
+    const { enlace } = pulsar("/resumen");
+    const entradas = window.history.length;
+
+    fireEvent.click(enlace);
+
+    expect(window.history.length).toBe(entradas);
+  });
+
   it.each([
     ["con Ctrl", "/resumen", { ctrlKey: true }],
     ["con ⌘", "/resumen", { metaKey: true }],

@@ -82,6 +82,8 @@ STDLIB: tuple[Gate, ...] = (
         ("--strict",),
         que="Estado actual, frescura y tamaño del backlog (ratchet)",
     ),
+    Gate("check_pr.py", que="ninguna migración integrada editada ni borrada (append-only)"),
+    Gate("check_docs_codigo.py", que="lo que docs y comentarios citan del código existe"),
     Gate("check_agent_docs.py", que="instrucciones, skills, commands y hooks"),
 )
 

@@ -49,7 +49,7 @@ describe("vistas de Ops", () => {
   });
 
   it("el espacio tiene título de documento propio (WCAG 2.2 §2.4.2)", () => {
-    expect(opsMeta.title).toBe("Ops y Admin");
+    expect(opsMeta.title).toBe("Administración");
   });
 
   it("el 308 de cada ruta absorbida lleva a su ?vista=, y ninguna ruta vuelve a existir a su sombra", () => {

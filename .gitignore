@@ -127,7 +127,7 @@ graphify-out/
 # (one file per node, ~18k files - not meant for git history)
 docs/codegraph/
 
-# Obsidian (ver docs/runbooks/obsidian.md). El vault puede abrirse en `docs/` o
+# Obsidian. El vault puede abrirse en `docs/` o
 # en la raíz del repo, así que las reglas cubren los dos.
 # - Estado local del vault (workspace, plugins, ajustes): por usuario, no del
 #   repo. Sin barra delante, `.obsidian/` vale a cualquier profundidad.

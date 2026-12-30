@@ -42,6 +42,7 @@ def _cutoff_iso(days: int) -> str:
 _SOLO_SI: dict[str, str] = {
     "domain_events": "dispatched_at IS NOT NULL",
     "jobs": "estado IN ('done', 'failed')",
+    "pending_digests": "sent = 1",
 }
 
 

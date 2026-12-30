@@ -97,3 +97,12 @@ def test_hybrid_search_degrada_a_lista_vacia(
     """`[]` es la señal para degradar a FTS; una excepción tumbaría la búsqueda."""
     hibrido[paso].configure_mock(**fallo)
     assert se.hybrid_search("sap", 5) == []
+
+
+@pytest.mark.parametrize("paso", ["encode_texts", "hybrid_search_docs"])
+def test_hybrid_search_propaga_error_si_se_pide(hibrido: dict[str, MagicMock], paso: str) -> None:
+    """Con ``raise_on_error=True``, ``busqueda.py`` distingue fallo de «sin aporte»."""
+    hibrido[paso].side_effect = RuntimeError("fallo real")
+
+    with pytest.raises(RuntimeError, match="fallo real"):
+        se.hybrid_search("sap", 5, raise_on_error=True)

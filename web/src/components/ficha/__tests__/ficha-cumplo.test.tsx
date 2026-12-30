@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
-import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
+import { render, screen } from "@testing-library/react";
+import { fetchPorRuta } from "@/components/pliego/__tests__/pliego-render";
 import { callUrl } from "@/hooks/__tests__/fetch-call";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { conProveedores } from "@/test/proveedores";
 
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -54,7 +55,7 @@ const checklist = (cumple: number, noCumple: number, extra: object = {}) => ({
 /** Monta la ficha con el checklist en su URL; los documentos del pliego, vacíos. */
 function montar(respuesta: unknown) {
   const fetchMock = fetchPorRuta([/\/checklist/, respuesta], [/./, { items: [] }]);
-  return { fetchMock, ...renderConQuery(<FichaCumplo licitacion={LICITACION} />) };
+  return { fetchMock, ...render(<FichaCumplo licitacion={LICITACION} />, { wrapper: conProveedores() }) };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -111,5 +112,8 @@ describe("FichaCumplo", () => {
     montar(checklist(0, 0, { ficha_estado: null, familias: [] }));
 
     expect(await screen.findByText("Todavía no hay requisitos con los que comparar")).toBeInTheDocument();
+    // El pliego se lee desde aquí, sin crear la oportunidad.
+    expect(await screen.findByRole("button", { name: "Extraer pliego" })).toBeEnabled();
+    expect(screen.queryByText(/Abrir la oportunidad/)).toBeNull();
   });
 });

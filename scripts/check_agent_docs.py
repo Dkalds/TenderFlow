@@ -513,8 +513,7 @@ def check_wikilinks() -> None:
             fail(
                 f"{rel}:{linea}",
                 f"wikilink en el cuerpo: {m.group(0)}. GitHub no lo renderiza: usá un link "
-                "markdown relativo (en Obsidian, desactivá «Use [[Wikilinks]]»; ver "
-                "docs/runbooks/obsidian.md). En el frontmatter sí se admiten.",
+                "markdown relativo. En el frontmatter sí se admiten.",
             )
 
 

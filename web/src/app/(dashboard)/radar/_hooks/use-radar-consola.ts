@@ -72,13 +72,16 @@ export interface RadarConsola {
   marcarExplicacion: (tender: RadarTender) => void;
   /** F1.6 — filtro por etiqueta de favorito, sobre las filas ya cargadas. */
   etiqueta: FiltroEtiqueta;
+  soloElegibles: boolean;
+  setSoloElegibles: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export function useRadarConsola(): RadarConsola {
   const router = useRouter();
   const filters = useFilters();
   const tecnologia = filters.tecnologias[0] ?? null;
-  const { data, isLoading, error, refetch } = useRadar(tecnologia);
+  const [soloElegibles, setSoloElegibles] = React.useState(false);
+  const { data, isLoading, error, refetch } = useRadar(tecnologia, soloElegibles);
   const descartes = useRadarDismissals();
   const { data: dismissedIds = [], decisiones, organizationId } = descartes;
   const dismissTender = useDismissRadarTender();
@@ -238,7 +241,7 @@ export function useRadarConsola(): RadarConsola {
 
   const openPursuit = React.useCallback(
     async (tender: RadarTender) => {
-      if (createPursuit.isPending) return; // un doble clic o ⏎ repetido abría dos veces
+      if (createPursuit.isPending) return; // un doble clic abría dos veces
       try {
         const pursuit = await createPursuit.mutateAsync({
           licitacion_id: tender.id_externo,
@@ -263,8 +266,9 @@ export function useRadarConsola(): RadarConsola {
     activeIndex,
     counts,
     proximas,
+    soloElegibles,
+    setSoloElegibles,
     signals: data?.signals,
-    // Los segmentos por id cargan aparte: sin esto pintaban «vacío» al llegar.
     isLoading:
       isLoading ||
       (segment === "siguiendo" && seguidas.isLoading) ||

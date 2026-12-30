@@ -253,6 +253,8 @@ def test_la_fusion_recibe_el_texto_limpio_el_ambito_y_alpha(
         "pregunta": "soporte sap",
         "alpha": pytest.approx(alpha),
         "filtros": {"ccaa": ["Madrid"], "tecnologia": ["SAP"], "importe_min": 500000.0},
+        # Un fallo tiene que llegar a la ruta como fallo, no como «sin aporte».
+        "raise_on_error": True,
     }
 
 

@@ -16,7 +16,7 @@ paquetes exentos — no reproduzcas aquí un estado por paquete, envejece mal.
 | `services/` | Biblioteca de dominio: licitaciones, normalization, classification, rate_limiting, subpaquetes `analytics/`, `competitive/`, `investigador/` (FTS Postgres `tsvector`), `ml/` (todo el ML: clasificadores SAP y de tecnología —`sap_classifier.py`, `tech_classifier.py`, `classifier_pipeline.py`, `classifier_training.py`— y los modelos de baja y retención), `rag/` | `services/licitaciones.py` | [ADR-007](adr/ADR-007-services-domain-layer.md), [ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md) |
 | `db/` | Postgres (motor único), upsert batcheado e idempotente, migraciones solo Alembic, repositorios | `db/database.py` (fachada) → `db/connection.py`, `db/schema.py`, `db/upsert.py`; repos en `db/repositories/` | [database-schema.md](database-schema.md), [ADR-001](adr/ADR-001-sql-crudo-vs-orm.md), [ADR-022](adr/ADR-022-frontera-de-persistencia.md), [ADR-016](adr/ADR-016-destino-persistencia-supabase.md), [ADR-021](adr/ADR-021-retirada-sqlite.md) |
 | `api/` | FastAPI REST `/api/v1/*` con X-API-Key, ETag, rate limit, CORS, exception handlers | `api/app.py`; routers en `api/routes/` | [ADR-006](adr/ADR-006-etag-pdf-export-ratelimit-redis.md), [api-design.md](api-design.md) |
-| `mcp_server/` | Servidor MCP interno de **solo lectura** (`python -m mcp_server`, servicio Render `tenderflow-mcp`): OAuth 2.1 propio con login de Google solo para admins (`auth/`), seis tools en español (`tools/`: esquema, `consultar_sql`, búsqueda, ficha) y el **catálogo de visibilidad** (`catalogo.py`) que decide qué tablas y columnas ve el rol `tenderflow_mcp`. Capa más alta: no importa de `api/` ni `scraper/`. Todo el SQL sigue en `db/` (`db/consulta_libre.py`, `db/mcp_oauth.py`, y `db/mcp_rol.py` para el SQL del rol que el catálogo genera); la auditoría pasa por un único helper (`auth/proveedor.py::auditar_oauth`) | `mcp_server/servidor.py` (`crear_app`); arranque en `mcp_server/__main__.py` | [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md), [runbook](runbooks/mcp-interno.md), [diseño](superpowers/specs/2026-10-15-mcp-interno-design.md) |
+| `mcp_server/` | Servidor MCP interno de **solo lectura** (`python -m mcp_server`, servicio Render `tenderflow-mcp`): OAuth 2.1 propio con login de Google solo para admins (`auth/`), seis tools en español (`tools/`: esquema, `consultar_sql`, búsqueda, ficha) y el **catálogo de visibilidad** (`catalogo.py`) que decide qué tablas y columnas ve el rol `tenderflow_mcp`. Capa más alta: no importa de `api/` ni `scraper/`. Todo el SQL sigue en `db/` (`db/consulta_libre.py`, `db/mcp_oauth.py`, y `db/mcp_rol.py` para el SQL del rol que el catálogo genera); la auditoría pasa por un único helper (`mcp_server/auth/proveedor.py::auditar_oauth`) | `mcp_server/servidor.py` (`crear_app`); arranque en `mcp_server/__main__.py` | [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md), [runbook](runbooks/mcp-interno.md), [diseño](superpowers/specs/2026-10-15-mcp-interno-design.md) |
 | `web/` | Next.js 16 frontend: dashboard analítico, KPIs, búsqueda, administración | `web/src/app/` | [frontend-data-invariants.md](frontend-data-invariants.md) ([ADR-014](adr/ADR-014-integridad-analitica-frontend.md)) |
 | `scraper/` | Pipeline multi-fuente (`connectors/`: PLACSP, PSCP, TACRC, TED): descarga ZIP/ATOM, parser CODICE/UBL, circuit breaker, filtros keywords, siembra de negativos (`seed_negatives.py`) | `scraper/pipeline.py`. Los clasificadores **no** viven aquí: están en `services/ml/` y la ingesta los importa de allí; `scraper/ml_classifier.py`, `tech_classifier.py` y `ml_pipeline.py` son alias de compatibilidad para los `.pkl` ya publicados, no puntos de entrada. Su SQL vive en `db/`: la whitelist de TID251 ya no le deja ninguna excepción | [ADR-009](adr/ADR-009-framework-conectores-multifuente.md); cobertura por fuente en [regional-source-coverage.md](regional-source-coverage.md) y [watched-company-awards-coverage.md](watched-company-awards-coverage.md) |
 | `scheduler/` | Jobs cron: `run_update`, precomputes (`kpi_`, `aggregates_`), drift, alertas, DLQ retry, + `scheduler/jobs/` (daily_atom, recent_bulk, ml_predicciones, documentos_embeddings, retention_cleanup, watchlist_rules) | `scheduler/loop.py`, `scheduler/run_update.py` | [ADR-012](adr/ADR-012-plano-unico-orquestacion.md); inventario vigente y su plano: [STATUS.md](STATUS.md) |
@@ -119,6 +119,8 @@ copia coincida:
 | `make gates` | `check_env_parity.py` | settings ↔ render.yaml ↔ .env.example |
 | `make gates` | `check_requirements_sync.py` | requirements.txt cubre requirements.in |
 | `make gates` | `check_backlog_freshness.py --strict` | Estado actual, frescura y tamaño del backlog (ratchet) |
+| `make gates` | `check_pr.py` | ninguna migración integrada editada ni borrada (append-only) |
+| `make gates` | `check_docs_codigo.py` | lo que docs y comentarios citan del código existe |
 | `make gates` | `check_agent_docs.py` | instrucciones, skills, commands y hooks |
 | `make gates-deps` | `check_job_parity.py` | todo job tiene plano (ADR-012) |
 | `make gates-deps` | `check_api_surface.py` | operación nueva con motivo (AGENTS.md §0) |
@@ -191,6 +193,7 @@ python scripts/code_map.py simbolo classify_licitacion   # definición y usos
 python scripts/code_map.py importadores db.upsert        # quién importa el módulo
 python scripts/code_map.py paquete services/rag          # módulos y API pública
 python scripts/code_map.py fichero api/routes/ask.py     # esquema e imports del repo
+python scripts/code_map.py tests db.upsert               # tests que llegan al módulo
 ```
 
 Omití el `update` del post-flight y decilo en el PR.
@@ -304,11 +307,10 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 1. **Define el contrato**: el DTO request/response (Pydantic v2) va junto a su ruta si solo lo usa ella; si lo comparten dos o más rutas, en el submódulo de su dominio de `shared/dto/`, re-exportado desde `shared/dto/__init__.py` (el criterio está en su docstring).
 2. **Repositorio**: si lee/escribe datos nuevos, añade método en `db/repositories/<entidad>.py` (patrón existente: ver `db/repositories/licitaciones/`, un paquete con un mixin por familia de métodos cuando el fichero crece). Si requiere SQL nuevo, mantén upsert idempotente. Un solo sitio por entidad: `audit`, `webhooks`, `watchlist` y `empresas` tienen además un módulo `db/<x>.py` con la lógica con estado (cadena hash, firma, backfill); el reparto está en [ADR-022](adr/ADR-022-frontera-de-persistencia.md) y en la cabecera de cada fichero.
 3. **Lógica de dominio**: si el endpoint transforma datos o aplica una regla de negocio, añade función en `services/<dominio>.py`. Si es CRUD passthrough, la ruta puede llamar a `db.*` directo ([ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md)). SQL nuevo nunca va en la ruta: vive en `db/` (§3).
-4. **Ruta**: crea o edita el router en `api/routes/<recurso>.py`. Inyectá `Depends(get_api_key)` si requiere auth. Registralo en `api/app.py` (sección `include_router`). Cada operación nueva entra en `NUEVAS` de `scripts/check_api_surface.py` con su motivo (AGENTS.md §0); `make check-api-surface` lo comprueba.
-5. **Errores**: si hay condiciones nuevas de error, registra el handler en `api/errors.py` (no lances HTTPException con strings sueltos).
+4. **Ruta**: crea o edita el router en `api/routes/<recurso>.py`. Si requiere auth, `Depends(require_any_auth)` (sesión o API key) o `Depends(require_api_key)` / `require_scope("…")` (solo API key). Registralo en `api/app.py` (sección `include_router`). Cada operación nueva entra en `NUEVAS` de `scripts/check_api_surface.py` con su motivo (AGENTS.md §0); `make check-api-surface` lo comprueba.
+5. **Errores**: `HTTPException(status_code=…, detail="motivo en español")`; el manejador de `api/errors.py` la convierte en `ProblemDetail`. Un tipo de error propio es una subclase registrada allí ([api-design.md](api-design.md)).
 6. **Tests**: crea `tests/test_<recurso>_api.py` con `fastapi.testclient.TestClient`. Si hace BD, usa fixture `tmp_db` de `conftest.py`. La categoría sale sola: `integration` en cuanto el test usa `tmp_db`/`api_db` (directo o vía `client`/`api_key`/`auth`), `unit` si no; no pongas marker (AGENTS.md §3.4).
-7. **Documenta**: actualiza el docstring de módulo de `api/app.py` (lista de endpoints en la cabecera).
-8. **Post-flight**: `/check` → `graphify update .`.
+7. **Post-flight**: `/check` → `graphify update .`.
 
 ### 3.2 Añadir una página al frontend
 
@@ -320,11 +322,11 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 ### 3.3 Añadir un job al scraper
 
 1. **Filtro keywords**: si filtra por tecnología nueva, añade lista en `config/keywords.py` (patrón: `SAP_KEYWORDS`, `TECHNOLOGY_KEYWORDS`).
-2. **Pipeline**: extendé `scraper/pipeline.py` o crea módulo nuevo. Mantén el patrón: descarga → parse → filtrar → clasificar → upsert.
+2. **Fuente nueva**: un conector en `scraper/connectors/` registrado en `REGISTERED_SOURCES` y lanzado con `run_connector`, que ya hace descarga → parse → filtrar → clasificar → upsert ([ADR-009](adr/ADR-009-framework-conectores-multifuente.md)).
 3. **Upsert**: usa `db.upsert` (idempotente). Si falla, va a DLQ automáticamente. Ver runbook [dlq-replay.md](runbooks/dlq-replay.md).
 4. **Circuit breaker / reintentos**: usa los wrappers existentes en `scraper/` (no implementes uno nuevo).
 5. **Tests integration**: `tests/test_<pipeline>_integration.py` (queda marcado `integration` por usar `tmp_db`; sin marker manual, AGENTS.md §3.4).
-6. **Schedule**: registrá en `scheduler/run_update.py` y si corresponde en `.github/workflows/scrape*.yml` (**requiere confirmación humana**).
+6. **Schedule**: registrá en `scheduler/run_update.py` y si corresponde en `.github/workflows/scrape*.yml` (condiciones en AGENTS.md §6).
 
 ### 3.4 Fix de bug
 
@@ -359,12 +361,15 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 | ¿Cómo añado un test slow? | Nombrá el archivo con token `performance` o `load`, o marca explícito con `@pytest.mark.slow`. `make test` excluye `integration_e2e` por defecto. |
 | ¿Tabla nueva en la BD? | Además de la migración, **clasifícala en `mcp_server/catalogo.py`** (visible / columnas excluidas / oculta) y regenera el SQL del rol con `python scripts/gen_mcp_grants.py`; `tests/test_mcp_catalogo_integration.py` falla si queda sin clasificar. Una tabla con credenciales o secretos va como oculta. El SQL regenerado lo reaplica la entrega tras el merge, detrás de la migración ([ADR-042](adr/ADR-042-entrega-automatica-tras-ci.md)); si la migración no es aditiva, `migrate.yml` al lanzarlo a mano. |
 | ¿Rate limit? | `services/rate_limiting.py` (en BD) o `services/rate_limit_redis.py` (Redis, opcional). No reinventar. |
-| ¿Auth en endpoint nuevo? | `Depends(get_api_key)` + scope si aplica (ver `api/routes/webhooks.py` como referencia). |
+| ¿Auth en endpoint nuevo? | Sesión o API key: `Depends(require_any_auth)` (`api/routes/dual_auth.py`). Solo API key: `Depends(require_api_key)`, o `require_scope("…")` si pide un scope (`api/auth.py`; referencia, `api/routes/webhooks.py`). |
 | ¿Ampliar el golden del clasificador SAP? | Tres pasos, todos en `scripts/`: muestrear con `sample_golden_candidates.py` (BD, o un export CSV/JSONL con `--desde`), etiquetar con `revisar_golden_candidates.py <fichero>` (terminal, guarda tras cada respuesta, reanudable, no enseña `keyword_match` ni `ml_proba`) y medir con `revisar_golden_candidates.py --estado` (mínimos de `services/ml_eval.py` y bootstrap del umbral con `ml_eval.umbral_bootstrap`). **Las etiquetas las pone una persona**: nunca se generan ni se rellenan con reglas o LLM. Detalle en [model-rollback.md](runbooks/model-rollback.md#ampliar-el-golden-del-clasificador-sap). El golden de «¿es TI?» tiene su propio flujo ([etiquetado-ti.md](runbooks/etiquetado-ti.md)). |
 
 ---
 
 ## 5. Glosario del dominio
+
+Los códigos sueltos de los comentarios (`S2.1`, `D16`) están en
+[codigos-internos.md](codigos-internos.md).
 
 | Término | Significado |
 |---|---|

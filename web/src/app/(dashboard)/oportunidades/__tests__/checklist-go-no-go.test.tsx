@@ -110,10 +110,11 @@ const PLIEGO_VACIO = checklist({
   desconocido_extraidos: 0,
 });
 
-function pintar(datos = checklist(), onAbrirPliego?: () => void) {
+function pintar(datos = checklist(), onAbrirPliego?: () => void, leyendo = false) {
   const documento = { id: 11, filename: "pliego-administrativo.pdf", tipo: "PCAP", uri: "/docs/pcap.pdf" };
   fetchWithAuth.mockImplementation(async (url: string) => {
     if (url.includes("/checklist")) return datos;
+    if (url.endsWith("/ficha-pliego/estado")) return { running: leyendo };
     return url.includes("/documentos") ? { items: [documento] } : {};
   });
   render(<ChecklistGoNoGo pursuitId={3} licitacionId="LIC-1" onAbrirPliego={onAbrirPliego} />, {
@@ -173,6 +174,14 @@ describe("checklist go/no-go", () => {
     expect(await screen.findByText(/Todavía no hay ficha del pliego extraída/)).toBeInTheDocument();
     expect(screen.queryByText("Certificaciones")).not.toBeInTheDocument();
     expect(screen.getByText(/sin versión de ficha declarada/)).toBeInTheDocument();
+  });
+
+  it("mientras se lee el pliego lo dice, en vez de pedir que se lance", async () => {
+    // Abrir la oportunidad ya encola la lectura: el aviso mandaba lanzarla otra vez.
+    pintar(checklist({ ...SIN_FICHA, familias: [], requisitos_extraidos: 0 }), undefined, true);
+
+    expect(await screen.findByText("Extrayendo la ficha del pliego…")).toBeInTheDocument();
+    expect(screen.queryByText(/La extracción se lanza desde/)).not.toBeInTheDocument();
   });
 });
 

@@ -1,10 +1,9 @@
 # Runbook: DLQ Replay
 
 **Propósito**: Entender qué hace sola la Dead Letter Queue (`failed_extractions`)
-y qué necesita a una persona: corregir el código cuando un aviso no se sabe leer.
+y qué necesita un cambio de código: cuando un aviso no se sabe leer.
 
-**Responsable**: Equipo de Operaciones  
-**Trigger**: Alerta `DLQ: …` (ver abajo) o degradación del pipeline.
+**Cuándo**: Alerta `DLQ: …` (ver abajo) o degradación del pipeline.
 
 ---
 
@@ -145,5 +144,4 @@ print(f"Marcados como resueltos: {n}")
 EOF
 ```
 
-No hay replay filtrado por tipo de error: `scheduler.dlq_actions` (que citaba
-aquí un `retry_by_error_type` que nunca existió) se retiró el 2026-09-28.
+No hay replay filtrado por tipo de error.

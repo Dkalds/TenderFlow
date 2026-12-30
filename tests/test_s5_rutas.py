@@ -132,10 +132,22 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
         assert resp.status_code == 200, resp.text
         return resp.json()
 
-    assert _estado() == {"licitacion_id": "EXP-1", "running": False, "job_id": None}
+    assert _estado() == {
+        "licitacion_id": "EXP-1",
+        "running": False,
+        "job_id": None,
+        "etapa": None,
+        "etapa_detalle": None,
+    }
 
     job_id = _extraer(client, cabeceras, "EXP-1").json()["job_id"]
-    assert _estado() == {"licitacion_id": "EXP-1", "running": True, "job_id": job_id}
+    assert _estado() == {
+        "licitacion_id": "EXP-1",
+        "running": True,
+        "job_id": job_id,
+        "etapa": "en_cola",
+        "etapa_detalle": "En cola esperando turno de extracción…",
+    }
     pendiente = {
         "id": job_id,
         "tipo": "ficha_pliego",

@@ -102,6 +102,11 @@ def importes_en_texto(texto: str) -> list[float]:
 _SEPARADORES_ES = str.maketrans(",.", ".,")
 
 
+def formatear_numero(numero: float, *, decimales: int) -> str:
+    """Con separadores españoles: «1.234.567,50»."""
+    return f"{numero:,.{decimales}f}".translate(_SEPARADORES_ES)
+
+
 def formatear_euros(valor: object, *, decimales: int = 0) -> str:
     """Un importe como lo lee una persona: «1.234.567,50 €», o «—» si no es un número.
 
@@ -114,4 +119,4 @@ def formatear_euros(valor: object, *, decimales: int = 0) -> str:
         numero = float(valor)
     except ValueError:
         return "—"
-    return f"{numero:,.{decimales}f} €".translate(_SEPARADORES_ES)
+    return f"{formatear_numero(numero, decimales=decimales)} €"

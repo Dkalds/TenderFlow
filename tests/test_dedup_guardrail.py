@@ -339,10 +339,12 @@ _PAQUETES_PRODUCCION = (
     "shared",
 )
 
-#: La definición canónica y el SQL que ya corrió contra producción (append-only).
+#: Las definiciones canónicas y el SQL que ya corrió contra producción (append-only).
 _EXENTOS = (
     "db/sql_fragments.py",
     "db/alembic/versions/",
+    "shared/dates.py",
+    "shared/numeric.py",
 )
 
 #: Categoría -> (patrón, remedio).
@@ -367,6 +369,16 @@ _LITERALES_PROHIBIDOS: dict[str, tuple[str, str]] = {
         "filas en licitacion_tecnologia_score (el trigger de v136 deriva "
         "ml_tecnologias/ml_tech_principal/ml_proba_max); `tecnologia` solo la "
         "escribe el upsert de ingesta",
+    ),
+    # Cada copia aceptaba formatos distintos: el mismo contrato entraba en una
+    # pantalla y desaparecía de otra.
+    "fecha": (
+        r"\bdate\.fromisoformat\([^\n]*\[:10\]\)",
+        "shared.dates.a_fecha(valor), que devuelve None si no se entiende",
+    ),
+    "cifra": (
+        r":,\.(?:\d|\{\w+\})f\}",
+        "shared.numeric.formatear_euros(valor) o formatear_numero(valor)",
     ),
 }
 
@@ -422,6 +434,8 @@ def test_la_categoria_tecnologia_caza_los_productores_cortados(texto: str, casa:
         ("universo", "db/sql_fragments.py"),
         ("duplicados", "db/sql_fragments.py"),
         ("tecnologia", "db/alembic/versions/v136_tecnologia_verdad_unica.py"),
+        ("fecha", "shared/dates.py"),
+        ("cifra", "shared/numeric.py"),
     ],
 )
 def test_cada_patron_sigue_casando_con_su_definicion_canonica(nombre: str, fichero: str) -> None:

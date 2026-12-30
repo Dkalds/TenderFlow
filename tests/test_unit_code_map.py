@@ -39,12 +39,16 @@ _FICHEROS = {
 }
 
 
+def _escribir(raiz: Path, fichero: str, contenido: str) -> None:
+    destino = raiz / fichero
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(contenido, encoding="utf-8")
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     for fichero, contenido in _FICHEROS.items():
-        destino = tmp_path / fichero
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_text(contenido, encoding="utf-8")
+        _escribir(tmp_path, fichero, contenido)
     return tmp_path
 
 
@@ -123,6 +127,46 @@ def test_un_objetivo_desconocido_lo_dice_en_vez_de_devolver_vacio(
 ) -> None:
     assert code_map.main([comando, objetivo], root=repo) == 0
     assert esperado in capsys.readouterr().out
+
+
+def test_simbolo_ve_los_usos_en_su_fichero_y_a_traves_de_una_fachada(repo: Path) -> None:
+    _escribir(repo, "db/interno.py", "def abrir():\n    return 1\n\n\ndef dos():\n    abrir()\n")
+    _escribir(repo, "db/fachada.py", "from db.interno import abrir\n")
+    _escribir(repo, "services/cliente.py", "from db.fachada import abrir\n\nabrir()\n")
+
+    salida = "\n".join(code_map.cmd_simbolo(code_map.indexar(repo), "abrir", 40))
+
+    assert "db/interno.py:6" in salida
+    assert "services/cliente.py:3" in salida
+
+
+def test_tests_separa_los_directos_de_los_que_llegan_a_un_paso(repo: Path) -> None:
+    _escribir(repo, "tests/test_ingesta.py", "from services.ingesta import ingerir\n")
+
+    salida = code_map.cmd_tests(code_map.indexar(repo), "db.upsert", 40)
+
+    assert salida.index("  tests/test_upsert.py") < salida.index("  tests/test_ingesta.py")
+    assert "1 tests lo importan y 1 llegan a un paso" in salida[0]
+
+
+def test_typescript_simbolo_e_importadores(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _escribir(repo, "web/src/lib/fecha.ts", "export function formatear() {}\n")
+    _escribir(
+        repo,
+        "web/src/app/pagina.tsx",
+        'import { formatear } from "@/lib/fecha";\n\nformatear();\n',
+    )
+    _escribir(repo, "web/src/lib/otra.ts", 'export * from "./fecha";\n')
+
+    code_map.main(["simbolo", "formatear"], root=repo)
+    simbolo = capsys.readouterr().out
+    code_map.main(["importadores", "web/src/lib/fecha.ts"], root=repo)
+    importadores = capsys.readouterr().out
+
+    assert "function formatear  web/src/lib/fecha.ts:1" in simbolo
+    assert "web/src/app/pagina.tsx:1,3" in simbolo
+    assert "Sin definición" not in simbolo
+    assert "lo importan 2 ficheros" in importadores
 
 
 def test_las_listas_largas_se_recortan_diciendo_cuanto_falta() -> None:

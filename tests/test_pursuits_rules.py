@@ -8,9 +8,11 @@ interpretar después. Los códigos HTTP de cada error, en
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
+from unittest.mock import MagicMock
 
 import psycopg.errors
 import pytest
@@ -18,6 +20,7 @@ import pytest
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
+from services.analytics.scoring import ScoringFilters, get_scoring
 from services.organizations import OrganizationAccessError
 from services.pursuits import (
     PursuitTransitionError,
@@ -31,7 +34,7 @@ from services.pursuits_metricas import get_metrics
 from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate, PursuitDetail, PursuitMetrics, PursuitUpdate
 from tests.escenarios import sembrar_licitacion
-from tests.usuarios import crear_usuario
+from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
 _LIC = "LIC-RULES-1"
 _GO = {"decision": "go", "decision_reason": "Encaje estratégico"}
@@ -261,6 +264,70 @@ def test_un_importe_ya_guardado_se_puede_corregir(pursuit):
     assert detail.offer_price_eur == 850.5
     cambios = [e.payload["changes"] for e in detail.events if e.event_type == "pursuit.updated"]
     assert {"offer_price_eur": {"from": 900, "to": 850.5}} in cambios
+
+
+# ── La puntuación que se sella al abrir ──────────────────────────────────
+
+
+@pytest.fixture()
+def alcance(tmp_db: Any) -> tuple[int, int]:
+    return crear_usuario_con_organizacion("owner@example.test")
+
+
+def _publicar(estado: str = "PUB", dias: int = 20) -> None:
+    limite = (hoy_peninsular() + timedelta(days=dias)).isoformat()
+    sembrar_licitacion(_LIC, "Servicio SAP", estado=estado, fecha_limite=limite)
+
+
+def _sellada(pursuit_id: int) -> tuple[int | None, str | None, dict[str, Any] | None]:
+    with connect() as conn:
+        score, banda, desglose = conn.execute(
+            "SELECT score_al_abrir, banda_al_abrir, desglose_al_abrir FROM pursuits WHERE id = %s",
+            (pursuit_id,),
+        ).fetchone()
+    return score, banda, desglose and json.loads(desglose)
+
+
+def test_abrir_sin_puntuacion_la_sella_y_reabrir_no_vuelve_a_puntuar(alcance, monkeypatch):
+    """CU-10: las entradas que no la mandan (ficha, API…) quedaban en NULL."""
+    _publicar()
+    owner, org = alcance
+    pursuit, _ = _abrir(owner, org)
+
+    del_radar = get_scoring(ScoringFilters(ids=[_LIC]), org, user_id=owner).opportunities[0]
+    esperada = (del_radar.score, del_radar.band, del_radar.desglose)
+    assert _sellada(pursuit.id) == esperada
+
+    puntuar = MagicMock()
+    monkeypatch.setattr("services.analytics.scoring.get_scoring", puntuar)
+    assert _abrir(owner, org)[1] is False
+    puntuar.assert_not_called()
+    assert _sellada(pursuit.id) == esperada
+
+
+def test_abrir_conserva_la_puntuacion_que_se_vio_en_pantalla(alcance):
+    _publicar()
+    pursuit, _ = _abrir(*alcance, score_al_abrir=99, banda_al_abrir="Caliente")
+    assert _sellada(pursuit.id) == (99, "Caliente", None)
+
+
+@pytest.mark.parametrize(("estado", "dias"), [("RES", 20), ("PUB", -1)])
+def test_lo_que_el_radar_no_puntuaria_se_abre_sin_puntuacion(alcance, estado, dias):
+    _publicar(estado, dias)
+    pursuit, _ = _abrir(*alcance)
+    assert _sellada(pursuit.id) == (None, None, None)
+
+
+def test_si_falla_la_puntuacion_la_oportunidad_se_abre_igual(alcance, monkeypatch):
+    _publicar()
+    roto = MagicMock(side_effect=RuntimeError("señales no disponibles"))
+    monkeypatch.setattr("services.analytics.scoring.get_scoring", roto)
+
+    pursuit, created = _abrir(*alcance)
+
+    roto.assert_called_once()
+    assert created is True
+    assert _sellada(pursuit.id) == (None, None, None)
 
 
 # ── Fechas reales de presentación y cierre ───────────────────────────────

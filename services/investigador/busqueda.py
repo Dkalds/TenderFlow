@@ -54,6 +54,7 @@ from db.repositories.investigador import (
 )
 from observability.logging import get_logger
 from services.investigador.consulta import ConsultaInterpretada, Filtro, interpretar
+from shared.dates import a_fecha
 from shared.geo import PROVINCIAS
 
 log = get_logger(__name__)
@@ -428,9 +429,8 @@ def _clave_de_orden(fila: AnuncioEncontrado, orden: Orden) -> tuple[bool, str | 
         limite = fila.get("fecha_limite") or ""
         return limite < date.today().isoformat(), limite
     # De la más nueva a la más vieja: el ordinal negado de la fecha.
-    try:
-        dia = date.fromisoformat((fila.get("fecha_publicacion") or "")[:10])
-    except ValueError:
+    dia = a_fecha(fila.get("fecha_publicacion"))
+    if dia is None:
         return True, 0.0
     return False, float(-dia.toordinal())
 
@@ -731,7 +731,11 @@ def completar_con_significado(
     t0 = time.perf_counter()
     try:
         fusion = hybrid_search(
-            consulta.texto, min(top_k * 2, 200), alpha=alpha, filtros=filtros_de_fusion(ambito)
+            consulta.texto,
+            min(top_k * 2, 200),
+            alpha=alpha,
+            filtros=filtros_de_fusion(ambito),
+            raise_on_error=True,
         )
         combinado = combinar(por_texto, fusion, top_k, ambito)
     except Exception:

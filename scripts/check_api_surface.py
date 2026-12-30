@@ -429,6 +429,27 @@ NUEVAS: dict[str, str] = {
         "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
         "no dice si se cumplió ni cuánto se penalizó."
     ),
+    # ── Enlaces compartibles de comité (CU-40 / CU-44) ──────────────────────
+    "GET /api/v1/pursuits/compartido/{token}": (
+        "Se miró GET /pursuits/{id} y GET /pursuits/{id}/ficha.pdf, pero ambos exigen sesión "
+        "autenticada y pertenecen a la organización. Dirección externa o socios de UTE sin "
+        "cuenta necesitan leer la vista de comité sin costes internos ni margen (CU-44)."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/enlaces-compartidos": (
+        "Se miró GET /pursuits/{id}, que ya devuelve el detalle completo de la oportunidad en "
+        "cada recarga: listar los enlaces compartidos activos y revocados es gestión de acceso "
+        "aparte, como las claves o los adjuntos."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/enlaces-compartidos": (
+        "Se miró GET /pursuits/{id}/ficha.pdf y GET /exports/calendario/enlace: el primero es "
+        "un fichero estático sin revocación y el segundo es un calendario personal. Emitir un "
+        "token revocable con caducidad requiere su propio alta."
+    ),
+    "DELETE /api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}": (
+        "Se miró DELETE /pursuits/adjuntos/{id} y DELETE /me/keys/{id}: ninguno alcanza la "
+        "tabla pursuit_share_links. Un enlace compartido para un comité o socio de UTE tiene "
+        "que poder revocarse al instante."
+    ),
 }
 
 

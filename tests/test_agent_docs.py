@@ -516,6 +516,7 @@ class _Sesion:
         self.comandos: list[list[str]] = []
         self.codigo_fetch: int | None = 0  # None: el fetch se cuelga
         self.hay_remoto = True
+        self.recortado = False
         self.hay_gh = True
         # Respuestas de `gh api` por sufijo de ruta (sin la query).
         self.api: dict[str, object] = {}
@@ -544,6 +545,8 @@ class _Sesion:
             )
         if "for-each-ref" in cmd:
             return _proceso(cmd, self.ramas)
+        if "--is-shallow-repository" in cmd:
+            return _proceso(cmd, "true" if self.recortado else "false")
         return _proceso(cmd, "mi-rama" if "--abbrev-ref" in cmd else "ok")
 
     def contexto(self) -> str:
@@ -637,6 +640,24 @@ def test_lo_que_no_se_sabe_o_no_hace_falta_no_se_dice(sesion: _Sesion) -> None:
     # el aviso de revisión visual saltaba sin tocar `web/src/`.
     assert ["git", "fetch", "--quiet", "origin", "master"] in sesion.comandos
     assert "origin/master" not in contexto
+
+
+def test_un_clon_recortado_se_completa(sesion: _Sesion) -> None:
+    """Con 50 commits de historial, `git log -- fichero` decía que nadie lo había tocado."""
+    sesion.recortado = True
+
+    sesion.contexto()
+
+    assert ["git", "fetch", "--quiet", "--unshallow", "origin", "master"] in sesion.comandos
+
+
+def test_dice_las_issues_de_workflows_en_rojo(sesion: _Sesion) -> None:
+    issue = {"title": "En rojo: Smoke", "created_at": "2026-12-20T01:00:00Z", "html_url": "u"}
+    sesion.api = {"/issues": [issue]}
+
+    assert "En rojo: Smoke (desde 2026-12-20): u" in sesion.contexto()
+    pedidas = [c[2] for c in sesion.comandos if c[:2] == ["gh", "api"] and "/issues?" in c[2]]
+    assert pedidas and all("labels=fallo-automatico" in p for p in pedidas)
 
 
 def test_un_env_sin_la_variable_de_entorno_sigue_avisando(sesion: _Sesion) -> None:

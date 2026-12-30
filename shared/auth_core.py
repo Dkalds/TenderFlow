@@ -372,7 +372,7 @@ def oauth_email_allowed(email: str) -> bool:
 
     Es solo la mitad **estática** de la decisión: el callback la combina con
     las concesiones de ``access_grants`` (``_oauth_access_allowed``, en
-    ``api/routes/auth.py``). Con las dos listas vacías la aplicación arranca
+    ``api/routes/auth/comun.py``). Con las dos listas vacías la aplicación arranca
     igual en producción (RFC 242) y esta función devuelve ``False`` fuera de
     desarrollo, de modo que solo entra quien tenga una concesión activa.
 

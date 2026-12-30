@@ -88,7 +88,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `audit:read` | GET | `/organizations` |
 | `competitive:read` | GET | `/competitive/bajas`, `/competitive/cuota`, `/competitive/empresas`, `/competitive/hhi`, `/competitive/partners`, `/competitive/renovaciones`, `/competitive/watchlist` |
 | `competitive:write` | POST/DELETE | `/competitive/watchlist` |
-| `data:read` | GET | `/adjudicaciones`, `/auth/me`, `/auth/oauth`, `/eventos`, `/health`, `/health/live`, `/health/ready`, `/jobs`, `/meta/filters`, `/meta/last-extraction`, `/predicciones/calibracion`, `/publico/cobertura`, `/publico/hubs`, `/publico/licitaciones`, `/publico/sitemap`, `/radar/dismissals`, `/radar/proximas`, `/resoluciones`, `/tecnologias/keywords` |
+| `data:read` | GET | `/adjudicaciones`, `/auth/me`, `/auth/oauth`, `/health`, `/health/live`, `/health/ready`, `/jobs`, `/meta/filters`, `/meta/last-extraction`, `/predicciones/calibracion`, `/publico/cobertura`, `/publico/hubs`, `/publico/licitaciones`, `/publico/sitemap`, `/radar/dismissals`, `/radar/proximas`, `/resoluciones`, `/tecnologias/keywords` |
 | `data:write` | POST/PUT/DELETE | `/auth/dev-login`, `/auth/login`, `/auth/logout`, `/auth/password`, `/auth/password-reset`, `/auth/register`, `/auth/totp`, `/auth/verify-email`, `/publico/solicitudes-acceso`, `/radar/dismissals`, `/search/semantic`, `/tecnologias/keywords`, `/telemetria/eventos` |
 | `empresas:read` | GET | `/empresas`, `/empresas/stats` |
 | `exports:read` | GET | `/exports/calendario`, `/exports/calendario.ics`, `/exports/crm`, `/exports/descargas`, `/exports/download` |
@@ -103,7 +103,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `organizations:manage` | todos | `/organizations`, `/organizations/invitations` |
 | `profile:read` | GET | `/me/profile` |
 | `profile:write` | POST/PUT/DELETE | `/me/profile` |
-| `pursuits:read` | GET | `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |
+| `pursuits:read` | GET | `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/compartido`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |
 | `pursuits:write` | POST/PATCH/PUT/DELETE | `/cuentas`, `/cuentas/por-organo`, `/etiquetas`, `/etiquetas/aplicar`, `/etiquetas/por-objeto`, `/etiquetas/quitar`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/adjuntos`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/weights-proposal` |
 | `saved_filters:read` | GET | `/saved-filters` |
 | `saved_filters:write` | POST/DELETE | `/saved-filters` |
@@ -256,7 +256,7 @@ nombre del componente o la forma de la respuesta que el frontend consume
 | `analytics`        | `/analytics`                | KPIs, pipeline, tendencias, scoring, forecast    |
 | `competitive`      | `/competitive`              | Bajas anómalas, cuota de mercado, renovaciones   |
 | `empresas`         | `/empresas`                 | Perfil y ficha de empresas licitadoras           |
-| `eventos`          | `/licitaciones/{id}/eventos`, `/eventos` | Eventos/hitos de contratos              |
+| `eventos`          | `/licitaciones/{id}/eventos` | Eventos/hitos de contratos              |
 | `predicciones`     | `/licitaciones/{id}/prediccion-baja`, `/predicciones/calibracion` | Predicción de baja anómala y calibración |
 | `resoluciones`     | `/resoluciones`             | Resoluciones de recursos contractuales (TACRC)   |
 | `auth`             | `/auth`                     | Login password/OAuth, sesión, logout             |

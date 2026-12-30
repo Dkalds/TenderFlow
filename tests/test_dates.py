@@ -106,11 +106,15 @@ def test_to_iso_date_de_un_instante_es_su_dia():
         (datetime(2026, 3, 5, 23, 0), date(2026, 3, 5)),
         (date(2026, 3, 5), date(2026, 3, 5)),
         ("2026-03-05T10:00:00", date(2026, 3, 5)),
+        ("2026-08-20", date(2026, 8, 20)),
+        ("2026-08-20T14:00:00+00:00", date(2026, 8, 20)),
+        ("2026-08-20 14:00:00.123+00", date(2026, 8, 20)),
         (" 05/03/2026 ", date(2026, 3, 5)),
         ("2026-02-30", None),
         ("basura", None),
         ("", None),
         (None, None),
+        (42, None),
     ],
 )
 def test_a_fecha_entiende_lo_que_traen_las_filas_y_no_inventa(valor, esperado):

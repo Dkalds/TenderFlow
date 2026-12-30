@@ -340,7 +340,7 @@ make typecheck       # mypy strict en todo el código de producción
 ```
 
 Los tests usan **solo Postgres** y leen `TEST_DATABASE_URL`; cada test recibe un
-schema aislado. CI exige un 78 % de cobertura global con branch coverage, más
+schema aislado. CI exige un 90 % de cobertura global con branch coverage, más
 pisos por módulo (`scripts/check_coverage_per_module.py`).
 
 Para cambios en `web/`:

@@ -126,12 +126,12 @@ describe("CommandPalette", () => {
   it.each([
     ["owner", true],
     ["member", false],
-  ])("a un rol «%s» sin ser administrador, ¿le ofrece Dirección? %s; Ops, nunca", (rol, conDireccion) => {
+  ])("a un rol «%s» sin ser administrador, ¿le ofrece Dirección? %s; Administración, nunca", (rol, conDireccion) => {
     Object.assign(acceso, { admin: false, rol });
     abrir();
     // El espacio y, como pista, cada una de sus vistas.
     expect(screen.queryAllByText("Dirección").length > 0).toBe(conDireccion);
-    expect(screen.queryByText("Ops y Admin")).not.toBeInTheDocument();
+    expect(screen.queryByText("Administración")).not.toBeInTheDocument();
   });
 
   it("elegir una pantalla navega y cierra", () => {

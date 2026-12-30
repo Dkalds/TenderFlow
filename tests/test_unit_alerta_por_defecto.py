@@ -29,21 +29,33 @@ def test_una_regla_diaria_por_tecnologia() -> None:
 @pytest.mark.parametrize(
     ("ambito", "esperado"),
     [
-        pytest.param({}, (None, None, None), id="sin_declarar"),
-        pytest.param({"cpvs": ["72"], "ccaas": ["Madrid"]}, ("72", "Madrid", None), id="uno"),
-        # La regla guarda un valor; con varios declarados no filtra por ese campo.
+        pytest.param({}, (None, None, None, (), ()), id="sin_declarar"),
+        # Con uno rellena el campo de un valor; con varios, las listas.
         pytest.param(
-            {"cpvs": ["72", "48"], "ccaas": ["Madrid", "Galicia"]}, (None, None, None), id="varios"
+            {"cpvs": ["72"], "ccaas": ["Madrid"]},
+            ("72", "Madrid", None, ("72",), ("Madrid",)),
+            id="uno",
         ),
-        pytest.param({"importe_min": 100_000}, (None, None, 100_000), id="importe"),
-        pytest.param({"importe_min": 0}, (None, None, None), id="importe_cero"),
+        pytest.param(
+            {"cpvs": ["72", "48"], "ccaas": ["Madrid", "Galicia"]},
+            (None, None, None, ("72", "48"), ("Madrid", "Galicia")),
+            id="varios",
+        ),
+        pytest.param({"importe_min": 100_000}, (None, None, 100_000, (), ()), id="importe"),
+        pytest.param({"importe_min": 0}, (None, None, None, (), ()), id="importe_cero"),
     ],
 )
-def test_la_regla_solo_filtra_por_lo_que_tiene_un_valor(
+def test_la_regla_filtra_por_todo_lo_declarado(
     ambito: dict[str, Any], esperado: tuple[Any, ...]
 ) -> None:
     (regla,) = _reglas(tecnologias=["SAP"], **ambito)
-    assert (regla.cpv, regla.ccaa, regla.min_importe) == esperado
+    assert (
+        regla.cpv,
+        regla.ccaa,
+        regla.min_importe,
+        regla.cpvs_efectivos,
+        regla.ccaas_efectivas,
+    ) == esperado
 
 
 def test_como_mucho_cinco_reglas_en_el_orden_guardado() -> None:

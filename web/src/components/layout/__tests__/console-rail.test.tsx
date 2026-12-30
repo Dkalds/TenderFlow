@@ -91,7 +91,7 @@ describe("ConsoleRail", () => {
     const { rail } = montar({ admin, organizacion });
     expect(within(rail).queryAllByRole("link", { name: "Dirección" })).toHaveLength(visible ? 1 : 0);
     // Dirigir una organización no abre la administración de la plataforma.
-    expect(within(rail).queryAllByRole("link", { name: "Ops y Admin" })).toHaveLength(admin ? 1 : 0);
+    expect(within(rail).queryAllByRole("link", { name: "Administración" })).toHaveLength(admin ? 1 : 0);
   });
 
   it.each([

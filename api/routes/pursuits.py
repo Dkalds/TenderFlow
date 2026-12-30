@@ -9,12 +9,13 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente
 from api.pagination import PageParams, pagina
 from api.routes import (
     _pursuits_adjuntos,
     _pursuits_cartera,
+    _pursuits_compartido,
     _pursuits_costes,
     _pursuits_direccion,
     _pursuits_documentos,
@@ -99,7 +100,10 @@ async def post_pursuit(
     # la respuesta lleva `Deprecation` (comentario y no docstring: el docstring
     # es parte del contrato OpenAPI).
     body = body.model_copy(update={"licitacion_id": await id_vigente(body.licitacion_id, response)})
-    pursuit, created = await run_db(
+    # Sin la puntuación del cliente, el alta puntúa el expediente (pandas): carril
+    # de CPU, para no ocupar hilos del pool general.
+    en_hilo = run_db if body.score_al_abrir is not None else run_cpu
+    pursuit, created = await en_hilo(
         create_pursuit,
         int(ctx["user_id"]),
         body,
@@ -346,6 +350,7 @@ async def post_pursuits_weights_proposal_apply(
 router.include_router(_pursuits_direccion.router)
 router.include_router(_pursuits_tasks.static_router)
 router.include_router(_pursuits_adjuntos.static_router)
+router.include_router(_pursuits_compartido.static_router)
 
 
 @router.get("/pursuits/mi-baja", response_model=MiBajaOut)
@@ -634,6 +639,7 @@ router.include_router(_pursuits_preguntas.router)
 router.include_router(_pursuits_adjuntos.router)
 router.include_router(_pursuits_costes.router)
 router.include_router(_pursuits_documentos.router)
+router.include_router(_pursuits_compartido.router)
 
 
 @router.get("/organizations/go-no-go/weights", response_model=GoNoGoWeightsOut)

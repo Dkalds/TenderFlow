@@ -91,7 +91,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     :class:`~services.jobs.JobSinReintento` y el job queda ``failed`` ya.
     """
     from config.settings import jobs_max_intentos
-    from services.jobs import JobSinReintento
+    from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
 
     registrar_colaboradores_extraccion()
@@ -101,6 +101,9 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         model=str(job.payload["model"]),
         budget_subject=job.payload.get("budget_subject"),
         budget_org=None if job.organization_id is None else str(job.organization_id),
+        on_etapa=lambda etapa, detalle: reportar_progreso(
+            job.id, etapa, detalle=detalle, locked_by=job.locked_by
+        ),
         ultimo_intento=job.intentos >= jobs_max_intentos(),
     )
     ficha = get_fact_sheet(licitacion_id)

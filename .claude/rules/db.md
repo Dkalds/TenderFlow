@@ -18,7 +18,7 @@ paths:
 
 ## Esquema y migraciones
 
-- Tocar `db/alembic/` requiere el OK del usuario (AGENTS.md §6). Un cambio
+- Las condiciones para tocar `db/alembic/` están en AGENTS.md §6. Un cambio
   irreversible de schema necesita además un RFC (§5).
 - Una migración que ya está en `origin/master` no se edita: va una revisión nueva.
   Un hook bloquea la edición.

@@ -201,3 +201,13 @@ def test_aplicar_sin_base_dice_las_dos_formas_de_tenerla(evidencia) -> None:
     mensaje = str(excinfo.value)
     assert str(PESOS_MINIMO_CIERRES) in mensaje
     assert "hay 2" in mensaje and "hay 4 y 3" in mensaje
+
+
+def test_veinte_cierres_todos_del_mismo_lado_no_proponen_por_cierres(evidencia) -> None:
+    """20 perdidas y 0 ganadas compararían contra una media de 0: insuficiente."""
+    evidencia(0, 20)
+    propuesta = _propuesta()
+
+    assert propuesta.estado == "insuficiente"
+    assert propuesta.pesos_propuestos is None
+    assert (propuesta.n_ganadas, propuesta.n_perdidas) == (0, 20)

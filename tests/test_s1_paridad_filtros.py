@@ -112,9 +112,9 @@ def test_q_pliega_las_mismas_columnas_con_la_misma_cadena_y_sin_parametros() -> 
 
 
 def test_q_sin_alias_es_la_expresion_del_indice_propuesto() -> None:
-    """``docs/plans/2026-09-indices-busqueda-propuestos.md`` propone un GIN trigram
-    por columna sobre esta misma cadena: si ``fold_expr`` cambia de texto, la
-    migración tendrá que reescribir los índices en el mismo cambio."""
+    """``v143`` creó un GIN trigram por columna sobre esta misma cadena: si
+    ``fold_expr`` cambia de texto, una migración tiene que reescribir los índices
+    en el mismo cambio."""
     where, _ = build_licitaciones_where(LicitacionesFilters(q="x"))
     assert _PLEGADO_RE.findall(where) == [
         f"lower(translate({c}, '{FOLD_SRC}', '{FOLD_DST}'))" for c in _COLUMNAS_Q

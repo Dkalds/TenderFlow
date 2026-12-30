@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import require_any_auth
 from services.cartera import (
@@ -272,7 +272,8 @@ async def post_cartera_renovacion(
     esa con ``creada=false`` y no crea otra.
     """
     licitacion_id = await id_vigente(body.licitacion_id, response)
-    return await run_db(
+    # `run_cpu`: crear la oportunidad puntúa el expediente (pandas).
+    return await run_cpu(
         preparar_renovacion,
         int(ctx["user_id"]),
         cartera_id,

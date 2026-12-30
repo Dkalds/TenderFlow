@@ -35,6 +35,7 @@ const categories: Array<{ key: keyof TenderFactSheet; label: string }> = [
   { key: "penalties", label: "Penalizaciones" },
   { key: "service_levels", label: "Niveles de servicio (ANS/SLA)" },
   { key: "subcontracting", label: "Subcontratación" },
+  { key: "subrogation", label: "Subrogación de personal (art. 130)" },
   { key: "team_requirements", label: "Equipo requerido" },
   { key: "certifications", label: "Certificaciones" },
   { key: "extensions", label: "Prórrogas" },
@@ -87,6 +88,8 @@ function FactRow({
   const name = optionalField<string>(item, "name");
   const role = optionalField<string>(item, "role");
   const weightPct = optionalField<number>(item, "weight_pct");
+  const minThresholdPts = optionalField<number>(item, "minimum_threshold_points");
+  const minThresholdPct = optionalField<number>(item, "minimum_threshold_pct");
   const amountEur = optionalField<number>(item, "amount_eur");
   const quantity = optionalField<number>(item, "quantity");
   const minimumYears = optionalField<number>(item, "minimum_years");
@@ -94,12 +97,25 @@ function FactRow({
   const lotNumber = optionalField<string>(item, "lot_number");
   const target = optionalField<string>(item, "target");
   const scope = optionalField<string>(item, "scope");
+  const obligatoria = optionalField<boolean>(item, "obligatoria");
+  const numPersonas = optionalField<number>(item, "num_personas");
+  const costeAnualEur = optionalField<number>(item, "coste_anual_eur");
+  const convenio = optionalField<string>(item, "convenio");
   const evidence = item.evidence ?? [];
 
   const title = name || role || (lotNumber ? `Lote ${lotNumber}` : null) || item.description || "Campo extraído";
   const metadata = [
     lotNumber && title !== `Lote ${lotNumber}` ? `Lote ${lotNumber}` : null,
     weightPct != null ? `Peso ${weightPct}%` : null,
+    minThresholdPts != null
+      ? `Corte mín. ${minThresholdPts} pts`
+      : minThresholdPct != null
+        ? `Corte mín. ${minThresholdPct}%`
+        : null,
+    obligatoria === true ? "Subrogación obligatoria" : obligatoria === false ? "Sin subrogación" : null,
+    numPersonas != null ? `${numPersonas} personas a subrogar` : null,
+    costeAnualEur != null ? `Coste anual ${formatCurrency(costeAnualEur)}` : null,
+    convenio ? `Convenio: ${convenio}` : null,
     amountEur != null ? formatCurrency(amountEur) : null,
     target ? `Objetivo ${target}` : null,
     scope ? (SCOPE_LABELS[scope] ?? null) : null,
@@ -196,7 +212,7 @@ export function TenderFactSheetPanel({
       {extracting ? (
         <>
           <Loader2 className="animate-spin" aria-hidden="true" />
-          Extrayendo…
+          {extraction.etapaDetalle ?? "Extrayendo…"}
         </>
       ) : (
         label

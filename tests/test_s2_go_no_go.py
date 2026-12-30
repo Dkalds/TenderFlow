@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from services.go_no_go import evaluate
-from shared.dto import OrganizationCapabilities
+from shared.dto import CondicionesOficiales, OrganizationCapabilities
 from tests.go_no_go_comun import familia, ficha, hecho
 
 _GOLDEN = Path(__file__).parent / "fixtures" / "golden_go_no_go.jsonl"
@@ -28,6 +28,7 @@ def _evaluar(
     *,
     plazo: date | None = None,
     hoy: str = "2026-11-02",
+    oficiales: CondicionesOficiales | None = None,
     **perfil: Any,
 ) -> Any:
     """El checklist de esos hechos (``None``: sin ficha) contra el perfil declarado."""
@@ -38,6 +39,7 @@ def _evaluar(
         capabilities=OrganizationCapabilities.model_validate(perfil),
         hoy=date.fromisoformat(hoy),
         fecha_presentacion=plazo,
+        oficiales=oficiales,
     )
 
 
@@ -227,3 +229,89 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
     (item,) = familia(checklist, "team_requirements").items
     assert item.veredicto == "cumple"
     assert item.dato_organizacion.startswith(f"{gana}:")
+
+
+# ── Solvencia técnica acumulada anual (art. 90.1.a LCSP) ────────────────────
+
+
+def _solvencia_tecnica(umbral: str, *referencias: tuple[str, int, int]) -> Any:
+    texto = f"Servicios similares por importe igual o superior a {umbral} EUR."
+    checklist = _evaluar(
+        {"technical_solvency": [hecho(texto)]},
+        referencias=[
+            {"organo": organo, "anio": anio, "importe_eur": importe}
+            for organo, anio, importe in referencias
+        ],
+    )
+    (item,) = familia(checklist, "technical_solvency").items
+    return item
+
+
+def test_solvencia_tecnica_suma_las_referencias_del_mismo_anio() -> None:
+    item = _solvencia_tecnica(
+        "500.000",
+        ("Ayuntamiento A", 2025, 200_000),
+        ("Diputación B", 2025, 200_000),
+        ("Consejería C", 2025, 200_000),
+        ("Ministerio D", 2024, 300_000),
+    )
+    assert item.veredicto == "cumple"
+    assert "2025" in item.motivo and "600.000 €" in item.motivo
+    assert "3 contratos en 2025" in item.dato_organizacion
+
+
+def test_solvencia_tecnica_excluye_referencias_anteriores_a_tres_anios() -> None:
+    item = _solvencia_tecnica("300.000", ("SEPE", 2020, 900_000))
+    assert item.veredicto == "no_cumple"
+    assert "últimos tres años" in item.motivo
+
+
+# ── Clasificación empresarial estructurada (art. 77.1.b LCSP) ───────────────
+
+
+def _clasificacion(nombre: str) -> dict[str, Any]:
+    return {
+        "nombre": nombre,
+        "tipo": "clasificacion_empresarial",
+        "vigente_hasta": "2028-01-01",
+    }
+
+
+def test_clasificacion_superior_cubre_categoria_inferior() -> None:
+    pedida = "Clasificación empresarial Grupo V, Subgrupo 2, Categoría 3"
+    assert _certificacion(pedida, _clasificacion("V-2-5")).veredicto == "cumple"
+
+    corta = _certificacion(pedida, _clasificacion("Grupo V, Subgrupo 2, Categoría 2"))
+    assert corta.veredicto == "no_cumple"
+    assert "Categoría 2" in corta.motivo and "Categoría 3" in corta.motivo
+
+
+def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
+    """Una clasificación oficial declarada y vigente acredita solvencia económica y técnica."""
+    solvencia = [
+        {"orden": 1, "clase": "economica", "tipo_codigo": "5", "umbral_importe": 2_000_000},
+        {"orden": 2, "clase": "tecnica", "descripcion": "Contratos similares por 1.000.000 €"},
+        {
+            "orden": 3,
+            "clase": "clasificacion",
+            "tipo_codigo": "V2",
+            "descripcion": "Grupo V, Subgrupo 2, Categoría 4",
+        },
+    ]
+    oficiales = CondicionesOficiales.model_validate(
+        {
+            "licitacion_id": "EXP-1",
+            "url_publicacion": "https://contrataciondelestado.es/exp",
+            "actualizado": "2026-10-12T10:00:00Z",
+            "ambitos": [{"solvencia": solvencia}],
+        }
+    )
+    checklist = _evaluar(
+        None,
+        oficiales=oficiales,
+        certificaciones=[_clasificacion("Grupo V, Subgrupo 2, Categoría 5")],
+    )
+    for nombre in ("economic_solvency", "technical_solvency"):
+        de_la_familia = familia(checklist, nombre)
+        assert de_la_familia.veredicto == "cumple", nombre
+        assert "art. 77.1.b" in de_la_familia.items[0].motivo

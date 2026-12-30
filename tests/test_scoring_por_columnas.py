@@ -333,6 +333,7 @@ def _get_scoring_por_filas(
                 if pd.notna(row.get("procedimiento"))
                 else None,
                 tramitacion=str(row["tramitacion"]) if pd.notna(row.get("tramitacion")) else None,
+                elegibilidad="desconocido",
                 score=s,
                 band=band,
                 risk_flags=flags,
@@ -896,6 +897,7 @@ def _entorno(
         patch("services.embeddings.embeddings_available", return_value=False),
         patch.object(sc_mod, "_ambito_como_filtros", return_value=ambito),
         patch("db.radar_dismissals.list_ids", return_value=descartes or []),
+        patch.object(sc_mod, "_cargar_elegibilidad", return_value={}),
     ):
         yield
 

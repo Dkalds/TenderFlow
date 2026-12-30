@@ -1,25 +1,7 @@
 """API REST FastAPI — punto de entrada.
 
-Expone los endpoints bajo ``/api/v1/``:
-
-* ``GET /api/v1/health``              — sin auth — estado del servicio
-* ``GET /api/v1/health/live``         — liveness probe (proceso vivo)
-* ``GET /api/v1/health/ready``        — readiness probe (DB + deps listas)
-* ``GET /api/v1/licitaciones``        — requiere X-API-Key — listado paginado
-* ``GET /api/v1/licitaciones/{id}``   — requiere X-API-Key — detalle
-* ``GET /api/v1/licitaciones/cursor`` — paginación por cursor
-* ``POST /api/v1/licitaciones/search``— búsqueda avanzada
-* ``GET /api/v1/adjudicaciones``      — requiere X-API-Key — listado paginado
-* ``GET /api/v1/meta/filters``        — opciones válidas para filtros
-* ``POST /api/v1/feedback``           — requiere X-API-Key
-* ``POST|GET|DELETE /api/v1/webhooks``— requiere X-API-Key + scope
-* ``GET|DELETE /api/v1/me``           — GDPR
-* ``GET /api/v1/exports/download``    — descarga síncrona CSV/Excel/PDF
-* ``GET /metrics``                    — métricas Prometheus (scope metrics:read)
-
-Los tres endpoints de export asíncrono (``POST /exports``, ``GET`` y
-``DELETE /exports/{id}``) se retiraron el 2026-09-03; ver
-``docs/rfc/2026-09-03-rfc-retirada-exports-asincronos.md``.
+Compone middlewares, manejadores de error y los routers de ``api/routes/``. Las
+operaciones que existen las dice el OpenAPI (``make openapi``), no este texto.
 
 Arrancar el servidor::
 

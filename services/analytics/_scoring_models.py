@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
@@ -28,6 +30,9 @@ class ScoringFilters(BaseModel):
     # Saca del ranking lo que el usuario ya descartó, ANTES de ordenar y cortar,
     # para que el top-N se rellene con las siguientes. Opt-in: solo el Radar lo pide.
     exclude_dismissed: bool = False
+    # Excluye las señales marcadas como ``no_elegible`` para la organización
+    # activa (basados en marco sin admisión o solvencia oficial inalcanzable).
+    solo_elegibles: bool = False
 
 
 class ScoredOpportunity(BaseModel):
@@ -62,6 +67,11 @@ class ScoredOpportunity(BaseModel):
     # consola no tenga que interpretar el desglose por su cuenta y para que
     # las frases sean idénticas en la tarjeta, el inspector y el PDF.
     explicacion: list[str] = Field(default_factory=list)
+    #: Señal de elegibilidad frente a los NIFs y capacidad de la organización
+    #: (acuerdo marco/SDA y solvencia económica oficial). Nunca afirma
+    #: ``no_elegible`` sin evidencia comprobable (ADR-014).
+    elegibilidad: Literal["sin_impedimentos", "revisar", "no_elegible", "desconocido"] | None = None
+    motivos_inelegibilidad: list[str] = Field(default_factory=list)
     expediente: str | None = None
 
     @model_validator(mode="after")
@@ -157,6 +167,8 @@ class ScoringPreview(BaseModel):
     )
 
 
+ElegibilidadEstado = Literal["sin_impedimentos", "revisar", "no_elegible", "desconocido"]
+
 #: Columnas de la fila que pasan tal cual al ``ScoredOpportunity``.
 _COLUMNAS_TEXTO = (
     *("titulo", "organo_contratacion", "fecha_limite", "tecnologia", "fecha_publicacion", "cpv"),
@@ -165,7 +177,11 @@ _COLUMNAS_TEXTO = (
 
 
 def _oportunidades(
-    df: pd.DataFrame, puntuaciones: _Puntuaciones, seleccion: npt.NDArray[np.intp]
+    df: pd.DataFrame,
+    puntuaciones: _Puntuaciones,
+    seleccion: npt.NDArray[np.intp],
+    *,
+    elegibilidad_por_id: dict[str, tuple[ElegibilidadEstado, list[str]]] | None = None,
 ) -> list[ScoredOpportunity]:
     """Los ``ScoredOpportunity`` de las filas ``seleccion`` (posiciones), en ese orden.
 
@@ -184,21 +200,37 @@ def _oportunidades(
         if nombre in filas.columns
     }
     oportunidades: list[ScoredOpportunity] = []
+    mapa_eleg = elegibilidad_por_id or {}
     for k, (i, importe) in enumerate(zip(posiciones, filas["importe"], strict=True)):
         fila = puntuaciones.fila(i)
+        id_ext = puntuaciones.ids[i]
+        estado_eleg, motivos_eleg = mapa_eleg.get(id_ext, ("desconocido", []))
+        banda = fila.band
+        flags = list(fila.flags)
+        explicacion = list(fila.explicacion)
+        if estado_eleg == "no_elegible":
+            if "no_elegible" not in flags:
+                flags.append("no_elegible")
+            # Nunca presentar como «Caliente» un expediente en el que la
+            # organización no puede concurrir por marco o solvencia oficial.
+            if banda == "Caliente":
+                banda = "Atractiva" if fila.score >= 50 else "Tibia"
+            explicacion = [*motivos_eleg, *explicacion]
         oportunidades.append(
             ScoredOpportunity.model_validate(
                 {
                     **{nombre: valores[k] for nombre, valores in textos.items()},
-                    "id_externo": puntuaciones.ids[i],
+                    "id_externo": id_ext,
                     # Un 0 lleva `sin_importe`: enseñarlo como «0 €» lo contradiría.
                     "importe": importe if importe > 0 else None,
                     "score": fila.score,
-                    "band": fila.band,
-                    "risk_flags": fila.flags,
+                    "band": banda,
+                    "risk_flags": flags,
                     "desglose": fila.desglose,
                     "pesos": puntuaciones.pesos,
-                    "explicacion": fila.explicacion,
+                    "explicacion": explicacion,
+                    "elegibilidad": estado_eleg,
+                    "motivos_inelegibilidad": motivos_eleg,
                 }
             )
         )

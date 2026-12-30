@@ -9,8 +9,7 @@ El tablero de oportunidades (con ``GET /exports/crm``) vive en
 
 **Los tres endpoints de job asíncrono (``POST /exports``, ``GET /exports/{id}``,
 ``DELETE /exports/{id}``) se retiraron el 2026-09-03**; el almacén en memoria que
-los sostenía se fue con ellos. Motivo y plan en
-``docs/rfc/2026-09-03-rfc-retirada-exports-asincronos.md``: el job vivía en un
+los sostenía se fue con ellos. Motivo: el job vivía en un
 ``dict`` de proceso, así que con más de una instancia (o tras cualquier
 reinicio) el 202 aceptaba un trabajo que el sondeo no volvía a encontrar. El
 sustituto es ``GET /exports/download?format=pdf``, que ya existía y devuelve el

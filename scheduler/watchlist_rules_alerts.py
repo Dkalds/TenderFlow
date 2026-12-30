@@ -206,6 +206,7 @@ def _emitir(row: JsonDict, rule: WatchlistRule, pagina: list[JsonDict]) -> None:
         {
             "rule_id": rule_id,
             "regla_compartida": rule.visibility == "organization",
+            "webhook_id": rule.webhook_id if rule.visibility == "organization" else None,
             "user_key": str(row["user_key"]),
             "nombre": rule.nombre,
             "keyword": rule.keyword,

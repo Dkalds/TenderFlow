@@ -44,6 +44,10 @@ TABLAS_EXCLUIDAS: dict[str, str] = {
     ),
     "domain_events": "outbox (ADR-027): el dispatcher lo consume sin ámbito",
     "jobs": "cola de trabajo (ADR-028): el worker la consume sin ámbito",
+    "pursuit_share_links": (
+        "los enlaces compartidos de comité se resuelven por hash de token antes "
+        "de conocer la organización; las lecturas posteriores abren tenant_scope"
+    ),
 }
 
 #: Cada migración protege las tablas corporativas que crea, y se añade aquí: v128 no se

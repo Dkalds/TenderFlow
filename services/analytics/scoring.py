@@ -61,6 +61,7 @@ from services.analytics._scoring_core import (
     _ScoringContext,
 )
 from services.analytics._scoring_models import (
+    ElegibilidadEstado,
     ScoringFilters,
     ScoringPreview,
     ScoringPreviewItem,
@@ -438,6 +439,147 @@ def _perfil_guardado(
     )
 
 
+def evaluar_elegibilidad_lote(
+    df: pd.DataFrame,
+    *,
+    nifs_org: set[str],
+    mejor_facturacion: float | None,
+    umbrales_economicos: dict[str, float],
+    admitidos_marcos: dict[str, tuple[set[str], bool]],
+) -> dict[str, tuple[ElegibilidadEstado, list[str]]]:
+    """Señal de elegibilidad por licitación. Pura: sin BD.
+
+    Nunca afirma ``no_elegible`` sin evidencia comprobable (ADR-014):
+    - En un contrato basado en acuerdo marco o SDA, solo marca ``no_elegible``
+      si la organización declaró NIF, el marco existe con admitidos, todos
+      tienen NIF publicado y ninguno coincide. En otro caso marca ``revisar``.
+    - En solvencia económica oficial (volumen anual de negocios), marca
+      ``no_elegible`` si la organización declaró facturación y su mejor
+      ejercicio queda por debajo del umbral oficial.
+    """
+    from shared.numeric import formatear_euros
+
+    salida: dict[str, tuple[ElegibilidadEstado, list[str]]] = {}
+    if df.empty or "id_externo" not in df.columns:
+        return salida
+    ids = df["id_externo"].astype(str).tolist()
+    sistemas = (
+        df["sistema_contratacion"].tolist()
+        if "sistema_contratacion" in df.columns
+        else [None] * len(ids)
+    )
+    marcos = df["marco_ref"].tolist() if "marco_ref" in df.columns else [None] * len(ids)
+    for id_ext, sistema_raw, marco_raw in zip(ids, sistemas, marcos, strict=True):
+        sistema = str(sistema_raw) if pd.notna(sistema_raw) and sistema_raw else None
+        marco_ref = str(marco_raw) if pd.notna(marco_raw) and marco_raw else None
+        motivos: list[str] = []
+        impedimento = False
+        revisar = False
+        comprobado = False
+
+        if sistema in ("basado_marco", "basado_sda"):
+            admitidos = admitidos_marcos.get(marco_ref) if marco_ref else None
+            if admitidos is not None and admitidos[0]:
+                nifs_admitidos, hay_sin_nif = admitidos
+                if nifs_org:
+                    if nifs_org & nifs_admitidos:
+                        comprobado = True
+                    elif not hay_sin_nif:
+                        impedimento = True
+                        motivos.append(
+                            "Contrato basado en acuerdo marco: tu organización no figura entre los admitidos."
+                        )
+                    else:
+                        revisar = True
+                        motivos.append(
+                            "Contrato basado en acuerdo marco: hay admitidos sin NIF publicado; comprueba tu admisión."
+                        )
+                else:
+                    revisar = True
+                    motivos.append(
+                        "Contrato basado en acuerdo marco: declara tu NIF en Equipo para comprobar si estás admitido."
+                    )
+            else:
+                revisar = True
+                motivos.append(
+                    "Contrato basado en acuerdo marco o SDA: solo pueden ofertar las empresas admitidas."
+                )
+
+        umbral = umbrales_economicos.get(id_ext)
+        if umbral is not None and mejor_facturacion is not None:
+            comprobado = True
+            if mejor_facturacion < umbral:
+                impedimento = True
+                motivos.append(
+                    f"Solvencia económica oficial ({formatear_euros(umbral)}) superior a tu "
+                    f"mejor facturación declarada ({formatear_euros(mejor_facturacion)})."
+                )
+
+        if impedimento:
+            salida[id_ext] = ("no_elegible", motivos)
+        elif revisar:
+            salida[id_ext] = ("revisar", motivos)
+        elif comprobado:
+            salida[id_ext] = ("sin_impedimentos", [])
+        else:
+            salida[id_ext] = ("desconocido", [])
+    return salida
+
+
+def _cargar_elegibilidad(
+    df: pd.DataFrame, organization_id: int | None
+) -> dict[str, tuple[ElegibilidadEstado, list[str]]]:
+    """Lee NIFs, facturación, umbrales oficiales y admitidos del marco en lote. Fail-open."""
+    if df.empty or "id_externo" not in df.columns:
+        return {}
+    ids = [str(v) for v in df["id_externo"].tolist()]
+    nifs_org: set[str] = set()
+    mejor_facturacion: float | None = None
+    if organization_id is not None:
+        try:
+            from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
+            from db.repositories.organization_nifs import OrganizationNifRepository
+
+            nifs_org = {
+                n.strip().upper()
+                for n in OrganizationNifRepository().nifs(organization_id)
+                if n and n.strip()
+            }
+            cap = OrganizationCapabilitiesRepository().get(organization_id)
+            importes_fac = [
+                float(imp)
+                for f in cap.get("facturacion", [])
+                if (imp := f.get("importe_eur")) is not None
+            ]
+            mejor_facturacion = max(importes_fac) if importes_fac else None
+        except Exception as exc:
+            log.warning("scoring_elegibilidad_org_error", error=str(exc)[:200])
+
+    umbrales: dict[str, float] = {}
+    if mejor_facturacion is not None:
+        try:
+            umbrales = _repo.solvencia_economica_umbrales_por_ids(ids)
+        except Exception as exc:
+            log.warning("scoring_elegibilidad_solvencia_error", error=str(exc)[:200])
+
+    admitidos: dict[str, tuple[set[str], bool]] = {}
+    if "marco_ref" in df.columns:
+        marco_ids = sorted({str(v) for v in df["marco_ref"].dropna().tolist() if str(v).strip()})
+        if marco_ids:
+            try:
+                admitidos = _repo.admitidos_de_marcos(marco_ids)
+            except Exception as exc:
+                log.warning("scoring_elegibilidad_marcos_error", error=str(exc)[:200])
+
+    return evaluar_elegibilidad_lote(
+        df,
+        nifs_org=nifs_org,
+        mejor_facturacion=mejor_facturacion,
+        umbrales_economicos=umbrales,
+        admitidos_marcos=admitidos,
+    )
+
+
 def get_scoring(
     filters: ScoringFilters,
     organization_id: int | None = None,
@@ -504,6 +646,7 @@ def get_scoring(
 
     # Todas las filas se puntúan de una vez; el modelo, solo las devueltas.
     puntuaciones = _puntuar(df, ctx)
+    elegibilidad_por_id = _cargar_elegibilidad(df, organization_id)
 
     if filters.ids:
         # Page-aligned mode: la restricción por ids ya viene aplicada desde
@@ -514,6 +657,14 @@ def get_scoring(
         pasa = puntuaciones.score >= filters.min_score
         if filters.band:
             pasa &= np.array([banda == filters.band for banda in puntuaciones.bandas], dtype=bool)
+        if filters.solo_elegibles:
+            pasa &= np.array(
+                [
+                    elegibilidad_por_id.get(id_ext, ("desconocido", []))[0] != "no_elegible"
+                    for id_ext in puntuaciones.ids
+                ],
+                dtype=bool,
+            )
         candidatas = np.flatnonzero(pasa)
         # Se cuenta ANTES de truncar: `total_scored` es cuántas oportunidades
         # pasaron los filtros, no cuántas caben en la página. Con el conteo
@@ -524,7 +675,7 @@ def get_scoring(
         # llegada, como el `sort(reverse=True)` de la lista de modelos.
         orden = candidatas[np.argsort(-puntuaciones.score[candidatas], kind="stable")]
         seleccion = orden[: filters.limit]
-    scored = _oportunidades(df, puntuaciones, seleccion)
+    scored = _oportunidades(df, puntuaciones, seleccion, elegibilidad_por_id=elegibilidad_por_id)
 
     result = ScoringResult(
         opportunities=scored,

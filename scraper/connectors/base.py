@@ -229,6 +229,10 @@ class ParsedTender:
     # La entry es una foto completa: sustituyen a las de la fuente en el
     # expediente (`db.repositories.modificaciones.reemplazar_de_expedientes`).
     modificaciones: list[ModificacionContrato] = field(default_factory=list)
+    # PSCP publica una fila por lote del mismo expediente: cuando es True, el
+    # lote pendiente fusiona lotes y adjudicaciones por número de lote en vez
+    # de sustituir los lotes previos del mismo expediente en el mismo run.
+    acumular_lotes: bool = False
 
 
 @runtime_checkable
@@ -721,18 +725,33 @@ class _LoteDeIngesta:
         # adjudicaciones/lotes/docs de dos versiones ni borrar en BD las
         # existentes con un replace vacío (los ids sin adj no entran al dict,
         # salvo que el conector pida borrarlas con `borrar_adjudicaciones`).
-        if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
-            self.adj_por_lic[lic_id] = parsed.adjudicaciones
+        if parsed.acumular_lotes:
+            if parsed.adjudicaciones:
+                lotes_nuevos = {a.lote_numero_raw for a in parsed.adjudicaciones}
+                previas = [
+                    a
+                    for a in self.adj_por_lic.get(lic_id, [])
+                    if a.lote_numero_raw not in lotes_nuevos
+                ]
+                self.adj_por_lic[lic_id] = [*previas, *parsed.adjudicaciones]
+            if parsed.lotes:
+                por_num = {lote.numero: lote for lote in self.lotes_por_lic.get(lic_id, [])}
+                for lote in parsed.lotes:
+                    por_num[lote.numero] = lote
+                self.lotes_por_lic[lic_id] = list(por_num.values())
         else:
-            self.adj_por_lic.pop(lic_id, None)
+            if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
+                self.adj_por_lic[lic_id] = parsed.adjudicaciones
+            else:
+                self.adj_por_lic.pop(lic_id, None)
+            if parsed.lotes:
+                self.lotes_por_lic[lic_id] = parsed.lotes
+            else:
+                self.lotes_por_lic.pop(lic_id, None)
         if parsed.documentos:
             self.docs_por_lic[lic_id] = parsed.documentos
         else:
             self.docs_por_lic.pop(lic_id, None)
-        if parsed.lotes:
-            self.lotes_por_lic[lic_id] = parsed.lotes
-        else:
-            self.lotes_por_lic.pop(lic_id, None)
         if parsed.modificaciones:
             self.modificaciones_por_lic[lic_id] = parsed.modificaciones
         else:

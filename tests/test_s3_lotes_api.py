@@ -181,7 +181,7 @@ def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(e
 
 
 def _sellar_cierres(organization_id: int, ganadas: int, perdidas: int) -> None:
-    """Inserta cierres con desglose sellado saltándose el workflow, que es de test_pursuits.py."""
+    """Inserta cierres con desglose sellado saltándose el workflow, ya probado en test_pursuits_rules.py."""
     from db.database import connect, now_utc_iso
 
     ahora = now_utc_iso()

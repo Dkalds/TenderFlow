@@ -11,7 +11,7 @@ import {
 } from "@/hooks/use-pursuits";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { registrarEvento } from "@/lib/analytics";
-import { organizationKeys } from "@/lib/query-keys";
+import { fichaKeys, organizationKeys } from "@/lib/query-keys";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import {
   cuerpos,
@@ -53,6 +53,17 @@ describe("listado y mutaciones", () => {
     expect(pedidas(fetchMock, "/pursuits")).toEqual(["POST /api/v1/pursuits"]);
     expect(cuerpos(fetchMock, "POST")).toEqual([{ licitacion_id: "lic-1", organization_id: 1 }]);
     expect(registrarEvento).toHaveBeenCalledWith("pursuit_creado", { primera_vez: "si" });
+  });
+
+  it("al abrir, vuelve a preguntar si el pliego de ese expediente se está leyendo", async () => {
+    // La ficha desde la que se abre deja `{running: false}` fresco 5 minutos, y el
+    // checklist mandaba lanzar la lectura que el alta acababa de encolar.
+    servir(() => pursuit, [org(1)]);
+    const { client, result } = montar(() => useCreatePursuit());
+    const [suya, ajena] = [fichaKeys.estado("lic-1"), fichaKeys.estado("lic-2")];
+    const abrir = lanzar(result.current, { licitacion_id: "lic-1" });
+
+    expect(await invalidadasPor(client, [suya, ajena], abrir)).toEqual([suya]);
   });
 
   it("cambiar el estado actualiza el detalle, invalida lo que lo lee y cuenta como avance del pipeline", async () => {

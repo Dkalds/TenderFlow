@@ -24,7 +24,6 @@ DOCS_VERIFICADOS = (
     "docs/api-design.md",
     "docs/AGENT_PLAYBOOK.md",
     "docs/c4-architecture.md",
-    "docs/runbooks/obsidian.md",
 )
 
 # Artefactos que el código *produce* en ejecución: el doc describe una salida, no

@@ -19,6 +19,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`domain-truth.yml`](../.github/workflows/domain-truth.yml) | Domain truth audit |  |  | `30 7 * * *` | sí |  |
 | [`entrega.yml`](../.github/workflows/entrega.yml) | Entrega continua (migrar y desplegar) |  |  |  |  | al terminar «CI» |
 | [`etiquetas-tecnologia.yml`](../.github/workflows/etiquetas-tecnologia.yml) | Etiquetas de tecnología (medir / recalcular) |  |  |  | sí |  |
+| [`fallos.yml`](../.github/workflows/fallos.yml) | Issues de fallos |  |  |  |  | al terminar «CI, Deploy a producción (Render), Domain truth audit, Entrega continua (migrar y desplegar), Etiquetas de tecnología (medir / recalcular), Healthcheck, Mantenimiento mensual (simulacro e informe), Apply DB migrations (alembic), Entrenar y publicar modelos ML, ML scoring predicciones, Mutation sample, Operaciones manuales de datos, Pliegos (fetch + chunking + embeddings + fichas), Reprocesos nocturnos (reglas nuevas sobre datos guardados), Rescate de turnos programados, Scrape PLACSP bulk (refresh de N meses — manual), Scrape PLACSP diario (ATOM live feed + conectores), Custodia de secretos, Security scans, Smoke sintético post-deploy» |
 | [`healthcheck.yml`](../.github/workflows/healthcheck.yml) | Healthcheck |  |  | `47 */6 * * *` | sí |  |
 | [`mantenimiento-mensual.yml`](../.github/workflows/mantenimiento-mensual.yml) | Mantenimiento mensual (simulacro e informe) |  |  | `41 2 2 * *` | sí |  |
 | [`migrate.yml`](../.github/workflows/migrate.yml) | Apply DB migrations (alembic) |  | master, main |  | sí | lo llama `entrega.yml` |
@@ -80,7 +81,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)
 
-**27 ficheros** de producción usan `user_key` (lista congelada: 27; solo puede decrecer).
+**26 ficheros** de producción usan `user_key` (lista congelada: 26; solo puede decrecer).
 
 Último descenso: 2026-12-30 (desde 28)
 
@@ -101,9 +102,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**343 endpoints** expuestos.
+**345 endpoints** expuestos.
 
-Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **62** (`scripts/check_api_surface.py`).
+Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada uno con su motivo: **66** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -139,7 +140,6 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/calendario/vencimientos` |
 | GET | `/api/v1/analytics/compare-periods` |
 | GET | `/api/v1/analytics/competitors` |
-| GET | `/api/v1/analytics/forecast/estacionalidad` |
 | GET | `/api/v1/analytics/forecast/retendering` |
 | GET | `/api/v1/analytics/forecast/volume` |
 | GET | `/api/v1/analytics/geography` |
@@ -218,7 +218,6 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/etiquetas/por-objeto` |
 | POST | `/api/v1/etiquetas/quitar` |
 | DELETE | `/api/v1/etiquetas/{etiqueta_id}` |
-| GET | `/api/v1/eventos` |
 | GET | `/api/v1/exports/calendario.ics` |
 | GET | `/api/v1/exports/calendario/enlace` |
 | GET | `/api/v1/exports/crm` |
@@ -366,6 +365,7 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | PATCH | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}` |
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones` |
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/renovacion` |
+| GET | `/api/v1/pursuits/compartido/{token}` |
 | GET | `/api/v1/pursuits/direccion` |
 | GET | `/api/v1/pursuits/direccion/carga` |
 | PUT | `/api/v1/pursuits/direccion/carga` |
@@ -385,6 +385,9 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | DELETE | `/api/v1/pursuits/{pursuit_id}/comments/{comment_id}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/costes` |
 | PUT | `/api/v1/pursuits/{pursuit_id}/costes` |
+| GET | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos` |
+| POST | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos` |
+| DELETE | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/ficha.pdf` |
 | GET | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
 | PUT | `/api/v1/pursuits/{pursuit_id}/go-no-go` |

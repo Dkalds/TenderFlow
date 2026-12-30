@@ -265,7 +265,6 @@ CONGELADOS: frozenset[str] = frozenset(
         "db/repositories/follows.py",
         "scripts/check_follows_paridad.py",
         "api/routes/me.py",
-        "api/routes/watchlist_rules.py",
         "db/audit.py",
         "db/events.py",
         "db/notifications.py",

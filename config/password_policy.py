@@ -2,8 +2,7 @@
 
 Módulo reutilizable para validar que contraseñas y secretos cumplen
 requisitos mínimos de seguridad. Usado por ``config.settings`` (validación
-al arranque), ``scripts/hash_password.py`` (advertencia interactiva) y
-``api/routes/auth.py`` (contraseña de las cuentas locales, vía
+al arranque) y ``api/routes/auth/`` (contraseña de las cuentas locales, vía
 :func:`check_account_password`).
 
 Vive en ``config/`` y no en ``shared/`` porque ``config.settings`` la usa al

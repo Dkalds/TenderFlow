@@ -24,7 +24,7 @@ La tabla es la misma para los dos; lo que separa los planos es el filtro de
 Qué NO es
 ---------
 No es un sustituto de ``db/job_locks.py``. Aquel es un mutex con nombre y TTL
-que ``scheduler/pipeline_runs.py::_run_periodic`` usa como ventana de cadencia
+que ``scheduler/pipeline_pasos_impl.py::_run_periodic`` usa como ventana de cadencia
 (el lock no se libera al terminar bien, y por eso el digest diario no sale seis
 veces al día). Ver la nota de ``db/alembic/versions/v106_jobs.py``.
 """
@@ -417,6 +417,24 @@ def enqueue(
     )
     log.info("job_encolado", tipo=tipo, job_id=job_id, organization_id=organization_id)
     return job_id
+
+
+def reportar_progreso(
+    job_id: int,
+    etapa: str,
+    *,
+    detalle: str | None = None,
+    locked_by: str | None = None,
+) -> None:
+    """Anota la etapa en curso del job en ``resultado_json``. Fail-open."""
+    try:
+        _repo.actualizar_progreso(
+            job_id,
+            resultado_json=json.dumps({"etapa": etapa, "detalle": detalle}, ensure_ascii=False),
+            locked_by=locked_by,
+        )
+    except Exception as exc:
+        log.debug("job_progreso_no_guardado", job_id=job_id, etapa=etapa, error=str(exc)[:160])
 
 
 def solicitar_despacho_de_eventos(motivo: str) -> int | None:

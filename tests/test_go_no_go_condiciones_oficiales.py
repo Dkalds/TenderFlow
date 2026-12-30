@@ -7,7 +7,8 @@
   publicación oficial. Cada ítem dice cuál (``fuente``).
 - **Solo el ámbito de la oportunidad**: con lote, el expediente y ese lote; sin
   lote, todos, con el lote delante del requisito.
-- La clasificación empresarial no entra: el perfil de capacidad no la declara.
+- La clasificación empresarial no es un requisito más del checklist: declarada y
+  vigente, acredita la solvencia (art. 77.1.b LCSP, en ``test_s2_go_no_go.py``).
 """
 
 from __future__ import annotations
