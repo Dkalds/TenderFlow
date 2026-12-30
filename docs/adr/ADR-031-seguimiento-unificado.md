@@ -18,8 +18,7 @@ tags: [adr]
 - **Relacionado:** [ADR-022](ADR-022-frontera-de-persistencia.md),
   [ADR-027](ADR-027-backbone-de-eventos-outbox.md),
   [ADR-030](ADR-030-identidad-user-id-y-oidc.md)
-- **Implementa:** T1 de
-  [docs/plans/2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md)
+- **Implementa:** T1 del plan de arquitectura 2026-09 v2
 
 ---
 
@@ -110,5 +109,5 @@ cuenta `follows` cuyo objetivo ya no existe — igual que los huérfanos que
 `audit_domain_truth` ya vigila en otras tablas.
 
 **Lo que este ADR no decide.** Los canales por seguimiento (`channels_json` es
-la columna, su vocabulario lo fija C2.7 del plan complementario) ni la fecha de
+la columna; el vocabulario de canales es el de `notification_preferences`, v118) ni la fecha de
 retirada de los endpoints antiguos, que va por RFC.

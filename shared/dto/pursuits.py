@@ -313,8 +313,8 @@ class ExpectedAward(BaseModel):
     #: Expedientes del órgano que sostienen la estimación. Con ``metodo="hito"``
     #: es 0: el dato no viene de una muestra.
     n: int = Field(default=0, ge=0)
-    #: ``estimacion`` hoy; ``hito`` cuando F2.1 traiga la fecha publicada por
-    #: el procedimiento y sustituya a la estimada.
+    #: Siempre ``estimacion`` hoy; ``hito`` sería la fecha publicada por el
+    #: procedimiento (por qué no se lee, en ``services/analytics/lead_time.py``).
     metodo: Literal["hito", "estimacion"] = "estimacion"
 
 

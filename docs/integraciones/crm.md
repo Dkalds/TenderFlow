@@ -4,9 +4,8 @@ tags: [integraciones, crm, export]
 
 # Exportar el pipeline al CRM
 
-F6.3 del [plan de funcionalidades 2026-09](../plans/2026-09-plan-funcionalidades.md),
-con la decisión **D35** cerrada: plantilla genérica de webhook y CSV con este
-mapeo documentado. **No hay conector nativo** a Salesforce, Dynamics ni
+Decisión **D35** (2026-09): plantilla genérica de webhook y CSV con este mapeo
+documentado. **No hay conector nativo** a Salesforce, Dynamics ni
 ninguno otro, y no lo habrá hasta que una organización lo pida por escrito y
 diga cuál. Un conector que nadie usa es superficie que hay que mantener y
 migrar cada vez que el proveedor cambia su API.

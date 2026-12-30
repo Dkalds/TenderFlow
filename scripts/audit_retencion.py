@@ -1,8 +1,8 @@
-"""Auditoría manual del emparejamiento vencimiento→sucesor (paso 5 del RFC).
+"""Auditoría manual del emparejamiento vencimiento→sucesor.
 
 Imprime una muestra determinista de pares para revisarla a mano cada vez que
-cambie el emparejamiento. Acceptance: precisión ≥90% sobre 50 pares (el
-resultado se anota en el RFC, que tiene el último).
+cambie el emparejamiento. Acceptance: precisión ≥90% sobre 50 pares (el resultado
+se anota en ``docs/runbooks/model-rollback.md``, que tiene el último).
 
 Con ``--resueltos`` audita en su lugar los vencimientos que el scoring da por
 resueltos (``resueltos_detectados``): contratos que vencen dentro de

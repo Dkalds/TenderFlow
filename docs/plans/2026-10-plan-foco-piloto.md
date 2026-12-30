@@ -5,9 +5,10 @@ tags: [plan, arquitectura, producto, estado]
 # Plan 2026-10 — del piloto al uso: que llegue, que sea verdad, y menos superficie
 
 Redactado el 2026-10-26 sobre `master` = `a365e773`. Sucede como marco de
-prioridades a [2026-09-plan-arquitectura-v2.md](2026-09-plan-arquitectura-v2.md)
-y a [2026-09-plan-salida-al-mercado.md](2026-09-plan-salida-al-mercado.md): no
-redefine sus criterios, decide **en qué orden** se ejecuta lo que queda y **qué
+prioridades al plan de arquitectura 2026-09 v2 y al de salida al mercado (borrados;
+sus ids, como S5 o D43, se leen en el
+[historial de git](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs/plans)):
+no redefine sus criterios, decide **en qué orden** se ejecuta lo que queda y **qué
 se deja de hacer**.
 
 **Estado: EN EJECUCIÓN desde el 2026-10-26.** El propietario aceptó ese día las

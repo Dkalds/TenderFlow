@@ -353,6 +353,28 @@ están entrenados…»):
 - **`retencion_model` v9: no activar**, aunque en su fila ponga `promocionable`.
   Aprendió de sucesoras mal emparejadas, como la v8.
 
+### Auditoría del emparejamiento de retención
+
+Si cambia el emparejamiento de `services/ml/retencion_labels.py`, se audita otra
+muestra con `python scripts/audit_retencion.py` (se pide una precisión ≥ 90 %
+sobre 50 pares) y el resultado se anota aquí. El vigente es del 2026-12-26, sobre
+la BD real:
+
+- Emparejando solo por órgano, CPV-4 y ventana de fechas, 14 de 48 pares claros
+  eran la renovación (29 %). El resto eran otros contratos del mismo órgano y
+  CPV-4, y 25 de esos 34 entraban como pérdidas.
+- La sucesora tiene que parecerse ahora en el título (`UMBRAL_TITULO`), y se
+  descarta lo que no se puede decidir: órganos con más de 50 candidatas, basados
+  de un acuerdo marco o SDA, contratos paralelos con el mismo título y sucesoras
+  cuyo ganador no está identificado.
+- Los criterios se eligieron con seis muestras y se midieron en otra que no
+  intervino: 47 aciertos, 1 fallo y 4 dudosos de 52. Contando los dudosos como
+  fallos, 90 %. La muestra se sacó con una consulta equivalente, no con el código,
+  y la juzgó un modelo leyendo los títulos, no una persona.
+- Un vencimiento sin sucesora clara ya no cuenta como pérdida. Lo que se estima es
+  quién conserva el contrato **si se vuelve a licitar**, y en la muestra lo
+  conserva el incumbente en 44 de 52.
+
 ## Incidente de la v2 de `sap_classifier` (2026-09-29): resumen
 
 La ficha completa, con fechas, PRs y criterios abiertos, está en el P1 del

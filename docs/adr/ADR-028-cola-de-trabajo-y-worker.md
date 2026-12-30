@@ -21,8 +21,7 @@ tags: [adr]
   disjunto, y ADR-012 se lee desde hoy con esa acotación)
 - **Relacionado:** [ADR-022](ADR-022-frontera-de-persistencia.md),
   [ADR-027](ADR-027-backbone-de-eventos-outbox.md)
-- **Implementa:** S5 de
-  [docs/plans/2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md)
+- **Implementa:** S5 del plan de arquitectura 2026-09 v2
 
 ---
 

@@ -21,8 +21,7 @@ tags: [adr]
   plano `pipeline` y, a demanda, en el worker de
   [ADR-028](ADR-028-cola-de-trabajo-y-worker.md)),
   [ADR-024](ADR-024-services-biblioteca-no-frontera.md)
-- **Implementa:** S4.1 de
-  [docs/plans/2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md)
+- **Implementa:** S4.1 del plan de arquitectura 2026-09 v2
 
 ---
 

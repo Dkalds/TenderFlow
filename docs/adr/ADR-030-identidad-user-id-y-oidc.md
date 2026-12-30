@@ -21,11 +21,9 @@ tags: [adr]
 - **Fecha:** 2026-09-06
 - **Relacionado:** [ADR-015](ADR-015-identidad-tenderflow.md) (identidad del
   *producto*, no del usuario), [ADR-022](ADR-022-frontera-de-persistencia.md)
-- **Implementa:** S1.2 y S1.4 de
-  [docs/plans/2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md),
+- **Implementa:** S1.2 y S1.4 del plan de arquitectura 2026-09 v2,
   T4 de ese mismo plan, y fija la regla de propiedad del dato que
-  C2.2 del [plan complementario](../plans/2026-09-plan-arquitectura-v2-complementario.md)
-  necesita para borrar una organización
+  C2.2 del plan complementario necesita para borrar una organización
 
 ---
 

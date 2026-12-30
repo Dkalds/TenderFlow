@@ -89,6 +89,6 @@ enlaces salen como no resueltos, igual que los del código.
 ## Lo ya cerrado
 
 No hay carpeta de archivo. El backlog cerrado, los planes y runbooks ejecutados,
-el rediseño de consola y los RFC cerrados antes de 2026-09 se borraron el
+el rediseño de consola y los RFC anteriores a 2026-09 se borraron el
 2026-12-30; se leen en
 [el último commit que los tenía](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs).
