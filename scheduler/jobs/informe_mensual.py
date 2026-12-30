@@ -24,13 +24,14 @@ import json
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from config import settings
 from db import cambios_solos as sql_cambios
 from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
 from db.repositories import examen_nivel1, modelos_llm
+from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
 from llm.catalogo import familia_de
 from observability import alerts
 from observability.logging import configure_logging, get_logger
@@ -38,7 +39,7 @@ from scheduler import relecturas
 from scheduler.jobs.cambios_solos import FLAGS
 from scheduler.reprocesos import protegidas, terminado
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
-from services import recalibracion_verdad
+from services import muestra_tecnologias, recalibracion_verdad
 from services.bateria_modelos import BATERIAS
 from services.examen_nivel1 import controles_por_pareja, parejas_aptas
 from services.modelos_llm import degradado
@@ -432,6 +433,52 @@ def _clasificador_ti() -> list[Metrica]:
     ]
 
 
+def _etiquetas_tecnologia(ahora: datetime) -> list[Metrica]:
+    leido = muestra_tecnologias.ventana(ahora.date())
+    total, apagadas = leido.total, TecnologiasKeywordsRepository().apagados()
+    aciertos = sum(a for a, _ in total.etiquetas.values())
+    n = sum(t for _, t in total.etiquetas.values())
+    completas, ultima = leido.semanas_completas, max(leido.casos, default=None)
+    notas = [
+        f"{len(completas)} semanas de {muestra_tecnologias.SEMANAS} con al menos "
+        f"{muestra_tecnologias.MIN_CASOS} contratos",
+        f"{total.casos} contratos en total, leídos por una pareja que aprueba su control",
+    ]
+    if ultima:
+        notas.append(f"la semana del {ultima}, {leido.casos[ultima]} contratos")
+    notas += [f"{f}: {a} de {t}" for f, (a, t) in sorted(total.fuentes.items())]
+    notas.append(f"{total.dudosas} sin acuerdo entre lectores")
+    if not leido.aptos:
+        notas.append("ninguna pareja aprueba el control de esta pregunta: no se apaga nada")
+    notas += [
+        f"{pareja}, control «{clase}»: {c.aciertos} de {c.con_consenso} (de {c.leidos} leídos)"
+        for pareja, clases in sorted(leido.controles.items())
+        for clase, c in clases.items()
+    ]
+    if apagadas:
+        lista = sorted(f"{tec}:{kw} ({donde})" for (tec, kw), donde in apagadas.items())
+        notas.append(f"palabras apagadas: {', '.join(lista)}")
+    al_dia = bool(completas) and (
+        ahora.date() - date.fromisoformat(completas[-1]) <= timedelta(weeks=3)
+    )
+    return [
+        Metrica(
+            "etiquetas_correctas",
+            "Etiquetas de tecnología correctas",
+            round(100 * aciertos / n, 1) if n else None,
+            "%",
+            objetivo="una muestra completa cada semana",
+            cumple=al_dia,
+            nota="; ".join(notas),
+        ),
+        Metrica(
+            "sap_sin_mencion",
+            "Etiquetas SAP quitadas porque nadie lo nombra",
+            sql.suma_eventos_desde("sap_sin_mencion", ahora - timedelta(days=VENTANA_DIAS)),
+        ),
+    ]
+
+
 def _fichas() -> list[Metrica]:
     ultima = registros.ultimo(registros.CALIDAD_FICHAS)
     if ultima is None:
@@ -578,6 +625,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Verdad del dato", lambda: _verdad_del_dato(cierre)),
         ("Modelos de IA", _modelos_ia),
         ("Clasificador de informática", _clasificador_ti),
+        ("Etiquetas de tecnología", lambda: _etiquetas_tecnologia(ahora)),
         ("Fichas de pliego", _fichas),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),

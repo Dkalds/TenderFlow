@@ -32,8 +32,8 @@ concurrency:
 
 jobs:
   # ── Qué hace falta correr ───────────────────────────────────────────
-  # Las reglas están en scripts/alcance_ci.py: un PR se salta lo que su diff no puede
-  # romper, y `master`, lo que un PR ya probó sobre el mismo árbol.
+  # Las reglas están en scripts/alcance_ci.py: un PR se salta lo que no le toca según su
+  # diff, y `master`, lo que un PR ya probó sobre el mismo árbol.
   #
   # Los demás jobs comparan con `!= 'false'`, no con `== 'true'`: si esto falla no
   # hay salidas y corre todo. Un job sin `matrix` se salta con su `if:`, y GitHub
@@ -507,7 +507,7 @@ jobs:
           # nueva. Eso hace que un fallo latente aparezca en el PR de quien
           # pasaba por ahí (pasó el 2026-08-13 con el NUL de /competitive/bajas,
           # vivo desde el 3-ago). Pinear no oculta nada: un 5xx sigue siendo un
-          # 5xx, pero el gate culpa al commit correcto.
+          # 5xx, pero lo destapa un cambio nuestro y no una versión nueva.
           # jsonschema-rs va pineado por el mismo motivo, y hacía falta: es
           # el core Rust del que sale `CanonicalSchema`, y schemathesis lo
           # declara `>=0.49.0`, sin cota superior. Al publicarse la 0.50.0

@@ -63,6 +63,20 @@ def cobertura_de_importe() -> tuple[int, int]:
     return int(con_importe), int(total)
 
 
+def suma_eventos_desde(tipo: str, desde: datetime) -> float:
+    """La suma de lo que contó cada ``ops_events`` de ``tipo`` desde ``desde``."""
+    with connect_read() as conn:
+        return float(
+            fila_obligatoria(
+                conn.execute(
+                    "SELECT COALESCE(SUM(value), 0) FROM ops_events "
+                    "WHERE event_type = %s AND ts >= %s",
+                    (tipo, desde.isoformat()),
+                )
+            )[0]
+        )
+
+
 def eventos_desde(tipo: str, desde: datetime) -> int:
     """Cuántos ``ops_events`` de ``tipo`` hay desde ``desde`` (se guardan 30 días)."""
     with connect_read() as conn:

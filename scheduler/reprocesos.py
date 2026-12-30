@@ -449,7 +449,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reglas_guardadas:reetiquetada",
             "db.etiquetas_sap:candidatas_sap",
         ),
-        huella="8aeaab72169f828a",  # pragma: allowlist secret
+        huella="e45a32932087b665",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reencolar-documentos",

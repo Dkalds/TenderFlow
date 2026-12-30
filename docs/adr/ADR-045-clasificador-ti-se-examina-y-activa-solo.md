@@ -22,7 +22,9 @@ tags: [adr]
   fusionan solas. Lo que se extiende a los modelos es su principio: lo que se comprueba y se
   puede deshacer no espera a nadie.
 - **Implementa:** `services/examen_nivel1.py`, `services/ml/nivel1_ciclo.py`,
-  `scheduler/jobs/nivel1.py`, la migración `v241_examen_nivel1` y `nivel1.yml`.
+  `scheduler/jobs/nivel1.py`, la migración `v241_examen_nivel1` y `nivel1.yml`. Las etiquetas
+  de tecnología: `services/muestra_tecnologias.py`, `services/tecnologias_auto.py` y
+  `services/sap_sin_mencion.py`.
 
 ---
 
@@ -73,6 +75,43 @@ clave no vieran, y daba por encima del umbral a la mayoría de lo que puntuaba (
 9. **Sin dos lectores aptos no se lee nada** y lo servido sigue igual. Tampoco se lee con medio
    presupuesto de IA gastado, el del día o el del mes: el resto es del asistente y las fichas.
 
+### Las etiquetas de tecnología
+
+10. **La muestra de 100 la leen los mismos dos lectores, cada semana**, sobre el pliego y sin
+    ver el anuncio ni las etiquetas. Entra un contrato por órgano, y un órgano una vez cada 13
+    semanas: así cada voto es de un órgano distinto y la cota no se infla con una plantilla
+    repetida. Lo que revisó una persona vale más que los lectores. No cabe el pliego entero:
+    van delante las menciones de las palabras que se juzgan, y de lo que el pliego nombra y no
+    se enseña no se pregunta. Una semana con menos de 50 contratos no cuenta como hecha.
+11. **La pregunta es otra, y pide su propio control**: 40 tecnologías de fabricante que el
+    título y el pliego nombran, donde deben decir que sí, y 40 que no salen en ningún sitio,
+    donde deben decir que no. El listón es el del punto 2. Hasta aprobarlo no deciden nada. Si
+    una pareja lo suspende, la siguiente lee la semana desde el principio; se avisa cuando no
+    queda ninguna.
+12. **Una palabra de serie se apaga** con 16 órganos y la cota **alta** del IC95 de su precisión
+    por debajo de 0,70: ni siendo generosos acierta lo que se le pide. **Vuelve** cuando la cota
+    baja llega a 0,70. En medio no se toca. Si falla en los títulos se apaga en todas partes; si
+    solo falla en los pliegos, solo allí, y la que se recupera en los títulos vuelve solo a ellos
+    mientras en los pliegos siga fallando. Cinco por semana como mucho, las peores primero.
+    Apagada, se sigue midiendo como si estuviera puesta.
+
+    **La cuenta se corrige por el error de los lectores.** Una pareja apta puede no ver uno de
+    cada cinco contratos en los que la tecnología sí se compra: con ella, una palabra que acierta
+    el 80 % mediría 0,64 y se apagaría siendo buena. La clase «nombrada» del control mide esa
+    parte, y cada cota se divide por ella: por su extremo bajo para apagar y por el alto para
+    encender, así que un control con pocos casos frena las dos cosas. Se eligió esto y no
+    exigir más control porque un listón de 0,95 dejaría casi siempre sin lectores, y aun así
+    restaría algún punto. Lo que no se corrige es el fallo contrario, decir que sí a una mención
+    de pasada: hace parecer mejor a la palabra, o sea que se queda puesta.
+13. **Lo que diga una persona manda**: la palabra que alguien pone, vuelve a poner o retira queda
+    en `manual` y no se toca más. La etiqueta que alguien confirmó en una licitación tampoco se
+    borra al rehacer las suyas.
+14. **SAP se quita sin IA** si no lo nombran ni el anuncio, con sus lotes, ni el pliego. En duda
+    se deja: sin pliego técnico leído, con otro documento sin leer, con una página escaneada, en
+    blanco o ilegible, o cortado por el tope de páginas. Cada documento responde por sí mismo:
+    uno con poco texto para sus páginas, o con varias que solo traen el mismo pie, es un
+    escaneado que se firmó después, y deja en duda a la licitación entera.
+
 En el registro se llama `nivel1` y no `sap_classifier`, como decía el
 [plan](../plans/2026-09-27-clasificacion-tres-niveles.md): con el mismo nombre, volver a la
 versión anterior habría servido un modelo que contesta otra pregunta.
@@ -86,6 +125,9 @@ anuncio y con etiquetas que otro modelo sacó del anuncio; se equivocarían junt
 
 **Servir a una parte de los usuarios primero.** Descartado: la puntuación se guarda por
 licitación, no por persona.
+
+**Apagar una palabra porque su cota baja no llega.** Descartado: con pocos casos no llega
+ninguna, y se apagarían las que no se han medido.
 
 ## Consecuencias
 
@@ -107,3 +149,16 @@ licitación, no por persona.
   noche con lo que se haya leído, aunque solo sobre una versión que ya lo pasó una vez.
 - Con menos de 100 casos no se juzga a la versión servida.
 - Vigilar con el examen ve si cambian los expedientes con pliego, no el resto.
+- Solo se miden las palabras que juntan 16 órganos en 13 semanas de 100 contratos. Las raras
+  no se apagan solas nunca.
+- El control de la pregunta de tecnologías prueba los casos claros, no una mención de pasada,
+  que es donde más pueden fallar los lectores.
+- Una palabra apagada en los títulos deja de admitir anuncios, así que su vuelta se mide sobre
+  los que entraron por otra vía, que suelen acertar más. Puede encenderse y apagarse cada varios
+  meses.
+- Apagar una palabra en los pliegos vuelve a puntuar solo aquellos donde sale. Encenderla, o
+  cambiar la lista en el código o en `/ops`, los vuelve a puntuar todos: con 7.891 (2026-12-30) y
+  unos 300 por noche, 26 noches. Lo que entra nuevo va delante y el repaso sigue por la señal más
+  antigua, así que otro cambio a mitad no lo devuelve al principio.
+- `licitaciones.tecnologia` sale de las palabras del anuncio y solo se reescribe al reingerir:
+  ni el apagado ni el control de SAP corrigen esa columna en lo ya guardado.

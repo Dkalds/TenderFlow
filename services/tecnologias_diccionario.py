@@ -37,10 +37,14 @@ import re
 import threading
 import time
 import unicodedata
-from typing import Any
+from collections.abc import Set as AbstractSet
+from typing import TYPE_CHECKING, Any
 
 from config import CPV_PREFIXES_UNIVERSO
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from db.repositories.tecnologias_keywords import Apagado
 
 log = get_logger(__name__)
 
@@ -54,6 +58,9 @@ _cache: dict[str, Any] = {
     "leido_en": 0.0,
     #: `(tecnologia, keyword)` de `origen='auto'`, para :func:`sin_automaticos`.
     "automaticos": frozenset(),
+    #: Lo puesto a mano, sin restar las palabras apagadas, y cuáles son estas.
+    "completo": {},
+    "apagados": {},
 }
 _patrones_cache: dict[str, dict[str, re.Pattern[str]]] = {}
 
@@ -92,9 +99,13 @@ def _leer() -> tuple[dict[str, list[str]], str]:
 
     repo = TecnologiasKeywordsRepository()
     automaticos: dict[str, list[str]] = {}
+    apagados: dict[tuple[str, str], Apagado] = {}
+    retiradas: set[tuple[str, str]] = set()
     try:
         de_bd = repo.diccionario_activo()
         automaticos = repo.terminos_automaticos()
+        apagados = repo.apagados()
+        retiradas = repo.retiradas()
     except Exception:
         # Caer a la semilla es la degradación correcta: que una BD caída deje el
         # filtro sin diccionario sería peor que servir uno de hace un minuto.
@@ -106,7 +117,10 @@ def _leer() -> tuple[dict[str, list[str]], str]:
         # una BD caída y un diccionario que no se ha tocado se ven igual.
         log.warning("tecnologias_diccionario_desde_semilla", exc_info=True)
         de_bd = {}
-    efectivo = de_bd or semilla()
+    # La tabla ya viene sin lo retirado a mano; de la semilla hay que quitarlo.
+    completo = de_bd or _sin(semilla(), retiradas)
+    _cache["completo"], _cache["apagados"] = completo, apagados
+    efectivo = _sin(completo, {clave for clave, donde in apagados.items() if donde == "todo"})
     # Los automáticos se suman a lo que mande, tabla o semilla; nunca lo sustituyen.
     # Uno que la semilla ya trae no es automático: lo puso alguien en el código.
     anadidos: set[tuple[str, str]] = set()
@@ -120,6 +134,33 @@ def _leer() -> tuple[dict[str, list[str]], str]:
     return efectivo, _hash_de(efectivo)
 
 
+def _sin(
+    diccionario: dict[str, list[str]], fuera: AbstractSet[tuple[str, str]]
+) -> dict[str, list[str]]:
+    """Una copia sin las palabras de ``fuera`` ni las tecnologías que se queden sin ninguna."""
+    quedan = {
+        tec: [kw for kw in kws if (tec, kw.lower()) not in fuera]
+        for tec, kws in diccionario.items()
+    }
+    return {tec: kws for tec, kws in quedan.items() if kws}
+
+
+def apagados() -> dict[tuple[str, str], Apagado]:
+    """Las palabras de serie que ``services.tecnologias_auto`` ha apagado, y dónde."""
+    vigente()
+    return dict(_cache["apagados"])
+
+
+def con_apagados() -> dict[str, list[str]]:
+    """Las palabras puestas a mano, también las apagadas: con esto se sigue midiendo a todas."""
+    vigente()
+    completo = {tec: list(kws) for tec, kws in _cache["completo"].items()}
+    for tec, kw in _cache["apagados"]:
+        if kw not in {k.lower() for k in completo.get(tec, ())}:
+            completo.setdefault(tec, []).append(kw)
+    return completo
+
+
 def sin_automaticos(coincidencias: dict[str, list[str]]) -> dict[str, list[str]]:
     """La salida de :func:`matches_technology` sin los términos añadidos solos.
 
@@ -127,12 +168,7 @@ def sin_automaticos(coincidencias: dict[str, list[str]]) -> dict[str, list[str]]
     que nadie ha mirado puede etiquetar un contrato de TI, no meter uno que no lo
     es (su precisión se midió solo sobre lo que ya había entrado).
     """
-    autos = _cache["automaticos"]
-    firmes = {
-        tec: [kw for kw in kws if (tec, kw.lower()) not in autos]
-        for tec, kws in coincidencias.items()
-    }
-    return {tec: kws for tec, kws in firmes.items() if kws}
+    return _sin(coincidencias, _cache["automaticos"])
 
 
 def vigente(*, forzar: bool = False) -> tuple[dict[str, list[str]], str]:
@@ -162,13 +198,15 @@ def vigente_sin_automaticos() -> tuple[dict[str, list[str]], str]:
 
     La precisión de esos términos se midió en títulos, así que no puntúan el
     texto de un pliego; y su versión no cambia con cada alta o retirada, que si
-    no obligaría a volver a puntuar todos los pliegos cada semana para nada. Sin
-    ninguno aplicado es el mismo diccionario y la misma versión que `vigente`.
+    no obligaría a volver a puntuar todos los pliegos cada semana para nada.
+    Tampoco lleva las palabras apagadas: apagar una sí vuelve a puntuar aquellos
+    donde sale (`tecnologias_auto._heredar_senal`). Sin unos ni otras es lo mismo que `vigente`.
     """
     diccionario, ver = vigente()
-    if not _cache["automaticos"]:
+    fuera = _cache["automaticos"] | _cache["apagados"].keys()
+    if not fuera:
         return diccionario, ver
-    base = sin_automaticos(diccionario)
+    base = _sin(diccionario, fuera)
     return base, _hash_de(base)
 
 

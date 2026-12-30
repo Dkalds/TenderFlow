@@ -286,6 +286,7 @@ def test_tech_signal_merge_deja_las_reparaciones_en_ops_events():
     }
     with (
         patch("services.tech_signal.deshacer_etiquetas_vetadas", return_value=0),
+        patch("services.tech_signal.deshacer_etiquetas_sin_senal", return_value=0),
         patch("services.tech_signal.merge_doc_signals", return_value=resultado) as merge,
         patch.object(pipeline_runs, "record_event") as record,
     ):
@@ -303,18 +304,21 @@ def test_tech_signal_merge_deja_las_reparaciones_en_ops_events():
     assert "elapsed_ms" in detalle
 
 
-def test_tech_signal_merge_sigue_si_falla_deshacer_las_vetadas():
-    """Lo de las vetadas corre antes del merge y no es fail-open: un fallo suyo
-    no puede dejar la pasada sin merge ni sin el evento de reparaciones."""
+@pytest.mark.parametrize(("falla", "sigue"), [("vetadas", "sin_senal"), ("sin_senal", "vetadas")])
+def test_tech_signal_merge_sigue_si_falla_deshacer_etiquetas(falla: str, sigue: str):
+    """Deshacer etiquetas corre antes del merge y no es fail-open: un fallo suyo no puede
+    dejar la pasada sin la otra mitad, sin merge ni sin un evento que lo diga."""
+    import json
     from unittest.mock import patch
 
     from scheduler import pipeline_pasos_impl as pipeline_runs
 
     with (
         patch(
-            "services.tech_signal.deshacer_etiquetas_vetadas",
+            f"services.tech_signal.deshacer_etiquetas_{falla}",
             side_effect=RuntimeError("statement timeout"),
         ),
+        patch(f"services.tech_signal.deshacer_etiquetas_{sigue}", return_value=3),
         patch(
             "services.tech_signal.merge_doc_signals",
             return_value={"licitaciones_reparadas": 0},
@@ -325,3 +329,6 @@ def test_tech_signal_merge_sigue_si_falla_deshacer_las_vetadas():
 
     merge.assert_called_once_with()
     record.assert_called_once()
+    detalle = json.loads(record.call_args.kwargs["detail"])
+    assert detalle["deshechas"] == {sigue: 3}
+    assert detalle["fallos"] == {falla: "RuntimeError: statement timeout"}

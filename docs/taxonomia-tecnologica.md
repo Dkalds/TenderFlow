@@ -176,7 +176,8 @@ precisión se midió en títulos de anuncios ya admitidos: **se suma** a la semi
 a la tabla y nunca la sustituye, ni quita una etiqueta que sostiene una palabra
 puesta a mano; no admite un aviso cuyo CPV lo contradice (ni en los RSS o TED, que
 filtran por palabra); y no puntúa el texto de los pliegos, así que un alta tampoco
-obliga a volver a puntuarlos. Nunca toca una fila `semilla` o `manual`.
+obliga a volver a puntuarlos. Nunca toca una fila `manual`; las de serie, solo como
+dice el apartado siguiente.
 
 **Revertir uno**: la ficha de la palabra en `/ops` (Etiquetado › Diccionario), con
 la lista de serie o con la copia editable, o `DELETE /api/v1/tecnologias/keywords`.
@@ -195,6 +196,32 @@ SELECT tecnologia, keyword, activa, medida FROM tecnologias_keywords
 puestas a mano aciertan de media un 84 % contra la misma lectura. De los
 candidatos probados pasarían «microsoft» (178 de 184 órganos) y «fortinet» (16 de
 16); no «office» (31 de 37), «servidores» (54 de 67) ni «autocad» (14 de 17).
+
+## Palabras de serie que se apagan solas (2026-12-30)
+
+Cada semana dos modelos leen el pliego de 100 contratos y dicen qué tecnologías se
+contratan de verdad (`services/muestra_tecnologias.py`,
+[ADR-045](adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)). Con las últimas 13
+semanas, `tecnologias_auto` juzga cada palabra donde se midió:
+
+- **Se apaga** con 16 órganos o más y la cota alta del IC95 por debajo de 0,70. Si falla en
+  los títulos, en todas partes; si solo falla en el texto de los pliegos, solo allí
+  (`medida.donde`: `todo` o `pliego`). Cinco por semana como mucho.
+- **Vuelve** cuando la cota baja llega a 0,70: apagada se sigue midiendo. Si en los pliegos
+  sigue fallando, vuelve solo a los títulos.
+- **El error de los lectores se descuenta** de las dos cotas (`medida.acierto_lectores`), para
+  no cargárselo a la palabra.
+- **Si los lectores no aprueban su control**, no se mueve nada.
+- **Alguien manda más**: volver a añadir la palabra, o retirarla, la deja en `manual` y ya no
+  se toca. Copiar la lista de serie a la tabla no enciende lo apagado.
+
+En `tecnologias_keywords` es una fila `auto` inactiva, o la propia fila `semilla` si la
+lista ya se copió, con la cuenta en `medida`. La consulta está en el
+[runbook](runbooks/clasificador-ti.md#ver-cómo-va).
+
+Lo que la palabra ya había puesto: las etiquetas de `ml_tecnologias` que solo sostenía el
+pliego se quitan cuando el pliego se vuelve a puntuar, y solo se vuelven a puntuar los que la
+llevan; `tecnologia` solo se reescribe al reingerir.
 
 ## Cuántas etiquetas lleva una licitación (2026-10-30)
 
@@ -243,16 +270,19 @@ predicho. Causas y reglas que las acotan, todas con test:
 - **Con qué se entrena** (2026-12-25): las filas que nadie etiquetó no cuentan
   como negativas, y validación y prueba salen solo de lo que juzgó una persona
   o el LLM. El modelo servido se reajusta con todas.
-- **Medir**: `scripts/medir_etiquetas_tecnologia.py` da el reparto de
-  etiquetas por licitación en cada vista, una muestra para revisar a mano y la
-  precisión de esa muestra por etiqueta y por fuente.
+- **SAP sin que nadie lo nombre** (2026-12-30, `services/sap_sin_mencion.py`): si no
+  sale ni en el anuncio, con sus lotes, ni en el pliego, el clasificador no la pone y el
+  paso diario `sap_sin_mencion` quita la que hubiera. Con un documento sin leer, a medias,
+  escaneado o mal extraído no se toca, y lo que confirmó una persona se queda.
+- **Medir**: la precisión por fuente sale en el informe mensual, de la muestra que leen
+  dos modelos cada semana. `scripts/medir_etiquetas_tecnologia.py` da el reparto de
+  etiquetas por licitación en cada vista y una muestra para mirar casos concretos.
 
-Lo ya guardado no se corrige solo del todo: el cambio de `VERSION_MATCHER`
-hace que la señal de pliegos se vuelva a puntuar entera (a ~500 por noche en
-`pliegos.yml`), pero el merge nunca borra, así que las filas de
-`licitacion_tecnologia_score` fundidas desde señales que ya no pasan siguen ahí
-hasta rehacer la tabla. `.github/workflows/etiquetas-tecnologia.yml` lo hace a
-demanda: `medir` (solo lectura) y `recalcular` (re-puntúa, por tramos y de uno
+Lo ya guardado se corrige poco a poco: el cambio de `VERSION_MATCHER` hace que la
+señal de pliegos se vuelva a puntuar entera (unas 300 por noche en `pliegos.yml`, que
+corta a los 600 s; lo nuevo va delante), y las filas de `licitacion_tecnologia_score` fundidas desde señales que ya no pasan las
+deshace el merge, 300 por pasada. Para no esperar,
+`.github/workflows/etiquetas-tecnologia.yml` lo hace a demanda: `medir` (solo lectura) y `recalcular` (re-puntúa, por tramos y de uno
 en uno, las licitaciones con señal de pliego fundible de otra versión y, solo
 cuando no queda ninguna, `precompute_ml_tecnologias(force=True)` +
 `merge_doc_signals`).
