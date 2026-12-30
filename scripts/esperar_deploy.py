@@ -21,6 +21,9 @@ Uso::
     SMOKE_BASE_URL=https://api.example.com \
         python scripts/esperar_deploy.py --commit <sha> [--salida ready.json]
 
+El servidor MCP publica el mismo campo en su ``/healthz``: ``--ruta /healthz``, con
+``SMOKE_BASE_URL`` apuntando a su host.
+
 Exit 0 cuando responde el commit esperado; 1 si vence el plazo, con lo último
 que respondió, o al momento si la API contesta ``commit: unknown``; 2 si falta
 configuración. Solo stdlib, como ``smoke_prod.py``.
@@ -84,9 +87,9 @@ def evaluar(estado: int, payload: Any, esperado: str) -> str | None:
     return None
 
 
-def leer(base: str) -> Lectura:
-    """GET a ``/health/ready``. Un 503 con cuerpo también se lee."""
-    url = _resolver_url(base, _RUTA)
+def leer(base: str, ruta: str = _RUTA) -> Lectura:
+    """GET a ``ruta``. Un 503 con cuerpo también se lee."""
+    url = _resolver_url(base, ruta)
     req = urllib.request.Request(url)  # noqa: S310 — esquema y host validados arriba
     try:
         # Destino fijado por `_resolver_url` contra SMOKE_BASE_URL, como en
@@ -107,17 +110,15 @@ def esperar(
     *,
     intentos: int,
     pausa: float,
-    leer_fn: Callable[[str], Lectura] | None = None,
+    leer_fn: Callable[[str], Lectura],
     dormir: Callable[[float], None] = time.sleep,
 ) -> tuple[Any, str | None]:
     """Sondea hasta que responde ``esperado``.
 
     Devuelve ``(payload, None)`` en cuanto lo ve, o ``(None, motivo)`` con el
     motivo del último intento si se agotan los ``intentos`` o en cuanto la
-    respuesta es ``MOTIVO_SIN_COMMIT``. ``leer_fn`` se resuelve al llamar, no al
-    definir, para que sustituir ``leer`` surta efecto.
+    respuesta es ``MOTIVO_SIN_COMMIT``.
     """
-    leer_fn = leer_fn or leer
     motivo: str | None = "sin intentos"
     for intento in range(1, intentos + 1):
         try:
@@ -128,7 +129,7 @@ def esperar(
         else:
             motivo = evaluar(estado, payload, esperado)
         if motivo is None:
-            print(f"La API sirve {esperado[:12]} tras {intento} intento(s).")
+            print(f"{base} sirve {esperado[:12]} tras {intento} intento(s).")
             return payload, None
         print(f"Intento {intento}/{intentos}: {motivo}.")
         if motivo == MOTIVO_SIN_COMMIT:
@@ -140,7 +141,8 @@ def esperar(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--commit", required=True, help="SHA que tiene que servir la API")
+    parser.add_argument("--commit", required=True, help="SHA que tiene que servir")
+    parser.add_argument("--ruta", default=_RUTA, help="dónde publica `commit` (MCP: /healthz)")
     parser.add_argument("--salida", type=Path, help="Fichero donde dejar el payload verificado")
     parser.add_argument("--intentos", type=int, default=60)
     parser.add_argument("--pausa", type=float, default=15.0, help="Segundos entre intentos")
@@ -155,15 +157,21 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     # Una base mal formada no se arregla reintentando: se rechaza antes del bucle.
     try:
-        _resolver_url(base, _RUTA)
+        _resolver_url(base, args.ruta)
     except ValueError as exc:
         print(f"::error title=SMOKE_BASE_URL inválida::{exc}")
         return 2
 
-    payload, motivo = esperar(base, args.commit, intentos=args.intentos, pausa=args.pausa)
+    payload, motivo = esperar(
+        base,
+        args.commit,
+        intentos=args.intentos,
+        pausa=args.pausa,
+        leer_fn=lambda b: leer(b, args.ruta),
+    )
     if motivo == MOTIVO_SIN_COMMIT:
         print(
-            "::error title=La API no dice qué commit sirve::/health/ready responde "
+            f"::error title=El servicio no dice qué commit sirve::{args.ruta} responde "
             "`commit: unknown`, así que no se puede saber si es la versión desplegada. "
             "Comprobá que el servicio recibe RENDER_GIT_COMMIT (o definí GIT_SHA). Para "
             "un rollback urgente, relanzá con skip_smoke."
@@ -173,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         minutos = round(args.intentos * args.pausa / 60)
         print(
             "::error title=La versión nueva no llegó a responder::"
-            f"{minutos} min sin que /health/ready sirviera {args.commit[:12]}. "
+            f"{minutos} min sin que {base}{args.ruta} sirviera {args.commit[:12]}. "
             f"Último intento: {motivo}. Mirá Render → Events: el deploy puede haber "
             "fallado (Render mantiene la instancia anterior) o seguir construyendo."
         )

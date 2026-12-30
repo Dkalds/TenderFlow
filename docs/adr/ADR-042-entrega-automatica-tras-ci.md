@@ -33,6 +33,9 @@ tags: [adr]
   el estado «API lista para la web» y Vercel no publica hasta verlo, cuando el
   propietario lo elige en *Deployment Checks*. Antes se aceptaba que la web fuera por
   delante; ese día una pantalla estuvo 26 minutos en producción sin su ruta.
+- **Revisión (2026-12-30, tercera):** una entrega que ya migró despliega aunque
+  `master` haya avanzado, y el servidor MCP se comprueba como la API. Cambia «Lo
+  que decide una persona manda» y «Cuándo no se vuelve atrás».
 
 ---
 
@@ -93,7 +96,11 @@ las 34 últimas (`v174` a `v207`), 13.
 
 ### Cuándo no se vuelve atrás
 
-- La API ya había pasado su verificación y falló solo el MCP.
+- La API ya había pasado su verificación y falló solo el MCP. Desde el 2026-12-30 el
+  fallo incluye que no llegue a servir el commit: su `/healthz` lo publica y
+  `deploy.yml` lo espera hasta 15 minutos. Antes bastaba con que Render aceptara el
+  deploy, y uno que no arrancaba salía en verde. No se espera en una vuelta atrás ni
+  con `skip_smoke`.
 - El smoke ya fallaba antes de desplegar (una clave caducada, por ejemplo): el
   commit nuevo no es el culpable y volver no lo arregla.
 - Entre el commit que servía y el nuevo hay una migración no aditiva, aplicada a
@@ -118,7 +125,17 @@ Entre el plan y el deploy pueden pasar horas. Justo antes de migrar y de despleg
 se comprueba que el commit sigue siendo la punta y que nadie ha lanzado `deploy.yml`
 mientras tanto; antes de desplegar, también que la API sirve lo que el plan vio. Si
 algo cambió, la entrega se retira en verde, con un aviso en el run. Lo mismo cubre
-un «Re-run failed jobs» de una entrega vieja.
+un «Re-run failed jobs» de una entrega vieja, salvo si ya había migrado y la API sigue
+sirviendo lo que vio su plan: entonces despliega, con el esquema y el smoke delante.
+
+**Si la entrega ya migró, que `master` avance no la retira** (2026-12-30). Ese día una
+aplicó sus migraciones, entró otro merge mientras tanto y se retiró: la BD quedó por
+delante de la API hasta la entrega siguiente, que depende de que la CI de ese merge
+salga en verde. Ahora despliega el commit que migró, que pasó CI, y la siguiente
+lleva el más nuevo. Lo mismo si el upgrade terminó y falló un paso posterior, como los
+permisos del MCP: despliega, y el run queda en rojo y avisa. A cambio, si ese merge
+deshacía el cambio, lo deshecho sirve hasta la entrega siguiente, con el smoke delante. Un deploy a mano, o que la API sirva algo distinto de
+lo que vio el plan, la siguen retirando.
 
 ### Apagarla
 
@@ -166,7 +183,7 @@ código nuevo haya escrito. Con migraciones aditivas no hace falta.
   sin configurar, un deploy con `skip_smoke` o tras una vuelta atrás, la web nueva
   espera; para publicarla igual, *Force Promote* en Vercel. Mientras el estado no esté elegido en *Deployment Checks*, Vercel
   publica al mergear, antes que la API.
-- Si CI del commit más nuevo sale en rojo, el anterior, ya superado, tampoco se
+- Si CI del commit más nuevo sale en rojo, el anterior, ya superado y sin migrar, tampoco se
   entrega: producción espera al arreglo.
 - Mientras una migración no aditiva siga sin aplicar, cada push a `master` deja un
   run en rojo. El correo sale solo la primera vez; el desfase lo sigue

@@ -249,13 +249,19 @@ def test_el_plano_de_datos_vigilado_existe() -> None:
 
 
 def _needs(
-    *, servida: str = "false", retirada: str = "", api_verificada: str = "", **resultados: str
+    *,
+    servida: str = "false",
+    retirada: str = "",
+    api_verificada: str = "",
+    migrada: str = "",
+    **resultados: str,
 ) -> dict[str, Any]:
     base = {"plan": "success", "migrar": "skipped", "desplegar": "skipped", "volver": "skipped"}
     needs: dict[str, Any] = {
         k: {"result": v, "outputs": {}} for k, v in (base | resultados).items()
     }
     needs["plan"]["outputs"] = {"accion": "entregar", "anterior": _SERVIDO}
+    needs["migrar"]["outputs"] = {"migrada": migrada}
     needs["desplegar"]["outputs"] = {"servida": servida, "api_verificada": api_verificada}
     needs["volver"]["outputs"] = {"retirada": retirada}
     return needs
@@ -265,6 +271,15 @@ def _needs(
     ("needs", "titulo"),
     [
         (_needs(migrar="failure"), "falló la migración"),
+        # El upgrade quedó hecho y fallaron los permisos del MCP: se despliega igual.
+        (
+            _needs(migrar="failure", migrada="true", desplegar="success", api_verificada="true"),
+            "después de migrar",
+        ),
+        (
+            _needs(migrar="failure", migrada="true", desplegar="failure", volver="failure"),
+            "URGENTE",
+        ),
         (
             _needs(desplegar="failure", volver="success", servida="true"),
             "volvió al commit anterior",
