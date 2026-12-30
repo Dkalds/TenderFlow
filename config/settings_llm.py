@@ -69,7 +69,8 @@ class LlmSettings(BaseSettings):
     LLM_CONSENSO_BUDGET_S: int = 240
 
     # Términos del diccionario que se añaden y retiran solos a partir de lo que
-    # el etiquetado LLM ya leyó (services/tecnologias_auto.py). No llama al LLM.
+    # el etiquetado LLM ya leyó, y palabras de serie que se apagan si la muestra semanal
+    # dice que fallan (services/tecnologias_auto.py). No llama al LLM.
     TECNOLOGIAS_AUTO_ENABLED: bool = True
 
     # ── LLM: presupuesto de gasto + timeout (RFC llm-dependencia-gestionada) ──

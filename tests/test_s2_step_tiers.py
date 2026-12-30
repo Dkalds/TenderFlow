@@ -35,6 +35,8 @@ PASOS_ADVISORY = {
     # fallan, la promoción y el diccionario se quedan como estaban.
     "llm_consenso",
     "tecnologias_auto",
+    # Quita etiquetas que sobran: las que no mire hoy las mira mañana.
+    "sap_sin_mencion",
     "organos_resolve",
     # Las tres colas de datos dudosos: lo que una pasada no decide sigue en su
     # cola y lo recoge la siguiente.

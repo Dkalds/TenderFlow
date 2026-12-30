@@ -1,15 +1,15 @@
 name: Etiquetas de tecnología (medir / recalcular)
 
 # Por qué existe: las reglas de precisión del 2026-10-30 (#599) cambian qué
-# etiquetas de tecnología se ponen, pero lo ya guardado no se corrige solo: el
-# merge de la señal de pliegos nunca borra, y el cron de `pliegos.yml`
-# re-puntúa ~500 licitaciones por noche (~2,7 s cada una: el coste es casar el
-# diccionario contra el texto de los PDF). Este workflow mide (solo lectura) y,
-# a demanda, aplica las reglas a lo guardado. Detalle de cada subcomando en
-# `scripts/medir_etiquetas_tecnologia.py`.
+# etiquetas de tecnología se ponen, y lo ya guardado se corrige despacio: el
+# cron de `pliegos.yml` re-puntúa unas 300 licitaciones por noche (tiene 600 s, y
+# el coste es casar el diccionario contra el texto de los PDF). Este workflow
+# mide (solo lectura) y, a demanda, aplica las reglas a lo guardado de una vez.
+# Detalle de cada subcomando en `scripts/medir_etiquetas_tecnologia.py`.
 #
 #   medir      → `resumen` en el resumen del job y `muestra` (100) como
-#                artefacto, para revisar a mano y pasarle `precision`.
+#                artefacto, para mirar casos concretos. La precisión semanal la
+#                miden dos modelos en `nivel1.yml`.
 #   recalcular → ESCRIBE: cuatro jobs, uno detrás de otro, re-puntúan las
 #                licitaciones con señal de pliego fundible de otra versión, y
 #                después `rehacer` rehace `licitacion_tecnologia_score` y vuelve
