@@ -17,7 +17,7 @@ git log --diff-filter=D --name-only --format=%h -- docs/rfc
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**17 RFC**, de los cuales **11** siguen abiertos. `approved` 1 · `draft` 4 · `implemented` 6 · `partially-implemented` 4 · `review` 2.
+**17 RFC**, de los cuales **11** siguen abiertos. `approved` 5 · `draft` 1 · `implemented` 6 · `partially-implemented` 4 · `review` 1.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -38,11 +38,12 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 
 | RFC | Estado | Fecha | Evidencia |
 |---|---|---|---|
+| [Retirar `user_key` del payload del webhook `watchlist_rule.matched`](2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) | `approved` | 2026-09-18 | — |
+| [Acotar el `offset` de `/publico` y paginar el sitemap por cursor](2026-11-06-rfc-offset-publico.md) | `approved` | 2026-11-06 | — |
+| [Lo que la convención de la API dejó congelado: sobres de paginación, `type` de error por condición e idioma de las rutas](2026-11-08-rfc-convencion-api-lo-incompatible.md) | `approved` | 2026-11-08 | — |
+| [Borrar sin preguntar las tablas y columnas que llevan 30 días retiradas](2026-12-30-rfc-borrar-lo-retirado.md) | `approved` | 2026-12-30 | — |
 | [Entrar en la misma cuenta con Google y con Microsoft, vinculando el segundo desde Ajustes](2026-12-30-rfc-vincular-microsoft.md) | `approved` | 2026-12-30 | — |
-| [Retirar `user_key` del payload del webhook `watchlist_rule.matched`](2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) | `draft` | 2026-09-18 | — |
 | [Retirada de los endpoints antiguos de seguimiento (favoritos, empresas vigiladas y descartes) en favor de `/follows`](2026-09-19-rfc-retirada-endpoints-watchlist.md) | `draft` | 2026-09-19 | — |
-| [Acotar el `offset` de `/publico` y paginar el sitemap por cursor](2026-11-06-rfc-offset-publico.md) | `draft` | 2026-11-06 | — |
-| [Lo que la convención de la API dejó congelado: sobres de paginación, `type` de error por condición e idioma de las rutas](2026-11-08-rfc-convencion-api-lo-incompatible.md) | `draft` | 2026-11-08 | — |
 | [Alta con correo y contraseña para quien tiene el acceso concedido](2026-10-21-rfc-alta-con-contrasena-tras-concesion.md) | `implemented` | 2026-10-21 | Revisión `v154_verificacion_email`, `db/email_verification.py`, `services/email_verification.py`, `POST /auth/register` (modo cerrado), `POST /auth/verify-email` y la comprobación de `POST /auth/login` en `api/routes/auth.py`; página `web/src/app/verificar-correo/`. Criterios en `tests/test_auth_alta_cerrada.py` y el recorrido CU-31 en `tests/test_escenario_alta_tras_concesion.py`. Pendiente fuera del código: las credenciales de correo en Render (§7). Revisado el 2026-12-27: la contraseña se elige al abrir el enlace, no en el alta. |
 | [Claves de API de la organización: una integración del equipo no depende de quien la montó](2026-12-26-rfc-claves-de-organizacion.md) | `implemented` | 2026-12-26 | api/routes/organization_api_keys.py, api/scopes.py (ScopeDeOrganizacion), shared/tenant_context.py (limitar_a_organizacion), db/repositories/api_keys.py (traspasar_claves_de_organizacion), tests/test_escenario_claves_de_organizacion.py |
 | [La solicitud de un correo corporativo se concede sola, solo a esa dirección](2026-12-26-rfc-conceder-acceso-automatico.md) | `implemented` | 2026-12-26 | services/concesion_automatica.py, db/access_grants.py (resolver_por_regla), v216_access_grants_regla, tests/test_concesion_automatica.py, tests/test_escenario_acceso_automatico.py |
@@ -54,7 +55,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Identidad de las licitaciones de PLACSP: el expediente acotado por el órgano (`placsp:<ID_PLATAFORMA>:<ContractFolderID>`)](2026-10-24-rfc-identidad-placsp-organo-expediente.md) | `partially-implemented` | 2026-10-24 | Fases A y B en el árbol (comprobado el 2026-11-01): v163_identidad_placsp_fase_a, v164_identidad_placsp_rekey, shared/identidad_placsp.py (clave_placsp), su uso en scraper/codice_parser.py, docs/runbooks/rekey-placsp-organo.md y ADR-038. Aplicado en producción (comprobado el 2026-12-27: 0 filas sin órgano y todas las claves con la forma nueva); reingesta y limpieza de hijas hechas el 2026-11-01, y sus scripts y su workflow retirados. Falta retirar la resolución por alias en la API el 2027-04-30. |
 | [De dónde sale la IP del cliente cuando la API está detrás de Vercel y del proxy de Render](2026-10-24-rfc-ip-del-cliente-tras-vercel-y-render.md) | `partially-implemented` | 2026-10-24 | Código en el árbol: cabecera x-tf-origin-secret en api/middleware.py, API_ORIGIN_SECRET en config/settings.py, web/src/lib/server-prefetch.ts, tests/test_unit_ip_cliente_origen.py y docs/runbooks/ip-del-cliente.md. Secreto puesto en Vercel y Render y verificado en el log de producción el 2026-11-07 (origen acreditado, IP pública y distinta por persona); api/diagnostico_proxy.py retirado ese día. Faltan los pasos 4-6 de la verificación de §7. |
 | [El asistente del cliente: un segundo perfil del MCP, atado a una persona y una organización](2026-12-26-rfc-asistente-de-cliente-por-mcp.md) | `review` | 2026-12-26 | Código en el árbol y apagado (MCP_CLIENTES_ENABLED); falta la aprobación del propietario. mcp_server/perfiles.py, mcp_server/tools/organizacion.py, mcp_server/auth/proveedor.py, tests/test_mcp_perfil_cliente.py, tests/test_escenario_asistente_propio.py |
-| [Borrar sin preguntar las tablas y columnas que llevan 30 días retiradas](2026-12-30-rfc-borrar-lo-retirado.md) | `review` | 2026-12-30 | — |
 
 <!-- END indice-rfc -->
 

@@ -56,10 +56,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Producto, contrato y textos**
 
-- RFC del payload de `watchlist_rule.matched` y dominio propio — [Identidad y equipo](#p1-ola-1--s1-identidad-y-equipo-invitar-sin-cuenta-previa-oidc-y-el-ratchet-de-user_key)
-- Las tres preguntas del RFC de la convención de la API — [Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación](#p2-fijar-la-convención-de-la-api-pública-antes-de-más-consumidores-idioma-errores-y-una-sola-paginación)
-- RFC del `offset` público — [Auditorías del 2026-11-04 y del 2026-11-16: lo que quedó pendiente](#p2-auditorías-del-2026-11-04-y-del-2026-11-16-lo-que-quedó-pendiente)
-- Aprobar la fase 2 de la [RFC de retirada de la campana antigua](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md) (propone el 2027-02-01). Y aprobar o rechazar como clase el [RFC del borrado de lo retirado](rfc/2026-12-30-rfc-borrar-lo-retirado.md): tablas y columnas que llevan 30 días renombradas a `retirada_…`. Sin él, cada borrado pide tu OK.
+- Dominio propio — [Identidad y equipo](#p1-ola-1--s1-identidad-y-equipo-invitar-sin-cuenta-previa-oidc-y-el-ratchet-de-user_key)
 - Casillas de `docs/legal/`, incluido si el registro de tratamientos recoge la memoria de la organización — [Memoria de la organización: ponerla en producción, decidir sus topes y medir sus citas](#p2-memoria-de-la-organización-ponerla-en-producción-decidir-sus-topes-y-medir-sus-citas). Y anotar en él que la frase escrita en el Investigador llega al proveedor de IA (hoy solo consta la de `/ask`), antes de encender la flag `investigador_preguntas`; las otras tres condiciones: `python scripts/medir_adscripcion.py` da 95 % con cadena en PLACSP y PSCP, `make eval-investigador ARGS="--pasadas 3"` sale con 0 (gasta IA) y la pantalla ya usa el endpoint ([spec](superpowers/specs/2026-12-30-investigador-preguntas-design.md) §7).
 - Preguntar a las 2 organizaciones que retiran oportunidades (la 21, 16 de sus 22, y la 10, su única) por qué lo hacen: 17 de 27 el 2026-12-01.
 
@@ -67,6 +64,8 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 Sin ítem propio y sin nada que esperar del propietario. Al hacer una, se borra.
 
+- [RFC de la campana antigua](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md), aprobado el 2026-12-30: la fase 2 (borrar) desde el **2027-02-01**.
+- [RFC del borrado de lo retirado](rfc/2026-12-30-rfc-borrar-lo-retirado.md), aprobado el 2026-12-30: que `clasificar_migracion.py` reconozca la clase, sin `CASCADE`, y que `plan_entrega.py` la aplique tras mirar la copia del día. Hasta entonces cada borrado pide OK.
 - Cuota de adjuntos (2 GiB por organización, `PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION`): decidir si descuenta los retirados.
 - Corpus CODICE (`tests/fixtures/placsp/`): hay catorce casos reales y once sintéticos sin ejemplar real en el feed (su procedencia, en el README del corpus). Decidir si se queda así o se borran los dos ficticios, 01 y 12.
 - Limitar o no `hubs_cpv` (`db/repositories/publico.py`) a divisiones TI: el 2026-12-30 `/cpv` enlaza 1.014 códigos y 420 no son de las divisiones 72, 48, 32 ni 30. Son contratos con tecnología clasificados bajo otro CPV, pero un visitante ve agricultura y alimentos en un radar de TI.
@@ -163,11 +162,11 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo — el script es aditivo; el riesgo real es no ejecutar el checklist (credencial sin rotar, rol de privilegios mínimos sin crear).
 
 ### [P1] [Ola 1 · S1] Identidad y equipo: invitar sin cuenta previa, OIDC y el ratchet de `user_key`
-- **Estado actual (2026-12-01):** `mixto` — Las tablas de usuario ya se leen por `user_id`; queda sacar `user_key` de los 28 ficheros que aún la nombran (`python scripts/check_user_key_ratchet.py --list`). Código, por orden: los que pueden bajar sin decisión, `user_id NOT NULL` y dejar de escribir `user_key`. Propietario: decidir el [RFC del payload](rfc/2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) de `watchlist_rule.matched` y el dominio propio (S1.3). Retirar la columna es irreversible y pide su RFC (AGENTS.md §5).
+- **Estado actual (2026-12-30):** `mixto` — Las tablas de usuario ya se leen por `user_id`; queda sacar `user_key` de los 28 ficheros que aún la nombran (`python scripts/check_user_key_ratchet.py --list`). Código, por orden: los que pueden bajar sin decisión, `user_id NOT NULL` y dejar de escribir `user_key`. También sin espera, quitar `user_key` del payload de `watchlist_rule.matched` ([RFC](rfc/2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) aprobado; no hay ningún webhook dado de alta). Propietario: el dominio propio (S1.3). Retirar la columna es irreversible y pide su RFC (AGENTS.md §5).
 - **Qué retiene los 28 ficheros:**
   - `me.py`, por el campo `user_key` de `GET /me/profile` y el borrado RGPD; el borrado RGPD por clave sin id; y los `db/` cuyo SQL nombra la columna.
   - `services/watchlist.py`, puerta del ratchet de outbox: sacarla pide borrar sus tests, con OK.
-  - No bajan sin decisión: el enlace de baja de alertas, el payload de `watchlist_rule.matched`, la paridad de `follows` y el DTO `FollowItem.user_key`.
+  - No bajan sin decisión: el enlace de baja de alertas, la paridad de `follows` y el DTO `FollowItem.user_key`.
 - **`user_id NOT NULL`:** ningún dato de producción lo impide (0 de 70 filas sin id en las siete tablas de seguimiento, digests y filtros, 2026-12-01). Lo frenan el código, que anonimiza `watchlist_cpv` con `user_id` nulo, y los tests que siembran sin id.
 - **Área:** api/routes/auth/, services/organizations.py, db/repositories/organizations.py, db/users.py, shared/identity.py, scripts/check_user_key_ratchet.py
 - **Problema:** la identidad interna se derivaba del correo (`user_key`), así que cambiar de correo era cambiar de clave primaria de facto. La otra mitad del ítem, invitar a quien no tiene cuenta, ya existe (`invite_member_by_email`); `add_member_by_email` sigue rechazándolo a propósito, porque es el alta directa.
@@ -215,11 +214,10 @@ _Sin ítems abiertos._
 ## P2 — Media
 
 ### [P2] Auditorías del 2026-11-04 y del 2026-11-16: lo que quedó pendiente
-- **Estado actual (2026-12-30):** `mixto` — Lo que arreglaron las dos auditorías está en código y aplicado. Código: las notas menores de abajo. Medir: la página profunda del RFC de `offset`, la latencia de la agenda con reglas con banda y el `EXPLAIN` de sus consultas. Propietario: las decisiones de la lista de abajo.
+- **Estado actual (2026-12-30):** `mixto` — Lo que arreglaron las dos auditorías está en código y aplicado. Código: el [RFC del `offset`](rfc/2026-11-06-rfc-offset-publico.md) de `/publico`, aprobado con tope 10.000 en el listado y cursor en el sitemap (una página profunda tarda entre 4 y 17 s), y las notas menores de abajo. Medir: la latencia de la agenda con reglas con banda y el `EXPLAIN` de sus consultas. Propietario: las decisiones de la lista de abajo.
 - **Área:** cola, retención, empresas, API pública, organizaciones, correo, frontend, avisos, healthcheck.
 - **Problema:** lo que no entró en las ramas de arreglo porque pide una migración (AGENTS.md §6), un RFC o una decisión del propietario, y las notas menores que se quedaron fuera de #753.
 - **Decisiones del propietario:**
-  - **`offset` de `/publico`:** hoy acepta hasta 1.000.000 en el listado y 10.000.000 en el sitemap. Estrecharlo es incompatible (etiqueta `api-breaking`). El [RFC 2026-11-06](rfc/2026-11-06-rfc-offset-publico.md), en borrador, propone 250.000 y 1.000.000, y cursor para el sitemap; antes hay que medir la página profunda con un rol que vea la vista de canónicas (el MCP no la ve).
   - **Alta directa de un miembro:** no pide su aceptación y su respuesta distingue cuenta existente de invitación. Cambiarlo altera CU-12 y la UI de `/equipo`.
   - **Externos del informe semanal:** no tienen `List-Unsubscribe`, porque no hay mecanismo de baja para quien no es cuenta.
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
@@ -237,7 +235,7 @@ _Sin ítems abiertos._
   - `replace_adjudicaciones` y `replace_lotes` (`db/upsert.py`), que solo siembran tests, y las funciones de `db/` que solo llaman los tests para comprobar código vivo: `get_events_by_type`, `reabrir_reclamos_caducados`, `get_history`, `clave_canonica_agrupable_sql`, `mark_read` y `get_unread_ids`.
 - **Acceptance criteria:**
   - Cada migración, con su OK, en una revisión nueva de Alembic y con un `EXPLAIN` antes/después.
-  - El RFC del `offset` de `/publico` aprobado o descartado.
+  - El RFC del `offset` de `/publico` implementado.
   - Una decisión escrita sobre el consentimiento del alta y la baja de los externos.
 - **Files de partida:** [api/routes/publico.py](../api/routes/publico.py), [services/organizations.py](../services/organizations.py), [scheduler/jobs/informes_programados.py](../scheduler/jobs/informes_programados.py)
 - **Riesgo:** medio — migraciones y un cambio de contrato público.
@@ -435,17 +433,17 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación
-- **Estado actual (2026-12-30):** `mixto` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está en `draft`. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Propietario: responder las tres preguntas del RFC 2026-11-08. Código después: sobres congelados, catálogo de `type` y tabla de errores generada.
+- **Estado actual (2026-12-30):** `código` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está aprobado y sin implementar. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Código ya, según el RFC: sobres congelados, catálogo de `type` y tabla de errores generada.
 - **Área:** api/routes/*, api/errors.py, scripts/check_api_convencion.py, docs/api-design.md
-- **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
-- **Lo que propone el RFC 2026-11-08, por decidir:**
+- **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y va por el RFC.
+- **Lo que decide el RFC 2026-11-08:**
   - Los sobres congelados heredan de `Pagina[T]` sin cambiar lo que viaja, y el cursor queda como segunda forma aceptada.
   - Un catálogo cerrado de `type`, empezando por partir el 429 en `rate-limit-exceeded`, `budget-exhausted` y `quota-exceeded`.
   - Ningún renombre de idioma en `/api/v1`, y el 503 del readiness como excepción aceptada.
 - **Descartado:** un ratchet que cuente `HTTPException(` con cadena literal, porque es la forma sancionada de lanzar un error; solo tendría sentido cuando exista el catálogo de `type`.
 - **Acceptance criteria:**
   - Retiradas las cuatro operaciones desde el 2027-01-15, con el humo de producción fuera de `GET /licitaciones?limit=1`.
-  - RFC 2026-11-08 aceptado o rechazado, y `PAGINACION_CONGELADA` (10 entradas) reducida en consecuencia. El sitemap va por el [RFC 2026-11-06](rfc/2026-11-06-rfc-offset-publico.md).
+  - RFC 2026-11-08 implementado, con `PAGINACION_CONGELADA` (10 entradas) en una. El sitemap va por el [RFC 2026-11-06](rfc/2026-11-06-rfc-offset-publico.md).
   - Tabla de códigos de error de `docs/api-design.md` generada desde `api/errors.py`.
 - **Files de partida:** [api/errors.py](../api/errors.py), [api/routes/licitaciones/listado.py](../api/routes/licitaciones/listado.py), [scripts/smoke_prod.py](../scripts/smoke_prod.py), [scripts/check_api_convencion.py](../scripts/check_api_convencion.py)
 - **Riesgo:** alto — rompe a los consumidores de la API; por eso va por RFC y con periodo de alias.
