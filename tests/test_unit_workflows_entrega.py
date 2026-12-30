@@ -370,7 +370,7 @@ def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
 
 
 def test_renovate_espera_a_todos_los_checks() -> None:
-    """``platformAutomerge`` fusionaría con los dos obligatorios y lint en rojo."""
+    """``platformAutomerge`` solo esperaría a los checks del ruleset, que se mantiene a mano."""
     assert RENOVATE["automerge"] is False
     assert RENOVATE["platformAutomerge"] is False
     assert RENOVATE.get("ignoreTests", False) is False
