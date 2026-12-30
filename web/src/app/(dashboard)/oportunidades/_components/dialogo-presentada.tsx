@@ -48,18 +48,21 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
   const pursuit = detalle.data && detalle.data.version >= alAbrir.version ? detalle.data : alAbrir;
   const { salida, bloqueos, ...lectura } = useSalidaFase(pursuit);
   const comprobando = lectura.refrescando || detalle.isFetching;
-  const incompleta = lectura.incompleta || detalle.error != null;
+  const incompleta = lectura.incompleta || detalle.error != null || detalle.isPaused;
   // Lo que haya en caché puede tener minutos, y esto no tiene vuelta atrás: todo
-  // se vuelve a pedir al abrir. El control cuelga del detalle; el kit y el
-  // contraste, no.
-  React.useEffect(() => {
+  // se vuelve a pedir al abrir y tras un conflicto. El control cuelga del
+  // detalle; el kit y el contraste, no.
+  const releer = React.useCallback(() => {
     for (const queryKey of [pursuitKeys.detail(id), pursuitKeys.kits(id), pursuitKeys.checklist(id)]) {
       void cliente.invalidateQueries({ queryKey }, { cancelRefetch: false });
     }
   }, [cliente, id]);
+  React.useEffect(releer, [releer]);
   const actualizar = useUpdatePursuit(id, META_ERROR_EN_LINEA);
+  // En otra fase, los pasos que da `salida` son los de esa y no se pintan.
+  const preparando = pursuit.status === "preparing";
   // Ya no se puede presentar: mandarlo otra vez pisaría la fecha de quien lo hizo.
-  const movida = pursuit.status !== "preparing" && !actualizar.isPending && !actualizar.isSuccess;
+  const movida = !preparando && !actualizar.isPending && !actualizar.isSuccess;
   const hoy = diaISO();
   const [fecha, setFecha] = React.useState(hoy);
   const [abiertoDesde] = React.useState(disparador);
@@ -87,7 +90,10 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
     } catch (error) {
       // Se pinta abajo, con el diálogo abierto. Tras un conflicto hace falta la
       // versión nueva: sin ella, cada reintento volvería a chocar.
-      if (descripcionDeConflicto(error)) void invalidatePursuits(cliente, id);
+      if (descripcionDeConflicto(error)) {
+        void invalidatePursuits(cliente, id);
+        releer();
+      }
       return;
     }
     toast.success(`«${titulo}» pasa a Presentada`);
@@ -115,7 +121,7 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
               <p className="text-muted-foreground">Comprobando qué falta…</p>
             ) : movida ? (
               <p>Alguien del equipo ya la ha movido: está en «{statusLabel(pursuit.status)}».</p>
-            ) : (
+            ) : !preparando ? null : (
               <>
                 {listas.map(({ rotulo, textos, bloquea }) => (
                   <div key={rotulo}>

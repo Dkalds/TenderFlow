@@ -185,10 +185,8 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
           }}
         />
       ) : null}
-      {/* En cuanto la fase cambia, la lista del diálogo sería la de la siguiente. */}
-      {presentando && preparando ? (
-        <DialogoPresentada pursuit={pursuit} onCerrar={() => setPresentando(false)} />
-      ) : null}
+      {/* También con la fase ya cambiada: el diálogo dice si la movió otra persona. */}
+      {presentando ? <DialogoPresentada pursuit={pursuit} onCerrar={() => setPresentando(false)} /> : null}
     </section>
   );
 }

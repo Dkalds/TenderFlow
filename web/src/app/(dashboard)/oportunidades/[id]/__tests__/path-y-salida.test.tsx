@@ -16,6 +16,7 @@ const revision = vi.hoisted(() => ({
   extra: {} as object,
   error: null as Error | null,
   sinControl: null as Error | null,
+  releyendo: false,
   pedido: vi.fn(),
 }));
 vi.mock("@/hooks/use-organization", () => ({
@@ -28,6 +29,7 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
     return {
       consulta: {
         error: revision.sinControl,
+        isFetching: revision.releyendo,
         data: revision.sinControl
           ? undefined
           : {
@@ -247,6 +249,11 @@ describe("Revisión de oferta", () => {
 });
 
 describe("SalidaDeFase", () => {
+  afterEach(() => {
+    revision.extra = {};
+    revision.releyendo = false;
+  });
+
   it("no deja empezar la oferta sin GO, y dice qué falta", () => {
     render(<SalidaDeFase pursuit={en({ status: "go_no_go" })} />);
     expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();
@@ -319,6 +326,35 @@ describe("SalidaDeFase", () => {
       expected_version: 4,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("si otra persona la presenta con el diálogo abierto, lo dice en vez de cerrarse", async () => {
+    const cliente = crearQueryClientDePrueba();
+    const ficha = (cambios: Partial<Pursuit>) => (
+      <QueryClientProvider client={cliente}>
+        <SalidaDeFase pursuit={en({ decision: "go", decision_reason: "Encaja", ...cambios })} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ficha({ status: "preparing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
+    const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
+
+    rerender(ficha({ status: "submitted", version: 5 }));
+    expect(dialogo.getByText(/ya la ha movido: está en «Presentada»/)).toBeInTheDocument();
+    expect(dialogo.queryByRole("button", { name: "Marcar presentada" })).not.toBeInTheDocument();
+  });
+
+  it("al completar el kit no saca un bloqueo que el control aún no ha releído", () => {
+    revision.extra = {
+      bloqueos: ["SOBRE A · DEUC: pendiente (sin asignar)."],
+      requisitos: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo: false }],
+    };
+    const ficha = <SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />;
+    const { rerender } = render(ficha);
+    expect(screen.getByText(/Un bloqueo más/)).toBeInTheDocument();
+    revision.releyendo = true;
+    rerender(<div>{ficha}</div>);
+    expect(screen.queryByText(/Un bloqueo más/)).not.toBeInTheDocument();
   });
 
   // El diálogo se carga bajo demanda (`next/dynamic`), para no meter el

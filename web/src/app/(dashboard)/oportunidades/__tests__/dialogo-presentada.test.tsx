@@ -4,7 +4,7 @@
  * verdad. El camino de la ficha está en `[id]/__tests__/path-y-salida.test.tsx`.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
@@ -128,6 +128,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -229,6 +230,37 @@ describe("DialogoPresentada en el tablero", () => {
     montar({ sembrar: (cliente) => cliente.setQueryData(pursuitKeys.kit(1, 7), KIT_LISTO) });
     const dialogo = await arrastrarAPresentada();
     expect(await dialogo.findByText("Documentación del kit lista · 0 de 1 listos")).toBeInTheDocument();
+  });
+
+  it("sin conexión, no da por buena la copia que ya tenía", async () => {
+    montar({
+      sembrar: (cliente) => {
+        cliente.setQueryData(pursuitKeys.kit(1, 7), KIT_LISTO);
+        cliente.setQueryData([...pursuitKeys.checklist(1), 7], { requisitos_extraidos: 0, desconocido_extraidos: 0 });
+        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { bloqueos: [], avisos: [], requisitos: [] });
+      },
+    });
+    await screen.findByText("Soporte SAP");
+    onlineManager.setOnline(false);
+    const dialogo = await arrastrarAPresentada();
+    expect(await dialogo.findByText("No se pudo comprobar todo: puede faltar algo más.")).toBeInTheDocument();
+  });
+
+  it("tras un conflicto vuelve a leer también el kit", async () => {
+    const kit = { items: [{ ...KIT.items[0] }] };
+    montar({
+      kit,
+      patch: () => {
+        kit.items[0].listo = true;
+        return Promise.resolve(jsonResponse({ detail: "version conflict" }, 409));
+      },
+    });
+    const dialogo = await arrastrarAPresentada();
+    expect(await dialogo.findByText(/· 0 de 1 listos/)).toBeInTheDocument();
+    fireEvent.click(dialogo.getByRole("button", { name: "Marcar presentada" }));
+    await dialogo.findByRole("alert");
+    await waitFor(() => expect(dialogo.getByRole("button", { name: "Marcar presentada" })).toBeEnabled());
+    expect(dialogo.queryByText(/· 0 de 1 listos/)).not.toBeInTheDocument();
   });
 
   it("un documento pendiente en el control se dice aunque el kit lo dé por listo", async () => {

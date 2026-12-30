@@ -168,6 +168,15 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     expect(h.descargados.has("editor")).toBe(true);
   });
 
+  it("una relectura que falla no tira la ficha; sin datos, sí sale el error", () => {
+    h.pursuit.error = new Error("503");
+    const { rerender } = render(<OpportunityDetailPage />);
+    expect(screen.getByText("contraste")).toBeInTheDocument();
+    h.pursuit.data = undefined;
+    rerender(<OpportunityDetailPage />);
+    expect(screen.getByText("No se pudo abrir esta oportunidad")).toBeInTheDocument();
+  });
+
   it("abre en el checklist: va antes que la decisión (D54)", () => {
     render(<OpportunityDetailPage />);
 

@@ -118,7 +118,9 @@ export function FichaOportunidad() {
     );
   }
 
-  if (error || !pursuit) {
+  // Solo sin datos: una relectura que falla no puede tirar la ficha, con lo que
+  // haya a medio escribir en ella.
+  if (!pursuit) {
     return (
       <div className="grid h-full place-items-center p-10">
         {precarga}

@@ -31,8 +31,9 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
   const consultas = preparando ? [kit, contraste, control] : [kit, contraste];
   const resumen = kit.data ? resumenKit(kit.data) : undefined;
   // Son dos lecturas y una puede ser más vieja: los documentos pendientes del
-  // control solo se callan si el paso del kit ya dice que falta alguno.
-  const loDiceElKit = resumen !== undefined && resumen.listos < resumen.total;
+  // control solo se callan si el paso del kit ya dice que falta alguno, o si se
+  // está releyendo porque el kit acaba de cambiar.
+  const loDiceElKit = control.isFetching || (resumen !== undefined && resumen.listos < resumen.total);
 
   return {
     salida: salidaDeFase(pursuit, {
@@ -50,6 +51,7 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
         : [],
     comprobando: consultas.some((consulta) => consulta.isPending),
     refrescando: consultas.some((consulta) => consulta.isPending || consulta.isFetching),
-    incompleta: consultas.some((consulta) => consulta.error != null),
+    // Sin conexión la relectura se queda en pausa y no da error.
+    incompleta: consultas.some((consulta) => consulta.error != null || consulta.isPaused),
   };
 }
