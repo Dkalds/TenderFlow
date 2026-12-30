@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { useCalendarioView, type CalendarioModo } from "../_hooks/use-calendario-view";
 import { CalendarioDiaSemana, CalendarioMensual } from "./calendario-graficos";
 import { CalendarioHeatmap } from "./calendario-heatmap";
-import { CalendarioVencimientosKpis, ProximosSieteDias } from "./calendario-vencimientos-kpis";
+import { CalendarioVencimientosKpis, EnlaceSieteDias, ProximosSieteDias } from "./calendario-vencimientos-kpis";
 import { TitularVista } from "./titular-vista";
 import { titularVencimientos } from "./titulares";
 
@@ -59,6 +59,7 @@ export default function CalendarioView() {
         pregunta={
           esVencimientos ? "Qué licitaciones cierran su plazo, y cuándo" : "Cuántas licitaciones se publican cada día"
         }
+        detalle={esVencimientos && !isLoading ? <EnlaceSieteDias kpis={vencimientos?.kpis} /> : undefined}
       >
         <div className="flex flex-wrap items-center gap-3">
           {/* Conmutador de métrica. `aria-pressed` porque son dos botones de

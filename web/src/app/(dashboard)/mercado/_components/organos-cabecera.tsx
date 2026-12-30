@@ -15,7 +15,7 @@ import { Search } from "lucide-react";
 import { Segmented } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { formatNumber, formatPercent } from "@/lib/utils";
 
 import type { MetricaOrganos } from "../_hooks/use-organos-view";
 import { Dato, TitularVista } from "./titular-vista";
@@ -29,7 +29,6 @@ export function OrganosCabecera({
   concentracionTop10,
   totalLicitaciones,
   totalOrganos,
-  importeTotal,
   metrica,
   onMetricaChange,
   filter,
@@ -40,7 +39,6 @@ export function OrganosCabecera({
   concentracionTop10: number | null;
   totalLicitaciones: number | null;
   totalOrganos: number | null;
-  importeTotal: number | null;
   metrica: MetricaOrganos;
   onMetricaChange: (metrica: MetricaOrganos) => void;
   filter: string;
@@ -49,10 +47,6 @@ export function OrganosCabecera({
   isLoading: boolean;
 }) {
   const conTitular = !isLoading && concentracionTop10 != null && totalLicitaciones != null;
-  const piezas = [
-    totalOrganos != null ? `${formatNumber(totalOrganos)} órganos de contratación` : null,
-    importeTotal != null ? `${formatCurrency(importeTotal)} licitados` : null,
-  ].filter((pieza): pieza is string => pieza != null);
 
   return (
     <TitularVista
@@ -67,8 +61,8 @@ export function OrganosCabecera({
       }
       pregunta="Quién compra en el ámbito actual"
       detalle={`${
-        piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""
-      }Pulsa un órgano en el mapa o en el ranking para abrir su perfil.`}
+        totalOrganos != null ? `De ${formatNumber(totalOrganos)} órganos de contratación. ` : ""
+      }Pulsa uno en el mapa o en el ranking para abrir su perfil.`}
     >
       <Segmented value={metrica} onChange={onMetricaChange} options={OPCIONES_METRICA} aria-label="Medir por" />
       <SearchAutocomplete

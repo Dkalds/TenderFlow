@@ -11,7 +11,6 @@ import { ExportPopover } from "@/components/export-popover";
 
 import { useGeografiaView } from "../_hooks/use-geografia-view";
 import { GeografiaGraficos } from "./geografia-graficos";
-import { GeografiaKpis } from "./geografia-kpis";
 import { GeografiaMapa } from "./geografia-mapa";
 import { GeografiaTablaCcaa, GeografiaTablaProvincias } from "./geografia-tablas";
 import { TitularVista } from "./titular-vista";
@@ -20,7 +19,6 @@ import { titularGeografia } from "./titulares";
 export default function GeografiaView() {
   const {
     items,
-    topCcaa,
     top3Concentration,
     ccaaMayorTicket,
     mapData,
@@ -60,19 +58,13 @@ export default function GeografiaView() {
         detalle={
           hayElegida
             ? "Las cifras cuentan todas las comunidades, no solo las elegidas, para poder compararlas."
-            : "Cuenta las licitaciones con comunidad publicada. Pulsa una en el mapa para quedarte con ella."
+            : `Cuenta las licitaciones con comunidad publicada${
+                ccaaMayorTicket ? `; el importe medio más alto es el de ${ccaaMayorTicket}` : ""
+              }. Pulsa una en el mapa o en los gráficos para quedarte con ella.`
         }
       >
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>
-
-      <GeografiaKpis
-        topCcaa={topCcaa}
-        top3Concentration={top3Concentration}
-        totalCcaas={items.length}
-        ccaaMayorTicket={ccaaMayorTicket}
-        isLoading={isLoading}
-      />
 
       <GeografiaMapa
         data={mapData}

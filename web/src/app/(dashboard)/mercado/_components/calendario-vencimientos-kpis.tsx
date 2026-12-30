@@ -12,7 +12,7 @@
 
 import Link from "next/link";
 
-import { Panel, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
+import { EnlaceIr, Panel, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatDate, formatDiaCorto, formatNumber } from "@/lib/utils";
 
@@ -34,6 +34,17 @@ function cierreHref(desde: string, hasta: string): string {
   return `/detalle?cierre_desde=${desde}&cierre_hasta=${hasta}`;
 }
 
+/** Al listado de lo que cuenta el titular de la vista: hoy y los seis días siguientes. */
+export function EnlaceSieteDias({ kpis }: { kpis: VencimientosResponse["kpis"] | undefined }) {
+  const scopedHref = useScopedHref();
+  if (!kpis?.vencen_7d) return null;
+  return (
+    <EnlaceIr href={scopedHref(cierreHref(kpis.hoy, sumarDias(kpis.hoy, 6)))}>
+      {kpis.vencen_7d === 1 ? "Verla" : "Verlas"}
+    </EnlaceIr>
+  );
+}
+
 export function CalendarioVencimientosKpis({
   data,
   isLoading,
@@ -48,18 +59,11 @@ export function CalendarioVencimientosKpis({
   const cargando = isLoading || !kpis;
 
   return (
-    <StatStrip columns={4}>
+    <StatStrip columns={3}>
       <StatCell
         label="Vencen hoy"
         value={formatNumber(kpis?.vencen_hoy ?? 0)}
         href={hoy ? scopedHref(cierreHref(hoy, hoy)) : undefined}
-        loading={cargando}
-      />
-      <StatCell
-        label="Vencen en 7 días"
-        hint="Hoy y los seis siguientes"
-        value={formatNumber(kpis?.vencen_7d ?? 0)}
-        href={hoy ? scopedHref(cierreHref(hoy, sumarDias(hoy, 6))) : undefined}
         loading={cargando}
       />
       <StatCell
@@ -102,7 +106,7 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
 
   return (
     <Panel>
-      <PanelTitle title="Próximos 7 días" hint="Cierres de plazo de hoy y los seis días siguientes." />
+      <PanelTitle title="Próximos 7 días" />
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {dias.map((d) => {
           // Medianoche local: `new Date("2026-12-21")` a secas es UTC y, al oeste, el día anterior.

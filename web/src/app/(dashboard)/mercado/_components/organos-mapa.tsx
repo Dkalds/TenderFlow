@@ -51,7 +51,7 @@ export function OrganosMapa({
     <Panel>
       <PanelTitle
         title="Mapa de compradores"
-        hint="cuántas licitaciones publica cada órgano y cuánto importe suman, en escala logarítmica · pulsa un punto para abrir su perfil"
+        hint="licitaciones e importe de cada órgano, en escala logarítmica"
         actions={
           filtrado ? (
             <Badge variant="neutral" size="sm">
