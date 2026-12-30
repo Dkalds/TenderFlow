@@ -14978,8 +14978,8 @@ export interface components {
          *
          *     Con ``PesosPropuestos.fuente == "triaje"`` los dos lados son otros:
          *     ``media_ganadas`` es la de las oportunidades **abiertas** y
-         *     ``media_perdidas`` la de las señales **descartadas**. Los nombres se
-         *     conservan para no romper el contrato; la pantalla rotula por ``fuente``.
+         *     ``media_perdidas`` la de las señales **descartadas**, con lo retirado por
+         *     una de :data:`CAUSAS_FALLO_RADAR`. Los nombres se conservan para no romper el contrato; la pantalla rotula por ``fuente``.
          */
         PesoPropuestoDimension: {
             /** Delta */
@@ -15042,6 +15042,11 @@ export interface components {
             n_ganadas: number;
             /** N Perdidas */
             n_perdidas: number;
+            /**
+             * N Retiradas
+             * @default 0
+             */
+            n_retiradas: number;
             /** Organization Id */
             organization_id: number;
             /**

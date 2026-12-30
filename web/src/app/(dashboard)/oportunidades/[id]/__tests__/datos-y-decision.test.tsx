@@ -1,4 +1,4 @@
-/** La columna de datos y la decisión de la ficha: lo que se edita en su sitio. */
+/** La columna de datos y la decisión de la ficha (CU-06): lo que se edita en su sitio. */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -154,15 +154,19 @@ describe("DecisionComite", () => {
     );
   });
 
-  it("en un NO-GO basta con marcar la causa", () => {
+  it.each([
+    ["sin_capacidad", "Sin capacidad"],
+    // El motivo de la decisión dice lo que se pulsó, no el nombre del informe.
+    ["no_presentada", "Se nos pasó"],
+  ])("en un NO-GO basta con marcar la causa (%s)", (codigo, etiqueta) => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
     pulsar("Decidir ya");
     pulsar("NO-GO");
-    pulsar("Sin capacidad");
+    pulsar(etiqueta);
     pulsar("Guardar decisión");
 
     expect(h.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ outcome_reason_code: "sin_capacidad", decision_reason: "Sin capacidad" }),
+      expect.objectContaining({ outcome_reason_code: codigo, decision_reason: etiqueta }),
       expect.anything(),
     );
   });
@@ -171,6 +175,10 @@ describe("DecisionComite", () => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
     pulsar("Decidir ya");
     pulsar("NO-GO");
+    // «Otro» no explica nada: es la única causa que pide el motivo escrito.
+    pulsar("Otro");
+    expect(screen.getByRole("button", { name: "Guardar decisión" })).toBeDisabled();
+    expect(screen.getByText(/escribe el motivo para poder guardar/)).toBeInTheDocument();
     motivar("Fuera de perímetro");
     pulsar("Guardar decisión");
 
@@ -178,7 +186,7 @@ describe("DecisionComite", () => {
       {
         status: "withdrawn",
         outcome: "cancelled",
-        outcome_reason_code: "no_presentada",
+        outcome_reason_code: "otro",
         decision: "no_go",
         decision_reason: "Fuera de perímetro",
         expected_version: 4,

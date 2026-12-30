@@ -274,6 +274,36 @@ def test_aplicar_la_propuesta_de_pesos_queda_en_audit_log(equipo) -> None:
     assert equipo.get("me/profile")["weights"] == propuesta["pesos_propuestos"]
 
 
+def test_una_retirada_por_no_encajar_pasa_al_lado_de_las_descartadas(equipo) -> None:
+    """CU-17: la causa decide el lado; sin causa, o con otra, sigue como abierta."""
+    from db import radar_dismissals
+    from db.database import connect
+
+    causas = ["no_encaja", "sin_rentabilidad", "rival_instalado"]
+    causas += ["sin_capacidad", "no_presentada", None]
+    _sellar_cierres(equipo.organization_id, ganadas=len(causas), perdidas=0)
+    with connect() as conn:
+        for indice, causa in enumerate(causas):
+            conn.execute(
+                "UPDATE pursuits SET status = 'withdrawn', outcome = 'cancelled', "
+                "outcome_reason_code = %s WHERE licitacion_id = %s",
+                (causa, f"LIC-S3-CIERRE-{indice}"),
+            )
+
+    # Retirada y además descartada en el Radar: es la misma licitación, una vez.
+    radar_dismissals.add(
+        "LIC-S3-CIERRE-0",
+        user_id=equipo.user_id,
+        organization_id=equipo.organization_id,
+        desglose={"margen": 5.0},
+    )
+
+    propuesta = equipo.get("pursuits/weights-proposal")
+
+    assert (propuesta["n_abiertas"], propuesta["n_descartadas"]) == (3, 3)
+    assert propuesta["n_retiradas"] == 3
+
+
 def test_sin_cierres_suficientes_la_propuesta_no_se_puede_aplicar(equipo) -> None:
     propuesta = equipo.get("pursuits/weights-proposal")
 

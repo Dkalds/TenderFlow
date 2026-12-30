@@ -16,7 +16,8 @@ import {
 } from "@/lib/fechas-cierre";
 import { importeDeTexto } from "@/lib/forms/valores";
 import { cn, diaISO } from "@/lib/utils";
-import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA } from "@/lib/motivos-perdida";
+import { CamposRetirada, cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
+import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
 import { usePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import type { Resultado } from "../_lib/flujo";
 
@@ -87,7 +88,9 @@ export function DialogoCierre({
   // dar a Aceptar, que es exactamente como se ensucia el informe de pérdidas.
   // Con un único resultado posible no hay nada que elegir, y sí se marca.
   const [resultado, setResultado] = React.useState<Resultado | null>(resultados.length === 1 ? resultados[0] : null);
-  const [motivo, setMotivo] = React.useState<string>("");
+  const [motivo, setMotivo] = React.useState<MotivoPerdida | "">("");
+  const [causa, setCausa] = React.useState<CausaRetirada | null>(null);
+  const [nota, setNota] = React.useState("");
   const [importe, setImporte] = React.useState<string>("");
   const [fechasEditadas, setFechasEditadas] = React.useState<Partial<FechasCierre>>({});
   const importeId = React.useId();
@@ -106,18 +109,15 @@ export function DialogoCierre({
   const listo =
     errorFechas === null &&
     !(conFechas && buscandoAdjudicacion) &&
-    (resultado === "won" ? importeValido : resultado != null && motivo !== "");
+    (resultado === "won" ? importeValido : resultado === "withdrawn" ? causa !== null : motivo !== "");
   const soloRetirar = resultados.length === 1 && resultados[0] === "withdrawn";
   const opciones = RESULTADOS.filter((opcion) => resultados.includes(opcion.key));
-  const motivos = resultado === "withdrawn" ? MOTIVOS_RETIRADA : MOTIVOS_PERDIDA;
-
-  const elegirResultado = (elegido: Resultado) => {
-    setResultado(elegido);
-    // La lista de causas cambia con el resultado: la elegida puede no estar.
-    if (elegido !== resultado) setMotivo("");
-  };
 
   const confirmar = () => {
+    if (resultado === "withdrawn") {
+      if (causa) onConfirmar(cambioDeRetirada({ codigo: causa, nota }, pursuit.version));
+      return;
+    }
     if (resultado === "won") {
       onConfirmar({
         status: "won",
@@ -128,10 +128,11 @@ export function DialogoCierre({
       });
       return;
     }
+    if (!motivo) return;
     onConfirmar({
-      status: resultado as Resultado,
-      outcome: resultado === "withdrawn" ? "cancelled" : "lost",
-      outcome_reason_code: motivo as UpdatePursuitInput["outcome_reason_code"],
+      status: "lost",
+      outcome: "lost",
+      outcome_reason_code: motivo,
       ...cambiosFechas,
       expected_version: pursuit.version,
     });
@@ -139,7 +140,7 @@ export function DialogoCierre({
 
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
-      <DialogContent className="w-[440px] p-5">
+      <DialogContent className="w-[440px] max-w-[calc(100vw-2rem)] p-5">
         <DialogTitle>{soloRetirar ? "Retirar la oportunidad" : "Cerrar la oportunidad"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
@@ -158,7 +159,7 @@ export function DialogoCierre({
                   key={opcion.key}
                   type="button"
                   aria-pressed={resultado === opcion.key}
-                  onClick={() => elegirResultado(opcion.key)}
+                  onClick={() => setResultado(opcion.key)}
                   className={cn(
                     "tf-pressable text-tf-body h-8 flex-1 rounded-md border font-semibold",
                     resultado === opcion.key
@@ -183,18 +184,28 @@ export function DialogoCierre({
               placeholder="p. ej. 2080000"
             />
           </Field>
+        ) : resultado === "withdrawn" ? (
+          <CamposRetirada
+            className="mb-4"
+            codigo={causa}
+            nota={nota}
+            onCambiar={(cambio) => {
+              if (cambio.codigo) setCausa(cambio.codigo);
+              if (cambio.nota !== undefined) setNota(cambio.nota);
+            }}
+          />
         ) : resultado == null ? null : (
           // Un `<label>` aquí no tendría control nativo que envolver: el
           // disparador de Radix es un botón, así que el nombre accesible va en
           // él y esto es sólo el rótulo visible.
           <div className="mb-4">
             <span className={cn("mb-1.5", ETIQUETA_CAMPO)}>Motivo</span>
-            <Select value={motivo} onValueChange={setMotivo}>
+            <Select value={motivo} onValueChange={(valor) => setMotivo(valor as MotivoPerdida)}>
               <SelectTrigger aria-label="Motivo del cierre">
                 <SelectValue placeholder="Elige un motivo" />
               </SelectTrigger>
               <SelectContent>
-                {motivos.map((opcion) => (
+                {MOTIVOS_PERDIDA.map((opcion) => (
                   <SelectItem key={opcion.codigo} value={opcion.codigo}>
                     {opcion.etiqueta}
                   </SelectItem>
@@ -202,7 +213,7 @@ export function DialogoCierre({
               </SelectContent>
             </Select>
             <p className="text-muted-foreground text-tf-meta mt-1">
-              {motivos.find((opcion) => opcion.codigo === motivo)?.ayuda}
+              {MOTIVOS_PERDIDA.find((opcion) => opcion.codigo === motivo)?.ayuda}
             </p>
           </div>
         )}
