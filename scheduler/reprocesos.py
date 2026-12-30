@@ -271,9 +271,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
     Reproceso(
         nombre="importe-tipo-pscp",
         version=1,
-        # No se había corrido en producción: 26.452 filas pendientes el 2026-12-26.
-        # Cuenta como hecha porque la primera reparación masiva la lanza el
-        # propietario, una vez, con `rehacer` (docs/runbooks/reprocesos.md).
+        # La primera reparación masiva se lanzó a mano, con `rehacer`, el 2026-12-30.
         hecha_al_estrenar=1,
         trozo=_importe_tipo_pscp,
         regla=("db.importe_tipo:_SQL_APLICAR",),
