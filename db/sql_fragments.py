@@ -1537,6 +1537,8 @@ def clave_adscripcion_sql(alias: str = "l") -> str:
     distintas. PSCP no publica identificador, así que su clave es el nombre. En
     TED y los RSS es ``NULL``: no publican jerarquía.
     """
+    # shortcut: dos plataformas agregadas pueden repetir un identificador corto (1 de
+    # 804 el 2026-12-30, el «207»); meter la plataforma en la clave si pasa de ahí.
     return (
         f"COALESCE({alias}.organo_ref_fuente, "
         f"CASE WHEN {alias}.fuente = 'pscp' THEN 'pscp:' || {alias}.organo_contratacion END)"

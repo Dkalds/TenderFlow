@@ -111,9 +111,11 @@ def vincular_organos() -> int:
                 "FROM (SELECT DISTINCT ON (clave) clave, organo_id "
                 f"      FROM (SELECT {clave_adscripcion_sql('l')} AS clave, l.organo_id, "
                 "                    count(*) AS n FROM licitaciones l "
-                "            WHERE l.organo_id IS NOT NULL GROUP BY 1, 2) t "
-                "      WHERE clave IS NOT NULL ORDER BY clave, n DESC, organo_id) v "
-                "WHERE a.clave = v.clave AND a.organo_id IS NULL"
+                f"            JOIN organo_adscripcion s ON s.clave = {clave_adscripcion_sql('l')} "
+                "            WHERE l.organo_id IS NOT NULL AND s.organo_id IS NULL "
+                "            GROUP BY 1, 2) t "
+                "      ORDER BY clave, n DESC, organo_id) v "
+                "WHERE a.clave = v.clave"
             ).rowcount
             or 0
         )
