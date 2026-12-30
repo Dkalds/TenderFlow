@@ -4,9 +4,10 @@
  * si se mueve —la pausa, `prefers-reduced-motion`— es `fondo-particulas.tsx`.
  *
  * Puntos del color de la marca que derivan, orbitan o siguen una corriente,
- * unidos por líneas finas cuando se acercan. Una onda de radar sale de uno de
- * ellos y enciende los puntos y los enlaces que alcanza; al apagarse sale otra
- * (unos 11 s a 1440 × 900). No se dibuja: se ve en lo que ilumina.
+ * unidos por líneas finas cuando se acercan. Nacen repartidos y se apartan si
+ * se juntan demasiado: sin eso acaban en grumos y dejan huecos. Una onda de
+ * radar sale del logo al empezar, y otra cada 6,5 s, y enciende los puntos y los
+ * enlaces que alcanza. No se dibuja: se ve en lo que ilumina.
  *
  * El paso se mide en tiempo (misma velocidad a 60 que a 120 Hz), cambiar el
  * tamaño reparte las partículas en vez de crearlas otra vez, y con la pestaña
@@ -45,10 +46,19 @@ const AREA_POR_PARTICULA = 6_500;
 const MIN_PARTICULAS = 16;
 const MAX_PARTICULAS = 160;
 /** Distancia, en px, por debajo de la cual dos partículas se unen. */
-const ALCANCE_ENLACE = 130;
+const ALCANCE_ENLACE = 150;
 const OPACIDAD_ENLACE = 0.3;
-/** Px que crece el radio de la onda por fotograma. */
-const PASO_ONDA = 2.2;
+/** Sitios al azar que se prueban al nacer; se queda el más despejado. */
+const INTENTOS_AL_NACER = 8;
+/**
+ * Distancia, en px, por debajo de la cual dos partículas se apartan. Algo más que
+ * la distancia media entre ellas (unos 80): así también llenan los huecos.
+ */
+const SEPARACION = 100;
+/** Px por fotograma que se aparta cada una cuando casi se tocan. */
+const EMPUJE = 0.8;
+/** Fotogramas de una onda a la siguiente, igual en el móvil que en escritorio. */
+const PERIODO_ONDA = 6.5 * 60;
 /** Px que tarda una partícula en encenderse al llegar la onda, y en apagarse. */
 const FRENTE_ONDA = 50;
 const ESTELA_ONDA = 260;
@@ -59,21 +69,38 @@ const SALTO_MAX_MS = 50;
 
 const azar = (min: number, max: number) => min + Math.random() * (max - min);
 
-function nacer(ancho: number, alto: number): Particula {
-  const x = Math.random() * ancho;
-  const y = Math.random() * alto;
+/** De varios sitios al azar, el que tiene más lejos a su vecina más próxima. */
+function sitioDespejado(ancho: number, alto: number, otras: readonly Particula[]) {
+  let mejor = { x: 0, y: 0 };
+  let holgura = -1;
+  for (let i = 0; i < INTENTOS_AL_NACER; i++) {
+    const x = Math.random() * ancho;
+    const y = Math.random() * alto;
+    const cerca = Math.min(...otras.map((p) => Math.hypot(p.x - x, p.y - y)));
+    if (cerca > holgura) {
+      mejor = { x, y };
+      holgura = cerca;
+    }
+  }
+  return mejor;
+}
+
+function nacer(ancho: number, alto: number, otras: readonly Particula[]): Particula {
+  const { x, y } = sitioDespejado(ancho, alto, otras);
+  const fase = azar(0, Math.PI * 2);
+  const radio = azar(16, 70);
   return {
     x,
     y,
-    anclaX: x,
-    anclaY: y,
+    anclaX: x - Math.cos(fase) * radio,
+    anclaY: y - Math.sin(fase) * radio,
     vx: azar(-0.35, 0.35),
     vy: azar(-0.35, 0.35),
     r: azar(0.9, 2.4),
     alfa: azar(0.3, 0.7),
-    fase: azar(0, Math.PI * 2),
+    fase,
     brio: azar(0.4, 1),
-    radio: azar(16, 70),
+    radio,
     patron: PATRONES[Math.floor(Math.random() * PATRONES.length)],
     brillo: 0,
   };
@@ -91,7 +118,8 @@ function rumbo(x: number, y: number, tiempo: number): number {
   return (Math.sin(x * 0.0021 + tiempo) + Math.cos(y * 0.0019 - tiempo * 0.8)) * Math.PI;
 }
 
-export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Red {
+/** `marca` es el logo, de donde salen las ondas; sin él, salen de la esquina. */
+export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2D, marca: Element | null): Red {
   const particulas: Particula[] = [];
   // El marco es `.dark` en los dos temas: el color no cambia mientras se ve.
   const color = getComputedStyle(lienzo).color;
@@ -129,18 +157,18 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     alto = altoNuevo;
 
     const cuantas = Math.min(MAX_PARTICULAS, Math.max(MIN_PARTICULAS, Math.round((ancho * alto) / AREA_POR_PARTICULA)));
-    while (particulas.length < cuantas) particulas.push(nacer(ancho, alto));
+    while (particulas.length < cuantas) particulas.push(nacer(ancho, alto, particulas));
     particulas.length = cuantas;
   }
 
   function avanzar(p: Particula, dt: number) {
     switch (p.patron) {
       case "orbita": {
-        p.anclaX = envolver(p.anclaX + p.vx * 0.25 * dt, ancho, 80);
-        p.anclaY = envolver(p.anclaY + p.vy * 0.25 * dt, alto, 80);
-        const angulo = p.fase + t * p.brio * 0.6;
-        p.x = p.anclaX + Math.cos(angulo) * p.radio;
-        p.y = p.anclaY + Math.sin(angulo) * p.radio;
+        p.anclaX = envolver(p.anclaX + p.vx * 0.25 * dt, ancho, p.radio);
+        p.anclaY = envolver(p.anclaY + p.vy * 0.25 * dt, alto, p.radio);
+        p.fase += 0.003 * p.brio * dt;
+        p.x = p.anclaX + Math.cos(p.fase) * p.radio;
+        p.y = p.anclaY + Math.sin(p.fase) * p.radio;
         break;
       }
       case "corriente": {
@@ -156,23 +184,48 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     }
   }
 
+  /** Aparta a las que están demasiado juntas, más cuanto más cerca. */
+  function separar(dt: number) {
+    for (let i = 0; i < particulas.length; i++) {
+      const a = particulas[i];
+      for (let j = i + 1; j < particulas.length; j++) {
+        const b = particulas[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 === 0 || d2 >= SEPARACION * SEPARACION) continue;
+        const d = Math.sqrt(d2);
+        const paso = (EMPUJE * dt * (1 - d / SEPARACION)) / d;
+        desplazar(a, dx * paso, dy * paso);
+        desplazar(b, -dx * paso, -dy * paso);
+      }
+    }
+  }
+
+  function desplazar(p: Particula, dx: number, dy: number) {
+    p.x += dx;
+    p.y += dy;
+    p.anclaX += dx;
+    p.anclaY += dy;
+  }
+
   /** Lleva la onda un paso más allá y dice cuánto enciende a cada partícula. */
   function propagar(dt: number) {
     const alcance = Math.hypot(ancho, alto);
-    onda.radio += PASO_ONDA * dt;
+    onda.radio += ((FRENTE_ONDA + alcance + ESTELA_ONDA) / PERIODO_ONDA) * dt;
     // Hasta que se apaga la última estela no sale otra.
     if (onda.radio > alcance + ESTELA_ONDA) {
-      const origen = particulas[Math.floor(Math.random() * particulas.length)];
-      if (!origen) return;
-      onda.x = origen.x;
-      onda.y = origen.y;
+      const caja = lienzo.getBoundingClientRect();
+      const logo = marca?.getBoundingClientRect();
+      onda.x = logo ? logo.x + logo.width / 2 - caja.x : 0;
+      onda.y = logo ? logo.y + logo.height / 2 - caja.y : 0;
       onda.radio = -FRENTE_ONDA;
     }
     for (const p of particulas) {
       const distancia = Math.hypot(p.x - onda.x, p.y - onda.y);
       const desdeQuePaso = onda.radio - distancia;
       const cerca = desdeQuePaso < 0 ? 1 + desdeQuePaso / FRENTE_ONDA : 1 - desdeQuePaso / ESTELA_ONDA;
-      p.brillo = Math.max(0, cerca) * Math.max(0, 1 - (0.6 * distancia) / alcance);
+      p.brillo = Math.max(0, cerca) * Math.max(0, 1 - (0.35 * distancia) / alcance);
     }
   }
 
@@ -219,6 +272,7 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     anterior = ahora;
     t += 0.005 * dt;
     for (const p of particulas) avanzar(p, dt);
+    separar(dt);
     propagar(dt);
     pintar();
     raf = requestAnimationFrame(fotograma);

@@ -47,9 +47,14 @@ function fotograma(ahora: number) {
 }
 
 /** Monta el fondo y espera a que llegue la red, que se carga aparte. */
-async function montar() {
+async function montar(logo?: React.ReactNode) {
   ctx.arc.mockClear();
-  const vista = render(<FondoParticulas />);
+  const vista = render(
+    <>
+      {logo}
+      <FondoParticulas />
+    </>,
+  );
   await waitFor(() => {
     expect(ctx.arc).toHaveBeenCalled();
     expect(entorno.pendientes.size).toBe(entorno.reducido ? 0 : 1);
@@ -138,18 +143,39 @@ describe("el lienzo", () => {
     expect(entorno.pendientes.size).toBe(1);
   });
 
-  it("la onda enciende las partículas al pasar y las deja como estaban", async () => {
+  it("la onda sale del logo, enciende las partículas al pasar y las deja como estaban", async () => {
     lienzoPequeno();
-    await montar();
+    // El logo, centrado donde nacen todas las partículas; el lienzo, en el origen.
+    vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 10, 20, 20));
+    await montar(<svg />);
     const radio = () => ctx.arc.mock.calls.at(-1)?.[2] as number;
     const enReposo = radio();
 
-    // Nace a 50 px de encender su origen y crece 2,2 px por fotograma.
-    for (let i = 0; i < 24; i++) fotograma((i * 1000) / 60);
+    // Nace a 50 px de encender su origen y crece 1,7 px por fotograma: a los 30
+    // ha llegado a lo que hay junto al logo. Desde la esquina tardaría 50.
+    for (let i = 0; i < 30; i++) fotograma((i * 1000) / 60);
     expect(radio()).toBeGreaterThan(enReposo + 1);
 
-    for (let i = 24; i < 200; i++) fotograma((i * 1000) / 60);
+    for (let i = 30; i < 230; i++) fotograma((i * 1000) / 60);
     expect(radio()).toBe(enReposo);
+  });
+
+  it("las partículas no se amontonan con el tiempo", async () => {
+    lienzoPequeno();
+    let semilla = 1;
+    vi.mocked(Math.random).mockImplementation(() => (semilla = (semilla * 16_807) % 2_147_483_647) / 2_147_483_647);
+    await montar();
+
+    for (let i = 0; i < 1800; i++) {
+      ctx.arc.mockClear();
+      fotograma((i * 1000) / 60);
+    }
+
+    // Cada una se pinta una vez, o dos con el halo de la onda en el mismo sitio.
+    const sitios = [...new Map(ctx.arc.mock.calls.map(([x, y]) => [`${x},${y}`, { x, y }])).values()];
+    const cercanas = sitios.filter((a) => sitios.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 15));
+    expect(sitios).toHaveLength(16);
+    expect(cercanas).toHaveLength(0);
   });
 
   it("al desmontarse no deja el bucle vivo", async () => {
