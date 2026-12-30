@@ -81,19 +81,12 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "entre pasadas, `alembic upgrade` o los permisos del MCP. Para reintentar: "
             "«Re-run failed jobs» en el run.",
         )
-    if output("desplegar", "api_verificada") == "true":
-        if resultado("desplegar") == "success":
-            return (
-                "Entrega hecha, pero falló un paso después de migrar",
-                "La API sirve la versión nueva y las migraciones están aplicadas. Mirá en el job "
-                "«Migrar» qué falló; si fueron los permisos del MCP: `gh workflow run migrate.yml "
-                "-f mode=grants-mcp`.",
-            )
+    if output("desplegar", "api_verificada") == "true" and resultado("desplegar") == "success":
         return (
-            "Entrega a medias: la API sí, el MCP no",
-            "La API sirve la versión nueva, verificada. El servidor MCP no llegó a servirla: mirá "
-            "Render → tenderflow-mcp → Events. Después, `gh workflow run deploy.yml`; «Re-run "
-            "failed jobs» no sirve, porque se retira al ver que la API ya cambió.",
+            "Entrega hecha, pero falló un paso después de migrar",
+            "La API sirve la versión nueva y las migraciones están aplicadas. Mirá en el job "
+            "«Migrar» qué falló; si fueron los permisos del MCP: `gh workflow run migrate.yml "
+            "-f mode=grants-mcp`.",
         )
     if output("volver", "retirada") == "true":
         return (
@@ -122,6 +115,15 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "URGENTE: falló el deploy y también la vuelta atrás",
             "Ni la versión nueva ni la anterior pasaron la verificación. Mirá Render → "
             "tenderflow-api → Events y docs/runbooks/disaster-recovery.md.",
+        )
+    if output("desplegar", "api_verificada") == "true" or resultado("web") != "skipped":
+        return (
+            "Entrega: la API está bien, falló un paso posterior",
+            "La API sirve lo que debe. El run dice qué falló:\n\n"
+            "- El MCP: mirá Render → tenderflow-mcp → Events y lanzá `gh workflow run "
+            "deploy.yml`. «Re-run failed jobs» no lo reintenta.\n"
+            "- «Dar paso a la web»: «Re-run failed jobs», o «Force Promote» en Vercel. Sin esa "
+            "marca Vercel puede no publicar la web de este commit.",
         )
     return (
         "Entrega: el deploy no se verificó y no se volvió atrás",

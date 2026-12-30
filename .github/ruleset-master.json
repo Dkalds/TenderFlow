@@ -37,6 +37,9 @@
             "context": "SAST (bandit)"
           },
           {
+            "context": "Semgrep SAST (cambios del PR)"
+          },
+          {
             "context": "Docker build + Trivy scan"
           },
           {

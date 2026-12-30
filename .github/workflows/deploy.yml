@@ -130,6 +130,9 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  COMMIT_SHA: ${{ inputs.commit || github.sha }}
+
 jobs:
   deploy:
     name: Disparar deploy y verificar
@@ -143,7 +146,6 @@ jobs:
       servida: ${{ steps.espera.outcome == 'success' }}
       api_verificada: ${{ steps.smoke.outputs.verificada }}
     env:
-      COMMIT_SHA: ${{ inputs.commit || github.sha }}
       VUELTA_ATRAS: ${{ inputs.vuelta_atras }}
     steps:
       # En una vuelta atrás los scripts son los de ahora: los del commit viejo
@@ -425,3 +427,25 @@ jobs:
             echo "- MCP: $mcp"
             echo "- Resultado: $JOB_STATUS"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Vercel construye la web al integrar, pero no la publica hasta ver este estado en
+  # el commit (Vercel → tenderflow → Settings → Build and Deployment → Deployment
+  # Checks). Así una pantalla nueva no llega antes que la ruta que llama (ADR-042). En
+  # un job aparte: el token que escribe no convive con el código del repo.
+  web:
+    name: Dar paso a la web
+    needs: deploy
+    # Aunque `deploy` falle: el MCP va después de verificar la API.
+    if: "!cancelled() && !inputs.vuelta_atras && needs.deploy.outputs.api_verificada == 'true'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Marcar el commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
+            -f state=success -f "context=API lista para la web" \
+            -f "description=La API en producción sirve lo que esta web necesita"

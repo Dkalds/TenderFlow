@@ -12,6 +12,8 @@ name: Entrega continua (migrar y desplegar)
 #   lanzan a mano: credenciales, timeouts y verificación viven allí.
 # - **volver** redespliega el commit que servía antes. La BD no se toca: por eso
 #   solo se migra sola una migración que el código anterior aguanta.
+# - **web** marca el commit para que Vercel publique su web cuando no había nada que
+#   desplegar en la API; si lo había, lo marca `deploy.yml` al verificarla.
 # - **avisar** manda el correo cuando algo de lo anterior falla.
 #
 # Apagarla: variable de repo `ENTREGA_AUTOMATICA` = `off` (Settings → Secrets and
@@ -76,6 +78,7 @@ jobs:
       motivo: ${{ steps.plan.outputs.motivo }}
       servido: ${{ steps.plan.outputs.servido }}
       hora: ${{ steps.plan.outputs.hora }}
+      web: ${{ steps.plan.outputs.web }}
       smoke_previo: ${{ steps.smoke_previo.outcome }}
     env:
       COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -149,9 +152,11 @@ jobs:
       && (needs.migrar.result == 'success' || needs.migrar.result == 'skipped'
       || needs.migrar.outputs.migrada == 'true')
       && needs.migrar.outputs.superada != 'true'
+    # `statuses: write` lo usa solo su job `web`.
     permissions:
       contents: read
       actions: read
+      statuses: write
     uses: ./.github/workflows/deploy.yml
     with:
       commit: ${{ github.event.workflow_run.head_sha }}
@@ -177,9 +182,11 @@ jobs:
       && needs.desplegar.outputs.api_verificada != 'true'
       && needs.plan.outputs.anterior != ''
       && needs.plan.outputs.smoke_previo == 'success'
+    # `statuses: write` lo usa solo su job `web`.
     permissions:
       contents: read
       actions: read
+      statuses: write
     uses: ./.github/workflows/deploy.yml
     with:
       commit: ${{ needs.plan.outputs.anterior }}
@@ -192,9 +199,28 @@ jobs:
       DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
       SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
 
+  # Nada que desplegar en la API: la web de este commit ya puede publicarse.
+  web:
+    name: Dar paso a la web
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Marcar el commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
+            -f state=success -f "context=API lista para la web" \
+            -f "description=La API en producción sirve lo que esta web necesita"
+
   avisar:
     name: Avisar por correo
-    needs: [plan, migrar, desplegar, volver]
+    needs: [plan, migrar, desplegar, volver, web]
     if: >-
       !cancelled()
       && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
