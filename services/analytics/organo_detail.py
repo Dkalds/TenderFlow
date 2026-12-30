@@ -193,8 +193,7 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
     febrero de 2026 tiene tres años distintos pero solo dos marzos y dos
     febreros: todos los meses se dividían entre tres y la curva salía un tercio
     más baja, y un mes que cae dos veces valía lo mismo que uno que cae tres.
-    Es la misma regla que ``forecast_svc.get_estacionalidad_organo`` (nota T5
-    de ``docs/plans/2026-09-plan-arquitectura-v2.md``).
+    Es la misma regla que ``forecast_svc.get_estacionalidad_organo``.
 
     Un mes de calendario que no cae en el tramo no sale (no hay denominador);
     uno que cae y no tiene publicaciones tampoco, igual que antes: la serie

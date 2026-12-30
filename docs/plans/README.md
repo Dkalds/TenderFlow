@@ -10,16 +10,6 @@ implementación ya ejecutado se borra; queda en el historial de git.
 - [2026-10-plan-foco-piloto.md](2026-10-plan-foco-piloto.md) — del piloto al uso:
   que llegue, que sea verdad y menos superficie. Su D50 (no añadir superficie
   fuera del ciclo central) está revocada desde el 2026-11-02.
-- [2026-09-plan-arquitectura-v2.md](2026-09-plan-arquitectura-v2.md) — cerrar los
-  bucles abiertos de arquitectura y producto.
-- [2026-09-plan-arquitectura-v2-complementario.md](2026-09-plan-arquitectura-v2-complementario.md) —
-  lo que v2 dejó fuera; su
-  [estado de ejecución](2026-09-plan-arquitectura-v2-complementario-estado.md)
-  se lleva aparte.
-- [2026-09-plan-funcionalidades.md](2026-09-plan-funcionalidades.md) — lo que la
-  persona usuaria va a poder hacer.
-- [2026-09-plan-salida-al-mercado.md](2026-09-plan-salida-al-mercado.md) —
-  ejecución de la revisión del 2026-09-13.
 - [2026-09-indices-busqueda-propuestos.md](2026-09-indices-busqueda-propuestos.md) —
   índices para la búsqueda `q` y el filtro de tecnología (`v142`, `v143`).
 - [2026-09-spike-planes-anuales-placsp.md](2026-09-spike-planes-anuales-placsp.md) —

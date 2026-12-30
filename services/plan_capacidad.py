@@ -49,6 +49,8 @@ class TareaPlan(TramoOferta):
     pursuit_id: int
     tarea_id: int
     titulo: str
+    #: Título del expediente. Lo pone quien tiene las oportunidades; el plan no lo usa.
+    oportunidad: str | None = None
     cierre: date | None
 
 

@@ -5,7 +5,7 @@ tags: [runbook, operacion, migracion]
 # Runbook — ventana del núcleo tipado (T2: columnas sombra de `licitaciones`)
 
 **Qué hace este runbook:** lleva a producción las columnas sombra tipadas de
-`licitaciones` (T2 del [plan de arquitectura v2](../plans/2026-09-plan-arquitectura-v2.md)
+`licitaciones` (T2 del plan de arquitectura 2026-09 v2
 §6, y el P2 «Migrar `licitaciones.importe` de `real` a `double precision`» del
 [backlog](../IMPROVEMENT_BACKLOG.md)) sin reescribir la tabla ni tomar un lock
 exclusivo largo.
@@ -141,7 +141,9 @@ python -m scripts.backfill_nucleo_tipado --verificar
 | `importe_sin_sombra` | anotar | Importes que no caben en `numeric(14,2)` (≥ 1e12) o `NaN`: errores de parseo. Revisarlos a mano. |
 | `periodo_distinto` | **0** para poder mover la clave | Filas cuyo año-mes en UTC no coincide con el prefijo del texto (offset ≠ UTC que cruza medianoche a fin de mes). La clave canónica **sigue leyendo el texto** en cualquier caso; este número sólo decide si algún día puede dejar de hacerlo. |
 
-Anotar los cuatro números y la fecha en el ítem T2 del plan.
+Anotar los cuatro números y la fecha en el P2 «Migrar
+`licitaciones.importe` de `real` a `double precision`» del
+[backlog](../IMPROVEMENT_BACKLOG.md).
 
 ## Paso 5 — índices
 

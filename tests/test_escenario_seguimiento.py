@@ -282,6 +282,7 @@ def test_cu10_descartes_independientes_y_revision_del_equipo(client, api_db, mon
         assert vista["ids"] == [lic]
         (decision,) = vista["historial"]
         assert decision["cambio"] and decision["vigente"]
+        assert decision["titulo"] == "Implantación SAP S/4HANA"
         assert decision["motivo"] == "Plazo corto"
         assert lic not in {
             d["id_externo"]

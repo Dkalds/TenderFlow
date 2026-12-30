@@ -148,6 +148,10 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
     exigir(primera.put(url, json=validar), 422)
     exigir(segunda.put(url, json={**validar, "evidencias": {}}), 409)
     exigir(segunda.put(url, json={**validar, "doble": False}), 422)
+    # La primera persona no comprobó la firma: el aviso habla de la casilla, no de
+    # un cambio de versión que no ha ocurrido.
+    solo_firma = exigir(segunda.put(url, json={**validar, "firma": True}), 422)
+    assert "desmarca la casilla" in solo_firma["detail"]
     final = exigir(segunda.put(url, json=validar))
     assert final["vigente"] and not final["pendiente_segunda"]
     assert final["historial"][0]["evidencias"] == datos["evidencias"]
@@ -157,6 +161,15 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
     caducada = segunda.get(url).json()
     assert caducada["revisar"] and not caducada["vigente"]
     assert any("Evidencia caducada: DEUC.pdf" in aviso for aviso in caducada["avisos"])
+
+    # Con la firma ya comprobada, a la segunda persona solo le falta marcarla.
+    nueva = {**datos, "revision": 2, "huella": caducada["huella"], "firma": True}
+    exigir(primera.put(url, json=nueva))
+    sin_firma = {**nueva, "segunda": True, "revision": 3, "firma": False}
+    sin_marcar = exigir(segunda.put(url, json=sin_firma), 422)
+    assert "Comprueba la firma y marca su casilla" in sin_marcar["detail"]
+    # Un cambio de verdad sigue pidiendo otra primera revisión.
+    exigir(segunda.put(url, json={**sin_firma, "evidencias": {}}), 409)
 
 
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):

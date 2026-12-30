@@ -172,6 +172,8 @@ class RadarDismissal(BaseModel):
 
 class DecisionRadar(BaseModel):
     id_externo: str
+    #: ``None`` si el expediente ya no está en la base: el descarte le sobrevive.
+    titulo: str | None = None
     equipo: bool
     autor_id: int | None
     creado: datetime

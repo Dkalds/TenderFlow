@@ -111,7 +111,7 @@ export function RadarDescartes({ consola }: { consola: RadarConsola }) {
                     className="text-primary font-medium underline"
                     href={`/detalle?lic=${encodeURIComponent(d.id_externo)}`}
                   >
-                    {d.id_externo}
+                    {d.titulo ?? d.id_externo}
                   </a>
                   {" · "}
                   {d.equipo ? "Equipo" : "Personal"} · {formatFechaExpediente(d.creado)}

@@ -149,7 +149,7 @@ en un documento de SLO es peor que ninguna.
 
 Qué hay que hacer cuando el run ocurra: anotar aquí segundos por página y coste
 por corrida, y decidir si el tope de páginas es el adecuado. S8.3 del
-[plan 2026-09 v2](plans/2026-09-plan-arquitectura-v2.md) lo pide explícitamente,
+plan 2026-09 v2 lo pide explícitamente,
 y el riesgo que declara ese ítem —«medio, coste de OCR»— no se puede cerrar sin
 este dato.
 

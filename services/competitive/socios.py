@@ -16,7 +16,6 @@ Lo que este módulo **no** propone
   empresa del segmento en :func:`claves_de_la_organizacion`, y esas claves
   salen tanto de las sugerencias como de la lista de líderes —que es
   literalmente el «contra quién se va»—.
-- Competidores marcados como excluidos.
 - Nada cuando no hay datos suficientes: lista vacía **declarada**, no un top-5
   de empresas irrelevantes que llenen el hueco.
 """

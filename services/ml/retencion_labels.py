@@ -44,8 +44,8 @@ vez (:class:`_IndiceServing`).
 
 Si se cambia el emparejamiento, auditar otra muestra a mano con
 ``python scripts/audit_retencion.py`` (acceptance: precisión ≥90% sobre 50 pares;
-la medida vigente está en el RFC). Con ``--resueltos`` audita los
-vencimientos que el scoring da por resueltos (:func:`muestra_resueltos`).
+la medida vigente está en ``docs/runbooks/model-rollback.md``). Con ``--resueltos``
+audita los vencimientos que el scoring da por resueltos (:func:`muestra_resueltos`).
 """
 
 from __future__ import annotations
@@ -89,8 +89,8 @@ VENTANA_ANTICIPACION_MESES = 6
 
 # Parecido mínimo del título (coseno TF-IDF por palabras, :class:`_Titulos`) para
 # que una candidata sea la sucesora. Sin mirar el título, solo lo eran 14 de 48
-# pares revisados (quién y cómo, en el RFC). Con el umbral y los tres descartes de abajo lo son 47
-# de 48 en una muestra que no se usó para elegirlos (otros 4 pares, dudosos;
+# pares revisados (quién y cómo, en docs/runbooks/model-rollback.md). Con el umbral
+# y los tres descartes de abajo lo son 47 de 48 en una muestra que no se usó para elegirlos (otros 4 pares, dudosos;
 # 2026-12-26). El coseno pesa la palabra rara: «soporte SAP ECC» y «soporte SAP
 # Gateway» casi empatan por trigramas y no son el mismo contrato.
 UMBRAL_TITULO = 0.85

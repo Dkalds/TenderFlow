@@ -40,7 +40,7 @@ tags: [adr]
 - **Relacionado:** [ADR-028](ADR-028-cola-de-trabajo-y-worker.md) (el worker que
   aloja el plano), [ADR-019](ADR-019-observabilidad-desplegada.md) (dónde queda
   el registro de ejecuciones cuando se apaga Actions)
-- **Cierra:** D43 del [plan de salida al mercado](../plans/2026-09-plan-salida-al-mercado.md)
+- **Cierra:** D43 del plan de salida al mercado (2026-09)
 
 ---
 

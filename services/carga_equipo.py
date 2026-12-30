@@ -202,4 +202,7 @@ def carga_del_equipo(
                 cierres,
                 simulacion,
             )
+            titulos = {f["pursuit_id"]: f["titulo"] for f in filas}
+            for tarea in carga.plan.tareas:
+                tarea.oportunidad = titulos[tarea.pursuit_id]
         return carga

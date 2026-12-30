@@ -13,7 +13,7 @@ usa listas de candidatos por concepto (``_FIELD_CANDIDATES``) tolerantes a
 variaciones de nombre entre versiones del dataset.
 
 Los títulos/órganos en catalán se ingieren tal cual (el clasificador char_wb
-tolera catalán; ver acceptance criteria del RFC).
+tolera catalán).
 
 Uso directo (backfill o cron):
     python -m scraper.connectors.pscp                     # incremental
