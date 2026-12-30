@@ -76,7 +76,7 @@ export function cpvFamilyLabel(code: string | null | undefined): string {
  * no es ni bueno ni malo para quien mira, así que no lleva verde ni rojo. Sin
  * variación, el detalle de la cifra.
  */
-export function variacionFrenteAnterior(delta: number | null | undefined, detalle: string): string {
+export function variacionFrenteAnterior(delta: number | null | undefined, detalle?: string): string | undefined {
   if (delta == null) return detalle;
   return `${delta >= 0 ? "+" : ""}${formatPercent(delta)} frente al periodo anterior`;
 }
