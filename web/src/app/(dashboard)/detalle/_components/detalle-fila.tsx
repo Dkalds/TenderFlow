@@ -19,8 +19,9 @@ const SEPARADOR = <span aria-hidden="true">·</span>;
  *
  * Tres formas del mismo dato: cómoda (título, contexto y expediente), compacta
  * (una línea) y con la ficha al lado (título y órgano, importe con su plazo y
- * score). Por debajo de `md`, tarjeta: título y score arriba, importe y plazo
- * al pie.
+ * score). Por debajo de `md`, tarjeta: título, órgano, códigos y una línea con
+ * importe, plazo, estado y tecnología. La casilla y la estrella van en el margen
+ * izquierdo y el score en la esquina, fuera del flujo, para que quepan cuatro.
  *
  * Los dos filtros cruzados (CCAA y Tecnología) son botones porque filtran; lo
  * demás es dato.
@@ -59,7 +60,7 @@ export function DetalleFila({
   onToggleTecnologia: (tecnologia: string) => void;
 }) {
   const plazo = plazoVisual(row.fecha_limite);
-  const celda = compact ? "py-1 align-middle" : "py-2";
+  const celda = compact ? "py-1 align-middle" : "py-1.5";
   return (
     <tr
       data-detalle-row={isCursor ? "cursor" : undefined}
@@ -85,10 +86,10 @@ export function DetalleFila({
         !open &&
           "[&:active:not(:has(button:active))]:bg-primary-selected [&:active:not(:has(button:active))]:duration-0",
         isCursor && !open && "ring-primary-line ring-1 ring-inset",
-        "max-md:flex max-md:h-auto max-md:flex-wrap max-md:items-start max-md:gap-2 max-md:px-4 max-md:py-3 max-md:[&>td]:p-0",
+        "max-md:flex max-md:h-auto max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:gap-y-1.5 max-md:py-3 max-md:pr-4 max-md:pl-11 max-md:[&>td]:p-0",
       )}
     >
-      <td className={cn("px-1 pl-6 max-md:order-1 max-md:w-5", celda)}>
+      <td className={cn("px-1 pl-6 max-md:absolute max-md:top-3 max-md:left-4", celda)}>
         <Checkbox
           className="diana-tactil relative mt-0.5 block h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // diana de 26 px con ratón y de 44 con el dedo
           aria-label={`Seleccionar ${row.titulo}`}
@@ -97,13 +98,9 @@ export function DetalleFila({
           onClick={(event) => event.stopPropagation()}
         />
       </td>
-      <td className={cn("max-md:order-4 max-md:-mt-0.5 max-md:-mr-4 max-md:-ml-1.5 max-md:w-10.5", celda)}>
-        <div
-          className={cn(
-            "flex items-center gap-1 max-md:flex-row-reverse max-md:justify-end max-md:gap-0",
-            !compact && "md:-mt-0.5",
-          )}
-        >
+      {/* Bajo la casilla: su diana de 44 px acaba donde empieza la de la estrella. */}
+      <td className={cn("max-md:absolute max-md:top-13 max-md:left-1.25", celda)}>
+        <div className={cn("flex items-center gap-1 max-md:gap-0", !compact && "md:-mt-0.5")}>
           {/* El punto lo dice un texto `sr-only` y la `Pista` lo enseña al
               puntero, sin sumar una parada de tabulación por fila. */}
           <span className="grid w-1.5 flex-none place-items-center">
@@ -124,22 +121,22 @@ export function DetalleFila({
             icono="estrella"
             nombreAccesible={{ seguir: "Añadir a favoritos", dejar: "Quitar de favoritos" }}
             clases={{
-              base: "tf-pressable grid h-6 w-6 place-items-center rounded-md",
+              base: "tf-pressable max-md:diana-tactil grid h-6 w-6 place-items-center rounded-md",
               activo: "text-primary",
               inactivo: "text-muted-foreground",
             }}
           />
         </div>
       </td>
-      {/* La base reserva el sitio de la casilla y el score: los tres llenan la primera línea de la tarjeta. */}
-      <td className={cn("min-w-0 px-2 max-md:order-2 max-md:flex-1 max-md:basis-[calc(100%-5.5rem)]", celda)}>
+      <td className={cn("min-w-0 px-2 max-md:basis-full", celda)}>
         <div className={cn("min-w-0", compact && "md:flex md:items-baseline md:gap-3")}>
           {/* El texto entero va en el DOM (lo recorta el CSS, así que el lector
               lo lee completo) y la `Pista` lo enseña al puntero. */}
           <Pista contenido={row.titulo}>
             <span
               className={cn(
-                "text-tf-body leading-snug text-pretty",
+                // En la tarjeta deja libre la esquina del score, también si el título es de una línea.
+                "text-tf-body leading-snug text-pretty max-md:min-h-6 max-md:pr-12",
                 compact ? "max-md:line-clamp-2 md:min-w-0 md:truncate" : "line-clamp-2",
                 open ? "text-foreground font-semibold" : "font-medium",
               )}
@@ -190,7 +187,7 @@ export function DetalleFila({
             >
               {/* El número de expediente, no la clave: `expediente` es el id sin
                   prefijo de fuente ni órgano (fase A del RFC de identidad PLACSP). */}
-              <span className="min-w-[10ch] truncate">{row.expediente ?? row.id_externo}</span>
+              <span className="truncate md:min-w-[10ch]">{row.expediente ?? row.id_externo}</span>
               {row.cpv && (
                 // Sin ancho para los tres, el CPV se lee en la ficha.
                 <span className="flex flex-none gap-1.5 md:max-xl:hidden">
@@ -200,9 +197,12 @@ export function DetalleFila({
               )}
               {row.fecha_publicacion && (
                 <>
-                  {/* En la tarjeta la fecha suele caer a otra línea y el punto quedaría colgando. */}
+                  {/* En la tarjeta la fecha cae a otra línea si el expediente es largo, y el punto quedaría colgando. */}
                   <span className="max-md:hidden">{SEPARADOR}</span>
-                  <span className="min-w-0 truncate">pub. {formatFechaExpediente(row.fecha_publicacion)}</span>
+                  {/* En sans hasta `lg`: en mono no cabía junto al expediente. */}
+                  <span className="min-w-0 truncate max-lg:font-sans">
+                    pub. {formatFechaExpediente(row.fecha_publicacion)}
+                  </span>
                 </>
               )}
             </div>
@@ -210,12 +210,13 @@ export function DetalleFila({
         </div>
       </td>
       {!conFicha && (
-        <td className={cn("min-w-0 px-1 max-md:order-6 max-md:-mt-0.5 max-md:flex-1 max-md:basis-0", celda)}>
+        // En la tarjeta cierra la línea del importe: se recorta a lo que queda y solo baja si no le quedan 56 px.
+        <td className={cn("min-w-0 px-1 max-md:order-last max-md:flex-1 max-md:basis-14", celda)}>
           <RotuloMovil columna="tecnologia" />
           <Tecnologia row={row} activo={tecOn} onToggle={onToggleTecnologia} />
         </td>
       )}
-      <td className={cn("tf-tnum text-tf-body px-2 text-right font-semibold whitespace-nowrap max-md:order-5", celda)}>
+      <td className={cn("tf-tnum text-tf-body px-2 text-right font-semibold whitespace-nowrap", celda)}>
         <RotuloMovil columna="importe" />
         {compact ? formatCompactCurrency(row.importe) : formatCurrency(row.importe)}
         {conFicha &&
@@ -228,12 +229,7 @@ export function DetalleFila({
           ))}
       </td>
       {!conFicha && (
-        <td
-          className={cn(
-            "px-2 whitespace-nowrap max-md:order-7 max-md:flex max-md:items-baseline max-md:gap-1.5",
-            celda,
-          )}
-        >
+        <td className={cn("px-2 whitespace-nowrap max-md:flex max-md:items-baseline max-md:gap-1.5", celda)}>
           <RotuloMovil columna="fecha_limite" />
           {row.fecha_limite ? (
             <>
@@ -252,9 +248,7 @@ export function DetalleFila({
           className={cn(
             "px-1",
             // En la tarjeta solo se ve el estado que cambia algo: publicada es lo normal.
-            estadoLabel(row.estado) === "Publicada"
-              ? "max-md:sr-only"
-              : "max-md:order-8 max-md:basis-full max-md:pl-7!",
+            estadoLabel(row.estado) === "Publicada" ? "max-md:sr-only" : "max-md:flex",
             celda,
           )}
         >
@@ -264,7 +258,7 @@ export function DetalleFila({
           <StatusBadge value={row.estado} kind="estado" className="text-tf-micro" />
         </td>
       )}
-      <td className={cn("px-1 pr-6 text-right max-md:order-3", celda)}>
+      <td className={cn("px-1 pr-6 text-right max-md:absolute max-md:top-3 max-md:right-4", celda)}>
         <RotuloMovil columna="score" />
         <Pista contenido={row.band ?? "Sin puntuar"}>
           <CotaScore score={row.score} banda={row.band} className={cn(!compact && "md:-mt-0.5")} />

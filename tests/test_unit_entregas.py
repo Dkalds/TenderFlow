@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -313,6 +314,32 @@ def test_se_vuelve_a_avisar_si_cambia_el_motivo_o_hubo_una_entrega(
     github.run("entrega.yml", _COMMIT, _VERIFICADO)
     avisar_entrega.main()
     assert len(correos) == 2
+
+
+# ── Desde cuándo está algo en producción (ADR-047) ───────────────────────────
+
+
+def test_que_ha_servido_produccion_en_los_ultimos_dias(github: _GitHub) -> None:
+    ahora = datetime(2026, 1, 20, tzinfo=UTC)  # el límite de 7 días es el día 13
+
+    def desplegar(workflow: str, commit: str, dia: int, job: Any, **campos: Any) -> None:
+        hora = f"2026-01-{dia}T10:00:00Z"
+        github.run(
+            workflow, commit, [job | {"completed_at": hora}],
+            run_started_at=hora, created_at=hora, **campos,
+        )  # fmt: skip
+
+    assert entregas.en_produccion_desde(_REPO, 7, ahora) is None
+    viejo, malo, vuelta = "a" * 40, "b" * 40, "c" * 40
+    desplegar("entrega.yml", viejo, 11, _VERIFICADO[0])
+    desplegar("entrega.yml", malo, 12, _DESHECHO[0], conclusion="failure")
+    assert entregas.en_produccion_desde(_REPO, 7, ahora) == [viejo]
+    # Una entrega de esta semana desciende de lo que servía; una vuelta a mano, no.
+    desplegar("entrega.yml", malo, 15, _VERIFICADO[0])
+    desplegar(
+        "deploy.yml", malo, 16, _VERIFICADO[0], display_title=f"Deploy de {vuelta} (vuelta atrás)"
+    )
+    assert entregas.en_produccion_desde(_REPO, 7, ahora) == [viejo, vuelta]
 
 
 def test_si_no_se_sabe_si_se_aviso_se_avisa(

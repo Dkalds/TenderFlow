@@ -70,7 +70,7 @@ describe("Table components", () => {
 });
 
 describe("CABECERA_COLUMNA", () => {
-  it("TableHead la usa: sans en versal a 11 px, sin mono", () => {
+  it("TableHead la usa: sans en versal a 12 px, sin mono", () => {
     render(
       <Table>
         <TableHeader>
@@ -85,7 +85,7 @@ describe("CABECERA_COLUMNA", () => {
     expect(th.className).not.toMatch(/font-mono|text-\[/);
   });
 
-  it("es la única versal: sans, 11 px y un tracking corto", () => {
+  it("es la única versal: sans, 12 px y un tracking corto", () => {
     expect(CABECERA_COLUMNA).toContain("uppercase");
     expect(CABECERA_COLUMNA).toContain("text-tf-micro");
     expect(CABECERA_COLUMNA).not.toContain("font-mono");

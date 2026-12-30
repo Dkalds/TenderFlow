@@ -6,9 +6,8 @@ import { describedBy, idError } from "@/lib/forms/campo";
  * Un campo de formulario: etiqueta, control, pista y error, con una sola
  * jerarquía para toda la app.
  *
- * La etiqueta va a 12 px (`text-tf-meta font-medium`), **por debajo** del
- * título del panel (13 px) y no por encima: con el `Label` de shadcn a 14 px
- * copiado a mano, las pantallas de configuración tenían la etiqueta del campo
+ * La etiqueta va en `text-tf-meta font-medium`, **por debajo** del título del
+ * panel (`tf-lede`) y no por encima: con el `Label` de shadcn copiado a mano, las pantallas de configuración tenían la etiqueta del campo
  * más grande que el título de la tarjeta que la contenía.
  *
  * Accesibilidad (contrato S7.2 de `lib/forms/campo.tsx`): la pista y el error

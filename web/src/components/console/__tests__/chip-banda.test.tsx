@@ -1,5 +1,5 @@
 /**
- * `ChipBanda` y `CotaScore`: la puntuación pintada como altitud, sobre los
+ * `ChipBanda` y `CotaScore`: la puntuación pintada como profundidad, sobre los
  * tokens `--cota-*`. El contraste de cada par lo mide `contraste-tokens.test.ts`.
  */
 import { describe, it, expect } from "vitest";
@@ -44,7 +44,7 @@ describe("ChipBanda", () => {
     expect(chip).toHaveClass("ml-2", "text-tf-meta");
   });
 
-  it("la talla por defecto es la de filas: 11 px", () => {
+  it("la talla por defecto es la de filas: 12 px", () => {
     render(<ChipBanda banda="Tibia" />);
     expect(screen.getByText("Tibia")).toHaveClass("h-5", "text-tf-micro");
   });

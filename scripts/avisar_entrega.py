@@ -77,9 +77,9 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
     if resultado("migrar") not in ("success", "skipped") and not migrada:
         return (
             "Entrega: falló la migración",
-            "La API sigue en la versión anterior. Mirá en el run si fue la espera de un hueco "
-            "entre pasadas, `alembic upgrade` o los permisos del MCP. Para reintentar: "
-            "«Re-run failed jobs» en el run.",
+            "La API sigue en la versión anterior. Mirá en el run si fue el ensayo en una copia "
+            "(entonces producción no cambió), la espera de un hueco entre pasadas, `alembic "
+            "upgrade` o los permisos del MCP. Para reintentar: «Re-run failed jobs» en el run.",
         )
     if output("desplegar", "api_verificada") == "true" and resultado("desplegar") == "success":
         return (

@@ -14,7 +14,7 @@ import { useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { diaISO, formatFechaExpediente } from "@/lib/utils";
+import { cn, diaISO, formatFechaExpediente } from "@/lib/utils";
 import { ImportarEmpresaBanda } from "./importar-empresa-banda";
 
 const CAMPOS = ["tecnologia", "ccaa", "organo", "cpv", "q"] as const;
@@ -223,11 +223,12 @@ export default function Descubrir() {
     enabled: !!busqueda && !empresa,
   });
   return (
-    <div className="border-divider text-tf-meta space-y-2 border-b px-3.5 py-3">
-      <h3 className="text-tf-body font-semibold">Encuentra licitaciones para tu empresa</h3>
+    // Una línea (`basis-240`, la que deja escribir un nombre entero); lo que sale al buscar baja a la suya.
+    <div className="text-tf-meta flex min-w-0 grow basis-240 flex-wrap items-center gap-2 [&>:nth-child(n+3)]:basis-full">
+      <h3 className="font-semibold">Encuentra licitaciones para tu empresa</h3>
       {empresa ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {empresa === "manual" ? "Elige al menos un criterio" : empresa.nombre_canonico}
             <Button type="button" size="sm" variant="ghost" onClick={() => setEmpresa(null)}>
               Volver a buscar
@@ -237,23 +238,27 @@ export default function Descubrir() {
         </>
       ) : (
         <>
-          <form className="flex flex-wrap items-end gap-2" action={() => setBusqueda(texto.trim())}>
-            <label htmlFor="buscar-empresa-inicial" className="min-w-0 grow basis-44 space-y-1 sm:max-w-sm">
-              <span className={ROTULO_DATO}>Nombre o NIF de tu empresa</span>
-              <Input
-                id="buscar-empresa-inicial"
-                value={texto}
-                maxLength={200}
-                onChange={(evento) => {
-                  setTexto(evento.target.value);
-                  setBusqueda("");
-                }}
-              />
+          <form
+            className="flex min-w-0 flex-1 basis-2xl flex-wrap items-center gap-2"
+            action={() => setBusqueda(texto.trim())}
+          >
+            <label htmlFor="buscar-empresa-inicial" className={cn(ROTULO_DATO, "max-lg:basis-full")}>
+              Nombre o NIF de tu empresa
             </label>
-            <Button type="submit" disabled={!texto.trim()}>
+            <Input
+              id="buscar-empresa-inicial"
+              className="h-8 w-auto min-w-0 flex-1 basis-32 sm:max-w-sm md:h-7"
+              value={texto}
+              maxLength={200}
+              onChange={(evento) => {
+                setTexto(evento.target.value);
+                setBusqueda("");
+              }}
+            />
+            <Button type="submit" size="sm" disabled={!texto.trim()}>
               Buscar empresa
             </Button>
-            <Button type="button" variant="outline" onClick={() => setEmpresa("manual")}>
+            <Button type="button" size="sm" variant="outline" onClick={() => setEmpresa("manual")}>
               Elegir criterios a mano
             </Button>
           </form>

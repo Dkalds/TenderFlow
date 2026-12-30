@@ -47,7 +47,7 @@ describe("Badge", () => {
     expect(clases).not.toContain("bg-primary ");
   });
 
-  it("la talla sm baja a 11 px", () => {
+  it("la talla sm baja a 12 px", () => {
     const { container } = render(<Badge size="sm">x</Badge>);
     expect(container.firstChild).toHaveClass("text-tf-micro", "h-5");
   });

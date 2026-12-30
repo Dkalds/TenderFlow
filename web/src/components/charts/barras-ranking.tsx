@@ -8,8 +8,8 @@ import { chartClickField } from "@/lib/chart-interaction";
 /** La cifra escrita junto a su barra: en tinta, no en el color de la serie. */
 export const ROTULO_BARRA = { fill: "hsl(var(--foreground))", fontSize: 12 } as const;
 
-/** Ancho medio de una letra a 11 px, para recortar el nombre a lo que cabe en su columna. */
-const ANCHO_LETRA = 6;
+/** Ancho medio de una letra a 12 px, para recortar el nombre a lo que cabe en su columna. */
+const ANCHO_LETRA = 6.5;
 
 /**
  * Las barras horizontales de la casa: nombre a la izquierda, cifra al final de

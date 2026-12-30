@@ -20,7 +20,16 @@ import { SelectorOrganos } from "./selector-organos";
  * Ayuntamiento de Madrid y sus seis órganos— es donde el equipo le pone el
  * nombre con el que lo reconoce.
  */
-export function NuevaCuentaDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function NuevaCuentaDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Quien lo abre decide a dónde vuelve el foco si su botón ya no está. */
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const [organos, setOrganos] = React.useState<string[]>([]);
   const [nombre, setNombre] = React.useState("");
   const [nota, setNota] = React.useState("");
@@ -38,7 +47,10 @@ export function NuevaCuentaDialog({ open, onOpenChange }: { open: boolean; onOpe
 
   return (
     <Dialog open={open} onOpenChange={cerrar}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto p-5">
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto p-5"
+      >
         <DialogTitle>Nueva cuenta</DialogTitle>
         <DialogDescription className="mt-1">
           Un cliente y sus órganos de contratación. Todo el equipo recibirá en la campana sus publicaciones nuevas y los

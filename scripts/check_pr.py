@@ -10,8 +10,10 @@
 * **Migración a mano**: una migración nueva que no es aditiva para la entrega de
   todo lo que se integre después, hasta que alguien la aplique (ADR-042). El PR lo
   dice antes, con una línea ``Migración: <quién la aplica y cuándo>``.
+* **Ampliar y contraer**: esa migración declara además cuál la preparó, y tiene que
+  llevar 7 días en producción (``scripts/contraer_migracion.py``, ADR-047).
 
-Las tres últimas miran la descripción, así que solo corren con ``--pr``
+Todas menos la primera miran la descripción o los runs de Actions, así que solo corren con ``--pr``
 (``.github/workflows/pr-title.yml``, que la pasa por ``PR_BODY``). Sin él, que es
 como corre en ``make gates``, comprueba las migraciones integradas. Clasificar una
 migración nueva necesita las dependencias de la API; lo demás, nada.
@@ -109,6 +111,27 @@ def migraciones_a_mano(root: Path, nuevas: Sequence[str]) -> list[str]:
     return a_mano or [f"{', '.join(nuevas)}, sin clasificar: {proceso.stderr.strip()[-300:]}"]
 
 
+def migraciones_sin_preparar(root: Path, nuevas: Sequence[str], historial: str) -> list[str]:
+    """Lo que le falta a una migración no aditiva para entrar (``contraer_migracion.py``)."""
+    if not nuevas:
+        return []
+    proceso = subprocess.run(  # nosec B603 -- argv fijo, las rutas salen de git
+        [
+            sys.executable, "scripts/contraer_migracion.py", "juzgar",
+            f"--historial={historial}", *nuevas,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )  # fmt: skip
+    if proceso.returncode == 0:
+        return []
+    fallos = re.findall(r"^CONTRAER (.+)$", proceso.stdout, re.M)
+    return fallos or [f"{', '.join(nuevas)}, sin comprobar: {proceso.stderr.strip()[-300:]}"]
+
+
 def codigo_tocado(numstat: str) -> tuple[int, bool]:
     """Líneas de código añadidas, y si hay algo que revisar (borrar también cuenta).
 
@@ -171,10 +194,14 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
     ]
     if args.pr:
         numstat = _git(root, "diff", "--numstat", "--no-renames", f"{args.base}...HEAD") or ""
+        nuevas = migraciones_nuevas(root, args.base)
         fallos += fallos_de_la_descripcion(
             os.environ.get("PR_BODY", ""),
             *codigo_tocado(numstat),
-            migraciones_a_mano(root, migraciones_nuevas(root, args.base)),
+            migraciones_a_mano(root, nuevas),
+        )
+        fallos += migraciones_sin_preparar(
+            root, nuevas, os.environ.get("HISTORIAL_DE_ENTREGAS", "")
         )
     for fallo in fallos:
         print(fallo)

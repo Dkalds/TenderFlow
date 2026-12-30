@@ -30,7 +30,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  * - Clic en una marca = filtrar el ámbito, no navegar.
  *
  * Reglas de dibujo (las que estos primitivos fijan para toda la consola):
- * - **Rótulos de dato** en sans, en frase y a 11 px (`ROTULO_DATO`). Sin mono,
+ * - **Rótulos de dato** en sans, en frase y a 12 px (`ROTULO_DATO`). Sin mono,
  *   sin versal, sin tracking. La versal queda solo en las cabeceras de columna
  *   de tabla (`CABECERA_COLUMNA` de `@/components/ui/table`).
  * - **Mono** solo para identificadores y código (expediente, CPV, NIF, claves,
@@ -38,7 +38,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  *   sans; el `tnum` ya viene del body.
  * - **Cifra de KPI** en la display, a 26 px (20 si la celda es estrecha), en
  *   `StatCell`, que es el KPI canónico. Una por tira puede ir `destacado` (32 px).
- * - **Título de panel** a 15 px (`PanelTitle`): manda sobre las filas de 13.
+ * - **Título de panel** a 16 px (`PanelTitle`): manda sobre las filas de 14.
  * - **Superficies** opacas (`bg-card`), sin degradados ni sombra. El énfasis de
  *   un panel es su borde (`tono`), nunca un relleno de color.
  * - **Tintes**: `/5` hover, `/10` seleccionado o chip, `/15` énfasis fuerte;
@@ -58,7 +58,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
 
 /**
  * Rótulo de un dato (etiqueta de KPI, de `Fact`, de un par clave-valor): sans,
- * en frase, a 11 px. Una sola receta para toda la consola; antes había ~29
+ * en frase, a 12 px. Una sola receta para toda la consola; antes había ~29
  * combinaciones de mono, versal y tracking para el mismo papel.
  */
 export const ROTULO_DATO = "text-tf-micro font-medium text-muted-foreground";
@@ -148,7 +148,7 @@ export function PanelTitle({
 }
 
 /**
- * Rótulo de sección dentro de un panel o de un inspector: en frase, a 12 px,
+ * Rótulo de sección dentro de un panel o de un inspector: en frase, a 13 px,
  * semibold y en gris. `hint` va a la derecha (un recuento, una fecha).
  */
 export function SectionTitle({
@@ -241,7 +241,7 @@ const PULSABLE_SOBRE_TARJETA =
  *
  * La cifra va en la display, seminegrita y con cifras tabulares: a 26 px si la
  * celda mide 11 rem o más y a 20 si es más estrecha, para no cortar un importe.
- * El rótulo, a 11 px en frase (`ROTULO_DATO`).
+ * El rótulo, a 12 px en frase (`ROTULO_DATO`).
  */
 export function StatCell({
   label,
@@ -457,6 +457,7 @@ export function PanelEmpty({
   icon: Icono,
   action,
   size = "md",
+  muestra,
   height,
   className,
 }: {
@@ -474,13 +475,18 @@ export function PanelEmpty({
    * izquierda, con titular y su siguiente paso en `action`.
    */
   size?: "linea" | "sm" | "md" | "pagina";
+  /**
+   * Solo con `pagina`: lo que se verá aquí cuando haya datos, con los nombres
+   * reales de las columnas o de las fases y una línea que explica cada una.
+   */
+  muestra?: ReadonlyArray<{ titulo: string; descripcion: string }>;
   height?: number;
   className?: string;
 }) {
   const enLinea = size === "linea";
   const dePagina = size === "pagina";
   const icono = Icono ? <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" /> : null;
-  return (
+  const vacio = (
     <div
       // `status` y no un div mudo: pasar de «cargando» a «no hay nada» es un
       // cambio de estado que el lector de pantalla tiene que oír.
@@ -522,6 +528,30 @@ export function PanelEmpty({
       </div>
     </div>
   );
+  if (!muestra) return vacio;
+  // Fuera del `status`: el aviso que oye el lector de pantalla es el de arriba.
+  return (
+    <div>
+      {vacio}
+      <dl
+        aria-label="Lo que verás aquí"
+        className="grid gap-x-6 gap-y-3 px-5 pb-8 md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] md:px-8 md:pb-12"
+      >
+        {muestra.map(({ titulo, descripcion }) => (
+          <div key={titulo} className="border-divider flex flex-col border-t pt-3">
+            <dt className="text-tf-meta font-semibold">{titulo}</dt>
+            <dd className="text-muted-foreground text-tf-micro mt-0.5">{descripcion}</dd>
+            {/* Huecos, no filas de ejemplo: un dato inventado se tomaría por real (ADR-014). */}
+            <dd aria-hidden="true" className="mt-auto hidden gap-2 pt-4 md:grid">
+              <span className="bg-muted h-3 w-5/6 rounded-sm" />
+              <span className="bg-muted h-3 w-3/5 rounded-sm opacity-60" />
+              <span className="bg-muted h-3 w-2/3 rounded-sm opacity-30" />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 /**
@@ -543,6 +573,7 @@ export function PanelError({
   message,
   detail,
   onRetry,
+  action,
   variant = "bloque",
   height,
   className,
@@ -552,6 +583,8 @@ export function PanelError({
   message?: React.ReactNode;
   detail?: React.ReactNode;
   onRetry?: () => void;
+  /** La salida cuando reintentar no basta: el enlace a la lista de la que cuelga. */
+  action?: React.ReactNode;
   variant?: "bloque" | "inline";
   height?: number;
   className?: string;
@@ -578,11 +611,16 @@ export function PanelError({
             {texto && <p className="text-tf-meta text-muted-foreground mt-0.5">{texto}</p>}
           </div>
         </div>
-        {onRetry && (
-          <Button type="button" variant="outline" size="sm" onClick={onRetry} className="mt-3 ml-6">
-            <RotateCcw aria-hidden="true" />
-            Reintentar
-          </Button>
+        {(onRetry || action) && (
+          <div className="mt-3 ml-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {onRetry && (
+              <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                <RotateCcw aria-hidden="true" />
+                Reintentar
+              </Button>
+            )}
+            {action}
+          </div>
         )}
         {tecnico && (
           <details className="text-tf-meta text-muted-foreground mt-2.5 ml-6">

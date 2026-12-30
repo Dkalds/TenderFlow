@@ -24,8 +24,8 @@ import * as React from "react";
 export const MQ_INSPECTOR_SHEET = "(min-width: 48rem)";
 /**
  * El Radar es tabla desde `lg`, no desde `md`. Su rejilla (`RADAR_GRID`) suma
- * ~680 px fijos antes del título, y a 768 px de pantalla, con el rail de 84,
- * quedan 684: el título no cabría. Entre `md` y `lg` el Radar usa la ficha (la de móvil, que ya cabe) y conserva el inspector
+ * ~680 px fijos antes del título, y a 768 px de pantalla, con el rail de 92,
+ * quedan 676: el título no cabría. Entre `md` y `lg` el Radar usa la ficha (la de móvil, que ya cabe) y conserva el inspector
  * como `Sheet`: la ficha lleva «Ver ficha». Detalle no pasa por aquí.
  */
 export const MQ_TABLA_RADAR = "(min-width: 64rem)";

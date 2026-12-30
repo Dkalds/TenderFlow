@@ -3,10 +3,16 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { Check } from "lucide-react";
-import { EnlaceIr, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { Check, Info } from "lucide-react";
+import { EnlaceIr, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  ambitoIntroVista,
+  ambitoIntroVistaEnServidor,
+  marcarAmbitoIntroVista,
+  suscribirAmbitoIntro,
+} from "@/components/onboarding/ambito-intro";
 import {
   estaDescartado,
   estaDescartadoEnServidor,
@@ -25,10 +31,15 @@ import {
 } from "@/components/onboarding/pasos";
 import { registrarEvento } from "@/lib/analytics";
 import { useSenalesOnboarding } from "@/hooks/use-estado-onboarding";
-import { useActiveOrganizationId } from "@/hooks/use-organization";
+import { useActiveOrganizationId, useRolActivo } from "@/hooks/use-organization";
 
 const Descubrir = dynamic(() => import("./descubrir"), {
-  loading: () => <p role="status">Cargando búsqueda…</p>,
+  // Con el ancho y el alto de la búsqueda, para que nada salte al llegar.
+  loading: () => (
+    <p role="status" className="text-tf-meta text-muted-foreground min-h-7 min-w-0 grow basis-240">
+      Cargando búsqueda…
+    </p>
+  ),
 });
 
 /**
@@ -57,6 +68,11 @@ const Descubrir = dynamic(() => import("./descubrir"), {
  * (`posicionDe`). Con alguno sin comprobar se queda abajo: subirla sería
  * afirmar una cuenta vacía que puede no serlo, la misma regla que la tiene
  * oculta mientras carga.
+ *
+ * **Un solo aviso de inicio** (2026-12-30). Arriba lleva dentro lo que antes
+ * eran dos avisos más: qué es el ámbito y que no consta a qué se dedica la
+ * empresa (`usePasoPideElPerfil`). A 1440 px no pasa de unos 180 px de alto,
+ * para que los concursos empiecen en la primera pantalla.
  */
 
 export type PosicionPrimerosPasos = "arriba" | "abajo";
@@ -66,21 +82,37 @@ export function posicionDe(progreso: Progreso): PosicionPrimerosPasos {
   return progreso.hechos === 0 && progreso.sinResolver === 0 ? "arriba" : "abajo";
 }
 
-// Texto a plena tinta (`text-foreground`) en los chips tintados: a 11 px,
-// `text-primary` sobre su tinte y el verde sobre el suyo quedaban por debajo del
-// 4,5:1 que exige el E2E de accesibilidad. El estado nunca dependió del color
-// (viaja en el texto y en el icono ✓), así que la semántica queda en el fondo.
-const CHIP: Record<EstadoPaso, string> = {
-  hecho: "bg-success/10 text-foreground",
-  pendiente: "bg-primary-selected text-foreground",
-  cargando: "bg-secondary text-muted-foreground",
-  desconocido: "bg-secondary text-muted-foreground",
-};
+/** Los pasos que se pueden enseñar y sus señales, o `null` si la banda no va. */
+function usePasosVisibles() {
+  const { descartado, pasos, senales } = usePasos();
+  return descartado || !debeMostrarse(pasos) ? null : { pasos, senales };
+}
+
+function usePasos() {
+  // El descarte se lee como store externo, no en un efecto: así el primer
+  // render del cliente ya sabe si la banda está oculta y las tres queries no
+  // llegan a lanzarse en quien no las necesita. En servidor no hay preferencia
+  // que leer, pero da igual: allí las señales están todas «cargando» y la banda
+  // no se pinta de todos modos, así que no hay desajuste de hidratación.
+  const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
+  const senales = useSenalesOnboarding(!descartado);
+  return { descartado, pasos: derivarPasos(senales), senales };
+}
 
 /**
- * El estado va en texto, no sólo en color: «pendiente» y «hecho» no pueden
- * distinguirse únicamente por el tono del chip.
+ * ¿El paso de la organización ya pide lo que pide el aviso «No nos consta a qué
+ * se dedica tu empresa»? Solo con la banda arriba, donde se ve antes que «Para
+ * ti», y solo a quien gestiona la organización: a los demás ese paso no les deja
+ * declararlo, y el aviso los lleva a su propio perfil.
  */
+export function usePasoPideElPerfil(): boolean {
+  const visibles = usePasosVisibles();
+  const rol = useRolActivo();
+  if (!visibles || (rol !== "owner" && rol !== "admin")) return false;
+  return posicionDe(progresoDe(visibles.pasos)) === "arriba";
+}
+
+/** El estado va en texto, no solo en el icono. */
 const ETIQUETA: Record<EstadoPaso, string> = {
   hecho: "hecho",
   pendiente: "pendiente",
@@ -88,46 +120,42 @@ const ETIQUETA: Record<EstadoPaso, string> = {
   desconocido: "sin comprobar",
 };
 
-// En móvil la fila se parte en dos: el título con su estado arriba y lo que
-// gana el paso debajo, alineado con el título (`pl-29.5`: chip, icono y sus
-// huecos). En una línea, a 375 px, «lo que gana» quedaba en tres letras.
-const FILA = "flex items-center gap-2 px-3.5 py-2 max-md:flex-wrap max-md:gap-y-0.5 max-md:py-2.5";
+/** Lo que dice el paso de la capacidad cuando además falta a qué se dedica la empresa. */
+const GANA_SIN_PERFIL =
+  "a qué se dedica, NIF, certificaciones y facturación: sin ellos, la puntuación no mide si el trabajo encaja y el checklist de cada pliego contesta «desconocido»";
 
-function ContenidoFila({ paso }: { paso: PasoDerivado }) {
+const PASO = "block h-full px-4 py-1.5 max-md:py-3";
+
+function ContenidoPaso({ paso, sinPerfil }: { paso: PasoDerivado; sinPerfil: boolean }) {
   const Icon = paso.icon;
   return (
     <>
-      <span
-        className={cn(
-          "text-tf-micro w-[84px] flex-none rounded-sm px-1.5 py-0.5 text-center font-semibold",
-          CHIP[paso.estado],
+      <span className="flex items-center gap-2">
+        {paso.estado === "hecho" ? (
+          <Check className="text-success h-3.5 w-3.5 flex-none" aria-hidden="true" />
+        ) : (
+          <Icon className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
         )}
-      >
-        {ETIQUETA[paso.estado]}
-      </span>
-      {paso.estado === "hecho" ? (
-        <Check className="text-success h-3.5 w-3.5 flex-none" aria-hidden="true" />
-      ) : (
-        <Icon className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
-      )}
-      <span
-        className={cn(
-          "text-tf-body flex-none font-medium max-md:min-w-0 max-md:flex-1",
-          paso.estado === "hecho" && "text-muted-foreground",
-        )}
-      >
-        {paso.titulo}
-      </span>
-      <span className="text-tf-meta text-muted-foreground min-w-0 flex-1 truncate max-md:basis-full max-md:pl-29.5 max-md:whitespace-normal">
-        {paso.gana}
-      </span>
-      {/* La fila entera es el enlace: la llamada a la acción va en texto, sin
-          flecha detrás. */}
-      {paso.estado === "pendiente" && (
-        <span className="text-tf-meta text-primary hidden flex-none font-medium whitespace-nowrap md:inline">
-          {paso.cta}
+        <span className={cn("text-tf-body min-w-0 font-medium", paso.estado === "hecho" && "text-muted-foreground")}>
+          {paso.titulo}
         </span>
-      )}
+        <span className="text-tf-micro text-muted-foreground flex-none max-md:ml-auto">{ETIQUETA[paso.estado]}</span>
+      </span>
+      {/* En móvil, solo el título: tres filas cortas y debajo ya van los
+          concursos. Lo que falta del perfil sí se dice, porque sustituye a un
+          aviso. */}
+      <span
+        className={cn(
+          "text-tf-meta text-muted-foreground block pl-5.5 first-letter:uppercase",
+          !sinPerfil && "max-md:hidden",
+        )}
+      >
+        {sinPerfil ? GANA_SIN_PERFIL : paso.gana}.{" "}
+        {/* El paso entero es el enlace: la llamada a la acción va en texto. */}
+        {paso.estado === "pendiente" && (
+          <span className="text-primary font-medium whitespace-nowrap max-md:hidden">{paso.cta}</span>
+        )}
+      </span>
     </>
   );
 }
@@ -135,8 +163,11 @@ function ContenidoFila({ paso }: { paso: PasoDerivado }) {
 export function PrimerosPasos({
   onDescartar,
   posicion,
+  sinPerfil = false,
 }: {
   onDescartar?: () => void;
+  /** No consta a qué se dedica la empresa y lo dice el paso de la capacidad. */
+  sinPerfil?: boolean;
   /**
    * El hueco de la pantalla que ocupa esta instancia. La vista monta una en
    * cada hueco y solo se pinta la que coincide con `posicionDe`; las consultas
@@ -144,25 +175,30 @@ export function PrimerosPasos({
    */
   posicion?: PosicionPrimerosPasos;
 }) {
-  // El descarte se lee como store externo, no en un efecto: así el primer
-  // render del cliente ya sabe si la banda está oculta y las tres queries no
-  // llegan a lanzarse en quien no las necesita. En servidor no hay preferencia
-  // que leer, pero da igual: allí las señales están todas «cargando» y la banda
-  // no se pinta de todos modos, así que no hay desajuste de hidratación.
-  const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
-
-  const senales = useSenalesOnboarding(!descartado);
+  const { descartado, pasos, senales } = usePasos();
   const organizacion = useActiveOrganizationId();
-  const pasos = derivarPasos(senales);
+  const ambitoVisto = useSyncExternalStore(suscribirAmbitoIntro, ambitoIntroVista, ambitoIntroVistaEnServidor);
 
   if (descartado) return null;
+  // Mientras se comprueba, la franja del marco espera: si salía y luego la
+  // banda iba arriba, la pantalla bajaba y volvía a subir.
+  if (posicion === "arriba" && pasos.some((paso) => paso.estado === "cargando")) {
+    return <span hidden data-slot="ambito-en-pasos" />;
+  }
   if (!debeMostrarse(pasos)) return null;
 
   const progreso = progresoDe(pasos);
-  if (posicion && posicionDe(progreso) !== posicion) return null;
+  const sitio = posicionDe(progreso);
+  if (posicion && sitio !== posicion) return null;
+  // Al pie no se vería al entrar: ahí la explicación sigue en la franja del marco.
+  const explicaAmbito = sitio === "arriba" && !ambitoVisto;
 
   function ocultar() {
     marcarDescartado();
+    // Si la explicación del ámbito iba aquí dentro, se cierra con la banda: no
+    // puede reaparecer como franja al pulsar «Ocultar».
+    // shortcut: en una ventana estrecha o baja se da por vista sin haberse visto, separarlo si alguien la echa en falta
+    if (explicaAmbito) marcarAmbitoIntroVista();
     // La otra mitad del embudo: los pasos hechos dicen quién se activa, y esto
     // dice quién se planta. La banda sólo se pinta con algo pendiente, así que
     // pulsar aquí es siempre un rechazo, no un «ya está»; `progreso` distingue
@@ -174,62 +210,77 @@ export function PrimerosPasos({
   }
 
   return (
-    <section aria-labelledby="resumen-primeros-pasos">
-      <PanelTitle
-        as="h2"
-        id="resumen-primeros-pasos"
-        title="Primeros pasos"
-        hint={<span>{etiquetaProgreso(progreso)}</span>}
-        actions={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={ocultar}
-            aria-label="Ocultar los primeros pasos"
-            className="text-muted-foreground"
+    <section aria-labelledby="resumen-primeros-pasos" className={cn(SUPERFICIE_PANEL, "overflow-hidden")}>
+      <div className="flex items-center gap-x-3 px-4 pt-1.5">
+        <h2 id="resumen-primeros-pasos" className="text-tf-lede flex-none font-semibold">
+          Primeros pasos
+        </h2>
+        <span className="text-tf-meta text-muted-foreground min-w-0">{etiquetaProgreso(progreso)}</span>
+        {/* La franja del marco (`layout/ambito-intro.tsx`) se retira mientras
+            este `data-slot` esté en la página, y sale en los mismos anchos. */}
+        {explicaAmbito && (
+          <p
+            data-slot="ambito-en-pasos"
+            className="text-tf-meta text-muted-foreground hidden min-w-0 flex-1 items-center gap-1.5 md:flex [@media(max-height:30rem)]:hidden"
           >
-            Ocultar
-          </Button>
-        }
-        className="mb-2.5"
-      />
+            <Info className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+            <span>
+              El ámbito filtra todas las pantallas: añade filtros con «+ Añadir» y arriba verás cuántas licitaciones
+              encajan. Si compartes el enlace, compartes el ámbito.
+            </span>
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={ocultar}
+          aria-label="Ocultar los primeros pasos"
+          className="text-muted-foreground -mr-2.5 ml-auto flex-none"
+        >
+          Ocultar
+        </Button>
+      </div>
 
-      <div className={cn(SUPERFICIE_PANEL, "overflow-hidden")}>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-1.5">
         {senales.pursuit === false && <Descubrir key={organizacion} />}
-        <ol>
-          {pasos.map((paso) => (
-            <li key={paso.id} className="border-divider-subtle border-b last:border-b-0">
+        {/* El equipo no es un paso: quien trabaja solo no lo hará nunca y la banda
+            no podría apagarse. Va como nota, y no cuenta en el progreso. */}
+        <p className="text-tf-meta text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+          Todo es de la organización, no de tu usuario.
+          <EnlaceIr href="/equipo">Gestionar el equipo</EnlaceIr>
+        </p>
+      </div>
+
+      {/* Los tres en una fila; el de la capacidad, más ancho, porque es el que
+          más dice. Por debajo de `lg`, en lista. */}
+      <ol className="border-divider-subtle divide-divider-subtle divide-y border-t lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.7fr)] lg:divide-x lg:divide-y-0">
+        {pasos.map((paso) => {
+          const contenido = (
+            <ContenidoPaso
+              paso={paso}
+              sinPerfil={sinPerfil && paso.id === "capacidad" && paso.estado === "pendiente"}
+            />
+          );
+          return (
+            <li key={paso.id}>
               {paso.estado === "pendiente" ? (
                 <Link
                   href={paso.href}
                   className={cn(
-                    FILA,
-                    "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0",
+                    PASO,
+                    "hover:bg-primary-hover active:bg-primary-selected transition-colors focus-visible:-outline-offset-2 active:duration-0",
                   )}
                 >
-                  <ContenidoFila paso={paso} />
+                  {contenido}
                 </Link>
               ) : (
-                <div className={FILA}>
-                  <ContenidoFila paso={paso} />
-                </div>
+                <div className={PASO}>{contenido}</div>
               )}
             </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* El equipo no es un paso: quien trabaja solo no lo hará nunca y la banda
-          no podría apagarse. Va como nota, y no cuenta en el progreso. */}
-      <p className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
-        <span className="min-w-0 flex-1">
-          Las reglas, las oportunidades y las decisiones son de la organización, no de tu usuario.
-        </span>
-        <EnlaceIr href="/equipo" className="flex-none">
-          Gestionar el equipo
-        </EnlaceIr>
-      </p>
+          );
+        })}
+      </ol>
     </section>
   );
 }

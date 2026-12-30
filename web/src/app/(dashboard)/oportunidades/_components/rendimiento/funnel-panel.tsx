@@ -16,15 +16,22 @@ import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { cn, formatNumber } from "@/lib/utils";
 
 const ETAPAS = [
-  { key: "pursuits_identified", label: "Identificadas", sobre: null },
+  {
+    key: "pursuits_identified",
+    label: "Identificadas",
+    descripcion: "Todas las que ha abierto tu equipo.",
+    sobre: null,
+  },
   {
     key: "pursuits_submitted",
     label: "Presentadas",
+    descripcion: "Las que llegaron a oferta.",
     sobre: { key: "pursuits_identified", nombre: "identificadas" },
   },
   {
     key: "pursuits_won",
     label: "Ganadas",
+    descripcion: "Las que se cerraron como ganadas.",
     sobre: { key: "pursuits_submitted", nombre: "presentadas" },
   },
 ] as const;
@@ -46,10 +53,13 @@ function conversion(numerador: number, denominador: number): string | null {
 export function FunnelPanel({
   metrics,
   cargando,
+  historico,
   onAbrirRadar,
 }: {
   metrics: PursuitMetrics | undefined;
   cargando: boolean;
+  /** Sin recortar por periodo: solo entonces «cero» quiere decir que no hay ninguna. */
+  historico: boolean;
   onAbrirRadar: () => void;
 }) {
   const max = Math.max(1, metrics?.pursuits_identified ?? 0);
@@ -59,17 +69,26 @@ export function FunnelPanel({
       <PanelTitle title="Embudo de oportunidades" hint="Cuenta oportunidades, no expedientes" />
       {cargando ? (
         <PanelLoading height={180} />
-      ) : !metrics || metrics.pursuits_identified === 0 ? (
+      ) : !historico && metrics?.pursuits_identified === 0 ? (
         <PanelEmpty
-          size="pagina"
-          title="Todavía no hay oportunidades"
-          hint="El embudo se llena al convertir señales del Radar en oportunidades."
-          action={
-            <Button type="button" variant="outline" size="sm" onClick={onAbrirRadar}>
-              Abrir el Radar
-            </Button>
-          }
+          title="Ninguna oportunidad en este periodo"
+          hint="Elige un periodo más largo para ver las anteriores."
         />
+      ) : !metrics || metrics.pursuits_identified === 0 ? (
+        // Resta el relleno lateral de `PanelEmpty` para alinearlo con el título del panel.
+        <div className="-mx-5 md:-mx-8">
+          <PanelEmpty
+            size="pagina"
+            title="Todavía no hay oportunidades"
+            hint="El embudo se llena al convertir señales del Radar en oportunidades."
+            action={
+              <Button type="button" onClick={onAbrirRadar}>
+                Abrir el Radar
+              </Button>
+            }
+            muestra={ETAPAS.map(({ label, descripcion }) => ({ titulo: label, descripcion }))}
+          />
+        </div>
       ) : (
         <div className="space-y-4 pt-1">
           {ETAPAS.map((etapa, index) => {

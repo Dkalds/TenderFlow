@@ -324,11 +324,16 @@ Límites que conviene tener presentes:
   `p/owasp-top-ten`), `detect-secrets` contra `.secrets.baseline`, y otra vez bandit,
   `pip-audit` y Trivy. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión
-  (`renovate.json`, semanal). Se fusionan solas, con todos los checks en verde y 7 días de
-  antigüedad, las menores y los parches; a mano quedan las mayores, las menores de una 0.x,
-  los modelos entrenados, credenciales y cifrado, la capa de BD, las herramientas de lint y
-  las acciones de terceros. Un parche de seguridad sigue la misma regla, sin esperar la
-  antigüedad.
+  (`renovate.json`, semanal). Hoy las fusiona una persona: «Reglas del PR» exige la sección
+  `## Revisión`, que un PR de Renovate no lleva. Lo que `renovate.json` deja fusionar solo
+  en cuanto eso se decida, con todos los checks en verde
+  ([ADR-047](adr/ADR-047-ampliar-contraer-y-ensayar.md)): las menores
+  y los parches a los 7 días de publicarse; las mayores de Python y de la web, y lo que
+  carga modelos entrenados, a los 14; credenciales, cifrado y capa de BD, a los 30.
+  A mano quedan las menores de una 0.x, las mayores de acciones y de imágenes, las
+  herramientas de lint y las acciones de terceros. Un parche de seguridad sigue la misma
+  regla sin esperar la antigüedad, salvo una mayor de credenciales, cifrado o BD, que
+  sigue a mano.
 
 ## Protección de endpoints
 

@@ -515,6 +515,64 @@ jobs:
           DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_ci  # pragma: allowlist secret
         run: alembic upgrade head
 
+  # ── Los modelos puntúan igual con las dependencias del PR (ADR-047) ──
+  # Solo hace algo si cambia el pin de un paquete que carga modelos. Entrena con las
+  # dependencias de la base, y con las del PR abre esos artefactos y compara lo que
+  # predicen. Sin secretos: corre código del PR.
+  puntuacion:
+    name: Los modelos puntúan igual
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # El commit de la fusión y su primer padre, que es la base.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: ¿Cambia algo que carga modelos?
+        id: pines
+        run: |
+          set -euo pipefail
+          git show HEAD^1:requirements.txt > "$RUNNER_TEMP/base.txt"
+          python scripts/comparar_puntuacion.py cambia "$RUNNER_TEMP/base.txt" requirements.txt \
+            | tee -a "$GITHUB_OUTPUT"
+
+      - name: Las dependencias de la base y las del PR
+        if: steps.pines.outputs.cambia == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install "uv==$UV_VERSION"
+          uv venv "$RUNNER_TEMP/base" && uv venv "$RUNNER_TEMP/pr"
+          uv pip install --python "$RUNNER_TEMP/base/bin/python" --require-hashes -r "$RUNNER_TEMP/base.txt"
+          uv pip install --python "$RUNNER_TEMP/pr/bin/python" --require-hashes -r requirements.txt
+
+      # El commit y las huellas de busqueda-semantica.yml: el modelo que sirve la API.
+      - name: Descargar el modelo de embeddings
+        if: steps.pines.outputs.cambia == 'true'
+        run: >-
+          python scripts/descargar_modelo_embeddings.py
+          --destino "$RUNNER_TEMP/modelo"
+          --revision e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+          --sha256-modelo 10f7a088420252b26caf819236ca2c9d2987afd0fc06fec7553b542a5655a05a
+          --sha256-tokenizador 2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8
+          --sha256-config 70f4448f31320443fe3557cacea5abf2dcc4915dda8c80646bec9f3bb0aa5a1f
+
+      - name: Comparar
+        if: steps.pines.outputs.cambia == 'true'
+        env:
+          ENV: dev
+          EMBEDDINGS_ONNX_DIR: ${{ runner.temp }}/modelo
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/base/bin/python" scripts/comparar_puntuacion.py guardar "$RUNNER_TEMP/modelos"
+          "$RUNNER_TEMP/pr/bin/python" scripts/comparar_puntuacion.py comparar "$RUNNER_TEMP/modelos"
+
   # ── Security audit (independiente) ──────────────────────────────────
   audit:
     name: Security audit

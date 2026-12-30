@@ -29,7 +29,7 @@ import { RadarDecision } from "./radar-decision";
  * fechas que el anuncio trae.
  *
  * Rótulos y datos son los primitivos de la consola (`Fact`, `SectionTitle`):
- * rótulo en frase a 11 px, la mono solo para el CPV.
+ * rótulo en frase a 12 px, la mono solo para el CPV.
  */
 export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
   const days = daysLeft(tender.fecha_limite);

@@ -9,8 +9,8 @@ interface PuntoEtiquetado {
 
 /** Por debajo de este ancho de plano los nombres se pisan y solo queda el del punto abierto. */
 const PLANO_ESTRECHO = 400;
-/** Ancho medio de una letra a 11 px. */
-const ANCHO_LETRA = 6;
+/** Ancho medio de una letra a 12 px. */
+const ANCHO_LETRA = 6.5;
 const SEPARACION = 5;
 
 /** El nombre al lado de su burbuja, sin salirse del plano: si no cabe, se calla. */
@@ -31,7 +31,7 @@ function Texto({ punto, desde, hasta, y }: { punto: PuntoEtiquetado; desde: numb
       y={y}
       textAnchor={aLaIzquierda ? "end" : "start"}
       dominantBaseline="central"
-      fontSize={11}
+      fontSize={12}
       // Halo del color del panel: el nombre se lee aunque caiga sobre otra burbuja.
       stroke="hsl(var(--card))"
       strokeWidth={3}

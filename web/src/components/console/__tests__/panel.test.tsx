@@ -125,7 +125,7 @@ describe("Fact", () => {
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
-  it("el rótulo es el de la casa: sans, en frase, a 11 px", () => {
+  it("el rótulo es el de la casa: sans, en frase, a 12 px", () => {
     render(<Fact label="Importe" value="1.000 €" />);
     expect(screen.getByText("Importe").className).toBe(`mb-1 ${ROTULO_DATO}`);
   });
@@ -214,7 +214,7 @@ describe("StatCell", () => {
     expect(screen.queryByTestId("barra")).not.toBeInTheDocument();
   });
 
-  it("la cifra va a 20 px en sans y el rótulo en frase a 11 px", () => {
+  it("la cifra va a 20 px en sans y el rótulo en frase a 12 px", () => {
     render(<StatCell label="Importe total" value="1.234 €" />);
     const cifra = screen.getByText("1.234 €");
     expect(cifra).toHaveClass("text-tf-title", "font-semibold");
@@ -318,7 +318,25 @@ describe("PanelEmpty", () => {
   });
 });
 
+describe("PanelEmpty con muestra", () => {
+  it("nombra lo que se verá, fuera del aviso y sin filas de ejemplo que se lean como datos", () => {
+    render(<PanelEmpty size="pagina" title="Aún nada" muestra={[{ titulo: "Etapa", descripcion: "Por dónde va." }]} />);
+    const termino = screen.getByText("Etapa");
+    expect(termino.tagName).toBe("DT");
+    expect(screen.getByRole("status")).not.toContainElement(termino);
+    expect(termino.nextElementSibling).toHaveTextContent("Por dónde va.");
+    expect(termino.parentElement?.lastElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(termino.parentElement?.lastElementChild).toHaveTextContent("");
+  });
+});
+
 describe("PanelError", () => {
+  it("pinta la salida aunque no se pueda reintentar", () => {
+    render(<PanelError action={<a href="/cuentas">Volver a Cuentas</a>} />);
+    expect(screen.getByRole("link", { name: "Volver a Cuentas" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+
   it("se anuncia como alerta con su título por defecto", () => {
     render(<PanelError />);
     expect(screen.getByRole("alert")).toBeInTheDocument();

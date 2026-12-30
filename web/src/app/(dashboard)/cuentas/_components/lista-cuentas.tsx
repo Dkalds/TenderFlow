@@ -100,8 +100,24 @@ function QueCuentan({ resumen }: { resumen: CuentasResumen }) {
   );
 }
 
-export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolean; onNueva?: () => void }) {
-  const { data, isLoading, isError, error, refetch } = useCuentas();
+/** Los datos de cada ficha, para el vacío: los mismos rótulos que lleva. */
+const DE_CADA_CUENTA = [
+  { titulo: "Abiertas", descripcion: "Sus licitaciones tecnológicas con el plazo abierto." },
+  { titulo: "Vencen en 12 meses", descripcion: "Los contratos que terminan en ese tiempo." },
+  { titulo: "Oportunidades", descripcion: "Las que tu equipo tiene activas." },
+  { titulo: "Última publicación", descripcion: "El día en que vimos su licitación más reciente." },
+];
+
+export function ListaCuentas({
+  puedeEscribir,
+  onNueva,
+}: {
+  puedeEscribir: boolean;
+  onNueva?: React.MouseEventHandler<HTMLButtonElement>;
+}) {
+  // `isPending` y no `isLoading`: mientras no se sabe la organización, la
+  // consulta está retenida e `isLoading` daba la lista por vacía.
+  const { data, isPending, isError, error, refetch } = useCuentas();
   const resumen = useCuentasResumen();
   const { dejarDeSeguir, pendiente } = useBajaConDeshacer();
   const [editando, setEditando] = React.useState<Cuenta | null>(null);
@@ -120,7 +136,7 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
     return mapa;
   }, [resumen.data]);
 
-  if (isLoading) return <ListaCuentasEsqueleto />;
+  if (isPending) return <ListaCuentasEsqueleto />;
   if (isError) {
     return <PanelError title="No se pudieron cargar las cuentas" error={error} onRetry={() => void refetch()} />;
   }
@@ -129,19 +145,22 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
     // Vacío declarado y con la acción al lado: una tabla en blanco se lee como
     // que la pantalla está rota, no como que todavía no hay nada.
     return (
-      <PanelEmpty
-        size="pagina"
-        title="Tu equipo todavía no sigue ninguna cuenta"
-        hint="Crea una cuenta con los órganos de un cliente y todo el equipo recibirá en la campana sus publicaciones nuevas y los contratos que entren en sus últimos seis meses."
-        action={
-          onNueva ? (
-            <Button onClick={onNueva}>
-              <Plus aria-hidden="true" />
-              Nueva cuenta
-            </Button>
-          ) : undefined
-        }
-      />
+      <div className={SUPERFICIE_PANEL}>
+        <PanelEmpty
+          size="pagina"
+          title="Tu equipo todavía no sigue ninguna cuenta"
+          hint="Crea una cuenta con los órganos de un cliente y todo el equipo recibirá en la campana sus publicaciones nuevas y los contratos que entren en sus últimos seis meses."
+          action={
+            onNueva ? (
+              <Button onClick={onNueva}>
+                <Plus aria-hidden="true" />
+                Nueva cuenta
+              </Button>
+            ) : undefined
+          }
+          muestra={DE_CADA_CUENTA}
+        />
+      </div>
     );
   }
 

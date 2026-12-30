@@ -60,6 +60,21 @@ def test_el_pr_avisa_de_la_migracion_que_parara_la_entrega() -> None:
     assert "sin clasificar" in sin_veredicto
 
 
+def test_el_pr_no_entra_con_una_migracion_sin_preparar(tmp_path: Path) -> None:
+    versiones = Path(gate._ROOT / gate._VERSIONES)
+    v229, v230 = (
+        f"{gate._VERSIONES}{next(versiones.glob(f'{v}_*.py')).name}" for v in ("v229", "v230")
+    )
+    historial = tmp_path / "historial.json"
+    historial.write_text("{}", encoding="utf-8")
+
+    fallos = gate.migraciones_sin_preparar(gate._ROOT, [v229, v230], str(historial))
+    assert fallos and all(f.startswith("v230") for f in fallos)
+    # Sin historial, una aditiva pasa igual; lo que no se puede juzgar, no.
+    assert gate.migraciones_sin_preparar(gate._ROOT, [v229], "") == []
+    assert gate.migraciones_sin_preparar(gate._ROOT, [f"{gate._VERSIONES}v99999_x.py"], "")
+
+
 def test_el_workflow_puede_clasificar(monkeypatch: pytest.MonkeyPatch) -> None:
     """Sin ``ENV`` la configuración exige la de producción y ninguna migración se clasifica."""
     doc = yaml.safe_load((gate._ROOT / ".github/workflows/pr-title.yml").read_text("utf-8"))

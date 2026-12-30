@@ -68,11 +68,11 @@ export function RitmoChart({ serie, serieTruncada, ventana, onDia }: RitmoChartP
                 <XAxis
                   dataKey="period"
                   tickFormatter={(value: string) => formatDate(value)}
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 12 }}
                   interval="preserveStartEnd"
                   minTickGap={24}
                 />
-                <YAxis tickFormatter={(value: number) => formatNumber(value)} tick={{ fontSize: 11 }} width={52} />
+                <YAxis tickFormatter={(value: number) => formatNumber(value)} tick={{ fontSize: 12 }} width={52} />
                 <Tooltip
                   cursor={{ fill: "hsl(var(--muted-foreground) / 0.08)" }}
                   content={({ payload }) => {
