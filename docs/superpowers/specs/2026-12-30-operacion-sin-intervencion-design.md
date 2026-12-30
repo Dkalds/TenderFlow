@@ -1,7 +1,6 @@
 # Operación sin intervención humana — diseño (2026-12-30)
 
-- **Estado:** aprobado por el propietario el 2026-12-30. Lote C, reparaciones 1 a 3: hechas.
-  Lote D: hecho.
+- **Estado:** aprobado por el propietario el 2026-12-30. Lotes C y D: hechos.
   Lote H: hecho, salvo el techo de sentencia.
 - **Continúa:** «Automatizar el mantenimiento manual» (2026-12-26, en el historial de git),
   que automatizó 19 procedimientos. Este cubre lo que quedó fuera de aquel.
@@ -174,6 +173,13 @@ fuera y se cuenta.
   el pliego ni el anuncio, la etiqueta es falsa.
 
 ### C · Reparaciones de datos protegidas
+
+> **Hecho el 2026-12-30** ([ADR-043](../../adr/ADR-043-reparaciones-sin-ok-previo.md)), con
+> estos cambios: los eventos de «prórroga» falsos se **borran** con diario, porque ninguno de
+> los tipos que admite la tabla los describe; las filas `can-modif` salen del radar como las de
+> PSCP, sin borrarse; TED se relee por su API, que no tiene ZIP; y el «no confirmado» del
+> punto 6 no se enseña en pantalla, solo en el informe mensual. Los nombres de cada
+> reparación, para citarlos desde F, están en `shared/reparaciones.py`.
 
 Se amplía `scheduler/reprocesos.py`; no se crea otro motor. Un reproceso puede
 declararse **protegido** y entonces:

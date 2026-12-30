@@ -23,7 +23,7 @@ tags: [adr]
   generación compatible con la BD» y «Pasar al commit compatible» de
   `scrape-daily.yml` y `ml-scoring.yml` (y de `pliegos.yml` desde el
   2026-12-06, que hasta entonces escribía sin preflight, y de `reprocesos.yml`,
-  que nace con ellos el 2026-12-26), y el paso «Apply —
+  que nace con ellos el 2026-12-26, igual que `relectura-pscp.yml` el 2026-12-30), y el paso «Apply —
   sin pasadas del plano de datos en curso» de `migrate.yml`.
 
 ---

@@ -30,6 +30,7 @@ _CARRILES = [
     ("operaciones-datos.yml", "historico_agregadas"),
     ("pliegos.yml", "pliegos"),
     ("reprocesos.yml", "reprocesos"),
+    ("relectura-pscp.yml", "relectura"),
     ("modelos-ia.yml", None),
 ]
 
@@ -92,6 +93,7 @@ _PROGRAMADOS = [
     ("ml-scoring.yml", None),
     ("pliegos.yml", "pliegos"),
     ("reprocesos.yml", "reprocesos"),
+    ("relectura-pscp.yml", "relectura"),
     ("modelos-ia.yml", None),
 ]
 _ELEGIR = "python -m scheduler.generacion_compatible"

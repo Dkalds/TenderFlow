@@ -229,6 +229,17 @@ def test_empresas_espera_a_que_acabe_la_separacion(bd) -> None:
     assert vistos == ["", "1", "2"]
 
 
+def test_una_pasada_solo_corre_su_carril_y_rehacer_vale_para_todos(bd) -> None:
+    vistos: list[str] = []
+    (de_noche,) = _registro(_de_tres_trozos(vistos), nombre="de-noche")
+    registro = (replace(de_noche, nombre="de-mes", carril="mes"),)
+
+    _correr(registro, rehacer="de-mes")
+    assert vistos == []
+    _correr(registro, carril="mes")
+    assert vistos == ["", "1", "2"]
+
+
 def test_terminado_mira_la_version_guardada(bd) -> None:
     assert not terminado("separar-empresas")
     bd.set_cursor("reproceso_separar-empresas", etag="1", last_modified="0")
@@ -249,9 +260,54 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso
     # Con el que tiene que ir antes, si lo hay.
     registro = tuple(r for r in REPROCESOS if r.nombre in (reproceso.despues_de, reproceso.nombre))
     with patch("scheduler.reprocesos.notify"):
-        assert _correr(registro, rehacer=reproceso.nombre)
+        assert _correr(registro, rehacer=reproceso.nombre, carril=reproceso.carril)
     fila = bd.get_cursor(f"reproceso_{reproceso.nombre}")
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
+
+
+def _solo(nombre: str) -> tuple[Reproceso, ...]:
+    return tuple(r for r in REPROCESOS if r.nombre == nombre)
+
+
+def test_fechas_y_nombres_guardados_con_otra_regla_se_reescriben(bd) -> None:
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion, fecha_fin) "
+            "VALUES ('L1', 't', '2026-01-02', '2026-03-04')"
+        )
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, fecha_extraccion, "
+            "fecha_adjudicacion, nombre_normalizado, nif_normalizado) "
+            "VALUES ('L1', 'Acme, S.L.', 'b-12345674', '2026-01-02', '2026-01-05', 'viejo', 'x')"
+        )
+        # Solo la sombra: su trigger salta con el texto, no con ella.
+        c.execute("UPDATE licitaciones SET fecha_fin_ts = '2020-01-01'")
+        c.execute("UPDATE adjudicaciones SET fecha_adjudicacion_ts = NULL")
+    assert _correr(_solo("fechas-ts") + _solo("nombres-normalizados"))
+
+    from shared.normalization import normalize_company, normalize_nif
+
+    with bd.connect() as c:
+        (fila,) = c.execute(
+            "SELECT nucleo_iso_a_timestamptz(l.fecha_fin) = l.fecha_fin_ts, "
+            "nucleo_iso_a_timestamptz(a.fecha_adjudicacion) = a.fecha_adjudicacion_ts, "
+            "a.nombre_normalizado, a.nif_normalizado "
+            "FROM licitaciones l JOIN adjudicaciones a ON a.licitacion_id = l.id_externo"
+        ).fetchall()
+    assert tuple(fila) == (True, True, normalize_company("Acme, S.L."), normalize_nif("b-12345674"))
+
+
+def test_las_fechas_se_repasan_si_la_medicion_diaria_encuentra_una(bd) -> None:
+    (fechas,) = _solo("fechas-ts")
+    assert fechas.repetir_si is not None
+    assert not fechas.repetir_si()
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO ops_events (ts, event_type, value) "
+            "VALUES (%s, 'fechas_ts_divergencias', 3)",
+            (datetime.now(UTC).isoformat(),),
+        )
+    assert fechas.repetir_si()
 
 
 def _aviso_ted_sin_expediente(bd) -> None:

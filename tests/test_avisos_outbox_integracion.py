@@ -54,19 +54,22 @@ def _lic(
     fecha_fin: str | None = None,
     universo: str | None = None,
     fuente: str = "placsp",
-    publicada: str = "2026-09-01",
+    publicada: str | None = "",
+    fecha_limite: str | None = None,
 ) -> None:
+    """``publicada=""`` es hoy."""
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones "
-            "(id_externo, titulo, estado, organo_contratacion, fecha_publicacion, "
+            "(id_externo, titulo, estado, organo_contratacion, fecha_limite, fecha_publicacion, "
             " fecha_extraccion, primera_extraccion, fecha_fin, analysis_universe, fuente) "
-            "VALUES (%s, %s, 'PUB', %s, %s, '2026-09-01', %s, %s, %s, %s)",
+            "VALUES (%s, %s, 'PUB', %s, %s, %s, '2026-09-01', %s, %s, %s, %s)",
             (
                 id_externo,
                 f"Expediente {id_externo}",
                 organo,
-                publicada,
+                fecha_limite,
+                datetime.now(UTC).date().isoformat() if publicada == "" else publicada,
                 primera_extraccion,
                 fecha_fin,
                 universo,
@@ -427,15 +430,14 @@ def test_publicacion_nueva_de_una_cuenta_seguida(cuenta):
     assert evento["payload"]["organization_id"] == org_id
 
 
-def test_una_consulta_preliminar_antigua_no_avisa_al_ingerirla_por_primera_vez(cuenta):
-    """La primera página de la sindicación de consultas trae meses de histórico.
-
-    El retraso de cualquier otra fuente sigue avisando: ahí la fecha no se mira.
-    """
+@pytest.mark.parametrize("fuente", ["placsp_consultas", "placsp", "ted"])
+def test_lo_antiguo_no_avisa_al_ingerirlo_por_primera_vez(cuenta, fuente):
+    """La cola de fallos, una carga a mano o la primera página de consultas traen histórico."""
     ahora = datetime.now(UTC)
     ingerida = {
         "organo": "Ayuntamiento de Pruebas",
         "primera_extraccion": (ahora - timedelta(hours=2)).isoformat(),
+        "fuente": fuente,
     }
     set_cursor(
         avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(hours=4)).isoformat()
@@ -443,18 +445,41 @@ def test_una_consulta_preliminar_antigua_no_avisa_al_ingerirla_por_primera_vez(c
     hace_90 = (ahora - timedelta(days=90)).date().isoformat()
     # Más vieja que el cursor y aun así reciente: el feed publica a rachas.
     hace_10 = (ahora - timedelta(days=10)).date().isoformat()
-    _lic("G1-CPM-VIEJA", fuente="placsp_consultas", publicada=hace_90, **ingerida)
-    assert avisos_outbox.emitir_avisos_de_cuentas(ahora) == 0
-
-    set_cursor(
-        avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(hours=4)).isoformat()
-    )
-    _lic("G1-CPM-RECIENTE", fuente="placsp_consultas", publicada=hace_10, **ingerida)
-    _lic("G1-PUB-TARDIA", publicada=hace_90, **ingerida)
+    en_plazo = (ahora + timedelta(days=5)).date().isoformat()
+    _lic("G1-VIEJA", publicada=hace_90, **ingerida)
+    _lic("G1-CERRADA", publicada=hace_90, fecha_limite=hace_10, **ingerida)
+    _lic("G1-SIN-FECHAS", publicada=None, **ingerida)
+    _lic("G1-RECIENTE", publicada=hace_10, **ingerida)
+    # Llega tarde, pero aún se puede presentar oferta.
+    _lic("G1-EN-PLAZO", publicada=hace_90, fecha_limite=en_plazo, **ingerida)
     assert avisos_outbox.emitir_avisos_de_cuentas(ahora) == 2
 
     avisadas = {e["payload"]["id_externo"] for e in _eventos("cuenta.publicacion_nueva")}
-    assert avisadas == {"G1-CPM-RECIENTE", "G1-PUB-TARDIA"}
+    assert avisadas == {"G1-RECIENTE", "G1-EN-PLAZO"}
+
+
+def test_un_anuncio_previo_sin_fecha_avisa_por_la_marca_de_la_fuente(cuenta):
+    """PSCP publica el previo sin fecha de publicación: solo su marca dice que es de hoy."""
+    ahora = datetime.now(UTC)
+    set_cursor(
+        avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(hours=4)).isoformat()
+    )
+    for id_externo, dias in (("G1-PREVIO", 1), ("G1-PREVIO-VIEJO", 168)):
+        _lic(
+            id_externo,
+            organo="Ayuntamiento de Pruebas",
+            primera_extraccion=(ahora - timedelta(hours=2)).isoformat(),
+            fuente="pscp",
+            publicada=None,
+        )
+        with connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_actualizacion_fuente = %s WHERE id_externo = %s",
+                ((ahora - timedelta(days=dias)).isoformat(), id_externo),
+            )
+
+    assert avisos_outbox.emitir_avisos_de_cuentas(ahora) == 1
+    assert _eventos("cuenta.publicacion_nueva")[0]["payload"]["id_externo"] == "G1-PREVIO"
 
 
 def test_vencimiento_a_seis_meses_de_una_cuenta_una_sola_vez(cuenta):

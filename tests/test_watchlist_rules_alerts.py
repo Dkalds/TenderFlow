@@ -277,12 +277,10 @@ def test_solo_matches_posteriores_a_last_notified(tmp_db):
     rid = _regla("user-a", WatchlistRule(keyword="SAP", frequency="daily"))
     with connect() as c:
         _set_last_notified(c, rid, (datetime.now(UTC) - timedelta(days=2)).isoformat())
-        # El corte efectivo es `last_notified_at - _VENTANA_GRACIA_DIAS`, o sea
-        # hace 4 días: "OLD" se elige claramente fuera de esa ventana para que
-        # el test siga midiendo el corte y no el margen exacto de la gracia. Sin
-        # fecha límite, lo que cuenta es cuándo se publicó.
-        _insert_lic(c, "OLD", titulo="SAP viejo", fecha=_recent(10))  # antes del corte
-        _insert_lic(c, "NEW", titulo="SAP nuevo", fecha=_recent(1))  # despues del corte
+        # Las dos acaban de entrar en la base. Sin fecha límite, lo que cuenta es cuándo
+        # se publicó: hasta 30 días antes del corte llega tarde, más es histórico.
+        _insert_lic(c, "OLD", titulo="SAP viejo", fecha=_recent(40))
+        _insert_lic(c, "NEW", titulo="SAP nuevo", fecha=_recent(1))
 
     n = _pasada()
     assert n == 1
