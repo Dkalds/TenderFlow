@@ -43,7 +43,7 @@ el cuerpo.
 
 <!-- BEGIN indice-adr (generado por scripts/gen_adr_index.py — no editar a mano) -->
 
-**41 ADR**, de los cuales **38** están vigentes. `accepted` 38 · `rejected` 1 · `superseded` 2.
+**42 ADR**, de los cuales **39** están vigentes. `accepted` 39 · `rejected` 1 · `superseded` 2.
 
 Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmatter de cada ADR; CI la verifica con `--check`, igual que `make check-agent-docs` y la suite (`tests/test_unit_ratchet_indice_adr.py`). Un ADR sin `id` o `status` —o con un estado fuera del vocabulario— la hace fallar.
 
@@ -97,5 +97,6 @@ Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmat
 | [ADR-040](ADR-040-memoria-de-la-organizacion.md) | Memoria de la organización: el texto de sus adjuntos se indexa en un almacén propio y solo se cita literal | `accepted` | 2026-11-10 | — |
 | [ADR-041](ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md) | El plano de datos programado corre la generación de código que casa con la BD, no la punta de master | `accepted` | 2026-12-01 | [ADR-042](ADR-042-entrega-automatica-tras-ci.md) (en parte) |
 | [ADR-042](ADR-042-entrega-automatica-tras-ci.md) | Un merge verde llega solo a producción: migra si es aditivo, despliega, y vuelve atrás si sale mal | `accepted` | 2026-12-26 | — |
+| [ADR-043](ADR-043-reparaciones-sin-ok-previo.md) | Una reparación masiva de datos se aplica sola si ensaya, se comprueba y se puede deshacer | `accepted` | 2026-12-30 | — |
 
 <!-- END indice-adr -->
