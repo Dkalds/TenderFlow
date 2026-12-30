@@ -20,6 +20,7 @@ vi.mock("@/components/layout/console-frame", () => ({
   ),
 }));
 vi.mock("@/components/oauth-login-telemetry", () => ({ OAuthLoginTelemetry: () => null }));
+vi.mock("@/components/correo-telemetry", () => ({ CorreoTelemetry: () => null }));
 vi.mock("@/components/layout/overlays-dashboard", () => ({
   OverlaysDashboard: () => <Pista texto="overlay" />,
   FichaFlotanteDiferida: () => <Pista texto="ficha" />,

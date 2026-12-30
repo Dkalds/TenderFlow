@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from db.email_supresion import esta_suprimida
 from db.events import append_domain_event
+from db.repositories import uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
 from observability.alerts import enviar_email_transaccional
@@ -250,6 +251,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
         contar_avisos,
         contar_vencimientos,
         etiqueta_de_regla,
+        marca_de_correo,
         primero_lo_que_cierra,
         render_digest,
         url_de_baja_alertas,
@@ -334,6 +336,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
             frecuencia=frequency,
             base_url=base_url,
             baja_url=baja_url,
+            marca=marca_de_correo("resumen"),
         )
         # Correo de producto, no alerta de operación: sin prefijo de severidad
         # ni plantilla de monitorización, y no sujeto a ALERT_MIN_LEVEL. La misma
@@ -388,6 +391,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
         if perdidas:
             log.warning("watchlist_digest_perdido", recipient_dominio=dominio, filas=perdidas)
 
+    uso_diario.sumar("resumen_enviado", n=emails_sent)
     log.info(
         "send_pending_digests_done", emails=emails_sent, fallidos=fallidos, frequency=frequency
     )

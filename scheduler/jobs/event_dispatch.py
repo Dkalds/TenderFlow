@@ -509,8 +509,14 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         return 0, 0
 
     from db.email_supresion import esta_suprimida
+    from db.repositories import uso_diario
     from services.app_urls import frontend_base_url
-    from services.email_digest import asunto_evento, render_evento, url_de_baja_de_tipo
+    from services.email_digest import (
+        asunto_evento,
+        marca_de_correo,
+        render_evento,
+        url_de_baja_de_tipo,
+    )
     from services.notifications import modo_email_de
 
     payload = evento.get("payload") or {}
@@ -577,6 +583,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             base_url=base_url,
             url_baja=url_baja,
             ruta=str(payload["enlace"]) if payload.get("enlace") else None,
+            marca=marca_de_correo("aviso"),
         )
         from observability.alerts import enviar_email_transaccional
 
@@ -593,6 +600,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         if enviado:
             registrar_entrega(int(evento["id"]), "digest", clave)
             enviados += 1
+    uso_diario.sumar("aviso_enviado", n=enviados)
     if fallos:
         raise RuntimeError("digest_delivery_failed")
     return encoladas, enviados

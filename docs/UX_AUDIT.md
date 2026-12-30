@@ -311,17 +311,36 @@ El ítem de backlog
 pide una tabla con el uso de cada espacio y vista en 30 días, y una decisión escrita
 (se queda, se fusiona o se retira) por cada uno que quede **por debajo del 2 %**.
 
-**Sin cifras, y hoy no se pueden sacar** (2026-12-30): la API cuenta los eventos y las
-llamadas, pero nadie los guarda, porque en Render no existe el Prometheus que declara
-`render.yaml`. Su `/metrics` solo da lo acumulado desde el último arranque. Cuando esté
-desplegado y lleve 30 días:
+**Todavía sin cifras** (2026-12-30): los eventos se guardan en totales por día en la tabla
+`uso_diario` desde esa fecha. Con 30 días guardados, por SQL o por el MCP:
 
-- **Espacios y vistas**, en `tenderflow-prometheus`:
-  `increase(producto_eventos_dimension_total{evento="espacio_abierto", propiedad="espacio"}[30d])`
-  (y lo mismo con `propiedad="vista"`). Vercel no los guarda en el plan Hobby; con el
-  Pro, su CSV exportado (cabecera `espacio,vista,visitors`) entra con
-  `make inventario-uso ARGS="espacios --csv ruta/al/export.csv"`.
-- **Operaciones de la API sin llamadas**, en Render → `tenderflow-prometheus` → Shell:
+- **Espacios y vistas** (y lo mismo con `propiedad = 'vista'`):
+
+  ```sql
+  SELECT valor AS espacio, sum(n) AS eventos FROM uso_diario
+  WHERE evento = 'espacio_abierto' AND propiedad = 'espacio' AND valor <> 'correo'
+    AND dia >= current_date - 30
+  GROUP BY valor ORDER BY eventos DESC
+  ```
+
+  Su resultado en CSV entra en `make inventario-uso ARGS="espacios --csv ruta.csv"`, que
+  añade los espacios sin ninguna apertura.
+
+- **Correos con algún clic**, del resumen y de los avisos sueltos (`resumen_enlace` y
+  `aviso_enlace` dan los clics por enlace):
+
+  ```sql
+  SELECT dia,
+         sum(n) FILTER (WHERE evento = 'resumen_enviado') AS resumenes_enviados,
+         sum(n) FILTER (WHERE propiedad = 'correo_nuevo' AND valor = 'resumen') AS resumenes_abiertos,
+         sum(n) FILTER (WHERE evento = 'aviso_enviado') AS avisos_enviados,
+         sum(n) FILTER (WHERE propiedad = 'correo_nuevo' AND valor = 'aviso') AS avisos_abiertos
+  FROM uso_diario GROUP BY dia ORDER BY dia
+  ```
+
+- **Operaciones de la API sin llamadas**: nadie las guarda, porque en Render no existe el
+  Prometheus que declara `render.yaml`. Cuando esté desplegado y lleve 30 días, en Render →
+  `tenderflow-prometheus` → Shell:
 
   ```sh
   wget -qO- 'http://localhost:9090/api/v1/query?query=sum+by+%28method%2C+handler%29+%28increase%28http_requests_total%7Bjob%3D%22tenderflow-api%22%7D%5B30d%5D%29%29'
@@ -336,6 +355,9 @@ Cómo leerlas:
 - `espacio_abierto` cuenta **navegaciones desde el menú**, no visitas: entrar por
   URL, por la paleta o por un enlace no emite. La vista por defecto de cada espacio
   sale infravalorada, así que el % de una vista va sobre las de su espacio.
+- «Abierto» es que se pulsó algún enlace: quien lee el correo sin pulsar no cuenta, y
+  quien pulsa el mismo en dos navegadores cuenta dos veces. El clic va al día en que se
+  pulsa, no al del envío, y dos correos del mismo tipo en la misma hora cuentan como uno.
 - El 2026-11-23 los cuatro espacios fijos del móvil pasaron de `rail_movil` a
   `barra_inferior`: las dos series se suman.
 - `ops` solo lo ven administradores, y sin llamadas en 30 días no es lo mismo que
