@@ -76,7 +76,7 @@ def bajas_de_expedientes(ids: list[str]) -> dict[str, BajaDeExpediente]:
         FROM (SELECT DISTINCT a.licitacion_id, a.lote_id FROM adjudicaciones a
               WHERE a.licitacion_id = ANY(%s) AND {exclude_duplicados_sql("a.licitacion_id")}) u
         LEFT JOIN (SELECT * FROM ({bajas_por_lote_sql()}) b WHERE b.licitacion_id = ANY(%s)) v
-          ON v.licitacion_id = u.licitacion_id AND v.lote_id IS NOT DISTINCT FROM u.lote_id
+          ON v.licitacion_id = u.licitacion_id AND u.lote_id IS NOT DISTINCT FROM v.lote_id
         GROUP BY u.licitacion_id
         HAVING bool_and(v.base IS NOT NULL)
     """
