@@ -699,16 +699,12 @@ def score_predicciones_retencion(
 
 
 def _baja_real(repo: PrediccionesRepository, licitacion_id: str) -> tuple[float, float] | None:
-    """Baja real ``(baja_pct, importe_adjudicado)`` si la licitación fue adjudicada.
+    """Baja real ``(baja_pct, importe_adjudicado)`` si la hay.
 
     ``importe_adjudicado`` es la suma de todo lo adjudicado en el expediente, y
-    el denominador su **presupuesto efectivo**, con la regla del target de
-    entrenamiento y de ``calibration.py``: la de
-    ``PrediccionesRepository.baja_real_de_expediente``, cuyo docstring cuenta el
-    caso que la motivó (una «baja real» del 61% junto a un intervalo entrenado
-    contra el 22%). Aquí queda la división, que es dominio; el SQL vivía inline
-    en este módulo y bajó a ``db/`` (ADR-022), con lo que el módulo salió del
-    ratchet TID251. Gemela de :func:`_baja_real_lote`.
+    el denominador su **presupuesto efectivo**: el de los lotes adjudicados
+    (``db.repositories.bajas.bajas_de_expedientes``). Gemela de
+    :func:`_baja_real_lote`.
     """
     fila = repo.baja_real_de_expediente(licitacion_id)
     if fila is None:

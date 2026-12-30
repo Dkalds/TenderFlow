@@ -1,6 +1,7 @@
 name: Relectura completa de PSCP (fin de semana)
 
-# Relee PSCP entera cuando el lector guarda algo que antes no guardaba: el reproceso
+# Relee PSCP entera cuando el lector guarda algo que antes no guardaba, o cuando la
+# auditoría de verdad del dato encuentra fechas imposibles nuevas: el reproceso
 # `relectura-pscp` de `scheduler/reprocesos.py` (docs/runbooks/reprocesos.md). Va
 # aparte de `reprocesos.yml` porque dura horas y solo escribe si llega al final.
 # Con su versión ya aplicada, la pasada semanal termina sin leer nada.

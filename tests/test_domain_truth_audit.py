@@ -16,7 +16,7 @@ from typing import Any
 from scripts.audit_domain_truth import (
     MAX_FECHAS_NO_ISO,
     MIN_LICITACIONES_PARA_EVALUAR,
-    UMBRAL_DELTA_BAJA,
+    UMBRAL_BAJAS_EXCLUIDAS,
     UMBRAL_FOLLOWS_HUERFANOS,
     UMBRAL_UTE,
     evaluar,
@@ -100,29 +100,86 @@ def test_ute_candidatas_cuenta_filas_y_proporcion(tmp_db) -> None:
     assert stats["muestra"][0]["licitacion_id"] == "LIC-UTE"
 
 
-def test_baja_delta_detecta_el_efecto_multilote(tmp_db) -> None:
-    """La sección (d) separa la baja por adjudicación de la agregada.
-
-    Un expediente con dos adjudicaciones parciales: por adjudicación cada una
-    se compara contra el presupuesto ENTERO (baja inflada); agregadas suman y
-    dan la baja real. El delta es exactamente el efecto que mide la auditoría.
-    """
-    from db.domain_truth_audit import baja_media_delta
+def test_un_acuerdo_marco_no_cuenta_como_ute(tmp_db) -> None:
+    """El mismo importe para cada admitida es como se publica un marco, no una UTE repartida."""
+    from db.domain_truth_audit import ute_candidate_stats
 
     db_mod, _ = tmp_db
+    casos = {
+        # Lo dice la fuente.
+        "MARCO": ("marco", 2),
+        "BASADO": ("basado_marco", 2),
+        # No lo dice, y son demasiadas empresas para una UTE.
+        "MUCHAS": (None, 4),
+        # Dice que no lo es: ni con cuatro.
+        "UTE-GRANDE": ("ninguno", 4),
+    }
+    with db_mod.connect() as conn:
+        for id_externo, (sistema, empresas) in casos.items():
+            _insertar_licitacion(conn, id_externo)
+            conn.execute(
+                "UPDATE licitaciones SET sistema_contratacion = %s WHERE id_externo = %s",
+                (sistema, id_externo),
+            )
+            for i in range(empresas):
+                _insertar_adjudicacion(conn, id_externo, f"A1111111{i}", 50000.0)
+
+    stats = ute_candidate_stats()
+
+    # Un basado se adjudica como cualquier contrato: su repetición sí es sospechosa.
+    assert {g["licitacion_id"] for g in stats["muestra"]} == {"BASADO", "UTE-GRANDE"}
+    assert (stats["filas_afectadas"], stats["filas_de_marco"]) == (6, 6)
+
+
+def test_se_vigila_cuantas_adjudicaciones_deja_fuera_la_baja(tmp_db) -> None:
+    from services.verdad_dominio import _medir_baja
+
+    db_mod, _ = tmp_db
+    assert _medir_baja()["pct_excluidas"] is None
+
     with db_mod.connect() as conn:
         _insertar_licitacion(conn, "LIC-LOTES", importe=100000.0)
         _insertar_adjudicacion(conn, "LIC-LOTES", "A11111111", 45000.0)
-        _insertar_adjudicacion(conn, "LIC-LOTES", "B22222222", 45000.0)
+        _insertar_adjudicacion(conn, "LIC-LOTES", "B22222222", 46000.0)
+        for n in range(6):
+            _insertar_licitacion(conn, f"ENTERA-{n}", importe=100000.0)
+            _insertar_adjudicacion(conn, f"ENTERA-{n}", "C33333333", 80000.0)
+        # Diez veces su presupuesto: no hay par del que decir nada.
+        _insertar_licitacion(conn, "IMPOSIBLE", importe=8000.0)
+        _insertar_adjudicacion(conn, "IMPOSIBLE", "C33333333", 80000.0)
 
-    stats = baja_media_delta()
+    stats = _medir_baja()
 
-    # Por adjudicación: (100000-45000)/100000 = 55% cada una.
-    assert round(float(stats["baja_media_pct_por_adjudicacion"])) == 55
-    # Agregado: (100000-90000)/100000 = 10%.
-    assert round(float(stats["baja_media_pct_por_licitacion"])) == 10
-    assert stats["n_por_adjudicacion"] == 2
-    assert stats["n_por_licitacion"] == 1
+    # Las dos parciales (54 y 55 % contra el total) no son la baja de nadie.
+    assert float(stats["baja_media_pct"]) == 20
+    assert (stats["n_excluidas"], stats["n_pares"], stats["n_adjudicaciones"]) == (2, 8, 9)
+    [aviso] = evaluar({"baja": stats})
+    assert aviso.startswith("baja: 25.0% de las adjudicaciones con presupuesto")
+
+    # Si una fuente deja de decir el presupuesto, no queda ninguna: también avisa.
+    with db_mod.connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = NULL")
+    assert _medir_baja()["pct_excluidas"] == 100.0
+
+
+def test_los_negativos_sembrados_no_son_importes_sin_tipo(tmp_db) -> None:
+    from db.domain_truth_audit import importe_sin_base_declarada
+    from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
+
+    db_mod, _ = tmp_db
+    with db_mod.connect() as conn:
+        for id_externo, universo in (
+            ("SEMBRADA", UNIVERSO_NEGATIVOS_SEMBRADOS),
+            ("REAL", "technology_observed"),
+            ("SIN-UNIVERSO", None),
+        ):
+            _insertar_licitacion(conn, id_externo)
+            conn.execute(
+                "UPDATE licitaciones SET analysis_universe = %s WHERE id_externo = %s",
+                (universo, id_externo),
+            )
+
+    assert importe_sin_base_declarada(desde="2026-01-01")["sin_tipo"] == 2
 
 
 # ── Umbrales: `evaluar()` es lógica pura sobre el dict de mediciones ─────────
@@ -133,7 +190,7 @@ def _datos(**secciones: Any) -> dict[str, Any]:
         "fecha_limite": {"por_fuente": []},
         "multi_lote": {"disponible": False, "motivo": "sin ZIP"},
         "ute": {"pct_filas_afectadas": 0.0, "filas_afectadas": 0, "total_filas": 0},
-        "baja": {"delta_puntos": 0.0},
+        "baja": {"pct_excluidas": 0.0},
     }
     base.update(secciones)
     return base
@@ -230,12 +287,12 @@ def test_evaluar_detecta_ute_y_baja() -> None:
             "filas_afectadas": 100,
             "total_filas": 500,
         },
-        baja={"delta_puntos": UMBRAL_DELTA_BAJA.limite + 1},
+        baja={"pct_excluidas": UMBRAL_BAJAS_EXCLUIDAS.limite + 1},
     )
     violaciones = evaluar(datos)
     assert len(violaciones) == 2
     assert any("UTE" in v for v in violaciones)
-    assert any("baja_media_pct" in v for v in violaciones)
+    assert any(v.startswith("baja:") for v in violaciones)
 
 
 def test_evaluar_reporta_una_seccion_que_no_pudo_medirse() -> None:
@@ -403,5 +460,5 @@ def test_evaluar_detecta_un_solo_follow_huerfano_con_su_desglose() -> None:
         "follows: 1 seguimientos apuntan a algo que no existe "
         "(empresa 1 de 5 · cpv sin comprobar (2)); umbral 0. "
         "O un borrado no arrastra sus seguimientos, o se siguió un objetivo "
-        "que nunca existió."
+        f"que nunca existió. {UMBRAL_FOLLOWS_HUERFANOS.consecuencia.frase}"
     ]

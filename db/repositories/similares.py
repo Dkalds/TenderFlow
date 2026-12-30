@@ -12,6 +12,7 @@ from typing import Any, TypedDict
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    PRESUPUESTO_DE_LA_BAJA_SQL,
     cpv4_rango_sql,
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
@@ -119,9 +120,11 @@ def candidatos_a_predecesor(
     sql = (
         f"SELECT {_COLS}, a.importe_adjudicado, a.nombre AS adjudicatario, "
         "       a.fecha_adjudicacion, a.empresa_id AS adjudicatario_empresa_id, "
-        f"      a.nif AS adjudicatario_nif, {empresa_key_sql('a')} AS adjudicatario_clave "
+        f"      a.nif AS adjudicatario_nif, {empresa_key_sql('a')} AS adjudicatario_clave, "
+        f"      {PRESUPUESTO_DE_LA_BAJA_SQL} AS presupuesto_de_la_baja "
         "FROM licitaciones l "
         "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+        "LEFT JOIN lotes lo ON lo.id = a.lote_id "
         "WHERE " + " AND ".join(condiciones) + " "
         "ORDER BY COALESCE(l.fecha_publicacion, l.fecha_extraccion) DESC "
         "LIMIT %s"

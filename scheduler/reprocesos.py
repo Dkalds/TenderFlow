@@ -277,6 +277,18 @@ def _relectura_placsp(cursor: str) -> Avance:
     return releer_placsp(cursor)
 
 
+def _umbral_superado(nombre: str) -> bool:
+    """La auditoría dio por mal lo que arregla ``nombre`` después de su última pasada.
+
+    Una por violación: si releer no lo arregla, lo que falta no está en la fuente.
+    """
+    from services.recalibracion_verdad import falla_desde
+
+    desde = falla_desde(nombre)
+    ultima = instante_utc((get_cursor(_fila(nombre)) or {}).get("updated_at"))
+    return desde is not None and (ultima is None or ultima.date() <= desde)
+
+
 def _relectura_ted(cursor: str) -> Avance:
     from scheduler.relecturas import releer_ted
 
@@ -612,6 +624,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_relectura_placsp,
         regla=(),
         huella=_SIN_REGLA,
+        repetir_si=partial(_umbral_superado, "relectura-placsp"),
         carril="mes",
     ),
     Reproceso(
@@ -621,6 +634,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_relectura_pscp,
         regla=(),
         huella=_SIN_REGLA,
+        repetir_si=partial(_umbral_superado, "relectura-pscp"),
         carril="sabado",
     ),
 )

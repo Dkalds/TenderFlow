@@ -53,6 +53,7 @@ from db.sql_fragments import (
     BAJA_PCT_SQL,
     BASE_COMPARABLE_SQL,
     FOLD_TABLE,
+    PRESUPUESTO_DE_LA_BAJA_SQL,
     TECHNOLOGY_OBSERVED_SQL,
     VALID_PAIR_LOTE,
     WATCHED_COMPANY_AWARDS_SQL,
@@ -425,7 +426,7 @@ def _exigir_dedupe(*alcances: Alcance | None) -> None:
 _LICITACION_DE_CADA_ADJUDICACION: Final = """CROSS JOIN LATERAL (
             SELECT li.id_externo, li.titulo, li.importe, li.importe_base_sin_iva, li.importe_tipo,
                    li.organo_contratacion, li.ccaa, li.cpv, li.procedimiento,
-                   li.tecnologia, li.analysis_universe
+                   li.tecnologia, li.analysis_universe, li.fuente, li.estado
             FROM licitaciones li WHERE li.id_externo = a.licitacion_id OFFSET 0
         ) l"""
 
@@ -452,9 +453,8 @@ def filas_perfil_empresa(
     market_where, market_params = alcance_mercado
     history_where, history_params = alcance_historia
     # `presupuesto_licitacion` es el del expediente (el tramo LCSP se mide con
-    # él); `presupuesto_comparable`, el del lote con la base de `VALID_PAIR_LOTE`
-    # (la baja se mide con él: contra el expediente, un lote de 100 € adjudicado
-    # en 87.095 € pasaba por una baja del 29,5 %).
+    # él); `presupuesto_comparable`, el que mide su baja (contra el expediente, un
+    # lote de 100 € adjudicado en 87.095 € pasaba por una baja del 29,5 %).
     # Proyección acotada: se omite `l.tecnologia` (no consumida en el dossier) y
     # `l.titulo` solo se materializa para los 12 contratos más recientes, en el
     # mismo orden determinista que `_contratos_recientes`.
@@ -468,7 +468,7 @@ def filas_perfil_empresa(
                a.importe_adjudicado,
                a.n_ofertas_recibidas,
                l.importe AS presupuesto_licitacion,
-               {BASE_COMPARABLE_SQL} AS presupuesto_comparable,
+               {PRESUPUESTO_DE_LA_BAJA_SQL} AS presupuesto_comparable,
                l.organo_contratacion,
                l.ccaa,
                l.cpv,

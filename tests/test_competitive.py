@@ -92,7 +92,7 @@ def test_market_aggregates_exclude_watched_company_awards_universe(db):
     from services.competitive.bajas import bajas_agregadas
     from services.competitive.mercado import listar_adjudicaciones_empresa, metric_scope
 
-    insert_contract(db, "TECH-ONE", "Tecnológica S.L.", adjudicado=100.0)
+    insert_contract(db, "TECH-ONE", "Tecnológica S.L.", importe=120.0, adjudicado=100.0)
     insert_contract(
         db,
         "WATCHED-ONE",

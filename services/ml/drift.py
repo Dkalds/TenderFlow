@@ -282,8 +282,8 @@ def comprobar_drift_baja(
     El resultado lleva ``regimen_servido`` y ``alerta``: ``"no_aplica"`` (nada
     que avisar), ``"suprimida_regimen"`` (hay deriva, pero lo servido es el
     baseline), lo que devolvió ``notify`` (``"enviada"``,
-    ``"suprimida_cooldown"`` o ``"suprimida_nivel"``) o ``"fallida"`` si el
-    canal lanzó.
+    ``"fallida"``, ``"suprimida_cooldown"`` o ``"suprimida_nivel"``) o
+    ``"fallida"`` si el canal lanzó.
 
     Fail-open: cualquier error se loguea y devuelve estado desconocido (el
     scoring no se bloquea por el monitor).

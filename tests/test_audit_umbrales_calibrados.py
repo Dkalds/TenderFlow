@@ -16,9 +16,10 @@ from typing import Any, ClassVar
 
 import pytest
 
+from db import sql_fragments
 from scripts.audit_domain_truth import (
     TODOS_LOS_UMBRALES,
-    UMBRAL_DELTA_BAJA,
+    UMBRAL_BAJAS_EXCLUIDAS,
     UMBRAL_FECHA_LIMITE_POR_DEFECTO,
     UMBRAL_FECHAS_IMPOSIBLES,
     UMBRAL_UTE,
@@ -26,6 +27,11 @@ from scripts.audit_domain_truth import (
     Umbral,
     evaluar,
 )
+from services import verdad_dominio
+from services.verdad_dominio import Consecuencia
+from shared.reparaciones import REPARACIONES
+
+_VIGILAR = Consecuencia("vigilar", "es un umbral de prueba")
 
 
 @pytest.mark.parametrize("umbral", TODOS_LOS_UMBRALES, ids=lambda u: u.nombre)
@@ -40,9 +46,34 @@ def test_cada_umbral_declara_su_procedencia(umbral: Umbral) -> None:
     assert umbral.unidad
 
 
+@pytest.mark.parametrize("umbral", TODOS_LOS_UMBRALES, ids=lambda u: u.nombre)
+def test_cada_umbral_declara_que_pasa_al_superarse(umbral: Umbral) -> None:
+    """ADR-049: sin una de las tres, el aviso no cambia nada y nadie lo lee."""
+    consecuencia = umbral.consecuencia
+    if consecuencia.tipo == "reparar":
+        assert consecuencia.detalle in REPARACIONES
+    elif consecuencia.tipo == "excluir":
+        assert isinstance(getattr(sql_fragments, consecuencia.detalle, None), str), (
+            f"{umbral.nombre}: {consecuencia.detalle} no es una regla de db/sql_fragments.py"
+        )
+    else:
+        assert consecuencia.tipo == "vigilar"
+        assert len(consecuencia.detalle.split()) > 5, f"{umbral.nombre} no dice por qué se vigila"
+
+
+def test_ningun_umbral_se_queda_fuera_de_la_lista() -> None:
+    sueltos = {
+        u.nombre
+        for valor in vars(verdad_dominio).values()
+        for u in (valor.values() if isinstance(valor, dict) else (valor,))
+        if isinstance(u, Umbral)
+    }
+    assert sueltos == {u.nombre for u in TODOS_LOS_UMBRALES}
+
+
 def test_el_limite_se_deriva_del_valor_medido() -> None:
     """No se escribe a mano: recalibrar es cambiar `medido`, no `limite`."""
-    u = Umbral("prueba", 50.0, "2026-09-06", "%", "test", margen_pct=10.0)
+    u = Umbral("prueba", 50.0, "2026-09-06", "%", "test", _VIGILAR, margen_pct=10.0)
     assert u.limite == 55.0
     assert u.supera(55.1)
     assert not u.supera(55.0)
@@ -55,7 +86,7 @@ def test_el_tope_recorta_los_porcentajes() -> None:
     Sin el tope, PSCP al 96,6 % daría un límite de 106,3 %: imposible de
     superar, o sea un control desactivado sin decirlo.
     """
-    u = Umbral("prueba", 96.6, "2026-09-06", "%", "test", tope=100.0)
+    u = Umbral("prueba", 96.6, "2026-09-06", "%", "test", _VIGILAR, tope=100.0)
     assert u.limite == 100.0
 
 
@@ -169,6 +200,6 @@ class TestEvaluar:
                 "filas_afectadas": 1,
                 "total_filas": 10,
             },
-            "baja": {"delta_puntos": UMBRAL_DELTA_BAJA.limite + 1},
+            "baja": {"pct_excluidas": UMBRAL_BAJAS_EXCLUIDAS.limite + 1},
         }
         assert len(evaluar(datos)) == 2

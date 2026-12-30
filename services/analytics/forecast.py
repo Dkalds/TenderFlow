@@ -63,21 +63,15 @@ def build_forecast_df(
 
     # Sacar datos de adjudicación agregados por licitación
     if not adjudicaciones.empty:
-        por_licitacion = adjudicaciones.groupby("licitacion_id")
-        adj_agg = por_licitacion.agg(
+        adj_agg = adjudicaciones.groupby("licitacion_id").agg(
             fecha_adj_calc=("fecha_adjudicacion", "min"),
-            importe_adjudicado_total=("importe_adjudicado", "sum"),
             n_ofertas=("n_ofertas_recibidas", "max"),
             adjudicatarios=("nombre", lambda s: ", ".join(s.dropna().unique()[:3])),
         )
-        # min_count=1: sin ningún importe la suma es NaN, no un 0 que después
-        # se lee como una baja del 100 %.
-        adj_agg["importe_adjudicado_total"] = por_licitacion["importe_adjudicado"].sum(min_count=1)
         adj_agg = adj_agg.reset_index().rename(columns={"licitacion_id": "id_externo"})
         df = df.merge(adj_agg, on="id_externo", how="left")
     else:
         df["fecha_adj_calc"] = pd.NaT
-        df["importe_adjudicado_total"] = None
         df["n_ofertas"] = None
         df["adjudicatarios"] = None
 
@@ -119,13 +113,6 @@ def build_forecast_df(
     hoy = pd.Timestamp.now("UTC").tz_localize(None)
     df["dias_hasta_fin"] = (df["fecha_fin_estimada"] - hoy).dt.days
     df["meses_hasta_fin"] = df["dias_hasta_fin"] / 30.4375
-
-    # % baja del adjudicatario vs importe de licitación
-    importe_lic = pd.to_numeric(df["importe"], errors="coerce")
-    importe_adj = pd.to_numeric(df["importe_adjudicado_total"], errors="coerce")
-    df["baja_pct"] = ((1 - importe_adj / importe_lic) * 100).where(
-        (importe_lic > 0) & importe_adj.notna()
-    )
 
     df["estado_forecast"] = pd.cut(
         df["dias_hasta_fin"],

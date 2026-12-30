@@ -154,7 +154,7 @@ def test_alerts_usa_job_locks_dinamicamente_con_monkeypatch(monkeypatch) -> None
     segunda = alerts.notify("error", "Fallo", dedup_key="inv:1", cooldown_s=120)
     alerts.cerrar_ventanas(["inv:1", "inv:2"])
 
-    assert primera == "enviada"
+    assert primera == "fallida"
     assert segunda == "suprimida_cooldown"
     assert adquiridos[0] == ("alert:inv:1", 120, "observability.alerts")
     assert soltados == [("alert:inv:1", "observability.alerts")]

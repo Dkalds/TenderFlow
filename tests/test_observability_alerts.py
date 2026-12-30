@@ -293,5 +293,5 @@ def test_notify_suelta_la_ventana_si_el_correo_no_sale(monkeypatch):
     ventanas = _ventanas(monkeypatch)
     with patch("observability.alerts._send_smtp", return_value=False):
         resultado = notify("error", "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
-    assert resultado == "enviada"
+    assert resultado == "fallida"
     assert ventanas.soltadas == [("alert:monitor:crit", "observability.alerts")]

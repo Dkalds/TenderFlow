@@ -96,10 +96,10 @@ def register_cooldown_locks(
     return anterior
 
 
-#: Qué pasó con una llamada a :func:`notify`. ``"enviada"`` es que pasó los
-#: filtros y salió al canal, no que el correo llegara: eso lo cuentan el log de
-#: :func:`_entregar_email` y ``alert_delivery_failed_total``.
-ResultadoAlerta = Literal["enviada", "suprimida_nivel", "suprimida_cooldown"]
+#: Qué pasó con una llamada a :func:`notify`. ``"fallida"`` es que pasó los filtros y
+#: el correo no salió, también cuando no hay buzón configurado; el porqué lo cuentan el
+#: log de :func:`_entregar_email` y ``alert_delivery_failed_total``.
+ResultadoAlerta = Literal["enviada", "fallida", "suprimida_nivel", "suprimida_cooldown"]
 
 # Deduplicación de ``notify(dedup_key=..., cooldown_s=...)`` sin tabla nueva:
 # reutiliza ``db.job_locks`` con el truco de
@@ -568,4 +568,4 @@ def notify(
     if not entregada:
         for ventana in ventanas:
             _soltar_ventana(ventana)
-    return "enviada"
+    return "enviada" if entregada else "fallida"

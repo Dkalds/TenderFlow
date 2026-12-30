@@ -556,7 +556,7 @@ def _calcular_segmentos(*, ahora: datetime | None = None) -> dict[str, repo.Segm
 #: la ficha recorría el segmento tres veces (1,4 s de media y hasta 12 s en
 #: producción, 2026-12-25). Lo del órgano y la parte propia siguen en vivo.
 SEGMENTOS = PrecalculoPorDimension(
-    "ce_segmento", TypeAdapter(repo.SegmentoGrande), _calcular_segmentos
+    "ce_segmento_v2", TypeAdapter(repo.SegmentoGrande), _calcular_segmentos
 )
 
 

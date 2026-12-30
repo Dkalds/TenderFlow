@@ -3,8 +3,8 @@
 La regla de qué base se compara (``filtro_base``) la decide
 ``services.competitive.bajas``; aquí solo se arma y ejecuta la consulta
 (ADR-022). El presupuesto de referencia es el del lote cuando la adjudicación
-tiene uno (``BAJA_PCT_SQL``) y ``VALID_PAIR_LOTE`` descarta los pares sin
-presupuesto o con un adjudicado que lo supera en más de un 50 %.
+tiene uno (``BAJA_PCT_SQL``) y ``VALID_PAIR_LOTE`` deja solo las pujas por todo
+lo que mide ese presupuesto.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from db.sql_fragments import (
     BAJA_PCT_SQL,
     TECHNOLOGY_OBSERVED_SQL,
     VALID_PAIR_LOTE,
+    bajas_por_lote_sql,
     cpv4_rango_sql,
     exclude_duplicados_sql,
     round_sql,
@@ -46,6 +47,42 @@ class FilaBajas(TypedDict):
     baja_max_pct: float | None
     importe_total: float
     ofertas_medias: float | None
+
+
+class BajaDeExpediente(TypedDict):
+    """Una fila de :func:`bajas_de_expedientes`."""
+
+    licitacion_id: str
+    presupuesto_efectivo: float
+    total_adjudicado: float
+    baja_pct: float
+
+
+def bajas_de_expedientes(ids: list[str]) -> dict[str, BajaDeExpediente]:
+    """La baja de cada expediente entero: todo lo adjudicado contra lo que medía.
+
+    Suma lotes, cada uno una vez aunque lo ganen varias empresas, y solo los adjudicados:
+    contra el presupuesto del expediente, dos lotes de tres darían una baja del 61 % donde
+    hubo un 22 %. No sale el expediente con algún lote que ``bajas_por_lote_sql`` no pueda
+    medir, ni el duplicado confirmado.
+    """
+    if not ids:
+        return {}
+    # Las dos condiciones por id: así Postgres no calcula las bajas de toda la base.
+    sql = f"""
+        SELECT u.licitacion_id, sum(v.base) AS presupuesto_efectivo,
+               sum(v.adjudicado) AS total_adjudicado,
+               (1 - sum(v.adjudicado) / sum(v.base)) * 100 AS baja_pct
+        FROM (SELECT DISTINCT a.licitacion_id, a.lote_id FROM adjudicaciones a
+              WHERE a.licitacion_id = ANY(%s) AND {exclude_duplicados_sql("a.licitacion_id")}) u
+        LEFT JOIN (SELECT * FROM ({bajas_por_lote_sql()}) b WHERE b.licitacion_id = ANY(%s)) v
+          ON v.licitacion_id = u.licitacion_id AND v.lote_id IS NOT DISTINCT FROM u.lote_id
+        GROUP BY u.licitacion_id
+        HAVING bool_and(v.base IS NOT NULL)
+    """
+    with connect_read() as c:
+        filas = typed_rows(BajaDeExpediente, rows_to_dicts(c.execute(sql, (ids, ids))))
+    return {fila["licitacion_id"]: fila for fila in filas}
 
 
 def filas_bajas_agregadas(

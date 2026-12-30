@@ -38,6 +38,7 @@ from scheduler import relecturas
 from scheduler.jobs.cambios_solos import FLAGS
 from scheduler.reprocesos import protegidas, terminado
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
+from services import recalibracion_verdad
 from services.bateria_modelos import BATERIAS
 from services.modelos_llm import degradado
 from shared.github_actions import RunDeWorkflow, listar_runs
@@ -342,6 +343,28 @@ def _cambios_solos() -> list[Metrica]:
     ]
 
 
+def _verdad_del_dato(cierre: datetime) -> list[Metrica]:
+    guardados = recalibracion_verdad.estados()
+    fuera = [f"{n} desde el {e.fuera_desde}" for n, e in guardados.items() if e.fuera_desde]
+    ajustados = [
+        f"{n} ajustado el {e.aflojado} porque cambió el corpus"
+        for n, e in guardados.items()
+        if e.aflojado and e.aflojado >= f"{cierre:%Y-%m}"
+    ]
+    return [
+        Metrica(
+            "umbrales_fuera",
+            "Comprobaciones del dato fuera de su límite",
+            len(fuera) if guardados else None,
+            "",
+            "0",
+            not fuera if guardados else None,
+            "; ".join(fuera + ajustados)
+            or ("" if guardados else "la auditoría no ha guardado nada"),
+        )
+    ]
+
+
 def _modelos_ia() -> list[Metrica]:
     filas = modelos_llm.listar()
     titulares = {f.tarea: f for f in filas if f.titular_desde and f.estado == "apto"}
@@ -517,6 +540,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Reparaciones de datos", _reparaciones),
         ("Relecturas de la fuente", _relecturas),
         ("Cambios que se encienden solos", _cambios_solos),
+        ("Verdad del dato", lambda: _verdad_del_dato(cierre)),
         ("Modelos de IA", _modelos_ia),
         ("Fichas de pliego", _fichas),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),

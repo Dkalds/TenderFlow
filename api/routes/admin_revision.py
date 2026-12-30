@@ -53,6 +53,7 @@ from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
 from services.licitaciones import TOTAL_LISTADO
 from services.organos import decidir_revision
+from services.recalibracion_verdad import vigentes
 from services.reportes_dato import COINCIDE, CORREGIDO, PREFIJO_SOURCE, EstadoReporte, cerrar
 from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd_precalculado, resumir
 from shared.audit_events import (
@@ -479,6 +480,7 @@ async def resolver_organo(
 def medir_verdad() -> VerdadDominio:
     """Mide, evalúa y resume. Síncrono: corre en el hilo de la caché."""
     medido_en, datos = medir_bd_precalculado()
+    umbrales = vigentes()
     return VerdadDominio(
         medido_en=medido_en or datetime.now(UTC).isoformat(timespec="seconds"),
         secciones=[
@@ -499,9 +501,9 @@ def medir_verdad() -> VerdadDominio:
                 ],
                 error=s.error,
             )
-            for s in resumir(datos)
+            for s in resumir(datos, umbrales)
         ],
-        violaciones=evaluar(datos),
+        violaciones=evaluar(datos, umbrales),
     )
 
 
