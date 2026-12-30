@@ -43,5 +43,7 @@ async def preguntar(
     bind_budget_subject(sujeto_del_principal(ctx))
     bind_budget_org(str(ctx["organization_id"]))
     hoy = hoy_peninsular()
-    traduccion = await run_llm(preguntas.traducir, body, hoy=hoy)
+    # Sin frase no hay IA: pasar de página no espera su cola.
+    en_hilo = run_db if body.frase is None else run_llm
+    traduccion = await en_hilo(preguntas.traducir, body, hoy=hoy)
     return await run_db(preguntas.responder, body, traduccion, hoy=hoy)

@@ -199,4 +199,7 @@ def test_la_ia_no_ocupa_los_hilos_de_las_consultas(
     preguntas._fichas.clear()
     _preguntar(client, auth, frase="todos los contratos")
     assert ocupados == [1]
+    # Pasar de página no llama a la IA y no espera su cola.
+    monkeypatch.setattr("api.routes.investigador.run_llm", None)
+    _preguntar(client, auth, ficha={})
     assert llm_limiter().borrowed_tokens == 0
