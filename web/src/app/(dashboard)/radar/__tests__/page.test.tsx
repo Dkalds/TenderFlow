@@ -892,7 +892,7 @@ describe("RadarPage — foco y teclado", () => {
       expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
       expect(screen.getByRole("link", { name: /Completar los datos de capacidad/ })).toHaveAttribute(
         "href",
-        "/equipo?tab=organizacion",
+        "/equipo?tab=organizacion#capacidad",
       );
       expect(screen.getByText(/Por comprobar: Solvencia/)).toBeVisible();
       expect(screen.getByText(/si una UTE podría/)).toBeVisible();

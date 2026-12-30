@@ -55,7 +55,9 @@ export function llevarA(donde: string | HTMLElement): void {
  * - `alPerfil({ siNoSeVe: true })`: desde un gráfico, solo si la cabecera no está
  *   a la vista, para poder seguir saltando de punto en punto.
  *
- * Al cerrar, el foco vuelve al control que lo abrió, si sigue en la página.
+ * Al cerrar, el foco vuelve al control que lo abrió, si sigue en la página y el
+ * foco se perdió con el perfil. Si está en otro sitio no se toca: escribir en un
+ * buscador que deja la lista vacía también cierra el perfil.
  */
 export function useSaltoAlPerfil(idCabecera: string, abierto: boolean) {
   const origen = useRef<HTMLElement | null>(null);
@@ -66,7 +68,8 @@ export function useSaltoAlPerfil(idCabecera: string, abierto: boolean) {
     const control = origen.current;
     if (abierto || !control) return;
     origen.current = null;
-    if (!control.isConnected) return;
+    const activo = document.activeElement;
+    if (!control.isConnected || (activo && activo !== document.body)) return;
     if (estaALaVista(control)) control.focus({ preventScroll: true });
     else llevarA(control);
   }, [abierto]);

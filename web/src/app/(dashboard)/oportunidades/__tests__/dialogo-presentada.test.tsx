@@ -4,10 +4,11 @@
  * verdad. El camino de la ficha está en `[id]/__tests__/path-y-salida.test.tsx`.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
 import { crearQueryClientDePrueba } from "@/test/query-client";
@@ -50,34 +51,54 @@ const KIT = { items: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo
 interface Servidor {
   control?: () => Promise<Response>;
   patch?: () => Promise<Response>;
-  /** La que lleva la oportunidad en cada lectura del listado. */
+  /** La que lleva la oportunidad en cada lectura. */
   version?: () => number;
+  /** Lo que otra persona haya cambiado cuando se lee el detalle. */
+  detalle?: () => object;
+  /** Si el listado, con sus filtros, sigue trayendo la oportunidad. */
+  enLista?: () => boolean;
+  kit?: object;
+  /** Lo que ya había en caché al abrir, de haber pasado por la ficha. */
+  sembrar?: (cliente: QueryClient) => void;
 }
 
-function montar({ control, patch, version = () => OFERTA.version }: Servidor = {}) {
+function montar({
+  control,
+  patch,
+  version = () => OFERTA.version,
+  detalle = () => ({}),
+  enLista = () => true,
+  kit = KIT,
+  sembrar,
+}: Servidor = {}) {
   const fetchMock = vi.fn((...call: unknown[]) => {
     const url = callUrl(call);
     if (callMethod(call) === "PATCH") {
       return patch?.() ?? Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 4 }));
     }
     if (url.includes("/kit/control")) return control?.() ?? Promise.resolve(jsonResponse(CONTROL));
-    if (url.includes("/kit")) return Promise.resolve(jsonResponse(KIT));
+    if (url.includes("/kit")) return Promise.resolve(jsonResponse(kit));
     if (url.includes("/checklist")) {
       return Promise.resolve(jsonResponse({ requisitos_extraidos: 0, desconocido_extraidos: 0 }));
     }
     if (url.startsWith("/api/v1/pursuits/metrics")) return Promise.resolve(jsonResponse({ prevision_trimestral: {} }));
     if (url.startsWith("/api/v1/etiquetas/por-objeto")) return Promise.resolve(jsonResponse({ por_objeto: {} }));
     if (/^\/api\/v1\/pursuits(\?|$)/.test(url)) {
-      const items = [{ ...OFERTA, version: version() }];
+      const items = enLista() ? [{ ...OFERTA, version: version() }] : [];
       return Promise.resolve(
-        jsonResponse({ organization_id: 7, items, total: 1, limit: 200, offset: 0, has_more: false }),
+        jsonResponse({ organization_id: 7, items, total: items.length, limit: 200, offset: 0, has_more: false }),
       );
+    }
+    if (/^\/api\/v1\/pursuits\/1(\?|$)/.test(url)) {
+      return Promise.resolve(jsonResponse({ ...OFERTA, version: version(), ...detalle() }));
     }
     return Promise.resolve(jsonResponse([]));
   });
   vi.stubGlobal("fetch", fetchMock);
+  const cliente = crearQueryClientDePrueba();
+  sembrar?.(cliente);
   render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
+    <QueryClientProvider client={cliente}>
       <TooltipProvider>
         <TableroView filtros={FILTROS_VACIOS} onCambiar={vi.fn()} onLimpiar={vi.fn()} />
       </TooltipProvider>
@@ -192,6 +213,30 @@ describe("DialogoPresentada en el tablero", () => {
     expect(dialogo.getByRole("button", { name: "Marcar presentada" })).toBeEnabled();
   });
 
+  it("no da por buena una copia vieja del control que no se pudo volver a leer", async () => {
+    montar({
+      control: () => Promise.resolve(jsonResponse({ detail: "no" }, 404)),
+      sembrar: (cliente) =>
+        cliente.setQueryData(pursuitKeys.controlOferta(1, 7), { bloqueos: [], avisos: [], requisitos: [] }),
+    });
+    const dialogo = await arrastrarAPresentada();
+    expect(await dialogo.findByText("No se pudo comprobar todo: puede faltar algo más.")).toBeInTheDocument();
+  });
+
+  const KIT_LISTO = { items: [{ ...KIT.items[0], listo: true }] };
+
+  it("vuelve a leer el kit aunque la copia de la ficha sea reciente", async () => {
+    montar({ sembrar: (cliente) => cliente.setQueryData(pursuitKeys.kit(1, 7), KIT_LISTO) });
+    const dialogo = await arrastrarAPresentada();
+    expect(await dialogo.findByText("Documentación del kit lista · 0 de 1 listos")).toBeInTheDocument();
+  });
+
+  it("un documento pendiente en el control se dice aunque el kit lo dé por listo", async () => {
+    montar({ kit: KIT_LISTO });
+    const dialogo = await arrastrarAPresentada();
+    expect(await dialogo.findByText(/SOBRE A · DEUC: pendiente/)).toBeInTheDocument();
+  });
+
   it("mientras se envía no se puede cerrar, y el fallo se ve en el diálogo sin toast", async () => {
     let responder: (respuesta: Response) => void = () => {};
     montar({ patch: () => new Promise((resolve) => (responder = resolve)) });
@@ -239,5 +284,50 @@ describe("DialogoPresentada en el tablero", () => {
       { status: "submitted", fecha_presentacion: ayer, expected_version: 3 },
       { status: "submitted", fecha_presentacion: ayer, expected_version: 4 },
     ]);
+  });
+
+  it("aunque salga del listado filtrado, el reintento lleva la versión nueva", async () => {
+    let version = 3;
+    const enviadas = montar({
+      version: () => version,
+      enLista: () => version === 3,
+      patch: () => {
+        if (version === 4) return Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 5 }));
+        version = 4;
+        return Promise.resolve(jsonResponse({ detail: "version conflict" }, 409));
+      },
+    });
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+    await dialogo.findByRole("alert");
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(enviadas()).toHaveLength(2));
+    expect(enviadas()[1]).toMatchObject({ expected_version: 4 });
+  });
+
+  it("si ya la presentó otra persona, lo dice y no deja mandarla otra vez", async () => {
+    let movida = false;
+    const enviadas = montar({
+      detalle: () => (movida ? { status: "submitted", version: 4 } : {}),
+      patch: () => {
+        movida = true;
+        return Promise.resolve(jsonResponse({ detail: "version conflict" }, 409));
+      },
+    });
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+
+    expect(await dialogo.findByText(/ya la ha movido: está en «Presentada»/)).toBeInTheDocument();
+    expect(dialogo.queryByRole("button", { name: "Marcar presentada" })).not.toBeInTheDocument();
+    expect(dialogo.queryByText("Sin completar")).not.toBeInTheDocument();
+    // El aspa de la esquina se llama igual.
+    fireEvent.click(dialogo.getAllByRole("button", { name: "Cerrar" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(enviadas()).toHaveLength(1);
   });
 });

@@ -14,7 +14,7 @@ export interface SalidaConControl {
   comprobando: boolean;
   /** Se está leyendo algo, aunque haya una copia anterior que enseñar. */
   refrescando: boolean;
-  /** Alguna de las comprobaciones no se pudo leer. */
+  /** Alguna comprobación no se pudo leer, aunque quede una copia anterior: puede ser vieja. */
   incompleta: boolean;
 }
 
@@ -29,10 +29,14 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
   const preparando = pursuit.status === "preparing";
   const control = useControlOferta(pursuit.id, preparando).consulta;
   const consultas = preparando ? [kit, contraste, control] : [kit, contraste];
+  const resumen = kit.data ? resumenKit(kit.data) : undefined;
+  // Son dos lecturas y una puede ser más vieja: los documentos pendientes del
+  // control solo se callan si el paso del kit ya dice que falta alguno.
+  const loDiceElKit = resumen !== undefined && resumen.listos < resumen.total;
 
   return {
     salida: salidaDeFase(pursuit, {
-      kit: kit.data ? resumenKit(kit.data) : undefined,
+      kit: resumen,
       contraste: contraste.data
         ? {
             requisitos_extraidos: contraste.data.requisitos_extraidos,
@@ -40,13 +44,12 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
           }
         : undefined,
     }),
-    // Sin el kit no hay paso que cuente sus documentos: los dice el control.
     bloqueos:
       preparando && control.data
-        ? bloqueosAparte(kit.data ? control.data : { ...control.data, requisitos: [] }, pursuit)
+        ? bloqueosAparte(loDiceElKit ? control.data : { ...control.data, requisitos: [] }, pursuit)
         : [],
     comprobando: consultas.some((consulta) => consulta.isPending),
     refrescando: consultas.some((consulta) => consulta.isPending || consulta.isFetching),
-    incompleta: consultas.some((consulta) => consulta.error != null && !consulta.data),
+    incompleta: consultas.some((consulta) => consulta.error != null),
   };
 }

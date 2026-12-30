@@ -52,7 +52,7 @@ export default function RadarContraste({ tender }: { tender: RadarTender }) {
           ))}
           {dudas.length > 0 && <p>Por comprobar: {dudas.map((f) => f.etiqueta).join(", ")}.</p>}
           {faltaCapacidad && (
-            <EnlaceIr href="/equipo?tab=organizacion">Completar los datos de capacidad que faltan</EnlaceIr>
+            <EnlaceIr href="/equipo?tab=organizacion#capacidad">Completar los datos de capacidad que faltan</EnlaceIr>
           )}
           <EnlaceIr href={rutaFicha(tender.id_externo)} onClick={(evento) => alPulsarFicha(evento, tender.id_externo)}>
             {!datos.requisitos_extraidos || !pliegoLeido(datos.ficha_estado)

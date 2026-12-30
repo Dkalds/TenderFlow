@@ -3,11 +3,12 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PanelError } from "@/components/console/panel";
+import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { invalidatePursuits, useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
+import { invalidatePursuits, usePursuit, useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { descripcionDeConflicto, detalleTecnico, getErrorMessage, META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
@@ -38,15 +39,27 @@ function disparador(): HTMLElement | null {
  * La petición vive aquí, y no en quien lo abre, para que el diálogo siga abierto
  * con lo escrito si falla. Hasta que la API responde no se mueve nada.
  */
-export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
+export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
   const cliente = useQueryClient();
-  const { salida, bloqueos, refrescando: comprobando, incompleta } = useSalidaFase(pursuit);
-  // Lo que haya en caché puede tener minutos, y esto no tiene vuelta atrás: el
-  // detalle, el kit, el contraste y el control se vuelven a pedir al abrir.
+  const id = String(alAbrir.id);
+  // La del detalle y no la de quien lo abre: en un tablero filtrado, la tarjeta
+  // puede salir de la lista y cada reintento iría con la versión vieja.
+  const detalle = usePursuit(id);
+  const pursuit = detalle.data && detalle.data.version >= alAbrir.version ? detalle.data : alAbrir;
+  const { salida, bloqueos, ...lectura } = useSalidaFase(pursuit);
+  const comprobando = lectura.refrescando || detalle.isFetching;
+  const incompleta = lectura.incompleta || detalle.error != null;
+  // Lo que haya en caché puede tener minutos, y esto no tiene vuelta atrás: todo
+  // se vuelve a pedir al abrir. El control cuelga del detalle; el kit y el
+  // contraste, no.
   React.useEffect(() => {
-    void cliente.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuit.id)) });
-  }, [cliente, pursuit.id]);
-  const actualizar = useUpdatePursuit(pursuit.id, META_ERROR_EN_LINEA);
+    for (const queryKey of [pursuitKeys.detail(id), pursuitKeys.kits(id), pursuitKeys.checklist(id)]) {
+      void cliente.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    }
+  }, [cliente, id]);
+  const actualizar = useUpdatePursuit(id, META_ERROR_EN_LINEA);
+  // Ya no se puede presentar: mandarlo otra vez pisaría la fecha de quien lo hizo.
+  const movida = pursuit.status !== "preparing" && !actualizar.isPending && !actualizar.isSuccess;
   const hoy = diaISO();
   const [fecha, setFecha] = React.useState(hoy);
   const [abiertoDesde] = React.useState(disparador);
@@ -74,7 +87,7 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
     } catch (error) {
       // Se pinta abajo, con el diálogo abierto. Tras un conflicto hace falta la
       // versión nueva: sin ella, cada reintento volvería a chocar.
-      if (descripcionDeConflicto(error)) void invalidatePursuits(cliente, String(pursuit.id));
+      if (descripcionDeConflicto(error)) void invalidatePursuits(cliente, id);
       return;
     }
     toast.success(`«${titulo}» pasa a Presentada`);
@@ -100,6 +113,8 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
           <div role="status" className="text-tf-body space-y-3">
             {comprobando ? (
               <p className="text-muted-foreground">Comprobando qué falta…</p>
+            ) : movida ? (
+              <p>Alguien del equipo ya la ha movido: está en «{statusLabel(pursuit.status)}».</p>
             ) : (
               <>
                 {listas.map(({ rotulo, textos, bloquea }) => (
@@ -122,22 +137,26 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
           </div>
         </div>
 
-        <Field label="Presentada el" htmlFor={fechaId} error={errorFecha} className="mb-4">
-          <Input
-            id={fechaId}
-            type="date"
-            max={hoy}
-            value={fecha}
-            disabled={actualizar.isPending}
-            onChange={(event) => setFecha(event.target.value)}
-          />
-        </Field>
+        {movida ? null : (
+          <>
+            <Field label="Presentada el" htmlFor={fechaId} error={errorFecha} className="mb-4">
+              <Input
+                id={fechaId}
+                type="date"
+                max={hoy}
+                value={fecha}
+                disabled={actualizar.isPending}
+                onChange={(event) => setFecha(event.target.value)}
+              />
+            </Field>
 
-        <p className="text-muted-foreground text-tf-meta mb-4">
-          No se puede deshacer: después solo cabe registrar el resultado o retirarla.
-        </p>
+            <p className="text-muted-foreground text-tf-meta mb-4">
+              No se puede deshacer: después solo cabe registrar el resultado o retirarla.
+            </p>
+          </>
+        )}
 
-        {actualizar.error ? (
+        {actualizar.error && !movida ? (
           <PanelError
             variant="inline"
             title="No se pudo marcar como presentada"
@@ -149,19 +168,21 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" disabled={actualizar.isPending} onClick={onCerrar}>
-            Cancelar
+            {movida ? "Cerrar" : "Cancelar"}
           </Button>
-          <Button
-            size="sm"
-            disabled={comprobando || errorFecha !== null}
-            // `aria-disabled` mientras se envía: con `disabled` el foco caería al
-            // `body` y, si falla, quien va con teclado tendría que volver a entrar.
-            aria-disabled={actualizar.isPending || undefined}
-            className="aria-disabled:opacity-50"
-            onClick={() => (actualizar.isPending ? undefined : void confirmar())}
-          >
-            {actualizar.isPending ? "Marcando…" : "Marcar presentada"}
-          </Button>
+          {movida ? null : (
+            <Button
+              size="sm"
+              disabled={comprobando || errorFecha !== null}
+              // `aria-disabled` mientras se envía: con `disabled` el foco caería al
+              // `body` y, si falla, quien va con teclado tendría que volver a entrar.
+              aria-disabled={actualizar.isPending || undefined}
+              className="aria-disabled:opacity-50"
+              onClick={() => (actualizar.isPending ? undefined : void confirmar())}
+            >
+              {actualizar.isPending ? "Marcando…" : "Marcar presentada"}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

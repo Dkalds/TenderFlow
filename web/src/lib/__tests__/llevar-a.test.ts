@@ -84,8 +84,22 @@ describe("useSaltoAlPerfil", () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(destino);
 
+    // Al cerrar, el perfil sale del DOM y se lleva el foco.
+    destino.remove();
     hook.rerender({ abierto: false });
     expect(document.activeElement).toBe(boton);
+  });
+
+  it("si el perfil se cierra mientras se escribe en otro sitio, el foco se queda allí", () => {
+    const { destino, hook } = montarConLista({ top: -500, bottom: -400 });
+    hook.result.current();
+    const buscador = document.createElement("input");
+    document.body.append(buscador);
+    buscador.focus();
+
+    destino.remove();
+    hook.rerender({ abierto: false });
+    expect(document.activeElement).toBe(buscador);
   });
 
   it("desde un gráfico, con la cabecera a la vista, ni desplaza ni quita el foco", () => {

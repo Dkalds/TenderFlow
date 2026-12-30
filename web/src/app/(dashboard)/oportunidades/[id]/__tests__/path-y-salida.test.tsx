@@ -53,7 +53,11 @@ const mutate = vi.fn();
 const mutateAsync = vi.fn(() => Promise.resolve());
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/use-pursuits")>();
-  return { ...actual, useUpdatePursuit: () => ({ mutate, mutateAsync, isPending: false }) };
+  return {
+    ...actual,
+    usePursuit: () => ({ data: undefined }),
+    useUpdatePursuit: () => ({ mutate, mutateAsync, isPending: false }),
+  };
 });
 
 const base = {

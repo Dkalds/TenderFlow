@@ -160,9 +160,10 @@ código citan estos números.
     arranque («El objeto del contrato es…») va atenuada, y en una sola línea se
     salta con «…». El texto completo sigue en el DOM.
 19. **Plazos**: una fecha publicada sin hora se dice por su día («hoy»,
-    «mañana»), nunca en horas (`tieneHora`); el color sale de `tonoPlazo`. La cola
-    «Cierran en 48 h» es la excepción: ahí todo iría en rojo, y solo lo lleva lo
-    que cierra en 24 horas o «hoy».
+    «mañana»), nunca en horas (`tieneHora`); el color sale de `tonoPlazo`. Hay dos
+    excepciones. En «Cierran en 48 h» todo iría en rojo, y solo lo lleva lo que
+    cierra en 24 horas o «hoy». En la Agenda, cuyas tareas las fija el equipo, va
+    en rojo lo vencido o de hoy y en ámbar lo de la semana.
 20. **Adónde lleva un clic**: si el perfil que abre queda fuera de la vista, la
     página va hasta él y al cerrarlo el foco vuelve (`useSaltoAlPerfil`). Un enlace
     a un ajuste de Equipo lleva al panel con su fragmento (`PanelAnclado`:
