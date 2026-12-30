@@ -1,4 +1,4 @@
-"""Consultas preliminares de mercado de PLACSP (sindicación 1403) — apagado.
+"""Consultas preliminares de mercado de PLACSP (sindicación 1403).
 
 Una consulta preliminar (art. 115 LCSP) es el órgano preguntando al mercado
 antes de redactar los pliegos: todavía no hay licitación, pero ya se sabe qué
@@ -6,8 +6,8 @@ se va a comprar y quién. Es la otra mitad de la bandeja «Próximas» junto al
 anuncio previo, y el feed principal no la trae: el spike de T5
 (``docs/plans/2026-09-spike-planes-anuales-placsp.md``) contó ``DOC_CON`` cero
 veces en 1.403 entradas, y en la base no hay ninguna fila ``CPM`` fechada en
-2026. PLACSP la sindica aparte, en ``sindicacion_1403``. Escrito y apagado
-(``PLACSP_CONSULTAS_ATOM_URL`` vacía por defecto; ver
+2026. PLACSP la sindica aparte, en ``sindicacion_1403``. Encendido por
+defecto; ``PLACSP_CONSULTAS_ATOM_URL=off`` lo apaga (ver
 ``scraper.connectors.sindicacion_placsp``).
 
 **Medido contra el feed real (2026-10-31).** La primera página trae 459
