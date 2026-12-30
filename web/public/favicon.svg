@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="8" fill="#09674E"></rect>
-  <g transform="translate(4 4)" fill="none" stroke="#F4FAF6" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3.5 6 H20.5"></path>
-    <path d="M12 6 V19"></path>
-    <path d="M12 12 H18.5"></path>
-  </g>
+  <!-- Dibujo propio y no el de `lib/marca.ts`: el corte cae en un píxel entero a 16 px, donde el otro se cerraba. -->
+  <rect width="32" height="32" rx="6.5" fill="#0B1312"></rect>
+  <path d="M14 8 A10 10 0 0 0 14 28 Z M16 4 A10 10 0 0 1 16 24 Z" fill="#EBF0EC"></path>
 </svg>

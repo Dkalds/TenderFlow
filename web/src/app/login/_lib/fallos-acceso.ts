@@ -33,7 +33,7 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_failed: OAUTH_FALLBACK_ERROR,
   // Canceló en la pantalla del proveedor o no aceptó los permisos.
   access_denied: "No se dio permiso para entrar con esa cuenta. Inténtalo de nuevo o entra de otra forma.",
-  email_not_allowed: "Tu cuenta no tiene acceso a TenderFlow.",
+  email_not_allowed: "Tu cuenta no tiene acceso a Outvey.",
   // El correo ya es de una cuenta que entra con otro proveedor (ADR-037).
   account_other_provider: "Ese correo ya tiene cuenta con otro proveedor: entra con el que usaste la primera vez.",
 };
@@ -71,8 +71,7 @@ export function falloDelAcceso(err: unknown): Fallo {
       accion: "reenviar_enlace",
     };
   }
-  if (es403(err, SIN_ACCESO))
-    return { texto: "Tu cuenta ya no tiene acceso a TenderFlow.", accion: "solicitar_acceso" };
+  if (es403(err, SIN_ACCESO)) return { texto: "Tu cuenta ya no tiene acceso a Outvey.", accion: "solicitar_acceso" };
   return falloGenerico(err);
 }
 
@@ -89,7 +88,7 @@ export function falloDelSegundoFactor(err: unknown): Fallo {
 export function falloDelAlta(err: unknown): Fallo {
   if (!(err instanceof ApiError)) return falloGenerico(err);
   if (es403(err, SIN_ACCESO)) {
-    return { texto: "Este correo no tiene acceso a TenderFlow todavía.", accion: "solicitar_acceso" };
+    return { texto: "Este correo no tiene acceso a Outvey todavía.", accion: "solicitar_acceso" };
   }
   // 409 solo en el alta abierta: el cerrado no dice si la cuenta existe. El
   // 400 (contraseña fuera de política) y el 429 traen su `detail`.

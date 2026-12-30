@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { MARCA_HEX, TF_MARK_PATHS, TF_MARK_STROKE } from "@/lib/marca";
+import { MARCA_HEX } from "@/lib/marca";
 import { type Tema, color } from "@/test/contraste";
 
 const leer = (ruta: string) => readFileSync(path.resolve(__dirname, "../../..", ruta), "utf8");
@@ -20,20 +20,16 @@ function hex(tema: Tema, token: string): string {
   return `#${canales.join("")}`.toUpperCase();
 }
 
-it("el favicon dibuja los tres trazos del monograma, con el mismo grosor y sus colores", () => {
+it("el favicon lleva los colores de la marca", () => {
   const favicon = leer("public/favicon.svg");
-  expect(TF_MARK_PATHS).toHaveLength(3);
-  for (const d of TF_MARK_PATHS) expect(favicon).toContain(`d="${d}"`);
-  expect(favicon).toContain(`stroke-width="${TF_MARK_STROKE}"`);
-  expect(favicon).toContain(`fill="${MARCA_HEX.brand}"`);
-  expect(favicon).toContain(`stroke="${MARCA_HEX.brandInk}"`);
+  expect(favicon).toContain(`fill="${MARCA_HEX.tinta}"`);
+  expect(favicon).toContain(`fill="${MARCA_HEX.papel}"`);
 });
 
 it("los colores que se pintan fuera del navegador son los de los tokens de la hoja", () => {
   expect(MARCA_HEX).toMatchObject({
     acento: hex("oscuro", "primary"),
     brand: hex("claro", "primary"),
-    brandInk: hex("claro", "primary-foreground"),
     gris: hex("oscuro", "muted-foreground"),
     tinta: hex("oscuro", "background"),
     papel: hex("oscuro", "foreground"),

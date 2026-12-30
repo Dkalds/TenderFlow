@@ -20,7 +20,7 @@ import { SuperficiePrivada } from "@/components/layout/superficie-privada";
  */
 export const metadata: Metadata = {
   title: "Iniciar sesión",
-  description: "Accede a tu cuenta de TenderFlow para consultar licitaciones, pipeline y análisis competitivo.",
+  description: "Accede a tu cuenta de Outvey para consultar licitaciones, pipeline y análisis competitivo.",
   robots: { index: false, follow: false },
   alternates: { canonical: "/login" },
 };

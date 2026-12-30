@@ -31,7 +31,7 @@
 import type { ContenidoLanding } from "./landing-tipos";
 
 export const CONTENIDO: ContenidoLanding = {
-  // La marca no va delante: "TenderFlow" no tiene volumen de búsqueda y gastaría
+  // La marca no va delante: "Outvey" no tiene volumen de búsqueda y gastaría
   // los caracteres de más peso. La página usa `title.absolute`, así que este
   // título llega tal cual al resultado de búsqueda, sin el sufijo de la
   // plantilla del layout raíz.
@@ -99,7 +99,7 @@ export const CONTENIDO: ContenidoLanding = {
       captura: "radar",
       capturaEtiqueta: "Radar",
       capturaAlt:
-        "Radar de TenderFlow: concursos abiertos ordenados por score, con banda, órgano, " +
+        "Radar de Outvey: concursos abiertos ordenados por score, con banda, órgano, " +
         "tecnología, importe y plazo, y el panel de detalle con las seis dimensiones que " +
         "componen la puntuación.",
     },
@@ -188,7 +188,7 @@ export const CONTENIDO: ContenidoLanding = {
       "Los datos son oficiales y se reutilizan al amparo de la Ley 37/2007. Lo que la fuente no publica queda vacío. Antes de presentar una oferta, consulta siempre el anuncio original.",
     ],
     enlaces: [
-      { texto: "Qué entra en TenderFlow y qué queda fuera", href: "/cobertura" },
+      { texto: "Qué entra en Outvey y qué queda fuera", href: "/cobertura" },
       { texto: "Cómo se calcula cada señal", href: "/metodologia" },
     ],
   },
@@ -239,7 +239,7 @@ export const CONTENIDO: ContenidoLanding = {
   formEmail: "Email de trabajo",
   formEmpresa: "Empresa",
   formMensaje: "¿Qué quieres mirar? (opcional)",
-  formConsentimiento: "Acepto que TenderFlow guarde estos datos para responder a esta solicitud de acceso, según el",
+  formConsentimiento: "Acepto que Outvey guarde estos datos para responder a esta solicitud de acceso, según el",
   formAvisoLegal: "aviso legal",
   formEnviar: "Enviar solicitud",
   formTrampa: "No rellenes este campo",

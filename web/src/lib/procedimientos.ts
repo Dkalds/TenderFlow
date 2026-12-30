@@ -84,7 +84,7 @@ export function glosarioDeCodigo(familia: FamiliaCodigo, resuelto: CodigoResuelt
   if (!resuelto.catalogado) {
     return {
       termino: `Código ${resuelto.codigo}`,
-      definicion: `Código de ${NOMBRE_FAMILIA[familia]} que la fuente publicó y todavía no está en el catálogo CODICE que usa TenderFlow. Se muestra tal cual en vez de adivinar su significado.`,
+      definicion: `Código de ${NOMBRE_FAMILIA[familia]} que la fuente publicó y todavía no está en el catálogo CODICE que usa Outvey. Se muestra tal cual en vez de adivinar su significado.`,
     };
   }
   if (!resuelto.descripcion) return undefined;

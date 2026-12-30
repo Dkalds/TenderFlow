@@ -4,8 +4,7 @@ import { PaginaEvidencia, type SeccionEvidencia } from "../_components/pagina-ev
 
 export const metadata: Metadata = metadatosPublicos({
   titulo: "Seguridad",
-  descripcion:
-    "Controles de identidad, sesión, segundo factor, aislamiento y claves de API implementados en TenderFlow.",
+  descripcion: "Controles de identidad, sesión, segundo factor, aislamiento y claves de API implementados en Outvey.",
   ruta: "/seguridad",
 });
 
@@ -67,7 +66,7 @@ export default function SeguridadPage() {
   return (
     <PaginaEvidencia
       titulo="Controles concretos, sin certificaciones implícitas"
-      introduccion="La confianza también exige delimitar lo que se protege y cómo. Estos son los controles verificables que sostienen el acceso y los datos guardados en TenderFlow."
+      introduccion="La confianza también exige delimitar lo que se protege y cómo. Estos son los controles verificables que sostienen el acceso y los datos guardados en Outvey."
       secciones={SECCIONES}
     />
   );

@@ -5,7 +5,7 @@ import { PaginaEvidencia, type SeccionEvidencia } from "../_components/pagina-ev
 
 export const metadata: Metadata = metadatosPublicos({
   titulo: "Metodología",
-  descripcion: "Cómo calcula TenderFlow el scoring, los escenarios de baja y el contexto competitivo, con sus límites.",
+  descripcion: "Cómo calcula Outvey el scoring, los escenarios de baja y el contexto competitivo, con sus límites.",
   ruta: "/metodologia",
 });
 
@@ -65,7 +65,7 @@ export default function MetodologiaPage() {
   return (
     <PaginaEvidencia
       titulo="Cómo se construye cada señal"
-      introduccion="TenderFlow separa hechos oficiales, estadística descriptiva y predicción. Esta página explica qué calcula cada capa y cuándo el producto debe responder que no sabe suficiente."
+      introduccion="Outvey separa hechos oficiales, estadística descriptiva y predicción. Esta página explica qué calcula cada capa y cuándo el producto debe responder que no sabe suficiente."
       secciones={SECCIONES}
     />
   );

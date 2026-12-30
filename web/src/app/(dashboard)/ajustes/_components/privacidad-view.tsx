@@ -34,7 +34,7 @@ function descargarZip(blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "tenderflow-mis-datos.zip";
+  link.download = "outvey-mis-datos.zip";
   link.click();
   URL.revokeObjectURL(url);
   toast.success("Datos descargados");
@@ -44,7 +44,7 @@ function ExportCard() {
   const exportar = useExportarMisDatos();
 
   return (
-    <BloqueAjuste titulo="Exportar mis datos" explicacion="Todo lo que TenderFlow guarda de tu cuenta, en un ZIP.">
+    <BloqueAjuste titulo="Exportar mis datos" explicacion="Todo lo que Outvey guarda de tu cuenta, en un ZIP.">
       <p className="text-tf-body mb-4 max-w-[70ch]">
         Van tu perfil, Watchlist, vistas guardadas, reglas de alerta y registro de actividad. De tu biblioteca personal
         va la lista de documentos; los ficheros se descargan en Equipo.

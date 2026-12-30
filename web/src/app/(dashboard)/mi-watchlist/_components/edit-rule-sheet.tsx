@@ -110,7 +110,7 @@ export function EditRuleSheet({
                 Entrega por email a <span className="font-medium">{rule.email}</span>
               </>
             ) : (
-              "Sin email de entrega: solo notificaciones en TenderFlow."
+              "Sin email de entrega: solo notificaciones en Outvey."
             )}
           </Aviso>
 

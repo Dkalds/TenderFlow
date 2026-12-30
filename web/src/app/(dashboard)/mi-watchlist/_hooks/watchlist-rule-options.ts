@@ -95,7 +95,7 @@ export const BANDA_OPTIONS: { value: string; label: string }[] = [
  * elegida, y para un plazo que vence hoy ninguna frecuencia es suficiente.
  */
 export const FREQ_NOTE =
-  "TenderFlow revisa las fuentes cada 4 horas: ninguna frecuencia entrega antes. Para un plazo que vence hoy, la fuente oficial sigue siendo el perfil del contratante.";
+  "Outvey revisa las fuentes cada 4 horas: ninguna frecuencia entrega antes. Para un plazo que vence hoy, la fuente oficial sigue siendo el perfil del contratante.";
 
 /** Lista de CCAA del selector: las de `meta/filters` si llegaron, y si no el fallback local. */
 export function ccaaOptions(metaCcaas: string[] | undefined): string[] {
