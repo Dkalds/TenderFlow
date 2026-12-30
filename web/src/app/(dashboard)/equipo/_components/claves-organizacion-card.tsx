@@ -155,8 +155,8 @@ export function ClavesOrganizacionCard({ organizationId }: { organizationId: num
       <Panel>
         <PanelTitle title="Nueva clave de API" />
         <p className="text-tf-meta text-muted-foreground mb-3">
-          Para conectar los sistemas de tu empresa con TenderFlow. La clave es del equipo: sigue valiendo aunque quien
-          la creó cambie de contraseña o se vaya, y del trabajo privado solo ve el de esta organización.
+          Para conectar los sistemas de tu empresa con Outvey. La clave es del equipo: sigue valiendo aunque quien la
+          creó cambie de contraseña o se vaya, y del trabajo privado solo ve el de esta organización.
         </p>
         <NuevaClave organizationId={organizationId} onCreada={(token) => setReciente({ token })} />
       </Panel>
@@ -175,7 +175,7 @@ export function ClavesOrganizacionCard({ organizationId }: { organizationId: num
           <PanelEmpty
             size="sm"
             title="La organización no tiene claves"
-            hint="Crea una para que un CRM, un ERP o una hoja de cálculo consulte TenderFlow en nombre del equipo."
+            hint="Crea una para que un CRM, un ERP o una hoja de cálculo consulte Outvey en nombre del equipo."
           />
         ) : (
           <ul className="divide-divider divide-y">

@@ -306,7 +306,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
               Cerrar como perdida
             </Button>
             <span className="text-tf-micro text-muted-foreground">
-              El resultado lo decides tú: TenderFlow no sabe cuál de estas empresas es la tuya.
+              El resultado lo decides tú: Outvey no sabe cuál de estas empresas es la tuya.
             </span>
           </div>
           {pidiendoMotivo && (

@@ -17,7 +17,7 @@ function usePageTitle(): string {
   const pathname = usePathname();
   const slug = (pathname ?? "").split("/").filter(Boolean)[0] ?? "";
   const space = CONSOLE_SPACES.find((s) => s.slug === slug);
-  return space?.label ?? "TenderFlow";
+  return space?.label ?? "Outvey";
 }
 
 /**

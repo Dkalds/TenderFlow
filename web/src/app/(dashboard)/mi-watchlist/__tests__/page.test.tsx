@@ -110,7 +110,7 @@ it("cada tarjeta dice a qué correo avisa, o que solo avisa en la aplicación", 
   montar([RULE, { ...RULE, id: 43, email: null }]);
 
   expect(await screen.findByText("user@example.com")).toBeInTheDocument();
-  expect(screen.getByText("Solo notificaciones en TenderFlow")).toBeInTheDocument();
+  expect(screen.getByText("Solo notificaciones en Outvey")).toBeInTheDocument();
 });
 
 describe("Nueva regla", () => {

@@ -27,7 +27,7 @@ import { getErrorMessage } from "@/lib/query-feedback";
 import { CamposContrasenaNueva, NO_COINCIDEN } from "@/app/login/_components/campos-contrasena-nueva";
 import { useConfirmarRestablecimiento, usePedirRestablecimiento } from "./_hooks/use-restablecer-contrasena";
 
-const GENERIC_MESSAGE = "Si ese correo entra en TenderFlow con contraseña, te llegará un enlace para cambiarla.";
+const GENERIC_MESSAGE = "Si ese correo entra en Outvey con contraseña, te llegará un enlace para cambiarla.";
 
 /**
  * Quita el fragmento de la URL sin navegar, y de forma que Next se entere.

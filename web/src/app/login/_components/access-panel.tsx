@@ -22,8 +22,8 @@ export function AccessPanel({ login }: { login: LoginForm }) {
     <>
       {login.invitacion && (
         <Aviso tone="info" className="mb-5">
-          Tienes una invitación a un equipo de TenderFlow. Entra con el <strong>mismo correo</strong> al que se envió y
-          te añadiremos automáticamente.
+          Tienes una invitación a un equipo de Outvey. Entra con el <strong>mismo correo</strong> al que se envió y te
+          añadiremos automáticamente.
         </Aviso>
       )}
 

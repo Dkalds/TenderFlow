@@ -135,7 +135,7 @@ it("si se retiró el acceso lo dice y enlaza a pedirlo", async () => {
   await elegir();
 
   const aviso = await screen.findByRole("alert");
-  expect(aviso).toHaveTextContent("Este correo ya no tiene acceso a TenderFlow");
+  expect(aviso).toHaveTextContent("Este correo ya no tiene acceso a Outvey");
   expect(aviso).not.toHaveTextContent("access_not_granted");
   expect(screen.getByRole("link", { name: "Solicita acceso" })).toHaveAttribute("href", "/#solicitar-acceso");
   expect(screen.getByRole("link", { name: "Volver a iniciar sesión" })).toHaveAttribute("href", "/login");

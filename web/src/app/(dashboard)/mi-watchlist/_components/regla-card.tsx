@@ -250,7 +250,7 @@ export function ReglaCard({
         {propia && (
           <>
             <span aria-hidden="true">·</span>
-            <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
+            <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en Outvey"}</span>
           </>
         )}
       </p>

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="8" fill="#09674E"></rect>
-  <g transform="translate(4 4)" fill="none" stroke="#F4FAF6" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3.5 6 H20.5"></path>
-    <path d="M12 6 V19"></path>
-    <path d="M12 12 H18.5"></path>
+  <!-- La cuña va más corta que en `lib/marca.ts`: a 16 px la línea de la V se cerraba. -->
+  <rect width="32" height="32" rx="6.5" fill="#0B1312"></rect>
+  <g transform="translate(3.4 3.4) scale(1.05)">
+    <path d="M2.68 4.44 A12 12 0 1 0 21.32 4.44 L12 20.57 Z" fill="#EBF0EC"></path>
+    <path d="M4.46 2.66 A12 12 0 0 1 19.54 2.66 L12 15.71 Z" fill="#FBD037"></path>
   </g>
 </svg>

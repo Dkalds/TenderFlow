@@ -50,7 +50,7 @@ export function PaginaEvidencia({
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-8 inline-flex min-h-8 items-center gap-2 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Volver a TenderFlow
+            Volver a Outvey
           </Link>
         }
       >

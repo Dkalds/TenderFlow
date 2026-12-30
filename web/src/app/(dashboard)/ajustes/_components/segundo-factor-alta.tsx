@@ -60,7 +60,7 @@ export function SegundoFactorAlta({
     >
       <ol className="text-tf-body space-y-5">
         <li>
-          <p className="font-medium">1. Añade TenderFlow a tu app de autenticación</p>
+          <p className="font-medium">1. Añade Outvey a tu app de autenticación</p>
           <p className="text-muted-foreground mt-1 max-w-[62ch]">
             <span className="max-md:hidden">Escanea este código con la app. Si no puedes, elige</span>
             <span className="md:hidden">Abre la app con el botón de abajo, o elige en ella</span> añadir una cuenta con

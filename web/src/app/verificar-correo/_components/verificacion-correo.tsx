@@ -163,7 +163,7 @@ export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string)
   } else if (estado.fase === "activada") {
     panel = (
       <p role="status" className="text-sm">
-        Cuenta activada. Entrando en TenderFlow…
+        Cuenta activada. Entrando en Outvey…
       </p>
     );
   } else if (estado.fase === "caducado") {
@@ -184,7 +184,7 @@ export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string)
   } else if (estado.fase === "sin_acceso") {
     panel = (
       <div className="space-y-4">
-        <Aviso tone="danger" title="Este correo ya no tiene acceso a TenderFlow">
+        <Aviso tone="danger" title="Este correo ya no tiene acceso a Outvey">
           El acceso se retiró después de crear la cuenta, así que no se ha activado.
         </Aviso>
         <Button asChild className="w-full">

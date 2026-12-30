@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { CONTENIDO } from "@/app/(publico)/_content/landing";
 import { fuenteOrigen } from "@/lib/fuentes";
-import { MARCA_HEX, TF_MARK_PATHS, TF_MARK_STROKE, TF_MARK_VIEWBOX } from "@/lib/marca";
+import { MARCA_CUERPO, MARCA_CUNA, MARCA_HEX, MARCA_VIEWBOX } from "@/lib/marca";
 import { obtenerLicitacion } from "@/lib/publico-api";
 import { SITE_NAME } from "@/lib/site";
 import { formatCurrency } from "@/lib/utils";
@@ -19,7 +19,7 @@ export const revalidate = 3600;
  * prioridad de los metadatos por convención de fichero este segmento deja de
  * usar la imagen genérica sin tocar nada más.
  *
- * La marca —trazo del monograma y hex— sale de `lib/marca.ts`, como en
+ * La marca —dibujo del símbolo y hex— sale de `lib/marca.ts`, como en
  * `app/opengraph-image.tsx`: Satori renderiza fuera del navegador, sin
  * variables CSS ni Tailwind, y dos copias a mano del color de marca ya habían
  * divergido. Mismas reglas de Satori: flexbox sí, grid no, `display: "flex"`
@@ -96,33 +96,10 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
       {/* Marca + categoría */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 56,
-              height: 56,
-              borderRadius: 15,
-              backgroundColor: MARCA_HEX.brand,
-              marginRight: 18,
-            }}
-          >
-            <svg
-              width={32}
-              height={32}
-              viewBox={TF_MARK_VIEWBOX}
-              fill="none"
-              stroke={MARCA_HEX.brandInk}
-              strokeWidth={TF_MARK_STROKE}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              {TF_MARK_PATHS.map((d) => (
-                <path key={d} d={d} />
-              ))}
-            </svg>
-          </div>
+          <svg width={50} height={50} viewBox={MARCA_VIEWBOX} style={{ marginRight: 18 }}>
+            <path d={MARCA_CUERPO} fill={TINTA} />
+            <path d={MARCA_CUNA} fill={MARCA_HEX.sol} />
+          </svg>
           <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: TINTA, letterSpacing: "-0.02em" }}>
             {SITE_NAME}
           </div>

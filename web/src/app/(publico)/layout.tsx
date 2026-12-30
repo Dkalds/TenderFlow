@@ -82,7 +82,7 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
           <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-x-3 px-4 min-[360px]:px-6 sm:h-16 sm:gap-x-7">
             <Link
               href="/"
-              aria-label="TenderFlow — inicio"
+              aria-label="Outvey — inicio"
               className="focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
             >
               <TenderFlowLogo boxSize={30} sobreMarco showText={false} className="sm:hidden" />
