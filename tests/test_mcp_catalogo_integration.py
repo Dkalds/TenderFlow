@@ -190,9 +190,10 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
         assert lee(rol_clientes(rol), "licitaciones", "titulo")
         assert not lee(rol_clientes(rol), "users", "password_hash")
         assert not lee(rol_clientes(rol), "api_keys", "id")
-        # La nota de un favorito solo la ve quien la escribe; el resto de la fila, sí.
-        assert lee(rol_clientes(rol), "watchlist_items", "id_externo")
-        assert not lee(rol_clientes(rol), "watchlist_items", "nota")
+        # Lo que la pantalla llama privado no se lee; el resto de la fila, sí.
+        for tabla, privada in (("watchlist_items", "nota"), ("radar_dismissals", "motivo")):
+            assert lee(rol_clientes(rol), tabla, "id_externo")
+            assert not lee(rol_clientes(rol), tabla, privada), tabla
 
 
 def test_lo_que_identifica_a_un_cliente_no_es_de_mercado(tmp_db: tuple[ModuleType, Path]) -> None:
