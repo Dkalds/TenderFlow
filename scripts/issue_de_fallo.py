@@ -134,7 +134,10 @@ def _gh(metodo: str, ruta: str, cuerpo: Mapping[str, object] | None) -> Any:
     repo = os.environ["GITHUB_REPOSITORY"]
     orden = ["gh", "api", "-X", metodo, f"repos/{repo}/{ruta}"]
     proceso = subprocess.run(  # nosec B603 -- argv fijo, sin shell
-        orden if cuerpo is None else [*orden, "--input", "-"],
+        # GITHUB_REPOSITORY lo pone el runner y va dentro de un argumento, sin shell.
+        orden  # nosemgrep: dangerous-subprocess-use-tainted-env-args
+        if cuerpo is None
+        else [*orden, "--input", "-"],
         input=None if cuerpo is None else json.dumps(cuerpo),
         capture_output=True,
         text=True,
