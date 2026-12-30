@@ -487,6 +487,7 @@ describe("RadarPage", () => {
       historial: [
         {
           id_externo: "LIC-1",
+          titulo: "Soporte del padrón municipal",
           creado: "2026-10-01",
           equipo: true,
           vigente: true,
@@ -494,10 +495,17 @@ describe("RadarPage", () => {
           revisar_si: "plazo",
           motivo: "Falta tiempo",
         },
+        // Un expediente que ya no está en la base conserva su código.
+        { id_externo: "LIC-9", titulo: null, creado: "2026-09-01", equipo: false, vigente: false, cambio: false },
       ],
     };
     renderRadar();
     fireEvent.click(screen.getByText("Historial de descartes"));
+    expect(screen.getByRole("link", { name: "Soporte del padrón municipal" })).toHaveAttribute(
+      "href",
+      "/detalle?lic=LIC-1",
+    );
+    expect(screen.getByRole("link", { name: "LIC-9" })).toBeInTheDocument();
     expect(screen.getByText(/Plazo: ha cambiado/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Restaurar/ })).toBeNull();
     expect(restoreMutate).not.toHaveBeenCalled();

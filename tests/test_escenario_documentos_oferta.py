@@ -182,6 +182,11 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
     assert primera.put(url, json=validar).status_code == 422
     assert segunda.put(url, json={**validar, "evidencias": {}}).status_code == 409
     assert segunda.put(url, json={**validar, "doble": False}).status_code == 422
+    # Aquí la primera persona no comprobó la firma: el aviso habla de la casilla,
+    # no de un cambio de versión que no ha ocurrido.
+    solo_firma = segunda.put(url, json={**validar, "firma": True})
+    assert solo_firma.status_code == 422
+    assert "desmarca la casilla" in solo_firma.json()["detail"]
     final = segunda.put(url, json=validar)
     assert final.status_code == 200, final.text
     assert final.json()["vigente"] and not final.json()["pendiente_segunda"]
@@ -195,6 +200,16 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
     caducada = segunda.get(url).json()
     assert caducada["revisar"] and not caducada["vigente"]
     assert any("Evidencia caducada: DEUC.pdf" in aviso for aviso in caducada["avisos"])
+
+    # Con la firma ya comprobada, a la segunda persona solo le falta marcarla.
+    nueva = {**datos, "revision": 2, "huella": caducada["huella"], "firma": True}
+    assert primera.put(url, json=nueva).status_code == 200
+    sin_marcar = segunda.put(url, json={**nueva, "segunda": True, "revision": 3, "firma": False})
+    assert sin_marcar.status_code == 422
+    assert "Comprueba la firma y marca su casilla" in sin_marcar.json()["detail"]
+    # Un cambio de verdad sigue pidiendo otra primera revisión.
+    otro_vinculo = {**nueva, "segunda": True, "revision": 3, "firma": False, "evidencias": {}}
+    assert segunda.put(url, json=otro_vinculo).status_code == 409
 
 
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
