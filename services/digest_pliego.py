@@ -64,8 +64,9 @@ from shared.dto import CondicionesOficiales, OrganizationCapabilities
 
 log = get_logger(__name__)
 
-#: Fichas que una pasada pide para el resumen. Casan como mucho 7 licitaciones al
-#: día; una regla nueva casó 141 de golpe (2026-12-25), y el resto lo hace el
+#: Fichas que una pasada pide: primero las del resumen y, en los huecos que queden,
+#: las del Radar (``services/fichas_del_radar.py``). Casan como mucho 7 licitaciones
+#: al día; una regla nueva casó 141 de golpe (2026-12-25), y el resto lo hace el
 #: lote nocturno, que ya las pone por delante.
 MAX_FICHAS_POR_PASADA = 10
 #: Segundos entre una y la siguiente: lo que tarda una de media. La cola la
@@ -159,24 +160,12 @@ def _oficiales(licitacion_id: str, filas: list[dict[str, object]]) -> Condicione
     )
 
 
-def pedir_fichas_que_faltan() -> list[int]:
-    """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene.
+def sin_ficha(ids: list[str]) -> list[str]:
+    """Las de ``ids``, en su orden, a las que se les puede pedir la ficha ahora.
 
-    Devuelve los jobs, también los que ya estaban en marcha, de otra pasada o de
-    quien acaba de abrir la oportunidad. Una ficha ``failed`` no se repite aquí; cuándo
-    merece otro intento lo decide el lote nocturno
-    (``TenderFactSheetsRepository.list_pending_licitaciones``).
-
-    Sin organización, como las actas: la ficha es dato compartido y la misma
-    licitación puede casar con reglas de varias.
+    Una ficha ``failed`` no se repite aquí; cuándo merece otro intento lo decide el
+    lote nocturno (``TenderFactSheetsRepository.list_pending_licitaciones``).
     """
-    casadas = {
-        str(fila["licitacion_id"]): fila
-        for fila in load_pending_digests("daily")
-        # Las de `entry_id` negativo son avisos sobre algo que ya se sigue.
-        if int(fila["entry_id"]) > 0
-    }
-    ids = list(casadas)
     if not ids:
         return []
     fichas = TenderFactSheetsRepository().get_many(ids)
@@ -184,28 +173,56 @@ def pedir_fichas_que_faltan() -> list[int]:
     # La ficha de una republicación se guarda en su canónica: aquí seguiría
     # saliendo como pendiente, y se volvería a pagar en cada pasada.
     origen = expedientes_del_pliego(ids)
-    faltan = primero_lo_que_cierra(
-        [
-            casadas[lic]
-            for lic in ids
-            if lic in con_pliego and lic not in fichas and origen[lic] == lic
-        ]
-    )
+    return [lic for lic in ids if lic in con_pliego and lic not in fichas and origen[lic] == lic]
+
+
+def encolar_fichas(ids: list[str], *, desde: int = 0, anticipada: bool = False) -> list[int]:
+    """Encola esas fichas, espaciadas a partir del puesto ``desde``.
+
+    Devuelve los jobs, también los que ya estaban en marcha, de otra pasada o de
+    quien acaba de abrir la oportunidad. Con ``anticipada`` nadie las espera, y quien
+    las atiende puede dejarlas (``scheduler.worker.ejecutar_ficha_pliego``).
+
+    Sin organización, como las actas: la ficha es dato compartido y la misma
+    licitación puede interesar a varias.
+    """
     ahora = datetime.now(UTC)
     trabajos: list[int] = []
-    for i, fila in enumerate(faltan[:MAX_FICHAS_POR_PASADA]):
-        lic = str(fila["licitacion_id"])
-        # `enqueue` deduplica por organización: el job de un usuario no lo vería.
-        en_marcha = job_activo(TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=lic)
+    for puesto, lic in enumerate(ids, start=desde):
+        # `enqueue` deduplica por organización: el job de un usuario no lo vería. Y el
+        # correo no adopta una anticipada en espera, que puede acabar omitida.
+        en_marcha = job_activo(
+            TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=lic, anticipadas=anticipada
+        )
         trabajos.append(
             en_marcha.id
             if en_marcha
             else enqueue(
                 TIPO_FICHA_PLIEGO,
-                {"licitacion_id": lic, "model": settings.PLIEGO_FACTS_MODEL},
-                run_after=ahora + timedelta(seconds=i * _SEPARACION_SEGUNDOS),
+                {
+                    "licitacion_id": lic,
+                    "model": settings.PLIEGO_FACTS_MODEL,
+                    "anticipada": anticipada,
+                },
+                run_after=ahora + timedelta(seconds=puesto * _SEPARACION_SEGUNDOS),
+                deduplicar=False,
             )
         )
+    return trabajos
+
+
+def pedir_fichas_que_faltan() -> list[int]:
+    """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene."""
+    casadas = {
+        str(fila["licitacion_id"]): fila
+        for fila in load_pending_digests("daily")
+        # Las de `entry_id` negativo son avisos sobre algo que ya se sigue.
+        if int(fila["entry_id"]) > 0
+    }
+    faltan = primero_lo_que_cierra([casadas[lic] for lic in sin_ficha(list(casadas))])
+    trabajos = encolar_fichas(
+        [str(fila["licitacion_id"]) for fila in faltan[:MAX_FICHAS_POR_PASADA]]
+    )
     if trabajos:
         log.info("digest_fichas_pedidas", pedidas=len(trabajos), faltan=len(faltan))
     return trabajos

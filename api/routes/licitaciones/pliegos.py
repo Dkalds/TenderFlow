@@ -313,10 +313,19 @@ async def get_tender_fact_sheet_state(
     ajena en curso es una respuesta correcta a «¿hay algo en marcha?» (y evita
     lanzar una segunda contra el mismo expediente), pero el identificador de
     ese trabajo no es suyo y su ``GET /jobs/{id}`` daría 404.
+
+    Una anticipada que espera turno no cuenta: bloquearía «Extraer ficha», que la
+    adelanta.
     """
     from services.jobs import TIPO_FICHA_PLIEGO, job_activo
 
-    job = await run_db(job_activo, TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=id_externo)
+    job = await run_db(
+        job_activo,
+        TIPO_FICHA_PLIEGO,
+        campo="licitacion_id",
+        valor=id_externo,
+        anticipadas=False,
+    )
     propio = job is not None and job.organization_id == int(ctx["organization_id"])
     etapa: str | None = None
     etapa_detalle: str | None = None
