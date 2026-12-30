@@ -93,7 +93,6 @@ def _acciones(meses: _Meses, n: int, **campos: Any) -> list[str]:
 
 
 def test_la_sexta_pasada_parada_cae_al_zip_y_la_cuenta_vuelve_a_empezar(cursores):
-    """Con N = 6 y una pasada cada 4 h, un ZIP al día, que es lo que tarda en regenerarse."""
     meses = _Meses()
 
     assert _acciones(meses, 5) == ["cuenta"] * 5
@@ -144,8 +143,18 @@ def test_umbral_cero_apaga_el_respaldo(cursores):
     assert (meses.pedidos, cursores) == ([], {})
 
 
+def test_un_domingo_sin_tanda_no_dispara_el_respaldo_ni_recorta_el_atom(cursores):
+    """De la tanda del sábado a la del lunes, 11 pasadas de 4 h no avanzan; la 12.ª lee la nueva."""
+    meses = _Meses()
+    por_defecto = Settings.model_fields["PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP"].default
+
+    assert _acciones(meses, 11, umbral=por_defecto) == ["cuenta"] * 11
+    assert rz.presupuesto_atom_s(_CONGELADO, umbral=por_defecto) is None
+    assert meses.pedidos == []
+
+
 def test_el_umbral_por_defecto_sale_de_settings(cursores, monkeypatch):
-    assert Settings.model_fields["PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP"].default == 6
+    assert Settings.model_fields["PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP"].default == 14
     monkeypatch.setattr(settings, "PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP", 2)
 
     assert _acciones(_Meses(), 2, umbral=None) == ["cuenta", "respaldo"]
@@ -272,12 +281,15 @@ def _carril(monkeypatch: pytest.MonkeyPatch, run_connector: Callable[..., Any]) 
     return pipeline_carriles.run_daily_pipeline(con_cierre=False)
 
 
-def _sexta_pasada(
+def _pasada_del_zip(
     cursores: dict[str, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, feed: MagicMock
 ) -> tuple[dict[str, Any], _Meses]:
     """El carril diario en la pasada a la que le toca el ZIP, con el feed que se le dé."""
     cursores[rz.CURSOR_ATOM] = {"last_seen_updated": _CONGELADO}
-    cursores[rz.CURSOR_ESTADO] = {"last_seen_updated": _CONGELADO, "last_entry_id": "5"}
+    cursores[rz.CURSOR_ESTADO] = {
+        "last_seen_updated": _CONGELADO,
+        "last_entry_id": str(settings.PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP - 1),
+    }
     meses = _Meses()
 
     def run_connector(connector: Any) -> ConnectorRunResult:
@@ -296,17 +308,17 @@ def _sexta_pasada(
 def test_el_carril_diario_pasa_al_conector_el_tope_recortado(cursores, monkeypatch):
     feed = MagicMock(return_value=([], {"stopped_reason": "time_budget"}))
 
-    _, meses = _sexta_pasada(cursores, monkeypatch, feed)
+    _, meses = _pasada_del_zip(cursores, monkeypatch, feed)
 
     assert feed.call_args.kwargs["presupuesto_s"] == rz.PRESUPUESTO_ATOM_CON_RESPALDO_S
     assert meses.pedidos
 
 
 def test_un_atom_que_no_da_ni_una_pagina_en_su_plazo_cae_al_zip(cursores, monkeypatch):
-    """Sin esto la cuenta se quedaba en 5: tope corto y nada de ZIP en cada pasada."""
+    """Sin esto la cuenta no avanzaba: tope corto y nada de ZIP en cada pasada."""
     feed = MagicMock(side_effect=PlazoAgotadoError("Página ATOM: plazo agotado"))
 
-    resultado, meses = _sexta_pasada(cursores, monkeypatch, feed)
+    resultado, meses = _pasada_del_zip(cursores, monkeypatch, feed)
 
     assert resultado["status"] == "error_fetch"
     assert resultado["respaldo_zip"]["accion"] == "respaldo"
@@ -316,7 +328,7 @@ def test_un_atom_que_no_da_ni_una_pagina_en_su_plazo_cae_al_zip(cursores, monkey
 def test_un_atom_caido_no_cae_al_zip(cursores, monkeypatch):
     feed = MagicMock(side_effect=requests.ConnectionError("caído"))
 
-    resultado, meses = _sexta_pasada(cursores, monkeypatch, feed)
+    resultado, meses = _pasada_del_zip(cursores, monkeypatch, feed)
 
     assert resultado["respaldo_zip"]["accion"] == "fallo_fetch"
     assert meses.pedidos == []

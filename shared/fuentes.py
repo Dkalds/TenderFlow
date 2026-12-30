@@ -126,12 +126,13 @@ _LAG_DIARIO_TOLERANTE = 72
 #: Una semana. Para las fuentes declaradas explícitamente como *cobertura de
 #: descubrimiento*, no como censo (ver el docstring de ``regional_rss``).
 _LAG_SEMANAL = 168
-#: Antigüedad máxima del dato del feed ATOM de PLACSP. Su cursor es el
+#: Antigüedad máxima del dato de los feeds ATOM de PLACSP. Su cursor es el
 #: ``<updated>`` más reciente de **todas** las entradas del feed, antes de
-#: filtrar por tecnología. PLACSP genera el feed una vez al día, hacia las 20-21 h
-#: de Madrid, y algún domingo o festivo ninguna (medido el 2026-12-30): dos días
-#: sin una sola entrada nueva son un feed parado o un fin de semana sin tanda.
-_DATO_PLACSP = 48
+#: filtrar por tecnología. PLACSP genera cada feed una vez al día, y algún domingo
+#: o festivo ninguna. La del sábado puede no traer nada posterior al viernes: el
+#: 2026-11-28 su entrada más reciente era del 27 a las 19:18 y la tanda siguiente
+#: salió el 30 a las 20:15, 73 h después y aún sin leer. En Navidad fueron 84.
+_DATO_PLACSP = 96
 
 #: Inventario de fuentes vivas. Las fuentes ``bulk_YYYYMM`` NO están aquí: son
 #: efímeras por diseño (una por mes reprocesado) y no tienen frescura que vigilar.
@@ -144,7 +145,7 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         motivo=(
             "Feed ATOM nacional: es el corpus, no un complemento. Corre en cada "
             "pasada de 4 h; 36 h sin un run exitoso son nueve ciclos perdidos. "
-            "El dato se vigila aparte (48 h sin ninguna entrada nueva): un feed "
+            "El dato se vigila aparte (96 h sin ninguna entrada nueva): un feed "
             "congelado no hace fallar el run, que termina en 'success' con 0 avisos."
         ),
         alcance=(
@@ -251,7 +252,7 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
             "Carril de radar por NIF vigilado, sobre lo que descarga la pasada de "
             "PLACSP. Opcional: sin NIFs canónicos vigilados no hay nada que "
             "ingerir. Su dato se vigila "
-            "como el de PLACSP (48 h): es el mismo feed, y una pasada que agota su "
+            "como el de PLACSP (96 h): es el mismo feed, y una pasada que agota su "
             "tiempo sin llegar al cursor termina en 'success'."
         ),
         alcance=(
@@ -273,7 +274,7 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
             "la sindicación 1044 por defecto; 'off' la apaga y escribe 'disabled' sin "
             "alertar). Corre en cada pasada como el feed principal; 72 h sin completar "
             "son dieciocho ciclos. Su dato se vigila con el mismo umbral que PLACSP "
-            "(48 h): es el mismo tipo de feed ATOM, con el cursor en la entrada más "
+            "(96 h): es el mismo tipo de feed ATOM, con el cursor en la entrada más "
             "reciente de todas las plataformas."
         ),
         alcance=(

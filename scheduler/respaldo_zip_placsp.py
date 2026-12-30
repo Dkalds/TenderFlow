@@ -7,25 +7,29 @@ seguía siendo la del día 8; el cursor ``placsp`` estaba en ese mismo instante,
 así que cada pasada leía una entrada, paraba con ``stopped=cursor_reached`` e
 ingería 0 avisos **en verde**. El ZIP mensual del mismo mes sí se regeneraba
 cada madrugada. El healthcheck ya lo avisa (``sin_datos_nuevos``, umbral
-``max_antiguedad_dato_hours`` de 48 h); esto recupera el dato mientras tanto,
+``max_antiguedad_dato_hours`` de 96 h); esto recupera el dato mientras tanto,
 con el mismo camino que la recuperación manual (``scrape-bulk.yml months=1``).
 
 **El criterio.** El ATOM «no avanza» cuando una pasada termina sin fallo de
 descarga y el ``last_seen_updated`` del cursor ``placsp`` es el mismo antes y
 después. Tras ``PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP`` pasadas seguidas así, el
 carril ingiere el ZIP del mes en curso con ``PlacspBulkConnector`` y la cuenta
-vuelve a cero. Por qué 6 por defecto:
+vuelve a cero. Por qué 14 por defecto:
 
-- El ZIP se regenera **una vez al día**. Con una pasada cada 4 h, 6 pasadas son
-  un día: caer antes, o en cada pasada mientras dure, reprocesaría el mismo
-  fichero y se comería la ventana del carril para no traer nada nuevo.
-- PLACSP genera el feed una vez al día, hacia las 20-21 h de Madrid (medido el
-  2026-12-30), así que lo normal son cinco pasadas seguidas sin avance. La
-  sexta puede ser un falso positivo si la tanda se retrasa o un domingo o festivo
-  sin ella: cuesta releer el ZIP y recorta a 15 min el ATOM de esa pasada.
-- El primer respaldo llega a las 24 h del congelamiento, antes de que el
-  healthcheck dé el aviso de las 48 h. El aviso sigue saltando —el ATOM sigue
-  roto y eso hay que verlo—; el respaldo solo acota cuánto dato se pierde.
+- PLACSP genera el feed una vez al día, hacia las 20-21 h de Madrid, y algún
+  domingo o festivo ninguna (medido el 2026-12-30). Con el feed sano y las 6
+  pasadas del cron, un domingo sin tanda deja 11 seguidas sin avance, o 12 si la
+  del lunes se retrasa. A ese ritmo sí llegan a 14 dos festivos seguidos o una
+  tanda de sábado sin nada nuevo: salta de más, pero la cuenta vuelve a cero y la
+  pasada que lee la tanda siguiente va con su tiempo entero.
+- Las pasadas que de verdad corren son unas 4 al día (medido el mismo día): 14
+  son tres días y medio, y dos con las 6. Más alto retrasaría un parón real.
+- Un falso positivo no es gratis: relee el ZIP y recorta a 15 min el ATOM de esa
+  pasada, que puede ser justo la que trae la tanda nueva.
+- El ZIP se regenera **una vez al día**: caer en cada pasada mientras dure
+  reprocesaría el mismo fichero para no traer nada nuevo.
+- El aviso del healthcheck (96 h) salta igual —el ATOM sigue roto y eso hay que
+  verlo—; el respaldo solo acota cuánto dato se pierde.
 
 ``0`` lo apaga. Si cambia la cadencia del plano, cambia lo que dura una
 pasada, no el criterio.
