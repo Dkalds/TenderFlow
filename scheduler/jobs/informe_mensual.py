@@ -275,7 +275,8 @@ def _cambios_solos() -> list[Metrica]:
             "cambios_solos",
             f"Funciones que se encienden solas, encendidas (de {len(FLAGS)})",
             encendidas,
-            nota="; ".join(notas),
+            # La variable vive en la API y este informe corre en Actions: no la ve.
+            nota="; ".join(notas) + ". Una variable *_LECTURA en la API manda sobre su flag",
         )
     ]
 

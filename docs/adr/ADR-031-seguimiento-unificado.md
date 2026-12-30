@@ -71,7 +71,7 @@ modelo no las mezcla.
 
    Desde 2026-09 ese número no hay que ir a buscarlo: el paso `follows_paridad`
    de la pipeline lo mide a diario y lo deja en `ops_events`
-   (`follows_paridad_faltan`). La condición deja de ser «que alguien ejecute el
+   (`follows_paridad_diferencias`: lo que falta, y los descartes que sobran). La condición deja de ser «que alguien ejecute el
    script» y pasa a ser «que la serie lleve N días en cero», que es una
    pregunta que se puede responder. El paso **sólo mide**: si reparase, el cero
    sería suyo y no del sistema. Desde 2026-12-30, 14 días seguidos en cero mueven

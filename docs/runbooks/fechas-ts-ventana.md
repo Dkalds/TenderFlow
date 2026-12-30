@@ -102,7 +102,9 @@ dejar de permitir. Todas las formas vistas las traduce
    (`scheduler/jobs/cambios_solos.py`) repite la verificación del paso 5 y
    enciende la flag `fechas_ts_lectura` tras 14 días seguidos en cero y con el
    índice del paso 6 válido; con una sola divergencia la apaga y avisa.
-   `FECHAS_TS_LECTURA` en el entorno manda sobre la flag. Mueve a instante: los cortes y órdenes de
+   `FECHAS_TS_LECTURA` en el entorno manda sobre la flag. Para que no la encienda,
+   se deja activa con el despliegue al 0 %
+   ([por qué](cutover-follows.md#1-mover-las-lecturas-la-flag-follows_lectura)). Mueve a instante: los cortes y órdenes de
    «desde tu última visita» (`NovedadesRepository`: historial, documentos,
    oportunidades), el orden del historial de una licitación (`get_history`),
    el de las alertas (`db.notifications`) y `MAX(fecha_extraccion_ts)` de

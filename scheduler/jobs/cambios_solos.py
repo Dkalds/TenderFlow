@@ -13,7 +13,8 @@ sería siempre cero. Las sombras del núcleo las corrige ``scheduler/reprocesos.
     python -m scheduler.jobs.cambios_solos --semantica resultado.json
 
 **Lo que puso una persona no se toca.** Se nota porque el valor no es el último que
-dejó este proceso, y vuelve a decidir él cuando alguien lo pone como lo dejó.
+dejó este proceso, y vuelve a decidir él cuando alguien lo pone como lo dejó. Una que
+él ya tiene apagada se deja apagada a propósito poniéndola activa al 0 %.
 """
 
 from __future__ import annotations
@@ -132,7 +133,8 @@ def _poner(flag: str, encendida: bool, motivo: str, *, de_serie: bool) -> None:
             AlertLevel.WARN,
             "Función apagada sola",
             f"«{flag}» se apagó: {motivo}. Se vuelve a encender sola cuando la medición "
-            "lo permita; para llevarla a mano, cambiala en Administración → Feature flags.",
+            "lo permita. Para llevarla a mano, Administración → Feature flags: activa al "
+            "100 % la enciende ya, y activa al 0 % la deja apagada hasta que la cambies.",
         )
 
 
@@ -150,6 +152,9 @@ def run() -> None:
     hoy = datetime.now(UTC).date()
     for cambio in CAMBIOS:
         serie = sql.serie_diaria(cambio.evento)
+        reciente = bool(serie) and (hoy - serie[0][0]).days <= _HUECO_MAX_DIAS
+        if not reciente and cambio.evento not in sin_medir:
+            sin_medir.append(cambio.evento)
         encendida = decidir(serie, hoy)
         if encendida is None:
             continue

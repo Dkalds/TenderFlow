@@ -14,8 +14,9 @@ lecturas** y, después, retirar los nueve endpoints antiguos.
 exige una RFC con fecha.
 
 **Estado (2026-12-30):** la escritura doble lleva funcionando desde v130 y la
-paridad se mide en cada pasada (paso `follows_paridad`): 22 mediciones seguidas
-a cero.
+paridad se mide en cada pasada (paso `follows_paridad`). Las 22 mediciones a cero
+de la serie anterior (`follows_paridad_faltan`) no miraban la organización ni los
+descartes de más: la cuenta de 14 días empieza con la serie nueva.
 
 ---
 
@@ -37,32 +38,34 @@ Ya está medido. El paso `follows_paridad` de la pipeline lo escribe una vez al
 día en `ops_events`:
 
 ```sql
-SELECT ts::date AS dia, value AS faltan, detail
+SELECT ts::date AS dia, value AS diferencias, detail
 FROM ops_events
-WHERE event_type = 'follows_paridad_faltan'
+WHERE event_type = 'follows_paridad_diferencias'
 ORDER BY ts DESC
 LIMIT 30;
 ```
 
 | Qué ves | Qué significa |
 |---|---|
-| `faltan = 0` 14 días seguidos | La condición de ADR-031 §B se cumple: la lectura se mueve sola (paso 1). |
-| `faltan > 0` | La lectura no se mueve o, si ya se había movido, vuelve sola a las tablas antiguas. Ir a «Si faltan filas». |
-| Sin filas | El paso no ha corrido: mirá `pipeline_post_ingestion` en el log de la pasada. |
+| `diferencias = 0` 14 días seguidos | La condición de ADR-031 §B se cumple: la lectura se mueve sola (paso 1). Un día sin medición no rompe la racha; dos seguidos, sí. |
+| `diferencias > 0` | La lectura no se mueve o, si ya se había movido, vuelve sola a las tablas antiguas. Ir a «Si hay diferencias». |
+| Sin filas, o la última de hace más de dos días | El paso no mide: `cambios_solos` sale en error con «Sin medir». Mirá `follows_paridad_medicion_fallida` y `pipeline_post_ingestion` en el log de la pasada. |
 
-`detail` desglosa por tabla de origen, que es lo que dice si el hueco es de
-favoritos, de empresas o de descartes.
+El número suma las filas que faltan en `follows` y los descartes que sobran. Una
+fila guardada en otra organización o con otra visibilidad cuenta como que falta:
+las pantallas filtran por las dos. `detail` desglosa por tabla de origen, que es
+lo que dice si el hueco es de favoritos, de empresas o de descartes.
 
-Para ver **qué** filas faltan (con `user_key` y `target_id`, que el evento no
+Para ver **qué** filas son (con `user_key` y `target_id`, que el evento no
 guarda a propósito), hay que correr la herramienta a mano contra la base:
 
 ```
 python scripts/check_follows_paridad.py --detalle 20
 ```
 
-### Si faltan filas
+### Si hay diferencias
 
-El backfill de v130 es idempotente: reejecutarlo es seguro y es lo primero que
+**Faltan filas.** El backfill de v130 es idempotente: reejecutarlo es seguro y es lo primero que
 hay que probar. Si tras reejecutarlo siguen faltando, **no es el backfill**:
 es la escritura doble, y hay un camino de alta que no pasa por ella. Buscar en
 `db/repositories/watchlist.py`, `db/watchlist_empresas.py` y
@@ -70,9 +73,14 @@ es la escritura doble, y hay un camino de alta que no pasa por ella. Buscar en
 lo que falta será un cuarto sitio que escribe en esas tablas sin pasar por su
 repositorio.
 
-**Las filas que sobran no bloquean.** Son casi siempre borrados anteriores a la
-escritura doble que nadie propagó. Se revisan, pero no impiden migrar: lo peor
-que hacen es que el usuario vea reaparecer algo que quitó hace meses.
+**Sobran descartes.** Bloquean igual: con la lectura movida, el Radar escondería
+una licitación que la persona ya restauró. Es una restauración que no llegó a
+`follows`; el camino está en `db/radar_dismissals.py`.
+
+**Los favoritos y las empresas que sobran no bloquean.** Son casi siempre
+borrados anteriores a la escritura doble que nadie propagó. Se revisan, pero no
+impiden migrar: lo peor que hacen es que el usuario vea reaparecer algo que quitó
+hace meses.
 
 ## 1. Mover las lecturas (la flag `follows_lectura`)
 
@@ -84,7 +92,8 @@ solo control (`web/src/hooks/use-seguimiento.ts`). La enciende y la apaga
 Para llevarla a mano hay dos formas, y ninguna la deshace el proceso:
 
 - Administración → Feature flags. Vuelve a decidir él cuando la flag queda como
-  la había dejado.
+  la había dejado. Para que no la encienda, se deja **activa con el despliegue al
+  0 %**: apagada sin más es como está de serie, y la encendería al cumplir la racha.
 - `FOLLOWS_LECTURA=true` o `false` en el entorno, que manda sobre la flag.
   Cambiarla en Render redespliega la API.
 

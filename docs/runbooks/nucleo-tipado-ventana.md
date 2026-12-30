@@ -171,7 +171,8 @@ La flag `nucleo_tipado_lectura` la enciende y la apaga sola
 tres índices válidos (`idx_lic_cursor_ts` y los dos del paso 5) y la sesión en
 UTC la encienden; una divergencia la apaga y avisa. Lo que se ponga a mano en
 Administración → Feature flags no lo toca, y `NUCLEO_TIPADO_LECTURA` en el
-entorno manda sobre la flag.
+entorno manda sobre la flag. Para que no la encienda, se deja activa con el
+despliegue al 0 % ([por qué](cutover-follows.md#1-mover-las-lecturas-la-flag-follows_lectura)).
 
 Cambia lo que devuelven `columna_nucleo`, `columna_nucleo_sql`, `importe_sql`,
 `importe_select_sql` y `fecha_valida_sql` (`db/sql_fragments.py`). Los consumen

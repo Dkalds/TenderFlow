@@ -63,6 +63,8 @@ def test_sin_medicion_reciente_no_se_decide_nada() -> None:
 def _base(tmp_db: tuple[ModuleType, Path]) -> Iterator[None]:
     with patch("scheduler.jobs.cambios_solos.notify") as aviso:
         aviso.return_value = None
+        # La de `follows` la deja otro paso; las otras dos las mide `run()`.
+        _dias(EVENTO_FOLLOWS, 0.0)
         yield
 
 
@@ -136,12 +138,13 @@ def test_lo_que_puso_una_persona_no_se_toca() -> None:
 
 
 @pytest.mark.usefixtures("_base")
-def test_un_reparto_parcial_es_de_una_persona() -> None:
-    set_flag("follows_lectura", rollout_pct=20)
+@pytest.mark.parametrize("reparto", [0, 20])  # al 0 % es apagarla a propósito
+def test_un_reparto_parcial_es_de_una_persona(reparto: int) -> None:
+    set_flag("follows_lectura", rollout_pct=reparto)
     _dias(EVENTO_FOLLOWS, *[0.0] * 14)
     cambios_solos.run()
     (fila,) = [f for f in list_flags() if f["name"] == "follows_lectura"]
-    assert fila["rollout_pct"] == 20
+    assert fila["rollout_pct"] == reparto
 
 
 @pytest.mark.schema_propio  # borra un índice
@@ -174,6 +177,21 @@ def test_una_medicion_que_falla_no_cuenta_como_cero_y_no_frena_a_las_demas() -> 
     assert len(sql.serie_diaria(EVENTO_FECHAS)) == 13
     assert not _encendida("fechas_ts_lectura")
     assert _encendida("nucleo_tipado_lectura")
+
+
+@pytest.mark.usefixtures("_base")
+@pytest.mark.parametrize("dias", [None, 3])
+def test_una_medicion_que_deja_de_llegar_se_ve(dias: int | None) -> None:
+    """Sin número nuevo la lectura se quedaría encendida a ciegas."""
+    with connect() as c:
+        c.execute("DELETE FROM ops_events WHERE event_type = %s", (EVENTO_FOLLOWS,))
+        if dias is not None:
+            c.execute(
+                "INSERT INTO ops_events (ts, event_type, value) VALUES (%s, %s, 0)",
+                ((datetime.now(UTC) - timedelta(days=dias)).isoformat(), EVENTO_FOLLOWS),
+            )
+    with pytest.raises(RuntimeError, match=EVENTO_FOLLOWS):
+        cambios_solos.run()
 
 
 # ── La búsqueda por significado ──────────────────────────────────────────────

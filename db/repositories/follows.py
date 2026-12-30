@@ -71,6 +71,14 @@ _COLS = (
 #: Ver el docstring del módulo. Recibe siempre el par `(user_id, user_id)`.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
 
+#: ``target_type`` → tabla de origen de su ``seguir`` y la columna del objetivo. Mientras
+#: las dos vivan, lo que se cambia o se quita aquí se cambia o se quita también allí: si
+#: no, lo que ve el usuario dependería de cuál se lea.
+_ORIGEN_DE_SEGUIR = {
+    "licitacion": ("watchlist_items", "id_externo"),
+    "empresa": ("watchlist_empresas", "empresa_id::text"),
+}
+
 
 class _FilaFollowCruda(TypedDict):
     """``_COLS`` tal como las devuelve psycopg (``hasta`` y ``created_at`` son ``timestamptz``)."""
@@ -253,6 +261,15 @@ def registrar(
                     )
                 ),
             )
+            if kind == "seguir" and target_type in _ORIGEN_DE_SEGUIR:
+                # Volver a seguirlo desde otra organización lo mueve en los dos sitios.
+                tabla, objetivo = _ORIGEN_DE_SEGUIR[target_type]
+                c.execute(
+                    f"UPDATE {tabla} SET visibility = %s, "
+                    "organization_id = COALESCE(%s, organization_id) "
+                    f"WHERE {objetivo} = %s AND {_IDENT}",
+                    (visibility, organization_id, str(target_id), user_id, user_id),
+                )
         return _fila(filas[0]) if filas else None
     except Exception as exc:
         log.warning(
@@ -293,7 +310,14 @@ def olvidar(
                 f"AND kind = %s AND {_IDENT}",
                 (target_type, str(target_id), kind, user_id, user_id),
             )
-            return bool(cur.rowcount > 0)
+            borrado = bool(cur.rowcount > 0)
+            if kind == "seguir" and target_type in _ORIGEN_DE_SEGUIR:
+                tabla, objetivo = _ORIGEN_DE_SEGUIR[target_type]
+                c.execute(
+                    f"DELETE FROM {tabla} WHERE {objetivo} = %s AND {_IDENT}",
+                    (str(target_id), user_id, user_id),
+                )
+            return borrado
     except Exception as exc:
         log.warning("follow_olvidar_fallido", target_type=target_type, error=str(exc))
         return False
@@ -617,15 +641,17 @@ def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str
     Devuelve filas de cada lado y las parejas ``(user_key, target_id)`` que
     faltan y que sobran, completas: acotar cuántas se enseñan es cosa de quien
     llama. ``EXCEPT`` y no un ``LEFT JOIN ... IS NULL``: la
-    comparación es sobre la tupla entera (usuario + objetivo), y ``EXCEPT`` la
-    escribe una vez en vez de repetir la condición con sus NULLs.
+    comparación es sobre la tupla entera (usuario, objetivo y ámbito), y
+    ``EXCEPT`` la escribe una vez en vez de repetir la condición con sus NULLs.
+    El ámbito cuenta porque las lecturas filtran por organización y visibilidad.
 
     Los literales que se interpolan salen de :data:`PARES_DE_ORIGEN`, nunca de
     entrada externa.
     """
-    origen = f"SELECT user_key, {target_expr} AS target_id FROM {tabla}"
+    ambito = "organization_id, COALESCE(NULLIF(visibility, ''), 'private')"
+    origen = f"SELECT user_key, {target_expr} AS target_id, {ambito} FROM {tabla}"
     destino = (
-        "SELECT user_key, target_id FROM follows "
+        f"SELECT user_key, target_id, {ambito} FROM follows "
         f"WHERE target_type = '{target_type}' AND kind = '{kind}'"
     )
     if tabla == "radar_dismissals":
