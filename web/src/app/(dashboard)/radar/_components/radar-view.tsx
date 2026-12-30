@@ -126,6 +126,8 @@ export function RadarView() {
           onRestoreAll={consola.restoreAll}
           etiqueta={consola.etiqueta.filtro}
           onEtiqueta={consola.etiqueta.setFiltro}
+          soloElegibles={consola.soloElegibles}
+          onSoloElegibles={consola.setSoloElegibles}
         />
 
         {enProximas ? (

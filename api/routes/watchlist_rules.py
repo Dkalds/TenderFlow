@@ -152,10 +152,27 @@ class WatchlistRuleBody(BaseModel):
     cierre_hasta: date | None = Field(
         default=None, description="Último día en que puede acabar el plazo, incluido."
     )
+    ccaas: list[str] = Field(default_factory=list, max_length=19)
+    provincias: list[str] = Field(default_factory=list, max_length=52)
+    cpvs: list[str] = Field(default_factory=list, max_length=20)
+    tecnologias: list[str] = Field(default_factory=list, max_length=20)
+    excluir_organos: list[str] = Field(default_factory=list, max_length=20)
+    excluir_cpvs: list[str] = Field(default_factory=list, max_length=20)
+    webhook_id: int | None = Field(
+        default=None,
+        ge=1,
+        description="Webhook concreto de la organización (p.ej. canal de Slack/Teams) al que enrutar esta regla compartida.",
+    )
 
     @model_validator(mode="after")
     def _criterios_posibles(self) -> Self:
-        comprobar_criterios(self.to_rule())
+        regla = self.to_rule()
+        # Si el PUT omite `visibility` (p. ej. al pausar una regla compartida),
+        # su default "private" no debe rechazar `webhook_id` antes de consultar
+        # la visibilidad guardada en BD; `put_rule` valida la efectiva.
+        if "visibility" not in self.model_fields_set and regla.webhook_id is not None:
+            regla = regla.model_copy(update={"visibility": "organization"})
+        comprobar_criterios(regla)
         return self
 
     def to_rule(self) -> WatchlistRule:
@@ -230,6 +247,13 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
             provincia=r.get("provincia"),
             cierre_desde=r.get("cierre_desde"),
             cierre_hasta=r.get("cierre_hasta"),
+            ccaas=list(r.get("ccaas") or []),
+            provincias=list(r.get("provincias") or []),
+            cpvs=list(r.get("cpvs") or []),
+            tecnologias=list(r.get("tecnologias") or []),
+            excluir_organos=list(r.get("excluir_organos") or []),
+            excluir_cpvs=list(r.get("excluir_cpvs") or []),
+            webhook_id=r.get("webhook_id"),
         )
         for r in rows_raw
     ]
@@ -295,11 +319,28 @@ async def post_rule(
 
     ambito = idem_scope("watchlist_rules", actor=str(user_id), organization_id=organization_id)
 
+    def _validar_webhook(webhook_id: int | None, org_id: int) -> None:
+        if webhook_id is None:
+            return
+        from db.repositories.webhooks import WebhookRepository
+
+        if WebhookRepository().get_by_id(webhook_id, organization_id=org_id) is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="El webhook seleccionado no pertenece a esta organización.",
+            )
+
     def _create() -> dict[str, int]:
         """Clave, alta de la regla y guardado, en UN salto al threadpool."""
         cacheada = cached_response(idempotency_key, ambito)
         if cacheada is not None:
             return {"id": int(cacheada["id"])}
+        if rule.webhook_id is not None and body.visibility != "organization":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Solo las reglas compartidas con el equipo pueden enviarse a un webhook.",
+            )
+        _validar_webhook(rule.webhook_id, organization_id)
         rule_id = create_rule(
             user_id,
             rule,
@@ -340,6 +381,29 @@ async def put_rule(
         # Solo si viene en el cuerpo: su default "private" despublicaría la regla
         # compartida que alguien pausa sin mandarla.
         visibility = body.visibility if "visibility" in body.model_fields_set else None
+        if rule.webhook_id is not None:
+            from db.repositories.watchlist_rules import fila_de_regla
+            from db.repositories.webhooks import WebhookRepository
+
+            vis_efectiva = visibility
+            if vis_efectiva is None:
+                existente = fila_de_regla(rule_id)
+                vis_efectiva = (
+                    str(existente.get("visibility") or "private") if existente else "private"
+                )
+            if vis_efectiva != "organization":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Solo las reglas compartidas con el equipo pueden enviarse a un webhook.",
+                )
+            if (
+                WebhookRepository().get_by_id(rule.webhook_id, organization_id=organization_id)
+                is None
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="El webhook seleccionado no pertenece a esta organización.",
+                )
         ok = update_rule(user_id, rule_id, rule, organization_id, visibility=visibility)
         if not ok:
             return False
@@ -521,13 +585,13 @@ async def preview_matches(
     },
 )
 async def baja_alertas(
-    k: str = Query(..., min_length=8, max_length=64, description="user_key firmado"),
+    k: str = Query(..., min_length=8, max_length=64, description="Clave firmada del destinatario"),
     t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
 ) -> RedirectResponse | StatusOk:
     """Pausa las reglas de quien pulsa el enlace de baja del digest.
 
     Sin sesión a propósito: quien quiere dejar de recibir correo no quiere
-    antes hacer login. Lo que autoriza es la firma del ``user_key`` (ver
+    antes hacer login. Lo que autoriza es la firma HMAC de la clave (ver
     ``services/email_digest.py``). No borra nada —las reglas quedan en pausa
     y se reactivan desde Mi Watchlist— y por eso, cuando se conoce el sitio,
     responde con una redirección a esa pantalla en vez de con JSON.
@@ -535,7 +599,7 @@ async def baja_alertas(
     valida, pausadas, destino = await run_db(_pausar_por_enlace, k, t)
     if not valida:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
-    log.info("watchlist_rules_baja", user_key=k[:8], pausadas=pausadas)
+    log.info("watchlist_rules_baja", clave=k[:8], pausadas=pausadas)
     if destino:
         return RedirectResponse(destino, status_code=status.HTTP_303_SEE_OTHER)
     return StatusOk(status="ok")
@@ -574,7 +638,7 @@ def _pausar_por_enlace(k: str, t: str) -> tuple[bool, int, str | None]:
     responses={403: {"description": "Firma inválida"}},
 )
 async def baja_alertas_un_clic(
-    k: str = Query(..., min_length=8, max_length=64, description="user_key firmado"),
+    k: str = Query(..., min_length=8, max_length=64, description="Clave firmada del destinatario"),
     t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
 ) -> StatusOk:
     """La misma baja que el GET, para el POST que hace el cliente de correo.
@@ -585,10 +649,10 @@ async def baja_alertas_un_clic(
     con un ``POST`` a la URL, cuerpo ``List-Unsubscribe=One-Click`` y sin
     cookies ni sesión; RFC 8058 exige responder 2xx y **no** redirigir, porque
     el cliente de correo no sigue la redirección y daría la baja por fallida.
-    Autoriza lo mismo que el GET: la firma HMAC del ``user_key``.
+    Autoriza lo mismo que el GET: la firma HMAC de la clave.
     """
     valida, pausadas, _destino = await run_db(_pausar_por_enlace, k, t)
     if not valida:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
-    log.info("watchlist_rules_baja_un_clic", user_key=k[:8], pausadas=pausadas)
+    log.info("watchlist_rules_baja_un_clic", clave=k[:8], pausadas=pausadas)
     return StatusOk(status="ok")

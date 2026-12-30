@@ -716,7 +716,12 @@ def _ambitos_del_webhook(organization_id: object, seguidores: object) -> list[in
     return ambitos or [None]
 
 
-def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
+def _canal_webhook(
+    evento: EventoPendiente,
+    spec: EspecificacionEvento,
+    *,
+    webhook_objetivo: int | None = None,
+) -> int:
     """Entrega el evento a los webhooks suscritos. Devuelve entregas con 2xx.
 
     La salida es :func:`db.webhooks.entregar_firmado`: firmas HMAC v1 y v2,
@@ -760,6 +765,7 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     # llevan `user_key` —sha256 del correo sin sal— e ids de usuario, y un
     # webhook sale del sistema. Nunca viajan en el cuerpo.
     seguidores = payload.get("seguidores")
+    payload.pop("webhook_id", None)
     for clave in CLAVES_INTERNAS:
         payload.pop(clave, None)
     # Por id: un webhook global sale en la consulta de cada organización.
@@ -768,11 +774,23 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
         for ambito in _ambitos_del_webhook(organization_id, seguidores)
         for fila in repo.list_active_subscribers(organization_id=ambito)
     }
-    candidatos = [
-        fila
-        for fila in suscriptores.values()
-        if suscripcion_cubre(frozenset(fila.get("event_types") or []), spec.tipo)
-    ]
+    if isinstance(webhook_objetivo, int) and spec.tipo == "watchlist_rule.matched":
+        elegido = suscriptores.get(webhook_objetivo)
+        candidatos = (
+            [elegido]
+            if elegido is not None
+            and (
+                elegido.get("organization_id") == organization_id
+                or elegido.get("organization_id") is None
+            )
+            else []
+        )
+    else:
+        candidatos = [
+            fila
+            for fila in suscriptores.values()
+            if suscripcion_cubre(frozenset(fila.get("event_types") or []), spec.tipo)
+        ]
     if not candidatos:
         return 0
     # Las preferencias se leen solo cuando hay a quién entregar: la mayoría de
@@ -1015,7 +1033,9 @@ def _canal_regla(
     elif canal == "digest" and regla.get("email") and licitaciones:
         resultado.digest += _encolar_digest(regla, licitaciones)
     elif canal == "webhook" and compartida:
-        resultado.webhooks += _canal_webhook(evento, spec)
+        raw_wh = regla.get("webhook_id")
+        objetivo = int(raw_wh) if isinstance(raw_wh, int) else None
+        resultado.webhooks += _canal_webhook(evento, spec, webhook_objetivo=objetivo)
 
 
 def _entradas_de_watchlist(payload: JsonDict) -> dict[int, JsonDict]:

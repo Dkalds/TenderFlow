@@ -62,8 +62,20 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
   },
   // `nombre` se deriva del primer criterio con texto; `active` lo decide el
   // switch de la tarjeta, no el formulario; organización y visibilidad son las
-  // del ámbito activo.
-  ["nombre", "active", "organization_id", "visibility"],
+  // del ámbito activo; listas multi-valor y webhook se gestionan aparte.
+  [
+    "nombre",
+    "active",
+    "organization_id",
+    "visibility",
+    "ccaas",
+    "provincias",
+    "cpvs",
+    "tecnologias",
+    "excluir_organos",
+    "excluir_cpvs",
+    "webhook_id",
+  ],
 );
 
 /** Con los rangos del derecho, como los exige `WatchlistRuleBody`: al revés, la regla no avisaría nunca. */
@@ -107,6 +119,13 @@ export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
     "provincia",
     "cierre_desde",
     "cierre_hasta",
+    "ccaas",
+    "provincias",
+    "cpvs",
+    "tecnologias",
+    "excluir_organos",
+    "excluir_cpvs",
+    "webhook_id",
   ],
 );
 

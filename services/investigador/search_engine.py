@@ -48,6 +48,7 @@ def hybrid_search(
     *,
     alpha: float | None = None,
     filtros: Mapping[str, Any] | None = None,
+    raise_on_error: bool = False,
 ) -> list[dict[str, Any]]:
     """Fusión RRF (FTS + pgvector) para una consulta, o ``[]`` si no aplica.
 
@@ -85,7 +86,9 @@ def hybrid_search(
     try:
         query_embedding = list(codificar_consulta(question))
     except Exception as e:
-        log.debug("hybrid_search.embed_failed", error=str(e))
+        log.warning("hybrid_search.embed_failed", error=str(e))
+        if raise_on_error:
+            raise
         return []
 
     try:
@@ -98,6 +101,8 @@ def hybrid_search(
             **(filtros or {}),
         )
     except Exception as e:
-        log.debug("hybrid_search.query_failed", error=str(e))
+        log.warning("hybrid_search.query_failed", error=str(e))
+        if raise_on_error:
+            raise
         return []
     return docs

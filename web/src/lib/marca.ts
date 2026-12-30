@@ -13,9 +13,10 @@
  * puede importar este módulo: si cambia el trazo o el naranja, se cambia a mano
  * allí también.
  *
- * El naranja definitivo de la marca está pendiente de decisión (auditoría F19).
- * Mientras tanto se recogen los valores que ya existen, con su origen, en vez
- * de inventar uno nuevo.
+ * El naranja definitivo de la marca está decidido (F19, 2026-12-29): óxido
+ * `#9A4513` (`brand` / `oxido` / `naranjaFavicon`) con trazo papel `#EFEEEB`
+ * (`brandInk`). En el tema oscuro el acento de interfaz sigue siendo `#F39349`
+ * (`naranja`, `--primary` de `.dark`) para mantener contraste WCAG AA.
  */
 
 /** Caja del trazo: el monograma se dibuja en un `viewBox` de 24 × 24. */
@@ -48,8 +49,10 @@ export const TF_MARK_ESCALA = 0.58;
  * - `gris`: el texto secundario sobre `tinta`.
  */
 export const MARCA_HEX = {
+  brand: "#9A4513",
+  brandInk: "#EFEEEB",
   naranja: "#F39349",
-  naranjaFavicon: "#E8823E",
+  naranjaFavicon: "#9A4513",
   oxido: "#9A4513",
   tinta: "#0E0D0C",
   papel: "#EFEEEB",

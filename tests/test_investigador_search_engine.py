@@ -159,3 +159,16 @@ def test_hybrid_search_degrada_a_lista_vacia(
     hibrido[campo] = valor
 
     assert se.hybrid_search("sap", 5) == []
+
+
+@pytest.mark.parametrize(
+    "campo",
+    ["encode", "sql"],
+    ids=["encode-falla", "sql-falla"],
+)
+def test_hybrid_search_propaga_error_si_se_pide(hibrido: dict[str, Any], campo: str) -> None:
+    """Con ``raise_on_error=True``, ``busqueda.py`` distingue fallo de «sin aporte»."""
+    hibrido[campo] = RuntimeError("fallo real")
+
+    with pytest.raises(RuntimeError, match="fallo real"):
+        se.hybrid_search("sap", 5, raise_on_error=True)
