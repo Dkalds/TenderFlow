@@ -34,7 +34,7 @@ class ScraperSettings(EntornoSettings):
     # parado tras las que se ingiere el ZIP mensual del mes en curso
     # (`scheduler/respaldo_zip_placsp.py`). 14 son de dos a tres días
     # y medio, según corran 6 pasadas al día o 4: PLACSP genera el feed una vez al
-    # día y un domingo sin tanda deja 11 o 12 sin avance. 0 apaga el respaldo.
+    # día y un domingo sin tanda suele dejar 11 o 12 sin avance. 0 lo apaga.
     PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP: int = 14
     # Límite de tamaño para un adjunto individual (pliego), plan Pliegos+RAG F7.
     # Mucho más chico que MAX_DOWNLOAD_SIZE_BYTES (pensado para ZIPs mensuales

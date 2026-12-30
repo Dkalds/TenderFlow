@@ -19,7 +19,9 @@ vuelve a cero. Por qué 14 por defecto:
 - PLACSP genera el feed una vez al día, hacia las 20-21 h de Madrid, y algún
   domingo o festivo ninguna (medido el 2026-12-30). Con el feed sano y las 6
   pasadas del cron, un domingo sin tanda deja 11 seguidas sin avance, o 12 si la
-  del lunes se retrasa. Dos festivos seguidos sí llegan a 14 a ese ritmo.
+  del lunes se retrasa. A ese ritmo sí llegan a 14 dos festivos seguidos o una
+  tanda de sábado sin nada nuevo: salta de más, pero la cuenta vuelve a cero y la
+  pasada que lee la tanda siguiente va con su tiempo entero.
 - Las pasadas que de verdad corren son unas 4 al día (medido el mismo día): 14
   son tres días y medio, y dos con las 6. Más alto retrasaría un parón real.
 - Un falso positivo no es gratis: relee el ZIP y recorta a 15 min el ATOM de esa
