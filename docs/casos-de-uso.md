@@ -188,8 +188,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   la del equipo, que requiere justificación. Puede solicitar revisión ante
   cambios; el Radar no restaura el expediente por su cuenta.
 - Ve los expedientes puntuados, descarta el que no interesa y deja de verlo.
-- Revisa en un solo sitio lo que encuentran sus alertas: «De mis alertas» deja
-  las que están abiertas, en plazo y sin decidir, encajen o no con su perfil.
+- Revisa en un solo sitio lo que encuentran sus alertas y las que comparte su
+  organización, como en la Agenda: «De mis alertas» deja las que están
+  abiertas, en plazo y sin decidir, encajen o no con su perfil.
   Llegan ahí la campana, el correo, la Agenda y Mi Watchlist, y lo que descarta
   o abre como oportunidad sale de esa lista. Las que no publican fecha límite
   siguen en Mi Watchlist.

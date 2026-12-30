@@ -15,6 +15,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { PanelEmpty, PanelError, Segmented } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -28,6 +29,7 @@ import {
   detalleDeAviso,
   type EstadoLectura,
   idsDeAviso,
+  refrescarRadarDeAviso,
   useAvisos,
   useMarcarLeidos,
 } from "@/hooks/use-avisos";
@@ -68,6 +70,7 @@ export function VerTodasSheet({
     enabled: open,
   });
   const marcar = useMarcarLeidos(organizationId);
+  const queryClient = useQueryClient();
 
   const datos = consulta.data;
   const total = datos?.total ?? 0;
@@ -119,6 +122,7 @@ export function VerTodasSheet({
                   key={aviso.id}
                   aviso={aviso}
                   onAbrir={() => {
+                    refrescarRadarDeAviso(queryClient, aviso);
                     if (!aviso.read) marcar.mutate({ ids: idsDeAviso(aviso) });
                   }}
                   onNavegar={() => onOpenChange(false)}

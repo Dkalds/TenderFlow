@@ -72,8 +72,8 @@ export function useRadar(tecnologia: string | null = null, soloElegibles = false
   const organizationId = useActiveOrganizationId();
   const scoring = useQuery({
     queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas),
-    queryFn: ({ signal }) =>
-      apiGet("/api/v1/analytics/scoring", {
+    queryFn: async ({ signal }) => {
+      const ranking = await apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
             limit: deMisAlertas ? LIMITE_ALERTAS : 24,
@@ -87,7 +87,13 @@ export function useRadar(tecnologia: string | null = null, soloElegibles = false
           },
         },
         signal,
-      }),
+      });
+      // La web se publica antes que la API (ADR-042): una que aún no conoce el
+      // filtro lo ignora y devuelve el mercado entero, que no es de tus alertas.
+      if (deMisAlertas && ranking.reglas_activas == null)
+        throw new Error("El filtro de alertas aún no está disponible.");
+      return ranking;
+    },
     // El ranking se puntúa con los pesos del perfil de la organización activa:
     // pedirlo antes de saber cuál es devuelve el orden de la personal.
     enabled: organizacionResuelta(organizationId),

@@ -84,6 +84,11 @@ export function esDeVarias(aviso: Aviso): boolean {
   return idsDeAviso(aviso).length > 1;
 }
 
+/** Al abrir uno de varias: el Radar en caché puede ser de antes de lo que anuncia. */
+export function refrescarRadarDeAviso(queryClient: QueryClient, aviso: Aviso) {
+  if (esDeVarias(aviso)) void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
+}
+
 /** La segunda línea de un aviso; en uno de varias licitaciones, la primera y cuántas más. */
 export function detalleDeAviso(aviso: Aviso): string | null {
   if (!aviso.body || !esDeVarias(aviso)) return aviso.body ?? null;

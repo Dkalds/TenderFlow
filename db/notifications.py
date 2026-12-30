@@ -479,13 +479,14 @@ def listar_alertas(
     oportunidad de la organización, la campana enlaza a su ficha.
 
     Con ``agrupadas``, las licitaciones de un mismo disparo de una regla son una
-    sola entrada: ``ids`` trae todas, el resto de columnas son de la más
-    reciente, está leída cuando lo están todas y los recuentos son de entradas.
+    sola entrada: ``ids`` trae todas, el resto de columnas son de la primera que
+    se escribió (la publicada más tarde, que es el orden del disparo), está
+    leída cuando lo están todas y los recuentos son de entradas.
     """
     filtro = _PREDICADO_LECTURA[estado]
     ident = (user_id, user_id)
     grupos = (
-        "WITH g AS (SELECT MAX(n.id) AS id, ARRAY_AGG(n.id ORDER BY n.id DESC) AS ids, "
+        "WITH g AS (SELECT MIN(n.id) AS id, ARRAY_AGG(n.id ORDER BY n.id) AS ids, "
         "BOOL_AND(n.read_at IS NOT NULL) AS leida FROM user_notifications n "
         f"WHERE {_IDENT_N} AND n.organization_id = %s "
         f"GROUP BY {_CLAVE_DE_AVISO if agrupadas else 'n.id'}) "

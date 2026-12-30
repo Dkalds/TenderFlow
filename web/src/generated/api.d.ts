@@ -7125,7 +7125,7 @@ export interface components {
             id: number;
             /**
              * Ids
-             * @description Las alertas que resume esta entrada, la más reciente primero: una por licitación con `agrupadas=true`, solo la suya sin él. Son las que se marcan como leídas al abrirla. Vacía en GET /notifications.
+             * @description Las alertas que resume esta entrada, la publicada más tarde primero: una por licitación con `agrupadas=true`, solo la suya sin él. Son las que se marcan como leídas al abrirla. Vacía en GET /notifications.
              */
             ids?: number[];
             /** Licitacion Id */
@@ -22201,7 +22201,7 @@ export interface operations {
                 exclude_dismissed?: boolean;
                 /** @description Excluye las licitaciones donde consta un impedimento comprobable (basado en acuerdo marco sin admisión o solvencia económica oficial por encima de la facturación declarada). */
                 solo_elegibles?: boolean;
-                /** @description Solo lo abierto y en plazo que casa con las reglas de alerta activas del usuario y aun no tiene oportunidad en la organizacion, este o no en su ambito de mercado. Se ignora en modo ids. */
+                /** @description Solo lo abierto y en plazo que casa con las reglas de alerta activas del usuario o compartidas con su organizacion y aun no tiene oportunidad en ella, este o no en su ambito de mercado. Se ignora en modo ids. */
                 de_mis_alertas?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;

@@ -49,8 +49,6 @@ export interface RadarConsola extends RadarFiltros {
   isLoading: boolean;
   error: unknown;
   refetch: () => void;
-  segment: SegmentKey;
-  setSegment: (segment: SegmentKey) => void;
   sort: SortKey;
   setSort: (sort: SortKey) => void;
   setSelected: React.Dispatch<React.SetStateAction<number>>;
@@ -93,7 +91,7 @@ export function useRadarConsola(): RadarConsola {
   const createPursuit = useCreatePursuit({ errorTitle: "No se pudo abrir la oportunidad" });
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
 
-  const [segment, setSegmentState] = React.useState<SegmentKey>("bandeja");
+  const { segment, setSegment: setSegmentState } = filtros;
   const [sort, setSort] = React.useState<SortKey>("score");
   const [selected, setSelected] = React.useState(0);
   const dismissed = React.useMemo(() => new Set(dismissedIds), [dismissedIds]);
@@ -169,10 +167,13 @@ export function useRadarConsola(): RadarConsola {
   const activeIndex = Math.min(selected, Math.max(0, rows.length - 1));
   const active: RadarTender | undefined = rows[activeIndex];
 
-  const setSegment = React.useCallback((next: SegmentKey) => {
-    setSegmentState(next);
-    setSelected(0);
-  }, []);
+  const setSegment = React.useCallback(
+    (next: SegmentKey) => {
+      setSegmentState(next);
+      setSelected(0);
+    },
+    [setSegmentState],
+  );
 
   const { marcar: marcarExplicacion, abierta: explicacionAbierta } = useExplicacionesAbiertas();
 
@@ -275,7 +276,6 @@ export function useRadarConsola(): RadarConsola {
       (segment === "descartadas" && descartadas.isLoading),
     error: error ?? descartes.error,
     refetch: descartes.error ? descartes.refetch : refetch,
-    segment,
     setSegment,
     sort,
     setSort,

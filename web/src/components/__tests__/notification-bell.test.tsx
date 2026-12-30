@@ -36,6 +36,7 @@ vi.mock("next/dynamic", async () => {
 });
 
 import { NotificationBell } from "@/components/notification-bell";
+import { radarKeys } from "@/lib/query-keys";
 
 const REGLA_ALERTA = {
   id: 5,
@@ -108,11 +109,12 @@ function abrirMenu() {
 
 function renderBell() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
+  const vista = render(
     <QueryClientProvider client={qc}>
       <NotificationBell />
     </QueryClientProvider>,
   );
+  return { ...vista, qc };
 }
 
 class EventSourceEspia {
@@ -194,7 +196,9 @@ describe("NotificationBell — solo lo tuyo", () => {
         ids: [5, 4, 3],
       },
     ]);
-    renderBell();
+    const { qc } = renderBell();
+    qc.setQueryDefaults(radarKeys.scoring, { gcTime: Infinity });
+    qc.setQueryData(radarKeys.scoring, { opportunities: [] });
     await screen.findByRole("button", { name: /1 sin leer/ });
     abrirMenu();
 
@@ -212,6 +216,8 @@ describe("NotificationBell — solo lo tuyo", () => {
         organization_id: 7,
       }),
     );
+    // El ranking en caché puede ser de antes de lo que el aviso anuncia.
+    expect(qc.getQueryState(radarKeys.scoring)?.isInvalidated).toBe(true);
   });
 
   it("«Marcar todo como leído» es una acción explícita", async () => {

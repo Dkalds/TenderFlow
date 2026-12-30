@@ -47,7 +47,8 @@ export function RadarVacio({ alertas }: { alertas?: VacioDeAlertas }) {
         ) : (
           <>
             Aquí entra lo que encuentran tus reglas mientras está abierto y en plazo, hasta que lo sigues, lo descartas
-            o abres su oportunidad. Lo que aún no tiene fecha límite está en {enlaceWatchlist}.
+            o abres su oportunidad. Si has acotado la tecnología o dejado solo las elegibles, puede haber más. Lo que
+            aún no tiene fecha límite está en {enlaceWatchlist}.
           </>
         )
       }

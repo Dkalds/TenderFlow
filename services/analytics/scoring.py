@@ -468,8 +468,9 @@ def _ids_de_mis_alertas(user_id: int, organization_id: int, hoy_iso: str) -> tup
     """Lo que casa con las reglas activas y no tiene oportunidad, y cuántas reglas son.
 
     Las reglas son las de la Agenda (``get_agenda``): las propias y las
-    compartidas con la organización. Que falle su lectura no degrada al ranking
-    entero: enseñaría como «de tus alertas» lo que no lo es.
+    compartidas con la organización. Un fallo al leerlas o al evaluar una se
+    propaga: el ranking entero no es «de tus alertas», y una lista a medias
+    diría que no queda nada por revisar.
     """
     # Perezosos: `watchlist_rules` importa este módulo para resolver la banda.
     from db.repositories.pursuits import PursuitRepository
@@ -479,7 +480,7 @@ def _ids_de_mis_alertas(user_id: int, organization_id: int, hoy_iso: str) -> tup
     if not reglas:
         return [], 0
     con_oportunidad = PursuitRepository().licitacion_ids(organization_id)
-    ids = ids_abiertas_que_casan(reglas, hoy_iso=hoy_iso)
+    ids = ids_abiertas_que_casan(reglas, hoy_iso=hoy_iso, estricta=True)
     return [i for i in ids if i not in con_oportunidad], len(reglas)
 
 

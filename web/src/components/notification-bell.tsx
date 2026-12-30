@@ -41,6 +41,7 @@ import {
   detalleDeAviso,
   esDeVarias,
   idsDeAviso,
+  refrescarRadarDeAviso,
   refrescarReglas,
   refrescarTriaje,
   useAvisos,
@@ -73,6 +74,7 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
   const total = vistaPrevia.data?.total ?? 0;
 
   const abrir = (aviso: Aviso) => {
+    refrescarRadarDeAviso(queryClient, aviso);
     if (!aviso.read) marcar.mutate({ ids: idsDeAviso(aviso) });
   };
 

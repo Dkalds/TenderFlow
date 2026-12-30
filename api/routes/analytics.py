@@ -333,8 +333,8 @@ def scoring(
         default=False,
         description=(
             "Solo lo abierto y en plazo que casa con las reglas de alerta activas del "
-            "usuario y aun no tiene oportunidad en la organizacion, este o no en su "
-            "ambito de mercado. Se ignora en modo ids."
+            "usuario o compartidas con su organizacion y aun no tiene oportunidad en ella, "
+            "este o no en su ambito de mercado. Se ignora en modo ids."
         ),
     ),
     _user: Principal = Depends(require_organization()),

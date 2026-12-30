@@ -156,7 +156,12 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
         "fecha_limite": (ahora + timedelta(days=30)).date().isoformat(),
     }
     for n in (1, 2, 3):
-        sembrar_licitacion(f"EXP-BANDEJA-{n}", f"Soporte SAP del lote {n}", **campos)
+        publicada = (ahora - timedelta(days=3 - n)).date().isoformat()
+        sembrar_licitacion(
+            f"EXP-BANDEJA-{n}",
+            f"Soporte SAP del lote {n}",
+            **{**campos, "fecha_publicacion": publicada},
+        )
     sembrar_licitacion("EXP-BANDEJA-PAPEL", "Suministro de papel", **campos)
     ana = abrir_sesion("bandeja-ana@example.com", client, nombre="Ana")
     oid = ana.post("/organizations", json={"name": "Consultora Bandeja"}).json()["id"]
@@ -181,7 +186,12 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
     assert _radar()["reglas_activas"] == 0
     assert "EXP-BANDEJA-PAPEL" in _ids(_radar(de_mis_alertas=False))
 
-    regla = {"nombre": "SAP", "keyword": "SAP", "organization_id": oid}
+    regla = {
+        "nombre": "SAP",
+        "keyword": "SAP",
+        "frequency": "immediate",
+        "organization_id": oid,
+    }
     creada = ana.post("/watchlist/rules", json=regla)
     assert creada.status_code == 201, creada.text
     assert check_rules_and_notify() == 1
@@ -191,6 +201,9 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
     (aviso,) = _bandeja(ana, oid, agrupadas=True)["items"]
     assert aviso["title"] == "3 licitaciones nuevas para «SAP»"
     assert len(aviso["ids"]) == 3
+    # Nombra la primera del disparo, que es la publicada más tarde.
+    assert aviso["id"] == min(aviso["ids"])
+    assert aviso["licitacion_id"] == "EXP-BANDEJA-3"
     leido = ana.post(
         "/notifications/alerts/read", json={"ids": aviso["ids"], "organization_id": oid}
     )
@@ -204,9 +217,24 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
 
     # Lo descartado y lo que ya tiene oportunidad salen de la bandeja.
     ana.post("/radar/dismissals", json={"id_externo": "EXP-BANDEJA-1", "organization_id": oid})
+    assert _ids(_radar()) == {"EXP-BANDEJA-2", "EXP-BANDEJA-3"}
     abierta = ana.post("/pursuits", json={"licitacion_id": "EXP-BANDEJA-2", "organization_id": oid})
     assert abierta.status_code == 201, abierta.text
     assert _ids(_radar()) == {"EXP-BANDEJA-3"}
+
+    # Un aviso nuevo encuentra su licitación en la bandeja, aunque se acabe de mirar.
+    sembrar_licitacion("EXP-BANDEJA-4", "Soporte SAP del lote 4", **campos)
+    assert _ids(_radar()) == {"EXP-BANDEJA-3"}  # la caché de antes del aviso
+    assert check_rules_and_notify() == 1
+    dispatch_pending()
+    assert _ids(_radar()) == {"EXP-BANDEJA-3", "EXP-BANDEJA-4"}
+
+    # La regla es privada: en la misma organización, Bea no tiene alertas.
+    bea = abrir_sesion("bandeja-bea@example.com", nombre="Bea")
+    alta = ana.post(f"/organizations/{oid}/members", json={"email": bea.email, "role": "member"})
+    assert alta.status_code == 201, alta.text
+    de_bea = bea.get("/analytics/scoring", params={"organization_id": oid, "de_mis_alertas": True})
+    assert (de_bea.json()["reglas_activas"], _ids(de_bea.json())) == (0, set())
 
     # Con la regla en pausa la bandeja se vacía sin esperar a que caduque la caché.
     pausada = ana.put(f"/watchlist/rules/{creada.json()['id']}", json={**regla, "active": False})

@@ -57,11 +57,15 @@ function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-function stubApi(options: { opportunities?: ReturnType<typeof scored>[]; dismissals?: string[] }) {
+function stubApi(options: {
+  opportunities?: ReturnType<typeof scored>[];
+  dismissals?: string[];
+  reglasActivas?: number;
+}) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const body = callUrl(call).includes("/radar/dismissals")
       ? { ids: options.dismissals ?? [] }
-      : { opportunities: options.opportunities ?? [] };
+      : { opportunities: options.opportunities ?? [], reglas_activas: options.reglasActivas };
     return Promise.resolve(jsonResponse(body));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -164,13 +168,22 @@ describe("useRadar", () => {
   });
 
   it("«De mis alertas» lo filtra el backend y pide más filas que el ranking", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
+    const fetchMock = stubApi({ opportunities: [scored("A", 50)], reglasActivas: 1 });
 
     const { result } = renderHook(() => useRadar(null, false, true), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     expect(scoringUrl(fetchMock)).toContain("de_mis_alertas=true");
     expect(scoringUrl(fetchMock)).toContain("limit=100");
+  });
+
+  it("con una API que aún no conoce «De mis alertas» da error, no el mercado entero", async () => {
+    stubApi({ opportunities: [scored("DEL-MERCADO", 50)] });
+
+    const { result } = renderHook(() => useRadar(null, false, true), { wrapper });
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.data).toBeUndefined();
   });
 
   it("pasa el signal: la petición se aborta si nadie la espera ya", async () => {

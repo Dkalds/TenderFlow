@@ -99,7 +99,7 @@ class AlertItem(BaseModel):
     ids: list[int] = Field(
         default_factory=list,
         description=(
-            "Las alertas que resume esta entrada, la más reciente primero: una por "
+            "Las alertas que resume esta entrada, la publicada más tarde primero: una por "
             "licitación con `agrupadas=true`, solo la suya sin él. Son las que se marcan "
             "como leídas al abrirla. Vacía en GET /notifications."
         ),

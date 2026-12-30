@@ -258,7 +258,8 @@ def test_agrupadas_un_disparo_de_regla_es_una_entrada(organizaciones):
     assert pagina["total"] == pagina["sin_leer"] == 5
     assert sorted(len(a["ids"]) for a in pagina["items"]) == [1, 1, 1, 2, 2]
     grupo = next(a for a in pagina["items"] if a["created_at"].startswith("2026-11-01"))
-    assert grupo["id"] == max(grupo["ids"])
+    # Habla de la primera del disparo, que es la publicada más tarde.
+    assert (grupo["id"], grupo["licitacion_id"]) == (min(grupo["ids"]), "A")
 
     # A medio leer sigue sin leer, y la segunda página no repite ni salta.
     marcar_alertas_leidas(grupo["ids"][:1], org, user_id=ana)
