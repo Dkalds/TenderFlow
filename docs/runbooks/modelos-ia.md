@@ -24,19 +24,21 @@ que el que tuvo antes y si hay dos familias para el consenso.
 | --- | --- |
 | `apto` | aprobó el examen y contesta a tiempo |
 | `lento` | aprobó, pero solo sirve como segundo lector del consenso |
-| `descartado` | suspendió o tarda demasiado; se vuelve a probar a la semana |
+| `descartado` | suspendió, tarda demasiado, no contesta o ya no existe (lo dice `motivo`); se vuelve a probar a la semana, o al día siguiente si la tarea no tiene ninguno apto |
 
-Un modelo que no contesta nada no se apunta: se reintenta al día siguiente.
+Si no contesta ninguno de los modelos conocidos, el problema es de NVIDIA y no se descarta a nadie.
 
 ## Si la pasada sale en rojo
 
 | Qué dice `corte` en el registro | Qué hacer |
 | --- | --- |
-| `falta NVIDIA_API_KEY` o `clave rechazada` | Renovar la clave en NVIDIA y actualizar el secreto `NVIDIA_API_KEY` en GitHub y en Render. Es del propietario |
+| `falta NVIDIA_API_KEY` o `NVIDIA rechaza la clave` | Renovar la clave en NVIDIA y actualizar el secreto `NVIDIA_API_KEY` en GitHub y en Render. Es del propietario |
 | `no hay casos de prueba` | La base no tiene bastantes pliegos con respuesta oficial: mirar `pliegos.yml` y `casos_lectura` / `casos_fichas` en `db/repositories/modelos_llm.py` |
 | ninguno, y `sin_titular` no está vacío | Se probó todo y nada aprueba. La tarea sigue con el modelo configurado o el siguiente de NVIDIA que conteste; se vuelve a probar cada día. Si dura, falta una familia en `llm/catalogo.py` |
+| `NVIDIA no contesta…` o `NVIDIA no dio su catálogo…` | Además hay una tarea sin modelo apto. Es una caída de NVIDIA: se reintenta cada día y la issue se cierra sola |
 
-Lo demás no es un fallo y sigue solo: `sin tiempo`, `presupuesto agotado`, `NVIDIA no contesta`.
+Lo demás no es un fallo y sigue solo: sin tiempo, presupuesto gastado, o una caída de NVIDIA
+mientras cada tarea conserva su modelo.
 
 ## Repetir un examen
 

@@ -149,7 +149,8 @@ dejar sin presupuesto al asistente ese mes.
 Desde el 2026-12-30 el modelo lo elige el examen semanal
 ([ADR-044](adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)), así que el precio puede
 cambiar con él: el vigente está en `llm_modelos`. El examen también cuenta contra el
-presupuesto: se estimó en menos de 0,10 USD nocionales por modelo y semana, sin medir aún.
+presupuesto: se estima en 0,10-0,20 USD nocionales por modelo y semana, sin medir aún, y se
+para cuando el día lleva gastada la mitad de `LLM_BUDGET_USD_DAILY`.
 
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni

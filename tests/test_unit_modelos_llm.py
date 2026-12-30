@@ -70,6 +70,11 @@ def test_un_titular_que_ya_no_aprueba_se_cambia() -> None:
     assert elegir(filas, sirve=_todos) == (_B, 0.95)
 
 
+def test_la_nota_a_medias_de_un_suspenso_no_es_la_referencia() -> None:
+    filas = [_titular(_A, 1.0, estado="descartado", referencia=0.9), _fila(_B, 0.9)]
+    assert elegir(filas, sirve=_todos) == (_B, 0.9)
+
+
 @pytest.mark.parametrize("estado", ["lento", "descartado"])
 def test_sin_nadie_apto_no_se_toca_nada(estado: str) -> None:
     assert elegir([_titular(_A), _fila(_B, 0.99, estado=estado)], sirve=_menos(_A)) is None
@@ -140,6 +145,11 @@ def test_el_segundo_lector_es_de_otra_familia_y_puede_ser_lento(tabla) -> None:
 
 def test_sin_segunda_familia_no_hay_dos_lectores(tabla) -> None:
     tabla(_titular("nvidia/nemotron-a"), _fila("nvidia/nemotron-b"))
+    assert modelos_llm.lectores() is None
+
+
+def test_un_modelo_que_suspendio_no_lee_aunque_sea_el_configurado(tabla) -> None:
+    tabla(_fila(DEFAULT_MODEL, 0.6, estado="descartado"), _fila("z-ai/glm", 0.93, estado="lento"))
     assert modelos_llm.lectores() is None
 
 

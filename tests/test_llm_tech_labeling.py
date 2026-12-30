@@ -1105,6 +1105,44 @@ class TestRejectedKeyStopsTheBatch:
         assert batch_failed_systemically(counts) is True
 
 
+def test_un_modelo_que_contesta_vacio_se_releva_a_mitad_del_lote(monkeypatch):
+    """Lo que queda del lote lo etiqueta otro, y la versión dice cuál."""
+    from unittest.mock import MagicMock
+
+    from llm import disponibilidad
+    from scheduler.jobs.llm_tech_labeling import run
+    from services.llm_tech_labeling import signal_version
+
+    monkeypatch.setattr(settings, "LLM_TECH_LABELING_ENABLED", True, raising=False)
+    monkeypatch.setattr(disponibilidad, "_sondeos", {})
+    monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
+    monkeypatch.setattr(
+        "services.modelos_llm.modelo_para",
+        lambda _tarea, _conf: "z-ai/b" if "nvidia/a" in disponibilidad._sondeos else "nvidia/a",
+    )
+    repo = MagicMock()
+    repo.list_metadata_pending_llm_signal.return_value = [
+        {"id_externo": f"EXP-V{i}", "titulo": "t", "descripcion": "d"} for i in range(5)
+    ]
+
+    def _responde(**kwargs):
+        yield "" if kwargs["model"] == "nvidia/a" else '{"tecnologias": [], "es_ti": false}'
+
+    with (
+        patch("db.repositories.tecnologia_pliego.TecnologiaPliegoRepository", return_value=repo),
+        patch("db.repositories.feedback.FeedbackRepository"),
+        patch("llm.budget.get_budget_guard"),
+        patch("observability.ops_events.record_event"),
+        patch("services.tech_signal.merge_doc_signals", return_value={"licitaciones_merged": 0}),
+        patch("services.llm_tech_labeling.stream_llm_response", side_effect=_responde),
+    ):
+        counts = run()
+
+    assert counts["error"] == 3
+    versiones = [c.kwargs["signal_version"] for c in repo.upsert_signals.call_args_list]
+    assert versiones == [signal_version("z-ai/b")] * 2
+
+
 class TestUnavailableModelStopsTheBatch:
     """Con el modelo retirado, el mismo corte que con la key, y con su nombre.
 

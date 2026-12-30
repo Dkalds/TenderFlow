@@ -23,15 +23,15 @@ from typing import Final, Protocol
 from db.repositories import modelos_llm as repo
 from db.repositories.documentos import DocumentosRepository, PaginaConCita
 from db.repositories.modelos_llm import Estado, Evaluacion, Tarea
-from llm.providers import LLMModelUnavailableError
+from llm.budget import LLMBudgetExceeded
+from llm.providers import LLMAuthError, LLMModelUnavailableError
 from observability.logging import get_logger
 from services import lectura_pliego
-from services.llm_tech_labeling import RespuestaVaciaError
 from services.rag import fact_sheet
 
 log = get_logger(__name__)
 
-#: Respuestas seguidas sin contenido con las que se deja de preguntar.
+#: Preguntas seguidas sin respuesta con las que se deja de preguntar.
 _MUDAS_SEGUIDAS: Final = 3
 #: Con cuántas respuestas se da por buena la velocidad de un modelo.
 _CASOS_PARA_LATENCIA: Final = 3
@@ -74,7 +74,7 @@ def evaluar(
     posibles = {g: sum(c.posibles for c in casos if c.grupo == g) for g in {c.grupo for c in casos}}
     fallos = dict.fromkeys(posibles, 0)
     segundos: list[float] = []
-    probados = mudas = 0
+    hechos = probados = mudas = 0
 
     def _resultado(estado: Estado, motivo: str | None) -> Evaluacion:
         return Evaluacion(
@@ -82,28 +82,45 @@ def evaluar(
             tarea=tarea,
             estado=estado,
             medida=round(1 - sum(fallos.values()) / probados, 4),
-            casos=len(segundos),
+            casos=hechos,
             latencia_s=round(statistics.median(segundos), 1),
             motivo=motivo,
         )
 
-    for caso in casos:
+    def _suspenso() -> Evaluacion | None:
+        for grupo, cuantos in fallos.items():
+            if 1 - cuantos / posibles[grupo] < bateria.minimo:
+                return _resultado(
+                    "descartado", f"no llega al {bateria.minimo:.0%} de aciertos en «{grupo}»"
+                )
+        return None
+
+    for hechos, caso in enumerate(casos, start=1):
         if not seguir():
             return None
+        aciertos = 0
         empieza = time.monotonic()
         try:
             aciertos = caso.probar(modelo)
-            mudas = 0
         except LLMModelUnavailableError as exc:
-            return Evaluacion(
-                modelo, tarea, "descartado", None, len(segundos) + 1, None, str(exc)[:300]
-            )
-        except (RespuestaVaciaError, fact_sheet.RespuestaVaciaError, TimeoutError):
-            aciertos = 0
-            mudas += 1
+            return Evaluacion(modelo, tarea, "descartado", None, hechos, None, str(exc)[:300])
+        except (LLMBudgetExceeded, LLMAuthError):
+            raise
         except ValueError as exc:
             log.info("bateria_respuesta_ilegible", modelo=modelo, tarea=tarea, error=str(exc)[:200])
-            aciertos = mudas = 0
+        except Exception as exc:
+            # Vacía, cortada por el tope o rota a mitad. Cuenta como fallo, pero ni
+            # su tiempo ni tres seguidas dicen si es él o es NVIDIA.
+            log.info("bateria_sin_respuesta", modelo=modelo, tarea=tarea, error=str(exc)[:200])
+            probados += caso.posibles
+            fallos[caso.grupo] += caso.posibles
+            mudas += 1
+            if mudas >= _MUDAS_SEGUIDAS:
+                raise ModeloMudoError(
+                    f"{modelo}: {mudas} preguntas seguidas sin respuesta"
+                ) from exc
+            continue
+        mudas = 0
         segundos.append(time.monotonic() - empieza)
         probados += caso.posibles
         fallos[caso.grupo] += caso.posibles - aciertos
@@ -112,12 +129,10 @@ def evaluar(
             and statistics.median(segundos) > bateria.descarte_s
         ):
             return _resultado("descartado", f"más de {bateria.descarte_s:.0f} s por respuesta")
-        if mudas >= _MUDAS_SEGUIDAS:
-            raise ModeloMudoError(f"{modelo}: {mudas} respuestas seguidas sin contenido")
-        if 1 - fallos[caso.grupo] / posibles[caso.grupo] < bateria.minimo:
-            return _resultado(
-                "descartado", f"no llega al {bateria.minimo:.0%} de aciertos en «{caso.grupo}»"
-            )
+        if suspenso := _suspenso():
+            return suspenso
+    if suspenso := _suspenso():
+        return suspenso
     lento = statistics.median(segundos) > bateria.lento_s
     return _resultado("lento" if lento else "apto", None)
 

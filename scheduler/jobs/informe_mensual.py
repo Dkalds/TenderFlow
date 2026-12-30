@@ -294,7 +294,11 @@ def _modelos_ia() -> list[Metrica]:
         for tarea, f in sorted(titulares.items())
     ]
     familias = {
-        familia_de(f.modelo) for f in filas if f.tarea == "etiquetado" and f.estado != "descartado"
+        familia.prefijo
+        for f in filas
+        if f.tarea == "etiquetado"
+        and f.estado != "descartado"
+        and (familia := familia_de(f.modelo))
     }
     if len(familias) < 2:
         notas.append("sin dos familias: no se crean etiquetas nuevas")

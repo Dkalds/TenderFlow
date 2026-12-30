@@ -3,13 +3,15 @@
 Una vez al día (``.github/workflows/modelos-ia.yml``):
 
 1. Pregunta al titular de cada tarea si sigue ahí. Si lo han retirado, entra el
-   mejor de los que ya estaban medidos, sin esperar a nada más.
+   mejor de los que ya estaban medidos, sin esperar a nada más. Si no contesta, se
+   le repite hoy el examen.
 2. Prueba los modelos del catálogo que tocan: los nuevos, los que llevan
    :data:`_VALIDEZ` sin medirse y, si una tarea no tiene ninguno apto, todos.
 3. Vuelve a elegir con lo medido.
 
-Sale con error, y deja una issue, solo si no hay clave o si una tarea se queda sin
-ningún modelo apto con todo probado. Lo demás sigue al día siguiente::
+Sale con error, y deja una issue, solo si la clave no vale, si faltan casos de
+prueba o si una tarea se queda sin ningún modelo apto con todo probado. Lo demás
+sigue al día siguiente::
 
     python -m scheduler.jobs.modelos_ia [--max-minutos 80]
 """
@@ -19,16 +21,17 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Final, TypedDict
 
+import requests
+
 from config import settings
 from db.repositories import modelos_llm as repo
-from db.repositories.modelos_llm import ModeloEvaluado, Tarea
-from llm.budget import LLMBudgetExceeded
+from db.repositories.modelos_llm import Evaluacion, Tarea
+from llm.budget import LLMBudgetExceeded, get_budget_guard
 from llm.catalogo import candidatos, es_candidato
-from llm.client import provider_key_available
+from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
 from llm.disponibilidad import sondear
 from llm.providers import LLMAuthError
 from observability.logging import configure_logging, get_logger
@@ -44,8 +47,9 @@ EVENTO: Final = "modelos_ia"
 _VALIDEZ: Final = timedelta(days=7)
 #: Con una tarea sin nadie apto se repite cada día: pudo ser una mala noche de NVIDIA.
 _VALIDEZ_SIN_APTOS: Final = timedelta(hours=20)
-#: Modelos seguidos sin contestar con los que se da por caída a NVIDIA.
-_MUDOS_SEGUIDOS: Final = 3
+#: Con esta parte del presupuesto diario gastada se deja de probar: el resto es del
+#: asistente y de las fichas del día.
+_PARTE_DEL_PRESUPUESTO: Final = 0.5
 
 #: Cada tarea y el ajuste con el modelo que usaba antes de tener titular.
 _TAREAS: Final[tuple[tuple[Tarea, str], ...]] = (
@@ -63,29 +67,35 @@ class Resumen(TypedDict):
     degradadas: list[str]
     #: Tareas sin titular apto.
     sin_titular: list[str]
-    #: Por qué se paró antes de acabar.
+    #: Qué quedó sin hacer, y por qué.
     corte: str | None
+    #: Si hace falta que alguien lo mire.
+    avisar: bool
 
 
 class _Corte(Exception):
-    """No tiene sentido seguir probando hoy."""
+    """No tiene sentido seguir hoy. ``avisar``: tampoco mañana, si nadie hace algo."""
+
+    def __init__(self, motivo: str, *, avisar: bool = False) -> None:
+        super().__init__(motivo)
+        self.avisar = avisar
 
 
-def _sirve(modelo: str) -> bool:
-    """Solo un «ya no existe» quita a un modelo: una caída pasajera, no."""
-    return sondear(modelo) != "unserved"
+def _descartado(modelo: str, tarea: Tarea, motivo: str) -> Evaluacion:
+    return Evaluacion(modelo, tarea, "descartado", None, 0, None, motivo[:300])
 
 
-def _relevar(resumen: Resumen) -> None:
-    for tarea, _ in _TAREAS:
-        if nuevo := modelos_llm.relevar(tarea, sirve=_sirve):
-            resumen["relevos"][tarea] = nuevo
+def _nvidia_contesta(modelo: str) -> bool:
+    """¿Contesta algún otro modelo conocido? Entonces el problema es de ``modelo``."""
+    conocidos = {f.modelo for f in repo.listar() if f.estado != "descartado"}
+    conocidos |= {m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"}
+    # Uno a uno: con el primero que conteste basta.
+    return any(sondear(m) == "ok" for m in sorted(conocidos - {modelo}))
 
 
-def _tocan(
-    tarea: Tarea, configurado: str, catalogo: set[str], filas: list[ModeloEvaluado]
-) -> list[str]:
+def _tocan(tarea: Tarea, configurado: str, catalogo: set[str], callados: set[str]) -> list[str]:
     """A quién probar hoy: primero el que se usa si no tiene nota, luego lo más viejo."""
+    filas = repo.listar()
     propias = {f.modelo: f for f in filas if f.tarea == tarea}
     aptos = {m for m, f in propias.items() if f.estado == "apto"}
     # Uno apto que desaparece del catálogo se prueba también: así consta que cayó.
@@ -93,95 +103,123 @@ def _tocan(
     if tarea == "fichas":
         legibles = {f.modelo for f in filas if f.tarea == "etiquetado" and f.estado != "descartado"}
         modelos &= legibles | aptos
-    limite = datetime.now(UTC) - (_VALIDEZ if aptos else _VALIDEZ_SIN_APTOS)
+    limite = datetime.now(UTC) - (_VALIDEZ if aptos - callados else _VALIDEZ_SIN_APTOS)
     nunca = datetime.min.replace(tzinfo=UTC)
     vistos = {m: propias[m].evaluado_at if m in propias else nunca for m in modelos}
     return sorted(
-        (m for m, visto in vistos.items() if visto <= limite),
+        (m for m, visto in vistos.items() if visto <= limite or m in callados),
         key=lambda m: (vistos[m], m != configurado, m),
     )
 
 
-def _probar(resumen: Resumen, catalogo: set[str], seguir: Callable[[], bool]) -> None:
-    mudos = 0
-    for tarea, ajuste in _TAREAS:
-        modelos = _tocan(tarea, getattr(settings, ajuste), catalogo, repo.listar())
-        casos = casos_de(tarea) if modelos else []
-        if modelos and not casos:
-            raise _Corte(f"no hay casos de prueba para «{tarea}»")
-        for modelo in modelos:
-            try:
-                evaluacion = evaluar(modelo, tarea, casos, seguir=seguir)
-            except ModeloMudoError as exc:
-                log.warning("modelo_mudo", modelo=modelo, tarea=tarea, error=str(exc))
-                resumen["probados"][f"{modelo} · {tarea}"] = "no contesta"
-                mudos += 1
-                if mudos >= _MUDOS_SEGUIDOS:
-                    raise _Corte(f"NVIDIA no contesta: {mudos} modelos seguidos") from exc
-                continue
-            if evaluacion is None:
-                raise _Corte("sin tiempo; sigue en la próxima pasada")
-            mudos = 0
-            repo.guardar(evaluacion)
-            medida = "—" if evaluacion.medida is None else f"{evaluacion.medida:.2f}"
-            resumen["probados"][f"{modelo} · {tarea}"] = f"{evaluacion.estado} ({medida})"
-            log.info(
-                "modelo_evaluado",
-                modelo=modelo,
-                tarea=tarea,
-                estado=evaluacion.estado,
-                medida=evaluacion.medida,
-                latencia_s=evaluacion.latencia_s,
-                motivo=evaluacion.motivo,
-            )
+class _Pasada:
+    def __init__(self, max_segundos: float) -> None:
+        self.probados: dict[str, str] = {}
+        self.relevos: dict[str, str] = {}
+        #: Lo que no se pudo probar y no es culpa de ningún modelo.
+        self.pendiente: str | None = None
+        self._fin = time.monotonic() + max_segundos
+        self._callados: set[str] = set()
+
+    def _seguir(self) -> bool:
+        tope = settings.LLM_BUDGET_USD_DAILY * _PARTE_DEL_PRESUPUESTO
+        gastado = tope > 0 and get_budget_guard().spent("daily") >= tope
+        return time.monotonic() < self._fin and not gastado
+
+    def relevar(self) -> None:
+        for tarea, _ in _TAREAS:
+
+            def _sirve(modelo: str, tarea: Tarea = tarea) -> bool:
+                """Solo un «ya no existe» quita a un modelo: una caída pasajera, no."""
+                sondeo = sondear(modelo)
+                if sondeo == "unserved":
+                    repo.guardar(_descartado(modelo, tarea, "NVIDIA ya no lo sirve"))
+                if sondeo in ("inconclusive", "auth"):
+                    self._callados.add(modelo)
+                return sondeo != "unserved"
+
+            if nuevo := modelos_llm.relevar(tarea, sirve=_sirve):
+                self.relevos[tarea] = nuevo
+
+    def probar(self) -> None:
+        try:
+            catalogo = leer_catalogo()
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("modelos_ia_sin_catalogo", error=str(exc)[:200])
+            self.pendiente = "NVIDIA no dio su catálogo: solo se probaron los conocidos"
+            catalogo = set(AVAILABLE_MODELS)
+        for tarea, ajuste in _TAREAS:
+            modelos = _tocan(tarea, getattr(settings, ajuste), catalogo, self._callados)
+            casos = casos_de(tarea) if modelos else []
+            if modelos and not casos:
+                raise _Corte(f"no hay casos de prueba para «{tarea}»", avisar=True)
+            for modelo in modelos:
+                try:
+                    evaluacion = evaluar(modelo, tarea, casos, seguir=self._seguir)
+                except (ModeloMudoError, LLMAuthError) as exc:
+                    if _nvidia_contesta(modelo):
+                        evaluacion = _descartado(modelo, tarea, str(exc))
+                    elif isinstance(exc, LLMAuthError):
+                        raise _Corte("NVIDIA rechaza la clave", avisar=True) from exc
+                    else:
+                        # Sin nadie conocido en pie no se sabe de quién es la culpa: se
+                        # prueba a los demás, que alguno puede contestar.
+                        self.probados[f"{modelo} · {tarea}"] = "no contesta"
+                        self.pendiente = "NVIDIA no contesta con varios modelos"
+                        continue
+                if evaluacion is None:
+                    raise _Corte("sin tiempo o con medio presupuesto del día gastado")
+                self._anotar(evaluacion)
+
+    def _anotar(self, e: Evaluacion) -> None:
+        repo.guardar(e)
+        medida = "—" if e.medida is None else f"{e.medida:.2f}"
+        self.probados[f"{e.modelo} · {e.tarea}"] = f"{e.estado} ({medida})"
+        log.info(
+            "modelo_evaluado",
+            modelo=e.modelo,
+            tarea=e.tarea,
+            estado=e.estado,
+            medida=e.medida,
+            latencia_s=e.latencia_s,
+            motivo=e.motivo,
+        )
 
 
 def run(*, max_segundos: float = 4800.0) -> Resumen:
     """Una pasada. Nunca lanza por lo que responda NVIDIA: queda en ``corte``."""
-    resumen: Resumen = {
-        "probados": {},
-        "relevos": {},
-        "degradadas": [],
-        "sin_titular": [],
-        "corte": None,
-    }
-    fin = time.monotonic() + max_segundos
+    pasada = _Pasada(max_segundos)
+    corte: str | None = None
+    avisar = False
     if not provider_key_available("nvidia"):
-        resumen["corte"] = "falta NVIDIA_API_KEY"
+        corte, avisar = "falta NVIDIA_API_KEY", True
     else:
-        _relevar(resumen)
-        try:
-            _probar(resumen, leer_catalogo(), lambda: time.monotonic() < fin)
-        except _Corte as exc:
-            resumen["corte"] = str(exc)
-        except LLMBudgetExceeded as exc:
-            resumen["corte"] = f"presupuesto {exc.window} agotado"
-        except LLMAuthError as exc:
-            resumen["corte"] = f"clave rechazada: {exc}"
-        _relevar(resumen)
+        # El último relevo va siempre: lo medido hasta el corte ya cuenta.
+        for paso in (pasada.relevar, pasada.probar, pasada.relevar):
+            try:
+                paso()
+            except _Corte as exc:
+                corte, avisar = corte or str(exc), avisar or exc.avisar
+            except LLMBudgetExceeded as exc:
+                corte = corte or f"presupuesto {exc.window} agotado"
 
-    titulares = {f.tarea: f for f in repo.listar() if f.titular_desde}
-    for tarea, _ in _TAREAS:
-        titular = titulares.get(tarea)
-        if titular is None or titular.estado != "apto":
-            resumen["sin_titular"].append(tarea)
-        elif modelos_llm.degradado(titular):
-            resumen["degradadas"].append(tarea)
+    titulares = {f.tarea: f for f in repo.listar() if f.titular_desde and f.estado == "apto"}
+    sin_titular: list[str] = [tarea for tarea, _ in _TAREAS if tarea not in titulares]
+    resumen: Resumen = {
+        "probados": pasada.probados,
+        "relevos": pasada.relevos,
+        "degradadas": sorted(t for t, f in titulares.items() if modelos_llm.degradado(f)),
+        "sin_titular": sin_titular,
+        "corte": corte or pasada.pendiente,
+        # Un corte sigue mañana por donde iba; haber mirado todo sin hallar a nadie, no.
+        "avisar": avisar or (corte is None and bool(sin_titular)),
+    }
     record_event(
-        EVENTO,
-        value=float(len(resumen["sin_titular"])),
-        detail=json.dumps(resumen, ensure_ascii=False),
+        EVENTO, value=float(len(sin_titular)), detail=json.dumps(resumen, ensure_ascii=False)
     )
     flush_events()
     log.info("modelos_ia_pasada", **resumen)
     return resumen
-
-
-def _hay_que_avisar(r: Resumen) -> bool:
-    corte = r["corte"] or ""
-    if "NVIDIA_API_KEY" in corte or "clave rechazada" in corte:
-        return True
-    return corte.startswith("no hay casos") or (not corte and bool(r["sin_titular"]))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -189,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-minutos", type=float, default=80.0)
     args = parser.parse_args(argv)
     configure_logging()
-    return int(_hay_que_avisar(run(max_segundos=args.max_minutos * 60)))
+    return int(run(max_segundos=args.max_minutos * 60)["avisar"])
 
 
 if __name__ == "__main__":

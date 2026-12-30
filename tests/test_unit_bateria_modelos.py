@@ -7,9 +7,11 @@ import json
 from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
-from llm.providers import LLMModelUnavailableError
+from llm.budget import LLMBudgetExceeded
+from llm.providers import LLMAuthError, LLMModelUnavailableError
 from services import bateria_modelos as bateria
 from services import lectura_pliego
 from services.bateria_modelos import BATERIAS, Caso, ModeloMudoError, evaluar
@@ -85,15 +87,45 @@ def test_una_respuesta_ilegible_es_un_fallo_y_no_corta(reloj) -> None:
     assert (e.estado, e.medida) == ("apto", 0.95)
 
 
-def test_tres_respuestas_vacias_seguidas_son_un_modelo_mudo(reloj) -> None:
-    """Puede ser NVIDIA y no el modelo: no se le pone nota."""
-    reloj(1.0)
+@pytest.mark.parametrize(
+    "fallo",
+    [RespuestaVaciaError(), TimeoutError("cortada"), httpx.RemoteProtocolError("a medias")],
+)
+@pytest.mark.parametrize("segundos", [1.0, 90.0])
+def test_tres_fallos_seguidos_son_un_modelo_mudo(reloj, segundos: float, fallo: Exception) -> None:
+    """Puede ser NVIDIA y no el modelo: ni suspende ni cuenta como lento."""
+    reloj(segundos)
 
-    def _vacia(_m: str, _g: str) -> int:
-        raise RespuestaVaciaError
+    def _falla(_m: str, _g: str) -> int:
+        raise fallo
 
     with pytest.raises(ModeloMudoError):
-        evaluar(_MODELO, "etiquetado", _casos(_vacia), seguir=_siempre)
+        evaluar(_MODELO, "etiquetado", _casos(_falla), seguir=_siempre)
+
+
+def test_los_fallos_del_final_tambien_cuentan(reloj) -> None:
+    reloj(1.0)
+    pesos = itertools.count()
+
+    def _falla_al_final(_m: str) -> int:
+        if next(pesos) >= 4:
+            raise RespuestaVaciaError
+        return 1
+
+    casos = [Caso("pesos", n, _falla_al_final) for n in (1, 1, 1, 1, 9, 9)]
+    e = evaluar(_MODELO, "fichas", casos, seguir=_siempre)
+    assert e is not None and e.estado == "descartado"
+
+
+@pytest.mark.parametrize(
+    "error", [LLMBudgetExceeded("daily", 5.0, 5.0), LLMAuthError(model=_MODELO, status_code=401)]
+)
+def test_sin_presupuesto_o_sin_clave_no_se_juzga_al_modelo(error: Exception) -> None:
+    def _falla(_m: str, _g: str) -> int:
+        raise error
+
+    with pytest.raises(type(error)):
+        evaluar(_MODELO, "etiquetado", _casos(_falla), seguir=_siempre)
 
 
 def test_un_modelo_retirado_se_descarta_al_primer_caso(reloj) -> None:

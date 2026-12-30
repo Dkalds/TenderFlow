@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import requests
 
 from db.repositories.modelos_llm import Evaluacion, ModeloEvaluado
 from llm.budget import LLMBudgetExceeded
@@ -27,6 +29,8 @@ class _Mundo:
         self.filas: dict[tuple[str, str], ModeloEvaluado] = {}
         self.catalogo = [_A, _B, _C, "nvidia/nv-embed", "meta/llama"]
         self.retirados: set[str] = set()
+        #: Lo que contesta el sondeo a los que no están retirados.
+        self.sondeo = "ok"
         self.medidas: dict[str, float] = {}
         self.fallo: Callable[[str], None] = lambda _modelo: None
         self.probados: list[tuple[str, str]] = []
@@ -93,7 +97,7 @@ def mundo(monkeypatch: pytest.MonkeyPatch) -> _Mundo:
     monkeypatch.setattr(modelos_ia, "leer_catalogo", lambda: set(m.catalogo))
     monkeypatch.setattr(modelos_ia, "provider_key_available", lambda _p: True)
     monkeypatch.setattr(
-        modelos_ia, "sondear", lambda modelo: "unserved" if modelo in m.retirados else "ok"
+        modelos_ia, "sondear", lambda modelo: "unserved" if modelo in m.retirados else m.sondeo
     )
     return m
 
@@ -141,46 +145,121 @@ def test_sin_nadie_apto_se_vuelve_a_probar_al_dia_siguiente(mundo: _Mundo) -> No
     assert r["sin_titular"] == []
 
 
-def test_un_modelo_mudo_no_se_apunta(mundo: _Mundo) -> None:
-    def _mudo(modelo: str) -> None:
-        if modelo == _A:
-            raise ModeloMudoError(modelo)
+@pytest.mark.parametrize(
+    "error", [ModeloMudoError("no contesta"), LLMAuthError(model="x", status_code=403)]
+)
+def test_el_que_no_se_deja_usar_se_descarta_y_no_estorba_manana(
+    mundo: _Mundo, error: Exception
+) -> None:
+    """Tres así iban primeros cada día y no dejaban probar a los demás."""
+    fallan = {"google/gemma-1", "google/gemma-2", "google/gemma-3"}
 
-    mundo.fallo = _mudo
-    modelos_ia.run()
-    assert (_A, "etiquetado") not in mundo.filas
+    def _falla(modelo: str) -> None:
+        if modelo in fallan:
+            raise error
+
+    mundo.catalogo += sorted(fallan)
+    mundo.fallo = _falla
+    r = modelos_ia.run()
     assert mundo.titular() is not None
+    assert r["corte"] is None
+    assert {m for (m, _), f in mundo.filas.items() if f.estado == "descartado"} == fallan
+    mundo.probados.clear()
+    modelos_ia.run()
+    assert mundo.probados == []
 
 
-def test_con_nvidia_caida_se_para_y_no_se_descarta_a_nadie(mundo: _Mundo) -> None:
+def test_con_nvidia_caida_no_se_descarta_a_nadie_y_se_avisa(mundo: _Mundo) -> None:
     def _mudos(modelo: str) -> None:
         raise ModeloMudoError(modelo)
 
-    mundo.catalogo.append("z-ai/glm-d")
+    mundo.sondeo = "inconclusive"
     mundo.fallo = _mudos
     r = modelos_ia.run()
-    assert len(mundo.probados) == 3
     assert mundo.filas == {}
-    assert "no contesta" in r["corte"]
+    assert r["corte"] == "NVIDIA no contesta con varios modelos"
+    assert r["avisar"], "no hay quien haga el trabajo"
 
 
-@pytest.mark.parametrize(
-    ("error", "corte"),
-    [
-        (LLMBudgetExceeded("daily", 5.0, 5.0), "presupuesto"),
-        (LLMAuthError(model=_A, status_code=401), "clave"),
-    ],
-)
-def test_sin_presupuesto_o_sin_clave_valida_se_para(
-    mundo: _Mundo, error: Exception, corte: str
-) -> None:
+def test_un_titular_que_calla_se_examina_hoy_y_se_releva(mundo: _Mundo, monkeypatch) -> None:
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(_B, tarea, medida=0.95, titular_desde=_AHORA, referencia=0.95)
+        mundo.evaluado(_C, tarea, medida=0.9)
+    mundo.catalogo = [_B, _C]
+    monkeypatch.setattr(modelos_ia, "sondear", lambda m: "inconclusive" if m == _B else "ok")
+
+    def _mudo(modelo: str) -> None:
+        if modelo == _B:
+            raise ModeloMudoError(modelo)
+
+    mundo.fallo = _mudo
+    r = modelos_ia.run()
+    assert {m for m, _ in mundo.probados} == {_B}
+    assert (mundo.titular(), mundo.titular("fichas")) == (_C, _C)
+    assert not r["avisar"]
+
+
+def test_retirado_el_unico_apto_se_prueba_a_los_demas_y_se_avisa(mundo: _Mundo) -> None:
+    mundo.evaluado(_B, titular_desde=_AHORA, referencia=0.9)
+    mundo.evaluado(_C, estado="descartado", evaluado_at=_AHORA - timedelta(days=1))
+    mundo.retirados = {_B}
+    mundo.catalogo = [_C]
+    mundo.medidas = {_C: 0.1}
+    r = modelos_ia.run()
+    assert (_C, "etiquetado") in mundo.probados, "sin nadie apto no se espera una semana"
+    assert mundo.filas[_B, "etiquetado"].estado == "descartado"
+    assert "etiquetado" in r["sin_titular"]
+    assert r["avisar"]
+
+
+def test_con_la_clave_rechazada_se_para_y_se_avisa(mundo: _Mundo) -> None:
+    def _falla(modelo: str) -> None:
+        raise LLMAuthError(model=modelo, status_code=401)
+
+    mundo.sondeo = "auth"
+    mundo.fallo = _falla
+    r = modelos_ia.run()
+    assert len(mundo.probados) == 1
+    assert mundo.filas == {}
+    assert "clave" in r["corte"] and r["avisar"]
+
+
+def test_sin_presupuesto_se_para_y_se_sigue_otro_dia(mundo: _Mundo) -> None:
     def _falla(_modelo: str) -> None:
-        raise error
+        raise LLMBudgetExceeded("daily", 5.0, 5.0)
 
     mundo.fallo = _falla
     r = modelos_ia.run()
     assert len(mundo.probados) == 1
-    assert corte in r["corte"]
+    assert "presupuesto" in r["corte"] and not r["avisar"]
+
+
+def test_medio_presupuesto_del_dia_se_guarda_para_los_clientes(mundo: _Mundo, monkeypatch) -> None:
+    monkeypatch.setattr(modelos_ia.settings, "LLM_BUDGET_USD_DAILY", 4.0)
+    monkeypatch.setattr(
+        modelos_ia, "get_budget_guard", lambda: SimpleNamespace(spent=lambda _ventana: 2.0)
+    )
+    r = modelos_ia.run()
+    assert mundo.filas == {}
+    assert "medio presupuesto" in r["corte"]
+
+
+def test_sin_catalogo_se_prueban_los_conocidos(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _caido() -> set[str]:
+        raise requests.ConnectionError("sin red")
+
+    monkeypatch.setattr(modelos_ia, "leer_catalogo", _caido)
+    r = modelos_ia.run()
+    assert (_A, "etiquetado") in mundo.probados
+    assert (_B, "etiquetado") not in mundo.probados
+    assert "catálogo" in r["corte"] and not r["avisar"]
+
+    mundo.filas.clear()
+    mundo.medidas = dict.fromkeys(modelos_ia.AVAILABLE_MODELS, 0.1)
+    r = modelos_ia.run()
+    assert "catálogo" in r["corte"] and r["avisar"], "no queda nadie apto"
 
 
 def test_sin_credencial_se_avisa_y_no_se_toca_nada(

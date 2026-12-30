@@ -71,8 +71,10 @@ def elegir(
             return None
         if f is titular or not sirve(f.modelo):
             continue
-        anteriores = (titular.referencia, titular.medida) if titular else ()
-        return f.modelo, max(m or 0.0 for m in (f.medida, *anteriores))
+        # La nota de un suspenso puede ser de tres preguntas: no sirve de referencia.
+        vigente = titular.medida if titular and titular.estado == "apto" else None
+        anterior = titular.referencia if titular else None
+        return f.modelo, max(m or 0.0 for m in (f.medida, vigente, anterior))
     return None
 
 
@@ -94,22 +96,26 @@ def degradado(titular: ModeloEvaluado) -> bool:
     return (titular.medida or 0.0) < (titular.referencia or 0.0) - _MARGEN_DEGRADADO
 
 
+def _apto_servido(tarea: Tarea) -> str | None:
+    """El titular de ``tarea`` o, si no contesta, el mejor de los aptos."""
+    filas = sorted(_mejores(_filas(tarea), "apto"), key=lambda f: f.titular_desde is None)
+    return disponibilidad.primero_servido(f.modelo for f in filas)
+
+
 def modelo_para(tarea: Tarea, configurado: str) -> str:
-    """El modelo con el que hacer ``tarea`` ahora: el titular o quien pueda por él."""
-    aptos = sorted(_mejores(_filas(tarea), "apto"), key=lambda f: f.titular_desde is None)
-    servido = disponibilidad.primero_servido(f.modelo for f in aptos)
-    return servido or disponibilidad.modelo_servido(configurado)
+    """El modelo con el que hacer ``tarea`` ahora; sin ninguno apto, el configurado."""
+    return _apto_servido(tarea) or disponibilidad.modelo_servido(configurado)
 
 
 def lectores() -> tuple[str, str] | None:
     """Los dos modelos que leen por separado, de familias distintas, o ``None``.
 
-    Dos de la misma familia se equivocan juntos, así que no se usan nunca. El
-    segundo puede ser lento: esto no lo espera nadie.
+    Dos de la misma familia se equivocan juntos, así que no se usan nunca; tampoco
+    uno que no haya aprobado. El segundo puede ser lento: esto no lo espera nadie.
     """
-    from config import settings
-
-    a = modelo_para("etiquetado", settings.LLM_TECH_LABELING_MODEL)
+    a = _apto_servido("etiquetado")
+    if a is None:
+        return None
     b = disponibilidad.primero_servido(
         f.modelo
         for f in _mejores(_filas("etiquetado"), "apto", "lento")

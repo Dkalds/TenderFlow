@@ -37,17 +37,20 @@ de modelos sí: el catálogo de NVIDIA las sirve con la misma clave.
 2. **Cada modelo hace un examen por tarea** y queda `apto`, `lento` o `descartado` en
    `llm_modelos`. Las respuestas correctas no las pone una persona ni otro modelo:
    - *etiquetado*: lee el pliego técnico, con los CPV borrados, y dice si es de
-     informática. La respuesta es el CPV oficial. 20 casos de cada clase; aprueba con el
-     85 % de cada una.
+     informática. La respuesta es el CPV oficial. Hasta 20 casos de cada clase, y no menos
+     de 12; aprueba con el 85 % de cada una.
    - *fichas*: extrae los pesos de los criterios. La respuesta son los del anuncio
-     oficial. 12 expedientes; aprueba con la mitad de los pesos, que es lo que sacaban los
-     modelos ya en uso (de 0,48 a 0,56 el 2026-12-30).
+     oficial. Hasta 12 expedientes, y no menos de 6; aprueba con la mitad de los pesos. Los
+     modelos en uso sacaban de 0,48 a 0,56 el 2026-12-30 contando también pliegos que no
+     escriben los pesos; el examen solo usa los que sí, así que se espera más.
 3. **Un titular por tarea.** Lo quita uno que acierte más, nunca uno que acierte igual o
    menos. Si NVIDIA lo retira o suspende, entra el mejor que quede, aunque acierte menos;
    la tarea queda marcada como degradada si la diferencia pasa de 5 puntos.
 4. **Los dos lectores del consenso son de familias distintas.** Dos de la misma familia
    se equivocan juntos. Sin segunda familia no se crean etiquetas nuevas; lo demás sigue.
 5. **Cambiar de modelo no rehace lo ya etiquetado.** Solo lo rehace cambiar la pregunta.
+   Uno que no contesta queda descartado solo si contesta algún otro modelo conocido; si no,
+   el problema es de NVIDIA y no se toca a nadie.
 6. **El chat y los resúmenes conservan su cadena** y suman detrás los modelos que
    aprobaron. Los trabajos por lotes usan solo modelos de NVIDIA.
 7. `LLM_TECH_LABELING_MODEL` y `PLIEGO_FACTS_MODEL` valen mientras la tarea no tenga
@@ -70,7 +73,8 @@ paso manual que se quería quitar.
 - 40 casos no distinguen a dos modelos parecidos: por eso hay margen para la marca de
   degradado y no se cambia por un empate.
 - Un modelo sin precio declarado cuenta en el presupuesto al precio más alto de los de
-  NVIDIA conocidos. El gasto es nocional: NVIDIA no lo factura.
+  NVIDIA conocidos. El gasto es nocional: NVIDIA no lo factura. La pasada se para cuando
+  el día lleva gastado medio presupuesto, para no dejar sin él al asistente.
 - MiniMax queda fuera: su licencia obliga a mostrar «Built with MiniMax» y a notificarles
   el uso comercial.
 - La marca de degradado se ve en el registro y en el informe mensual. Que un dato solo se
