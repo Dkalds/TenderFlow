@@ -454,7 +454,8 @@ emojis ni Sparkles (D5).
 Las skills viven en `.claude/skills/`; el inventario está en
 [docs/skills-inventory.md](docs/skills-inventory.md). Son heurísticas
 generales: donde chocan con una decisión registrada, manda la decisión. Hay una
-por trabajo, y Claude puede cargarlas todas sin que se las nombren.
+por trabajo, y Claude puede cargarlas sin que se las nombren, salvo
+`learn-taste`, que solo arranca si el dueño escribe `/learn-taste`.
 
 `impeccable` es la principal: lee este fichero y [PRODUCT.md](PRODUCT.md) antes
 de tocar nada. Cargarla sin comando deja fuera casi todo lo que sabe hacer; lo
@@ -465,6 +466,7 @@ que se pide decide el comando:
 | «Hay ruido», «sobra algo», una pantalla recargada | `impeccable distill` (quitar) o `quieter` (bajar el tono) |
 | «No se ve bien y no sé por qué» | `impeccable critique`: nota por heurísticas y lista de arreglos |
 | «Está sosa», «que llame más la atención» | `impeccable bolder`, `delight` o `overdrive`, en la superficie pública; en la consola, `layout`, `typeset` y `colorize` |
+| «¿Cómo resuelven esto los mejores?», antes de diseñar una pieza | `ui-research`: referencias medidas y una sola recomendación |
 | Varias versiones de una pieza para elegir | `impeccable generate` o `live` |
 | Pantalla vacía o primer uso | `impeccable onboard` |
 | Repaso antes de abrir el PR | `impeccable polish` |
@@ -472,6 +474,7 @@ que se pide decide el comando:
 | Gráfico, KPI o mapa | `dataviz` (viene con Claude Code), con los colores de [lib/chart-colors.ts](web/src/lib/chart-colors.ts) |
 | Añadir o cambiar una animación | `emil-design-eng`, `apple-design` y [docs/frontend-motion.md](docs/frontend-motion.md) |
 | Revisar un diff con movimiento, o buscar dónde falta o sobra | `improve-animations` (`review`, `find`, `remove`) |
+| Convertir las correcciones de diseño de la sesión en reglas | `/learn-taste`: propone y espera el visto bueno antes de escribir aquí |
 | Accesibilidad | `accessibility` |
 | Rendimiento de React/Next | `vercel-react-best-practices` (con TanStack Query, no SWR) |
 
@@ -491,4 +494,5 @@ autor las retiró: `design-taste-frontend` (en todas sus versiones), `gpt-taste`
 | Stagger en lo que entra a la vez (`emil-design-eng`) | **No aplica** en la consola: el stagger solo va en el hero de la portada |
 | Muelles, Motion y gestos (`emil-design-eng`, `apple-design`) | **No aplica**: `docs/frontend-motion.md` los excluye |
 | Desenfoque, máscaras y más allá de `transform`/`opacity` (`impeccable`) | **No aplica**: se mueve con `transform` y `opacity`; color, fondo y borde sí transicionan |
+| Pasar a `/prototype` tras la investigación (`ui-research`) | **No está instalada**: las versiones para comparar salen de `impeccable generate` |
 | Cristal y materiales translúcidos (`apple-design`) | **No aplica**: paneles opacos, D4 y los tokens de `globals.css` |

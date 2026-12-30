@@ -56,6 +56,13 @@
       "verifiedHash": "f9361c9f3db9baa87740ec1c72e71c2965f409558e2afbb61712608c88260718",
       "trust": "community"
     },
+    "learn-taste": {
+      "source": "emilkowalski/skill",
+      "sourceType": "github",
+      "skillPath": "skills/learn-taste/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "3d1b4b99835e84479fd09f76a940520a83be005fd05b6fe4fd5ff2b2b22c53d8"
+    },
     "pandas-pro": {
       "source": "jeffallan/claude-skills",
       "sourceType": "autoskills-registry",
@@ -98,6 +105,13 @@
       "computedHash": "3639bed1f40b3fbadae79fee631c42c89b2d1f5c30b05d5aa3cca06422a6bbbc",
       "verifiedHash": "1f4219f4bbdddc3ae671859ff94d777b5b1c131cffa18843664d7dc5ea802ac8",
       "trust": "first-party"
+    },
+    "ui-research": {
+      "source": "emilkowalski/skill",
+      "sourceType": "github",
+      "skillPath": "skills/ui-research/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "8911a80a78c598208887f8b96c19b3f36afb4680ae643e39db963907ae0206c8"
     },
     "vercel-react-best-practices": {
       "source": "vercel-labs/agent-skills",
