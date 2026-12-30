@@ -101,7 +101,7 @@ describe("Ops › Estado", () => {
   it("el esquema atrasado sale en la cabecera y en los componentes", async () => {
     montar({ ...SANO, status: "degraded", schema_revision: "behind (v140 < v146)" });
 
-    expect(await screen.findByText("Desalineado")).toBeInTheDocument();
+    expect(await screen.findByText("Revisa: Esquema de la base de datos")).toBeInTheDocument();
     const componentes = screen.getByRole("region", { name: "Componentes" });
     expect(within(componentes).getByText("Esquema de la base de datos")).toBeInTheDocument();
     expect(within(componentes).getByText("behind (v140 < v146)")).toBeInTheDocument();

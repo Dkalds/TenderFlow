@@ -36,7 +36,7 @@ export function GeografiaGraficos({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel>
-        <PanelTitle title="CCAA por número de licitaciones" hint="Pulsa una para filtrar" />
+        <PanelTitle title="CCAA por número de licitaciones" />
         {isLoading ? (
           <PanelLoading height={400} />
         ) : barData.length > 0 ? (
@@ -51,7 +51,7 @@ export function GeografiaGraficos({
       </Panel>
 
       <Panel>
-        <PanelTitle title="Reparto del importe por CCAA" hint="Pulsa una para filtrar" />
+        <PanelTitle title="Reparto del importe por CCAA" />
         {isLoading ? (
           <PanelLoading height={400} />
         ) : pieData.length > 0 ? (

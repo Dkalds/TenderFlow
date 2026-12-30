@@ -25,9 +25,11 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reencolar-documentos` | se aprende a leer un formato, o cambia el lector de PDF |
 | `importe-tipo-pscp` | cambia la base que se deduce de un importe adjudicado |
 | `separar-empresas` | cambia cómo se reparte una ficha que mezcla empresas |
+| `etiquetas-galicia` | cambia cómo se separan el estado y el órgano en el RSS de Galicia |
 | `empresas` | cambia cómo se normaliza o se empareja una empresa y eso daría ficha a adjudicaciones que siguen sin empresa; no revisa las ya enlazadas |
 | `reproceso-lotes` | cambia cómo se lee el lote de una adjudicación |
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
+| `rectificaciones-ted` | cambia qué versión de una convocatoria rectificada es la vigente |
 
 Al estrenarse cuentan como hechos los que ya se habían corrido a mano en
 producción. `empresas` espera a que termine `separar-empresas`: antes enlazaría

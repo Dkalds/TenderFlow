@@ -49,12 +49,7 @@ export default function CalidadDatosView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="sr-only">Datos</h1>
-        <p className="text-tf-meta text-muted-foreground">
-          Si cada fuente llega a tiempo, qué se ha decidido sobre lo dudoso y si lo que entra viene completo.
-        </p>
-      </div>
+      <h1 className="sr-only">Datos</h1>
 
       <SourceFreshnessPanel />
 

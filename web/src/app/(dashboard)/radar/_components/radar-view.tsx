@@ -2,12 +2,10 @@
 
 import dynamic from "next/dynamic";
 import * as React from "react";
-import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { useDensity } from "@/lib/density";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
-import { RadarCalidad } from "./radar-calidad";
 import { RadarControles } from "./radar-controles";
 import { RadarDescartes } from "./radar-descartes";
 import { RadarEsqueleto } from "./radar-esqueleto";
@@ -103,6 +101,8 @@ export function RadarView() {
   // ficha de señal que enseñar de un expediente sin pliego— y por eso ocupa
   // el ancho entero en vez de dejar el panel con su texto de «selecciona una».
   const enProximas = consola.segment === "proximas";
+  const enDescartadas = consola.segment === "descartadas";
+  const conAlertas = consola.deMisAlertas && (consola.segment === "bandeja" || consola.segment === "todas");
 
   const statusLine = enProximas
     ? consola.proximas.error
@@ -114,7 +114,7 @@ export function RadarView() {
       ? "Cargando ámbito…"
       : consola.error
         ? "No se pudo cargar"
-        : `${formatNumber(consola.rows.length)} filas · ${consola.counts.bandeja} por revisar · ${consola.counts.siguiendo} en seguimiento`;
+        : `${formatNumber(consola.rows.length)} ${consola.rows.length === 1 ? "fila" : "filas"}`;
 
   return (
     <div className="flex h-full min-h-0">
@@ -128,28 +128,29 @@ export function RadarView() {
           counts={consola.counts}
           sort={consola.sort}
           onSort={consola.setSort}
-          dismissedCount={consola.dismissedCount}
+          // «Restaurar» solo se ofrece donde se ven las descartadas.
+          dismissedCount={enDescartadas ? consola.dismissedCount : 0}
+          hayCambios={consola.decisiones?.historial?.some((d) => d.cambio)}
           onRestoreAll={consola.restoreAll}
           etiqueta={consola.etiqueta.filtro}
           onEtiqueta={consola.etiqueta.setFiltro}
           soloElegibles={consola.soloElegibles}
           onSoloElegibles={consola.setSoloElegibles}
+          deMisAlertas={consola.deMisAlertas}
+          onDeMisAlertas={consola.setDeMisAlertas}
         />
 
         {enProximas ? (
-          // El aviso de señales y la franja de calidad hablan del score que
-          // ordena la bandeja normal. Aquí no hay score del que hablar.
+          // El aviso de señales habla del score que ordena la bandeja normal.
+          // Aquí no hay score del que hablar.
           <RadarProximas consola={consola.proximas} />
         ) : (
           <>
-            <RadarDescartes key={consola.organizationId} consola={consola} />
+            {/* Entre los controles y la lista cabe **una** banda, la que matiza la
+                puntuación. Lo que habla de una señal va en su inspector; lo que
+                habla de los descartes, en su bandeja; el resto, en el pie. */}
+            {enDescartadas && <RadarDescartes key={consola.organizationId} consola={consola} />}
             <RadarAvisoSenales signals={consola.signals} />
-            <AvisoSinPerfil signals={consola.signals} variant="banda" className="flex-none md:px-3.5" />
-
-            {/* Debajo del aviso de señales y encima de la lista: las dos franjas
-                hablan de lo mismo —cuánto vale el orden que se está mirando— y
-                una de ellas sólo aparece cuando hay algo que decir. */}
-            <RadarCalidad />
 
             <RadarCabecera />
 
@@ -171,11 +172,21 @@ export function RadarView() {
               onOpenFicha={verFicha}
               onExplicacion={consola.marcarExplicacion}
               afinidadOrigen={consola.signals?.afinidad_origen}
+              descarte={consola}
+              alertas={
+                conAlertas
+                  ? { reglasActivas: consola.ranking?.reglasActivas, onQuitar: () => consola.setDeMisAlertas(false) }
+                  : undefined
+              }
             />
           </>
         )}
 
-        <RadarPie statusLine={statusLine} ranking={!enProximas} />
+        <RadarPie
+          statusLine={statusLine}
+          ranking={!enProximas}
+          alertas={conAlertas ? { total: consola.ranking?.total ?? 0, cargadas: consola.counts.todas ?? 0 } : undefined}
+        />
       </section>
 
       {/* Anclada, la ficha ocupa el sitio del inspector: las dos columnas juntas
@@ -187,6 +198,7 @@ export function RadarView() {
           opening={consola.opening}
           abierta={fichaAbierta}
           onAbiertaChange={setFichaAbierta}
+          descarte={consola}
           onFollowed={(ahoraSigue) => {
             if (active) consola.avisarSeguimiento(active, ahoraSigue);
           }}

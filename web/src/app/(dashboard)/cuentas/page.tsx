@@ -3,10 +3,9 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 
-import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
+import { EnlaceIr } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
-import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { SpaceShell } from "@/components/layout/space-shell";
 import { usePuedeEscribir, useRolActivo } from "@/hooks/use-organization";
 
 import { ListaCuentas } from "./_components/lista-cuentas";
@@ -21,9 +20,9 @@ import { NuevaCuentaDialog } from "./_components/nueva-cuenta-dialog";
  * ver qué pasa con él y qué tiene el equipo con él, en la lista y en la ficha
  * de cada cuenta (`/cuentas/[id]`).
  *
- * La pestaña «Todos los órganos» (`?vista=mercado`) **no** incrusta aquella
- * vista: enlaza a ella, que sigue viviendo en Mercado con todos sus filtros. Lo
- * que une las dos pantallas es la acción: el botón «Seguir» del panel de órgano
+ * El ranking de órganos sigue viviendo en Mercado con todos sus filtros, y la
+ * cabecera enlaza a él. Lo que
+ * une las dos pantallas es la acción: el botón «Seguir» del panel de órgano
  * de Mercado crea o completa una cuenta de esta lista (`useSeguimiento` enruta
  * los órganos a `/cuentas`).
  *
@@ -32,14 +31,7 @@ import { NuevaCuentaDialog } from "./_components/nueva-cuenta-dialog";
  * lo que no puede hacer, en vez de ofrecerle botones que siempre fallan.
  */
 
-const SPACE = CONSOLE_SPACES.find((space) => space.key === "cuentas")!;
-
 export default function CuentasPage() {
-  // `useSpaceView` y no estado local: la vista vive en `?vista=`, que es lo
-  // que hace que el corte sea enlazable y sobreviva a un refresco. Con
-  // `useState` el deep-link que documenta `space-views.ts` aterrizaba
-  // siempre en la primera vista y la URL nunca cambiaba.
-  const { view: vista, setView: setVista } = useSpaceView(SPACE);
   const puedeEscribir = usePuedeEscribir();
   const soloLectura = useRolActivo() === "viewer";
   const [creando, setCreando] = React.useState(false);
@@ -47,37 +39,27 @@ export default function CuentasPage() {
   return (
     <SpaceShell
       spaceKey="cuentas"
-      view={vista}
-      onViewChange={setVista}
       actions={
-        vista !== "mercado" && puedeEscribir ? (
-          <Button size="sm" onClick={() => setCreando(true)}>
-            <Plus aria-hidden="true" />
-            Nueva cuenta
-          </Button>
-        ) : undefined
+        <>
+          <EnlaceIr href="/mercado?vista=organos">Todos los órganos</EnlaceIr>
+          {puedeEscribir && (
+            <Button size="sm" onClick={() => setCreando(true)}>
+              <Plus aria-hidden="true" />
+              Nueva cuenta
+            </Button>
+          )}
+        </>
       }
     >
-      {vista === "mercado" ? (
-        // Un enlace y no una copia de la vista: el ranking de órganos, con sus
-        // filtros de ámbito, es de Mercado. Hasta 2026-09-25 esto era un vacío
-        // que remitía a Mercado sin forma de llegar.
-        <PanelEmpty
-          title="El análisis de órganos está en Mercado"
-          hint="Mercado › Órganos tiene el ranking completo con los filtros del ámbito. Sigue un órgano desde su panel y aparecerá aquí, en las cuentas de tu organización."
-          action={<EnlaceIr href="/mercado?vista=organos">Abrir Mercado › Órganos</EnlaceIr>}
-        />
-      ) : (
-        <div className="flex flex-col gap-4">
-          {soloLectura && (
-            <p className="text-tf-meta text-muted-foreground">
-              Tu rol en esta organización es de solo lectura: ves las cuentas del equipo, pero no puedes crearlas ni
-              cambiarlas.
-            </p>
-          )}
-          <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? () => setCreando(true) : undefined} />
-        </div>
-      )}
+      <div className="flex flex-col gap-4">
+        {soloLectura && (
+          <p className="text-tf-meta text-muted-foreground">
+            Tu rol en esta organización es de solo lectura: ves las cuentas del equipo, pero no puedes crearlas ni
+            cambiarlas.
+          </p>
+        )}
+        <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? () => setCreando(true) : undefined} />
+      </div>
       <NuevaCuentaDialog open={creando} onOpenChange={setCreando} />
     </SpaceShell>
   );

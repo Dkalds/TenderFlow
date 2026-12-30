@@ -59,7 +59,7 @@ export function TrabajosCard({ resumen }: { resumen: EjecucionesResumen }) {
       />
       {trabajos.length === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="Sin trabajos en la cola"
           hint={`Nadie ha pedido una ficha de pliego ni una exportación grande en ${resumen.horizonte_dias} días.`}
         />

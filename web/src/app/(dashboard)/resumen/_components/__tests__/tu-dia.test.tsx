@@ -101,6 +101,19 @@ describe("TuDia", () => {
     expect(within(celda("Sin próxima acción")).getByText("2")).toBeInTheDocument();
   });
 
+  it("lo que está a cero no se escribe en la línea de la semana", () => {
+    const base = payload();
+    agendaState.data = {
+      ...base,
+      items: [item({})],
+      contadores: { ...base.contadores!, plazo_semana: 0, accion_vencida: 1 },
+    };
+    render(<TuDia />);
+
+    expect(screen.getByText("1 acción de hoy o vencida")).toBeInTheDocument();
+    expect(screen.queryByText(/por presentar/)).toBeNull();
+  });
+
   it("la semana abre plegada y se despliega bajo demanda", () => {
     agendaState.data = payload({ items: [item({})] });
     render(<TuDia />);

@@ -443,21 +443,30 @@ export function PanelEmpty({
   icon?: LucideIcon;
   /** Un `Button` (outline `sm`; primario solo si es el primer paso). */
   action?: React.ReactNode;
-  /** `md` (por defecto) para un panel o una página; `sm` dentro de una lista. */
-  size?: "sm" | "md";
+  /**
+   * `md` (por defecto) para un panel o una página; `sm` dentro de una lista;
+   * `linea` cuando lo normal es que no haya nada: una frase bajo el título, sin
+   * reservar alto.
+   */
+  size?: "linea" | "sm" | "md";
   height?: number;
   className?: string;
 }) {
+  const enLinea = size === "linea";
   const icono = Icono ? <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" /> : null;
   return (
     <div
       // `status` y no un div mudo: pasar de «cargando» a «no hay nada» es un
       // cambio de estado que el lector de pantalla tiene que oír.
       role="status"
-      className={cn("grid place-items-center px-4 text-center", size === "sm" ? "py-5" : "py-9", className)}
+      className={cn(
+        !enLinea && "grid place-items-center px-4 text-center",
+        !enLinea && (size === "sm" ? "py-5" : "py-9"),
+        className,
+      )}
       style={height ? { minHeight: height } : undefined}
     >
-      <div className="max-w-[420px]">
+      <div className={enLinea ? "flex flex-wrap items-baseline gap-x-2" : "max-w-[420px]"}>
         {title && (
           <p className="text-tf-body text-foreground inline-flex items-center gap-1.5 font-medium">
             {icono}
@@ -468,7 +477,7 @@ export function PanelEmpty({
           <p
             className={cn(
               "text-tf-meta text-muted-foreground",
-              title && "mt-1",
+              title && !enLinea && "mt-1",
               !title && icono && "inline-flex items-center gap-1.5",
             )}
           >

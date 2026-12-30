@@ -62,7 +62,8 @@ describe("SPACE_VIEWS", () => {
       "etiquetado",
       "administracion",
     ]);
-    expect(SPACE_VIEWS.cuentas).toHaveLength(2);
+    // Con una sola vista no hay pestañas: «Todos los órganos» es un enlace.
+    expect(SPACE_VIEWS.cuentas.map((view) => view.key)).toEqual(["seguidas"]);
     expect(SPACE_VIEWS.direccion.map((view) => view.key)).toEqual(["resultado", "carga", "actividad"]);
     expect(SPACE_VIEWS.ajustes.map((view) => view.key)).toEqual([
       "cuenta",

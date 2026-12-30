@@ -35,12 +35,15 @@ export function EtiquetasEditor({
   objetoId,
   aplicadas,
   descripcion,
+  soloIcono = false,
 }: {
   objetoTipo: ObjetoEtiquetable;
   objetoId: string;
   aplicadas: readonly EtiquetaAplicada[] | undefined;
   /** Qué se etiqueta, para el nombre accesible del botón. */
   descripcion: string;
+  /** Bajo una columna que ya se llama «Etiquetas». */
+  soloIcono?: boolean;
 }) {
   const [abierto, setAbierto] = React.useState(false);
   const [nombre, setNombre] = React.useState("");
@@ -72,9 +75,14 @@ export function EtiquetasEditor({
   return (
     <Popover open={abierto} onOpenChange={setAbierto}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" aria-label={`Etiquetas de ${descripcion}`}>
+        <Button
+          type="button"
+          variant="ghost"
+          size={soloIcono ? "icon-sm" : "sm"}
+          aria-label={`Etiquetas de ${descripcion}`}
+        >
           <Tag aria-hidden="true" />
-          Etiquetas
+          {!soloIcono && "Etiquetas"}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3">

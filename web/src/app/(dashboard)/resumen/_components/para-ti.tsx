@@ -47,7 +47,7 @@ export function ParaTi() {
           id="resumen-para-ti"
           title="Para ti"
           hint={
-            radar.data
+            bandeja.length > 0
               ? `${formatNumber(bandeja.length)} por revisar en tu bandeja · por score`
               : "lo primero de tu bandeja del Radar"
           }
@@ -118,9 +118,7 @@ export function ParaTi() {
         )}
 
         {filas.length > 0 && (
-          <p className="text-tf-micro text-muted-foreground mt-auto pt-2">
-            {formatNumber(filas.length)} de {formatNumber(bandeja.length)}. Descartar o seguir, en el Radar.
-          </p>
+          <p className="text-tf-micro text-muted-foreground mt-auto pt-2">Descartar o seguir, en el Radar.</p>
         )}
       </section>
     </Panel>

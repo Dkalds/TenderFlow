@@ -57,11 +57,15 @@ function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-function stubApi(options: { opportunities?: ReturnType<typeof scored>[]; dismissals?: string[] }) {
+function stubApi(options: {
+  opportunities?: ReturnType<typeof scored>[];
+  dismissals?: string[];
+  reglasActivas?: number;
+}) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const body = callUrl(call).includes("/radar/dismissals")
       ? { ids: options.dismissals ?? [] }
-      : { opportunities: options.opportunities ?? [] };
+      : { opportunities: options.opportunities ?? [], reglas_activas: options.reglasActivas };
     return Promise.resolve(jsonResponse(body));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -163,6 +167,25 @@ describe("useRadar", () => {
     expect(scoringUrl(fetchMock)).not.toContain("tecnologia=");
   });
 
+  it("«De mis alertas» lo filtra el backend y pide más filas que el ranking", async () => {
+    const fetchMock = stubApi({ opportunities: [scored("A", 50)], reglasActivas: 1 });
+
+    const { result } = renderHook(() => useRadar(null, false, true), { wrapper });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    expect(scoringUrl(fetchMock)).toContain("de_mis_alertas=true");
+    expect(scoringUrl(fetchMock)).toContain("limit=100");
+  });
+
+  it("con una API que aún no conoce «De mis alertas» da error, no el mercado entero", async () => {
+    stubApi({ opportunities: [scored("DEL-MERCADO", 50)] });
+
+    const { result } = renderHook(() => useRadar(null, false, true), { wrapper });
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.data).toBeUndefined();
+  });
+
   it("pasa el signal: la petición se aborta si nadie la espera ya", async () => {
     // Un ranking sobre todo el corpus abierto que ya no se va a pintar no debe
     // seguir ocupando la API.
@@ -229,6 +252,24 @@ describe("useRadar — datos previos al cambiar un filtro", () => {
 
     api.liberar();
     await waitFor(() => expect(result.current.data?.items[0].id_externo).toBe("FILTRADA"));
+  });
+
+  it("al poner «De mis alertas» no enseña mientras tanto lo que ninguna regla encontró", async () => {
+    stubPorTecnologia("ninguna");
+    const { result, rerender } = renderHook(({ alertas }) => useRadar(null, false, alertas), {
+      wrapper: wrapperEstable(),
+      initialProps: { alertas: false },
+    });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() => new Promise(() => {})),
+    );
+    rerender({ alertas: true });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.data).toBeUndefined();
   });
 
   it("no conserva el ranking de otra organización", async () => {

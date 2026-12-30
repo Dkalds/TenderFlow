@@ -46,11 +46,13 @@ export function CarteraFila({
           {contrato.organo_contratacion ?? "Órgano sin publicar"}
           {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-2 [&_button]:mt-0">
+        {/* Sin borde: dos botones con caja por fila pesaban más que el contrato. */}
+        <div className="mt-1 -ml-2.5 flex flex-wrap items-center gap-1">
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
+            className="text-muted-foreground"
             aria-label={`Obligaciones de ${nombre}`}
             onClick={onObligaciones}
           >
@@ -62,14 +64,20 @@ export function CarteraFila({
               Ver oportunidad de renovación
             </EnlaceIr>
           ) : (
-            <PrepararRenovacion carteraId={contrato.id} licitacionVigente={contrato.licitacion_id} titulo={nombre} />
+            <PrepararRenovacion
+              carteraId={contrato.id}
+              licitacionVigente={contrato.licitacion_id}
+              titulo={nombre}
+              discreto
+            />
           )}
         </div>
       </TableCell>
       <TableCell>
-        <span className="tf-tnum whitespace-nowrap">
-          {contrato.fecha_fin_efectiva ? fechaCorta(contrato.fecha_fin_efectiva) : EMPTY}
-        </span>
+        {/* Sin fecha, la línea de abajo ya lo dice. */}
+        {contrato.fecha_fin_efectiva && (
+          <span className="tf-tnum whitespace-nowrap">{fechaCorta(contrato.fecha_fin_efectiva)}</span>
+        )}
         <OrigenFin origen={contrato.fecha_fin_origen} />
         <p
           className={cn(
@@ -90,7 +98,7 @@ export function CarteraFila({
             <p className="text-tf-micro text-muted-foreground">Estimación: 6 a 3 meses antes del fin</p>
           </>
         ) : (
-          <span className="text-muted-foreground">Sin fecha de fin</span>
+          EMPTY
         )}
       </TableCell>
       <TableCell className="tf-tnum text-right">
@@ -106,7 +114,7 @@ export function CarteraFila({
           size="xs"
           variant={activo ? "tinted" : "quiet"}
           aria-label={`Ver detalle de ${nombre}`}
-          aria-current={activo ? "true" : undefined}
+          aria-expanded={activo}
           onClick={onSeleccionar}
         >
           Detalle

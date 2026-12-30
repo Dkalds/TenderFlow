@@ -68,7 +68,7 @@ def sentencias_rol(rol: str) -> list[str]:
         f"'{rol}') THEN RAISE EXCEPTION '{rol} no puede ser superusuario'; "
         "END IF; END $$",
         f"ALTER ROLE {r} NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION "
-        "NOBYPASSRLS CONNECTION LIMIT 5",
+        "NOBYPASSRLS CONNECTION LIMIT 8",
         f"ALTER ROLE {r} SET default_transaction_read_only = on",
         f"ALTER ROLE {r} SET statement_timeout = '15s'",
         f"ALTER ROLE {r} SET idle_in_transaction_session_timeout = '30s'",

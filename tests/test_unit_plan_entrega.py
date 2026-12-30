@@ -93,6 +93,27 @@ def test_una_bd_con_migraciones_desconocidas_para() -> None:
     assert _decidir(pendientes=None).accion == "parar"
 
 
+@pytest.mark.parametrize(
+    ("caso", "web"),
+    [
+        ({"cambiados": ["web/src/app/page.tsx"]}, True),
+        ({"servido": _NUEVO}, True),
+        ({}, False),  # se despliega: la publica deploy.yml, ya verificado
+        ({"pendientes": frozenset({"v3_borrado"}), "veredictos": [_MALA]}, False),
+        # La API volvió atrás desde un commit cuya web aún la necesita.
+        (
+            {
+                "retirado": plan_entrega.Intento("c" * 40, fallido=True),
+                "desde_retirado": ["web/src/app/page.tsx"],
+            },
+            False,
+        ),
+    ],
+)
+def test_la_web_no_se_publica_antes_que_su_api(caso: dict[str, Any], web: bool) -> None:
+    assert _decidir(**caso).web is web
+
+
 def test_los_permisos_del_mcp_se_reaplican_aunque_no_haya_migracion() -> None:
     assert _decidir(cambiados=[plan_entrega.GRANTS_MCP]).modo_bd == "grants-mcp"
 
@@ -120,7 +141,8 @@ def test_un_commit_superado_no_se_entrega(
     monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
 
     assert plan_entrega.main(["--commit", _NUEVO]) == 0
-    assert _salida(capsys)["accion"] == "nada"
+    salida = _salida(capsys)
+    assert (salida["accion"], salida["web"]) == ("nada", "false")
 
 
 def test_sin_configurar_no_hace_nada_ni_deja_master_en_rojo(
@@ -131,7 +153,8 @@ def test_sin_configurar_no_hace_nada_ni_deja_master_en_rojo(
 
     assert plan_entrega.main(["--commit", _NUEVO]) == 0
     salida = _salida(capsys)
-    assert salida["accion"] == "nada"
+    # Sin saber qué sirve la API no se puede decir que la web tenga lo que necesita.
+    assert (salida["accion"], salida["web"]) == ("nada", "false")
     assert "RENDER_DEPLOY_HOOK_URL" in salida["motivo"]
 
 
@@ -225,13 +248,15 @@ def test_el_plano_de_datos_vigilado_existe() -> None:
 # ── El aviso ─────────────────────────────────────────────────────────────────
 
 
-def _needs(*, servida: str = "false", retirada: str = "", **resultados: str) -> dict[str, Any]:
+def _needs(
+    *, servida: str = "false", retirada: str = "", api_verificada: str = "", **resultados: str
+) -> dict[str, Any]:
     base = {"plan": "success", "migrar": "skipped", "desplegar": "skipped", "volver": "skipped"}
     needs: dict[str, Any] = {
         k: {"result": v, "outputs": {}} for k, v in (base | resultados).items()
     }
     needs["plan"]["outputs"] = {"accion": "entregar", "anterior": _SERVIDO}
-    needs["desplegar"]["outputs"] = {"servida": servida}
+    needs["desplegar"]["outputs"] = {"servida": servida, "api_verificada": api_verificada}
     needs["volver"]["outputs"] = {"retirada": retirada}
     return needs
 
@@ -249,6 +274,9 @@ def _needs(*, servida: str = "false", retirada: str = "", **resultados: str) -> 
         (_needs(desplegar="failure", volver="success", retirada="true"), "desplegó a mano"),
         (_needs(desplegar="failure", volver="failure"), "URGENTE"),
         (_needs(desplegar="failure"), "no se volvió atrás"),
+        (_needs(desplegar="failure", api_verificada="true"), "la API está bien"),
+        (_needs(web="failure"), "la API está bien"),
+        (_needs(web="cancelled"), "la API está bien"),
     ],
 )
 def test_el_aviso_dice_en_que_estado_quedo_produccion(needs: dict[str, Any], titulo: str) -> None:

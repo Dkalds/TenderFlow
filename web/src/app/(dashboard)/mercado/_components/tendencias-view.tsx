@@ -66,7 +66,6 @@ export default function TendenciasView() {
       <TendenciasKpis
         totalCount={totalCount}
         totalImporte={totalImporte}
-        yoyCount={yoyCount}
         yoyImporte={yoyImporte}
         mesPico={mesPico}
         isLoading={isLoading}

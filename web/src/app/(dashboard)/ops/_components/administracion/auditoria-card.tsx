@@ -91,7 +91,7 @@ export function AuditoriaCard() {
         />
       ) : acciones.length === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="Todavía no hay nada registrado"
           hint="Aquí quedan los cambios de rol, los accesos, las claves revocadas y las decisiones sobre los datos."
         />

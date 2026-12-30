@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Lo que se le puede **hacer** a una fila de la agenda: seguir, descartar o
- * posponer una señal; completar una tarea; decidir el GO/NO-GO de una
+ * Lo que se le puede **hacer** a una fila de la agenda: abrir como oportunidad,
+ * descartar o posponer una señal; completar una tarea; decidir el GO/NO-GO de una
  * oportunidad, apuntar su próxima acción o retirarla si ya no admite oferta;
  * poner la fecha de fin de un contrato; abrirla.
  *
@@ -20,6 +20,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
 import { decisionLabel } from "@/components/pursuits/pursuit-presenters";
 import { useFijarFechaFin } from "@/hooks/use-cartera";
@@ -27,7 +28,8 @@ import { useOrganizationStore } from "@/hooks/use-organization";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { type PipelineAgendaItem, useCreatePursuit, useMoverPursuit } from "@/hooks/use-pursuits";
-import { destinoDe, DIAS_POSPONER, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
+import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
+import { type Carril, destinoDe, DIAS_POSPONER, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 import { useAgendaRetirada } from "./use-agenda-retirada";
 
@@ -91,7 +93,7 @@ export function useAgendaAcciones() {
         },
         {
           onSuccess: () => {
-            toast(`Señal pospuesta ${DIAS_POSPONER} días`, {
+            toast(`Te lo recordamos en ${DIAS_POSPONER} días`, {
               description: item.titulo ?? undefined,
               action: { label: "Deshacer", onClick: () => restoreTender.mutate(item.licitacion_id) },
             });
@@ -195,8 +197,9 @@ export function useAgendaAcciones() {
 
   const abrir = React.useCallback(
     (item: PipelineAgendaItem) => {
+      // Abrir una señal es leerla, como en el Radar: comprometerse tiene su botón.
       if (item.kind === "senal") {
-        void seguir(item);
+        abrirFicha(item.licitacion_id);
         return;
       }
       if (esRevisionDeContrato(item)) {
@@ -233,6 +236,6 @@ export function useAgendaAcciones() {
     guardandoFechaFin: fechaFin.isPending,
     abrir,
     verRenovacion: (pursuitId: number) => router.push(`/oportunidades/${pursuitId}`),
-    irAlRadar: () => router.push("/radar"),
+    irAlRadar: (carril: Carril) => router.push(carril === "triaje" ? RUTA_RADAR_ALERTAS : "/radar"),
   };
 }

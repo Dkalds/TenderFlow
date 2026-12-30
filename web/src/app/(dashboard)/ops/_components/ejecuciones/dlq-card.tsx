@@ -104,7 +104,7 @@ export function DlqCard() {
         ) : isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : !data?.items || data.items.length === 0 ? (
-          <PanelEmpty size="sm" title={VACIO[estado].title} hint={VACIO[estado].hint} />
+          <PanelEmpty size="linea" title={VACIO[estado].title} hint={VACIO[estado].hint} />
         ) : (
           <ul
             className="divide-divider border-divider divide-y rounded-md border"

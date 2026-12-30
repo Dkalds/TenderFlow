@@ -5,11 +5,11 @@ import Link from "next/link";
 import { PanelError, PanelLoading, SectionTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Schemas } from "@/lib/api-types";
 import { toast } from "@/lib/toast";
 import { formatFechaExpediente as fecha, formatNumber } from "@/lib/utils";
 import { useCargaEquipo, useGuardarDisponibilidad } from "../_hooks/use-carga-equipo";
+import { CapacidadSemanal } from "./capacidad-semanal";
 
 export function CapacidadOferta({ organizationId }: { organizationId: number }) {
   const { data, error, refetch, isPending } = useCargaEquipo(organizationId);
@@ -137,13 +137,18 @@ export function PlanEquipo({
   const persona = plan.personas.find((p) => p.user_id === id) ?? plan.personas[0];
   if (!persona) return null;
   return (
-    <section id="capacidad" className="text-tf-meta border-divider mb-5 space-y-3 border-y py-4">
+    <section id="capacidad" className="text-tf-meta border-divider mt-5 space-y-3 border-t pt-4">
       <SectionTitle>Capacidad semanal</SectionTitle>
-      <p className="text-muted-foreground">
-        Horas estimadas de tareas abiertas frente a las disponibles desde hoy hasta el {fecha(plan.hasta)}. Se reparten
-        de lunes a viernes, descontando ausencias, desde el cierre hacia atrás. Si hay hora de cierre, se reserva hasta
-        la víspera. Las tareas previas terminan antes de que empiece la siguiente.
-      </p>
+      <div className="text-muted-foreground">
+        <p>Horas de tareas abiertas frente a las disponibles, hasta el {fecha(plan.hasta)}.</p>
+        <details className="mt-1">
+          <summary className="hover:text-foreground cursor-pointer select-none">Cómo se calcula</summary>
+          <p className="mt-1 leading-relaxed">
+            Las horas se reparten de lunes a viernes, descontando ausencias, desde el cierre hacia atrás. Si hay hora de
+            cierre, se reserva hasta la víspera. Las tareas previas terminan antes de que empiece la siguiente.
+          </p>
+        </details>
+      </div>
       <div className="flex flex-wrap items-end gap-3">
         <label>
           Persona
@@ -197,7 +202,7 @@ export function PlanEquipo({
           Último día de trabajo
           <Input id="cierre-oferta" name="cierre" type="date" min={hoy} max={plan.hasta} required />
         </label>
-        <Button type="submit" size="sm" disabled={!!oferta && consulta.isFetching}>
+        <Button type="submit" size="sm" variant="outline" disabled={!!oferta && consulta.isFetching}>
           Simular oferta
         </Button>
         {oferta && (
@@ -221,57 +226,28 @@ export function PlanEquipo({
           <FechasPlan tramo={vista.simulacion} />
         </p>
       ) : null}
-      <Table aria-label="Horas planificadas y disponibles por semana">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Persona</TableHead>
-            {persona.semanas.map((s) => (
-              <TableHead className="text-right whitespace-nowrap" key={s.lunes}>
-                {fecha(s.lunes)}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {vista.personas.map((p) => (
-            <TableRow key={p.user_id}>
-              <TableCell className="font-medium whitespace-nowrap">{p.nombre}</TableCell>
-              {p.semanas.map((s) => (
-                <TableCell key={s.lunes} className="tf-tnum text-right whitespace-nowrap">
-                  {s.disponibles === null ? (
-                    "Sin datos"
-                  ) : (
-                    <>
-                      {formatNumber(s.comprometidas)}
-                      {s.adicionales > 0 && <strong className="text-primary"> + {formatNumber(s.adicionales)}</strong>}
-                      {" / "}
-                      {formatNumber(s.disponibles)} h
-                      {s.sin_cabida > 0 && (
-                        <span className="text-warning block">{formatNumber(s.sin_cabida)} h sin encajar</span>
-                      )}
-                    </>
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <CapacidadSemanal personas={vista.personas} />
       <SectionTitle>Plan de tareas y conflictos</SectionTitle>
       {plan.tareas.length === 0 && <p>Sin tareas abiertas en ofertas pendientes de presentar.</p>}
       <ul className="divide-divider divide-y">
         {plan.tareas.map((t) => (
           <li key={t.tarea_id} className="flex flex-wrap justify-between gap-2 py-2">
             <div>
-              <Link className="text-primary hover:underline" href={`/oportunidades/${t.pursuit_id}#tareas-oferta`}>
+              <Link className="font-medium hover:underline" href={`/oportunidades/${t.pursuit_id}#tareas-oferta`}>
                 {t.titulo}
                 {t.oportunidad && ` · ${t.oportunidad}`}
               </Link>
+              {/* Sin nadie asignado no se escribe aquí: lo dice el conflicto, a la derecha. */}
               <p className="text-muted-foreground">
-                {plan.personas.find((p) => p.user_id === t.user_id)?.nombre ?? "Sin asignación activa"}
-                {t.horas != null && ` · ${formatNumber(t.horas)} h`}
-                {t.cierre && ` · Cierre: ${fecha(t.cierre)}`}
-                {t.limite && ` · Límite: ${fecha(t.limite)}`}
+                {[
+                  t.user_id != null &&
+                    (plan.personas.find((p) => p.user_id === t.user_id)?.nombre ?? "Sin asignación activa"),
+                  t.horas != null && `${formatNumber(t.horas)} h`,
+                  t.limite && `Límite: ${fecha(t.limite)}`,
+                  t.cierre && `Cierre: ${fecha(t.cierre)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </div>
             <div>

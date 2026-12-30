@@ -148,7 +148,7 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
         config = set(limites[0])
         assert "default_transaction_read_only=on" in config
         assert "statement_timeout=15s" in config
-        assert limites[1] == 5
+        assert limites[1] == 8
         assert limites[2] is False
         assert limites[3] is False
         # Sin INSERT/UPDATE/DELETE/TRUNCATE sobre ninguna tabla.

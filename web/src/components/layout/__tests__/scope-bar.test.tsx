@@ -320,9 +320,14 @@ describe("ScopeBar — chips del ámbito", () => {
 });
 
 describe("ScopeBar — deshacer y rehacer", () => {
-  it("deshabilita ambos sin historial", () => {
+  it("sin historial no están; con uno de los dos, el otro sale deshabilitado", () => {
     renderBar();
-    expect(screen.getByRole("button", { name: "Deshacer cambio de ámbito" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /cambio de ámbito/ })).not.toBeInTheDocument();
+    cleanup();
+
+    historyRef.current = { canUndo: true, canRedo: false };
+    renderBar();
+    expect(screen.getByRole("button", { name: "Deshacer cambio de ámbito" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Rehacer cambio de ámbito" })).toBeDisabled();
   });
 
@@ -404,15 +409,12 @@ describe("ScopeBar — contrato de filtros por página", () => {
 
     expect(screen.queryByRole("button", { name: /^Quitar / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ Añadir" })).not.toBeInTheDocument();
-    expect(screen.getByText(/no aplica en esta pantalla/i)).toBeInTheDocument();
   });
 
-  it("el aviso «no aplica» es una frase, no un rótulo en versal", () => {
+  it("sin filtros activos no dice que el ámbito no aplica", () => {
     pathnameRef.current = "/mi-perfil";
     renderBar();
-    const aviso = screen.getByText("El ámbito no aplica en esta pantalla.");
-    expect(aviso).toHaveClass("text-tf-meta");
-    expect(aviso.className).not.toMatch(/uppercase|font-mono/);
+    expect(screen.queryByText(/no aplica en esta pantalla/i)).not.toBeInTheDocument();
   });
 
   it("si hay filtros activos que no aplican, lo dice y ofrece limpiarlos", () => {
@@ -432,12 +434,12 @@ describe("ScopeBar — contrato de filtros por página", () => {
     pathnameRef.current = "/competencia";
     vistaRef.current = "empresas";
     renderBar();
-    expect(screen.getByText("El ámbito no aplica en esta pantalla.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Añadir" })).not.toBeInTheDocument();
     cleanup();
 
     vistaRef.current = "competidores";
     renderBar();
-    expect(screen.queryByText("El ámbito no aplica en esta pantalla.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Añadir" })).toBeInTheDocument();
   });
 
   it("singulariza el aviso con un solo filtro activo", () => {

@@ -192,7 +192,7 @@ export function ClavesInstanciaCard() {
         <PanelError variant="inline" title="No se pudieron cargar las claves" error={error} onRetry={reintentar} />
       ) : !resumen || resumen.total === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="No hay ninguna clave de API en la instancia"
           hint="Cada persona crea las suyas en Ajustes."
         />

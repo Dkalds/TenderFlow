@@ -1295,6 +1295,10 @@ def test_ted_reempareja_antes_de_dar_anuncios_y_un_fallo_no_salta_el_otro(monkey
         orden.append("vigentes")
         raise ConnectionError("API de TED caída")
 
+    def rectificaciones(self: TedConnector, procedimientos: Any) -> Any:
+        orden.append("rectificaciones")
+        raise ConnectionError("API de TED caída")
+
     def en_origen(self: TedConnector) -> Any:
         orden.append("origen")
         raise ConnectionError("portal caído")
@@ -1305,6 +1309,7 @@ def test_ted_reempareja_antes_de_dar_anuncios_y_un_fallo_no_salta_el_otro(monkey
 
     monkeypatch.setattr("services.dedupe.reemparejar_ted_por_id_evl", reemparejar)
     monkeypatch.setattr(TedConnector, "reemparejar_vigentes", vigentes)
+    monkeypatch.setattr(TedConnector, "emparejar_rectificaciones", rectificaciones)
     monkeypatch.setattr(TedConnector, "pliegos_en_origen", en_origen)
     monkeypatch.setattr("scraper.documentos_plataforma.completar_documentos_ted", completar)
 
@@ -1312,7 +1317,7 @@ def test_ted_reempareja_antes_de_dar_anuncios_y_un_fallo_no_salta_el_otro(monkey
 
     # Los pliegos del portal van tras emparejar (se escriben en la canónica) y
     # antes del anuncio, que es solo para quien se queda sin nada.
-    assert orden == ["reemparejar", "vigentes", "origen", "anuncios"]
+    assert orden == ["reemparejar", "vigentes", "rectificaciones", "origen", "anuncios"]
 
 
 def test_ted_apunta_los_pliegos_registrados_y_no_los_descarga_en_el_cierre(monkeypatch):
@@ -1332,6 +1337,11 @@ def test_ted_apunta_los_pliegos_registrados_y_no_los_descarga_en_el_cierre(monke
     monkeypatch.setattr(
         TedConnector, "reemparejar_vigentes", paso("vigentes", dp.ResumenDocumentos())
     )
+    monkeypatch.setattr(
+        TedConnector,
+        "emparejar_rectificaciones",
+        paso("rectificaciones", dp.ResumenDocumentos()),
+    )
     monkeypatch.setattr(TedConnector, "pliegos_en_origen", paso("origen", registrados))
     monkeypatch.setattr(dp, "completar_documentos_ted", paso("anuncios", dp.ResumenDocumentos()))
     monkeypatch.setattr(dp, "descargar_pliegos", paso("descarga", {}))
@@ -1339,7 +1349,7 @@ def test_ted_apunta_los_pliegos_registrados_y_no_los_descarga_en_el_cierre(monke
 
     conector.completar_documentos()
 
-    assert orden == ["reemparejar", "vigentes", "origen", "anuncios"]
+    assert orden == ["reemparejar", "vigentes", "rectificaciones", "origen", "anuncios"]
     assert conector._con_pliegos == ["placsp_agregadas:NA:1", "ted:2-2026"]
 
 

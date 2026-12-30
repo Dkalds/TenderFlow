@@ -19,6 +19,8 @@ stdout, para ``$GITHUB_OUTPUT``:
   viejo no funcionaría con ese esquema;
 - ``servido`` y ``hora``: con qué contaba el plan y desde cuándo. ``entregas.py`` los
   compara justo antes de desplegar;
+- ``web``: ``true`` si no hay nada que desplegar y la web de este commit ya puede
+  publicarse. Si hay deploy, lo dice ``deploy.yml`` al verificarlo;
 - ``motivo``: una línea, para el aviso.
 
 Exit 1 solo con ``parar``: el run queda en rojo y ``avisar`` manda el correo.
@@ -52,7 +54,7 @@ from scripts.esperar_deploy import mismo_commit  # noqa: E402
 
 #: Lo que no entra en la imagen de la API: un cambio solo aquí no se despliega.
 #: ``.dockerignore`` excluye todo esto (lo comprueba tests/test_unit_plan_entrega.py).
-#: ``web/`` lo despliega Vercel.
+#: ``web/`` lo publica Vercel.
 FUERA_DE_LA_IMAGEN = ("docs/", "tests/", "web/", ".github/", ".claude/", ".devcontainer/")
 
 GRANTS_MCP = "scripts/setup_pg_role_mcp.sql"
@@ -70,6 +72,7 @@ class Plan:
     modo_bd: str = ""
     anterior: str = ""
     servido: str = ""
+    web: bool = False
 
 
 def no_llega_a_la_imagen(ruta: str) -> bool:
@@ -99,11 +102,11 @@ def decidir(
     ``desde_retirado`` son las rutas que cambian entre él y ``commit``.
     """
     if servido is not None and mismo_commit(servido, commit):
-        return Plan("nada", "la API ya sirve este commit")
+        return Plan("nada", "la API ya sirve este commit", web=True)
     if pendientes is None:
         return Plan("parar", "la BD tiene migraciones que este commit no conoce")
     if cambiados is not None and not pendientes and all(map(no_llega_a_la_imagen, cambiados)):
-        return Plan("nada", "ningún cambio llega a la imagen de la API")
+        return Plan("nada", "ningún cambio llega a la imagen de la API", web=True)
     if retirado is not None:
         nada_nuevo = desde_retirado is not None and all(map(no_llega_a_la_imagen, desde_retirado))
         if nada_nuevo and not pendientes:
@@ -253,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
     if destino := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(destino).open("a", encoding="utf-8") as f:
             f.write(resumen(plan, veredictos))
+    print(f"web={str(plan.web).lower()}")
     for campo in ("accion", "modo_bd", "anterior", "servido", "motivo"):
         print(f"{campo}={' '.join(getattr(plan, campo).split())}")
     if plan.accion == "parar":

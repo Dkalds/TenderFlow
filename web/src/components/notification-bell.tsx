@@ -30,7 +30,6 @@ import {
 import { type MontajeDiferido, useMontajeDiferido } from "@/components/ui/carga-diferida";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { registrarEvento } from "@/lib/analytics";
-import { pursuitKeys, radarKeys } from "@/lib/query-keys";
 import { reportError } from "@/lib/report-error";
 import {
   aplazarExpediente,
@@ -39,7 +38,12 @@ import {
   cambiarActivaRegla,
   deshacerAplazamiento,
   destinoDeAviso,
+  detalleDeAviso,
+  esDeVarias,
+  idsDeAviso,
+  refrescarRadarDeAviso,
   refrescarReglas,
+  refrescarTriaje,
   useAvisos,
   useMarcarLeidos,
 } from "@/hooks/use-avisos";
@@ -70,7 +74,8 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
   const total = vistaPrevia.data?.total ?? 0;
 
   const abrir = (aviso: Aviso) => {
-    if (!aviso.read) marcar.mutate({ ids: [aviso.id] });
+    refrescarRadarDeAviso(queryClient, aviso);
+    if (!aviso.read) marcar.mutate({ ids: idsDeAviso(aviso) });
   };
 
   const silenciarRegla = (ruleId: number) => void pausarRegla(queryClient, ruleId, organizationId);
@@ -200,14 +205,11 @@ function FilaAviso({
   const queryClient = useQueryClient();
   const destino = destinoDeAviso(aviso);
   const titulo = aviso.title ?? aviso.type;
+  const detalle = detalleDeAviso(aviso);
+  // Aplazar es de una licitación: un aviso de varias se decide en el Radar.
+  const expediente = esDeVarias(aviso) ? null : aviso.licitacion_id;
 
   // F5.6 — silenciar y posponer el expediente (`aplazarExpediente`).
-  const refrescarRadar = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: radarKeys.dismissals }),
-      queryClient.invalidateQueries({ queryKey: radarKeys.scoring }),
-      queryClient.invalidateQueries({ queryKey: pursuitKeys.agenda }),
-    ]);
   const aplazar = async (idExterno: string, accion: "silenciar" | "posponer", dias: number) => {
     try {
       await aplazarExpediente(idExterno, accion, dias, organizationId);
@@ -217,23 +219,26 @@ function FilaAviso({
       return;
     }
     registrarEvento("radar_triaje", { accion });
-    void refrescarRadar();
-    toast(accion === "silenciar" ? `Oculta del Radar ${dias} días` : `Te lo recordamos en ${dias} días`, {
+    void refrescarTriaje(queryClient);
+    toast(accion === "silenciar" ? `Silenciada ${dias} días` : `Te lo recordamos en ${dias} días`, {
       action: {
         label: "Deshacer",
         onClick: () =>
           void deshacerAplazamiento(idExterno, organizationId)
-            .then(refrescarRadar)
+            .then(() => refrescarTriaje(queryClient))
             .catch((err: unknown) => reportError("NotificationBell.deshacer", err)),
       },
     });
   };
 
   const contenido = (
-    <span className="flex min-w-0 items-center gap-2">
-      {!aviso.read && <span className="bg-primary h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />}
-      <span className="truncate">{titulo}</span>
-      {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
+    <span className="flex min-w-0 items-start gap-2">
+      {!aviso.read && <span className="bg-primary mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />}
+      <span className="min-w-0">
+        <span className="block truncate">{titulo}</span>
+        {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
+        {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
+      </span>
     </span>
   );
 
@@ -257,23 +262,23 @@ function FilaAviso({
           {contenido}
         </DropdownMenuItem>
       )}
-      {(aviso.licitacion_id || aviso.rule_id != null) && (
+      {(expediente || aviso.rule_id != null) && (
         <div className="flex flex-wrap gap-1 pl-5">
-          {aviso.licitacion_id && (
+          {expediente && (
             <>
               <DropdownMenuItem
                 className={CLASE_SECUNDARIA}
-                aria-label={`Ocultar del Radar 30 días: ${titulo}`}
-                onSelect={() => void aplazar(aviso.licitacion_id!, "silenciar", 30)}
+                aria-label={`Silenciar 30 días: ${titulo}`}
+                onSelect={() => void aplazar(expediente, "silenciar", 30)}
               >
-                Ocultar del Radar 30 días
+                Silenciar 30 días
               </DropdownMenuItem>
               <DropdownMenuItem
                 className={CLASE_SECUNDARIA}
-                aria-label={`Recordármelo en 7 días: ${titulo}`}
-                onSelect={() => void aplazar(aviso.licitacion_id!, "posponer", 7)}
+                aria-label={`Posponer 7 días: ${titulo}`}
+                onSelect={() => void aplazar(expediente, "posponer", 7)}
               >
-                Recordármelo en 7 días
+                Posponer 7 días
               </DropdownMenuItem>
             </>
           )}

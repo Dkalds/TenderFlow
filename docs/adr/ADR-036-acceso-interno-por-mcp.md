@@ -26,6 +26,9 @@ tags: [adr]
 - **Revisión (2026-12-30):** dos roles de lectura en vez de uno, auditoría en cadena
   propia y rol propio para el servicio. Cambia los puntos 3 y 4 y dos consecuencias;
   ver el final del documento.
+- **Revisión (2026-12-30):** el límite del rol sube de 5 a 8 conexiones y el pool baja
+  de 5 a 3. Con 5 y 5, la instancia nueva de un deploy no podía conectar hasta que se
+  cerraba la vieja, y `consultar_sql` fallaba unos minutos.
 - **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
   clientes, atado a una organización y apagado por defecto. Ver el final del
   documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
@@ -87,7 +90,7 @@ ejecuta con `python -m mcp_server`. Resumen de las secciones 2–4 del diseño:
    esperar a que caduque el token.
 
 3. **La barrera de lectura la pone Postgres, no el código.** Un rol dedicado,
-   `tenderflow_mcp` (`NOCREATEDB … NOBYPASSRLS CONNECTION LIMIT 5`; nace
+   `tenderflow_mcp` (`NOCREATEDB … NOBYPASSRLS CONNECTION LIMIT 8`; nace
    `NOSUPERUSER` y el script lo comprueba, porque desde Postgres 16 tocar ese
    atributo exige ser superusuario y el `postgres` de Supabase no lo es,
    `default_transaction_read_only = on`, `statement_timeout = 15s`,
@@ -163,7 +166,7 @@ estas tres personas, esta decisión se revisa antes.
   de la aplicación. Se acepta para este equipo; si el ámbito crece, se oculta la
   tabla (una línea en el catálogo y regenerar los grants).
 - **Un segundo camino de lectura a la base de datos**, fuera de `api/` y de
-  `db/repositories/`, con su propio rol, su propio pool (máximo 5) y sus propias
+  `db/repositories/`, con su propio rol, su propio pool (máximo 3) y sus propias
   garantías. El perímetro de seguridad pasa a ser el catálogo y el SQL generado:
   hay que mantenerlos al día cuando se crean tablas (lo vigila el ratchet).
 - **Un servicio más que operar**: variables propias (`MCP_*`), un redirect URI

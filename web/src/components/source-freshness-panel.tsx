@@ -139,7 +139,7 @@ export function SourceFreshnessPanel() {
         />
       ) : !data || vivas.length === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="Aún no hay fuentes con actividad registrada"
           hint="Aparecerán aquí tras la primera ingesta de cada una."
         />

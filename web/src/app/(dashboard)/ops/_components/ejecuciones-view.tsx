@@ -33,12 +33,7 @@ function EjecucionesContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="sr-only">Ejecuciones</h1>
-        <p className="text-tf-meta text-muted-foreground">
-          Lo que corre tras cada ingesta, lo que piden los usuarios y lo que falló y espera a alguien.
-        </p>
-      </div>
+      <h1 className="sr-only">Ejecuciones</h1>
 
       {/* Con la consulta caída no se pinta ninguna tabla: una tabla vacía
           afirmaría que no hay pasos, que es otra cosa. */}

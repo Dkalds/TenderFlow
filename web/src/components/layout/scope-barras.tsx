@@ -110,7 +110,9 @@ export function BarraSinAmbito({
 }) {
   return (
     <>
-      {activeCount > 0 ? (
+      {/* Solo con filtros puestos: sin ellos no hay nada que creer filtrado, y la
+          frase salía fija en media consola. */}
+      {activeCount > 0 && (
         <>
           <Info className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {/* Por debajo de `md`, en una línea: encogido hasta su palabra más
@@ -128,10 +130,6 @@ export function BarraSinAmbito({
             Limpiar
           </Button>
         </>
-      ) : (
-        <span className="text-tf-meta text-muted-foreground hidden flex-none sm:inline">
-          El ámbito no aplica en esta pantalla.
-        </span>
       )}
       <div className="flex-1" />
       <span className="text-tf-meta text-muted-foreground hidden flex-none sm:inline">
@@ -172,47 +170,6 @@ export function BarraConAmbito({
   const { canUndo, canRedo, undo, redo } = historial;
   return (
     <>
-      <div className="border-divider flex flex-none items-center gap-1.5 border-r pr-2.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              aria-label="Deshacer cambio de ámbito"
-              className={cn(
-                NAV_BUTTON,
-                canUndo
-                  ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
-                  : "border-divider-subtle text-muted-foreground/40 cursor-default",
-              )}
-            >
-              <Undo2 className="h-3 w-3" aria-hidden="true" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Deshacer cambio de ámbito</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!canRedo}
-              aria-label="Rehacer cambio de ámbito"
-              className={cn(
-                NAV_BUTTON,
-                canRedo
-                  ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
-                  : "border-divider-subtle text-muted-foreground/40 cursor-default",
-              )}
-            >
-              <Redo2 className="h-3 w-3" aria-hidden="true" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Rehacer cambio de ámbito</TooltipContent>
-        </Tooltip>
-      </div>
-
       <span className="text-tf-meta text-muted-foreground flex-none font-medium">Ámbito</span>
 
       {/* Nunca más estrecho que sus chips (`min-w-max`): si la barra no cabe
@@ -249,6 +206,51 @@ export function BarraConAmbito({
           )}
         />
       </div>
+
+      {/* Solo con historial, y detrás de los chips: delante, el primer filtro
+          empujaba «+ Añadir» con su editor abierto. */}
+      {(canUndo || canRedo) && (
+        <div className="flex flex-none items-center gap-1.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!canUndo}
+                aria-label="Deshacer cambio de ámbito"
+                className={cn(
+                  NAV_BUTTON,
+                  canUndo
+                    ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
+                    : "border-divider-subtle text-muted-foreground/40 cursor-default",
+                )}
+              >
+                <Undo2 className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Deshacer cambio de ámbito</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={redo}
+                disabled={!canRedo}
+                aria-label="Rehacer cambio de ámbito"
+                className={cn(
+                  NAV_BUTTON,
+                  canRedo
+                    ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
+                    : "border-divider-subtle text-muted-foreground/40 cursor-default",
+                )}
+              >
+                <Redo2 className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Rehacer cambio de ámbito</TooltipContent>
+          </Tooltip>
+        </div>
+      )}
 
       {/* El caso subconjunto también merece el aviso. Antes solo se decía «el
             ámbito global no aplica» cuando NO aplicaba nada; con una pantalla
