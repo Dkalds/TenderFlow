@@ -172,13 +172,6 @@
       "allowedVersions": "!/^1\\.9\\./"
     },
     {
-      "description": "SQLAlchemy 2.1 añade casts a los parámetros enlazados (`%s::VARCHAR`): el cursor de fecha de /api/v1/licitaciones/cursor falla en Postgres (timestamptz < varchar) y cambian los genéricos de Select (PR #788). Se quita al adaptar db/ a 2.1.",
-      "matchManagers": ["pip-compile"],
-      "matchPackageNames": ["sqlalchemy"],
-      "minimumReleaseAge": "7 days",
-      "allowedVersions": "<2.1"
-    },
-    {
       "description": "`typescript-5` es el alias con el que `openapi-typescript` genera el cliente: necesita la API de JavaScript que TypeScript 7 no trae. Se quita con `web/scripts/typescript-5.mjs`.",
       "matchManagers": ["npm"],
       "matchDepNames": ["typescript-5"],

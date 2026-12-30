@@ -274,8 +274,7 @@ def test_revisiones_aplicadas_abre_una_conexion_nullpool_y_la_cierra_siempre(
         assert schema_revision.revisiones_aplicadas() == (_CABEZA,)
 
     (motor,) = motores
-    # Dialecto psycopg v3 explícito: "postgresql://" resolvería a psycopg2,
-    # que el proyecto no instala.
+    # Dialecto psycopg v3 explícito, sin depender del defecto de SQLAlchemy.
     assert (
         motor.url
         == "postgresql+psycopg://app:secreta@db.example:5432/tf?sslmode=verify-full"  # pragma: allowlist secret
