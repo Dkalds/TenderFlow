@@ -10,9 +10,10 @@ name: Apply DB migrations (alembic)
 #
 # Quién lo lanza (ADR-042): `entrega.yml`, solo si todas las migraciones pendientes
 # son aditivas (`scripts/clasificar_migracion.py`); y una persona, para todo lo
-# demás. Un `apply`, venga de donde venga, reaplica al final los permisos del rol
-# del MCP. `reindex-gin` no migra: vive aquí porque es DDL, y la credencial que lo
-# permite no se lleva a otro workflow (docs/SECURITY.md).
+# demás. Un `apply`, venga de donde venga, se ensaya antes en una copia (job
+# `ensayo`, ADR-047) y reaplica al final los permisos del rol del MCP.
+# `reindex-gin` no migra: vive aquí porque es DDL, y la credencial que lo permite
+# no se lleva a otro workflow (docs/SECURITY.md).
 
 on:
   # El `push` NO aplica nada: activa únicamente el job `drift` de más abajo,
@@ -66,7 +67,7 @@ on:
     outputs:
       superada:
         description: "«true» si se retiró sin migrar: llegó un commit más nuevo o alguien desplegó a mano"
-        value: ${{ jobs.migrate.outputs.superada }}
+        value: ${{ jobs.ensayo.outputs.superada || jobs.migrate.outputs.superada }}
       migrada:
         description: "«true» si `alembic upgrade` terminó, aunque después fallase otro paso"
         value: ${{ jobs.migrate.outputs.migrada }}
@@ -169,8 +170,129 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning title=Schema por detrás del código::La BD está en '${aplicada:-ninguna}' y el repo en '${cabeza:-desconocida}'. Las migraciones aditivas las aplica entrega.yml tras CI; las demás, migrate.yml con mode=apply antes del próximo deploy."
 
+  # ── Ensayo (ADR-047) ────────────────────────────────────────────────────────
+  # Antes de cada `apply`, venga de `entrega.yml` o de una persona: cuenta en
+  # producción las filas que incumplen una restricción nueva, copia el esquema a un
+  # Postgres de este runner, aplica allí las migraciones pendientes y comprueba que
+  # el código que sirve hoy funciona con el esquema nuevo. Si alguna no es aditiva
+  # copia además las licitaciones. Las tablas con NIF o nombres de personas van
+  # siempre con filas inventadas.
+  #
+  # Si el ensayo falla por algo ajeno a la migración y hay prisa, la variable de
+  # repo `ENSAYO_MIGRACIONES=off` lo salta.
+  ensayo:
+    name: Ensayar en una copia
+    if: github.event_name != 'push' && inputs.mode == 'apply' && vars.ENSAYO_MIGRACIONES != 'off'
+    runs-on: ubuntu-latest
+    # Desde `entrega.yml` se suma la espera del hueco, como en `migrate`.
+    timeout-minutes: ${{ inputs.esperar_min && 330 || 150 }}
+    outputs:
+      superada: ${{ steps.hueco.outputs.superada }}
+    # `actions: read`: mira si hay pasadas del plano de datos en curso.
+    permissions:
+      contents: read
+      actions: read
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17
+        env:
+          POSTGRES_USER: simulacro
+          POSTGRES_PASSWORD: simulacro # pragma: allowlist secret
+          POSTGRES_DB: simulacro
+          # El repositorio es público: sin esto, un COPY que falla deja la fila en el log.
+          POSTGRES_INITDB_ARGS: "--set log_min_messages=fatal"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U simulacro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --shm-size 1g
+    steps:
+      # A mano desde otra rama leería producción con código sin revisar.
+      - name: Solo desde master
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Un apply se lanza desde master, no desde $REF."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          # Con historia: el ensayo saca de ella el código que sirve hoy.
+          fetch-depth: 0
+          # Más abajo corren las migraciones y el código de otro commit, sin token.
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      # Primero el hueco: ensayar y esperar después una pasada de horas gastaría el
+      # ensayo de una entrega que `master` deja atrás. `migrate` vuelve a mirarlo.
+      - name: Esperar al plano de datos antes de ensayar
+        id: hueco
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ESPERAR_MIN: ${{ inputs.esperar_min }}
+          COMMIT_ENTREGA: ${{ inputs.commit }}
+          PLANIFICADA: ${{ inputs.planificada }}
+        run: >-
+          python scripts/esperar_plano_de_datos.py --minutos "${ESPERAR_MIN:-0}"
+          --commit "$COMMIT_ENTREGA" --desde "$PLANIFICADA" >> "$GITHUB_OUTPUT"
+
+      # El mismo paso que el simulacro de `mantenimiento-mensual.yml`.
+      - name: Cliente de Postgres 17
+        if: steps.hueco.outputs.superada != 'true'
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-client-17
+          fi
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Comprobar producción y copiar el esquema
+        id: copia
+        if: steps.hueco.outputs.superada != 'true'
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          DATABASE_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          SIMULACRO_DATABASE_URL: postgresql://simulacro:simulacro@localhost:5432/simulacro # pragma: allowlist secret
+          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+          TARGET: ${{ inputs.target }}
+        run: python scripts/ensayo_migracion.py copiar --hasta "$TARGET" >> "$GITHUB_OUTPUT"
+
+      # Sin secretos: ejecuta las migraciones y el código de otro commit.
+      - name: Migrar la copia y pasar el smoke de lo que sirve hoy
+        if: steps.copia.outputs.pendientes != ''
+        env:
+          ENV: dev
+          SIMULACRO_DATABASE_URL: postgresql://simulacro:simulacro@localhost:5432/simulacro # pragma: allowlist secret
+          SERVIDO: ${{ steps.copia.outputs.servido }}
+          PENDIENTES: ${{ steps.copia.outputs.pendientes }}
+        run: |
+          set -euo pipefail
+          read -r -a pendientes <<< "$PENDIENTES"
+          python scripts/ensayo_migracion.py ensayar --servido "$SERVIDO" "${pendientes[@]}"
+
   migrate:
-    if: github.event_name != 'push'
+    needs: ensayo
+    # `!cancelled()`: `plan` y `grants-mcp` corren con el ensayo saltado.
+    if: >-
+      github.event_name != 'push' && !cancelled()
+      && needs.ensayo.outputs.superada != 'true'
+      && (inputs.mode != 'apply' || vars.ENSAYO_MIGRACIONES == 'off'
+      || needs.ensayo.result == 'success')
     runs-on: ubuntu-latest
     # v68 reescribe `licitaciones` (~1,2 GB) al añadir la columna generada
     # STORED: necesita bastante más que los 30 min de los jobs de scrape. Desde
@@ -205,6 +327,17 @@ jobs:
       LOG_FORMAT: json
 
     steps:
+      # También aquí: con `ENSAYO_MIGRACIONES=off` no lo mira nadie más.
+      - name: Solo desde master
+        if: inputs.mode == 'apply'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Un apply se lanza desde master, no desde $REF."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
