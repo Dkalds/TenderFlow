@@ -100,14 +100,12 @@ Cada casilla marcada lleva el test que la prueba. Los de
   - `tests/test_acceso_oauth_permitido.py::test_acceso_oauth_permitido_fail_closed`
   - `tests/test_auth_oauth_callback.py::test_callback_con_la_tabla_de_concesiones_caida_no_deja_entrar`
 - [x] Concesión/revocación quedan auditadas.
-  - `tests/test_routes_admin_solicitudes.py::TestCambiarEstado::test_conceder_se_audita_con_actor_recurso_y_user_id`
-  - `tests/test_routes_admin_solicitudes.py::TestAccessGrants::test_la_revocacion_se_audita_con_actor_recurso_y_user_id`
+  - `tests/test_access_grants_integration.py::test_si_no_se_puede_auditar_no_se_concede`
+  - `tests/test_access_grants_integration.py::test_si_no_se_puede_auditar_no_se_revoca_y_revocar_guarda_quien`
   - Las filas en `audit_log`, con su `user_id`, las comprueban los dos tests de
-    ruta de `tests/test_access_grants_integration.py`.
-  - Alcance: el evento se escribe tras confirmar la transacción y es
-    best-effort, como toda la auditoría del producto. Que una concesión no
-    pueda existir sin su fila de auditoría queda en
-    `docs/IMPROVEMENT_BACKLOG.md`.
+    ruta de ese mismo fichero.
+  - Desde el ADR-039 el evento va en la misma transacción: sin su fila de
+    auditoría, la concesión o la revocación no ocurre.
 - [ ] `make lint && make typecheck && make test-unit` pasan. No lo prueba un
   test: es el gate de CI del PR que lleve el cambio.
 

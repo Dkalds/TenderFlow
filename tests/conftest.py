@@ -1282,8 +1282,13 @@ def _pg_schema_por_truncado(request):
     finally:
         db_mod.close_pool()
         db_mod.set_pg_test_url(None)
+        try:
+            motivo = _hubo_ddl(estado.admin(), estado)
+        except psycopg.OperationalError:
+            # Postgres cortó la conexión compartida: no es culpa de este test.
+            estado.soltar_admin()
+            motivo = _hubo_ddl(estado.admin(), estado)
         conn = estado.admin()
-        motivo = _hubo_ddl(conn, estado)
         envenenado = motivo is not None and (_huella_ddl(conn, estado.schema) != estado.huella)
         if envenenado:
             estado.construir()

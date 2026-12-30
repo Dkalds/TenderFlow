@@ -206,8 +206,9 @@ Definida en `pyproject.toml` bajo `[tool.coverage.*]`:
 - **Archivos omitidos**: `tests/*`, `*/__pycache__/*`, `scripts/*`, `scheduler/register_daily_task_windows.ps1`.
 
 El reporte solo sale si se pide (`--cov --cov-report=term-missing`): `addopts` no trae cobertura.
-Con Python 3.14 los contextos por test (`--cov-context=test`) no valen: coverage
-usa `sys.monitoring`, que anota cada línea solo en el primer test que la pisa.
+Con Python 3.14 los contextos por test (`--cov-context=test`) piden
+`COVERAGE_CORE=ctrace`: por defecto coverage usa `sys.monitoring`, que anota cada
+línea solo en el primer test que la pisa.
 
 Para un reporte HTML:
 
