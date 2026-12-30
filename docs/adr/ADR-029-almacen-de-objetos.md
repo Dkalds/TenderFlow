@@ -20,8 +20,7 @@ tags: [adr]
 - **Relacionado:** [ADR-022](ADR-022-frontera-de-persistencia.md),
   [ADR-016](ADR-016-destino-persistencia-supabase.md),
   [ADR-028](ADR-028-cola-de-trabajo-y-worker.md)
-- **Implementa:** S8.1 de
-  [docs/plans/2026-09-plan-arquitectura-v2.md](../plans/2026-09-plan-arquitectura-v2.md)
+- **Implementa:** S8.1 del plan de arquitectura 2026-09 v2
 
 ---
 

@@ -14,9 +14,13 @@ Todos los RFCs siguen esta estructura.
 
 ## Índice
 
+Los RFC anteriores a 2026-09, como los que el código cita por id (`20260611-1`,
+`20260611-2`, `ux-…`), se borraron el 2026-12-30 y se leen en
+[el último commit que los tenía](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs/rfc).
+
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**34 RFC**, de los cuales **23** siguen abiertos. `draft` 4 · `implemented` 11 · `partially-implemented` 18 · `review` 1.
+**20 RFC**, de los cuales **9** siguen abiertos. `draft` 4 · `implemented` 11 · `partially-implemented` 4 · `review` 1.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -52,20 +56,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [La solicitud de un correo corporativo se concede sola, solo a esa dirección](2026-12-26-rfc-conceder-acceso-automatico.md) | `implemented` | 2026-12-26 | services/concesion_automatica.py, db/access_grants.py (resolver_por_regla), v216_access_grants_regla, tests/test_concesion_automatica.py, tests/test_escenario_acceso_automatico.py |
 | [Conceder acceso OAuth desde el producto con auditoría](242-acceso-oauth-dinamico.md) | `implemented` | 2026-09-01 | Revisión `v95_access_grants` (tabla `access_grants`), `db/access_grants.py`, `services/access_grants.py`, las rutas de `api/routes/admin_solicitudes.py` (PATCH con `conceder`, `GET` y `DELETE /grants`) y el callback de `api/routes/auth.py` (`_oauth_access_allowed`). La evidencia son los tests citados junto a cada criterio de aceptación de este RFC; los de `tests/test_access_grants_integration.py` corren contra Postgres. Revisado el 2026-10-09, al cerrar los huecos que encontró la auditoría del issue. |
 | [Recuperación segura de contraseña para cuentas locales](243-recuperacion-contrasena-local.md) | `implemented` | 2026-09-01 | Revisión `v96_password_reset_tokens`, `db/password_reset.py`, `services/password_reset.py` y las rutas `/password-reset/request` y `/password-reset/confirm` de `api/routes/auth.py`, con cuotas por IP y por hash del email (`_password_reset_rate_allowed`). Cada criterio de aceptación cita el test que lo prueba (`tests/test_password_reset.py`, `tests/test_password_reset_limites.py`). Revisado contra el código el 2026-10-09: la auditoría de ese día encontró cinco huecos (política de confirm distinta de la del alta, tokens hermanos vivos tras el cambio, cubo de cuota compartido, canal temporal en request y token en el log del backend `console`) y se cerraron con sus tests. |
-| [Plan integral ejecutable para 7 mejoras transversales (typing, CI tests, markers, migraciones, observabilidad, DX Windows, graphify)](2026-05-28-rfc-plan-integral-7-mejoras.md) | `partially-implemented` | 2026-05-28 | Fase 0 COMPLETADA (2026-06-28); typing strict en todo el código de producción (pyproject.toml, overrides solo para tests/scripts y deps sin stubs); SLIs en docs/sli-slo.md; make doctor; /graph-refresh y hooks de graphify. Falta el alerting de burn-rate de la Fase 4 (verificado 2026-09-19) |
-| [Fase 5 — Conectores autonómicos (PSCP Catalunya primero) y resoluciones TACRC](2026-06-11-rfc-conectores-autonomicos-tacrc.md) | `partially-implemented` | 2026-06-11 | — |
-| [Fase 6 — Modelos predictivos: baja ganadora y probabilidad de adjudicación](2026-06-11-rfc-modelos-predictivos.md) | `partially-implemented` | 2026-06-11 | — |
-| [UX/KPIs · Calendario — datos diarios reales y reorientar a vencimientos accionables](2026-06-16-rfc-ux-calendario.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Calidad de Datos — integridad completa (drops de escritura, fechas, tendencia, DLQ accionable)](2026-06-16-rfc-ux-calidad-datos.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Competidores — trayectoria temporal, señales proactivas y coherencia de filtros](2026-06-16-rfc-ux-competidores.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Detalle — score inline alineado con la paginación (no merge con top-500 disjunto)](2026-06-16-rfc-ux-detalle.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Empresas — perfil con posicionamiento competitivo, trend temporal y drill-down](2026-06-16-rfc-ux-empresas.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Geografía — agregación de provincias en backend (no sample de 500) y drill-down](2026-06-16-rfc-ux-geografia.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Investigador — fidelidad de filtros en búsqueda y citas/feedback del RAG](2026-06-16-rfc-ux-investigador.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Renovaciones — priorizar por riesgo de cambio (modelo de retención), no solo importe](2026-06-16-rfc-ux-renovaciones.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Resumen — deltas consistentes, KPIs accionables y arreglo de CCAA cubiertas](2026-06-16-rfc-ux-resumen.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Tendencias CPV — forecast por CPV (no global) y drill-down](2026-06-16-rfc-ux-tendencias-cpv.md) | `partially-implemented` | 2026-06-16 | — |
-| [UX/KPIs · Tendencias — heatmap real Mes×Estado, banda de forecast theme-safe, drill-down](2026-06-16-rfc-ux-tendencias.md) | `partially-implemented` | 2026-06-16 | — |
 | [Retirada de tres endpoints de analítica sin consumidor y del listado por offset](2026-09-06-rfc-retirada-endpoints-analitica.md) | `partially-implemented` | 2026-09-06 | Fase 1 (deprecación) en el árbol (comprobado el 2026-11-01): [DEPRECADO 2027-01-15] con deprecated=True en api/routes/analytics.py y api/routes/licitaciones/listado.py, y tests/test_deprecacion_cabeceras.py. Falta la fase 2, borrar los cuatro handlers, a partir del 2027-01-15. |
 | [Retirada de lo que la campana dejó de usar (campos de mercado de `GET /notifications`, `POST /notifications/read`), del stream SSE y de `forecast/retendering`](2026-10-23-rfc-retirada-campana-antigua-y-stream.md) | `partially-implemented` | 2026-10-23 | Fase 1 (anuncio) en el árbol (comprobado el 2026-11-01): [DEPRECADO 2027-02-01] en api/routes/notifications.py, api/routes/stream.py y api/routes/analytics.py (forecast/retendering). La fase 2, el borrado, es a partir del 2027-02-01. |
 | [Identidad de las licitaciones de PLACSP: el expediente acotado por el órgano (`placsp:<ID_PLATAFORMA>:<ContractFolderID>`)](2026-10-24-rfc-identidad-placsp-organo-expediente.md) | `partially-implemented` | 2026-10-24 | Fases A y B en el árbol (comprobado el 2026-11-01): v163_identidad_placsp_fase_a, v164_identidad_placsp_rekey, shared/identidad_placsp.py (clave_placsp), su uso en scraper/codice_parser.py, docs/runbooks/rekey-placsp-organo.md y ADR-038. Aplicado en producción (comprobado el 2026-12-27: 0 filas sin órgano y todas las claves con la forma nueva); reingesta y limpieza de hijas hechas el 2026-11-01, y sus scripts y su workflow retirados. Falta retirar la resolución por alias en la API el 2027-04-30. |
@@ -205,7 +195,7 @@ RFC abierto.
 
 ## Reconciliación del 2026-09-06
 
-Barrido del hecho 25 del [plan de arquitectura 2026-09 v2](../plans/2026-09-plan-arquitectura-v2.md)
+Barrido del hecho 25 del plan de arquitectura 2026-09 v2
 (ítem O0.7b). Se comprobó en el árbol cada RFC antes de tocar su `status`; la
 evidencia concreta está en el front matter de cada fichero.
 

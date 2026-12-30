@@ -19,8 +19,7 @@ tags: [adr]
   [ADR-026](ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)
   (la analítica de órganos es uno de sus seis caminos de lectura),
   [ADR-009](ADR-009-framework-conectores-multifuente.md)
-- **Cierra:** D21 y D22 del
-  [plan complementario](../plans/2026-09-plan-arquitectura-v2-complementario.md)
+- **Cierra:** D21 y D22 del plan complementario de arquitectura (2026-09)
 - **Implementa:** C1.1 y C1.2 de ese plan
 
 ---

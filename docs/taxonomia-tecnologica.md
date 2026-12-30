@@ -3,8 +3,10 @@
 Qué labels de tecnología reconoce TenderFlow, de qué tipo es cada uno y por
 qué existe. La fuente de verdad es `config/keywords.py` (`TECHNOLOGY_KEYWORDS`,
 `TECH_CATEGORIAS`, `TECH_LABEL_TIPO`, `TECH_DEFINICIONES`); este documento
-explica el criterio, no lo sustituye. Decisión de producto: plan de arquitectura v2 (2026-09), «no
-salir de TI» — se ensancha la taxonomía por categorías, no por sectores.
+explica el criterio, no lo sustituye. Decisión de producto (D40,
+2026-09-14): TenderFlow es un radar tecnológico para integradores TI, y la
+taxonomía se ensancha dentro de TI, por categorías además de fabricantes, no
+hacia otros sectores.
 
 ## Dos tipos de label
 
@@ -94,7 +96,9 @@ Qué cuenta como TI, antes de decidir a qué familia pertenece (2026-09-27):
 ## Lenguas cooficiales
 
 La PSCP (Catalunya) publica en catalán, Euskadi en euskera y Galicia en
-gallego. Con un diccionario solo en castellano, «desenvolupament de
+gallego. La interfaz está solo en castellano; las otras lenguas se cubren en el
+dato, con el diccionario y el filtro (D44, 2026-09-14). Con un diccionario solo en
+castellano, «desenvolupament de
 programari», «software garapena» o «desenvolvemento de software» no casaban
 con nada, y eso explicaba parte del 0,46 % de positivos de PSCP (ver
 `docs/IMPROVEMENT_BACKLOG.md`, ítem del corpus PSCP).

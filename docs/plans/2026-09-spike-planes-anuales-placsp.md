@@ -8,7 +8,7 @@ tags: [spike, decision, placsp, codice, pre-radar]
 producto puede leer. Su equivalente legal —el anuncio de información previa—
 aparece en el 4,35 % del flujo y en el 42 % de esos casos no anticipa nada.**
 
-T5 del [plan de arquitectura 2026-09](2026-09-plan-arquitectura-v2.md)
+T5 del plan de arquitectura 2026-09
 condicionaba una tercera pata del pre-radar («calendario de compra a partir de
 los planes anuales de contratación de PLACSP») a un spike con muestra, formato
 y decisión. Este documento es ese spike.

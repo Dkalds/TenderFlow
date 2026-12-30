@@ -74,28 +74,17 @@ repositorio.
 escritura doble que nadie propagó. Se revisan, pero no impiden migrar: lo peor
 que hacen es que el usuario vea reaparecer algo que quitó hace meses.
 
-## 1. Mover las lecturas (cambio de código, con PR)
+## 1. Mover las lecturas (`FOLLOWS_LECTURA=true` en Render)
 
-Tres controles siguen leyendo de su tabla:
-
-| Control | Dónde |
-|---|---|
-| Estrella del expediente | `web/src/app/(dashboard)/detalle/_hooks/use-detalle-favoritos.ts` |
-| Botón de empresa vigilada | `web/src/hooks/use-empresas-watchlist.ts` |
-| Descarte del radar | `web/src/app/(dashboard)/radar/_hooks/use-radar-consola.ts` |
-
-El componente destino ya existe y está en producción en el panel de órgano:
-`web/src/components/seguir-boton.tsx`, sobre `web/src/hooks/use-follows.ts`.
-ADR-031 §C es explícito sobre por qué se unifican: *«un control que se comporta
-distinto en dos pantallas es dos controles»*.
-
-Mover uno por PR, no los tres a la vez. Si algo se rompe, lo que hay que poder
-decir es cuál.
+El código está: con el flag encendido, la API decide qué sigue cada persona
+leyendo `follows` (`db/repositories/follows.py`, «Lectura desde `follows`»), y
+la web ya usa un solo control (`web/src/hooks/use-seguimiento.ts`). No hay PR.
+Cambiar una variable en Render redespliega la API.
 
 ## 2. Ventana de observación
 
 Con las lecturas movidas, la escritura doble **sigue puesta**: las tablas
-antiguas siguen recibiendo, así que la vuelta atrás es revertir el PR y nada
+antiguas siguen recibiendo, así que la vuelta atrás es apagar el flag y nada
 más. Dejarla al menos un ciclo de facturación antes del paso 3.
 
 El paso `follows_paridad` sigue corriendo y ahora mide la dirección contraria

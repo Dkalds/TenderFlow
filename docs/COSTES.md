@@ -56,14 +56,12 @@ grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 
 **Facturado mensual: por medir** (a mano: panel de Render → Billing).
 
-**Pendientes de coste conocido en este plan:**
+**Pendientes de coste conocido:**
 
 - No hay servicio `worker` de [ADR-028](adr/ADR-028-cola-de-trabajo-y-worker.md):
   se retiró el 2026-10-19 y ya no se declara en `render.yaml`. El dueño decidió
   el 2026-11-10 no pagarlo y dejar el cron en GitHub Actions
   ([runbook del cutover](runbooks/cutover-cron-al-worker.md), estado revertido).
-- El preview por PR de C3.5 es efímero: su coste es proporcional a las PR
-  abiertas y se anota tras el primer mes de uso real, no antes.
 
 ---
 

@@ -1,7 +1,7 @@
 """O0.6 del plan 2026-09 v2: la superficie no promete lo que el backend no hace.
 
 Cubre los apartados b, c, d y e. Cada test corresponde a un criterio de
-aceptación literal del plan (docs/plans/2026-09-plan-arquitectura-v2.md §4).
+aceptación literal del plan (§4).
 
 Sin BD a propósito: el esquema OpenAPI se construye en proceso, igual que hace
 ``tests/test_export_openapi.py``, así que estos controles corren en el bucle
