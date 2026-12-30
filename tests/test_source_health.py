@@ -135,7 +135,7 @@ def test_con_la_pasada_mal_no_se_dice_que_va_bien(
     """La causa va delante y la fecha hasta la que hay datos, siempre."""
     # La hora se calcula aquí y no en los parámetros, que se evalúan al recoger la suite.
     exito = {"last_success_at": _hace(exito_hace_h)}
-    placsp = _por_id(_con_dato("placsp", 72) | exito | cambios)["placsp"]
+    placsp = _por_id(_con_dato("placsp", 24 * 7) | exito | cambios)["placsp"]
 
     assert placsp.is_degraded
     assert (placsp.warning or "").startswith(empieza_por)
