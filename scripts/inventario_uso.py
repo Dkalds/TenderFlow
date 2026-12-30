@@ -10,10 +10,10 @@ Dos tablas, cada una con su fuente:
 
 ``espacios``
     Aperturas por espacio y por vista a partir del evento ``espacio_abierto``
-    de ``web/src/lib/analytics.ts``. Ese evento va a **Vercel Web Analytics**
-    (``track`` de ``@vercel/analytics``) y no hay forma de leerlo desde el repo:
-    el script lee un CSV exportado del panel (ver ``docs/UX_AUDIT.md``, «Uso
-    por espacio y por vista», para los pasos). Columnas, sin importar
+    de ``web/src/lib/analytics.ts``. Sus totales por día están en la tabla
+    ``uso_diario`` de producción: el script lee un CSV con el resultado de la
+    consulta (``docs/UX_AUDIT.md``, «Uso por espacio y por vista») o el que
+    exporta el panel de Vercel Web Analytics. Columnas, sin importar
     mayúsculas: ``espacio``, ``vista`` (vacía en la fila del total del
     espacio) y una cuenta (``visitantes``/``visitors``, ``sesiones``,
     ``eventos``/``events``/``total``/``count``; si hay varias, gana la primera

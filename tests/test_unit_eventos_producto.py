@@ -63,6 +63,8 @@ def test_pasado_el_techo_un_valor_nuevo_cuenta_como_otro() -> None:
 @pytest.fixture()
 def contadores(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
     total, dimension = MagicMock(), MagicMock()
+    # La escritura en BD la prueba `tests/test_uso_diario_integracion.py`.
+    monkeypatch.setattr(telemetria.uso_diario, "sumar", MagicMock())
     monkeypatch.setattr(telemetria, "producto_eventos_total", total)
     monkeypatch.setattr(telemetria, "producto_eventos_dimension_total", dimension)
     return total, dimension

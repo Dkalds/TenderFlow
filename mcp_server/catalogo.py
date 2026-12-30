@@ -588,6 +588,16 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "adjudicatarios fuera de las tablas donde se corrigen o se borran.",
     ),
     ("client_errors", _V, _OPS, "Errores del cliente web agrupados por huella."),
+    (
+        "uso_diario",
+        _V,
+        _OPS,
+        "Veces que pasó cada evento de uso en un día, sin persona ni organización. El total del "
+        "evento es la fila con `propiedad` vacía; las demás lo reparten y no se suman a él. "
+        "`resumen_enviado` y `aviso_enviado` son correos enviados; de `espacio_abierto`, "
+        "`correo_nuevo` cuenta los correos con algún clic (`resumen` o `aviso`) y "
+        "`resumen_enlace` y `aviso_enlace`, los clics por enlace.",
+    ),
 )
 
 #: Columnas de las tablas ``COLUMNAS_EXCLUIDAS``: ``(permitidas, excluidas)``.
