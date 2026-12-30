@@ -103,9 +103,11 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
 
 ## Brand Commitments
 
-- Nombre: TenderFlow. No encabeza los títulos SEO de la superficie pública.
-  Monograma «TF» con fuente única en `web/src/lib/marca.ts`
-  (`web/src/components/layout/tenderflow-logo.tsx`, `web/public/favicon.svg`).
+- Nombre: Outvey en la web; los correos, la API, el segundo factor y la
+  documentación siguen diciendo TenderFlow. No encabeza los títulos SEO de la
+  superficie pública. Símbolo: una O en dos mitades, de un solo color, con fuente
+  única en `web/src/lib/marca.ts` (`web/src/components/layout/tenderflow-logo.tsx`);
+  `web/public/favicon.svg` lleva un dibujo propio para que el corte se vea a 16 px.
 - Voz: solo castellano peninsular, con tuteo; nada de voseo ni vosotros. La
   interfaz no narra su implementación. Lo verifica
   `web/src/__tests__/voz-de-la-interfaz.test.ts`.
