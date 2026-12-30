@@ -255,6 +255,11 @@ deshacer por descuido:
   cae al fallback de `DATABASE_URL`. El paso 10 del runbook convierte ese aviso
   en error una vez completado el cutover.
 
+El servicio MCP tiene su propio rol, `tenderflow_mcp_app`, y su cutover no depende del
+de la API ([mcp-interno.md](runbooks/mcp-interno.md), paso 6). Mientras no se haga, el
+acceso de clientes no puede encenderse en prod: el arranque lo rechaza si el rol de
+`DATABASE_URL` se salta la RLS.
+
 Alcance de lo que cierra: el DDL (la app deja de poder alterar el schema) y la
 Data API de Supabase (`anon`/`authenticated` quedan en deny-all). El
 aislamiento entre organizaciones es otra cosa: lo aplica la capa de aplicación

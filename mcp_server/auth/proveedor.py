@@ -74,9 +74,8 @@ from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_
 from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, use_totp_code
 from db.users import (
     UsuarioActivo,
-    UsuarioPorId,
     get_active_user_by_email_ci,
-    get_user_by_id,
+    get_active_user_by_id,
 )
 from mcp_server.auth.google import ClienteGoogle
 from mcp_server.perfiles import (
@@ -474,7 +473,7 @@ class ProveedorTenderFlow(
         google: ClienteGoogle,
         *,
         usuarios: Callable[[str], UsuarioActivo | None] = get_active_user_by_email_ci,
-        usuario_por_id: Callable[[int], UsuarioPorId | None] = get_user_by_id,
+        usuario_por_id: Callable[[int], UsuarioActivo | None] = get_active_user_by_id,
         acceso_permitido: Callable[[str], bool] = acceso_oauth_permitido,
         totp_requerido: Callable[[int], bool] = has_confirmed_totp,
         totp_secreto: Callable[[int], Mapping[str, object] | None] = get_totp_secret,
@@ -525,7 +524,7 @@ class ProveedorTenderFlow(
 
     def _admite(
         self,
-        fila: UsuarioActivo | UsuarioPorId | None,
+        fila: UsuarioActivo | None,
         *,
         comprobar_acceso: bool = True,
         perfil: Perfil = "admin",

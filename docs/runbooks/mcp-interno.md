@@ -14,6 +14,7 @@ alternativas: [ADR-036](../adr/ADR-036-acceso-interno-por-mcp.md). Diseño:
 | Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
 | Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado) |
+| Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL). **Creado sin login: falta activarlo** (paso 6); hoy `DATABASE_URL` es la de la API, con el rol dueño |
 | Quién entra | `users.is_admin = 1`, sin `deactivated_at`, y la allowlist de login (`services.access_grants.acceso_oauth_permitido`: `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** o una concesión en `access_grants`) |
 | Despliegue | `.github/workflows/deploy.yml`, secret opcional `RENDER_MCP_DEPLOY_HOOK_URL` |
 
@@ -140,7 +141,7 @@ Google responde `redirect_uri_mismatch` en el login.
 
    | Variable | Valor |
    |---|---|
-   | `DATABASE_URL` | La misma que `tenderflow-api` (rol de la app: tablas OAuth, `users`, auditoría y las tres tools de dominio, con el SQL fijo de los repositorios) |
+   | `DATABASE_URL` | Tablas OAuth, `users`, auditoría y las tools con SQL fijo. Debe ser la de `tenderflow_mcp_app` (paso 6); hoy, la misma que `tenderflow-api` |
    | `DATABASE_SSL_ROOT_CERT` | La misma que la API |
    | `MCP_DATABASE_URL` | El DSN del paso 1 |
    | `APP_PROFILE` | `mcp` (ya en `render.yaml`; perfil propio, ni API ni worker) |
@@ -206,6 +207,8 @@ El mismo servicio atiende un segundo servidor MCP para clientes en
 `https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
 organización, sin SQL ni esquema. Caso de uso: CU-50.
 
+0. **Hacer antes el paso 6.** En prod, con un rol que se salta la RLS, el servicio no
+   arranca con `MCP_CLIENTES_ENABLED` encendido.
 1. En `tenderflow-mcp`: `MCP_CLIENTES_ENABLED=true` y redesplegar. Comprobar:
    `curl -i https://<host>/equipo/mcp` → `401` cuyo `WWW-Authenticate` apunta a
    `/.well-known/oauth-protected-resource/equipo/mcp`.
@@ -226,6 +229,33 @@ como en el paso 4.
 desaparece y ningún token de cliente vale, ni para refrescar. Los de administración
 siguen igual. Quitarlo también de la API para que Ajustes deje de ofrecerlo. Si se
 vuelve a encender antes de 30 días, las conexiones que no se hayan revocado reviven.
+
+### Paso 6 — Rol propio para `DATABASE_URL`
+
+El proceso del MCP usa hoy la `DATABASE_URL` de la API, cuyo rol es dueño del schema y
+se salta la RLS. `tenderflow_mcp_app` lee las tablas del catálogo, las de OAuth, el 2FA y
+la cuota, y solo escribe en OAuth, auditoría, cuota y 2FA
+(`ESCRITURA_SERVICIO` en `mcp_server/catalogo.py`). La RLS por organización sí le afecta.
+
+`migrate.yml` lo crea **sin login** y le reaplica los permisos detrás de cada migración.
+Activarlo es cosa del propietario:
+
+1. Ponerle contraseña y login, con el rol admin:
+
+   ```bash
+   PASS=$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)
+   psql "$DATABASE_ADMIN_URL" -c "ALTER ROLE tenderflow_mcp_app LOGIN PASSWORD '$PASS'"
+   ```
+
+2. En Render → `tenderflow-mcp`, cambiar `DATABASE_URL` a
+   `postgresql://tenderflow_mcp_app.<project-ref>:<contraseña>@<host-del-pooler>:5432/postgres?sslmode=verify-full`.
+   Solo en ese servicio: la API sigue con la suya.
+3. Comprobar que una tool responde, que `GET /metrics` contesta y que la conexión es la
+   nueva: `SELECT usename, count(*) FROM pg_stat_activity GROUP BY 1`.
+
+**Vuelta atrás:** la `DATABASE_URL` anterior. El rol puede quedarse creado.
+Un `42501` en los logs del MCP es un permiso que falta en `LECTURA_SERVICIO` o
+`ESCRITURA_SERVICIO`: se añade ahí y se regenera el SQL, no se concede a mano.
 
 ---
 

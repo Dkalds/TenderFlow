@@ -573,6 +573,36 @@ def test_main_aborta_en_prod_si_falta_config(monkeypatch: pytest.MonkeyPatch) ->
     assert arrancado == []
 
 
+@pytest.mark.parametrize(
+    ("entorno", "clientes", "rol", "arranca"),
+    [
+        ("prod", "true", "postgres", False),
+        ("prod", "true", None, True),
+        ("prod", "", "postgres", True),
+        ("dev", "true", "postgres", True),
+    ],
+)
+def test_main_no_abre_a_clientes_en_prod_con_un_rol_que_se_salta_la_rls(
+    monkeypatch: pytest.MonkeyPatch, entorno: str, clientes: str, rol: str | None, arranca: bool
+) -> None:
+    from config import settings
+    from mcp_server import __main__ as principal
+
+    monkeypatch.setattr(settings, "ENV", entorno)
+    monkeypatch.setenv("MCP_CLIENTES_ENABLED", clientes)
+    monkeypatch.setattr(principal, "validar_configuracion", list)
+    monkeypatch.setattr(principal, "crear_app", object)
+    monkeypatch.setattr(principal, "rol_salta_rls", lambda: rol)
+    arrancado: list[object] = []
+    monkeypatch.setattr(principal.uvicorn, "run", lambda *a, **k: arrancado.append(a))
+    if arranca:
+        principal.main()
+    else:
+        with pytest.raises(SystemExit, match="postgres"):
+            principal.main()
+    assert bool(arrancado) is arranca
+
+
 def test_main_arranca_uvicorn_en_el_puerto(monkeypatch: pytest.MonkeyPatch) -> None:
     import uvicorn
 
@@ -719,16 +749,16 @@ def test_validar_api_key_metricas_valida_scope_admin_y_error_bd(
         ),
     )
     monkeypatch.setattr(svc_auth, "get_stored_hash", lambda _id: clave_hash)
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
     assert svc_auth.validar_api_key_metricas(clave) == (True, 200)
     assert svc_auth.validar_api_key_metricas("otra") == (False, 401)
 
     # Titular no admin → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
     assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
 
     # Scope insuficiente → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
     monkeypatch.setattr(
         svc_auth,
         "lookup_active_key",

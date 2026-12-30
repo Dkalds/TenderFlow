@@ -37,16 +37,23 @@ __all__ = [
     "CATALOGO",
     "COLUMNAS_REVISADAS",
     "DOMINIOS",
+    "ESCRITURA_SERVICIO",
+    "LECTURA_SERVICIO",
     "ROL_MCP",
+    "ROL_SERVICIO",
     "EntradaCatalogo",
     "Visibilidad",
     "entrada_visible",
     "sentencias_grants",
+    "sentencias_grants_servicio",
     "sentencias_rol",
+    "sentencias_rol_servicio",
     "tablas_visibles",
 ]
 
 ROL_MCP = "tenderflow_mcp"
+#: Rol del proceso (su ``DATABASE_URL``): OAuth, auditoría y las tools con SQL fijo.
+ROL_SERVICIO = "tenderflow_mcp_app"
 POLITICA_LECTURA = "tenderflow_mcp_read"
 
 
@@ -673,13 +680,57 @@ def sentencias_rol(rol: str = ROL_MCP) -> list[str]:
     return mcp_rol.sentencias_rol(rol)
 
 
+#: Tablas ocultas que el proceso del MCP sí lee: su OAuth, el 2FA del
+#: consentimiento, la cuota, la cabecera de las cadenas de auditoría y las claves
+#: de API (solo su hash), que protegen ``/metrics``.
+LECTURA_SERVICIO: tuple[str, ...] = (
+    "api_keys",
+    "audit_chain_state",
+    "mcp_oauth_clients",
+    "mcp_oauth_tokens",
+    "rate_limits",
+    "totp_recovery_codes",
+    "totp_secrets",
+)
+
+#: Lo único que el proceso escribe. ``audit_log`` recibe las conexiones y
+#: desconexiones de clientes; el resto de la auditoría va a ``mcp_audit_log``.
+ESCRITURA_SERVICIO: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "audit_chain_state": ("INSERT", "UPDATE"),
+        "audit_log": ("INSERT",),
+        "mcp_audit_log": ("INSERT",),
+        "mcp_oauth_clients": ("INSERT", "UPDATE", "DELETE"),
+        "mcp_oauth_tokens": ("INSERT", "UPDATE", "DELETE"),
+        "rate_limits": ("INSERT", "DELETE"),
+        "totp_recovery_codes": ("UPDATE",),
+        "totp_secrets": ("UPDATE",),
+    }
+)
+
+
+def sentencias_rol_servicio(rol: str = ROL_SERVICIO) -> list[str]:
+    """El rol del proceso; ver :func:`db.mcp_rol.sentencias_rol_servicio`."""
+    return mcp_rol.sentencias_rol_servicio(rol)
+
+
+def sentencias_grants_servicio(rol: str = ROL_SERVICIO, schema: str = "public") -> list[str]:
+    """Lo que el proceso lee y escribe; ver :func:`db.mcp_rol.sentencias_grants_servicio`."""
+    lectura = [*_lectura_visible(), *((tabla, None) for tabla in LECTURA_SERVICIO)]
+    return mcp_rol.sentencias_grants_servicio(rol, schema, lectura, ESCRITURA_SERVICIO, rol)
+
+
 def sentencias_grants(rol: str = ROL_MCP, schema: str = "public") -> list[str]:
     """``GRANT`` y política RLS de las tablas visibles; ver :func:`db.mcp_rol.sentencias_grants`."""
-    tablas = [
+    return mcp_rol.sentencias_grants(rol, schema, _lectura_visible(), POLITICA_LECTURA)
+
+
+def _lectura_visible() -> list[tuple[str, tuple[str, ...] | None]]:
+    """``(tabla, columnas)`` de las tablas visibles; ``None`` = la tabla entera."""
+    return [
         (
             e.tabla,
             e.columnas_permitidas if e.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS else None,
         )
         for e in tablas_visibles()
     ]
-    return mcp_rol.sentencias_grants(rol, schema, tablas, POLITICA_LECTURA)

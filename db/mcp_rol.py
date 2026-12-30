@@ -1,8 +1,9 @@
-"""SQL del rol de solo lectura del MCP interno (``tenderflow_mcp``).
+"""SQL de los roles del MCP: ``tenderflow_mcp`` (SQL libre) y ``tenderflow_mcp_app`` (el proceso).
 
-Solo **genera cadenas**: nada aquí abre una conexión. Las ejecuta un humano con
-el rol dueño (``scripts/setup_pg_role_mcp.sql``, generado por
-``scripts/gen_mcp_grants.py``) o un test contra un rol efímero.
+Las funciones ``sentencias_*`` solo **generan cadenas**. Las ejecuta el rol dueño
+(``scripts/setup_pg_role_mcp.sql``, generado por ``scripts/gen_mcp_grants.py``) o
+un test contra un rol efímero. La única que consulta la base es
+:func:`rol_salta_rls`.
 
 Qué tablas y columnas se conceden no se decide aquí: lo decide el catálogo de
 ``mcp_server/catalogo.py``, que llama a estas funciones con su lista de tablas
@@ -16,9 +17,17 @@ comillas dobles o como literal: la lista blanca no admite ni ``'`` ni ``"``.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
-__all__ = ["sentencias_grants", "sentencias_rol"]
+from db.connection import connect_read
+
+__all__ = [
+    "rol_salta_rls",
+    "sentencias_grants",
+    "sentencias_grants_servicio",
+    "sentencias_rol",
+    "sentencias_rol_servicio",
+]
 
 _IDENTIFICADOR = re.compile(r"[a-z_][a-z0-9_]*")
 
@@ -82,7 +91,6 @@ def sentencias_grants(
     """
     r = _ident(rol)
     s = _ident(schema)
-    _ident(politica)
     for tabla, columnas in tablas:
         _ident(tabla)
         for c in columnas or ():
@@ -112,9 +120,23 @@ def sentencias_grants(
             sentencias.append(f"GRANT SELECT ({lista}) ON {s}.{t} TO {r}")
         else:
             sentencias.append(f"GRANT SELECT ON {s}.{t} TO {r}")
-    # Las tablas tienen RLS activo (v52): sin política el rol vería cero filas.
-    # ``IF NOT EXISTS`` porque ``CREATE POLICY`` no admite ``OR REPLACE``.
     sentencias.append(
+        _politicas(
+            rol, schema, [tabla for tabla, _ in tablas], politica, "FOR SELECT TO %I USING (true)"
+        )
+    )
+    return sentencias
+
+
+def _politicas(rol: str, schema: str, tablas: Sequence[str], politica: str, regla: str) -> str:
+    """Crea ``politica`` para ``rol`` en cada tabla que no la tenga.
+
+    Las tablas tienen RLS activo (v52): sin política el rol vería cero filas.
+    ``IF NOT EXISTS`` porque ``CREATE POLICY`` no admite ``OR REPLACE``.
+    """
+    _ident(politica)
+    nombres = ", ".join(f"'{tabla}'" for tabla in tablas)
+    return (
         "DO $$\n"
         "DECLARE t text;\n"
         "BEGIN\n"
@@ -125,11 +147,76 @@ def sentencias_grants(
         f"              AND policyname = '{politica}' AND '{rol}' = ANY (roles)\n"
         "        ) THEN\n"
         "            EXECUTE format(\n"
-        f"                'CREATE POLICY {politica} ON %I.%I FOR SELECT TO %I USING (true)',\n"
+        f"                'CREATE POLICY {politica} ON %I.%I {regla}',\n"
         f"                '{schema}', t, '{rol}'\n"
         "            );\n"
         "        END IF;\n"
         "    END LOOP;\n"
         "END $$"
     )
+
+
+def sentencias_rol_servicio(rol: str) -> list[str]:
+    """El rol con el que corre el proceso del MCP (su ``DATABASE_URL``), sin login.
+
+    ``NOLOGIN`` a propósito: ``migrate.yml`` reaplica este SQL solo, y un rol con
+    la contraseña de ejemplo del fichero sería una puerta abierta. Lo activa el
+    propietario con ``ALTER ROLE … LOGIN PASSWORD`` (docs/runbooks/mcp-interno.md);
+    como aquí no se vuelve a tocar ``LOGIN``, reaplicar no lo desactiva.
+
+    Los timeouts los fija el pool de ``db/connection.py``. Diez conexiones: dos
+    pools de dos, por dos instancias mientras dura un deploy, y margen.
+    """
+    r = _ident(rol)
+    return [
+        f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{rol}') "
+        f"THEN CREATE ROLE {r} NOLOGIN; END IF; END $$",
+        "DO $$ BEGIN IF (SELECT rolsuper FROM pg_roles WHERE rolname = "
+        f"'{rol}') THEN RAISE EXCEPTION '{rol} no puede ser superusuario'; "
+        "END IF; END $$",
+        f"ALTER ROLE {r} NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION "
+        "NOBYPASSRLS CONNECTION LIMIT 10",
+        f"ALTER ROLE {r} SET search_path = pg_catalog, public",
+    ]
+
+
+def sentencias_grants_servicio(
+    rol: str,
+    schema: str,
+    lectura: Sequence[tuple[str, tuple[str, ...] | None]],
+    escritura: Mapping[str, tuple[str, ...]],
+    politica: str,
+) -> list[str]:
+    """Lectura de ``lectura`` y, además, los privilegios de ``escritura`` por tabla.
+
+    Las políticas que se crean son permisivas (``true``): el rol sigue acotado por
+    las restrictivas ``tenant_guard_*`` de v128, que es justo lo que un rol con
+    ``BYPASSRLS`` se salta.
+    """
+    r, s = _ident(rol), _ident(schema)
+    sentencias = sentencias_grants(rol, schema, lectura, f"{politica}_read")
+    for tabla, privilegios in escritura.items():
+        if not set(privilegios) <= {"INSERT", "UPDATE", "DELETE"}:
+            raise ValueError(f"Privilegio no admitido en {tabla}: {privilegios}")
+        sentencias.append(f"GRANT {', '.join(privilegios)} ON {s}.{_ident(tabla)} TO {r}")
+    sentencias.append(f"GRANT USAGE ON ALL SEQUENCES IN SCHEMA {s} TO {r}")
+    sentencias.append(
+        _politicas(
+            rol,
+            schema,
+            list(escritura),
+            f"{politica}_write",
+            "FOR ALL TO %I USING (true) WITH CHECK (true)",
+        )
+    )
     return sentencias
+
+
+def rol_salta_rls() -> str | None:
+    """Nombre del rol de ``DATABASE_URL`` si ignora la RLS (superusuario o ``BYPASSRLS``)."""
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT rolname FROM pg_catalog.pg_roles "
+            "WHERE rolname = current_user AND (rolsuper OR rolbypassrls)"
+        ).fetchone()
+    return str(fila[0]) if fila else None

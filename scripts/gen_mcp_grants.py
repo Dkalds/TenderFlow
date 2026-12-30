@@ -22,7 +22,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from mcp_server.catalogo import ROL_MCP, sentencias_grants, sentencias_rol  # noqa: E402
+from mcp_server.catalogo import (  # noqa: E402
+    ROL_MCP,
+    ROL_SERVICIO,
+    sentencias_grants,
+    sentencias_grants_servicio,
+    sentencias_rol,
+    sentencias_rol_servicio,
+)
 
 SALIDA = _REPO_ROOT / "scripts" / "setup_pg_role_mcp.sql"
 
@@ -78,6 +85,13 @@ def generar() -> str:
         "\n-- ── 3. Privilegios de lectura y política RLS ───────────────────────────────\n"
     )
     partes.extend(f"{s};\n" for s in sentencias_grants(ROL_MCP, "public"))
+    partes.append(
+        "\n-- ── 4. Rol del proceso del MCP (su DATABASE_URL) ────────────────────────────\n"
+        "-- Nace sin login ni contraseña; lo activa el propietario a mano:\n"
+        "-- docs/runbooks/mcp-interno.md, «Rol propio para DATABASE_URL».\n"
+    )
+    partes.extend(f"{s};\n" for s in sentencias_rol_servicio(ROL_SERVICIO))
+    partes.extend(f"{s};\n" for s in sentencias_grants_servicio(ROL_SERVICIO, "public"))
     return "".join(partes)
 
 
