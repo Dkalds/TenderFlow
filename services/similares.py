@@ -143,9 +143,9 @@ def _solape(a: str | None, b: str | None) -> float:
 def _baja(importe: float | None, adjudicado: float | None) -> float | None:
     """Baja del predecesor, o `None` si no se puede calcular con honestidad.
 
-    Usa `importe_base_sin_iva` cuando la fila la trae (C1.1): mezclar bases haría
-    que una baja del 21 % pudiera ser exactamente el IVA — el defecto que
-    ADR-032 corrigió y que no tiene sentido reintroducir aquí.
+    `importe` es el presupuesto de lo adjudicado, no el `importe` que se enseña: lo
+    decide `db.sql_fragments.PRESUPUESTO_DE_LA_BAJA_SQL` y llega nulo si el par no se
+    puede comparar.
     """
     if not importe or not adjudicado or importe <= 0:
         return None
@@ -197,7 +197,7 @@ def _a_candidato(fila: dict[str, Any], score: float, *, con_adjudicacion: bool) 
         adjudicatario=fila.get("adjudicatario") if con_adjudicacion else None,
         importe_adjudicado=adjudicado,
         fecha_adjudicacion=fila.get("fecha_adjudicacion") if con_adjudicacion else None,
-        baja_pct=_baja(importe, adjudicado) if con_adjudicacion else None,
+        baja_pct=_baja(fila.get("presupuesto_de_la_baja"), adjudicado),
         adjudicatario_clave=fila.get("adjudicatario_clave") if con_adjudicacion else None,
         adjudicatario_empresa_id=(
             fila.get("adjudicatario_empresa_id") if con_adjudicacion else None

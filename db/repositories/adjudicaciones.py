@@ -10,7 +10,7 @@ from db.database import connect_read
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
 from db.repositories.base import count_where, csv_values, rows_to_dicts, typed_rows
 from db.sql_fragments import (
-    BASE_COMPARABLE_SQL,
+    PRESUPUESTO_DE_LA_BAJA_SQL,
     escape_like,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
@@ -126,6 +126,7 @@ class MejorAdjudicacionRow(TypedDict):
     nombre: str
     importe_adjudicado: float | None
     fecha_adjudicacion: str | None
+    #: El presupuesto contra el que se mide su baja; nulo si no se puede comparar.
     importe_licitacion: float | None
 
 
@@ -325,7 +326,7 @@ class AdjudicacionRepository:
         # el segmento. Son dos columnas de la misma fila ya unida: traerlas aquí
         # evita una segunda consulta, y los demás consumidores las ignoran.
         "l.cpv, l.titulo, "
-        f"{BASE_COMPARABLE_SQL} AS presupuesto_efectivo, "
+        f"{PRESUPUESTO_DE_LA_BAJA_SQL} AS presupuesto_efectivo, "
         "e.nombre_canonico AS empresa_nombre_master, "
         "e.nif_canonico AS empresa_nif_master, "
         "e.grupo_id AS empresa_grupo_id, "
@@ -671,8 +672,8 @@ class AdjudicacionRepository:
             "SELECT DISTINCT ON (a.licitacion_id) "
             f"       a.licitacion_id, {_EMPRESA_KEY_SQL} AS nombre, "
             "       a.importe_adjudicado, a.fecha_adjudicacion, "
-            "       l.importe AS importe_licitacion "
-            f"{_GRAPH_FROM}"
+            f"      {PRESUPUESTO_DE_LA_BAJA_SQL} AS importe_licitacion "
+            f"{_GRAPH_FROM} LEFT JOIN lotes lo ON lo.id = a.lote_id "
             f"WHERE a.licitacion_id = ANY(%s) AND {where} AND l.organo_contratacion = %s "
             "ORDER BY a.licitacion_id, a.importe_adjudicado DESC NULLS LAST, a.id "
             "LIMIT %s"

@@ -36,6 +36,8 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BAJA_PCT_SQL,
     BASE_COMPARABLE_SQL,
+    NO_ES_PARCIAL_SQL,
+    PUJA_CON_PRESUPUESTO_SQL,
     SIN_IVA_CONOCIDO_SQL,
     TOLERANCIA_SOBRECOSTE,
     VALID_PAIR_LOTE,
@@ -335,7 +337,9 @@ class DatosRivales(TypedDict):
 _BAJA_MINIMA = f"(({BASE_COMPARABLE_SQL}) - a.oferta_minima) / ({BASE_COMPARABLE_SQL}) * 100"
 _OFERTA_MINIMA_VALIDA = (
     f"({BASE_COMPARABLE_SQL}) > 0 AND a.oferta_minima > 0 "
-    f"AND a.oferta_minima <= ({BASE_COMPARABLE_SQL}) * {TOLERANCIA_SOBRECOSTE}"
+    f"AND a.oferta_minima <= ({BASE_COMPARABLE_SQL}) * {TOLERANCIA_SOBRECOSTE} "
+    # La oferta más baja por una parte tampoco se mide contra el total.
+    f"AND {PUJA_CON_PRESUPUESTO_SQL} AND {NO_ES_PARCIAL_SQL}"
 )
 
 # Las piezas del ranking de rivales, compartidas entre el de un segmento

@@ -60,8 +60,9 @@ def baja_media_organo(
         "1. Resuelve el órgano en `organos` / `organo_aliases` (por `organo_id` y `dir3`).\n"
         "2. Cruza `adjudicaciones a` con `licitaciones_unicas l` (sin duplicados) y no mezcles bases de IVA: exige `l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva > 0` "
         "y `a.lote_id IS NULL` (o compara contra `lotes.importe` si analizas por lote).\n"
-        "3. Descarta outliers de fuente (`a.importe_adjudicado > 0 AND a.importe_adjudicado <= l.importe_base_sin_iva * 1.5`), "
-        "y excluye `l.fuente = 'ted'` (TED no publica presupuesto base).\n"
+        "3. Cuenta solo la puja por todo su presupuesto, con el SQL de la baja del glosario: adjudicado entre "
+        "el 5 % y el 150 % de la base; fuera `l.fuente = 'ted'`, `l.estado = 'AGR'`, la que comparte contrato y "
+        "lote con otra de importe distinto o sin importe, y la que no dice su lote si el expediente publica dos o más.\n"
         "4. Usa `round(expr::numeric, 2)` (los importes son `double precision`).\n"
         + (
             f"5. Para tecnología `{tecnologia}`, comprueba tanto `licitaciones.tecnologia` como "

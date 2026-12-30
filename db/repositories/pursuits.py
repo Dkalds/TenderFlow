@@ -13,8 +13,10 @@ from db.database import connect, connect_read, now_utc_iso
 from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    BASE_DECLARADA_SQL,
     FOLD_TABLE,
     PLAZO_EFECTIVO_SQL,
+    PRESUPUESTO_DE_LA_BAJA_SQL,
     dia_plazo_sql,
     empresa_key_sql,
     escape_like,
@@ -1761,14 +1763,10 @@ class PursuitRepository:
                 f"      {_IMPORTE_DEL_PURSUIT_SQL} AS importe, "
                 f"      {_PRESUPUESTO_DEL_PURSUIT_SQL} AS presupuesto, "
                 # Lo adjudicado tiene su propio lote aunque ofertáramos al
-                # expediente entero. Sin lote en un expediente que los tiene, no
-                # se sabe contra qué presupuesto se mide.
-                "       CASE WHEN lote_adj.importe_tipo = 'sin_iva' THEN lote_adj.importe "
-                "            WHEN a.lote_id IS NULL AND l.importe_tipo = 'sin_iva' "
-                "                 AND NOT EXISTS (SELECT 1 FROM lotes x "
-                "                      WHERE x.licitacion_id = p.licitacion_id) "
-                "                 THEN l.importe_base_sin_iva "
-                "       END AS presupuesto_adjudicado, "
+                # expediente entero: este `lo` tapa el de la oportunidad.
+                f"      (SELECT CASE WHEN {BASE_DECLARADA_SQL} THEN {PRESUPUESTO_DE_LA_BAJA_SQL} END "
+                "        FROM (VALUES (1)) una(fila) LEFT JOIN lotes lo ON lo.id = a.lote_id"
+                "       ) AS presupuesto_adjudicado, "
                 "       p.offer_price_eur, p.outcome, "
                 "       a.importe_adjudicado, a.fecha_adjudicacion, "
                 # NIF y `empresa_id` crudos del adjudicatario: la clave de
@@ -1781,7 +1779,6 @@ class PursuitRepository:
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 f"{_LOTE_DEL_PURSUIT_JOIN}"
                 f"LEFT JOIN adjudicaciones a ON {_ADJUDICACION_DEL_PURSUIT_SQL} "
-                "LEFT JOIN lotes lote_adj ON lote_adj.id = a.lote_id "
                 "WHERE p.organization_id = %s "
                 "  AND p.submitted_at IS NOT NULL "
                 "  AND p.identified_at >= %s "

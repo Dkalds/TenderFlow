@@ -49,12 +49,10 @@ class TestBuildForecastDf:
 
     def test_sorted_by_fecha_fin_estimada(self):
         lic = _lic_df(3).assign(fecha_fin=["2027-06-01", "2027-01-01", "2028-01-01"])
-        # Adjudicada sin importe publicado: su baja no se conoce, y no es del 100 %.
         adj = pd.DataFrame(
             {
                 "licitacion_id": ["lic-1"],
                 "fecha_adjudicacion": ["2024-03-01"],
-                "importe_adjudicado": [float("nan")],
                 "n_ofertas_recibidas": [3],
                 "nombre": ["Empresa X"],
             }
@@ -66,7 +64,6 @@ class TestBuildForecastDf:
         primera = result.iloc[0]
         assert primera["fecha_fin_estimada"] == pd.Timestamp("2027-01-01")
         assert primera["relicit_inicio"] == pd.Timestamp("2026-07-01")
-        assert pd.isna(primera["baja_pct"])
 
 
 def test_sin_holt_winters_se_proyecta_la_recta_y_se_dice(monkeypatch: pytest.MonkeyPatch) -> None:

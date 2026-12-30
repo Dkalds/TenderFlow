@@ -125,16 +125,14 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo para las verificaciones; medio para cualquier cambio en el camino por el que la ingesta y la API cargan el modelo.
 - **Historial:** cronología (runs, SHAs, medidas del rescore) en `git show 1e2aef2:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
-### [P2] La auditoría de verdad del dato avisa cada día de tres umbrales y nadie la lee
-- **Estado actual (2026-12-30):** `código` — `domain-truth.yml` sale en verde, pero desde al menos el 2026-10-01 manda cada día el mismo aviso. El del 2026-12-29 (run 52557342242): UTE 1,15 % de las adjudicaciones (1.527 de 132.495; límite 0,02 %), 10,33 puntos entre la baja por adjudicación (23,9 %) y la agregada por licitación (13,6 %; límite 1,23), y 701 licitaciones con importe y sin tipo, que son los negativos del entrenamiento SAP.
+### [P3] Confirmar en producción los umbrales nuevos de verdad del dato
+- **Estado actual (2026-12-30):** `medir` — corregido en código ([ADR-049](adr/ADR-049-cada-umbral-tiene-consecuencia.md)): cada umbral declara su consecuencia, avisa una vez por cambio y se recalibra solo; la UTE no cuenta acuerdos marco, los negativos sembrados salen de la cuenta y la baja que se enseña ya no mide adjudicaciones parciales. Los umbrales de partida salen de cifras del 2026-12-30, no de una medición con el código nuevo.
+- **Medido (2026-12-30, universo tecnológico con base sin IVA):** sin lotes publicados, 25.190 adjudicaciones (25.073 de importe único); con lote, 12.500 (12.060 de importe único, 64 con hermana sin importe); sin decir el lote, 3 con varios publicados y 1 con uno solo. Ningún par difiere en céntimos. La baja media pasa de 13,65 % (28.861 filas) a 11,84 % (27.528): fuera, 589 de TED, 338 parciales, 316 precios unitarios, 89 con un importe que no es la base y 1 sin decir el lote.
 - **Área:** services/verdad_dominio.py, db/domain_truth_audit.py
-- **Problema:** los límites se calibraron el 2026-09-18 sobre el censo catalán entero, que se purgó días después: el denominador ya es otro. El de UTE además mide mal: 1.173 de las 1.553 filas marcadas el 2026-12-30 están en grupos de cuatro o más NIF con el mismo importe, que apuntan a acuerdos marco con varios adjudicatarios y no a una UTE (sin comprobar uno a uno).
-- **Acceptance criteria:**
-  - Decidido, con una muestra, si la UTE separa los acuerdos marco, y si el delta de la baja es solo el efecto de los lotes sobre el corpus nuevo o un error de cálculo que se enseña en pantalla.
-  - Los 701 negativos SAP, fuera de la cuenta o con su tipo.
-  - Umbrales recalibrados con una semana medida y el motivo en `services/verdad_dominio.py`; una semana sin aviso si nada cambia.
-- **Files de partida:** [services/verdad_dominio.py](../services/verdad_dominio.py), [db/domain_truth_audit.py](../db/domain_truth_audit.py), [scripts/audit_domain_truth.py](../scripts/audit_domain_truth.py)
-- **Riesgo:** bajo — recalibrar sin mirar la causa taparía un defecto real en la baja que ve el usuario.
+- **Problema:** el límite de la UTE (0,29 %) es una cota y nadie ha mirado, uno a uno, si los grupos de cuatro o más empresas son acuerdos marco. El de las adjudicaciones fuera de la baja (4,9 %) sale de la muestra del 20 %.
+- **Acceptance criteria:** una semana de `domain-truth.yml` sin repetir avisos, `pct_excluidas` medido con toda la base y dentro de su límite, y una muestra de `filas_de_marco` contrastada con su anuncio.
+- **Files de partida:** [services/recalibracion_verdad.py](../services/recalibracion_verdad.py), [db/domain_truth_audit.py](../db/domain_truth_audit.py)
+- **Riesgo:** bajo — solo lectura.
 
 ### [P2] Medir en producción los documentos de TED y PSCP tras el despliegue
 - **Estado actual (2026-12-30):** `mixto` — La lectura de documentos y condiciones de TED y PSCP está desplegada; quedan mediciones, dos acciones y tres flecos. Medir: las condiciones de TED y de la PSCP, y si drenan los documentos reencolados (viñetas de abajo). Propietario: lanzar los dos pases del atraso de la PSCP que da su apartado de [cobertura](regional-source-coverage.md#criterios-solvencia-y-lotes-de-la-pscp-desde-el-2026-12-26) (90.682 filas sin procedimiento) y decidir la asimetría de CPV. Código: el lote de la adjudicación de la PSCP, el procedimiento y el peso del precio que solo están en el aviso TED y, opcional, `EsperadasPorTed` en agregadas.

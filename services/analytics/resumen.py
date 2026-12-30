@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 from pydantic import BaseModel, Field
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.bajas import bajas_de_expedientes
 from db.repositories.kpi_snapshots import read_overview_snapshot_for
 from observability.logging import get_logger
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO
@@ -355,31 +356,15 @@ def get_sankey_flow(filters: SankeyFilters) -> SankeyResult:
 
 
 def get_top_licitaciones(filters: TopLicitacionesFilters) -> TopLicitacionesResult:
-    """Top N licitaciones by importe (ORDER BY … LIMIT en Postgres).
-
-    La baja replica la fórmula del pandas original, que comparaba la suma de
-    ``importe_adjudicado`` del grupo contra la suma de la columna
-    ``importe_licitacion`` del join (``n_adj * importe`` de la licitación).
-    """
+    """Top N licitaciones by importe (ORDER BY … LIMIT en Postgres)."""
     log.info("analytics_top_licitaciones_start", n=filters.n)
     rows = _repo.resumen_top_licitaciones(_to_repo_filters(filters), n=filters.n)
+    bajas = bajas_de_expedientes([r["id_externo"] for r in rows])
 
     items = []
     for r in rows:
-        baja: float | None = None
-        n_adj = int(r.get("n_adj") or 0)
         importe = r.get("importe")
-        if n_adj > 0 and importe:
-            # Baja agregada del expediente: todo lo adjudicado (suma de sus lotes)
-            # contra el presupuesto ÚNICO del expediente. El denominador era
-            # ``n_adj * importe`` — replicaba el bug del pandas original que sumaba
-            # ``importe_licitacion`` del join (una copia de ``l.importe`` por fila),
-            # inflando el divisor n veces: con 4 lotes adjudicados al completo daba
-            # ~75% de baja en vez de ~0%. Para n_adj=1 el valor no cambia.
-            imp_lic = float(importe)
-            sum_adj = float(r.get("sum_adj") or 0.0)
-            if imp_lic > 0:
-                baja = float((1 - sum_adj / imp_lic) * 100)
+        baja = bajas.get(r["id_externo"])
         items.append(
             TopLicitacionItem(
                 id_externo=str(r["id_externo"]),
@@ -388,7 +373,7 @@ def get_top_licitaciones(filters: TopLicitacionesFilters) -> TopLicitacionesResu
                 importe=float(importe) if importe is not None else None,
                 estado=r.get("estado"),
                 adjudicatario=r.get("adjudicatario"),
-                baja_pct=baja,
+                baja_pct=baja["baja_pct"] if baja else None,
             )
         )
 

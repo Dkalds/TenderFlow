@@ -8498,7 +8498,7 @@ export interface components {
         CompetitiveCompanyAwardDTO: {
             /**
              * Baja Pct
-             * @description Baja contra `presupuesto_comparable`, en %. Nula si el adjudicado es 0 o supera 1,5 veces ese presupuesto (par imposible).
+             * @description Baja contra `presupuesto_comparable`, en %. Nula si no se puede medir: el adjudicado es 0, menos del 5 % o más de 1,5 veces ese presupuesto, cubre solo una parte de él, o la fuente no publica un presupuesto base (TED).
              */
             baja_pct?: number | null;
             /** Ccaa */

@@ -197,8 +197,9 @@ class CompetitiveCompanyAwardDTO(BaseModel):
     baja_pct: float | None = Field(
         default=None,
         description=(
-            "Baja contra `presupuesto_comparable`, en %. Nula si el adjudicado es 0 "
-            "o supera 1,5 veces ese presupuesto (par imposible)."
+            "Baja contra `presupuesto_comparable`, en %. Nula si no se puede medir: el "
+            "adjudicado es 0, menos del 5 % o más de 1,5 veces ese presupuesto, cubre "
+            "solo una parte de él, o la fuente no publica un presupuesto base (TED)."
         ),
     )
     n_ofertas_recibidas: int | None = Field(default=None, ge=0)

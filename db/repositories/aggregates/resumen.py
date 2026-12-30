@@ -47,8 +47,6 @@ class TopLicitacionFila(TypedDict):
     importe: float
     estado: str | None
     adjudicatario: str | None
-    sum_adj: float | None
-    n_adj: int
 
 
 class ResumenMixin:
@@ -183,28 +181,14 @@ class ResumenMixin:
     def resumen_top_licitaciones(
         self, filters: LicitacionesFilters, *, n: int
     ) -> list[TopLicitacionFila]:
-        """Top-N por importe con adjudicatario y agregados de adjudicación.
-
-        ``adjudicatario`` es el primer nombre no nulo del grupo (determinista
-        por id de fila); ``sum_adj`` (total adjudicado del expediente) y ``n_adj``
-        (nº de adjudicaciones/lotes) permiten al servicio calcular la baja
-        agregada como ``1 - sum_adj / l.importe`` — todo lo adjudicado contra el
-        presupuesto ÚNICO del expediente. NO multiplicar el presupuesto por
-        ``n_adj``: eso replicaba el bug del pandas original, que sumaba
-        ``importe_licitacion`` una vez por fila del join (n_adj * importe).
-        """
+        """Top-N por importe con adjudicatario: el primer nombre no nulo por id de fila."""
         where, params = _build_where(filters, presentacion=True)
         sql = (
             "SELECT l.id_externo, l.titulo, l.organo_contratacion, l.importe, l.estado, "
-            "       adj.nombre AS adjudicatario, adj.sum_adj, adj.n_adj "
+            "       (SELECT a.nombre FROM adjudicaciones a "
+            "        WHERE a.licitacion_id = l.id_externo AND a.nombre IS NOT NULL "
+            "        ORDER BY a.id LIMIT 1) AS adjudicatario "
             "FROM licitaciones l "
-            "LEFT JOIN LATERAL ("
-            "  SELECT (SELECT a2.nombre FROM adjudicaciones a2 "
-            "          WHERE a2.licitacion_id = l.id_externo AND a2.nombre IS NOT NULL "
-            "          ORDER BY a2.id LIMIT 1) AS nombre, "
-            "         SUM(a.importe_adjudicado) AS sum_adj, COUNT(*) AS n_adj "
-            "  FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo "
-            ") adj ON TRUE "
             "WHERE " + where + " AND l.importe IS NOT NULL "
             "ORDER BY l.importe DESC LIMIT %s"
         )
