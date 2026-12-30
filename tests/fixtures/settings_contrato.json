@@ -301,7 +301,7 @@
       "default": "Path('data')",
       "default_factory": "None",
       "metadata": "[]",
-      "tipo": "<class 'pathlib._local.Path'>",
+      "tipo": "<class 'pathlib.Path'>",
       "validation_alias": "None"
     },
     "DB_CONNECT_TIMEOUT": {
@@ -485,7 +485,7 @@
       "default": "None",
       "default_factory": "None",
       "metadata": "[]",
-      "tipo": "pathlib._local.Path | None",
+      "tipo": "pathlib.Path | None",
       "validation_alias": "None"
     },
     "EMAIL_API_KEY": {
