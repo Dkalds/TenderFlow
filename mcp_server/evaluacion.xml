@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Evaluación del MCP interno (docs/superpowers/plans/2026-10-15-mcp-interno.md, Task 10).
+  Evaluación del MCP interno (docs/superpowers/specs/2026-10-15-mcp-interno-design.md).
 
   Diez preguntas de solo lectura sobre datos de producción, con ventanas de tiempo
   cerradas para que la respuesta no cambie. Formato del skill mcp-builder
@@ -10,7 +10,7 @@
 
   Uso: pasarla con un cliente conectado al MCP que NO vea este fichero. Si una
   respuesta falla, se corrige el glosario o la descripción de la tool, no la
-  pregunta (Task 10, paso 3).
+  pregunta.
 
   Los ids de los comentarios son anteriores a la re-key v164 (PLACSP sin prefijo).
   Después de aplicarla, ficha_licitacion y buscar_en_pliegos los siguen resolviendo

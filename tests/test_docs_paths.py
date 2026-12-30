@@ -133,11 +133,10 @@ _ENLACE = re.compile(r"\]\(<?((?:[^()\s<>]|\([^()\s]*\))+)>?\)")
 
 def test_enlaces_de_todo_docs_resuelven() -> None:
     """`test_enlaces_markdown_resuelven` solo recorre los siete documentos de
-    `DOCS_VERIFICADOS`. Los demás se rompían sin que nada lo notase: al cerrar
-    un ítem del backlog su texto se pega en `archive/IMPROVEMENT_BACKLOG_CERRADOS.md`,
-    una carpeta más abajo, y los `../` dejaban de apuntar a donde apuntaban
-    (54 enlaces rotos a la vez). Cubre todo lo que `docs_markdown()` considera
-    documentación; los ejemplos dentro de bloques de código no cuentan."""
+    `DOCS_VERIFICADOS`. Los demás se rompían sin que nada lo notase al mover o
+    borrar un documento (54 enlaces rotos a la vez). Cubre todo lo que
+    `docs_markdown()` considera documentación; los ejemplos dentro de bloques de
+    código no cuentan."""
     rotos: list[str] = []
     for doc in docs_markdown():
         texto = _CODE_SPAN.sub("", _FENCE.sub("", doc.read_text(encoding="utf-8")))
