@@ -7,7 +7,7 @@ import json
 from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 from llm.budget import LLMBudgetExceeded
