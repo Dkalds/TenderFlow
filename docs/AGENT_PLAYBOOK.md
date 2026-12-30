@@ -150,8 +150,10 @@ umbrales por carpeta: un test nuevo tiene que pasar en los dos.
 --frozen-lockfile` con la versión de Bun de `web/package.json`. Lee el
 `package-lock.json` y no escribe `bun.lock`; el lockfile sigue siendo el de npm
 porque Dependabot no hace actualizaciones de seguridad para Bun. Las dependencias
-se añaden con `npm install`. En local vale igual que `npm ci`, salvo en Windows
-sin una shell POSIX.
+se añaden con `npm install`. Bun no lee `allowScripts`: qué paquetes ejecutan
+scripts al instalarse lo dice `trustedDependencies`, y las dos listas van a la par.
+En local también sirve, con dos diferencias frente a `npm ci`: no borra lo que
+sobra en `node_modules` y no funciona en Windows sin una shell POSIX.
 
 **`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos
