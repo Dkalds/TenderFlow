@@ -7,6 +7,8 @@
  * la pestaña Resumen, antes de la salida de fase y de la decisión; la matriz
  * ponderada quedó plegada al final. Por eso el panel es una región con nombre
  * propio, «Checklist go/no-go», y su pie remite a la decisión «más abajo».
+ * Mientras no hay requisitos que contrastar es una línea y va detrás de la
+ * salida de fase: lo primero no puede ser un hueco.
  *
  * El motor (`services/go_no_go.py`) y su endpoint existían desde el PR #274 y
  * ninguna pantalla los montaba: la pestaña Decisión pedía decidir sin enseñar
@@ -38,7 +40,7 @@
  * evaluada.
  */
 
-import { Panel, PanelEmpty, PanelError, SectionTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
@@ -89,23 +91,27 @@ function SinFicha({ licitacionId, onAbrirPliego }: { licitacionId: string; onAbr
   if (isStarting || running) {
     return (
       <PanelEmpty
+        size="linea"
         title="Extrayendo la ficha del pliego…"
         hint="Puedes seguir trabajando: el contraste con tu capacidad aparecerá aquí al terminar."
       />
     );
   }
+  // En línea: lo que se puede hacer ya va delante, y un hueco alto lo empujaba.
   return (
-    <PanelEmpty
-      title="Todavía no hay ficha del pliego extraída"
-      hint="Sin ficha no hay nada contra lo que contrastar tu capacidad. La extracción se lanza desde la pestaña «Pliego»."
-      action={
-        onAbrirPliego ? (
-          <Button type="button" variant="outline" size="sm" onClick={onAbrirPliego}>
-            Abrir la pestaña «Pliego»
-          </Button>
-        ) : undefined
-      }
-    />
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <PanelEmpty
+        size="linea"
+        className="min-w-0 flex-1 basis-72"
+        title="Todavía no hay ficha del pliego extraída"
+        hint="Sin ficha no hay nada contra lo que contrastar tu capacidad. La extracción se lanza desde la pestaña «Pliego»."
+      />
+      {onAbrirPliego ? (
+        <Button type="button" variant="outline" size="sm" onClick={onAbrirPliego}>
+          Abrir la pestaña «Pliego»
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -128,8 +134,8 @@ export function ChecklistGoNoGo({
   if (isPending) {
     return (
       <Panel id={ANCLA} role="region" aria-label={TITULO}>
-        <SectionTitle>{TITULO}</SectionTitle>
-        <Skeleton className="h-[132px] w-full rounded-md" />
+        <PanelTitle title={TITULO} />
+        <Skeleton className="h-10 w-full rounded-md" />
       </Panel>
     );
   }
@@ -137,7 +143,7 @@ export function ChecklistGoNoGo({
   if (error || !data) {
     return (
       <Panel id={ANCLA} role="region" aria-label={TITULO}>
-        <SectionTitle>{TITULO}</SectionTitle>
+        <PanelTitle title={TITULO} />
         <PanelError
           variant="inline"
           title="No se pudo contrastar el pliego con tu capacidad"
@@ -169,7 +175,8 @@ export function ChecklistGoNoGo({
 
   return (
     <Panel id={ANCLA} role="region" aria-label={TITULO} tabIndex={-1} className="outline-none">
-      <SectionTitle
+      <PanelTitle
+        title={TITULO}
         hint={
           <Procedencia
             extractionVersion={data.extraction_version}
@@ -177,9 +184,7 @@ export function ChecklistGoNoGo({
             condicionesActualizadas={data.condiciones_actualizadas}
           />
         }
-      >
-        {TITULO}
-      </SectionTitle>
+      />
 
       {!hayFuente ? (
         <SinFicha licitacionId={licitacionId} onAbrirPliego={onAbrirPliego} />
@@ -191,7 +196,7 @@ export function ChecklistGoNoGo({
         </p>
       ) : (
         <>
-          <p className="text-muted-foreground text-tf-meta mb-2.5 leading-relaxed">
+          <p className="text-muted-foreground text-tf-body mb-3">
             De {n} {recuento}: <span className="tf-tnum text-foreground font-medium">{data.cumple}</span> «cumple» ·{" "}
             <span className="tf-tnum text-foreground font-medium">{data.no_cumple}</span> «no cumple» ·{" "}
             <span className="tf-tnum text-foreground font-medium">{data.desconocido_extraidos}</span> «desconocido».

@@ -3,14 +3,13 @@
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
-import { EnlaceIr, PanelError, SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
+import { EnlaceIr, PanelError, PanelTitle, SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFilterParams } from "@/lib/filters";
 import { cn, diaISO, diaISOEnDias, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { useColaCierre } from "../_hooks/use-cola-cierre";
 import { RelojCierre } from "./cifras-graficos";
-import { BarraImporte } from "./ultimas-publicaciones-tabla";
-import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES } from "./cola-cierre-data";
+import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES, type FilaCierre } from "./cola-cierre-data";
 
 /**
  * «Cierran en 48 h» — la cola de cierre, no su recuento.
@@ -18,8 +17,8 @@ import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES } from "./cola
  * Era una tarjeta con un número y una flecha: para saber **qué** vence había
  * que abrir el listado y volver. En una pantalla de entrada cuyo primer trabajo
  * es «¿tengo que hacer algo hoy?», eso convertía la respuesta más urgente en la
- * que más clics costaba. Ahora la tarjeta ocupa dos tercios de la banda y trae
- * las primeras filas ordenadas por lo que queda, así que se decide sin salir.
+ * que más clics costaba. Ahora trae las primeras filas ordenadas por lo que
+ * queda, así que se decide sin salir.
  *
  * Tres decisiones que no son de maquetación:
  *
@@ -37,23 +36,19 @@ import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES } from "./cola
  * 3. **Las horas se redondean hacia abajo.** «9 h» y no «9,4 h»: es un plazo
  *    que se agota, y redondear hacia arriba regala tiempo que no existe.
  *
- * Encima de las filas va el **reloj de cierre** (`cifras-graficos.tsx`): las
- * 48 horas en una regla con un punto por expediente traído. Las filas dicen
- * cuáles cierran antes; el reloj, si la cola se amontona esta tarde o viene
- * repartida.
+ * El **reloj de cierre** (`cifras-graficos.tsx`) son las 48 horas en una regla
+ * con un punto por expediente traído. Las filas dicen cuáles cierran antes; el
+ * reloj, si la cola se amontona esta tarde o viene repartida.
  *
- * **La lista ocupa el alto de la tarjeta.** En escritorio la tarjeta se estira
- * hasta el alto de las dos de al lado, y con cuatro filas fijas el pie quedaba
- * colgando bajo un hueco. Ahora caben las filas que entren en ese alto, nunca
- * menos de cuatro: el sitio que sobraba enseña más cierres en vez de nada. La
- * lista va en absoluto dentro de su hueco, así que su alto no empuja la
- * tarjeta y la cuenta no se retroalimenta.
- *
- * **Panel propio junto a «Tu día»** (2026-11-16, rediseño del Resumen). La
- * cifra encabeza el panel con su universo al lado («de N activas») y la barra
- * de cada fila es la del importe, en escala logarítmica: lo que queda ya lo
- * dicen las horas y el reloj de arriba.
+ * **Con uno o dos cierres, cada uno va en grande** (`FilaGrande`), con el título
+ * entero y las horas a tamaño de cifra: una fila de 40 px dejaba la columna
+ * vacía por debajo. Con más, filas densas: caben las que entren en el alto que
+ * da «Tu día» al lado, nunca menos de cuatro. Esa lista va en absoluto dentro de
+ * su hueco, así que su alto no empuja la tarjeta y la cuenta no se retroalimenta.
  */
+
+/** Hasta cuántos cierres se enseñan en grande. */
+const POCAS = 2;
 
 /** Alto mínimo del hueco de la lista según cuántas filas haya, hasta cuatro. */
 const ALTO_MINIMO = ["min-h-0", "min-h-10", "min-h-20", "min-h-30", "min-h-40"] as const;
@@ -84,6 +79,36 @@ function useFilasQueCaben(hueco: RefObject<HTMLDivElement | null>, activo: boole
  * tarjeta lo dice en vez de fingir que las de la lista son las más próximas.
  */
 const TECHO = 200;
+
+const FILA = "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0";
+
+function Horas({ horas, className }: { horas: number; className?: string }) {
+  return (
+    <span className={cn("tf-tnum font-semibold", horas <= 24 ? "text-destructive" : "text-foreground", className)}>
+      {horas} h
+    </span>
+  );
+}
+
+/** Un cierre en grande: el título entero y, debajo, cuánto vale y cuánto queda. */
+function FilaGrande({ fila }: { fila: FilaCierre }) {
+  return (
+    <li className="border-divider-subtle border-t first:border-t-0">
+      <EnlaceFicha idExterno={fila.id} className={cn(FILA, "-mx-2 flex flex-col gap-2 rounded-md px-2 py-2.5")}>
+        <span className="min-w-0">
+          <span className="text-tf-lede line-clamp-2 leading-snug font-medium">{fila.titulo}</span>
+          <span className="text-tf-meta text-muted-foreground mt-0.5 block truncate">{fila.organo}</span>
+        </span>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="tf-tnum font-display text-tf-title font-semibold">
+            {formatCompactCurrency(fila.importe)}
+          </span>
+          <Horas horas={fila.horas} className="font-display text-tf-title" />
+        </span>
+      </EnlaceFicha>
+    </li>
+  );
+}
 
 export function ColaCierre({
   total,
@@ -132,9 +157,10 @@ export function ColaCierre({
   const recortada = cola.data?.has_more === true;
   const cargandoFilas = hayCola && cola.isLoading;
   const conLista = hayCola && !cola.isLoading && !cola.error;
+  const enGrande = conLista && (cola.data?.items.length ?? 0) <= POCAS;
 
   const hueco = useRef<HTMLDivElement>(null);
-  const caben = useFilasQueCaben(hueco, conLista);
+  const caben = useFilasQueCaben(hueco, conLista && !enGrande);
 
   const { filas, horas } = useMemo(() => {
     // eslint-disable-next-line react-hooks/purity
@@ -149,12 +175,16 @@ export function ColaCierre({
     return (
       <section
         aria-labelledby="resumen-cola-cierre"
-        className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5", className)}
+        className={cn(
+          SUPERFICIE_PANEL,
+          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:px-5",
+          className,
+        )}
       >
         <h2 id="resumen-cola-cierre" className="text-tf-body font-semibold">
           Cierran en 48 h
         </h2>
-        <p className="text-tf-meta text-muted-foreground flex min-w-0 items-center gap-1.5">
+        <p className="text-tf-body text-muted-foreground flex min-w-0 items-center gap-1.5">
           <Check className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
           <span>Nada vence en las próximas 48 horas</span>
           {activas != null && <span className="tf-tnum">· {formatNumber(activas)} activas</span>}
@@ -171,81 +201,76 @@ export function ColaCierre({
       aria-labelledby="resumen-cola-cierre"
       className={cn(
         SUPERFICIE_PANEL,
-        "flex min-w-0 flex-col px-4 py-3.5",
+        "flex min-w-0 flex-col px-4 py-4 md:p-5",
         // Con cola, el borde avisa; la cifra en rojo dice cuánto. Sin baldosa
         // de icono ni relleno tintado: el énfasis de un panel es su borde.
         hayCola && TONO_PANEL.danger,
         className,
       )}
     >
-      <div className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-1">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id="resumen-cola-cierre" className="text-tf-body font-semibold">
-            Cierran en 48 h
-          </h2>
-          {loading ? (
-            <Skeleton className="h-8 w-24 rounded-sm" />
-          ) : (
-            <p className="flex items-baseline gap-2">
-              <span
-                className={cn(
-                  "tf-tnum text-tf-hero leading-none font-semibold",
-                  hayCola ? "text-destructive" : "text-foreground",
-                )}
-              >
-                {formatNumber(total)}
-              </span>
-              {activas != null && (
-                <span className="tf-tnum text-tf-meta text-muted-foreground">de {formatNumber(activas)} activas</span>
-              )}
-            </p>
+      <PanelTitle
+        as="h2"
+        id="resumen-cola-cierre"
+        title="Cierran en 48 h"
+        actions={<EnlaceIr href={href}>Ver la cola de cierre</EnlaceIr>}
+        className="mb-3"
+      />
+      {loading ? (
+        <Skeleton className="mb-3 h-8 w-24 rounded-sm" />
+      ) : (
+        <p className="mb-3 flex items-baseline gap-2">
+          <span className="font-display tf-tnum text-tf-hero text-destructive leading-none">{formatNumber(total)}</span>
+          {activas != null && (
+            <span className="tf-tnum text-tf-body text-muted-foreground">de {formatNumber(activas)} activas</span>
           )}
-        </div>
-        <EnlaceIr href={href} className="ml-auto flex-none">
-          Ver la cola de cierre
-        </EnlaceIr>
-      </div>
+        </p>
+      )}
 
       {cargandoFilas &&
         Array.from({ length: VISIBLES }, (_, index) => (
           <Skeleton key={index} className="border-divider-subtle mt-0 h-10 w-full rounded-none border-t" />
         ))}
 
-      {conLista && horas.length > 0 && <RelojCierre horas={horas} className="mb-3" />}
+      {conLista && horas.length > 0 && (
+        // En grande va al pie: el alto que sobre queda entre la ficha y la regla.
+        <RelojCierre horas={horas} className={enGrande ? "order-last mt-auto pt-3" : "mb-3"} />
+      )}
 
-      {conLista && (
-        // El hueco crece con la tarjeta y la lista va encima en absoluto: así
-        // su alto no empuja la tarjeta, y el pie no queda bajo un vacío.
-        <div ref={hueco} className={cn("relative flex-1", ALTO_MINIMO[Math.min(filas.length, VISIBLES)])}>
-          <ul className="absolute inset-x-0 top-0 flex flex-col">
+      {conLista &&
+        (enGrande ? (
+          <ul className="flex flex-col">
             {filas.map((fila) => (
-              <li key={fila.id}>
-                <EnlaceFicha
-                  idExterno={fila.id}
-                  className="border-divider-subtle hover:bg-primary-hover active:bg-primary-selected -mx-1.5 grid h-10 grid-cols-[minmax(0,1fr)_88px_60px] items-center gap-3 rounded-md border-t px-1.5 transition-colors active:duration-0 sm:grid-cols-[minmax(0,1fr)_88px_minmax(80px,160px)_60px]"
-                >
-                  <span className="min-w-0">
-                    <span className="text-tf-meta block truncate font-medium">{fila.titulo}</span>
-                    <span className="text-tf-micro text-muted-foreground block truncate">{fila.organo}</span>
-                  </span>
-                  <span className="tf-tnum text-tf-meta truncate text-right font-medium">
-                    {formatCompactCurrency(fila.importe)}
-                  </span>
-                  <BarraImporte importe={fila.importe} className="hidden h-1.5 w-full sm:block" />
-                  <span
-                    className={cn(
-                      "tf-tnum text-tf-meta text-right font-semibold",
-                      fila.horas <= 24 ? "text-destructive" : "text-foreground",
-                    )}
-                  >
-                    {fila.horas} h
-                  </span>
-                </EnlaceFicha>
-              </li>
+              <FilaGrande key={fila.id} fila={fila} />
             ))}
           </ul>
-        </div>
-      )}
+        ) : (
+          // El hueco crece con la tarjeta y la lista va encima en absoluto: así
+          // su alto no empuja la tarjeta.
+          <div ref={hueco} className={cn("relative flex-1", ALTO_MINIMO[Math.min(filas.length, VISIBLES)])}>
+            <ul className="absolute inset-x-0 top-0 flex flex-col">
+              {filas.map((fila) => (
+                <li key={fila.id} className="border-divider-subtle h-10 border-t">
+                  <EnlaceFicha
+                    idExterno={fila.id}
+                    className={cn(
+                      FILA,
+                      "-mx-2 grid h-full grid-cols-[minmax(0,1fr)_auto_40px] items-center gap-3 rounded-md px-2",
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="text-tf-body block truncate font-medium">{fila.titulo}</span>
+                      <span className="text-tf-micro text-muted-foreground block truncate">{fila.organo}</span>
+                    </span>
+                    <span className="tf-tnum text-tf-meta text-muted-foreground text-right">
+                      {formatCompactCurrency(fila.importe)}
+                    </span>
+                    <Horas horas={fila.horas} className="text-tf-body text-right" />
+                  </EnlaceFicha>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
 
       {/* El desglose no puede prometer que son «las más próximas» si no
           se trajo la ventana entera: se dice, y el enlace de arriba sigue
@@ -267,12 +292,6 @@ export function ColaCierre({
           error={cola.error}
           onRetry={() => void cola.refetch()}
         />
-      )}
-
-      {conLista && (
-        <p className="border-divider-subtle text-tf-micro text-muted-foreground mt-auto border-t pt-2">
-          La barra del importe va en escala logarítmica, de 100 € a 10 M€.
-        </p>
       )}
     </section>
   );

@@ -41,7 +41,9 @@ function Checkbox({
       data-disabled={disabled ? "" : undefined}
       disabled={disabled}
       className={cn(
-        "peer border-primary focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground h-4 w-4 shrink-0 rounded-sm border focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        // Vacía, en gris: el color es de lo que está marcado. A 16 px, el radio
+        // `sm` la deja casi redonda y se lee como un botón de opción.
+        "peer border-muted-foreground focus-visible:ring-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground h-4 w-4 shrink-0 rounded-xs border focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       onKeyDown={(event) => {

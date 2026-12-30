@@ -10,7 +10,7 @@ import { PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 
 import { useGeografiaView } from "../_hooks/use-geografia-view";
-import { GeografiaGraficos } from "./geografia-graficos";
+import { GeografiaRanking, GeografiaReparto } from "./geografia-graficos";
 import { GeografiaMapa } from "./geografia-mapa";
 import { GeografiaTablaCcaa, GeografiaTablaProvincias } from "./geografia-tablas";
 import { TitularVista } from "./titular-vista";
@@ -25,7 +25,7 @@ export default function GeografiaView() {
     mapMetric,
     setMapMetric,
     barData,
-    pieData,
+    repartoData,
     sortedItems,
     sortKey,
     sortDir,
@@ -50,7 +50,6 @@ export default function GeografiaView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Geografía"
         // La API reparte todas las comunidades aunque el ámbito tenga alguna:
         // con una elegida, la frase hablaría de otras.
         titular={hayElegida ? null : titularGeografia(items, top3Concentration)}
@@ -66,34 +65,39 @@ export default function GeografiaView() {
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>
 
-      <GeografiaMapa
-        data={mapData}
-        metric={mapMetric}
-        activas={activeCcaa}
-        onMetricChange={setMapMetric}
-        onCcaaClick={toggleCcaa}
-        isLoading={isLoading}
-      />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <GeografiaMapa
+          data={mapData}
+          metric={mapMetric}
+          activas={activeCcaa}
+          onMetricChange={setMapMetric}
+          onCcaaClick={toggleCcaa}
+          isLoading={isLoading}
+        />
+        <GeografiaRanking data={barData} metric={mapMetric} onSelect={toggleCcaa} isLoading={isLoading} />
+      </div>
 
-      <GeografiaGraficos barData={barData} pieData={pieData} onSelect={toggleCcaa} isLoading={isLoading} />
+      <GeografiaReparto data={repartoData} activas={activeCcaa} onSelect={toggleCcaa} isLoading={isLoading} />
 
-      <GeografiaTablaCcaa
-        filas={sortedItems}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        onSort={toggleSort}
-        activeCcaa={activeCcaa}
-        onToggleCcaa={toggleCcaa}
-        isLoading={isLoading}
-      />
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        <GeografiaTablaCcaa
+          filas={sortedItems}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSort={toggleSort}
+          activeCcaa={activeCcaa}
+          onToggleCcaa={toggleCcaa}
+          isLoading={isLoading}
+        />
 
-      <GeografiaTablaProvincias
-        filas={sortedProvincias}
-        sortKey={provSortKey}
-        sortDir={provSortDir}
-        onSort={toggleProvSort}
-        isLoading={isLoading}
-      />
+        <GeografiaTablaProvincias
+          filas={sortedProvincias}
+          sortKey={provSortKey}
+          sortDir={provSortDir}
+          onSort={toggleProvSort}
+          isLoading={isLoading}
+        />
+      </div>
     </div>
   );
 }

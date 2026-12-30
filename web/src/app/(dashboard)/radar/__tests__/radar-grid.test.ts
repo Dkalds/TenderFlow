@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RAIL_WIDTH } from "@/components/layout/console-rail";
-import { OCULTO_SI_ESTRECHA, RADAR_GRID } from "../_components/radar-shared";
+import { RADAR_GRID } from "../_components/radar-shared";
 import { MQ_INSPECTOR_ANCLADO, MQ_INSPECTOR_SHEET, MQ_TABLA_RADAR } from "../_hooks/use-media-query";
 
 /**
@@ -70,7 +70,7 @@ describe("RADAR_GRID", () => {
   });
 
   it("desde xl la rejilla es la de lg sin la columna de Tecnología", () => {
-    // Con el inspector anclado no caben siete columnas: Tecnología pasa a la
+    // Con el inspector anclado no caben todas las columnas: Tecnología pasa a la
     // línea del título (`radar-fila.tsx`) y su rótulo se oculta en la cabecera.
     const lg = columnas("lg");
     const xl = columnas("xl");
@@ -85,17 +85,17 @@ describe("RADAR_GRID", () => {
     expect(disponible - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
   });
 
-  it("a 1280, con la ficha del expediente al lado, cede Órgano y al título le queda sitio", () => {
+  it("a 1280, con la ficha del expediente al lado, al título le queda sitio con la misma rejilla", () => {
     // La ficha flotante mide `40vw` ahí (`ficha-flotante.tsx`): más que el inspector.
-    const [, umbral, estrecha] = /xl:@max-\[([\d.]+rem)\]\/radar:grid-cols-\[([^\]]+)\]/.exec(RADAR_GRID)!;
-    const ancho = aPx(minWidth(MQ_INSPECTOR_ANCLADO));
-    const conFicha = ancho * 0.6 - RAIL_WIDTH;
-    expect(conFicha).toBeLessThan(aPx(umbral));
-    expect(conFicha - anchoSinTitulo(estrecha.split("_"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
-    // Con el inspector sigue entera, y por encima del umbral también cabe.
-    expect(ancho - RAIL_WIDTH - INSPECTOR_ANCLADO).toBeGreaterThan(aPx(umbral));
-    expect(aPx(umbral) - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
-    expect(OCULTO_SI_ESTRECHA).toContain(`@max-[${umbral}]/radar`);
+    const conFicha = aPx(minWidth(MQ_INSPECTOR_ANCLADO)) * 0.6 - RAIL_WIDTH;
+    expect(conFicha - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
+  });
+
+  it("la columna del score aloja la cota y, al lado, la palabra de banda más ancha", () => {
+    // Cota `md` (`min-w-12`), hueco `gap-2` y «Atractiva» a 11 px, ~47 px en Geist.
+    for (const prefijo of ["lg", "xl"] as const) {
+      expect(px(columnas(prefijo)[0])).toBeGreaterThanOrEqual(48 + 8 + 47);
+    }
   });
 
   it("la tabla empieza donde cabe con el rail y la barra de la lista", () => {
@@ -105,9 +105,9 @@ describe("RADAR_GRID", () => {
   });
 
   it("a 768 px no cabría: por eso ahí va la ficha", () => {
-    // La cuenta que dejó `#main-content` desbordando 133 px: si alguien baja el
-    // umbral a `md` sin estrechar la rejilla, esto lo dice antes que el E2E.
-    expect(anchoSinTitulo(columnas("lg"))).toBeGreaterThan(768 - RAIL_WIDTH);
+    // Si alguien baja el umbral a `md` sin estrechar la rejilla, el título se
+    // queda sin sitio: esto lo dice antes que el E2E.
+    expect(768 - RAIL_WIDTH - anchoSinTitulo(columnas("lg"))).toBeLessThan(TITULO_MINIMO);
   });
 });
 

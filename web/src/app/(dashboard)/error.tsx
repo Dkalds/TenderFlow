@@ -33,7 +33,7 @@ export default function DashboardError({
   const detalle = [error.digest ? `Código: ${error.digest}` : null, error.message || null].filter(Boolean).join(" · ");
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-6 py-12">
+    <div className="w-full max-w-2xl px-4 py-10 md:px-6">
       <PanelError
         title="No se ha podido cargar esta pantalla"
         message="Vuelve a intentarlo. Si se repite, avísanos con el código del detalle técnico."

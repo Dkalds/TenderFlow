@@ -34,7 +34,7 @@ export function GeografiaMapa({
   isLoading: boolean;
 }) {
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle
         title={metric === "count" ? "Licitaciones por comunidad autónoma" : "Importe por comunidad autónoma"}
         actions={

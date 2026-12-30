@@ -9,7 +9,6 @@ import { useFilters } from "@/lib/filters";
 import { toggleValue } from "@/lib/chart-interaction";
 import { useModoInspector } from "../../radar/_hooks/use-media-query";
 import { DetalleBarra } from "./detalle-barra";
-import { etiquetaDeOrden } from "./detalle-columnas";
 import { DetallePie, lineaMostrando } from "./detalle-pie";
 import { DetalleTabla, estadoDeTabla } from "./detalle-tabla";
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
@@ -34,9 +33,9 @@ import { PARAMETRO_FICHA } from "../_lib/prefetch";
  * la ficha completa (`?ficha=completa`), que ocupa el sitio de la tabla con
  * todo a la vez; por debajo de `md`, donde no hay inspector, es la ficha.
  *
- * La tabla conserva todos sus datos —desde 2026-10 en ocho columnas, con
- * órgano, CCAA, procedimiento, expediente, CPV y publicación dentro de la
- * celda «Licitación», y la fecha límite con su plazo como columna propia—, el
+ * La tabla lleva órgano, CCAA, procedimiento, expediente, CPV y publicación
+ * dentro de la celda «Licitación», y con el inspector al lado se queda en
+ * título, importe con plazo y score (`columnasDe`). Conserva el
  * orden asc/desc/none con cabecera pegajosa y «Ordenar por» en la barra, la
  * selección múltiple con select-all, el punto de «nueva», la estrella de
  * watchlist, el cross-filter desde CCAA y Tecnología, la densidad,
@@ -164,9 +163,12 @@ export function DetalleView() {
   });
 
   const detailWithScore = useDetailWithScore(queries.detailData, filas.scoreMap);
-  const estadoTabla = estadoDeTabla({ ...queries, hayFilas: mergedRows.length > 0, conRecorte: Boolean(cierre.label) });
+  const estadoTabla = estadoDeTabla({
+    ...queries,
+    hayFilas: mergedRows.length > 0,
+    conRecorte: Boolean(cierre.label),
+  });
 
-  const sortLabel = etiquetaDeOrden(sorting);
   const showingLine = lineaMostrando({ hayDatos: Boolean(queries.data), ...pagination, total });
 
   return (
@@ -197,8 +199,6 @@ export function DetalleView() {
                   // existe apunta a un tramo distinto del listado ensanchado.
                   setPagination((current) => ({ ...current, pageIndex: 0 }));
                 }}
-                sortLabel={sortLabel}
-                onClearSort={() => setSorting([])}
                 orden={sorting[0] ?? null}
                 onOrdenar={(orden) => setSorting(orden ? [orden] : [])}
                 etiqueta={etiqueta}
@@ -228,6 +228,7 @@ export function DetalleView() {
                 ccaas={ccaas}
                 tecnologias={tecnologias}
                 compact={compact}
+                conFicha={modo === "anclado" && detailWithScore != null}
                 onOpen={(index, id) => {
                   setCursor(index);
                   openDetail(id);

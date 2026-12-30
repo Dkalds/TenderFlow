@@ -12,7 +12,7 @@
  */
 
 import { PanelEmpty } from "@/components/console/panel";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 import type { HistogramBin } from "@/lib/api-types";
 import { ALTO, ALTO_MINIMO } from "./publicaciones-data";
@@ -41,7 +41,7 @@ export function ImportesHistograma({ histograma, total, maximo }: ImportesHistog
       {/* Los tramos se reparten en el alto que tenga el panel: crece con la
           columna de al lado, como los otros dos cortes. */}
       <div className={cn("flex flex-1 flex-col justify-evenly", ALTO_MINIMO)}>
-        {histograma.map((bin, indice) => {
+        {histograma.map((bin) => {
           const pct = total ? (bin.count / total) * 100 : 0;
           return (
             <div key={bin.bin_label} className="px-1 py-1.5">
@@ -55,8 +55,9 @@ export function ImportesHistograma({ histograma, total, maximo }: ImportesHistog
                 <span
                   className="block h-full rounded-full"
                   style={{
-                    width: `${maximo ? Math.max(1, (bin.count / maximo) * 100) : 0}%`,
-                    background: getSeriesColor(indice),
+                    // El mínimo de 1 % es para lo que casi no se ve, no para un tramo vacío.
+                    width: `${bin.count ? Math.max(1, (bin.count / maximo) * 100) : 0}%`,
+                    background: SERIE_PRINCIPAL,
                   }}
                 />
               </span>

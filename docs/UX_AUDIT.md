@@ -71,19 +71,20 @@ abajo.
 
 | # | Tema | Decisión |
 |---|---|---|
-| D1 | Titulares | Fraunces como `--font-display` de toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 15 px o más**; por debajo, sans |
+| D1 | Titulares | Una familia de titular (`--font-display`) para toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 15 px o más**; por debajo, sans. Desde el 2026-12-30 es Archivo ancha; antes, Fraunces |
 | D2 | Rótulos de dato | Sans, en frase, a 11 px (`ROTULO_DATO`), sin mono, sin versal y sin tracking. La versal queda solo en las cabeceras de columna (`CABECERA_COLUMNA`) |
 | D3 | Rail | Palabra completa en castellano bajo cada icono y un icono distinto por espacio. Mide 84 px: a 76, «Oportunidades» se cortaba |
 | D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra (la red de partículas volvió en octubre y se retiró otra vez el 2026-12-05) |
 | D5 | IA | Sparkles, fuera de todo el código: la IA se nombra, no se adorna |
 | D6 | Errores | Mensaje humano, «Detalle técnico» plegado y Reintentar. **Un solo aviso por fallo**: lo que se pinta en línea no lanza además un toast |
-| D7 | Cifra KPI | 20 px en sans con cifras tabulares; `StatStrip`/`StatCell` es el KPI canónico |
+| D7 | Cifra KPI | `StatStrip`/`StatCell` es el KPI canónico. Desde el 2026-12-30, 26 px en la familia de titular (20 en una celda estrecha); antes, 20 px en sans |
 | D8 | Vocabulario | Se quedan «Score», «Pipeline», «Watchlist» y «Go/No-Go»; se traducen sync, win rate, dashboard, owner/admin, lead time, secret y API keys |
 
 Y cuatro menores: la cabecera de cada espacio lleva una descripción que dice el
-trabajo que resuelve (F15); «ir a» es `EnlaceIr`, con hover solo de color (F35); el
-rótulo público es uno, `KICKER` (F46); y no hay barra NProgress (F52). La portada
-del día (F27) se descartó.
+trabajo que resuelve (F15); «ir a» es `EnlaceIr`, con hover solo de color (F35); la
+superficie pública no lleva rótulo encima de los titulares (F46, revisada el
+2026-12-30: antes llevaba uno solo); y no hay barra NProgress (F52). La portada del
+día (F27) se descartó.
 
 ### Las reglas de la casa
 
@@ -92,20 +93,20 @@ código citan estos números.
 
 1. **Tamaños**: la escala de `globals.css` y nada de `text-[Npx]`. De 8 a 11 px
    → `text-tf-micro`; 11,5-12 → `text-tf-meta`; 12,5-13,5 → `text-tf-body`; 14 →
-   `text-sm`; 15 → `text-tf-lede`; 16-22 → `text-tf-title`; 24 o más →
-   `text-tf-hero` o `text-tf-title`, según el papel.
+   `text-sm`; 15 → `text-tf-lede`; 16-22 → `text-tf-title`; 24-28
+   → `text-tf-display`; más → `text-tf-hero`.
 2. **Mono** solo para identificadores y código: expediente, CPV, id externo,
    claves, hashes, `<code>`, `<kbd>` y atajos. Cifras, importes, fechas y
    palabras, en sans (las cifras tabulares ya son globales).
 3. **Rótulos** con `ROTULO_DATO`, `SectionTitle`, `Fact` o `StatCell` de
    `console/panel`, y `CABECERA_COLUMNA` de `ui/table`; nada de recetas a mano.
 4. **Titulares**: `font-display` solo a 15 px o más; títulos de panel
-   `text-tf-body font-semibold`; en frase, sin Title Case inglés, y el título
+   `text-tf-lede font-semibold`; en frase, sin Title Case inglés, y el título
    dice lo que se ve, no el tipo de gráfico.
 5. **Superficies**: paneles en `bg-card` opaco; sin degradados decorativos;
    sombra solo en lo que flota (`shadow-md` en popover y menú, `shadow-lg` en
    modal, `shadow-sm` en piezas dentro de un control), sin `shadow` a secas ni
-   `shadow-xl`; `tf-glass` solo donde de verdad pasa contenido por debajo.
+   `shadow-xl`; `tf-glass-strong` solo donde de verdad pasa contenido por debajo.
 6. **Tintes**: `primary` con nombre (globals.css, F10): `primary-hover` (5 %),
    `primary-selected` (10 %: seleccionado, chip, fila activa) y `primary-soft`
    (15 %, énfasis; nunca más de 16 % detrás de texto del mismo color, lo mide
@@ -121,7 +122,8 @@ código citan estos números.
    paneles; `rounded-sm` en lo que va dentro de un control (opción de menú,
    tecla, código en línea); `rounded-full` en puntos y avatares. Nada de
    `rounded-lg`, `rounded-2xl`, `rounded-[Npx]` ni `rounded` a secas.
-8. **Iconos**: solo lucide, a `h-3`, `h-3.5` o `h-4`; sin icono decorativo
+8. **Iconos**: solo lucide, a `h-3`, `h-3.5` o `h-4` (`h-5` en el rail y la barra
+   inferior); sin icono decorativo
    delante de un título; nunca Sparkles, emojis ni un dólar para euros; un
    icono, un concepto (`lib/iconos.ts`).
 9. **«Ir a»**: `EnlaceIr`; `ArrowUpRight`/`ExternalLink` solo para salir de
@@ -185,8 +187,8 @@ Corren en el job `frontend` de CI y en local con `npm run lint` y `npm run test`
 El color avisa; lo que no avisa de nada no lo lleva. En diciembre el dueño pidió
 una aplicación más visual: creció el dato dibujado, no la paleta.
 
-- **Bandas de score**: Caliente es el único naranja (`--score-hot`); Atractiva va en
-  tinta y Tibia y Descarte, en gris. Lo que no es urgente tampoco lleva color.
+- **Lo que no es urgente no lleva color.** Las bandas de score sí, desde el
+  2026-12-30 (ver «Atlas»).
 - **Gráficos**: una serie, en `SERIE_PRINCIPAL`; varias, en `SERIES_SOBRIAS`; «el
   resto», en `SERIE_RESTO` (`lib/chart-colors.ts`). Rejilla continua y sin línea de
   eje, desde `globals.css` y no prop a prop.
@@ -199,6 +201,27 @@ una aplicación más visual: creció el dato dibujado, no la paleta.
 - **Cada vista de Mercado empieza por su conclusión**, con cifras que ya da la API.
 - **Una fuente que deja de publicar se dice**, en vez de enseñar una lista que
   parece al día.
+
+## Atlas (2026-12-30)
+
+El dueño encontró la aplicación aburrida y pidió rehacerla de forma más atractiva,
+con la identidad abierta (paleta, tipografía y superficies) y el nombre, el símbolo
+y las funciones intactos. La dirección, un atlas físico del mercado, está en
+[DESIGN.md](../DESIGN.md). Lo que cambia de lo anterior:
+
+- **El naranja deja de ser el acento**: el verde pino actúa y el marco es oscuro.
+- **La puntuación tiene color propio**, una rampa de altitud (`--cota-*`) que solo
+  se usa para puntuar. Sustituye a «un acento, una tinta» en las bandas.
+- **Aire arriba, listas densas**: cabecera de espacio en dos filas, cifras y títulos
+  de panel más grandes, y las tablas de trabajo con las mismas filas a la vista.
+- **Un botón sólido por zona**: el tinte en las filas queda para lo vencido, lo de
+  hoy o lo activo.
+- **Un solo dibujo para las pestañas de una pantalla**: las pinta `SpaceShell` con
+  subrayado, también en Mi Watchlist y Equipo, que las tenían como cajas.
+- **Las páginas públicas abren en pino** (`banda-pagina.tsx`), con la cabecera sólida
+  y sin rótulo sobre el titular; la portada enseña el mapa y las cifras del producto.
+
+Siguen vigentes D2 a D6, D8 y las reglas de la casa.
 
 ## Un sitio por dato (2026-10-12 a 2026-12-28)
 

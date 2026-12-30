@@ -32,7 +32,7 @@ type Objetivo = Schemas["ObjetivoAnual"];
 function Frase({ objetivo }: { objetivo: Objetivo }) {
   const sinImporte = objetivo.ganadas_sin_importe;
   return (
-    <p className="text-tf-meta text-muted-foreground mt-2">
+    <p className="text-tf-body text-muted-foreground mt-3 max-w-[70ch]">
       {objetivo.objetivo_eur == null
         ? null
         : objetivo.falta_eur === 0
@@ -59,18 +59,18 @@ export function ObjetivoDireccion({ objetivo, organizationId }: { objetivo: Obje
       <PanelTitle as="h2" title={`Objetivo de ${objetivo.anio}`} hint="Año natural, no depende del periodo" />
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="tf-tnum text-tf-body">
-          <span className="text-tf-title font-semibold">{formatCurrency(objetivo.ganado_eur)}</span>
+          <span className="font-display text-tf-display font-semibold">{formatCurrency(objetivo.ganado_eur)}</span>
           <span className="text-muted-foreground">
             {meta != null ? ` ganados de ${formatCurrency(meta)}` : " ganados este año"}
           </span>
         </p>
         {meta != null && objetivo.pct != null ? (
-          <p className="tf-tnum text-tf-body font-semibold">{Math.round(objetivo.pct * 100)} %</p>
+          <p className="font-display tf-tnum text-tf-title font-semibold">{Math.round(objetivo.pct * 100)} %</p>
         ) : null}
       </div>
       {meta != null ? (
         <BarraTramos
-          className="mt-2"
+          className="mt-3 h-3"
           tramos={[
             { clave: "ganado", pct: ganado, color: "hsl(var(--success))" },
             { clave: "previsto", pct: previsto, color: "hsl(var(--primary) / 0.35)" },
@@ -80,9 +80,10 @@ export function ObjetivoDireccion({ objetivo, organizationId }: { objetivo: Obje
       <Frase objetivo={objetivo} />
       <Button
         ref={boton}
-        variant="outline"
+        // Sin objetivo, fijarlo es lo que toca hacer aquí; con él, se cambia muy poco.
+        variant={meta == null ? "default" : "outline"}
         size="sm"
-        className="mt-3"
+        className="mt-4"
         aria-expanded={editando}
         onClick={() => setEditando((abierto) => !abierto)}
       >

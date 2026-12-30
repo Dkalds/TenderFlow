@@ -20,7 +20,7 @@ const { fetchWithAuth, apiMutate, setView, estado } = vi.hoisted(() => ({
   fetchWithAuth: vi.fn(),
   apiMutate: vi.fn().mockResolvedValue({}),
   setView: vi.fn(),
-  estado: { vista: "empresas", admin: true },
+  estado: { vista: "empresas", admin: true, sesionCargando: false },
 }));
 
 vi.mock("@/lib/api-client", () => ({
@@ -33,7 +33,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("@/hooks/use-admin", () => ({ useAdmin: () => estado.admin }));
+vi.mock("@/lib/auth", () => ({
+  useSession: () => ({
+    isAdmin: estado.admin && !estado.sesionCargando,
+    isLoading: estado.sesionCargando,
+  }),
+}));
 // El shell del espacio pinta la cabecera y el conmutador; aquí interesa lo que
 // la página le pasa —cuerpo, acciones, contadores y si va a sangre— y el
 // `?vista=` que gobierna qué cuerpo se monta.
@@ -182,6 +187,7 @@ function urlsDeLista(): string[] {
 beforeEach(() => {
   estado.vista = "empresas";
   estado.admin = true;
+  estado.sesionCargando = false;
   setView.mockClear();
   fetchWithAuth.mockReset();
   fetchWithAuth.mockImplementation((url: string) => Promise.resolve(ruta(url)));
@@ -214,6 +220,34 @@ describe("Competencia › Empresas y Revisión", () => {
     render(<EmpresasPage />, { wrapper: Wrapper });
     expect(await screen.findByText("Cola reservada a administradores", {}, CARGA_DE_VISTA)).toBeInTheDocument();
     expect(urlsPedidas().some((url) => url.startsWith("/api/v1/empresas/reviews"))).toBe(false);
+  });
+
+  it("mientras no se sabe quién entra, ni niega la cola ni la pide", async () => {
+    estado.vista = "revision";
+    estado.sesionCargando = true;
+    const { container, rerender } = render(<EmpresasPage />, { wrapper: Wrapper });
+    await waitFor(() => {
+      expect(container.querySelector('[data-slot="empresas-esqueleto"]')).toBeNull();
+      expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    }, CARGA_DE_VISTA);
+    expect(screen.queryByText("Cola reservada a administradores")).not.toBeInTheDocument();
+    expect(urlsPedidas().some((url) => url.startsWith("/api/v1/empresas/reviews"))).toBe(false);
+
+    estado.sesionCargando = false;
+    rerender(<EmpresasPage />);
+    await waitFor(() => expect(urlsPedidas().some((url) => url.startsWith("/api/v1/empresas/reviews"))).toBe(true));
+  });
+
+  it("sin empresas lo dice una vez, y la búsqueda sin suerte también", async () => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      Promise.resolve(url.startsWith("/api/v1/empresas?") ? { ...LISTA, items: [], total: 0 } : ruta(url)),
+    );
+    render(<EmpresasPage />, { wrapper: Wrapper });
+    expect(await screen.findByText("El maestro todavía no tiene empresas", {}, CARGA_DE_VISTA)).toBeInTheDocument();
+    expect(screen.queryByText("Ninguna empresa coincide con la búsqueda")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar empresa"), { target: { value: "nadie" } });
+    await waitFor(() => expect(screen.getAllByText("Ninguna empresa coincide con la búsqueda")).toHaveLength(1));
   });
 
   it("un administrador ve la cola y la pide", async () => {

@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth";
 import { useEliminarMiCuenta, useExportarMisDatos } from "../_hooks/use-datos-cuenta";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 function descargarZip(blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -43,12 +44,10 @@ function ExportCard() {
   const exportar = useExportarMisDatos();
 
   return (
-    <Panel>
-      <PanelTitle title="Exportar mis datos" as="h2" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Descarga un ZIP con todo lo que TenderFlow guarda de tu cuenta: perfil, Watchlist, vistas guardadas, reglas de
-        alerta y registro de actividad. De tu biblioteca personal va la lista de documentos; los ficheros se descargan
-        en Equipo.
+    <BloqueAjuste titulo="Exportar mis datos" explicacion="Todo lo que TenderFlow guarda de tu cuenta, en un ZIP.">
+      <p className="text-tf-body mb-4 max-w-[70ch]">
+        Van tu perfil, Watchlist, vistas guardadas, reglas de alerta y registro de actividad. De tu biblioteca personal
+        va la lista de documentos; los ficheros se descargan en Equipo.
       </p>
       <div className="space-y-3">
         <Button
@@ -62,7 +61,7 @@ function ExportCard() {
         </Button>
         <ErrorDeAccion error={exportar.error} accion="descargar tus datos" />
       </div>
-    </Panel>
+    </BloqueAjuste>
   );
 }
 
@@ -106,14 +105,18 @@ function DeleteAccountCard({ email }: { email: string }) {
   }
 
   return (
-    <Panel tono="danger">
-      <PanelTitle title="Eliminar mi cuenta" as="h2" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Anonimiza tu histórico y revoca todas tus claves de API y sesiones.{" "}
-        <strong className="text-foreground">No se puede deshacer.</strong> Si quieres conservar una copia, exporta tus
-        datos antes.
-      </p>
-      <p className="text-tf-meta text-muted-foreground mb-3">
+    <BloqueAjuste
+      tono="danger"
+      titulo="Eliminar mi cuenta"
+      explicacion={
+        <p>
+          Anonimiza tu histórico y revoca todas tus claves de API y sesiones.{" "}
+          <strong className="text-foreground font-semibold">No se puede deshacer.</strong> Si quieres conservar una
+          copia, exporta tus datos antes.
+        </p>
+      }
+    >
+      <p className="text-tf-body mb-4 max-w-[70ch]">
         De tu organización personal borra los documentos que haya en la biblioteca y las copias que añadiste a tus
         oportunidades. Los demás adjuntos de tus oportunidades no se borran, ni las copias de documentos que ya habías
         quitado de la biblioteca. Lo que subiste a una organización compartida se queda en ella.
@@ -148,7 +151,7 @@ function DeleteAccountCard({ email }: { email: string }) {
           {eliminar.isPending ? "Eliminando…" : "Eliminar mi cuenta definitivamente"}
         </Button>
       </div>
-    </Panel>
+    </BloqueAjuste>
   );
 }
 

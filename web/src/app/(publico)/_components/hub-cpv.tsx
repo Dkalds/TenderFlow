@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listarLicitaciones } from "@/lib/publico-api";
-import { cn, formatNumber } from "@/lib/utils";
 import { migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { rutaHubCpv } from "@/lib/slug";
+import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagina";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos } from "./metadatos-publicos";
-import { KICKER, TITULO_PAGINA } from "./piel-publica";
 
 /**
  * Hub por código CPV.
@@ -99,19 +98,13 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
         dangerouslySetInnerHTML={{ __html: serializarJsonLd(migasJsonLd(migas)) }}
       />
 
-      <div className="mx-auto w-full max-w-5xl px-6 py-12">
-        {/* El rótulo de toda la superficie pública, con el total al lado: sin
-            icono ni píldora. El total lo da el endpoint del listado; aquí no
-            se cuenta nada. */}
-        <p className={KICKER}>
-          Por código CPV · <span className="tf-tnum">{formatNumber(total)}</span> publicadas
-        </p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones CPV {codigo}</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
+      <BandaPagina titulo={`Licitaciones CPV ${codigo}`}>
+        <EntradaBanda>
           {division ? (
             <>
               Concursos públicos clasificados bajo el código CPV {codigo} —{" "}
-              <span className="text-foreground">{division}</span>—, publicados por órganos de contratación españoles.
+              <span className="text-foreground font-medium">{division}</span>—, publicados por órganos de contratación
+              españoles.
             </>
           ) : (
             <>
@@ -120,9 +113,17 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
             </>
           )}{" "}
           Cada ficha enlaza al anuncio original del perfil del contratante.
-        </p>
+        </EntradaBanda>
+        <TotalBanda total={total} />
+      </BandaPagina>
 
-        <ListadoLicitaciones licitaciones={licitaciones} jsonLdNombre={`Licitaciones CPV ${codigo}`} />
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <ListadoLicitaciones
+          licitaciones={licitaciones}
+          jsonLdNombre={`Licitaciones CPV ${codigo}`}
+          omitir={[codigo]}
+          className={HOJA_BANDA}
+        />
 
         <Paginacion base={rutaHubCpv(codigo)} paginaActual={pagina} total={total} porPagina={POR_PAGINA} />
 

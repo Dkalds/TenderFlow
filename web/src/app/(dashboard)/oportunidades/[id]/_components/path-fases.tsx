@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { Check } from "lucide-react";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
@@ -20,10 +21,18 @@ import { FASES, faseDe } from "../../_lib/fases";
  */
 export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?: string }) {
   const indiceActual = FASES.findIndex((fase) => fase.key === faseDe(pursuit.status));
+  const lista = React.useRef<HTMLOListElement>(null);
+
+  // En móvil las casillas no caben: la fila arranca en la actual. Se mueve solo
+  // la lista; `scrollIntoView` desplazaría también la ficha.
+  React.useEffect(() => {
+    const actual = lista.current?.children[indiceActual];
+    if (lista.current && actual instanceof HTMLElement) lista.current.scrollLeft = actual.offsetLeft - 24;
+  }, [indiceActual]);
 
   return (
     <nav aria-label="Fase de la oportunidad" className={className}>
-      <ol className="flex gap-0.5 overflow-x-auto">
+      <ol ref={lista} className="relative flex gap-0.5 overflow-x-auto">
         {FASES.map((fase, indice) => {
           const hecha = indice < indiceActual;
           const actual = indice === indiceActual;
@@ -37,8 +46,8 @@ export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?
                 // El chevron sale del recorte, no de un borde girado: así el
                 // texto sigue siendo texto y la casilla, una sola caja.
                 "[clip-path:polygon(0_0,calc(100%_-_10px)_0,100%_50%,calc(100%_-_10px)_100%,0_100%,10px_50%)]",
-                "text-tf-meta flex h-8 min-w-[7.5rem] flex-1 items-center pr-2.5",
-                indice === 0 ? "pl-3" : "pl-5",
+                "text-tf-meta md:text-tf-body flex h-9 min-w-[9.75rem] flex-1 items-center pr-2.5 lg:min-w-0",
+                indice === 0 ? "pl-4" : "pl-5",
                 actual
                   ? "bg-primary text-primary-foreground font-semibold"
                   : hecha

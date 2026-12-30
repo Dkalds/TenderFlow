@@ -110,7 +110,7 @@ function CarteraView() {
 
 /** La celda entera de un KPI, para no confundir su cifra con la de la tabla. */
 function kpi(label: string): HTMLElement {
-  return screen.getByText(label).closest(".bg-card") as HTMLElement;
+  return screen.getByText(label).closest('[data-slot="stat-cell"]') as HTMLElement;
 }
 
 const RESUMEN = {

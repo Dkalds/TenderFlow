@@ -76,9 +76,15 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   // anterior preseleccionaría un resultado que nadie ha propuesto aquí. Lo
   // mismo vale para el motivo y para el selector abierto.
   const [eleccion, setEleccion] = useState<{ id: number; valor: Resultado } | null>(null);
-  const [motivoElegido, setMotivoElegido] = useState<{ id: number; valor: MotivoPerdida | "" } | null>(null);
+  const [motivoElegido, setMotivoElegido] = useState<{
+    id: number;
+    valor: MotivoPerdida | "";
+  } | null>(null);
   const [perdidaAbierta, setPerdidaAbierta] = useState<number | null>(null);
-  const [fechasEditadas, setFechasEditadas] = useState<{ id: number; valor: Partial<FechasCierre> } | null>(null);
+  const [fechasEditadas, setFechasEditadas] = useState<{
+    id: number;
+    valor: Partial<FechasCierre>;
+  } | null>(null);
 
   // Sin adjudicación publicada no hay nada que proponer. Es el caso normal de
   // una oportunidad viva, no un estado de error.
@@ -202,12 +208,12 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
     // El énfasis es el borde primario sobre la superficie de siempre, no un
     // relleno de color (regla de superficies de `console/panel`).
     <section
-      className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "mb-4 px-4 py-3.5")}
+      className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-4 md:px-5")}
       aria-labelledby="adjudicacion-detectada-titulo"
     >
-      <h3 id="adjudicacion-detectada-titulo" className="text-tf-body mb-2.5 font-semibold">
+      <h2 id="adjudicacion-detectada-titulo" className="font-display text-tf-lede mb-2.5 font-semibold">
         {pursuit.lote_numero != null ? "Este lote ya se adjudicó" : "Este expediente ya se adjudicó"}
-      </h3>
+      </h2>
 
       <ul className="mb-3 space-y-1.5">
         {adjudicatarios.map((a, indice) => (

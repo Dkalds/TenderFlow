@@ -5,9 +5,11 @@ import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
 import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaHubCcaa } from "@/lib/slug";
-import { cn, formatNumber } from "@/lib/utils";
-import { MapaComunidades } from "../_components/mapa-comunidades";
-import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publica";
+import { cn } from "@/lib/utils";
+import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../_components/banda-pagina";
+import { CierrePublico } from "../_components/cierre-publico";
+import { MapaBanda } from "../_components/mapa-comunidades";
+import { RankingHubs } from "../_components/ranking-hubs";
 
 /**
  * Índice de la superficie de licitaciones, por comunidad autónoma.
@@ -77,38 +79,25 @@ export default async function IndiceLicitaciones() {
         }}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 py-12">
-        <div className="grid items-center gap-x-14 gap-y-8 lg:grid-cols-2">
-          <div>
-            <p className={KICKER}>Por comunidad autónoma</p>
-            <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones públicas de tecnología en España</h1>
-            <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
-              Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
-              comunidad autónoma. Los datos proceden de la Plataforma de Contratación del Sector Público y de TED, y
-              cada ficha enlaza al anuncio original.
-            </p>
-          </div>
-          <MapaComunidades ccaa={ccaa} junto />
-        </div>
+      <BandaPagina titulo="Licitaciones públicas de tecnología en España" lado={<MapaBanda ccaa={ccaa} />}>
+        <EntradaBanda>
+          Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
+          comunidad autónoma. Los datos proceden de la Plataforma de Contratación del Sector Público y de TED, y cada
+          ficha enlaza al anuncio original.
+        </EntradaBanda>
+      </BandaPagina>
 
-        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ccaa.map((hub) => (
-            <li key={hub.slug}>
-              <Link href={rutaHubCcaa(hub.slug)} className={TARJETA_INDICE}>
-                <span className="block min-w-0">
-                  <span className="group-hover:text-primary block truncate text-sm font-semibold transition-colors">
-                    {hub.nombre}
-                  </span>
-                  <span className="text-muted-foreground tf-tnum text-tf-meta mt-0.5 block">
-                    {formatNumber(hub.total)} licitaciones
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <RankingHubs
+          filas={ccaa.map((hub) => ({
+            href: rutaHubCcaa(hub.slug),
+            nombre: hub.nombre,
+            total: hub.total,
+          }))}
+          className={cn(HOJA_BANDA, "gap-x-16 md:columns-2")}
+        />
 
-        <p className="text-muted-foreground mt-10 text-sm">
+        <p className="text-muted-foreground mt-8 text-sm">
           ¿Buscas por tipo de contrato?{" "}
           <Link href="/cpv" className="text-foreground font-medium underline underline-offset-4">
             Índice por código CPV
@@ -124,6 +113,8 @@ export default async function IndiceLicitaciones() {
           )}
           .
         </p>
+
+        <CierrePublico ubicacion="indice-ccaa" />
       </div>
     </>
   );

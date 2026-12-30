@@ -54,10 +54,11 @@ export function CifrasPeriodo({ className }: { className?: string }) {
             </span>
           )}
           {delta != null && (
-            <span className={cn("tf-tnum text-tf-meta font-medium", delta >= 0 ? "text-success" : "text-destructive")}>
+            // Neutro: que el mercado publique más o menos no es bueno ni malo.
+            <span className="tf-tnum text-tf-body text-muted-foreground font-medium">
               {delta >= 0 ? "+" : ""}
               {formatPercent(delta)}
-              <span className="sr-only"> frente a los 30 días previos</span>
+              <span className="font-normal max-sm:sr-only"> frente a los 30 días previos</span>
             </span>
           )}
         </dd>

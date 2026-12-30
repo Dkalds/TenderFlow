@@ -11,6 +11,7 @@ import { AtribucionFuente } from "@/app/(publico)/_components/ficha-atribucion";
 import { CabeceraFicha, type Miga } from "@/app/(publico)/_components/ficha-cabecera";
 import { DatosDelAnuncio } from "@/app/(publico)/_components/ficha-datos";
 import { LotesLicitacion } from "@/app/(publico)/_components/ficha-lotes";
+import { PanelAnuncio } from "@/app/(publico)/_components/ficha-panel";
 import { tituloParaMetadatos } from "@/app/(publico)/_components/metadatos-publicos";
 import { BOTON_SECUNDARIO } from "@/app/(publico)/_components/piel-publica";
 
@@ -27,10 +28,10 @@ import { BOTON_SECUNDARIO } from "@/app/(publico)/_components/piel-publica";
  * incluye `-`, así que pegarla al slug haría imposible saber dónde acaba uno.
  *
  * Presentación: los tres datos que deciden si el anuncio interesa
- * (presupuesto, fecha límite, publicación) van como destacados y el resto en la
- * tabla de datos; las dos listas y su disciplina —valores del endpoint tal
- * cual, ADR-014— viven en `_components/ficha-datos.tsx`, y el resto de bloques
- * en sus `ficha-*` hermanos. Aquí quedan los metadatos, el JSON-LD y el orden.
+ * (presupuesto, fecha límite, publicación) y el enlace oficial van en el panel
+ * que acompaña a la lectura (`_components/ficha-panel.tsx`), y el resto en sus
+ * `ficha-*` hermanos, todos con los valores del endpoint tal cual (ADR-014).
+ * Aquí quedan los metadatos, el JSON-LD y el orden.
  */
 
 type Params = { ccaa: string; slug: string; ref: string };
@@ -127,42 +128,55 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializarJsonLd(migasJsonLd(migas)) }} />
 
-      <article className="mx-auto w-full max-w-4xl px-6 py-12">
+      <article>
         <CabeceraFicha lic={lic} migas={migas} />
 
-        <DatosDelAnuncio lic={lic} />
+        <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-14">
+            {/* Primero en el DOM: en móvil el presupuesto y el plazo van justo tras el titular. */}
+            <div className="lg:col-start-2 lg:row-start-1">
+              <PanelAnuncio lic={lic} className="relative -mt-12 lg:sticky lg:top-20 lg:-mt-48" />
+            </div>
 
-        <LotesLicitacion lotes={lic.lotes ?? []} />
+            <div className="min-w-0 px-2 pt-10 sm:px-0 lg:col-start-1 lg:row-start-1">
+              {lic.descripcion && (
+                <p className="mb-12 max-w-[68ch] text-lg leading-relaxed text-pretty whitespace-pre-line">
+                  {lic.descripcion}
+                </p>
+              )}
 
-        <AtribucionFuente lic={lic} />
+              <DatosDelAnuncio lic={lic} />
 
-        {/* Las dos salidas de la ficha, ambas secundarias: seguir navegando el
-            corpus, o entrar con una cuenta que ya se tiene.
+              <LotesLicitacion lotes={lic.lotes ?? []} />
 
-            El botón principal era este segundo enlace, y mandaba a /login a
-            quien acababa de descubrir el producto. El alta self-service está
-            apagada en producción (`lib/contacto.ts`): allí no hay registro que
-            completar, sólo un formulario que responde 403 a quien no ha sido
-            invitado. La ficha es la página que más tráfico orgánico recibe y su
-            único CTA era, literalmente, una puerta cerrada.
+              <AtribucionFuente lic={lic} />
 
-            utm_content=ficha se conserva: en Vercel Analytics sigue viéndose
-            cuántos llegan a /login desde una ficha indexada. */}
-        <div className="mt-10 flex flex-wrap gap-3">
-          <Link href={rutaHubCcaa(lic.ccaa)} className={BOTON_SECUNDARIO}>
-            Más licitaciones {lic.ccaa ? `en ${lic.ccaa}` : ""}
-          </Link>
-          <Link href="/login?utm_source=publico&utm_content=ficha" className={BOTON_SECUNDARIO}>
-            Ya tengo cuenta
-          </Link>
+              {/* Las dos salidas de la ficha, ambas secundarias: seguir navegando
+                  el corpus, o entrar con una cuenta que ya se tiene. /login no es
+                  la principal porque el alta self-service está apagada en
+                  producción (`lib/contacto.ts`): quien acaba de descubrir el
+                  producto se encontraría un formulario que responde 403.
+
+                  utm_content=ficha: en Vercel Analytics se ve cuántos llegan a
+                  /login desde una ficha indexada. */}
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href={rutaHubCcaa(lic.ccaa)} className={BOTON_SECUNDARIO}>
+                  Más licitaciones {lic.ccaa ? `en ${lic.ccaa}` : ""}
+                </Link>
+                <Link href="/login?utm_source=publico&utm_content=ficha" className={BOTON_SECUNDARIO}>
+                  Ya tengo cuenta
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* El cierre que sí lleva a alguna parte, el mismo de los hubs: dice
+              qué hay dentro que no esté en el anuncio y solicita acceso por el
+              canal que existe. `ubicacion="ficha"` separa su evento
+              `solicitar_acceso` del de los hubs, que es la comparación que
+              interesa — cuál de las dos superficies orgánicas convierte. */}
+          <CierrePublico ubicacion="ficha" />
         </div>
-
-        {/* El cierre que sí lleva a alguna parte, el mismo de los hubs: dice qué
-            hay dentro que no esté en el anuncio y solicita acceso por el canal
-            que existe. `ubicacion="ficha"` separa su evento `solicitar_acceso`
-            del de los hubs, que es la comparación que interesa — cuál de las dos
-            superficies orgánicas convierte. */}
-        <CierrePublico ubicacion="ficha" />
       </article>
     </>
   );

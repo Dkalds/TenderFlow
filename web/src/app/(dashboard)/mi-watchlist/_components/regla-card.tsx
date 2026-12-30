@@ -32,12 +32,15 @@ import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel, textoCierre } from "../_hooks/wat
 import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
 import { EquipoRegla } from "./equipo-regla";
 
-/** Un criterio de la regla: rótulo y valor, en la misma línea. */
-function Criterio({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * Un criterio de la regla, en su chapa. `obvio`: el valor se entiende solo («Madrid»,
+ * «Contrato menor») y el rótulo queda para el lector de pantalla.
+ */
+function Criterio({ label, obvio, children }: { label: string; obvio?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <dt className="text-muted-foreground flex-none">{label}</dt>
-      <dd className="min-w-0 truncate">{children}</dd>
+    <div className="bg-secondary text-tf-meta flex min-h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5">
+      <dt className={obvio ? "sr-only" : "text-muted-foreground flex-none"}>{label}</dt>
+      <dd className="min-w-0 font-medium break-words">{children}</dd>
     </div>
   );
 }
@@ -76,26 +79,33 @@ export function ReglaCard({
   const propia = rule.visibility !== "organization" || rule.equipo?.propia;
   const cierre = textoCierre(rule.cierre_desde, rule.cierre_hasta);
   const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
-  // Se apaga la regla pausada, no la tarjeta: la confirmación de borrado vive
-  // dentro y al 50 % no llegaba al contraste AA.
-  const apagada = !rule.active && "opacity-50";
+  // La pausa se dice con texto gris y su chapa, no con opacidad: al 50 % nada
+  // de la tarjeta llegaba al contraste AA.
+  const apagada = !rule.active && "text-muted-foreground";
   return (
     <Panel>
-      <div className={cn("mb-2.5 flex items-start justify-between gap-2", apagada)}>
+      <div className={cn("mb-3 flex items-start justify-between gap-2", apagada)}>
         <div className="min-w-0 flex-1">
-          <h3 className="text-tf-body truncate font-semibold">{nombre}</h3>
+          <h3 className="text-tf-body leading-snug font-semibold break-words">{nombre}</h3>
           {/* Lo que casa y sigue a tiempo, sin duplicados: lo mismo que lista
               «Resultados de tus reglas». La API acota el conteo; al tope se
               pinta «999+», no un falso exacto. */}
-          <p className="tf-tnum text-tf-meta text-muted-foreground">
-            {formatMatchCount(rule.match_count)} {rule.match_count === 1 ? "abierta" : "abiertas"}
-            {!rule.active && " · en pausa"}
-          </p>
+          <div className="text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-2">
+            <p>
+              <span
+                className={cn("tf-tnum font-display text-tf-title font-semibold", rule.active && "text-foreground")}
+              >
+                {formatMatchCount(rule.match_count)}
+              </span>{" "}
+              {rule.match_count === 1 ? "abierta" : "abiertas"}
+            </p>
+            {!rule.active && <Badge size="sm">En pausa</Badge>}
+          </div>
         </div>
         {!propia ? (
           <Badge variant="outline">Del equipo</Badge>
         ) : (
-          <div className="flex flex-none items-center gap-0.5">
+          <div className="-mt-1 -mr-1.5 flex flex-none items-center gap-0.5">
             {/* Etiqueta fija: el estado lo dice el interruptor. Sin `Tooltip`, que
                 pisa su `data-state` y lo deja sin color. */}
             <Switch
@@ -106,7 +116,13 @@ export function ReglaCard({
             />
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Editar regla" onClick={() => onEdit(rule)}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label="Editar regla"
+                  onClick={() => onEdit(rule)}
+                >
                   <Pencil aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
@@ -117,7 +133,7 @@ export function ReglaCard({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="text-destructive"
+                  className="text-muted-foreground hover:text-destructive"
                   ref={papelera}
                   aria-label="Eliminar regla"
                   aria-expanded={confirmando}
@@ -172,38 +188,44 @@ export function ReglaCard({
           </div>
         </Aviso>
       )}
-      <dl className={cn("text-tf-meta space-y-1.5", apagada)}>
-        {rule.keyword && (
-          <Criterio label="Palabra clave">
-            <Badge size="sm" variant="outline">
-              {rule.keyword}
-            </Badge>
+      <dl className={cn("flex flex-wrap gap-1.5", apagada)}>
+        {rule.keyword && <Criterio label="Palabra clave">{rule.keyword}</Criterio>}
+        {rule.tecnologia && <Criterio label="Tecnología">{nombreTecnologia(rule.tecnologia)}</Criterio>}
+        {rule.organo && (
+          <Criterio obvio label="Órgano">
+            {rule.organo}
           </Criterio>
         )}
-        {rule.tecnologia && <Criterio label="Tecnología">{nombreTecnologia(rule.tecnologia)}</Criterio>}
-        {rule.organo && <Criterio label="Órgano">{rule.organo}</Criterio>}
         {rule.cpv && (
           <Criterio label="CPV">
             <span className="font-mono">{rule.cpv}</span>
           </Criterio>
         )}
         {rule.min_importe != null && (
-          <Criterio label="Importe mínimo">
+          <Criterio label="Desde">
             <span className="tf-tnum">{formatCurrency(rule.min_importe)}</span>
           </Criterio>
         )}
         {rule.max_importe != null && (
-          <Criterio label="Importe máximo">
+          <Criterio label="Hasta">
             <span className="tf-tnum">{formatCurrency(rule.max_importe)}</span>
           </Criterio>
         )}
-        {rule.ccaa && <Criterio label="Comunidad">{ccaaLabel(rule.ccaa)}</Criterio>}
+        {rule.ccaa && (
+          <Criterio obvio label="Comunidad">
+            {ccaaLabel(rule.ccaa)}
+          </Criterio>
+        )}
         {rule.provincia && <Criterio label="Provincia">{rule.provincia}</Criterio>}
         {rule.procedimiento && (
-          <Criterio label="Procedimiento">{etiquetaDe(catalogos?.procedimiento, rule.procedimiento)}</Criterio>
+          <Criterio obvio label="Procedimiento">
+            {etiquetaDe(catalogos?.procedimiento, rule.procedimiento)}
+          </Criterio>
         )}
         {rule.tipo_contrato && (
-          <Criterio label="Contrato">{etiquetaDe(catalogos?.tipo_contrato, rule.tipo_contrato)}</Criterio>
+          <Criterio obvio label="Contrato">
+            {etiquetaDe(catalogos?.tipo_contrato, rule.tipo_contrato)}
+          </Criterio>
         )}
         {rule.banda_min && (
           <Criterio label={rule.visibility === "organization" ? "Banda corporativa" : "Banda de tu Radar"}>
@@ -220,14 +242,18 @@ export function ReglaCard({
             <span className="tf-tnum">{cierre}</span>
           </Criterio>
         )}
-        <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>
       </dl>
-      {propia && (
-        <p className={cn("text-tf-meta text-muted-foreground mt-2 flex items-center gap-1.5", apagada)}>
-          <Mail className="h-3 w-3 flex-none" aria-hidden="true" />
-          <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
-        </p>
-      )}
+      {/* Cuándo y por dónde avisa no filtra nada: va aparte de los criterios. */}
+      <p className="text-tf-meta text-muted-foreground mt-3 flex items-center gap-1.5">
+        <Mail className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+        <span className="flex-none">{FREQ_LABEL[rule.frequency]}</span>
+        {propia && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
+          </>
+        )}
+      </p>
       {rule.organization_id != null && (
         <EquipoRegla
           rule={rule}

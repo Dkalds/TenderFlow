@@ -1,70 +1,61 @@
 import Link from "next/link";
+import { obtenerHubs } from "@/lib/publico-api";
+import { cn } from "@/lib/utils";
 import { CONTENIDO } from "../_content/landing";
 import { CtaAcceso } from "./landing-cta";
 import { ENTRADA_HERO } from "./landing-piel";
-import { CTA_SECUNDARIO, KICKER } from "./piel-publica";
-import { UltimosPublicados } from "./ultimos-publicados";
+import { MapaBanda } from "./mapa-comunidades";
+import { CTA_SECUNDARIO } from "./piel-publica";
 
 /**
- * Portada de la landing.
+ * Portada de la landing: la banda pino, a sangre y pegada a la cabecera, con el
+ * argumento a la izquierda y el mapa de lo publicado a la derecha.
  *
- * Dos columnas en escritorio: el argumento a la izquierda, el dato a la
- * derecha. No es una retícula decorativa — es la tesis de la página puesta en
- * el espacio: lo que se promete, y al lado la prueba, sin que haya que bajar
- * para encontrarla. En móvil se apilan en ese mismo orden.
+ * El mapa no es un adorno: son los totales por comunidad que devuelve la API, y
+ * cada comunidad lleva a su página. Los expedientes reales van justo debajo, en
+ * la hoja que monta sobre la banda (`ultimos-publicados.tsx`).
  *
- * El texto va alineado a la izquierda. Centrado sobre una imagen a sangre era
- * lo que pedía la composición anterior; con una columna de medida legible,
- * centrar sólo dificulta la lectura.
- *
- * El cambio de fondo de 2026-09 está aquí: donde había una **foto** del
- * producto hay cinco expedientes **reales**, servidos por la API pública (ver
- * `ultimos-publicados.tsx`). Un producto cuyo argumento es la calidad del dato
- * no puede abrir con una captura de datos de demostración; la captura sigue
- * existiendo, pero baja a la sección que explica cómo se trabaja.
+ * `dark` fijo en los dos temas: es la forma de que el texto, el mapa y los
+ * botones de la banda tomen las tintas medidas para fondo oscuro.
  */
 export function HeroLanding() {
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 pt-14 pb-16 md:pt-20">
-      {/* `grid-cols-1` (minmax(0,1fr)): sin columnas declaradas, la pista implícita
-          crecía hasta el ancho mínimo de los títulos truncados y la portada
-          desbordaba 180 px en un móvil de 375. */}
-      <div className="grid grid-cols-1 items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <section className="dark bg-rail text-foreground overflow-hidden">
+      {/* `grid-cols-1`: sin columnas declaradas la pista implícita crece con el contenido y desborda en móvil. */}
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-x-10 gap-y-12 px-6 pt-12 pb-28 md:pt-16 md:pb-36 lg:grid-cols-[minmax(0,13fr)_minmax(0,12fr)]">
         <div className="tf-stagger">
-          <p className={`${ENTRADA_HERO} ${KICKER}`}>{CONTENIDO.eyebrow}</p>
           <h1
-            className={`${ENTRADA_HERO} font-display mt-5 max-w-[16ch] text-4xl leading-[1.02] font-semibold tracking-[-0.02em] text-balance md:text-6xl`}
+            className={`${ENTRADA_HERO} font-display text-4xl leading-[1.02] font-semibold tracking-[-0.03em] text-balance sm:text-5xl xl:text-6xl`}
           >
             {CONTENIDO.h1}
           </h1>
-          <p className={`${ENTRADA_HERO} text-muted-foreground mt-6 max-w-[52ch] text-lg leading-relaxed text-pretty`}>
+          <p className={`${ENTRADA_HERO} text-foreground/85 mt-7 max-w-[46ch] text-lg leading-relaxed text-pretty`}>
             {CONTENIDO.subtitulo}
           </p>
-          {/* Descalificar aquí y no cuatro pantallas más abajo. Va con el
-              peso del cuerpo y no en gris de nota: es una afirmación del
-              producto, no una letra pequeña, y quien no encaja tiene que
-              poder leerla de una pasada y marcharse sin gastar la página. */}
-          <p className={`${ENTRADA_HERO} text-foreground/80 mt-4 max-w-[52ch] text-base leading-relaxed`}>
+          {/* Descalificar aquí y no cuatro pantallas más abajo: quien no encaja se marcha sin gastar la página. */}
+          <p className={`${ENTRADA_HERO} text-muted-foreground mt-3 max-w-[46ch] text-base leading-relaxed`}>
             {CONTENIDO.heroAcotacion}
           </p>
-          <div className={`${ENTRADA_HERO} mt-8 flex flex-wrap items-center gap-3`}>
+          <div className={`${ENTRADA_HERO} mt-9 flex flex-wrap items-center gap-3`}>
             <CtaAcceso utmContent="hero" />
-            <Link href="#como-funciona" className={CTA_SECUNDARIO}>
+            <Link href="#como-funciona" className={cn(CTA_SECUNDARIO, "bg-transparent")}>
               {CONTENIDO.ctaSecundario}
             </Link>
           </div>
-          <p className={`${ENTRADA_HERO} text-muted-foreground mt-5 max-w-[56ch] text-xs leading-relaxed`}>
+          <p className={`${ENTRADA_HERO} text-muted-foreground mt-6 max-w-[56ch] text-xs leading-relaxed`}>
             {CONTENIDO.notaFuentes}
           </p>
         </div>
 
-        {/* La prueba, no la promesa: expedientes reales del corpus público,
-            con su enlace a la ficha. Es un componente async y la página sigue
-            siendo estática con ISR, así que la llamada ocurre al generar. */}
-        <div className={ENTRADA_HERO}>
-          <UltimosPublicados />
-        </div>
+        <MapaHero />
       </div>
     </section>
   );
+}
+
+/** Los mismos enlaces están, en lista, en «Explorar»: el mapa sale del recorrido del teclado. */
+async function MapaHero() {
+  const { ccaa } = await obtenerHubs();
+  if (ccaa.length === 0) return null;
+  return <MapaBanda ccaa={ccaa} className="xl:-mr-16" />;
 }

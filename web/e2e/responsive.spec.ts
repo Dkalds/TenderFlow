@@ -17,7 +17,7 @@ import { SEED_LICITACION, SEED_PREFIX } from "./fixtures";
  * espacios del triaje y una hoja «Más» con el resto.
  *
  * La navegación era, además, lo único que se cubría: el **contenido** seguía
- * siendo de escritorio. El Radar era una tabla de siete columnas con 666 px de
+ * siendo de escritorio. El Radar era una tabla de escritorio con 666 px de
  * ancho mínimo, así que a 375 px la acción quedaba a dos pantallazos de scroll
  * horizontal del título. Los tests de abajo miden eso donde se puede medir —un
  * navegador con layout real— porque en jsdom no hay ni anchos ni media queries.

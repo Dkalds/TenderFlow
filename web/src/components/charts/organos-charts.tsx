@@ -17,6 +17,7 @@ import {
   ZAxis,
 } from "recharts";
 import { ALTO_MAPA } from "@/components/charts/alturas";
+import { BarrasRanking } from "@/components/charts/barras-ranking";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
 import { HOLGURA_LOG, ladosDe, sinChoques } from "@/components/charts/cuadrantes";
@@ -50,7 +51,28 @@ const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "S
 
 /* ── Mapa de compradores ───────────────────────────────────────── */
 
-const ETIQUETA_CUADRANTE = { fontSize: 11, className: "fill-muted-foreground" } as const;
+/** Por debajo de 1024 los rótulos pisan burbujas y medianas: el plano se lee por los ejes y las medianas. */
+const ETIQUETA_CUADRANTE = {
+  fontSize: 11,
+  offset: 10,
+  className: "fill-muted-foreground max-lg:hidden",
+} as const;
+
+const dominioLog = (valores: number[]): [number, number] => [
+  HOLGURA_LOG[0](Math.min(...valores)),
+  HOLGURA_LOG[1](Math.max(...valores)),
+];
+
+/** Marcas redondas (1, 3, 10, 30…): las que elige recharts en logarítmico son 7, 9, 11, 21… */
+function marcasLog([min, max]: [number, number]): number[] {
+  const marcas: number[] = [];
+  // Desde 0 la década no crece nunca: sin esta guarda el bucle no termina.
+  if (!(min > 0)) return marcas;
+  for (let decada = 10 ** Math.floor(Math.log10(min)); decada <= max; decada *= 10) {
+    marcas.push(...[decada, decada * 3].filter((v) => v >= min && v <= max));
+  }
+  return marcas;
+}
 
 /**
  * Cada órgano es un punto: licitaciones en horizontal, importe en vertical y el
@@ -76,12 +98,17 @@ export function OrganosMapaChart({
 }) {
   // Una mediana de 0 no tiene sitio en un eje logarítmico.
   const conMedianas = medianaCount != null && medianaImporte != null && medianaCount > 0 && medianaImporte > 0;
-  const colocados = sinChoques(puntos, ({ count, importe }) => ({ x: Math.log10(count), y: Math.log10(importe) }));
+  const enX = dominioLog(puntos.map((p) => p.count));
+  const enY = dominioLog(puntos.map((p) => p.importe));
+  const colocados = sinChoques(puntos, ({ count, importe }) => ({ x: Math.log10(count), y: Math.log10(importe) }), {
+    x: [Math.log10(enX[0]), Math.log10(enX[1])],
+    y: [Math.log10(enY[0]), Math.log10(enY[1])],
+  });
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={ALTO_MAPA}>
         <ScatterChart accessibilityLayer margin={{ top: 12, right: 28, bottom: 8, left: 8 }}>
-          <CartesianGrid />
+          <CartesianGrid vertical={false} />
           {/* `allowDataOverflow` y dominio explícito, no `auto`: con `auto`,
               recharts añade un tick de 0 a un eje logarítmico. */}
           <XAxis
@@ -89,9 +116,9 @@ export function OrganosMapaChart({
             dataKey="count"
             name="Licitaciones"
             scale="log"
-            domain={HOLGURA_LOG}
+            domain={enX}
+            ticks={marcasLog(enX)}
             allowDataOverflow
-            tick={{ fontSize: 11 }}
             tickFormatter={(v: number) => formatNumber(v)}
           />
           <YAxis
@@ -99,11 +126,11 @@ export function OrganosMapaChart({
             dataKey="importe"
             name="Importe"
             scale="log"
-            domain={HOLGURA_LOG}
+            domain={enY}
+            ticks={marcasLog(enY)}
             allowDataOverflow
-            tick={{ fontSize: 11 }}
             tickFormatter={(v: number) => formatCompactCurrency(v)}
-            width={72}
+            width={64}
           />
           <ZAxis type="number" dataKey="medio" name="Importe medio" range={[60, 480]} />
           {conMedianas && (
@@ -111,13 +138,14 @@ export function OrganosMapaChart({
               <ReferenceArea
                 {...ladosDe("arribaDerecha", medianaCount, medianaImporte)}
                 fill={CHART_SERIES[0]}
-                fillOpacity={0.06}
+                fillOpacity={0.1}
                 stroke="none"
                 label={{
                   value: "Grandes compradores",
-                  position: "insideTopRight",
-                  fontSize: 11,
-                  className: "fill-primary",
+                  // Los grandes van en diagonal hacia arriba: la esquina de abajo es la que queda libre.
+                  position: "insideBottomRight",
+                  ...ETIQUETA_CUADRANTE,
+                  className: "fill-foreground font-medium max-lg:hidden",
                 }}
               />
               <ReferenceArea
@@ -177,10 +205,11 @@ export function OrganosMapaChart({
             {puntos.map((punto) => (
               <Cell
                 key={punto.organo}
-                fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
-                fillOpacity={punto.seleccionado ? 1 : 0.75}
-                stroke={punto.seleccionado ? "hsl(var(--primary))" : "none"}
-                strokeWidth={punto.seleccionado ? 3 : 0}
+                fill={CHART_SERIES[0]}
+                fillOpacity={punto.seleccionado ? 1 : 0.6}
+                // Un filete del color del papel separa las burbujas que se pisan.
+                stroke={punto.seleccionado ? "hsl(var(--foreground))" : "hsl(var(--card))"}
+                strokeWidth={punto.seleccionado ? 2 : 1}
               />
             ))}
           </Scatter>
@@ -194,26 +223,17 @@ export function OrganosMapaChart({
 
 export function OrganosAdjudicatariosChart({ data }: { data: AdjudicatarioEntry[] }) {
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={280}>
-        <BarChart accessibilityLayer data={data.slice(0, 10).reverse()} layout="vertical" margin={{ left: 120 }}>
-          <CartesianGrid />
-          <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-          <YAxis
-            dataKey="nombre"
-            type="category"
-            width={120}
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: string) => (v.length > 18 ? v.slice(0, 18) + "…" : v)}
-          />
-          <Tooltip
-            formatter={(value) => [formatCurrency(value as number), "Importe"]}
-            labelFormatter={(label) => label}
-          />
-          <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+    <BarrasRanking
+      // La API los ordena por contratos; aquí se comparan por importe.
+      data={data.slice(0, 10).sort((a, b) => b.importe - a.importe)}
+      categoria="nombre"
+      valor="importe"
+      serie="Importe"
+      formato={formatCompactCurrency}
+      detalle={(a) => formatCurrency(a.importe)}
+      anchoCategoria={144}
+      altoFila={28}
+    />
   );
 }
 
@@ -223,19 +243,15 @@ export function OrganosEstacionalidadChart({ data, height = 200 }: { data: Estac
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart accessibilityLayer data={data}>
-          <CartesianGrid />
-          <XAxis
-            dataKey="mes_numero"
-            tick={{ fontSize: 12 }}
-            tickFormatter={(m: number) => MONTH_LABELS[m - 1] ?? String(m)}
-          />
-          <YAxis tick={{ fontSize: 12 }} />
+        <BarChart accessibilityLayer data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="mes_numero" tickFormatter={(m: number) => MONTH_LABELS[m - 1] ?? String(m)} />
+          <YAxis width={32} allowDecimals={false} tickCount={4} />
           <Tooltip
             labelFormatter={(m) => MONTH_LABELS[(m as number) - 1] ?? String(m)}
             formatter={(v) => [formatNumber(v as number), "Licitaciones"]}
           />
-          <Bar dataKey="count" fill={CHART_SERIES[0]} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="count" fill={CHART_SERIES[0]} maxBarSize={24} radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartErrorBoundary>

@@ -66,7 +66,6 @@ const SECCIONES: SeccionEvidencia[] = [
 export default function SeguridadPage() {
   return (
     <PaginaEvidencia
-      kicker="Seguridad"
       titulo="Controles concretos, sin certificaciones implícitas"
       introduccion="La confianza también exige delimitar lo que se protege y cómo. Estos son los controles verificables que sostienen el acceso y los datos guardados en TenderFlow."
       secciones={SECCIONES}

@@ -45,6 +45,7 @@ import { titularRenovaciones } from "./titulares";
 
 export default function RenovacionesView() {
   const renovaciones = useRenovaciones();
+  const siguiente = HORIZONTES[HORIZONTES.findIndex((h) => h.value === renovaciones.meses) + 1];
 
   if (renovaciones.error) {
     return (
@@ -64,7 +65,6 @@ export default function RenovacionesView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Renovaciones"
         titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
         pregunta="Qué contratos vencen y quién los tiene"
         detalle={`Los tuyos se preparan desde Oportunidades › Cartera.${
@@ -89,15 +89,19 @@ export default function RenovacionesView() {
 
       <RenovacionesSegmento segmento={renovaciones.segmento} />
 
-      <RenovacionesKpis totales={renovaciones.totales} />
-
-      <RenovacionesCartera
-        meses={renovaciones.meses}
-        topCartera={renovaciones.topCartera}
-        isLoading={renovaciones.resumenLoading}
-        error={renovaciones.resumenError}
-        onRetry={renovaciones.recargarResumen}
-      />
+      {/* Con la ventana vacía, dos ceros y un ranking sin barras repetirían el titular. */}
+      {renovaciones.totales?.contratos_venciendo !== 0 && (
+        <>
+          <RenovacionesKpis totales={renovaciones.totales} />
+          <RenovacionesCartera
+            meses={renovaciones.meses}
+            topCartera={renovaciones.topCartera}
+            isLoading={renovaciones.resumenLoading}
+            error={renovaciones.resumenError}
+            onRetry={renovaciones.recargarResumen}
+          />
+        </>
+      )}
 
       <RenovacionesLista
         items={renovaciones.items}
@@ -108,6 +112,12 @@ export default function RenovacionesView() {
         maxScore={renovaciones.maxScore}
         riesgoAlto={renovaciones.totales?.riesgo_alto}
         onQuitarFiltros={renovaciones.segmento.hayFiltros ? renovaciones.segmento.quitarTodo : undefined}
+        ampliar={
+          siguiente && {
+            rotulo: siguiente.label,
+            onAmpliar: () => renovaciones.setMeses(siguiente.value),
+          }
+        }
         onAnticipar={(licitacionId) => void renovaciones.anticipar(licitacionId)}
         onAbrirDetalle={renovaciones.abrirDetalle}
       />

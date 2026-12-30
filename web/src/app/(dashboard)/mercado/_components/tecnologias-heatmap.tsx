@@ -1,71 +1,69 @@
 "use client";
 
 /**
- * Mapa de calor tecnología × órgano.
+ * Mapa de calor de cada tecnología contra otra dimensión: comunidad u órgano.
  *
- * Es una rejilla CSS y no un gráfico: la matriz llega ya cruzada del backend
- * (`cross_organo`) y lo único que se hace aquí es pintar la intensidad. El
- * valor 0 se deja en blanco a propósito — un «0» en cada celda vacía convierte
- * la rejilla en ruido y no añade información que el color no dé.
+ * Es una rejilla CSS y no un gráfico: el cruce llega ya contado del backend y lo
+ * único que se hace aquí es pintar la intensidad. El valor 0 se deja en blanco a
+ * propósito — un «0» en cada celda vacía convierte la rejilla en ruido y no
+ * añade información que el color no dé.
  */
+
+import { Fragment } from "react";
 
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
+import { cn, formatNumber } from "@/lib/utils";
 
 import type { HeatmapMatrix } from "../_hooks/use-tecnologias-view";
+import { claseCalor, LeyendaCalor } from "./escala-calor";
 
-function heatColor(value: number, max: number): string {
-  if (value === 0 || max === 0) return "hsl(var(--muted) / 0.4)";
-  const alpha = 0.12 + (value / max) * 0.83;
-  return `hsl(var(--primary) / ${alpha})`;
-}
-
-export function TecnologiasHeatmap({ heatmap }: { heatmap: HeatmapMatrix }) {
-  const columnas = {
-    gridTemplateColumns: `140px repeat(${heatmap.organos.length}, minmax(80px, 1fr))`,
-  };
-
+export function TecnologiasHeatmap({ heatmap, title, hint }: { heatmap: HeatmapMatrix; title: string; hint: string }) {
   return (
-    <Panel>
-      <PanelTitle title="Licitaciones por tecnología y órgano" hint="Los órganos con más licitaciones" />
-      <div>
-        <div className="overflow-x-auto">
-          <div className="inline-block min-w-full">
-            <div className="grid gap-px" style={columnas}>
-              <div className="p-1" />
-              {/* Cabeceras y celdas con `Pista` y no con un disparador
-                  focusable: la rejilla no gana paradas de tabulación. El
-                  órgano va entero en el DOM y lo recorta el CSS. */}
-              {heatmap.organos.map((org) => (
-                <Pista key={org} contenido={org}>
-                  <div className="text-tf-micro text-muted-foreground truncate p-1 text-center font-medium">{org}</div>
-                </Pista>
-              ))}
-            </div>
-            {heatmap.techs.map((tech) => (
-              <div key={tech} className="grid gap-px" style={columnas}>
-                <Pista contenido={tech}>
-                  <div className="text-tf-micro truncate p-1 font-medium">{tech}</div>
-                </Pista>
-                {heatmap.organos.map((org) => {
-                  const val = heatmap.cell.get(`${tech}||${org}`) ?? 0;
-                  return (
-                    <Pista key={org} contenido={`${tech} · ${org}: ${val} licitaciones`}>
-                      <div
-                        className="text-tf-micro flex items-center justify-center rounded-sm p-1"
-                        style={{
-                          backgroundColor: heatColor(val, heatmap.maxVal),
-                          color: val > heatmap.maxVal * 0.5 ? "hsl(var(--primary-foreground))" : "inherit",
-                        }}
-                      >
-                        {val > 0 ? val : ""}
-                      </div>
-                    </Pista>
-                  );
-                })}
+    <Panel className="min-w-0">
+      <PanelTitle title={title} hint={hint} actions={<LeyendaCalor max={heatmap.maxVal} />} />
+      <div className="overflow-x-auto">
+        <div
+          className="grid min-w-full items-center gap-1"
+          style={{
+            gridTemplateColumns: `7.5rem repeat(${heatmap.columnas.length}, minmax(5rem, 1fr))`,
+          }}
+        >
+          <div className="bg-card sticky left-0 z-10 h-full" />
+          {/* Cabeceras y celdas con `Pista` y no con un disparador focusable: la
+              rejilla no gana paradas de tabulación. El nombre va entero en el
+              DOM y lo recorta el CSS, a dos líneas. */}
+          {heatmap.columnas.map((columna) => (
+            <Pista key={columna} contenido={columna}>
+              <div className="flex items-end justify-center self-end px-1 pb-1">
+                <span className="text-tf-micro text-muted-foreground line-clamp-2 text-center text-balance">
+                  {columna}
+                </span>
               </div>
-            ))}
-          </div>
+            </Pista>
+          ))}
+          {heatmap.techs.map((tech) => (
+            <Fragment key={tech}>
+              <Pista contenido={tech}>
+                <div className="bg-card text-tf-meta sticky left-0 z-10 truncate py-1.5 pr-2">{tech}</div>
+              </Pista>
+              {heatmap.columnas.map((columna) => {
+                const val = heatmap.cell.get(`${tech}||${columna}`) ?? 0;
+                return (
+                  <Pista key={columna} contenido={`${tech} · ${columna}: ${formatNumber(val)} licitaciones`}>
+                    <div
+                      className={cn(
+                        "text-tf-meta tf-tnum flex h-8 items-center justify-center rounded-sm font-medium",
+                        claseCalor(val, heatmap.maxVal),
+                      )}
+                    >
+                      {val > 0 ? formatNumber(val) : ""}
+                    </div>
+                  </Pista>
+                );
+              })}
+            </Fragment>
+          ))}
         </div>
       </div>
     </Panel>

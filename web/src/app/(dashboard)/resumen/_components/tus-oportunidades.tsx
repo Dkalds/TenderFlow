@@ -106,6 +106,7 @@ export function TusOportunidades() {
   const hoy = new Date(Date.now());
   const trimestre = trimestreDe(hoy);
   const prevision = trimestre ? data?.prevision_trimestral?.[trimestre] : undefined;
+  const sinImporte = data?.pipeline_sin_importe ?? 0;
   const reparto = data?.oportunidades_por_estado ?? [];
   const fases = reparto.length > 0 ? filasDeFase(reparto, hoy) : [];
 
@@ -113,12 +114,12 @@ export function TusOportunidades() {
     return (
       <section
         aria-labelledby="resumen-tus-oportunidades"
-        className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5")}
+        className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:px-5")}
       >
         <h2 id="resumen-tus-oportunidades" className="text-tf-body font-semibold">
           Tus oportunidades
         </h2>
-        <p className="text-tf-meta text-muted-foreground min-w-0">
+        <p className="text-tf-body text-muted-foreground min-w-0">
           Tu organización aún no ha abierto ninguna. Aquí verás en qué fase va cada una y cuánto suman.
         </p>
         <EnlaceIr href="/oportunidades" className="ml-auto flex-none">
@@ -149,12 +150,17 @@ export function TusOportunidades() {
           />
         ) : (
           <>
-            <StatStrip columns={3} className="md:grid-cols-3">
+            <StatStrip columns={3} sinMarco className="border-divider border-y md:grid-cols-3">
               <StatCell
                 label="Valor del pipeline"
                 loading={metrics.isPending}
-                value={data ? formatCompactCurrency(data.pipeline_value_eur) : EMPTY}
-                hint="ponderado por fase"
+                // Cero porque ninguna declara importe no es «0 €»: es que no se sabe.
+                value={
+                  data && (data.pipeline_value_eur || !sinImporte)
+                    ? formatCompactCurrency(data.pipeline_value_eur)
+                    : EMPTY
+                }
+                hint={sinImporte ? `${formatNumber(sinImporte)} sin importe` : "ponderado por fase"}
               />
               <StatCell
                 label="Previsión trimestre"
@@ -167,28 +173,38 @@ export function TusOportunidades() {
                 loading={metrics.isPending}
                 value={
                   data
-                    ? `${formatNumber(data.pursuits_won)} · ${formatCompactCurrency(data.awarded_amount_eur)}`
+                    ? [
+                        formatNumber(data.pursuits_won),
+                        // Sin importe de adjudicación apuntado la API suma cero.
+                        data.awarded_amount_eur ? formatCompactCurrency(data.awarded_amount_eur) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
                     : EMPTY
                 }
-                hint="adjudicado, histórico"
+                hint={data && !data.awarded_amount_eur ? "histórico" : "adjudicado, histórico"}
               />
             </StatStrip>
             {metrics.isPending ? (
               <Skeleton className="h-48 w-full rounded-md" />
             ) : (
               fases.length > 0 && (
-                <ul aria-label="Oportunidades por fase" className="flex flex-col">
+                // Entre `lg` y `xl` el panel va a todo el ancho: dos columnas.
+                <ul
+                  aria-label="Oportunidades por fase"
+                  className="flex flex-col lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-x-8"
+                >
                   {fases.map((fase) => (
                     <li
                       key={fase.key}
-                      className="border-divider-subtle grid grid-cols-[minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1 border-t py-2 sm:grid-cols-[minmax(0,1fr)_32px_minmax(0,1.2fr)]"
+                      className="border-divider-subtle grid min-h-11 grid-cols-[minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1 border-t py-2 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_32px_minmax(0,1.2fr)] lg:max-xl:nth-2:border-t-0"
                     >
                       <span className="min-w-0">
-                        <span className={cn("text-tf-meta block font-medium", fase.n === 0 && "text-muted-foreground")}>
+                        <span className={cn("text-tf-body block font-medium", fase.n === 0 && "text-muted-foreground")}>
                           {fase.titulo}
                         </span>
                         {fase.detalle && (
-                          <span className="tf-tnum text-tf-micro text-muted-foreground block truncate">
+                          <span className="tf-tnum text-tf-meta text-muted-foreground block truncate">
                             {fase.detalle}
                           </span>
                         )}

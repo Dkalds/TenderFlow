@@ -117,6 +117,21 @@ describe("Seguridad: sesiones", () => {
     await waitFor(() => expect(llamadas("GET /api/v1/me/sessions").length).toBeGreaterThan(1));
   });
 
+  it("con muchas enseña cinco, la tuya primero, y las demás a petición", async () => {
+    const { items = [] } = respuestaDeContrato("/api/v1/me/sessions");
+    const [otra] = items.filter((sesion) => !sesion.actual);
+    respuestas["GET /api/v1/me/sessions"].body = {
+      items: [...Array.from({ length: 7 }, (_, i) => ({ ...otra, id: `otra-${i}` })), ...items.filter((s) => s.actual)],
+    };
+    renderVista(<SeguridadView />);
+    const lista = (await screen.findByText("Esta sesión")).closest("ul")!;
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(lista).getAllByRole("listitem")[0]).toHaveTextContent("Esta sesión");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver las demás (3)" }));
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(8);
+  });
+
   it("si solo está la tuya no ofrece cerrar otras", async () => {
     const { items = [] } = respuestaDeContrato("/api/v1/me/sessions");
     respuestas["GET /api/v1/me/sessions"].body = { items: items.filter((sesion) => sesion.actual) };

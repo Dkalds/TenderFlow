@@ -11,16 +11,18 @@
  *
  * Las dos pestañas no son rutas: van en `?tab=`, así que un enlace o una recarga
  * abren la que toca, y las queries en caché sobreviven al cambio porque cambiar
- * de pestaña no navega. Son `PanelTabs`, con el teclado del patrón de pestañas
- * y el cuerpo como su `tabpanel`.
+ * de pestaña no navega. Las pinta `SpaceShell`, como las vistas de los demás
+ * espacios.
  */
 
+import * as React from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { PanelTabs, PanelTitle, panelDePestana } from "@/components/console/panel";
+import { PanelTitle } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
+import { cn } from "@/lib/utils";
 import { ListaCargando } from "./_components/lista-cargando";
-import { NuevaReglaCard } from "./_components/nueva-regla-card";
+import { NuevaReglaBoton, NuevaReglaCard } from "./_components/nueva-regla-card";
 import { ReglasLista } from "./_components/reglas-lista";
 import { useMiWatchlist } from "./_hooks/use-mi-watchlist";
 import type { WatchlistTab } from "./_hooks/use-url-watchlist";
@@ -53,6 +55,7 @@ const EditRuleSheet = dynamic(() => import("./_components/edit-rule-sheet").then
   ssr: false,
 });
 
+/** Reglas de criterio frente a licitaciones marcadas una a una. */
 const TABS: { key: WatchlistTab; label: string }[] = [
   { key: "reglas", label: "Reglas" },
   { key: "favoritos", label: "Favoritos" },
@@ -68,29 +71,53 @@ export default function MiWatchlistPage() {
 
 function MiWatchlist() {
   const w = useMiWatchlist();
+  const botonAlta = React.useRef<HTMLButtonElement>(null);
+  const conResultados = w.rulesLoading || w.activeRules.length > 0;
 
   return (
-    <SpaceShell spaceKey="mi-watchlist">
+    <SpaceShell
+      spaceKey="mi-watchlist"
+      pestanas={TABS}
+      view={w.tab}
+      onViewChange={(tab) => w.setTab(tab as WatchlistTab)}
+      actions={
+        w.tab === "reglas" && (
+          <NuevaReglaBoton ref={botonAlta} open={w.formOpen} onToggle={() => w.setFormOpen(!w.formOpen)} />
+        )
+      }
+    >
       <div className="space-y-6">
-        {/* Reglas de criterio frente a licitaciones marcadas una a una. */}
-        <PanelTabs tabs={TABS} value={w.tab} onChange={w.setTab} label="Reglas o favoritos" idBase="watchlist" />
-
-        <div {...panelDePestana("watchlist", w.tab)} className="space-y-6 rounded-md">
-          {w.tab === "favoritos" ? (
-            <FavoritosPanel />
-          ) : (
-            <>
+        {w.tab === "favoritos" ? (
+          <FavoritosPanel />
+        ) : (
+          <>
+            {w.formOpen && (
               <NuevaReglaCard
                 form={w.nueva}
                 ccaaList={w.ccaaList}
                 tecnologiaList={w.tecnologiaList}
                 catalogos={w.catalogos}
-                open={w.formOpen}
-                onToggle={() => w.setFormOpen(!w.formOpen)}
+                onCerrar={
+                  w.rules?.length
+                    ? () => {
+                        w.setFormOpen(false);
+                        // El botón que se ha pulsado se va con el panel.
+                        botonAlta.current?.focus();
+                      }
+                    : undefined
+                }
               />
+            )}
 
-              {/* Delante de las reglas: es a lo que se vuelve cada día. */}
-              {(w.rulesLoading || w.activeRules.length > 0) && (
+            {/* Los resultados delante: es a lo que se vuelve cada día. Desde
+                  `xl` las reglas van a su lado, no debajo de quince filas. */}
+            <div
+              className={cn(
+                "space-y-8",
+                conResultados && "xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6 xl:space-y-0",
+              )}
+            >
+              {conResultados && (
                 <ResultadosCombinados
                   combined={w.combined}
                   reglas={w.activeRules}
@@ -108,29 +135,30 @@ function MiWatchlist() {
                 catalogos={w.catalogos}
                 loading={w.rulesLoading}
                 error={w.rulesError}
+                lateral={conResultados}
                 onRetry={w.refetchRules}
                 onUpdate={w.updateRule}
                 onEdit={w.setEditingRule}
                 onDelete={w.deleteRule}
               />
+            </div>
 
-              {/* Montada bajo condición: un `dynamic` que se pinta siempre se
+            {/* Montada bajo condición: un `dynamic` que se pinta siempre se
                   descarga siempre. La `key` reinicia el formulario por regla. */}
-              {w.editingRule && (
-                <EditRuleSheet
-                  key={w.editingRule.id}
-                  rule={w.editingRule}
-                  ccaaList={w.ccaaList}
-                  tecnologiaList={w.tecnologiaList}
-                  catalogos={w.catalogos}
-                  onClose={() => w.setEditingRule(null)}
-                  onSave={w.saveEdit}
-                  saving={w.savingEdit}
-                />
-              )}
-            </>
-          )}
-        </div>
+            {w.editingRule && (
+              <EditRuleSheet
+                key={w.editingRule.id}
+                rule={w.editingRule}
+                ccaaList={w.ccaaList}
+                tecnologiaList={w.tecnologiaList}
+                catalogos={w.catalogos}
+                onClose={() => w.setEditingRule(null)}
+                onSave={w.saveEdit}
+                saving={w.savingEdit}
+              />
+            )}
+          </>
+        )}
       </div>
     </SpaceShell>
   );

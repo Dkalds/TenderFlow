@@ -17,7 +17,10 @@
  * y la disposición de la red en `_hooks/utes-red.ts`.
  */
 
-import { PanelError } from "@/components/console/panel";
+import Link from "next/link";
+
+import { Panel, PanelEmpty, PanelError } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 
 import { useUtesData } from "../_hooks/use-utes-data";
 import { alcanceDeLosPares } from "../_hooks/utes-series";
@@ -40,34 +43,60 @@ export default function UtesView() {
   // La red y la lista pintan los mismos pares: las dos dicen de dónde salen.
   const alcance = alcanceDeLosPares(data?.socios_truncado, data?.socios_corte);
 
+  // Sin una sola UTE los cuatro paneles dirían lo mismo: se dice una vez.
+  const sinUtes =
+    data != null && !isLoading && utes.length === 0 && red.nodos.length === 0 && !evolucion.columnas.length;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <UtesCabecera kpis={data?.kpis} isLoading={isLoading} />
 
       <UtesKpis kpis={data?.kpis} comparativa={data?.tabla_comparativa} isLoading={isLoading} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <UtesRed red={red} isLoading={isLoading} onElegir={elegirEmpresa} alcance={alcance} />
-        <div className="flex min-w-0 flex-col gap-4">
-          <UtesAlianzas
-            filas={alianzas}
-            elegida={red.elegida}
-            isLoading={isLoading}
-            onElegir={elegirEmpresa}
-            alcance={alcance}
+      {sinUtes ? (
+        <Panel className="p-0 md:px-0">
+          <PanelEmpty
+            size="pagina"
+            title="Ninguna UTE ha ganado en este ámbito"
+            // Con corte, ampliar las fechas mete filas más recientes y no recupera las de antes.
+            hint={
+              alcance
+                ? `${alcance} Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.`
+                : "Ninguna adjudicación del ámbito es de una unión temporal de empresas. Amplía las fechas o quita filtros para ver quién se alía con quién."
+            }
+            action={
+              <Button asChild>
+                <Link href="/competencia?vista=competidores">Ver quién gana en solitario</Link>
+              </Button>
+            }
           />
-          <UtesEvolucion serie={evolucion} isLoading={isLoading} />
-        </div>
-      </div>
+        </Panel>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <UtesRed red={red} isLoading={isLoading} onElegir={elegirEmpresa} alcance={alcance} />
+            <div className="flex min-w-0 flex-col gap-4">
+              <UtesAlianzas
+                filas={alianzas}
+                elegida={red.elegida}
+                isLoading={isLoading}
+                onElegir={elegirEmpresa}
+                alcance={alcance}
+              />
+              <UtesEvolucion serie={evolucion} isLoading={isLoading} />
+            </div>
+          </div>
 
-      <UtesMariposa
-        filas={mariposa}
-        total={utes.length}
-        busqueda={busqueda}
-        onBusquedaChange={setBusqueda}
-        sugerencias={utes.map((ute) => ute.nombre)}
-        isLoading={isLoading}
-      />
+          <UtesMariposa
+            filas={mariposa}
+            total={utes.length}
+            busqueda={busqueda}
+            onBusquedaChange={setBusqueda}
+            sugerencias={utes.map((ute) => ute.nombre)}
+            isLoading={isLoading}
+          />
+        </>
+      )}
     </div>
   );
 }

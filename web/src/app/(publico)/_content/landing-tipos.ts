@@ -15,9 +15,8 @@
  *
  * Nació para elegir el icono de una tarjeta; el rediseño de 2026-09 retiró los
  * iconos de la portada y la clave se quedó por otro motivo: es lo que permite a
- * `page.tsx` reconocer una sección concreta —dónde va el diccionario de
- * familias, tras cuál el reclamo intermedio— sin comparar títulos, que cambian
- * en cada revisión de copy. Sigue siendo una clave y no una posición: reordenar
+ * `landing-secciones.tsx` dar a cada sección su forma sin comparar títulos, que
+ * cambian en cada revisión de copy. Sigue siendo una clave y no una posición: reordenar
  * este fichero no descoloca nada. */
 export type IconoLanding = "radar" | "precio" | "competencia" | "corpus" | "scoring" | "pliegos" | "flujo";
 
@@ -38,8 +37,6 @@ export interface EnlaceLanding {
 }
 
 export interface SeccionLanding {
-  /** Etiqueta corta de navegación visual ("Qué entra", "De dónde sale", …). */
-  kicker: string;
   h2: string;
   parrafos: string[];
   bullets: string[];
@@ -65,6 +62,7 @@ export interface ExplorarLanding {
 export interface ContenidoLanding {
   metaTitle: string;
   metaDescription: string;
+  /** Solo en la imagen de preview (`app/opengraph-image.tsx`). */
   eyebrow: string;
   h1: string;
   subtitulo: string;
@@ -90,11 +88,9 @@ export interface ContenidoLanding {
    *  pública, aunque no se pinte en la portada. */
   publicoCierreTitulo: string;
   publicoCierreTexto: string;
-  pilaresKicker: string;
   pilaresTitulo: string;
   pilares: PilarLanding[];
   familiasTitulo: string;
-  familias: string[];
   /** Rótulos y alt de la única captura del producto. El alt va aquí y no en el
    *  TSX porque es copy: lo lee un lector de pantalla y lo indexa Google como
    *  cualquier otro texto. */
@@ -118,7 +114,6 @@ export interface ContenidoLanding {
   franjaActualizado: string;
   franjaNota: string;
   secciones: SeccionLanding[];
-  faqKicker: string;
   faqTitulo: string;
   faq: PreguntaLanding[];
   explorarTitulo: string;

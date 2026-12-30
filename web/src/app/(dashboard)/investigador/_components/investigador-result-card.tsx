@@ -88,6 +88,24 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
   );
 }
 
+/**
+ * La descripción de muchos anuncios es el título otra vez: así no explica por
+ * qué salió. Si detrás del título hay algo que casa, sí se enseña.
+ */
+function repiteElTitulo({ titulo, extracto }: SearchResult): boolean {
+  const limpio = (texto: string) => texto.toLowerCase().replace(/[\s….]+$/, "");
+  const delTitulo = limpio(titulo ?? "");
+  const delExtracto = limpio(extracto.map((t) => t.texto).join(""));
+  if (!delTitulo || !delExtracto) return false;
+  if (delTitulo.startsWith(delExtracto)) return true;
+  if (!delExtracto.startsWith(delTitulo)) return false;
+  let hasta = 0;
+  return !extracto.some((t) => {
+    hasta += t.texto.length;
+    return t.resaltado && hasta > delTitulo.length;
+  });
+}
+
 interface Props {
   result: SearchResult;
   /** Nivel del título: `h4` cuando la lista va partida en grupos con su `h3`. */
@@ -117,7 +135,7 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
       <div className="flex items-start justify-between gap-3">
         {/* Tres líneas como mucho: hay anuncios cuyo «título» es el objeto del
             contrato entero, con sus seis lotes, y uno solo ocupaba la pantalla. */}
-        <Titulo className="text-tf-body line-clamp-3 min-w-0 font-semibold">
+        <Titulo className="font-display text-tf-lede line-clamp-3 min-w-0 font-semibold text-pretty">
           <EnlaceFicha idExterno={result.id_externo} className="hover:underline">
             <TextoResaltado tramos={result.titulo_tramos} alternativa={result.titulo ?? "Sin título"} />
           </EnlaceFicha>
@@ -135,16 +153,16 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
         {result.fecha_publicacion && <span>Publicada el {formatDate(result.fecha_publicacion)}</span>}
       </p>
 
-      {result.extracto.length > 0 && (
-        <p className="text-tf-body text-muted-foreground mt-2">
+      {result.extracto.length > 0 && !repiteElTitulo(result) && (
+        <p className="text-tf-body text-muted-foreground mt-2 max-w-[90ch] text-pretty">
           <TextoResaltado tramos={result.extracto} />
         </p>
       )}
 
       {result.pasaje && result.pasaje.tramos.length > 0 && (
-        <div className="border-border mt-2 border-l-2 pl-2.5">
+        <div className="bg-background mt-3 max-w-[90ch] rounded-md px-3 py-2">
           <p className={ROTULO_DATO}>{origenDelPasaje(result.pasaje, soloPorSignificado)}</p>
-          <p className="text-tf-body text-muted-foreground mt-0.5">
+          <p className="text-tf-body mt-0.5 text-pretty">
             <TextoResaltado tramos={result.pasaje.tramos} />
           </p>
         </div>

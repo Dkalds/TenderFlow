@@ -48,10 +48,10 @@ export function OrganosMapa({
   const dibujables = puntos.filter((p) => p.count > 0 && p.importe > 0);
   const sinImporte = puntos.length - dibujables.length;
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle
         title="Mapa de compradores"
-        hint="licitaciones e importe de cada órgano, en escala logarítmica"
+        hint="Licitaciones en horizontal e importe en vertical, en escala logarítmica"
         actions={
           filtrado ? (
             <Badge variant="neutral" size="sm">
@@ -63,7 +63,7 @@ export function OrganosMapa({
       {isLoading ? (
         <PanelLoading height={ALTO_MAPA} />
       ) : dibujables.length === 0 ? (
-        <PanelEmpty title="Ningún órgano" hint={VACIO} height={ALTO_MAPA} />
+        <PanelEmpty title="Ningún órgano" hint={VACIO} size="sm" />
       ) : (
         <>
           <OrganosMapaChart
@@ -81,7 +81,7 @@ export function OrganosMapa({
             </li>
             <li className="flex items-center gap-1.5">
               <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
-                <circle cx="5" cy="5" r="3" fill="hsl(var(--primary))" stroke="hsl(var(--primary))" strokeWidth="1.5" />
+                <circle cx="5" cy="5" r="4" fill={CHART_SERIES[0]} stroke="hsl(var(--foreground))" strokeWidth="1.5" />
               </svg>
               Seleccionado
             </li>

@@ -19,6 +19,7 @@ export function RenovacionesKpis({ totales }: { totales: Renovaciones["totales"]
   return (
     <StatStrip columns={2}>
       <StatCell
+        destacado
         label="Importe en alto riesgo"
         value={totales ? formatCurrency(totales.importe_alto_riesgo) : "…"}
         hint={totales ? `Riesgo de cambio ≥ ${formatPercent(totales.riesgo_alto * 100, 0)}` : "Riesgo de cambio alto"}

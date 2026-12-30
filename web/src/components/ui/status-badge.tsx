@@ -64,7 +64,7 @@ export interface StatusBadgeProps {
  * - `kind="estado"`: un `Badge` del tono del estado con un punto (o su icono,
  *   con `showIcon`).
  * - `kind="band"`: delega en `ChipBanda` (`@/components/console/panel`), el
- *   chip único de banda sobre los tokens `--score-*`. Sin iconos del tiempo ni
+ *   chip único de banda sobre los tokens `--cota-*`. Sin iconos del tiempo ni
  *   la variante de error para «Caliente»: una banda alta no es un fallo.
  */
 export function StatusBadge({ value, kind = "estado", showIcon = false, className }: StatusBadgeProps) {

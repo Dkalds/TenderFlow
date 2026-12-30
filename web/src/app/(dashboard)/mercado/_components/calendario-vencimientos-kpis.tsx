@@ -12,7 +12,7 @@
 
 import Link from "next/link";
 
-import { EnlaceIr, Panel, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
+import { EnlaceIr, SectionTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatDate, formatDiaCorto, formatNumber } from "@/lib/utils";
 
@@ -59,8 +59,10 @@ export function CalendarioVencimientosKpis({
   const cargando = isLoading || !kpis;
 
   return (
-    <StatStrip columns={3}>
+    <StatStrip columns={4}>
       <StatCell
+        destacado
+        className="col-span-2"
         label="Vencen hoy"
         value={formatNumber(kpis?.vencen_hoy ?? 0)}
         href={hoy ? scopedHref(cierreHref(hoy, hoy)) : undefined}
@@ -74,6 +76,8 @@ export function CalendarioVencimientosKpis({
         loading={cargando}
       />
       <StatCell
+        // Tras la protagonista quedan dos celdas: sin esto la última ocuparía otra fila entera.
+        className="max-md:!col-span-1"
         label="Día con más cierres"
         value={pico ? formatDate(pico.fecha) : EMPTY}
         hint={
@@ -88,11 +92,12 @@ export function CalendarioVencimientosKpis({
   );
 }
 
-const CASILLA = "flex min-h-11 flex-col gap-1 rounded-md border px-3 py-2";
+const CASILLA = "flex min-h-11 flex-col gap-0.5 rounded-md border px-3 py-2";
 
 /**
  * Los días marcados como «próximos 7» en la rejilla, con sus cierres. La barra
- * mide cada día contra el más cargado de los siete.
+ * mide cada día contra el más cargado de los siete. A final de año la rejilla
+ * se acaba antes que los siete días, y se dice.
  */
 export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
   const scopedHref = useScopedHref();
@@ -105,21 +110,31 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
   const maximo = Math.max(1, ...dias.map((d) => d.count));
 
   return (
-    <Panel>
-      <PanelTitle title="Próximos 7 días" />
+    <section aria-labelledby="proximos-7-dias" className="border-divider mt-5 border-t pt-4">
+      <SectionTitle
+        id="proximos-7-dias"
+        hint={dias.length < 7 ? `Los demás caen en ${Number(dias[0].dateStr.slice(0, 4)) + 1}` : undefined}
+      >
+        Próximos 7 días
+      </SectionTitle>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {dias.map((d) => {
           // Medianoche local: `new Date("2026-12-21")` a secas es UTC y, al oeste, el día anterior.
           const dia = formatDiaCorto(new Date(`${d.dateStr}T00:00:00`));
           const contenido = (
             <>
-              <span className="text-tf-micro text-muted-foreground">{d.esHoy ? "Hoy" : dia}</span>
-              <span className={cn("tf-tnum text-tf-lede font-semibold", d.count === 0 && "text-muted-foreground")}>
+              <span className="text-tf-meta text-muted-foreground">{d.esHoy ? "Hoy" : dia}</span>
+              <span
+                className={cn(
+                  "tf-tnum font-display text-tf-title font-semibold",
+                  d.count === 0 && "text-muted-foreground",
+                )}
+              >
                 {formatNumber(d.count)}
               </span>
-              <span aria-hidden="true" className="bg-muted-foreground/15 block h-1 w-full overflow-hidden rounded-full">
+              <span aria-hidden="true" className="bg-muted mt-1 block h-1 w-full overflow-hidden rounded-full">
                 <span
-                  className="block h-full w-full origin-left bg-[hsl(var(--chart-6))]"
+                  className="bg-primary block h-full w-full origin-left"
                   style={{ transform: `scaleX(${d.count / maximo})` }}
                 />
               </span>
@@ -145,6 +160,6 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
           );
         })}
       </ul>
-    </Panel>
+    </section>
   );
 }

@@ -40,6 +40,28 @@ describe("ListadoLicitaciones", () => {
     expect(screen.queryByText("AGR")).not.toBeInTheDocument();
   });
 
+  it("un estado sin traducción no se publica", () => {
+    render(<ListadoLicitaciones licitaciones={[anuncio({ estado: "ADM" })]} jsonLdNombre="Hub" />);
+
+    expect(screen.queryByText("ADM")).not.toBeInTheDocument();
+  });
+
+  it("la fila no repite lo que ya dice el titular del hub, y conserva lo demás", () => {
+    render(
+      <ListadoLicitaciones
+        licitaciones={[
+          anuncio({ organo_contratacion: "Ministerio de Hacienda", cpv: "72263000", provincia: "Madrid" }),
+        ]}
+        jsonLdNombre="Hub"
+        omitir={["Ministerio de Hacienda"]}
+      />,
+    );
+
+    expect(screen.queryByText("Ministerio de Hacienda")).not.toBeInTheDocument();
+    expect(screen.getByText("72263000")).toBeInTheDocument();
+    expect(screen.getByText("Madrid")).toBeInTheDocument();
+  });
+
   it("no presenta como vivo un plazo que ya venció", () => {
     render(
       <ListadoLicitaciones

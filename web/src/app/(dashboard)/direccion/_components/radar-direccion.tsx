@@ -12,6 +12,7 @@
  */
 import Link from "next/link";
 
+import { ChipBanda } from "@/components/console/chip-banda";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { CoberturaRadar, SinBandaSellada } from "@/components/pursuits/radar-quality";
 import type { Schemas } from "@/lib/api-types";
@@ -22,7 +23,7 @@ type Cuadro = Schemas["CuadroDireccion"];
 function Veredicto({ ordena, bandasConBase }: { ordena: boolean | null | undefined; bandasConBase: number }) {
   if (ordena == null) {
     return (
-      <p className="text-tf-meta text-muted-foreground mb-3">
+      <p className="text-tf-body text-muted-foreground mb-3">
         {bandasConBase < 2
           ? "Para ver la escalera hacen falta al menos dos bandas con base."
           : "Todavía no se sabe: con estos cierres, la diferencia entre bandas puede ser azar."}
@@ -30,9 +31,9 @@ function Veredicto({ ordena, bandasConBase }: { ordena: boolean | null | undefin
     );
   }
   return ordena ? (
-    <p className="text-tf-meta text-success mb-3 font-medium">Ordena bien: lo que pone más arriba se gana más.</p>
+    <p className="text-tf-body text-success mb-3 font-medium">Ordena bien: lo que pone más arriba se gana más.</p>
   ) : (
-    <p className="text-tf-meta text-warning mb-3 font-medium">
+    <p className="text-tf-body text-warning mb-3 font-medium">
       La escalera no baja: alguna banda de abajo gana más que la de arriba.
     </p>
   );
@@ -52,10 +53,10 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
             ordena={cuadro.radar_ordena_bien}
             bandasConBase={bandas.filter((banda) => banda.suficiente).length}
           />
-          <ul className="space-y-1.5" aria-label="Precisión por banda">
+          <ul className="space-y-2" aria-label="Precisión por banda">
             {bandas.map((banda) => (
               <li key={banda.banda} className="grid grid-cols-[5.5rem_1fr_7.5rem] items-center gap-3">
-                <span className="text-tf-meta font-medium">{banda.banda}</span>
+                <ChipBanda banda={banda.banda} className="justify-self-start" />
                 {banda.precision != null ? (
                   <svg className="h-3 w-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
                     <rect className="fill-secondary/60" width="100" height="1" />
@@ -66,7 +67,7 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
                     Sin base ({formatNumber(banda.resueltas)}/{calidad.minimo_por_banda})
                   </span>
                 )}
-                <span className="tf-tnum text-tf-meta text-right">
+                <span className="tf-tnum text-tf-body text-right">
                   {banda.precision != null ? (
                     <>
                       <span className="font-semibold">{Math.round(banda.precision * 100)} %</span>

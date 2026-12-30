@@ -15,7 +15,13 @@ import type { MergedRow } from "../_hooks/detalle-table-model";
 vi.mock("@/hooks/use-meta-filters", () => ({
   useMetaFilters: () => ({
     data: {
-      procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }],
+      procedimiento: [
+        {
+          codigo: "1",
+          etiqueta: "Abierto",
+          descripcion: "Cualquier empresa puede presentar oferta.",
+        },
+      ],
     },
   }),
 }));
@@ -27,7 +33,7 @@ vi.mock("@/components/seguir-boton", () => ({
   ),
 }));
 
-import { COLUMNS } from "../_components/detalle-columnas";
+import { COLUMNS, columnasDe } from "../_components/detalle-columnas";
 import { DetalleFila } from "../_components/detalle-fila";
 
 const DIA = 86_400_000;
@@ -55,6 +61,8 @@ function pintar(
     onOpen?: (index: number, id: string) => void;
     onToggleCcaa?: (ccaa: string) => void;
     onToggleTecnologia?: (tecnologia: string) => void;
+    compact?: boolean;
+    conFicha?: boolean;
   } = {},
   row: MergedRow = FILA,
 ) {
@@ -70,7 +78,8 @@ function pintar(
             isCursor={false}
             ccaaOn={false}
             tecOn={false}
-            compact={false}
+            compact={handlers.compact ?? false}
+            conFicha={handlers.conFicha}
             atenuada={false}
             onOpen={handlers.onOpen ?? vi.fn()}
             onToggleSelect={vi.fn()}
@@ -137,7 +146,30 @@ describe("DetalleFila", () => {
 
   it("da a la fecha límite columna propia, con los días que quedan", () => {
     const fila = pintar();
-    expect(within(fila).getByText("24 d para cierre")).toBeInTheDocument();
+    expect(within(fila).getAllByRole("cell")[5]).toHaveTextContent(/24 d para cierre$/);
+  });
+
+  it("pinta el score en su cota, sin repetir la banda a la vista", () => {
+    const fila = pintar();
+    const celda = within(fila).getAllByRole("cell")[COLUMNS.length - 1];
+    expect(celda.querySelector("[data-slot=cota-score]")).toHaveTextContent(/^72$/);
+    expect(within(celda).getByText("Atractiva")).toHaveClass("sr-only");
+  });
+
+  it("en compacta queda en una línea: sin expediente, CPV ni publicación", () => {
+    const fila = pintar({ compact: true });
+    expect(fila).toHaveClass("h-9");
+    expect(within(fila).queryByText(/CPV/)).toBeNull();
+    expect(within(fila).queryByText(/^pub\./)).toBeNull();
+    expect(within(fila).getByRole("button", { name: "Filtrar por Murcia" })).toBeInTheDocument();
+  });
+
+  it("con la ficha al lado deja tres celdas de dato, con el plazo bajo el importe", () => {
+    const fila = pintar({ conFicha: true });
+    const celdas = within(fila).getAllByRole("cell");
+    expect(celdas).toHaveLength(columnasDe(true).length);
+    expect(celdas[3]).toHaveTextContent(/942\.990\s€24 d para cierre$/);
+    expect(within(fila).queryByText("Publicada")).toBeNull();
   });
 
   it("pinta el día de Madrid, no el del servidor: si difieren, la página no hidrata", () => {

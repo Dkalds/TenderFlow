@@ -25,8 +25,9 @@
  * - Con base: la pantalla entera.
  */
 import Link from "next/link";
+import { Download } from "lucide-react";
 
-import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { Button } from "@/components/ui/button";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
@@ -34,7 +35,7 @@ import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { etiquetaPeriodo } from "@/lib/periodo";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
 import { CortesDireccion } from "./cortes-direccion";
 import { DireccionEsqueleto } from "./direccion-esqueleto";
@@ -46,6 +47,7 @@ import { ProbabilidadesDireccion } from "./probabilidades-direccion";
 import { RadarDireccion } from "./radar-direccion";
 import { SinPermisoDireccion } from "./sin-permiso";
 import { TarjetasDireccion, type EnlaceTarjeta } from "./tarjetas-direccion";
+import { TitularDireccion } from "./titular-direccion";
 
 type Cuadro = Schemas["CuadroDireccion"];
 
@@ -54,25 +56,39 @@ type Cuadro = Schemas["CuadroDireccion"];
  * Rendimiento entra en el histórico, la misma foto de hoy que esta tarjeta.
  */
 const ENLACES_TARJETA: Partial<Record<string, EnlaceTarjeta>> = {
-  valor_ponderado: { href: "/oportunidades?vista=rendimiento", texto: "Reparto por trimestre en Rendimiento" },
+  valor_ponderado: {
+    href: "/oportunidades?vista=rendimiento",
+    texto: "Reparto por trimestre en Rendimiento",
+  },
 };
 
-/** «Cierres desde el 9 oct 2025 · frente al mismo periodo de hace un año». */
-function Ventana({ cuadro }: { cuadro: Cuadro | undefined }) {
-  if (!cuadro?.periodo_desde) {
-    return <>Cierres de todo el histórico, sin periodo con el que comparar</>;
-  }
-  const desde = formatDate(cuadro.periodo_desde);
-  const hasta = cuadro.periodo_hasta ? formatDate(cuadro.periodo_hasta) : "hoy";
+const euros = (valor: number) => `${formatNumber(valor, "es-ES", { decimales: 2 })} €`;
+
+/** Sin registrar no compite con las cifras que sí están. */
+function DatoPreventa({
+  rotulo,
+  valor,
+  vacio = "Sin registro",
+}: {
+  rotulo: string;
+  valor: string | null;
+  vacio?: string;
+}) {
   return (
-    <>
-      Cierres del {desde} a {hasta}
-      {cuadro.anterior_desde ? " · frente al mismo periodo de hace un año" : null}
-    </>
+    <div className="bg-card min-w-0 px-4 py-3 md:px-5">
+      <dt className={ROTULO_DATO}>{rotulo}</dt>
+      <dd
+        className={
+          valor == null
+            ? "text-tf-body text-muted-foreground mt-1.5"
+            : "font-display tf-tnum text-tf-title mt-0.5 font-semibold"
+        }
+      >
+        {valor ?? vacio}
+      </dd>
+    </div>
   );
 }
-
-const euros = (valor: number) => `${formatNumber(valor, "es-ES", { decimales: 2 })} €`;
 
 function Preventa({ cuadro }: { cuadro: Cuadro }) {
   const p = cuadro.preventa;
@@ -80,48 +96,44 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
   return (
     <Panel>
       <PanelTitle as="h2" title="Preventa y resultado" hint={`Altas del periodo: ${formatNumber(p.oportunidades)}`} />
-      <dl className="text-tf-meta tf-tnum grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <dt className="text-muted-foreground">Hasta la decisión · mediana de {p.decisiones}</dt>
-          <dd>
-            {p.horas_hasta_decision == null
-              ? "Sin base suficiente"
-              : `${formatNumber(p.horas_hasta_decision, "es-ES", { decimales: 1 })} h`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">
-            Horas de preventa · {p.con_horas} de {p.oportunidades}
-          </dt>
-          <dd>{p.horas == null ? "Sin registro" : `${formatNumber(p.horas, "es-ES", { decimales: 2 })} h`}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">
-            Coste de preventa · {p.con_coste} de {p.oportunidades}
-          </dt>
-          <dd>{p.coste_eur == null ? "Sin registro" : euros(p.coste_eur)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">
-            Margen de ejecución · {p.con_margen} de {p.ganadas} ganadas
-          </dt>
-          <dd>{p.margen_ejecucion_eur == null ? "Sin registro" : euros(p.margen_ejecucion_eur)}</dd>
-        </div>
+      {/* Sin caja propia: la tira va dentro del panel, separada por filetes. */}
+      <dl className="border-divider bg-divider -mx-4 grid gap-px border-y sm:grid-cols-2 md:-mx-5 lg:grid-cols-4">
+        <DatoPreventa
+          rotulo={`Hasta la decisión · mediana de ${p.decisiones}`}
+          valor={
+            p.horas_hasta_decision == null
+              ? null
+              : `${formatNumber(p.horas_hasta_decision, "es-ES", { decimales: 1 })} h`
+          }
+          vacio="Sin base suficiente"
+        />
+        <DatoPreventa
+          rotulo={`Horas de preventa · ${p.con_horas} de ${p.oportunidades}`}
+          valor={p.horas == null ? null : `${formatNumber(p.horas, "es-ES", { decimales: 2 })} h`}
+        />
+        <DatoPreventa
+          rotulo={`Coste de preventa · ${p.con_coste} de ${p.oportunidades}`}
+          valor={p.coste_eur == null ? null : euros(p.coste_eur)}
+        />
+        <DatoPreventa
+          rotulo={`Margen de ejecución · ${p.con_margen} de ${p.ganadas} ganadas`}
+          valor={p.margen_ejecucion_eur == null ? null : euros(p.margen_ejecucion_eur)}
+        />
       </dl>
-      <p className="text-tf-meta mt-3">
+      <p className="text-tf-body mt-4 max-w-[80ch]">
         {p.saldo_eur == null
           ? "Para calcular el saldo, cierra todas las oportunidades y registra la preventa y los costes reales de los contratos ganados."
           : `Saldo: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}{" "}
         {/* Aquí y no en el `hint` del título, que en el móvil se recorta. */}
         Importes sin IVA.
       </p>
-      <p className="text-tf-meta mt-1">
+      <p className="text-tf-meta text-muted-foreground mt-1.5 max-w-[80ch]">
         Margen de ejecución ponderado hoy, con las probabilidades de etapa del pipeline y sin descontar la preventa:{" "}
         {cuadro.margen_ponderado_eur == null ? "sin datos suficientes" : euros(cuadro.margen_ponderado_eur)} (
         {cuadro.con_margen_ponderado ?? 0} de {cuadro.ofertas_abiertas ?? 0} ofertas abiertas con costes).
       </p>
       {cuadro.retrospectiva?.length ? (
-        <details className="text-tf-meta mt-3">
+        <details className="text-tf-body mt-3">
           <summary className="cursor-pointer py-2 font-medium">
             Revisar victorias y derrotas · últimos {cuadro.retrospectiva.length} cierres del periodo
           </summary>
@@ -179,13 +191,16 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
   if (sinBaseHistorica) {
     // Sólo la foto de hoy tiene algo que decir: el pipeline no depende de cierres.
     const pipeline = tarjetas.filter((tarjeta) => tarjeta.depende_del_periodo === false);
+    // Primero las cifras que hay; el aviso de lo que falta, debajo y con su lista al lado.
     return (
       <>
-        <SinBaseDireccion cuadro={cuadro} />
-        <PendientesResultado cuadro={cuadro} titulo="Lo que falta por registrar" />
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <TarjetasDireccion tarjetas={pipeline} enlaces={ENLACES_TARJETA} />
           {objetivo}
+        </div>
+        <div className={cuadro.pendientes_resultado ? "grid grid-cols-1 gap-4 lg:grid-cols-2" : "grid grid-cols-1"}>
+          <SinBaseDireccion cuadro={cuadro} />
+          <PendientesResultado cuadro={cuadro} titulo="Lo que falta por registrar" />
         </div>
         {cuadro.historial_publico ? <HistorialPublico historial={cuadro.historial_publico} /> : null}
         {/* Retirarse o quedar desierta no suma cierres, pero es trabajo que se ve. */}
@@ -203,15 +218,17 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
       ) : (
         <CortesDireccion cortes={cuadro.cortes ?? []} minimo={minimo} />
       )}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <PerdidasDireccion cuadro={cuadro} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <PerdidasDireccion cuadro={cuadro} />
+          <PendientesResultado cuadro={cuadro} />
+        </div>
         {/* Las dos preguntas sobre nuestras propias estimaciones, juntas. */}
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           <RadarDireccion cuadro={cuadro} />
           <ProbabilidadesDireccion etapas={cuadro.probabilidades_etapa ?? []} organizationId={cuadro.organization_id} />
         </div>
       </div>
-      <PendientesResultado cuadro={cuadro} />
     </>
   );
 }
@@ -234,29 +251,29 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
 
   return (
     <div className="flex flex-col gap-6" aria-busy={isPlaceholderData || undefined}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-tf-meta text-muted-foreground">
-          <span className="sr-only">{etiquetaPeriodo(periodo)}. </span>
-          <span className="text-foreground font-medium">
-            <Ventana cuadro={data} />
-          </span>
-          {" · "}
-          <Link href="/oportunidades?vista=rendimiento" className="text-primary hover:underline">
-            Embudo completo en Rendimiento
-          </Link>
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isPlaceholderData}
-            onClick={() => void import("../_lib/exportar-cuadro").then((modulo) => modulo.exportarCuadro(data))}
-          >
-            Exportar cuadro (CSV)
-          </Button>
-        </div>
-      </div>
+      <TitularDireccion
+        cuadro={data}
+        mandos={
+          <>
+            <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={isPlaceholderData}
+              onClick={() => void import("../_lib/exportar-cuadro").then((modulo) => modulo.exportarCuadro(data))}
+            >
+              <Download aria-hidden="true" />
+              Exportar cuadro (CSV)
+            </Button>
+          </>
+        }
+      >
+        <span className="sr-only">. {etiquetaPeriodo(periodo)}</span>
+        {" · "}
+        <Link href="/oportunidades?vista=rendimiento" className="text-primary font-medium hover:underline">
+          Embudo completo en Rendimiento
+        </Link>
+      </TitularDireccion>
       <div className={isPlaceholderData ? "flex flex-col gap-6 opacity-60" : "flex flex-col gap-6"}>
         <Contenido cuadro={data} onVerHistorico={() => cambiarPeriodo("historico")} />
         <Preventa cuadro={data} />

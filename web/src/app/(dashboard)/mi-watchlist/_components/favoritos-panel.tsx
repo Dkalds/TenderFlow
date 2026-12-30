@@ -66,18 +66,18 @@ export function FavoritosPanel() {
   if (filas.length === 0) {
     return (
       // Dice dónde está la estrella y lleva hasta ella (C7.3).
-      <PanelEmpty
-        title="No tienes licitaciones marcadas como favoritas"
-        hint={
-          <>
-            Pulsa la estrella de una fila en{" "}
-            <Link href="/detalle" className="text-primary font-medium hover:underline">
-              Licitaciones
-            </Link>{" "}
-            (o la tecla S sobre la fila activa) y la licitación aparecerá aquí.
-          </>
-        }
-      />
+      <div className={SUPERFICIE_PANEL}>
+        <PanelEmpty
+          size="pagina"
+          title="No tienes licitaciones marcadas como favoritas"
+          hint="Pulsa la estrella de una fila en Licitaciones, o la tecla S sobre la fila activa, y aparecerá aquí con su plazo, tus etiquetas y tu nota."
+          action={
+            <Button asChild size="sm">
+              <Link href="/detalle">Ir a Licitaciones</Link>
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
@@ -114,6 +114,7 @@ export function FavoritosPanel() {
                       <Button
                         variant="ghost"
                         size="icon-sm"
+                        className="text-muted-foreground"
                         ref={(boton) => {
                           if (boton) botonesNota.current.set(item.id_externo, boton);
                           else botonesNota.current.delete(item.id_externo);
@@ -132,7 +133,7 @@ export function FavoritosPanel() {
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        className="text-destructive"
+                        className="text-muted-foreground hover:text-destructive"
                         // Con el expediente en el nombre: en la lista de botones del
                         // lector de pantalla, veinte «Quitar de favoritos» no se distinguen.
                         aria-label={`Quitar de favoritos: ${titulo}`}

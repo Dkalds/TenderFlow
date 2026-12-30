@@ -5,9 +5,10 @@
  *
  * Es la mitad de F1.5 que la primera versión no construyó: «marcar un órgano
  * como cuenta objetivo **y abrir su vista**». Responde a la pregunta de quien
- * trabaja cuentas —«¿qué hay con este cliente y qué toca ahora?»— en cuatro
- * bloques: lo que ha publicado, los contratos que vencen con quién los tiene,
- * lo que el equipo tiene abierto con él y el análisis de cada órgano.
+ * trabaja cuentas —«¿qué hay con este cliente y qué toca ahora?»—: primero su
+ * tamaño, en las cifras del órgano; luego lo que ha publicado, los contratos que
+ * vencen con quién los tiene y lo que el equipo tiene abierto con él; y al final
+ * cómo contrata.
  *
  * Las cifras las calcula la API y cada bloque declara su universo y su
  * ventana (ADR-014). La cabecera sigue la forma de la ficha de oportunidad:
@@ -20,7 +21,8 @@ import { useParams, useRouter } from "next/navigation";
 import { Pencil, Trash2, X } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PanelError, ROTULO_DATO } from "@/components/console/panel";
+import { PanelError } from "@/components/console/panel";
+import { CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
@@ -79,30 +81,29 @@ export default function FichaCuentaPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="border-divider bg-card flex-none border-b px-4 py-3.5">
+      <header className="border-divider bg-card flex-none border-b px-4 pt-3 pb-4 md:px-6 md:pt-4">
         {/* `flex-wrap`: en una pantalla estrecha las acciones bajan de línea
             en vez de salirse por la derecha. */}
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="min-w-[12rem] flex-1">
-            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <Link href="/cuentas" className={cn(ROTULO_DATO, "hover:text-foreground transition-colors")}>
-                Cuentas
-              </Link>
-              <EtiquetaChips etiquetas={aplicadas} />
-              {puedeEscribir && (
-                <EtiquetasEditor
-                  objetoTipo="cuenta"
-                  objetoId={objetoId}
-                  aplicadas={aplicadas}
-                  descripcion={cuenta.nombre}
-                />
-              )}
-            </div>
-            <h1 className="font-display text-tf-title max-w-[74ch] font-semibold text-pretty">{cuenta.nombre}</h1>
-            {cuenta.nota && <p className="text-tf-body text-muted-foreground mt-1 max-w-[74ch]">{cuenta.nota}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Link
+              href="/cuentas"
+              className="text-tf-meta text-muted-foreground hover:text-foreground diana-tactil transition-colors"
+            >
+              Cuentas
+            </Link>
+            <EtiquetaChips etiquetas={aplicadas} />
+            {puedeEscribir && (
+              <EtiquetasEditor
+                objetoTipo="cuenta"
+                objetoId={objetoId}
+                aplicadas={aplicadas}
+                descripcion={cuenta.nombre}
+              />
+            )}
           </div>
 
-          <div className="flex flex-none flex-wrap items-center gap-1">
+          <div className="-mx-2.5 flex flex-none items-center gap-1 max-sm:w-[calc(100%+1.25rem)] sm:mr-0">
             {puedeEscribir && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => setEditando(true)}>
@@ -132,34 +133,37 @@ export default function FichaCuentaPage() {
               className={buttonVariants({
                 variant: "ghost",
                 size: "icon-sm",
-                className: "text-muted-foreground ml-2 flex-none",
+                className: "text-muted-foreground ml-auto flex-none sm:ml-2",
               })}
             >
               <X aria-hidden="true" />
             </Link>
           </div>
         </div>
+        <h1 className="font-display text-tf-title md:text-tf-display mt-1 max-w-[56ch] font-semibold text-balance">
+          {cuenta.nombre}
+        </h1>
+        {cuenta.nota && <p className="text-tf-lede text-muted-foreground mt-1 max-w-[74ch]">{cuenta.nota}</p>}
       </header>
 
       {/* `relative`, como el cuerpo de `SpaceShell`: el «Quitar» de cada órgano
           lleva un `sr-only` absoluto que, sin él, colgaría de `#main-content` y
           no de esta caja; con muchos órganos, `#main-content` scrollearía
           también. */}
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-3">
-            {/* Con un solo órgano, nombrarlo en cada fila es repetir la cuenta. */}
-            <BloquePublicaciones bloque={ficha.publicaciones} conOrgano={(cuenta.organos ?? []).length > 1} />
-            <BloqueVencimientos bloque={ficha.vencimientos} conOrgano={(cuenta.organos ?? []).length > 1} />
+      <div className={cn("relative min-h-0 flex-1 overflow-y-auto", CUERPO_ESPACIO)}>
+        <AnalisisOrgano organos={cuenta.organos ?? []}>
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* Con un solo órgano, nombrarlo en cada fila es repetir la cuenta. */}
+              <BloquePublicaciones bloque={ficha.publicaciones} conOrgano={(cuenta.organos ?? []).length > 1} />
+              <BloqueVencimientos bloque={ficha.vencimientos} conOrgano={(cuenta.organos ?? []).length > 1} />
+            </div>
+            <aside className="flex min-w-0 flex-col gap-4">
+              <BloqueOportunidades bloque={ficha.oportunidades} />
+              <OrganosCuenta cuenta={cuenta} puedeEscribir={puedeEscribir} />
+            </aside>
           </div>
-          <aside className="flex min-w-0 flex-col gap-3">
-            <OrganosCuenta cuenta={cuenta} puedeEscribir={puedeEscribir} />
-            <BloqueOportunidades bloque={ficha.oportunidades} />
-          </aside>
-          <div className="min-w-0 xl:col-span-2">
-            <AnalisisOrgano organos={cuenta.organos ?? []} />
-          </div>
-        </div>
+        </AnalisisOrgano>
       </div>
 
       {puedeEscribir && <EditarCuentaDialog cuenta={cuenta} open={editando} onOpenChange={setEditando} />}

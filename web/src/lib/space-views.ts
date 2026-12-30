@@ -116,7 +116,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "ejecuciones", label: "Ejecuciones" },
     { key: "calidad", label: "Datos", from: "calidad-datos" },
     { key: "etiquetado", label: "Etiquetado", from: "active-learning" },
-    { key: "administracion", label: "Administración", from: "administracion" },
+    { key: "administracion", label: "Accesos y claves", from: "administracion" },
   ],
 };
 

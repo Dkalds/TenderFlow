@@ -3,6 +3,22 @@ import { LeyendaMapa, MapaEspana, nombreEnMapa } from "@/components/charts/mapa-
 import type { Hubs } from "@/lib/publico-api";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn, formatNumber } from "@/lib/utils";
+import { Costa } from "./costa";
+
+/**
+ * El mapa con las curvas del mar detrás, para la banda pino de la portada y del
+ * índice. Las dos páginas llevan la lista con los mismos enlaces, así que va
+ * siempre `junto`. En móvil y a media columna estrecha las cifras quedarían por
+ * debajo de 10 px: se leen en la lista.
+ */
+export function MapaBanda({ ccaa, className }: { ccaa: Hubs["ccaa"]; className?: string }) {
+  return (
+    <div className={cn("relative", className)}>
+      <Costa className="absolute inset-x-0 top-0" />
+      <MapaComunidades ccaa={ccaa} junto className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden" />
+    </div>
+  );
+}
 
 /**
  * El mapa de los anuncios publicados, con cada comunidad enlazada a su página.

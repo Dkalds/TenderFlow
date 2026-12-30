@@ -16,7 +16,7 @@
  * `services/pursuit_bajas.py`).
  */
 
-import { Panel, PanelEmpty, PanelError, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
@@ -55,7 +55,7 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
   if (error) {
     return (
       <Panel>
-        <SectionTitle>Tu baja frente al mercado</SectionTitle>
+        <PanelTitle title="Tu baja frente al mercado" />
         <PanelError
           variant="inline"
           title="No se pudo calcular tu baja frente al mercado"
@@ -71,16 +71,15 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
 
   return (
     <Panel>
-      <SectionTitle
+      <PanelTitle
+        title="Tu baja frente al mercado"
         hint={
-          <span className="text-tf-meta text-muted-foreground">
+          <>
             Sin IVA · {data.ofertas_consideradas}{" "}
             {data.ofertas_consideradas === 1 ? "oferta presentada" : "ofertas presentadas"}
-          </span>
+          </>
         }
-      >
-        Tu baja frente al mercado
-      </SectionTitle>
+      />
 
       {segmentos.length === 0 ? (
         <PanelEmpty

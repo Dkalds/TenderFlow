@@ -7,7 +7,7 @@
  * 3. `NextActionEditor`: preservación de ediciones en vuelo mientras una mutación de guardado
  *    está pendiente, incluso tras el remontaje por nueva versión del servidor.
  * 4. `RenovacionesCartera`: estados de carga y error del resumen independientes de la lista,
- *    sin afirmar «Ningún contrato vence en esta ventana» cuando falla o carga el resumen.
+ *    sin afirmar que no vence ningún contrato cuando falla o carga el resumen.
  */
 
 import * as React from "react";
@@ -457,16 +457,18 @@ describe("NextActionEditor · edición en vuelo mientras guarda", () => {
 });
 
 describe("RenovacionesCartera · estados de carga y error del resumen", () => {
-  it("muestra estado de carga cuando carga el resumen y no afirma «Ningún contrato»", () => {
+  const VACIO = "Ninguna empresa con contratos que venzan en esta ventana";
+
+  it("muestra estado de carga cuando carga el resumen y no afirma que no haya contratos", () => {
     const { container } = render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={true} />);
 
     expect(screen.getByText("Cartera en juego por empresa")).toBeInTheDocument();
     expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
-    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("muestra estado de error con reintento cuando falla el resumen y no afirma «Ningún contrato»", () => {
+  it("muestra estado de error con reintento cuando falla el resumen y no afirma que no haya contratos", () => {
     const onRetry = vi.fn();
     render(
       <RenovacionesCartera
@@ -481,7 +483,7 @@ describe("RenovacionesCartera · estados de carga y error del resumen", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("No se pudo cargar la cartera en juego")).toBeInTheDocument();
     expect(screen.getByText("Resumen no disponible")).toBeInTheDocument();
-    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -491,7 +493,7 @@ describe("RenovacionesCartera · estados de carga y error del resumen", () => {
     const { container } = render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByText("Ningún contrato vence en esta ventana")).toBeInTheDocument();
+    expect(screen.getByText(VACIO)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeInTheDocument();
   });

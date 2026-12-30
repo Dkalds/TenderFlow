@@ -34,9 +34,11 @@ import { cn } from "@/lib/utils";
  * La primera columna lleva el aviso **y** el día («5 d» encima de «jue 15
  * oct»): 88 px es lo que pide «hoy 14:00». La última son 184 px porque la fila
  * por cerrar lleva dos acciones («No nos presentamos» y abrir la ficha); la
- * que más pedía antes era «Preparar renovación», a 150.
+ * que más pedía antes era «Preparar renovación», a 150. De `md` a `lg` se
+ * aprieta lo demás: al título le quedaban 160 px.
  */
-export const GRID = "md:grid-cols-[88px_26px_minmax(0,1fr)_96px_184px] md:gap-3 md:px-3.5";
+export const GRID =
+  "md:grid-cols-[72px_16px_minmax(0,1fr)_80px_184px] md:gap-2 md:px-3.5 lg:grid-cols-[88px_26px_minmax(0,1fr)_96px_184px] lg:gap-3";
 
 /** Tramo en el que la API coloca la fila (`banda`), o su urgencia si no lo dice. */
 export type AgendaBanda = NonNullable<PipelineAgendaItem["banda"]>;

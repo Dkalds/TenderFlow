@@ -51,7 +51,6 @@ export function OrganosCabecera({
 
   return (
     <TitularVista
-      nombre="Órganos"
       titular={
         conTitular ? (
           <>

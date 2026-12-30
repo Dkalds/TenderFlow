@@ -60,9 +60,24 @@ function avisosDeCarga(horizonte: number): {
       tono: "warning",
       filtro: plazo ? { plazo } : null,
     },
-    { campo: "plazos_vencidos", rotulo: "Plazo vencido", tono: "destructive", filtro: { plazo: "vencido" } },
-    { campo: "sin_proxima_accion", rotulo: "Sin próxima acción", tono: "warning", filtro: { accion: "sin_accion" } },
-    { campo: "acciones_vencidas", rotulo: "Acción vencida", tono: "destructive", filtro: { accion: "vencida" } },
+    {
+      campo: "plazos_vencidos",
+      rotulo: "Plazo vencido",
+      tono: "destructive",
+      filtro: { plazo: "vencido" },
+    },
+    {
+      campo: "sin_proxima_accion",
+      rotulo: "Sin próxima acción",
+      tono: "warning",
+      filtro: { accion: "sin_accion" },
+    },
+    {
+      campo: "acciones_vencidas",
+      rotulo: "Acción vencida",
+      tono: "destructive",
+      filtro: { accion: "vencida" },
+    },
   ];
 }
 
@@ -153,54 +168,64 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
   const horizonte = data.horizonte_dias;
 
   return (
-    <Panel>
-      <PanelTitle
-        as="h2"
-        title="Carga del equipo"
-        hint={`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
-      />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el tablero.
-      </p>
-      {data.truncado ? (
-        <p role="status" className="text-tf-meta text-warning mb-3">
-          Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="font-display tf-tnum text-tf-title md:text-tf-display font-semibold">
+          {`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
+        </h2>
+        <p className="text-tf-body text-muted-foreground mt-1.5">
+          El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el
+          tablero.
         </p>
-      ) : null}
-      {responsables.length === 0 ? (
-        <PanelEmpty size="sm" title="Nadie en el equipo todavía" hint="Invita a alguien desde Equipo." />
-      ) : (
-        <Table className="max-md:block">
-          <TableHeader className="max-md:hidden">
-            <TableRow>
-              <TableHead>Persona</TableHead>
-              <TableHead>Abiertas</TableHead>
-              <TableHead className="text-right">Presentadas</TableHead>
-              <TableHead className="text-right">Importe sin presentar</TableHead>
-              {avisosDeCarga(horizonte).map((aviso) => (
-                <TableHead key={aviso.campo} className="text-right">
-                  {aviso.rotulo}
-                </TableHead>
+        {data.truncado ? (
+          <p role="status" className="text-tf-body text-warning mt-1.5 font-medium">
+            Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
+          </p>
+        ) : null}
+      </div>
+      <Panel>
+        <PanelTitle as="h2" title="Carga del equipo" />
+        {responsables.length === 0 ? (
+          <PanelEmpty size="sm" title="Nadie en el equipo todavía" hint="Invita a alguien desde Equipo." />
+        ) : (
+          <Table className="max-md:block">
+            <TableHeader className="max-md:hidden">
+              <TableRow>
+                <TableHead>Persona</TableHead>
+                <TableHead>Abiertas</TableHead>
+                <TableHead className="text-right">Presentadas</TableHead>
+                <TableHead className="text-right">Importe sin presentar</TableHead>
+                {avisosDeCarga(horizonte).map((aviso) => (
+                  <TableHead key={aviso.campo} className="text-right">
+                    {aviso.rotulo}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody className="max-md:block">
+              {responsables.map((persona) => (
+                <FilaCarga
+                  key={persona.user_id ?? "sin-responsable"}
+                  persona={persona}
+                  maximo={maximo}
+                  horizonte={horizonte}
+                />
               ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody className="max-md:block">
-            {responsables.map((persona) => (
-              <FilaCarga
-                key={persona.user_id ?? "sin-responsable"}
-                persona={persona}
-                maximo={maximo}
-                horizonte={horizonte}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      )}
+            </TableBody>
+          </Table>
+        )}
+      </Panel>
       {/* Después de la tabla: quién tiene qué es lo que se viene a mirar, y la
           lista de tareas del plan puede ser larga. */}
       {data.plan && (
-        <PlanEquipo key={data.organization_id} plan={data.plan} organizationId={data.organization_id} hoy={data.hoy} />
+        <PlanEquipo
+          key={data.organization_id}
+          plan={data.plan}
+          organizationId={data.organization_id}
+          hoy={data.hoy}
+          enPaneles
+        />
       )}
-    </Panel>
+    </div>
   );
 }

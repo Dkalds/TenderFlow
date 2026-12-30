@@ -5,7 +5,6 @@ import { toast } from "@/lib/toast";
 import {
   Aviso,
   EnlaceIr,
-  Panel,
   PanelError,
   PanelLoading,
   SectionTitle,
@@ -142,17 +141,15 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
 
   if (isPending) {
     return (
-      <Panel id="ficha-matriz" role="region" aria-label="Matriz go/no-go">
-        <SectionTitle>Matriz go/no-go</SectionTitle>
+      <section id="ficha-matriz" aria-label="Matriz go/no-go">
         <PanelLoading height={220} />
-      </Panel>
+      </section>
     );
   }
 
   if (error || !data) {
     return (
-      <Panel id="ficha-matriz" role="region" aria-label="Matriz go/no-go">
-        <SectionTitle>Matriz go/no-go</SectionTitle>
+      <section id="ficha-matriz" aria-label="Matriz go/no-go">
         <PanelError
           variant="inline"
           title="No se pudo cargar la matriz go/no-go"
@@ -160,7 +157,7 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
           message={error ? undefined : "No hay respuesta que enseñar. Vuelve a intentarlo."}
           onRetry={() => void refetch()}
         />
-      </Panel>
+      </section>
     );
   }
 
@@ -188,11 +185,12 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
   };
 
   return (
-    <Panel id="ficha-matriz" role="region" aria-label="Matriz go/no-go">
+    // Sin superficie propia: va dentro de la fila que la despliega.
+    <section id="ficha-matriz" aria-label="Matriz go/no-go">
       <SectionTitle hint={`${data.criterios_puntuados} de ${totalCriterios} puntuados`}>Matriz go/no-go</SectionTitle>
 
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className="tf-tnum text-tf-title font-semibold" aria-label="Puntuación total">
+        <p className="tf-tnum font-display text-tf-title font-semibold" aria-label="Puntuación total">
           {hayDatos ? formatNumber(data.total, "es-ES", { decimales: 2 }) : EMPTY}
           <span className="text-muted-foreground text-tf-meta font-normal"> / 5</span>
         </p>
@@ -241,6 +239,6 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
         </p>
         <EnlaceIr href="/equipo?tab=organizacion">Pesos de los criterios</EnlaceIr>
       </div>
-    </Panel>
+    </section>
   );
 }

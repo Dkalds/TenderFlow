@@ -1,5 +1,6 @@
 "use client";
 
+import { CotaScore } from "@/components/console/chip-banda";
 import { HuellaScore } from "@/components/huella-score";
 import { ScoreDesglose } from "@/components/score-desglose";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,12 +18,15 @@ import { claseTextoBanda } from "./radar-shared";
  */
 export function RadarScore({
   tender,
+  compacta,
   sinInspector,
   descarte,
   onExplicacion,
   afinidadOrigen,
 }: {
   tender: RadarTender;
+  /** Fila de 44 px: la cota baja una talla. */
+  compacta: boolean;
   /** En móvil no hay inspector: el siguiente paso y el descarte con motivo van aquí. */
   sinInspector: boolean;
   descarte: Descarte;
@@ -42,36 +46,31 @@ export function RadarScore({
               ? `Ver de qué está hecha la puntuación ${Math.round(tender.score)}`
               : "Este expediente no está puntuado"
           }
-          className="focus-visible:ring-ring relative z-10 flex flex-none cursor-pointer flex-col items-start gap-0.5 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="focus-visible:ring-ring relative z-10 flex w-14 flex-none cursor-pointer flex-col items-center gap-1 self-start rounded-md focus-visible:ring-2 focus-visible:outline-none lg:w-full lg:flex-row lg:gap-2 lg:self-center"
         >
-          {/* Cifra y huella en la misma línea: caben en los 52 px de la
-              columna, así que la rejilla no cambia. */}
-          <span
-            className={cn(
-              "tf-tnum text-tf-lede flex items-center gap-1 leading-none font-semibold",
-              claseTextoBanda(tender.band),
-            )}
-          >
-            {tender.score != null ? Math.round(tender.score) : "—"}
-            <HuellaScore desglose={tender.desglose} pesos={tender.pesos} className="flex-none" />
-          </span>
-          {/* La banda en frase y a 11 px, como el chip del inspector. Fue
-              «s/p» y luego un rótulo en versal de 8 px: un código que nadie
-              fuera del equipo podía leer. Con score y sin banda no se
-              inventa una: sin score, se dice. */}
-          <span className="text-tf-micro text-muted-foreground leading-none font-medium">
-            {tender.score == null ? "Sin puntuar" : tender.band || null}
+          <CotaScore score={tender.score} banda={tender.band} size={compacta ? "sm" : "md"} />
+          {/* La huella es de la tabla: en la ficha de móvil el sitio es del título. */}
+          <span className="flex min-w-0 flex-col items-start gap-1">
+            <HuellaScore
+              desglose={tender.desglose}
+              pesos={tender.pesos}
+              className={cn("hidden lg:block", claseTextoBanda(tender.band))}
+            />
+            {/* Con score y sin banda no se inventa una: sin score, se dice. */}
+            <span className="text-tf-micro text-muted-foreground text-center leading-none font-medium lg:text-left">
+              {tender.score == null ? "Sin puntuar" : tender.band || null}
+            </span>
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[300px]" onClick={(e) => e.stopPropagation()}>
+      <PopoverContent align="start" className="w-[min(22rem,92vw)] p-4" onClick={(e) => e.stopPropagation()}>
         {sinInspector && (
           <div className="border-divider mb-3 border-b pb-2">
             <RadarDecision tender={tender} />
             <DescarteConMotivoPlegado tender={tender} descarte={descarte} />
           </div>
         )}
-        <p className="text-tf-meta mb-2.5 font-semibold">Cómo se compone esta puntuación</p>
+        <p className="text-tf-body mb-3 font-semibold">Cómo se compone esta puntuación</p>
         <ScoreDesglose
           desglose={tender.desglose}
           pesos={tender.pesos}

@@ -43,7 +43,7 @@ export function ProbabilidadesDireccion({ etapas, organizationId }: { etapas: Et
   return (
     <Panel>
       <PanelTitle as="h2" title="¿Aciertan las probabilidades?" hint="Todo el histórico" />
-      <p className="text-tf-meta text-muted-foreground mb-2">
+      <p className="text-tf-body text-muted-foreground mb-3">
         El valor ponderado multiplica cada importe por la probabilidad de su etapa.{" "}
         {sinBase
           ? `Tu histórico se compara a partir de ${etapas[0].n_minimo} cierres por etapa.`

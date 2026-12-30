@@ -4,15 +4,14 @@ import Link from "next/link";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments";
 import {
+  ChipPlazo,
   PursuitLoteBadge,
   PursuitStatusBadge,
   cuandoToca,
   iniciales,
   loteEtiqueta,
-  plazoEnFrase,
   plazoVisual,
 } from "@/components/pursuits/pursuit-presenters";
-import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
 import { adjudicacionEnLinea } from "@/lib/adjudicacion-prevista";
 import { etiquetaMotivo } from "@/lib/motivos-perdida";
@@ -23,19 +22,21 @@ import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 /**
  * La tarjeta del tablero.
  *
- * Cuatro decisiones que conviene no deshacer sin motivo:
+ * Cinco decisiones que conviene no deshacer sin motivo:
  *
  * 1. **El plazo abre la tarjeta.** Es lo que ordena la columna y lo que decide
  *    qué se atiende hoy; al pie, detrás de una barra, había que buscarlo.
  *    Entregada la oferta deja de contar: en su sitio va cuándo se espera la
  *    adjudicación.
- * 2. **El color es solo informativo.** Lo llevan la banda del plazo, que sale
- *    de la rampa `--urgency-*`, y la próxima acción que vence. Una tarjeta con
+ * 2. **El color es solo informativo.** Lo llevan el plazo de la última semana
+ *    y la próxima acción que vence. Una tarjeta con
  *    rojo es una tarjeta que vence: ni el avatar ni el importe se tiñen.
- * 3. **El importe dice qué es.** Con oferta, la oferta; sin ella, el de
+ * 3. **El órgano va antes que el título.** Los títulos de un mismo servicio se
+ *    parecen entre sí; de quién es lo que separa una tarjeta de la de al lado.
+ * 4. **El importe dice qué es.** Con oferta, la oferta; sin ella, el de
  *    licitación, que es el que suman las métricas del pipeline. Solo si tampoco
  *    se publicó se dice que falta.
- * 4. **El estado no se repite.** Lo dice la columna. El badge sólo aparece en
+ * 5. **El estado no se repite.** Lo dice la columna. El badge sólo aparece en
  *    «Cerradas», donde tres resultados distintos comparten columna.
  *
  * `enExpediente` lo pone el tablero cuando la tarjeta ya va debajo de la
@@ -81,7 +82,7 @@ export function PursuitCard({
       }}
       onDragEnd={() => onSoltar?.()}
       className={cn(
-        "group border-divider bg-card flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors",
+        "group border-divider bg-card flex flex-col gap-2 rounded-xl border p-3 transition-colors",
         onArrastrar && "cursor-grab active:cursor-grabbing",
         // Hover solo de borde: la sombra es de las capas flotantes, no de una
         // tarjeta que se ve decenas de veces al día.
@@ -96,20 +97,21 @@ export function PursuitCard({
 
       {/* La pista va en el texto y no en el enlace: con el foco se abriría y el
           lector diría el título dos veces. */}
-      <Link
-        href={`/oportunidades/${pursuit.id}`}
-        className="hover:text-primary text-tf-body leading-snug font-semibold hover:underline"
-      >
-        <Pista contenido={titulo}>
-          <span className="line-clamp-3">{titulo}</span>
-        </Pista>
-      </Link>
-
-      <div className="text-muted-foreground flex min-w-0 items-center gap-1.5">
-        <span className="text-tf-micro min-w-0 flex-1 truncate">
-          {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`}
-        </span>
-        {!enExpediente && lote ? <PursuitLoteBadge pursuit={pursuit} /> : null}
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-tf-body min-w-0 flex-1 truncate font-semibold">
+            {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`}
+          </span>
+          {!enExpediente && lote ? <PursuitLoteBadge pursuit={pursuit} /> : null}
+        </div>
+        <Link
+          href={`/oportunidades/${pursuit.id}`}
+          className="hover:text-primary text-tf-meta text-foreground mt-0.5 block hover:underline"
+        >
+          <Pista contenido={titulo}>
+            <span className="line-clamp-2">{titulo}</span>
+          </Pista>
+        </Link>
       </div>
 
       <Importe pursuit={pursuit} />
@@ -168,24 +170,7 @@ function PrimeraLinea({ pursuit }: { pursuit: Pursuit }) {
 
   const plazo = plazoVisual(pursuit.tender_deadline);
   if (!plazo) return <p className={neutra}>Sin fecha límite</p>;
-  if (plazo.banda !== "pasado") {
-    return (
-      <p className={cn("tf-tnum text-tf-micro pt-1 font-semibold", plazo.clases.texto)}>
-        {plazoEnFrase(plazo.dias)}
-        {plazo.hora && ` a las ${plazo.hora}`}
-      </p>
-    );
-  }
-  return (
-    // En oscuro el rojo sobre su tinte baja de 4,5:1: borde y texto, como el
-    // `Badge` destructivo.
-    <Badge
-      size="sm"
-      className="tf-tnum border-transparent bg-[hsl(var(--urgency-critical)/0.1)] font-semibold text-[hsl(var(--urgency-critical))] dark:border-[hsl(var(--urgency-critical)/0.4)] dark:bg-transparent"
-    >
-      {plazo.dias === 0 ? `Venció hoy a las ${plazo.hora}` : plazoEnFrase(plazo.dias)}
-    </Badge>
-  );
+  return <ChipPlazo plazo={plazo} />;
 }
 
 function Importe({ pursuit }: { pursuit: Pursuit }) {
@@ -205,7 +190,9 @@ function Importe({ pursuit }: { pursuit: Pursuit }) {
 
   return (
     <div className="flex flex-wrap items-baseline gap-x-1.5">
-      <span className="tf-tnum text-tf-lede font-semibold whitespace-nowrap">{formatCompactCurrency(importe)}</span>
+      <span className="tf-tnum font-display text-tf-title font-semibold whitespace-nowrap">
+        {formatCompactCurrency(importe)}
+      </span>
       <span className="text-muted-foreground text-tf-micro whitespace-nowrap">
         {cerrada ? "adjudicado" : pursuit.offer_price_eur != null ? "oferta" : "licitación"}
       </span>

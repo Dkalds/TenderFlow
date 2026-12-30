@@ -52,6 +52,30 @@ export function verboDeEvento(evento: string, cambios: readonly Cambio[] = []): 
   return VERBO[evento] ?? evento;
 }
 
+/** El verbo sin su preposición, para el paso de una oportunidad que ya se nombró arriba. */
+export function pasoDeEvento(evento: string, cambios: readonly Cambio[] = []): string {
+  return verboDeEvento(evento, cambios).replace(/ (?:de|en)$/, "");
+}
+
+/**
+ * Junta los eventos seguidos de la misma persona en la misma oportunidad. Sin
+ * actor no se junta nada: dos cuentas de baja pueden ser dos personas.
+ */
+export function tramosSeguidos<T extends Pick<Schemas["ItemActividad"], "actor" | "pursuit_id">>(
+  items: readonly T[],
+): T[][] {
+  const tramos: T[][] = [];
+  for (const item of items) {
+    const previo = tramos.at(-1)?.[0];
+    if (previo && item.actor && previo.actor === item.actor && previo.pursuit_id === item.pursuit_id) {
+      tramos.at(-1)?.push(item);
+    } else {
+      tramos.push([item]);
+    }
+  }
+  return tramos;
+}
+
 /**
  * Los cambios que el verbo no ha dicho ya: «marcó como ganada» y debajo
  * «Resultado: Sin cerrar → Ganada» es lo mismo dos veces. Si venía de otro

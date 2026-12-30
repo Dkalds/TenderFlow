@@ -1,46 +1,12 @@
 "use client";
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  AreaChart,
-  Area,
-} from "recharts";
+import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
-import { formatCurrency, formatNumber, formatPercent, formatCompactCurrency, formatMonth } from "@/lib/utils";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { formatCompactCurrency, formatCurrency, formatMonth, formatNumber } from "@/lib/utils";
+import { getSeriesColor, SERIE_RESTO } from "@/lib/chart-colors";
 
-/* ── Types ─────────────────────────────────────────────────────── */
-
-export interface TecnologiaItem {
-  tecnologia: string;
-  count: number;
-  importe: number;
-  importe_medio: number;
-  pct: number;
-  pct_adjudicado: number;
-}
-
-interface VolumeBarEntry extends TecnologiaItem {
-  _color: string;
-}
-
-interface DonutEntry {
-  tecnologia: string;
-  count: number;
-  importe: number;
-}
-
-/* ── Exported chart components ─────────────────────────────────── */
+/** El grupo que la API forma con las tecnologías menos frecuentes. */
+const OTRAS = "Otras";
 
 export function TecnologiasEvolutionChart({
   data,
@@ -48,138 +14,56 @@ export function TecnologiasEvolutionChart({
   trendMetric,
 }: {
   data: Record<string, number | string>[];
+  /** De más a menos licitaciones: es el orden del apilado y el de la leyenda. */
   techs: string[];
   trendMetric: "count" | "importe";
 }) {
+  const enEuros = trendMetric === "importe";
+  // «Otras» cierra la pila en gris, sin gastar un tono de la paleta.
+  const series = [...techs.filter((t) => t !== OTRAS), ...techs.filter((t) => t === OTRAS)];
+  const colorDe = (tech: string) => {
+    if (tech === OTRAS) return SERIE_RESTO;
+    const idx = series.indexOf(tech);
+    return getSeriesColor(idx >= 7 ? idx + 1 : idx);
+  };
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={340}>
-        <AreaChart accessibilityLayer data={data}>
-          <CartesianGrid />
+        <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} />
           <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: number) => (trendMetric === "importe" ? formatCurrency(v) : formatNumber(v))}
+            width={enEuros ? 64 : 44}
+            tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
           />
-          <Tooltip
-            formatter={(v, name) => [
-              trendMetric === "importe" ? formatCurrency(v as number) : formatNumber(v as number),
-              name as string,
-            ]}
+          <Tooltip formatter={(v) => (enEuros ? formatCurrency(Number(v)) : formatNumber(Number(v)))} />
+          <Legend
+            itemSorter={null}
+            iconSize={0}
+            // El icono de recharts toma el color del trazo, que aquí es el del papel: no se vería.
+            formatter={(nombre: string) => (
+              <span className="text-foreground text-tf-meta inline-flex items-center gap-1.5">
+                <svg viewBox="0 0 8 8" className="size-2 flex-none" aria-hidden="true">
+                  <circle cx="4" cy="4" r="4" fill={colorDe(nombre)} />
+                </svg>
+                {nombre}
+              </span>
+            )}
           />
-          <Legend />
-          {techs.map((tech, idx) => (
+          {series.map((tech) => (
             <Area
               key={tech}
-              type="monotone"
+              type="linear"
               dataKey={tech}
               name={tech}
               stackId="1"
-              stroke={getSeriesColor(idx)}
-              fill={getSeriesColor(idx)}
-              fillOpacity={0.5}
+              stroke="hsl(var(--card))"
+              strokeWidth={1}
+              fill={colorDe(tech)}
+              fillOpacity={0.85}
             />
           ))}
         </AreaChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
-  );
-}
-
-export function TecnologiasVolumeBarChart({ data }: { data: VolumeBarEntry[] }) {
-  return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
-        <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
-          <CartesianGrid />
-          <XAxis type="number" tick={{ fontSize: 11 }} />
-          <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
-          <Tooltip
-            formatter={(v, _n, p) => [
-              `${formatNumber(v as number)} lic · ${formatCurrency((p?.payload as TecnologiaItem)?.importe ?? 0)}`,
-              "Volumen",
-            ]}
-          />
-          <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-            {data.map((entry, idx) => (
-              <Cell key={idx} fill={entry._color} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
-  );
-}
-
-export function TecnologiasImporteBarChart({ data }: { data: VolumeBarEntry[] }) {
-  return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
-        <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
-          <CartesianGrid />
-          <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-          <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
-          <Tooltip
-            formatter={(v, _n, p) => [
-              `${formatCurrency(v as number)} · ${formatNumber((p?.payload as TecnologiaItem)?.count ?? 0)} lic`,
-              "Importe",
-            ]}
-          />
-          <Bar dataKey="importe" radius={[0, 4, 4, 0]}>
-            {data.map((entry, idx) => (
-              <Cell key={idx} fill={entry._color} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
-  );
-}
-
-export function TecnologiasDonutChart({ data }: { data: DonutEntry[] }) {
-  return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={400}>
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="count"
-            nameKey="tecnologia"
-            cx="50%"
-            cy="50%"
-            innerRadius={70}
-            outerRadius={140}
-            label={({ name, percent }: { name?: string; percent?: number }) =>
-              `${name ?? ""} (${formatPercent((percent ?? 0) * 100)})`
-            }
-            labelLine={{ strokeWidth: 1 }}
-          >
-            {data.map((_, idx) => (
-              <Cell key={idx} fill={getSeriesColor(idx)} />
-            ))}
-          </Pie>
-          <Tooltip formatter={(value) => formatNumber(value as number)} />
-          <Legend />
-        </PieChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
-  );
-}
-
-export function TecnologiasGeoBarChart({ data, techs }: { data: Record<string, number | string>[]; techs: string[] }) {
-  return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={Math.max(360, data.length * 34)}>
-        <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 90 }}>
-          <CartesianGrid />
-          <XAxis type="number" tick={{ fontSize: 11 }} />
-          <YAxis dataKey="ccaa" type="category" width={84} tick={{ fontSize: 10 }} />
-          <Tooltip formatter={(v, name) => [formatNumber(v as number), name as string]} />
-          <Legend />
-          {techs.map((tech, idx) => (
-            <Bar key={tech} dataKey={tech} name={tech} fill={getSeriesColor(idx)} />
-          ))}
-        </BarChart>
       </ResponsiveContainer>
     </ChartErrorBoundary>
   );

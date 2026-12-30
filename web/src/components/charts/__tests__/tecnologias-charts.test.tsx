@@ -1,77 +1,28 @@
-import { describe, it, expect } from "vitest";
+import * as React from "react";
+import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
-import {
-  TecnologiasEvolutionChart,
-  TecnologiasVolumeBarChart,
-  TecnologiasImporteBarChart,
-  TecnologiasDonutChart,
-  TecnologiasGeoBarChart,
-} from "@/components/charts/tecnologias-charts";
 
-const VOLUME = [
-  {
-    tecnologia: "IA",
-    count: 30,
-    importe: 500000,
-    importe_medio: 16000,
-    pct: 40,
-    pct_adjudicado: 20,
-    _color: "#4f46e5",
-  },
-  {
-    tecnologia: "Cloud",
-    count: 20,
-    importe: 300000,
-    importe_medio: 15000,
-    pct: 25,
-    pct_adjudicado: 12,
-    _color: "#059669",
-  },
+import { TecnologiasEvolutionChart } from "@/components/charts/tecnologias-charts";
+
+// `ResponsiveContainer` mide 0×0 en jsdom y no pintaría nada.
+vi.mock("recharts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("recharts")>()),
+  ResponsiveContainer: ({ children }: { children: React.ReactElement<{ width: number; height: number }> }) =>
+    React.cloneElement(children, { width: 600, height: 340 }),
+}));
+
+const DATA = [
+  { mes: "2026-01", Otras: 9, IA: 5, Cloud: 3 },
+  { mes: "2026-02", Otras: 7, IA: 8, Cloud: 6 },
 ];
 
-describe("tecnologias charts", () => {
-  it("renders the evolution area chart for both trend metrics", () => {
-    const data = [
-      { mes: "Ene", IA: 5, Cloud: 3 },
-      { mes: "Feb", IA: 8, Cloud: 6 },
-    ];
-    expect(() =>
-      render(<TecnologiasEvolutionChart data={data} techs={["IA", "Cloud"]} trendMetric="count" />),
-    ).not.toThrow();
-    expect(() =>
-      render(<TecnologiasEvolutionChart data={data} techs={["IA", "Cloud"]} trendMetric="importe" />),
-    ).not.toThrow();
-  });
-
-  it("renders the volume and importe bar charts", () => {
-    expect(() => render(<TecnologiasVolumeBarChart data={VOLUME} />)).not.toThrow();
-    expect(() => render(<TecnologiasImporteBarChart data={VOLUME} />)).not.toThrow();
-  });
-
-  it("renders the donut chart", () => {
-    expect(() =>
-      render(
-        <TecnologiasDonutChart
-          data={[
-            { tecnologia: "IA", count: 30, importe: 500000 },
-            { tecnologia: "Cloud", count: 20, importe: 300000 },
-          ]}
-        />,
-      ),
-    ).not.toThrow();
-  });
-
-  it("renders the geo bar chart with dynamic tech series", () => {
-    expect(() =>
-      render(
-        <TecnologiasGeoBarChart
-          data={[
-            { ccaa: "Madrid", IA: 10, Cloud: 6 },
-            { ccaa: "Galicia", IA: 4, Cloud: 2 },
-          ]}
-          techs={["IA", "Cloud"]}
-        />,
-      ),
-    ).not.toThrow();
+describe("TecnologiasEvolutionChart", () => {
+  it.each(["count", "importe"] as const)("con %s, la leyenda sigue el orden recibido y «Otras» cierra", (metrica) => {
+    const { container } = render(
+      <TecnologiasEvolutionChart data={DATA} techs={["Otras", "IA", "Cloud"]} trendMetric={metrica} />,
+    );
+    const leyenda = [...container.querySelectorAll(".recharts-legend-item-text")].map((n) => n.textContent);
+    expect(leyenda).toEqual(["IA", "Cloud", "Otras"]);
+    expect(container.querySelectorAll(".recharts-area-area")).toHaveLength(3);
   });
 });

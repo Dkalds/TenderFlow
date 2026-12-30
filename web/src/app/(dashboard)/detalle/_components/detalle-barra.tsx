@@ -1,15 +1,14 @@
 "use client";
 
-import { ArrowDownUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { EnlaceIr, Segmented } from "@/components/console/panel";
 import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
+import { CABECERA_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWithFilters } from "@/lib/filters";
+import { cn } from "@/lib/utils";
 import { ORDENES } from "./detalle-columnas";
-
-/** Chip de un recorte activo, que se quita al pulsarlo. */
-const CHIP_RECORTE = buttonVariants({ variant: "tinted", size: "xs", className: "gap-1.5" });
 
 const DENSIDADES = [
   { value: "comoda", label: "Cómoda" },
@@ -17,24 +16,22 @@ const DENSIDADES = [
 ] as const;
 
 /**
- * Barra de la tabla: qué recortes están activos (y cómo quitarlos), por qué
- * se ordena y la densidad.
+ * Cabecera de la tabla: el título con la jerarquía de `SpaceShell` a la
+ * izquierda y, agrupado a la derecha, lo que cambia la tabla: el recorte por
+ * cierre, el orden, la etiqueta y la densidad.
  *
- * «Ordenar por» existe desde que la tabla agrupa seis datos en la celda
- * «Licitación» (2026-10): órgano, procedimiento, CCAA, CPV, expediente y
- * publicación ya no tienen cabecera que pulsar, y sin él no habría forma de
- * ordenar por ellos. Exportar vive en la barra del ámbito («Exportar ámbito»), con el
- * mismo destino y los mismos filtros: aquí era un segundo botón para lo mismo.
+ * «Ordenar por» llega a los datos que no tienen cabecera que pulsar (órgano,
+ * procedimiento, CCAA, CPV, expediente, publicación) y es también donde se ve
+ * qué orden hay puesto, venga de aquí o de una cabecera. Exportar vive en la
+ * barra del ámbito («Exportar ámbito»), con el mismo destino y los mismos
+ * filtros.
  *
- * Los dos chips —ventana de cierre y orden— son la única pista de que la tabla
- * no está enseñando el catálogo entero: por eso llevan su propia «×» en vez de
- * esconderse en un menú.
+ * El recorte por cierre es la única pista de que la tabla no enseña el ámbito
+ * entero: por eso lleva su propia «×» en vez de esconderse en un menú.
  */
 export function DetalleBarra({
   cierreLabel,
   onClearCierre,
-  sortLabel,
-  onClearSort,
   orden,
   onOrdenar,
   compact,
@@ -43,8 +40,6 @@ export function DetalleBarra({
 }: {
   cierreLabel: string | null;
   onClearCierre: () => void;
-  sortLabel: string | null;
-  onClearSort: () => void;
   orden: { id: string; desc: boolean } | null;
   onOrdenar: (orden: { id: string; desc: boolean } | null) => void;
   compact: boolean;
@@ -54,83 +49,94 @@ export function DetalleBarra({
 }) {
   const withFilters = useWithFilters();
   return (
-    // `overflow-x-auto` y hijos `flex-none`: a 375 px, con los dos chips de
-    // recorte puestos, la barra no cabe; antes empujaba el documento entero a
-    // scroll horizontal y ahora se desplaza ella sola (móvil es consulta).
-    <div className="border-divider flex h-11 flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto border-b px-3.5 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
-      {/* El título de `SpaceShell`: era la única pantalla con el suyo en sans. */}
-      <h1 className="font-display text-tf-lede font-semibold">Licitaciones</h1>
-      <span className="text-tf-meta text-muted-foreground hidden lg:inline">Todas las del ámbito.</span>
-      <EnlaceIr href={withFilters("/radar")} className="hidden lg:inline-flex">
-        Las mejor puntuadas
-      </EnlaceIr>
-      <div className="flex-1" />
-      {/* La «×» es decorativa: lo que el lector anuncia es la etiqueta más
-          «quitar». Antes el `title` nativo era la única pista de que el chip
-          se pulsaba para quitarlo, y ni el teclado ni el táctil lo veían. */}
-      {cierreLabel && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button type="button" onClick={onClearCierre} className={CHIP_RECORTE}>
-              {cierreLabel}
-              <X className="h-3 w-3" aria-hidden="true" />
-              <span className="sr-only">(quitar)</span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Quitar el recorte por fecha de cierre</TooltipContent>
-        </Tooltip>
-      )}
-      {sortLabel && (
-        <button type="button" onClick={onClearSort} className={CHIP_RECORTE}>
-          {sortLabel}
-          <X className="h-3 w-3" aria-hidden="true" />
-          <span className="sr-only">(quitar)</span>
-        </button>
-      )}
-      <label className="text-tf-micro text-muted-foreground flex items-center gap-1.5">
-        Ordenar por
-        <select
-          value={orden?.id ?? ""}
-          onChange={(event) =>
-            onOrdenar(event.target.value ? { id: event.target.value, desc: orden?.desc ?? false } : null)
-          }
-          className="border-border bg-card text-campo text-foreground md:text-tf-micro h-7 rounded-md border px-1.5"
-        >
-          <option value="">Sin orden</option>
-          {ORDENES.map((opcion) => (
-            <option key={opcion.key} value={opcion.key}>
-              {opcion.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {orden && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => onOrdenar({ ...orden, desc: !orden.desc })}
-              aria-label={orden.desc ? "Ordenar de menor a mayor" : "Ordenar de mayor a menor"}
-              className="tf-pressable border-border bg-card text-muted-foreground hover:text-foreground grid h-7 w-7 place-items-center rounded-md border"
-            >
-              <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Invertir el orden</TooltipContent>
-        </Tooltip>
-      )}
-      {etiqueta && (
-        // Filtra en servidor: el listado, sus páginas y su total son los del
-        // conjunto etiquetado entero, así que no hay «solo en esta página».
-        <FiltroEtiquetaSelect value={etiqueta.filtro} onChange={etiqueta.setFiltro} />
-      )}
-      <Segmented
-        aria-label="Densidad de la tabla"
-        size="xs"
-        value={compact ? "compacta" : "comoda"}
-        onChange={(densidad) => onCompactChange(densidad === "compacta")}
-        options={DENSIDADES}
-      />
-    </div>
+    <header className={cn(CABECERA_ESPACIO, "border-divider flex-none border-b pb-3")}>
+      <div className="min-w-0 flex-1 basis-48">
+        <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
+          Licitaciones
+        </h1>
+        <p className="text-tf-body text-muted-foreground hidden items-baseline gap-2 whitespace-nowrap md:flex [@media(max-height:42rem)]:hidden">
+          <span className="truncate">Todas las del ámbito.</span>
+          <EnlaceIr href={withFilters("/radar")} className="flex-none">
+            Las mejor puntuadas
+          </EnlaceIr>
+        </p>
+      </div>
+      {/* `overflow-x-auto` y hijos `flex-none`: a 375 px el grupo no cabe y se
+          desplaza él solo, no el documento. */}
+      <div className="flex max-w-full [scrollbar-width:none] items-center gap-2 overflow-x-auto max-md:-mx-4 max-md:max-w-none max-md:basis-[calc(100%+2rem)] max-md:px-4 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
+        {/* La «×» es decorativa: lo que el lector anuncia es la etiqueta más
+            «quitar», y el tooltip lo dice al puntero y al foco. */}
+        {cierreLabel && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={onClearCierre}
+                className={buttonVariants({ variant: "tinted", size: "xs", className: "gap-1.5" })}
+              >
+                {cierreLabel}
+                <X className="h-3 w-3" aria-hidden="true" />
+                <span className="sr-only">(quitar)</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Quitar el recorte por fecha de cierre</TooltipContent>
+          </Tooltip>
+        )}
+        {etiqueta && (
+          // Filtra en servidor: el listado, sus páginas y su total son los del
+          // conjunto etiquetado entero, así que no hay «solo en esta página».
+          <FiltroEtiquetaSelect value={etiqueta.filtro} onChange={etiqueta.setFiltro} />
+        )}
+        <label className="text-tf-meta text-muted-foreground flex items-center gap-1.5">
+          Ordenar por
+          <select
+            value={orden?.id ?? ""}
+            onChange={(event) =>
+              onOrdenar(event.target.value ? { id: event.target.value, desc: orden?.desc ?? false } : null)
+            }
+            className={cn(
+              "text-campo text-foreground md:text-tf-meta h-8 rounded-md border px-2 font-medium",
+              orden ? "border-primary-line bg-primary-selected" : "border-border bg-card",
+            )}
+          >
+            {/* Sin orden elegido la API devuelve lo publicado hace menos. */}
+            <option value="">Más recientes</option>
+            {ORDENES.map((opcion) => (
+              <option key={opcion.key} value={opcion.key}>
+                {opcion.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {orden && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onOrdenar({ ...orden, desc: !orden.desc })}
+                aria-label={orden.desc ? "Ordenar de menor a mayor" : "Ordenar de mayor a menor"}
+                className="tf-pressable border-border bg-card text-foreground hover:bg-accent grid h-8 w-8 place-items-center rounded-md border"
+              >
+                {orden.desc ? (
+                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Invertir el orden</TooltipContent>
+          </Tooltip>
+        )}
+        <Segmented
+          aria-label="Densidad de la tabla"
+          size="xs"
+          value={compact ? "compacta" : "comoda"}
+          onChange={(densidad) => onCompactChange(densidad === "compacta")}
+          options={DENSIDADES}
+          // En móvil las filas son tarjetas: no hay densidad que elegir.
+          className="max-md:hidden"
+        />
+      </div>
+    </header>
   );
 }

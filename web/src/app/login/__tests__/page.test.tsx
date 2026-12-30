@@ -55,6 +55,7 @@ const USUARIO: UsuarioSimulado = {
   is_admin: false,
 };
 
+import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
 
@@ -500,7 +501,12 @@ describe("con la sesión ya abierta (F55)", () => {
 
 describe("la puerta", () => {
   it("tiene un titular y el logo lleva a la portada", () => {
-    render(<LoginPage />);
+    // El logo es del marco, que monta el layout de la ruta.
+    render(
+      <MarcoPuerta>
+        <LoginPage />
+      </MarcoPuerta>,
+    );
 
     expect(screen.getByRole("heading", { level: 1, name: "Entra en TenderFlow" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");

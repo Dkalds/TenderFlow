@@ -8,15 +8,10 @@ import { riesgoLabel } from "@/lib/riesgos";
 /**
  * De qué está hecho el score, en la pantalla donde se decide.
  *
- * El Radar ordena la bandeja entera por este número y hasta el 2026-08-30 no
- * había ninguna vía desde ahí para saber de qué está hecho: la fila abría con
- * el score coloreado por banda y debajo el código de banda en mono de 8 px. El
- * desglose **ya venía descargado** —`ScoredOpportunity.desglose`, en el mismo
- * payload que pinta la fila— y solo se mostraba en el inspector de `/detalle`,
- * que es otra pantalla y otro momento.
- *
- * En un producto que vende confianza en el dato, un número que ordena y no se
- * explica no se lee como preciso: se lee como opaco.
+ * El Radar ordena la bandeja entera por este número, y el desglose ya viene en
+ * el mismo payload que pinta la fila (`ScoredOpportunity.desglose`). En un
+ * producto que vende confianza en el dato, un número que ordena y no se explica
+ * no se lee como preciso: se lee como opaco.
  *
  * Este componente es la pieza compartida para que las dos superficies no
  * puedan divergir en las etiquetas ni en el orden de las dimensiones.
@@ -51,9 +46,8 @@ export interface ScoreDesgloseProps {
   riesgos?: string[];
   /**
    * F1.3 — el mismo cálculo en castellano, generado en backend
-   * (`ScoredOpportunity.explicacion`). Se pinta **encima** de las barras: son
-   * la respuesta a «por qué debería mirar esta», y las barras a «de qué está
-   * hecho el 82», que es la segunda pregunta y no la primera.
+   * (`ScoredOpportunity.explicacion`). Se pinta **debajo** de las barras: el
+   * dibujo se lee de un vistazo y las frases lo razonan.
    *
    * No se deriva aquí ni se reescribe: el frontend no fabrica analítica
    * (ADR-014), y además así el texto es idéntico en la tarjeta, en el
@@ -84,23 +78,10 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {frases.length > 0 && (
-        <ul
-          className={cn(
-            "text-tf-meta text-foreground/85 flex flex-col gap-1 leading-snug",
-            filas.length > 0 && "border-divider mb-1 border-b pb-2",
-          )}
-        >
-          {frases.map((frase) => (
-            <li key={frase}>{frase}</li>
-          ))}
-        </ul>
-      )}
-
+    <div className="flex flex-col gap-2">
       {filas.map(({ dimension, nombre, puntos, maximo, parte, nota }) => (
-        <div key={dimension} className="grid grid-cols-[96px_1fr_auto] items-center gap-2">
-          <span className="text-tf-meta text-muted-foreground">{nombre}</span>
+        <div key={dimension} className="grid grid-cols-[108px_1fr_auto] items-center gap-3">
+          <span className="text-tf-body">{nombre}</span>
           {/* Sin transición: el popover se monta cada vez que se abre, y la
               barra tiene que estar ya en su valor. El riesgo no tiene máximo
               que llenar: resta, y va solo su cifra. */}
@@ -113,7 +94,7 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
               aria-valuemin={0}
               aria-valuemax={maximo ?? 100}
               aria-label={`Puntuación ${nombre}`}
-              className="bg-muted-foreground/15 block h-1.5 w-full rounded-full"
+              className="bg-muted-foreground/15 block h-2.5 w-full rounded-sm"
             >
               <rect width={`${parte * 100}%`} height="100%" className="fill-primary" />
             </svg>
@@ -121,13 +102,26 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
           {nota ? (
             <span className="text-tf-micro text-muted-foreground text-right">{nota}</span>
           ) : (
-            <span className="tf-tnum text-tf-micro min-w-[52px] text-right font-medium">
+            <span className="tf-tnum text-tf-body min-w-[64px] text-right font-semibold">
               {cifra(puntos)}
-              {maximo != null && <span className="text-muted-foreground font-normal"> de {maximo}</span>}
+              {maximo != null && <span className="text-tf-micro text-muted-foreground font-normal"> de {maximo}</span>}
             </span>
           )}
         </div>
       ))}
+
+      {frases.length > 0 && (
+        <ul
+          className={cn(
+            "text-tf-meta flex flex-col gap-1 text-pretty",
+            filas.length > 0 && "text-muted-foreground mt-1",
+          )}
+        >
+          {frases.map((frase) => (
+            <li key={frase}>{frase}</li>
+          ))}
+        </ul>
+      )}
 
       {origenTexto && (
         // Bajo las barras y antes de los avisos: es una nota sobre una de las

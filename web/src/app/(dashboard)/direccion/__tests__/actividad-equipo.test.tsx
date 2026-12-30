@@ -8,7 +8,7 @@
  * y la persona filtrada vive en la URL.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const { apiGet, miembros } = vi.hoisted(() => ({
@@ -163,6 +163,42 @@ describe("lo que cambió", () => {
     expect(screen.queryByText(/^Resultado:/)).toBeNull();
     // Dos días distintos, dos encabezados.
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+  });
+
+  it("lo seguido de una persona en una oportunidad se nombra una vez y no pierde ningún paso ni su hora", async () => {
+    const enLaMisma = { pursuit_id: 100, titulo: "Servicio SAP" };
+    apiGet.mockResolvedValue({
+      organization_id: 21,
+      items: [
+        item(5, {
+          ...enLaMisma,
+          cambios: [{ campo: "status", desde: "preparing", hasta: "submitted" }],
+        }),
+        item(4, {
+          ...enLaMisma,
+          evento: "checklist_evaluated",
+          cuando: "2026-09-08T19:10:00+00:00",
+        }),
+        item(3, { ...enLaMisma, actor: "Luis Pérez", evento: "pursuit.created" }),
+        // Dos cuentas de baja pueden ser dos personas: no se juntan.
+        item(2, { ...enLaMisma, actor: null }),
+        item(1, { ...enLaMisma, actor: null }),
+      ],
+      siguiente_cursor: null,
+      filtrado_por_rol: false,
+    });
+
+    renderActividad();
+
+    const pasos = within(await screen.findByRole("list", { name: "Paso a paso" }));
+    expect(pasos.getByText("movió")).toBeTruthy();
+    expect(pasos.getByText("Etapa: Preparando oferta → Presentada")).toBeTruthy();
+    expect(pasos.getByText("evaluó el go/no-go")).toBeTruthy();
+    const horas = [...document.querySelectorAll("time")].map((hora) => hora.getAttribute("datetime"));
+    expect(horas).toHaveLength(5);
+    expect(new Set(horas).size).toBe(2);
+    expect(screen.getAllByText("Ana López")).toHaveLength(1);
+    expect(screen.getAllByText("Alguien del equipo")).toHaveLength(2);
   });
 
   it("la persona filtrada sale de la URL y viaja en la petición", async () => {

@@ -85,7 +85,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
 
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
-      <DialogContent className="w-[460px] max-w-[calc(100vw-2rem)] p-5">
+      <DialogContent className="w-[460px] max-w-[calc(100vw-2rem)]">
         <DialogTitle>{varias ? "Retirar como no presentadas" : "Retirar como no presentada"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {varias

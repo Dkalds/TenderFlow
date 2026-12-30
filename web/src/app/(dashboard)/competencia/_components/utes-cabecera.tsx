@@ -27,8 +27,7 @@ export function UtesCabecera({ kpis, isLoading }: { kpis: Schemas["UTEKpis"] | u
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="sr-only">UTE</h1>
-        <h2 className="font-display text-tf-title font-semibold">
+        <h2 className="font-display text-tf-title md:text-tf-display max-w-5xl font-semibold text-balance">
           {enUte != null && enSolitario != null ? (
             <>
               En UTE, el contrato medio es de{" "}
@@ -39,9 +38,10 @@ export function UtesCabecera({ kpis, isLoading }: { kpis: Schemas["UTEKpis"] | u
             "Con quién se alía cada competidor para ganar"
           )}
         </h2>
-        <p className="text-tf-meta text-muted-foreground mt-1">
+        <p className="text-tf-body text-muted-foreground mt-1.5">
           {resumen}
-          Pulsa una empresa en la red para quedarte con sus alianzas.
+          {/* Sin ninguna UTE no hay red que pulsar. */}
+          {kpis?.total_ute !== 0 && "Pulsa una empresa en la red para quedarte con sus alianzas."}
         </p>
       </div>
 

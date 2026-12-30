@@ -38,12 +38,12 @@ function TarjetaCifra({ tarjeta, enlace }: { tarjeta: Tarjeta; enlace?: EnlaceTa
   const comparacion = lineaComparacion(tarjeta);
   const tono = tonoDelta(tarjeta);
   return (
-    <li className="bg-card flex min-w-0 flex-col gap-1 px-3.5 py-3">
+    <li className="bg-card flex min-w-0 flex-col gap-1 px-4 py-4 md:px-5">
       <h3 className={ROTULO_DATO}>{tarjeta.etiqueta}</h3>
       {cifra != null ? (
-        <p className="tf-tnum text-tf-title font-semibold">{cifra}</p>
+        <p className="font-display tf-tnum text-tf-display font-semibold">{cifra}</p>
       ) : (
-        <p className="text-tf-body font-medium">Sin base</p>
+        <p className="font-display text-tf-title text-muted-foreground font-semibold">Sin base</p>
       )}
       {comparacion ? (
         <p className={cn("tf-tnum text-tf-meta", tono ? TONO_DELTA[tono] : "text-muted-foreground")}>{comparacion}</p>
@@ -54,7 +54,7 @@ function TarjetaCifra({ tarjeta, enlace }: { tarjeta: Tarjeta; enlace?: EnlaceTa
           {enlace.texto}
         </EnlaceIr>
       ) : null}
-      <div className="text-tf-micro text-muted-foreground mt-auto pt-1">
+      <div className="text-tf-micro text-muted-foreground mt-auto pt-2">
         <span className="tf-tnum">
           n = {formatNumber(tarjeta.n ?? 0)}
           {(tarjeta.n_minimo ?? 1) > 1 ? ` (mínimo ${tarjeta.n_minimo})` : ""}
@@ -77,7 +77,7 @@ export function TarjetasDireccion({
 }) {
   if (tarjetas.length === 0) return null;
   return (
-    <section aria-labelledby="direccion-resumen" className="flex flex-col gap-2">
+    <section aria-labelledby="direccion-resumen" className="grid">
       <h2 id="direccion-resumen" className="sr-only">
         Cifras del periodo
       </h2>

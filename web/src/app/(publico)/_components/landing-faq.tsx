@@ -1,5 +1,5 @@
 import { CONTENIDO } from "../_content/landing";
-import { KICKER } from "./piel-publica";
+import { ANCHO, H2_LANDING } from "./landing-piel";
 
 /**
  * Preguntas frecuentes.
@@ -12,21 +12,22 @@ import { KICKER } from "./piel-publica";
  */
 export function FaqLanding() {
   return (
-    <div className="border-divider border-t">
-      <section className="mx-auto w-full max-w-6xl px-6 py-16">
-        <p className={KICKER}>{CONTENIDO.faqKicker}</p>
-        <h2 id="faq-titulo" className="font-display mt-4 text-2xl font-semibold tracking-[-0.02em] md:text-3xl">
+    <section className="border-divider border-t">
+      <div className={`${ANCHO} py-20 md:py-24`}>
+        <h2 id="faq-titulo" className={H2_LANDING}>
           {CONTENIDO.faqTitulo}
         </h2>
-        <dl aria-labelledby="faq-titulo" className="mt-10 grid gap-x-14 gap-y-8 md:grid-cols-2">
+        <dl aria-labelledby="faq-titulo" className="divide-divider border-divider mt-10 divide-y border-y">
           {CONTENIDO.faq.map((item) => (
-            <div key={item.pregunta} className="border-divider max-w-[58ch] border-t pt-6">
-              <dt className="text-base leading-snug font-semibold">{item.pregunta}</dt>
-              <dd className="text-muted-foreground mt-2.5 text-sm leading-relaxed md:text-base">{item.respuesta}</dd>
+            <div key={item.pregunta} className="grid gap-x-14 gap-y-2 py-6 md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+              <dt className="text-lg leading-snug font-semibold text-balance">{item.pregunta}</dt>
+              <dd className="text-muted-foreground max-w-[66ch] text-base leading-relaxed text-pretty">
+                {item.respuesta}
+              </dd>
             </div>
           ))}
         </dl>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

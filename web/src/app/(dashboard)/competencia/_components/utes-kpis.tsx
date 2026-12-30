@@ -62,18 +62,22 @@ export function UtesKpis({
   return (
     <StatStrip columns={4}>
       <StatCell
-        label="Adjudicaciones a UTE"
-        value={formatNumber(kpis?.total_ute)}
-        hint={solitario ? `frente a ${formatNumber(solitario.count)} en solitario` : undefined}
-        loading={isLoading}
-      />
-      <StatCell
+        // Un cero no es la cifra que responde a la vista: sin UTE no se destaca.
+        destacado={kpis?.total_ute !== 0}
+        className="max-md:col-span-2"
         label="Importe en UTE"
         value={formatCurrency(kpis?.importe_ute)}
         hint={solitario ? `frente a ${formatCurrency(solitario.importe_total)} en solitario` : undefined}
         loading={isLoading}
       />
-      <div data-slot="stat-cell" className="bg-card col-span-2 min-w-0 px-3.5 py-2.5">
+      <StatCell
+        className="max-md:col-span-2"
+        label="Adjudicaciones a UTE"
+        value={formatNumber(kpis?.total_ute)}
+        hint={solitario ? `frente a ${formatNumber(solitario.count)} en solitario` : undefined}
+        loading={isLoading}
+      />
+      <div data-slot="stat-cell" className="bg-card col-span-2 min-w-0 px-4 py-3">
         <div className={cn("mb-2", ROTULO_DATO)}>Importe medio por contrato</div>
         {isLoading ? (
           <Skeleton className="h-9 w-full rounded-sm" />

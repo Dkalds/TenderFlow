@@ -12,8 +12,7 @@ import { respuestaDeContrato } from "@/test/contrato";
  * página y `useFilteredQuery` sin dobles. Es el flujo que el P1 de cobertura
  * daba por descubierto —filtros nuqs usados desde una pantalla, no sólo
  * `lib/filters.ts` en abstracto—, y a la vez fija las transformaciones de la
- * vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014), y el
- * único agregado local es el bucket «Otros» del donut.
+ * vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014).
  */
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -165,29 +164,15 @@ describe("useTecnologiasView", () => {
     expect(urls()).toContain("/api/v1/analytics/tecnologias");
   });
 
-  it("el donut agrupa en «Otros» lo que pasa de diez y conserva los totales", async () => {
-    const { result } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    const donut = result.current.donutData;
-    expect(donut).toHaveLength(10);
-    expect(donut.slice(0, 2).map((d) => d.tecnologia)).toEqual(["SAP", "Oracle"]);
-    const otros = donut[9];
-    expect(otros.tecnologia).toBe("Otros");
-    const suma = (xs: { count: number }[]) => xs.reduce((s, x) => s + x.count, 0);
-    expect(suma(donut)).toBe(suma(AGREGADO.tecnologias));
-  });
-
-  it("las barras recortan a quince, excluyen importe cero y van en orden ascendente para el eje", async () => {
+  it("las barras recortan a quince, excluyen importe cero y van de mayor a menor", async () => {
     const { result } = montar("");
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     const { volumeBar, importeBar } = result.current;
     expect(volumeBar.length).toBeLessThanOrEqual(15);
-    expect(volumeBar.at(-1)?.tecnologia).toBe("SAP");
+    expect(volumeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "Oracle"]);
     expect(importeBar.some((b) => b.tecnologia === "Oracle")).toBe(false);
-    expect(importeBar.at(-1)?.tecnologia).toBe("SAP");
-    expect(volumeBar.every((b) => b._color.startsWith("hsl("))).toBe(true);
+    expect(importeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "T9"]);
   });
 
   it("gira la evolución mensual y cambia de métrica sin volver a pedir", async () => {
@@ -198,7 +183,8 @@ describe("useTecnologiasView", () => {
     expect(result.current.evolTechs).toEqual(["Oracle", "SAP"]);
     expect(result.current.evolData).toEqual([
       { mes: "2026-01", SAP: 1, Oracle: 4 },
-      { mes: "2026-02", SAP: 2 },
+      // Sin fila del `GROUP BY` no hubo ninguna: es un cero, no un hueco.
+      { mes: "2026-02", SAP: 2, Oracle: 0 },
     ]);
 
     act(() => result.current.setTrendMetric("importe"));
@@ -206,18 +192,21 @@ describe("useTecnologiasView", () => {
     expect(urls()).toHaveLength(pedidas);
   });
 
-  it("el heatmap y el reparto geográfico ordenan por totales del backend", async () => {
+  it("los cruces con órgano y con comunidad ordenan por totales del backend", async () => {
     const { result } = montar("");
     await waitFor(() => expect(result.current.data).toBeDefined());
 
-    const heatmap = result.current.heatmap!;
-    expect(heatmap.techs).toEqual(["Oracle", "SAP"]);
-    expect(heatmap.organos).toEqual(["Org B", "Org A"]);
-    expect(heatmap.cell.get("SAP||Org A")).toBe(5);
-    expect(heatmap.maxVal).toBe(9);
+    const organos = result.current.heatmapOrganos!;
+    expect(organos.techs).toEqual(["Oracle", "SAP"]);
+    expect(organos.columnas).toEqual(["Org B", "Org A"]);
+    expect(organos.cell.get("SAP||Org A")).toBe(5);
+    expect(organos.maxVal).toBe(9);
 
-    expect(result.current.geoTechs).toEqual(["Oracle", "SAP"]);
-    expect(result.current.geoData.map((g) => g.ccaa)).toEqual(["Cataluña", "Madrid"]);
+    const ccaa = result.current.heatmapCcaa!;
+    expect(ccaa.techs).toEqual(["Oracle", "SAP"]);
+    expect(ccaa.columnas).toEqual(["Cataluña", "Madrid"]);
+    expect(ccaa.cell.get("Oracle||Cataluña")).toBe(6);
+    expect(ccaa.maxVal).toBe(6);
   });
 
   it("el filtro local es por subcadena sin mayúsculas y no pide nada", async () => {
@@ -252,7 +241,7 @@ describe("useTecnologiasView", () => {
       ),
     });
     await waitFor(() => expect(result.current.data).toBeDefined());
-    expect(result.current.heatmap).toBeNull();
-    expect(result.current.donutData).toEqual([]);
+    expect(result.current.heatmapOrganos).toBeNull();
+    expect(result.current.heatmapCcaa).not.toBeNull();
   });
 });

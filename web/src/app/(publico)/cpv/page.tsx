@@ -6,8 +6,10 @@ import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
 import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaHubCpv } from "@/lib/slug";
 import { descripcionDivision } from "../_components/hub-cpv";
-import { cn, formatNumber } from "@/lib/utils";
-import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publica";
+import { cn } from "@/lib/utils";
+import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../_components/banda-pagina";
+import { CierrePublico } from "../_components/cierre-publico";
+import { RankingHubs } from "../_components/ranking-hubs";
 
 /**
  * Índice por código CPV.
@@ -18,7 +20,9 @@ import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publi
  * 404 como para que los hubs por código reciban enlaces internos.
  *
  * Los totales por código vienen del endpoint de hubs (ADR-014: aquí no se
- * agrega nada); las tarjetas comparten lenguaje visual con la landing.
+ * agrega nada). Los códigos van agrupados por división porque es lo único que
+ * tiene nombre: el endpoint no da el de cada código, y repetir el de la división
+ * en seis filas parecía el nombre de seis cosas distintas.
  */
 
 export const metadata: Metadata = {
@@ -50,11 +54,19 @@ export default async function IndiceCpv() {
   // reemplazarlo por un 404 que Google tardaría semanas en desandar.
   if (cpv.length === 0) notFound();
 
+  // Las dos primeras cifras del código son su división. El endpoint da los hubs
+  // por volumen y ese orden se conserva entre divisiones y dentro de cada una.
+  const divisiones = [...new Set(cpv.map((hub) => hub.codigo.slice(0, 2)))];
+  const maximo = Math.max(...cpv.map((hub) => hub.total));
+
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre: "CPV", ruta: "/cpv" },
   ];
-  const entradas = cpv.map((hub) => ({ titulo: `CPV ${hub.codigo}`, ruta: rutaHubCpv(hub.codigo) }));
+  const entradas = cpv.map((hub) => ({
+    titulo: `CPV ${hub.codigo}`,
+    ruta: rutaHubCpv(hub.codigo),
+  }));
 
   return (
     <>
@@ -65,44 +77,60 @@ export default async function IndiceCpv() {
         }}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 py-12">
-        <p className={KICKER}>Por código CPV</p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones por código CPV</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
+      <BandaPagina titulo="Licitaciones por código CPV">
+        <EntradaBanda>
           El CPV (Common Procurement Vocabulary) es la clasificación con la que la administración identifica el objeto
-          de cada contrato. Estos son los códigos con actividad en TenderFlow, ordenados por volumen.
-        </p>
+          de cada contrato. Estos son los códigos con actividad en TenderFlow, agrupados por división y ordenados por
+          volumen dentro de cada una.
+        </EntradaBanda>
+      </BandaPagina>
 
-        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {cpv.map((hub) => (
-            <li key={hub.codigo}>
-              <Link href={rutaHubCpv(hub.codigo)} className={TARJETA_INDICE}>
-                <span className="block min-w-0">
-                  <span className="group-hover:text-primary block truncate font-mono text-sm font-semibold transition-colors">
-                    {hub.codigo}
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <div className={cn(HOJA_BANDA, "divide-divider divide-y")}>
+          {divisiones.map((division) => {
+            const nombre = descripcionDivision(division);
+            return (
+              <section
+                key={division}
+                aria-labelledby={`division-${division}`}
+                className="grid gap-x-14 gap-y-4 py-7 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+              >
+                <h2 id={`division-${division}`} className="self-start md:sticky md:top-24">
+                  <span className="sr-only">División </span>
+                  <span className="font-display tf-tnum text-primary block text-6xl leading-none font-semibold tracking-[-0.03em]">
+                    {division}
                   </span>
-                  {/* El código solo no dice nada a quien no lo tiene en la cabeza. */}
-                  {descripcionDivision(hub.codigo) && (
-                    <span className="text-muted-foreground mt-0.5 block truncate text-sm first-letter:uppercase">
-                      {descripcionDivision(hub.codigo)}
+                  {nombre && (
+                    <span className="mt-3 block max-w-[24ch] text-lg leading-snug font-medium text-balance first-letter:uppercase">
+                      {nombre}
                     </span>
                   )}
-                  <span className="text-muted-foreground tf-tnum text-tf-meta mt-0.5 block">
-                    {formatNumber(hub.total)} licitaciones
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </h2>
+                <RankingHubs
+                  codigo
+                  maximo={maximo}
+                  filas={cpv
+                    .filter((hub) => hub.codigo.startsWith(division))
+                    .map((hub) => ({
+                      href: rutaHubCpv(hub.codigo),
+                      nombre: hub.codigo,
+                      total: hub.total,
+                    }))}
+                />
+              </section>
+            );
+          })}
+        </div>
 
-        <p className="text-muted-foreground mt-10 text-sm">
+        <p className="text-muted-foreground mt-8 text-sm">
           ¿Prefieres buscar por territorio?{" "}
           <Link href="/licitaciones" className="text-foreground font-medium underline underline-offset-4">
             Índice por comunidad autónoma
           </Link>
           .
         </p>
+
+        <CierrePublico ubicacion="indice-cpv" />
       </div>
     </>
   );

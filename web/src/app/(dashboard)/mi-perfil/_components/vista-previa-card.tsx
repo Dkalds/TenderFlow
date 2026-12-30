@@ -13,12 +13,10 @@
  * el universo entero; aquí solo se enseñan.
  */
 
-import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { CotaScore, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ScoringPreview, ScoringPreviewItem } from "@/lib/api-types";
 import { cn, formatCurrency } from "@/lib/utils";
-import { claseTextoBanda } from "../../radar/_components/radar-shared";
-
 /** El salto de una oportunidad respecto al orden de hoy, en palabras. */
 function movimiento(item: ScoringPreviewItem, tope: number): string | null {
   if (item.posicion_actual > tope) return `entra, estaba la ${item.posicion_actual}.ª`;
@@ -31,7 +29,7 @@ function movimiento(item: ScoringPreviewItem, tope: number): string | null {
 function Fila({ item, tope }: { item: ScoringPreviewItem; tope: number }) {
   const salto = movimiento(item, tope);
   return (
-    <li className="border-divider flex items-baseline gap-3 border-b py-2 last:border-0">
+    <li className="border-divider flex items-center gap-3 border-b py-2.5 last:border-0 last:pb-0">
       <span className="tf-tnum text-tf-meta text-muted-foreground w-5 flex-none text-right">{item.posicion}</span>
       <div className="min-w-0 flex-1">
         <p className="text-tf-body truncate font-medium">{item.titulo ?? "Sin título"}</p>
@@ -42,11 +40,9 @@ function Fila({ item, tope }: { item: ScoringPreviewItem; tope: number }) {
         </p>
       </div>
       <div className="flex-none text-right">
-        <p className={cn("tf-tnum text-tf-body font-semibold", claseTextoBanda(item.band))}>
-          <span className="sr-only">Score </span>
-          {item.score}
-        </p>
-        {salto && <p className="text-tf-meta text-muted-foreground">{salto}</p>}
+        <span className="sr-only">Score </span>
+        <CotaScore score={item.score} banda={item.band} />
+        {salto && <p className="text-tf-meta text-muted-foreground mt-0.5">{salto}</p>}
       </div>
     </li>
   );

@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * El multiselector de CPVs de Tendencias CPV.
+ * Los CPV del gráfico: a la vez su leyenda y el mando que los pone y los quita.
  *
- * El color del punto y del borde sale del índice del CPV en la lista completa,
- * no de su posición entre los seleccionados: así un CPV conserva su color al
- * marcarlo y desmarcarlo, y coincide con el de su línea en el gráfico.
+ * El color del punto sale del índice del CPV en la lista completa, no de su
+ * posición entre los seleccionados: así un CPV conserva su color al marcarlo y
+ * desmarcarlo, y coincide con el de su línea y el de su fila en la tabla.
  */
 
-import { Panel, PanelTitle } from "@/components/console/panel";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSeriesColor } from "@/lib/chart-colors";
+import { cn } from "@/lib/utils";
 
 import type { CpvSeries } from "../_hooks/use-tendencias-cpv-view";
 
@@ -27,35 +27,31 @@ export function TendenciasCpvSelector({
   onToggle: (cpv: string) => void;
   isLoading: boolean;
 }) {
+  if (isLoading) return <Skeleton className="mb-4 h-16 w-full" />;
   return (
-    <Panel>
-      <PanelTitle title="CPV en el gráfico" hint="Marca los que quieras comparar" />
-      <div>
-        {isLoading ? (
-          <Skeleton className="h-24 w-full" />
-        ) : (
-          <div className="relative flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-            {allCpvs.map((cpvItem, idx) => {
-              const isSelected = effectiveCpvs.has(cpvItem.cpv);
-              return (
-                <label
-                  key={cpvItem.cpv}
-                  className="border-divider text-tf-meta hover:bg-primary-hover inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 transition-colors"
-                  style={isSelected ? { borderColor: getSeriesColor(idx) } : undefined}
-                >
-                  <Checkbox checked={isSelected} onCheckedChange={() => onToggle(cpvItem.cpv)} />
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: getSeriesColor(idx) }}
-                  />
-                  <span>{cpvItem.label || cpvItem.cpv}</span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </Panel>
+    <div role="group" aria-label="CPV en el gráfico" className="mb-4 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+      {allCpvs.map((cpvItem, idx) => {
+        const puesto = effectiveCpvs.has(cpvItem.cpv);
+        const color = getSeriesColor(idx);
+        return (
+          <Button
+            key={cpvItem.cpv}
+            variant={puesto ? "secondary" : "quiet"}
+            size="sm"
+            aria-pressed={puesto}
+            onClick={() => onToggle(cpvItem.cpv)}
+            className={cn("border", puesto && "border-transparent")}
+          >
+            {/* Lleno si está en el gráfico, hueco si no: el estado no va solo en el fondo. */}
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full border-2"
+              style={{ borderColor: color, backgroundColor: puesto ? color : undefined }}
+            />
+            <span className="max-w-[16rem] truncate">{cpvItem.label || cpvItem.cpv}</span>
+          </Button>
+        );
+      })}
+    </div>
   );
 }

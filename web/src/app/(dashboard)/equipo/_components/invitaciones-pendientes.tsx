@@ -56,7 +56,11 @@ export function InvitacionesPendientes({ organizationId, canManage }: { organiza
 
   return (
     <Panel>
-      <PanelTitle title="Invitaciones pendientes" hint="personas sin cuenta a las que se ha enviado un enlace" />
+      <PanelTitle
+        title="Invitaciones pendientes"
+        as="h2"
+        hint="personas sin cuenta a las que se ha enviado un enlace"
+      />
       {invitations.error ? (
         <PanelError
           variant="inline"

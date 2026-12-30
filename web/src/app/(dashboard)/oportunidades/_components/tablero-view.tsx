@@ -172,7 +172,7 @@ export default function TableroView({
             />
             {/* Donde las columnas no caben a su ancho mínimo, el tablero se
                 desplaza en horizontal en vez de partirse en dos filas. */}
-            <div className="bg-divider flex gap-px max-md:flex-none md:min-h-0 md:flex-1 md:overflow-x-auto">
+            <div className="flex max-md:flex-none md:min-h-0 md:flex-1 md:gap-2 md:overflow-x-auto md:px-6 md:pt-1 md:pb-4">
               {FASES.map((fase) => (
                 <TableroColumna
                   key={fase.key}

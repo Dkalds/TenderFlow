@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { PanelEmpty } from "@/components/console/panel";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { CotaScore } from "@/components/console/chip-banda";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ComparacionFichasTabla } from "@/components/pliego/comparar-fichas";
@@ -30,7 +31,6 @@ interface ComparatorProps {
 }
 
 const COMPARE_FIELDS: { key: keyof LicitacionDetail; label: string }[] = [
-  { key: "titulo", label: "Título" },
   { key: "organo_contratacion", label: "Órgano de contratación" },
   { key: "importe", label: "Importe" },
   { key: "estado", label: "Estado" },
@@ -70,27 +70,28 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
     // center rather than the trigger-anchored origin used by Sheet/DropdownMenu/
     // Popover (apple-design §7 / emil-design-eng: modals are exempt).
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn("mx-4 max-h-[90vh] w-full max-w-6xl overflow-auto", className)}>
+      <DialogContent className={cn("max-h-[90vh] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto", className)}>
         <DialogTitle>Comparar licitaciones</DialogTitle>
-        <div>
+        {items.length > 1 && <DialogDescription className="mt-1">En gris, lo que coincide en todas.</DialogDescription>}
+        <div className="mt-4 overflow-x-auto">
           {aviso}
           {items.length === 0 ? (
             <PanelEmpty size="sm" hint="No hay licitaciones para comparar." />
           ) : (
-            <table className="text-tf-body w-full">
+            <table className="text-tf-body w-full lg:table-fixed">
               <caption className="sr-only">Comparación de licitaciones</caption>
               <thead>
-                <tr className="border-border border-b">
+                <tr className="border-border border-b align-bottom">
                   <th scope="col" className={cn(CABECERA_COLUMNA, "w-40 py-2 pr-4 text-left")}>
                     Campo
                   </th>
                   {items.map((item) => (
-                    <th
-                      key={item.id_externo}
-                      scope="col"
-                      className="text-tf-meta px-2 py-2 text-left font-mono font-medium"
-                    >
-                      {item.id_externo}
+                    <th key={item.id_externo} scope="col" className="min-w-44 px-3 py-2 text-left font-normal">
+                      {item.score != null && <CotaScore score={item.score} banda={item.band} className="mb-2" />}
+                      <span className="line-clamp-3 font-semibold text-pretty">{item.titulo}</span>
+                      <span className="text-tf-micro text-muted-foreground mt-1 block font-mono">
+                        {item.id_externo}
+                      </span>
                     </th>
                   ))}
                 </tr>
@@ -108,15 +109,16 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
                       {values.map((val, i) => (
                         <td
                           key={i}
-                          // Las celdas que difieren entre expedientes, con el tinte
-                          // de aviso: es lo que hay que mirar.
+                          // Casi todo difiere entre expedientes: lo que se aparta
+                          // es lo que coincide, en gris.
                           className={cn(
-                            "px-2 py-2",
-                            !allSame && "bg-warning/10",
+                            "px-3 py-2",
+                            allSame && items.length > 1 && "text-muted-foreground",
+                            key === "importe" && "tf-tnum font-semibold",
                             key === "cpv" && "font-mono",
                             // La descripción entera haría la tabla ilegible: cuatro
                             // líneas bastan para ver si dos objetos se parecen.
-                            key === "descripcion" && "text-muted-foreground text-tf-meta align-top",
+                            key === "descripcion" && "text-tf-meta align-top",
                           )}
                         >
                           {key === "estado" ? (

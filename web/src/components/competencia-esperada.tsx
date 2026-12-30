@@ -97,7 +97,7 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
       ) : (
         <>
           <p className="mt-1 flex items-baseline gap-1.5">
-            <span className="tf-tnum text-tf-title leading-none font-semibold">~{ofertas.estimacion}</span>
+            <span className="font-display tf-tnum text-tf-title leading-none">~{ofertas.estimacion}</span>
             <span className="text-tf-meta text-muted-foreground">
               {ofertas.estimacion === 1 ? "oferta esperada" : "ofertas esperadas"}
             </span>
@@ -148,8 +148,8 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
     <div>
       <h4 className={ROTULO_DATO}>Quién lo tiene hoy</h4>
       {incumbente ? (
-        <div className="border-divider bg-card mt-1 rounded-md border px-2.5 py-2">
-          <div className="text-tf-meta flex flex-wrap items-center gap-1.5">
+        <div className="mt-1">
+          <div className="text-tf-body flex flex-wrap items-center gap-1.5">
             <NombreEmpresa
               nombre={incumbente.adjudicatario ?? "Adjudicatario sin nombre publicado"}
               empresaId={incumbente.empresa_id}
@@ -160,7 +160,7 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
               </Badge>
             )}
           </div>
-          <p className="text-tf-micro text-muted-foreground mt-1">
+          <p className="text-tf-meta text-muted-foreground mt-0.5">
             Ganó el contrato anterior de este órgano con el mismo objeto
             {incumbente.fecha_adjudicacion ? ` el ${formatDate(incumbente.fecha_adjudicacion)}` : ""}
             {incumbente.importe_adjudicado != null ? `, por ${formatCurrency(incumbente.importe_adjudicado)}` : ""}
@@ -169,7 +169,7 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
           <EnlaceIr
             href={rutaFicha(incumbente.licitacion_id)}
             onClick={(evento) => alPulsarFicha(evento, incumbente.licitacion_id)}
-            className="text-tf-micro mt-1.5"
+            className="text-tf-meta mt-1.5"
           >
             Ver el contrato anterior
           </EnlaceIr>
@@ -187,9 +187,9 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
   const conDetalle =
     rival.es_incumbente || vigilada || rival.baja_mediana_pct != null || Boolean(rival.ultima_adjudicacion);
   return (
-    <li className="border-divider bg-card rounded-md border px-2.5 py-2">
+    <li className="border-divider-subtle py-2 not-last:border-b">
       <div className="flex items-baseline gap-2">
-        <span className="text-tf-meta min-w-0 flex-1 break-words">
+        <span className="text-tf-body min-w-0 flex-1 break-words">
           <NombreEmpresa nombre={rival.nombre} empresaId={rival.empresa_id} />
         </span>
         {/* La abreviatura es para el ojo; el lector de pantalla oye la frase. */}
@@ -237,7 +237,7 @@ function Rivales({ data, vigiladas }: { data: CompetenciaEsperada; vigiladas: Re
           {rivales.sin_datos ?? "Ninguna empresa gana en este segmento."}
         </p>
       ) : (
-        <ul aria-label="Rivales del segmento" className="mt-1 flex flex-col gap-1.5">
+        <ul aria-label="Rivales del segmento" className="flex flex-col">
           {items.map((rival, indice) => (
             <FilaRival
               key={`${rival.empresa_id ?? rival.nombre}-${indice}`}
@@ -337,7 +337,7 @@ export function CompetenciaEsperadaBlock({ licitacionId, className }: { licitaci
           <Skeleton className="h-9 rounded-md" />
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <Ofertas data={data} />
           <Incumbente data={data} />
           <Rivales data={data} vigiladas={watchedIds} />

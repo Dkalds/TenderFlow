@@ -15,7 +15,8 @@ import { Panel, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { getSeriesColor, getSeriesTextClass } from "@/lib/chart-colors";
+import { cn } from "@/lib/utils";
 import { PENALIZACIONES, WEIGHT_LABELS, esPenalizacion, mismosPesos } from "../_lib/pesos";
 import { dimensionesLibres, repartirPesos } from "../_lib/reparto-pesos";
 
@@ -32,15 +33,6 @@ const WEIGHT_DESCRIPTIONS: Record<string, string> = {
 
 const rotulo = (name: string) => WEIGHT_LABELS[name] ?? name;
 
-/** El punto de color que une cada fila con su tramo de la barra. */
-function Marca({ color }: { color: string }) {
-  return (
-    <svg viewBox="0 0 8 8" className="h-2 w-2 flex-none" aria-hidden="true">
-      <circle cx="4" cy="4" r="4" fill={color} />
-    </svg>
-  );
-}
-
 /**
  * Los 100 puntos de un vistazo. Es un `svg` y no seis `div` con ancho porque
  * el ancho sale del dato, y aquí va como atributo de la figura.
@@ -56,7 +48,7 @@ function BarraReparto({ dimensiones }: { dimensiones: [string, number][] }) {
       preserveAspectRatio="none"
       role="img"
       aria-label={`Reparto de los 100 puntos: ${dimensiones.map(([name, valor]) => `${rotulo(name)} ${valor}`).join(", ")}`}
-      className="bg-muted h-2 w-full overflow-hidden rounded-full"
+      className="bg-muted h-6 w-full overflow-hidden rounded-md"
     >
       {tramos.map(({ name, x, ancho }, indice) => (
         // Medio punto de aire entre tramos: dos colores vecinos se leen como
@@ -70,7 +62,7 @@ function BarraReparto({ dimensiones }: { dimensiones: [string, number][] }) {
 function WeightSlider({
   name,
   value,
-  color,
+  claseColor,
   fijada,
   sinMargen,
   onChange,
@@ -78,7 +70,7 @@ function WeightSlider({
 }: {
   name: string;
   value: number;
-  color: string;
+  claseColor: string;
   fijada: boolean;
   /** No queda ninguna otra dimensión libre con la que compensar el cambio. */
   sinMargen: boolean;
@@ -86,40 +78,37 @@ function WeightSlider({
   onFijar: () => void;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-tf-body flex items-center gap-2 font-medium">
-            <Marca color={color} />
-            {rotulo(name)}
-          </p>
-          <p className="text-tf-meta text-muted-foreground">{WEIGHT_DESCRIPTIONS[name]}</p>
-        </div>
-        <div className="flex flex-none items-center gap-1.5">
-          <Button
-            variant={fijada ? "secondary" : "ghost"}
-            size="sm"
-            aria-pressed={fijada}
-            aria-label={`${fijada ? "Soltar" : "Fijar"} el peso de ${rotulo(name)}`}
-            onClick={onFijar}
-          >
-            {fijada ? "Fijado" : "Fijar"}
-          </Button>
-          <span className="tf-tnum bg-muted text-tf-body w-10 rounded-sm px-2 py-0.5 text-center font-semibold">
-            {value}
-          </span>
-        </div>
+    <div className="py-3 first:pt-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 md:grid-cols-[11.5rem_minmax(0,1fr)_2rem_auto]">
+        <p className="text-tf-body font-medium">{rotulo(name)}</p>
+        {/* El recorrido y el tirador, del color de su tramo en la barra. */}
+        <Slider
+          min={0}
+          max={100}
+          step={1}
+          value={[value]}
+          onValueChange={([v]) => onChange(v)}
+          disabled={fijada || sinMargen}
+          aria-label={`Peso de ${rotulo(name)}`}
+          className={cn(
+            "max-md:order-last max-md:col-span-3 max-md:my-2.5",
+            "[&_[role=slider]]:border-2 [&_[role=slider]]:border-current [&>span:first-child>span]:bg-current",
+            claseColor,
+          )}
+        />
+        <span className="tf-tnum font-display text-tf-lede text-right font-semibold">{value}</span>
+        <Button
+          variant={fijada ? "tinted" : "ghost"}
+          size="sm"
+          className="w-16"
+          aria-pressed={fijada}
+          aria-label={`${fijada ? "Soltar" : "Fijar"} el peso de ${rotulo(name)}`}
+          onClick={onFijar}
+        >
+          {fijada ? "Fijado" : "Fijar"}
+        </Button>
       </div>
-      <Slider
-        min={0}
-        max={100}
-        step={1}
-        value={[value]}
-        onValueChange={([v]) => onChange(v)}
-        disabled={fijada || sinMargen}
-        aria-label={`Peso de ${rotulo(name)}`}
-        className="w-full"
-      />
+      <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-[70ch]">{WEIGHT_DESCRIPTIONS[name]}</p>
     </div>
   );
 }
@@ -184,24 +173,26 @@ export function PesosScoringCard({
           </Button>
         }
       />
-      <p className="text-tf-meta text-muted-foreground mb-3">
+      <p className="text-tf-body text-muted-foreground mb-4">
         Siempre suman 100: al mover uno, los demás se reparten la diferencia. Fija los que no quieras que cambien.
       </p>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <BarraReparto dimensiones={dimensiones} />
 
-        {dimensiones.map(([name, value], indice) => (
-          <WeightSlider
-            key={name}
-            name={name}
-            value={value}
-            color={getSeriesColor(indice)}
-            fijada={fijadas.has(name)}
-            sinMargen={dimensionesLibres(weights, name, fijadas).length === 0}
-            onChange={(v) => mover(name, v)}
-            onFijar={() => alternarFijada(name)}
-          />
-        ))}
+        <div className="divide-divider divide-y">
+          {dimensiones.map(([name, value], indice) => (
+            <WeightSlider
+              key={name}
+              name={name}
+              value={value}
+              claseColor={getSeriesTextClass(indice)}
+              fijada={fijadas.has(name)}
+              sinMargen={dimensionesLibres(weights, name, fijadas).length === 0}
+              onChange={(v) => mover(name, v)}
+              onFijar={() => alternarFijada(name)}
+            />
+          ))}
+        </div>
 
         {fijadas.size >= dimensiones.length - 1 && dimensiones.length > 1 && (
           <p className="text-tf-meta text-muted-foreground" role="note">
@@ -211,7 +202,7 @@ export function PesosScoringCard({
 
         {/* F1.4: una penalización no es una dimensión. No suma en el 100: se
             enciende o se apaga, con los puntos que resta a la vista. */}
-        <div className="border-divider flex items-start justify-between gap-4 rounded-md border px-3 py-2">
+        <div className="border-divider flex items-start justify-between gap-4 border-t pt-4">
           <div>
             <label htmlFor="pen-anulacion" className="text-tf-body font-medium">
               Penalizar órganos que anulan a menudo

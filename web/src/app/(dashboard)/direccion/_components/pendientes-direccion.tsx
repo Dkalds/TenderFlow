@@ -28,13 +28,16 @@ export function PendientesResultado({ cuadro, titulo }: { cuadro: Cuadro; titulo
         title={titulo ?? "Presentadas sin resultado"}
         hint={`${formatNumber(total)} hoy, de la más antigua a la más reciente`}
       />
-      <ul className="divide-divider-subtle text-tf-meta divide-y">
+      <ul className="divide-divider-subtle text-tf-body divide-y">
         {muestra.map((oportunidad) => (
-          <li key={oportunidad.pursuit_id} className="flex items-baseline justify-between gap-3 py-1.5">
-            <Link href={`/oportunidades/${oportunidad.pursuit_id}`} className="min-w-0 truncate hover:underline">
+          <li key={oportunidad.pursuit_id} className="flex items-baseline justify-between gap-3 py-2">
+            <Link
+              href={`/oportunidades/${oportunidad.pursuit_id}`}
+              className="hover:text-primary min-w-0 truncate font-medium hover:underline"
+            >
               {oportunidad.titulo ?? oportunidad.licitacion_id}
             </Link>
-            <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">
+            <span className="tf-tnum text-tf-meta text-muted-foreground flex-none">
               {oportunidad.dias != null ? `presentada hace ${formatNumber(oportunidad.dias)} días` : "sin fecha"}
             </span>
           </li>
@@ -60,7 +63,7 @@ export function SinBaseDireccion({ cuadro }: { cuadro: Cuadro }) {
         Llevas {formatNumber(cierres)} {cierres === 1 ? "oportunidad cerrada" : "oportunidades cerradas"} como ganada o
         perdida. Con tan pocas, una tasa de éxito diría más del azar que del equipo.
       </p>
-      <p className="text-tf-meta text-muted-foreground mt-2">
+      <p className="text-tf-body text-muted-foreground mt-2">
         {(cuadro.pendientes_resultado ?? 0) > 0
           ? "Cada oferta presentada sin resultado es un cierre que falta: registra cómo acabó y la pantalla se llena sola."
           : "No hay ofertas presentadas esperando resultado: los cierres llegarán al registrar las que se resuelvan."}

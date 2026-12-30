@@ -13,6 +13,7 @@
 import dynamic from "next/dynamic";
 import { toast } from "@/lib/toast";
 import { Panel, PanelLoading } from "@/components/console/panel";
+import { PanelEsqueleto } from "@/components/pursuits/panel-esqueleto";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { formatCurrency } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ export function pestanasDeFicha(pursuit: Pursuit): { key: TabKey; label: string;
   ];
 }
 
-const cargando = () => <PanelLoading height={320} />;
+const cargando = () => <PanelEsqueleto />;
 
 const ExpedientePanel = dynamic(
   () => import("@/components/pursuits/expediente-panel").then((modulo) => modulo.ExpedientePanel),

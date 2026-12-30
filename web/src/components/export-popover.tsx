@@ -25,8 +25,9 @@ interface ExportPopoverProps extends MontajeDiferido {
 
 /**
  * Exportación del ámbito o de una sección a CSV o Excel. El disparador es un
- * botón `outline` de la talla de la consola: mismo alto que el resto de la
- * barra en la que vive.
+ * botón `ghost` de la talla de la consola: mismo alto que el resto de la barra
+ * en la que vive y sin caja, porque se exporta de vez en cuando y no es la acción de la
+ * pantalla.
  */
 export function ExportPopover({ extraParams, label = "Exportar", ...montaje }: ExportPopoverProps) {
   const filterParams = useFilterParams();
@@ -42,9 +43,9 @@ export function ExportPopover({ extraParams, label = "Exportar", ...montaje }: E
 
   return (
     <DropdownMenu defaultOpen={abiertoAlMontar}>
-      <DropdownMenuTrigger ref={disparador} className={buttonVariants({ variant: "outline", size: "sm" })}>
+      <DropdownMenuTrigger ref={disparador} className={buttonVariants({ variant: "ghost", size: "sm" })}>
         <Download aria-hidden="true" />
-        {label}
+        <span>{label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => handleExport("csv")}>

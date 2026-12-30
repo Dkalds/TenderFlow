@@ -13,12 +13,12 @@ import { Button } from "@/components/ui/button";
  */
 export default function DashboardNotFound() {
   return (
-    <section className="mx-auto w-full max-w-2xl px-6 py-16">
-      <h2 className="font-display text-tf-title text-balance">Esta pantalla no existe</h2>
-      <p className="text-tf-body text-muted-foreground mt-2 max-w-[58ch]">
+    <section className="w-full max-w-2xl px-4 py-14 md:px-6">
+      <h2 className="font-display text-tf-hero leading-tight font-semibold text-balance">Esta pantalla no existe</h2>
+      <p className="text-tf-lede text-muted-foreground mt-3 max-w-[52ch]">
         Puede que el enlace sea antiguo, que lo que abría se haya borrado o que la dirección esté mal escrita.
       </p>
-      <Button asChild size="sm" className="mt-5">
+      <Button asChild className="mt-6">
         <Link href="/resumen">Ir a Resumen</Link>
       </Button>
     </section>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Panel, PanelError, PanelLoading, SectionTitle } from "@/components/console/panel";
+import { PanelError, PanelLoading } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOrganizationMembers, usePuedeEscribir } from "@/hooks/use-organization";
@@ -10,9 +10,27 @@ import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
 import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { toast } from "@/lib/toast";
-import { Escenario, HistorialRevisiones, SupuestoComite, Matriz, Documento } from "./revision-documentos";
+import { FilaPlegable } from "./fila-plegable";
+import {
+  CASILLA,
+  Documento,
+  ETIQUETA,
+  Escenario,
+  HistorialRevisiones,
+  ListaRevision,
+  Matriz,
+  SupuestoComite,
+} from "./revision-documentos";
 
 type Control = Schemas["ControlOferta"];
+
+function estadoCorto(control: Control): string {
+  if (control.revisar) return "Ha cambiado la oferta";
+  if (control.vigente) {
+    return control.historial[0]?.excepcion ? "Revisión confirmada con excepción" : "Revisión confirmada";
+  }
+  return control.pendiente_segunda ? "Pendiente de revisión por otra persona" : "Sin confirmar";
+}
 
 function Detalle({ pursuit }: { pursuit: Pursuit }) {
   const puedeEscribir = usePuedeEscribir();
@@ -38,38 +56,14 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
   const errorAlGuardar = getErrorMessage(guardar.error, "accion");
   const estado = control.revisar
     ? "Ha cambiado la oferta. Revisa de nuevo la decisión, las tareas y el kit."
-    : control.vigente
-      ? ultima?.excepcion
-        ? "Revisión confirmada con excepción"
-        : "Revisión confirmada"
-      : control.pendiente_segunda
-        ? "Pendiente de revisión por otra persona"
-        : "Sin confirmar";
+    : estadoCorto(control);
   return (
-    <div className="text-tf-meta mt-3 space-y-3">
+    <div className="text-tf-body max-w-[75ch] space-y-4">
       <p role="status" className="font-medium">
         {estado}
       </p>
-      {control.bloqueos.length > 0 && (
-        <div>
-          <h4 className="text-destructive font-medium">Bloqueos de la revisión</h4>
-          <ul className="list-disc pl-5">
-            {control.bloqueos.map((b, i) => (
-              <li key={`${i}-${b}`}>{b}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {control.avisos.length > 0 && (
-        <div>
-          <h4 className="font-medium">Por comprobar</h4>
-          <ul className="text-muted-foreground list-disc pl-5">
-            {control.avisos.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ListaRevision titulo="Bloqueos de la revisión" items={control.bloqueos} bloquea />
+      <ListaRevision titulo="Por comprobar" items={control.avisos} />
       <form
         onChange={(evento) => {
           setEditando(control);
@@ -123,10 +117,10 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           );
         }}
       >
-        <fieldset disabled={!puedeEscribir || guardar.isPending} className="min-w-0 space-y-3">
-          <legend className="mb-1 font-medium">Esfuerzo acumulado · sin IVA</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label htmlFor="revision-horas">
+        <fieldset disabled={!puedeEscribir || guardar.isPending} className="min-w-0 space-y-4">
+          <legend className="mb-2 font-semibold">Esfuerzo acumulado · sin IVA</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label htmlFor="revision-horas" className={ETIQUETA}>
               Horas de preventa
               <Input
                 id="revision-horas"
@@ -137,7 +131,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
                 defaultValue={control.horas ?? ""}
               />
             </label>
-            <label htmlFor="revision-coste">
+            <label htmlFor="revision-coste" className={ETIQUETA}>
               Coste de preventa (€)
               <Input
                 id="revision-coste"
@@ -149,7 +143,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
               />
             </label>
             {pursuit.status === "won" && (
-              <label htmlFor="revision-real">
+              <label htmlFor="revision-real" className={ETIQUETA}>
                 Coste real de ejecución (€)
                 <Input
                   id="revision-real"
@@ -166,7 +160,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
               <Documento nombre="justificante_id" titulo="Justificante de entrega" control={control} />
             )}
           </div>
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-tf-meta">
             Sube los archivos en Adjuntos. Deja en blanco las cifras que no conozcas.
           </p>
           <Matriz control={control} />
@@ -177,6 +171,7 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
               type="checkbox"
               aria-label="Exigir dos revisores distintos"
               name="doble"
+              className={CASILLA}
               disabled={ultima?.doble}
               defaultChecked={ultima?.doble}
             />
@@ -187,11 +182,12 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
               type="checkbox"
               id="revision-firma"
               name="firma"
+              className={CASILLA}
               aria-label="He comprobado la firma de esta versión"
             />
             He comprobado la firma de esta versión
           </label>
-          <label htmlFor="revision-excepcion" className="block">
+          <label htmlFor="revision-excepcion" className={ETIQUETA}>
             Excepción si quedan bloqueos, falta la firma o algún archivo
             <Input
               id="revision-excepcion"
@@ -202,18 +198,19 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           </label>
           {puedeEscribir && (
             <>
-              <p className="text-muted-foreground">
+              <p className="text-muted-foreground text-tf-meta">
                 Confirmar no envía la oferta. Guardar un borrador deja la revisión pendiente.
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" type="submit">
+                {/* Sin botón macizo: el de la ficha es el que mueve la fase. */}
+                <Button size="sm" variant="ghost" type="submit">
                   Guardar borrador
                 </Button>
-                <Button size="sm" type="submit" value="confirmar">
+                <Button size="sm" variant="outline" type="submit" value="confirmar">
                   {control.pendiente_segunda ? "Reiniciar revisión" : "Confirmar revisión"}
                 </Button>
                 {control.pendiente_segunda && (
-                  <Button type="submit" size="sm" value="segunda">
+                  <Button type="submit" size="sm" variant="tinted" value="segunda">
                     Validar como segunda persona
                   </Button>
                 )}
@@ -255,16 +252,44 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
   );
 }
 
-export function RevisionOferta({ pursuit }: { pursuit: Pursuit }) {
-  const [abierto, setAbierto] = useState(pursuit.status === "preparing" || pursuit.status === "submitted");
+type Plegable = { pursuit: Pursuit; abierta: boolean; onAlternar: (abierta: boolean) => void };
+
+function Fila({ pursuit, abierta, onAlternar, control }: Plegable & { control?: Control }) {
+  const bloqueos = control?.bloqueos ?? [];
+  const pendientes = control?.avisos.length ?? 0;
   return (
-    <Panel>
-      <SectionTitle>
-        <button type="button" aria-expanded={abierto} onClick={() => setAbierto(!abierto)} className="hover:underline">
-          {abierto ? "Ocultar control de entrega y preventa" : "Revisar entrega y registrar preventa"}
-        </button>
-      </SectionTitle>
-      {abierto && <Detalle key={pursuit.id} pursuit={pursuit} />}
-    </Panel>
+    <FilaPlegable
+      titulo="Control de entrega y preventa"
+      pista={
+        control
+          ? [pendientes > 0 && `${pendientes} por comprobar`, estadoCorto(control)].filter(Boolean).join(" · ")
+          : "Horas, versión, firma y evidencias"
+      }
+      abierta={abierta}
+      onAlternar={onAlternar}
+      aviso={
+        !abierta && bloqueos.length > 0 ? (
+          <p className="text-destructive text-tf-meta px-4 pb-3 pl-10 font-medium md:pl-11">
+            {bloqueos.length === 1 ? "Un bloqueo" : `${bloqueos.length} bloqueos`}: {bloqueos.join(" · ")}
+          </p>
+        ) : null
+      }
+    >
+      <Detalle key={pursuit.id} pursuit={pursuit} />
+    </FilaPlegable>
   );
+}
+
+function FilaConEstado(props: Plegable) {
+  return <Fila {...props} control={useControlOferta(props.pursuit.id).consulta.data} />;
+}
+
+/**
+ * Plegada en todas las fases: es un formulario largo que se rellena una vez. En
+ * preparación y presentada la propia fila dice cómo está la revisión, que es
+ * cuando importa; antes ni se pide.
+ */
+export function RevisionOferta(props: Plegable) {
+  const enCurso = props.pursuit.status === "preparing" || props.pursuit.status === "submitted";
+  return enCurso ? <FilaConEstado {...props} /> : <Fila {...props} />;
 }

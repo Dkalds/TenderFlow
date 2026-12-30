@@ -4,7 +4,7 @@ import * as React from "react";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { DocumentosBlock } from "@/components/documentos-block";
-import { FichaAcciones, FichaAvisos, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
+import { FichaAcciones, FichaAvisos, FichaCota, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
@@ -51,20 +51,24 @@ const SECCIONES = [
   { id: "ficha-historia", label: "Historia" },
 ] as const;
 
-/** `scroll-mt` deja el título de la sección a la vista bajo el índice pegajoso. */
-const SECCION = "flex scroll-mt-16 flex-col gap-5";
+/**
+ * `scroll-mt` deja el título de la sección a la vista bajo el índice pegajoso.
+ * En el inspector los bloques traen rótulos de 12 px; aquí cada uno tiene su
+ * hoja y su `h3` es el título de ella, del mismo tamaño que `PanelTitle`.
+ */
+const SECCION = "flex scroll-mt-16 flex-col gap-5 [&_h3]:text-tf-lede [&_h3]:text-foreground";
 
 function IndiceDeSecciones() {
   return (
     <nav
       aria-label="Secciones de la ficha"
-      className="tf-glass-strong border-divider sticky top-0 z-10 -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto rounded-md border p-1"
+      className="border-divider bg-background sticky top-0 z-10 -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto border-b px-2 py-1.5 md:-mx-6 md:px-4"
     >
       {SECCIONES.map((seccion) => (
         <a
           key={seccion.id}
           href={`#${seccion.id}`}
-          className="text-tf-meta text-muted-foreground hover:bg-secondary hover:text-foreground flex-none rounded-md px-2.5 py-1 font-medium transition-colors"
+          className="text-tf-body text-muted-foreground hover:bg-secondary hover:text-foreground flex-none rounded-md px-2 py-1.5 font-medium transition-colors"
         >
           {seccion.label}
         </a>
@@ -96,19 +100,23 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
 
   return (
     <article aria-labelledby={idTitulo} className="mx-auto flex w-full max-w-[1360px] flex-col gap-5 px-4 py-5 md:px-6">
-      <header className="flex flex-col gap-2">
-        <FichaEstado licitacion={l} />
-        <h2 id={idTitulo} className="font-display text-tf-title font-semibold text-pretty">
-          {l.titulo ?? l.id_externo}
-        </h2>
-        <FichaOrgano licitacion={l} className="text-sm" />
-        {/* En su propia fila: al lado del título, las nueve acciones se
-            apilaban en cuatro filas de dos. En móvil el enlace al portal baja a
-            la barra fija del pie, al alcance del pulgar. */}
-        <FichaAcciones licitacion={l} conFuente claseFuente="max-md:hidden" className="mt-1.5" />
+      <header className="flex flex-col gap-4">
+        <div className="flex items-start gap-4 md:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <FichaEstado licitacion={l} />
+            <h2 id={idTitulo} className="font-display text-tf-title md:text-tf-display font-semibold text-pretty">
+              {l.titulo ?? l.id_externo}
+            </h2>
+            <FichaOrgano licitacion={l} />
+          </div>
+          <FichaCota licitacion={l} />
+        </div>
+        {/* En móvil el enlace al portal baja a la barra fija del pie, al
+            alcance del pulgar. */}
+        <FichaAcciones licitacion={l} conFuente claseFuente="max-md:hidden" />
       </header>
 
-      <FichaCifras licitacion={l} columnas={5} />
+      <FichaCifras licitacion={l} columnas={4} />
       <FichaAvisos flags={l.risk_flags} />
       <FichaNovedades licitacionId={l.id_externo} />
       <IndiceDeSecciones />
@@ -173,7 +181,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
             )}
             {/* Con qué se gana, antes de contra quién. */}
             <Panel>
-              <FichaComoSeAdjudica licitacionId={l.id_externo} className="border-0 p-0" />
+              <FichaComoSeAdjudica licitacionId={l.id_externo} />
             </Panel>
             {/* Solo en un marco, un SDA o un contrato basado: ahí los que
                 compiten son los admitidos, y va antes que la estimación. */}
