@@ -82,13 +82,75 @@ def guardar(filas: Sequence[FilaAdscripcion]) -> int:
     return escritas
 
 
+#: ``visto_en`` de lo que se cruza por nombre: no lo dice ningún anuncio, así que
+#: cualquiera que lo diga lo pisa (:func:`guardar`) y no sirve de fuente a otro cruce.
+_SIN_ANUNCIO = "1970-01-01T00:00:00+00:00"
+
+
+def cruzar_por_nombre() -> int:
+    """Da la jerarquía a los organismos cuyo código no la trae, por su nombre publicado.
+
+    PLACSP identificaba al organismo por su NIF hasta octubre de 2021, y TED y los RSS
+    no dan código. Vale el nombre idéntico si lleva a una sola cadena y la comunidad más
+    repetida de esos contratos no lo contradice: la «Consejería de Sanidad» de Madrid no
+    es la de Cantabria. La más repetida, porque TED trae comunidades sueltas mal puestas.
+    Rehace lo cruzado antes, y devuelve cuántas filas cambiaron.
+    """
+    leida = "a.visto_en <> %s AND a.clave NOT LIKE 'pscp:%%'"
+    with connect_read() as c:
+        filas = c.execute(
+            "WITH contratos AS MATERIALIZED ("
+            f"  SELECT {clave_adscripcion_sql('l')} AS clave, l.organo_contratacion AS nombre, "
+            "          l.ccaa, count(*) AS n FROM licitaciones l "
+            "   WHERE COALESCE(l.estado, '') <> %s AND l.fuente <> 'pscp' "
+            "     AND l.organo_contratacion <> '' GROUP BY 1, 2, 3), "
+            "conocidos AS MATERIALIZED ("
+            "  SELECT a.nombre, min(a.cadena) AS cadena FROM organo_adscripcion a "
+            f"  WHERE {leida} AND cardinality(a.cadena) > 0 "
+            "   GROUP BY a.nombre HAVING count(DISTINCT a.cadena) = 1), "
+            "donde AS MATERIALIZED ("
+            "  SELECT k.nombre, array_agg(DISTINCT k.ccaa) AS ccaas FROM contratos k "
+            f"  JOIN organo_adscripcion a ON a.clave = k.clave AND {leida} "
+            "   WHERE k.ccaa IS NOT NULL GROUP BY k.nombre), "
+            "sueltos AS (SELECT k.clave, k.nombre, "
+            "       (array_agg(k.ccaa ORDER BY k.ccaa IS NULL, k.n DESC, k.ccaa))[1] AS ccaa "
+            "  FROM contratos k WHERE NOT EXISTS (SELECT 1 FROM organo_adscripcion a "
+            f"      WHERE a.clave = k.clave AND {leida}) GROUP BY k.clave, k.nombre), "
+            "cruces AS (SELECT s.clave, min(s.nombre) AS nombre FROM sueltos s "
+            "  JOIN conocidos o ON o.nombre = s.nombre LEFT JOIN donde d ON d.nombre = s.nombre "
+            "  GROUP BY s.clave HAVING count(DISTINCT o.cadena) = 1 "
+            "     AND bool_and(COALESCE(s.ccaa = ANY(d.ccaas), TRUE))) "
+            "SELECT DISTINCT ON (x.clave) x.clave, a.nombre, a.cadena, a.actividades, "
+            "       a.ministerio, a.sector FROM cruces x "
+            f"JOIN organo_adscripcion a ON a.nombre = x.nombre AND {leida} "
+            "  AND cardinality(a.cadena) > 0 ORDER BY x.clave, a.visto_en::timestamptz DESC",
+            (ESTADO_AGREGADO, *[_SIN_ANUNCIO] * 4),
+        ).fetchall()
+    cruzadas = [
+        FilaAdscripcion(
+            clave, nombre, tuple(cadena), tuple(actividades), ministerio, sector, _SIN_ANUNCIO
+        )
+        for clave, nombre, cadena, actividades, ministerio, sector in filas
+    ]
+    with connect() as c:
+        borradas = c.execute(
+            "DELETE FROM organo_adscripcion WHERE visto_en = %s AND clave <> ALL(%s::text[])",
+            (_SIN_ANUNCIO, [f.clave for f in cruzadas]),
+        ).rowcount
+    return (borradas or 0) + guardar(cruzadas)
+
+
 def claves_pendientes() -> set[str]:
-    """Organismos del corpus sin fila. Los de contratos menores no cuentan."""
+    """Organismos del corpus sin fila que algún anuncio puede dar.
+
+    No cuentan los de contratos menores ni los que la fuente solo nombra.
+    """
     clave = clave_adscripcion_sql("l")
     with connect_read() as c:
         filas = c.execute(
             f"SELECT DISTINCT {clave} FROM licitaciones l "
             f"WHERE COALESCE(l.estado, '') <> %s AND {clave} IS NOT NULL "
+            "AND (l.organo_ref_fuente IS NOT NULL OR l.fuente = 'pscp') "
             f"AND NOT EXISTS (SELECT 1 FROM organo_adscripcion a WHERE a.clave = {clave})",
             (ESTADO_AGREGADO,),
         ).fetchall()

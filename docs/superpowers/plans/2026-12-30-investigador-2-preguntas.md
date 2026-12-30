@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-30-investigador-preguntas-design.md` (§4, §5.2-5.4, §7, §8 y PR 2 del §9)
 
-**No se empieza hasta** que `python scripts/medir_adscripcion.py` dé en producción ≥ 95 % de contratos de PLACSP y PSCP con jerarquía, y el INTA e ISDEFE en el Ministerio de Defensa. El 2026-12-30 la tabla está desplegada y vacía.
+**Medida de la entrega 1 (2026-12-30, 15:00 UTC):** PSCP 100 % con jerarquía, PLACSP 91,3 %; INTA e ISDEFE en el Ministerio de Defensa. El propietario decidió construir ya, con el cruce por nombre de la Task 0. **La flag no se enciende hasta** que `python scripts/medir_adscripcion.py` dé ≥ 95 % en las dos.
 
 Los ficheros nuevos se nombran como módulo y carpeta: el control de documentación rechaza citar una ruta que aún no existe.
 
@@ -53,6 +53,22 @@ Las que se aprueben se llevan al spec en el mismo PR.
 5. **Límites cruzados o fechas imposibles escritos por la IA** (mínimo 40, máximo 20; 30 de febrero): no se ejecuta; se cae a palabras. → Tasks 1 y 6.
 
 ---
+
+### Task 0: El organismo, por su nombre cuando el código no cruza
+
+De los contratos de PLACSP sin jerarquía, casi todos los anteriores a octubre de 2021 identifican al comprador por su NIF y no por el código actual: releer meses recientes no los cruza nunca. Y los 5.631 avisos TED no traen código. Medido en producción: la regla resuelve 1.437 contratos de PLACSP (→ 94,5 %) y 4.056 de TED.
+
+**Files:** Modify: `db/sql_fragments.py`, `db/repositories/organo_adscripcion.py`, `scheduler/pipeline_pasos_impl.py`. Test: `tests/test_organo_adscripcion.py`, `tests/test_adscripcion_ingesta.py`
+
+**Interfaces — Produces:** `cruzar_por_nombre() -> int`; `clave_adscripcion_sql` da `nombre:<órgano>` donde no hay código ni es PSCP.
+
+- Cruza si el nombre publicado, idéntico, lleva a **una sola** cadena entre lo que dicen los anuncios, y la comunidad más repetida de esos contratos no la contradice («Consejería de Sanidad» de Madrid no es la de Cantabria).
+- Lo cruzado se guarda en `organo_adscripcion` con `visto_en` de 1970: no lo dice ningún anuncio, así que cualquiera lo pisa, y no sirve de fuente a otro cruce. Se rehace en cada pasada; lo que ya no casa se borra.
+- `claves_pendientes` no cuenta las claves por nombre: ningún ZIP las trae.
+
+- [ ] **Step 1: Tests que fallan:** `test_cruza_el_nif_antiguo_y_ted_por_nombre`, `test_un_nombre_con_dos_cadenas_no_cruza`, `test_otra_comunidad_no_cruza`, `test_un_anuncio_pisa_lo_cruzado`, `test_el_cruce_sigue_a_su_fuente` (cambia la cadena o desaparece), `test_el_cruce_es_idempotente`, y que el paso `organos_resolve` lo corre.
+- [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS, y `make lint typecheck`.
+- [ ] **Step 5: Commit** — `feat(datos): el organismo se cruza por nombre cuando el código no basta`
 
 ### Task 1: La ficha y la respuesta
 

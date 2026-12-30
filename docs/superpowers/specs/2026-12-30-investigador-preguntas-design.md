@@ -166,8 +166,10 @@ es la búsqueda por palabras.
   ni cadena que lo aclaren queda sin clasificar. Los códigos son los de la lista
   oficial `ContractingAuthorityActivityCode-2.10`.
 - **PSCP** (Cataluña) no trae la cadena, pero sí departamento y ámbito
-  (`nom_departament_ens`, `nom_ambit`). TED y los RSS se quedan sin dato salvo que
-  su organismo ya lo tenga por otra fuente.
+  (`nom_departament_ens`, `nom_ambit`). TED y los RSS no traen
+  nada, y los contratos de PLACSP anteriores a octubre de 2021 identifican al
+  organismo por su NIF: los tres se cruzan por el nombre exacto, si lleva a un solo
+  organismo y la comunidad no lo contradice.
 - **Histórico.** Los contratos de PLACSP y agregadas ya guardan el identificador
   oficial de su organismo (44.871 de 44.871), y PSCP da los suyos en una consulta.
   Lo completa el reproceso nocturno que ya existe, leyendo los ZIP mensuales y

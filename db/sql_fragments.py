@@ -1522,19 +1522,25 @@ def clave_organo_sql(alias: str = "f") -> str:
     )
 
 
+#: Clave de un organismo del que la fuente solo da el nombre (TED y los RSS).
+PREFIJO_POR_NOMBRE = "nombre:"
+
+
 def clave_adscripcion_sql(alias: str = "l") -> str:
     """Clave del organismo de una licitación en ``organo_adscripcion``.
 
     Es su identificador **en la fuente**, y no ``organo_id``: el maestro junta en
     una ficha organismos con el mismo nombre que dependen de administraciones
     distintas. PSCP no publica identificador, así que su clave es el nombre. En
-    TED y los RSS es ``NULL``: no publican jerarquía.
+    TED y los RSS también, con otro prefijo: no publican jerarquía, y su fila la
+    pone ``organo_adscripcion.cruzar_por_nombre`` si hay de dónde.
     """
     # shortcut: dos plataformas agregadas pueden repetir un identificador corto (1 de
     # 804 el 2026-12-30, el «207»); meter la plataforma en la clave si pasa de ahí.
     return (
         f"COALESCE({alias}.organo_ref_fuente, "
-        f"CASE WHEN {alias}.fuente = 'pscp' THEN 'pscp:' || {alias}.organo_contratacion END)"
+        f"CASE WHEN {alias}.fuente = 'pscp' THEN 'pscp:' ELSE '{PREFIJO_POR_NOMBRE}' END "
+        f"|| {alias}.organo_contratacion)"
     )
 
 
