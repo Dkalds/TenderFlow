@@ -60,6 +60,7 @@ from db.terminos_busqueda import (
     patron_de_organo,
     patron_literal,
     plegar,
+    variantes_de,
 )
 from shared.estados import abierta_sql
 from shared.geo import PROVINCIAS
@@ -373,19 +374,30 @@ def anuncios_por_terminos(
     # producción con «mantenimiento hospital», 16.000 candidatos.
     patrones = [patron_de_organo(t) or ("", "") for t in terminos]
     parecidos = [like for like, _ in patrones if like]
+    variantes_por_termino = ["\n".join(variantes_de(t)) for t in terminos]
     organo = fold_expr("l.organo_contratacion")
     en_organo = "".join([f" OR {organo} LIKE %s"] * len(parecidos))
     sql = f"""
         WITH terminos AS MATERIALIZED (
             SELECT min(u.o) AS ord, min(u.t) AS termino, max(u.k) AS parecido,
                    max(u.p) AS palabra, lex::text AS lex_txt
-            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[])
-                WITH ORDINALITY AS u(t, a, k, p, o)
+            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[])
+                WITH ORDINALITY AS u(t, a, k, p, v, o)
             CROSS JOIN LATERAL (
-                SELECT CASE WHEN u.a <> ''
-                    THEN plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)
-                    ELSE plainto_tsquery('spanish', u.t)
-                END AS lex
+                SELECT (
+                    CASE WHEN u.a <> ''
+                        THEN plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)
+                        ELSE plainto_tsquery('spanish', u.t)
+                    END
+                ) || COALESCE(
+                    (
+                        SELECT string_agg('(' || q::text || ')', ' | ')::tsquery
+                        FROM unnest(string_to_array(NULLIF(u.v, ''), E'\\n')) AS alt
+                        CROSS JOIN LATERAL plainto_tsquery('spanish', alt) AS q
+                        WHERE numnode(q) > 0
+                    ),
+                    ''::tsquery
+                ) AS lex
             ) x
             WHERE numnode(lex) > 0
             GROUP BY lex::text
@@ -453,6 +465,7 @@ def anuncios_por_terminos(
                 _alineadas(acentuadas, len(terminos)),
                 [like for like, _ in patrones],
                 [palabra for _, palabra in patrones],
+                variantes_por_termino,
                 *parecidos,
                 *valores,
                 limit,

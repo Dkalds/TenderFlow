@@ -708,20 +708,11 @@ src/__tests__/voz-de-la-interfaz.test.ts` (6 casos).
 
 - **F27, la portada del día.** No se hizo, por decisión: `text-tf-hero` tiene 0
   usos en la consola y el Resumen sigue sin un titular del día.
-- **F19, el naranja de marca.** Sin elegir entre `#E8823E` (el del favicon),
-  `#F39349` (el del tema oscuro y la OG) y `#9A4513` (el óxido del tema claro). Está
-  hecha la parte que no depende de él: `lib/marca.ts`, el logo sin halo y la OG
-  con los textos de su fuente. Faltan los tokens `--brand`/`--brand-ink`, iguales
-  en los dos temas y medidos por contraste, el favicon y un lockup con Fraunces
-  local para Satori.
+- ~~**F19, el naranja de marca.**~~ ✅ **Resuelto el 2026-12-29**: fijado en óxido `#9A4513` (`MARCA_HEX.brand`/`oxido`/`naranjaFavicon`) con trazo `#EFEEEB` (`brandInk`) en `web/src/lib/marca.ts`, `web/public/favicon.svg` y `web/src/app/opengraph-image.tsx`; el acento en tema oscuro sigue siendo `#F39349` para mantener contraste WCAG AA.
 - ~~**F24, el sello de puntuación.**~~ ✅ 2026-12-21: cifra, banda y huella
   (`HuellaScore`, una barra por dimensión contra su máximo, `ScoredOpportunity.pesos`)
   caben en la columna del Radar sin tocar la rejilla.
-- **D8, «Ops y Admin»** (`lib/console-spaces.ts`, `ops/layout.tsx` y
-  `ops/__tests__/views-shared.test.tsx`). El rail acabó en 84 px, no en ~72: a
-  76 «Oportunidades» (77 px a 11 px) salía «Oportunidad…», y a 84 quedan 81 px
-  de nombre. «Administración» cabría; «Ops y administración», no. Pendiente del
-  dueño; si cambia, en los tres sitios a la vez.
+- ~~**D8, «Ops y Admin»**~~ ✅ **Resuelto el 2026-12-29**: renombrado a «Administración» en `lib/console-spaces.ts`, `ops/layout.tsx` y tests (`views-shared.test.tsx`, `command-palette.test.tsx`, `console-rail.test.tsx`).
 - ~~**El Radar a 768 px desborda `#main-content` en horizontal.**~~ ✅
   **Resuelto el 2026-09-27.** La rejilla de la tabla (`RADAR_GRID`) suma ~766 px
   fijos antes del título y, con el rail de 84, a 768 px quedan 684: había 133 px
@@ -1321,10 +1312,10 @@ igual que antes) más los tests de `detalle-fila`, `detalle-seleccion` y
 `accessibility.spec.ts`; sin VoiceOver ni TalkBack reales, no la experiencia de
 quien los usa.
 
-Lo que queda: el móvil apaisado ya mide `md` de ancho y recibe el diseño de
-escritorio con 375 px de alto (se quitó la franja de primer uso con poco alto,
-pero el Radar sigue enseñando pocas filas). Probado con Chromium emulando un
-teléfono táctil; sin dispositivo real ni Safari.
+Lo que queda: en móvil apaisado (`max-height: 460px`), los controles y las
+filas del Radar se compactan desde el 2026-12-29 (`radar-controles.tsx`,
+`radar-fila.tsx`) para ganar filas visibles; sigue pendiente verificarlo en
+dispositivo real y Safari.
 
 Cerrado el 2026-11-26: las hojas laterales se apartan de la muesca y del
 indicador de inicio con bordes transparentes del ancho de cada `safe-area-inset`

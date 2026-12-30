@@ -287,6 +287,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Control de entrega y costes de preventa internos de la organización.",
     ),
     (
+        "pursuit_share_links",
+        _O,
+        _ORG,
+        "Enlaces compartibles revocables de comité (v231): guarda el hash del token portador.",
+    ),
+    (
         "pursuit_cost_lines",
         _O,
         _ORG,

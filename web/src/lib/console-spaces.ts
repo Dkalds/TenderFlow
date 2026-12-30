@@ -242,7 +242,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
   },
   {
     key: "ops",
-    label: "Ops y Admin",
+    label: "Administración",
     slug: "ops",
     description: "Estado del sistema, ejecuciones, calidad de los datos y administración.",
     terminos:

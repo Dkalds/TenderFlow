@@ -364,7 +364,8 @@ _RULE_COLS = (
     "id, user_key, user_id, nombre, keyword, cpv, min_importe, ccaa, "
     "frequency, active, last_notified_at, email, organization_id, visibility, "
     "tecnologia, organo, procedimiento, tipo_contrato, banda_min, plazo_min_dias, "
-    "max_importe, provincia, cierre_desde, cierre_hasta"
+    "max_importe, provincia, cierre_desde, cierre_hasta, "
+    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id"
 )
 
 #: Mismo SELECT sin las columnas de la revisión v47/v64. Existe para bases sin
@@ -595,6 +596,13 @@ class ValoresRegla(TypedDict):
     provincia: str | None
     cierre_desde: date | None
     cierre_hasta: date | None
+    ccaas: list[str] | None
+    provincias: list[str] | None
+    cpvs: list[str] | None
+    tecnologias: list[str] | None
+    excluir_organos: list[str] | None
+    excluir_cpvs: list[str] | None
+    webhook_id: int | None
 
 
 #: Proyección de una regla para el modelo de dominio. Una sola constante para
@@ -605,7 +613,8 @@ _COLS_REGLA = (
     "id, nombre, keyword, cpv, min_importe, ccaa, frequency, active, "
     "organization_id, visibility, tecnologia, organo, procedimiento, "
     "tipo_contrato, banda_min, plazo_min_dias, "
-    "max_importe, provincia, cierre_desde, cierre_hasta"
+    "max_importe, provincia, cierre_desde, cierre_hasta, "
+    "ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id"
 )
 
 
@@ -638,6 +647,13 @@ class FilaRegla(TypedDict):
     provincia: str | None
     cierre_desde: date | None
     cierre_hasta: date | None
+    ccaas: list[str] | None
+    provincias: list[str] | None
+    cpvs: list[str] | None
+    tecnologias: list[str] | None
+    excluir_organos: list[str] | None
+    excluir_cpvs: list[str] | None
+    webhook_id: int | None
 
 
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
@@ -660,6 +676,13 @@ _CAMPOS_SET: tuple[str, ...] = (
     "provincia",
     "cierre_desde",
     "cierre_hasta",
+    "ccaas",
+    "provincias",
+    "cpvs",
+    "tecnologias",
+    "excluir_organos",
+    "excluir_cpvs",
+    "webhook_id",
 )
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
@@ -690,6 +713,13 @@ def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
         valores["provincia"],
         valores["cierre_desde"],
         valores["cierre_hasta"],
+        valores["ccaas"],
+        valores["provincias"],
+        valores["cpvs"],
+        valores["tecnologias"],
+        valores["excluir_organos"],
+        valores["excluir_cpvs"],
+        valores["webhook_id"],
     )
 
 
@@ -699,11 +729,12 @@ _INSERT_REGLA = (
     " frequency, active, organization_id, visibility, "
     " tecnologia, organo, organo_norm, procedimiento, tipo_contrato, "
     " banda_min, plazo_min_dias, max_importe, provincia, "
-    " cierre_desde, cierre_hasta, email) "
+    " cierre_desde, cierre_hasta, "
+    " ccaas, provincias, cpvs, tecnologias, excluir_organos, excluir_cpvs, webhook_id, email) "
     # La columna ``user_key`` sigue escribiéndose, derivada del ``user_id``
     # (v181): la leen el enlace de baja y el payload de ``watchlist_rule.matched``.
     "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
+    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
 )
 
 
@@ -747,6 +778,13 @@ def _insertar_en(
             valores["provincia"],
             valores["cierre_desde"],
             valores["cierre_hasta"],
+            valores["ccaas"],
+            valores["provincias"],
+            valores["cpvs"],
+            valores["tecnologias"],
+            valores["excluir_organos"],
+            valores["excluir_cpvs"],
+            valores["webhook_id"],
             email,
         ),
     ).fetchone()

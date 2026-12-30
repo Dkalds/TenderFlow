@@ -27,17 +27,23 @@ def test_una_regla_diaria_por_tecnologia() -> None:
     assert all(r.cpv is None and r.ccaa is None and r.min_importe is None for r in reglas)
 
 
-def test_cpv_y_ccaa_solo_si_hay_uno() -> None:
-    """La regla guarda un valor; con varios declarados no filtra por ese campo."""
+def test_cpv_y_ccaa_conservan_uno_o_varios() -> None:
+    """Con uno rellena el escalar; con varios los conserva en las listas (v210)."""
     uno = mod.reglas_por_defecto(
         OrganizationSettings(tecnologias=["SAP"], cpvs=["72"], ccaas=["Madrid"])
     )
     assert (uno[0].cpv, uno[0].ccaa) == ("72", "Madrid")
+    assert uno[0].cpvs_efectivos == ("72",)
+    assert uno[0].ccaas_efectivas == ("Madrid",)
 
     varios = mod.reglas_por_defecto(
         OrganizationSettings(tecnologias=["SAP"], cpvs=["72", "48"], ccaas=["Madrid", "Galicia"])
     )
     assert (varios[0].cpv, varios[0].ccaa) == (None, None)
+    assert varios[0].cpvs == ["72", "48"]
+    assert varios[0].ccaas == ["Madrid", "Galicia"]
+    assert varios[0].cpvs_efectivos == ("72", "48")
+    assert varios[0].ccaas_efectivas == ("Madrid", "Galicia")
 
 
 def test_el_importe_minimo_se_copia() -> None:

@@ -126,6 +126,34 @@ class WatchlistRule(BaseModel):
     #: Días entre los que acaba el plazo de presentación, los dos incluidos.
     cierre_desde: date | None = None
     cierre_hasta: date | None = None
+    # ── Criterios de v230: multi-valor, exclusiones y enrutado a webhook propio.
+    ccaas: list[str] = Field(default_factory=list)
+    provincias: list[str] = Field(default_factory=list)
+    cpvs: list[str] = Field(default_factory=list)
+    tecnologias: list[str] = Field(default_factory=list)
+    excluir_organos: list[str] = Field(default_factory=list)
+    excluir_cpvs: list[str] = Field(default_factory=list)
+    webhook_id: int | None = None
+
+    @property
+    def ccaas_efectivas(self) -> tuple[str, ...]:
+        valores = [*([] if not self.ccaa else [self.ccaa]), *self.ccaas]
+        return tuple(dict.fromkeys(v.strip() for v in valores if v and v.strip()))
+
+    @property
+    def provincias_efectivas(self) -> tuple[str, ...]:
+        valores = [*([] if not self.provincia else [self.provincia]), *self.provincias]
+        return tuple(dict.fromkeys(v.strip() for v in valores if v and v.strip()))
+
+    @property
+    def cpvs_efectivos(self) -> tuple[str, ...]:
+        valores = [*([] if not self.cpv else [self.cpv]), *self.cpvs]
+        return tuple(dict.fromkeys(v.strip() for v in valores if v and v.strip()))
+
+    @property
+    def tecnologias_efectivas(self) -> tuple[str, ...]:
+        valores = [*([] if not self.tecnologia else [self.tecnologia]), *self.tecnologias]
+        return tuple(dict.fromkeys(v.strip().upper() for v in valores if v and v.strip()))
 
     @property
     def usuario_radar(self) -> int | None:
@@ -152,12 +180,15 @@ def comprobar_criterios(rule: WatchlistRule) -> None:
     (el alta y la edición); no es un validador del modelo porque el modelo
     también lee lo ya guardado.
     """
-    if rule.provincia:
-        provincia = PROVINCIAS.get(rule.provincia)
+    ccaas_plegadas = {plegar(c) for c in rule.ccaas_efectivas}
+    for nombre_prov in rule.provincias_efectivas:
+        provincia = PROVINCIAS.get(nombre_prov)
         if provincia is None:
             raise ValueError("Provincia desconocida.")
-        if rule.ccaa and plegar(rule.ccaa) != plegar(provincia.ccaa):
-            raise ValueError(f"{rule.provincia} no es de la comunidad elegida.")
+        if ccaas_plegadas and plegar(provincia.ccaa) not in ccaas_plegadas:
+            raise ValueError(f"{nombre_prov} no es de la comunidad elegida.")
+    if rule.webhook_id is not None and rule.visibility != "organization":
+        raise ValueError("Solo las reglas compartidas con el equipo pueden enviarse a un webhook.")
     if (
         rule.min_importe is not None
         and rule.max_importe is not None
@@ -189,6 +220,13 @@ def _valores(rule: WatchlistRule) -> ValoresRegla:
         provincia=rule.provincia,
         cierre_desde=rule.cierre_desde,
         cierre_hasta=rule.cierre_hasta,
+        ccaas=list(rule.ccaas) or None,
+        provincias=list(rule.provincias) or None,
+        cpvs=list(rule.cpvs) or None,
+        tecnologias=list(rule.tecnologias) or None,
+        excluir_organos=list(rule.excluir_organos) or None,
+        excluir_cpvs=list(rule.excluir_cpvs) or None,
+        webhook_id=rule.webhook_id,
     )
 
 
@@ -242,7 +280,9 @@ def reglas_por_defecto(ajustes: OrganizationSettings) -> list[WatchlistRule]:
     del plan (§6) —un resumen por la mañana, nunca un aviso por expediente—.
     """
     ccaa = ajustes.ccaas[0] if len(ajustes.ccaas) == 1 else None
+    ccaas = list(ajustes.ccaas) if len(ajustes.ccaas) > 1 else []
     cpv_unico = ajustes.cpvs[0] if len(ajustes.cpvs) == 1 else None
+    cpvs = list(ajustes.cpvs) if len(ajustes.cpvs) > 1 else []
     importe = ajustes.importe_min if ajustes.importe_min else None
     if ajustes.tecnologias:
         return [
@@ -250,7 +290,9 @@ def reglas_por_defecto(ajustes: OrganizationSettings) -> list[WatchlistRule]:
                 nombre=f"Alerta por defecto · {tecnologia}",
                 tecnologia=tecnologia,
                 cpv=cpv_unico,
+                cpvs=cpvs,
                 ccaa=ccaa,
+                ccaas=ccaas,
                 min_importe=importe,
                 frequency="daily",
             )
@@ -261,6 +303,7 @@ def reglas_por_defecto(ajustes: OrganizationSettings) -> list[WatchlistRule]:
             nombre=f"Alerta por defecto · CPV {cpv}",
             cpv=cpv,
             ccaa=ccaa,
+            ccaas=ccaas,
             min_importe=importe,
             frequency="daily",
         )
@@ -327,7 +370,18 @@ def asegurar_alerta_por_defecto(
 def _fila_a_regla(row: FilaRegla, user_id: int | None = None) -> WatchlistRule:
     # `model_validate` y no el constructor: `frequency`, `visibility` y
     # `banda_min` llegan como texto y el vocabulario cerrado lo valida el modelo.
-    return WatchlistRule.model_validate({**row, "user_id": user_id or row.get("user_id")})
+    return WatchlistRule.model_validate(
+        {
+            **row,
+            "ccaas": list(row["ccaas"] or ()),
+            "provincias": list(row["provincias"] or ()),
+            "cpvs": list(row["cpvs"] or ()),
+            "tecnologias": list(row["tecnologias"] or ()),
+            "excluir_organos": list(row["excluir_organos"] or ()),
+            "excluir_cpvs": list(row["excluir_cpvs"] or ()),
+            "user_id": user_id or row.get("user_id"),
+        }
+    )
 
 
 def list_rules(user_id: int, organization_id: int | None = None) -> list[WatchlistRule]:
@@ -361,16 +415,16 @@ def delete_all_for_user(user_id: int) -> int:
     return borrar_reglas_de_usuario(user_id)
 
 
-def deactivate_all_for_user(user_key: str) -> int:
+def deactivate_all_for_user(clave: str) -> int:
     """Pausa todas las reglas con esa clave. Devuelve cuántas estaban activas.
 
     Es la «baja» del enlace que va al pie de cada digest: no borra nada —las
     reglas siguen en Mi Watchlist y se reactivan desde allí— pero corta el
     correo de inmediato, que es lo único que quien pulsa ese enlace quiere. Va
-    **por clave** porque los correos ya enviados llevan la ``user_key`` firmada
-    y no un ``user_id``.
+    **por clave** porque los correos ya enviados llevan la clave firmada y no
+    un ``user_id``.
     """
-    return pausar_reglas_de_usuario(user_key)
+    return pausar_reglas_de_usuario(clave)
 
 
 # ---------------------------------------------------------------------------
@@ -499,15 +553,15 @@ def _clausula_tipo_contrato(tipo_contrato: str) -> Clausula:
 
 
 def _clausula_ambito(rule: WatchlistRule) -> Clausula | None:
-    """Importe máximo y provincia, con el SQL del Investigador.
+    """Importe máximo y provincias, con el SQL del Investigador.
 
     Es ``Ambito`` y no una copia: de cada tres expedientes, dos no traen
     provincia, y con qué se decide entonces —el órgano, el texto— tiene que ser
     lo mismo en la lista desde la que se crea la alerta y en la alerta. ``None``
-    si la regla no usa ninguno     de los dos.
+    si la regla no usa ninguno de los dos.
     """
     ambito = Ambito(
-        provincia_del_texto=(rule.provincia,) if rule.provincia else (),
+        provincia_del_texto=rule.provincias_efectivas,
         importe_max=rule.max_importe,
     )
     clausulas, valores = ambito.sql("licitaciones")
@@ -612,14 +666,37 @@ def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> l
             )
         else:
             clauses.append(a_core(*casa_con_todos_sql("licitaciones", terminos)))
-    if rule.cpv:
-        clauses.append(licitaciones.c.cpv.like(f"{escape_like(rule.cpv)}%"))
+    if cpvs := rule.cpvs_efectivos:
+        clauses.append(or_(*(licitaciones.c.cpv.like(f"{escape_like(c)}%") for c in cpvs)))
     if rule.min_importe is not None:
         clauses.append(licitaciones.c.importe >= rule.min_importe)
-    if rule.ccaa:
-        clauses.append(licitaciones.c.ccaa == rule.ccaa)
-    if rule.tecnologia:
-        clauses.append(tecnologia_en_csv([rule.tecnologia]))
+    if ccaas := rule.ccaas_efectivas:
+        clauses.append(
+            licitaciones.c.ccaa == ccaas[0] if len(ccaas) == 1 else licitaciones.c.ccaa.in_(ccaas)
+        )
+    if tecnologias := rule.tecnologias_efectivas:
+        clauses.append(tecnologia_en_csv(list(tecnologias)))
+    if rule.excluir_cpvs:
+        clauses.append(
+            and_(
+                *(
+                    or_(
+                        licitaciones.c.cpv.is_(None),
+                        ~licitaciones.c.cpv.like(f"{escape_like(c.strip())}%"),
+                    )
+                    for c in rule.excluir_cpvs
+                    if c and c.strip()
+                )
+            )
+        )
+    if rule.excluir_organos:
+        exclusiones = [
+            or_(licitaciones.c.organo_contratacion.is_(None), ~_clausula_organo(norm))
+            for organo in rule.excluir_organos
+            if (norm := normalize_organo(organo))
+        ]
+        if exclusiones:
+            clauses.append(and_(*exclusiones))
     organo_norm = rule.organo_norm
     if organo_norm:
         clauses.append(_clausula_organo(organo_norm))

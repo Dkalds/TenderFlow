@@ -30,6 +30,10 @@ log = get_logger(__name__)
 #: cierres, la diferencia de medias entre ganadas y perdidas es ruido.
 PESOS_MINIMO_CIERRES = 20
 
+#: Mínimo por lado (ganadas y perdidas) para calcular diferencias de medias en
+#: cierres: veinte perdidas y cero ganadas compararían contra una media de cero.
+PESOS_MINIMO_CIERRES_POR_LADO = 5
+
 #: Con menos cierres, la propuesta se apoya en el triaje: oportunidades
 #: abiertas frente a señales descartadas, cada una con su desglose sellado
 #: (``v110`` y ``v169``). Hacen falta tantas de cada lado: una media de cinco
@@ -340,7 +344,10 @@ def get_weights_proposal(
                 dimensiones=evidencia or [],
             )
 
-        if n_cierres >= PESOS_MINIMO_CIERRES:
+        if (
+            n_cierres >= PESOS_MINIMO_CIERRES
+            and min(len(ganadas), len(perdidas)) >= PESOS_MINIMO_CIERRES_POR_LADO
+        ):
             return _respuesta(
                 "propuesta", "cierres", *proponer_pesos(pesos_actuales, ganadas, perdidas)
             )

@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 import requests
 
 from config import settings
-from db.upsert import Adjudicacion, Licitacion
+from db.upsert import Adjudicacion, Licitacion, Lote
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.pscp_anuncio import codigo_procedimiento
@@ -792,9 +792,24 @@ class PscpConnector:
             fuente=SOURCE_ID,
         )
 
-        # shortcut: la adjudicación no guarda su lote (una fila por lote, y del
-        # expediente sobrevive una); leerlas todas cuando se cierren
-        # oportunidades de un lote de la PSCP. Está en el backlog.
+        lote_crudo = _text(record, "lote")
+        lote_numero = (
+            re.sub(r"^(?:lote|lot)\s*", "", lote_crudo, flags=re.IGNORECASE).strip() or None
+            if lote_crudo
+            else None
+        )
+        lotes: list[Lote] = []
+        if lote_numero is not None:
+            lotes.append(
+                Lote(
+                    licitacion_id=lic.id_externo,
+                    numero=lote_numero,
+                    titulo=_text(record, "denominacion"),
+                    importe=importes["importe"],
+                    cpv=cpv,
+                )
+            )
+
         adjudicaciones: list[Adjudicacion] = []
         repartidos = adjudicatarios_de_la_fila(
             _text(record, "adjudicatario"),
@@ -818,10 +833,16 @@ class PscpConnector:
                     n_ofertas_recibidas=int(n_ofertas) if n_ofertas is not None else None,
                     nuts_code=nuts,
                     ccaa=ccaa,
+                    lote_numero_raw=lote_numero,
                 )
                 for nombre, nif, importe in repartidos
             ]
-        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+        return ParsedTender(
+            licitacion=lic,
+            adjudicaciones=adjudicaciones,
+            lotes=lotes,
+            acumular_lotes=lote_numero is not None,
+        )
 
     def _fecha_adjudicacion_plausible(
         self, fecha: str | None, *, respaldo: str | None, expediente: str

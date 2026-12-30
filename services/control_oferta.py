@@ -279,6 +279,7 @@ def control_de_oferta(
                 datos.supuesto,
                 fila["presupuesto_sin_iva"],
                 actual.coste_ejecucion_eur,
+                lote_numero=str(fila["lote_numero"]) if fila["lote_numero"] is not None else None,
             )
             if datos.supuesto
             else None
