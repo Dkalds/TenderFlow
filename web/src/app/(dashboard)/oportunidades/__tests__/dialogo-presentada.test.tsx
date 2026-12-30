@@ -59,6 +59,8 @@ interface Servidor {
   detalle?: () => object;
   /** Si el listado, con sus filtros, sigue trayendo la oportunidad. */
   enLista?: () => boolean;
+  /** La fase con la que la trae el listado. */
+  estado?: () => string;
   kit?: object;
   /** Si las lecturas se quedan sin respuesta. */
   colgada?: () => boolean;
@@ -72,6 +74,7 @@ function montar({
   version = () => OFERTA.version,
   detalle = () => ({}),
   enLista = () => true,
+  estado = () => OFERTA.status,
   kit = KIT,
   colgada = () => false,
   sembrar,
@@ -90,7 +93,7 @@ function montar({
     if (url.startsWith("/api/v1/pursuits/metrics")) return Promise.resolve(jsonResponse({ prevision_trimestral: {} }));
     if (url.startsWith("/api/v1/etiquetas/por-objeto")) return Promise.resolve(jsonResponse({ por_objeto: {} }));
     if (/^\/api\/v1\/pursuits(\?|$)/.test(url)) {
-      const items = enLista() ? [{ ...OFERTA, version: version() }] : [];
+      const items = enLista() ? [{ ...OFERTA, version: version(), status: estado() }] : [];
       return Promise.resolve(
         jsonResponse({ organization_id: 7, items, total: items.length, limit: 200, offset: 0, has_more: false }),
       );
@@ -269,6 +272,23 @@ describe("DialogoPresentada en el tablero", () => {
     expect(toast.success).toHaveBeenCalledWith("«Soporte SAP» pasa a Presentada");
     // La lista aún es la vieja: la tarjeta va donde dice el aviso.
     expect(enFase("Presentada").getByText("Soporte SAP")).toBeInTheDocument();
+  });
+
+  it("releída la lista, la tarjeta va donde esta diga", async () => {
+    let enviada = false;
+    montar({
+      patch: () => {
+        enviada = true;
+        return Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 4 }));
+      },
+      // Alguien la devolvió a otra fase justo después: manda el servidor.
+      estado: () => (enviada ? "qualifying" : OFERTA.status),
+    });
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(enFase("En cualificación").getByText("Soporte SAP")).toBeInTheDocument());
   });
 
   it("tras un conflicto vuelve a leer también el kit", async () => {
