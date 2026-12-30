@@ -8,7 +8,7 @@
  * antes del primer campo, y no esta tarjeta, que queda al final.
  */
 
-import { Panel, PanelTitle } from "@/components/console/panel";
+import { Panel } from "@/components/console/panel";
 import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 
@@ -21,26 +21,17 @@ export function AmbitoPerfilCard({
 }) {
   return (
     <Panel>
-      <PanelTitle title="Ámbito del perfil" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        El Radar usa el perfil del ámbito activo. Un perfil compartido sirve de referencia a los miembros que no tengan
-        uno propio.
-      </p>
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <label htmlFor="profile-visibility" className="space-y-1">
-            <span className={ETIQUETA_CAMPO}>Compartir con la organización</span>
-            <span className={`block ${AYUDA_CAMPO}`}>
-              Los demás miembros podrán usar estos pesos si no han creado un perfil propio.
-            </span>
-          </label>
-          <Switch
-            id="profile-visibility"
-            checked={shared}
-            onCheckedChange={onSharedChange}
-            aria-label="Compartir perfil con la organización"
-          />
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor="profile-visibility" className="space-y-1">
+          <span className={ETIQUETA_CAMPO}>Compartir con la organización</span>
+          <span className={`block ${AYUDA_CAMPO}`}>Lo usarán los miembros que no hayan creado un perfil propio.</span>
+        </label>
+        <Switch
+          id="profile-visibility"
+          checked={shared}
+          onCheckedChange={onSharedChange}
+          aria-label="Compartir perfil con la organización"
+        />
       </div>
     </Panel>
   );
