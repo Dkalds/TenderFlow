@@ -17,6 +17,7 @@ from fastapi import (
     status,
 )
 
+from api.concurrency import run_cpu as run_cpu
 from api.concurrency import run_db as run_db
 from api.identidad import id_vigente
 from api.pagination import PageParams, pagina
@@ -179,8 +180,11 @@ async def post_pursuit(
     # la respuesta lleva `Deprecation` (comentario y no docstring: el docstring
     # es parte del contrato OpenAPI).
     body = body.model_copy(update={"licitacion_id": await id_vigente(body.licitacion_id, response)})
+    # Sin la puntuación del cliente, el alta puntúa el expediente (pandas): carril
+    # de CPU, para no ocupar hilos del pool general.
+    en_hilo = run_db if body.score_al_abrir is not None else run_cpu
     try:
-        pursuit, created = await run_db(
+        pursuit, created = await en_hilo(
             create_pursuit,
             int(ctx["user_id"]),
             body,

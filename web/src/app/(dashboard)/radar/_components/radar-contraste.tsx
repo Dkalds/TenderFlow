@@ -2,7 +2,7 @@
 
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { SociosUte } from "@/components/competitors/socios-ute";
-import { rutaFicha } from "@/components/ficha/enlace-ficha";
+import { alPulsarFicha, rutaFicha } from "@/components/ficha/enlace-ficha";
 import { faltaDatoPropio } from "@/components/pursuits/checklist-familia";
 import { useChecklistLicitacion } from "@/hooks/use-licitacion";
 import { usePipelineAgenda } from "@/hooks/use-pursuits";
@@ -54,7 +54,7 @@ export default function RadarContraste({ tender }: { tender: RadarTender }) {
           {faltaCapacidad && (
             <EnlaceIr href="/equipo?tab=organizacion">Completar los datos de capacidad que faltan</EnlaceIr>
           )}
-          <EnlaceIr href={rutaFicha(tender.id_externo)}>
+          <EnlaceIr href={rutaFicha(tender.id_externo)} onClick={(evento) => alPulsarFicha(evento, tender.id_externo)}>
             {!datos.requisitos_extraidos || !pliegoLeido(datos.ficha_estado)
               ? "Revisar la documentación"
               : "Ver los requisitos y sus fuentes"}

@@ -26,9 +26,7 @@ const RadarInspector = dynamic(() => import("./radar-inspector").then((m) => m.R
  *   tapa la lista—: se abre con «Ver ficha», el disparador que las acciones de
  *   la fila añaden justo en esta franja.
  * - **< md — nada.** Lo accionable ya baja entero a la ficha (seguir, descartar
- *   y abrir), así que lo que falta es contexto de lectura, y a 375 px un panel
- *   lateral o tapa la lista o la parte en dos. Ese contexto tiene pantalla
- *   propia en `/detalle?lic=`, enlazada desde el título del inspector.
+ *   y abrir). Para leer el expediente, «Ver ficha» abre la ficha flotante.
  */
 export function RadarInspectorPanel({
   modo,

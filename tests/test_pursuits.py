@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
+from datetime import timedelta
+
 import psycopg.errors
 import pytest
 
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
+from services.analytics.scoring import ScoringFilters, get_scoring
 from services.organizations import OrganizationAccessError
 from services.pursuits import (
     PursuitTransitionError,
@@ -15,6 +19,7 @@ from services.pursuits import (
     update_pursuit,
 )
 from services.pursuits_metricas import get_metrics
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate, PursuitUpdate
 
 
@@ -90,6 +95,90 @@ def test_shared_members_see_same_pursuit_and_outsider_is_denied(tmp_db):
     with pytest.raises(OrganizationAccessError):
         list_pursuits(outsider, organization_id=organization_id)
     assert len(PursuitRepository().list_events(organization_id, created.id)) == 1
+
+
+def _al_abrir(db_mod, pursuit_id: int) -> tuple[int | None, str | None, str | None]:
+    with db_mod.connect_read() as conn:
+        return conn.execute(
+            "SELECT score_al_abrir, banda_al_abrir, desglose_al_abrir FROM pursuits WHERE id = %s",
+            (pursuit_id,),
+        ).fetchone()
+
+
+def _poner(db_mod, *, estado: str, dias: int) -> None:
+    limite = (hoy_peninsular() + timedelta(days=dias)).isoformat()
+    with db_mod.connect() as conn:
+        conn.execute(
+            "UPDATE licitaciones SET estado = %s, fecha_limite = %s, importe = 250000 "
+            "WHERE id_externo = 'LIC-PURSUIT-1'",
+            (estado, limite),
+        )
+
+
+def test_abrir_sin_puntuacion_la_sella_en_el_servidor(tmp_db):
+    """CU-10: las entradas que no la mandan (ficha, API…) quedaban en NULL."""
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    _poner(db_mod, estado="PUB", dias=20)
+
+    pursuit, _ = create_pursuit(
+        owner, PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id)
+    )
+
+    esperada = get_scoring(
+        ScoringFilters(ids=["LIC-PURSUIT-1"]), organization_id, user_id=owner
+    ).opportunities[0]
+    score, banda, desglose = _al_abrir(db_mod, pursuit.id)
+    assert (score, banda) == (esperada.score, esperada.band)
+    assert json.loads(desglose) == esperada.desglose
+
+
+def test_abrir_conserva_la_puntuacion_que_se_vio_en_pantalla(tmp_db):
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    _poner(db_mod, estado="PUB", dias=20)
+
+    pursuit, _ = create_pursuit(
+        owner,
+        PursuitCreate(
+            licitacion_id="LIC-PURSUIT-1",
+            organization_id=organization_id,
+            score_al_abrir=99,
+            banda_al_abrir="Caliente",
+        ),
+    )
+
+    assert _al_abrir(db_mod, pursuit.id) == (99, "Caliente", None)
+
+
+@pytest.mark.parametrize(("estado", "dias"), [("RES", 20), ("PUB", -1)])
+def test_lo_que_el_radar_no_puntuaria_se_abre_sin_puntuacion(tmp_db, estado, dias):
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    _poner(db_mod, estado=estado, dias=dias)
+
+    pursuit, _ = create_pursuit(
+        owner, PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id)
+    )
+
+    assert _al_abrir(db_mod, pursuit.id) == (None, None, None)
+
+
+def test_si_falla_la_puntuacion_la_oportunidad_se_abre_igual(tmp_db, monkeypatch):
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    _poner(db_mod, estado="PUB", dias=20)
+
+    def _roto(*_args, **_kwargs):
+        raise RuntimeError("señales no disponibles")
+
+    monkeypatch.setattr("services.pursuits.get_scoring", _roto)
+    pursuit, created = create_pursuit(
+        owner, PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id)
+    )
+
+    assert created is True
+    assert _al_abrir(db_mod, pursuit.id) == (None, None, None)
 
 
 def test_workflow_events_and_metrics(tmp_db):

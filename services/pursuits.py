@@ -22,6 +22,7 @@ from db.repositories.pursuits import (
 )
 from observability.logging import get_logger
 from services.analytics.lead_time import estimar_adjudicacion
+from services.analytics.scoring import ScoringFilters, get_scoring
 from services.jobs import solicitar_despacho_de_eventos
 from services.organizations import alcance_resuelto, require_active_member
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
@@ -55,6 +56,7 @@ from shared.dto import (
     PursuitSummary,
     PursuitUpdate,
 )
+from shared.estados import ESTADOS_CERRADOS
 from shared.events import tipos_de_cambio_pursuit
 
 _repo = PursuitRepository()
@@ -77,6 +79,10 @@ def create_pursuit(
         responsible_user_id = body.responsible_user_id or user_id
         require_active_member(organization_id, responsible_user_id)
         lote_numero = _resolver_lote(body.licitacion_id, body.lote_id)
+        if body.score_al_abrir is None:
+            body = body.model_copy(
+                update=_puntuacion_al_abrir(body.licitacion_id, organization_id, user_id)
+            )
         row, created = _repo.create(
             organization_id=organization_id,
             licitacion_id=body.licitacion_id,
@@ -93,6 +99,40 @@ def create_pursuit(
             # el outbox: una pasada a demanda reparte los dos.
             solicitar_despacho_de_eventos("pursuit.created")
         return PursuitSummary.model_validate(row), created
+
+
+def _puntuacion_al_abrir(
+    licitacion_id: str, organization_id: int, user_id: int
+) -> dict[str, int | str | dict[str, float]]:
+    """Los tres campos ``*_al_abrir`` cuando quien abre no traía la puntuación delante.
+
+    Solo el Radar y el resumen diario la mandan; el resto de entradas (ficha,
+    Investigador, Watchlist, Agenda, renovaciones, API) la dejaban en ``NULL``,
+    y después no se puede recalcular. Se puntúa lo mismo que puntúa el Radar:
+    un expediente abierto y en plazo. Fuera de eso el número no diría nada de
+    una oportunidad y se queda en ``NULL``.
+
+    Nunca lanza: abrir la oportunidad es la acción y medir, el efecto secundario.
+    """
+    try:
+        with lecturas_agrupadas():
+            puntuadas = get_scoring(
+                ScoringFilters(ids=[licitacion_id]), organization_id, user_id=user_id
+            ).opportunities
+    except Exception as exc:
+        log.warning("pursuit_puntuacion_al_abrir_error", error=str(exc)[:200])
+        return {}
+    if not puntuadas:
+        return {}
+    puntuada = puntuadas[0]
+    plazo = a_fecha(puntuada.fecha_limite)
+    if puntuada.estado in ESTADOS_CERRADOS or plazo is None or plazo < hoy_peninsular():
+        return {}
+    return {
+        "score_al_abrir": puntuada.score,
+        "banda_al_abrir": puntuada.band,
+        "desglose_al_abrir": puntuada.desglose,
+    }
 
 
 def _resolver_lote(licitacion_id: str, lote_id: int | None) -> str | None:

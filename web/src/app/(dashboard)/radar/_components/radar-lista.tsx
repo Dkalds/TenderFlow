@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarFila } from "./radar-fila";
-import { RADAR_GRID } from "./radar-shared";
+import { OCULTO_SI_ESTRECHA, RADAR_GRID } from "./radar-shared";
+import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
  * Cabecera de columnas. Decisión escrita: por debajo de `lg` no se renderiza
@@ -28,7 +29,7 @@ export function RadarCabecera() {
     >
       <span>Score</span>
       <span>Licitación</span>
-      <span>Órgano</span>
+      <span className={OCULTO_SI_ESTRECHA}>Órgano</span>
       {/* Desde `xl` la tecnología va bajo el título: ver `RADAR_GRID`. */}
       <span className="xl:hidden">Tecnología</span>
       <span className="text-right">Importe</span>
@@ -46,7 +47,7 @@ export function RadarLista({
   lastVisit,
   rowHeight,
   enTabla,
-  conFicha,
+  modo,
   isLoading,
   error,
   onRetry,
@@ -64,7 +65,7 @@ export function RadarLista({
   lastVisit: number;
   rowHeight: number;
   enTabla: boolean;
-  conFicha: boolean;
+  modo: ModoInspector;
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -123,7 +124,7 @@ export function RadarLista({
               isNew={lastVisit > 0 && publicado > lastVisit}
               rowHeight={rowHeight}
               enTabla={enTabla}
-              conFicha={conFicha}
+              modo={modo}
               onSelect={onSelect}
               onDismiss={onDismiss}
               onFollowed={onFollowed}

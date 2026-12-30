@@ -188,6 +188,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   la del equipo, que requiere justificación. Puede solicitar revisión ante
   cambios; el Radar no restaura el expediente por su cuenta.
 - Ve los expedientes puntuados, descarta el que no interesa y deja de verlo.
+- Lee la ficha y el pliego antes de comprometer a nadie: Intro sobre una fila
+  abre su ficha al lado de la lista, y desde ahí se extrae el pliego. La
+  oportunidad, que ve todo el equipo, solo la crean sus botones.
 - La siguiente acción explica el plazo, la banda o el riesgo que la motiva.
   Puede contrastar los requisitos, los cierres que coinciden en la agenda y
   posibles socios. La puntuación no acredita solvencia ni disponibilidad.
@@ -845,7 +848,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | — |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-10** Priorizar con el Radar | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) |
+| **CU-10** Priorizar con el Radar | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x2) | [test_pursuits.py](../tests/test_pursuits.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x2) |
 | **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
