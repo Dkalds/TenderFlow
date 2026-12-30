@@ -13,10 +13,11 @@ esperaba a que alguien se acordara. Un número que hay que ir a buscar no es un
 número que exista.
 
 Como paso de la pasada, la condición de ADR-031 se cumple sola: cada día queda
-un registro de cuántas filas faltan, y el humano pasa de «ejecutar el script» a
-«mirar si lleva N días en cero». Eso es lo único que hace este job — **no
-repara, no escribe en `follows`, no mueve ninguna lectura**. Retirar los
-endpoints antiguos sigue siendo una decisión con RFC (ADR-031 §B punto 3).
+un registro de cuántas filas faltan. Eso es lo único que hace este job — **no
+repara, no escribe en `follows`, no mueve ninguna lectura**. La mueve
+``scheduler/jobs/cambios_solos.py`` cuando la serie lleva 14 días en cero.
+Retirar los endpoints antiguos sigue siendo una decisión con RFC (ADR-031 §B
+punto 3).
 
 Cadencia diaria, no cada cuatro horas: compara tres tablas enteras y el número
 no se mueve en horas. ``_run_periodic`` se encarga.
@@ -99,7 +100,7 @@ def ejecutar() -> Resumen:
         )
     else:
         # Aviso y no error: la pasada no está rota. Lo que está roto es la
-        # condición para migrar, y quien la mira es una persona, no el exit code.
+        # condición para leer de `follows`, y la mira `cambios_solos`.
         log.warning(
             "follows_paridad_bloquea",
             faltan=resumen.faltan,

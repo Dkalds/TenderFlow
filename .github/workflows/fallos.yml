@@ -17,6 +17,7 @@ on:
       - Etiquetas de tecnología (medir / recalcular)
       - Healthcheck
       - Mantenimiento mensual (simulacro e informe)
+      - Medir la búsqueda por significado
       - Apply DB migrations (alembic)
       - Entrenar y publicar modelos ML
       - ML scoring predicciones

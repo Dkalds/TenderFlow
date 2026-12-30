@@ -25,10 +25,9 @@ Qué NO hace todavía
 -------------------
 No sustituye a los tres juegos de endpoints antiguos. Está en la fase aditiva
 de ADR-031 §B: `follows` se mantiene al día por escritura doble desde las tres
-tablas de origen, pero las pantallas de favoritos, empresas y radar siguen
-leyendo de la suya. La sustitución llega cuando
-`scripts/check_follows_paridad.py` dé cero diferencias contra producción, y la
-retirada de los endpoints viejos va por RFC con fecha. Retirar antes de medir
+tablas de origen, y las pantallas de favoritos, empresas y radar leen de la suya
+hasta que la paridad lleva 14 días en cero (`scheduler/jobs/cambios_solos.py`).
+La retirada de los endpoints viejos va por RFC con fecha. Retirar antes de medir
 convierte un bug de backfill en pérdida de datos del usuario.
 
 Consecuencia práctica mientras dura la fase: seguir un expediente por

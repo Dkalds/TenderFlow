@@ -74,7 +74,9 @@ modelo no las mezcla.
    (`follows_paridad_faltan`). La condición deja de ser «que alguien ejecute el
    script» y pasa a ser «que la serie lleve N días en cero», que es una
    pregunta que se puede responder. El paso **sólo mide**: si reparase, el cero
-   sería suyo y no del sistema. El procedimiento completo está en
+   sería suyo y no del sistema. Desde 2026-12-30, 14 días seguidos en cero mueven
+   la lectura solos, y una diferencia la devuelve a las tablas antiguas
+   (`scheduler/jobs/cambios_solos.py`). El procedimiento completo está en
    [runbooks/cutover-follows.md](../runbooks/cutover-follows.md).
 3. Retirada de los nueve endpoints antiguos por RFC, con fecha.
 

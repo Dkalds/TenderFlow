@@ -1,11 +1,11 @@
-"""Las cinco consultas calientes de T2 leen el núcleo tipado detrás del flag.
+"""Las cuatro consultas calientes de T2 leen el núcleo tipado detrás del flag.
 
 Sin BD: se captura el SQL que cada consulta manda a la conexión y se comprueba
 por los dos lados de ``NUCLEO_TIPADO_LECTURA``.
 
 - **Apagado** (el default): ni una sombra de ``v133`` en el SQL, y la forma de
   siempre en filtros, orden y proyección. Es la garantía de que este cambio no
-  mueve nada hasta que alguien encienda el flag.
+  mueve nada hasta que se encienda el flag.
 - **Encendido**: filtros y orden sobre ``*_ts``/``importe_num``, guardas de
   fecha como rango de ``timestamptz`` y el importe proyectado casteado con su
   nombre de siempre (``AS importe``), sin castear columnas en el ``WHERE``.
@@ -274,7 +274,8 @@ def test_scoring_encendido_lee_las_sombras(lectura: Any, sentencias: list[str]) 
 # ── 4. Overview ───────────────────────────────────────────────────────────
 
 
-def test_overview_kpis_sigue_el_flag(lectura: Any, sentencias: list[str]) -> None:
+def test_overview_kpis_no_se_mueve_con_el_flag(lectura: Any, sentencias: list[str]) -> None:
+    """Las sombras no están en ``idx_lic_analitica``, que es lo que la hace barata."""
     from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 
     filtros = LicitacionesFilters(fecha_desde="2026-01-01", importe_min=10.0)
@@ -284,14 +285,11 @@ def test_overview_kpis_sigue_el_flag(lectura: Any, sentencias: list[str]) -> Non
     AggregateRepository().overview_kpis(filtros)
     apagado, encendido = sentencias
 
+    assert encendido == apagado
     assert _sin_sombras(apagado)
     assert "COALESCE(SUM(importe), 0)" in apagado
     assert "AVG(importe)" in apagado
     assert "fecha_publicacion >= %s" in apagado
-
-    assert "COALESCE(SUM(CAST(importe_num AS double precision)), 0)" in encendido
-    assert "fecha_publicacion_ts >= %s" in encendido
-    assert "importe_num >= %s" in encendido
 
 
 def test_el_constructor_comun_no_cambia_para_los_demas_agregados(lectura: Any) -> None:

@@ -80,7 +80,6 @@ Sin ítem propio y sin nada que esperar del propietario. Al hacer una, se borra.
 - Corpus CODICE (`tests/fixtures/placsp/`): hay catorce casos reales y once sintéticos sin ejemplar real en el feed (su procedencia, en el README del corpus). Decidir si se queda así o se borran los dos ficticios, 01 y 12.
 - Limitar o no `hubs_cpv` (`db/repositories/publico.py`) a divisiones TI: el 2026-12-30 `/cpv` enlaza 1.014 códigos y 420 no son de las divisiones 72, 48, 32 ni 30. Son contratos con tecnología clasificados bajo otro CPV, pero un visitante ve agricultura y alimentos en un radar de TI.
 - Variable de repo `PLIEGO_FACTS_ENABLED` (coste LLM): confirmar su valor y si el lote nocturno sigue; el 2026-12-01 extraía de 12 a 23 fichas al día.
-- Encender `FOLLOWS_LECTURA` con la paridad a cero ([cutover-follows.md](runbooks/cutover-follows.md)). Es la segunda de las cuatro precondiciones del [RFC 2026-09-19](rfc/2026-09-19-rfc-retirada-endpoints-watchlist.md) para retirar los endpoints antiguos; las dos últimas son código (una migración y cuatro lectores internos), y la fecha del 2027-01-15 ya no se cumple. Lo hace solo el lote D del [diseño](superpowers/specs/2026-12-30-operacion-sin-intervencion-design.md).
 - 195 filas `pscp` sin `fecha_actualizacion_fuente` ni `analysis_universe`: borrarlas o marcarlas. El portal ya no sirve su ficha (404), una reingesta no las toca y cuentan como `technology_observed`. Es lo único que dejó abierto la purga de PSCP (`scripts/purgar_pscp_sin_tecnologia.py`). Lote C del [diseño](superpowers/specs/2026-12-30-operacion-sin-intervencion-design.md).
 - `contrato_eventos`: borrar o reclasificar los ~900 eventos de «prórroga» que eran un plazo que llegaba por primera vez (900 de 1.695, medido el 2026-11-03), con el recuento antes y después. El código ya no los crea; la línea temporal, la cartera y `retencion_labels` siguen viendo los antiguos. Lote C del [diseño](superpowers/specs/2026-12-30-operacion-sin-intervencion-design.md).
 
@@ -95,7 +94,7 @@ _Sin ítems abiertos._
 ## P1 — Alta
 
 ### [P1] Poner al día el índice de pliegos y, después, encender la búsqueda por significado
-- **Estado actual (2026-12-30):** `mixto` — Trocear ya no frena: quedan 11 documentos con texto sin trocear, 4 de los 3.045 en plazo. **Lo que no avanza es el vector:** lo tienen 212 de esos 3.045 (el 7 %) y 534.945 de unos 2,2 millones de fragmentos (el 24 %). Código, por este orden: la velocidad por fragmento (¿modelo o índice HNSW?), decidir el modelo antes de embeber el atraso y unir «firewall» con «firewalls» en la búsqueda por texto. Propietario: dejar la flag `busqueda_semantica` solo para su cuenta (rollout 0 % y su correo), porque está al 100 % desde el 2026-12-26 sin medir, y juzgar las consultas de `tests/eval/test_eval_preventa.py` con preventa. Medir con ella encendida `source=rrf`, MRR, RSS y `fusion_ms`.
+- **Estado actual (2026-12-30):** `mixto` — Trocear ya no frena: quedan 11 documentos con texto sin trocear, 4 de los 3.045 en plazo. **Lo que no avanza es el vector:** lo tienen 212 de esos 3.045 (el 7 %) y 534.945 de unos 2,2 millones de fragmentos (el 24 %). Código, por este orden: la velocidad por fragmento (¿modelo o índice HNSW?), decidir el modelo antes de embeber el atraso y unir «firewall» con «firewalls» en la búsqueda por texto. **Y con significado la lista sale peor:** en las 19 consultas de `tests/eval/test_eval_semantica.py`, MRR 0,758 y recall 0,816 contra 0,947 y 0,947 solo con texto, porque `combinar` pone todo lo parecido por delante de lo que casa en parte. `busqueda-semantica.yml` lo mide cada domingo y apaga la flag mientras siga así: hay que arreglar ese orden, y el corpus (6 fragmentos de pliego) exagera el efecto. Propietario: juzgar las consultas de `tests/eval/test_eval_preventa.py` con preventa. Medir con ella encendida `source=rrf`, RSS y `fusion_ms`.
 - **Velocidad:** en sus 5 min, la pasada nocturna calcula entre 482 y 772 fragmentos (~2 por segundo; runs de `pliegos.yml` del 12-26 al 12-29) y el troceo añade más de 100.000. Descartado subir solo `PLIEGO_EMBED_MAX_SECONDS` (`config/settings_pliegos.py`): con el doble seguirían siendo años.
 - **Modelo, medido el 2026-12-25** (226 consultas, 22 pliegos con ficha; la página citada entre las 5 primeras): MiniLM 53 %, MiniLM leyendo el fragmento entero 54 %, `multilingual-e5-small` 60 % (IC 95 % de la mejora: 1,5–13 puntos) a 3 veces el cómputo. Cambiarlo obliga a recalcular todos los vectores.
 - **Lo que el texto solo no encuentra** (59 consultas, 145 anuncios reales; MRR 0,904, recall@10 0,835): el catalán (recall 0,72) y los sinónimos y siglas (0,38: SOC, CPD, wifi).
@@ -331,7 +330,7 @@ _Sin ítems abiertos._
 - **Acceptance criteria:**
   - Borradas las filas de `licitaciones_history` con `changed_fields='importe'` cuyo snapshot no difiere del valor actual más allá de la tolerancia, y los `contrato_eventos` de tipo `modificacion` derivados de ellas.
   - Retirada `FLOAT_REL_TOL_HISTORIAL`, solo después de la limpieza.
-- **Decidido:** la columna sombra `importe_num numeric(14,2)` (`v133`) se conserva, porque las filas antiguas guardan el redondeo de `real` hasta su reingesta; retirarla es decisión aparte. Mover las lecturas a ella va con `NUCLEO_TIPADO_LECTURA`, en el P3 de fechas; los cuatro contadores del paso 4 de [su runbook](runbooks/nucleo-tipado-ventana.md) se anotan aquí.
+- **Decidido:** la columna sombra `importe_num numeric(14,2)` (`v133`) se conserva, porque las filas antiguas guardan el redondeo de `real` hasta su reingesta; retirarla es decisión aparte. Las lecturas se mueven a ella solas, con la flag `nucleo_tipado_lectura` ([runbook](runbooks/nucleo-tipado-ventana.md)).
 - **Files de partida:** [scripts/limpiar_ruido_importe_historial.py](../scripts/limpiar_ruido_importe_historial.py), [shared/numeric.py](../shared/numeric.py), [services/contract_events.py](../services/contract_events.py)
 - **Riesgo:** medio — borra datos de producción, con respaldo previo.
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
@@ -579,12 +578,12 @@ _Sin ítems abiertos._
 - **Riesgo:** bajo — volumen mínimo y fail-open por licitación.
 
 ### [P3] Pasar las fechas de `text` a `timestamptz`
-- **Estado actual (2026-12-01):** `mixto` — La fase 1 está en producción: catorce fechas tienen ya su columna sombra `<columna>_ts`, rellena en todas las filas (medido el 2026-12-01), y nadie la lee todavía. Propietario: `scripts/backfill_fechas_ts.py --verificar` en cero y `FECHAS_TS_LECTURA=true` ([runbook](runbooks/fechas-ts-ventana.md)); aparte, con el paso 4 de [el del núcleo tipado](runbooks/nucleo-tipado-ventana.md) en cero, `NUCLEO_TIPADO_LECTURA`, que mueve también importe y duración. Código, después: más lectores a `instante_sql`, el resto de tablas (con migración) y la fase 2 (con RFC).
+- **Estado actual (2026-12-30):** `código` — La fase 1 está en producción: catorce fechas tienen su columna sombra `<columna>_ts`, rellena y sin divergencias (2026-12-30). La lectura se enciende sola, igual que la del núcleo tipado, que mueve también importe y duración: 14 días seguidos sin divergencias (`scheduler/jobs/cambios_solos.py`). Falta más lectores a `instante_sql`, el resto de tablas (con migración) y la fase 2 (con RFC).
 - **Área:** db/ (esquema), todo lector de fechas
 - **Problema:** 132 columnas de fecha en 74 tablas son `text`, así que cada comparación y cada orden depende de que todos los escritores usen exactamente `now_utc_iso()`. Cuando uno no lo hizo, el fallo fue silencioso: «desde tu última visita» perdía los pliegos del mismo día. Un test impide nuevos `text DEFAULT now()`, pero el tipo sigue sin proteger nada.
 - **Lo que falta en la fase 1:**
   - `--verificar` cuenta además los valores «no ISO», que el recuento por SQL no replica y hay que revisar a mano (por ejemplo, años `0021` en `fecha_inicio`).
-  - Las sombras de `v133`, que son otro backfill: faltan en 6.292 `fecha_publicacion` (casi todas de PLACSP) y en 235 `fecha_limite` (2026-12-01).
+  - Si las sombras de `v159` se apartan del texto, nadie las corrige solo: la lectura se apaga y hay que lanzar `backfill-fechas-ts`. Las de `v133` las rellena el reproceso `nucleo-tipado`.
   - Lectores sin mover: los `MAX()` que devuelven texto a Python y los listados paginados por índice.
   - Las demás tablas del inventario, con la misma receta: columna sombra, escritura dual o trigger, y backfill (`db/fechas_ts.py`).
 - **Fase 2 (el corte), por tabla y con RFC previo,** cuando todos sus lectores usen la sombra y su verificación esté en cero:
@@ -592,7 +591,7 @@ _Sin ítems abiertos._
   2. Se reconstruyen con `CONCURRENTLY` los índices que viven sobre el texto (`idx_lic_fecha_extraccion`, `idx_adj_fecha`, `idx_hist_externo`, `idx_documentos_status_created`).
   3. Se borran los triggers y la columna de texto, y `<col>_ts` pasa a llamarse `<col>`, con `lock_timeout`.
   - La clave canónica (`periodo_publicacion_sql`) lee `fecha_publicacion` y `fecha_extraccion` en texto hasta que esta fase la mueva explícitamente.
-- **Acceptance criteria:** `FECHAS_TS_LECTURA` encendido con la verificación en cero, y cada tabla migrada con la suite en verde antes de pasar a la siguiente.
+- **Acceptance criteria:** la flag `fechas_ts_lectura` encendida, y cada tabla migrada con la suite en verde antes de pasar a la siguiente.
 - **Files de partida:** [db/fechas_ts.py](../db/fechas_ts.py), [scripts/backfill_fechas_ts.py](../scripts/backfill_fechas_ts.py), [db/sql_fragments.py](../db/sql_fragments.py), [docs/database-schema.md](database-schema.md)
 - **Riesgo:** alto — la fase 2 es irreversible y cambia el tipo que devuelve psycopg en cientos de lecturas.
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).

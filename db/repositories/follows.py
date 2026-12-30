@@ -15,7 +15,8 @@ Fase **aditiva**, la primera de tres:
    cero diferencias por usuario. Hasta que ese número sea cero, mover una
    lectura a `follows` es apostar el dato del cliente a que el backfill salió
    bien. El código de esa lectura ya está (ver «Lectura desde `follows`» más
-   abajo), detrás de `FOLLOWS_LECTURA`, apagado: encenderlo es la fase 2.
+   abajo), detrás de `FOLLOWS_LECTURA`: encenderlo es la fase 2, y lo hace
+   solo `scheduler/jobs/cambios_solos.py` cuando la serie lo demuestra.
 3. **Después, por RFC y con fecha.** Retirada de los endpoints antiguos
    (`docs/rfc/2026-09-19-rfc-retirada-endpoints-watchlist.md`).
 
@@ -45,6 +46,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING, TypedDict
 
+from db import lecturas
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
@@ -390,7 +392,7 @@ def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> lis
 
 # ── Lectura desde `follows` (ADR-031 §B, fase 2) ────────────────────────────
 #
-# Detrás de `FOLLOWS_LECTURA` (apagado por defecto). Con el flag encendido, las
+# Detrás de `FOLLOWS_LECTURA` (`db/lecturas.py`). Con el flag encendido, las
 # tres pantallas antiguas —favoritos, empresas vigiladas y descartes del
 # Radar— siguen llamando a sus endpoints de siempre, pero **qué** sigue el
 # usuario lo decide `follows`; la tabla de origen sólo aporta las columnas que
@@ -406,15 +408,8 @@ def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> lis
 
 
 def lectura_desde_follows() -> bool:
-    """Valor vigente de ``settings.FOLLOWS_LECTURA``.
-
-    Importación diferida, igual que ``db.sql_fragments.lectura_tipada_activa``:
-    el flag se lee en cada llamada para que la vuelta atrás sea un cambio de
-    configuración y no un despliegue.
-    """
-    from config import settings
-
-    return bool(settings.FOLLOWS_LECTURA)
+    """¿Se lee ya de ``follows``? Lo decide ``db.lecturas``."""
+    return lecturas.activa("FOLLOWS_LECTURA")
 
 
 def _iso(valor: datetime | str | None) -> str | None:

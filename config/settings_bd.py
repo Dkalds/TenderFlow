@@ -111,31 +111,24 @@ class BaseDatosSettings(EntornoSettings):
     DB_POOL_MIN_SIZE: int = 2
     DB_READ_POOL_MIN_SIZE: int = 4
 
-    # ── Núcleo tipado (T2, v133) ────────────────────────────────────────────
-    # Lectura de las columnas sombra (`fecha_publicacion_ts`, `fecha_limite_ts`,
-    # `importe_num`, `duracion_valor_num`) en los fragmentos de lectura dual de
-    # `db/sql_fragments.py`. Default False y se queda así hasta que el backfill
-    # esté VERIFICADO en producción con cero divergencias
-    # (`docs/runbooks/nucleo-tipado-ventana.md`): con el flag off, cada
-    # fragmento devuelve la columna vieja byte a byte. La escritura dual no
-    # depende de esto — `db/upsert.py` escribe las sombras en cuanto existen.
-    NUCLEO_TIPADO_LECTURA: bool = False
-    # ── Fechas a timestamptz, fase 1 (v159/v160) ───────────────────────────
-    # Lectura de las sombras `<columna>_ts` de `db/fechas_ts.py` en los
-    # fragmentos de `db.sql_fragments.instante_sql` (novedades, historial,
-    # notificaciones) y en `MAX(fecha_extraccion_ts)`. Default False hasta que
-    # `scripts/backfill_fechas_ts.py --verificar` dé cero divergencias en
-    # producción Y `v160` esté aplicada con su índice válido
-    # (`docs/runbooks/fechas-ts-ventana.md`). La escritura no depende de esto.
-    FECHAS_TS_LECTURA: bool = False
-    # ── Seguimiento unificado (T1, ADR-031 §B fase 2, v130) ────────────────
-    # Con True, `GET /watchlist/items`, `GET /competitive/watchlist` y los
-    # descartes del Radar deciden la pertenencia leyendo `follows`; la tabla de
-    # origen sólo aporta las columnas que `follows` no tiene (nota, correo,
-    # frecuencia, acción del descarte). Default False hasta que
-    # `scripts/check_follows_paridad.py` dé cero diferencias en producción.
-    # Las escrituras no dependen de esto: la doble escritura ya está activa.
-    FOLLOWS_LECTURA: bool = False
+    # ── Cambios de lectura (`db/lecturas.py`) ──────────────────────────────
+    # Sin valor, los enciende y apaga solos `scheduler/jobs/cambios_solos.py` con
+    # la flag del mismo nombre en minúsculas. True o False los fuerza: gana sobre
+    # la flag. Las escrituras no dependen de esto, van a los dos sitios.
+    #
+    # Núcleo tipado (v133): las columnas sombra (`fecha_publicacion_ts`,
+    # `fecha_limite_ts`, `importe_num`, `duracion_valor_num`) en los fragmentos de
+    # lectura dual de `db/sql_fragments.py`.
+    NUCLEO_TIPADO_LECTURA: bool | None = None
+    # Fechas a timestamptz, fase 1 (v159/v160): las sombras `<columna>_ts` de
+    # `db/fechas_ts.py` en `db.sql_fragments.instante_sql` (novedades, historial,
+    # notificaciones) y en `MAX(fecha_extraccion_ts)`.
+    FECHAS_TS_LECTURA: bool | None = None
+    # Seguimiento unificado (ADR-031 §B fase 2, v130): `GET /watchlist/items`,
+    # `GET /competitive/watchlist` y los descartes del Radar deciden la
+    # pertenencia leyendo `follows`; la tabla de origen sólo aporta las columnas
+    # que `follows` no tiene (nota, correo, frecuencia, acción del descarte).
+    FOLLOWS_LECTURA: bool | None = None
 
     @field_validator("DB_POOL_SIZE", mode="before")
     @classmethod

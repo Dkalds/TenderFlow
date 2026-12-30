@@ -26,7 +26,10 @@ lock exclusivo largo. Es la misma receta que el
 verificación, en rojo si queda algo divergente) o desde una máquina con
 `DATABASE_URL` de producción.
 
-**Estado al escribir esto (2026-10-25):** no ejecutado. Volumen medido con el
+**Estado (2026-12-30):** pasos 1 a 6 hechos, cero divergencias en producción. El 7
+va solo.
+
+**Al escribir esto (2026-10-25):** volumen medido con el
 MCP de solo lectura ese día: `licitaciones` 88.925 filas vivas,
 `adjudicaciones` 80.327, `licitaciones_history` 61.240, `documentos` 56.358,
 `user_notifications` 60, `pursuit_events` 54. En las columnas de texto hay
@@ -95,8 +98,11 @@ dejar de permitir. Todas las formas vistas las traduce
 
    Si sale `false`: `DROP INDEX CONCURRENTLY idx_lic_fecha_extraccion_ts;` y
    repetir.
-7. **Lecturas:** `FECHAS_TS_LECTURA=true` en la API, **solo** con el paso 5 en
-   cero y el paso 6 válido. Mueve a instante: los cortes y órdenes de
+7. **Lecturas:** nadie las enciende a mano. El paso diario `cambios_solos`
+   (`scheduler/jobs/cambios_solos.py`) repite la verificación del paso 5 y
+   enciende la flag `fechas_ts_lectura` tras 14 días seguidos en cero y con el
+   índice del paso 6 válido; con una sola divergencia la apaga y avisa.
+   `FECHAS_TS_LECTURA` en el entorno manda sobre la flag. Mueve a instante: los cortes y órdenes de
    «desde tu última visita» (`NovedadesRepository`: historial, documentos,
    oportunidades), el orden del historial de una licitación (`get_history`),
    el de las alertas (`db.notifications`) y `MAX(fecha_extraccion_ts)` de
@@ -106,8 +112,8 @@ dejar de permitir. Todas las formas vistas las traduce
 
 ## Vuelta atrás
 
-- Lecturas: `FECHAS_TS_LECTURA=false`, sin despliegue; cada fragmento vuelve a
-  la columna de texto byte a byte.
+- Lecturas: apagar `fechas_ts_lectura` en Administración → Feature flags, sin
+  despliegue; en un minuto cada fragmento vuelve a la columna de texto byte a byte.
 - Índice: `alembic downgrade v159_fechas_ts_sombra`.
 - Columnas y triggers: `alembic downgrade v158_domain_events_pscp_rekey`
   (`DROP TRIGGER`, `DROP FUNCTION`, `DROP COLUMN`: solo catálogo). El upsert deja

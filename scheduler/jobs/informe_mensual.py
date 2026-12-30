@@ -27,10 +27,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from config import settings
+from db import cambios_solos as sql_cambios
 from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
 from observability import alerts
 from observability.logging import configure_logging, get_logger
+from scheduler.jobs.cambios_solos import FLAGS
 from scheduler.reprocesos import protegidas
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
 from shared.github_actions import RunDeWorkflow, listar_runs
@@ -253,6 +255,31 @@ def _reparaciones() -> list[Metrica]:
     ]
 
 
+def _cambios_solos() -> list[Metrica]:
+    encendidas = 0
+    notas = []
+    for flag in FLAGS:
+        vigente = sql_cambios.vigente(flag)
+        encendidas += vigente is True
+        ultimo = registros.leer(registros.CAMBIO, flag)
+        if ultimo is None:
+            nota = "sin cambios del proceso"
+        elif ultimo.datos["encendida"] is not vigente:
+            nota = "la lleva una persona"
+        else:
+            nota = f"{ultimo.datos['motivo']}, el {ultimo.registrado_at:%Y-%m-%d}"
+        estado = {True: "encendida", False: "apagada", None: "solo para algunos"}[vigente]
+        notas.append(f"{flag}: {estado} ({nota})")
+    return [
+        Metrica(
+            "cambios_solos",
+            f"Funciones que se encienden solas, encendidas (de {len(FLAGS)})",
+            encendidas,
+            nota="; ".join(notas),
+        )
+    ]
+
+
 def _gasto_llm(cierre: datetime) -> list[Metrica]:
     """El acumulado mensual de Redis, que caduca a los 40 días: por eso el día 2."""
     from llm.budget import BudgetGuard
@@ -369,6 +396,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Turnos", lambda: _turnos(ahora)),
         ("Simulacro", lambda: _simulacro(ahora)),
         ("Reparaciones de datos", _reparaciones),
+        ("Cambios que se encienden solos", _cambios_solos),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),
         ("Vercel", lambda: _vercel(cierre)),

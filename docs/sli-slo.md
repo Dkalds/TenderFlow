@@ -206,9 +206,13 @@ del índice, así que casi todo son lecturas de disco:
 Se sirve la opción de 400. Con filtros que casi nada cumple, la lista sigue
 saliendo corta y en frío puede pasar del presupuesto.
 
-Pendiente tras encender la flag: P95 real de `fusion_ms` en Render, el MRR de
-`tests/eval/test_eval_rag.py` antes/después, y el RSS tras la primera
-búsqueda.
+**La calidad de la lista se mide sola cada domingo** (`busqueda-semantica.yml`): si
+con significado sale peor que solo con texto, la flag se apaga hasta que deje de
+hacerlo. Primera medida, 2026-12-30, 19 consultas: MRR 0,758 y recall 0,816 con
+significado; 0,947 y 0,947 solo con texto.
+
+Pendiente tras encender la flag: P95 real de `fusion_ms` en Render y el RSS tras
+la primera búsqueda.
 
 ---
 

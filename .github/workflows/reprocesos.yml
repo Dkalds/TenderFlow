@@ -30,6 +30,7 @@ on:
           - importe-tipo-pscp
           - separar-empresas
           - etiquetas-galicia
+          - nucleo-tipado
           - empresas
           - reproceso-lotes
           - reproceso-ted

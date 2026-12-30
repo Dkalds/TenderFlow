@@ -69,9 +69,9 @@ def sentencias(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def test_el_flag_nace_apagado() -> None:
-    from config.settings import Settings
+    from db.repositories.follows import lectura_desde_follows
 
-    assert Settings.model_fields["FOLLOWS_LECTURA"].default is False
+    assert not lectura_desde_follows()
 
 
 def _leer_todo() -> None:

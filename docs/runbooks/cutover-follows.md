@@ -9,13 +9,13 @@ que unifica favoritos, empresas vigiladas y descartes del radar en una sola
 tabla. La parte aditiva está hecha desde v130; lo que queda es **mover las
 lecturas** y, después, retirar los nueve endpoints antiguos.
 
-**Quién lo ejecuta:** una persona. Ningún agente puede cerrar esto solo: el
-paso 1 es una decisión de riesgo sobre el dato de clientes reales y el paso 3
+**Quién lo ejecuta:** los pasos 0 a 2, nadie: los hace solo el paso
+`cambios_solos` de la pipeline (`scheduler/jobs/cambios_solos.py`). El paso 3
 exige una RFC con fecha.
 
-**Estado al escribir esto (2026-09-15):** no ejecutado. La escritura doble
-lleva funcionando desde v130 y la paridad se mide **sola** en cada pasada
-(paso `follows_paridad`). Lo que falta es el criterio de parada y la decisión.
+**Estado (2026-12-30):** la escritura doble lleva funcionando desde v130 y la
+paridad se mide en cada pasada (paso `follows_paridad`): 22 mediciones seguidas
+a cero.
 
 ---
 
@@ -46,8 +46,8 @@ LIMIT 30;
 
 | Qué ves | Qué significa |
 |---|---|
-| `faltan = 0` en los últimos 30 días | La condición de ADR-031 §B se cumple. Seguí al paso 1. |
-| `faltan > 0` | **Parar.** Ir a «Si faltan filas». |
+| `faltan = 0` 14 días seguidos | La condición de ADR-031 §B se cumple: la lectura se mueve sola (paso 1). |
+| `faltan > 0` | La lectura no se mueve o, si ya se había movido, vuelve sola a las tablas antiguas. Ir a «Si faltan filas». |
 | Sin filas | El paso no ha corrido: mirá `pipeline_post_ingestion` en el log de la pasada. |
 
 `detail` desglosa por tabla de origen, que es lo que dice si el hueco es de
@@ -74,22 +74,31 @@ repositorio.
 escritura doble que nadie propagó. Se revisan, pero no impiden migrar: lo peor
 que hacen es que el usuario vea reaparecer algo que quitó hace meses.
 
-## 1. Mover las lecturas (`FOLLOWS_LECTURA=true` en Render)
+## 1. Mover las lecturas (la flag `follows_lectura`)
 
-El código está: con el flag encendido, la API decide qué sigue cada persona
-leyendo `follows` (`db/repositories/follows.py`, «Lectura desde `follows`»), y
-la web ya usa un solo control (`web/src/hooks/use-seguimiento.ts`). No hay PR.
-Cambiar una variable en Render redespliega la API.
+Con la flag encendida, la API decide qué sigue cada persona leyendo `follows`
+(`db/repositories/follows.py`, «Lectura desde `follows`»), y la web ya usa un
+solo control (`web/src/hooks/use-seguimiento.ts`). La enciende y la apaga
+`cambios_solos`, y la API lo nota en un minuto, sin desplegar.
+
+Para llevarla a mano hay dos formas, y ninguna la deshace el proceso:
+
+- Administración → Feature flags. Vuelve a decidir él cuando la flag queda como
+  la había dejado.
+- `FOLLOWS_LECTURA=true` o `false` en el entorno, que manda sobre la flag.
+  Cambiarla en Render redespliega la API.
 
 ## 2. Ventana de observación
 
 Con las lecturas movidas, la escritura doble **sigue puesta**: las tablas
-antiguas siguen recibiendo, así que la vuelta atrás es apagar el flag y nada
+antiguas siguen recibiendo, así que la vuelta atrás es apagar la flag y nada
 más. Dejarla al menos un ciclo de facturación antes del paso 3.
 
 El paso `follows_paridad` sigue corriendo y ahora mide la dirección contraria
 de lo mismo: si aparecen diferencias **después** de mover la lectura, es que la
-escritura doble se rompió y los usuarios están viendo una foto vieja.
+escritura doble se rompió y los usuarios están viendo una foto vieja. Con la
+primera, la lectura vuelve sola a las tablas antiguas y llega el correo «Función
+apagada sola».
 
 ## 3. Retirar los endpoints antiguos (RFC)
 

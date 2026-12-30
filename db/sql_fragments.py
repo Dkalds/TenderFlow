@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 
+from db import lecturas
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import FUENTE_CONSULTAS
 
@@ -786,9 +787,9 @@ def iso_guard(column: str) -> str:
 # `db/upsert.py` las escribe desde el mismo despliegue. Leerlas es otra cosa:
 # sólo es seguro cuando el backfill ha rellenado las filas viejas y la
 # verificación da cero divergencias **en producción**. Hasta entonces cada
-# fragmento de abajo devuelve la columna vieja carácter a carácter, y el
-# interruptor es un único setting, `NUCLEO_TIPADO_LECTURA`, para que el paso
-# —y su vuelta atrás— sea un cambio de configuración y no un despliegue.
+# fragmento de abajo devuelve la columna vieja carácter a carácter. El
+# interruptor es uno solo, `NUCLEO_TIPADO_LECTURA` (`db/lecturas.py`), y se
+# enciende y apaga sin desplegar.
 #
 # Lo que **no** pasa por aquí, a propósito, es la clave canónica:
 # `periodo_publicacion_sql` sigue leyendo el TEXTO con el flag encendido. La
@@ -808,14 +809,8 @@ _SOMBRAS: dict[str, tuple[str, str]] = {
 
 
 def lectura_tipada_activa() -> bool:
-    """Valor vigente de ``settings.NUCLEO_TIPADO_LECTURA``.
-
-    Importación diferida: este módulo es de constantes y lo importa medio
-    ``db/``; no debe arrastrar la carga de ``Settings`` a cada import.
-    """
-    from config import settings
-
-    return bool(settings.NUCLEO_TIPADO_LECTURA)
+    """¿Se leen ya las sombras del núcleo tipado? Lo decide ``db.lecturas``."""
+    return lecturas.activa("NUCLEO_TIPADO_LECTURA")
 
 
 def _tipada(tipada: bool | None) -> bool:
@@ -953,10 +948,8 @@ FECHAS_CON_SOMBRA: frozenset[str] = frozenset(
 
 
 def fechas_ts_lectura_activa() -> bool:
-    """Valor vigente de ``settings.FECHAS_TS_LECTURA`` (importación diferida)."""
-    from config import settings
-
-    return bool(settings.FECHAS_TS_LECTURA)
+    """¿Se leen ya las sombras de las fechas? Lo decide ``db.lecturas``."""
+    return lecturas.activa("FECHAS_TS_LECTURA")
 
 
 def instante_sql(

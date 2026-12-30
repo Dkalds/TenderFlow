@@ -267,6 +267,22 @@ def _rectificaciones_ted(cursor: str) -> Avance:
     return Avance(ids[-1], False, {"evaluadas": len(ids), "escondidas": resumen.confirmados})
 
 
+def _nucleo_tipado(cursor: str) -> Avance:
+    """Solo escribe las columnas nuevas, nunca las de texto de las que salen."""
+    from db.nucleo_tipado import rellenar_lote
+
+    lote = rellenar_lote(cursor, 5000)
+    return Avance(lote.hasta or cursor, lote.hasta is None, {"licitaciones": lote.afectadas})
+
+
+def _nucleo_no_coincide() -> bool:
+    from db.cambios_solos import serie_diaria
+    from scheduler.jobs.cambios_solos import EVENTO_NUCLEO
+
+    serie = serie_diaria(EVENTO_NUCLEO)
+    return bool(serie) and serie[0][1] > 0
+
+
 def _hay_ted_sin_expediente() -> bool:
     """El aviso del healthcheck: convocatorias TED vigentes cuyo expediente no llegó."""
     from db.repositories.dedupe import ted_esperando_placsp
@@ -342,6 +358,20 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_etiquetas_galicia,
         regla=("db.etiquetas_galicia:_SQL_CORREGIR",),
         huella="b836365736e4a5f3",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="nucleo-tipado",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_nucleo_tipado,
+        regla=(
+            "db.nucleo_tipado:_sql_rellenar",
+            "db.nucleo_tipado:_divergencias_sql",
+            "db.nucleo_tipado:importe_num_sql",
+            "db.nucleo_tipado:duracion_num_sql",
+        ),
+        huella="edb319b4f06e3d81",  # pragma: allowlist secret
+        repetir_si=_nucleo_no_coincide,
     ),
     Reproceso(
         nombre="empresas",
