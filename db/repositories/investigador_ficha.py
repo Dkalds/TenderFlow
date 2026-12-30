@@ -10,13 +10,15 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 from db.repositories.investigador import provincia_sql
 from db.sql_fragments import (
     FECHA_FIN_SQL,
+    TARIFAS_SQL,
+    bajas_por_lote_sql,
     clave_adscripcion_sql,
     columna_nucleo_sql,
     dia_plazo_sql,
@@ -32,7 +34,7 @@ from db.sql_fragments import (
     tecnologia_comprobada_sql,
     tecnologia_en_csv_sql,
 )
-from shared.dto import AvisoInvestigador, ContratoEncontrado, Ficha
+from shared.dto import AvisoInvestigador, ContratoEncontrado, Duda, Ficha, TarifaLeida
 from shared.estados import abierta_sql
 from shared.geo import PROVINCIAS
 from shared.normalization import normalize_company
@@ -41,6 +43,7 @@ from shared.normalization import normalize_company
 Firmes = Mapping[str, Sequence[str]]
 
 _MAX_DUDOSOS = 20
+_MAX_CERCANOS = 5
 _ESTADOS = {"en_evaluacion": ("EV",), "adjudicada": ("ADJ", "RES", "EJEC"), "anulada": ("ANUL",)}
 
 _PRESUPUESTO_SQL = (
@@ -244,10 +247,43 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
         f.y("l.estado = ANY(%s)", list(_ESTADOS[ficha.situacion]))
     f.euros(f"({_PRESUPUESTO_SQL})", ficha.presupuesto_min, ficha.presupuesto_max)
     f.rango("l.peso_precio_pct", ficha.peso_precio_min, ficha.peso_precio_max)
+    if _pide_tarifa(ficha):
+        perfil, params = _del_perfil(ficha)
+        f.y(
+            f"l.id_externo IN (SELECT r.licitacion_id FROM ({TARIFAS_SQL}) r "
+            f"WHERE {perfil} AND {_distancia_sql('r.eur_hora')} = 0)",
+            *params,
+            ficha.tarifa_min,
+            ficha.tarifa_max,
+        )
     f.dias(
         columna_nucleo_sql("fecha_publicacion", "l"), ficha.publicada_desde, ficha.publicada_hasta
     )
     return f
+
+
+def _distancia_sql(valor: str) -> str:
+    """Cuánto le falta o le sobra a ``valor`` para entrar entre dos límites, que son sus dos
+    marcadores; 0 si entra. ``GREATEST`` no mira el límite que venga a ``NULL``."""
+    return (
+        f"CASE WHEN {valor} IS NOT NULL "
+        f"THEN GREATEST(%s::float8 - {valor}, {valor} - %s::float8, 0) END"
+    )
+
+
+def _pide_tarifa(ficha: Ficha) -> bool:
+    return bool(ficha.perfiles) or ficha.tarifa_min is not None or ficha.tarifa_max is not None
+
+
+def _acota_baja(ficha: Ficha) -> bool:
+    return ficha.baja_min is not None or ficha.baja_max is not None
+
+
+def _del_perfil(ficha: Ficha) -> tuple[str, list[object]]:
+    """El perfil de una tarifa ``r`` es alguno de los pedidos."""
+    if not ficha.perfiles:
+        return "TRUE", []
+    return _alguno(ficha.perfiles, _patrones_organo, lambda contiene: contiene("r.perfil"))
 
 
 def _lugar(f: _Filtros, ficha: Ficha) -> None:
@@ -281,17 +317,36 @@ def _de_la_adjudicacion(ficha: Ficha) -> _Filtros:
 # ── Base: los contratos que cumplen la ficha ─────────────────────────────
 
 
-class _Base(NamedTuple):
-    """``sql`` da ``id, orden, posible, clasificado, pendiente`` por contrato."""
-
+class _Expresion(NamedTuple):
     sql: str
-    params: list[object]
+    params: Sequence[object] = ()
 
 
-def _base(ficha: Ficha, firmes: Firmes, hoy: date, orden: tuple[str, list[object]]) -> _Base:
+#: Lo que hace falta de un contrato para medir su baja sin volver a leer la tabla.
+_COLUMNAS_DE_LA_BAJA = (
+    "l.id_externo, l.fuente, l.estado, l.importe, l.importe_tipo, l.importe_base_sin_iva, "
+    "l.fecha_inicio, l.fecha_fin, l.duracion_valor, l.duracion_unidad"
+)
+
+
+def _base(
+    ficha: Ficha,
+    firmes: Firmes,
+    hoy: date,
+    orden: _Expresion | Literal["baja_pct", "distancia"],
+) -> _Expresion:
+    """``WITH`` que acaba en ``base``, con una fila por contrato que cumple la ficha.
+
+    Columnas: ``id, orden, posible, clasificado, pendiente, con_baja, baja_pct, baja_base,
+    baja_adjudicado, baja_duda``. Lo que no está ``clasificado`` o no va ``con_baja`` no la
+    cumple: viene para decir cuántos quedan fuera por falta del dato. Con ``orden`` por
+    ``distancia`` los límites de la baja no filtran, solo miden lo que falta.
+    """
     f = _del_contrato(ficha, hoy)
     adjudicacion = _de_la_adjudicacion(ficha)
-    if adjudicacion.clausulas:
+    if _acota_baja(ficha):
+        f.y("COALESCE(l.estado, '') <> 'AGR'")
+    if adjudicacion.clausulas or _acota_baja(ficha):
         f.y(
             "EXISTS (SELECT 1 FROM adjudicaciones a "
             f"WHERE a.licitacion_id = l.id_externo AND {adjudicacion.sql})",
@@ -318,99 +373,202 @@ def _base(ficha: Ficha, firmes: Firmes, hoy: date, orden: tuple[str, list[object
             f.y("(s.sector = %s OR s.sector IS NULL)", ficha.sector)
         clasificado, params_clasificado = f"({casa.sql}) IS TRUE", casa.params
 
-    return _Base(
-        f"SELECT l.id_externo AS id, {orden[0]} AS orden, {posible} AS posible, "
-        f"{clasificado} AS clasificado, l.id_externo IN (SELECT licitacion_id "
-        "FROM licitaciones_duplicados WHERE status = 'pending') AS pendiente "
-        f"FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql}",
-        [*orden[1], *params_posible, *params_clasificado, *f.params],
+    por = _Expresion("NULL") if isinstance(orden, str) else orden
+    candidatos = (
+        f"candidatos AS MATERIALIZED (SELECT {_COLUMNAS_DE_LA_BAJA}, {por.sql} AS orden, "
+        f"{posible} AS posible, {clasificado} AS clasificado, l.id_externo IN "
+        "(SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'pending') "
+        f"AS pendiente FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql})"
+    )
+    params = [*por.params, *params_posible, *params_clasificado, *f.params]
+    if not (_acota_baja(ficha) or ficha.orden == "baja"):
+        return _Expresion(
+            f"WITH {candidatos}, base AS (SELECT id_externo AS id, orden, posible, clasificado, "
+            "pendiente, TRUE AS con_baja, NULL::float8 AS baja_pct, NULL::float8 AS baja_base, "
+            "NULL::float8 AS baja_adjudicado, NULL::text AS baja_duda FROM candidatos)",
+            params,
+        )
+
+    # De los lotes de cada contrato se enseña el que entra en los límites; entre ellos, uno
+    # confirmado antes que uno dudoso; y el de más baja. Si no entra ninguno, el más cercano.
+    bajas = (
+        "bajas AS (SELECT DISTINCT ON (v.licitacion_id) v.*, d.distancia "
+        f"FROM ({bajas_por_lote_sql('candidatos', adjudicacion.sql)}) v, "
+        f"LATERAL (SELECT {_distancia_sql('v.baja_pct')} AS distancia) d "
+        "ORDER BY v.licitacion_id, d.distancia > 0, v.duda IS NOT NULL, d.distancia, "
+        "v.baja_pct DESC)"
+    )
+    con_baja = "b.baja_pct IS NOT NULL" if _acota_baja(ficha) else "TRUE"
+    entra = "TRUE" if orden == "distancia" else "COALESCE(b.distancia, 0) = 0"
+    return _Expresion(
+        f"WITH {candidatos}, {bajas}, base AS MATERIALIZED (SELECT l.id_externo AS id, "
+        f"{f'b.{orden}' if isinstance(orden, str) else 'l.orden'} AS orden, l.posible, "
+        f"l.clasificado, l.pendiente, {con_baja} AS con_baja, b.baja_pct, b.base AS baja_base, "
+        "b.adjudicado AS baja_adjudicado, b.duda AS baja_duda "
+        f"FROM candidatos l LEFT JOIN bajas b ON b.licitacion_id = l.id_externo WHERE {entra})",
+        [*params, *adjudicacion.params, ficha.baja_min, ficha.baja_max],
     )
 
 
-def _orden(ficha: Ficha, hoy: date) -> tuple[tuple[str, list[object]], str, list[object]]:
-    """Expresión por la que se ordena, el ``ORDER BY`` sobre ella y sus parámetros."""
-    descendente = "orden DESC NULLS LAST"
+def _orden(ficha: Ficha, hoy: date) -> tuple[_Expresion | Literal["baja_pct"], _Expresion]:
+    """La columna ``orden`` y el ``ORDER BY`` que la usa."""
+    descendente = _Expresion("orden DESC NULLS LAST")
     # Lo que ya pasó va detrás de lo que está por acabar.
-    proximo = "(orden < %s) NULLS LAST, orden"
+    proximo = _Expresion("(orden < %s) NULLS LAST, orden", [hoy.isoformat()])
     adj = _de_la_adjudicacion(ficha)
     de_la_adjudicacion = (
         f"FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo AND {adj.sql})"
     )
     if ficha.orden == "plazo":
-        return (dia_plazo_sql("l.fecha_limite"), []), proximo, [hoy.isoformat()]
+        return _Expresion(dia_plazo_sql("l.fecha_limite")), proximo
     if ficha.orden == "vencimiento":
-        expr = f"(SELECT max({FECHA_FIN_SQL}) {de_la_adjudicacion}"
-        return (expr, adj.params), proximo, [hoy.isoformat()]
+        return _Expresion(f"(SELECT max({FECHA_FIN_SQL}) {de_la_adjudicacion}", adj.params), proximo
     if ficha.orden == "importe" and adj.clausulas:
-        return (
-            (f"(SELECT max(a.importe_adjudicado) {de_la_adjudicacion}", adj.params),
-            descendente,
-            [],
-        )
+        mayor = f"(SELECT max(a.importe_adjudicado) {de_la_adjudicacion}"
+        return _Expresion(mayor, adj.params), descendente
     if ficha.orden == "importe":
-        return (_PRESUPUESTO_SQL, []), descendente, []
-    return (columna_nucleo_sql("fecha_publicacion", "l"), []), descendente, []
+        return _Expresion(_PRESUPUESTO_SQL), descendente
+    if ficha.orden == "baja":
+        return "baja_pct", descendente
+    return _Expresion(columna_nucleo_sql("fecha_publicacion", "l")), descendente
+
+
+_COLUMNAS_FILA = "id, posible, baja_pct, baja_base, baja_adjudicado, baja_duda"
+
+
+class _Fila(NamedTuple):
+    """:data:`_COLUMNAS_FILA`."""
+
+    id: str
+    posible: bool
+    baja_pct: float | None
+    baja_base: float | None
+    baja_adjudicado: float | None
+    baja_duda: Duda | None
 
 
 def listado(ficha: Ficha, firmes: Firmes, *, hoy: date, limite: int, desde: int) -> Listado:
-    expresion, orden, params_orden = _orden(ficha, hoy)
+    expresion, orden = _orden(ficha, hoy)
     base = _base(ficha, firmes, hoy, expresion)
     pagina = (
-        "(SELECT id, posible, row_number() OVER (ORDER BY {orden}, id) AS pos FROM visibles "
-        "WHERE posible = {posible} ORDER BY pos LIMIT %s OFFSET %s)"
+        f"(SELECT {_COLUMNAS_FILA}, dudoso, "
+        f"row_number() OVER (ORDER BY {orden.sql}, id) AS pos "
+        "FROM visibles WHERE {cuales} ORDER BY pos LIMIT %s OFFSET %s)"
     )
     with connect_read() as c:
         filas = c.execute(
-            f"WITH base AS MATERIALIZED ({base.sql}), "
-            "visibles AS (SELECT * FROM base WHERE clasificado AND NOT pendiente), "
+            f"{base.sql}, "
+            "visibles AS (SELECT *, (posible OR baja_duda IS NOT NULL) AS dudoso FROM base "
+            "  WHERE clasificado AND con_baja AND NOT pendiente), "
             "cuentas AS (SELECT "
-            "  count(*) FILTER (WHERE clasificado AND NOT pendiente AND NOT posible) AS total, "
-            "  count(*) FILTER (WHERE clasificado AND NOT pendiente AND posible) AS dudosos, "
-            "  count(*) FILTER (WHERE NOT clasificado AND NOT pendiente) AS sin_clasificar, "
-            "  count(*) FILTER (WHERE clasificado AND pendiente) AS repetidos FROM base) "
-            "SELECT c.total, c.dudosos, c.sin_clasificar, c.repetidos, p.id, p.posible "
-            f"FROM cuentas c LEFT JOIN ({pagina.format(orden=orden, posible='FALSE')} UNION ALL "
-            f"{pagina.format(orden=orden, posible='TRUE')}) p ON TRUE ORDER BY p.posible, p.pos",
+            "  (SELECT count(*) FROM visibles WHERE NOT dudoso) AS total, "
+            "  (SELECT count(*) FROM visibles WHERE dudoso) AS dudosos, "
+            "  count(*) FILTER (WHERE NOT clasificado AND con_baja AND NOT pendiente) AS sueltos, "
+            "  count(*) FILTER (WHERE clasificado AND con_baja AND pendiente) AS repetidos, "
+            "  count(*) FILTER (WHERE clasificado AND NOT con_baja AND NOT pendiente) AS sin_baja "
+            "  FROM base) "
+            "SELECT c.total, c.dudosos, c.sueltos, c.repetidos, c.sin_baja, "
+            f"  {', '.join(f'p.{x}' for x in _COLUMNAS_FILA.split(', '))} "
+            f"FROM cuentas c LEFT JOIN ({pagina.format(cuales='NOT dudoso')} UNION ALL "
+            f"{pagina.format(cuales='dudoso')}) p ON TRUE ORDER BY p.dudoso, p.pos",
             [
                 *base.params,
-                *params_orden,
+                *orden.params,
                 limite,
                 desde,
-                *params_orden,
+                *orden.params,
                 0 if desde else _MAX_DUDOSOS,
                 0,
             ],
         ).fetchall()
-    total, total_dudosos, sin_clasificar, repetidos = filas[0][:4]
-    elegidos = [(str(fila[4]), bool(fila[5])) for fila in filas if fila[4] is not None]
-    datos = _detalle([id_ for id_, _ in elegidos], ficha)
-    contratos: list[ContratoEncontrado] = []
-    dudosos: list[ContratoEncontrado] = []
-    for id_, posible in elegidos:
-        if posible:
-            datos[id_].dudas.append("tecnologia_posible")
-        (dudosos if posible else contratos).append(datos[id_])
+    total, total_dudosos, sueltos, repetidos, sin_baja = filas[0][:5]
+    encontrados = _detalle([_Fila(*fila[5:]) for fila in filas if fila[5] is not None], ficha)
+    avisos = [
+        AvisoInvestigador(tipo="organismos_sin_clasificar", n=sueltos),
+        AvisoInvestigador(tipo="posibles_repetidos", n=repetidos),
+        AvisoInvestigador(tipo="baja_no_calculable", n=sin_baja),
+    ]
     return Listado(
-        contratos,
+        [x for x in encontrados if not x.dudas],
         total,
-        dudosos,
+        [x for x in encontrados if x.dudas],
         total_dudosos,
-        [
-            aviso
-            for aviso in (
-                AvisoInvestigador(tipo="organismos_sin_clasificar", n=sin_clasificar),
-                AvisoInvestigador(tipo="posibles_repetidos", n=repetidos),
-            )
-            if aviso.n
-        ],
+        [a for a in avisos if a.n] + ([_pliegos_leidos()] if _pide_tarifa(ficha) else []),
     )
 
 
-def _detalle(ids: list[str], ficha: Ficha) -> dict[str, ContratoEncontrado]:
-    """Los datos que se enseñan. De la adjudicación, solo las que cumplen la ficha."""
-    if not ids:
-        return {}
+def cercanos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[ContratoEncontrado]:
+    """Lo más parecido cuando nada llega al límite: se quita **un** filtro numérico, el primero
+    que haya de baja, tarifa, adjudicado y presupuesto, y se ordena por lo que le falta."""
+    adj = _de_la_adjudicacion(
+        ficha.model_copy(update={"adjudicado_min": None, "adjudicado_max": None})
+    )
+    sin = ficha
+    orden: _Expresion | Literal["distancia"]
+    if _acota_baja(ficha):
+        orden = "distancia"
+    elif ficha.tarifa_min is not None or ficha.tarifa_max is not None:
+        sin = ficha.model_copy(update={"tarifa_min": None, "tarifa_max": None})
+        perfil, params = _del_perfil(ficha)
+        orden = _Expresion(
+            f"(SELECT min({_distancia_sql('r.eur_hora')}) FROM ({TARIFAS_SQL}) r "
+            f"WHERE r.licitacion_id = l.id_externo AND {perfil})",
+            [ficha.tarifa_min, ficha.tarifa_max, *params],
+        )
+    elif ficha.adjudicado_min is not None or ficha.adjudicado_max is not None:
+        sin = ficha.model_copy(update={"adjudicado_min": None, "adjudicado_max": None})
+        orden = _Expresion(
+            f"(SELECT min({_distancia_sql('NULLIF(a.importe_adjudicado, 0)')}) "
+            f"FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo AND {adj.sql})",
+            [ficha.adjudicado_min, ficha.adjudicado_max, *adj.params],
+        )
+    elif ficha.presupuesto_min is not None or ficha.presupuesto_max is not None:
+        sin = ficha.model_copy(update={"presupuesto_min": None, "presupuesto_max": None})
+        orden = _Expresion(
+            _distancia_sql(f"NULLIF({_PRESUPUESTO_SQL}, 0)"),
+            [ficha.presupuesto_min, ficha.presupuesto_max],
+        )
+    else:
+        return []
+    base = _base(sin, firmes, hoy, orden)
+    with connect_read() as c:
+        filas = c.execute(
+            f"{base.sql} SELECT {_COLUMNAS_FILA} FROM base "
+            "WHERE clasificado AND con_baja AND NOT pendiente AND orden > 0 "
+            "ORDER BY orden, id LIMIT %s",
+            [*base.params, _MAX_CERCANOS],
+        ).fetchall()
+    return _detalle([_Fila(*fila) for fila in filas], sin, tarifa_de=ficha)
+
+
+# ── Lo que se enseña de cada contrato ────────────────────────────────────
+
+
+def _pliegos_leidos() -> AvisoInvestigador:
+    """Cuántos pliegos leídos traen algún precio por hora."""
+    with connect_read() as c:
+        fila = c.execute(
+            f"SELECT (SELECT count(DISTINCT r.licitacion_id) FROM ({TARIFAS_SQL}) r), "
+            "(SELECT count(*) FROM tender_fact_sheets WHERE data_json IS NOT NULL)"
+        ).fetchone()
+    con_tarifa, leidos = fila or (0, 0)
+    return AvisoInvestigador(tipo="pliegos_leidos", n=con_tarifa, de=leidos)
+
+
+def _detalle(
+    filas: Sequence[_Fila], ficha: Ficha, *, tarifa_de: Ficha | None = None
+) -> list[ContratoEncontrado]:
+    """Los contratos en el orden de ``filas``. De la adjudicación, solo lo que cumple la ficha.
+
+    La tarifa es la más alta que entra en los límites de ``tarifa_de``, o la más cercana.
+    """
+    if not filas:
+        return []
+    ids = [fila.id for fila in filas]
     adj = _de_la_adjudicacion(ficha)
+    limites = tarifa_de or ficha
+    # Si no se pregunta por la baja, solo se enseña la que no ofrece dudas.
+    sin_baja = [] if _acota_baja(ficha) or ficha.orden == "baja" else ids
     with connect_read() as c:
         contratos = rows_to_dicts(
             c.execute(
@@ -430,24 +588,59 @@ def _detalle(ids: list[str], ficha: Ficha) -> dict[str, ContratoEncontrado]:
             f"WHERE a.licitacion_id = ANY(%s) AND {adj.sql} GROUP BY a.licitacion_id, a.lote_id",
             [ids, *adj.params],
         ).fetchall()
+        bajas = c.execute(
+            f"SELECT DISTINCT ON (v.licitacion_id) v.licitacion_id, v.baja_pct, v.base, v.adjudicado "
+            f"FROM ({bajas_por_lote_sql()}) v WHERE v.licitacion_id = ANY(%s) AND v.duda IS NULL "
+            "ORDER BY v.licitacion_id, v.baja_pct DESC",
+            (sin_baja,),
+        ).fetchall()
+        tarifas = []
+        if _pide_tarifa(limites):
+            perfil, params = _del_perfil(limites)
+            tarifas = c.execute(
+                "SELECT DISTINCT ON (r.licitacion_id) r.licitacion_id, r.perfil, r.eur_hora, "
+                f"r.documento_id, r.pagina FROM ({TARIFAS_SQL}) r "
+                f"WHERE r.licitacion_id = ANY(%s) AND {perfil} ORDER BY r.licitacion_id, "
+                f"{_distancia_sql('r.eur_hora')}, r.eur_hora DESC",
+                [ids, *params, limites.tarifa_min, limites.tarifa_max],
+            ).fetchall()
+
     por_contrato: dict[str, list[tuple[object, ...]]] = {}
-    for fila in lotes:
-        por_contrato.setdefault(str(fila[0]), []).append(fila)
+    for lote in lotes:
+        por_contrato.setdefault(str(lote[0]), []).append(lote)
 
     def ultima(suyos: list[tuple[object, ...]], columna: int) -> str | None:
         return max((str(x[columna]) for x in suyos if x[columna] is not None), default=None)
 
-    encontrados: dict[str, ContratoEncontrado] = {}
-    for contrato in contratos:
-        suyos = por_contrato.get(str(contrato["id_externo"]), [])
+    datos = {str(contrato["id_externo"]): contrato for contrato in contratos}
+    confirmadas = {str(id_): tuple(resto) for id_, *resto in bajas}
+    leidas = {
+        str(id_): TarifaLeida(perfil=p, eur_hora=eur, documento_id=documento, pagina=pagina)
+        for id_, p, eur, documento, pagina in tarifas
+    }
+    encontrados = []
+    for fila in filas:
+        suyos = por_contrato.get(fila.id, [])
         importes = [x[1] for x in suyos if isinstance(x[1], float)]
         nombres = {str(n) for x in suyos if isinstance(x[4], list) for n in x[4] if n}
-        encontrados[str(contrato["id_externo"])] = ContratoEncontrado(
-            **contrato,
-            fecha_adjudicacion=ultima(suyos, 2),
-            vence=ultima(suyos, 3),
-            adjudicatarias=sorted(nombres),
-            adjudicado=sum(importes) if importes else None,
-            baja_pct=None,
+        baja_pct, base, adjudicado = confirmadas.get(
+            fila.id, (fila.baja_pct, fila.baja_base, fila.baja_adjudicado)
+        )
+        dudas: list[Duda] = ["tecnologia_posible"] if fila.posible else []
+        if fila.baja_duda:
+            dudas.append(fila.baja_duda)
+        encontrados.append(
+            ContratoEncontrado(
+                **datos[fila.id],
+                fecha_adjudicacion=ultima(suyos, 2),
+                vence=ultima(suyos, 3),
+                adjudicatarias=sorted(nombres),
+                adjudicado=sum(importes) if importes else None,
+                baja_pct=baja_pct,
+                baja_base=base,
+                baja_adjudicado=adjudicado,
+                tarifa=leidas.get(fila.id),
+                dudas=dudas,
+            )
         )
     return encontrados

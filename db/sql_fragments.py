@@ -414,6 +414,53 @@ VALID_PAIR_LOTE = (
 BAJA_PCT_SQL = f"(({BASE_COMPARABLE_SQL}) - a.importe_adjudicado) / ({BASE_COMPARABLE_SQL}) * 100"
 
 
+def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE") -> str:
+    """Una fila por contrato y lote con baja calculable.
+
+    Columnas: ``licitacion_id, lote_id, base, adjudicado, baja_pct, duda`` (``NULL`` =
+    confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, los socios de
+    una UTE, que repiten importe, cuentan una vez, y varias adjudicaciones sin lote se
+    suman antes de comparar. Los avisos agregados no entran: juntan contratos ya
+    celebrados, no una puja.
+
+    ``licitaciones`` es la tabla o el CTE del que salen los contratos y ``cumple``, lo que
+    tiene que cumplir alguna adjudicación del lote (alias ``a`` y ``l``).
+    """
+    return f"""
+SELECT t.licitacion_id, t.lote_id, t.base, t.adjudicado,
+       (t.base - t.adjudicado) / t.base * 100 AS baja_pct, t.duda
+FROM (
+    SELECT a.licitacion_id, a.lote_id, max({BASE_COMPARABLE_SQL}) AS base,
+           sum(DISTINCT a.importe_adjudicado) AS adjudicado,
+           CASE WHEN count(DISTINCT a.importe_adjudicado) > 1 THEN 'varias_adjudicaciones'
+                WHEN bool_and({BASE_DECLARADA_SQL}) IS NOT TRUE THEN 'iva_desconocido' END AS duda
+    FROM adjudicaciones a
+    JOIN {licitaciones} l ON l.id_externo = a.licitacion_id
+    LEFT JOIN lotes lo ON lo.id = a.lote_id
+    WHERE a.importe_adjudicado > 0 AND {CON_PRESUPUESTO_BASE_SQL}
+      AND COALESCE(l.estado, '') <> 'AGR'
+    GROUP BY a.licitacion_id, a.lote_id
+    HAVING bool_or({cumple})
+) t
+WHERE t.base > 0 AND t.adjudicado <= t.base * {TOLERANCIA_SOBRECOSTE}
+  AND t.adjudicado >= t.base * {SUELO_PRECIO_UNITARIO}
+"""
+
+
+#: Una fila por precio por hora leído de un pliego. La IA que lo leyó deja el dato en
+#: ``data_json``, que es texto: uno que no sea JSON no puede tumbar la consulta.
+TARIFAS_SQL = """
+SELECT t.licitacion_id, x ->> 'role' AS perfil, (x ->> 'max_rate_eur_hour')::float8 AS eur_hora,
+       (x #>> '{evidence,0,documento_id}')::int AS documento_id,
+       (x #>> '{evidence,0,page_number}')::int AS pagina
+FROM tender_fact_sheets t
+CROSS JOIN LATERAL jsonb_path_query(
+    CASE WHEN t.data_json IS JSON OBJECT THEN t.data_json::jsonb END,
+    '$.rate_cards[*] ? (@.max_rate_eur_hour.type() == "number")'
+) x
+"""
+
+
 def exclude_duplicados_sql(col: str = "l.id_externo") -> str:
     """Cláusula SQL para excluir filas no-canónicas en consultas analíticas.
 

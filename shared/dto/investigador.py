@@ -285,7 +285,11 @@ class ContratoEncontrado(BaseModel):
     adjudicatarias: list[str]
     presupuesto: float | None
     adjudicado: float | None
+    #: La del lote que casa, o la mayor confirmada; con el presupuesto y lo adjudicado
+    #: **de ese lote**, que no son los del contrato.
     baja_pct: float | None
+    baja_base: float | None = None
+    baja_adjudicado: float | None = None
     tarifa: TarifaLeida | None = None
     #: Vacía = comprobado.
     dudas: list[Duda] = Field(default_factory=list)
