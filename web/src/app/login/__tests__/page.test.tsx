@@ -55,6 +55,7 @@ const USUARIO: UsuarioSimulado = {
   is_admin: false,
 };
 
+import { FondoParticulas } from "@/app/(publico)/_components/fondo-particulas";
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
@@ -533,7 +534,7 @@ describe("la puerta", () => {
   it("tiene un titular y el logo lleva a la portada", () => {
     // El logo es del marco, que monta el layout de la ruta.
     render(
-      <MarcoPuerta>
+      <MarcoPuerta fondo={null}>
         <LoginPage />
       </MarcoPuerta>,
     );
@@ -544,12 +545,15 @@ describe("la puerta", () => {
     expect(document.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
   });
 
-  it("no lleva fondo en movimiento", () => {
-    // Retirado el 2026-12-05 (decisión del dueño): la puerta es la composición
-    // en calma de la portada, sin lienzo detrás.
-    render(<LoginPage />);
+  it("el fondo en movimiento va en el marco, nunca detrás del formulario", () => {
+    render(
+      <MarcoPuerta fondo={<FondoParticulas />}>
+        <LoginPage />
+      </MarcoPuerta>,
+    );
 
-    expect(document.querySelector("canvas")).toBeNull();
+    expect(document.querySelector("header canvas")).not.toBeNull();
+    expect(document.querySelector("main canvas")).toBeNull();
   });
 
   it("la nota de invitación enlaza siempre al formulario de la portada", () => {

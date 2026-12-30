@@ -8,12 +8,12 @@ const CURVAS = [150, 104, 64, 30];
 
 /**
  * España con las curvas de nivel del mar, para las bandas pino: detrás del mapa
- * de datos (portada e índice), sola en la puerta y con una comunidad encendida
+ * de datos (portada e índice), sola en el 404 raíz y con una comunidad encendida
  * en su página.
  *
  * Es dibujo: no lleva ningún valor, y por eso la tierra es de un solo tono. Solo
- * se monta desde servidor: los contornos pesan demasiado para el JavaScript del
- * login.
+ * se monta desde servidor: los contornos pesan demasiado para el JavaScript de
+ * una página.
  */
 export function Costa({
   tierra = false,
