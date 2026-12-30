@@ -129,8 +129,8 @@ _LAG_SEMANAL = 168
 #: Antigüedad máxima del dato del feed ATOM de PLACSP. Su cursor es el
 #: ``<updated>`` más reciente de **todas** las entradas del feed, antes de
 #: filtrar por tecnología. PLACSP genera el feed una vez al día, hacia las 20-21 h
-#: de Madrid (medido el 2026-12-30): dos días sin una sola entrada nueva son un
-#: feed parado o un puente (del 24 al 27 de diciembre no generó ninguna tanda).
+#: de Madrid, y algún domingo o festivo ninguna (medido el 2026-12-30): dos días
+#: sin una sola entrada nueva son un feed parado o un fin de semana sin tanda.
 _DATO_PLACSP = 48
 
 #: Inventario de fuentes vivas. Las fuentes ``bulk_YYYYMM`` NO están aquí: son

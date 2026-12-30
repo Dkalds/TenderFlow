@@ -21,8 +21,8 @@ vuelve a cero. Por qué 6 por defecto:
   fichero y se comería la ventana del carril para no traer nada nuevo.
 - PLACSP genera el feed una vez al día, hacia las 20-21 h de Madrid (medido el
   2026-12-30), así que lo normal son cinco pasadas seguidas sin avance. La
-  sexta puede ser un falso positivo si la tanda se retrasa o en un puente: solo
-  cuesta releer el ZIP del mes.
+  sexta puede ser un falso positivo si la tanda se retrasa o un domingo o festivo
+  sin ella: cuesta releer el ZIP y recorta a 15 min el ATOM de esa pasada.
 - El primer respaldo llega a las 24 h del congelamiento, antes de que el
   healthcheck dé el aviso de las 48 h. El aviso sigue saltando —el ATOM sigue
   roto y eso hay que verlo—; el respaldo solo acota cuánto dato se pierde.

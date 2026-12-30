@@ -400,10 +400,11 @@ _Sin ítems abiertos._
 - **Parones de PLACSP, medido el 2026-12-30:**
   - **En origen hay dos.** Cada fichero de la sindicación 643 lleva en el nombre cuándo se generó, y `rel="next"` los encadena: del `…_20261130_201526` se pasa al `…_20261209_211303` y del `…_20261214_201815` al `…_20261222_211033`. En un día normal sale una tanda, entre las 20:00 y las 21:15 de Madrid; tampoco hubo el 13, el 25 y el 26 de diciembre.
   - **Otros días los perdimos nosotros.** Del 26-nov al 1-dic las pasadas paraban en «Preflight de schema» por migraciones sin aplicar (resuelto en #809), y PLACSP sí generó el 27, el 28 y el 30. El 10 y el 11 de diciembre el paso agotó sus 45 minutos sin escribir nada (resuelto en #858).
-  - **Daño:** de las 433 convocatorias con plazo publicadas del 1 al 22 de diciembre, 28 llegaron con 3 días o menos para presentarse y 9 ya vencidas. Leyendo la tanda del 9 a la mañana siguiente habrían sido 15 y 5.
-  - **Por importe:** TED ya había traído antes 81 de las 107 de 221.000 € o más, 19 de las 116 de 60.000 a 221.000 € y 2 de las 210 menores. Lo que un parón retrasa está por debajo del umbral europeo.
+  - **Daño:** de las 433 convocatorias con plazo publicadas del 1 al 22 de diciembre, 28 llegaron con 3 días o menos para presentarse, 9 de ellas ya vencidas. Leyendo la tanda del 9 a la mañana siguiente habrían sido 15, con 5 vencidas.
+  - **Por importe:** TED ya había traído antes 81 de las 107 de 221.000 € o más, 19 de las 116 de 60.000 a 221.000 € y 2 de las 210 menores. De las 331 que solo llegaron por PLACSP, 305 bajan de 221.000 €.
+  - **Queda en código:** el respaldo salta a las 6 pasadas sin avance y el aviso a las 48 h, y los dos se pensaron para un feed continuo. Con una tanda al día, un domingo sin ella los dispara con el feed sano, y la sexta pasada lee con 15 minutos en vez de 35. Ajustarlos a ese ritmo.
 - **Decidido:**
-  - Sin segunda vía para PLACSP por ahora. El buscador y las fichas del portal quedan descartados: su `robots.txt` es `Disallow: /`. El BOE tiene API abierta, pero trae de 0 a 5 licitaciones de TI al día, casi todas estatales.
+  - Sin segunda vía para PLACSP por ahora. El buscador y las fichas del portal quedan descartados: su `robots.txt` es `Disallow: /`. El BOE tiene API abierta, pero trae de 0 a 5 licitaciones de TI al día (aproximado, por el título), casi todas estatales. Los dos hosts oficiales sirven el mismo feed, y los ZIP de respaldo no trajeron ninguna alta en los parones.
   - La identidad de un menor lleva el órgano (`placsp_menores:<ID_PLATAFORMA>:<ContractFolderID>`), y la analítica de competidores los excluye.
   - Una consulta no lleva `fecha_limite`: va a «Próximas», no al Radar.
   - Descartado el índice completo del TACRC: la API candidata no existe y el buscador exige Cloudflare Turnstile. Queda el Pleno, o pedir a Hacienda un listado abierto.
