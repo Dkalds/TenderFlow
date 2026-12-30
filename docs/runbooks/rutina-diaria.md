@@ -51,11 +51,13 @@ arreglo la resuelve por sí mismo; las `fallo-automatico` se cierran solas en ve
 
 ## 4. Fusionar
 
-Un PR `claude/triaje-*` propio se fusiona (squash) si **todos** sus checks están en
-verde sobre su último commit, está al día con `master`, no tiene hilos abiertos y
-cambia menos de 300 líneas de producción. Como mucho uno por ejecución, y no si la
-última entrega (`entrega.yml`) está en rojo o en curso. Si falta algo, se deja abierto
-y se dice qué falta. No se fusiona el PR de nadie más.
+Un hook activa el automerge de cada PR al abrirlo, así que la decisión se toma antes.
+Un PR `claude/triaje-*` propio se abre listo si cambia menos de 300 líneas de
+producción y la última entrega (`entrega.yml`) no está en rojo ni en curso: GitHub lo
+fusiona (squash) con los checks obligatorios en verde y al día con `master`. Si no, se
+abre **en borrador** y se dice qué falta. Si después aparece un hilo o un hallazgo sin
+resolver, se pasa a borrador. Como mucho uno por ejecución. No se fusiona el PR de nadie
+más.
 
 ## 5. Lo que no hace
 
