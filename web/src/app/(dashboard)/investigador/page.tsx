@@ -6,9 +6,9 @@
  *
  * El estado y las llamadas viven en `_hooks/use-investigador.ts`; cada bloque
  * de pantalla, en `_components/`. Aquí queda el orden de la página y qué se ve
- * en cada estado: primero la caja de consulta, debajo una línea con los
- * ejemplos —o, con una consulta hecha, el asistente— y las opciones avanzadas
- * (plegadas), y luego la lista de resultados.
+ * en cada estado: primero la caja de consulta, al pie de su panel los ejemplos
+ * —o, con una consulta hecha, el asistente— y las opciones avanzadas (plegadas),
+ * y luego la lista de resultados.
  *
  * La conversación es la del asistente único de la consola, que se abre a la
  * derecha sin ser modal. Mientras está abierto, en pantalla ancha la página le
@@ -19,7 +19,7 @@
 import { useInvestigador } from "./_hooks/use-investigador";
 import { InvestigadorAsistente } from "./_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "./_components/investigador-config-panel";
-import { ConsultasDeEjemplo, MensajeVacio } from "./_components/investigador-empty";
+import { ConsultasDeEjemplo } from "./_components/investigador-empty";
 import { InvestigadorError, InvestigadorSkeleton } from "./_components/investigador-feedback";
 import { InvestigadorResults } from "./_components/investigador-results";
 import { InvestigadorSearchBar } from "./_components/investigador-search-bar";
@@ -56,31 +56,29 @@ export default function InvestigadorPage() {
           talCual={inv.talCual}
           onBuscarTalCual={inv.buscarTalCual}
           onLeerFrase={inv.leerFrase}
-        />
-
-        <InvestigadorConfigPanel
-          config={inv.config}
-          onChange={inv.updateConfig}
-          models={inv.models}
-          fusionDisponible={inv.fusionDisponible}
         >
-          {inv.showEmpty ? (
-            <ConsultasDeEjemplo onPick={inv.submit} />
-          ) : (
-            <InvestigadorAsistente
-              consulta={inv.consulta}
-              filtros={inv.filtros}
-              seleccion={inv.seleccion}
-              onPreguntar={inv.preguntar}
-              onQuitar={inv.quitarSeleccion}
-              onAbrir={inv.abrirAsistente}
-            />
-          )}
-        </InvestigadorConfigPanel>
+          <InvestigadorConfigPanel
+            config={inv.config}
+            onChange={inv.updateConfig}
+            models={inv.models}
+            fusionDisponible={inv.fusionDisponible}
+          >
+            {inv.showEmpty ? (
+              <ConsultasDeEjemplo onPick={inv.submit} />
+            ) : (
+              <InvestigadorAsistente
+                consulta={inv.consulta}
+                filtros={inv.filtros}
+                seleccion={inv.seleccion}
+                onPreguntar={inv.preguntar}
+                onQuitar={inv.quitarSeleccion}
+                onAbrir={inv.abrirAsistente}
+              />
+            )}
+          </InvestigadorConfigPanel>
+        </InvestigadorSearchBar>
 
-        {inv.showEmpty ? (
-          <MensajeVacio />
-        ) : (
+        {!inv.showEmpty && (
           <div className="min-w-0 space-y-3">
             {inv.loading && <InvestigadorSkeleton />}
             {inv.error != null && <InvestigadorError error={inv.error} onRetry={inv.reintentar} />}
