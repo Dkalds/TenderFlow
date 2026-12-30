@@ -198,20 +198,20 @@ test.describe("Superficie pública sin sesión", () => {
   });
 
   test("todos los CTA de acceso llevan al formulario", async ({ page }) => {
-    // El acceso es por invitación, así que el CTA principal necesita un
-    // destino que funcione siempre. Sus dos versiones anteriores no lo eran:
+    // Sin el acceso concedido no hay cuenta, así que el CTA principal necesita
+    // un destino que funcione siempre. Sus dos versiones anteriores no lo eran:
     // un `mailto:` no hace nada en un escritorio con webmail y dependía de una
     // variable de entorno, y sin ella caía a /login, donde el alta responde
     // 403. Ahora lleva al formulario de la propia página, que persiste la
     // petición en la API.
     //
-    // Son tres —header, hero e intermedio— y se comprueban todos: el valor de
+    // Son cuatro —header, hero, decisiones y dato— y se comprueban todos: el valor de
     // repartirlos es que ninguno sea el que se quedó apuntando al sitio viejo.
     await page.goto("/");
 
     const ctas = page.getByRole("link", { name: "Solicita acceso" });
 
-    expect(await ctas.count()).toBeGreaterThanOrEqual(3);
+    expect(await ctas.count()).toBeGreaterThanOrEqual(4);
     for (const href of await ctas.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
       expect(href).toBe("/#solicitar-acceso");
     }

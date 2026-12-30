@@ -9,9 +9,9 @@ import { CTA_SECUNDARIO } from "./piel-publica";
 
 /**
  * Portada de la landing: la banda pino, a sangre y pegada a la cabecera, con el
- * argumento a la izquierda y el mapa de lo publicado a la derecha.
+ * argumento a la izquierda y el mapa de los concursos en plazo a la derecha.
  *
- * El mapa no es un adorno: son los totales por comunidad que devuelve la API, y
+ * El mapa no es un adorno: son los recuentos por comunidad que devuelve la API, y
  * cada comunidad lleva a su página. Los expedientes reales van justo debajo, en
  * la hoja que monta sobre la banda (`ultimos-publicados.tsx`).
  *
@@ -55,7 +55,8 @@ export function HeroLanding() {
 
 /** Con teclado y lector: la lista de «Explorar» solo trae las primeras comunidades. */
 async function MapaHero() {
-  const { ccaa } = await obtenerHubs();
+  const { ccaa, en_plazo } = await obtenerHubs();
   if (ccaa.length === 0) return null;
-  return <MapaBanda ccaa={ccaa} className="xl:-mr-16" />;
+  // Sin el recuento de abiertos, el mapa enseña el total y lo llama por su nombre.
+  return <MapaBanda ccaa={ccaa} enPlazo={!!en_plazo} className="xl:-mr-16" />;
 }

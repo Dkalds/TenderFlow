@@ -266,7 +266,12 @@ def test_los_hubs_aplican_el_umbral_de_volumen(client, corpus):
     cuerpo = client.get(f"{_PUBLICO}/hubs").json()
 
     assert cuerpo["ccaa"] == [
-        {"slug": "comunidad-de-madrid", "nombre": "Comunidad de Madrid", "total": 3}
+        {
+            "slug": "comunidad-de-madrid",
+            "nombre": "Comunidad de Madrid",
+            "total": 3,
+            "en_plazo": 3,
+        }
     ]
     assert [h["codigo"] for h in cuerpo["cpv"]] == ["72000000"]
     assert [h["slug"] for h in cuerpo["organo"]] == ["ayuntamiento-de-segovia"]

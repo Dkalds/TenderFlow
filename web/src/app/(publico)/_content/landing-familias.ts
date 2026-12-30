@@ -4,8 +4,7 @@
  *
  * Es la única enumeración de las familias en la superficie pública. El canon es
  * `config/keywords.py` (`TECH_CATEGORIAS`): trece fabricantes y doce
- * categorías, con su etiqueta legible. Si cambia allí, cambia aquí y el conteo
- * de `familiasTitulo` en `landing.ts`.
+ * categorías, con su etiqueta legible. Si cambia allí, cambia aquí.
  */
 
 export const FABRICANTES_LANDING: string[] = [
