@@ -3,34 +3,49 @@
 Los triggers de ``v234`` anotan cada fila que toca una transacción, pero solo si
 esa transacción llamó a :func:`activar`. ``scheduler/reparacion_protegida.py`` lo
 usa para comprobar cada lote antes de confirmarlo y para deshacer los ya hechos.
+
+Las tablas de :data:`_SIN_TRIGGER` no lo tienen: una reparación las escribe con
+:func:`borrar` y :func:`cambiar`, que anotan en la misma sentencia (ADR-043).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from db.database import connect
+from db.database import connect, connect_read
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
 
-#: Tablas anotadas que nombran a personas (autónomos en sus nombres y NIF). Lo que
-#: el diario guarda de ellas caduca siempre; lo borrado de las demás se conserva.
-TABLAS_PERSONALES: Final = (
+#: Tablas de las que también caduca lo borrado; de las demás se conserva. Las que
+#: nombran a personas (autónomos en sus nombres y NIF), y la etiqueta que se quita al
+#: retirar una fila del radar: lo que se cambió en la fila caduca, y ella sola no la devuelve.
+TABLAS_QUE_CADUCAN: Final = (
     "adjudicaciones",
     "empresa_aliases",
     "empresa_review_queue",
     "empresas",
+    "licitacion_tecnologia_score",
     "ute_miembros",
 )
 
-#: Las tablas con trigger en ``v234``, las únicas que :func:`deshacer` escribe, y sus
-#: columnas que nombran a una empresa.
+#: Las que se anotan sin trigger, y su clave. De las tres que pierden filas no cuelga
+#: ninguna otra con ``ON DELETE CASCADE``: su sentencia anota todo lo que se borra.
+_SIN_TRIGGER: Final[dict[str, tuple[str, ...]]] = {
+    "contrato_eventos": ("id",),
+    "licitacion_tecnologia_score": ("licitacion_id", "tecnologia"),
+    "licitaciones": ("id_externo",),
+    "licitaciones_history": ("id",),
+}
+
+#: Las tablas que :func:`deshacer` escribe, y sus columnas que nombran a una empresa.
 _TABLAS: Final[dict[str, tuple[str, ...]]] = {
+    **dict.fromkeys(_SIN_TRIGGER, ()),
     "adjudicaciones": ("empresa_id",),
     "empresa_aliases": ("empresa_id",),
     "empresa_review_queue": ("candidato_empresa_id", "empresa_resuelta_id"),
@@ -71,6 +86,54 @@ def activar(conn: _PgConnAdapter, corrida: str) -> None:
     conn.execute("SELECT set_config('tenderflow.reparacion', %s, true)", (corrida,))
 
 
+#: Sin :func:`activar` sale ``NULL`` y la columna no lo admite: no se escribe nada.
+_CORRIDA_SQL: Final = "NULLIF(current_setting('tenderflow.reparacion', true), '')"
+
+
+def _clave_sql(tabla: str, alias: str) -> str:
+    campos = ", ".join(f"'{c}', {alias}.{c}" for c in _SIN_TRIGGER[tabla])
+    return f"jsonb_build_object({campos})"
+
+
+def borrar(
+    conn: _PgConnAdapter, tabla: str, condicion: str, parametros: Sequence[object] = ()
+) -> int:
+    """Borra las filas de ``tabla`` (alias ``t``) que cumplen ``condicion`` y las anota."""
+    return int(
+        conn.execute(
+            f"WITH fuera AS (DELETE FROM {tabla} t WHERE {condicion} RETURNING t.*) "
+            "INSERT INTO diario_reparaciones (corrida, tabla, clave, op, antes) "
+            f"SELECT {_CORRIDA_SQL}, %s, {_clave_sql(tabla, 'f')}, 'D', to_jsonb(f) FROM fuera f",
+            (*parametros, tabla),
+        ).rowcount
+    )
+
+
+def cambiar(
+    conn: _PgConnAdapter,
+    tabla: str,
+    valores: Mapping[str, str | None],
+    condicion: str,
+    parametros: Sequence[object] = (),
+) -> int:
+    """Pone ``valores`` en las filas de ``tabla`` (alias ``t``) y anota solo esas columnas."""
+    clave = _SIN_TRIGGER[tabla]
+    columnas = (*clave, *valores)
+    return int(
+        conn.execute(
+            f"WITH previas AS (SELECT {', '.join(columnas)} FROM {tabla} t "
+            f"WHERE {condicion} FOR UPDATE), "
+            f"nuevas AS (UPDATE {tabla} t SET {', '.join(f'{c} = %s' for c in valores)} "
+            f"FROM previas p WHERE {' AND '.join(f't.{c} = p.{c}' for c in clave)} "
+            f"RETURNING {', '.join(f't.{c}' for c in columnas)}) "
+            "INSERT INTO diario_reparaciones (corrida, tabla, clave, op, antes, despues) "
+            f"SELECT {_CORRIDA_SQL}, %s, {_clave_sql(tabla, 'n')}, 'U', to_jsonb(p), to_jsonb(n) "
+            f"FROM previas p JOIN nuevas n USING ({', '.join(clave)})",
+            (*parametros, *valores.values(), tabla),
+        ).rowcount
+    )
+
+
 def cambios(conn: _PgConnAdapter) -> list[Cambio]:
     """Lo anotado por esta transacción, en orden."""
     return [
@@ -80,6 +143,17 @@ def cambios(conn: _PgConnAdapter) -> list[Cambio]:
             "WHERE tx = txid_current() ORDER BY id"
         ).fetchall()
     ]
+
+
+def anotados(corrida: str) -> int:
+    """Cuántos cambios de ``corrida`` y de las que empiezan por ella quedan, deshechos o no."""
+    with connect_read() as conn:
+        fila = conn.execute(
+            "SELECT count(*) FROM diario_reparaciones "
+            "WHERE corrida = %(corrida)s OR starts_with(corrida, %(corrida)s || ':')",
+            {"corrida": corrida},
+        ).fetchone()
+    return int(fila[0]) if fila else 0
 
 
 @dataclass(frozen=True)

@@ -46,9 +46,8 @@ def _dia(dias: int) -> str:
 def _contrato(db, lic_id: str, *, vence_en: int, importe: float = 80_000.0, **campos) -> int:
     from db.database import connect_read
 
-    insert_contract(
-        db, lic_id, "Rival SL", nif=_NIF, fecha_fin=_dia(vence_en), adjudicado=importe, **campos
-    )
+    campos = {"fecha_adjudicacion": _dia(-5), "adjudicado": importe, **campos}
+    insert_contract(db, lic_id, "Rival SL", nif=_NIF, fecha_fin=_dia(vence_en), **campos)
     resolve(db)
     with connect_read() as c:
         fila = c.execute(
@@ -147,6 +146,68 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
     texto = buzon.mensajes[-1].text
     assert "V-89" in texto
     assert not any(lic_id in texto for lic_id in ("V-30", "V-60", "V-95"))
+
+
+def test_lo_que_trae_una_carga_de_historico_no_es_una_adjudicacion_nueva(db, buzon: _Buzon) -> None:
+    from db.database import connect
+    from db.events import get_events
+    from db.repositories.cuentas import CuentasRepository
+
+    organo = "Ayuntamiento de Prueba"
+    empresa = _contrato(db, "H-RECIENTE", vence_en=400, organo=organo)
+    _contrato(db, "H-2024", vence_en=400, organo=organo, fecha_adjudicacion="2024-11-05")
+    _contrato(db, "H-2024-VENCE", vence_en=40, organo=organo, fecha_adjudicacion="2024-11-06")
+    for lic_id, tocada in (("H-SIN-FECHA", _dia(-3)), ("H-SIN-FECHA-2024", "2024-11-05")):
+        _contrato(db, lic_id, vence_en=400, organo=organo, fecha_adjudicacion=None)
+        with connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_actualizacion_fuente = %s WHERE id_externo = %s",
+                (tocada, lic_id),
+            )
+    _, _, org = _vigilar(empresa, "historico")
+    CuentasRepository().follow(organization_id=org, organo_nombre=organo, user_id=None)
+
+    assert _pasada() == 1
+    texto = buzon.mensajes[0].text
+    nuevas, vencimientos = texto.split("H-2024-VENCE")[0], texto
+    assert "Adjudicaciones nuevas (2)" in nuevas
+    assert "Contrato H-RECIENTE" in nuevas and "Contrato H-SIN-FECHA\n" in nuevas
+    assert "Contrato H-2024\n" not in texto and "H-SIN-FECHA-2024" not in texto
+    # Que venza en 40 días sí es noticia, se adjudicara cuando se adjudicara.
+    assert "H-2024-VENCE" in vencimientos
+    con_evento = {
+        i for i in ("H-RECIENTE", "H-2024", "H-2024-VENCE") if get_events("licitacion", i)
+    }
+    assert con_evento == {"H-RECIENTE"}
+
+
+def test_pscp_publica_hoy_adjudicaciones_de_hace_medio_ano(db, buzon: _Buzon) -> None:
+    from db.database import connect
+
+    empresa = _contrato(db, "P-TARDIA", vence_en=400, fecha_adjudicacion=_dia(-190))
+    _contrato(db, "P-HISTORICO", vence_en=400, fecha_adjudicacion=_dia(-190))
+    # Un lote que rescata una relectura: la fuente lo publicó hace meses.
+    _contrato(db, "P-RESCATADA", vence_en=400, fecha_adjudicacion=_dia(-110))
+    # La misma fecha en otra fuente no dice nada: allí la marca cambia por cualquier cosa.
+    _contrato(db, "P-PLACSP", vence_en=400, fecha_adjudicacion=_dia(-190))
+    with connect() as c:
+        for lic_id, fuente, tocada in (
+            ("P-TARDIA", "pscp", _dia(-1)),
+            ("P-HISTORICO", "pscp", _dia(-168)),
+            ("P-RESCATADA", "pscp", _dia(-100)),
+            ("P-PLACSP", "placsp", _dia(-1)),
+        ):
+            c.execute(
+                "UPDATE licitaciones SET fuente = %s, fecha_actualizacion_fuente = %s"
+                " WHERE id_externo = %s",
+                (fuente, tocada, lic_id),
+            )
+    _vigilar(empresa, "pscp-tardia")
+
+    assert _pasada() == 1
+    texto = buzon.mensajes[0].text
+    assert "P-TARDIA" in texto
+    assert not any(i in texto for i in ("P-HISTORICO", "P-RESCATADA", "P-PLACSP"))
 
 
 @pytest.mark.parametrize(

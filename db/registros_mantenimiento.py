@@ -26,6 +26,9 @@ VIGIA: Final = "vigia_turnos"
 #: Estado de una reparación masiva (``scheduler.reparacion_protegida.Estado``);
 #: el periodo es ``<nombre>:v<versión>``.
 REPARACION: Final = "reparacion"
+#: Estado de una relectura de la fuente (``scheduler.relecturas.Estado``); el periodo es
+#: su nombre.
+RELECTURA: Final = "relectura"
 #: Lo último que ``scheduler/jobs/cambios_solos.py`` dejó en una flag; el periodo es
 #: la flag.
 CAMBIO: Final = "cambio_solo"

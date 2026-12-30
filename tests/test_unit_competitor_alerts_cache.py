@@ -30,6 +30,7 @@ def test_consulta_una_vez_por_empresa_y_no_mezcla_organizaciones():
         "titulo": "Soporte",
         "organo_contratacion": "Ayto",
         "cpv": "72",
+        "es_noticia": True,
     }
     cuerpos: dict[str, str] = {}
     with (

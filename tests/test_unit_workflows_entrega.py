@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from scripts import comparar_puntuacion, ensayo_migracion, entregas
+from scripts import alcance_ci, comparar_puntuacion, ensayo_migracion, entregas
 
 _REPO = Path(__file__).resolve().parents[1]
 _WORKFLOWS = _REPO / ".github" / "workflows"
@@ -402,7 +402,7 @@ RENOVATE = json.loads((_REPO / "renovate.json").read_text(encoding="utf-8"))
 
 
 def test_renovate_espera_a_todos_los_checks() -> None:
-    """``platformAutomerge`` fusionaría con los dos obligatorios y lint en rojo."""
+    """``platformAutomerge`` solo esperaría a los checks del ruleset, que se mantiene a mano."""
     assert RENOVATE["automerge"] is False
     assert RENOVATE["platformAutomerge"] is False
     assert RENOVATE.get("ignoreTests", False) is False
@@ -481,7 +481,10 @@ def test_el_e2e_de_acceso_corre_en_todos_los_pr() -> None:
     """Lo que se exige a credenciales y BD además de los 30 días."""
     assert (_REPO / "web" / "e2e" / "login.spec.ts").exists()
     e2e = _leer("ci.yml")["jobs"]["frontend-e2e-partes"]
-    assert "if" not in e2e
+    # Su única condición es `base`, que un PR nunca apaga, toque lo que toque.
+    assert e2e["if"] == "${{ !cancelled() && needs.cambios.outputs.base != 'false' }}"
+    for rutas in ([], ["docs/x.md"], ["shared/auth_core.py"], ["requirements-api.txt"]):
+        assert alcance_ci.alcance_pr(rutas)["base"] is True
     # Todas las specs, sin filtro por fichero.
     assert any(
         p.get("run", "").startswith("npx playwright test --project=chromium --shard=")

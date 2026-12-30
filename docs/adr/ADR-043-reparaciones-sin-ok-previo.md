@@ -14,7 +14,7 @@ tags: [adr]
 # ADR-043 — Reparaciones de datos sin OK previo
 
 - **Estado:** aceptado
-- **Fecha:** 2026-12-30
+- **Fecha:** 2026-12-30 (revisado el mismo día: ver «Revisión» al final)
 - **Implementa:** `scheduler/reparacion_protegida.py`, `db/diario_reparaciones.py`,
   la migración `v234_diario_reparaciones` y las entradas `rehacer` y `deshacer` de
   `reprocesos.yml`.
@@ -74,7 +74,7 @@ olvidase no se podría deshacer. El disparador anota también los borrados en ca
 - El diario guarda hasta 30 días datos que pueden ser personales (NIF de autónomos,
   nombres). Está cerrado a la API de datos de Supabase y oculto en el servidor MCP.
   Pasado ese plazo ya no se puede deshacer; las filas borradas sin datos personales
-  no caducan.
+  no caducan, salvo las etiquetas de tecnología (segunda revisión, al final).
 - Una reparación grande tarda varias noches: la de empresas, el ensayo y otras cinco.
 - `v234` añade funciones y disparadores a tablas en uso, así que no es aditiva: hay
   que aplicarla una vez con `migrate.yml` ([ADR-042](ADR-042-entrega-automatica-tras-ci.md)).
@@ -82,3 +82,35 @@ olvidase no se podría deshacer. El disparador anota también los borrados en ca
 - Lo que no se pudo arreglar lo cuenta el informe mensual.
 - Una reparación con las comprobaciones mal escritas pasaría el ensayo. El tope y
   los 30 días de diario acotan el daño; no lo evitan.
+
+## Revisión 2026-12-30: tablas sin disparador
+
+Las reparaciones de historial, eventos y filas fuera del radar escriben en
+`contrato_eventos`, `licitaciones_history`, `licitacion_tecnologia_score` y
+`licitaciones`, que no tienen disparador del diario. En esas cuatro, y solo en esas, lo
+anota la misma sentencia que escribe: `borrar` y `cambiar`, en
+`db/diario_reparaciones.py`.
+
+Contradice la alternativa que arriba se descartó, y se acepta porque aquí no aplica su
+motivo: de lo que se borra no cuelga ninguna clave foránea (lo exige
+`tests/test_reparaciones_datos.py`), así que no hay cascada que se pierda, y sin corrida
+activa la sentencia falla entera en vez de escribir sin anotar. A cambio, la ingesta no
+paga un disparador en `licitaciones`, la tabla que más escribe, y no hace falta otra
+migración no aditiva. Una reparación que borre de una tabla con cascadas sigue
+necesitando el disparador.
+
+## Revisión 2026-12-30: deshacer es todo o nada
+
+Sacar una fila del radar la cambia y borra su etiqueta de tecnología. A los 30 días la
+purga se llevaba el cambio y conservaba el borrado, así que `deshacer` devolvía la
+etiqueta a una fila que seguía fuera, y terminaba en verde.
+
+Ahora la etiqueta caduca a la vez que el cambio (se vuelve a calcular), y cada reparación
+guarda cuántos cambios anotó: si el diario tiene menos, `deshacer` no toca nada y falla
+con `reparacion_caducada`. El historial y los eventos se siguen pudiendo deshacer siempre:
+sus reparaciones solo borran, y eso no caduca.
+
+La comprobación vale para empezar. Un deshacer que se corta a mitad se termina
+repitiéndolo, y entonces no se vuelve a comprobar, porque la purga se lleva lo ya deshecho
+y su falta no dice nada. Si se deja a medias más de 30 días desde la reparación, lo que
+quedaba de los cambios que caducan se queda reparado.

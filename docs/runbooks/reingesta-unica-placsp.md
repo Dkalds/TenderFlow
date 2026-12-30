@@ -6,9 +6,12 @@ Nació como el ítem V2 del [plan 2026-10](../plans/2026-10-plan-foco-piloto.md)
 con la fase 4 del [RFC de identidad](../rfc/2026-10-24-rfc-identidad-placsp-organo-expediente.md).
 
 **Estado**: **ejecutada** del 2026-10-31 15:37 al 2026-11-01 02:19 UTC (2025-01 a
-2026-10, unas 10 h 40 min, por la vía (b) de «Pasos»). Se repite con estos mismos
-pasos cuando un cambio del parser tiene que llegar al histórico. Escribe en
-producción: la lanza el propietario (AGENTS.md §6).
+2026-10, unas 10 h 40 min, por la vía (b) de «Pasos»). Desde el 2026-12-30, cuando un
+cambio del parser tiene que llegar al histórico, basta con subir la versión de
+`relectura-placsp`: relee un mes por noche y lo comprueba
+([reprocesos.md](reprocesos.md#relecturas-de-la-fuente)). Los pasos de abajo quedan para
+una reingesta entera que no pueda esperar; escribe en producción y la lanza el
+propietario (AGENTS.md §6).
 
 ---
 

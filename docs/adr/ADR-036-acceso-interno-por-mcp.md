@@ -323,8 +323,9 @@ Donde el texto de arriba diga otra cosa, manda esto:
    consulta, no de cada conexión.
 2. **Rol propio para el servicio.** `tenderflow_mcp_app` sustituye al rol de la app en
    la `DATABASE_URL` del MCP: escribe solo en OAuth, auditoría, cuota, 2FA y avisos
-   operativos, y la RLS le afecta. El rol se crea solo; activarlo es del propietario (runbook, paso 6). Con un
-   rol que se salte la RLS, el arranque en prod rechaza `MCP_CLIENTES_ENABLED`.
+   operativos, y la RLS le afecta. El rol se crea solo y sin login; el propietario lo
+   activó el 2026-12-30 (runbook, paso 6). Con un rol que se salte la RLS, el
+   arranque en prod rechaza `MCP_CLIENTES_ENABLED`.
 3. **Cadena de auditoría propia.** Las filas `mcp.*` van a `mcp_audit_log` (`v232`), con
    el mismo mecanismo que `audit_log`: eran el 85 % de ella en diciembre y competían por
    su candado. En administración, si la fila no se puede escribir, la tool no entrega ni
