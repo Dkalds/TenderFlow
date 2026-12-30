@@ -23,7 +23,7 @@ from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import ColumnElement, and_, bindparam, func, literal_column, or_, text
 
 from db.audit import log_event
@@ -135,6 +135,21 @@ class WatchlistRule(BaseModel):
     excluir_cpvs: list[str] = Field(default_factory=list)
     webhook_id: int | None = None
 
+    @field_validator(
+        "ccaas",
+        "provincias",
+        "cpvs",
+        "tecnologias",
+        "excluir_organos",
+        "excluir_cpvs",
+        mode="before",
+    )
+    @classmethod
+    def _none_como_lista_vacia(cls, value: object) -> object:
+        # Postgres devuelve NULL en columnas TEXT[] sin informar; al validar
+        # filas crudas (ej. avisos_renovacion_segmento) se normaliza a [].
+        return [] if value is None else value
+
     @property
     def ccaas_efectivas(self) -> tuple[str, ...]:
         valores = [*([] if not self.ccaa else [self.ccaa]), *self.ccaas]
@@ -153,7 +168,14 @@ class WatchlistRule(BaseModel):
     @property
     def tecnologias_efectivas(self) -> tuple[str, ...]:
         valores = [*([] if not self.tecnologia else [self.tecnologia]), *self.tecnologias]
-        return tuple(dict.fromkeys(v.strip().upper() for v in valores if v and v.strip()))
+        # Conserva la capitalización original (ej. «Oracle», «Salesforce»):
+        # `tecnologia_en_csv` compara sin plegar caja.
+        vistos: dict[str, str] = {}
+        for v in valores:
+            limpio = v.strip()
+            if limpio and limpio.lower() not in vistos:
+                vistos[limpio.lower()] = limpio
+        return tuple(vistos.values())
 
     @property
     def usuario_radar(self) -> int | None:
@@ -373,12 +395,12 @@ def _fila_a_regla(row: FilaRegla, user_id: int | None = None) -> WatchlistRule:
     return WatchlistRule.model_validate(
         {
             **row,
-            "ccaas": list(row["ccaas"] or ()),
-            "provincias": list(row["provincias"] or ()),
-            "cpvs": list(row["cpvs"] or ()),
-            "tecnologias": list(row["tecnologias"] or ()),
-            "excluir_organos": list(row["excluir_organos"] or ()),
-            "excluir_cpvs": list(row["excluir_cpvs"] or ()),
+            "ccaas": list(row.get("ccaas") or ()),
+            "provincias": list(row.get("provincias") or ()),
+            "cpvs": list(row.get("cpvs") or ()),
+            "tecnologias": list(row.get("tecnologias") or ()),
+            "excluir_organos": list(row.get("excluir_organos") or ()),
+            "excluir_cpvs": list(row.get("excluir_cpvs") or ()),
             "user_id": user_id or row.get("user_id"),
         }
     )

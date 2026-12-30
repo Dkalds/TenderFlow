@@ -46,7 +46,10 @@ def upgrade() -> None:
         DO $$
         BEGIN
             IF NOT EXISTS (
-                SELECT 1 FROM pg_constraint WHERE conname = 'fk_watchlist_rules_webhook_id'
+                SELECT 1
+                FROM pg_constraint
+                WHERE conname = 'fk_watchlist_rules_webhook_id'
+                  AND conrelid = 'watchlist_rules'::regclass
             ) THEN
                 ALTER TABLE watchlist_rules
                 ADD CONSTRAINT fk_watchlist_rules_webhook_id
