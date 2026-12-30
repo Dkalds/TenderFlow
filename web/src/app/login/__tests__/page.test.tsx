@@ -106,7 +106,7 @@ function entrarConContrasena() {
 describe("orden de los caminos de entrada", () => {
   it("Google se ofrece antes que el formulario de cuenta local", () => {
     // Es el acceso recomendado: el que menos falla y el único que no exige
-    // recordar una contraseña. El E2E comprueba lo mismo sobre el build.
+    // recordar una contraseña.
     render(<LoginPage />);
 
     const google = screen.getByRole("button", { name: "Continuar con Google" });
@@ -402,6 +402,36 @@ describe("lo que trae la URL", () => {
     render(<LoginPage />);
 
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("canje de la invitación al entrar", () => {
+  /** Peticiones de canje que salen al entrar con contraseña. */
+  async function canjesAlEntrar() {
+    const fetch = vi.fn(async (..._llamada: unknown[]) => respuesta(200, { user_id: 1 }));
+    vi.stubGlobal("fetch", fetch);
+    render(<LoginPage />);
+    entrarConContrasena();
+    // El destino se fija después del canje: cuando el botón vuelve a estar activo, ya ha terminado.
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled());
+    return fetch.mock.calls
+      .filter(([url]) => String(url).endsWith("/api/v1/organizations/invitations/accept"))
+      .map(([, init]) => init as RequestInit);
+  }
+
+  it("con «?invitacion=» manda ese token a aceptar", async () => {
+    query.actual = "invitacion=tok3n";
+
+    const canjes = await canjesAlEntrar();
+
+    expect(canjes).toHaveLength(1);
+    expect(canjes[0]!.method).toBe("POST");
+    expect(JSON.parse(String(canjes[0]!.body))).toEqual({ token: "tok3n" });
+  });
+
+  it("sin invitación no canjea nada", async () => {
+    expect(await canjesAlEntrar()).toEqual([]);
   });
 });
 

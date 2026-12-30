@@ -16,11 +16,6 @@ describe("TenderFlowLogo", () => {
     expect(screen.queryByText("Sector público")).toBeNull();
   });
 
-  it("renders the TF mark svg", () => {
-    const { container } = render(<TenderFlowLogo />);
-    expect(container.querySelector("svg")).toBeInTheDocument();
-  });
-
   it("respects a custom boxSize (icon scales with it)", () => {
     const { container } = render(<TenderFlowLogo boxSize={26} />);
     const svg = container.querySelector("svg");

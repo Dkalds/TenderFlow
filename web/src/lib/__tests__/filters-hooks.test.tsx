@@ -99,22 +99,19 @@ describe("useFiltersQueryString / useWithFilters", () => {
 // update queue, so we fully drain it here rather than let it bleed into the
 // read-only tests above.
 describe("useFilters setters", () => {
-  it("invokes every setter without throwing and updates the URL", async () => {
+  it("vaciar un filtro con null quita su clave de la URL y no toca las demás", async () => {
     const onUrlUpdate = vi.fn();
     const { result } = renderHook(() => useFilters(), {
-      wrapper: withNuqsTestingAdapter({ onUrlUpdate }),
+      wrapper: withNuqsTestingAdapter({
+        searchParams: "?q=obras&importe_min=5000&fecha_desde=2024-01-01&fecha_hasta=2024-02-01",
+        onUrlUpdate,
+      }),
     });
     await act(async () => {
-      result.current.setQ("nuevo");
-      result.current.setEstados(["PUB"]);
-      result.current.setCcaas(["MD"]);
-      result.current.setTecnologias(["IA"]);
-      result.current.setImporteMin(5000);
       result.current.setImporteMin(null);
-      result.current.setRango({ desde: "2024-01-01", hasta: "2024-02-01" });
       result.current.setRango({ desde: null, hasta: null });
-      result.current.resetFilters();
     });
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].queryString).toBe("?q=obras");
   });
 });

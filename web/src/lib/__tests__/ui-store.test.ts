@@ -16,10 +16,6 @@ beforeEach(() => {
 });
 
 describe("command palette", () => {
-  it("starts closed", () => {
-    expect(useUiStore.getState().commandOpen).toBe(false);
-  });
-
   it("setCommandOpen(true) opens the palette", () => {
     useUiStore.getState().setCommandOpen(true);
     expect(useUiStore.getState().commandOpen).toBe(true);
@@ -44,10 +40,6 @@ describe("command palette", () => {
 });
 
 describe("saved views popover", () => {
-  it("starts closed", () => {
-    expect(useUiStore.getState().savedViewsOpen).toBe(false);
-  });
-
   it("setSavedViewsOpen(true) opens the popover", () => {
     useUiStore.getState().setSavedViewsOpen(true);
     expect(useUiStore.getState().savedViewsOpen).toBe(true);

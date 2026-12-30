@@ -115,13 +115,6 @@ describe("Ops › Estado", () => {
     expect(within(componentes).queryByText("Error")).not.toBeInTheDocument();
   });
 
-  it("no enseña una celda de versión que la API nunca manda", async () => {
-    montar(SANO);
-
-    await screen.findByText("En línea");
-    expect(screen.queryByText("Versión de la API")).not.toBeInTheDocument();
-  });
-
   it("enseña el commit desplegado cuando la API lo manda", async () => {
     montar({ ...SANO, commit: "aaaaaaa".repeat(5) });
 

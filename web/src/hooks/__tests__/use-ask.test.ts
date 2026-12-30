@@ -217,7 +217,9 @@ describe("useChat", () => {
 
   it("attaches fuentes and degraded metadata to the assistant turn", async () => {
     const fuentes = [{ id_externo: "EXP-1", titulo: "T", chunks: [{ chunk_index: 0, texto: "frag" }] }];
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "respuesta", fuentes, degraded: null }));
+    // `degraded` es lo que avisa de que la respuesta es parcial.
+    const degraded = { reason: "sin_proveedor", docs: [] };
+    mockStreamAsk.mockResolvedValue(makeResult({ answer: "respuesta", fuentes, degraded }));
 
     const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
 
@@ -228,6 +230,7 @@ describe("useChat", () => {
     const last = result.current.messages[1];
     expect(last.content).toBe("respuesta");
     expect(last.fuentes).toEqual(fuentes);
+    expect(last.degraded).toEqual(degraded);
   });
 
   it("sets error and drops the empty assistant placeholder on failure", async () => {
@@ -404,6 +407,26 @@ describe("useChat — resumen del expediente", () => {
     expect(result.current.error).toBe(rechazo);
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0].role).toBe("user");
+  });
+
+  it("si «Regenerar» falla a medias, vuelve el resumen que había", async () => {
+    mockStreamResumen.mockResolvedValueOnce(makeResult({ answer: "Primero" }));
+    mockStreamResumen.mockImplementationOnce(async ({ onToken }) => {
+      onToken("Segundo a med");
+      throw new Error("se cortó");
+    });
+    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+
+    await act(async () => {
+      await result.current.resumir({ idExterno: "EXP-1", titulo: "T" });
+    });
+    await act(async () => {
+      await result.current.regenerarResumen(1);
+    });
+
+    expect(result.current.error?.message).toBe("se cortó");
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[1].content).toBe("Primero");
   });
 });
 

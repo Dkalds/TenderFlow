@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 
 describe("Table components", () => {
-  it("renders a full table without crashing", () => {
+  it("monta una tabla semántica completa dentro de su contenedor con desplazamiento", () => {
     render(
       <Table>
         <TableCaption>Listado de licitaciones</TableCaption>
@@ -35,49 +35,13 @@ describe("Table components", () => {
       </Table>,
     );
 
-    expect(screen.getByText("Listado de licitaciones")).toBeInTheDocument();
-    expect(screen.getByText("Nombre")).toBeInTheDocument();
-    expect(screen.getByText("Proyecto A")).toBeInTheDocument();
-  });
-
-  it("Table renders a table element inside a scroll container", () => {
-    const { container } = render(<Table />);
-    expect(container.querySelector("table")).toBeInTheDocument();
-  });
-
-  it("TableHeader renders a thead element", () => {
-    render(
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Col</TableHead>
-          </TableRow>
-        </TableHeader>
-      </Table>,
-    );
-    expect(document.querySelector("thead")).toBeInTheDocument();
-  });
-
-  it("TableBody renders a tbody element", () => {
-    render(
-      <Table>
-        <TableBody>
-          <TableRow>
-            <TableCell>data</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>,
-    );
-    expect(document.querySelector("tbody")).toBeInTheDocument();
-  });
-
-  it("TableCaption renders a caption element", () => {
-    render(
-      <Table>
-        <TableCaption>Caption text</TableCaption>
-      </Table>,
-    );
-    expect(document.querySelector("caption")).toBeInTheDocument();
+    // La tabla se desplaza dentro de su contenedor, no en la página.
+    expect(screen.getByRole("table").parentElement).toHaveClass("overflow-auto");
+    expect(screen.getByText("Listado de licitaciones").tagName).toBe("CAPTION");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.getByText("Nombre").closest("thead")).toBeInTheDocument();
+    expect(screen.getByText("Proyecto A").closest("tbody")).toBeInTheDocument();
   });
 
   it("applies custom className to Table", () => {

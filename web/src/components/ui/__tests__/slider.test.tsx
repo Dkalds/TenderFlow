@@ -3,11 +3,6 @@ import { render, screen } from "@testing-library/react";
 import { Slider } from "@/components/ui/slider";
 
 describe("Slider", () => {
-  it("renders a slider element", () => {
-    render(<Slider aria-label="importe" defaultValue={[50]} max={100} />);
-    expect(screen.getByRole("slider")).toBeInTheDocument();
-  });
-
   it("reflects the default value on the thumb", () => {
     render(<Slider aria-label="importe" defaultValue={[30]} max={100} />);
     expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "30");

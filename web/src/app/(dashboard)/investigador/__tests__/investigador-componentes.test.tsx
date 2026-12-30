@@ -395,6 +395,10 @@ describe("InvestigadorResults", () => {
 
     // El código del CSV llega al pedirlo, no con la pantalla.
     await waitFor(() => expect(descargarBlob).toHaveBeenCalledTimes(1));
+    const csv: string = await descargarBlob.mock.calls[0][1].text();
+    const filas = csv.split("\n").slice(1);
+    expect(filas).toHaveLength(1);
+    expect(filas[0]).toMatch(/^"EXP 1\/2026";"Mantenimiento de licencias SAP";.*;"fts"$/);
   });
 
   it("marca en la lista los resultados que ya son del asistente, y cierra el cupo al resto", () => {
@@ -645,11 +649,30 @@ describe("InvestigadorConfigPanel", () => {
     render(<InvestigadorConfigPanel {...base} onChange={onChange} fusionDisponible={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Opciones avanzadas" }));
     const deslizador = await screen.findByRole("slider", { name: "Resultados" });
+    // El puntero lo atiende la raíz del deslizador. jsdom no maqueta: sin un
+    // ancho, cualquier posición daría el mismo valor.
+    const raiz = deslizador.parentElement!.closest<HTMLElement>("[data-orientation]")!;
+    vi.spyOn(raiz, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 490, 10));
+    vi.spyOn(raiz, "setPointerCapture").mockImplementation(() => {});
+    vi.spyOn(raiz, "releasePointerCapture").mockImplementation(() => {});
+    vi.spyOn(raiz, "hasPointerCapture").mockReturnValue(true);
 
-    // Cada flecha es un cambio terminado para Radix: se aplica una vez por
-    // tecla. Lo que no puede pasar es aplicar en cada paso de un arrastre;
-    // eso lo cubre `onValueCommit`, que es lo único que llama a `onChange`.
-    fireEvent.keyDown(deslizador, { key: "ArrowRight" });
+    fireEvent.pointerDown(raiz, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(raiz, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerMove(raiz, { clientX: 300, pointerId: 1 });
+    expect(deslizador).toHaveAttribute("aria-valuenow", "31");
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(raiz, { clientX: 300, pointerId: 1 });
+    expect(onChange.mock.calls).toEqual([[{ topK: 31 }]]);
+  });
+
+  it("con el teclado, cada flecha en «Resultados» se aplica una vez", async () => {
+    const onChange = vi.fn();
+    render(<InvestigadorConfigPanel {...base} onChange={onChange} fusionDisponible={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Opciones avanzadas" }));
+
+    fireEvent.keyDown(await screen.findByRole("slider", { name: "Resultados" }), { key: "ArrowRight" });
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith({ topK: DEFAULT_CONFIG.topK + 1 });

@@ -1,5 +1,6 @@
-import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { SEED_LICITACION } from "./fixtures";
+import { seleccionarFilaDelRadar } from "./radar-fila";
 
 /** Mutaciones críticas con persistencia real en Postgres. */
 test.describe("Flujos de trabajo críticos", () => {
@@ -61,7 +62,7 @@ test.describe("Flujos de trabajo críticos", () => {
 
     try {
       await page.goto("/radar");
-      const fila = await seleccionarFila(page, SEED_LICITACION.tituloRadar);
+      const fila = await seleccionarFilaDelRadar(page, SEED_LICITACION.tituloRadar);
       await fila.getByRole("button", { name: /^Seguir / }).click();
 
       await expect.poll(() => watchlistContains(page, SEED_LICITACION.radarId)).toBe(true);
@@ -76,7 +77,7 @@ test.describe("Flujos de trabajo críticos", () => {
       // seguir» está tan `inert` como lo estaba «Seguir».
       await page.reload();
       await page.getByRole("button", { name: /^Siguiendo/ }).click();
-      const filaTrasRecarga = await seleccionarFila(page, SEED_LICITACION.tituloRadar);
+      const filaTrasRecarga = await seleccionarFilaDelRadar(page, SEED_LICITACION.tituloRadar);
       await filaTrasRecarga.getByRole("button", { name: /^Dejar de seguir / }).click();
       await expect.poll(() => watchlistContains(page, SEED_LICITACION.radarId)).toBe(false);
     } finally {
@@ -219,35 +220,6 @@ async function deleteSavedView(page: Page, context: BrowserContext, name: string
   for (const view of body.items.filter((candidate) => candidate.name === name)) {
     await page.request.delete(`/api/v1/saved-filters/${view.id}`, { headers });
   }
-}
-
-/**
- * Deja seleccionada la fila del Radar cuyo título es *titulo* y la devuelve.
- *
- * Hace falta porque las acciones de una fila inactiva son `inert` y, en la
- * tabla, `pointer-events-none`: sin seleccionarla primero, «Seguir» no está en
- * el árbol de accesibilidad y el locator no resuelve nunca. Seleccionar es el
- * botón en capa que introdujo C7.1 (`aria-label="Seleccionar …"`).
- */
-async function seleccionarFila(page: Page, titulo: string): Promise<Locator> {
-  // `[data-active]` es lo que **define** una fila del Radar, y en esta pantalla
-  // no lo lleva nada más (`radar-fila.tsx` es su único emisor). Localizarla así
-  // resuelve de una vez los dos locators que fallaron antes: no depende del
-  // título —que el inspector repite en el panel lateral en cuanto hay una fila
-  // activa, y por eso un `getByText(...).first()` se iba al panel tras el
-  // `reload()`— ni del contenedor, que cambió al añadirse el segmento
-  // «Próximas».
-  //
-  // El botón se toma por su `data-slot` y no por su nombre accesible: ese
-  // nombre lo compone el título del expediente, así que atarse a él hace que el
-  // test dependa de que la cadena del seed no cambie ni un carácter.
-  const fila = page.locator("[data-active]").filter({ hasText: titulo }).first();
-  await expect(fila, `la fila «${titulo}» no aparece en el Radar`).toBeVisible({
-    timeout: 20_000,
-  });
-  await fila.locator('[data-slot="radar-fila-seleccion"]').click();
-  await expect(fila).toHaveAttribute("data-active", "true");
-  return fila;
 }
 
 async function watchlistContains(page: Page, idExterno: string): Promise<boolean> {

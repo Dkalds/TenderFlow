@@ -450,8 +450,8 @@ test.describe("Tableta horizontal (1024×768)", () => {
 
   test("las acciones de la fila activa caben en su columna y no pisan Plazo", async ({ page }) => {
     await page.goto("/radar");
-    // `[data-active]` solo lo emite `radar-fila.tsx`; ver `seleccionarFila` en
-    // critical-workflows.spec.ts. Hay que seleccionarla: las acciones de una
+    // `[data-active]` solo lo emite `radar-fila.tsx`; ver
+    // `seleccionarFilaDelRadar`. Hay que seleccionarla: las acciones de una
     // fila inactiva son `inert` y no están en el árbol de accesibilidad.
     const fila = page.locator("[data-active]").filter({ hasText: SEED_LICITACION.tituloRadar }).first();
     await expect(fila).toBeVisible({ timeout: 20_000 });

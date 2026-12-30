@@ -35,6 +35,7 @@ describe("rangoDePeriodo", () => {
   it("«12 meses» retrocede doce meses hasta el inicio del día", () => {
     expect(rangoDePeriodo("12m", ahora)).toEqual({
       desde: "2025-09-21T00:00:00.000Z",
+      // Abierto, para no perder lo que ha pasado hoy.
       hasta: null,
     });
   });
@@ -50,11 +51,6 @@ describe("rangoDePeriodo", () => {
     const manana = new Date("2026-09-21T06:00:00.000Z");
     const noche = new Date("2026-09-21T23:59:59.999Z");
     expect(rangoDePeriodo("12m", manana)).toEqual(rangoDePeriodo("12m", noche));
-  });
-
-  it("«hasta» se deja abierto para no perder lo que ha pasado hoy", () => {
-    expect(rangoDePeriodo("12m", ahora).hasta).toBeNull();
-    expect(rangoDePeriodo("anio", ahora).hasta).toBeNull();
   });
 });
 

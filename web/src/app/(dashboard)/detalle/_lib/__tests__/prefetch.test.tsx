@@ -1,6 +1,4 @@
 import * as React from "react";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,8 +13,8 @@ import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
  *
  * Se montan los mismos hooks que `DetalleView` y en el mismo orden: los filtros
  * del listado (ámbito, ventana de cierre y etiqueta), el estado inicial de la
- * tabla y las consultas. El segundo test fija que la vista sigue componiéndolos
- * así.
+ * tabla y las consultas. Que la vista los compone así lo fija
+ * `detalle-view.test.tsx`, que la monta con las mismas URL.
  */
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -74,16 +72,5 @@ describe("prefetch de Detalle", () => {
       expect(pedidas).toContain(consulta.path);
     }
     expect(consultas).toHaveLength(search.includes(`${PARAMETRO_FICHA}=`) ? 2 : 1);
-  });
-
-  it("la vista compone los hooks igual que este test", () => {
-    const vista = readFileSync(join(__dirname, "..", "..", "_components", "detalle-view.tsx"), "utf8").replace(
-      /\s+/g,
-      " ",
-    );
-    expect(vista).toContain("const { cierre, etiqueta, queryFilters } = useFiltrosDelListado();");
-    expect(vista).toContain("useDetalleTableState({ filterParams: queryFilters, q })");
-    expect(vista).toContain("useQueryState( PARAMETRO_FICHA,");
-    expect(vista).toContain("queryParams: tabla.queryParams, detailId,");
   });
 });

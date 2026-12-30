@@ -118,6 +118,32 @@ describe("horario del informe", () => {
       }
     }
   });
+
+  // Los dos de arriba pasan sin convertir nada si el runner está en UTC, como
+  // CI: aquí la zona es fija y lo esperado, literal.
+  describe("en Madrid", () => {
+    const zona = process.env.TZ;
+    beforeEach(() => {
+      process.env.TZ = "Europe/Madrid";
+    });
+    afterEach(() => {
+      if (zona === undefined) delete process.env.TZ;
+      else process.env.TZ = zona;
+    });
+
+    const VERANO = new Date("2026-09-15T10:00:00Z");
+    const INVIERNO = new Date("2026-01-20T10:00:00Z");
+
+    it("guardar resta dos horas en verano y una en invierno, y cambia de día si cruza la medianoche", () => {
+      expect(aHorarioUtc(0, 1, VERANO)).toEqual({ dia_semana: 6, hora_utc: 23 });
+      expect(aHorarioUtc(0, 9, INVIERNO)).toEqual({ dia_semana: 0, hora_utc: 8 });
+    });
+
+    it("enseñar lo guardado las suma: el domingo a las 23 UTC es el lunes a la 1", () => {
+      expect(aHorarioLocal(6, 23, VERANO)).toEqual({ dia: 0, hora: 1 });
+      expect(aHorarioLocal(0, 8, INVIERNO)).toEqual({ dia: 0, hora: 9 });
+    });
+  });
 });
 
 describe("InformeSemanalCard", () => {

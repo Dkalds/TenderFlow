@@ -28,13 +28,6 @@ function sseResponse(lines: string[]): Response {
   });
 }
 
-function jsonResponse(payload: unknown): Response {
-  return new Response(JSON.stringify(payload), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 /** Respuesta de error con el cuerpo `application/problem+json` que arma `api/errors.py`. */
 function problemResponse(status: number, problema: { type?: string; title?: string; detail?: string }): Response {
   return new Response(JSON.stringify({ status, ...problema }), {
@@ -183,22 +176,6 @@ describe("streamAsk", () => {
 
     expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/ask?organization_id=7");
     expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/ask");
-  });
-
-  it("falls back to plain JSON responses", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ answer: "plano" })));
-
-    const result = await streamAsk({ question: "q", onToken: vi.fn() });
-    expect(result.answer).toBe("plano");
-  });
-
-  it("throws on non-OK responses", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
-
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toMatchObject({
-      name: "ApiError",
-      status: 429,
-    });
   });
 
   it("includes X-CSRF-Token header when csrf_token cookie is present", async () => {

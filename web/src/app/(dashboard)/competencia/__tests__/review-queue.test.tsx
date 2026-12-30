@@ -7,7 +7,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api-client";
@@ -112,6 +112,20 @@ function ColaEnVivo() {
   );
 }
 
+/** El hook con «Deshacer» a mano: en la app lo ofrece el toast, no la cola. */
+function ColaConDeshacer({ onCommitError }: { onCommitError?: () => void }) {
+  const cola = useReviewQueue({ enabled: true, onCommitError });
+  return (
+    <>
+      {cola.items.map((item) => (
+        <p key={item.id}>{item.nombre_original}</p>
+      ))}
+      <button onClick={() => cola.decidir([1], true)}>Unir la primera</button>
+      <button onClick={cola.deshacer}>Deshacer</button>
+    </>
+  );
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   apiMutate.mockClear();
@@ -134,6 +148,49 @@ describe("nifEnConflicto", () => {
   it("no llama conflicto a un NIF que la fuente no trae", () => {
     // Sin NIF en origen no hay contradicción, hay ausencia.
     expect(nifEnConflicto(ITEMS[2])).toBe(false);
+  });
+});
+
+describe("ventana de deshacer", () => {
+  const PRIMERA = "INDRA SISTEMAS S.A";
+
+  async function decidirLaPrimera(onCommitError?: () => void) {
+    const { unmount } = render(<ColaConDeshacer onCommitError={onCommitError} />, { wrapper: Wrapper });
+    await screen.findByText(PRIMERA);
+    fireEvent.click(screen.getByRole("button", { name: "Unir la primera" }));
+    expect(screen.queryByText(PRIMERA)).toBeNull();
+    expect(apiMutate).not.toHaveBeenCalled();
+    return unmount;
+  }
+
+  it("deshacer dentro del plazo devuelve la fila y no escribe nada, tampoco al vencer", async () => {
+    await decidirLaPrimera();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+    expect(screen.getByText(PRIMERA)).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 10));
+    expect(apiMutate).not.toHaveBeenCalled();
+  });
+
+  it("salir de la pantalla dentro del plazo manda la decisión, no la pierde", async () => {
+    const unmount = await decidirLaPrimera();
+
+    unmount();
+
+    expect(apiMutate.mock.calls).toEqual([["POST", "/api/v1/empresas/reviews/1", { accept: true }]]);
+  });
+
+  it("si la escritura falla, la fila vuelve y se avisa una vez", async () => {
+    const onCommitError = vi.fn();
+    await decidirLaPrimera(onCommitError);
+    apiMutate.mockRejectedValueOnce(new ApiError(500, "caída"));
+
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 10));
+
+    expect(apiMutate).toHaveBeenCalledTimes(1);
+    expect(onCommitError).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(PRIMERA)).toBeInTheDocument();
   });
 });
 

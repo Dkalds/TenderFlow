@@ -5,7 +5,7 @@
  *         session refresh, unauthenticated state.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider, useSession } from "@/lib/auth";
@@ -120,11 +120,21 @@ describe("useSession", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("provides a refresh function", async () => {
-    const { result } = renderHook(() => useSession(), {
-      wrapper: createWrapper(),
+  it("refresh vuelve a pedir la sesión y publica la nueva", async () => {
+    const sesion = (is_admin: boolean) => ({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue({ ...YO, is_admin }),
     });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(typeof result.current.refresh).toBe("function");
+    const fetchMock = vi.fn().mockResolvedValueOnce(sesion(false)).mockResolvedValue(sesion(true));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useSession(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+    expect(result.current.isAdmin).toBe(false);
+
+    await act(() => result.current.refresh());
+
+    await waitFor(() => expect(result.current.isAdmin).toBe(true));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

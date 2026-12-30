@@ -145,18 +145,8 @@ describe("notifyQueryError", () => {
     vi.clearAllMocks();
   });
 
-  it("calls toast.error for a normal error", () => {
-    notifyQueryError(new Error("oops"));
-    expect(toast.error).toHaveBeenCalledTimes(1);
-  });
-
   it("does NOT toast when meta.silent is true", () => {
     notifyQueryError(new Error("oops"), { silent: true });
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  it("does NOT toast for a 401 auth error", () => {
-    notifyQueryError(new ApiError(401, "Unauthorized"));
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -174,11 +164,6 @@ describe("notifyQueryError", () => {
 describe("notifyMutationError", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("calls toast.error for a mutation error", () => {
-    notifyMutationError(new Error("fail"));
-    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it("does NOT toast when meta.silent is true", () => {

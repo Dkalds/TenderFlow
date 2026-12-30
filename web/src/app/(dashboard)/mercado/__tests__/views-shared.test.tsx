@@ -23,8 +23,8 @@
  * Se conservan los dos invariantes originales:
  *
  * 1. **La consolidación no elimina nada.** Cada vista declarada en
- *    `SPACE_VIEWS.mercado` tiene su fichero, el espacio la monta y su ruta
- *    heredada sigue llevando al mismo análisis.
+ *    `SPACE_VIEWS.mercado` tiene su ruta heredada, que sigue llevando al mismo
+ *    análisis. Que el espacio la monta lo comprueba `page.test.tsx`.
  * 2. **Ningún `page.tsx` importa otro `page.tsx`.** Mientras el espacio montaba
  *    los `page.tsx` de las rutas, cada uno era boundary de ruta y componente a
  *    la vez: dos puntos de entrada, dos estados de URL, y Next sin poder
@@ -47,17 +47,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MERCADO_DIR = path.resolve(HERE, "..");
 const DASHBOARD_DIR = path.resolve(MERCADO_DIR, "..");
 const APP_DIR = path.resolve(DASHBOARD_DIR, "..");
-
-/** ruta absorbida → fichero de vista en `_components` que la sustituye. */
-const ROUTES: Record<string, string> = {
-  tendencias: "tendencias-view",
-  "tendencias-cpv": "tendencias-cpv-view",
-  calendario: "calendario-view",
-  geografia: "geografia-view",
-  tecnologias: "tecnologias-view",
-  organos: "organos-view",
-  renovaciones: "renovaciones-view",
-};
 
 /** ruta absorbida → `?vista=` del espacio que la sirve hoy. */
 const VISTA_POR_RUTA: Record<string, string> = {
@@ -96,21 +85,6 @@ function importaUnPage(source: string): boolean {
 }
 
 describe("vistas de Mercado — módulo compartido", () => {
-  it("mercado/page.tsx no importa ningún page.tsx", () => {
-    expect(importaUnPage(read(MERCADO_DIR, "page.tsx"))).toBe(false);
-  });
-
-  it("mercado/page.tsx monta las siete vistas desde _components", () => {
-    const source = read(MERCADO_DIR, "page.tsx");
-    for (const view of Object.values(ROUTES)) {
-      expect(source).toContain(`./_components/${view}`);
-    }
-  });
-
-  it.each(Object.entries(ROUTES))("la vista de /%s existe en _components", (_route, view) => {
-    expect(existsSync(path.join(MERCADO_DIR, "_components", `${view}.tsx`))).toBe(true);
-  });
-
   it("el espacio tiene título de documento propio", () => {
     // Las rutas absorbidas lo tenían en su layout; al retirarlas, el único
     // título que se llega a emitir es el del espacio (WCAG 2.2 §2.4.2).
@@ -129,8 +103,8 @@ describe("consolidar no elimina funcionalidad", () => {
     // Esto —y sólo esto— es lo que mantiene vivo un marcador de `/geografia`.
     const redirects = new Map(legacyRedirects().map((r) => [r.source, r.destination]));
 
-    for (const route of Object.keys(ROUTES)) {
-      expect(redirects.get(`/${route}`)).toBe(`/mercado?vista=${VISTA_POR_RUTA[route]}`);
+    for (const [route, vista] of Object.entries(VISTA_POR_RUTA)) {
+      expect(redirects.get(`/${route}`)).toBe(`/mercado?vista=${vista}`);
     }
   });
 
@@ -143,7 +117,7 @@ describe("consolidar no elimina funcionalidad", () => {
     expect(read(MERCADO_DIR, "_components", "tecnologias-modulos-sap.tsx")).toContain(`id="${ancla}"`);
   });
 
-  it.each(Object.keys(ROUTES))("/%s no vuelve a existir como ruta a la sombra de su redirect", (route) => {
+  it.each(Object.keys(VISTA_POR_RUTA))("/%s no vuelve a existir como ruta a la sombra de su redirect", (route) => {
     // Un `page.tsx` bajo una ruta redirigida no se puede alcanzar: el redirect
     // gana. Reintroducirlo sólo añade código que se compila y no se ejecuta.
     expect(existsSync(path.join(DASHBOARD_DIR, route))).toBe(false);

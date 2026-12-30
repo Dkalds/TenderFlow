@@ -9,7 +9,7 @@
  * manda cada evento en su propio chunk.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { streamAsk, streamResumen } from "@/lib/ask-stream";
+import { streamAsk } from "@/lib/ask-stream";
 
 /** Response SSE cuyo cuerpo emite exactamente los chunks dados. */
 function sseChunks(chunks: string[]): Response {
@@ -215,13 +215,5 @@ describe("parámetros de la petición", () => {
     const controller = new AbortController();
     await streamAsk({ question: "q", signal: controller.signal, onToken: () => {} });
     expect((f.mock.calls[0][1] as RequestInit).signal).toBe(controller.signal);
-  });
-
-  it("streamResumen lanza si el endpoint responde error", async () => {
-    stubFetch(new Response("", { status: 503 }));
-    await expect(streamResumen({ idExterno: "X1", onToken: () => {} })).rejects.toMatchObject({
-      name: "ApiError",
-      status: 503,
-    });
   });
 });

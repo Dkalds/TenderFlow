@@ -67,6 +67,7 @@ vi.mock("../_components/detalle-comparador", () => ({
 }));
 
 import { DetalleView } from "../_components/detalle-view";
+import { consultasDetalle } from "../_lib/prefetch";
 import { row } from "./detalle-fixtures";
 
 /** API doblada: dos páginas por cursor; con `ccaa=Ceuta` no hay nada. */
@@ -118,6 +119,27 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("DetalleView — paridad con el prefetch del servidor", () => {
+  // Las mismas URL que `_lib/__tests__/prefetch.test.tsx`, que compara el
+  // prefetch con los hooks sueltos: aquí, con lo que pide la vista entera.
+  it.each([
+    "",
+    "?tecnologia=SAP&ccaa=MD&cierre_hasta=2026-08-27",
+    "?q=erp&solo_abiertas=true&cierre_desde=27/08/2026&importe_min=1000",
+    "?estado=PUB,EV&lic=2026%2F0410&ficha=completa",
+  ])("con %j lo primero que pide es lo que el servidor adelantó", async (search) => {
+    const fetch = stubApi();
+    pintar(search);
+
+    const adelantadas = consultasDetalle(Object.fromEntries(new URLSearchParams(search))).map((c) => c.path);
+    await waitFor(() =>
+      expect(fetch.mock.calls.map((c) => callUrl(c)).filter((u) => u.startsWith("/api/v1/licitaciones/"))).toEqual(
+        adelantadas,
+      ),
+    );
+  });
+});
 
 describe("DetalleView — tabla y paginación", () => {
   it("pasa a la página siguiente con el cursor de esta y el pie conserva el total", async () => {

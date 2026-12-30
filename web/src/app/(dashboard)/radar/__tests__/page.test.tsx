@@ -388,18 +388,6 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Sin puntuar").length).toBeGreaterThan(0);
   });
 
-  it("no tiene un estado intermedio en el que el orden no sea el final", () => {
-    // Antes la lista salía del listado por fecha y el score llegaba en una
-    // segunda query, así que había una ventana en la que el orden mostrado no
-    // era el prometido y la UI tenía que avisar ("ordenando por afinidad…").
-    // Ahora la fuente ES el ranking: cuando hay filas, ya están ordenadas.
-    radarState.data = { items: [tender({ score: 87, band: "Caliente" })] };
-
-    renderRadar();
-
-    expect(screen.queryByText(/ordenando por afinidad/i)).not.toBeInTheDocument();
-  });
-
   it("declara que la lista es el ranking de mercado, que es lo que ahora entrega", () => {
     // El copy anterior ("las 24 abiertas más recientes") describía con
     // honestidad una limitación que ya no existe: la fuente es
