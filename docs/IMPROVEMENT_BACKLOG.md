@@ -52,7 +52,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Infraestructura y pagos**
 
-- Checklist F3d de Supabase (rotar la contraseña del rol dueño y revocar Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Crear `tenderflow-prometheus` y `tenderflow-alertmanager`, que no existen en Render (visto el 2026-12-30: solo están la API y `tenderflow-mcp`), con la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Después, el receptor y el dead-man's-switch, con el `Watchdog` llegando siete días seguidos (§3). Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
 - Vincular el Blueprint de Render — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
@@ -156,7 +156,7 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-12-30):** `propietario` — La API ya conecta como `tenderflow_app` (visto en `pg_stat_activity`, sin ningún cliente de la app en `postgres`), que no puede crear tablas ni saltarse la RLS; `anon` no lee `licitaciones`, la única tabla sin RLS es `alembic_version` y el secret `DATABASE_ADMIN_URL` existe. Falta, de los 12 pasos de la Parte 1 del runbook: comprobar que Actions también usa el rol nuevo (paso 6), los pasos 9 a 11 y, pasado un día, rotar la contraseña del rol dueño (paso 12). Aparte, revocar Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
 - **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
