@@ -52,7 +52,7 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
   let alto = 0;
   /**
    * Cuánto se estira la red donde `MAX_PARTICULAS` no llega a cubrir el marco.
-   * Estirarla no cuesta nada; con más partículas, el gasto crece al cuadrado.
+   * Estirarla no añade pares que comparar; con más partículas, crecen al cuadrado.
    */
   let escala = 1;
   let enMarcha = false;

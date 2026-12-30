@@ -213,8 +213,28 @@ describe("el lienzo", () => {
     const enorme = await densidad(2000, 2080);
 
     expect(enorme.cuantas).toBe(normal.cuantas);
-    expect(enorme.enlaces / normal.enlaces).toBeCloseTo(1, 0);
+    expect(enorme.enlaces / normal.enlaces).toBeCloseTo(1, 1);
     expect(enorme.enlaces).toBeGreaterThan(3);
+  });
+
+  it("en una pantalla enorme las partículas siguen repartidas con el tiempo", async () => {
+    entorno.ancho = 2000;
+    entorno.alto = 2080;
+    azarRepetible();
+    await montar();
+
+    for (let i = 0; i <= 120; i++) {
+      ctx.arc.mockClear();
+      fotograma(i * 50);
+    }
+
+    // Hasta la vecina más próxima, de media: unos 140 px, y 110 si la distancia
+    // a la que se apartan no crece con la pantalla.
+    const sitios = sitiosPintados();
+    const vecinas = sitios.map((a) =>
+      Math.min(...sitios.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))),
+    );
+    expect(vecinas.reduce((suma, d) => suma + d, 0) / vecinas.length).toBeGreaterThan(125);
   });
 
   it("cruzar de un borde al contrario no se ve: ni salta un punto ni aparece de golpe un enlace", async () => {
