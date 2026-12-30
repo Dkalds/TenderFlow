@@ -9,6 +9,8 @@ name: Operaciones manuales de datos
 # Las que se repetían al mejorar una regla corren solas desde el 2026-12-26 en
 # `reprocesos.yml` (docs/runbooks/reprocesos.md): los dos reprocesos, reetiquetar
 # SAP, empresas, criterio de precio, universo de negativos y reencolar documentos.
+# Desde el 2026-12-30 también los dos `backfill-*` de fechas y nombres; la relectura de
+# PSCP va en `relectura-pscp.yml`.
 # Aquí quedan para contar antes o para acotar los meses a mano.
 #
 # **Sin `schedule` a propósito**: todas se lanzan a mano y, salvo el histórico
@@ -478,7 +480,8 @@ jobs:
   # sin pasar por la purga: `purga-pscp` solo reingiere tras borrar con
   # `aplicar`, y ese borrado es otra decisión. El conector reescribe cada
   # licitación que admite y sus adjudicaciones (`replace_adjudicaciones`), así
-  # que corrige lo que un parser anterior guardó mal; no borra nada más.
+  # que corrige lo que un parser anterior guardó mal; no borra nada más. Escribe al
+  # terminar de leer (cortada, no deja nada) y no mueve el cursor de la ingesta.
   #
   # `--desde` filtra por la `:updated_at` de Socrata, no por la publicación: una
   # republicación masiva del dataset hace que una fecha de 2026 recorra casi

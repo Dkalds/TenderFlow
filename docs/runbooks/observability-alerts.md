@@ -474,15 +474,16 @@ un escritor nuevo). Suele delatarlo el formato: el upsert escribe
 1. Busca el escritor: la hora de esas filas contra los runs de Actions y el historial de
    SQL de Supabase. Si es código del repo, que escriba las sombras como `db/upsert.py`
    (o pase por él).
-2. Rellena las sombras con el backfill, que es idempotente:
+2. Las sombras las rellena solo el reproceso `fechas-ts`, como mucho una vez por semana
+   ([reprocesos.md](reprocesos.md)). Si no puede esperar, el backfill es idempotente:
 
 ```bash
 python -m scripts.backfill_fechas_ts --tabla licitaciones
 python -m scripts.backfill_fechas_ts --tabla licitaciones --verificar
 ```
 
-Las sombras del núcleo tipado (`fecha_publicacion_ts`, `importe_num`…) las rellena
-`scripts/backfill_nucleo_tipado.py`.
+Las del núcleo tipado (`fecha_publicacion_ts`, `importe_num`…) las rellena igual el
+reproceso `nucleo-tipado`, con `scripts/backfill_nucleo_tipado.py`.
 
 ### 7.7 Pliegos que el buscador no ve
 

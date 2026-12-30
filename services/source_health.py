@@ -29,8 +29,9 @@ LATENCIA = Precalculo(
 #: Son efímeros por diseño —uno por mes reprocesado— y no tienen frescura que
 #: vigilar (ver ``REGISTERED_SOURCES``), así que no entran en el recuento de
 #: fuentes al día: contarlos dejaba el aviso de degradación encendido para
-#: siempre por un mes que se cargó una vez.
-LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$")
+#: siempre por un mes que se cargó una vez. Igual las relecturas del histórico
+#: (``relectura_<fuente>``, de ``scraper.connectors.base``).
+LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$|^relectura_")
 
 
 class SourceFreshness(BaseModel):

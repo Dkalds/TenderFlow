@@ -436,7 +436,9 @@ def identidades_sin_resolver(conn: _PgConnAdapter) -> list[tuple[str | None, str
     return [(f[0], f[1], int(f[2])) for f in filas]
 
 
-def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
+def normalizar_lote(
+    *, desde_id: int, lote: int, solo_vacias: bool = True
+) -> tuple[int, int | None]:
     """Normaliza el siguiente lote de adjudicaciones con nombre y sin ``nombre_normalizado``.
 
     Es el backfill de ``v191`` (``scripts/backfill_adj_normalizado.py``), con la
@@ -444,13 +446,17 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
     Devuelve ``(filas escritas, último id)``; ``None`` como id es que no quedaba
     nada desde ``desde_id``. Un nombre que normaliza a ``None`` se queda a
     ``NULL`` y el recorrido sigue por ``id``, así que no se repite.
+
+    Con ``solo_vacias=False`` revisa todas y reescribe las que la regla actual
+    normaliza de otra forma: es lo que corre ``scheduler/reprocesos.py``.
     """
     from shared.normalization import normalize_company
 
+    vacias = "AND nombre_normalizado IS NULL " if solo_vacias else ""
     with connect() as conn:
         filas = conn.execute(
             "SELECT id, nombre, nif FROM adjudicaciones "
-            "WHERE id > %s AND nombre IS NOT NULL AND nombre_normalizado IS NULL "
+            f"WHERE id > %s AND nombre IS NOT NULL {vacias}"
             "ORDER BY id LIMIT %s",
             (desde_id, lote),
         ).fetchall()
@@ -459,7 +465,8 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
         cur = conn.execute(
             "UPDATE adjudicaciones a SET nombre_normalizado = v.nombre, nif_normalizado = v.nif "
             "FROM unnest(%s::bigint[], %s::text[], %s::text[]) AS v(id, nombre, nif) "
-            "WHERE a.id = v.id",
+            "WHERE a.id = v.id AND (a.nombre_normalizado, a.nif_normalizado) "
+            "IS DISTINCT FROM (v.nombre, v.nif)",
             (
                 [int(f[0]) for f in filas],
                 [normalize_company(f[1]) for f in filas],

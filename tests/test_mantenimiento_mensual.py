@@ -19,7 +19,7 @@ from db import registros_mantenimiento as registros
 from db import simulacro as sql_simulacro
 from db.database import connect
 from observability.ops_events import flush_events, record_event
-from scheduler import healthcheck
+from scheduler import healthcheck, reprocesos
 from scheduler.jobs import informe_mensual as informe
 from scheduler.jobs.informe_mensual import Metrica
 from scheduler.reparacion_protegida import Estado
@@ -169,6 +169,45 @@ def test_el_informe_cuenta_lo_que_no_se_pudo_reparar(tmp_db) -> None:
     (descartada,) = informe._reparaciones()
     assert descartada.nota == "separar-empresas:v1: descartada, 13263 sin arreglar"
     assert descartada.valor == 13263
+
+
+def test_el_informe_cuenta_lo_que_no_se_pudo_releer(tmp_db) -> None:
+    ausentes, sin_corregir, sin_empezar = informe._relecturas()
+    assert (ausentes.valor, ausentes.nota) == (None, "")
+    assert (sin_corregir.valor, sin_corregir.nota) == (None, "")
+    assert (sin_empezar.valor, sin_empezar.nota) == (None, "ninguna ha empezado")
+
+    placsp = {
+        "en_curso": "2025-04",
+        "saltados": ["2025-02"],
+        "ausentes": {"2025-04": 3},
+        "fallos": {"2025-04": 1},
+    }
+    for nombre, estado in (
+        ("relectura-placsp", placsp),
+        ("relectura-ted", {"en_curso": "2026-06", "descartada": True}),
+        ("relectura-pscp", {}),
+    ):
+        registros.registrar(registros.RELECTURA, nombre, ok=True, datos=estado)
+    medidas = {m.clave: m for m in informe.medir(_AHORA)}
+    assert medidas["relecturas_ausentes"].valor == 3
+    assert "relectura-placsp: 2025-04 (3)" in medidas["relecturas_ausentes"].nota
+    medida = medidas["relecturas_sin_leer"]
+    assert medida.valor == 2
+    assert medida.nota == (
+        "relectura-placsp: va por 2025-04, saltados 2025-02; relectura-ted: descartada en 2026-06"
+    )
+
+    reprocesos._guardar("relectura-placsp", completada=99)
+    pscp = {"en_curso": "entera", "repetidos": {"entera": 112}}
+    registros.registrar(registros.RELECTURA, "relectura-pscp", ok=True, datos=pscp)
+    _, sin_corregir, sin_leer = informe._relecturas()
+    assert sin_leer.nota.startswith("relectura-placsp: terminada, saltados 2025-02; ")
+    assert (sin_corregir.valor, sin_corregir.nota) == (
+        113,
+        "con varias filas sin lote, relectura-pscp: entera (112); "
+        "con fallos, relectura-placsp: 2025-04 (1)",
+    )
 
 
 def test_la_factura_de_vercel_suma_los_cargos_y_sin_token_no_se_mide(monkeypatch) -> None:

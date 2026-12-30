@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Final
 
 import psycopg
 
-from db.diario_reparaciones import Cambio, Deshecho, activar, cambios, deshacer
+from db.diario_reparaciones import Cambio, Deshecho, activar, anotados, cambios, deshacer
 from db.empresas import en_transaccion
 from db.registros_mantenimiento import REPARACION, leer, registrar
 from observability.alerts import AlertLevel, notify
@@ -50,6 +50,10 @@ class ComprobacionFallida(RuntimeError):
     """Un lote no pasó su comprobación: se deshace entero."""
 
 
+class DiarioCaducado(RuntimeError):
+    """El diario ya purgó parte de lo que la reparación cambió: deshacer lo dejaría a medias."""
+
+
 @dataclass
 class Estado:
     contadas: int
@@ -69,6 +73,8 @@ class Estado:
     #: Sube con cada ensayo deshecho y con cada ``rehacer``: cada una tiene su corrida
     #: en el diario, y deshacer un ensayo no se lleva lo que hizo bien la anterior.
     pasada: int = 1
+    #: Cambios en el diario, de todas sus pasadas, desde el último :meth:`Protegida.deshacer`.
+    anotados: int = 0
 
     @property
     def sin_arreglar(self) -> int:
@@ -79,15 +85,15 @@ class Estado:
 
 
 @dataclass(frozen=True)
-class Protegida:
+class Protegida[C: (int, str)]:
     nombre: str
     version: int
     #: Los ids que quedan por reparar; uno reparado ya no sale.
-    pendientes: Callable[[], list[int]]
+    pendientes: Callable[[], list[C]]
     #: Repara esos ids en la transacción que recibe y dice cuánto tocó.
-    aplicar: Callable[[_PgConnAdapter, list[int]], dict[str, int]]
+    aplicar: Callable[[_PgConnAdapter, list[C]], dict[str, int]]
     #: Por qué no se puede confirmar el lote; vacío si está bien.
-    comprobar: Callable[[_PgConnAdapter, list[int], list[Cambio]], list[str]]
+    comprobar: Callable[[_PgConnAdapter, list[C], list[Cambio]], list[str]]
     lote: int = 100
     tope_noche: int = 3000
 
@@ -97,8 +103,7 @@ class Protegida:
 
     def estado(self) -> Estado | None:
         """Cómo va; ``None`` si no ha empezado."""
-        registro = leer(REPARACION, self.clave)
-        return Estado(**registro.datos) if registro else None
+        return _leer(self.clave)
 
     def _corrida(self, pasada: int) -> str:
         return self.clave if pasada == 1 else f"{self.clave}:{pasada}"
@@ -108,7 +113,9 @@ class Protegida:
         estado = self.estado()
         if not cursor or estado is None:
             nuevo = Estado(
-                contadas=len(self.pendientes()), pasada=estado.pasada + 1 if estado else 1
+                contadas=len(self.pendientes()),
+                pasada=estado.pasada + 1 if estado else 1,
+                anotados=estado.anotados if estado else 0,
             )
             _guardar(self.clave, nuevo)
             return Avance(_EN_CURSO, terminado=nuevo.contadas == 0)
@@ -143,7 +150,7 @@ class Protegida:
         _guardar(self.clave, estado)
         return Avance(cursor, terminado=False, contadores=contadores)
 
-    def _procesar(self, ids: list[int], estado: Estado) -> dict[str, int]:
+    def _procesar(self, ids: list[C], estado: Estado) -> dict[str, int]:
         """Aplica el lote; si falla, id a id, y aparta a los que fallen solos."""
         corrida = self._corrida(estado.pasada)
         contadores: dict[str, int] = {}
@@ -151,7 +158,7 @@ class Protegida:
         while tandas:
             tanda = tandas.pop(0)
             try:
-                parcial = self._confirmar(tanda, corrida)
+                parcial, escritos = self._confirmar(tanda, corrida)
             except Exception as exc:
                 if _es_un_corte(exc):
                     raise
@@ -172,6 +179,7 @@ class Protegida:
                 estado.apartadas[clave] = estado.apartadas.get(clave, 0) + 1
             else:
                 estado.hechas += len(tanda)
+                estado.anotados += escritos
                 for i in tanda:
                     estado.apartadas.pop(str(i), None)
                 for clave, n in parcial.items():
@@ -179,14 +187,15 @@ class Protegida:
             estado.procesadas_hoy += len(tanda)
         return contadores
 
-    def _confirmar(self, ids: list[int], corrida: str) -> dict[str, int]:
-        def lote(conn: _PgConnAdapter) -> dict[str, int]:
+    def _confirmar(self, ids: list[C], corrida: str) -> tuple[dict[str, int], int]:
+        def lote(conn: _PgConnAdapter) -> tuple[dict[str, int], int]:
             activar(conn, corrida)
             contadores = self.aplicar(conn, ids)
-            motivos = self.comprobar(conn, ids, cambios(conn))
+            hechos = cambios(conn)
+            motivos = self.comprobar(conn, ids, hechos)
             if motivos:
                 raise ComprobacionFallida("; ".join(motivos[:5]))
-            return contadores
+            return contadores, len(hechos)
 
         return en_transaccion(lote)
 
@@ -209,6 +218,8 @@ class Protegida:
             ensayos_fallidos=fallidos,
             descartada=fallidos >= _MAX_ENSAYOS,
             pasada=estado.pasada + 1,
+            # Lo del ensayo ya está deshecho, y lo deshecho caduca siempre.
+            anotados=max(0, estado.anotados - anotados(self._corrida(estado.pasada))),
         )
         if not siguiente.descartada:
             return self._pausar(siguiente)
@@ -231,12 +242,27 @@ class Protegida:
         return Avance(_EN_CURSO, terminado=False, pausa=True)
 
     def deshacer(self) -> Deshecho:
-        """Deshace todas sus versiones y pasadas, y descarta la que esté en curso."""
-        estado = self.estado()
-        if estado is not None:
-            # Antes de deshacer: si se corta a mitad, la noche siguiente no sigue reparando.
-            estado.descartada = True
-            _guardar(self.clave, estado)
+        """Deshace todas sus versiones y pasadas, y descarta la que esté en curso.
+
+        O todo o nada: si el diario ya purgó algo, lanza :class:`DiarioCaducado` sin
+        tocar nada.
+        """
+        claves = [f"{self.nombre}:v{n}" for n in range(1, self.version + 1)]
+        estados = {clave: e for clave in claves if (e := _leer(clave))}
+        quedan = anotados(self.nombre)
+        escritos = sum(e.anotados for e in estados.values())
+        # Las que corrieron antes de que el estado contara lo anotado solo dicen si hicieron algo.
+        if quedan < escritos or (not quedan and any(e.hechas for e in estados.values())):
+            raise DiarioCaducado(
+                f"«{self.nombre}» escribió {escritos or 'más'} cambios y el diario guarda "
+                f"{quedan}: lo que falta ya caducó"
+            )
+        # Antes de deshacer. Si se corta a mitad, la noche siguiente no sigue reparando, y
+        # la purga, que se lleva lo ya deshecho, no impide repetirlo para acabar.
+        for clave, e in estados.items():
+            e.anotados = e.hechas = 0
+            e.descartada = e.descartada or clave == self.clave
+            _guardar(clave, e)
         return deshacer(self.nombre)
 
 
@@ -249,6 +275,11 @@ def _es_un_corte(exc: Exception) -> bool:
     return isinstance(exc, psycopg.OperationalError | psycopg.InterfaceError) and not isinstance(
         exc, psycopg.errors.QueryCanceled
     )
+
+
+def _leer(clave: str) -> Estado | None:
+    registro = leer(REPARACION, clave)
+    return Estado(**registro.datos) if registro else None
 
 
 def _guardar(clave: str, estado: Estado) -> None:

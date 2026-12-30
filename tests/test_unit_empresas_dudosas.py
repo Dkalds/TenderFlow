@@ -256,6 +256,7 @@ def test_el_interruptor_llega_a_las_operaciones_manuales_y_a_los_reprocesos() ->
     for env in (
         _workflow("operaciones-datos")["env"],
         _workflow("reprocesos")["jobs"]["reprocesos"]["env"],
+        _workflow("relectura-pscp")["jobs"]["relectura"]["env"],
     ):
         assert env["EMPRESAS_DUDOSAS_AUTO"] == "${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}"
 

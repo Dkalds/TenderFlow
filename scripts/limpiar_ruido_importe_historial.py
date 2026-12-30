@@ -1,5 +1,8 @@
 """Borra del historial las filas de «importe cambió» que solo eran ruido de float4.
 
+En producción lo hace sola, por la noche, la reparación ``historial-importe``
+(``scheduler/reprocesos.py``); esto queda para contar antes o para otra base.
+
 Paso (1) de la limpieza del ítem «Migrar ``licitaciones.importe`` de ``real`` a
 ``double precision``» del backlog. Recorre por lotes de id las filas de
 ``licitaciones_history`` con ``changed_fields='importe'``
@@ -36,21 +39,9 @@ from typing import Any
 
 from db.historial_ruido import borrar_ruido_importe, candidatos_ruido_importe
 from observability import configure_logging
-from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
+from services.reparaciones_datos import es_ruido
 
 _MUESTRA = 10
-
-
-def es_ruido(antes: float | None, despues: float | None) -> bool:
-    """True si el «cambio» de importe cabe en el ruido de float4.
-
-    Sin uno de los dos valores (snapshot truncado, licitación borrada) la fila
-    no se juzga. Los iguales en bits también son ruido: el snapshot siguiente
-    se leyó de la misma columna float4 que el anterior.
-    """
-    if antes is None or despues is None:
-        return False
-    return values_equal(antes, despues, rel_tol=FLOAT_REL_TOL_HISTORIAL)
 
 
 def main(argv: list[str] | None = None) -> int:
