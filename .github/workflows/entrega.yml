@@ -23,7 +23,8 @@ name: Entrega continua (migrar y desplegar)
 #
 # Una entrega que ya migró despliega aunque `master` haya avanzado, o aunque después
 # fallasen los permisos del MCP: pararse dejaría la BD por delante de lo que sirve la
-# API hasta la entrega siguiente.
+# API hasta la entrega siguiente. Sin migraciones, que fallen los permisos tampoco para
+# el deploy: con la API caída puede ser justo el arreglo.
 #
 # Lo que decide una persona manda sobre la entrega. Si alguien lanza `deploy.yml`
 # mientras corre, se retira; y si alguien vuelve atrás a mano desde un commit que
@@ -150,7 +151,7 @@ jobs:
       && needs.plan.result == 'success'
       && needs.plan.outputs.accion == 'entregar'
       && (needs.migrar.result == 'success' || needs.migrar.result == 'skipped'
-      || needs.migrar.outputs.migrada == 'true')
+      || needs.migrar.outputs.migrada == 'true' || needs.plan.outputs.modo_bd == 'grants-mcp')
       && needs.migrar.outputs.superada != 'true'
     # `statuses: write` lo usa solo su job `web`.
     permissions:

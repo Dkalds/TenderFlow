@@ -132,9 +132,10 @@ def decidir(
     modo_bd = "apply" if pendientes else solo_permisos
     # Sin saber qué cambió tampoco se sabe si el código viejo aguanta el esquema.
     puede_volver = cambiados is not None and all(v.aditiva for v in veredictos)
+    sin_migrar = "permisos del MCP y deploy" if solo_permisos else "solo deploy"
     return Plan(
         "entregar",
-        f"{len(pendientes)} migración(es) aditiva(s) y deploy" if pendientes else "solo deploy",
+        f"{len(pendientes)} migración(es) aditiva(s) y deploy" if pendientes else sin_migrar,
         modo_bd,
         servido if servido is not None and puede_volver else "",
         servido or "",

@@ -233,6 +233,13 @@ def test_export_lleva_el_desglose_y_lo_que_restauro_sin_el_motivo_ajeno(db):
     assert [filas["LIC-AJENA"][c] for c in contenido] == [None] * 5
     assert filas["LIC-AJENA"]["restaurado_at"]
 
+    # Si quien la firmó borra su cuenta, la decisión sin autor no pasa a ser mía.
+    anonymize_user_data("clave", user_id=otra)
+    (huerfana,) = (
+        f for f in export_account_data(yo)["descartes_radar"] if f["id_externo"] == "LIC-AJENA"
+    )
+    assert (huerfana["decidido_por_mi"], huerfana["motivo"]) == (False, None)
+
     # Al salir del equipo, el desglose corporativo se queda en él, como el motivo.
     with db.connect() as conn:
         conn.execute(

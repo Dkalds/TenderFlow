@@ -68,6 +68,7 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
 def test_se_entrega(cambios: dict[str, Any], modo_bd: str, anterior: str) -> None:
     plan = _decidir(**cambios)
     assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", modo_bd, anterior)
+    assert ("permisos del MCP" in plan.motivo) is (modo_bd == "grants-mcp")
 
 
 @pytest.mark.parametrize(
@@ -263,13 +264,14 @@ def _needs(
     retirada: str = "",
     api_verificada: str = "",
     migrada: str = "",
+    modo_bd: str = "",
     **resultados: str,
 ) -> dict[str, Any]:
     base = {"plan": "success", "migrar": "skipped", "desplegar": "skipped", "volver": "skipped"}
     needs: dict[str, Any] = {
         k: {"result": v, "outputs": {}} for k, v in (base | resultados).items()
     }
-    needs["plan"]["outputs"] = {"accion": "entregar", "anterior": _SERVIDO}
+    needs["plan"]["outputs"] = {"accion": "entregar", "anterior": _SERVIDO, "modo_bd": modo_bd}
     needs["migrar"]["outputs"] = {"migrada": migrada}
     needs["desplegar"]["outputs"] = {"servida": servida, "api_verificada": api_verificada}
     needs["volver"]["outputs"] = {"retirada": retirada}
@@ -283,7 +285,16 @@ def _needs(
         # El upgrade quedó hecho y fallaron los permisos del MCP: se despliega igual.
         (
             _needs(migrar="failure", migrada="true", desplegar="success", api_verificada="true"),
-            "después de migrar",
+            "falló un paso en la base de datos",
+        ),
+        (
+            _needs(
+                migrar="failure",
+                modo_bd="grants-mcp",
+                desplegar="success",
+                api_verificada="true",
+            ),
+            "falló un paso en la base de datos",
         ),
         (
             _needs(migrar="failure", migrada="true", desplegar="failure", volver="failure"),

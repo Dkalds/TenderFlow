@@ -310,7 +310,7 @@ def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
     un equipo que ya dejó queda la constancia de que decidió, no el contenido
     (ver ``PursuitRepository.export_personal_data``).
     """
-    suya = "(rd.user_id IS NOT NULL OR rd.autor_id IS NOT DISTINCT FROM yo.id)"
+    suya = "(rd.user_id IS NOT NULL OR COALESCE(rd.autor_id = yo.id, FALSE))"
     legible = (
         f"CASE WHEN rd.user_id IS NOT NULL OR ({suya} AND EXISTS (SELECT 1 "
         "FROM organization_memberships m WHERE m.organization_id = rd.organization_id "
@@ -323,7 +323,7 @@ def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
             c.execute(
                 "SELECT rd.id_externo, rd.organization_id, rd.user_id IS NULL AS equipo, "
                 f"{suya} AS decidido_por_mi, "
-                "rd.restaurado_por IS NOT DISTINCT FROM yo.id AS restaurado_por_mi, "
+                "COALESCE(rd.restaurado_por = yo.id, FALSE) AS restaurado_por_mi, "
                 f"rd.accion, rd.hasta, rd.created_at, rd.restaurado_at, {columnas} "
                 "FROM radar_dismissals rd CROSS JOIN (VALUES (%s::int)) yo(id) "
                 "WHERE rd.user_id = yo.id "
