@@ -890,7 +890,7 @@ class TestReplaceChunks:
 
         assert repo.count_chunks(doc["id"], con_vector=True) == 0
 
-    def test_un_vector_de_antes_de_v235_sigue_valiendo_al_asistente(self, repo):
+    def test_un_vector_de_antes_de_v236_sigue_valiendo_al_asistente(self, repo):
         """Ya no se escribe en ``documento_chunks``, pero lo que hay se lee."""
         from db.database import connect
 

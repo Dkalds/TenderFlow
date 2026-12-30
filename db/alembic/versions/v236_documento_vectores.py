@@ -1,7 +1,7 @@
-"""v235: vectores de los pliegos en juego, en su propia tabla.
+"""v236: vectores de los pliegos en juego, en su propia tabla.
 
-Revision ID: v235_documento_vectores
-Revises: v234_diario_reparaciones
+Revision ID: v236_documento_vectores
+Revises: v235_organo_adscripcion
 Create Date: 2026-12-30
 
 El índice HNSW de ``documento_chunks`` (995 MB) no cabe en los 256 MB de
@@ -21,8 +21,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "v235_documento_vectores"
-down_revision: str | Sequence[str] | None = "v234_diario_reparaciones"
+revision: str = "v236_documento_vectores"
+down_revision: str | Sequence[str] | None = "v235_organo_adscripcion"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

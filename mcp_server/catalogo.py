@@ -265,6 +265,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _EMP,
         "Alias de nombre que resuelven a un órgano de contratación canónico.",
     ),
+    (
+        "organo_adscripcion",
+        _V,
+        _EMP,
+        "De quién depende cada organismo comprador: cadena jerárquica, ministerio y sector.",
+    ),
     ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
     ("organizations", _V, _ORG, "Organizaciones cliente (cuentas multiusuario) y sus ajustes."),
@@ -675,6 +681,8 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("watchlist_cpv", "keyword"),
         ("watchlist_rules", "keyword"),
         ("tecnologias_keywords", "keyword"),
+        # Identificador público del organismo en su fuente.
+        ("organo_adscripcion", "clave"),
         # Clave de deduplicación entre fuentes (texto normalizado del expediente).
         ("licitaciones_duplicados", "clave_match"),
         # Identificador de la modificación en su fuente (árbitro del ON CONFLICT).

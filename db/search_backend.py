@@ -139,7 +139,7 @@ class PgTsBackend:
         tras la fusión. ``alpha`` pondera las dos listas (ver
         ``fusion_weights``): ``None`` es la fusión sin ponderar que consume el
         RAG y que este parámetro no altera. Solo Postgres — requiere
-        ``search_vector`` (v50) y ``documento_vectores``/pgvector (v235).
+        ``search_vector`` (v50) y ``documento_vectores``/pgvector (v236).
         Fail-open: cualquier error (extensión ausente, tabla vacía) devuelve
         lista vacía.
 
@@ -321,7 +321,7 @@ def document_embeddings_available() -> bool:
     la etiqueta de la fuente que sirven, en vez de declararla por
     configuración.
 
-    Fail-closed: si la tabla no existe (BD anterior a v235), pgvector no está o
+    Fail-closed: si la tabla no existe (BD anterior a v236), pgvector no está o
     la conexión falla, la respuesta es «no hay embeddings» — la degradación a
     FTS es la correcta en los tres casos.
     """

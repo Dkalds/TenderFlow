@@ -1071,7 +1071,7 @@ def report_cli() -> int:
         por_version = repo.chunks_por_version()
     except Exception:
         # El reparto por versión es informativo: si la columna no está todavía
-        # (v235 sin aplicar), el informe de estado no debe caerse por ello.
+        # (v236 sin aplicar), el informe de estado no debe caerse por ello.
         _contar_error("informe_versiones")
         log.warning("documentos_chunks_por_version_failed", exc_info=True)
         return 0

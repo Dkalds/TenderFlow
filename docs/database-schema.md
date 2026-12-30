@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v235_documento_vectores`.
+Revisión Alembic aplicada: `v236_documento_vectores`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 31 | 273 | 45 |
-| **Total** | **123** | **1200** | **263** |
+| Otras | 32 | 282 | 48 |
+| **Total** | **124** | **1209** | **266** |
 
 ## Licitaciones y fuente
 
@@ -2159,6 +2159,24 @@ Claves: `PRIMARY KEY (token_hash)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_notif_pref_uniq` (único)
+
+### `organo_adscripcion`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `clave` | `text` | no |
+| `organo_id` | `integer` | sí |
+| `nombre` | `text` | no |
+| `cadena` | `ARRAY` | no |
+| `actividades` | `ARRAY` | no |
+| `ministerio` | `text` | sí |
+| `sector` | `text` | sí |
+| `visto_en` | `text` | no |
+| `updated_at` | `text` | no |
+
+Claves: `PRIMARY KEY (clave)`
+
+Índices: `idx_organo_adscripcion_ministerio`, `idx_organo_adscripcion_organo_id`, `idx_organo_adscripcion_sector`
 
 ### `organo_aliases`
 

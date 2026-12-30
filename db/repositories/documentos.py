@@ -163,11 +163,11 @@ _DEMANDA_SQL: Final = (
 )
 
 #: Nivel de :data:`_DEMANDA_SQL` de lo que ya no está en juego. Sin vector: el
-#: índice tiene que caber en memoria (v235) y ese pliego se encuentra por texto.
+#: índice tiene que caber en memoria (v236) y ese pliego se encuentra por texto.
 _FUERA_DE_JUEGO: Final = 5
 
 #: El vector de un fragmento ``dc``. El de ``documento_chunks`` ya no se escribe:
-#: vale para el asistente de los expedientes que lo tenían antes de v235.
+#: vale para el asistente de los expedientes que lo tenían antes de v236.
 #: shortcut: ese vector ya no se recalcula, quitar el COALESCE al cambiar de modelo.
 _JOIN_VECTOR_SQL: Final = (
     "LEFT JOIN documento_vectores v "
