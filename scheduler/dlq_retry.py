@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import os
 import re as _re
+import time
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import TYPE_CHECKING
@@ -40,6 +42,7 @@ from db.dlq import (
 )
 from observability.alerts import AlertLevel, notify
 from observability.logging import bind_run_context, configure_logging, get_logger
+from scraper.bulk_downloader import descargas_hasta
 from shared.dates import instante_utc
 
 if TYPE_CHECKING:
@@ -65,6 +68,9 @@ _CONECTORES = {
 #: puede reintentar además ``watched_company_awards`` y las agregadas, que leen
 #: del mismo host y caen con él (2026-12-13).
 PRESUPUESTO_ATOM_S = 5 * 60.0
+#: Tope del ZIP en la relectura nocturna de un mes: del step de 65 min de
+#: ``reprocesos.yml`` quedan unos 45 para procesarlo. Lo normal es bajarlo en 2 a 13.
+_PLAZO_DESCARGA_S = 20 * 60.0
 
 
 def _del_entorno(nombre: str, defecto: int) -> int:
@@ -134,6 +140,7 @@ ERRORES_PASAJEROS = frozenset(
         "DeadlockDetected",
         "LockNotAvailable",
         "OperationalError",
+        "PlazoAgotadoError",
         "PoolTimeout",
         "QueryCanceled",
         "ReadTimeout",
@@ -485,7 +492,10 @@ def retry_failed_extractions(
         # Una pasada del conector cubre todas las entradas de su fuente.
         inicio = datetime.now(UTC)
         # Con el ámbito mayor: de varios tramos de un mes, el que acaba más tarde.
-        success = _retry_failure(max(entradas, key=lambda f: str(f.get("scope") or "")))
+        with (
+            descargas_hasta(time.monotonic() + _PLAZO_DESCARGA_S) if un_solo_mes else nullcontext()
+        ):
+            success = _retry_failure(max(entradas, key=lambda f: str(f.get("scope") or "")))
         ids = [int(f["id"]) for f in entradas]
         if isinstance(success, str):
             # Reintentar jamás va a funcionar: agotarla ya, con causa exacta,

@@ -28,7 +28,9 @@ de cada carril y como job del scheduler. El carril diario excluye los meses
 `bulk_YYYYMM` y `placsp_watched_company_awards_bulk_YYYYMM`, que tardan de 20 a
 60 min cada uno: de esos, `reprocesos.yml` relee uno por noche
 ([reprocesos.md](reprocesos.md)), sin escribir sobre un expediente cuya versión
-guardada sea posterior a la del ZIP.
+guardada sea posterior a la del ZIP. Si el ZIP tarda más de 20 min en bajar, la
+relectura se corta y el mes sigue pendiente. En esas dos fuentes el corte se apunta
+con ámbito `fetch` y como error de red: si se agota, vuelve solo a la cola.
 
 Una pasada que solo lee una parte del mes se apunta aparte, para que su verde no
 cierre el fallo del mes entero: `ted_bulk_YYYYMM` (los expedientes que espera TED;

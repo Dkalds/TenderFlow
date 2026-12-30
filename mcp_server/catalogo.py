@@ -6,7 +6,8 @@ usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee
 dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
-contraseña o secretos de webhook. Tampoco la nota personal de un favorito.
+contraseña o secretos de webhook. Tampoco la nota personal de un favorito ni el
+motivo de un descarte del Radar.
 
 Fuente única de la política. De este módulo salen tres cosas, y solo estas:
 
@@ -477,7 +478,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _SEG,
         "Entradas pendientes de enviar en el próximo resumen por correo.",
     ),
-    ("radar_dismissals", _V, _SEG, "Licitaciones descartadas del radar por cada usuario."),
+    (
+        "radar_dismissals",
+        _C,
+        _SEG,
+        "Licitaciones descartadas del radar por cada usuario o equipo (sin el motivo escrito).",
+    ),
     (
         "follows",
         _V,
@@ -655,6 +661,30 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
         ("token_hash",),
     ),
+    "radar_dismissals": (
+        (
+            "user_key",
+            "id_externo",
+            "created_at",
+            "score",
+            "banda",
+            "hasta",
+            "accion",
+            "organization_id",
+            "user_id",
+            "desglose",
+            "id",
+            "autor_id",
+            "restaurado_por",
+            "restaurado_at",
+            "revisar_si",
+            "foto",
+            "equipo_id",
+        ),
+        # La pantalla lo rotula «Motivo (privado)». El de equipo va en la misma
+        # columna, y un GRANT no distingue filas.
+        ("motivo",),
+    ),
     "watchlist_items": (
         (
             "id",
@@ -703,7 +733,6 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("notification_reads", "user_key"),
         ("pending_digests", "user_key"),
         ("radar_dismissals", "user_key"),
-        ("radar_dismissals", "motivo"),
         ("radar_dismissals", "foto"),
         ("saved_filters", "user_key"),
         ("user_notifications", "user_key"),

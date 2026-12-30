@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import SecretStr
@@ -14,6 +14,7 @@ from db import dlq
 from db.database import connect
 from scheduler import dlq_retry
 from scheduler.dlq_agotadas import atender_agotadas
+from scraper.resilience import PlazoAgotadoError
 
 _AHORA = datetime.now(UTC)
 _SIGUE_AGOTADA = (False, True, None)
@@ -155,8 +156,9 @@ def test_un_error_de_esquema_vuelve_a_la_cola_cuando_la_bd_ya_migro(db) -> None:
     assert _estado(fid) == (False, False, "auto:esquema_al_dia")
 
 
-def test_un_error_pasajero_espera_un_dia_antes_de_volver_a_la_cola(db) -> None:
-    ayer = _agotada(error="ConnectTimeout")
+@pytest.mark.parametrize("error", ["ConnectTimeout", PlazoAgotadoError.__name__])
+def test_un_error_pasajero_espera_un_dia_antes_de_volver_a_la_cola(db, error: str) -> None:
+    ayer = _agotada(error=error)
     recien = _agotada(error="ConnectTimeout", scope="otro", agotada_en=_hace(hours=2))
     tramo = _agotada(
         fuente="placsp_watched_company_awards_bulk_202612",
@@ -258,6 +260,30 @@ def test_de_noche_se_relee_un_solo_mes_y_el_intento_cuenta_antes_de_empezar(
         dlq_retry.retry_failed_extractions(un_solo_mes=True)
 
     assert vistos == [("bulk_202605", {"bulk_202605": 1, "bulk_202606": 0, "pscp": 0})]
+
+
+def test_de_noche_una_descarga_lenta_se_corta_y_el_mes_sigue_pendiente(
+    db, monkeypatch, tmp_path
+) -> None:
+    dlq.record_failure(None, "bulk_202605", RuntimeError("x"), scope="fetch")
+    monkeypatch.setattr(dlq_retry, "_is_due", lambda _f: True)
+    monkeypatch.setattr(dlq_retry, "_PLAZO_DESCARGA_S", 0.0)
+    monkeypatch.setattr(settings, "DOWNLOADS_DIR", tmp_path)
+    monkeypatch.setattr(settings, "REQUEST_DELAY_SECONDS", 0)
+    respuesta = MagicMock(headers={})
+    respuesta.__enter__.return_value = respuesta
+    respuesta.iter_content.return_value = iter([b"x"])
+
+    with patch("scraper.bulk_downloader.requests.get", return_value=respuesta) as pedir:
+        assert dlq_retry.retry_failed_extractions(un_solo_mes=True) == 0
+
+    pedir.assert_called_once()
+    assert list(tmp_path.iterdir()) == []
+    (pendiente,) = dlq.list_unresolved()
+    assert (pendiente["fuente"], pendiente["error_type"]) == (
+        "bulk_202605",
+        PlazoAgotadoError.__name__,
+    )
 
 
 def test_en_actions_el_rastro_lo_firma_la_api(db, monkeypatch: pytest.MonkeyPatch) -> None:
