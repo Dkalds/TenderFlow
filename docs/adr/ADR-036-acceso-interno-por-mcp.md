@@ -34,8 +34,9 @@ tags: [adr]
   de un favorito (`watchlist_items.nota`): «Solo la ves tú». El motivo de un descarte del
   Radar (`radar_dismissals.motivo`): «Motivo (privado)»; el de equipo comparte columna y
   se oculta también. El nombre de un fichero adjunto (`pursuit_attachments.filename`):
-  «solo los ve tu organización», y el de un currículo identifica a una persona. El resto
-  de cada fila sigue visible.
+  «solo los ve tu organización», y el de un currículo identifica a una persona; con él se
+  oculta `index_error`, que cita los ficheros de dentro de un ZIP. El resto de cada fila
+  sigue visible.
 - **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
   clientes, atado a una organización y apagado por defecto. Ver el final del
   documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).

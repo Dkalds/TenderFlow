@@ -693,12 +693,12 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "created_at",
             "deleted_at",
             "index_status",
-            "index_error",
             "index_embedding_version",
         ),
         # La pantalla promete «solo los ve tu organización». El de un documento
         # copiado de la biblioteca identifica a personas, como en `organization_documents`.
-        ("filename",),
+        # `index_error` cita el nombre de los ficheros que van dentro de un ZIP.
+        ("filename", "index_error"),
     ),
     "radar_dismissals": (
         (

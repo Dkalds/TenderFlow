@@ -195,6 +195,7 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
             ("watchlist_items", "nota"),
             ("radar_dismissals", "motivo"),
             ("pursuit_attachments", "filename"),
+            ("pursuit_attachments", "index_error"),
         ):
             assert lee(rol_clientes(rol), tabla, "id")
             assert not lee(rol_clientes(rol), tabla, privada), tabla
