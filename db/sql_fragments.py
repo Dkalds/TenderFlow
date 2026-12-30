@@ -49,7 +49,7 @@ def technology_observed_sql(alias: str = "l") -> str:
     usa un índice parcial cuando demuestra que el ``WHERE`` implica su
     predicado, y no normaliza variantes del ``COALESCE``. Por eso esto emite
     para ``alias='l'`` exactamente :data:`TECHNOLOGY_OBSERVED_SQL`, carácter a
-    carácter (lo fija ``tests/test_s1_fragmentos_paridad.py``), y por eso el
+    carácter (lo fija ``tests/test_scoring_universo_index.py``), y por eso el
     alias **no puede ir vacío**: una consulta sobre ``licitaciones`` sin alias
     tiene que ponerle uno, no quitarle el prefijo al predicado.
 

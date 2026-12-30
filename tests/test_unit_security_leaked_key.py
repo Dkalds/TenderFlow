@@ -6,12 +6,17 @@ La ruta no tiene auth previa: la firma se verifica con claves que se descargan d
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import math
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2 as httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import HTTPException
 
 from api.routes import security
 
@@ -42,6 +47,28 @@ def test_si_falla_el_refresco_se_siguen_usando_las_claves_anteriores(
     get = _descarga_caida(monkeypatch, (0.0, {"k1": "PEM"}))
     assert [security._github_public_key("k1") for _ in range(2)] == ["PEM", "PEM"]
     assert get.call_count == 1
+
+
+def test_solo_pasa_la_firma_de_github_sobre_ese_cuerpo(monkeypatch: pytest.MonkeyPatch) -> None:
+    clave = ec.generate_private_key(ec.SECP256R1())
+    pem = clave.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    monkeypatch.setattr(security, "_github_keys_cache", (math.inf, {"k1": pem.decode()}))
+    firma = base64.b64encode(clave.sign(b"cuerpo", ec.ECDSA(hashes.SHA256()))).decode()
+
+    security._verify_github_signature("k1", firma, b"cuerpo")
+
+    for identificador, enviada, cuerpo in [
+        (None, firma, b"cuerpo"),
+        ("k1", None, b"cuerpo"),
+        ("k1", firma, b"otro cuerpo"),
+        ("k1", "no es base64", b"cuerpo"),
+        ("desconocida", firma, b"cuerpo"),
+    ]:
+        with pytest.raises(HTTPException) as rechazo:
+            security._verify_github_signature(identificador, enviada, cuerpo)
+        assert rechazo.value.status_code == 403
 
 
 def test_la_firma_y_la_revocacion_corren_fuera_del_event_loop() -> None:

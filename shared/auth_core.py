@@ -162,12 +162,6 @@ def _get_nonce_store() -> _NonceStore:
     return _nonce_store
 
 
-def _reset_nonce_store() -> None:
-    """Resetea el singleton del nonce store. Uso exclusivo en tests."""
-    global _nonce_store
-    _nonce_store = None
-
-
 # ---------------------------------------------------------------------------
 # Verificación de contraseñas
 # ---------------------------------------------------------------------------

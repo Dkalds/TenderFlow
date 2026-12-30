@@ -135,23 +135,16 @@ def create_session(
     ip: str | None = None,
     user_agent: str | None = None,
     remember: bool = False,
-    ttl_hours: int | None = None,
 ) -> str:
     """Crea una nueva sesión y devuelve el token raw (guardar en cookie).
 
     ``expires_at`` nace en ``now + ventana`` (la normal o, con ``remember``, la
-    de «recordar este equipo»), nunca más allá del techo absoluto. ``ttl_hours``
-    es un override explícito de esa ventana inicial para tests y scripts; no
-    cambia el techo ni la ventana con que se renovará después.
+    de «recordar este equipo»), nunca más allá del techo absoluto.
     """
     token = secrets.token_urlsafe(32)
     token_hash = _hash_token(token)
     now = datetime.now(UTC)
-    if ttl_hours is not None:
-        window = timedelta(hours=ttl_hours)
-    else:
-        window = _remember_window() if remember else _idle_window()
-    expires = _renewed_expiry(now, now, window)
+    expires = _renewed_expiry(now, now, _remember_window() if remember else _idle_window())
 
     with connect() as c:
         c.execute(

@@ -55,7 +55,7 @@ class TestExportDelTablero:
 
 
 class TestReentregaDeWebhook:
-    """La autorización cruzada contra Postgres está en ``tests/test_webhooks_redeliver.py``."""
+    """La autorización cruzada contra Postgres está en ``tests/test_routes_webhooks.py``."""
 
     RUTA = "/api/v1/webhooks/1/deliveries/2/redeliver"
 
