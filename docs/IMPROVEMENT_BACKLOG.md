@@ -52,9 +52,9 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Infraestructura y pagos**
 
-- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Checklist F3d de Supabase (rotar la contraseña del rol dueño y revocar Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Crear `tenderflow-prometheus` y `tenderflow-alertmanager`, que no existen en Render (visto el 2026-12-30: solo están la API y `tenderflow-mcp`), con la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Después, el receptor y el dead-man's-switch, con el `Watchdog` llegando siete días seguidos (§3). Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
-- Vincular el Blueprint de Render y `healthCheckPath` — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
+- Vincular el Blueprint de Render — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
 - Staging — [Entorno de staging](#p3-entorno-de-staging) (aplazado por el plan 2026-10)
 - Avisos fantasma de Dependabot: GitHub conserva una instantánea del `uv.lock` borrado y sigue emitiendo avisos contra ella. Descartar cada uno en GitHub Security comparando su `first_patched_version` con el pin vivo (`requirements*.txt`, `web/package-lock.json`), **nunca** por `manifest_path`: GitHub lo atribuye mal y una regla así taparía un aviso real. La cura de fondo (forzar el re-parse o un ticket a GitHub Support) solo la puedes pedir tú. Aparte, decidir si se apagan sus *security updates*: Renovate ya propone los mismos parches y salen por duplicado (por ejemplo, #867 y #868).
@@ -156,7 +156,7 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — La API ya conecta como `tenderflow_app` (visto en `pg_stat_activity`, sin ningún cliente de la app en `postgres`), que no puede crear tablas ni saltarse la RLS; `anon` no lee `licitaciones`, la única tabla sin RLS es `alembic_version` y el secret `DATABASE_ADMIN_URL` existe. Falta, de los 12 pasos de la Parte 1 del runbook: comprobar que Actions también usa el rol nuevo (paso 6), los pasos 9 a 11 y, pasado un día, rotar la contraseña del rol dueño (paso 12). Aparte, revocar Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
 - **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
@@ -284,13 +284,13 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — un techo corto convierte consultas lentas en errores.
 
 ### [P2] `render.yaml` no gobierna el servicio que corre en producción
-- **Estado actual (2026-12-30):** `propietario` — En Render solo existen `TenderFlow` (la API) y `tenderflow-mcp` (medido el 2026-12-30 por su API); los servicios `tenderflow-prometheus`, `tenderflow-alertmanager` y `tenderflow-grafana` que declara `render.yaml` no se han creado. `autoDeploy` está apagado desde el 2026-10-18. El propietario decide si crea la observabilidad o la quita del fichero, vincula el Blueprint en ventana, configura y prueba `healthCheckPath` (`/api/v1/health`) y observa siete días que cada despliegue sale de `deploy.yml`.
+- **Estado actual (2026-12-30):** `propietario` — En Render solo existen `TenderFlow` (la API) y `tenderflow-mcp` (medido el 2026-12-30 por su API); los servicios `tenderflow-prometheus`, `tenderflow-alertmanager` y `tenderflow-grafana` que declara `render.yaml` no se han creado. `autoDeploy` está apagado desde el 2026-10-18 y `healthCheckPath` es `/api/v1/health/live` desde el 2026-12-30. El propietario decide si crea la observabilidad o la quita del fichero, vincula el Blueprint en ventana y observa siete días que cada despliegue sale de `deploy.yml`.
 - **Área:** render.yaml, Render Dashboard (acción del usuario)
-- **Problema:** el servicio de producción (`TenderFlow`, `srv-d8dq7df40ujc73cur9q0`) se creó a mano por el dashboard y nunca se vinculó al Blueprint: editar `render.yaml` no cambia nada y leerlo induce a error. Y la API constaba **sin healthcheck** (`healthCheckPath` vacío, 2026-10-18): un deploy que arranca mal reemplaza igualmente al que funcionaba, sin rollback automático.
+- **Problema:** el servicio de producción (`TenderFlow`, `srv-d8dq7df40ujc73cur9q0`) se creó a mano por el dashboard y nunca se vinculó al Blueprint: editar `render.yaml` no cambia nada y leerlo induce a error.
 - **Decisión (2026-09-06, D4):** se vincula el Blueprint y manda `render.yaml`, con `autoDeploy: false` y `deploy.yml` como único disparador, porque es la única opción que conserva CI como gate.
 - **Acceptance criteria (todo acción del propietario; el checklist paso a paso está en la cabecera de `render.yaml`):**
   - Blueprint vinculado, con `autoDeploy` todavía apagado y `plan: standard` en el servicio real (comprobar con `get_service`: `updatedAt` cambia al guardar); la cabecera de `render.yaml` anota la fecha de verificación.
-  - `healthCheckPath` efectivo, verificado con un deploy deliberadamente fallido.
+  - `healthCheckPath` visto actuar: el primer deploy que no arranque deja sirviendo al anterior.
   - Un push a `master` produce exactamente un deploy, observado siete días.
 - **Files de partida:** [render.yaml](../render.yaml), [.github/workflows/deploy.yml](../.github/workflows/deploy.yml)
 - **Relación:** comparte superficie con el P3 de staging; si se toca el servicio, conviene decidir ambos a la vez.

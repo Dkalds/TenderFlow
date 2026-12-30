@@ -23,8 +23,8 @@
 #   - `autoDeploy`: estaba **ACTIVO** en el servicio real; se apagó el
 #     2026-10-18 desde el dashboard (`autoDeployTrigger: off`, leído por la API
 #     de Render), igual que en `tenderflow-mcp`. Ya coincide con este fichero.
-#   - `healthCheckPath`: el 2026-08-04 el servicio real no tenía ninguno
-#     configurado. Sin re-verificar desde entonces.
+#   - `healthCheckPath`: `/api/v1/health/live` desde el 2026-12-30, puesto en el
+#     dashboard y leído por la API de Render. Ya coincide con este fichero.
 #
 # El servicio se creó a mano por el dashboard y **todavía no está vinculado** a
 # este Blueprint. Mientras el checklist de abajo no esté completo, lo que sigue
@@ -43,9 +43,9 @@
 #          **No**. Es lo que impide el segundo camino de despliegue. Hecho el
 #          2026-10-18 sin vincular el Blueprint: queda comprobar que vincular
 #          no lo vuelve a encender.
-#   [ ] 3. Settings → Health Check Path → confirmar `/api/v1/health`. Sin él
-#          Render corta la instancia vieja antes de saber si la nueva arranca,
-#          y no hay rollback automático de un arranque roto.
+#   [x] 3. Settings → Health Check Path → `/api/v1/health/live`. Hecho el
+#          2026-12-30 sin vincular el Blueprint. Sin él Render solo mira que el
+#          puerto abra, no que la aplicación conteste.
 #   [ ] 4. Settings → confirmar `plan` = **standard** después de vincular (es
 #          el valor que se degradaría si el Blueprint entrara con otro).
 #   [ ] 5. Anotar aquí el resultado con su fecha, y cambiar la frase «estado
@@ -79,9 +79,10 @@
 # ── healthCheckPath: qué servicio lo declara y por qué ─────────────────────
 # Verificado sobre este fichero el 2026-09-06:
 #
-#   - `tenderflow-api` (web) → `/api/v1/health`. Es el que atiende internet y
-#     el único cuyo arranque roto se ve desde fuera; sin healthcheck no hay
-#     rollback automático.
+#   - `tenderflow-api` (web) → `/api/v1/health/live`. Es el que atiende internet y
+#     el único cuyo arranque roto se ve desde fuera. No es `/api/v1/health`: esa
+#     espera hasta 5 s a la BD, el mismo tope que da Render, y una BD atascada un
+#     minuto acabaría reiniciando la API.
 #   - `tenderflow-grafana` (web) → `/api/health`, el de la propia imagen.
 #   - `tenderflow-prometheus` y `tenderflow-alertmanager` (`pserv`) → **no lo
 #     declaran**. No es un olvido: son servicios privados que Render no expone,
@@ -120,11 +121,8 @@ services:
     # una persona, y que verifica el resultado. Un despliegue solo debe ocurrir sobre un commit
     # verde.
     autoDeploy: false
-    # Pendiente del paso 3 del checklist: el 2026-08-04 el servicio real no
-    # tenía healthcheck configurado. Sin él Render no espera a que la instancia
-    # nueva esté sana antes de cortar la vieja, así que un arranque roto
-    # reemplaza igualmente al proceso que funcionaba.
-    healthCheckPath: /api/v1/health
+    # El motivo de la ruta, en la cabecera («healthCheckPath: qué servicio…»).
+    healthCheckPath: /api/v1/health/live
     envVars:
       - key: ENV
         value: prod
