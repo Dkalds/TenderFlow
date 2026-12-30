@@ -50,6 +50,9 @@ informe las lista cada mes como «sin medir».
 | `tenderflow-grafana` | `web` | `starter`, `frankfurt` | 1 GB | `render.yaml` |
 | `tenderflow-mcp` | `web` | `starter`, `frankfurt` — alta a mano | — | `render.yaml` |
 
+En Render solo existen la API (con el nombre `TenderFlow`) y `tenderflow-mcp`: los otros
+tres están declarados y sin crear, así que no cuestan (visto el 2026-12-30).
+
 ```bash
 grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 ```

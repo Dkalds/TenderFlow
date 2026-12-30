@@ -249,7 +249,7 @@ con `scrape-bulk.yml`.
 | Disponibilidad | `smoke.yml` cada 15 min: sondeo sintético de la API (el SLI está en [docs/sli-slo.md](docs/sli-slo.md)) | — |
 | Base de datos | Supabase Postgres | `python scripts/doctor.py` |
 | MCP interno | Render, `tenderflow-mcp` | `GET /healthz` |
-| Observabilidad | Render: `tenderflow-prometheus` y `tenderflow-alertmanager` (servicios privados), `tenderflow-grafana` (web) | `GET /api/health` (Grafana) |
+| Observabilidad | Prometheus, Alertmanager y Grafana están declarados en `render.yaml` pero sin crear; en local, con `docker compose --profile monitoring` | — |
 
 ```mermaid
 graph LR
@@ -261,7 +261,6 @@ graph LR
     API --> Verif["healthcheck · alineación<br/>de schema · smoke"]
     Verif -->|"si pasa"| MCP["Render<br/>tenderflow-mcp"]
     Verif -->|"si falla"| Volver["vuelve al commit<br/>anterior y avisa"]
-    Master -->|"autoDeploy de Render"| Obs["Render<br/>Prometheus · Alertmanager · Grafana"]
     Master -->|"integración Git de Vercel"| Web["Vercel<br/>web"]
     Push -.->|"preview por rama"| Web
 ```
