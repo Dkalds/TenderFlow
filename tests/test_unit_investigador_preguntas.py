@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import sys
+import threading
+from collections.abc import Iterator
 from datetime import date
 from typing import Any
 
@@ -29,6 +31,10 @@ class _Ia:
         self.razonando: Eleccion | Exception | None = None
         self.llamadas: list[tuple[str, list[ChatMessage], dict[str, Herramienta], float]] = []
         self.razonar: list[bool] = []
+        self.topes: list[float | None] = []
+        #: Lo que contesta el otro modelo, y los mensajes con que se le pregunta.
+        self.reserva: Eleccion | Exception = SinEleccion("proveedor")
+        self.a_la_reserva: list[tuple[list[ChatMessage], bool]] = []
 
     def __call__(
         self,
@@ -38,10 +44,18 @@ class _Ia:
         *,
         plazo_s: float,
         razonar: bool,
+        tope_peticion_s: float | None,
+        modelo: str | None = None,
     ) -> Eleccion:
+        if modelo is not None:
+            self.a_la_reserva.append((messages, razonar))
+            if isinstance(self.reserva, Exception):
+                raise self.reserva
+            return self.reserva
         por_nombre = {h.nombre: h for h in herramientas}
         self.llamadas.append((system, messages, por_nombre, plazo_s))
         self.razonar.append(razonar)
+        self.topes.append(tope_peticion_s)
         elige = self.razonando if razonar and self.razonando else self.eligira
         if isinstance(elige, Exception):
             raise elige
@@ -126,7 +140,8 @@ def test_la_ia_rellena_la_ficha(ia: _Ia) -> None:
     assert "2026-12-30" in system
     assert mensajes == [{"role": "user", "content": "SAP en defensa con baja superior al 20 %"}]
     assert set(herramientas) == {"buscar", "sin_datos", "no_cubierto"}
-    assert plazo == 8
+    assert 19 < plazo <= 20
+    assert ia.topes == [4]
     assert ia.razonar == [False]
     campos = herramientas["buscar"].parametros["properties"]
     assert isinstance(campos, dict)
@@ -145,6 +160,7 @@ def test_lo_que_sale_mal_se_repite_razonando(ia: _Ia, mala: Eleccion | Exception
     t = _traducir()
     assert t.ficha == Ficha(salida="suma_adjudicado")
     assert ia.razonar == [False, True]
+    assert ia.topes == [4, None]
     assert 19 < ia.llamadas[1][3] <= 20
 
 
@@ -166,13 +182,99 @@ def test_un_valor_suelto_vale_por_su_lista_y_al_reves(ia: _Ia) -> None:
     assert _traducir("otra pregunta").salida == "palabras"
 
 
-@pytest.mark.parametrize(("motivo", "intentos"), [("plazo", 2), ("proveedor", 1)])
-def test_si_no_contesta_se_repite_igual_y_si_rechaza_no(
-    ia: _Ia, motivo: Any, intentos: int
-) -> None:
+@pytest.mark.parametrize("motivo", ["plazo", "proveedor"])
+def test_si_no_contesta_no_se_razona(ia: _Ia, motivo: Any) -> None:
     ia.eligira = SinEleccion(motivo)
     assert _traducir().motivo == "ia_no_disponible"
-    assert ia.razonar == [False] * intentos
+    assert ia.razonar == [False]
+
+
+@pytest.fixture
+def atasco(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event]:
+    """El modelo de siempre no contesta hasta que se suelta."""
+    suelta = threading.Event()
+
+    def elegir(*args: Any, modelo: str | None = None, **kwargs: Any) -> Eleccion:
+        if modelo is None:
+            suelta.wait(10)
+        return ia(*args, modelo=modelo, **kwargs)
+
+    monkeypatch.setattr(preguntas, "elegir_herramienta", elegir)
+    monkeypatch.setattr(preguntas, "_ESPERA_RESERVA_S", 0.01)
+    yield suelta
+    suelta.set()
+
+
+@pytest.mark.usefixtures("atasco")
+def test_si_tarda_se_pregunta_a_otro_modelo_y_gana_el_primero(ia: _Ia) -> None:
+    ia.reserva = Eleccion("buscar", {"tecnologias": ["ORACLE"]})
+    vigente = Ficha(tecnologias=("SAP",))
+    t = _traducir("¿y las de Oracle?", anteriores=("licitaciones de SAP",), ficha=vigente)
+    assert t.ficha == Ficha(tecnologias=("ORACLE",))
+    # Razona, y sin las frases anteriores: copiaría la respuesta de relleno que llevan.
+    [([mensaje], razonar)] = ia.a_la_reserva
+    assert razonar
+    assert "Ficha vigente" in mensaje["content"]
+
+
+def test_si_la_reserva_no_sabe_se_espera_al_de_siempre(
+    ia: _Ia, atasco: threading.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elegir = preguntas.elegir_herramienta
+
+    def suelta_al_preguntar_a_la_reserva(*args: Any, **kwargs: Any) -> Eleccion:
+        if kwargs["modelo"] is not None:
+            atasco.set()
+        return elegir(*args, **kwargs)
+
+    monkeypatch.setattr(preguntas, "elegir_herramienta", suelta_al_preguntar_a_la_reserva)
+    ia.reserva = SinEleccion("sin_herramienta")
+    assert _traducir().ficha == Ficha(tecnologias=("SAP",))
+    assert len(ia.a_la_reserva) == 1
+
+
+@pytest.mark.usefixtures("atasco")
+def test_sin_ficha_en_pantalla_la_reserva_recibe_las_frases(ia: _Ia) -> None:
+    ia.reserva = Eleccion("buscar", {"tecnologias": ["SAP"], "ccaa": ["Madrid"]})
+    _traducir("¿y en Madrid?", anteriores=("licitaciones de SAP",))
+    [(mensajes, _)] = ia.a_la_reserva
+    assert mensajes[0]["content"] == "licitaciones de SAP"
+
+
+@pytest.mark.usefixtures("atasco")
+def test_a_los_20_s_se_corta_aunque_nadie_haya_terminado(
+    ia: _Ia, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(preguntas, "PLAZO_IA_S", 0.1)
+    assert _traducir().motivo == "ia_no_disponible"
+
+
+def test_los_rescates_a_la_vez_tienen_tope(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(preguntas, "_rescates", threading.BoundedSemaphore(1))
+    ia.eligira = SinEleccion("proveedor")
+    for vez in (1, 2):  # Al acabar, cada uno devuelve su hueco.
+        assert _traducir(f"pregunta {vez}").salida == "palabras"
+        assert len(ia.a_la_reserva) == vez
+    assert preguntas._rescates.acquire(timeout=5)
+    assert _traducir("otra pregunta").salida == "palabras"
+    assert len(ia.a_la_reserva) == 2
+
+
+def test_si_contesta_pronto_no_se_pregunta_a_nadie_mas(ia: _Ia) -> None:
+    assert _traducir().salida == "resultado"
+    assert ia.a_la_reserva == []
+
+
+def test_si_el_de_siempre_falla_contesta_la_reserva(ia: _Ia) -> None:
+    ia.eligira = SinEleccion("proveedor")
+    ia.reserva = Eleccion("buscar", {"tecnologias": ["SAP"]})
+    assert _traducir().ficha == Ficha(tecnologias=("SAP",))
+
+
+def test_sin_presupuesto_no_se_pregunta_a_la_reserva(ia: _Ia) -> None:
+    ia.eligira = LLMBudgetExceeded("daily", 1.0, 1.0)
+    assert _traducir().motivo == "presupuesto"
+    assert ia.a_la_reserva == []
 
 
 def test_sin_ministerios_el_campo_no_se_ofrece(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -518,9 +620,9 @@ def test_se_anota_fuera_de_la_excepcion(ia: _Ia, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(
         preguntas.log, "warning", lambda *_, **__: en_curso.append(sys.exc_info()[0])
     )
-    ia.eligira = Eleccion("buscar", {"baja_min": "Zapatillas"})
+    ia.eligira = ia.reserva = Eleccion("buscar", {"baja_min": "Zapatillas"})
     assert _traducir().salida == "palabras"
-    assert en_curso == [None] * 2
+    assert en_curso == [None] * 3
 
 
 @pytest.mark.parametrize("fallo", [False, True])

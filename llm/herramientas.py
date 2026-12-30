@@ -54,10 +54,13 @@ def elegir_herramienta(
     *,
     plazo_s: float,
     razonar: bool,
+    tope_peticion_s: float | None = None,
+    modelo: str | None = None,
     max_tokens: int = 4000,
 ) -> Eleccion:
     """Lanza :class:`SinEleccion` o ``LLMBudgetExceeded``. ``plazo_s`` cubre los reintentos
-    y el cambio de modelo si el primero está retirado."""
+    y el cambio de modelo si el primero está retirado; ``tope_peticion_s``, cada petición.
+    Con ``modelo`` (de NVIDIA) solo se le pregunta a ese."""
     from llm.budget import get_budget_guard
 
     get_budget_guard().check()
@@ -65,8 +68,8 @@ def elegir_herramienta(
     clave = client._get_key("NVIDIA_API_KEY")
     if not clave:
         raise SinEleccion("proveedor")
-    for modelo in client.FALLBACK_MODELS:
-        if client.provider_for(modelo) != _PROVEEDOR:
+    for candidato in [modelo] if modelo else client.FALLBACK_MODELS:
+        if client.provider_for(candidato) != _PROVEEDOR:
             continue
         inicio = time.monotonic()
         estado = "error"
@@ -75,7 +78,7 @@ def elegir_herramienta(
             elegida = elegir(
                 system,
                 messages,
-                modelo,
+                candidato,
                 clave,
                 [
                     {
@@ -89,10 +92,11 @@ def elegir_herramienta(
                     for h in herramientas
                 ],
                 limite=limite,
+                tope_peticion_s=tope_peticion_s,
                 max_tokens=max_tokens,
                 base_url=client._NVIDIA_BASE_URL,
                 chat_template_kwargs=dict.fromkeys(
-                    client.chat_template_kwargs_for(modelo) or (), razonar
+                    client.chat_template_kwargs_for(candidato) or (), razonar
                 ),
                 usage_sink=uso,
             )
@@ -104,7 +108,7 @@ def elegir_herramienta(
         except (LLMAuthError, ConnectionError):
             raise SinEleccion("proveedor") from None
         finally:
-            client.anotar_llamada(modelo, _PROVEEDOR, estado, inicio, uso)
+            client.anotar_llamada(candidato, _PROVEEDOR, estado, inicio, uso)
         return _validar(elegida, herramientas)
     raise SinEleccion("proveedor")
 

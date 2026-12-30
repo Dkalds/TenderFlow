@@ -287,6 +287,7 @@ def elegir(
     herramientas: list[ChatCompletionFunctionToolParam],
     *,
     limite: float,
+    tope_peticion_s: float | None = None,
     max_tokens: int,
     base_url: str | None = None,
     chat_template_kwargs: dict[str, bool] | None = None,
@@ -294,7 +295,9 @@ def elegir(
 ) -> tuple[str, str] | None:
     """La herramienta que elige el modelo y sus argumentos en JSON, o ``None`` si no elige.
 
-    Sin streaming. ``limite`` (``time.monotonic``) acota todos los intentos juntos.
+    Sin streaming. ``limite`` (``time.monotonic``) acota todos los intentos juntos. NVIDIA
+    deja a veces una petición muda para siempre: ``tope_peticion_s`` la corta y la repite,
+    con el doble de tope por si iba lenta.
 
     Raises:
         LLMAuthError, LLMModelUnavailableError: como :func:`stream`.
@@ -313,7 +316,7 @@ def elegir(
         else:
             chat.append({"role": "assistant", "content": m["content"]})
 
-    intento = 0
+    intento = mudas = rechazos = 0
     while (queda := limite - time.monotonic()) > 0:
         intento += 1
         fallo: Exception | None = None
@@ -321,7 +324,10 @@ def elegir(
             # shortcut: el SDK aplica el plazo a cada lectura y no al total, así que un
             # proveedor que conteste a trozos lo alarga; cortar por reloj si se ve en ``ms_ia``.
             respuesta = OpenAI(
-                api_key=api_key, timeout=queda, base_url=base_url, max_retries=0
+                api_key=api_key,
+                timeout=min(queda, (tope_peticion_s or queda) * 2**mudas),
+                base_url=base_url,
+                max_retries=0,
             ).chat.completions.create(
                 model=model,
                 messages=chat,
@@ -354,10 +360,16 @@ def elegir(
             )
             if not _is_retryable(fallo):
                 raise ConnectionError(error)
-            espera = 2 ** (intento - 1)
-            if time.monotonic() + espera >= limite:
+            # La muda ya ha gastado su tope: la siguiente sale sin esperar, si le queda 1 s.
+            muda = "timeout" in error.lower()
+            espera = 2**rechazos
+            if time.monotonic() + (1 if muda else espera) >= limite:
                 break
-            backoff_wait(espera, None)
+            if muda:
+                mudas += 1
+            else:
+                rechazos += 1
+                backoff_wait(espera, None)
             continue
         try:
             if usage_sink is not None and respuesta.usage:
