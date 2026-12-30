@@ -109,8 +109,14 @@ async function listadoDe(codigo: string, pagina: number) {
   if (listado.items.length === 0) return null;
 
   const division = descripcionDivision(codigo);
-  // El listado filtra por prefijo: con las ocho cifras, el CPV de cualquier anuncio es el de la página.
-  const nombre = codigo.length === 8 ? listado.items[0].cpv_nombre : codigo.length === 2 ? division : null;
+  // No vale el primero sin mirar: hasta el siguiente refresco de la vista por la que filtra la API,
+  // el listado puede traer un anuncio que ya cambió de CPV.
+  const nombre =
+    codigo.length === 8
+      ? listado.items.find((lic) => lic.cpv?.startsWith(codigo))?.cpv_nombre
+      : codigo.length === 2
+        ? division
+        : null;
   return { ...listado, division, nombre, titulo: `Licitaciones CPV ${codigo}${nombre ? `: ${nombre}` : ""}` };
 }
 

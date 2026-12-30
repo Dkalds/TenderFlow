@@ -71,12 +71,25 @@ const HUBS = [
 ];
 
 /** La API contesta con un listado de `total` anuncios, del que devuelve una fila. */
-function conListado(total: number, organo_contratacion?: string, cpv_nombre?: string | null) {
-  const anuncio = { ref: "r1", titulo: "Soporte de la plataforma", fuente: "placsp", ccaa: "Madrid" };
+function conListado(total: number, organo_contratacion?: string) {
   vi.mocked(listarLicitaciones).mockResolvedValue({
-    items: [{ ...anuncio, organo_contratacion, cpv_nombre }],
+    items: [{ ref: "r1", titulo: "Soporte de la plataforma", fuente: "placsp", ccaa: "Madrid", organo_contratacion }],
     total,
   } as Awaited<ReturnType<typeof listarLicitaciones>>);
+}
+
+/** La API contesta con un anuncio por cada `[cpv, cpv_nombre]`. */
+function conCpvs(...cpvs: [cpv: string, cpv_nombre: string | null][]) {
+  const items = cpvs.map(([cpv, cpv_nombre], i) => ({
+    ref: `r${i}`,
+    titulo: "Soporte",
+    fuente: "ted",
+    cpv,
+    cpv_nombre,
+  }));
+  vi.mocked(listarLicitaciones).mockResolvedValue({ items, total: items.length } as Awaited<
+    ReturnType<typeof listarLicitaciones>
+  >);
 }
 
 const enlace = (name: string) => screen.queryByRole("link", { name });
@@ -171,10 +184,11 @@ it("el hub CPV también acepta un prefijo: la división entera", async () => {
 });
 
 it.each([
-  ["un prefijo intermedio, aunque sus anuncios sí tengan nombre", "722", "Servicios de asistencia en software"],
-  ["un código fuera del vocabulario", "72222309", null],
-])("el hub CPV de %s no toma un nombre ajeno: dice su división", async (_caso, codigo, cpv_nombre) => {
-  conListado(1, undefined, cpv_nombre);
+  ["un prefijo intermedio, aunque sus anuncios sí tengan nombre", "722", "72253200", "Servicios de asistencia"],
+  ["un código fuera del vocabulario", "72222309", "72222309", null],
+  ["un código cuyo único anuncio acaba de cambiar de CPV", "72222300", "48820000", "Servidores"],
+])("el hub CPV de %s no toma un nombre ajeno: dice su división", async (_caso, codigo, cpvAnuncio, cpv_nombre) => {
+  conCpvs([cpvAnuncio, cpv_nombre]);
   render(await cpv.default(pedir({ codigo })));
 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV ${codigo}`);
@@ -203,7 +217,8 @@ it.each([
     "Concursos públicos con código CPV 48820000: objeto, órgano de contratación, presupuesto y plazos.",
   ],
 ])("el hub CPV lleva el nombre del código que da la API: %s", async (_caso, cpv_nombre, title, description) => {
-  conListado(1, undefined, cpv_nombre);
+  // El primero ya cambió de CPV: el nombre es el del que lleva el código de la página.
+  conCpvs(["72000000", "Servicios TI"], ["48820000-2", cpv_nombre]);
   const { pagina, metadatos } = hub(cpv, cpvPaginada, { codigo: "48820000" });
   render(await pagina());
 
