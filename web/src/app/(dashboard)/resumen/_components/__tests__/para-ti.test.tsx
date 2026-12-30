@@ -8,7 +8,7 @@ import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
  */
 
 const radarState: {
-  data?: { items: RadarTender[]; signals: ScoringSignals | null };
+  data?: { items: RadarTender[]; signals: ScoringSignals | null; total?: number };
   isLoading: boolean;
   error: unknown;
   refetch: () => void;
@@ -84,6 +84,21 @@ describe("ParaTi", () => {
     render(<ParaTi />);
     expect(screen.queryByText("Licencias A")).toBeNull();
     expect(screen.getByText("8 por revisar en tu bandeja · por score")).toBeInTheDocument();
+  });
+
+  it("si el ranking llega recortado, dice de cuántas y no lo da por todo lo pendiente", () => {
+    radarState.data!.total = 765;
+    render(<ParaTi />);
+    expect(screen.getByText("Las mejores de 765 en tu Radar · por score")).toBeInTheDocument();
+    expect(screen.queryByText(/por revisar en tu bandeja/)).toBeNull();
+  });
+
+  it("si ya sigues todas las que llegaron recortadas, no dice que no quede nada", () => {
+    radarState.data!.total = 765;
+    seguidas.ids = new Set(["A", "B", "C", "D", "E", "F", "G", "H", "I"]);
+    render(<ParaTi />);
+    expect(screen.getByText("Ya sigues las 9 mejores")).toBeInTheDocument();
+    expect(screen.queryByText("Nada por revisar en tu bandeja")).toBeNull();
   });
 
   it("con la bandeja vacía lo dice y no pinta filas", () => {
