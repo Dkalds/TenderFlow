@@ -1,4 +1,4 @@
-.PHONY: status schema-doc product-status job-parity skills-inventory install dev lint format typecheck audit audit-truth-check fuzz-api mutation-sample capture-placsp-fixtures test test-all test-parallel test-unit test-afectados test-integration test-e2e test-property test-load lock lock-hashes scrape scrape-daily scrape-bulk api doctor seed seed-full seed-reset clean kpi runbook-dlq-replay runbook-rate-limit-reset runbook-model-rollback runbook-disaster-recovery check check-frontend-invariants check-api-contract check-agent-docs audit-truth help migrate-alembic migrate-status migrate-history web-dev web-build web-codegen web-lint web-typecheck web-test-e2e web-test-e2e-ui web-docker
+.PHONY: status schema-doc product-status job-parity skills-inventory install dev lint format typecheck audit audit-truth-check fuzz-api mutation-sample capture-placsp-fixtures test test-all test-parallel test-unit test-afectados test-integration test-e2e test-property test-load lock lock-hashes scrape scrape-daily scrape-bulk api doctor seed seed-full seed-reset clean kpi check check-frontend-invariants check-api-contract check-agent-docs audit-truth help migrate-alembic migrate-status migrate-history web-dev web-build web-codegen web-lint web-typecheck web-test-e2e web-test-e2e-ui web-docker
 .PHONY: web-test web-test-coverage check-env-parity check-public-surface check-layers check-prints check-any-count check-api-surface check-api-convencion
 .PHONY: check-casos-uso casos-uso web-mutation reencolar-documentos reparar-letras-cambiadas inventario-uso gates gates-deps backlog-estado
 
@@ -357,24 +357,6 @@ clean:  ## Limpia artefactos de build y caché
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	rm -f cov80.txt full_cov.txt _test_summary.txt pytest-run.txt
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov
-
-# ── Runbooks ejecutables ─────────────────────────────────────────────────
-# Extrae y ejecuta bloques de código bash de los runbooks Markdown.
-runbook-dlq-replay:
-	@echo "==> Runbook: dlq-replay"
-	@python -c "import re,subprocess,pathlib; md=pathlib.Path('docs/runbooks/dlq-replay.md').read_text(); [subprocess.run(b,shell=True) for b in re.findall(r'```bash\\n(.*?)\\n```',md,re.DOTALL)]"
-
-runbook-rate-limit-reset:
-	@echo "==> Runbook: rate-limit-reset"
-	@python -c "import re,subprocess,pathlib; md=pathlib.Path('docs/runbooks/rate-limit-reset.md').read_text(); [subprocess.run(b,shell=True) for b in re.findall(r'```bash\\n(.*?)\\n```',md,re.DOTALL)]"
-
-runbook-model-rollback:
-	@echo "==> Runbook: model-rollback"
-	@python -c "import re,subprocess,pathlib; md=pathlib.Path('docs/runbooks/model-rollback.md').read_text(); [subprocess.run(b,shell=True) for b in re.findall(r'```bash\\n(.*?)\\n```',md,re.DOTALL)]"
-
-runbook-disaster-recovery:
-	@echo "==> Runbook: disaster-recovery"
-	@python -c "import re,subprocess,pathlib; md=pathlib.Path('docs/runbooks/disaster-recovery.md').read_text(); [subprocess.run(b,shell=True) for b in re.findall(r'```bash\\n(.*?)\\n```',md,re.DOTALL)]"
 
 # ── Extras ───────────────────────────────────────────────────────────────────
 
