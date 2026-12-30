@@ -21,6 +21,10 @@ set -eu
 # impide arrancar deja sin el canal obligatorio.
 : "${ALERTMANAGER_WEBHOOK_URL:=http://127.0.0.1:9099/alertmanager-webhook-no-configurado}"
 
+# `envsubst` lee el entorno, no las variables del shell: sin exportarlos, los
+# valores por defecto de arriba llegarían vacíos a la configuración.
+export ALERT_SMTP_HOST ALERT_SMTP_PORT ALERT_SMTP_USER ALERT_SMTP_PASSWORD ALERT_EMAIL_TO ALERTMANAGER_WEBHOOK_URL
+
 PLANTILLA=/etc/alertmanager/alertmanager.tmpl.yml
 RENDERIZADA=/etc/alertmanager/rendered/alertmanager.yml
 
