@@ -120,15 +120,15 @@ def analizar(root: Path, fichero: str) -> Modulo | None:
         lineas=fuente.count("\n") + 1,
         resumen=doc.strip().splitlines()[0] if doc.strip() else "",
     )
-    for nodo in arbol.body:
-        if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
-            modulo.definiciones.append(Definicion(nodo.name, "función", fichero, nodo.lineno))
-        elif isinstance(nodo, ast.ClassDef):
-            modulo.definiciones.append(Definicion(nodo.name, "clase", fichero, nodo.lineno))
-            for miembro in nodo.body:
+    for defn in arbol.body:
+        if isinstance(defn, ast.FunctionDef | ast.AsyncFunctionDef):
+            modulo.definiciones.append(Definicion(defn.name, "función", fichero, defn.lineno))
+        elif isinstance(defn, ast.ClassDef):
+            modulo.definiciones.append(Definicion(defn.name, "clase", fichero, defn.lineno))
+            for miembro in defn.body:
                 if isinstance(miembro, ast.FunctionDef | ast.AsyncFunctionDef):
                     modulo.definiciones.append(
-                        Definicion(f"{nodo.name}.{miembro.name}", "método", fichero, miembro.lineno)
+                        Definicion(f"{defn.name}.{miembro.name}", "método", fichero, miembro.lineno)
                     )
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):

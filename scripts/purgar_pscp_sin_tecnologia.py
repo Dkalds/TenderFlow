@@ -51,6 +51,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -89,7 +90,7 @@ class Decision:
     desactualizada: bool = False
 
 
-def decidir(fila: dict[str, Any]) -> Decision:
+def decidir(fila: Mapping[str, Any]) -> Decision:
     """La decisión de la purga para una fila. Pura: no toca la base de datos."""
     senal = senal_tecnologica(fila.get("titulo"), fila.get("cpv"))
     if not senal.admitida:

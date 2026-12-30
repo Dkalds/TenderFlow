@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import requests
@@ -316,7 +316,7 @@ class PlacspWatchedCompanyAwardsCompartidoConnector(PlacspWatchedCompanyAwardsCo
         if not propio or not desde or not _posterior(desde, propio):
             return
         log.warning("watched_company_awards_hueco_encolado", cursor=propio, hasta=desde)
-        mes, ultimo = date.fromisoformat(propio[:10]).replace(day=1), desde[:7]
+        mes, ultimo = datetime.fromisoformat(propio).date().replace(day=1), desde[:7]
         while f"{mes:%Y-%m}" <= ultimo:
             if not record_failure(
                 None,

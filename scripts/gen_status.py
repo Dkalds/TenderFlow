@@ -29,6 +29,7 @@ import subprocess  # nosec B404 - solo `git show` con argv fijo
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 _ROOT = Path(__file__).resolve().parent.parent
 _OUT = _ROOT / "docs" / "STATUS.md"
@@ -133,11 +134,13 @@ def _superficie_ratchet() -> tuple[int, int]:
     return len(check_api_surface.leer_base()), len(check_api_surface.NUEVAS)
 
 
-def _jobs_table() -> tuple[list[dict], list[str]]:
+def _jobs_table() -> tuple[list[dict[str, Any]], list[str]]:
     sys.path.insert(0, str(_ROOT / "scripts"))
     import check_job_parity
 
-    return check_job_parity.check()
+    # `Any`: mypy ve el módulo como `scripts.check_job_parity` y este import no.
+    tabla: tuple[list[dict[str, Any]], list[str]] = check_job_parity.check()
+    return tabla
 
 
 def _endpoints() -> list[tuple[str, str]]:

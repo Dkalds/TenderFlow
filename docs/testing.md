@@ -197,7 +197,7 @@ Definida en `pyproject.toml` bajo `[tool.coverage.*]`:
 
 - **Branch coverage**: activado (`branch = true`).
 - **Fuentes medidas**: `api`, `db`, `scraper`, `scheduler`, `services`, `shared`, `observability`, `config`, `llm`, `mcp_server`.
-- **`fail_under`**: 78% — el build falla si la cobertura baja de este umbral.
+- **`fail_under`**: 90% — el build falla si la cobertura baja de este umbral.
 - **Líneas excluidas**:
   - `pragma: no cover`
   - `if __name__ == "__main__":`

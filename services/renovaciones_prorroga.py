@@ -17,6 +17,7 @@ import re
 from datetime import date
 from typing import Any
 
+from shared.dates import a_fecha
 from shared.normalization import fold_text
 
 # Todas las expresiones leen el texto ya pasado por `_normalizar`: sin tildes, en
@@ -251,11 +252,8 @@ def meses_de_prorroga(facts: dict[str, Any] | str | None) -> int | None:
 
 def sumar_meses(fecha_iso: str | None, meses: int | None) -> str | None:
     """``fecha_iso`` (``YYYY-MM-DD``) más ``meses``, en el mismo formato."""
-    if not fecha_iso or meses is None:
-        return None
-    try:
-        base = date.fromisoformat(str(fecha_iso)[:10])
-    except ValueError:
+    base = a_fecha(fecha_iso)
+    if base is None or meses is None:
         return None
     total = base.year * 12 + (base.month - 1) + meses
     year, month = divmod(total, 12)

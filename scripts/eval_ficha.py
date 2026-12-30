@@ -51,7 +51,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 _RAIZ_REPO = Path(__file__).resolve().parent.parent
 if str(_RAIZ_REPO) not in sys.path:
@@ -84,6 +84,9 @@ from services.rag.ficha_golden import (  # noqa: E402
     listar_casos,
     sin_revisar,
 )
+
+if TYPE_CHECKING:
+    from db.repositories.documentos import PaginaConCita
 
 RAIZ_POR_DEFECTO = _RAIZ_REPO / "tests" / "fixtures" / "fichas"
 NOMBRE_MINIMOS = "minimos.json"
@@ -138,10 +141,10 @@ def evaluar(
                 file=sys.stderr,
             )
             continue
+        # El JSON del caso guarda las mismas claves que la fila de la base de datos.
+        paginas = cast("list[PaginaConCita]", caso.paginas)
         try:
-            extraccion = extractor(
-                caso.paginas, licitacion_id=caso.golden.licitacion_id, model=model
-            )
+            extraccion = extractor(paginas, licitacion_id=caso.golden.licitacion_id, model=model)
         except Exception as exc:
             # Cualquier fallo de la extracción es un dato del eval, no un
             # motivo para dejar de medir los demás casos.
@@ -151,8 +154,8 @@ def evaluar(
         # El selector es determinista y no depende de que el modelo responda.
         for familia, (cubiertos, total) in cobertura_selector(
             caso,
-            _select_pages(caso.paginas),
-            documentos=_select_document_pages(caso.paginas),
+            _select_pages(paginas),
+            documentos=_select_document_pages(paginas),
         ).items():
             previos = selector.get(familia, (0, 0))
             selector[familia] = (previos[0] + cubiertos, previos[1] + total)

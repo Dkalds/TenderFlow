@@ -33,6 +33,7 @@ from observability import alerts
 from observability.logging import configure_logging, get_logger
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
 from shared.github_actions import RunDeWorkflow, listar_runs
+from shared.numeric import formatear_numero
 from shared.outbound_http import pinned_https_request
 
 log = get_logger(__name__)
@@ -367,7 +368,7 @@ def medir(ahora: datetime) -> list[Metrica]:
 def _numero(valor: float | None) -> str:
     if valor is None:
         return "sin medir"
-    return f"{valor:,.1f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
+    return formatear_numero(valor, decimales=1).removesuffix(",0")
 
 
 def _filas(metricas: Sequence[Metrica], anterior: dict[str, float]) -> list[tuple[str, ...]]:

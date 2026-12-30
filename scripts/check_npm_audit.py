@@ -38,6 +38,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _WEB = _REPO_ROOT / "web"
@@ -75,7 +76,7 @@ class Aviso:
     titulo: str
 
 
-def avisos(informe: dict) -> dict[str, Aviso]:
+def avisos(informe: dict[str, Any]) -> dict[str, Aviso]:
     """Avisos reales del informe, por identificador.
 
     Solo cuentan las entradas de `via` que son objetos. Las que son cadenas
@@ -102,7 +103,7 @@ def avisos(informe: dict) -> dict[str, Aviso]:
 
 
 def evaluar(
-    informe: dict, excepciones: tuple[Excepcion, ...], hoy: date
+    informe: dict[str, Any], excepciones: tuple[Excepcion, ...], hoy: date
 ) -> tuple[list[str], list[str]]:
     """``(fallos, exceptuados)`` de aplicar las excepciones al informe."""
     bloqueantes = {i: a for i, a in avisos(informe).items() if a.severidad in _BLOQUEANTES}
@@ -137,7 +138,7 @@ def evaluar(
     return fallos, exceptuados
 
 
-def _parsear(salida: str) -> dict | None:
+def _parsear(salida: str) -> dict[str, Any] | None:
     """El informe, o ``None`` si lo que devolvió `npm audit --json` no lo es.
 
     Cuando el registro no contesta, `npm` emite `{"error": {...}}` en vez del
@@ -155,7 +156,7 @@ def _parsear(salida: str) -> dict | None:
     return informe
 
 
-def _informe() -> dict | None:
+def _informe() -> dict[str, Any] | None:
     """Informe de `npm audit` sobre el lockfile de `web/`, o ``None`` si no se obtuvo."""
     # Ruta absoluta: ruff S607 no admite rutas parciales, mismo criterio que
     # `scripts/check_security_alerts.py::_alertas`.
