@@ -88,7 +88,8 @@ _PRIMER_MES_ADSCRIPCION = "2025-01"
 _MESES_TED = 6
 #: Días entre dos pasadas de un reproceso que se repite por datos (``repetir_si``).
 _DIAS_ENTRE_REPETICIONES = 7
-#: Días cortándose en el mismo ZIP antes de avisar.
+#: Con el último avance más viejo que esto, un ZIP cortado avisa. Cuentan también las
+#: noches que no corrió.
 _DIAS_SIN_AVANZAR = 3
 
 
@@ -597,7 +598,7 @@ def _completada(reproceso: Reproceso) -> int:
 
 
 def _sin_avanzar(reproceso: Reproceso, completada: int) -> bool:
-    """¿Lleva días cortándose en el mismo trozo? Entonces ya no es una mala noche."""
+    """¿Hace días de su último avance? Entonces el corte ya no es una mala noche."""
     fila = get_cursor(_fila(reproceso.nombre)) or {}
     if str(fila.get("etag") or "") != str(reproceso.version):
         # Se cortó en el primer trozo: la cuenta empieza ahora.

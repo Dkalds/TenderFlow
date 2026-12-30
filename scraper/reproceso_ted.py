@@ -220,7 +220,8 @@ def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReprocesoTed:
         conector = BulkEsperadasPorTed(year, month, objetivo)
         if aplicar:
             # El ZIP queda en disco para el conector, que apuntaría como fallo de la
-            # fuente un corte que es de quien llama. Los demás fallos, que los apunte él.
+            # fuente un corte que es de quien llama. Los demás fallos los apunta él, que
+            # vuelve a pedir el ZIP.
             try:
                 bulk_downloader.download_month(year, month)
             except PlazoAgotadoError:
