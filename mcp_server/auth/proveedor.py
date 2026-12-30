@@ -13,7 +13,9 @@ de la petición.
 
 Cómo lo maneja el SDK (``mcp==2.3.0``)
 --------------------------------------
-- ``/register`` (DCR) → :meth:`ProveedorTenderFlow.register_client`.
+- ``/register`` (DCR) → :meth:`ProveedorTenderFlow.register_client`. Con
+  ``MCP_CIMD_HOSTS``, un cliente puede en su lugar identificarse con la URL de su
+  documento (:mod:`mcp_server.auth.cimd`), que resuelve ``get_client``.
 - ``/authorize`` → :meth:`~ProveedorTenderFlow.authorize`: guarda la petición
   (``pendiente``, 10 min) y manda a Google. Google vuelve a nuestro callback,
   que llama a :meth:`~ProveedorTenderFlow.iniciar_consentimiento`, muestra la
@@ -47,7 +49,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Literal, ParamSpec, Protocol, TypeVar
+from typing import Literal, ParamSpec, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
 
 import anyio.to_thread
@@ -77,8 +79,10 @@ from db.users import (
     get_active_user_by_email_ci,
     get_active_user_by_id,
 )
+from mcp_server.auth import cimd
 from mcp_server.auth.google import ClienteGoogle
 from mcp_server.perfiles import (
+    SCOPE,
     SCOPE_CLIENTE,
     AccesoMcp,
     CodigoMcp,
@@ -129,6 +133,8 @@ TTL_ACCESS = 3600
 TTL_REFRESH = 30 * 86400
 #: Cuánto vale la última comprobación de «sigue siendo admin» de un usuario.
 CACHE_ADMIN = 60
+#: Cada cuánto se vuelve a leer el documento de un cliente que se identifica con una URL.
+TTL_CIMD = 3600
 
 #: Cookie que liga la pantalla de consentimiento/TOTP al navegador que volvió de Google.
 COOKIE_CONSENTIMIENTO = "mcp_consent"
@@ -489,6 +495,7 @@ class ProveedorTenderFlow(
         organizaciones: Callable[[int], Sequence[tuple[int, str]]] = _organizaciones_de,
         es_miembro: Callable[[int, int], bool] = es_miembro_activo,
         auditar_conexion: Callable[[int, int, str | None], None] = _auditar_conexion_real,
+        leer_cimd: Callable[[str], dict[str, object] | None] = cimd.leer_documento,
     ) -> None:
         self._almacen = almacen
         self._google = google
@@ -509,6 +516,9 @@ class ProveedorTenderFlow(
         self._organizaciones = organizaciones
         self._es_miembro = es_miembro
         self._auditar_conexion = auditar_conexion
+        self._leer_cimd = leer_cimd
+        #: URL → cuándo se leyó y se admitió su documento.
+        self._cimd_leido: dict[str, float] = {}
         #: user_id → (válido hasta, sigue siendo admin).
         self._cache_admin: dict[int, tuple[float, bool]] = {}
 
@@ -696,7 +706,13 @@ class ProveedorTenderFlow(
 
         La allowlist puede encoger (``MCP_REDIRECT_URIS_EXTRA``) o el cliente
         venir de antes de que existiera: se vuelve a comprobar en cada uso.
+
+        Un ``client_id`` que es una URL no se registra: se lee su documento (CIMD).
         """
+        if cimd.es_url(client_id):
+            if not cimd.url_admitida(client_id):
+                return None
+            await self._refrescar_cimd(client_id)
         fila = await _en_hilo(self._almacen.obtener_cliente, client_id)
         if fila is None:
             return None
@@ -709,14 +725,41 @@ class ProveedorTenderFlow(
         # Los clientes registrados antes la conservan, con su secreto aleatorio.
         if "client_secret" not in datos and datos.get("token_endpoint_auth_method") in _CON_SECRETO:
             datos["client_secret"] = secreto_de_cliente(client_id)
+        if cimd.es_url(client_id):
+            # Lo que el DCR da a quien no pide ámbito: `/authorize` fija luego el suyo.
+            datos["scope"] = f"{SCOPE} {SCOPE_CLIENTE}" if self._clientes_habilitados() else SCOPE
+            return cimd.ClienteCimd.model_validate(datos)
         return OAuthClientInformationFull.model_validate(datos)
 
-    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+    async def _refrescar_cimd(self, url: str) -> None:
+        """Vuelve a leer el documento de ``url`` si hace más de :data:`TTL_CIMD` que no se lee.
+
+        La copia guardada es la que se usa: la exige la clave foránea de los tokens y
+        mantiene las conexiones vivas si el documento no responde un rato. Descargar
+        gasta el cupo del registro, porque también lo provoca quien no se ha autenticado.
+        """
+        ahora = self._reloj()
+        if self._cimd_leido.get(url, 0) + TTL_CIMD > ahora or not await self._cabe_registro():
+            return
+        datos = await _en_hilo(self._leer_cimd, url)
+        if datos is None:
+            return
+        uris = cast("list[str]", datos["redirect_uris"])
+        if (exceso := _exceso_de_cliente(datos)) or not all(map(redirect_uri_admitido, uris)):
+            log.warning("mcp_cimd_cliente_rechazado", client_id=url, exceso=exceso)
+            return
+        nombre = _str_o_none(datos["client_name"])
+        await _en_hilo(self._almacen.guardar_cliente, url, nombre, uris, datos)
+        self._cimd_leido[url] = ahora
+
+    async def _cabe_registro(self) -> bool:
         clave, _, ventana = LIMITE_REGISTRO
-        if not (
-            await self._cabe_por_ip(clave, LIMITE_REGISTRO_IP, ventana)
-            and await self._cabe(*LIMITE_REGISTRO)
-        ):
+        return await self._cabe_por_ip(clave, LIMITE_REGISTRO_IP, ventana) and await self._cabe(
+            *LIMITE_REGISTRO
+        )
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        if not await self._cabe_registro():
             raise RegistrationError(
                 "invalid_client_metadata",
                 "Demasiados registros de clientes en la última hora; inténtalo más tarde.",
@@ -752,7 +795,13 @@ class ProveedorTenderFlow(
         if not (
             await self._cabe_por_ip(clave, LIMITE_AUTORIZAR_IP, ventana)
             and await self._cabe(clave, maximo, ventana)
-            and await self._cabe(f"{clave}:{client.client_id}", LIMITE_AUTORIZAR_CLIENTE, ventana)
+            # Un `client_id` de CIMD es el mismo para todo el que usa esa aplicación.
+            and (
+                cimd.es_url(client.client_id)
+                or await self._cabe(
+                    f"{clave}:{client.client_id}", LIMITE_AUTORIZAR_CLIENTE, ventana
+                )
+            )
         ):
             raise AuthorizeError(
                 "temporarily_unavailable",

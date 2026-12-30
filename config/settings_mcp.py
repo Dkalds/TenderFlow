@@ -81,6 +81,16 @@ def mcp_google_redirect_uri() -> str:
     return os.environ.get("MCP_GOOGLE_REDIRECT_URI", "").strip()
 
 
+def mcp_cimd_hosts() -> frozenset[str]:
+    """``MCP_CIMD_HOSTS`` — hosts de los que se acepta un ``client_id`` en forma de URL (CIMD).
+
+    Separados por comas, exactos (``claude.ai``); vacío → apagado, y los clientes
+    siguen registrándose por DCR.
+    """
+    crudo = os.environ.get("MCP_CIMD_HOSTS", "")
+    return frozenset(h.strip().lower() for h in crudo.split(",") if h.strip())
+
+
 def mcp_redirect_uris_extra() -> tuple[str, ...]:
     """``MCP_REDIRECT_URIS_EXTRA`` — redirect URIs exactos que el DCR del MCP admite además.
 

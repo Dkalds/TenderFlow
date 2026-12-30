@@ -156,6 +156,7 @@ Google responde `redirect_uri_mismatch` en el login.
    | `TOTP_ENCRYPTION_KEY` | La misma clave Fernet que la API (para que admins con 2FA TOTP puedan completar el consentimiento del MCP; sin ella, solo fallan cerrado las cuentas con TOTP) |
    | `SENTRY_DSN` | El mismo DSN de backend que la API (los errores del MCP llegan con tag `service=tenderflow-mcp`) |
    | `MCP_REDIRECT_URIS_EXTRA` | Opcional, ver paso 4 (ChatGPT) |
+   | `MCP_CIMD_HOSTS` | Opcional; `claude.ai`. Hosts de los que se acepta un cliente identificado con una URL (CIMD), separados por comas. Vacía, los clientes se registran por DCR, como hasta ahora |
 
    En producción ya está hecho: el servicio se creó por la API de Render y,
    como el host salió `tenderflow-mcp.onrender.com` (el nombre del servicio), se
@@ -359,7 +360,7 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | `redirect_uri_mismatch` en Google | El paso 2 no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI` | Corregir en Google Cloud o en la variable |
 | El registro del cliente falla (`invalid_redirect_uri` en `/register`) | Un cliente con callback propio (ChatGPT) | Añadirlo a `MCP_REDIRECT_URIS_EXTRA` (paso 4) |
 | `/register` responde `invalid_client_metadata` «Demasiados registros…» o «Registro desmedido…»; `/authorize` vuelve con `error=temporarily_unavailable` | Topes y rate limit del DCR abierto: 30 registros/h y 600 autorizaciones/h **globales**, 60/h por cliente y, por IP del cliente, 10 registros/h y 30 autorizaciones/h (claves `mcp:oauth:registro:ip:<ip>` y `mcp:oauth:autorizar:ip:<ip>`; la IP es `CF-Connecting-IP` cuando el par TCP es el proxy interno de Render y, si no viene, el último salto global de `X-Forwarded-For` —que tras Render es el borde de Cloudflare, no el visitante—; IPv6 por /64. **Hay que comprobar en producción** que la cabecera llega: si todos cuentan como una misma IP, un abuso se parece a un límite global); campos de más de 500 caracteres, registro de más de 8 KB | Si es un abuso, esperar a que pase la hora (o vaciar las claves `mcp:oauth:*` de `rate_limits`/Redis, ver `rate-limit-reset.md`); si es un cliente legítimo con metadatos enormes, es un cambio de código en `mcp_server/auth/proveedor.py` |
-| Un conector que funcionaba da `invalid_client` / «Client ID … not found» | El cliente se purgó (más de 30 días sin tokens) o uno de sus `redirect_uris` ya no está en la allowlist (`MCP_REDIRECT_URIS_EXTRA` se cambió) | Quitar y volver a añadir el conector: se registra de nuevo |
+| Un conector que funcionaba da `invalid_client` / «Client ID … not found» | El cliente se purgó (más de 30 días sin tokens) o uno de sus `redirect_uris` ya no está en la allowlist (`MCP_REDIRECT_URIS_EXTRA` se cambió). Si el `client_id` es una URL, su host salió de `MCP_CIMD_HOSTS` o su documento no se pudo leer: `mcp_cimd_documento_rechazado` en los logs trae el motivo | Quitar y volver a añadir el conector: se registra de nuevo |
 | `consultar_sql`: «La función X no está permitida en el MCP» | Llamada vetada (cerrojos `pg_advisory_*`, `pg_notify`, `set_config`, señales a otros procesos, las que escriben WAL —`pg_logical_*`, `txid_current`, ranuras de replicación—, funciones que ejecutan SQL en texto); ADR-036 | Reescribir la consulta sin esa función. Si el LLM la escribió sin que nadie se lo pidiera, mirar si venía de un pliego (inyección de instrucciones) |
 | **421 Misdirected Request** en `/mcp` | El `Host` de la petición no coincide con `MCP_PUBLIC_URL`. Típico: `MCP_PUBLIC_URL` escrito con `:443` explícito (`https://host:443`), o llamar por otro dominio | Poner `MCP_PUBLIC_URL=https://host` sin puerto y sin barra final; usar el mismo host en el conector |
 | **403** con `Origin` en `/mcp` | Petición de navegador desde un origen que no es el del propio servicio, claude.ai/claude.com, chatgpt.com o localhost | Si es un cliente legítimo nuevo, requiere un cambio de código en `mcp_server/servidor.py::_ORIGENES_CLIENTES` |
@@ -505,13 +506,12 @@ Se hace una vez, tras el alta (pasos 1–3). Lo marcado se comprobó el
       con un INSERT y falla con 25006) y el ejecutor veta `net` y `http*`; en
       `public` solo hay funciones de pgvector y pg_trgm.
 - [x] **El conector real de claude.ai funciona** (el canje de `/token` pasó
-      con el cliente que registra claude.ai). Esto es lo único que el
-      Inspector no prueba: los metadatos OAuth del SDK anuncian
-      `token_endpoint_auth_methods_supported = ["client_secret_post",
-      "client_secret_basic"]` y **no** `none`, aunque `/register` acepta clientes
-      públicos. Si claude.ai registra un cliente público y el canje de `/token`
-      falla, es esto; hay que decidirlo con el conector delante (ver
-      seguimientos).
+      con el cliente que registra claude.ai). Es lo único que el Inspector no
+      prueba.
+- [ ] **CIMD** (solo si se pone `MCP_CIMD_HOSTS=claude.ai`): los metadatos traen
+      `client_id_metadata_document_supported: true`, y un conector añadido de nuevo
+      deja en `mcp_oauth_clients` un `client_id` que es una URL de claude.ai. Si
+      falla, vaciar la variable devuelve a los clientes al DCR.
 - [ ] Probar `mcp_revocar.py` con la cuenta de prueba: el siguiente refresh del
       cliente falla y vuelve a pedir login.
 - [ ] Anotar aquí la fecha y lo que difiera del runbook.

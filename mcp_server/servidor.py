@@ -39,7 +39,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import anyio
 import anyio.to_thread
+from mcp.server.auth.handlers.metadata import MetadataHandler
 from mcp.server.auth.provider import AccessToken, AuthorizeError, TokenVerifier
+from mcp.server.auth.routes import build_metadata, cors_middleware
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -49,11 +51,13 @@ from pydantic import ValidationError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from config import settings
 from config.settings import (
     LONGITUD_MINIMA_CLAVE,
+    mcp_cimd_hosts,
     mcp_clientes_enabled,
     mcp_database_ssl_problema,
     mcp_database_url,
@@ -62,6 +66,7 @@ from config.settings import (
 )
 from db.consulta_libre import JSONValue, cerrar_pool_mcp, comprobar_pool_mcp, pool_stats_mcp
 from db.mcp_oauth import purgar as purgar_oauth
+from mcp_server.auth.cimd import es_url
 from mcp_server.auth.google import ClienteGoogleReal
 from mcp_server.auth.proveedor import (
     COOKIE_CONSENTIMIENTO,
@@ -620,6 +625,9 @@ def _pagina_error(descripcion: str, *, status_code: int = 400) -> HTMLResponse:
 def _que_se_autoriza(datos: ConsentimientoPendiente) -> str:
     """Título y explicación del consentimiento: quién pide, qué sale y hacia dónde."""
     cliente = html.escape(datos.client_name or datos.client_id)
+    if datos.client_name and es_url(datos.client_id):
+        # El nombre lo escribe el cliente; el dominio de su documento, no.
+        cliente += f" ({html.escape(urlsplit(datos.client_id).hostname or '')})"
     if datos.perfil == "admin":
         return (
             "<h1>Autorizar acceso a TenderFlow MCP</h1>"
@@ -1060,6 +1068,27 @@ def _app_http(servidor: MCPServer[None], ruta: str) -> Starlette:
     )
 
 
+def _anunciar_cimd(app: Starlette) -> None:
+    """Publica ``client_id_metadata_document_supported`` en los metadatos OAuth (RFC 8414).
+
+    El SDK tiene el campo pero no deja ponerlo: esta ruta va delante de la suya y
+    sirve los mismos metadatos con él.
+    """
+    auth = _ajustes_auth(url_publica())
+    metadatos = build_metadata(
+        auth.issuer_url,
+        auth.service_documentation_url,
+        auth.client_registration_options or ClientRegistrationOptions(),
+        auth.revocation_options or RevocationOptions(),
+    )
+    metadatos.client_id_metadata_document_supported = True
+    metodos = ["GET", "OPTIONS"]
+    servir = cors_middleware(MetadataHandler(metadatos).handle, metodos)
+    app.router.routes.insert(
+        0, Route("/.well-known/oauth-authorization-server", endpoint=servir, methods=metodos)
+    )
+
+
 class _RutasDeCliente:
     """Middleware ASGI que manda a la app de clientes lo suyo; el resto sigue a la de siempre.
 
@@ -1103,6 +1132,8 @@ def crear_app() -> Starlette:
     segura = url_publica().startswith("https://")
     proveedor = ProveedorTenderFlow(AlmacenOAuthPostgres(), ClienteGoogleReal())
     app = _app_http(crear_servidor(proveedor), RUTA_MCP)
+    if mcp_cimd_hosts():
+        _anunciar_cimd(app)
     if mcp_clientes_enabled():
         # El primero que se añade es el más interno: los de abajo cubren a las dos.
         _montar_clientes(app, proveedor)

@@ -472,6 +472,7 @@ services:
       # Tampoco `MCP_CLIENTES_ENABLED`: sin ella, `/equipo/mcp` no existe. Encenderla
       # (aquí y en `tenderflow-api`, que además necesita `MCP_PUBLIC_URL`) exige
       # aprobar docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md.
+      # Tampoco `MCP_CIMD_HOSTS` (`claude.ai`): sin ella solo hay registro dinámico.
 
   # ── Observabilidad (ADR-019) ────────────────────────────────────────────
   # El código expone /metrics desde siempre, pero hasta ahora nadie lo
