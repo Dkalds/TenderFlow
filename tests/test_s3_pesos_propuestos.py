@@ -97,12 +97,15 @@ class _RepoFalso:
             for i, (outcome, margen) in enumerate(cierres)
         ]
         self.abiertas = abiertas
+        self.retiradas: list[str] = []
 
     def closed_scored_rows(self, organization_id: int, **_kwargs: object) -> list[dict[str, Any]]:
         return self.filas
 
-    def opened_scored_breakdowns(self, organization_id: int, **_kwargs: object) -> list[str]:
-        return self.abiertas
+    def opened_scored_breakdowns(
+        self, organization_id: int, **_kwargs: object
+    ) -> list[tuple[str, bool]]:
+        return [(d, False) for d in self.abiertas] + [(d, True) for d in self.retiradas]
 
 
 @pytest.fixture
@@ -191,6 +194,19 @@ def test_un_lado_del_triaje_por_debajo_del_minimo_no_propone(evidencia) -> None:
     assert propuesta.pesos_propuestos is None
     assert (propuesta.n_abiertas, propuesta.n_descartadas) == (30, minimo - 1)
     assert propuesta.minimo_triaje_por_lado == minimo
+
+
+def test_lo_retirado_por_fallo_del_radar_cuenta_como_descartado(evidencia) -> None:
+    """CU-17: con siete descartes y tres retiradas por «no encaja» ya son diez."""
+    minimo = PESOS_MINIMO_TRIAJE_POR_LADO
+    repo = evidencia(0, 0, abiertas=minimo, descartadas=minimo - 3)
+    repo.retiradas = [json.dumps(_desglose(afinidad=2.0))] * 3
+    propuesta = _propuesta()
+
+    assert propuesta.fuente == "triaje"
+    assert (propuesta.n_abiertas, propuesta.n_descartadas) == (minimo, minimo)
+    assert propuesta.n_retiradas == 3
+    assert propuesta.pesos_propuestos["afinidad"] > _PESOS_BASE["afinidad"]
 
 
 def test_aplicar_sin_base_dice_las_dos_formas_de_tenerla(evidencia) -> None:

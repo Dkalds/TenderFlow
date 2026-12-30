@@ -49,6 +49,9 @@ const LADOS: Record<PesosPropuestos["fuente"], { a: string; b: string }> = {
   triaje: { a: "abiertas", b: "descartadas" },
 };
 
+/** Las causas de retirada que el backend pasa al lado de lo descartado (`CAUSAS_FALLO_RADAR`). */
+const CAUSAS_FALLO = "por no encajar, sin rentabilidad o con un rival instalado";
+
 function plural(n: number, singular: string, varios: string) {
   return `${n} ${n === 1 ? singular : varios}`;
 }
@@ -56,7 +59,7 @@ function plural(n: number, singular: string, varios: string) {
 function Base({ propuesta }: { propuesta: PesosPropuestos }) {
   const base =
     propuesta.fuente === "triaje"
-      ? `tu triaje: ${plural(propuesta.n_abiertas, "oportunidad abierta", "oportunidades abiertas")} y ${plural(propuesta.n_descartadas, "señal descartada", "señales descartadas")}, con desglose sellado (todavía hay pocos cierres)`
+      ? `tu triaje: ${plural(propuesta.n_abiertas, "oportunidad abierta", "oportunidades abiertas")} y ${plural(propuesta.n_descartadas, "señal descartada", "señales descartadas")}${propuesta.n_retiradas ? ` (${plural(propuesta.n_retiradas, "es una oportunidad retirada", "son oportunidades retiradas")} ${CAUSAS_FALLO})` : ""}, con desglose sellado (todavía hay pocos cierres)`
       : `${plural(propuesta.n_cierres, "cierre", "cierres")} con desglose sellado: ${plural(propuesta.n_ganadas, "ganada", "ganadas")} y ${plural(propuesta.n_perdidas, "perdida", "perdidas")}`;
   return (
     <p className="text-tf-meta text-muted-foreground">
@@ -95,7 +98,8 @@ function Insuficiente({ propuesta }: { propuesta: PesosPropuestos }) {
       <span className="text-foreground font-medium">{propuesta.minimo_cierres}</span> cierres con desglose sellado
       (llevas {propuesta.n_cierres}) o, mientras tanto, <span className="text-foreground font-medium">{minimo}</span>{" "}
       oportunidades abiertas y {minimo} señales descartadas desde el Radar o el resumen diario (llevas{" "}
-      {propuesta.n_abiertas} y {propuesta.n_descartadas}). Un ajuste sobre menos decisiones diría más del azar que de tu
+      {propuesta.n_abiertas} y {propuesta.n_descartadas}). Entre las descartadas cuentan las oportunidades retiradas{" "}
+      {CAUSAS_FALLO} (llevas {propuesta.n_retiradas}). Un ajuste sobre menos decisiones diría más del azar que de tu
       equipo.
     </p>
   );

@@ -1071,8 +1071,9 @@ class PursuitRepository:
     ) -> list[ClosedScoredRow]:
         """Oportunidades cerradas con desenlace y desglose sellado (S3.3).
 
-        Sólo ``won``/``lost``: una retirada no dice si el Radar puntuó bien, y
-        una desierta o anulada tampoco (no la ganó nadie).
+        Sólo ``won``/``lost``: una retirada no llegó a competir (cuenta, según su
+        causa, en ``opened_scored_breakdowns``) y una desierta o anulada no la
+        ganó nadie.
         Sólo con ``desglose_al_abrir`` informado — las abiertas antes de la
         revisión ``v110`` tienen NULL y no se pueden reconstruir, así que el
         servicio declara sobre cuántas habla en vez de rellenarlas.
@@ -1089,22 +1090,26 @@ class PursuitRepository:
             )
             return typed_rows(ClosedScoredRow, rows_to_dicts(cur))
 
-    def opened_scored_breakdowns(self, organization_id: int, *, limit: int = 2000) -> list[str]:
+    def opened_scored_breakdowns(
+        self, organization_id: int, *, causas_retirada: Sequence[str], limit: int = 2000
+    ) -> list[tuple[str, bool]]:
         """Desgloses (JSON) de las oportunidades abiertas con desglose sellado.
 
-        Todas, cerradas o no: es la mitad «me interesa» de la propuesta de
-        pesos por triaje, y lo que mide es qué decidió abrir el equipo, no cómo
-        acabó. Las más recientes primero, para que el tope se quede con el
-        triaje de ahora.
+        Todas, cerradas o no: la propuesta de pesos por triaje mide qué decidió
+        abrir el equipo, no cómo acabó. El segundo valor dice si se retiró por
+        una de ``causas_retirada``. Las más recientes primero, para que el tope
+        se quede con el triaje de ahora.
         """
         with connect_read() as conn:
             cur = conn.execute(
-                "SELECT desglose_al_abrir FROM pursuits "
+                "SELECT desglose_al_abrir, "
+                "status = 'withdrawn' AND outcome_reason_code = ANY(%s) "
+                "FROM pursuits "
                 "WHERE organization_id = %s AND desglose_al_abrir IS NOT NULL "
                 "ORDER BY created_at DESC, id DESC LIMIT %s",
-                (organization_id, max(1, min(int(limit), 20000))),
+                (list(causas_retirada), organization_id, max(1, min(int(limit), 20000))),
             )
-            return [str(row[0]) for row in cur.fetchall()]
+            return [(str(row[0]), bool(row[1])) for row in cur.fetchall()]
 
     def export_personal_data(self, user_id: int) -> dict[str, list[dict[str, Any]]]:
         """Exporta solo filas vinculadas personalmente al usuario.

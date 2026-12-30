@@ -20,6 +20,7 @@ from observability.logging import get_logger
 from services.organizations import alcance_resuelto
 from services.pursuits_reglas import PursuitValidationError
 from shared.audit_events import PURSUIT_WEIGHTS_PROPOSAL_APPLIED
+from shared.dto.pursuits import PursuitWithdrawalReasonCode
 
 _repo = PursuitRepository()
 log = get_logger(__name__)
@@ -40,6 +41,15 @@ PESOS_MINIMO_CIERRES_POR_LADO = 5
 #: descartes es una anécdota. Diez por lado son veinte decisiones, el mismo
 #: total que los cierres, y el triaje las acumula en semanas, no en trimestres.
 PESOS_MINIMO_TRIAJE_POR_LADO = 10
+
+#: Causas de retirada que dicen que el Radar puntuó de más: son lo que intentan
+#: medir ``afinidad``, ``margen`` y ``competencia``. Las demás hablan del equipo
+#: o del órgano, y esa retirada sigue contando como una oportunidad abierta.
+CAUSAS_FALLO_RADAR: tuple[PursuitWithdrawalReasonCode, ...] = (
+    "no_encaja",
+    "sin_rentabilidad",
+    "rival_instalado",
+)
 
 #: Cuánto puede moverse una dimensión de una sola vez, en puntos de peso. El
 #: ajuste es una sugerencia sobre evidencia parcial, no un reentrenamiento:
@@ -70,8 +80,8 @@ class PesoPropuestoDimension(BaseModel):
 
     Con ``PesosPropuestos.fuente == "triaje"`` los dos lados son otros:
     ``media_ganadas`` es la de las oportunidades **abiertas** y
-    ``media_perdidas`` la de las señales **descartadas**. Los nombres se
-    conservan para no romper el contrato; la pantalla rotula por ``fuente``.
+    ``media_perdidas`` la de las señales **descartadas**, con lo retirado por
+    una de :data:`CAUSAS_FALLO_RADAR`. Los nombres se conservan para no romper el contrato; la pantalla rotula por ``fuente``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -117,9 +127,12 @@ class PesosPropuestos(BaseModel):
     #: ``minimo_triaje_por_lado``. En ``insuficiente`` vale ``cierres``.
     fuente: Literal["cierres", "triaje"] = "cierres"
     minimo_triaje_por_lado: int = Field(default=PESOS_MINIMO_TRIAJE_POR_LADO, ge=1)
-    #: Oportunidades abiertas y descartes permanentes con desglose sellado.
+    #: Los dos lados del triaje, con desglose sellado: lo abierto, y lo descartado
+    #: en el Radar más lo retirado por una de ``CAUSAS_FALLO_RADAR``.
     n_abiertas: int = Field(default=0, ge=0)
     n_descartadas: int = Field(default=0, ge=0)
+    #: Cuántas de ``n_descartadas`` son oportunidades retiradas.
+    n_retiradas: int = Field(default=0, ge=0)
 
 
 class PesosPropuestosAplicados(BaseModel):
@@ -285,21 +298,25 @@ def _desgloses_cerrados(
 
 def _desgloses_triaje(
     organization_id: int,
-) -> tuple[list[dict[str, float]], list[dict[str, float]]]:
-    """Desgloses de lo que el equipo abrió y de lo que descartó (``v169``)."""
+) -> tuple[list[dict[str, float]], list[dict[str, float]], list[dict[str, float]]]:
+    """Desgloses de lo abierto, lo descartado (``v169``) y lo retirado por fallo del Radar."""
     from db import radar_dismissals
 
-    abiertas = [
-        d
-        for crudo in _repo.opened_scored_breakdowns(organization_id)
-        if (d := _leer_desglose(crudo)) is not None
-    ]
+    abiertas: list[dict[str, float]] = []
+    retiradas: list[dict[str, float]] = []
+    for crudo, fallo in _repo.opened_scored_breakdowns(
+        organization_id, causas_retirada=CAUSAS_FALLO_RADAR
+    ):
+        if (d := _leer_desglose(crudo)) is not None:
+            (retiradas if fallo else abiertas).append(d)
     descartadas = [
         d
-        for crudo in radar_dismissals.descartes_con_desglose(organization_id)
+        for crudo in radar_dismissals.descartes_con_desglose(
+            organization_id, causas_retirada=CAUSAS_FALLO_RADAR
+        )
         if (d := _leer_desglose(crudo)) is not None
     ]
-    return abiertas, descartadas
+    return abiertas, descartadas, retiradas
 
 
 def get_weights_proposal(
@@ -318,7 +335,8 @@ def get_weights_proposal(
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
         pesos_actuales, origen = _pesos_vigentes(resolved_id, user_id=user_id)
         ganadas, perdidas = _desgloses_cerrados(resolved_id)
-        abiertas, descartadas = _desgloses_triaje(resolved_id)
+        abiertas, descartes, retiradas = _desgloses_triaje(resolved_id)
+        descartadas = descartes + retiradas
         n_cierres = len(ganadas) + len(perdidas)
 
         def _respuesta(
@@ -338,6 +356,7 @@ def get_weights_proposal(
                 minimo_triaje_por_lado=PESOS_MINIMO_TRIAJE_POR_LADO,
                 n_abiertas=len(abiertas),
                 n_descartadas=len(descartadas),
+                n_retiradas=len(retiradas),
                 origen_pesos_actuales=origen,
                 pesos_actuales=pesos_actuales,
                 pesos_propuestos=propuestos,
@@ -435,6 +454,7 @@ def apply_weights_proposal(
             "fuente": propuesta.fuente,
             "n_abiertas": propuesta.n_abiertas,
             "n_descartadas": propuesta.n_descartadas,
+            "n_retiradas": propuesta.n_retiradas,
         },
     )
     return PesosPropuestosAplicados(
