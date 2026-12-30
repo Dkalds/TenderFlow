@@ -31,9 +31,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Qué hace falta correr ───────────────────────────────────────────
+  # Las reglas están en scripts/alcance_ci.py: un PR se salta lo que su diff no puede
+  # romper, y `master`, lo que un PR ya probó sobre el mismo árbol.
+  #
+  # Los demás jobs comparan con `!= 'false'`, no con `== 'true'`: si esto falla no
+  # hay salidas y corre todo. Un job sin `matrix` se salta con su `if:`, y GitHub
+  # da por bueno su check requerido. Uno requerido con `matrix` (el fuzzing) no puede:
+  # saltado, su check se llamaría «parte ${{ matrix.parte }}» y el PR se quedaría
+  # esperando al de verdad; se saltan sus pasos.
+  cambios:
+    name: Qué hace falta correr
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Para buscar en `master` el run del PR que probó este árbol.
+      actions: read
+    outputs:
+      base: ${{ steps.pr.outputs.base || steps.push.outputs.base }}
+      web: ${{ steps.pr.outputs.web || steps.push.outputs.web }}
+      api: ${{ steps.pr.outputs.api || steps.push.outputs.api }}
+      docker: ${{ steps.pr.outputs.docker || steps.push.outputs.docker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # El commit de fusión del PR y su primer padre, que es la base.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Lo que toca el PR
+        id: pr
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        # Con `shell: bash` hay `pipefail`: sin él, un fallo del script no se vería.
+        shell: bash
+        run: python3 scripts/alcance_ci.py pr | tee -a "$GITHUB_OUTPUT"
+
+      # El token va solo aquí: en un PR el script es código del PR.
+      - name: Lo que ningún PR ha probado
+        id: push
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: python3 scripts/alcance_ci.py push | tee -a "$GITHUB_OUTPUT"
+
+      # Lo que cuenta es el nombre. Solo vale si el run entero acaba en verde: lo
+      # mira el script al leerlo.
+      - name: Deja constancia del árbol probado
+        if: steps.pr.outputs.prueba
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pr.outputs.prueba }}
+          path: .python-version
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 7
+
   # ── Static analysis: merged quality + pre-commit (misma setup) ──────
   static-analysis:
     name: Lint, typecheck & pre-commit
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     # Postgres aquí no es para tests: `scripts/gen_schema_doc.py --check`
@@ -122,7 +183,11 @@ jobs:
           TEST_DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_schema_doc  # pragma: allowlist secret
         run: python scripts/gen_schema_doc.py --check
 
+      # Sin los hooks que ya corren en este workflow, con la misma versión o más
+      # estrictos: ruff, mypy y agent-docs, arriba; bandit, en su job.
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+        env:
+          SKIP: ruff,ruff-format,mypy,check-agent-docs,bandit
 
   # ── Tests contra el motor de producción (ADR-018, ADR-021) ─────────
   # Hubo un job `test` sobre SQLite y otro `test-postgres` sobre el motor
@@ -139,6 +204,8 @@ jobs:
   # docs/runbooks/suite-schema-por-sesion.md.
   test-partes:
     name: Tests (Postgres) · parte ${{ matrix.parte }}/${{ strategy.job-total }}
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     # Con dos partes, cada una tardaba entre 4,5 y 7 min de job. 25 min cubren
     # también la vuelta atrás a `TF_TEST_SCHEMA_STRATEGY=schema` (26 min en una
@@ -244,7 +311,7 @@ jobs:
   # Se cambia allí y aquí a la vez.
   test:
     name: Tests (Postgres) (3.13)
-    needs: [test-partes]
+    needs: [cambios, test-partes]
     # Si una parte falla, sin `always()` este job acabaría «skipped», y un
     # check requerido «skipped» cuenta como verde en GitHub. Corre siempre y
     # su primer paso falla si las partes no acabaron en `success`.
@@ -253,7 +320,7 @@ jobs:
     # El precio de `always()` es que un run sustituido por `concurrency` acaba
     # en rojo en vez de cancelado: no bloquea nada (la protección mira el
     # último commit) y el job sale en su primer paso.
-    if: always()
+    if: always() && needs.cambios.outputs.base != 'false'
     runs-on: ubuntu-latest
     # Combinar e informar son minutos: el techo solo corta un cuelgue.
     timeout-minutes: 10
@@ -376,6 +443,9 @@ jobs:
   # recursos de la otra máquina).
   api-fuzz:
     name: API contract fuzzing (Schemathesis) · parte ${{ matrix.parte }}/${{ strategy.job-total }}
+    needs: [cambios]
+    # Sin la condición del alcance aquí, sino en cada paso: ver el job `cambios`.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -401,12 +471,15 @@ jobs:
       DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_fuzz  # pragma: allowlist secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.cambios.outputs.api != 'false'
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.cambios.outputs.api != 'false'
         with:
           python-version: "3.14"
 
       - name: Install dependencies
+        if: needs.cambios.outputs.api != 'false'
         run: |
           python -m pip install "uv==$UV_VERSION"
           uv pip install --require-hashes -r requirements.txt
@@ -434,12 +507,15 @@ jobs:
           uv pip install "schemathesis==4.24.3" "hypothesis==6.165.5" "jsonschema-rs==0.49.9"
 
       - name: Apply migrations
+        if: needs.cambios.outputs.api != 'false'
         run: alembic upgrade head
 
       - name: Seed deterministic data
+        if: needs.cambios.outputs.api != 'false'
         run: python scripts/seed_dev.py --with-predicciones
 
       - name: Fuzz every operation (parte ${{ matrix.parte }}/${{ strategy.job-total }})
+        if: needs.cambios.outputs.api != 'false'
         env:
           PARTE: ${{ matrix.parte }}/${{ strategy.job-total }}
         run: python scripts/fuzz_api_contract.py --max-examples 25 --parte "$PARTE"
@@ -454,6 +530,8 @@ jobs:
   # no-op y nunca detectaban DDL que rompe en Postgres (v51/v53/v54/v55).
   schema-migrations-postgres:
     name: Schema migrations (online apply, Postgres)
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -518,6 +596,8 @@ jobs:
   # ── Security audit (independiente) ──────────────────────────────────
   audit:
     name: Security audit
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     # 12 y no 5. Los 5 estaban calibrados para caché de pip CALIENTE: en master,
     # con la caché poblada, el job termina en ~1 min. En una rama nueva la caché
@@ -591,10 +671,11 @@ jobs:
       - name: Audit npm dependencies (web)
         run: python scripts/check_npm_audit.py
 
-  # ── SAST: depende de static-analysis (ahorra runner si lint falla) ─
+  # ── SAST ────────────────────────────────────────────────────────────
   bandit:
     name: SAST (bandit)
-    needs: [static-analysis]
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -646,12 +727,13 @@ jobs:
             --baseline-commit="$(git rev-parse HEAD^1)"
 
   # ── Docker ──────────────────────────────────────────────────────────
-  # Sin `needs`: esperar a la suite sumaba unos 5 min a cada PR, y la imagen no
-  # usa nada de los tests.
-  docker-build:
-    name: Docker build + Trivy scan
+  # No espera a la suite: sumaba unos 5 min a cada PR, y la imagen no usa nada de
+  # los tests. En dos máquinas, y `docker-build` responde por las dos.
+  docker-api:
+    name: Docker · API y Trivy
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.docker != 'false' }}
     runs-on: ubuntu-latest
-    # 20 min: se construyen tres variantes de la imagen (API, pipeline y MCP).
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -678,49 +760,12 @@ jobs:
           sys.exit(1 if presentes else 0)
           "
 
-      - name: Build Docker image — variante pipeline (worker)
+      # Aceptación de C3.1: el tamaño se mide aquí, en cada build, y no a mano. El de
+      # la variante del pipeline, con la que se compara, sale en `docker-variantes`.
+      - name: Tamaño de la imagen
         run: |
-          docker build -f docker/Dockerfile.api --target runtime \
-            --build-arg REQUIREMENTS_FILE=requirements-pipeline.txt \
-            --tag licitaciones-sap:ci-pipeline .
-
-      - name: Smoke test — variante pipeline arranca el worker
-        run: |
-          docker run --rm -e ENV=dev -e APP_PROFILE=worker --entrypoint python licitaciones-sap:ci-pipeline -c "
-          import api.app, scheduler.worker, scheduler.cron_plane, scheduler.jobs
-          import sklearn, statsmodels, networkx, lxml
-          print('imports OK')
-          "
-
-      # La variante de `tenderflow-mcp` (render.yaml) instala `requirements-mcp.txt`:
-      # sin este paso, su primer build real era el de Render.
-      - name: Build Docker image — variante MCP
-        run: |
-          docker build -f docker/Dockerfile.api --target runtime \
-            --build-arg REQUIREMENTS_FILE=requirements-mcp.txt \
-            --tag licitaciones-sap:ci-mcp .
-
-      - name: Smoke test — variante MCP importa el servidor
-        run: |
-          docker run --rm -e ENV=dev -e APP_PROFILE=mcp --entrypoint python licitaciones-sap:ci-mcp -c "
-          import mcp_server.__main__, mcp_server.servidor
-          print('imports OK')
-          "
-
-      # Aceptación de C3.1: el tamaño se mide aquí, en cada build, y no a mano.
-      - name: Tamaño de las dos variantes
-        run: |
-          api=$(docker image inspect -f '{{.Size}}' licitaciones-sap:ci)
-          pipe=$(docker image inspect -f '{{.Size}}' licitaciones-sap:ci-pipeline)
-          {
-            echo "### Tamaño de imagen (C3.1)"
-            echo ""
-            echo "| Variante | MB |"
-            echo "|---|---:|"
-            echo "| API (\`requirements-api.txt\`) | $((api / 1048576)) |"
-            echo "| Pipeline / worker (\`requirements-pipeline.txt\`) | $((pipe / 1048576)) |"
-            echo "| API / pipeline | $((api * 100 / pipe)) % |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          bytes=$(docker image inspect -f '{{.Size}}' licitaciones-sap:ci)
+          echo "Imagen de la API (\`requirements-api.txt\`): $((bytes / 1048576)) MB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Trivy vulnerability scan (image) — tabla en consola
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -753,9 +798,100 @@ jobs:
           name: trivy-results
           path: trivy-results.sarif
 
+  docker-variantes:
+    name: Docker · pipeline y MCP
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.docker != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build Docker image — variante pipeline (worker)
+        run: |
+          docker build -f docker/Dockerfile.api --target runtime \
+            --build-arg REQUIREMENTS_FILE=requirements-pipeline.txt \
+            --tag licitaciones-sap:ci-pipeline .
+
+      - name: Smoke test — variante pipeline arranca el worker
+        run: |
+          docker run --rm -e ENV=dev -e APP_PROFILE=worker --entrypoint python licitaciones-sap:ci-pipeline -c "
+          import api.app, scheduler.worker, scheduler.cron_plane, scheduler.jobs
+          import sklearn, statsmodels, networkx, lxml
+          print('imports OK')
+          "
+
+      # La variante de `tenderflow-mcp` (render.yaml) instala `requirements-mcp.txt`:
+      # sin este paso, su primer build real era el de Render.
+      - name: Build Docker image — variante MCP
+        run: |
+          docker build -f docker/Dockerfile.api --target runtime \
+            --build-arg REQUIREMENTS_FILE=requirements-mcp.txt \
+            --tag licitaciones-sap:ci-mcp .
+
+      - name: Smoke test — variante MCP importa el servidor
+        run: |
+          docker run --rm -e ENV=dev -e APP_PROFILE=mcp --entrypoint python licitaciones-sap:ci-mcp -c "
+          import mcp_server.__main__, mcp_server.servidor
+          print('imports OK')
+          "
+
+      - name: Tamaño de la imagen
+        run: |
+          bytes=$(docker image inspect -f '{{.Size}}' licitaciones-sap:ci-pipeline)
+          echo "Imagen del pipeline (\`requirements-pipeline.txt\`): $((bytes / 1048576)) MB" >> "$GITHUB_STEP_SUMMARY"
+
+  # El check requerido en `master` lleva este nombre: no se cambia. Sin la condición
+  # del alcance: si no se construye la imagen, comprueba aquí lo que un cambio de
+  # código sí puede romper, que cada variante importe con solo su lockfile.
+  docker-build:
+    name: Docker build + Trivy scan
+    needs: [cambios, docker-api, docker-variantes]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CONSTRUIR: ${{ needs.cambios.outputs.docker != 'false' }}
+    steps:
+      - name: Las imágenes se construyeron
+        if: env.CONSTRUIR == 'true'
+        env:
+          RESULTADOS: ${{ needs.docker-api.result }} ${{ needs.docker-variantes.result }}
+        run: |
+          if [ "$RESULTADOS" != "success success" ]; then
+            echo "::error::docker-api y docker-variantes acabaron en «$RESULTADOS»"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.CONSTRUIR == 'false'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: env.CONSTRUIR == 'false'
+        with:
+          python-version: "3.14"
+
+      - name: Cada variante importa con solo su lockfile
+        if: env.CONSTRUIR == 'false'
+        env:
+          ENV: dev
+        run: |
+          set -euo pipefail
+          python -m pip install "uv==$UV_VERSION"
+          probar() {
+            uv venv "$RUNNER_TEMP/$1"
+            uv pip install --python "$RUNNER_TEMP/$1/bin/python" --require-hashes -r "requirements-$1.txt"
+            APP_PROFILE="$2" "$RUNNER_TEMP/$1/bin/python" -c "import $3; print('$1: imports OK')"
+          }
+          probar api api "api.app"
+          probar pipeline worker "api.app, scheduler.worker, scheduler.cron_plane, scheduler.jobs"
+          probar mcp mcp "mcp_server.__main__, mcp_server.servidor"
+
   # ── Contrato API↔web: openapi.json y api.d.ts sin drift ─────────────
   codegen-drift:
     name: Codegen Drift Check
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -876,6 +1012,8 @@ jobs:
   # que solo tienen sentido sobre la suite entera.
   frontend-tests-partes:
     name: Frontend tests · parte ${{ matrix.parte }}/${{ strategy.job-total }}
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.web != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -914,10 +1052,10 @@ jobs:
 
   frontend-tests:
     name: Frontend tests (cobertura)
-    needs: [frontend-tests-partes]
+    needs: [cambios, frontend-tests-partes]
     # `always()` y primer paso que falla, por lo mismo que en `test`: un check
     # «skipped» cuenta como verde.
-    if: always()
+    if: always() && needs.cambios.outputs.web != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -966,6 +1104,8 @@ jobs:
   # ── Frontend: typecheck, lint, build ────────────────────────────────
   frontend:
     name: Frontend (typecheck · lint · build)
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.web != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -1033,6 +1173,8 @@ jobs:
   # por eso dentro de cada una corre un solo worker.
   frontend-e2e-partes:
     name: Frontend E2E · parte ${{ matrix.parte }}/${{ strategy.job-total }}
+    needs: [cambios]
+    if: ${{ !cancelled() && needs.cambios.outputs.base != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -1154,8 +1296,8 @@ jobs:
   # porque un check requerido que acaba «skipped» cuenta como verde.
   frontend-e2e:
     name: Frontend E2E (Playwright, backend real)
-    needs: [frontend-e2e-partes]
-    if: always()
+    needs: [cambios, frontend-e2e-partes]
+    if: always() && needs.cambios.outputs.base != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

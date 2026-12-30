@@ -40,6 +40,12 @@ tags: [adr]
   automerge de GitHub (`.claude/hooks/posttooluse_pr_automerge.py`). El ruleset de
   `master` exige ya todos los checks y estar al día, así que el motivo de descartarlo
   no se aplica a ellos. Renovate sigue fusionando lo suyo con sus reglas.
+- **Revisión (2026-12-30, quinta):** el ruleset deja de exigir que el PR esté al día
+  con `master`: cada merge obligaba a repetir la CI de los demás PR abiertos, y la
+  cuenta corre 20 jobs a la vez. Dos PR que fallan solo juntos se ven ahora en la CI de
+  `master`, antes de desplegar. Esa CI no repite lo que un PR ya pasó sobre el mismo
+  árbol y corre lo que ese PR se saltó (`scripts/alcance_ci.py`): todo commit que
+  se despliega sigue probado entero.
 
 ---
 
