@@ -22,7 +22,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from config.settings import settings
-from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job
+from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
 from services.puntuaciones_acta import (
     _MAX_ACTAS,
     _PREGUNTA_ACTA,
@@ -488,6 +488,30 @@ def test_extraer_descarga_fallida_lanza_y_deja_error(entorno: _Entorno) -> None:
     assert guardado["model"] == _MODELO
     assert guardado["extraction_version"] == EXTRACTION_VERSION
     assert "descargar" in guardado["error_detail"]
+
+
+@pytest.mark.parametrize(
+    ("recuento", "acta"),
+    [
+        # El circuito estaba abierto: no se llegó a pedir y la fila sigue ``pending``.
+        ({"skipped": 1}, {"status": "pending"}),
+        # Se pidió y el cortafuegos la rechazó.
+        ({"error": 1}, {"status": "error", "rechazado": True}),
+    ],
+)
+def test_extraer_plataforma_que_no_sirve_el_acta_no_gasta_el_tope_ni_se_repite(
+    entorno: _Entorno, recuento: dict[str, int], acta: dict[str, Any]
+) -> None:
+    """Solo este job baja las actas: si se rindiera, no se leerían cuando PLACSP las sirva."""
+    _sin_paginas(entorno, {**_acta("pending"), **acta})
+    entorno.ensure.return_value = {**_ENSURE_OK, "extracted": 0, **recuento}
+
+    with pytest.raises(JobSinReintento, match="no deja descargar"):
+        extraer_puntuaciones(_LIC, model=_MODELO, ultimo_intento=True)
+
+    guardado = _guardado(entorno)
+    assert guardado["status"] == "error"
+    assert guardado["cuenta_intento"] is False
 
 
 def test_extraer_llm_vacio_lanza_y_deja_error(entorno: _Entorno) -> None:

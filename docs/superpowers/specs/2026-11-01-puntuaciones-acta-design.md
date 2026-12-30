@@ -289,8 +289,8 @@ de adjudicación que ya existe:
   `PATCH`). Con propuesta sin confirmar: «¿Es esta tu empresa?» con confirmar.
 - Estados: `pendiente` «Leyendo el acta de la mesa»; `sin_acta` «PLACSP no
   publicó acta de mesa para este expediente»; `sin_tabla` «El acta no trae
-  puntuaciones por licitador»; `error` «No se pudo leer el acta; se reintenta
-  en la próxima pasada».
+  puntuaciones por licitador»; `error` «No se pudo leer el acta de la mesa;
+  puedes consultarla en PLACSP».
 - Accesible: tabla con `<caption>` y cabeceras, foco visible en los botones,
   legible en móvil sin scroll lateral de página (la tabla hace scroll dentro de
   su contenedor).
