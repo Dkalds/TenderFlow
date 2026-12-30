@@ -74,10 +74,10 @@ def _vigilar(empresa_id: int, nombre: str, frequency: str = "daily") -> tuple[in
     return entry_id, user_id, org
 
 
-def _avisada_hace(entry_id: int, **hace: float) -> str:
+def _avisada_hace(entry_id: int, ahora: datetime | None = None, **hace: float) -> str:
     from db.watchlist_empresas import update_last_notified
 
-    marca = (datetime.now(UTC) - timedelta(**hace)).isoformat()
+    marca = ((ahora or datetime.now(UTC)) - timedelta(**hace)).isoformat()
     update_last_notified(entry_id, marca)
     return marca
 
@@ -92,6 +92,27 @@ def _pasada() -> int:
     from scheduler.competitor_alerts import check_and_notify
 
     return check_and_notify()
+
+
+@pytest.fixture()
+def mediodia(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """El último mediodía UTC, que es la hora que ve la pasada.
+
+    El día de avisos cambia a las 5:00 peninsulares: con la hora real, «hace 5 h»
+    es otro día durante toda la mañana.
+    """
+    real = datetime.now(UTC)
+    ahora = real.replace(hour=12, minute=0, second=0, microsecond=0)
+    if ahora > real:
+        ahora -= timedelta(days=1)
+
+    class _Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return ahora
+
+    monkeypatch.setattr("scheduler.competitor_alerts.datetime", _Reloj)
+    return ahora
 
 
 @pytest.fixture()
@@ -133,18 +154,23 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
     [("daily", {"hours": 5}, {"hours": 23, "minutes": 58}), ("weekly", {"days": 3}, {"days": 8})],
 )
 def test_respeta_la_frecuencia_elegida(
-    db, buzon: _Buzon, frequency: str, aun_no: dict[str, float], ya_toca: dict[str, float]
+    db,
+    buzon: _Buzon,
+    mediodia: datetime,
+    frequency: str,
+    aun_no: dict[str, float],
+    ya_toca: dict[str, float],
 ) -> None:
     empresa = _contrato(db, "F-1", vence_en=400)
     entry_id, _, _ = _vigilar(empresa, f"frecuencia-{frequency}", frequency)
 
-    marca = _avisada_hace(entry_id, **aun_no)
+    marca = _avisada_hace(entry_id, mediodia, **aun_no)
     assert _pasada() == 0
     assert buzon.mensajes == []
     # Y no mueve la marca: la espera se cuenta desde el último aviso.
     assert _marca(entry_id) == marca
 
-    _avisada_hace(entry_id, **ya_toca)
+    _avisada_hace(entry_id, mediodia, **ya_toca)
     assert _pasada() == 1
     assert "F-1" in buzon.mensajes[0].text
 
