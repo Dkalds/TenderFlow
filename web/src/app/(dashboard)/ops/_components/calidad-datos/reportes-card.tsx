@@ -85,11 +85,7 @@ export function ReportesCard() {
       ) : isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : items.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="Nadie ha reportado nada"
-          hint="Lo que alguien marque como erróneo desde la ficha de una licitación aparecerá aquí, con su comentario."
-        />
+        <PanelEmpty size="linea" title="Nadie ha reportado nada" hint="Se reporta desde la ficha de una licitación." />
       ) : (
         <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Reportes recibidos">
           {items.map((reporte) => (

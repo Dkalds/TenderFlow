@@ -42,11 +42,7 @@ export function ErroresNavegadorCard() {
           onRetry={() => void refetch()}
         />
       ) : filas.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="Ningún error registrado"
-          hint="Cuando una pantalla falle en el navegador de alguien, aparecerá aquí con su ruta."
-        />
+        <PanelEmpty size="linea" title="Ningún error registrado" />
       ) : (
         <div className="overflow-x-auto">
           <table className="text-tf-body w-full min-w-[640px] text-left">

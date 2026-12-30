@@ -127,7 +127,8 @@ código citan estos números.
    TenderFlow; filas enlazadas enteras, sin flecha; «→» solo para rangos y
    cambios, y «›» para rutas («Mercado › Órganos»).
 10. **Vacíos**: `PanelEmpty` con título y pista concretos; sin baldosa de icono
-    ni caja de borde discontinuo.
+    ni caja de borde discontinuo. Donde lo normal es que no haya nada,
+    `size="linea"`: una frase, sin reservar alto.
 11. **Errores**: `PanelError` con `error`; nunca rutas de API, códigos HTTP ni
     `error.message` crudos a la vista; y la consulta cuyo error se pinta en
     línea no lanza además un toast (`META_ERROR_EN_LINEA`). Una mutación no llama
@@ -147,6 +148,11 @@ código citan estos números.
     mejor en el pie o en una pista que en cada título.
 16. **Espaciado**: `gap` y `space` en pasos enteros por encima de 2 (8 px). Los
     medios pasos, solo por debajo.
+17. **Una vez cada cosa**: como mucho una banda entre los controles y el
+    contenido; una tira de cifras no repite el titular ni la de encima; una lista
+    no pinta lo que es igual en todas sus filas; el detalle no repite lo que ya
+    dice el verbo; un panel de detalle no ocupa sitio sin selección; y el método
+    va plegado en «Cómo se calcula».
 
 ### Trinquetes
 

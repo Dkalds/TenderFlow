@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Cada vista tiene su propio test; aquí importa cuál se monta y con qué.
-vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => null }));
+vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => <p>tira de salud</p> }));
 vi.mock("../_components/observabilidad-view", () => ({ default: () => <p>vista estado</p> }));
 vi.mock("../_components/ejecuciones-view", () => ({ default: () => <p>vista ejecuciones</p> }));
 vi.mock("../_components/calidad-datos-view", () => ({ default: () => <p>vista datos</p> }));
@@ -99,6 +99,17 @@ describe("OpsPage", () => {
 
     expect(await screen.findByText("vista ejecuciones")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Ejecuciones/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("la tira de salud acompaña a la guardia, no al trabajo", async () => {
+    montar({ vista: "calidad" });
+    await screen.findByText("vista datos");
+    expect(screen.getByText("tira de salud")).toBeInTheDocument();
+    cleanup();
+
+    montar({ vista: "etiquetado" });
+    await screen.findByText("vista etiquetado");
+    expect(screen.queryByText("tira de salud")).not.toBeInTheDocument();
   });
 
   it.each([

@@ -17,9 +17,9 @@
  * Ejecuciones.
  */
 
-import { EnlaceIr } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth";
+import { formatDateTime } from "@/lib/utils";
 import { useObservabilidad } from "../_hooks/use-observabilidad";
 import { ComponentesGrid } from "./observabilidad/componentes-grid";
 import { CspViolacionesCard } from "./observabilidad/csp-violaciones-card";
@@ -34,22 +34,16 @@ export default function ObservabilidadView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="sr-only">Estado</h1>
-          <p className="text-tf-meta text-muted-foreground">
-            Si la API y sus servicios responden. Si el dato llega completo se mira en{" "}
-            <EnlaceIr href="/ops?vista=calidad" className="inline-flex">
-              Datos
-            </EnlaceIr>
-          </p>
+      <div className="space-y-2">
+        <h1 className="sr-only">Estado</h1>
+        <SaludKpis estado={estado} componentes={componentes} commit={health?.commit} />
+        <div className="text-tf-meta text-muted-foreground flex flex-wrap items-center justify-end gap-3">
+          {lastCheck && <span className="tf-tnum">Comprobado el {formatDateTime(lastCheck)}</span>}
+          <Button variant="outline" size="sm" onClick={refetch} disabled={isFetching}>
+            {isFetching ? "Refrescando…" : "Refrescar"}
+          </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={refetch} disabled={isFetching}>
-          {isFetching ? "Refrescando…" : "Refrescar"}
-        </Button>
       </div>
-
-      <SaludKpis estado={estado} componentes={componentes} lastCheck={lastCheck} commit={health?.commit} />
 
       <ComponentesGrid componentes={componentes} />
 
