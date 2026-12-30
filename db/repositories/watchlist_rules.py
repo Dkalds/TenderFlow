@@ -113,7 +113,7 @@ def evaluar_criterios(
         return rows_to_dicts(c.execute(sql, params))
 
 
-def _bounded_count_stmt(clauses: Sequence[Clausula]) -> Select[tuple[int]]:
+def _bounded_count_stmt(clauses: Sequence[Clausula]) -> Select[int]:
     """``SELECT count(*) FROM (SELECT 1 FROM licitaciones WHERE … LIMIT cap)``.
 
     El ``LIMIT`` va dentro del subselect a propósito: puesto fuera limitaría la
@@ -278,7 +278,7 @@ def _stmt_matches(
     limit: int,
     user_id: int | None,
     despues_de: str | None = None,
-) -> Select[Any]:
+) -> Select[*tuple[object, ...]]:
     condiciones = list(clauses)
     if desde:
         # Inclusivo: ver el bloque de arriba. La deduplicación la hace el
