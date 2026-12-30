@@ -193,9 +193,9 @@ class PgTsBackend:
         # devolvía con sus `chunks`: una respuesta filtrada por SAP citaba el
         # pliego de otra tecnología. Sin filtros no hay JOIN y la consulta es la
         # de siempre. Con ellos, si el plan usa el índice HNSW, el filtro se
-        # aplica sobre los `hnsw.ef_search` vecinos que devuelve: un ámbito muy
-        # estrecho puede dejar menos de `candidate_k` fragmentos, nunca uno de
-        # fuera.
+        # aplica después y el índice sigue buscando hasta llenar `candidate_k` o
+        # llegar a `db.connection.HNSW_MAX_SCAN_TUPLES`: un ámbito muy estrecho
+        # puede dejar menos fragmentos, nunca uno de fuera.
         # Los fragmentos sin vector todavía van fuera: ordenan los últimos, pero
         # con un ámbito estrecho entrarían en el LIMIT sin parecerse a nada.
         vec_ambito = (

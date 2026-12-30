@@ -11,7 +11,7 @@
 # Es idempotente: volver a ejecutarlo no rompe nada y repara lo que falte.
 #
 # Postgres 17 y no el de la distro, por paridad con producción, con CI
-# (`pgvector/pgvector:pg17` en `.github/workflows/ci.yml`) y con el hook de las
+# (`pgvector/pgvector:0.8.2-pg17` en `.github/workflows/ci.yml`) y con el hook de las
 # sesiones remotas (`.claude/hooks/session_start_pg.py`). Sale del repositorio
 # PGDG, que es de donde Ubuntu deja instalar una mayor distinta de la suya.
 set -euo pipefail

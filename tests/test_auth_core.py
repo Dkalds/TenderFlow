@@ -302,7 +302,7 @@ def test_verify_google_id_token_accepts_real_jwks_shape_without_x5c():
 
     identity.reset_oidc_caches()
     try:
-        with patch("httpx.get", return_value=mock_response):
+        with patch("httpx2.get", return_value=mock_response):
             result = auth_core.verify_google_id_token(
                 jwt_token, audience="client-id", expected_nonce="expected-nonce"
             )

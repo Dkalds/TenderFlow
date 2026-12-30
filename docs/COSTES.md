@@ -70,7 +70,7 @@ grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 | Concepto | Declarado | Comando |
 |---|---|---|
 | Instancia | fuera del repositorio (`DATABASE_URL`) | `make check-env-parity` |
-| Tamaño de la BD | 12.610 MB (2026-12-26, por el MCP; 8.584 el día anterior); desde enero, en el informe mensual; el atraso de pliegos por trocear sumará unos 2,5–3 GB y vaciar la cola de descarga entera, unos 30 GB (6–8 los pliegos con tecnología detectada), todo estimado | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
+| Tamaño de la BD | 15 GB (2026-12-30, por el MCP; 12.610 MB el 12-26 y 8.584 el 12-25), de ellos 8,7 GB de `documento_chunks` con el atraso de pliegos ya troceado; desde enero, en el informe mensual; vaciar la cola de descarga entera, unos 30 GB (6–8 los pliegos con tecnología detectada), todo estimado | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
 | Almacén de objetos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | aún no provisionado | `/analytics/quality` cuando exista |
 
 **Facturado mensual: por medir** (a mano: panel de Supabase → Billing).

@@ -78,7 +78,7 @@ sentry-sdk>=3.1.0,<4
 
 # ── Salida HTTP: webhooks, OAuth, descarga de pliegos ────────────────────────
 requests>=2.31.0,<3
-httpx>=0.27.0,<1
+httpx2>=2.12,<3
 
 # ── Rate limiting distribuido ────────────────────────────────────────────────
 redis>=5.0,<9
