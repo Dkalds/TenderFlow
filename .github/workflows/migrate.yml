@@ -340,7 +340,7 @@ jobs:
           echo "Grants del rol tenderflow_mcp reaplicados." >> "$GITHUB_STEP_SUMMARY"
 
       # §4.3 de docs/runbooks/postgres-version-menor.md. No cambia ningún dato ni
-      # bloquea lecturas o escrituras; un corte se retoma lanzándolo otra vez.
+      # bloquea lecturas o escrituras; tras un corte se relanza y empieza de nuevo.
       - name: Rehacer los índices GIN
         if: inputs.mode == 'reindex-gin'
         run: |

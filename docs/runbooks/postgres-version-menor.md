@@ -28,8 +28,8 @@ subida menor no cambia el esquema ni el código: no lleva migración ni desplieg
 
 **Primero la entrega.** Una que espere hueco para migrar lo encuentra en cuanto se
 paran las demás pasadas, justo cuando se pulsa el botón. Se para deshabilitando el
-workflow: el 2026-12-30 la variable `ENTREGA_AUTOMATICA` se dio por puesta y la entrega
-siguió saliendo.
+workflow, que se comprueba al momento: el 2026-12-30 se dio por puesta la variable
+`ENTREGA_AUTOMATICA`, no se comprobó, y la entrega siguió saliendo.
 
 ```bash
 gh workflow disable entrega.yml
@@ -91,7 +91,7 @@ SELECT current_setting('server_version') AS version,
 | `tablas_sin_estadisticas` | La subida no conserva las estadísticas y Supabase las recalcula con la base ya abierta: hasta entonces las consultas van lentas. Esperar 10 minutos; si sigue, `ANALYZE;` |
 | `extensiones_sin_actualizar` | `ALTER EXTENSION "<nombre>" UPDATE;` por cada una |
 | `colacion_cambiada` | Supabase rehace esos índices solo. Si el aviso sigue al día siguiente, abrir un ticket; no refrescar la versión a mano |
-| `indices_invalidos` | `REINDEX INDEX CONCURRENTLY <nombre>;` |
+| `indices_invalidos` | `REINDEX INDEX CONCURRENTLY <nombre>;`. Si acaba en `_ccnew` o `_ccold` es el resto de un corte: `DROP INDEX CONCURRENTLY <nombre>;` |
 
 **4.2 Comprobar la aplicación.**
 
@@ -113,8 +113,10 @@ ocupa el mayor (647 MB). No hace falta que los procesos sigan parados:
 gh workflow run migrate.yml -f mode=reindex-gin
 ```
 
-Si se corta, la consulta de 4.1 cuenta un índice inválido: se relanza igual, y empieza
-borrando lo que quedó a medias. A mano, el comando está en
+Si se corta, la consulta de 4.1 cuenta un índice inválido: se relanza igual, borra lo que
+quedó a medias y vuelve a hacer los doce. El tope son 90 minutos; si no caben, subirlo en
+`migrate.yml`. Mejor no lanzarlo con `mantenimiento-mensual.yml` en curso, porque espera a
+que acabe su transacción. A mano, el comando está en
 [`scripts/reindexar_gin.sql`](../../scripts/reindexar_gin.sql).
 
 **4.4 Reactivar.**
@@ -135,7 +137,8 @@ Si se fusionó algo entre medias, `migrate.yml` si traía migración y luego `de
 
 **4.5 Paridad.** Si cambió la versión de `vector` (`SELECT extversion FROM
 pg_extension WHERE extname = 'vector'`), subir la constante de
-`tests/test_unit_version_postgres.py` y las imágenes que ese test recorre.
+`tests/test_unit_version_postgres.py` y las imágenes que ese test recorre. La versión de
+producción que cita su cabecera se actualiza siempre.
 
 ## 5. La última: 17.6 → 17.12, el 2026-12-30
 

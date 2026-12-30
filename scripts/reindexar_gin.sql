@@ -14,8 +14,9 @@
 
 SET statement_timeout = 0;
 
--- `_ccnew`: la copia sin terminar. `_ccold`: el viejo, ya sustituido.
-SELECT format('DROP INDEX CONCURRENTLY %s;', c.oid::regclass)
+-- `_ccnew`: la copia sin terminar. `_ccold`: el viejo, ya sustituido. IF EXISTS porque
+-- el servidor puede acabar solo un REINDEX cuyo cliente se cortó, y el resto desaparece.
+SELECT format('DROP INDEX CONCURRENTLY IF EXISTS %s;', c.oid::regclass)
   FROM pg_index i
   JOIN pg_class c ON c.oid = i.indexrelid
   JOIN pg_am a ON a.oid = c.relam
