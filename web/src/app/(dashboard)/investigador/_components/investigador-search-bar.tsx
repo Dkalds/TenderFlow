@@ -10,7 +10,7 @@
  * botones de verdad, no `Badge` con `role="button"`.
  */
 
-import type { FormEvent, ReactNode } from "react";
+import { useRef, type FormEvent, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { ROTULO_DATO, Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ChipFiltro } from "../_lib/interpretacion";
 import type { Filtro } from "../_lib/types";
+import type { PreguntasInvestigador } from "../_hooks/use-conversacion";
+import { InvestigadorLectura } from "./investigador-lectura";
 
 /** Lo que admite la búsqueda (`_MAX_Q_LEN` de `api/routes/search.py`). */
 export const MAX_CONSULTA = 500;
@@ -48,6 +50,8 @@ interface Props {
   onBuscarTalCual: () => void;
   /** Vuelve a leer la frase entera. */
   onLeerFrase: () => void;
+  /** Con las preguntas encendidas, la frase la lee la IA. Sin ellas, la caja es la de siempre. */
+  preguntas?: PreguntasInvestigador | null;
   /** El pie del panel: ejemplos o asistente, y las opciones avanzadas. */
   children?: ReactNode;
 }
@@ -74,8 +78,10 @@ export function InvestigadorSearchBar({
   talCual,
   onBuscarTalCual,
   onLeerFrase,
+  preguntas = null,
   children,
 }: Props) {
+  const caja = useRef<HTMLInputElement>(null);
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
     onSubmit();
@@ -92,9 +98,14 @@ export function InvestigadorSearchBar({
           />
           {/* El tope es el de la API: pasarlo era un 422 genérico. */}
           <Input
+            ref={caja}
             data-search-input
             aria-label="Busca o pregunta"
-            placeholder="Busca o pregunta: mantenimiento SAP abiertas en Andalucía…"
+            placeholder={
+              preguntas
+                ? "Pregunta: licitaciones de SAP en defensa con una baja superior al 20 %…"
+                : "Busca o pregunta: mantenimiento SAP abiertas en Andalucía…"
+            }
             value={texto}
             maxLength={MAX_CONSULTA}
             onChange={(e) => onTextoChange(e.target.value)}
@@ -102,9 +113,21 @@ export function InvestigadorSearchBar({
           />
         </div>
         <Button type="submit" size="lg" className="h-12 px-5 sm:px-8" disabled={busy || !texto.trim()} aria-busy={busy}>
-          {busy ? "Buscando…" : "Buscar"}
+          {busy ? "Buscando…" : preguntas ? "Preguntar" : "Buscar"}
         </Button>
       </form>
+
+      {preguntas && (
+        <InvestigadorLectura
+          preguntas={preguntas}
+          sinTexto={!texto.trim()}
+          hayAmbito={ambito.length > 0}
+          onNueva={() => {
+            preguntas.nueva();
+            caja.current?.focus();
+          }}
+        />
+      )}
 
       {history.length > 0 && (
         <div role="group" aria-label="Búsquedas recientes" className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -128,7 +151,7 @@ export function InvestigadorSearchBar({
 
       {/* El ámbito de la barra, a la vista y con su salida al lado: también
           cuando no se aplica, porque la barra lo sigue enseñando puesto. */}
-      {ambito.length > 0 && (
+      {ambito.length > 0 && preguntas?.modo !== "pregunta" && (
         <Linea>
           <span className={ROTULO_DATO}>{ambitoAplicado ? "Ámbito aplicado" : "Ámbito sin aplicar"}</span>
           {ambitoAplicado &&

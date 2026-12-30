@@ -270,6 +270,10 @@ export const investigadorKeys = {
    * lista donde estaba, sin pedirla otra vez.
    */
   busqueda: (peticion: Readonly<Record<string, unknown>>) => ["investigador", "busqueda", peticion] as const,
+  /** Si la cuenta tiene encendidas las preguntas. */
+  preguntasActivas: ["investigador", "preguntas-activas"] as const,
+  /** La respuesta a una frase o a una ficha corregida, con la petición entera. */
+  pregunta: (peticion: object | null) => ["investigador", "pregunta", peticion] as const,
   /** Las consultas recientes de la cuenta (`/me/consultas-recientes`). */
   historial: ["investigador", "historial"] as const,
 };

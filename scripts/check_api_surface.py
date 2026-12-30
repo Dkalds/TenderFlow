@@ -94,6 +94,11 @@ NUEVAS: dict[str, str] = {
         "vistas con nombre, no un historial con tope. Apuntar es un gesto explícito de la "
         "pantalla cuando la búsqueda responde."
     ),
+    "GET /api/v1/investigador/preguntar": (
+        "Se miró el motivo «apagado» del POST, que llega cuando la frase ya se envió: la "
+        "pantalla tiene que decir antes de escribir si la leerá una IA. GET /feature-flags es "
+        "de administración."
+    ),
     "POST /api/v1/investigador/preguntar": (
         "Se miró POST /search/semantic, que busca palabras y solo devuelve contratos: es "
         "contrato público y no cabe en él un ranking, una cifra ni los filtros que la persona "

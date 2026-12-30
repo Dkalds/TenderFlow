@@ -125,8 +125,15 @@ def test_apagada_no_pregunta_ni_consulta(
     assert ia.cobrado_a == []
 
 
+def test_la_pantalla_sabe_si_esta_encendida(client: TestClient, auth: dict[str, str]) -> None:
+    assert client.get(RUTA, headers=auth).json() == {"activo": False}
+    set_flag("investigador_preguntas", enabled=True, rollout_pct=100)
+    assert client.get(RUTA, headers=auth).json() == {"activo": True}
+
+
 def test_sin_sesion_401(client: TestClient) -> None:
     assert client.post(RUTA, json={"frase": P31}).status_code == 401
+    assert client.get(RUTA).status_code == 401
 
 
 @pytest.mark.parametrize("cuerpo", [{}, {"frase": "contratos\x00 de SAP"}, {"frase": "a"}])
