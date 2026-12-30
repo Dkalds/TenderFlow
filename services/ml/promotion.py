@@ -2,27 +2,17 @@
 
 Motivación
 ----------
-Coexistían dos caminos de reentrenamiento con garantías opuestas:
+Un entrenamiento con datos degradados se promocionaba solo, y no había versión
+anterior registrada a la que volver.
 
-- ``scheduler.concept_drift.maybe_retrain_classifier`` (semanal, disparado por
-  feedback) tenía gate de tres métricas y registraba la versión.
-- ``services.ml.classifier_training.train_from_db`` —el que produce el asset de la Release
-  que descargan la API y todos los runners, o sea **el modelo que realmente se
-  sirve**— guardaba el ``.pkl`` si el entrenamiento no lanzaba ``error``, sin
-  gate, sin fila en ``model_versions`` y sin sha registrado. Su propio docstring
-  lo admitía. Un entrenamiento con datos degradados se promocionaba solo, y no
-  había versión anterior registrada a la que volver.
+Este gate **no activa nunca**. Registra el candidato —inactivo— y, si pasa, escribe
+el artefacto que hay que publicar; activarlo es cosa de
+``scheduler.jobs.ml_vigilancia``, y solo después de comprobar que la Release publica
+ese mismo sha256. Una versión activa sin artefacto publicado —el incidente del
+2026-09-29— no puede escribirse por aquí.
 
-Este módulo concentró primero la decisión para que ambos caminos pasaran por
-la misma puerta. Desde 2026-10 queda **un solo camino**: el reentrenamiento
-semanal ya no entrena, lanza ``ml-entrenar.yml`` (modelo ``sap``)
-(``scheduler.concept_drift.maybe_retrain_classifier``), y este gate **no
-activa nunca**. Registra el candidato —inactivo— y, si pasa, escribe el
-artefacto que hay que publicar; activarlo es cosa de
-``scheduler.jobs.ml_training_run.activar_publicada``, y solo después de
-comprobar que la Release publica ese mismo sha256. Una versión activa sin
-artefacto publicado —el incidente del 2026-09-29— deja de poder escribirse
-por aquí.
+El clasificador SAP dejó de entrenarse y servirse el 2026-12-30 (ADR-045); su parte
+del gate solo la usa ya ``scripts/ml_clasificadores.py train``.
 
 Qué mide el gate
 ----------------
@@ -136,11 +126,11 @@ class ResultadoPromocion:
     golden_consenso: dict[str, object] = field(default_factory=dict)
     #: Pasó el gate y su artefacto está escrito, registrado e inactivo: falta
     #: publicarlo y comprobar que lo publicado es lo registrado
-    #: (``scheduler.jobs.ml_training_run.activar_publicada``).
+    #: (``scheduler.jobs.ml_predicciones.activar_predictivo``).
     pendiente_de_activar: bool = False
     #: Ruta del artefacto publicado (``<stem>-<sha256[:12]>.pkl``) si el gate
     #: pasó y había ``publicar_como``; es la registrada en ``model_versions`` y
-    #: la que ``ml-entrenar.yml`` (modelo ``sap``) sube a la Release. ``None`` si no se publicó.
+    #: la que ``ml-entrenar.yml`` sube a la Release. ``None`` si no se publicó.
     artefacto: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -509,7 +499,7 @@ def promote_if_better(
     **Aquí no se activa nada.** Activar es afirmar que el artefacto se puede
     bajar, y en el momento de esta llamada ``publicar_como`` no ha llegado a
     ningún otro proceso: está en el disco de quien entrena. Lo activa
-    ``scheduler.jobs.ml_training_run.activar_publicada``, después de comprobar
+    ``scheduler.jobs.ml_predicciones.activar_predictivo``, después de comprobar
     que la Release publica ese mismo sha256. Hasta 2026-10 esta función
     activaba por defecto (``activar=True``), y el reentrenamiento semanal la
     llamaba así dentro de un runner efímero: el 2026-09-29 dejó activa una v2
@@ -635,7 +625,7 @@ def promote_if_better(
         n_samples=n_samples,
         notes=notes,
         # Nunca activa: ver el docstring. La activación vive en
-        # ``scheduler.jobs.ml_training_run.activar_publicada``.
+        # ``scheduler.jobs.ml_predicciones.activar_predictivo``.
         activate=False,
     )
     if version != prevista:

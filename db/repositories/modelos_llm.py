@@ -96,11 +96,12 @@ _TITULO_DUDOSO: Final = (
 )
 
 
-def casos_lectura(*, es_ti: bool, limite: int) -> list[str]:
+def casos_lectura(*, es_ti: bool, limite: int, desde: int = 0) -> list[str]:
     """Expedientes con pliego técnico cuyo CPV no deja duda de si son de informática.
 
     El orden es estable: todos los modelos responden a los mismos casos, y
-    repetir la batería dentro de un mes la repite casi igual.
+    repetir la batería dentro de un mes la repite casi igual. ``desde`` salta los
+    primeros: con los que se eligió a un lector no se le puede volver a medir.
     """
     filtro, parametros = (
         ("l.cpv ~ %s", (_CPV_TI,))
@@ -113,8 +114,8 @@ def casos_lectura(*, es_ti: bool, limite: int) -> list[str]:
             f"WHERE {filtro} AND EXISTS ("
             "  SELECT 1 FROM documentos d WHERE d.licitacion_id = l.id_externo "
             "  AND d.tipo = 'technical' AND d.status = 'extracted' AND d.retirado_at IS NULL"
-            ") ORDER BY md5(l.id_externo) LIMIT %s",
-            (*parametros, limite),
+            ") ORDER BY md5(l.id_externo) LIMIT %s OFFSET %s",
+            (*parametros, limite, desde),
         ).fetchall()
     return [str(f[0]) for f in filas]
 

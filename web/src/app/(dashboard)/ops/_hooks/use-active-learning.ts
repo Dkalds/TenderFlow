@@ -43,7 +43,7 @@ export interface ActiveLearning extends SeleccionEtiquetas {
   dismissedCount: number;
   strategy: Strategy;
   setStrategy: (strategy: Strategy) => void;
-  /** D55: si la confianza del clasificador SAP se puede enseñar; `null` sin respuesta. */
+  /** D55: si la confianza del clasificador de informática se puede enseñar; `null` sin respuesta. */
   senalClasificador: SenalClasificador | null;
   stats: FeedbackStats | undefined;
   statsLoading: boolean;

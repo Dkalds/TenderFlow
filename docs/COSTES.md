@@ -151,7 +151,10 @@ Desde el 2026-12-30 el modelo lo elige el examen semanal
 ([ADR-044](adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)), así que el precio puede
 cambiar con él: el vigente está en `llm_modelos`. El examen también cuenta contra el
 presupuesto: se estima en 0,10-0,20 USD nocionales por modelo y semana, sin medir aún, y se
-para cuando el día lleva gastada la mitad de `LLM_BUDGET_USD_DAILY`.
+para cuando el día lleva gastada la mitad de `LLM_BUDGET_USD_DAILY`. Con ese tope, y también
+con la mitad de `LLM_BUDGET_USD_MONTHLY`, lee pliegos el examen del clasificador de informática ([ADR-045](adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)):
+160 lecturas una vez por pareja de lectores y hasta 120 por noche, cada una de una respuesta
+corta, sin medir aún. Se acaba solo cuando no quedan pliegos reservados por leer.
 
 El segundo lector ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)) lee como
 mucho lo mismo que la pasada general: ≤ 0,011 USD más por ficha al precio de arriba, **≤

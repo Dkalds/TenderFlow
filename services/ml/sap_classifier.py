@@ -82,8 +82,8 @@ log = get_logger(__name__)
 
 #: Motivo de degradación cuando el artefacto de la versión activa del registry
 #: no está en esta máquina y se sirve el modelo local, que puede ser anterior.
-#: `api/model_cache.py` lo publica: puntuar en silencio con un modelo distinto
-#: del que dice el registry es peor que decirlo.
+#: Puntuar en silencio con un modelo distinto del que dice el registry es peor
+#: que decirlo.
 DEGRADACION_VERSION_MISMATCH = "serving_version_mismatch"
 
 # Ruta del modelo serializado (formato joblib, extensión .pkl por compatibilidad)
@@ -742,7 +742,6 @@ class SAPClassifier:
             obj._threshold = settings.ML_CONFIDENCE_THRESHOLD
         if not hasattr(obj, "metadata"):
             obj.metadata = {}
-        # Lo lee `api/model_cache.py::_cargar`.
         obj.serving_degradado = degradado_al_cargar
         log.info(
             "ml_classifier.loaded",
@@ -757,11 +756,9 @@ class SAPClassifier:
     def is_available(cls, path: Path | None = None) -> bool:
         """True si existe un modelo entrenado **en disco**, sin tocar la red.
 
-        Predicado barato a propósito: lo llama el ingest por entrada
-        (``scraper/pipeline.py``) y la API por request
-        (``api/routes/feedback.py``). Para decidir si hay modelo servible en un
-        runner efímero -- donde ``data/models/`` viene vacío -- usá
-        :meth:`resolve_artifact`, que sí puede bajarlo de la Release.
+        Para decidir si hay modelo servible en un runner efímero -- donde
+        ``data/models/`` viene vacío -- usá :meth:`resolve_artifact`, que sí
+        puede bajarlo de la Release.
         """
         return (path or _MODEL_PATH).exists()
 
@@ -769,9 +766,7 @@ class SAPClassifier:
     def resolve_artifact(cls) -> Path | None:
         """Artefacto servible, bajándolo de la Release si hace falta.
 
-        Es **la** forma de cargar el clasificador fuera de un checkout: la usan
-        la ingesta (``scraper/pipeline.py::_load_classifiers``) y el
-        ``precompute`` de ``ml_proba``, y se carga con
+        Es **la** forma de cargar el clasificador fuera de un checkout, con
         ``SAPClassifier.load(artefacto)``. ``ensure_downloaded()`` +
         ``load()`` sin ruta no sirve para eso: con una versión activa de nombre
         por contenido, ``load()`` no encuentra su ``path`` en este runner y cae

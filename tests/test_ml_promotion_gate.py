@@ -192,7 +192,7 @@ def test_metricas_operativas_de_un_conjunto_vacio() -> None:
 
 
 # promote_if_better: publica y registra, nunca activa. El workflow sube el artefacto
-# DESPUÉS del paso que entrena; lo activa `ml_training_run.activar_publicada` tras
+# DESPUÉS del paso que entrena; lo activa `ml_predicciones.activar_predictivo` tras
 # cotejar la Release. Por eso el registro lleva el nombre que viaja a la Release.
 
 _CONTENIDO = b"artefacto-entrenado"

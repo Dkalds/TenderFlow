@@ -11,7 +11,6 @@ import pytest
 
 import scraper.pipeline as pipeline
 from db.upsert import Licitacion
-from services.ml.model_artifacts import ModelArtifactMismatch
 
 
 @pytest.mark.parametrize(
@@ -107,8 +106,7 @@ def _clasificar(cpvs: list[str], *, lic: Any, clf: Any = None) -> tuple[Any, Mag
     entry.xpath.return_value = cpvs
     with (
         patch.object(pipeline, "parse_entry_unfiltered", return_value=lic) as parser,
-        patch.object(pipeline, "_get_ml_clf", return_value=clf),
-        patch.object(pipeline, "_apply_tech_prediction", return_value=None),
+        patch.object(pipeline, "_get_tech_clf", return_value=clf),
     ):
         return pipeline._ml_classify_entry(entry), parser
 
@@ -124,76 +122,56 @@ def test_una_entrada_que_no_se_puede_parsear_se_descarta() -> None:
     assert _clasificar(["48000000"], lic=None, clf=MagicMock())[0] is None
 
 
-def _clf(**predict_proba: Any) -> MagicMock:
-    clf = MagicMock(metadata={"trained_at": "2026-01-01"}, _threshold=0.6)
-    clf.pipeline.predict_proba.configure_mock(**predict_proba)
-    return clf
+def _clf(*predichas: str) -> MagicMock:
+    prediccion = {"predicted": list(predichas), "max_proba": 0.9, "principal": predichas[0]}
+    return MagicMock(**{"predict_one.return_value": prediccion})
 
 
 @pytest.mark.parametrize(
-    ("clf", "motivo", "proba"),
+    ("clf", "motivo"),
     [
-        (None, pipeline.INCLUSION_CPV_TI, None),
-        (_clf(side_effect=RuntimeError("corrupto")), pipeline.INCLUSION_CPV_TI, None),
-        # Por debajo de ML_UNCERTAINTY_LO se conserva, pero no como rescate del modelo.
-        (_clf(return_value=[[0.95, 0.05]]), pipeline.INCLUSION_CPV_TI, 0.05),
-        (_clf(return_value=[[0.1, 0.9]]), pipeline.INCLUSION_ML_RESCUE, 0.9),
+        (None, pipeline.INCLUSION_CPV_TI),
+        (_ROTO, pipeline.INCLUSION_CPV_TI),
+        # Que algo sea SAP no lo decide un modelo en la ingesta (ADR-045).
+        (_clf("SAP"), pipeline.INCLUSION_CPV_TI),
+        (_clf("Oracle"), pipeline.INCLUSION_CPV_TI),
+        (_clf("SAP", "Salesforce"), pipeline.INCLUSION_ML_RESCUE),
     ],
-    ids=["sin_modelo", "el_modelo_falla", "proba_baja", "proba_alta"],
+    ids=["sin_modelo", "el_modelo_falla", "sap", "practica_inactiva", "practica_activa"],
 )
 @pytest.mark.parametrize("cpv", ["48000000", "72267100-0"])
 def test_una_entrada_ti_se_conserva_diga_lo_que_diga_el_modelo(
-    cpv: str, clf: Any, motivo: str, proba: float | None
+    monkeypatch: pytest.MonkeyPatch, cpv: str, clf: Any, motivo: str
 ) -> None:
     """Un modelo roto o ausente no puede vaciar la ingesta de TI en silencio."""
+    monkeypatch.setattr("config.settings.ML_TECH_GATING_PRACTICES", ["SAP", "Salesforce"])
     lic = _licitacion()
     assert _clasificar([cpv], lic=lic, clf=clf)[0] is lic
-    assert (lic.inclusion_reason, lic.ml_proba) == (motivo, proba)
+    assert (lic.inclusion_reason, lic.ml_proba) == (motivo, None)
 
 
-# Carga de los clasificadores
+# Carga del clasificador
 
 
 @pytest.fixture
-def sap(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
-    """``SAPClassifier`` doblado, con la caché de clasificadores vacía antes y después."""
-    monkeypatch.setattr("config.settings.ML_TECH_ENABLED", False)
-    pipeline._load_classifiers.cache_clear()
-    with patch("services.ml.sap_classifier.SAPClassifier") as clase:
+def tech() -> Iterator[MagicMock]:
+    """``TechnologyClassifier`` doblado, con la caché de proceso vacía antes y después."""
+    pipeline._get_tech_clf.cache_clear()
+    with patch("services.ml.tech_classifier.TechnologyClassifier") as clase:
+        clase.load.return_value = MagicMock(_models={})
         yield clase
-    pipeline._load_classifiers.cache_clear()
+    pipeline._get_tech_clf.cache_clear()
 
 
-def test_cada_getter_devuelve_su_campo_del_holder() -> None:
+def test_apagado_no_carga_nada(monkeypatch: pytest.MonkeyPatch, tech: MagicMock) -> None:
+    monkeypatch.setattr("config.settings.ML_TECH_ENABLED", False)
+    assert pipeline._get_tech_clf() is None
+    tech.load.assert_not_called()
+
+
+def test_se_carga_una_vez_por_proceso(monkeypatch: pytest.MonkeyPatch, tech: MagicMock) -> None:
     """Un getter que devolviera siempre None apagaría el rescate por ML sin ruido."""
-    holder = pipeline._ClassifierHolder(ml=MagicMock(), tech=MagicMock())
-    with patch.object(pipeline, "_load_classifiers", return_value=holder):
-        assert pipeline._get_ml_clf() is holder.ml
-        assert pipeline._get_tech_clf() is holder.tech
-
-
-def test_la_ingesta_carga_una_vez_el_artefacto_que_resuelve_el_registro(sap, tmp_path) -> None:
-    """`resolve_artifact` + `load(ruta)`: `load()` sin ruta no encuentra en el runner la
-    versión activa, nombrada por contenido, y sirve sin cotejar el pkl de nombre fijo que
-    baja `ensure_downloaded`."""
-    artefacto = tmp_path / "sap_classifier-0123456789ab.pkl"
-    sap.resolve_artifact.return_value = artefacto
-    sap.load.return_value = cargado = MagicMock(_threshold=0.5)
-
-    assert pipeline._get_ml_clf() is cargado
-    assert pipeline._load_classifiers() is pipeline._load_classifiers()
-    sap.load.assert_called_once_with(artefacto)
-    sap.ensure_downloaded.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "resolucion",
-    [{"return_value": None}, {"side_effect": ModelArtifactMismatch("no cuadra")}],
-    ids=["no_hay", "no_cuadra_con_el_registro"],
-)
-def test_sin_artefacto_servible_la_ingesta_sigue_sin_modelo(sap, resolucion) -> None:
-    """Y no cae a otro modelo: las TI sin keyword van a `cpv_ti_universe`."""
-    sap.resolve_artifact.configure_mock(**resolucion)
-    holder = pipeline._load_classifiers()
-    assert (holder.ml, holder.tech) == (None, None)
-    sap.load.assert_not_called()
+    monkeypatch.setattr("config.settings.ML_TECH_ENABLED", True)
+    assert pipeline._get_tech_clf() is tech.load.return_value
+    assert pipeline._get_tech_clf() is tech.load.return_value
+    tech.load.assert_called_once_with()

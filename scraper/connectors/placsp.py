@@ -103,8 +103,7 @@ class _PlacspParseCore:
         """Parsea un elemento lxml ``<entry>`` ATOM.
 
         Retorna un ``ParsedTender`` si la entry es relevante, o ``None`` para
-        descartarla. El descarte puede ser por filtro de keywords (camino
-        directo) o por el clasificador ML (si el modelo no supera el umbral).
+        descartarla: ni la puerta tecnológica ni su CPV la dan por informática.
         """
         from scraper.codice_parser import (
             NS,
@@ -129,8 +128,8 @@ class _PlacspParseCore:
             lic: Licitacion | None = parse_entry(entry_elem)
             inclusion_reason = INCLUSION_KEYWORD
             if lic is None:
-                # Entradas TI (CPV 48/72) sin keywords: el fallback decide si
-                # el modelo las rescata o si quedan como universo CPV.
+                # Entradas TI sin keywords: quedan como universo CPV, o como
+                # rescate si el multi-tecnología reconoce una práctica activa.
                 lic = _ml_classify_entry(entry_elem)
                 if lic is not None:
                     inclusion_reason = lic.inclusion_reason or INCLUSION_ML_RESCUE

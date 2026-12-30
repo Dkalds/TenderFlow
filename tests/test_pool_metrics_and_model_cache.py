@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-import api.model_cache as cache_mod
 import db.connection as conn_mod
 from observability.runtime_metrics import db_pool_size, refresh_db_pool_metrics
 from services.health import check_db
@@ -58,18 +56,6 @@ def test_la_salud_de_la_base_sigue_al_ping(monkeypatch: pytest.MonkeyPatch) -> N
     assert check_db() == "error"
 
 
-def test_ttl_zero_disables_time_based_reload(monkeypatch: pytest.MonkeyPatch) -> None:
-    from config.settings import settings
-
-    monkeypatch.setattr(settings, "API_MODEL_CACHE_TTL_SECONDS", 0.0, raising=False)
-    monkeypatch.setattr(cache_mod, "_resolve_artifact", lambda _name: None)
-    clasificador = SimpleNamespace(load=lambda _path: object())  # uno distinto en cada carga
-    monkeypatch.setattr("services.ml.sap_classifier.SAPClassifier", clasificador)
-    monkeypatch.setattr(cache_mod, "_cached", None)
-
-    assert cache_mod.get_classifier() is cache_mod.get_classifier()
-
-
 @pytest.fixture()
 def admin(api_db) -> dict[str, str]:
     """Activar es un rollback en producción: exige una persona admin detrás de la clave."""
@@ -77,20 +63,11 @@ def admin(api_db) -> dict[str, str]:
     return {"X-API-Key": clave}
 
 
-@pytest.fixture()
-def invalidaciones(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    veces: list[int] = []
-    monkeypatch.setattr(cache_mod, "invalidate_classifier_cache", lambda: veces.append(1))
-    return veces
-
-
 def test_una_clave_sin_dueno_admin_no_activa(client, auth) -> None:
     assert client.post(f"{ACTIVAR}/1", headers=auth).status_code == 403
 
 
-def test_activar_una_version_invalida_la_cache_y_queda_auditado(
-    client, admin, invalidaciones
-) -> None:
+def test_activar_queda_apuntado_como_manual_y_auditado(client, admin) -> None:
     from db.model_registry import historial, list_versions, register_version
 
     register_version(name="sap_classifier", path="v1.pkl", sha256="a" * 64, activate=True)
@@ -100,7 +77,6 @@ def test_activar_una_version_invalida_la_cache_y_queda_auditado(
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["activated"] is True
-    assert invalidaciones == [1], "la ruta no invalidó la caché del proceso"
     # Queda escrito que fue una persona: la revisión automática lo respeta.
     (apunte,) = historial(list_versions("sap_classifier")[0])
     assert (apunte["accion"], apunte["por"]) == ("activada", "manual")
@@ -114,8 +90,5 @@ def test_activar_una_version_invalida_la_cache_y_queda_auditado(
     assert historico.status_code == 200 and "user:" not in historico.text
 
 
-def test_activar_una_version_desconocida_es_404_y_no_invalida(
-    client, admin, invalidaciones
-) -> None:
+def test_activar_una_version_desconocida_es_404(client, admin) -> None:
     assert client.post(f"{ACTIVAR}/9999", headers=admin).status_code == 404
-    assert invalidaciones == []

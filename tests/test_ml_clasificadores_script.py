@@ -66,7 +66,7 @@ def test_el_informe_sap_de_una_version_registrada_dice_que_no_esta_activa() -> N
     assert not any("promotion" in linea for linea in lineas)
     assert any("Versión 4 registrada SIN activar" in linea for linea in lineas)
     assert any("sap_classifier-abc123def456.pkl" in linea for linea in lineas)
-    assert lineas[-1].endswith("gh workflow run ml-entrenar.yml -f modelo=sap")
+    assert "ya no sirve este modelo" in lineas[-1]
 
 
 def test_el_informe_sap_explica_por_que_no_hay_version() -> None:

@@ -1014,7 +1014,7 @@ class TestTrainingIgnoresAutomaticFeedback:
         repo = FeedbackRepository()
         for i in range(3):
             repo.insert(expediente=f"EXP-C{i}", relevante=False, nota="llm", source="llm_batch")
-        assert feedbacks_since_last_train() == 0
+        assert feedbacks_since_last_train("nivel1") == 0
 
         repo.insert(expediente="EXP-CH", relevante=True, nota="a mano")
-        assert feedbacks_since_last_train() == 1
+        assert feedbacks_since_last_train("nivel1") == 1

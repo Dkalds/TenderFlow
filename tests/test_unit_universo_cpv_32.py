@@ -73,7 +73,7 @@ def test_el_rescate_de_placsp_guarda_la_32_sin_puntuar() -> None:
     lic = MagicMock()
     with (
         patch("scraper.pipeline.parse_entry_unfiltered", return_value=lic),
-        patch("scraper.pipeline._get_ml_clf") as get_clf,
+        patch("scraper.pipeline._get_tech_clf") as get_clf,
     ):
         assert _ml_classify_entry(_entry("32412100")) is lic
     assert lic.inclusion_reason == INCLUSION_CPV_TI

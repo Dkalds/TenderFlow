@@ -3,9 +3,8 @@
 /**
  * Ficha del clasificador: su versión, su métrica destacada y cuánto cambió
  * respecto al reentreno anterior. Sin modelo el panel lo dice en vez de pintar
- * guiones, y distingue los dos «sin modelo»: no hay ninguna versión (falta
- * etiquetar para el primer entrenamiento) o las hay y ninguna está activa (eso
- * no se arregla etiquetando).
+ * guiones, y distingue los dos «sin modelo»: no hay ninguna versión o las hay y
+ * ninguna está activa. Ninguno se arregla etiquetando: se entrena y se activa solo.
  */
 
 import { Aviso, Fact, Panel, PanelTitle } from "@/components/console/panel";
@@ -74,7 +73,8 @@ export function ModelInfoCard({
         </Aviso>
       ) : (
         <p className="text-tf-body text-muted-foreground">
-          Aún no hay un modelo registrado: etiqueta para habilitar el primer entrenamiento.
+          Aún no hay un modelo registrado. El primero se entrena solo cuando haya bastantes pliegos leídos para
+          examinarlo.
         </p>
       )}
     </Panel>

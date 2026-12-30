@@ -60,7 +60,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
@@ -914,8 +914,11 @@ TRAIN_POPULATION_SAP = "universos_filtrados_en_ingesta"
 POBLACION_SAP_UNIVERSOS: tuple[str, ...] = (*UNIVERSOS_TECNOLOGICOS, UNIVERSO_NEGATIVOS_SEMBRADOS)
 
 
-def poblacion_clasificador_sql(alias: str = "l") -> str:
+def poblacion_clasificador_sql(alias: str = "l", *, sembrados: bool = True) -> str:
     """Predicado «esta fila pertenece a la población del clasificador».
+
+    Con ``sembrados=False``, solo la que ve el producto: los negativos sembrados se
+    insertaron para entrenar.
 
     ``COALESCE`` a ``technology_observed`` por el mismo motivo que en
     :data:`db.sql_fragments.TECHNOLOGY_OBSERVED_SQL`: las filas anteriores al
@@ -941,9 +944,48 @@ def poblacion_clasificador_sql(alias: str = "l") -> str:
     candidato a limpieza, que es lo correcto — el modelo no opina sobre una
     fila que no es canónica.
     """
-    universos = ", ".join(f"'{u}'" for u in POBLACION_SAP_UNIVERSOS)
+    universos = ", ".join(
+        f"'{u}'" for u in (POBLACION_SAP_UNIVERSOS if sembrados else UNIVERSOS_TECNOLOGICOS)
+    )
     universo_sql = f"COALESCE({alias}.analysis_universe, 'technology_observed') IN ({universos})"
     return f"({universo_sql} AND {exclude_duplicados_sql(f'{alias}.id_externo')})"
+
+
+def reserva_sql(alias: str = "l") -> str:
+    """Número estable de una convocatoria: la última cifra la reserva y la anterior la parte.
+
+    Sale del título y no del identificador para que los lotes y las republicaciones de
+    una convocatoria caigan juntos, a un lado o al otro.
+    """
+    clave = f"COALESCE(NULLIF({clave_convocatoria_sql(alias)}, ''), {alias}.id_externo)"
+    return f"(('x' || left(md5({clave}), 7))::bit(28)::int)"
+
+
+def clave_convocatoria_sql(alias: str = "l") -> str:
+    """El título en minúsculas, sin tildes, cifras ni signos.
+
+    Es la misma clave que ``services.ml.classifier_pipeline._clave_grupo``: si un lado
+    distinguiera «gestión» de «gestion», una convocatoria repetida se examinaría y
+    entrenaría a la vez.
+    """
+    # Se descompone antes de pasar a minúsculas: con la configuración regional «C»,
+    # `lower` no toca las letras con tilde.
+    sin_tildes = (
+        f"lower(regexp_replace(normalize({alias}.titulo, NFKD), '[\\u0300-\\u036f]', '', 'g'))"
+    )
+    return f"left(btrim(regexp_replace({sin_tildes}, '[^a-z]+', ' ', 'g')), 120)"
+
+
+def reservada_sql(alias: str = "l") -> str:
+    """El 10 % de las convocatorias con el que se examina el nivel 1, y que nunca entrena."""
+    return f"(mod({reserva_sql(alias)}, 10) = 0)"
+
+
+#: La revisión humana vigente de «¿es TI?» por expediente. Un parámetro: la fuente.
+REVISION_TI_VIGENTE_SQL = (
+    "SELECT DISTINCT ON (f.expediente) f.expediente, f.relevante FROM ml_feedback f "
+    "WHERE f.source = %s ORDER BY f.expediente, f.created_at DESC, f.id DESC"
+)
 
 
 def filas_entrenamiento_sap() -> list[dict[str, Any]]:
@@ -981,13 +1023,7 @@ def feedback_humano_es_ti() -> list[dict[str, Any]]:
     unión con :func:`filas_entrenamiento_sap` lo descarta sola.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT DISTINCT ON (expediente) expediente, relevante FROM ml_feedback "
-                "WHERE source = %s ORDER BY expediente, created_at DESC, id DESC",
-                (FUENTE_REVISION_TI,),
-            )
-        )
+        return rows_to_dicts(c.execute(REVISION_TI_VIGENTE_SQL, (FUENTE_REVISION_TI,)))
 
 
 def filas_etiquetadas_nivel1() -> list[dict[str, Any]]:
@@ -1007,18 +1043,14 @@ def filas_etiquetadas_nivel1() -> list[dict[str, Any]]:
       :func:`db.repositories.tecnologia_pliego.es_ti_de_version_vigente`.
 
     Una fila sin ninguna de las dos no sale: sin etiqueta no es un negativo.
+    Tampoco las de la reserva (:func:`reservada_sql`): con ellas se examina el modelo.
     ``tecnologia`` viaja para el baseline de reglas y la subpoblación «CPV
     48/72 sin keyword», no como etiqueta.
     """
     from db.repositories.tecnologia_pliego import es_ti_de_version_vigente
 
     sql = f"""
-        WITH humano AS (
-            SELECT DISTINCT ON (f.expediente) f.expediente, f.relevante
-            FROM ml_feedback f
-            WHERE f.source = %s
-            ORDER BY f.expediente, f.created_at DESC, f.id DESC
-        ), llm AS (
+        WITH humano AS ({REVISION_TI_VIGENTE_SQL}), llm AS (
             SELECT v.licitacion_id, array_agg(v.tecnologia) AS tecnologias
             FROM (
                 SELECT p.licitacion_id, p.tecnologia, p.signal_version,
@@ -1039,7 +1071,7 @@ def filas_etiquetadas_nivel1() -> list[dict[str, Any]]:
         LEFT JOIN humano h ON h.expediente = l.id_externo
         LEFT JOIN llm g ON g.licitacion_id = l.id_externo
         WHERE (h.expediente IS NOT NULL OR g.licitacion_id IS NOT NULL)
-          AND {poblacion_clasificador_sql()}
+          AND {poblacion_clasificador_sql()} AND NOT {reservada_sql()}
     """  # Interpola solo el predicado constante del módulo; el resto va como parámetro.
     with connect_read() as c:
         filas = rows_to_dicts(c.execute(sql, (FUENTE_REVISION_TI,)))
@@ -1149,11 +1181,14 @@ def filas_pendientes_ml_proba(*, force: bool = False) -> list[dict[str, Any]]:
     ``force=False`` (default) solo devuelve las que no tienen score. El filtro
     de población es lo que hace que el clasificador puntúe la misma población
     sobre la que entrena; ver el bloque de comentario de arriba.
+
+    Con ``force=True`` la reserva va al final. Es donde se comprueba si la columna es de
+    la versión activa (``examen_nivel1.desfase_servido``), así que un recálculo que se
+    corte a medias se nota ahí y la pasada siguiente lo repite entero.
     """
-    where = "" if force else " AND l.ml_proba IS NULL"
+    where = f" ORDER BY {reservada_sql()}" if force else " AND l.ml_proba IS NULL"
     sql = f"""
-        SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe,
-               l.organo_contratacion
+        SELECT l.id_externo, l.fuente, l.titulo, l.descripcion, l.cpv
         FROM licitaciones l
         WHERE {poblacion_clasificador_sql()}{where}
     """  # Interpola solo fragmentos constantes del módulo.
@@ -1161,7 +1196,7 @@ def filas_pendientes_ml_proba(*, force: bool = False) -> list[dict[str, Any]]:
         return rows_to_dicts(c.execute(sql))
 
 
-def guardar_ml_proba(pares: list[tuple[float, str]]) -> int:
+def guardar_ml_proba(pares: Sequence[tuple[float | None, str]]) -> int:
     """Persiste ``(proba, id_externo)`` en ``licitaciones.ml_proba``.
 
     Devuelve cuántas filas se intentaron actualizar (no cuántas cambiaron):
@@ -1334,7 +1369,9 @@ def guardar_scores_tecnologia(
 _LIMPIEZA_BATCH = 5000
 
 
-def limpiar_ml_proba_fuera_de_poblacion(*, limite: int = _LIMPIEZA_BATCH) -> int:
+def limpiar_ml_proba_fuera_de_poblacion(
+    *, limite: int = _LIMPIEZA_BATCH, todas: bool = False
+) -> int:
     """Borra los ``ml_proba`` de las filas que el modelo ya no puntúa.
 
     Sin esto, acotar la población no cambiaría nada de lo que se ve: los scores
@@ -1347,15 +1384,19 @@ def limpiar_ml_proba_fuera_de_poblacion(*, limite: int = _LIMPIEZA_BATCH) -> int
     Devolver ``limite`` significa «quedan más»: el llamador lo registra y la
     corrida siguiente sigue por donde ésta lo dejó.
 
+    Con ``todas`` borra también los de dentro: se retiró la versión que los dio y no
+    hay otra que sirva.
+
     Idempotente: una vez limpias todas, las pasadas siguientes devuelven 0.
     """
+    fuera = "" if todas else f" AND NOT {poblacion_clasificador_sql()}"
     # El `UPDATE ... WHERE id_externo IN (SELECT ... LIMIT n)` es la forma de
     # acotar un UPDATE en Postgres: `UPDATE` no admite `LIMIT` directamente.
     sql = f"""
         UPDATE licitaciones SET ml_proba = NULL
         WHERE id_externo IN (
             SELECT l.id_externo FROM licitaciones l
-            WHERE l.ml_proba IS NOT NULL AND NOT {poblacion_clasificador_sql()}
+            WHERE l.ml_proba IS NOT NULL{fuera}
             LIMIT %s
         )
     """  # Interpola solo el predicado constante del módulo; el tope va con %s.

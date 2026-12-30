@@ -17,7 +17,7 @@ from db.audit import log_event
 from db.repositories.feedback import FUENTE_REVISION_TI, FeedbackRepository
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
-from services.ml.senal_clasificador import EstadoSenal, estado_senal_sap
+from services.ml.senal_clasificador import MODEL_NAME, EstadoSenal, estado_senal
 from shared.audit_events import FEEDBACK_SUBMITTED
 from shared.dto import SenalClasificadorDTO
 from shared.identity import Principal, actor_del_principal
@@ -151,7 +151,7 @@ class FeedbackQueueResult(BaseModel):
     items: list[FeedbackQueueItem]
     strategy: str
     model_version: str | None
-    # D55: si la confianza del `sap_classifier` que llevan las estrategias
+    # D55: si la confianza del clasificador «es TI» que llevan las estrategias
     # `desacuerdo` e `uncertainty` es una señal. Mientras no lo sea, esos ítems
     # salen con `sin_confianza` y el relleno 0,5/0,0, y la cola sigue
     # sirviendo para etiquetar.
@@ -159,8 +159,8 @@ class FeedbackQueueResult(BaseModel):
 
 
 def _senal_clasificador() -> EstadoSenal:
-    """Estado de la señal del ``sap_classifier`` (D55). Punto de inyección en tests."""
-    return estado_senal_sap()
+    """Estado de la señal del clasificador (D55). Punto de inyección en tests."""
+    return estado_senal()
 
 
 def _senal_dto(estado: EstadoSenal) -> SenalClasificadorDTO:
@@ -169,24 +169,23 @@ def _senal_dto(estado: EstadoSenal) -> SenalClasificadorDTO:
     )
 
 
-def _sin_confianza(item: dict[str, object]) -> None:
-    """Sustituye la confianza del ``sap_classifier`` por el relleno declarado."""
-    item["confidence"], item["uncertainty"], item["sin_confianza"] = 0.5, 0.0, True
-
-
 def _build_queue_items(
     candidates: Sequence[Mapping[str, Any]],
     *,
+    senal_validada: bool,
     include_model: bool = True,
     tech_classifier: TechnologyClassifier | None = None,
 ) -> list[dict[str, Any]]:
     """Construye el payload de la cola con campos contextuales y, opcionalmente,
     el bloque ``model`` con los scores del TechnologyClassifier.
 
+    ``confidence`` es el ``ml_proba`` guardado, P(es TI). Sin él, o sin versión
+    validada (D55), va el relleno 0,5/0 y ``sin_confianza`` lo dice.
+
     ``candidates`` viene de ``get_unlabelled_candidates`` o
     ``get_unlabelled_random`` y ya tiene los campos extra (descripcion, cpv,
     importe, organo_contratacion, ccaa, fecha_publicacion, url, tecnologia,
-    ml_tecnologias, ml_proba_max, ml_tech_principal).
+    ml_tecnologias, ml_proba_max, ml_tech_principal, ml_proba).
     """
 
     if not candidates:
@@ -221,6 +220,8 @@ def _build_queue_items(
                 "tech_thresholds": {k: round(v, 3) for k, v in t.get("thresholds", {}).items()},
             }
 
+        sin_confianza = not senal_validada or c.get("ml_proba") is None
+        proba = 0.5 if sin_confianza else float(c["ml_proba"])
         results.append(
             {
                 "id_externo": c["id_externo"],
@@ -232,22 +233,9 @@ def _build_queue_items(
                 "ccaa": c.get("ccaa"),
                 "fecha_publicacion": c.get("fecha_publicacion"),
                 "url_origen": c.get("url"),
-                "confidence": round(
-                    _safe_float(
-                        c.get("confidence")
-                        if c.get("confidence") is not None
-                        else c.get("ml_proba_max")
-                    ),
-                    3,
-                ),
-                "uncertainty": round(
-                    _safe_float(
-                        c.get("uncertainty")
-                        if c.get("uncertainty") is not None
-                        else abs(_safe_float(c.get("ml_proba_max")) - 0.5)
-                    ),
-                    3,
-                ),
+                "confidence": round(proba, 3),
+                "uncertainty": round(abs(proba - 0.5), 3),
+                "sin_confianza": sin_confianza,
                 "tecnologia": c.get("tecnologia"),
                 "model": model_block,
             }
@@ -464,7 +452,7 @@ async def feedback_model_info(
     """
     from db.model_registry import active_model_summary
 
-    resumen = await run_db(active_model_summary)
+    resumen = await run_db(active_model_summary, MODEL_NAME)
     # El registry guarda la versión como entero y el contrato la publica como texto:
     # sin convertirla, cualquier versión registrada hacía fallar la validación (400).
     resumen["history"] = [{**h, "version": str(h["version"])} for h in resumen["history"]]
@@ -511,10 +499,11 @@ async def feedback_queue(
 
     - ``desacuerdo``: primero las que reglas, LLM y modelo no ven igual; después
       las etiquetas heredadas (motivo ``legado``: su ``relevante`` decía «es
-      SAP» y hay que volver a revisarlas), y al final las que el modelo duda.
-      Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
+      SAP» y hay que volver a revisarlas), y al final las que el modelo duda, si
+      hay una versión validada en servicio. Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
       revisadas.
-    - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza.
+    - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza; sin
+      una versión validada en servicio, devuelve la muestra aleatoria.
     - ``random``: muestra aleatoria (baseline).
 
     La inferencia ML se ejecuta en threadpool para no bloquear el event loop.
@@ -523,10 +512,8 @@ async def feedback_queue(
     """
     limit = max(1, min(limit, 200))
 
-    # D55: la probabilidad del `sap_classifier` solo se enseña si tiene una
-    # versión activa que ha pasado el gate. Las estrategias que la usan siguen
-    # eligiendo candidatos con ella (es muestreo para etiquetar, no una señal
-    # para nadie), pero la tarjeta no la pinta.
+    # D55: la probabilidad de «es TI» solo se enseña, y solo ordena la cola, si
+    # la versión activa pasó el gate.
     estado = await run_db(_senal_clasificador)
     senal = _senal_dto(estado)
 
@@ -536,14 +523,10 @@ async def feedback_queue(
     if strategy == "desacuerdo":
         from db.repositories.revision_ti import candidatos_desacuerdo
 
-        candidatos = await run_db(candidatos_desacuerdo, limit)
-        # La confianza que pinta la tarjeta es la del modelo guardada en la
-        # fila (`ml_proba`); `_build_queue_items` la toma de estas dos claves.
-        # Sin `ml_proba` el 0.5 es relleno, y `sin_confianza` lo dice.
-        for c in candidatos:
-            p = float(c["ml_proba"]) if c.get("ml_proba") is not None else 0.5
-            c["confidence"], c["uncertainty"] = p, abs(p - 0.5)
-        items = _build_queue_items(candidatos, include_model=True, tech_classifier=tech_clf)
+        candidatos = await run_db(candidatos_desacuerdo, limit, con_modelo=senal.validada)
+        items = _build_queue_items(
+            candidatos, senal_validada=senal.validada, tech_classifier=tech_clf
+        )
         for item, c in zip(items, candidatos, strict=True):
             item["motivo"] = c["motivo"]
             item["llm"] = {
@@ -552,9 +535,6 @@ async def feedback_queue(
                 "familias": c["llm_familias"],
                 "sin_evidencia": c["llm_sin_evidencia"],
             }
-            item["sin_confianza"] = c.get("ml_proba") is None
-            if not senal.validada:
-                _sin_confianza(item)
         return FeedbackQueueResult(
             items=[FeedbackQueueItem(**item) for item in items],
             strategy=strategy,
@@ -562,53 +542,17 @@ async def feedback_queue(
             senal_clasificador=senal,
         )
 
-    if strategy == "uncertainty":
+    if strategy == "uncertainty" and senal.validada:
         try:
-            candidates = await run_db(_lic_repo.get_unlabelled_candidates, 500)
-            if not candidates:
-                return FeedbackQueueResult(items=[], strategy=strategy, model_version=None)
-
-            texts = [f"{c['titulo']} {c.get('descripcion') or ''}" for c in candidates]
-
-            def _predict() -> list[dict[str, Any]]:
-                # La caché de proceso de la API y no `SAPClassifier.load()`: la
-                # caché resuelve la versión activa por
-                # `services.ml.model_artifacts.resolve_active_artifact` (cotejada
-                # por sha256, bajada a un directorio escribible) y no hace un
-                # `joblib.load` por petición. `load()` sin ruta buscaba un
-                # `data/models/sap_classifier.pkl` que en Render no existe.
-                from api.model_cache import get_classifier
-
-                clf = get_classifier()
-                # cpvs/importes son obligatorios aquí: el modelo se entrenó
-                # con los tokens estructurales de ``_augment_text`` y sin
-                # ellos la cola se ordena con una probabilidad que no es la
-                # del modelo (ver SAPClassifier.predict_proba).
-                probs = clf.predict_proba(
-                    texts,
-                    cpvs=[
-                        (str(c["cpv"]) if c.get("cpv") is not None else None) for c in candidates
-                    ],
-                    importes=[
-                        (float(importe) if (importe := c.get("importe")) is not None else None)
-                        for c in candidates
-                    ],
-                )
-                scores: list[dict[str, Any]] = []
-                for i, row in enumerate(candidates):
-                    p = float(probs[i][1]) if hasattr(probs[i], "__len__") else 0.5
-                    uncertainty = abs(p - 0.5)
-                    scores.append({"uncertainty": uncertainty, "confidence": p, **row})
-                scores.sort(key=lambda x: x["uncertainty"])
-                return scores[:limit]
-
-            sorted_candidates = await run_ml(_predict)
+            dudas = [
+                (abs(c["ml_proba"] - 0.5), c)
+                for c in await run_db(_lic_repo.get_unlabelled_candidates, 500)
+                if c["ml_proba"] is not None
+            ]
+            dudas.sort(key=lambda par: par[0])
             items = _build_queue_items(
-                sorted_candidates, include_model=True, tech_classifier=tech_clf
+                [c for _, c in dudas[:limit]], senal_validada=True, tech_classifier=tech_clf
             )
-            if not senal.validada:
-                for item in items:
-                    _sin_confianza(item)
             return FeedbackQueueResult(
                 items=[FeedbackQueueItem(**item) for item in items],
                 strategy=strategy,
@@ -621,9 +565,7 @@ async def feedback_queue(
 
     # Random / fallback
     candidates = await run_db(_lic_repo.get_unlabelled_random, limit)
-    items = _build_queue_items(candidates, include_model=True, tech_classifier=tech_clf)
-    # `confidence` es aquí `ml_proba_max` (clasificador multi-etiqueta), no la
-    # probabilidad del `sap_classifier`: no la toca D55.
+    items = _build_queue_items(candidates, senal_validada=senal.validada, tech_classifier=tech_clf)
     return FeedbackQueueResult(
         items=[FeedbackQueueItem(**item) for item in items],
         strategy="random",

@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -104,8 +103,7 @@ class TestTrainFromDb:
 
         clf.train.assert_called_once()
         promote.assert_called_once()
-        # Ni pide activar ni puede: el gate registra inactivo y activa
-        # `ml_training_run.activar_publicada` cuando la Release lo publica.
+        # Ni pide activar ni puede: el gate registra inactivo.
         assert "activar" not in promote.call_args.kwargs
         assert metrics["promotion"]["pendiente_de_activar"] is pendiente
         # Sin ella, dos versiones entrenadas sobre poblaciones distintas son
@@ -155,12 +153,9 @@ def test_feedback_humano_sobrescribe_la_etiqueta_base() -> None:
     [{"resolve_artifact.return_value": None}, {"load.side_effect": RuntimeError("corrupt")}],
     ids=["sin artefacto", "artefacto ilegible"],
 )
-@pytest.mark.parametrize(
-    ("clase", "precomputar"), [(_SAP, precompute_ml_proba), (_TECH, precompute_ml_tecnologias)]
-)
-def test_sin_modelo_que_cargar_no_se_puntua(clase, precomputar, carga) -> None:
-    with patch(clase, **carga):
-        result = precomputar()
+def test_sin_modelo_que_cargar_no_se_puntuan_las_tecnologias(carga) -> None:
+    with patch(_TECH, **carga):
+        result = precompute_ml_tecnologias()
 
     assert result["skipped_no_model"] is True
     assert result["updated"] == 0
@@ -177,22 +172,53 @@ _PENDIENTE = {
 }
 
 
+_ACTIVA = {"version": 3}
+
+
 class TestPrecomputeMlProba:
     @staticmethod
     def _precomputar(
-        filas: list[dict[str, Any]], *, limpiadas: int = 0, batch_size: int = 10, **predict: Any
+        filas: list[dict[str, Any]],
+        *,
+        limpiadas: int = 0,
+        force: bool = False,
+        activa: dict[str, Any] | None = _ACTIVA,
+        carga: dict[str, Any] | None = None,
+        **puntuar: Any,
     ) -> tuple[dict[str, Any], MagicMock]:
+        modelo = MagicMock()
+        modelo.puntuar.configure_mock(**puntuar)
         with (
-            patch(_SAP) as clase,
+            patch("db.model_registry.get_active", return_value=activa),
+            patch("services.ml.nivel1_ciclo.cargar", **(carga or {"return_value": modelo})),
             patch(f"{_REPO}.filas_pendientes_ml_proba", return_value=filas),
             patch(f"{_REPO}.limpiar_ml_proba_fuera_de_poblacion", return_value=limpiadas),
             patch(f"{_REPO}.guardar_ml_proba", return_value=1) as guardar,
         ):
-            clase.load.return_value.pipeline.predict_proba.configure_mock(**predict)
-            return precompute_ml_proba(batch_size=batch_size, force=True), guardar
+            return dict(precompute_ml_proba(batch_size=1, force=force)), guardar
+
+    @pytest.mark.parametrize(
+        ("caso", "averia"),
+        [
+            ({"activa": None}, None),
+            ({"carga": {"return_value": None}}, "no se encuentra la v3 activa"),
+            ({"carga": {"side_effect": RuntimeError("corrupt")}}, "la v3 activa no carga: corrupt"),
+        ],
+        ids=["sin version activa", "sin artefacto", "artefacto ilegible"],
+    )
+    def test_sin_modelo_no_puntua_y_solo_es_averia_si_hay_version_activa(
+        self, caso: dict[str, Any], averia: str | None
+    ) -> None:
+        """Lo de fuera de la población se borra igual."""
+        result, guardar = self._precomputar([_PENDIENTE], limpiadas=7, **caso)
+
+        assert (result["skipped_no_model"], result["updated"]) == (True, 0)
+        assert result["limpiadas_fuera_de_poblacion"] == 7
+        assert result.get("averia") == averia
+        guardar.assert_not_called()
 
     def test_updates_rows(self) -> None:
-        result, guardar = self._precomputar([_PENDIENTE], return_value=np.array([[0.2, 0.8]]))
+        result, guardar = self._precomputar([_PENDIENTE], return_value=[0.8])
 
         assert result["updated"] == 1
         assert result["skipped_no_model"] is False
@@ -205,15 +231,17 @@ class TestPrecomputeMlProba:
         assert result["limpiadas_fuera_de_poblacion"] == 683_076
         assert result["updated"] == 0
 
-    def test_predict_failure_continues(self) -> None:
-        """Un lote que falla no se escribe y no frena a los siguientes."""
+    @pytest.mark.parametrize("force", [False, True])
+    def test_un_lote_que_falla_no_frena_a_los_siguientes(self, force: bool) -> None:
+        """Y en un recálculo se vacía: dejarlo sería servir lo que dijo la versión anterior."""
         result, guardar = self._precomputar(
             [_PENDIENTE, {**_PENDIENTE, "id_externo": "ext2"}],
-            batch_size=1,
-            side_effect=[RuntimeError("boom"), np.array([[0.2, 0.8]])],
+            force=force,
+            side_effect=[RuntimeError("boom"), [0.8]],
         )
         assert result["updated"] == 1
-        guardar.assert_called_once_with([(0.8, "ext2")])
+        vaciado = [[(None, "ext1")]] if force else []
+        assert [c.args[0] for c in guardar.call_args_list] == [*vaciado, [(0.8, "ext2")]]
 
 
 class TestPrecomputeMlTecnologias:

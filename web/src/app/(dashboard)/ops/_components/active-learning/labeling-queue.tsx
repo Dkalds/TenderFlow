@@ -84,12 +84,11 @@ export function LabelingQueue({ estado }: { estado: ActiveLearning }) {
       </div>
 
       <div className="text-tf-meta text-muted-foreground max-w-prose space-y-1">
-        {/* D55: las estrategias por desacuerdo e incertidumbre llevaban la
-            probabilidad del clasificador SAP; sin versión validada no se enseña. */}
+        {/* D55: sin versión validada, la probabilidad ni se enseña ni ordena. */}
         {strategy !== "random" && estado.senalClasificador?.validada === false && (
           <p>
-            La confianza del clasificador SAP no se muestra: ninguna versión activa ha pasado la evaluación, así que su
-            probabilidad no es una señal.
+            La confianza del clasificador de informática no se muestra: ninguna versión activa ha pasado la evaluación.
+            {strategy === "uncertainty" && " Mientras tanto, «Incertidumbre» trae una muestra aleatoria."}
           </p>
         )}
         <details>

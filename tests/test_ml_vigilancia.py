@@ -93,15 +93,19 @@ def _registrar(
     nombre: str,
     *,
     activa: bool = False,
+    sirvio: bool = False,
     publicada: bool = True,
     **metricas,
 ) -> int:
+    """``sirvio``: la activó la revisión, y queda anotado, antes de que llegara otra."""
     version = len(list_versions(nombre)) + 1
     asset = f"{nombre}-{version}.pkl"
     metricas = {"promocionable": True, "promotion_reason": f"pasa v{version}", **metricas}
     register_version(
         name=nombre, path=asset, sha256=_sha(version), metrics=metricas, activate=activa
     )
+    if sirvio:
+        activate_version(nombre, version, por="auto:gate_superado")
     if publicada:
         release[asset] = _sha(version)
     return version
@@ -248,9 +252,19 @@ def test_vuelve_a_la_anterior_y_no_oscila(db, release, cargables, alertas):
     assert _activa() == 3
 
 
+def test_no_se_vuelve_a_una_que_nunca_llego_a_servir(db, release, cargables, alertas):
+    """La v2 pasó su gate y suspendió después, en sombra: nadie la activó."""
+    _registrar(release, BAJA, sirvio=True)
+    _registrar(release, BAJA)
+    _registrar(release, BAJA, activa=True)
+    anterior = vigilancia.version_anterior(list_versions(BAJA))
+    assert anterior is not None
+    assert anterior["version"] == 1
+
+
 @pytest.mark.parametrize("caso", ["gana el baseline", "la anterior no está publicada"])
 def test_sin_anterior_que_valga_se_sirve_el_baseline(db, release, cargables, alertas, caso):
-    _registrar(release, BAJA, publicada=caso == "gana el baseline")
+    _registrar(release, BAJA, sirvio=True, publicada=caso == "gana el baseline")
     _registrar(release, BAJA, activa=True)
     v1 = 0.13 if caso == "gana el baseline" else 0.08
     anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.09), _comparacion(1, 0.12, v1)))
@@ -264,7 +278,7 @@ def test_sin_anterior_que_valga_se_sirve_el_baseline(db, release, cargables, ale
 def test_con_github_caido_no_se_cambia_la_activa_por_un_baseline_peor(
     db, release, cargables, alertas
 ):
-    _registrar(release, BAJA)
+    _registrar(release, BAJA, sirvio=True)
     _registrar(release, BAJA, activa=True)
     anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.30), _comparacion(1, 0.12, 0.08)))
     publicados = dict(release)
@@ -281,7 +295,7 @@ def test_con_github_caido_no_se_cambia_la_activa_por_un_baseline_peor(
 def test_si_la_que_gana_no_se_puede_servir_no_se_cae_a_un_baseline_peor(
     db, release, cargables, alertas
 ):
-    _registrar(release, BAJA, publicada=False)
+    _registrar(release, BAJA, sirvio=True, publicada=False)
     _registrar(release, BAJA, activa=True)
     anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.30), _comparacion(1, 0.12, 0.08)))
 
@@ -395,7 +409,7 @@ def test_un_entrenamiento_anomalo_no_retira_para_siempre(db, release, cargables,
 
 def test_la_que_vuelve_a_poder_servirse_sustituye_a_la_anterior(db, release, cargables, alertas):
     """Es la v8 de baja: al entrenar no se pudo comparar con la que servía."""
-    _registrar(release, BAJA)
+    _registrar(release, BAJA, sirvio=True)
     _registrar(release, BAJA, activa=True, comparacion_activa="error: ModuleNotFoundError")
     cargables[2] = job.ActivacionRechazada("layout de features distinto")
     revisar_modelos()

@@ -15,7 +15,7 @@ from tests.workflows_comun import leer
 
 _PREFLIGHT = "python -m db.schema_revision"
 _ESCRIBE = re.compile(
-    r"scraper\.|scheduler\.(run_update|jobs\.(documentos_embeddings|modelos_ia)|reprocesos|dlq_retry)"
+    r"scraper\.|scheduler\.(run_update|jobs\.(documentos_embeddings|modelos_ia|nivel1)|reprocesos|dlq_retry)"
 )
 
 
@@ -38,6 +38,8 @@ def _pasos_y_ordenes(nombre: str, job_id: str | None) -> tuple[list[dict[str, An
         ("reprocesos.yml", "reprocesos"),
         ("relectura-pscp.yml", "relectura"),
         ("modelos-ia.yml", None),
+        ("nivel1.yml", "examen"),
+        ("nivel1.yml", "modelo"),
     ],
 )
 def test_nada_escribe_antes_del_preflight_ni_si_falla(nombre: str, job_id: str | None) -> None:
@@ -64,6 +66,8 @@ def test_nada_escribe_antes_del_preflight_ni_si_falla(nombre: str, job_id: str |
         ("reprocesos.yml", "reprocesos"),
         ("relectura-pscp.yml", "relectura"),
         ("modelos-ia.yml", None),
+        ("nivel1.yml", "examen"),
+        ("nivel1.yml", "modelo"),
     ],
 )
 def test_los_programados_cambian_al_commit_que_casa_con_la_bd(

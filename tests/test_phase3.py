@@ -1,4 +1,4 @@
-"""PSI, versión activa del reentrenamiento y carga del clasificador desde el registro."""
+"""PSI y carga del clasificador desde el registro."""
 
 from __future__ import annotations
 
@@ -8,22 +8,8 @@ from unittest.mock import patch
 import joblib
 import pytest
 
-from scheduler.concept_drift import compute_psi, maybe_retrain_classifier
+from scheduler.concept_drift import compute_psi
 from services.ml.sap_classifier import SAPClassifier
-
-
-def test_el_reentrenamiento_pendiente_dice_que_version_sigue_activa(monkeypatch):
-    for nombre in ("SCHEDULER_PLANE", "GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_REF_NAME"):
-        monkeypatch.delenv(nombre, raising=False)
-    with (
-        patch("db.model_registry.feedbacks_since_last_train", return_value=200),
-        patch("db.model_registry.get_active", return_value={"version": 1, "metrics": {}}),
-        patch("scheduler.concept_drift.notify"),
-    ):
-        result = maybe_retrain_classifier(threshold=100)
-
-    assert result["current_version"] == 1
-    assert result["retrain_pendiente"] is True
 
 
 def _ventana(n: int, paso: int) -> list[dict[str, float]]:

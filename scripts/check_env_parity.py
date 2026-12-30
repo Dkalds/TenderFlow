@@ -94,8 +94,8 @@ _FALLBACK_RE = re.compile(r"\|\|\s*'")
 def _sin_valor_por_defecto(node: ast.AnnAssign) -> bool:
     """True si el campo nace vacío, o sea que *puede* faltar en el entorno.
 
-    Distingue "obligatoria" de "validada". ``ML_UNCERTAINTY_LO`` aparece en un
-    ``raise`` porque su validador comprueba el rango, pero tiene default 0.4: no
+    Distingue "obligatoria" de "validada". ``ML_CONFIDENCE_THRESHOLD`` aparece en
+    un ``raise`` porque su validador comprueba el rango, pero tiene default: no
     puede faltar. ``SIGNING_KEY`` nace como ``SecretStr("")`` y sí.
     """
     valor = node.value

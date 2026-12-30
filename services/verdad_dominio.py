@@ -313,25 +313,11 @@ UMBRAL_FOLLOWS_HUERFANOS = Umbral(
     margen_pct=0.0,
 )
 
-#: Desde aquí, el clasificador SAP da una fila por «SAP segura».
+#: «Alta probabilidad» de ``ml_proba``. Sin límite de filas por encima: desde ADR-045 es
+#: P(es TI) sobre los CPV 48/72, y que la mayoría lo supere es lo que toca. Si el modelo
+#: acierta lo mide ``ml_vigilancia`` contra el examen.
 UMBRAL_ML_PROBA_ALTA = 0.7
 
-#: El 2026-09-04 el modelo de mayo daba 90,64 % del corpus por encima de su umbral
-#: servido. El criterio de S6.1 es que baje de la mitad, así que el límite ES la mitad:
-#: no vigila un empeoramiento, comprueba una corrección.
-UMBRAL_ML_PROBA = Umbral(
-    "ml_proba/pct_puntuadas_por_encima",
-    50.0,
-    "2026-09-04",
-    "%",
-    "Un binario que llama SAP a más de la mitad de lo que puntúa es una constante.",
-    Consecuencia(
-        "vigilar",
-        "la probabilidad no se enseña como señal, y el modelo se reentrena y se activa "
-        "por su propio control de calidad.",
-    ),
-    margen_pct=0.0,
-)
 UMBRAL_ML_FUERA = Umbral(
     "ml_proba/fuera_de_poblacion",
     0,
@@ -356,7 +342,6 @@ UMBRAL_FECHAS_NO_ISO = Umbral(
     ),
     margen_pct=0.0,
 )
-MAX_PCT_ML_PROBA_ALTA = UMBRAL_ML_PROBA.limite
 MAX_FECHAS_NO_ISO = int(UMBRAL_FECHAS_NO_ISO.limite)
 
 TODOS_LOS_UMBRALES: tuple[Umbral, ...] = (
@@ -367,7 +352,6 @@ TODOS_LOS_UMBRALES: tuple[Umbral, ...] = (
     UMBRAL_FECHAS_IMPOSIBLES,
     UMBRAL_IMPORTE_SIN_TIPO,
     UMBRAL_FOLLOWS_HUERFANOS,
-    UMBRAL_ML_PROBA,
     UMBRAL_ML_FUERA,
     UMBRAL_FECHAS_NO_ISO,
 )
@@ -580,23 +564,7 @@ def medidas(datos: dict[str, Any], vigentes: Vigentes = _LOS_DE_AQUI) -> list[Me
             )
         )
 
-    ml = datos.get("ml_proba", {})
-    # Se evalúa sobre las filas PUNTUADAS y no sobre el corpus entero: es lo
-    # que describe al clasificador. Con la mitad del corpus sin score (lo
-    # normal desde que la población está acotada), el porcentaje sobre el total
-    # bajaría solo por dejar de puntuar, que no es la mejora que se busca.
-    pct_alta = ml.get("pct_puntuadas_por_encima")
-    if pct_alta is not None:
-        lista.append(
-            Medida(
-                UMBRAL_ML_PROBA,
-                float(pct_alta),
-                f"ml_proba: {pct_alta}% de las filas puntuadas supera "
-                f"{ml.get('umbral')} ({ml.get('por_encima')}/{ml.get('puntuadas')}), "
-                f"umbral {MAX_PCT_ML_PROBA_ALTA}% — el clasificador no discrimina",
-            )
-        )
-    puntuadas_fuera = (ml.get("fuera_poblacion") or {}).get("puntuadas")
+    puntuadas_fuera = (datos.get("ml_proba", {}).get("fuera_poblacion") or {}).get("puntuadas")
     if puntuadas_fuera is not None:
         lista.append(
             Medida(
@@ -717,7 +685,7 @@ TITULOS: dict[str, str] = {
     "fecha_limite": "Licitaciones sin plazo de presentación, por fuente",
     "ute": "Adjudicaciones con pinta de UTE contada varias veces",
     "baja": "Adjudicaciones que la baja media deja fuera",
-    "ml_proba": "Discriminación del clasificador SAP",
+    "ml_proba": "Reparto del clasificador de informática",
     "fechas_imposibles": "Adjudicaciones con fecha anterior a 1990",
     "importe_tipo": "Importes nuevos sin base declarada",
     "fechas_iso": "Fechas de texto que no son ISO-8601",
@@ -787,9 +755,7 @@ def _metricas_ml_proba(seccion: dict[str, Any]) -> list[MetricaVerdad]:
             f"Puntuadas por encima de {seccion.get('umbral', UMBRAL_ML_PROBA_ALTA)}",
             pct,
             "%",
-            MAX_PCT_ML_PROBA_ALTA,
-            pct is not None and pct > MAX_PCT_ML_PROBA_ALTA,
-            f"{seccion.get('por_encima', 0)} de {seccion.get('puntuadas', 0)} puntuadas",
+            detalle=f"{seccion.get('por_encima', 0)} de {seccion.get('puntuadas', 0)} puntuadas",
         ),
         MetricaVerdad("Fuera de población con score", float(fuera), "filas", 0.0, fuera > 0),
     ]

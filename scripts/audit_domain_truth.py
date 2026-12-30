@@ -11,9 +11,8 @@ defectos identificados (ver docs/IMPROVEMENT_BACKLOG.md):
       Los acuerdos marco, que dejan la misma huella, se cuentan aparte.
   (d) La baja media que enseña el producto y qué proporción de las adjudicaciones con
       presupuesto deja fuera por no ser una puja por el total.
-  (e) Proporción del corpus que el clasificador SAP marca por encima de
-      ``ml_proba > 0.7`` — un binario que dice "SAP" a nueve de cada diez es
-      una constante, no un clasificador (backlog P2, S6.1 del plan 2026-09).
+  (e) Reparto de ``ml_proba``, P(es TI), y filas fuera de la población del
+      clasificador que conservan un score.
   (f) Fechas guardadas como texto que no empiezan por ISO-8601. Es el contador
       que pide T2 del plan de arquitectura v2 («cuenta cero fechas no ISO») y,
       de paso, el número exacto de filas que hoy impiden promover a VALID los
@@ -71,7 +70,6 @@ from services.verdad_dominio import (
     IMPORTE_TIPO_DESDE,
     MARGEN_RELATIVO_PCT,
     MAX_FECHAS_NO_ISO,
-    MAX_PCT_ML_PROBA_ALTA,
     MIN_LICITACIONES_PARA_EVALUAR,
     TODOS_LOS_UMBRALES,
     UMBRAL_BAJAS_EXCLUIDAS,
@@ -91,7 +89,6 @@ __all__ = [
     "IMPORTE_TIPO_DESDE",
     "MARGEN_RELATIVO_PCT",
     "MAX_FECHAS_NO_ISO",
-    "MAX_PCT_ML_PROBA_ALTA",
     "MIN_LICITACIONES_PARA_EVALUAR",
     "TODOS_LOS_UMBRALES",
     "UMBRALES_FECHA_LIMITE",
@@ -235,7 +232,7 @@ def render(datos: dict[str, Any]) -> None:
         )
         print(f"  Adjudicaciones con importe: {seccion['n_adjudicaciones']}")
 
-    print("\n── (e) Discriminación del clasificador SAP (ml_proba) ──")
+    print("\n── (e) Reparto del clasificador de informática (ml_proba) ──")
     seccion = datos["ml_proba"]
     if "error" in seccion:
         print(f"  ERROR: {seccion['error']}")

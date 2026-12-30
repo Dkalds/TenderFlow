@@ -57,11 +57,12 @@ declara `SCHEDULER_PLANE=docker`).
 - **Fuentes opcionales** (encender PSCP, TACRC completo, agregadas y contratos menores de PLACSP; respaldo ZIP del ATOM) — [fuentes-opcionales.md](fuentes-opcionales.md)
 - **Reprocesos nocturnos** (una regla mejorada se aplica sola a lo guardado) — [reprocesos.md](reprocesos.md)
 - **Modelos de IA** (cómo se prueban y se relevan solos, qué hacer si la pasada falla) — [modelos-ia.md](modelos-ia.md)
+- **Clasificador de informática** (cómo se examina, se activa y se retira solo; cambiarlo o apagarlo a mano) — [clasificador-ti.md](clasificador-ti.md)
 - **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; automático al subir su versión) — [documentos-reencolar.md](documentos-reencolar.md)
 - **Empresas dudosas** (qué regla une o separa, cómo se deshace, y la separación de fichas mezcladas, que lanza una vez el propietario) — [empresas-dudosas.md](empresas-dudosas.md)
 - **Conceder acceso** a quien lo solicita — [conceder-acceso.md](conceder-acceso.md)
 - **Versión menor de Postgres en Supabase** (parar, subir, comprobar, reindexar) — [postgres-version-menor.md](postgres-version-menor.md)
-- **Etiquetado humano de «¿es TI?»** (muestra estratificada, instrucciones, volcado al golden) — [etiquetado-ti.md](etiquetado-ti.md)
+- **Etiquetado humano de «¿es TI?»** (opcional: muestra estratificada, instrucciones, volcado al golden) — [etiquetado-ti.md](etiquetado-ti.md)
 - **MCP interno** (alta, revocación, rotación del rol, diagnóstico, auditoría; ADR-036) — [mcp-interno.md](mcp-interno.md)
 - **Correo transaccional** (ESP, dominio, rotación de clave) — [correo-transaccional.md](correo-transaccional.md)
 - **IP del cliente tras Vercel y Render** (secreto de origen: alta, verificación con dos redes, rotación) — [ip-del-cliente.md](ip-del-cliente.md)
@@ -92,7 +93,7 @@ La fuente es [sli-slo.md](../sli-slo.md). Las cifras que más se consultan:
 * API `p99 < 500 ms` (`ApiLatencyP99High`) y 5xx `< 5 %` (`ApiErrorRateHigh`), en
   `observability/alert_rules.yml`.
 * Pipeline: `≥ 95 %` de runs exitosos en 30 días.
-* Drift PSI de `sap_classifier`: aviso a partir de 0.10, crítico ≥ 0.25
+* Drift PSI de los datos: aviso a partir de 0.10, crítico ≥ 0.25
   (`services/ml/thresholds.py`).
 
 ## Rotaciones planificadas
@@ -127,7 +128,7 @@ docker compose --profile scheduler exec scheduler python -m scheduler.kpi_precom
 ```bash
 # Local; contra producción, sustituir el host por el de Render.
 curl -fsS -X POST -H "X-API-Key: $API_KEY" \
-  http://localhost:8080/api/v1/models/sap_classifier/activate/3
+  http://localhost:8080/api/v1/models/baja_model/activate/3
 ```
 
 ### Comprobar drift del clasificador (local)

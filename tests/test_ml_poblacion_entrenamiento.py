@@ -60,15 +60,14 @@ def test_el_patron_sql_de_secundarias_decide_como_etiqueta_humana(secundarias: s
 @pytest.mark.parametrize(
     ("puntuadas", "por_encima", "fuera", "violacion"),
     [
-        # Un binario que dice SAP a nueve de cada diez es una constante.
-        pytest.param(10_000, 9_064, 0, "no discrimina", id="constante"),
-        pytest.param(10_000, 3_000, 0, None, id="por_debajo_de_la_mitad"),
+        # ``ml_proba`` es P(es TI) sobre CPV 48/72 (ADR-045): que casi todo lo sea no es avería.
+        pytest.param(10_000, 9_064, 0, None, id="casi_todo_informatica"),
         pytest.param(100, 10, 683_076, "fuera de la población", id="scores_heredados"),
         # Con la columna a NULL no hay veredicto, y no un 0% que parezca una mejora.
         pytest.param(0, 0, 0, None, id="sin_filas_puntuadas"),
     ],
 )
-def test_umbral_de_discriminacion(puntuadas, por_encima, fuera, violacion) -> None:
+def test_los_scores_en_la_auditoria(puntuadas, por_encima, fuera, violacion) -> None:
     pct = round(100.0 * por_encima / puntuadas, 2) if puntuadas else None
     dentro = {"total": puntuadas, "puntuadas": puntuadas, "por_encima": por_encima}
     medicion = {

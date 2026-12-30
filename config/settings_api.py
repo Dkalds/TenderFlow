@@ -104,11 +104,6 @@ class ApiSettings(EntornoSettings):
     # ver `api/errors.py`), así que encenderlo no multiplica la carga. Un negativo
     # lo rechazaría Postgres en el `SET LOCAL` de cada lectura analítica.
     API_ANALYTICS_STATEMENT_TIMEOUT_MS: int = Field(default=0, ge=0)
-    # TTL de la caché de proceso del clasificador ML. Cubre el caso
-    # multi-worker: `/models/{name}/activate` invalida el proceso que atiende
-    # la petición, y los demás recargan al vencer este plazo. 0 = sin recarga
-    # por tiempo (solo invalidación explícita).
-    API_MODEL_CACHE_TTL_SECONDS: float = 300.0
     # IPs (o rangos) que pueden acceder a /metrics sin API key (separadas por coma).
     # Por defecto solo loopback. En producción añadir la IP del servidor Prometheus.
     # Ej: "127.0.0.1,10.0.0.5,10.0.0.6"

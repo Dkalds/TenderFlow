@@ -14,14 +14,20 @@ from tests.ml_comun import marcar_duplicado, sembrar_licitacion
 
 def test_filas_etiquetadas_nivel1(db) -> None:
     with db.connect() as c:
-        for id_ in ("H", "L", "S", "N", "D"):
-            sembrar_licitacion(c, id_, fuente="pscp", tecnologia="ERP" if id_ == "H" else None)
+        sembrar_licitacion(c, "H", fuente="pscp", tecnologia="ERP", titulo="Contrato con humano")
+        for id_ in ("L", "S", "N", "D"):
+            sembrar_licitacion(c, id_, fuente="pscp")
+        # R y su republicación: la reserva va por título, y con ella se examina.
+        for id_, titulo in (("R", "Contrato H"), ("R2", "CONTRATO  H (2026)")):
+            sembrar_licitacion(c, id_, fuente="pscp", titulo=titulo)
         for expediente, relevante, source, dia in (
             # H: manda la revisión más reciente; la `human` heredada no cuenta.
             ("H", 0, FUENTE_REVISION_TI, 1),
             ("H", 1, FUENTE_REVISION_TI, 10),
             ("H", 0, "human", 20),
             ("D", 1, FUENTE_REVISION_TI, 10),
+            ("R", 1, FUENTE_REVISION_TI, 10),
+            ("R2", 1, FUENTE_REVISION_TI, 10),
         ):
             c.execute(
                 "INSERT INTO ml_feedback (expediente, relevante, source, created_at) "
@@ -46,7 +52,7 @@ def test_filas_etiquetadas_nivel1(db) -> None:
 
     filas = {f["id_externo"]: f for f in filas_etiquetadas_nivel1()}
 
-    assert set(filas) == {"H", "L", "S"}  # N sin etiqueta, D duplicado
+    assert set(filas) == {"H", "L", "S"}  # N sin etiqueta, D duplicado, R reservada
     assert filas["H"]["humano_es_ti"] == 1
     assert filas["H"]["llm_es_ti"] is None
     assert filas["H"]["tecnologia"] == "ERP"

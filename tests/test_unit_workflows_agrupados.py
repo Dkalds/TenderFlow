@@ -41,8 +41,6 @@ def test_cada_cron_de_ml_entrenar_enciende_exactamente_un_job() -> None:
     crons = [entrada["cron"] for entrada in doc[True]["schedule"]]
     por_job = _literales_por_job(doc, "github.event.schedule")
     assert sorted(chain(*por_job.values())) == sorted(crons)
-    # El job SAP no se programa: lo lanzan una persona o el active learning.
-    assert "github.event.schedule" not in doc["jobs"]["sap"]["if"]
     # El grupo de concurrencia también elige el modelo por el literal del cron.
     assert f"github.event.schedule == '{crons[0]}'" in doc["concurrency"]["group"]
 

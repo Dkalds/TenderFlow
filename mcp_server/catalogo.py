@@ -526,6 +526,18 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _ML,
         "Modelos de IA probados por tarea: aciertos, latencia y cuál se usa (titular_desde).",
     ),
+    (
+        "examen_nivel1",
+        _V,
+        _ML,
+        "Qué leyeron dos modelos en el pliego: ¿es de informática? Examina al clasificador.",
+    ),
+    (
+        "nivel1_sombra",
+        _V,
+        _ML,
+        "P(es TI) de cada versión del clasificador sobre los expedientes de examen.",
+    ),
     ("model_versions", _V, _ML, "Versiones de modelos entrenados con sus métricas."),
     (
         "predicciones_baja",

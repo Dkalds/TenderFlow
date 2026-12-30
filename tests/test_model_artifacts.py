@@ -11,7 +11,7 @@ import requests
 
 from config.settings import settings
 from db.model_registry import register_version
-from services.ml import classifier_training, model_artifacts, sap_classifier, tech_classifier
+from services.ml import model_artifacts, sap_classifier, tech_classifier
 from services.ml.model_artifacts import (
     ModelArtifactMismatch,
     resolve_active_artifact,
@@ -151,24 +151,6 @@ def test_descarga_con_sha_incorrecto_falla(tmp_db, registrado, cache_dir):
     assert not (cache_dir / "baja_model.sha256").exists()
 
 
-def test_sap_active_learning_invoca_maybe_retrain(tmp_db, monkeypatch):
-    """El paso ejecuta maybe_retrain_classifier bajo la ventana periódica."""
-    import scheduler.pipeline_pasos_impl as pr
-
-    called: list[bool] = []
-
-    def _fake_retrain(**_kw):
-        called.append(True)
-        return {"triggered": False, "feedbacks_new": 0}
-
-    monkeypatch.setattr("scheduler.concept_drift.maybe_retrain_classifier", _fake_retrain)
-
-    assert pr._run_sap_active_learning() == "ok"
-    # Segunda pasada dentro de la ventana semanal: lock retenido.
-    assert pr._run_sap_active_learning() == "skipped"
-    assert called == [True]
-
-
 # ── resolve_servable_artifact: el canal de los clasificadores ────────────────
 
 
@@ -217,22 +199,6 @@ def test_los_clasificadores_resuelven_por_el_canal():
         ("sap_classifier", sap_classifier._MODEL_PATH),
         ("tech_classifier", tech_classifier._MODEL_PATH),
     ]
-
-
-def test_precompute_ml_proba_sirve_el_artefacto_resuelto_no_el_local(tmp_path):
-    """``is_available()`` mira el disco local, que en el runner está vacío."""
-    artefacto = tmp_path / "resuelto.pkl"
-    clase = sap_classifier.SAPClassifier
-    with (
-        patch.object(clase, "resolve_artifact", return_value=artefacto),
-        patch.object(clase, "is_available") as is_available,
-        patch.object(clase, "load", side_effect=RuntimeError("stop")) as load,
-    ):
-        resultado = classifier_training.precompute_ml_proba()
-
-    load.assert_called_once_with(artefacto)
-    is_available.assert_not_called()
-    assert resultado["skipped_no_model"] is True
 
 
 # ── El bucket antes que la Release ───────────────────────────────────────────

@@ -82,6 +82,7 @@ class CandidatoEtiquetadoRow(TypedDict):
     ml_tecnologias: str | None
     ml_proba_max: float | None
     ml_tech_principal: str | None
+    ml_proba: float | None
 
 
 class DriftRow(TypedDict):

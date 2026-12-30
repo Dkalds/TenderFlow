@@ -281,12 +281,7 @@ def resolve_active_artifact(name: str) -> Path | None:
     - Sin versión activa, o irresoluble sin hash → ``None`` (el caller decide
       su fallback — p. ej. el baseline histórico).
 
-    Es el **único** resolvedor de ``model_versions`` del proyecto: hasta 2026-09
-    coexistía con el de ``api/model_cache.py``, que llamaba a
-    ``SAPClassifier.load()`` sobre una ruta local inexistente en Render y hacía
-    que ``POST /models/{name}/activate/{version}`` invalidase una caché que
-    recargaba el mismo fichero ausente — el runbook de rollback no cambiaba lo
-    que servía la API.
+    Es el **único** resolvedor de ``model_versions`` del proyecto.
     """
     from db.model_registry import get_active
 
@@ -491,6 +486,16 @@ def check_published_artifact(
         return ArtefactoPublicado("sin_digest", asset, registrado, None, release)
     estado: EstadoPublicacion = "ok" if publicado == registrado else "divergente"
     return ArtefactoPublicado(estado, asset, registrado, publicado, release)
+
+
+def estado_publicado(version: Mapping[str, Any]) -> EstadoPublicacion | None:
+    """Qué dice la Release de los modelos del artefacto; ``None`` si no se pudo leer."""
+    from shared.release_assets import ML_MODELS_RELEASE_TAG
+
+    releases = fetch_model_releases()
+    if not any(r.get("tag_name") == ML_MODELS_RELEASE_TAG for r in releases):
+        return None
+    return check_published_artifact(version, releases).estado
 
 
 def resolve_servable_artifact(name: str, fallback: Path) -> Path | None:

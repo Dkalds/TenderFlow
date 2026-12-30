@@ -35,7 +35,6 @@ def _sin_avisos() -> Iterator[None]:
         ("ML_CONFIDENCE_THRESHOLD", 0.0),
         ("ML_CONFIDENCE_THRESHOLD", 0.5),
         ("ML_CONFIDENCE_THRESHOLD", 1.0),
-        ("ML_UNCERTAINTY_LO", 0.2),
         ("REQUEST_TIMEOUT", 60),
         ("ALERT_SMTP_PORT", 587),
         ("DB_POOL_SIZE", 1),
@@ -51,8 +50,6 @@ def test_un_valor_dentro_del_rango_se_acepta(campo: str, valor: float) -> None:
     [
         ("ML_CONFIDENCE_THRESHOLD", 1.5, "ML_CONFIDENCE_THRESHOLD"),
         ("ML_CONFIDENCE_THRESHOLD", -0.1, "ML_CONFIDENCE_THRESHOLD"),
-        ("ML_UNCERTAINTY_LO", 1.5, "ML_UNCERTAINTY_LO"),
-        ("ML_UNCERTAINTY_LO", -0.1, "ML_UNCERTAINTY_LO"),
         ("REQUEST_TIMEOUT", 0, "REQUEST_TIMEOUT"),
         ("ALERT_SMTP_PORT", 99999, "ALERT_SMTP_PORT"),
         ("DB_POOL_SIZE", 0, "DB_POOL_SIZE"),

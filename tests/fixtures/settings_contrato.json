@@ -168,14 +168,6 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
-    "API_MODEL_CACHE_TTL_SECONDS": {
-      "alias": "None",
-      "default": "300.0",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'float'>",
-      "validation_alias": "None"
-    },
     "API_ORIGIN_SECRET": {
       "alias": "None",
       "default": "SecretStr('')",
@@ -1102,14 +1094,6 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'bool'>",
-      "validation_alias": "None"
-    },
-    "ML_UNCERTAINTY_LO": {
-      "alias": "None",
-      "default": "0.3",
-      "default_factory": "None",
-      "metadata": "[Ge(ge=0), Le(le=1)]",
-      "tipo": "<class 'float'>",
       "validation_alias": "None"
     },
     "ML_USE_CALIBRATION": {

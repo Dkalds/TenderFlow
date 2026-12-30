@@ -134,6 +134,12 @@ Reutiliza `llm/disponibilidad.py` y `scheduler/jobs/llm_models_canary.py`.
 
 ### B · Etiquetado y activación del ML
 
+> **Hecho el 2026-12-30, primera parte** ([ADR-045](../../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)):
+> examen, activación y vuelta atrás. Cambia una cosa: la versión se publica y se registra
+> inactiva **antes** de la sombra, porque el runner no guarda el modelo de un día para otro.
+> **Queda la segunda parte**: la muestra semanal de tecnologías, el apagado de términos y el
+> control de SAP sin IA. ADR-042 no se revisa: no habla de quién activa un modelo.
+
 **Qué modelo.** El de nivel 1, «es TI». El binario SAP se retira, como ya decide el
 plan de tres niveles. Que un expediente sea SAP lo siguen diciendo las palabras clave,
 el etiquetado diario y el pliego; su calidad se mide abajo, con las demás tecnologías.

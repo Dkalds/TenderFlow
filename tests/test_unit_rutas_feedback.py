@@ -158,7 +158,7 @@ def test_la_cola_por_desacuerdo_trae_el_motivo_y_la_propuesta_del_llm(
 ) -> None:
     candidato = {**_CANDIDATO, **cambios}
     monkeypatch.setattr(
-        "db.repositories.revision_ti.candidatos_desacuerdo", lambda limit: [candidato]
+        "db.repositories.revision_ti.candidatos_desacuerdo", lambda limit, **_: [candidato]
     )
     monkeypatch.setattr("api.routes.feedback._cargar_tech_classifier", lambda: None)
     # Con el clasificador validado; sin versión activa manda la regla de D55, que se prueba

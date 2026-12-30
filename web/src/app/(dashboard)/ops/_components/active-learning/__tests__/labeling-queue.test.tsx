@@ -23,15 +23,17 @@ const colaVacia = (strategy: Strategy, senalClasificador: SenalClasificador | nu
   senalClasificador,
 });
 
-// D55: sin versión validada del clasificador SAP la cola no enseña su confianza, y lo explica.
-it.each<[string, Strategy, SenalClasificador, number]>([
-  ["avisa si el clasificador no está validado", "desacuerdo", NO_VALIDADA, 1],
-  ["no avisa en la cola aleatoria, que no usa el clasificador SAP", "random", NO_VALIDADA, 0],
-  ["no avisa con una versión validada", "uncertainty", VALIDADA, 0],
-])("LabelingQueue: %s", (_caso, strategy, senalClasificador, avisos) => {
+// D55: sin versión validada del clasificador la cola no enseña su confianza, y lo explica.
+it.each<[string, Strategy, SenalClasificador, number, number]>([
+  ["avisa si el clasificador no está validado", "desacuerdo", NO_VALIDADA, 1, 0],
+  ["dice que «Incertidumbre» es entonces una muestra aleatoria", "uncertainty", NO_VALIDADA, 1, 1],
+  ["no avisa en la cola aleatoria, que no usa el clasificador", "random", NO_VALIDADA, 0, 0],
+  ["no avisa con una versión validada", "uncertainty", VALIDADA, 0, 0],
+])("LabelingQueue: %s", (_caso, strategy, senalClasificador, avisos, alAzar) => {
   render(<LabelingQueue estado={colaVacia(strategy, senalClasificador) as unknown as ActiveLearning} />);
 
-  expect(screen.queryAllByText(/La confianza del clasificador SAP no se muestra/)).toHaveLength(avisos);
+  expect(screen.queryAllByText(/La confianza del clasificador de informática no se muestra/)).toHaveLength(avisos);
+  expect(screen.queryAllByText(/«Incertidumbre» trae una muestra aleatoria/)).toHaveLength(alAzar);
 });
 
 /** La cola con tres expedientes; `revisados` son los que la persona ya decidió. */

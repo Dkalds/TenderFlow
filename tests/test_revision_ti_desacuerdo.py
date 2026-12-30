@@ -154,6 +154,8 @@ def test_ordena_por_la_gravedad_del_desacuerdo_y_excluye_lo_revisado() -> None:
     assert _propuesta(f) == (True, 0.9, ["SAP"], True)
     assert f["ml_proba"] == pytest.approx(0.5)
     assert not {"marcador", "llm_evidencia"} & set(d)
+    # Sin versión en servicio, ese 0,5 es de un modelo retirado: no pone a nadie en la cola.
+    assert _motivos(candidatos_desacuerdo(10, con_modelo=False)) == _motivos(filas[:4])
     # Con el cupo lleno por la fase A, la B no aporta nada.
     assert _motivos(candidatos_desacuerdo(4)) == _motivos(filas[:4])
 

@@ -46,7 +46,6 @@ PASOS_ADVISORY = {
     "cartera_avisos",
     "documentacion_avisos",
     "drift_checks",
-    "sap_active_learning",
     # Una entrega sin reintentar sigue `pending`; el fallo de `dlq_retry`, en cambio,
     # deja el corpus incompleto.
     "webhook_reintentos",
@@ -156,6 +155,15 @@ def test_ml_scoring_solo_reporta_ok_si_hay_modelo(
         return_value={"updated": actualizadas, "skipped_no_model": sin_modelo},
     ):
         assert pipeline_pasos_impl._run_ml_scoring() == estado
+
+
+def test_ml_scoring_falla_si_la_version_activa_no_carga() -> None:
+    resultado = {"updated": 0, "skipped_no_model": True, "averia": "la v3 activa no carga"}
+    with (
+        patch("services.ml.classifier_training.precompute_ml_proba", return_value=resultado),
+        pytest.raises(RuntimeError, match="la v3 activa no carga"),
+    ):
+        pipeline_pasos_impl._run_ml_scoring()
 
 
 # Sin ``raising=False`` a propósito: si el setting cambia de nombre, que rompa aquí.

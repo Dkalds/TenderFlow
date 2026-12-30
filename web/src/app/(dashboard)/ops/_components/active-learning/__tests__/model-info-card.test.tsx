@@ -11,7 +11,7 @@ function pintar(modelos: Pick<ComponentProps<typeof ModelInfoCard>, "activeModel
   render(<ModelInfoCard {...modelos} metric={null} metricTrend={null} feedbacksSinceTrain={12} />);
 }
 
-// «Sin modelo activo» no se arregla etiquetando; «sin modelo registrado», sí.
+// Ni «sin modelo activo» ni «sin modelo registrado» se arreglan etiquetando.
 describe("ModelInfoCard", () => {
   it("con versiones registradas y ninguna activa, dice cuál fue la última", () => {
     pintar({ activeModel: null, ultimaRegistrada: V3 });
@@ -21,10 +21,10 @@ describe("ModelInfoCard", () => {
     expect(screen.queryByText(SIN_MODELO)).not.toBeInTheDocument();
   });
 
-  it("sin ninguna versión, invita al primer entrenamiento", () => {
+  it("sin ninguna versión, no manda a etiquetar", () => {
     pintar({ activeModel: null, ultimaRegistrada: null });
 
-    expect(screen.getByText(SIN_MODELO)).toBeInTheDocument();
+    expect(screen.getByText(SIN_MODELO)).toHaveTextContent(/se entrena solo/);
     expect(screen.queryByText(NINGUNA_ACTIVA)).not.toBeInTheDocument();
   });
 

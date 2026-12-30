@@ -80,10 +80,6 @@ def activate_model_version(
     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
 
-    Invalida la caché de proceso del clasificador: sin esto, el cambio de
-    ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
-    anterior hasta reiniciar, así que el rollback no surtía efecto.
-
     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
     una versión las lee cualquier usuario por los dos GET de arriba.
     """
@@ -97,8 +93,4 @@ def activate_model_version(
         resource=f"model:{name}",
         detail=f"version={version}",
     )
-
-    from api.model_cache import invalidate_classifier_cache
-
-    invalidate_classifier_cache()
     return ModelActivated(name=name, version=version, activated=True)
