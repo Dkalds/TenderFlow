@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import count
+from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
 
 from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr, terminado
+from scraper.resilience import PlazoAgotadoError
 
 
 @pytest.fixture
@@ -251,10 +254,7 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
 
 
-def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
-    """``run_connector`` captura el fallo de descarga: contaba como mes leído."""
-    from db.dlq import list_unresolved
-
+def _aviso_ted_sin_expediente(bd) -> None:
     with bd.connect() as c:
         c.execute(
             "INSERT INTO licitaciones (id_externo, titulo, fuente, url, fecha_extraccion) "
@@ -263,6 +263,13 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
             "&idEvl=ABC%%3D%%3D', %s)",
             (datetime.now(UTC).isoformat(),),
         )
+
+
+def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
+    """``run_connector`` captura el fallo de descarga: contaba como mes leído."""
+    from db.dlq import list_unresolved
+
+    _aviso_ted_sin_expediente(bd)
     registro = tuple(r for r in REPROCESOS if r.nombre == "reproceso-ted")
     with (
         patch("scraper.bulk_downloader.download_month", side_effect=ConnectionError("503")),
@@ -276,6 +283,83 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
     # El fallo es de esta lectura parcial, no del mes entero.
     mes = datetime.now(UTC).strftime("%Y%m")
     assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
+
+
+class _Goteo:
+    """Un ZIP que llega tan despacio que no agota nunca el ``timeout`` de lectura."""
+
+    headers: ClassVar[dict[str, str]] = {}
+
+    def __enter__(self) -> _Goteo:
+        return self
+
+    def __exit__(self, *_: object) -> None: ...
+
+    def raise_for_status(self) -> None: ...
+
+    def iter_content(self, chunk_size: int) -> Iterator[bytes]:
+        for _ in range(100):
+            time.sleep(0.01)
+            yield b"x"
+
+
+def _corta_la_descarga(_cursor: str) -> Avance:
+    raise PlazoAgotadoError("ZIP: plazo agotado")
+
+
+def test_un_zip_que_no_cabe_se_deja_para_otra_noche_sin_dar_error(bd, tmp_path) -> None:
+    from scraper import bulk_downloader
+
+    def trozo(cursor: str) -> Avance:
+        if cursor:
+            bulk_downloader._download("https://x.test/z.zip", tmp_path / "z.zip")
+        return Avance("1", terminado=bool(cursor))
+
+    bulk_downloader.placsp_breaker.close()
+    with (
+        patch("scraper.bulk_downloader.requests.get", return_value=_Goteo()),
+        patch("scheduler.reprocesos.notify") as notify,
+    ):
+        # El reloj de la pasada no avanza: solo puede cortar la propia descarga.
+        assert _correr(_registro(trozo, version=2), presupuesto_s=0.1, reloj=lambda: 0.0)
+
+    assert not notify.called
+    fila = bd.get_cursor("reproceso_prueba")
+    assert (fila["last_entry_id"], fila["etag"], fila["last_modified"]) == ("1", "2", "1")
+    assert list(tmp_path.iterdir()) == []
+    assert bulk_downloader.placsp_breaker.fail_counter == 0
+
+
+def test_el_que_no_cabe_ninguna_noche_acaba_avisando(bd) -> None:
+    """También si no llegó a acabar ni el primer trozo: la cuenta empieza en el primer corte."""
+    registro = _registro(_corta_la_descarga, version=2)
+    with patch("scheduler.reprocesos.notify") as notify:
+        assert _correr(registro)
+        assert _correr(registro)
+        assert not notify.called
+        with bd.connect() as c:
+            c.execute(
+                "UPDATE ingestion_cursors SET updated_at = %s WHERE source = 'reproceso_prueba'",
+                ((datetime.now(UTC) - timedelta(days=4)).isoformat(),),
+            )
+        assert not _correr(registro)
+        assert notify.called
+
+
+def test_el_corte_de_un_zip_de_ted_no_es_un_fallo_de_la_fuente(bd) -> None:
+    from db.dlq import list_unresolved
+
+    _aviso_ted_sin_expediente(bd)
+    registro = tuple(r for r in REPROCESOS if r.nombre == "reproceso-ted")
+    with (
+        patch("scraper.bulk_downloader.download_month", side_effect=PlazoAgotadoError("ZIP")),
+        patch("scheduler.reprocesos.notify") as notify,
+    ):
+        assert _correr(registro, rehacer="reproceso-ted")
+
+    assert not notify.called
+    assert list_unresolved() == []
+    assert bd.get_cursor("reproceso_reproceso-ted")["etag"] == "1"  # sigue en curso
 
 
 def test_las_etiquetas_de_galicia_se_corrigen_al_estrenarse(bd) -> None:

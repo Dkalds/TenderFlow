@@ -34,6 +34,7 @@ def zip_falso(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
         yield RawNotice(natural_id="x.atom", payload=(_entry_fuera_de_la_puerta(), None))
 
     monkeypatch.setattr(PlacspBulkConnector, "fetch", fetch)
+    monkeypatch.setattr("scraper.bulk_downloader.download_month", lambda *_a, **_kw: None)
     monkeypatch.setattr("scraper.pipeline._ml_classify_entry", lambda entry: None)
     return pedidos
 

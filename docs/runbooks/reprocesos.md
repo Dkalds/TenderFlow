@@ -72,6 +72,10 @@ el job `puerta` mira antes, fuera del grupo, y no entra si hay ingesta en curso 
 en cola. Una vez dentro lo vuelve a mirar entre trozos, como mucho cada minuto, y
 suelta el turno; un trozo de los que bajan un ZIP mensual tarda de 4 a 15 min.
 
+Si la web de PLACSP va lenta (el 2026-12-30 tardó 36 min en un ZIP), la descarga se
+corta a los 50 min de pasada y ese mes se repite entero la noche siguiente. No es un
+error, salvo que lleve 3 días sin avanzar: entonces llega el correo de abajo.
+
 GitHub atrasa a veces la pasada de las 00:23 y esa noche no corre nada. Si pasan
 26 h sin un run, `rescate-turnos.yml` lo relanza. Con una migración pendiente corre
 un commit anterior ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)),
