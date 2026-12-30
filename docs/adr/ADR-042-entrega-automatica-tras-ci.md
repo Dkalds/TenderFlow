@@ -52,6 +52,10 @@ tags: [adr]
   `master`, antes de desplegar. Esa CI no repite lo que un PR ya pasó sobre el mismo
   árbol y corre lo que ese PR se saltó (`scripts/alcance_ci.py`): todo commit que
   se despliega sigue probado entero.
+- **Revisión (2026-12-30, séptima):** el fuzzing de la API corre en un PR solo si toca
+  `api/`, `shared/`, las migraciones o las dependencias. Un 5xx que nazca en `db/` o
+  `services/` puede salir en la CI de `master`: no se despliega, y la entrega espera al
+  arreglo. Lo aceptó el propietario para aliviar la cola de los PR.
 
 ---
 

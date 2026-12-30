@@ -32,8 +32,8 @@ concurrency:
 
 jobs:
   # ── Qué hace falta correr ───────────────────────────────────────────
-  # Las reglas están en scripts/alcance_ci.py: un PR se salta lo que su diff no puede
-  # romper, y `master`, lo que un PR ya probó sobre el mismo árbol.
+  # Las reglas están en scripts/alcance_ci.py: un PR se salta lo que no le toca según su
+  # diff, y `master`, lo que un PR ya probó sobre el mismo árbol.
   #
   # Los demás jobs comparan con `!= 'false'`, no con `== 'true'`: si esto falla no
   # hay salidas y corre todo. Un job sin `matrix` se salta con su `if:`, y GitHub
