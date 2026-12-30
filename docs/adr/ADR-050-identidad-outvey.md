@@ -43,6 +43,8 @@ cadena no lo renombra: rompe la conexión.
 | Clave `tenderflow-active-organization` del navegador | Con otra, cada persona pierde la organización que tenía elegida |
 | Alias `+tenderflow-recuperacion` | Es el correo de una cuenta de servicio ya creada |
 | `User-Agent` `TenderflowBot/1.0` del scraper | Es como los portales oficiales conocen al bot; cambiarlo parecería esquivar su cortafuegos |
+| Nombres locales y de herramientas: volumen de Docker, caché de WSL, entorno y rutina de Claude Code, conector de claude.ai | Renombrar el volumen o la caché los deja vacíos; el resto se cambia donde está creado |
+| `licitaciones-sap`, el nombre anterior a TenderFlow, en el `type` de los errores de la API, el `User-Agent` de los webhooks y las métricas `licitaciones_sap_*` | Los clientes y los paneles comparan esa cadena |
 
 Los ADR, RFC, planes y especificaciones anteriores no se reescriben.
 
@@ -50,7 +52,7 @@ Los ADR, RFC, planes y especificaciones anteriores no se reescriben.
 
 | Alternativa | Motivo de descarte |
 |---|---|
-| Renombrar también lo de la tabla | Cada fila pide una migración o un paso en un servicio externo, y ninguna la ve un cliente |
+| Renombrar también lo de la tabla | Rompe conexiones o datos ya guardados, y casi nada de ello lo ve un cliente |
 | Cambiar solo lo que ve el cliente | Deja dos nombres vivos en el código, y cada texto nuevo tiene que adivinar cuál toca |
 
 ## Consecuencias

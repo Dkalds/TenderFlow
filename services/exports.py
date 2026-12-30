@@ -293,7 +293,7 @@ def build_pdf_export(payload: dict[str, Any]) -> tuple[bytes, int]:
         cierre_hasta=payload.get("cierre_hasta"),
         limit=int(payload.get("limit") or 10000),
     )
-    title = "Licitaciones SAP — Exportación"
+    title = "Outvey — Exportación de licitaciones"
     if ccaa:
         title += f" ({ccaa})"
     return construir_pdf_tabular(rows, title), len(rows)

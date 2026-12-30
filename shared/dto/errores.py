@@ -28,7 +28,7 @@ class ProblemDetail(BaseModel):
     """Cuerpo de **toda** respuesta de error de la API (RFC 9457).
 
     ``type`` es un URI opaco y estable por condición (namespace histórico
-    ``licitaciones-sap``, ADR-015): un cliente decide por él, no por el texto
+    ``licitaciones-sap``, ADR-050): un cliente decide por él, no por el texto
     de ``detail``. ``title`` es la frase HTTP en inglés del estándar y
     ``detail`` el motivo en español para la persona.
     """

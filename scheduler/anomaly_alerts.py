@@ -147,7 +147,7 @@ def run_anomaly_checks() -> int:
         body = "\n\n".join(f"• {a}" for a in all_alerts)
         notify(
             level=AlertLevel.WARN,
-            title=f"[Licitaciones SAP] {len(all_alerts)} anomía(s) detectada(s)",
+            title=f"{len(all_alerts)} anomalía(s) detectada(s)",
             body=body,
             n_anomalias=len(all_alerts),
         )
