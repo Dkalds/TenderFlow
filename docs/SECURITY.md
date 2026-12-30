@@ -317,8 +317,9 @@ Límites que conviene tener presentes:
   gitleaks, `detect-private-key` y `check-added-large-files` (más de 1 MB).
 - **En cada PR y push** (`ci.yml`): bandit, `pip-audit`, Trivy sobre la imagen y
   `npm audit` sobre `web/package-lock.json` (`scripts/check_npm_audit.py`), que falla con
-  avisos `high` o `critical`, también en dependencias de desarrollo.
-- **Cada lunes** (`security.yml`): Semgrep (`p/ci`, `p/python`, `p/security-audit`,
+  avisos `high` o `critical`, también en dependencias de desarrollo. En los PR, además,
+  Semgrep sobre lo que cambian.
+- **Cada lunes** (`security.yml`): Semgrep sobre el repo entero (`p/ci`, `p/python`, `p/security-audit`,
   `p/owasp-top-ten`), `detect-secrets` contra `.secrets.baseline`, y otra vez bandit,
   `pip-audit` y Trivy. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión

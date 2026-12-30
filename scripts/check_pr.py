@@ -7,10 +7,14 @@
   ``Tamaño: <motivo>`` en la descripción. Lo normal es partir el PR.
 * **Revisión**: si el PR toca código, la descripción lleva una sección
   ``## Revisión`` con quién lo revisó, qué encontró y qué se hizo con ello.
+* **Migración a mano**: una migración nueva que no es aditiva para la entrega de
+  todo lo que se integre después, hasta que alguien la aplique (ADR-042). El PR lo
+  dice antes, con una línea ``Migración: <quién la aplica y cuándo>``.
 
-Las dos últimas miran la descripción, así que solo corren con ``--pr``
+Las tres últimas miran la descripción, así que solo corren con ``--pr``
 (``.github/workflows/pr-title.yml``, que la pasa por ``PR_BODY``). Sin él, que es
-como corre en ``make gates``, comprueba las migraciones.
+como corre en ``make gates``, comprueba las migraciones integradas. Clasificar una
+migración nueva necesita las dependencias de la API; lo demás, nada.
 
 Uso::
 
@@ -25,6 +29,7 @@ import os
 import re
 import subprocess  # nosec B404 -- argv fijo de git, sin shell
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +46,11 @@ _NO_CUENTA = re.compile(
     r"^(tests/|web/e2e/|web/src/generated/|\.claude/skills/)|\.test\.tsx?$|/__tests__/"
 )
 _SECCION = re.compile(r"^## +Revisión[^\n]*\n(.*?)(?=^#{1,2} |\Z)", re.M | re.S)
-_MOTIVO = re.compile(r"^[ \t>*_-]*Tamaño[*_]*:[ \t*_]*\w.{9,}$", re.M)
+
+
+def _explica(cuerpo: str, campo: str) -> bool:
+    """Si la descripción lleva una línea ``campo: <motivo>`` con algo escrito."""
+    return re.search(rf"^[ \t>*_-]*{campo}[*_]*:[ \t*_]*\w.{{9,}}$", cuerpo, re.M) is not None
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -69,6 +78,37 @@ def migraciones_tocadas(root: Path, base: str) -> list[str] | None:
     return None if salida is None else salida.split()
 
 
+def migraciones_nuevas(root: Path, base: str) -> list[str]:
+    salida = _git(
+        root, "diff", "--name-only", "--no-renames", "--diff-filter=A", f"{base}...HEAD",
+        "--", f"{_VERSIONES}*.py",
+    )  # fmt: skip
+    return (salida or "").split()
+
+
+def migraciones_a_mano(root: Path, nuevas: Sequence[str]) -> list[str]:
+    """Las que la entrega no aplicará sola, según el mismo clasificador que usa ella."""
+    if not nuevas:
+        return []
+    # En otro proceso: importa la app, y ``make gates`` corre este fichero sin ``.venv``.
+    proceso = subprocess.run(  # nosec B603 -- argv fijo, los ids salen de git
+        [
+            sys.executable, "scripts/clasificar_migracion.py",
+            *(Path(n).stem.split("_")[0] for n in nuevas),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )  # fmt: skip
+    if proceso.returncode == 0:
+        return []
+    a_mano = re.findall(r"^A MANO +(\S+)", proceso.stdout, re.M)
+    # Sin veredicto no se da por aditiva.
+    return a_mano or [f"{', '.join(nuevas)}, sin clasificar: {proceso.stderr.strip()[-300:]}"]
+
+
 def codigo_tocado(numstat: str) -> tuple[int, bool]:
     """Líneas de código añadidas, y si hay algo que revisar (borrar también cuenta).
 
@@ -87,11 +127,19 @@ def codigo_tocado(numstat: str) -> tuple[int, bool]:
     return total, toca
 
 
-def fallos_de_la_descripcion(cuerpo: str, codigo: int, toca_codigo: bool) -> list[str]:
+def fallos_de_la_descripcion(
+    cuerpo: str, codigo: int, toca_codigo: bool, a_mano: Sequence[str] = ()
+) -> list[str]:
     # Un comentario HTML es la instrucción de la plantilla, no una respuesta.
     cuerpo = re.sub(r"<!--.*?-->", "", cuerpo.replace("\r\n", "\n"), flags=re.S)
     fallos = []
-    if codigo > TOPE and not _MOTIVO.search(cuerpo):
+    if a_mano and not _explica(cuerpo, "Migración"):
+        fallos.append(
+            f"la entrega no puede aplicar sola {'; '.join(a_mano)}. Al integrarlo se para, y con "
+            "ella todo lo que se integre después. Hacela aditiva, o decí quién la aplica y cuándo "
+            "con una línea `Migración: <motivo>` en la descripción."
+        )
+    if codigo > TOPE and not _explica(cuerpo, "Tamaño"):
         fallos.append(
             f"añade {codigo} líneas de código (tope {TOPE}): partilo, o decí por qué no se "
             "puede con una línea `Tamaño: <motivo>` en la descripción."
@@ -123,7 +171,11 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
     ]
     if args.pr:
         numstat = _git(root, "diff", "--numstat", "--no-renames", f"{args.base}...HEAD") or ""
-        fallos += fallos_de_la_descripcion(os.environ.get("PR_BODY", ""), *codigo_tocado(numstat))
+        fallos += fallos_de_la_descripcion(
+            os.environ.get("PR_BODY", ""),
+            *codigo_tocado(numstat),
+            migraciones_a_mano(root, migraciones_nuevas(root, args.base)),
+        )
     for fallo in fallos:
         print(fallo)
     if not fallos:

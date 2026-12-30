@@ -5,8 +5,9 @@ name: Security scans
 # que cada PR ejecutase dos veces los mismos escáneres y construyese dos veces
 # la imagen Docker completa, además de con dos versiones distintas de
 # trivy-action. El gate por PR se queda en ci.yml (que es el que bloquea el
-# merge) y este workflow conserva lo que allí no hay: Semgrep, detect-secrets,
-# el barrido semanal y la subida a code-scanning.
+# merge) y este workflow conserva lo que allí no hay: detect-secrets, el barrido
+# semanal y la subida a code-scanning. Semgrep corre allí solo sobre lo que cambia
+# el PR; aquí, sobre el repo entero.
 on:
   schedule:
     - cron: "0 5 * * 1"  # Lunes 05:00 UTC
