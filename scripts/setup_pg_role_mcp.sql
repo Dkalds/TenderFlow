@@ -199,7 +199,7 @@ GRANT SELECT ON "public"."organization_team_profiles" TO "tenderflow_mcp_cliente
 GRANT SELECT ON "public"."organizations" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."plantillas_aplicadas" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."plantillas_organizacion" TO "tenderflow_mcp_clientes";
-GRANT SELECT ON "public"."pursuit_attachments" TO "tenderflow_mcp_clientes";
+GRANT SELECT ("id", "pursuit_id", "organization_id", "blob_key", "content_type", "size_bytes", "sha256", "uploaded_by_user_id", "indexable", "created_at", "deleted_at", "index_status", "index_error", "index_embedding_version") ON "public"."pursuit_attachments" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."pursuit_comment_mentions" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."pursuit_comments" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."pursuit_events" TO "tenderflow_mcp_clientes";
@@ -342,7 +342,7 @@ GRANT SELECT ON "public"."organization_team_profiles" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."organizations" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."plantillas_aplicadas" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."plantillas_organizacion" TO "tenderflow_mcp_app";
-GRANT SELECT ON "public"."pursuit_attachments" TO "tenderflow_mcp_app";
+GRANT SELECT ("id", "pursuit_id", "organization_id", "blob_key", "content_type", "size_bytes", "sha256", "uploaded_by_user_id", "indexable", "created_at", "deleted_at", "index_status", "index_error", "index_embedding_version") ON "public"."pursuit_attachments" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."pursuit_comment_mentions" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."pursuit_comments" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."pursuit_events" TO "tenderflow_mcp_app";

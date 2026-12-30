@@ -6,8 +6,8 @@ usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee
 dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
-contraseña o secretos de webhook. Tampoco la nota personal de un favorito ni el
-motivo de un descarte del Radar.
+contraseña o secretos de webhook. Tampoco la nota personal de un favorito, el
+motivo de un descarte del Radar ni el nombre de un fichero adjunto.
 
 Fuente única de la política. De este módulo salen tres cosas, y solo estas:
 
@@ -321,9 +321,9 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ),
     (
         "pursuit_attachments",
-        _V,
+        _C,
         _ORG,
-        "Adjuntos de una oportunidad (metadatos y clave del binario).",
+        "Adjuntos de una oportunidad (metadatos y clave del binario, sin el nombre del fichero).",
     ),
     (
         "pursuit_attachment_chunks",
@@ -678,6 +678,27 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "revoked_by_user_id",
         ),
         ("token_hash",),
+    ),
+    "pursuit_attachments": (
+        (
+            "id",
+            "pursuit_id",
+            "organization_id",
+            "blob_key",
+            "content_type",
+            "size_bytes",
+            "sha256",
+            "uploaded_by_user_id",
+            "indexable",
+            "created_at",
+            "deleted_at",
+            "index_status",
+            "index_error",
+            "index_embedding_version",
+        ),
+        # La pantalla promete «solo los ve tu organización». El de un documento
+        # copiado de la biblioteca identifica a personas, como en `organization_documents`.
+        ("filename",),
     ),
     "radar_dismissals": (
         (
