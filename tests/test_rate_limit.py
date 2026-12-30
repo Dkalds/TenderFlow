@@ -36,7 +36,6 @@ def redis_falso(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     modulo = MagicMock()
     modulo.Redis.from_url.return_value = _cliente(cuenta=1)
     monkeypatch.setattr(rl_redis, "redis", modulo)
-    monkeypatch.setattr(rl_redis, "_REDIS_AVAILABLE", True)
     monkeypatch.setenv("REDIS_URL", "redis://cache:6379/0")
     return modulo.Redis.from_url
 
@@ -120,12 +119,8 @@ def test_un_error_de_bd_deniega() -> None:
 # ── Redis ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    ("instalado", "url", "esperado"),
-    [(True, "redis://localhost", True), (True, "", False), (False, "redis://localhost", False)],
-)
-def test_has_redis(monkeypatch, instalado, url, esperado) -> None:
-    monkeypatch.setattr(rl_redis, "_REDIS_AVAILABLE", instalado)
+@pytest.mark.parametrize(("url", "esperado"), [("redis://localhost", True), ("", False)])
+def test_has_redis(monkeypatch, url, esperado) -> None:
     monkeypatch.setenv("REDIS_URL", url)
     assert rl_redis.has_redis() is esperado
 

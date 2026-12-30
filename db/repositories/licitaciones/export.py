@@ -72,16 +72,16 @@ class ExportMixin(FiltrosMixin):
         """Carga licitaciones para exportación PDF.
 
         Los filtros son los del listado (:meth:`_base_filters`), para bajar lo
-        que la pantalla enseña, con una diferencia: no recorta al universo del
-        producto.
+        que la pantalla enseña, con dos diferencias: no recorta al universo del
+        producto, y las fechas de publicación se comparan tal como llegan. El
+        listado responde 422 a una fecha mal escrita; aquí nadie la valida, y
+        descartarla bajaría el corpus sin esa cota y sin avisar.
         """
         filtros = FiltrosLicitacion(
             ccaa=ccaa,
             estado=estado,
             q=q,
             tecnologia=tecnologia,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
             importe_min=importe_min,
             importe_max=importe_max,
             provincia=provincia,
@@ -91,6 +91,11 @@ class ExportMixin(FiltrosMixin):
             cierre_hasta=cierre_hasta,
         )
         lic = licitaciones.c
+        condiciones = self._base_filters(filtros, solo_universo=False)
+        if fecha_desde:
+            condiciones.append(lic.fecha_publicacion >= fecha_desde)
+        if fecha_hasta:
+            condiciones.append(lic.fecha_publicacion <= fecha_hasta)
         stmt = (
             select(
                 lic.id_externo,
@@ -104,7 +109,7 @@ class ExportMixin(FiltrosMixin):
                 lic.url,
                 lic.tecnologia,
             )
-            .where(and_(*self._base_filters(filtros, solo_universo=False)))
+            .where(and_(*condiciones))
             .order_by(lic.fecha_publicacion.desc())
             .limit(limit)
         )

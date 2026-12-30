@@ -44,24 +44,12 @@ import os
 import threading
 import time
 
+import redis
+
 from observability.logging import get_logger
 from shared.redis_client import crear_cliente_redis
 
 log = get_logger(__name__)
-
-# El ``except`` solo corre en un intérprete al que le falta el paquete ``redis``
-# (una instalación que no salió de los ficheros de dependencias). Entonces
-# ``has_redis()`` da False, ``check_rate_limit_redis`` devuelve None y
-# ``services.rate_limiting`` usa la base de datos, en vez de fallar con ImportError al importar este módulo. En los tests ``redis``
-# está instalado y el ``except`` no corre: de ahí los ``pragma: no cover``.
-try:  # pragma: no cover
-    import redis
-
-    _REDIS_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    redis = None  # type: ignore[assignment]  # import redis tipa el nombre como módulo (py.typed); el fallback lo deja en None y los tests parchean ese nombre
-    _REDIS_AVAILABLE = False
-
 
 #: Segundos sin volver a intentar Redis tras un fallo. Cubre un reinicio o un
 #: mantenimiento del servicio sin castigar cada petición con un timeout; durante
@@ -83,7 +71,7 @@ _secuencia = itertools.count()
 
 
 def has_redis() -> bool:
-    return _REDIS_AVAILABLE and bool(os.getenv("REDIS_URL"))
+    return bool(os.getenv("REDIS_URL"))
 
 
 def reset_client() -> None:

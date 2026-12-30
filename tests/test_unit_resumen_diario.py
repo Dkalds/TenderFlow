@@ -289,6 +289,20 @@ def test_con_pliegos_carga_solo_lo_visible_y_no_toca_avisos(repositorios) -> Non
     assert len(salida[0].licitaciones) == 12
 
 
+def test_con_pliegos_cuenta_el_plazo_en_dia_peninsular(repositorios) -> None:
+    """Las 22:00 UTC de julio son ya el día siguiente en Madrid, como dice la ficha."""
+    repositorios(
+        ficheros={"L-0": {**ficha(_FACTS).model_dump(mode="json"), "licitacion_id": "L-0"}}
+    )
+    lic = {"id_externo": "L-0", "fecha_limite": "2026-07-14T22:00:00+00:00"}
+    bloque = BloqueDigest(etiqueta="SAP", organization_id=7, licitaciones=[lic])
+
+    with patch.object(digest_pliego, "evaluate", wraps=evaluate) as evaluar:
+        digest_pliego.con_pliegos([bloque], hoy=date(2026, 7, 1))
+
+    assert evaluar.call_args.kwargs["fecha_presentacion"] == date(2026, 7, 15)
+
+
 def test_con_pliegos_con_oficiales_de_placsp(repositorios) -> None:
     """La solvencia publicada en CODICE llega sin ficha LLM y también se cuenta."""
     oficial = {

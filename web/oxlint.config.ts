@@ -341,10 +341,10 @@ const restriccionesDeAspecto = [
 //
 // `deudaCard` es la lista que `ui/card.tsx` prometía desde su comentario y que
 // nunca se escribió. Nace vacía —la migración terminó antes que la regla— y
-// **solo puede encoger**: se deja la constante, como `deudaTitleNativo`, para
-// que una entrada nueva sea un cambio que se ve en el diff. Si alguna vez la
-// tuviera, ese fichero necesitaría su propio bloque con el resto de rutas: en
-// `overrides` el último bloque que declara una regla la gana entera.
+// **solo puede encoger**: se deja la constante para que una entrada nueva sea un
+// cambio que se ve en el diff. Si alguna vez la tuviera, ese fichero necesitaría
+// su propio bloque con el resto de rutas: en `overrides` el último bloque que
+// declara una regla la gana entera.
 const deudaCard: string[] = [];
 
 // Sonner fuera del First Load (2026-11): `toast` sale de `@/lib/toast`, que
@@ -471,19 +471,6 @@ const restriccionTitleNativo = {
     "El `title` nativo no existe para teclado ni táctil: usa <Tooltip> (@/components/ui/tooltip) en controles y <Pista> (@/components/ui/pista) en texto y celdas. En <abbr> e <iframe> sí es semántico y está permitido.",
 };
 
-//: Ficheros con `title=` nativo. **Solo puede encoger**, y desde el
-//: 2026-09-18 está vacía: los 36 que quedaban (22 ficheros, casi todos celdas
-//: de tabla y heatmaps) se migraron. Los controles —que ya eran focusables— a
-//: `<Tooltip>`; el texto truncado y las casillas de heatmap a `<Pista>`
-//: (`components/ui/pista.tsx`), cuyo disparador **no** es focusable: la rejilla
-//: no gana una parada de tabulación por celda, y lo que el teclado necesita va
-//: en el texto (recorte por CSS, `sr-only` o `aria-label`).
-//:
-//: Se deja la constante —vacía— en vez de borrarla para que un `title=` nuevo
-//: no pueda volver por la vía de «añadir una línea a la lista»: añadirla es un
-//: cambio que se ve en el diff.
-const deudaTitleNativo: string[] = [];
-
 //: Componentes que pasaban de 300 líneas cuando el límite llegó a
 //: `src/components/**` (2026-11). **Solo puede encoger**: se parte un fichero y
 //: se quita su línea; no se añaden. Con su tamaño de entonces, para ver de un
@@ -591,7 +578,7 @@ const config = {
     // ellas, este bloque las desactivaría en todos estos ficheros (el último bloque que declara la regla la gana entera).
     {
       files: ["src/**/*.tsx"],
-      excludeFiles: ["src/lib/**", "src/**/__tests__/**", "src/**/*.test.tsx", ...deudaTitleNativo],
+      excludeFiles: ["src/lib/**", "src/**/__tests__/**", "src/**/*.test.tsx"],
       rules: {
         "no-restricted-syntax": [
           "error",
@@ -608,7 +595,7 @@ const config = {
       files: ["src/lib/**/*.{ts,tsx}"],
       excludeFiles: ["src/**/__tests__/**", "src/**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-syntax": ["error", ...restriccionesDeAspecto],
+        "no-restricted-syntax": ["error", ...restriccionesDeAspecto, restriccionTitleNativo],
       },
     },
     // Primitivos e iconos retirados (ver `importacionesRetiradas`). Los tests

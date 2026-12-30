@@ -100,6 +100,16 @@ def test_el_where_de_analytics_entiende_los_tres() -> None:
             ["", "RES", "ADJ", "ANUL", "AGR", "EJEC", "2026-11-09", "2026-11-11", 5],
             id="solo_abiertas_y_ventana_de_cierre",
         ),
+        pytest.param(
+            {"fecha_desde": "2026-06", "fecha_hasta": "2026-06-30T23:59:59"},
+            [
+                "licitaciones.fecha_publicacion >= %s",
+                "licitaciones.fecha_publicacion <= %s",
+            ],
+            # Sin validar en la ruta: descartarlas exportaría sin la cota y sin decirlo.
+            ["2026-06", "2026-06-30T23:59:59", 5],
+            id="fechas_de_publicacion_tal_como_llegan",
+        ),
     ],
 )
 def test_la_consulta_del_export_aplica_los_filtros(
@@ -147,6 +157,7 @@ def test_el_csv_tambien_los_respeta() -> None:
         ({"importe_max": 500_000.0}, 2),
         ({"provincia": "Madrid"}, 3),
         ({"procedimiento": "1"}, 3),
+        ({"ccaa": "Madrid,Castilla-La Mancha"}, 2),
         ({"provincia": "Madrid", "procedimiento": "1", "importe_max": 500_000.0}, 1),
     ],
 )
@@ -156,8 +167,20 @@ def test_listado_overview_y_export_cuentan_lo_mismo(
     sembrar(
         {"id_externo": "P1", "importe": 100_000.0, "provincia": "Madrid", "procedimiento": "1"},
         {"id_externo": "P2", "importe": 900_000.0, "provincia": "Madrid", "procedimiento": "01"},
-        {"id_externo": "P3", "importe": 100_000.0, "provincia": "Toledo", "procedimiento": "6"},
-        {"id_externo": "P4", "importe": None, "provincia": "Madrid", "procedimiento": "1"},
+        {
+            "id_externo": "P3",
+            "importe": 100_000.0,
+            "provincia": "Toledo",
+            "procedimiento": "6",
+            "ccaa": "Castilla-La Mancha",
+        },
+        {
+            "id_externo": "P4",
+            "importe": None,
+            "provincia": "Madrid",
+            "procedimiento": "1",
+            "ccaa": "Madrid",
+        },
         tecnologia="SAP",
         estado="PUB",
         fecha_publicacion="2026-09-01",

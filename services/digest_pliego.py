@@ -60,7 +60,7 @@ from services.email_digest import (
 from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate
 from services.jobs import TIPO_FICHA_PLIEGO, enqueue, job_activo, obtener
 from services.watchlist import load_pending_digests
-from shared.dates import a_fecha
+from shared.dates import fecha_de_plazo
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
 from shared.tender_facts import TenderFactSheetRecord
 
@@ -297,7 +297,7 @@ def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list
                 capabilities=capacidad,
                 hoy=dia,
                 oficiales=oficiales,
-                fecha_presentacion=a_fecha(lic.get("fecha_limite")),
+                fecha_presentacion=fecha_de_plazo(lic.get("fecha_limite")),
             )
             pliego = resumen_de_checklist(checklist, con_capacidad=con_capacidad)
             if pliego:

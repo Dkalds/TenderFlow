@@ -124,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{'Reencolados' if args.aplicar else 'Se reencolarían'} {total} {que}")
     for fila in filas:
         print(f"  {int(fila['total']):>6}  {fila['status']:<12} {fila['content_type']}")
-    if not args.aplicar and total:
+    # Solo en el modo por defecto: con otra opción, ese comando reencolaría otros documentos.
+    if not args.aplicar and filas:
         print("Sin escribir nada. Repetí con --aplicar (make reencolar-documentos APLICAR=1).")
     return 0
 

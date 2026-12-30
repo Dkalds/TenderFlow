@@ -10,7 +10,7 @@ import json
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
-from db.repositories.base import pg_vector_literal
+from db.repositories.base import ambito_busqueda_sql, pg_vector_literal, rows_to_dicts
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -151,9 +151,7 @@ def hybrid_search_docs(
     ``conn`` ejecuta la consulta en una conexión ya abierta; sin ella se abre
     una de lectura.
     """
-    # Imports locales: importar este módulo no carga el paquete de repositories.
     from db.database import connect_read
-    from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 
     w_fts, w_vec = fusion_weights(alpha)
     # Con ``alpha=None`` la consulta es, carácter a carácter, la de siempre:

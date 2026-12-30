@@ -250,7 +250,7 @@ First Load en silencio. Un test que renderiza el componente aislado lo envuelve
 (ver `web/src/app/(dashboard)/competencia/__tests__/maestro-list.test.tsx`).
 
 **Migración de `title=` nativos**: cerrada el 2026-09-18
-(`deudaTitleNativo` vacía en `web/oxlint.config.ts`). Dos herramientas:
+(`restriccionTitleNativo` en `web/oxlint.config.ts`). Dos herramientas:
 
 - **Controles** (ya focusables): `<Tooltip>` con `TooltipTrigger asChild`.
   No añade paradas de tabulación y se abre también con foco.

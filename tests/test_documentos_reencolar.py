@@ -151,7 +151,10 @@ def test_el_script_por_defecto_no_escribe(repo, capsys, opcion, casos, reencolad
     _sembrar(repo, casos)
 
     assert script.main(opcion) == 0
-    assert dice in capsys.readouterr().out
+    salida = capsys.readouterr().out
+    assert dice in salida
+    # La pista nombra el comando sin opción, que en los otros modos sería otra cosa.
+    assert ("APLICAR=1" in salida) is (opcion == [])
     assert _estados() == _tras_reencolar(casos, [])
 
     assert script.main([*opcion, "--aplicar"]) == 0

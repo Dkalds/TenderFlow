@@ -213,7 +213,7 @@ Sin BD, sin LLM y sin red; quedan `unit` por el auto-marcado y corren en
   criterios del mismo peso, negativo conocido, caso parcial frente a completo.
   Prueba el código del emparejador, no la calidad del modelo.
 - `tests/test_tender_fact_sheet.py` y
-  `tests/test_fact_sheet_extract_async_route.py`, que ya existen: deben seguir
+  `tests/test_s5_rutas.py`, que ya existen: deben seguir
   en verde tras separar el núcleo, sin tocar sus aserciones.
 
 ## 8. Trabajo del propietario
