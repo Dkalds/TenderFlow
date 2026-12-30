@@ -9,7 +9,7 @@ import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
 import { CierrePublico } from "./cierre-publico";
-import { metadatosPublicos } from "./metadatos-publicos";
+import { metadatosPublicos, tituloParaMetadatos } from "./metadatos-publicos";
 
 /**
  * Hub por código CPV.
@@ -32,8 +32,8 @@ const POR_PAGINA = 50;
  *
  * Es una tabla, sí, pero no de las que prohíbe el invariante 3: el CPV es una
  * nomenclatura pública y estable de la UE, no un dato que el backend calcule.
- * Son las 45 divisiones con su denominación oficial, en minúscula porque también
- * van a media frase; la 30, la 32 y la 72, abreviadas.
+ * Son las 45 divisiones con su denominación oficial; la 30, la 32 y la 72,
+ * abreviadas. El nombre de un código completo lo da la API.
  */
 const DIVISIONES: Record<string, string> = {
   "03": "productos de la agricultura, ganadería, pesca, silvicultura y productos afines",
@@ -87,18 +87,47 @@ export function descripcionDivision(codigo: string): string | null {
   return DIVISIONES[codigo.slice(0, 2)] ?? null;
 }
 
-export function metadatosHubCpv(codigo: string, pagina: number): Metadata {
+/**
+ * El titular del código y su tramo del listado, o `null` si no hay página.
+ *
+ * Metadatos y página lo piden con los mismos argumentos, así que Next sirve la
+ * segunda petición de la memoria de la primera.
+ */
+async function listadoDe(codigo: string, pagina: number) {
+  // El backend valida el formato, pero comprobarlo aquí evita una llamada de
+  // red por cada URL inventada que un rastreador se encuentre por ahí.
+  if (!/^\d{2,8}$/.test(codigo)) return null;
+  const listado = await listarLicitaciones({
+    cpv: codigo,
+    limit: POR_PAGINA,
+    offset: (pagina - 1) * POR_PAGINA,
+  });
+  // Vacío = el backend contestó y no hay nada bajo ese prefijo (o la página
+  // está más allá de la última). Un fallo de la API no llega aquí:
+  // `listarLicitaciones` lanza, la regeneración ISR falla y el hub anterior se
+  // sigue sirviendo (ver `lib/publico-api.ts`).
+  if (listado.items.length === 0) return null;
+
   const division = descripcionDivision(codigo);
-  const titulo = `Licitaciones CPV ${codigo}`;
-  const conDivision = `Concursos públicos con código CPV ${codigo} — ${division}. Objeto, órgano de contratación, presupuesto y plazos.`;
-  // Varias divisiones tienen un nombre que no cabe en los 160 caracteres de la descripción.
+  // El listado filtra por prefijo: con las ocho cifras, el CPV de cualquier anuncio es el de la página.
+  const nombre = codigo.length === 8 ? listado.items[0].cpv_nombre : codigo.length === 2 ? division : null;
+  return { ...listado, division, nombre, titulo: `Licitaciones CPV ${codigo}${nombre ? `: ${nombre}` : ""}` };
+}
+
+export async function metadatosHubCpv(codigo: string, pagina: number): Promise<Metadata> {
+  const listado = await listadoDe(codigo, pagina);
+  if (!listado) return {};
+
+  const nombre = listado.nombre ?? listado.division;
+  const conNombre = `Concursos públicos con código CPV ${codigo} — ${nombre}. Objeto, órgano de contratación, presupuesto y plazos.`;
+  // Hay nombres de hasta 172 caracteres, y la descripción tiene 160.
   const descripcion =
-    division && conDivision.length <= 160
-      ? conDivision
+    nombre && conNombre.length <= 160
+      ? conNombre
       : `Concursos públicos con código CPV ${codigo}: objeto, órgano de contratación, presupuesto y plazos.`;
 
   return metadatosPublicos({
-    titulo,
+    titulo: tituloParaMetadatos(listado.titulo),
     descripcion,
     // Canonical (y `og:url`) auto-referente incluyendo la página, y en su forma
     // pública (`?p=N`) aunque se sirva desde el segmento interno: si todas
@@ -109,22 +138,10 @@ export function metadatosHubCpv(codigo: string, pagina: number): Metadata {
 }
 
 export async function paginaHubCpv(codigo: string, pagina: number) {
-  // El backend valida el formato, pero comprobarlo aquí evita una llamada de
-  // red por cada URL inventada que un rastreador se encuentre por ahí.
-  if (!/^\d{2,8}$/.test(codigo)) notFound();
+  const listado = await listadoDe(codigo, pagina);
+  if (!listado) notFound();
+  const { titulo, nombre, division, items: licitaciones, total } = listado;
 
-  const { items: licitaciones, total } = await listarLicitaciones({
-    cpv: codigo,
-    limit: POR_PAGINA,
-    offset: (pagina - 1) * POR_PAGINA,
-  });
-  // Vacío = el backend contestó y no hay nada bajo ese prefijo (o la página
-  // está más allá de la última). Un fallo de la API no llega aquí:
-  // `listarLicitaciones` lanza, la regeneración ISR falla y el hub anterior se
-  // sigue sirviendo (ver `lib/publico-api.ts`).
-  if (licitaciones.length === 0) notFound();
-
-  const division = descripcionDivision(codigo);
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre: `CPV ${codigo}`, ruta: rutaHubCpv(codigo) },
@@ -134,21 +151,17 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
     <>
       <JsonLd datos={migasJsonLd(migas)} />
 
-      <BandaPagina titulo={`Licitaciones CPV ${codigo}`}>
+      <BandaPagina titulo={titulo}>
         <EntradaBanda>
-          {division ? (
+          Concursos públicos clasificados bajo el código CPV {codigo}
+          {!nombre && division && (
             <>
-              Concursos públicos clasificados bajo el código CPV {codigo} —{" "}
-              <span className="text-foreground font-medium">{division}</span>—, publicados por órganos de contratación
-              españoles.
+              {" "}
+              — <span className="text-foreground font-medium">{division}</span>—
             </>
-          ) : (
-            <>
-              Concursos públicos clasificados bajo el código CPV {codigo}, publicados por órganos de contratación
-              españoles.
-            </>
-          )}{" "}
-          Cada ficha enlaza al anuncio original del perfil del contratante.
+          )}
+          , publicados por órganos de contratación españoles. Cada ficha enlaza al anuncio original del perfil del
+          contratante.
         </EntradaBanda>
         <TotalBanda total={total} />
       </BandaPagina>
@@ -156,7 +169,7 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
         <ListadoLicitaciones
           licitaciones={licitaciones}
-          jsonLdNombre={`Licitaciones CPV ${codigo}`}
+          jsonLdNombre={titulo}
           omitir={[codigo]}
           className={HOJA_BANDA}
         />

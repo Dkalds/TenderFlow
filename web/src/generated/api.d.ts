@@ -12609,6 +12609,8 @@ export interface components {
             ccaa?: string | null;
             /** Cpv */
             cpv?: string | null;
+            /** Cpv Nombre */
+            cpv_nombre?: string | null;
             /** Descripcion */
             descripcion?: string | null;
             /** Duracion Unidad */

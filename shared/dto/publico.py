@@ -78,6 +78,8 @@ class LicitacionPublica(BaseModel):
     importe: float | None = Field(default=None, ge=0)
     moneda: str | None = None
     cpv: str | None = None
+    #: Nombre oficial de `cpv`. `None` si no está en el vocabulario de 2008.
+    cpv_nombre: str | None = None
     tipo_contrato: str | None = None
     estado: str | None = None
     procedimiento: str | None = None
