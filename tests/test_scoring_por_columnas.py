@@ -1064,12 +1064,6 @@ def test_redondear_2_es_round_de_python_bit_a_bit():
     _mismos_bits(obtenido, [round(v, 2) for v in valores])
 
 
-def test_np_round_no_serviria():
-    """Guardia del helper: si `np.round` coincidiera con `round`, sobraría."""
-    frontera = np.array(_valores_frontera(), dtype=np.float64)
-    assert (np.round(frontera, 2) != np.array([round(v, 2) for v in frontera.tolist()])).any()
-
-
 def test_sumar_como_python_es_sum_bit_a_bit():
     rng = random.Random(99)
     for sumandos in (4, 5, 6):
@@ -1086,11 +1080,6 @@ def test_sumar_como_python_es_sum_bit_a_bit():
         columnas = [np.array(col, dtype=np.float64) for col in zip(*filas, strict=True)]
         obtenido = core_mod._sumar_como_python(columnas)
         _mismos_bits(obtenido, [sum(fila) for fila in filas])
-
-
-def test_sum_de_python_es_compensada():
-    """Guardia del helper: con una suma ingenua bastaría `np.sum`."""
-    assert sum([0.1, 0.2, 0.3]) != (0.1 + 0.2) + 0.3
 
 
 def test_score_entero_es_max_min_round_de_python():

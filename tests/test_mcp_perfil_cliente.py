@@ -87,6 +87,10 @@ class Escena:
         assert tokens.scope == SCOPE_CLIENTE
         return tokens
 
+    def codigos(self) -> int:
+        """Cuántos códigos de autorización hay emitidos."""
+        return sum(t["kind"] == "code" for t in self.mundo.almacen.tokens.values())
+
 
 @pytest.fixture()
 async def escena(monkeypatch: pytest.MonkeyPatch) -> Escena:
@@ -213,7 +217,7 @@ async def test_no_se_concede_una_organizacion_que_no_es_suya(
         await escena.aprobar(paso, elegida)
     # Vuelve a la pantalla con las suyas, y no se ha emitido ningún código.
     assert exc.value.consentimiento is not None
-    assert not [t for t in escena.mundo.almacen.tokens.values() if t["kind"] == "code"]
+    assert escena.codigos() == 0
     motivos = [d.get("motivo") for _, _, d in escena.mundo.auditoria]
     assert ("organizacion_ajena" in motivos) is (elegida is not None)
 
@@ -265,6 +269,51 @@ async def test_expulsado_entre_el_consentimiento_y_el_canje(escena: Escena) -> N
     with pytest.raises(TokenError):
         await escena.flujo.canjear(codigo)
     assert escena.conexiones == []
+
+
+async def test_un_consentimiento_no_emite_dos_codigos(escena: Escena) -> None:
+    """Doble clic, botón atrás o un formulario capturado: el segundo envío no vale."""
+    paso = await escena.consentir()
+    await escena.aprobar(paso)
+    with pytest.raises(AuthorizeError, match="ya usada"):
+        await escena.aprobar(paso)
+    assert escena.codigos() == 1
+
+
+def _quitar_admin(e: Escena) -> None:
+    e.mundo.alta(ANA, "ana@empresa.es", admin=False)
+
+
+# `_expulsar` no está: vuelve a la pantalla de elegir organización.
+@pytest.mark.parametrize(
+    ("persona", "corte"),
+    [
+        ("luis", _desactivar),
+        ("luis", _quitar_de_la_lista),
+        ("luis", _apagar),
+        ("ana", _quitar_admin),
+    ],
+)
+async def test_perder_el_acceso_con_el_consentimiento_abierto_no_da_codigo(
+    escena: Escena, persona: str, corte: Callable[[Escena], None]
+) -> None:
+    resource = URL_CLIENTE if persona == "luis" else URL_ADMIN
+    # Una conexión anterior deja caliente la caché del permiso: aquí no puede valer.
+    anterior = await escena.autorizar(persona, resource)
+    assert isinstance(anterior, ConsentimientoPendiente)
+    await escena.aprobar(anterior)
+    pendiente = await escena.autorizar(persona, resource)
+    assert isinstance(pendiente, ConsentimientoPendiente)
+
+    corte(escena)
+
+    vuelta = await escena.proveedor.confirmar_consentimiento(
+        pendiente.token, aprobar=True, organization_id=ACME
+    )
+    assert query(vuelta)["error"] == "access_denied"
+    # Solo el código de la conexión anterior.
+    assert escena.codigos() == 1
+    assert escena.mundo.auditoria[-1][2]["motivo"] == "sin_permiso"
 
 
 async def test_apagado_no_se_puede_autorizar_un_cliente(escena: Escena) -> None:

@@ -14,9 +14,9 @@ import requests
 from scraper.bulk_downloader import CircuitOpenError, download_month, iter_xml_files
 
 
-def _zip(files: dict[str, bytes]) -> bytes:
+def _zip(files: dict[str, bytes], compresion: int = zipfile.ZIP_STORED) -> bytes:
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
+    with zipfile.ZipFile(buf, "w", compresion) as zf:
         for name, content in files.items():
             zf.writestr(name, content)
     return buf.getvalue()
@@ -37,6 +37,39 @@ def test_iter_xml_files(tmp_path, ficheros, leidos):
     zpath = tmp_path / "test.zip"
     zpath.write_bytes(_zip(ficheros))
     assert list(iter_xml_files(zpath)) == leidos
+
+
+# Defensas contra ZIP bombs: el miembro anómalo se salta y el bueno se entrega.
+
+
+def test_un_miembro_con_ratio_de_bomba_se_salta(tmp_path):
+    """Pesa menos que el máximo por miembro: solo lo delata la compresión."""
+    zpath = tmp_path / "test.zip"
+    miembros = {"bomba.xml": b"0" * 1_000_000, "bueno.xml": b"<x/>"}
+    zpath.write_bytes(_zip(miembros, zipfile.ZIP_DEFLATED))
+    assert list(iter_xml_files(zpath)) == [("bueno.xml", b"<x/>")]
+
+
+def test_un_miembro_que_declara_mas_del_maximo_no_se_lee(tmp_path, monkeypatch):
+    """Guardado sin comprimir, su ratio es 1: solo lo delata el tamaño."""
+    registro = MagicMock()
+    monkeypatch.setattr("scraper.bulk_downloader.log", registro)
+    monkeypatch.setattr("scraper.bulk_downloader.settings.MAX_XML_SIZE_BYTES", 100)
+    zpath = tmp_path / "test.zip"
+    zpath.write_bytes(_zip({"grande.xml": b"0" * 101, "bueno.xml": b"<x/>"}))
+
+    assert list(iter_xml_files(zpath)) == [("bueno.xml", b"<x/>")]
+    # El evento distingue esta defensa de la que cuenta bytes al leer.
+    [aviso] = registro.warning.call_args_list
+    assert aviso.args == ("zip_member_too_large",)
+    assert aviso.kwargs["name"] == "grande.xml"
+
+
+def test_pasadas_diez_mil_entradas_no_se_mira_ninguna_mas(tmp_path):
+    relleno = {f"{i}.txt": b"" for i in range(9_999)}
+    zpath = tmp_path / "test.zip"
+    zpath.write_bytes(_zip({**relleno, "ultima.xml": b"<x/>", "de-mas.xml": b"<y/>"}))
+    assert list(iter_xml_files(zpath)) == [("ultima.xml", b"<x/>")]
 
 
 @pytest.fixture()

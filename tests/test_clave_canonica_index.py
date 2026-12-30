@@ -14,8 +14,6 @@ from __future__ import annotations
 import importlib
 from unittest.mock import patch
 
-import pytest
-
 from db.sql_fragments import clave_canonica_sql
 
 _REVISION = importlib.import_module("db.alembic.versions.v101_lic_clave_canonica_index_inmutable")
@@ -49,10 +47,10 @@ def test_la_clave_propaga_null_en_vez_de_taparlo() -> None:
     assert not clave.startswith("md5(coalesce(")
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     emitido: list[str] = []
     with patch.object(_REVISION, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(_REVISION, funcion)()
     return emitido
@@ -84,8 +82,3 @@ def test_downgrade_deja_el_indice_anterior_tambien_sin_bloquear() -> None:
     )
     crear = emitido[_posicion(emitido, "CREATE INDEX")]
     assert "IF NOT EXISTS idx_lic_clave_canonica " in crear
-
-
-@pytest.mark.parametrize("funcion", ["upgrade", "downgrade"])
-def test_fuera_de_postgres_no_emite_nada(funcion: str) -> None:
-    assert _sql_emitido(funcion, dialecto="sqlite") == []

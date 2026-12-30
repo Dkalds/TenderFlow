@@ -13,6 +13,7 @@ from typing import get_args, get_type_hints
 
 import pytest
 
+from db.repositories.base import refrescar_vista
 from db.repositories.publico import (
     _BASE_WHERE,
     _COLS_PUBLICAS,
@@ -321,6 +322,30 @@ def test_la_vista_materializa_lo_que_el_anti_join_selecciona(db, repo, filas, ca
     # Si no cuadraran, un hub paginaría hacia páginas vacías.
     assert set(_ids(repo.listar(limite=200))) == canonicas
     assert repo.contar() == len(canonicas)
+
+
+def test_el_refresco_de_la_vista_poblada_es_concurrente(corpus):
+    """Un ``REFRESH`` normal haría esperar a las lecturas los ~10 s que dura, cada 4 horas.
+
+    Se ejecuta de verdad: ``CONCURRENTLY`` exige el índice único de la vista.
+    """
+    enviadas: list[str] = []
+
+    class _Apuntando:
+        def __init__(self, conn) -> None:
+            self._conn = conn
+
+        def execute(self, sql, *args):
+            enviadas.append(sql)
+            return self._conn.execute(sql, *args)
+
+    with corpus.connect() as conn:
+        filas = refrescar_vista(_Apuntando(conn), VISTA_CANONICAS)
+
+    assert [s for s in enviadas if s.startswith("REFRESH")] == [
+        "REFRESH MATERIALIZED VIEW CONCURRENTLY licitaciones_canonicas"
+    ]
+    assert filas == len(_PUBLICABLES)
 
 
 def test_la_publicabilidad_es_la_misma_en_las_dos_formas():

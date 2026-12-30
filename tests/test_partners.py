@@ -53,12 +53,17 @@ def test_grafo_vacio(adj, min_contratos):
     assert build_partnership_graph(adj, min_contratos=min_contratos) == {"nodes": [], "edges": []}
 
 
-def test_un_grafo_trivial_lleva_su_arista_y_ninguna_comunidad():
-    grafo = build_partnership_graph(_utes("ACME / BETA", "ACME / BETA"))
-    assert {n["name"]: n["community"] for n in grafo["nodes"]} == {"ACME": None, "BETA": None}
-    (arista,) = grafo["edges"]
-    assert {arista["source"], arista["target"]} == {"ACME", "BETA"}
-    assert arista["contratos"] == 2
+def test_dos_utes_de_las_mismas_empresas_acumulan_contratos_e_importe():
+    """Con dos nodos no hay agrupación que mostrar: ``community`` es ``None``."""
+    adj = _utes("ACME / BETA", "ACME / BETA")
+    adj["importe_adjudicado"] = [100_000, 200_000]
+    grafo = build_partnership_graph(adj)
+    acumulado = {"contratos": 2, "importe": 300_000.0}
+    assert sorted(grafo["nodes"], key=lambda n: n["name"]) == [
+        {"name": "ACME", **acumulado, "community": None},
+        {"name": "BETA", **acumulado, "community": None},
+    ]
+    assert grafo["edges"] == [{"source": "ACME", "target": "BETA", **acumulado}]
 
 
 def test_dos_triadas_desconectadas_son_dos_comunidades():

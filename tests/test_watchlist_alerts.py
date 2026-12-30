@@ -71,9 +71,17 @@ def test_el_despachador_encola_con_el_correo_de_la_entrada_y_repetir_no_duplica(
     assert [tuple(f) for f in filas] == [("u@example.com", "daily", "LIC-1")]
 
 
-@pytest.mark.parametrize("frequency", ["daily", "immediate"])
-def test_send_pending_digests_sends_and_marks_sent(envio: MagicMock, frequency: str) -> None:
-    """También las «inmediatas»: encolaban filas que ninguna frecuencia drenaba."""
+@pytest.mark.parametrize(
+    ("frequency", "otra"), [("daily", "weekly"), ("weekly", "daily"), ("immediate", "daily")]
+)
+def test_send_pending_digests_sends_and_marks_sent(
+    envio: MagicMock, frequency: str, otra: str
+) -> None:
+    """También las «inmediatas»: encolaban filas que ninguna frecuencia drenaba.
+
+    Lo que espera a otra frecuencia ni sale ni manda un correo vacío.
+    """
+    _encolar("otra@example.com", frequency=otra)
     assert send_pending_digests(frequency) == 0
     envio.assert_not_called()
     _encolar("dest@example.com", entry_id=_entrada(), frequency=frequency)
@@ -87,7 +95,8 @@ def test_send_pending_digests_sends_and_marks_sent(envio: MagicMock, frequency: 
     assert "[INFO]" not in correo["subject"]
     assert "LIC-dest@example.com" in correo["texto"]
     with connect() as c:
-        assert [f[0] for f in c.execute("SELECT sent FROM pending_digests").fetchall()] == [1]
+        filas = c.execute("SELECT frequency, sent FROM pending_digests").fetchall()
+    assert {tuple(f) for f in filas} == {(frequency, 1), (otra, 0)}
 
 
 def test_lo_que_cierra_pronto_se_ve_aunque_su_regla_sea_la_ultima(envio: MagicMock) -> None:

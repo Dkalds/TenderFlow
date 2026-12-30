@@ -542,7 +542,12 @@ def test_watchlist_crud(db):
     otro_equipo = crear_organizacion("competidores-otro-equipo")
     otro_usuario = crear_usuario("competidores-otro-usuario@example.test")
     entry = WatchlistEmpresaEntry(
-        user_id=dueno, empresa_id=empresa_id, organization_id=equipo, email="a@b.com"
+        user_id=dueno,
+        empresa_id=empresa_id,
+        organization_id=equipo,
+        email="a@b.com",
+        # Compartida: la ve el equipo, y aun así solo la borra su dueño.
+        visibility="organization",
     )
 
     assert add_entry(entry) is not None

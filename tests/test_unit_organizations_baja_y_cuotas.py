@@ -6,7 +6,6 @@ Cómo quedan las filas tras una baja, contra Postgres: ``test_baja_miembro_integ
 from __future__ import annotations
 
 import asyncio
-import inspect
 from datetime import UTC, datetime
 from typing import Any
 
@@ -313,8 +312,27 @@ def test_el_escalon_de_rol_solo_deja_pasar_a_los_gestores(
     assert "admin" in exc.value.detail and "owner" in exc.value.detail
 
 
-def test_todas_las_rutas_de_webhooks_de_organizacion_exigen_gestor() -> None:
-    """Ninguna ruta por organización queda con el escalón de rol sin poner."""
-    fuente = inspect.getsource(rutas_webhooks)
-    assert "Depends(require_organization())" not in fuente
-    assert "Depends(require_organization(write=True))" not in fuente
+@pytest.mark.parametrize("rol", ["member", "viewer"])
+def test_todas_las_rutas_de_webhooks_de_organizacion_exigen_gestor(
+    monkeypatch: pytest.MonkeyPatch, rol: str
+) -> None:
+    """Recorre el router, así que una ruta nueva sin el escalón de rol también cae aquí."""
+    # Las dos que no son de una organización: el catálogo y la vista de la instancia.
+    ajenas = {"/webhooks/event-types", "/webhooks/global"}
+    alta = {"name": "Slack", "url": "https://hooks.example.com/x", "event_types": ["*"]}
+    monkeypatch.setattr(tenancy, "resolve_organization", lambda *_a, **_k: (5, rol))
+    sesion = {"user_id": 1, "scopes": ["*"], "auth_method": "session"}
+    monkeypatch.setitem(app.dependency_overrides, require_any_auth, lambda: sesion)
+    cliente = TestClient(app)
+
+    codigos: dict[str, int] = {}
+    for ruta in rutas_webhooks.router.routes:
+        if ruta.path in ajenas:
+            continue
+        (metodo,) = ruta.methods
+        url = "/api/v1" + ruta.path.format(webhook_id=1, delivery_id=1)
+        cuerpo = {"POST": alta, "PATCH": {"active": False}}.get(metodo)
+        codigos[f"{metodo} {ruta.path}"] = cliente.request(metodo, url, json=cuerpo).status_code
+
+    assert "POST /webhooks/{webhook_id}/rotate-secret" in codigos
+    assert codigos == dict.fromkeys(codigos, 403)

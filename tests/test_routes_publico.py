@@ -61,7 +61,8 @@ def test_las_rutas_publicas_no_piden_credenciales_y_declaran_cache(client, corpu
     """Un 401 metería en Google un muro de login; sin caché, el tráfico va a Postgres."""
     respuesta = client.get(ruta)
     assert respuesta.status_code == 200
-    assert respuesta.headers.get("Cache-Control")
+    # `s-maxage` y no la cabecera a secas: el middleware de ETag pone `no-cache` a todo.
+    assert "s-maxage" in respuesta.headers["Cache-Control"]
 
 
 @pytest.mark.parametrize(

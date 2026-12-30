@@ -8,7 +8,6 @@ from unittest.mock import patch
 import joblib
 import pytest
 
-from db.model_registry import feedbacks_since_last_train, register_version
 from scheduler.concept_drift import compute_psi, maybe_retrain_classifier
 from services.ml.sap_classifier import SAPClassifier
 
@@ -27,23 +26,19 @@ def test_el_reentrenamiento_pendiente_dice_que_version_sigue_activa(monkeypatch)
     assert result["retrain_pendiente"] is True
 
 
-def test_las_etiquetas_anteriores_a_registrar_la_version_no_cuentan(tmp_db):
-    with tmp_db[0].connect() as c:
-        c.execute(
-            "INSERT INTO ml_feedback (expediente, relevante, created_at) "
-            "VALUES ('A', 1, '2000-01-01T00:00:00')"
-        )
-    assert feedbacks_since_last_train("sap") == 1
-    register_version(name="sap", path="p", sha256="s", activate=True)
-    assert feedbacks_since_last_train("sap") == 0
-
-
 def _ventana(n: int, paso: int) -> list[dict[str, float]]:
     return [{"importe": float(i * paso)} for i in range(1, n + 1)]
 
 
 @pytest.mark.parametrize(
-    "ventanas", [ImportError, [[], []], [_ventana(49, 1000), _ventana(4, 1500)]], ids=str
+    "ventanas",
+    [
+        ImportError,
+        [[], []],
+        [_ventana(9, 1000), _ventana(19, 1500)],
+        [_ventana(49, 1000), _ventana(4, 1500)],
+    ],
+    ids=["no_se_puede_cargar", "vacias", "referencia_corta", "actual_corta"],
 )
 def test_el_psi_sin_datos_suficientes_es_cero(ventanas):
     with patch("services.licitaciones.load_drift_window", side_effect=ventanas):

@@ -17,19 +17,23 @@ function montar(data = DATOS) {
   return (columna: string) => screen.getByRole("columnheader", { name: columna });
 }
 
+/** La primera columna, en el orden en que están las filas. */
+const nombres = () => screen.queryAllByText(/^(Alpha|Beta)$/).map((celda) => celda.textContent);
+
 describe("DataTable", () => {
   it("pinta cada fila y ordena al pulsar la cabecera; el orden lo anuncia aria-sort, no el icono", () => {
     const cabecera = montar();
-    expect(screen.getByText("Beta")).toBeInTheDocument();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(nombres()).toEqual(["Beta", "Alpha"]);
     const nombre = cabecera("Nombre");
     expect(nombre).toHaveAttribute("aria-sort", "none");
     expect(nombre).toHaveClass("group");
     expect(nombre.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(nombre);
     expect(nombre).toHaveAttribute("aria-sort", "ascending");
+    expect(nombres()).toEqual(["Alpha", "Beta"]);
     fireEvent.click(nombre);
     expect(nombre).toHaveAttribute("aria-sort", "descending");
+    expect(nombres()).toEqual(["Beta", "Alpha"]);
   });
 
   it("ordena también con Intro; una columna numérica empieza por el mayor", () => {
@@ -37,6 +41,11 @@ describe("DataTable", () => {
     expect(valor).toHaveAttribute("aria-sort", "none");
     fireEvent.keyDown(valor, { key: "Enter" });
     expect(valor).toHaveAttribute("aria-sort", "descending");
+    // Los datos ya venían en orden descendente: solo el segundo Intro mueve filas.
+    expect(nombres()).toEqual(["Beta", "Alpha"]);
+    fireEvent.keyDown(valor, { key: "Enter" });
+    expect(valor).toHaveAttribute("aria-sort", "ascending");
+    expect(nombres()).toEqual(["Alpha", "Beta"]);
   });
 
   it("shows the empty message when there is no data", () => {

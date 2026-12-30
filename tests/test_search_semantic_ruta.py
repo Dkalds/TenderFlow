@@ -209,6 +209,18 @@ def test_el_log_no_lleva_el_texto_de_la_consulta(motor: _MotorFalso) -> None:
     assert llamada.kwargs["q_len"] == len("consultoría secreta SAP")
 
 
+def test_lo_que_devuelve_el_motor_llega_a_la_respuesta(motor: _MotorFalso) -> None:
+    """La ruta no cruza campos ni pierde el score ni la fuente del motor."""
+    motor.fused = []
+    motor.texto = [_hit("B", organo_contratacion="AEAT", importe=120_000.0, score=0.95)]
+    resp = _buscar("SAP S/4HANA", top_k=7)
+
+    assert (resp.q, resp.top_k, resp.source) == ("SAP S/4HANA", 7, SOURCE_FTS)
+    (hit,) = resp.hits
+    assert (hit.id_externo, hit.titulo) == ("B", "Licitación B")
+    assert (hit.organo_contratacion, hit.importe, hit.score) == ("AEAT", 120_000.0, 0.95)
+
+
 def test_los_campos_internos_del_motor_no_salen(motor: _MotorFalso) -> None:
     """``chunks`` es el fragmento entero, para que ``/ask`` lo cite."""
     motor.fused, motor.texto = [], [_hit("B", chunks=[{"texto": "fragmento entero"}])]

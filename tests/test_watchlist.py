@@ -84,15 +84,23 @@ _LIC = {"id_externo": "LIC-001", "titulo": "Sistema SAP", "cpv": "48000000"}
 
 
 @pytest.mark.parametrize(
-    ("entradas", "marcadas"),
-    [([], []), ([_entrada(1, email=None)], [1]), ([_entrada(3)], [3])],
+    ("entradas", "candidatas", "marcadas"),
+    [
+        ([], {}, []),
+        # Aunque tenga coincidencias: sin correo no hay a quién avisar.
+        ([_entrada(1, email=None)], {1: [_LIC]}, [1]),
+        ([_entrada(3)], {}, [3]),
+    ],
     ids=["watchlist_vacia", "sin_correo", "sin_coincidencias"],
 )
 def test_sin_a_quien_o_sin_que_avisar_no_hay_evento(
-    instancia: MagicMock, entradas: list[dict[str, Any]], marcadas: list[int]
+    instancia: MagicMock,
+    entradas: list[dict[str, Any]],
+    candidatas: dict[int, list[dict[str, Any]]],
+    marcadas: list[int],
 ) -> None:
     instancia.list_entries_por_clave.return_value = entradas
-    instancia.candidatas.return_value = {}
+    instancia.candidatas.return_value = candidatas
 
     assert watchlist_alerts.check_and_notify() == 0
 
@@ -144,7 +152,7 @@ def test_inmediatas_y_digest_van_en_eventos_separados_y_un_fallo_no_frena_al_otr
 
 
 def test_send_pending_digests_invalid_frequency() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="hourly"):
         watchlist_alerts.send_pending_digests("hourly")
 
 

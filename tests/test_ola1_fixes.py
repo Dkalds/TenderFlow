@@ -20,7 +20,16 @@ def auth(api_db):
     return {"X-API-Key": clave_de_prueba("test-ola1", scopes="*", user_id=dueno)}
 
 
-def test_feedback_con_la_misma_clave_devuelve_la_respuesta_guardada(client, auth):
+def _filas_de_feedback(db, expediente: str) -> int:
+    """Lo que importa de la clave: estas filas entrenan los clasificadores."""
+    with db.connect_read() as c:
+        (n,) = c.execute(
+            "SELECT COUNT(*) FROM ml_feedback WHERE expediente = %s", (expediente,)
+        ).fetchone()
+    return int(n)
+
+
+def test_feedback_con_la_misma_clave_devuelve_la_respuesta_guardada(client, auth, db):
     headers = {**auth, "Idempotency-Key": "test-idem-fb-001"}
     body = {"expediente": "PRO/2024/IDM1", "relevante": True, "nota": "test"}
 
@@ -28,14 +37,16 @@ def test_feedback_con_la_misma_clave_devuelve_la_respuesta_guardada(client, auth
 
     assert (r1.status_code, r2.status_code) == (201, 201)
     assert r1.json()["stored_at"] == r2.json()["stored_at"]
+    assert _filas_de_feedback(db, "PRO/2024/IDM1") == 1
 
 
-def test_feedback_sin_clave_admite_repetir(client, auth):
+def test_feedback_sin_clave_admite_repetir(client, auth, db):
     body = {"expediente": "PRO/2024/NOKEY", "relevante": False, "nota": ""}
 
     r1, r2 = (client.post("/api/v1/feedback", json=body, headers=auth) for _ in range(2))
 
     assert (r1.status_code, r2.status_code) == (201, 201)
+    assert _filas_de_feedback(db, "PRO/2024/NOKEY") == 2
 
 
 def test_webhook_idempotente_sin_guardar_el_secreto_ni_admitir_otro_cuerpo(

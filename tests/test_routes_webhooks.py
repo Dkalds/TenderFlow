@@ -2,20 +2,23 @@
 
 Un webhook es de una **organización** (S4.2): lo gestiona quien la administra, y para
 las demás no existe. Fuera de aquí: el recorrido (``test_escenario_webhooks.py``,
-CU-33), los rechazos SSRF y por scope (``test_api.py``) y la ``Idempotency-Key``
-(``test_ola1_fixes.py``).
+CU-33), los rechazos SSRF y por scope (``test_api.py``) y la repetición de un alta con la
+misma ``Idempotency-Key`` (``test_ola1_fixes.py``).
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
 
-from db.database import connect_read
+from api.app import app
+from db.database import connect, connect_read
 from db.repositories.webhooks import WebhookRepository, crear_entrega
 from db.users import set_admin
 from shared import crypto
@@ -127,6 +130,73 @@ def test_event_types_lista_el_catalogo_completo(ana):
         "adjudicacion.*",
     }
     assert set(catalogo["formatos"]) == set(FORMATOS)
+
+
+# ── Idempotency-Key: la reserva se libera, caduca y es de quien la hizo ──────
+
+
+@pytest.mark.parametrize(
+    "fallo",
+    [
+        pytest.param({"side_effect": RuntimeError("bd caída")}, id="el_alta_lanza"),
+        pytest.param({"return_value": (0, "")}, id="sin_secreto"),
+    ],
+)
+def test_un_alta_fallida_no_deja_la_clave_bloqueada(api_db, fallo):
+    """Repetir la misma petición con la misma clave crea el webhook, no da 409."""
+    ana = abrir_sesion("ana@example.com", TestClient(app, raise_server_exceptions=False))
+
+    def _alta(codigo: int) -> Any:
+        return exigir(
+            ana.client.post(
+                "/api/v1/webhooks",
+                json={"name": "hook", "url": _URL, "event_types": ["*"]},
+                headers={**ana.cab, "Idempotency-Key": "alta-que-falla-001"},
+            ),
+            codigo,
+        )
+
+    with patch("api.routes.webhooks._repo.create", **fallo):
+        _alta(500)
+
+    creado = _alta(201)
+    assert [w["id"] for w in exigir(ana.get("/webhooks"))] == [creado["id"]]
+
+
+_CLAVE = ("clave", "webhook.create:u")
+
+
+def _reservar(token: str) -> tuple[bool, dict[str, Any]]:
+    return WebhookRepository().idempotency_reserve(*_CLAVE, "huella", token, 60)
+
+
+def test_solo_quien_reservo_la_clave_puede_liberarla(api_db):
+    """Con un token ajeno, dos altas simultáneas acabarían creando dos webhooks."""
+    repo = WebhookRepository()
+    assert _reservar("t1")[0] is True
+
+    repo.idempotency_release(*_CLAVE, "t2")
+    assert _reservar("t2")[0] is False
+
+    repo.idempotency_release(*_CLAVE, "t1")
+    assert _reservar("t2")[0] is True
+
+
+def test_una_reserva_huerfana_caduca_y_su_dueno_ya_no_puede_cerrarla(api_db):
+    repo = WebhookRepository()
+    assert _reservar("viejo")[0] is True
+    assert _reservar("nuevo")[0] is False, "una reserva reciente no se puede quitar"
+
+    hace_dos_minutos = (datetime.now(UTC) - timedelta(minutes=2)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE idempotency_keys SET created_at = %s", (hace_dos_minutos,))
+    assert _reservar("nuevo")[0] is True
+
+    assert repo.idempotency_finalize(*_CLAVE, "viejo", {"id": 1}) is False
+    pendiente = {"_pending": True, "_request_fingerprint": "huella", "_reservation_token": "nuevo"}
+    assert _reservar("otro") == (False, pendiente)
+    assert repo.idempotency_finalize(*_CLAVE, "nuevo", {"id": 2}) is True
+    assert _reservar("otro") == (False, {"id": 2})
 
 
 # ── Tenencia: lo que no es de la organización no existe ──────────────────────

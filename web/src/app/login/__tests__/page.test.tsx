@@ -22,7 +22,7 @@ vi.mock("@/lib/auth", () => ({ useSession: () => sesion.actual }));
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
-import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
+import { apiResponde, cuerpoEnviado, escrituras } from "@/test/respuesta-api";
 
 const CORREO = "persona@example.test";
 const CLAVE = "NuevaClave2026"; // pragma: allowlist secret
@@ -212,6 +212,7 @@ describe("alta con correo y contraseña", () => {
 
     expect(await screen.findByText("Las contraseñas no coinciden")).toHaveAttribute("id", "confirm-password-error");
     expect(campo("confirm-password")).toHaveAttribute("aria-invalid", "true");
+    expect(campo("confirm-password")).toHaveAttribute("aria-describedby", "confirm-password-error");
     expect(campo("password")).not.toHaveAttribute("aria-invalid");
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -322,6 +323,22 @@ describe("lo que trae la URL", () => {
     pintar(`error=${codigo}`);
     expect(screen.getByRole("alert")).toHaveTextContent(texto);
   });
+});
+
+it.each([
+  ["con «?invitacion=» manda ese token a aceptar", "invitacion=tok3n", [{ token: "tok3n" }]],
+  ["sin invitación no canjea nada", "", []],
+])("al entrar, %s", async (_caso, conQuery, canjes) => {
+  const fetchMock = apiResponde(200, { user_id: 1 });
+  pintar(conQuery);
+  entrar();
+
+  // El destino se fija después del canje: cuando el botón vuelve a estar activo, ya ha terminado.
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled());
+  expect(escrituras(fetchMock).filter(([, url]) => url.endsWith("/invitations/accept"))).toEqual(
+    canjes.map((cuerpo) => ["POST", "/api/v1/organizations/invitations/accept", cuerpo]),
+  );
 });
 
 describe("gate del segundo factor («?mfa=required»)", () => {

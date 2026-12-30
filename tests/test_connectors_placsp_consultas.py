@@ -19,6 +19,7 @@ from db.repositories.aggregates import AggregateRepository
 from db.repositories.licitaciones import LicitacionRepository
 from scraper.connectors import placsp_consultas as consultas
 from scraper.connectors.base import RawNotice, run_connector
+from scraper.puerta_tecnologica import MOTIVO_CPV_TI
 from services.classification import ESTADOS_PRE_LICITACION
 from shared.estados import ESTADOS_CERRADOS
 from tests.conectores_comun import entradas_atom, servir_feed
@@ -79,13 +80,18 @@ def test_una_consulta_anulada_se_guarda_cerrada():
 
 
 def test_entra_por_cpv_del_universo_con_el_organo_del_bloque_de_la_consulta():
-    lic = _licitacion(entradas_atom(_FICHERO)[_ATRM])
+    """La entrada real entra por keyword: se le cambia el objeto por uno sin ninguna."""
+    raw = entradas_atom(_FICHERO)[_ATRM]
+    raw.payload[0].find(".//{*}ProcurementProject/{*}Name").text = "Servicio de asistencia"
+    lic = _licitacion(raw)
 
+    assert lic.titulo == "Servicio de asistencia"
     assert lic.id_externo == _ID_ATRM
     assert lic.organo_contratacion == "Agencia Tributaria de la Región de Murcia (ATRM)"
     assert lic.organo_ref_fuente == "21261630169923"
     assert lic.cpv == "72263000"
-    assert lic.inclusion_reason in ("keyword", "cpv_ti")
+    assert lic.inclusion_reason == MOTIVO_CPV_TI
+    assert lic.tecnologia is None
 
 
 @pytest.mark.parametrize("posicion", [_MICROSCOPIO, _PLANTAS_DE_AGUA])

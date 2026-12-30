@@ -72,4 +72,4 @@ def test_el_indice_de_la_analitica_es_uno_valido_y_lleva_sus_columnas() -> None:
             "AND c.relnamespace = current_schema()::regnamespace"
         ).fetchall()
     assert (nombre, valido) == ("idx_lic_analitica", True)
-    assert definicion.endswith(f"INCLUDE ({', '.join(COLUMNAS_CUBIERTAS)})")
+    assert definicion.endswith(f"(fecha_publicacion) INCLUDE ({', '.join(COLUMNAS_CUBIERTAS)})")

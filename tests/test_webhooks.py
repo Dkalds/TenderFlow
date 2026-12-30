@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from config import settings
 from db import webhooks as wh
 from db.database import connect
 from db.repositories.webhooks import WebhookRepository, pendientes_de_reintento
@@ -129,6 +130,19 @@ def test_un_destino_privado_se_rechaza_tambien_al_entregar(post, url):
     assert _entregar(webhook_id) is False
     post.assert_not_called()
     assert _leer(webhook_id)["failure_count"] == 1
+
+
+@pytest.mark.parametrize("entorno", ["prod", "staging"])
+def test_sin_lista_de_hosts_no_sale_nada_en_produccion(post, monkeypatch, entorno):
+    """Con la lista vacía, la validación de URL aceptaría cualquier host público."""
+    webhook_id, _ = _crear()
+    monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
+    monkeypatch.setattr(settings, "ENV", entorno)
+
+    assert _entregar(webhook_id) is False
+    post.assert_not_called()
+    # Tampoco queda en cola: el reintento la sacaría después.
+    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == []
 
 
 def test_el_reintento_reenvia_la_misma_entrega_con_su_sello_original(post, monkeypatch):

@@ -51,8 +51,14 @@ def test_rechaza_un_kid_desconocido(clave_rsa):
         # `hmac.compare_digest` con `str` lanza TypeError ante un no ASCII.
         pytest.param({"iss": "https://login.microsoftonline.com/ñ/v2.0"}, id="iss-no-ascii"),
         pytest.param({"aud": "otra-aplicacion"}, id="audiencia-ajena"),
+        pytest.param({"aud": [CLIENT_ID, "otra"]}, id="varias-audiencias-sin-azp"),
+        # Emitido para otra aplicación, aunque nos nombre entre las audiencias.
+        pytest.param({"aud": [CLIENT_ID, "otra"], "azp": "otra"}, id="azp-ajeno"),
         pytest.param({"nonce": "otro"}, id="nonce-distinto"),
+        pytest.param({"sub": ""}, id="sub-vacio"),
         pytest.param({"exp": int(time.time()) - 3600}, id="caducado"),
+        pytest.param({"exp": "mañana"}, id="exp-ilegible"),
+        pytest.param({"exp": None}, id="exp-nulo"),
         # El correo tiene que constar como verificado (ADR-037), y solo vale el
         # booleano JSON: ante una cadena o un número se rechaza.
         pytest.param({"xms_edov": None}, id="sin-xms_edov"),
@@ -63,6 +69,15 @@ def test_rechaza_un_kid_desconocido(clave_rsa):
 )
 def test_rechaza_un_token_firmado_con_un_claim_que_no_cuadra(clave_rsa, cambios):
     assert _verificar(firmar(clave_rsa, claims_de_entra(**cambios))) is None
+
+
+@pytest.mark.parametrize(
+    "cambios",
+    [{"aud": [CLIENT_ID]}, {"aud": [CLIENT_ID, "otra"], "azp": CLIENT_ID}],
+    ids=["lista-con-una-audiencia", "azp-propio"],
+)
+def test_admite_una_lista_de_audiencias_emitida_para_la_aplicacion(clave_rsa, cambios):
+    assert _verificar(firmar(clave_rsa, claims_de_entra(**cambios))) is not None
 
 
 @pytest.mark.parametrize(

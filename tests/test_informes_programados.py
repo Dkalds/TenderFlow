@@ -283,6 +283,9 @@ def test_el_paso_no_lanza_aunque_el_envio_falle(equipo: tuple[int, int], enviar:
 
     assert _run_informes_programados() == "ok"
     enviar.assert_called_once()
+    fila = report_schedules.get(equipo[1])
+    assert fila is not None
+    assert fila["ultimo_envio_at"] is None, "la ventana quedó sellada: no habrá reintento"
 
 
 @pytest.mark.parametrize(

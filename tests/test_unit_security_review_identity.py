@@ -11,14 +11,13 @@ import asyncio
 import inspect
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import httpx2 as httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-import api.routes.admin_users as admin_users
 import api.routes.auth as auth_routes
 import api.routes.me as me_routes
 from api.routes.analytics import router as analytics_router
@@ -67,7 +66,7 @@ def test_el_bypass_no_es_un_parametro_de_la_dependencia() -> None:
 def _pedir(metodo: str, ruta: str, *, csrf: bool = False, **kwargs: Any) -> httpx.Response:
     """Contra los routers reales, sin el middleware ni la BD de ``api.app``."""
     app = FastAPI()
-    for router in (analytics_router, exports_router, auth_routes.router):
+    for router in (analytics_router, exports_router, auth_routes.router, me_routes.router):
         app.include_router(router)
     cabeceras = {"X-CSRF-Token": comun._csrf_for_session(_SESSION_TOKEN)} if csrf else {}
     client = TestClient(app, cookies={"session": _SESSION_TOKEN}, headers=cabeceras)
@@ -105,26 +104,6 @@ def test_totp_verify_exige_csrf_tambien_con_mfa_pendiente(monkeypatch: pytest.Mo
     resp = _pedir("POST", "/auth/totp/verify", json={"code": "123456"})
     assert resp.status_code == 403
     assert "CSRF" in resp.json()["detail"]
-
-
-def test_la_baja_administrativa_audita_cuantas_credenciales_cerro() -> None:
-    cuentas = {"revoke_all_sessions": 2, "revoke_all_api_keys_for_user": 3, "revocar_tokens_mcp": 1}
-    with patch.multiple(
-        admin_users,
-        get_user_by_id=MagicMock(return_value={"id": 5}),
-        deactivate_user=MagicMock(),
-        log_event=(auditoria := MagicMock()),
-        **{nombre: MagicMock(return_value=n) for nombre, n in cuentas.items()},
-    ):
-        baja = admin_users.DeactivateBody(action="deactivate")
-        assert admin_users.admin_deactivate_user(5, baja, admin={"user_id": 1}).status == "ok"
-
-    assert auditoria.call_args.kwargs["detail"] == {
-        "action": "deactivate",
-        "sessions_revoked": 2,
-        "api_keys_revoked": 3,
-        "mcp_tokens_revoked": 1,
-    }
 
 
 def test_sin_lista_de_admins_oauth_no_retira_ni_lo_que_concedio(
@@ -183,9 +162,17 @@ def test_no_se_rota_lo_que_no_se_puede(
     claves.create_api_key.assert_not_called()
 
 
-def test_rotar_usa_step_up_de_sesion() -> None:
-    ctx = inspect.signature(me_routes.rotate_my_key).parameters["ctx"]
-    assert ctx.default.dependency.__name__ == "require_recent_session"
+def test_rotar_con_la_sesion_antigua_da_403(
+    monkeypatch: pytest.MonkeyPatch, claves: MagicMock
+) -> None:
+    """El 201 con la sesión recién abierta está en ``tests/test_me_keys_revocar.py``."""
+    _sesion(monkeypatch, user_id=4, id=4, mfa_required=False)  # autenticada el 2026-08-02
+
+    resp = _pedir("POST", "/me/keys/rotate?key_id=11", csrf=True)
+
+    assert resp.status_code == 403
+    assert "Reauthenticate" in resp.json()["detail"]  # y no el 403 del CSRF
+    claves.create_api_key.assert_not_called()
 
 
 @pytest.mark.parametrize(

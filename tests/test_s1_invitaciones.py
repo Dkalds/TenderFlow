@@ -193,6 +193,21 @@ def test_reenviar_emite_un_token_nuevo_e_invalida_el_anterior(equipo, invitacion
     assert svc.accept_invitation_token(invitada, _INVITADA, nuevo).id == equipo[1]
 
 
+@pytest.mark.parametrize("cierre", ["revocada", "aceptada"])
+def test_una_invitacion_cerrada_no_se_puede_reenviar(equipo, invitacion, correos, cierre):
+    """Reenviarla la resucitaría con un token nuevo."""
+    if cierre == "revocada":
+        svc.revoke_invitation(*equipo, invitacion.id)
+    else:
+        svc.accept_invitations_for_email(crear_usuario(_INVITADA), _INVITADA)
+
+    with pytest.raises(svc.OrganizationInvitationNotFoundError):
+        svc.resend_invitation(*equipo, invitacion.id)
+
+    assert len(correos) == 1
+    assert OrganizationRepository().list_invitations(equipo[1]) == []
+
+
 def test_aceptar_no_degrada_al_owner(equipo):
     owner, organization_id = equipo
     svc.create_invitation(*equipo, "owner@example.test", "viewer")

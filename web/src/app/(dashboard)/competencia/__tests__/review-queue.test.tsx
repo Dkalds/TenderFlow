@@ -5,7 +5,7 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError } from "@/lib/api-client";
 import { conProveedores } from "@/test/proveedores";
 import { ReviewQueue } from "../_components/review-queue";
@@ -86,6 +86,20 @@ function ColaEnVivo() {
   });
 }
 
+/** El hook con «Deshacer» a mano: en la app lo ofrece el toast, no la cola. */
+function ColaConDeshacer({ onCommitError }: { onCommitError?: () => void }) {
+  const { items, decidir, deshacer } = useReviewQueue({ enabled: true, onCommitError });
+  return (
+    <>
+      {items.map((item) => (
+        <p key={item.id}>{item.nombre_original}</p>
+      ))}
+      <button onClick={() => decidir([1], true)}>Unir la primera</button>
+      <button onClick={deshacer}>Deshacer</button>
+    </>
+  );
+}
+
 const pintar = (ui: React.ReactElement = <ColaEnVivo />) => render(ui, { wrapper: conProveedores() });
 const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const cerrarVentana = () => vi.advanceTimersByTimeAsync(UNDO_MS + 10);
@@ -101,6 +115,46 @@ it.each([
   ["un NIF que la fuente no trae es ausencia, no contradicción", BABEL, false],
 ])("nifEnConflicto: %s", (_, item, conflicto) => {
   expect(nifEnConflicto(item)).toBe(conflicto);
+});
+
+describe("ventana de deshacer", () => {
+  const PRIMERA = "INDRA SISTEMAS S.A";
+
+  async function decidirLaPrimera(onCommitError?: () => void) {
+    const { unmount } = pintar(<ColaConDeshacer onCommitError={onCommitError} />);
+    await screen.findByText(PRIMERA);
+    pulsar("Unir la primera");
+    expect(screen.queryByText(PRIMERA)).toBeNull();
+    expect(apiMutate).not.toHaveBeenCalled();
+    return unmount;
+  }
+
+  it("deshacer dentro del plazo devuelve la fila y no escribe nada, tampoco al vencer", async () => {
+    await decidirLaPrimera();
+    pulsar("Deshacer");
+    expect(screen.getByText(PRIMERA)).toBeInTheDocument();
+
+    await act(cerrarVentana);
+    expect(apiMutate).not.toHaveBeenCalled();
+  });
+
+  it("salir de la pantalla dentro del plazo manda la decisión, no la pierde", async () => {
+    const unmount = await decidirLaPrimera();
+    unmount();
+    expect(apiMutate.mock.calls).toEqual([["POST", "/api/v1/empresas/reviews/1", { accept: true }]]);
+  });
+
+  it("si la escritura falla, la fila vuelve y se avisa una vez", async () => {
+    const onCommitError = vi.fn();
+    await decidirLaPrimera(onCommitError);
+    apiMutate.mockRejectedValueOnce(new ApiError(500, "caída"));
+
+    await act(cerrarVentana);
+
+    expect(apiMutate).toHaveBeenCalledTimes(1);
+    expect(onCommitError).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(PRIMERA)).toBeInTheDocument();
+  });
 });
 
 describe("cola de revisión", () => {

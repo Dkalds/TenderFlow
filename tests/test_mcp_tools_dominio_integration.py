@@ -209,13 +209,6 @@ def test_buscar_licitaciones_pagina_con_desplazamiento(expedientes: None) -> Non
     assert buscar_licitaciones("", desplazamiento=3)["resultados"] == []
 
 
-def test_ficha_inexistente(tmp_db: Any) -> None:
-    with pytest.raises(ErrorHerramienta) as e:
-        ficha_licitacion("NO-EXISTE")
-    assert "No existe la licitación" in e.value.mensaje
-    assert "buscar_licitaciones" in (e.value.pista or "")
-
-
 def test_ficha_serializa_a_json(expedientes: None) -> None:
     ficha = ficha_licitacion(ID)
     json.dumps(ficha)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from services.analytics.scoring import evaluar_elegibilidad_lote
 
@@ -44,6 +45,44 @@ def test_contrato_basado_en_marco_marca_no_elegible_si_nif_no_admitido() -> None
     assert "admitidos" in resultado["EXP-BASADO-NO"][1][0]
     assert resultado["EXP-BASADO-SI"] == ("sin_impedimentos", [])
     assert resultado["EXP-BASADO-SIN-NIF"][0] == "revisar"
+
+
+@pytest.mark.parametrize(
+    ("nifs_org", "marco_ref", "motivo"),
+    [
+        pytest.param(set(), "ted:100-2026", "declara tu NIF", id="organizacion-sin-nif"),
+        pytest.param(
+            {"B12345678"},  # pragma: allowlist secret
+            "ted:999-2026",
+            "solo pueden ofertar las empresas admitidas",
+            id="marco-sin-admitidos-conocidos",
+        ),
+        pytest.param(
+            {"B12345678"},  # pragma: allowlist secret
+            None,
+            "solo pueden ofertar las empresas admitidas",
+            id="marco-sin-identificar",
+        ),
+    ],
+)
+def test_sin_dato_para_comprobar_la_admision_se_revisa_y_no_se_descarta(
+    nifs_org: set[str], marco_ref: str | None, motivo: str
+) -> None:
+    """«Solo elegibles» oculta los ``no_elegible``: sin evidencia no se afirma (ADR-014)."""
+    df = pd.DataFrame(
+        [{"id_externo": "EXP", "sistema_contratacion": "basado_marco", "marco_ref": marco_ref}]
+    )
+    resultado = evaluar_elegibilidad_lote(
+        df,
+        nifs_org=nifs_org,
+        mejor_facturacion=None,
+        umbrales_economicos={},
+        admitidos_marcos={"ted:100-2026": ({"A99999999"}, False)},
+    )
+
+    estado, motivos = resultado["EXP"]
+    assert estado == "revisar"
+    assert len(motivos) == 1 and motivo in motivos[0]
 
 
 def test_solvencia_economica_oficial_superior_a_facturacion_marca_no_elegible() -> None:

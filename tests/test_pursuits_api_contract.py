@@ -150,6 +150,7 @@ def test_pursuits_create_list_detail_and_metrics(client, sesion):
     assert exigir(client.get(_PURSUITS, params=en))["total"] == 1
     detail = exigir(client.get(f"{_PURSUITS}/{creada['id']}", params=en))
     assert len(detail["events"]) == 1
+    # Registrada después de /pursuits/{pursuit_id}, esta ruta daría 422.
     assert exigir(client.get(f"{_PURSUITS}/metrics", params=en))["pursuits_identified"] == 1
 
 

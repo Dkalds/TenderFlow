@@ -147,13 +147,14 @@ describe("formatDate", () => {
     expect(formatDate(fecha)).toBe(EMPTY);
   });
 
-  it.each([
-    [new Date(2024, 0, 15), undefined, "15 ene 2024"],
-    [new Date(2025, 11, 25), "es-ES", "25 dic 2025"],
-    ["2023-06-01", "es-ES", "1 jun 2023"],
-    [new Date(2024, 5, 1), "en-US", "Jun 1, 2024"],
-  ])("%s en %s es %s", (fecha, idioma, texto) => {
-    expect(formatDate(fecha, idioma)).toBe(texto);
+  // Los `Date` se construyen en hora local y valen en cualquier zona; el texto
+  // ISO es medianoche UTC y lleva la suya.
+  it.each<[string, Parameters<typeof formatDate>, string]>([
+    ["un Date", [new Date(2024, 0, 15)], "15 ene 2024"],
+    ["un texto ISO", ["2023-06-01", "es-ES", "Europe/Madrid"], "1 jun 2023"],
+    ["otro idioma", [new Date(2024, 5, 1), "en-US"], "Jun 1, 2024"],
+  ])("%s", (_caso, args, texto) => {
+    expect(formatDate(...args)).toBe(texto);
   });
 });
 

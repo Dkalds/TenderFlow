@@ -37,13 +37,12 @@ def test_los_pasos_corren_en_orden_y_solo_dlq_retry_recibe_el_carril(pasos: Magi
 
 
 def test_post_ingestion_step_failure_continues(pasos: MagicMock) -> None:
+    # De ``ml_scoring`` no depende ningún otro paso (``STEP_DEPS``).
     pasos.ml_scoring.side_effect = RuntimeError("boom")
     with patch("scheduler.pipeline_cierre._notify_step_failure"):
         results = _run_post_ingestion_steps()
 
-    assert results["ml_scoring"] == "error"
-    assert results["kpi_precompute"] == "ok"
-    assert results["aggregates_precompute"] == "ok"
+    assert results == dict.fromkeys(CANONICAL_STEPS, "ok") | {"ml_scoring": "error"}
 
 
 @pytest.mark.parametrize(

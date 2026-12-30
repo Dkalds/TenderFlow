@@ -48,10 +48,12 @@ def test_auth_context_has_scope(scopes, pedido, concede):
 
 
 def test_una_clave_creada_se_puede_revocar(api_db):
-    token = clave_de_prueba("revoke-test", expires_days=30)
-    assert len(token) > 10
-    assert auth.revoke_api_key(auth.hash_api_key(token)) is True
+    clave = auth.hash_api_key(clave_de_prueba("revoke-test"))
+
     assert auth.revoke_api_key("0" * 64) is False
+    assert ApiKeyRepository().get_by_hash(clave) is not None
+    assert auth.revoke_api_key(clave) is True
+    assert ApiKeyRepository().get_by_hash(clave) is None
 
 
 # Ninguna clave nace sin dueño ni sin caducidad. Sin Postgres: la comprobación va
@@ -81,15 +83,20 @@ def test_create_api_key_sin_user_id_es_type_error():
         auth.create_api_key("sin-dueno")  # type: ignore[call-arg]  # es justo lo que se prueba
 
 
-def test_create_api_key_sin_ttl_usa_la_caducidad_por_defecto(insertar):
+@pytest.mark.parametrize(
+    ("ttl", "dias"),
+    [({}, settings.API_KEY_DEFAULT_TTL_DAYS), ({"expires_days": 30}, 30)],
+    ids=["por-defecto", "la-pedida"],
+)
+def test_create_api_key_guarda_la_caducidad_pedida_o_la_de_por_defecto(insertar, ttl, dias):
     antes = datetime.now(UTC)
-    auth.create_api_key("con-dueno", user_id=7)
+    auth.create_api_key("con-dueno", user_id=7, **ttl)
 
     insertar.assert_called_once()
     fila = insertar.call_args.kwargs
     assert fila["user_id"] == 7
     caduca = datetime.fromisoformat(str(fila["expires_at"]))
-    esperado = antes + timedelta(days=settings.API_KEY_DEFAULT_TTL_DAYS)
+    esperado = antes + timedelta(days=dias)
     assert abs((caduca - esperado).total_seconds()) < 60
 
 

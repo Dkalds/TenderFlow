@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-import pytest
-
 from scraper.codice_parser import NS
 from tests.feeds import parse_feed
 
@@ -48,10 +46,10 @@ def _feed(n: int) -> bytes:
     return f'<?xml version="1.0" encoding="UTF-8"?><feed {espacios}>{entradas}</feed>'.encode()
 
 
-@pytest.mark.parametrize("n", [100, 1000])
-def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos(n: int) -> None:
+def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos() -> None:
     """El parseo se vuelve cuadrático cuando un XPath deja de ser relativo a la entrada,
     y ese mismo fallo le da a todas las licitaciones los datos de la primera."""
+    n = 500
     licitaciones = [lic for lic, _adjudicaciones in parse_feed(_feed(n))]
 
     assert [
@@ -62,8 +60,7 @@ def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos(n: int) -> N
     ]
 
 
-@pytest.mark.parametrize("n", [100, 500])
-def test_escribir_n_licitaciones_no_cuesta_un_viaje_por_fila(n: int, tmp_db, monkeypatch) -> None:
+def test_escribir_n_licitaciones_no_cuesta_un_viaje_por_fila(tmp_db, monkeypatch) -> None:
     """Los viajes deciden el rendimiento del upsert contra una BD remota.
 
     Hoy son tres para cualquier N de hasta 500. El umbral es holgado a propósito:
@@ -72,6 +69,7 @@ def test_escribir_n_licitaciones_no_cuesta_un_viaje_por_fila(n: int, tmp_db, mon
     import db.upsert as up
     from db.database import Licitacion
 
+    n = 500
     viajes: list[str] = []
     conectar_de_verdad = up.connect
 

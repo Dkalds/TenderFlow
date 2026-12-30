@@ -46,8 +46,51 @@ class TestValidateOutboundUrl:
             )
 
     def test_no_hostname_raises(self):
-        with pytest.raises(ValueError):
-            validate_outbound_url("not-a-url")
+        with pytest.raises(ValueError, match="sin hostname"):
+            validate_outbound_url("https:///hook")
+
+    @pytest.mark.parametrize(
+        ("url", "allowed_hosts", "motivo"),
+        [
+            ("https://u:p@example.com/h", None, "credenciales"),  # pragma: allowlist secret
+            ("https://example.com/h#f", None, "fragmento"),
+            ("https://example.com:8443/h", None, "Puerto"),
+            ("https://api.github.com.evil.example/x", ["api.github.com"], "allowlist"),
+            ("https://evilexample.com/x", ["*.example.com"], "allowlist"),
+        ],
+        ids=[
+            "credenciales",
+            "fragmento",
+            "puerto",
+            "host_permitido_como_prefijo",
+            "comodin_sin_el_punto",
+        ],
+    )
+    def test_una_url_no_permitida_se_rechaza_por_su_motivo(
+        self, dns_publico, url, allowed_hosts, motivo
+    ):
+        with pytest.raises(ValueError, match=motivo):
+            validate_outbound_url(url, allowed_hosts=allowed_hosts)
+
+    def test_el_comodin_admite_un_subdominio(self, dns_publico):
+        url = "https://a.example.com/x"
+        assert validate_outbound_url(url, allowed_hosts=["*.example.com"]) == url
+
+    @pytest.mark.parametrize(
+        "direccion",
+        ["::ffff:10.0.0.7", "169.254.169.254", "::1", "100.64.0.1"],
+        ids=["ipv4_en_ipv6", "metadatos_de_la_nube", "loopback_ipv6", "cgnat"],
+    )
+    def test_un_nombre_que_resuelve_a_una_direccion_interna_se_rechaza(
+        self, monkeypatch, direccion
+    ):
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda *_a, **_k: [(socket.AF_UNSPEC, socket.SOCK_STREAM, 6, "", (direccion, 0))],
+        )
+        with pytest.raises(ResolucionRechazada):
+            validate_outbound_url("https://example.com/x")
 
     @pytest.mark.parametrize("validar", [validate_outbound_url, resolve_pinned_https_target])
     def test_la_ip_no_global_va_al_log_y_no_al_mensaje(self, monkeypatch, validar):

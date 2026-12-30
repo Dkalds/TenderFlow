@@ -255,6 +255,11 @@ def test_la_clave_de_reemision_junta_el_mismo_contrato(una: Any, otra: Any) -> N
     assert clave == republicacion_key(*otra)
 
 
+def test_la_clave_es_estable_entre_procesos() -> None:
+    """Un valor literal: con ``hash()`` el sitemap cambiaría de URL en cada regeneración."""
+    assert republicacion_key(*_CLAVE) == "organ a|7200||servei de manteniment"
+
+
 @pytest.mark.parametrize(
     "otra",
     [

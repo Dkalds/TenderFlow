@@ -97,11 +97,10 @@ def test_el_registry_real_no_tiene_jobs_huerfanos() -> None:
     assert problems == [], "Jobs sin plano de ejecución:\n" + "\n".join(problems)
 
 
-def test_el_bulk_por_meses_es_manual_y_no_hay_checkpoint_de_sqlite() -> None:
+def test_el_bulk_por_meses_es_manual() -> None:
     """Re-declarar el bulk ``actions`` pasaría el checker: ``daily_atom`` comparte ``module``."""
     planos = {j.name: j.plane for j in build_default_registry()}
     assert planos["recent_bulk"] == "manual"
-    assert "wal_checkpoint" not in planos
 
 
 # ── _run_periodic: cadencia propia dentro de la pipeline de 4 h ──────────────

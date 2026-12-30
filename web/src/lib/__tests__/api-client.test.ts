@@ -162,6 +162,21 @@ describe("fetchWithAuth — cancelación", () => {
   });
 });
 
+describe("fetchWithAuth — CSRF", () => {
+  // Hasta 2026-08 las mutaciones que pasaban por aquí viajaban sin token.
+  it.each([
+    ["una mutación lo manda", "POST", "mytoken"],
+    ["una lectura no, aunque el método venga en minúsculas", "get", undefined],
+  ])("%s", async (_caso, method, esperado) => {
+    cookie("csrf_token=mytoken");
+    const fetchMock = apiResponde(200, {});
+
+    await fetchWithAuth("/api/v1/algo", { method });
+
+    expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>)["X-CSRF-Token"]).toBe(esperado);
+  });
+});
+
 describe("esAborto", () => {
   it.each([
     ["un DOMException AbortError", new DOMException("aborted", "AbortError"), true],
@@ -232,4 +247,20 @@ describe("apiMutate", () => {
 
     expect(location.href).toBe(`/login?redirect=${encodeURIComponent("/mi-watchlist")}`);
   });
+
+  // Con el pathname de otra pantalla: en /login la redirección ya no hace nada.
+  it.each(["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/totp/verify"])(
+    "un 401 de %s es el error del formulario, no una sesión caducada: no redirige",
+    async (ruta) => {
+      const location = doblarLocation();
+      apiResponde(401, { detail: "Credenciales incorrectas" });
+
+      await expect(apiMutate("POST", ruta, {})).rejects.toMatchObject({
+        status: 401,
+        message: "Credenciales incorrectas",
+      });
+
+      expect(location.href).toBe("");
+    },
+  );
 });

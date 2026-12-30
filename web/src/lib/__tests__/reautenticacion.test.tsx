@@ -5,15 +5,19 @@
 import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { apiMutate } = vi.hoisted(() => ({ apiMutate: vi.fn() }));
+const { apiMutate, reportError } = vi.hoisted(() => ({ apiMutate: vi.fn(), reportError: vi.fn() }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   apiMutate,
 }));
+vi.mock("@/lib/report-error", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/report-error")>()),
+  reportError,
+}));
 
 import { ApiError } from "@/lib/api-client";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
-import { destinoTrasVolver, pideReautenticacion, TIPO_REAUTENTICACION } from "@/lib/reautenticacion";
+import { destinoTrasVolver, pideReautenticacion, TIPO_REAUTENTICACION, volverAEntrar } from "@/lib/reautenticacion";
 
 it.each([
   ["el 403 de sesión antigua, por su tipo", new ApiError(403, "Reauthenticate…", TIPO_REAUTENTICACION), true],
@@ -27,6 +31,17 @@ it.each([
 
 it("destinoTrasVolver vuelve a la misma pantalla y vista tras entrar", () => {
   expect(destinoTrasVolver("/ajustes", "?vista=seguridad")).toBe("/login?redirect=%2Fajustes%3Fvista%3Dseguridad");
+});
+
+it("si el logout falla, volverAEntrar lo reporta y lleva al login igualmente", async () => {
+  const fallo = new ApiError(503, "Arrancando");
+  apiMutate.mockRejectedValueOnce(fallo);
+  const irA = vi.fn();
+
+  await volverAEntrar(irA);
+
+  expect(reportError).toHaveBeenCalledWith("volverAEntrar.logout", fallo);
+  expect(irA).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?redirect=/));
 });
 
 it("el aviso explica el motivo y cierra la sesión antes de llevar al login", async () => {

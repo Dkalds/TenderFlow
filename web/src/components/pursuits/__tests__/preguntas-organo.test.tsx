@@ -81,6 +81,14 @@ describe("PreguntasOrganoPanel", () => {
     expect(propuestas.getByText("Fecha límite: 25/01/2027")).toBeInTheDocument();
   });
 
+  it("descarta una propuesta sin añadirla a las preguntas", async () => {
+    const fetch = montar();
+    fireEvent.click(await screen.findByRole("button", { name: /^Descartar:/ }));
+    const { url, cuerpo } = await escritura(fetch, "POST");
+    expect(url).toContain("/api/v1/pursuits/7/preguntas?organization_id=21");
+    expect(cuerpo).toEqual({ propuesta: "p:fecha_limite:def", descartar: true });
+  });
+
   it("añade una propuesta por su clave, sin mandar el texto", async () => {
     const fetch = montar();
     fireEvent.click(await screen.findByRole("button", { name: /^Añadir a las preguntas/ }));
@@ -143,6 +151,30 @@ describe("PreguntasOrganoPanel", () => {
   it("enlaza el documento en el que contestó el órgano", async () => {
     montar({ preguntas: [{ ...ENVIADA, estado: "respondida", respondida_el: "2027-01-06", documento_id: 12 }] });
     expect(await screen.findByRole("link", { name: /Nota\.pdf/ })).toHaveAttribute("href", "https://ejemplo.test/12");
+  });
+
+  it("guarda el texto editado de un borrador", async () => {
+    const fetch = montar();
+    await screen.findByText("¿Se puede visitar la sede?");
+    const fila = filaDe("¿Se puede visitar la sede?");
+    fireEvent.click(fila.getByRole("button", { name: "Editar" }));
+    fireEvent.change(fila.getByLabelText("Pregunta"), { target: { value: "¿Cuándo es la visita?" } });
+    fireEvent.click(fila.getByRole("button", { name: "Guardar" }));
+    const { url, cuerpo } = await escritura(fetch, "PATCH");
+    expect(url).toContain("/preguntas/m%3A1?");
+    expect(cuerpo).toEqual({ texto: "¿Cuándo es la visita?" });
+    // Guardado: el formulario se cierra y la fila enseña el texto nuevo.
+    await waitFor(() => expect(screen.queryByLabelText("Pregunta")).not.toBeInTheDocument());
+    expect(screen.getByText("¿Cuándo es la visita?")).toBeInTheDocument();
+  });
+
+  it("descarta un borrador", async () => {
+    const fetch = montar();
+    await screen.findByText("¿Se puede visitar la sede?");
+    fireEvent.click(filaDe("¿Se puede visitar la sede?").getByRole("button", { name: "Descartar" }));
+    const { url, cuerpo } = await escritura(fetch, "PATCH");
+    expect(url).toContain("/preguntas/m%3A1?");
+    expect(cuerpo).toEqual({ estado: "descartada" });
   });
 
   it("cancelar la edición conserva el borrador, y una descartada se recupera", async () => {

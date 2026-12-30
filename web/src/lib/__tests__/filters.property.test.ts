@@ -31,6 +31,11 @@ describe("scopeKey", () => {
       // Dos copias del mismo ámbito: sin esto casi ninguna pareja sería igual
       // y la mitad «mismo ámbito ⇒ misma clave» no se probaría.
       instantanea(valor).map((ambito): [ScopeSnapshot, ScopeSnapshot] => [ambito, { ...ambito }]),
+      // Un solo parámetro de diferencia: dos ámbitos al azar difieren en varios
+      // a la vez, y así no se ve una clave que se olvide de uno.
+      fc
+        .tuple(instantanea(valor), fc.constantFrom(...CLAVES_AMBITO), valor)
+        .map(([ambito, clave, otro]): [ScopeSnapshot, ScopeSnapshot] => [ambito, { ...ambito, [clave]: otro }]),
     );
     await comprobar(
       fc.property(pareja, ([uno, otro]) => {

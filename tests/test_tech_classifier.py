@@ -98,6 +98,7 @@ _VMWARE = ("Suscripción a VMware vSphere", "30230000")
         pytest.param(_TELEFONO, "ml_ready", 0.9, 0.95, 0.9, False, id="bajo-el-umbral"),
         pytest.param(_SOPORTE, "fragile", 0.9, 0.5, 0.9, True, id="fragil-baja-confianza"),
         pytest.param(_SOPORTE, "ml_ready", None, 0.5, 0.0, False, id="sin-modelo"),
+        pytest.param(_SOPORTE, "fragile", None, 0.5, 0.0, False, id="fragil-sin-modelo"),
         pytest.param(_SOPORTE, "ml_ready", RuntimeError("x"), 0.5, 0.0, False, id="modelo-roto"),
     ],
 )
@@ -132,7 +133,7 @@ def test_prediccion_de_un_tier_ml(
     assert pred["principal"] == (label if predicha else None)
     # Informativo aunque nadie pase el umbral.
     assert pred["max_proba"] == max(pred["scores"].values()) >= score
-    assert pred["low_confidence_techs"] == ([label] if tier == "fragile" else [])
+    assert pred["low_confidence_techs"] == (pred["predicted"] if tier == "fragile" else [])
 
 
 @pytest.mark.parametrize(
@@ -203,11 +204,14 @@ class TestPersistencia:
 
         clf = TechnologyClassifier()
         clf._thresholds["SAP"] = 0.61
+        clf._tier["SAP"] = _TIER_FRAGILE
         clf.save(path=ruta)
 
-        assert ruta.with_suffix(".sha256").exists()
+        sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
+        assert ruta.with_suffix(".sha256").read_text(encoding="utf-8").strip() == sha
         assert TechnologyClassifier.is_available(path=ruta) is True
-        assert TechnologyClassifier.load(path=ruta)._thresholds == {"SAP": 0.61}
+        cargado = TechnologyClassifier.load(path=ruta)
+        assert (cargado._thresholds, cargado._tier) == ({"SAP": 0.61}, clf._tier)
 
     def test_checksum_que_no_cuadra(self, modelo: Path) -> None:
         modelo.with_suffix(".sha256").write_text("wrong_hash", encoding="utf-8")
@@ -255,10 +259,10 @@ class TestPersistencia:
 # ── Resolver la columna de etiquetas ────────────────────────────────────────
 
 
-def _rules_only_df(tecnologia: str = "META4", n: int = 24, **columnas: str) -> pd.DataFrame:
+def _rules_only_df(n: int = 24) -> pd.DataFrame:
     """Ninguna etiqueta llega al tier ML: ``train()`` no ajusta un solo modelo."""
     df = pd.DataFrame({"titulo": [f"contrato de servicios {i}" for i in range(n)]})
-    return df.assign(descripcion="objeto del contrato", tecnologia=tecnologia, **columnas)
+    return df.assign(descripcion="objeto del contrato", tecnologia="META4")
 
 
 class TestResolverLabelColumn:
@@ -300,14 +304,6 @@ class TestResolverLabelColumn:
 
 
 # ── Entrenar ────────────────────────────────────────────────────────────────
-
-
-def test_train_no_usa_las_keywords_si_hay_otra_etiqueta() -> None:
-    df = _rules_only_df("SAP", tecnologia_humana="ORACLE")
-    metrics = TechnologyClassifier().train(df)
-    assert metrics["per_tech"]["ORACLE"]["n_positive"] == len(df)
-    assert metrics["per_tech"]["SAP"]["n_positive"] == 0
-    assert metrics["labels_circulares"] is False
 
 
 @pytest.mark.parametrize(
@@ -437,7 +433,6 @@ def _entrenar() -> tuple[TechnologyClassifier, dict[str, Any]]:
     return clf, clf.train(pd.DataFrame(filas, columns=["titulo", "descripcion", "tecnologia"]))
 
 
-@pytest.mark.slow
 class TestEntrenamientoReal:
     @pytest.fixture(scope="class")
     def entrenado(self) -> tuple[TechnologyClassifier, dict[str, Any]]:

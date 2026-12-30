@@ -123,14 +123,15 @@ describe("useChat", () => {
     expect(result.current.messages.map((m) => m.content)).toEqual(["Otra conversación", "Respuesta"]);
   });
 
-  it("guarda las fuentes en el turno de la respuesta", async () => {
+  it("guarda las fuentes en el turno de la respuesta, y si es parcial", async () => {
     const fuentes = [{ id_externo: "EXP-1", titulo: "T", chunks: [{ chunk_index: 0, texto: "frag" }] }];
-    preguntar.mockResolvedValue(respuesta("respuesta", { fuentes }));
+    const degraded = { reason: "sin_proveedor", docs: [] };
+    preguntar.mockResolvedValue(respuesta("respuesta", { fuentes, degraded }));
     const { result, send } = montarChat();
 
     await send("pregunta");
 
-    expect(result.current.messages[1]).toMatchObject({ content: "respuesta", fuentes });
+    expect(result.current.messages[1]).toMatchObject({ content: "respuesta", fuentes, degraded });
   });
 
   it("al fallar guarda el error entero y quita el turno vacío del asistente; reset() lo limpia todo", async () => {
@@ -244,6 +245,21 @@ describe("useChat: resumen del expediente", () => {
 
     expect(result.current.error).toBe(rechazo);
     expect(result.current.messages.map((m) => m.role)).toEqual(["user"]);
+  });
+
+  it("si «Regenerar» falla a medias, vuelve el resumen que había", async () => {
+    resumirApi.mockResolvedValueOnce(respuesta("Primero")).mockImplementationOnce(async ({ onToken }) => {
+      onToken("Segundo a med");
+      throw new Error("se cortó");
+    });
+    const { result, resumir } = montarChat();
+    await resumir({ idExterno: "EXP-1", titulo: "T" });
+
+    await act(() => result.current.regenerarResumen(1));
+
+    expect(result.current.error?.message).toBe("se cortó");
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[1].content).toBe("Primero");
   });
 });
 

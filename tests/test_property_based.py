@@ -22,12 +22,24 @@ def _letras(*categorias: str, maximo: int) -> st.SearchStrategy[str]:
 
 
 @given(_texto_o_none)
-def test_parse_summary_devuelve_solo_sus_claves_con_su_tipo(summary):
-    result = parse_summary(summary)
-    assert set(result) <= {"id_externo", "organo_contratacion", "estado", "moneda", "importe"}
-    assert isinstance(result.get("importe", 0.0), float)
-    moneda = result.get("moneda", "EUR")
-    assert isinstance(moneda, str) and moneda
+def test_parse_summary_devuelve_solo_sus_claves(summary):
+    claves = {"id_externo", "organo_contratacion", "estado", "moneda", "importe"}
+    assert set(parse_summary(summary)) <= claves
+
+
+@given(st.from_regex(r"[0-9.,]{1,12}", fullmatch=True))
+@example("1.2.3")
+def test_un_importe_ilegible_no_se_lleva_los_demas_campos(importe):
+    result = parse_summary(
+        f"Id licitación: X-1; Órgano de Contratación: Org; Importe: {importe} EUR; Estado: PUB"
+    )
+    assert (result.get("id_externo"), result.get("estado")) == ("X-1", "PUB")
+    try:
+        esperado = float(importe.replace(",", "."))
+    except ValueError:
+        assert "importe" not in result
+    else:
+        assert result["importe"] == esperado
 
 
 @given(
@@ -45,6 +57,7 @@ def test_parse_summary_lee_un_summary_bien_formado(id_, organo, importe, estado)
     assert result.get("organo_contratacion") == organo.strip()
     assert result.get("estado") == estado
     assert result.get("moneda") == "EUR"
+    assert result["importe"] == float(importe)
 
 
 @given(_texto_o_none | _letras("Lu", "Ll", "Zs", maximo=60))
@@ -62,7 +75,13 @@ def test_normalize_company_de_lo_que_no_es_texto_es_none(valor):
     assert normalize_company(valor) is None  # type: ignore[arg-type]  # es lo que se prueba
 
 
-@given(st.lists(_texto_o_none, max_size=5))
+# Un texto al azar casi nunca trae una palabra clave, y la lista saldría siempre vacía.
+_con_palabras_clave = st.lists(
+    st.sampled_from(["SAP", "ABAP", "S/4HANA", "Fiori", "obra", "carretera"]), max_size=6
+).map(" ".join)
+
+
+@given(st.lists(_con_palabras_clave | _texto_o_none, max_size=5))
 @example(["SAP ERP", None, "abap y Sap"])
 def test_matches_sap_da_las_palabras_en_minusculas_y_en_orden(textos):
     matched, found = matches_sap(*textos)

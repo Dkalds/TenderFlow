@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from scraper._document_extractors import _extract_docx_paginas
 from services.docx_minimo import CONTENT_TYPE_DOCX
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
@@ -23,6 +25,8 @@ from tests.recorridos import (
 )
 from tests.test_escenario_biblioteca import _PDF, _dia, _subir
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _NIF = "B12345674"  # pragma: allowlist secret -- NIF de prueba
 _LICITADOR = {

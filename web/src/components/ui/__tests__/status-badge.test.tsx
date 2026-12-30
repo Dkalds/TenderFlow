@@ -10,26 +10,27 @@ it.each([null, undefined, ""])("StatusBadge sin valor (%s) pinta un guion", (val
 describe("StatusBadge — estado", () => {
   // Llega la etiqueta o el código de la columna; se lee siempre la etiqueta.
   it.each([
-    ["Publicada", "Publicada"],
-    ["Adjudicada", "Adjudicada"],
-    ["Resuelta", "Resuelta"],
-    ["Desierta", "Desierta"],
-    ["Anulada", "Anulada"],
-    ["En plazo", "En plazo"],
-    ["PUB", "Publicada"],
-    ["AGR", "Publicación agregada"],
-    ["ADJ", "Adjudicada"],
-    // Uno que no se conoce sale tal cual.
-    ["FASE NUEVA", "FASE NUEVA"],
-  ])("%s se lee y se anuncia «%s»", (value, etiqueta) => {
+    ["Publicada", "Publicada", "text-info"],
+    ["En plazo", "En plazo", "text-info"],
+    ["Adjudicada", "Adjudicada", "text-success"],
+    ["Resuelta", "Resuelta", "text-success"],
+    ["Desierta", "Desierta", "text-muted-foreground"],
+    ["Anulada", "Anulada", "text-destructive"],
+    ["PUB", "Publicada", "text-info"],
+    ["AGR", "Publicación agregada", "text-muted-foreground"],
+    ["ADJ", "Adjudicada", "text-success"],
+    // Uno que no se conoce sale tal cual, en el tono neutro.
+    ["FASE NUEVA", "FASE NUEVA", "text-muted-foreground"],
+  ])("%s se lee y se anuncia «%s», con su tono: %s", (value, etiqueta, tono) => {
     render(<StatusBadge value={value} />);
     expect(screen.getByText(etiqueta)).toHaveAttribute("aria-label", `Estado: ${etiqueta}`);
+    expect(screen.getByText(etiqueta)).toHaveClass(tono);
   });
 
-  it("es un Badge (span) del tono del estado, con un punto; con showIcon, su icono", () => {
+  it("es un Badge (span) con un punto; con showIcon, su icono", () => {
     const { container, rerender } = render(<StatusBadge value="ADJ" className="propia" />);
     expect(container.firstChild?.nodeName).toBe("SPAN");
-    expect(container.firstChild).toHaveClass("text-success", "propia");
+    expect(container.firstChild).toHaveClass("propia");
     expect(container.querySelector("svg")).toBeNull();
     expect(container.querySelector("[aria-hidden=true]")).toBeInTheDocument();
     rerender(<StatusBadge value="ADJ" showIcon />);

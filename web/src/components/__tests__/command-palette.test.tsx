@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { useUiStore } from "@/lib/ui-store";
 import { conProveedores } from "@/test/proveedores";
 
@@ -151,6 +151,8 @@ describe("CommandPalette", () => {
     abrir();
     teclear("ES-2024-12345");
     expect(screen.getByText("Saltar a")).toBeInTheDocument();
+    pulsar(/Ir a licitación/);
+    expect(push).toHaveBeenCalledWith("/detalle?lic=ES-2024-12345");
   });
 });
 
@@ -271,10 +273,11 @@ describe("CommandPalette — búsqueda global", () => {
     expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
   });
 
-  it("no consulta con menos de tres caracteres", async () => {
+  it("no consulta con menos de tres caracteres", () => {
     abrir();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     teclear("in");
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    act(() => vi.advanceTimersByTime(350));
     expect(apiGet).not.toHaveBeenCalled();
   });
 });

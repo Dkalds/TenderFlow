@@ -34,6 +34,7 @@ from scraper import document_fetcher
 from scraper.document_fetcher import DocumentFetchError, _download_bytes, fetch_and_extract
 from scraper.resilience import RecursoNoServidoError, _nuevo_breaker, status_de
 from shared import outbound_http
+from shared.object_store import ObjectStoreError
 from shared.ssrf import PinnedHttpsTarget
 from tests.documentos_comun import FRASE, binario, descarga, sembrar_documento, texto_de
 
@@ -454,6 +455,26 @@ def test_un_fallo_de_descarga_deja_escrita_su_causa(
     assert causa in detalle
     assert ("token caducado" in detalle) is (respuesta is _OTRO_500)
     assert _fallo_achacable_a_la_fuente(detalle) is de_la_fuente
+
+
+def test_con_el_almacen_caido_el_texto_se_extrae_igual(repo, monkeypatch):
+    """Guardar el binario es best-effort: un corte del bucket no deja pliegos sin texto."""
+
+    class _AlmacenCaido:
+        enabled = True
+
+        def put(self, *_args: Any, **_kwargs: Any) -> None:
+            raise ObjectStoreError("bucket caído")
+
+    monkeypatch.setattr(document_fetcher, "get_object_store", _AlmacenCaido)
+    doc = sembrar_documento()
+
+    with descarga(binario("pliego_con_texto.pdf")):
+        assert fetch_and_extract(doc) == "extracted"
+
+    fila = repo.get(doc["id"])
+    assert (fila["status"], fila["blob_key"]) == ("extracted", None)
+    assert FRASE in fila["texto"]
 
 
 @pytest.mark.parametrize(

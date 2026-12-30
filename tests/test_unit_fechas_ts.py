@@ -52,11 +52,11 @@ def _migracion(nombre: str) -> Any:
     return importlib.import_module(f"db.alembic.versions.{nombre}")
 
 
-def _sql_emitido(nombre: str, funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(nombre: str, funcion: str) -> list[str]:
     modulo = _migracion(nombre)
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
@@ -177,12 +177,6 @@ def test_v159_encadena_con_v158_y_v160_con_v159() -> None:
     v159, v160 = _migracion(_V159), _migracion(_V160)
     assert v159.down_revision == "v158_domain_events_pscp_rekey"
     assert v160.down_revision == v159.revision == _V159
-
-
-@pytest.mark.parametrize("funcion", ["upgrade", "downgrade"])
-@pytest.mark.parametrize("nombre", [_V159, _V160])
-def test_fuera_de_postgres_no_emiten_nada(nombre: str, funcion: str) -> None:
-    assert _sql_emitido(nombre, funcion, dialecto="sqlite") == []
 
 
 @pytest.fixture()

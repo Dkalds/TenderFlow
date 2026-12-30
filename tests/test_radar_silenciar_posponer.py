@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from api.routes.radar import RadarDismissalBody
 from db import radar_dismissals
+from db.database import connect_read
 from services.deadline_reminders import check_radar_postponements
 from tests.usuarios import crear_usuario
 
@@ -77,6 +78,13 @@ class TestVigenciaEnBaseDeDatos:
         for dias, vigentes in ((30, ["EXP-1"]), (-1, []), (10, ["EXP-1"])):
             radar_dismissals.add("EXP-1", user_id=ana, hasta=_iso(dias), accion="silenciar")
             assert radar_dismissals.list_ids(user_id=ana) == vigentes
+            # La fila sigue ahí: vencer es dejar de aplicar, no borrarse.
+            with connect_read() as c:
+                [filas] = c.execute(
+                    "SELECT COUNT(*) FROM radar_dismissals WHERE user_id = %s AND id_externo = %s",
+                    (ana, "EXP-1"),
+                ).fetchone()
+            assert filas == 1
 
     @pytest.mark.parametrize(
         ("dias", "accion", "queda"),

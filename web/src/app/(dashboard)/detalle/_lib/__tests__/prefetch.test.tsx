@@ -2,8 +2,6 @@
  * Paridad del prefetch de Detalle con los hooks de la pantalla: misma clave y
  * misma ruta. Si divergen, el servidor paga la petición y el navegador la repite.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -20,7 +18,7 @@ import { useDetalleTableState } from "../../_hooks/use-detalle-table";
 import { useFiltrosDelListado } from "../../_hooks/use-filtros-listado";
 import { PARAMETRO_FICHA, consultasDetalle } from "../prefetch";
 
-/** Los mismos hooks que `DetalleView` y en el mismo orden; el segundo test fija que siga siendo así. */
+/** Los mismos hooks que `DetalleView`; que la vista los compone así lo fija `detalle-view.test.tsx`. */
 function useListadoDeLaPantalla() {
   const { queryFilters } = useFiltrosDelListado();
   const { q } = useFilters();
@@ -51,14 +49,5 @@ describe("prefetch de Detalle", () => {
       expect(client.getQueryState(consulta.queryKey)).toBeDefined();
       expect(pedidas).toContain(consulta.path);
     }
-  });
-
-  it("la vista compone los hooks igual que este test", () => {
-    const ruta = join(__dirname, "..", "..", "_components", "detalle-view.tsx");
-    const vista = readFileSync(ruta, "utf8").replace(/\s+/g, " ");
-    expect(vista).toContain("const { cierre, etiqueta, queryFilters } = useFiltrosDelListado();");
-    expect(vista).toContain("useDetalleTableState({ filterParams: queryFilters, q })");
-    expect(vista).toContain("useQueryState( PARAMETRO_FICHA,");
-    expect(vista).toContain("queryParams: tabla.queryParams, detailId,");
   });
 });

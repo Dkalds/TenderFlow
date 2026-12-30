@@ -14,7 +14,6 @@ import pytest
 
 import services.analytics.scoring as sc_mod
 from services.analytics import affinity
-from services.analytics._scoring_models import ScoringSignalsHealth
 from services.analytics.affinity import (
     AffinityPortfolio,
     build_portfolio_from_capabilities,
@@ -136,6 +135,7 @@ def puntuar() -> Iterator[Any]:
         patch.object(sc_mod, "load_importe_percentiles", return_value=percentiles),
         patch.object(sc_mod, "load_competencia_stats", return_value=CompetenciaStats()),
         patch.object(sc_mod, "load_margen_stats", return_value=MargenStats()),
+        patch("db.repositories.tasas_anulacion.tasas_por_organos", return_value={}),
         patch("services.embeddings.embeddings_available", return_value=False),
     ):
         yield _puntuar
@@ -158,6 +158,8 @@ def test_sin_organizacion_el_scorer_no_inventa_afinidad(puntuar: Any) -> None:
     assert len(por_id) == 2
     assert all("afinidad" not in oportunidad.desglose for oportunidad in por_id.values())
     assert signals.afinidad_origen == "ninguno"
+    # No tener perfil no es una avería: las señales que sí denuncian un fallo siguen en ``ok``.
+    assert (signals.perfil, signals.senal_tecnica, signals.anulacion_organo) == ("ok", "ok", "ok")
 
 
 def test_el_perfil_personal_gana_tambien_en_el_scorer(puntuar: Any, capacidad: MagicMock) -> None:
@@ -171,15 +173,3 @@ def test_el_perfil_personal_gana_tambien_en_el_scorer(puntuar: Any, capacidad: M
     assert por_id["EXP-B"].desglose["afinidad"] > 0.0
     assert por_id["EXP-A"].desglose["afinidad"] == 0.0
     assert signals.afinidad_origen == "perfil"
-
-
-def test_afinidad_origen_no_marca_el_score_como_degradado() -> None:
-    """``ninguno``, el valor por defecto, describe: no denuncia una avería."""
-    salud = ScoringSignalsHealth(
-        competencia="ok",
-        margen="ok",
-        percentiles_fuente="universo_vivo",
-        afinidad_metodo="unavailable",
-    )
-    assert salud.afinidad_origen == "ninguno"
-    assert (salud.perfil, salud.senal_tecnica, salud.anulacion_organo) == ("ok", "ok", "ok")

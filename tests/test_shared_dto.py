@@ -32,6 +32,13 @@ def test_licitacion_publica_optional_fields():
     assert publica.lotes == []
 
 
+@pytest.mark.parametrize("campo", list(_MINIMA))
+def test_licitacion_publica_no_sale_sin_sus_campos_obligatorios(campo):
+    with pytest.raises(ValidationError) as exc:
+        LicitacionPublica(**{k: v for k, v in _MINIMA.items() if k != campo})
+    assert [e["loc"] for e in exc.value.errors()] == [(campo,)]
+
+
 @pytest.mark.parametrize(
     ("modelo", "campos"), [(LicitacionPublica, _MINIMA), (LotePublico, {"numero": "1"})]
 )

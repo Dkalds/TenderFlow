@@ -17,6 +17,7 @@ from db.database import connect, connect_read
 from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
+    _llegada_tardia,
     clausulas_criterios,
     count_matches,
     count_matches_bounded,
@@ -127,6 +128,52 @@ def test_una_regla_no_trae_lo_cerrado_ni_lo_vencido(
     criterios: dict[str, Any], esperados: set[str]
 ) -> None:
     assert _ids(WatchlistRule(**criterios)) == esperados
+
+
+@pytest.mark.parametrize(
+    ("exclusion", "columna", "excluida", "conservada"),
+    [
+        pytest.param({"excluir_cpvs": ["725"]}, "cpv", "72500000", "72200000", id="por_cpv"),
+        pytest.param(
+            {"excluir_organos": ["AYUNTAMIENTO DE ALCANIZ"]},
+            "organo_contratacion",
+            "Ayuntamiento de Alcañiz",
+            "Diputación de Teruel",
+            id="por_organo",
+        ),
+    ],
+)
+def test_una_exclusion_quita_lo_suyo_y_conserva_lo_que_no_trae_el_dato(
+    exclusion: dict[str, Any], columna: str, excluida: str, conservada: str
+) -> None:
+    """``NOT LIKE`` sobre ``NULL`` descartaría la fila: no saberlo no es casar."""
+    for id_externo, valor in (("FUERA", excluida), ("DENTRO", conservada), ("SIN-DATO", None)):
+        _sembrar(id_externo, "Excluibles", **{columna: valor})
+
+    assert _ids(WatchlistRule(keyword="Excluibles", **exclusion)) == {"DENTRO", "SIN-DATO"}
+
+
+@pytest.mark.parametrize(
+    ("llegada", "cierre", "tardia"),
+    [
+        pytest.param(None, "2026-03-10", None, id="sin_llegada"),
+        pytest.param("2026-03-09T08:00:00+00:00", None, None, id="sin_cierre"),
+        pytest.param("2026-03-10", "2026-03-10T13:00:00+00:00", None, id="mismo_dia_sin_hora"),
+        pytest.param("2026-03-11", "2026-03-10T13:00:00+00:00", True, id="dia_despues_sin_hora"),
+        pytest.param(
+            "2026-03-10T12:59:59+00:00", "2026-03-10T13:00:00+00:00", False, id="un_segundo_antes"
+        ),
+        pytest.param(
+            "2026-03-10T13:00:00+00:00", "2026-03-10T13:00:00+00:00", True, id="al_cierre"
+        ),
+        # Sin hora de cierre vale el día entero, y el día es el peninsular (UTC+1).
+        pytest.param("2026-03-10T22:59:00+00:00", "2026-03-10", False, id="el_dia_del_cierre"),
+        pytest.param("2026-03-10T23:00:00+00:00", "2026-03-10", True, id="pasada_la_medianoche"),
+    ],
+)
+def test_llegada_tardia(llegada: str | None, cierre: str | None, tardia: bool | None) -> None:
+    """Lo que no se puede saber da ``None``: ni culpa a la ingesta ni la exime."""
+    assert _llegada_tardia({"primera_extraccion": llegada, "fecha_limite": cierre}) is tardia
 
 
 def test_el_cierre_intradia_se_aplica_antes_de_contar_listar_o_avisar() -> None:

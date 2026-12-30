@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 import requests
 
+from scraper.connectors import base
 from scraper.connectors.base import RawNotice
 from scraper.connectors.ted import _FIELDS, TedConnector, _sin_ceros
 from tests.conectores_comun import respuesta
@@ -102,6 +103,64 @@ def test_sin_api_el_aviso_original_se_queda_como_uuid() -> None:
 )
 def test_los_ceros_a_la_izquierda_del_numero_de_aviso_se_quitan(numero: str, esperado: str) -> None:
     assert _sin_ceros(numero) == esperado
+
+
+class _ConectorConUnaModificacion:
+    """Una pasada que solo trae un aviso ``can-modif``: ninguna licitación."""
+
+    source_id = "ted"
+
+    def fetch(self, _cursor: dict[str, Any] | None) -> list[RawNotice]:
+        return []
+
+    def parse(self, _raw: RawNotice) -> None:
+        return None
+
+    def new_cursor(self) -> dict[str, Any]:
+        return {"last_seen_updated": "2026-01-02"}
+
+    def modificaciones_pendientes(self) -> list[Any]:
+        return _pendientes("786-2026")
+
+
+@pytest.fixture()
+def cursores(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Los cursores que guarda ``run_connector``, sin Postgres."""
+    guardados: list[dict[str, Any]] = []
+    monkeypatch.setattr(base, "get_cursor", lambda _source_id: None)
+    monkeypatch.setattr(base, "set_cursor", lambda _source_id, **c: guardados.append(c))
+    monkeypatch.setattr(base, "record_source_started", lambda _source_id: None)
+    monkeypatch.setattr(base, "_record_source_completed", lambda _result: None)
+    return guardados
+
+
+def _falla(*_args: Any, **_kwargs: Any) -> None:
+    raise RuntimeError("sin base de datos")
+
+
+def test_si_la_modificacion_no_se_escribe_el_cursor_no_avanza(
+    monkeypatch: pytest.MonkeyPatch, cursores: list[dict[str, Any]]
+) -> None:
+    """No entra como licitación: con el cursor avanzado se perdería para siempre."""
+    monkeypatch.setattr("db.repositories.modificaciones.upsert", _falla)
+
+    base.run_connector(_ConectorConUnaModificacion())
+
+    assert cursores == []
+
+
+def test_si_solo_falla_el_enlazado_el_cursor_avanza(
+    monkeypatch: pytest.MonkeyPatch, cursores: list[dict[str, Any]]
+) -> None:
+    """La modificación ya está escrita, y lo sin enlazar se reintenta en cada pasada."""
+    escritas: list[Any] = []
+    monkeypatch.setattr("db.repositories.modificaciones.upsert", escritas.extend)
+    monkeypatch.setattr("services.modificaciones.enlazar_pendientes", _falla)
+
+    base.run_connector(_ConectorConUnaModificacion())
+
+    assert [m.clave for m in escritas] == ["ted:786-2026"]
+    assert cursores == [{"last_seen_updated": "2026-01-02"}]
 
 
 def test_la_consulta_pide_los_campos_de_la_modificacion() -> None:

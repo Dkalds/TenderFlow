@@ -135,6 +135,8 @@ def test_sin_ofertas_no_hay_segmentos_ni_error() -> None:
     [
         (100_000.0, 80_000.0, 20.0),
         (100_000.0, 100_000.0, 0.0),
+        # Por encima del presupuesto la baja sale negativa, no recortada a cero.
+        (100_000.0, 110_000.0, -10.0),
         (None, 80_000.0, None),
         (100_000.0, None, None),
         (0.0, 80_000.0, None),

@@ -11,7 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.escenarios import sembrar_licitacion
-from tests.usuarios import autenticado_como, crear_usuario_con_organizacion, principal_de_sesion
+from tests.recorridos import insertar
+from tests.usuarios import (
+    autenticado_como,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+    principal_de_sesion,
+)
 
 _LICITACION = "LIC-S3-LOTES"
 
@@ -178,6 +184,39 @@ def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(e
     tareas.create(pursuit_id=con_importe, organization_id=organization_id, titulo="Pedir el aval")
     [tarea], _ = tareas.agenda_rows(organization_id)
     assert tarea["importe_eur"] == 300_000
+
+
+def test_el_export_del_tablero_aplica_sus_filtros(equipo) -> None:
+    """El fichero trae lo que el usuario está viendo, no el tablero entero."""
+    from db.repositories.pursuits import PursuitRepository
+
+    ana, luis = equipo.user_id, crear_usuario("s3-luis@example.test")
+    ahora = "2026-09-01T10:00:00+00:00"
+    for expediente, responsable, status in (
+        ("EXP-ANA-VIVA", ana, "identified"),
+        ("EXP-ANA-PERDIDA", ana, "lost"),
+        ("EXP-LUIS-PERDIDA", luis, "lost"),
+    ):
+        sembrar_licitacion(expediente, expediente)
+        insertar(
+            "pursuits",
+            organization_id=equipo.organization_id,
+            licitacion_id=expediente,
+            responsible_user_id=responsable,
+            status=status,
+            identified_at=ahora,
+            created_at=ahora,
+            updated_at=ahora,
+        )
+
+    def _exportados(**filtros: Any) -> set[str]:
+        filas = PursuitRepository().export_rows(equipo.organization_id, **filtros)
+        return {fila["licitacion_id"] for fila in filas}
+
+    assert _exportados(status="lost") == {"EXP-ANA-PERDIDA", "EXP-LUIS-PERDIDA"}
+    assert _exportados(responsible_user_id=ana) == {"EXP-ANA-VIVA", "EXP-ANA-PERDIDA"}
+    assert _exportados(responsible_user_id=luis) == {"EXP-LUIS-PERDIDA"}
+    assert _exportados(status="lost", responsible_user_id=ana) == {"EXP-ANA-PERDIDA"}
 
 
 def _sellar_cierres(organization_id: int, ganadas: int, perdidas: int) -> None:

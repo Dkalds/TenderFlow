@@ -244,6 +244,29 @@ def test_las_etiquetas_del_carril_diario_retirado_van_por_el_conector_atom(
     assert conector._presupuesto_s == dlq_retry.PRESUPUESTO_ATOM_S
 
 
+@pytest.mark.parametrize(
+    ("fuente", "clase"),
+    [
+        ("ted", "TedConnector"),
+        ("galicia_rss", "GaliciaRssConnector"),
+        ("euskadi_rss", "EuskadiRssConnector"),
+        ("placsp_watched_company_awards", "PlacspWatchedCompanyAwardsConnector"),
+    ],
+)
+def test_cada_fuente_corre_su_conector_y_sus_errores_son_un_fallo(
+    run_connector: MagicMock, fuente: str, clase: str
+) -> None:
+    run_connector.side_effect = [_pasada(), _pasada(errores=2)]
+
+    assert [dispatch_retry(fuente, "fetch") for _ in range(2)] == [True, False]
+    assert [type(c.args[0]).__name__ for c in run_connector.call_args_list] == [clase, clase]
+
+
+def test_tacrc_corre_su_propia_pasada() -> None:
+    with patch("scraper.connectors.tacrc.run", side_effect=[{"errores": 0}, {"errores": 2}]):
+        assert [dispatch_retry("tacrc", "fetch") for _ in range(2)] == [True, False]
+
+
 @pytest.mark.parametrize("modulo", ["placsp_agregadas", "placsp_menores", "placsp_consultas"])
 def test_las_sindicaciones_placsp_corren_su_pasada_incremental(modulo: str) -> None:
     with patch(f"scraper.connectors.{modulo}.ejecutar", return_value=_pasada()) as ejecutar:

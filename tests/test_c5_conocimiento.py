@@ -21,7 +21,7 @@ from services.rag.citas import (
     validar,
 )
 from shared.cache import LLM_NAMESPACE, llm_cache_key, reset_cache
-from tests.usuarios import autenticado_como, principal_de_sesion
+from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 
 @pytest.mark.parametrize(
@@ -408,26 +408,50 @@ class TestFeedbackDelAsistente:
 
         assert len(set(hashes)) == 3
 
-    @pytest.mark.parametrize(("opt_in", "guardado"), [(True, "¿plazo?"), (False, None)])
+    @pytest.mark.parametrize(
+        ("pregunta", "opt_in", "guardado"),
+        [
+            ("¿plazo?", True, "¿plazo?"),
+            ("¿plazo?", False, None),
+            ("x" * (asistente_feedback.MAX_PREGUNTA + 1), True, "x" * 1000),
+        ],
+        ids=["con_opt_in", "sin_opt_in", "recortada"],
+    )
     def test_solo_guarda_texto_con_opt_in_y_el_motivo_es_cerrado(
-        self, monkeypatch: pytest.MonkeyPatch, opt_in: bool, guardado: str | None
+        self, monkeypatch: pytest.MonkeyPatch, pregunta: str, opt_in: bool, guardado: str | None
     ) -> None:
         """Un motivo libre sería la vía por la que la pregunta acaba en la tabla."""
         conexion = MagicMock()
         monkeypatch.setattr(asistente_feedback, "connect", conexion)
 
         asistente_feedback.registrar(
-            pregunta="¿plazo?", modo="pregunta", voto="no", motivo="mi NIF", texto_opt_in=opt_in
+            pregunta=pregunta, modo="pregunta", voto="no", motivo="mi NIF", texto_opt_in=opt_in
         )
 
         _sql, fila = conexion.return_value.__enter__.return_value.execute.call_args.args
         assert fila[5:7] == ("otro", guardado)
+
+    def test_el_borrado_rgpd_borra_la_fila_entera_y_solo_las_de_quien_lo_pide(
+        self, db: ModuleType
+    ) -> None:
+        ana, bea = crear_usuario("ana@example.test"), crear_usuario("bea@example.test")
+        for user_id, pregunta in ((ana, "de Ana"), (bea, "de Bea")):
+            asistente_feedback.registrar(
+                pregunta=pregunta, modo="pregunta", voto="no", texto_opt_in=True, user_id=user_id
+            )
+
+        assert asistente_feedback.borrar_de_usuario(ana) == 1
+
+        with db.connect_read() as c:
+            filas = c.execute("SELECT user_id, pregunta_texto FROM asistente_feedback").fetchall()
+        assert [tuple(f) for f in filas] == [(bea, "de Bea")]
 
     @pytest.mark.parametrize("ruta", ["resumen", "peores"])
     def test_el_panel_exige_admin(self, ruta: str) -> None:
         """Las preguntas agrupadas son datos de operación, no de producto."""
         from api.app import app
 
-        with autenticado_como(principal_de_sesion(1)):
+        # Con todos los scopes: lo que falta es administrar.
+        with autenticado_como(principal_de_sesion(1, scopes=["*"])):
             respuesta = TestClient(app).get(f"/api/v1/feedback/asistente/{ruta}")
         assert respuesta.status_code == 403

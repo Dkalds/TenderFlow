@@ -73,7 +73,8 @@ def corpus(tmp_db) -> None:
             ccaa=ccaa,
             fecha_publicacion="2026-01-01",
             fecha_limite="2999-12-31",
-            fecha_extraccion="2026-06-01T00:00:00+00:00",
+            primera_extraccion="2026-06-01T00:00:00+00:00",
+            fecha_extraccion="2026-07-01T00:00:00+00:00",  # una reingesta no cuenta como entrada
         )
 
 
@@ -106,9 +107,19 @@ def test_con_que_casa_una_regla(corpus, criterios, esperadas):
     assert sorted(r["id_externo"] for r in matches_since(regla, "2025-12-31")) == esperadas
 
 
-@pytest.mark.parametrize(("desde", "esperadas"), [("2026-06-01", ["L1", "L3"]), ("2026-06-02", [])])
-def test_matches_since_corta_por_cuando_entro_e_incluye_el_dia_del_corte(corpus, desde, esperadas):
-    """Con ``>``, lo que entra el mismo día que el cursor quedaba fuera para siempre."""
+@pytest.mark.parametrize(
+    ("desde", "esperadas"),
+    [
+        ("2026-06-01", ["L1", "L3"]),  # el job pasa el día
+        # Con el instante exacto se ve la igualdad, que un día suelto, comparado
+        # como texto, no distingue.
+        ("2026-06-01T00:00:00+00:00", ["L1", "L3"]),
+        ("2026-06-01T00:00:01+00:00", []),
+        ("2026-06-02", []),
+    ],
+)
+def test_matches_since_corta_por_cuando_entro_e_incluye_el_corte(corpus, desde, esperadas):
+    """Con ``>``, lo que entró justo en el corte quedaba fuera para siempre."""
     filas = matches_since(WatchlistRule(keyword="sap"), desde)
     assert sorted(r["id_externo"] for r in filas) == esperadas
 
@@ -119,5 +130,9 @@ def test_count_matches_bounded_satura_en_el_tope(corpus, monkeypatch):
     assert count_matches_bounded([WatchlistRule(), WatchlistRule(cpv="45")]) == [2, 1]
 
 
-def test_count_matches_bounded_lista_vacia():
+def test_count_matches_bounded_lista_vacia_no_pide_conexion(monkeypatch):
+    def _no_deberia_abrirse() -> None:
+        raise AssertionError("sin reglas no se pide conexión al pool")
+
+    monkeypatch.setattr(watchlist_rules_repo, "connect_read", _no_deberia_abrirse)
     assert count_matches_bounded([]) == []

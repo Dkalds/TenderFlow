@@ -394,18 +394,24 @@ def test_el_conector_persiste_lo_de_cpv_ti_como_en_placsp() -> None:
     assert conector.contadores_de_descarte()["pscp_sin_senal_tecnologica"] == 0
 
 
-def test_los_contadores_llegan_al_resumen_del_run() -> None:
+def test_los_contadores_llegan_al_resumen_del_run(pasada) -> None:
     """`descartadas` no distingue el acotado deliberado de un parser roto."""
-    resultado = ConnectorRunResult(source_id="pscp", fetched=10, parsed=2, descartadas=8)
-    resultado.detalles.update(PscpConnector(dataset_id="t-t").contadores_de_descarte())
-    resumen = resultado.as_dict()
+    conector, _ = _con_sesion(
+        [
+            _fila(
+                "A",
+                objecte_contracte="Subministrament de reactius de laboratori",
+                codi_cpv="33696500-0",
+            )
+        ]
+    )
 
-    assert resumen["descartadas"] == 8
-    assert {
-        "pscp_sin_senal_tecnologica",
-        "pscp_keyword_ambigua_sin_cpv_ti",
-        "pscp_fechas_implausibles",
-    } <= set(resumen)
+    resumen = base.run_connector(conector).as_dict()
+
+    assert resumen["descartadas"] == 1
+    assert resumen["pscp_sin_senal_tecnologica"] == 1
+    assert resumen["pscp_keyword_ambigua_sin_cpv_ti"] == 0
+    assert resumen["pscp_fechas_implausibles"] == 0
 
 
 # ── fetch: cursor y paginación ───────────────────────────────────────────────

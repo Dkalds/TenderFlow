@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import services.cuentas as svc
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
 from tests.escenarios import sembrar_licitacion
@@ -230,6 +231,31 @@ def test_un_organo_de_otra_cuenta_ni_se_anade_ni_se_quita_desde_esta(e: Equipo) 
     e.owner.pedir("POST", f"/{madrid['id']}/organos", organos=[_INFORMATICA])
     e.owner.pedir("DELETE", f"{ruta}/{madrid['organos'][0]['id']}", espera=404)
     assert e.owner.cartera()[madrid["id"]] == [_ECONOMIA, _INFORMATICA]
+
+
+@pytest.mark.parametrize("operacion", ["alta", "anadir"])
+def test_si_otra_alta_se_lleva_el_organo_entre_la_comprobacion_y_la_escritura(
+    e: Equipo, monkeypatch: pytest.MonkeyPatch, operacion: str
+) -> None:
+    """La comprobación previa no ve nada, como cuando la otra alta entra justo
+    después: lo para la escritura, que deshace todo y nombra a la cuenta dueña."""
+    madrid = e.owner.crear(_ECONOMIA, nombre=_MADRID)
+    otra = e.owner.crear(_MADRIDEJOS, nombre="Madridejos")
+    comprobar = svc._error_de_ocupados
+    llamadas: list[int] = []
+
+    def _ciega_la_primera_vez(*args: Any, **kwargs: Any) -> Any:
+        llamadas.append(1)
+        return None if len(llamadas) == 1 else comprobar(*args, **kwargs)
+
+    monkeypatch.setattr(svc, "_error_de_ocupados", _ciega_la_primera_vez)
+    ruta = "" if operacion == "alta" else f"/{otra['id']}/organos"
+
+    choque = e.owner.pedir("POST", ruta, espera=409, organos=[_INFORMATICA, _ECONOMIA])
+
+    assert _MADRID in choque["detail"]
+    assert len(llamadas) == 2, "la primera comprobación tenía que haber pasado"
+    assert e.owner.cartera() == {madrid["id"]: [_ECONOMIA], otra["id"]: [_MADRIDEJOS]}
 
 
 def test_editar_renombra_y_cambia_o_borra_la_nota(e: Equipo) -> None:

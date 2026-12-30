@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from db.repositories.bajas import filas_bajas_agregadas
 from db.sql_fragments import BASE_MIXTA, BASE_SIN_IVA
 from scraper.codice_parser import (
     TIPO_CON_IVA,
@@ -17,6 +18,8 @@ from scraper.codice_parser import (
 )
 from services.competitive.bajas import _filtro_de_base
 from tests.codice_comun import entry
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar, sembrar_adjudicacion
 
 _SIN_IVA = "<cbc:TaxExclusiveAmount>100000.00</cbc:TaxExclusiveAmount>"
 _CON_IVA = "<cbc:TotalAmount>121000.00</cbc:TotalAmount>"
@@ -54,18 +57,75 @@ def test_importes_del_proyecto(publicados: str, esperado: ImportesProyecto) -> N
     assert _importes_del_proyecto(entry(proyecto), ".//cac:ProcurementProject") == esperado
 
 
+#: ``(órgano, importe_tipo, importe, importe_base_sin_iva)``; el órgano es también el id.
+_EXPEDIENTES = (
+    ("Declarada", "sin_iva", 121.0, 100.0),
+    ("Sin la cifra", "sin_iva", 100.0, None),
+    ("Desconocido", "desconocido", 100.0, 100.0),
+    ("Sin tipo", None, 100.0, None),
+    ("Con IVA", "con_iva", 121.0, None),
+)
+
+
 @pytest.mark.parametrize(
-    ("estricto", "predicado", "base"),
+    ("estricto", "base", "entran"),
     [
         # El histórico sin base entra, y por eso la etiqueta no puede ser «sin IVA».
-        (False, "COALESCE(l.importe_tipo, 'desconocido') <> 'con_iva'", BASE_MIXTA),
-        (True, "l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva IS NOT NULL", BASE_SIN_IVA),
+        (False, BASE_MIXTA, {"Declarada", "Sin la cifra", "Desconocido", "Sin tipo"}),
+        (True, BASE_SIN_IVA, {"Declarada"}),
     ],
     ids=["por defecto", "estricto"],
 )
 def test_una_baja_no_mezcla_bases_y_declara_la_suya(
-    estricto: bool, predicado: str, base: str
+    db, estricto: bool, base: str, entran: set[str]
 ) -> None:
+    adjudicado = {"importe_adjudicado": 80.0, "fecha_adjudicacion": "2026-03-15"}
+    for organo, tipo, importe, sin_iva in _EXPEDIENTES:
+        sembrar_licitacion(
+            organo,
+            "Soporte TI",
+            organo_contratacion=organo,
+            importe=importe,
+            importe_base_sin_iva=sin_iva,
+            importe_tipo=tipo,
+        )
+        sembrar_adjudicacion(organo, "ALFA SA", **adjudicado)
     # Un lote solo entra si acredita su propia base: la del expediente no vale por él.
-    de_lote = "CASE WHEN a.lote_id IS NOT NULL THEN lo.importe_tipo = 'sin_iva'"
-    assert _filtro_de_base(estricto) == (f"({de_lote} ELSE {predicado} END)", base)
+    for organo, del_expediente, del_lote in (
+        ("Lote declarado", "con_iva", "sin_iva"),
+        ("Lote sin declarar", "sin_iva", None),
+    ):
+        sembrar_licitacion(
+            organo,
+            "Soporte TI",
+            organo_contratacion=organo,
+            importe=1_000.0,
+            importe_base_sin_iva=1_000.0,
+            importe_tipo=del_expediente,
+        )
+        lote = insertar(
+            "lotes",
+            licitacion_id=organo,
+            numero="1",
+            importe=100.0,
+            importe_tipo=del_lote,
+            fecha_extraccion="2026-09-01T08:00:00+00:00",
+        )
+        sembrar_adjudicacion(organo, "ALFA SA", lote_id=lote, **adjudicado)
+
+    filtro, declarada = _filtro_de_base(estricto)
+    filas = filas_bajas_agregadas(
+        group_by="organo",
+        filtro_base=filtro,
+        min_contratos=1,
+        cpv_prefix=None,
+        ccaa=None,
+        limit=50,
+        fecha_desde=None,
+        fecha_hasta=None,
+        importe_min=None,
+    )
+    assert declarada == base
+    assert {f["grupo"]: f["baja_media_pct"] for f in filas} == dict.fromkeys(
+        entran | {"Lote declarado"}, 20.0
+    )

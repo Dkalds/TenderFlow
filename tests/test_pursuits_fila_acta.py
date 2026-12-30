@@ -24,6 +24,8 @@ from tests.recorridos import (
     sembrar_lote,
 )
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _LIC = "EXP-ESC-ACTA"
 _ASAP = "ASAP GLOBAL SOLUTION S.L."
 _ADELANTE = "ADELANTE SERVICIOS INFORMÁTICOS S.L."

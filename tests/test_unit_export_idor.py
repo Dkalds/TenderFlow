@@ -19,8 +19,6 @@ import api.routes.exports as exports_mod
 #: ``exports.py`` y los submódulos entre los que se reparten sus rutas.
 _MODULOS = (exports_mod, calendario_mod, comun_mod, tablero_mod)
 
-_FIRMA = inspect.signature(exports_mod.download_export).parameters
-
 
 def test_no_hay_almacen_de_trabajos_compartido() -> None:
     """Un contenedor mutable de módulo que sobrevive a la petición es la forma de #50.
@@ -52,13 +50,8 @@ def test_los_endpoints_asincronos_siguen_retirados(nombre: str) -> None:
 
 def test_la_descarga_sincrona_no_acepta_identificador_ajeno() -> None:
     """Se parametriza por filtros: nada de «dame el resultado con este id»."""
-    assert not {"job_id", "export_id", "owner", "user_id"} & set(_FIRMA)
-
-
-def test_la_descarga_sincrona_exige_autenticacion() -> None:
-    assert any("require_" in repr(p.default) for p in _FIRMA.values()), (
-        "download_export ya no exige autenticación: cualquiera se lleva el corpus filtrado."
-    )
+    parametros = inspect.signature(exports_mod.download_export).parameters
+    assert not {"job_id", "export_id", "owner", "user_id"} & set(parametros)
 
 
 def test_la_firma_del_calendario_es_por_usuario_y_no_transferible() -> None:

@@ -86,8 +86,9 @@ describe("mergeRows", () => {
   it.each([
     ["ascendente", false, ["Madrid", "Aragón", "Galicia"], ["Aragón", "Galicia", "Madrid"]],
     ["descendente", true, ["Aragón", "Madrid", "Galicia"], ["Madrid", "Galicia", "Aragón"]],
-    ["los nulos, al final en ascendente", false, [null, "Madrid", null], ["Madrid", null, null]],
-    ["y también en descendente", true, [null, "Madrid", null], ["Madrid", null, null]],
+    // Con dos valores: con uno solo, invertir la comparación no movería nada.
+    ["los nulos, al final en ascendente", false, [null, "Aragón", null, "Madrid"], ["Aragón", "Madrid", null, null]],
+    ["y también en descendente", true, [null, "Aragón", null, "Madrid"], ["Madrid", "Aragón", null, null]],
     ["sin contar acentos ni mayúsculas", false, ["árbol", "Ana"], ["Ana", "árbol"]],
   ])("ordena en cliente lo que el backend no cubre: %s", (_, desc, entrada, salida) => {
     const filas = entrada.map((ccaa, i) => row({ id_externo: String(i), ccaa }));

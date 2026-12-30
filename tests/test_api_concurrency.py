@@ -22,9 +22,11 @@ def test_run_db_ejecuta_una_vez_y_devuelve_el_resultado() -> None:
 
 @pytest.mark.parametrize("ejecutor", ["run_db", "run_ml", "run_cpu"])
 def test_una_excepcion_se_propaga_sin_reintento(ejecutor: str) -> None:
-    trabajo = MagicMock(side_effect=LookupError("mensaje original"))
-    with pytest.raises(LookupError, match="mensaje original"):
+    lanzada = LookupError("mensaje original")
+    trabajo = MagicMock(side_effect=lanzada)
+    with pytest.raises(LookupError) as exc:
         anyio.run(getattr(concurrency, ejecutor), trabajo)
+    assert exc.value is lanzada
     trabajo.assert_called_once_with()
 
 

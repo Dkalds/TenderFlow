@@ -428,6 +428,11 @@ describe("ScopeBar — editor del ámbito", () => {
     expect(setters.setCcaas).toHaveBeenCalledWith(resultado);
   });
 
+  it("sin filtros activos no ofrece limpiar el ámbito", async () => {
+    const { editor } = await abrirEditor();
+    expect(editor.queryByRole("button", { name: /Limpiar el ámbito/ })).not.toBeInTheDocument();
+  });
+
   it("ofrece limpiar el ámbito cuando hay algo que limpiar", async () => {
     const { editor } = await abrirEditor({ params: { q: "sap" } });
     fireEvent.click(editor.getByRole("button", { name: /Limpiar el ámbito/ }));

@@ -9,6 +9,7 @@ import pytest
 
 from scheduler import drift_monitor
 from scheduler.jobs import build_default_registry
+from services.ml.thresholds import F1_DROP_CRIT, F1_DROP_WARN, PSI_CRIT, PSI_WARN
 
 
 @pytest.mark.parametrize(
@@ -19,6 +20,11 @@ from scheduler.jobs import build_default_registry
         (0.0, 0.05, "warn"),
         (0.30, 0.0, "crit"),
         (0.0, 0.15, "crit"),
+        # Llegar al umbral ya es cruzarlo.
+        (PSI_WARN, 0.0, "warn"),
+        (0.0, F1_DROP_WARN, "warn"),
+        (PSI_CRIT, 0.0, "crit"),
+        (0.0, F1_DROP_CRIT, "crit"),
     ],
 )
 def test_run_once_clasifica_y_avisa_solo_si_degrada(monkeypatch, psi, f1_drop, severidad):

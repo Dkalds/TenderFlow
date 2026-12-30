@@ -70,6 +70,15 @@ def test_cu27_adjuntos_subir_descargar_y_retirar(client, api_db):
     # Otra organización no lo alcanza ni por su id.
     ajena = abrir_sesion("ajena.adjuntos@example.com")
     exigir(ajena.get(f"{uno}/enlace"), 404)
+    # Ni con el enlace firmado que le pasen, ni leyendo, subiendo o retirando.
+    exigir(ajena.client.get(enlace["path"]), 404)
+    exigir(ajena.client.get(f"{enlace['path']}&organization_id={oid}"), 403)
+    for organizacion, esperado in ((ajena.organization_id, 404), (oid, 403)):
+        exigir(subir_adjunto(ajena, pid, "otro.txt", b"otro", oid=organizacion), esperado)
+    exigir(ajena.get(f"/pursuits/{pid}/adjuntos"), 404)
+    exigir(ajena.delete(uno), 404)
+    suyos = duena.get(f"/pursuits/{pid}/adjuntos", params=en).json()
+    assert [a["id"] for a in suyos] == [adjunto["id"]]
 
     # La dueña lo retira y deja de aparecer en la oportunidad.
     exigir(duena.delete(uno, params=en), 204)

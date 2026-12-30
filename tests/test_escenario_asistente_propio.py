@@ -15,6 +15,8 @@ from tests.concesiones import conceder
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, mover, presentar
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 SEIS = {
     "mi_agenda",
     "mis_oportunidades",

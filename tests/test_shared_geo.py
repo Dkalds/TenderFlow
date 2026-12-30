@@ -56,6 +56,7 @@ def test_nuts2_prefix_fallback(nuts2: str, ccaa: str):
         ("  ES300  ", "Madrid"),
         ("ES701", "Canarias"),  # Las Palmas en NUTS-2010: resuelve por su NUTS2
         ("ES1", None),  # el Noroeste son tres comunidades: elegir una sería inventar
+        ("ES999", None),  # NUTS2 inexistente
         ("XX999", None),
         ("", None),
         (None, None),

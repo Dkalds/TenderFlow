@@ -1,5 +1,5 @@
 /** La tarjeta que enciende el informe semanal: qué se guarda, en qué horario y quién la ve. */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const { toastSuccess, toastError, fetchWithAuth, apiMutate } = vi.hoisted(() => ({
@@ -50,21 +50,42 @@ it.each([
   expect(proximaEntrega(dia, 7, new Date("2026-09-15T10:00:00Z")).toISOString()).toBe(entrega);
 });
 
-// Vale en cualquier zona de desfase entero; el día y la hora concretos dependen del runner.
-it.each(["2026-09-15T10:00:00Z", "2026-01-20T10:00:00Z"])(
-  "el horario va y vuelve entre local y UTC sin moverse (%s)",
-  (iso) => {
+const VERANO = "2026-09-15T10:00:00Z";
+const INVIERNO = "2026-01-20T10:00:00Z";
+
+// Con la zona fijada: en un runner en UTC, no convertir daría el mismo resultado.
+describe("el horario en Madrid", () => {
+  const zona = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "Europe/Madrid";
+  });
+  afterEach(() => {
+    if (zona === undefined) delete process.env.TZ;
+    else process.env.TZ = zona;
+  });
+
+  it.each([
+    ["el lunes a la 1 en verano es el domingo a las 23 UTC", VERANO, 0, 1, 6, 23],
+    ["el lunes a las 9 en invierno es el lunes a las 8 UTC", INVIERNO, 0, 9, 0, 8],
+  ])("%s, y al revés", (_caso, iso, dia, hora, dia_semana, hora_utc) => {
     const desde = new Date(iso);
-    for (let dia = 0; dia < 7; dia += 1) {
-      for (let hora = 0; hora < 24; hora += 1) {
-        const utc = aHorarioUtc(dia, hora, desde);
-        expect(aHorarioLocal(utc.dia_semana, utc.hora_utc, desde)).toEqual({ dia, hora });
-        const local = aHorarioLocal(dia, hora, desde);
-        expect(aHorarioUtc(local.dia, local.hora, desde)).toEqual({ dia_semana: dia, hora_utc: hora });
-      }
+    expect(aHorarioUtc(dia, hora, desde)).toEqual({ dia_semana, hora_utc });
+    expect(aHorarioLocal(dia_semana, hora_utc, desde)).toEqual({ dia, hora });
+  });
+});
+
+// Vale en cualquier zona de desfase entero.
+it.each([VERANO, INVIERNO])("el horario va y vuelve entre local y UTC sin moverse (%s)", (iso) => {
+  const desde = new Date(iso);
+  for (let dia = 0; dia < 7; dia += 1) {
+    for (let hora = 0; hora < 24; hora += 1) {
+      const utc = aHorarioUtc(dia, hora, desde);
+      expect(aHorarioLocal(utc.dia_semana, utc.hora_utc, desde)).toEqual({ dia, hora });
+      const local = aHorarioLocal(dia, hora, desde);
+      expect(aHorarioUtc(local.dia, local.hora, desde)).toEqual({ dia_semana: dia, hora_utc: hora });
     }
-  },
-);
+  }
+});
 
 describe("InformeSemanalCard", () => {
   it("enseña lo guardado, no deja guardar sin cambios y sin destinatarios manda null", async () => {

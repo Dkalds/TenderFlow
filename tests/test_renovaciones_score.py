@@ -2,8 +2,8 @@
 
 La fórmula vive dos veces: el SQL ordena con ella (``order_by="score"``) y
 ``web/src/lib/opportunity-score.ts`` pinta la columna «Oportunidad». Aquí se fija
-que el port Python da lo mismo que el TS, que el TS no ha cambiado y la forma de
-la sentencia. **No** se comprueba la paridad contra datos reales en Postgres.
+que el port Python da lo mismo que el TS, que el TS no ha cambiado, que Postgres
+ordena de verdad por score y la forma de la sentencia.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from db.repositories.renovaciones import (
     score_oportunidad,
     urgencia_oportunidad,
 )
+from tests.test_competitive import _date, insert_contract, resolve
 
 _TS_MODULE = Path(__file__).resolve().parents[1] / "web" / "src" / "lib" / "opportunity-score.ts"
 
@@ -73,6 +74,49 @@ def test_el_modulo_typescript_sigue_diciendo_lo_mismo() -> None:
         "return riesgoCambio * importe * urgency(input.diasRestantes, input.horizonteDias);"
         in fuente
     )
+
+
+# (id, días, importe, riesgo), por fecha de fin. Del primero no hay predicción: sin riesgo
+# no se prioriza, aunque valga mucho y venza ya.
+_CONTRATOS = [
+    ("SIN-RIESGO", 2, 5_000_000.0, None),
+    ("PEQUENO-YA", 5, 50_000.0, 0.9),
+    ("SEGURO-PRONTO", 20, 900_000.0, 0.05),
+    ("MEDIO", 100, 300_000.0, 0.5),
+    ("GRANDE-ARRIESGADO", 150, 4_000_000.0, 0.8),
+]
+
+
+def test_top_por_score_no_es_el_top_por_fecha(db) -> None:
+    for lic_id, dias, importe, _ in _CONTRATOS:
+        insert_contract(
+            db, lic_id, f"Empresa {lic_id} SL", fecha_fin=_date(dias), adjudicado=importe
+        )
+    resolve(db)
+    with db.connect() as c:
+        for lic_id, _, _, riesgo in _CONTRATOS:
+            if riesgo is not None:
+                c.execute(
+                    "INSERT INTO predicciones_retencion "
+                    "(licitacion_id, empresa_id, prob_retencion, riesgo_cambio) "
+                    "SELECT a.licitacion_id, a.empresa_id, %s, %s FROM adjudicaciones a "
+                    "WHERE a.licitacion_id = %s",
+                    (1.0 - riesgo, riesgo, lic_id),
+                )
+
+    def ids(**filtros: Any) -> list[str]:
+        return [f["licitacion_id"] for f in proximas_renovaciones(months_ahead=6, **filtros)]
+
+    assert ids() == [lic_id for lic_id, *_ in _CONTRATOS]
+    # 4M x 0,8 x urgencia(150/180) domina aunque venza el último.
+    assert ids(order_by="score") == [
+        "GRANDE-ARRIESGADO",
+        "MEDIO",
+        "PEQUENO-YA",
+        "SEGURO-PRONTO",
+        "SIN-RIESGO",
+    ]
+    assert ids(order_by="score", limit=1) == ["GRANDE-ARRIESGADO"]
 
 
 def _sentencia(monkeypatch: pytest.MonkeyPatch, **filtros: Any) -> tuple[str, list[Any]]:

@@ -13,7 +13,12 @@ from tests.usuarios import autenticado_como, principal_de_sesion
 
 RUTA = "/api/v1/admin/users"
 
-_CREDENCIALES = ("revoke_all_sessions", "revoke_all_api_keys_for_user", "revocar_tokens_mcp")
+#: Lo que cierra una baja y cuántas credenciales dice haber cerrado cada función.
+_CREDENCIALES = {
+    "revoke_all_sessions": 2,
+    "revoke_all_api_keys_for_user": 1,
+    "revocar_tokens_mcp": 3,
+}
 
 
 @pytest.fixture()
@@ -25,7 +30,7 @@ def client() -> Iterator[TestClient]:
 @pytest.fixture()
 def cuenta() -> Iterator[MagicMock]:
     """Los nombres de ``admin_users`` que escriben, como hijos de un solo doble."""
-    dobles = MagicMock(**{f"{nombre}.return_value": 0 for nombre in _CREDENCIALES})
+    dobles = MagicMock(**{f"{nombre}.return_value": n for nombre, n in _CREDENCIALES.items()})
     dobles.get_user_by_id.side_effect = lambda user_id, **_: {
         "id": user_id,
         "email": f"u{user_id}@x.com",
@@ -78,6 +83,12 @@ def test_dar_de_baja_revoca_las_credenciales_y_se_audita(client, cuenta):
         getattr(cuenta, revocar).assert_called_once_with(5)
     # `audit_log.user_id` es la identidad del actor (ADR-030 §D): no puede ir NULL.
     assert cuenta.log_event.call_args.kwargs["user_id"] == 1
+    assert cuenta.log_event.call_args.kwargs["detail"] == {
+        "action": "deactivate",
+        "sessions_revoked": 2,
+        "api_keys_revoked": 1,
+        "mcp_tokens_revoked": 3,
+    }
 
 
 def test_anonimizar_cierra_la_cuenta_antes_de_purgar_los_documentos(client, cuenta):

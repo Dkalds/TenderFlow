@@ -26,12 +26,10 @@ import { analyticsKeys, pursuitKeys } from "@/lib/query-keys";
 it("Providers pinta a sus hijos", () => {
   render(
     <Providers>
-      <span>A</span>
-      <span>B</span>
+      <span>contenido</span>
     </Providers>,
   );
-  expect(screen.getByText("A")).toBeInTheDocument();
-  expect(screen.getByText("B")).toBeInTheDocument();
+  expect(screen.getByText("contenido")).toBeInTheDocument();
 });
 
 describe("crearQueryClient — la política común de consultas", () => {
@@ -54,6 +52,16 @@ describe("crearQueryClient — la política común de consultas", () => {
     [true, "sus tareas", [...pursuitKeys.tasks("10"), 7]],
   ])("refrescar al volver a la pestaña: %s para %s", (refresca, _que, queryKey) => {
     expect(crearQueryClient().defaultQueryOptions({ queryKey }).refetchOnWindowFocus).toBe(refresca);
+  });
+
+  it("una consulta que falla llega al aviso de error, con el `meta` que decide si se calla", async () => {
+    const error = new Error("sin red");
+    const meta = { errorTitle: "No se pudo cargar" };
+    await expect(
+      crearQueryClient().fetchQuery({ queryKey: ["falla"], queryFn: () => Promise.reject(error), retry: false, meta }),
+    ).rejects.toBe(error);
+
+    expect(notifyQueryError.mock.calls).toEqual([[error, meta]]);
   });
 
   it("una consulta cancelada no llega al aviso de error", async () => {

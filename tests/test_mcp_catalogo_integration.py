@@ -105,7 +105,11 @@ def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
     with db.connect() as c:
         schema = str(c.execute("SELECT current_schema()").fetchone()[0])
         grants = sentencias_grants(rol, schema)
-        for sentencia in (*sentencias_rol(rol), *grants, *grants):  # dos veces: es idempotente
+        for sentencia in (*sentencias_rol(rol), *grants):
+            c.execute(sentencia)
+        # Repetirlos es idempotente, y retira la tabla entera a quien ya la leía.
+        c.execute(f'GRANT SELECT ON "{schema}"."watchlist_items" TO "{rol_clientes(rol)}"')
+        for sentencia in grants:
             c.execute(sentencia)
 
         config, *limites = c.execute(
@@ -152,6 +156,9 @@ def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
         assert lee(rol_clientes(rol), "licitaciones", "titulo")
         assert not lee(rol_clientes(rol), "users", "password_hash")
         assert not lee(rol_clientes(rol), "api_keys", "id")
+        # La nota de un favorito solo la ve quien la escribe; el resto de la fila, sí.
+        assert lee(rol_clientes(rol), "watchlist_items", "id_externo")
+        assert not lee(rol_clientes(rol), "watchlist_items", "nota")
 
 
 def test_lo_que_identifica_a_un_cliente_no_es_de_mercado(reales: dict[str, set[str]]) -> None:

@@ -8,6 +8,7 @@ import pytest
 
 from db.notifications import (
     alertas_de_usuario,
+    contar_alertas_sin_leer,
     insert_user_notification,
     insert_user_notifications,
     listar_alertas,
@@ -109,6 +110,18 @@ def test_no_mezcla_personas_ni_organizaciones(db, org, ana):
     pagina = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)
     assert _titulos(pagina) == ["Aviso 1"]
     assert (pagina["total"], pagina["sin_leer"]) == (1, 1)
+
+
+@pytest.mark.parametrize("con_organizacion", [True, False])
+def test_marcar_por_id_no_toca_el_aviso_de_otra_persona_del_equipo(db, org, ana, con_organizacion):
+    """Los ids llegan del cliente: marcar el ajeno haría desaparecer un aviso que nadie leyó."""
+    bea = crear_usuario("bea@campana.test")
+    ids = [_aviso(db, ana, org, 1), _aviso(db, bea, org, 2)]
+
+    marcar_alertas_leidas(ids, org if con_organizacion else None, user_id=ana)
+
+    assert contar_alertas_sin_leer(org, user_id=ana) == 0
+    assert contar_alertas_sin_leer(org, user_id=bea) == 1
 
 
 @pytest.mark.parametrize("lotes", [[None], ["1", "2"]], ids=["una", "una por lote"])

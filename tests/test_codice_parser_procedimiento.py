@@ -7,7 +7,6 @@ campo queda NULL en vez de inventar un porcentaje.
 
 from __future__ import annotations
 
-from dataclasses import fields
 from datetime import datetime
 from unittest.mock import patch
 
@@ -15,7 +14,7 @@ import pytest
 
 from db.models import licitaciones
 from db.repositories import ml_dataset
-from db.upsert import _LIC_COALESCE_UPDATE_FIELDS, _LIC_KEYS, _LIC_UPDATES, Licitacion
+from db.upsert import _LIC_KEYS, _LIC_UPDATES
 from scraper.codice_parser import parse_peso_precio
 from services.ml.features import (
     CATEGORICAL_COLUMNS,
@@ -135,14 +134,17 @@ def test_peso_del_precio_segun_la_forma_del_xml(criterios: list[str], peso: floa
     assert parse_peso_precio(entry(_terminos(_criterios(*criterios)))) == peso
 
 
-@pytest.mark.parametrize("columna", [*_COLUMNAS, "sistema_contratacion"])
-def test_el_upsert_escribe_la_columna_y_no_la_nulea_al_reingerir(columna: str) -> None:
-    """Cuelga de bloques que desaparecen al adjudicar: sin COALESCE, la re-ingesta
-    borraría el dato justo en las filas con las que entrena el modelo de baja."""
-    assert columna in {f.name for f in fields(Licitacion)}
+# Las cuatro cuelgan de bloques que desaparecen al adjudicar: sin COALESCE, la re-ingesta
+# borraría el dato. De las tres del modelo lo exige `test_s2_linaje_coalesce.py`.
+def test_el_sistema_de_contratacion_no_se_nulea_al_reingerir() -> None:
+    columna = "sistema_contratacion"
     assert columna in _LIC_KEYS
-    assert columna in _LIC_COALESCE_UPDATE_FIELDS
     assert f"{columna}=COALESCE(excluded.{columna}, licitaciones.{columna})" in _LIC_UPDATES
+
+
+@pytest.mark.parametrize("columna", [*_COLUMNAS, "sistema_contratacion"])
+def test_la_columna_existe_en_la_tabla_sqlalchemy(columna: str) -> None:
+    """`db/models.py` compila queries: una columna que falte ahí es invisible."""
     assert columna in licitaciones.c
 
 

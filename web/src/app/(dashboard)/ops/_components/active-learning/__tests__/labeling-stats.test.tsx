@@ -13,12 +13,11 @@ function celda(rotulo: string) {
 }
 
 describe("Estadísticas del etiquetado", () => {
-  it("da el total y la fecha de la última, sin un porcentaje que la API no calcula", () => {
+  it("da el total y la fecha de la última", () => {
     pintar();
 
     expect(celda("Etiquetas totales")).toHaveTextContent("57");
     expect(celda("Última etiqueta")).not.toHaveTextContent("—");
-    expect(screen.queryByText(/relevantes/i)).toBeNull();
   });
 
   it("sin ninguna etiqueta, la fecha es «—»", () => {

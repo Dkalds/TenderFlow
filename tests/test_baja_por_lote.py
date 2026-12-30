@@ -12,6 +12,9 @@ from typing import Any
 import pytest
 
 from db.database import connect
+from db.repositories.adjudicaciones import AdjudicacionRepository
+from db.repositories.ml_dataset import MlDatasetRepository
+from db.repositories.pricing import PricingRepository
 from db.repositories.pursuits import PursuitRepository
 from db.upsert import Licitacion, upsert_licitaciones
 from services.competitive.batallas import construir_batallas
@@ -120,8 +123,6 @@ def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> No
 
 
 def test_la_base_del_lote_es_independiente_de_la_del_expediente(equipo: int) -> None:
-    from db.database import connect
-
     _expediente("BASE", lotes={"1": 121_000.0})
     _adjudicar("BASE", _RIVAL, 80_000.0, lote="1")
     _ofertar(equipo, "BASE", 90_000.0, lote="1")
@@ -177,3 +178,54 @@ def test_contra_mi_cruza_las_adjudicaciones_de_todas_las_claves(equipo: int) -> 
     assert {f["licitacion_id"] for f in _cruces(equipo, _RIVAL, _OTRO)} == {"GRP-1", "GRP-2"}
     assert [f["licitacion_id"] for f in _cruces(equipo, _RIVAL)] == ["GRP-1"]
     assert _cruces(equipo) == []
+
+
+# ── El histórico del que salen el modelo de baja y los escenarios de precio ─
+
+
+def test_el_dataset_cuenta_una_vez_el_presupuesto_de_un_lote_con_dos_adjudicatarias(
+    tmp_db: object,
+) -> None:
+    _expediente("DOS", lotes={"1": 100_000.0})
+    _adjudicar("DOS", _RIVAL, 40_000.0, lote="1")
+    _adjudicar("DOS", _OTRO, 35_000.0, lote="1")
+
+    [fila] = MlDatasetRepository().pares_baja_agregada()
+
+    assert (fila["presupuesto_efectivo"], fila["total_adjudicado"]) == (100_000.0, 75_000.0)
+
+
+def test_el_historico_de_precios_mide_contra_la_base_declarada(tmp_db: object) -> None:
+    """La base sin IVA manda sobre el importe, y sin base declarada no hay fila.
+
+    Si no, una baja del 21 % podía ser exactamente el impuesto.
+    """
+    _expediente("CON-BASE")
+    _expediente("SIN-BASE", tipo="desconocido")
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = 1210000 WHERE id_externo = 'CON-BASE'")
+    for lic in ("CON-BASE", "SIN-BASE"):
+        _adjudicar(lic, _RIVAL, 800_000.0)
+
+    [fila] = PricingRepository().load_history()
+
+    assert (fila["licitacion_id"], fila["importe_licitacion"]) == ("CON-BASE", 1_000_000.0)
+
+
+def test_competidores_no_mide_un_lote_sin_base_sin_iva(tmp_db: object) -> None:
+    """Ni contra el importe con IVA del lote ni contra el expediente entero (ADR-032)."""
+    _expediente("BUENO", lotes={"1": 100_000.0})
+    _expediente("SIN-IMPORTE", lotes={"1": None})
+    _expediente("CON-IVA", lotes={"1": 121_000.0})
+    with connect() as conn:
+        conn.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE licitacion_id = 'CON-IVA'")
+    for lic in ("BUENO", "SIN-IMPORTE", "CON-IVA"):
+        _adjudicar(lic, _RIVAL, 80_000.0, lote="1")
+
+    filas = AdjudicacionRepository().load_for_competitors()
+
+    assert {f["licitacion_id"]: f["presupuesto_efectivo"] for f in filas} == {
+        "BUENO": 100_000.0,
+        "SIN-IMPORTE": None,
+        "CON-IVA": None,
+    }

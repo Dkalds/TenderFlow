@@ -13,14 +13,21 @@ type Clave = readonly unknown[];
 type Fabrica = { readonly [campo: string]: Nodo };
 type Nodo = Clave | ((...args: never[]) => Clave) | Fabrica;
 
-/** Una fábrica con dos argumentos que tienen que dar claves distintas. */
-function muestra<A extends unknown[]>(fabrica: (...args: A) => Clave, a: NoInfer<A>, b: NoInfer<A>) {
-  return [fabrica, () => [fabrica(...a), fabrica(...b)] as const] as const;
+/** Una fábrica con dos o más juegos de argumentos que tienen que dar claves distintas. */
+function muestra<A extends unknown[]>(
+  fabrica: (...args: A) => Clave,
+  a: NoInfer<A>,
+  b: NoInfer<A>,
+  ...otros: NoInfer<A>[]
+) {
+  return [fabrica, () => [a, b, ...otros].map((args) => fabrica(...args))] as const;
 }
 
-const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
+// Donde la clave lleva la organización, un juego cambia sólo eso: sin ella, cambiar
+// de equipo serviría desde la caché los datos del anterior.
+const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.licitacionKeys.detail, ["ES-1"], ["ES-2"]),
-  muestra(k.licitacionKeys.similares, ["ES-1", 5], ["ES-1", 10]),
+  muestra(k.licitacionKeys.similares, ["ES-1", 5], ["ES-1", 10], ["ES-2", 5]),
   muestra(k.licitacionKeys.checklist, ["ES-1"], ["ES-2"]),
   muestra(k.licitacionKeys.historialPropio, ["ES-1"], ["ES-2"]),
   muestra(k.licitacionKeys.marco, ["ES-1"], ["ES-2"]),
@@ -39,16 +46,22 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.simuladorKeys.detail, ["LIC-1", [0.12], 0.18], ["LIC-1", [0.13], 0.18]),
   muestra(k.paginaKeys.detail, ["LIC-1", 7, 3, 10, 20], ["LIC-1", 7, 4, 10, 20]),
   muestra(k.guionKeys.detail, ["LIC-1"], ["LIC-2"]),
-  muestra(k.comparacionKeys.fichas, [["A", "B"]], [["A", "C"]]),
+  // El orden de las columnas que eligió el usuario también es la petición.
+  muestra(k.comparacionKeys.fichas, [["A", "B"]], [["A", "C"]], [["B", "A"]]),
   muestra(k.analyticsKeys.overview, [{ desde: "2026-01-01" }], [{ desde: "2026-02-01" }]),
   muestra(k.analyticsKeys.scoringBatch, [1, ["ES-1"]], [2, ["ES-1"]]),
   muestra(k.analyticsKeys.desdeUltimaVisita, [21], [null]),
   muestra(k.radarKeys.scopedScoring, [1, "SAP"], [2, "SAP"]),
-  muestra(k.radarKeys.porIds, ["dismissed-tenders", 1, ["ES-1"]], ["followed-tenders", 1, ["ES-1"]]),
+  muestra(
+    k.radarKeys.porIds,
+    ["dismissed-tenders", 1, ["ES-1"]],
+    ["followed-tenders", 1, ["ES-1"]],
+    ["dismissed-tenders", 2, ["ES-1"]],
+  ),
   muestra(k.radarKeys.descartes, [1], [2]),
   muestra(k.radarKeys.proximas, [5], [10]),
   muestra(k.investigadorKeys.busqueda, [{ q: "sap", top_k: 10 }], [{ q: "sap", top_k: 20 }]),
-  muestra(k.watchlistKeys.combined, [1, "1,2"], [1, "1,3"]),
+  muestra(k.watchlistKeys.combined, [1, "1,2"], [1, "1,3"], [2, "1,2"]),
   // La misma regla vista desde otra organización es otra consulta.
   muestra(k.watchlistKeys.reglasDe, [1], [2]),
   muestra(k.followKeys.lista, ["cpv", "seguir"], ["empresa", "seguir"]),
@@ -58,7 +71,7 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.empresasKeys.perfil, [7], [8]),
   muestra(k.competitiveKeys.companyProfile, [7, "organization_id=1"], [7, "organization_id=2"]),
   muestra(k.competitiveKeys.companyAwards, [7, "limit=20"], [7, { limit: "20" }]),
-  muestra(k.competitiveKeys.contraMi, ["42", 21, 24], ["42", 21, 12]),
+  muestra(k.competitiveKeys.contraMi, ["42", 21, 24], ["42", 21, 12], ["42", 22, 24]),
   muestra(k.competitiveKeys.partners, ["72", "Madrid", 5], ["72", null, 5]),
   // La respuesta saca de los rivales a la organización que mira.
   muestra(k.competitiveKeys.competenciaEsperada, ["ES-1", 21], ["ES-1", null]),
@@ -71,7 +84,7 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.pursuitKeys.list, [{ estado: "abierto" }], [{ estado: "ganado" }]),
   muestra(k.pursuitKeys.licitaciones, [21], [null]),
   muestra(k.pursuitKeys.detail, ["7"], ["8"]),
-  muestra(k.pursuitKeys.metricsPeriodo, [21, null, null], [21, "2026-01-01", null]),
+  muestra(k.pursuitKeys.metricsPeriodo, [21, null, null], [21, "2026-01-01", null], [22, null, null]),
   muestra(k.pursuitKeys.checklist, [7], [8]),
   muestra(k.pursuitKeys.goNoGo, [7], [8]),
   muestra(k.pursuitKeys.tasks, [7], [8]),
@@ -82,23 +95,23 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.pursuitKeys.miBaja, [21], [null]),
   muestra(k.pursuitKeys.direccion, [21], [null]),
   muestra(k.pursuitKeys.direccionCarga, [21], [null]),
-  muestra(k.pursuitKeys.actividad, [21, null], [21, 7]),
+  muestra(k.pursuitKeys.actividad, [21, null], [21, 7], [22, null]),
   muestra(k.pursuitKeys.kits, [7], [8]),
   muestra(k.pursuitKeys.kit, [7, 21], [7, 22]),
   muestra(k.pursuitKeys.controlOferta, [7, 21], [7, 22]),
   muestra(k.pursuitKeys.preguntas, [7, 21], [7, 22]),
   muestra(k.pursuitKeys.cartera, [21], [null]),
   muestra(k.pursuitKeys.carteraResumen, [21], [null]),
-  muestra(k.pursuitKeys.carteraEventos, [3, 21], [4, 21]),
-  muestra(k.pursuitKeys.carteraObligaciones, [3, 21], [4, 21]),
+  muestra(k.pursuitKeys.carteraEventos, [3, 21], [4, 21], [3, 22]),
+  muestra(k.pursuitKeys.carteraObligaciones, [3, 21], [4, 21], [3, 22]),
   muestra(k.cuentaKeys.lista, [21], [null]),
   muestra(k.cuentaKeys.resumen, [21], [22]),
-  muestra(k.cuentaKeys.ficha, [21, 7], [21, 8]),
+  muestra(k.cuentaKeys.ficha, [21, 7], [21, 8], [22, 7]),
   // El mismo órgano puede ser cuenta de un equipo y no de otro.
   muestra(k.cuentaKeys.deOrgano, [21, "Ayuntamiento de Soria"], [22, "Ayuntamiento de Soria"]),
-  muestra(k.cuentaKeys.buscarOrganos, [21, "soria"], [21, "segovia"]),
+  muestra(k.cuentaKeys.buscarOrganos, [21, "soria"], [21, "segovia"], [22, "soria"]),
   muestra(k.etiquetaKeys.lista, [21], [22]),
-  muestra(k.etiquetaKeys.porObjeto, [21, "oportunidad", ["7"]], [21, "oportunidad", ["8"]]),
+  muestra(k.etiquetaKeys.porObjeto, [21, "oportunidad", ["7"]], [21, "oportunidad", ["8"]], [22, "oportunidad", ["7"]]),
   muestra(k.pursuitCommentKeys.thread, [7], [8]),
   muestra(k.organizationKeys.members, [1], [2]),
   muestra(k.organizationKeys.settings, [1], [null]),
@@ -114,7 +127,7 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
   muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
   muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),
-  muestra(k.gobiernoOrgKeys.auditoria, [21, "2026-10-01", null], [21, "2026-11-01", null]),
+  muestra(k.gobiernoOrgKeys.auditoria, [21, "2026-10-01", null], [21, "2026-11-01", null], [22, "2026-10-01", null]),
   muestra(k.reportScheduleKeys.detail, [21], [22]),
 ]);
 
@@ -127,7 +140,7 @@ interface Miembro {
   readonly raiz?: Clave;
 }
 
-const PARAMETRIZADAS: { nombre: string; claves?: () => readonly [Clave, Clave] }[] = [];
+const PARAMETRIZADAS: { nombre: string; claves?: () => Clave[] }[] = [];
 const esClave = (nodo: Nodo): nodo is Clave => Array.isArray(nodo);
 
 function miembrosDe(fabrica: string, campos: Fabrica): Miembro[] {
@@ -184,8 +197,9 @@ describe("una clave, un recurso", () => {
 describe("las fábricas parametrizadas", () => {
   it.each(PARAMETRIZADAS)("$nombre es estable con el mismo argumento y distingue los distintos", ({ claves }) => {
     expect(claves, "falta su entrada en MUESTRAS").toBeDefined();
-    expect(claves!()[0]).toEqual(claves!()[0]);
-    expect(claves!()[0]).not.toEqual(claves!()[1]);
+    const [una, otra] = [claves!().map(hashKey), claves!().map(hashKey)];
+    expect(una).toEqual(otra);
+    expect(new Set(una).size).toBe(una.length);
   });
 
   it("«Contra mí» distingue la ficha agrupada de la de una sola identidad", () => {

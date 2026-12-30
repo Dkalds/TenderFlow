@@ -113,29 +113,23 @@ def _referencia(q: str | None, sort: str, order: str, limit: int, offset: int) -
         return rows_to_dicts(c.execute(sql, [*params, limit, offset]))
 
 
-@pytest.mark.parametrize(
-    ("q", "sort", "order", "pagina"),
-    list(
-        itertools.product(
-            [None, "acme", "s"],
-            ["nombre", "nif", "importe", "contratos"],
-            ["asc", "desc"],
-            [(3, 0), (3, 3), (4, 7), (50, 0), (5, 40)],
-        )
-    ),
-)
-def test_misma_pagina_que_la_consulta_que_agrupaba_todo(
-    maestro: object, q: str | None, sort: Any, order: Any, pagina: tuple[int, int]
-) -> None:
-    filas, _total = EmpresasReadRepository().list_empresas(q, *pagina, sort, order)
+def test_misma_pagina_que_la_consulta_que_agrupaba_todo(maestro: object) -> None:
+    """Las 120 combinaciones sobre una sola siembra: ``list_empresas`` solo lee."""
+    for q, orden, sentido, pagina in itertools.product(
+        [None, "acme", "s"],
+        ["nombre", "nif", "importe", "contratos"],
+        ["asc", "desc"],
+        [(3, 0), (3, 3), (4, 7), (50, 0), (5, 40)],
+    ):
+        filas, _total = EmpresasReadRepository().list_empresas(q, *pagina, orden, sentido)
 
-    assert filas == _referencia(q, sort, order, *pagina)
+        caso = (q, orden, sentido, pagina)
+        assert filas == _referencia(q, orden, sentido, *pagina), caso
 
 
 @pytest.mark.parametrize("vista_poblada", [True, False])
-@pytest.mark.parametrize("sort", ["nombre", "nif", "importe", "contratos"])
 def test_una_copia_confirmada_no_suma_y_una_en_duda_si(
-    maestro: dict[str, int], sort: Any, vista_poblada: bool
+    maestro: dict[str, int], vista_poblada: bool
 ) -> None:
     """ADR-026 §D23: las métricas solo quitan los duplicados ``confirmed``."""
     acme, delta = maestro["Acme Sistemas"], maestro["delta ute"]
@@ -156,14 +150,15 @@ def test_una_copia_confirmada_no_suma_y_una_en_duda_si(
         with connect() as c:
             c.execute("REFRESH MATERIALIZED VIEW empresas_agregados WITH NO DATA")
 
-    filas, _total = EmpresasReadRepository().list_empresas(None, 50, 0, sort, "desc")
+    for orden in ("nombre", "nif", "importe", "contratos"):
+        filas, _total = EmpresasReadRepository().list_empresas(None, 50, 0, orden, "desc")
 
-    cifras = {f["empresa_id"]: (f["n_adjudicaciones"], f["importe_total"]) for f in filas}
-    assert cifras[acme] == (1, 20.0)
-    assert cifras[delta] == (0, 0.0)
-    # Con la copia contada en la vista, estas dos encabezarían el orden por importe.
-    if sort == "importe":
-        assert filas[0]["nombre_canonico"] == "ZETA CLOUD"
+        cifras = {f["empresa_id"]: (f["n_adjudicaciones"], f["importe_total"]) for f in filas}
+        assert cifras[acme] == (1, 20.0), orden
+        assert cifras[delta] == (0, 0.0), orden
+        # Con la copia contada en la vista, estas dos encabezarían el orden por importe.
+        if orden == "importe":
+            assert filas[0]["nombre_canonico"] == "ZETA CLOUD"
 
 
 def test_por_nombre_no_agrupa_el_maestro_entero(

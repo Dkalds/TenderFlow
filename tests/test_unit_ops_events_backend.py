@@ -48,7 +48,7 @@ def test_record_event_admite_hilos():
         hilo.start()
     for hilo in hilos:
         hilo.join()
-    assert len(ops_events._buffer) == 50
+    assert sorted(_tipos()) == sorted(f"evt_{i}" for i in range(50))
 
 
 def test_writers_high_se_emite_por_encima_de_tres_y_una_vez_por_minuto(monkeypatch):

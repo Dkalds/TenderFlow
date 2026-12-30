@@ -83,7 +83,7 @@ def test_la_prediccion_multitecnologia_anota_la_licitacion() -> None:
     clf.predict_one.return_value = prediccion
     with patch.object(pipeline, "_get_tech_clf", return_value=clf):
         assert pipeline._apply_tech_prediction(lic) == prediccion
-    assert (lic.ml_tecnologias, lic.ml_proba_max) == ("SAP,ERP", 0.95)
+    assert (lic.ml_tecnologias, lic.ml_proba_max, lic.ml_tech_principal) == ("SAP,ERP", 0.95, "SAP")
 
 
 _ROTO = MagicMock()
@@ -162,6 +162,14 @@ def sap(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
     with patch("services.ml.sap_classifier.SAPClassifier") as clase:
         yield clase
     pipeline._load_classifiers.cache_clear()
+
+
+def test_cada_getter_devuelve_su_campo_del_holder() -> None:
+    """Un getter que devolviera siempre None apagaría el rescate por ML sin ruido."""
+    holder = pipeline._ClassifierHolder(ml=MagicMock(), tech=MagicMock())
+    with patch.object(pipeline, "_load_classifiers", return_value=holder):
+        assert pipeline._get_ml_clf() is holder.ml
+        assert pipeline._get_tech_clf() is holder.tech
 
 
 def test_la_ingesta_carga_una_vez_el_artefacto_que_resuelve_el_registro(sap, tmp_path) -> None:

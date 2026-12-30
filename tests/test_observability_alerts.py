@@ -47,6 +47,9 @@ def ventanas(monkeypatch) -> MagicMock:
         ("warn", AlertLevel.WARN, AlertLevel.WARN),
         ("warn", AlertLevel.CRITICAL, AlertLevel.CRITICAL),
         ("warn", "error", AlertLevel.ERROR),
+        # Lo emite el monitor de deriva: sin su entrada salía como aviso.
+        ("warn", "crit", AlertLevel.CRITICAL),
+        ("warn", "critical", AlertLevel.CRITICAL),
         ("warn", "desconocido", AlertLevel.WARN),
     ],
 )

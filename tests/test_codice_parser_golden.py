@@ -28,7 +28,7 @@ _GOLDEN = _FIXTURES / "golden.jsonl"
 
 # El corpus solo crece (ver docstring). Bajar este número es un error, no un
 # ajuste: significa que alguien borró un caso que un incidente real justificó.
-_MIN_CASOS = 25
+_MIN_CASOS = 28
 
 # No son salida del parseo: `fecha_extraccion` la rellena
 # `default_factory=now_utc_iso` y `primera_extraccion` el upsert al escribir.

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import inspect
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -12,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 import db.webhooks as wh
 from api import middleware
@@ -45,7 +45,7 @@ from scripts import check_inline_styles
 from shared import webhook_retry
 from shared.events import CATALOGO
 from shared.webhook_retry import MAX_INTENTOS, decidir, espera_para
-from tests.usuarios import crear_usuario
+from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 _WEB_SRC = Path(__file__).resolve().parent.parent / "web" / "src"
 
@@ -68,6 +68,7 @@ def test_revocar_una_sesion_solo_vale_con_el_id_entero_y_para_su_dueno(db) -> No
     assert len(list_active_sessions(duena)) == 2
 
     assert revoke_session_by_public_id(duena, publico) is True
+    assert revoke_session_by_public_id(duena, publico) is False
     assert token_hash not in {s["token_hash"] for s in list_active_sessions(duena)}
     assert len(list_active_sessions(duena)) == 1
 
@@ -410,8 +411,22 @@ def test_la_altura_de_panel_en_clase_no_se_separa_de_su_constante() -> None:
     assert set(re.findall(r"min-h-\[(\d+)px\]", fuente)) == {declarada.group(1)}
 
 
-def test_borrar_la_organizacion_exige_sesion_reciente() -> None:
-    """Se lleva trabajo de otras personas y no tiene deshacer."""
-    parametros = inspect.signature(rutas_organizacion.post_delete_organization).parameters
-    dependencias = [getattr(p.default, "dependency", None) for p in parametros.values()]
-    assert "require_recent_session" in [getattr(d, "__name__", "") for d in dependencias]
+def test_borrar_la_organizacion_exige_sesion_reciente(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Se lleva trabajo de otras personas y no tiene deshacer: una sesión de hace
+    dos días no basta."""
+    from api.app import app
+
+    borrar = MagicMock()
+    monkeypatch.setattr(rutas_organizacion, "borrar_organizacion", borrar)
+    hace_dos_dias = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    antigua = principal_de_sesion(
+        5, scopes=["*"], authenticated_at=hace_dos_dias, mfa_required=False
+    )
+
+    with autenticado_como(antigua):
+        respuesta = TestClient(app, raise_server_exceptions=False).post(
+            "/api/v1/organizations/1/delete", json={"confirmacion": "BORRAR"}
+        )
+
+    assert respuesta.status_code == 403, respuesta.text
+    borrar.assert_not_called()

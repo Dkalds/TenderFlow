@@ -1,4 +1,4 @@
-"""Colaboración y captura (C6): las reglas puras y las fronteras escritas en el SQL.
+"""Colaboración y captura (C6): las reglas puras y las fronteras de los repositorios.
 
 Lo que hacen los servicios y las rutas se prueba ejecutándolos en
 `test_unit_pursuit_tasks_service.py`, `test_unit_go_no_go_puntuacion_service.py`,
@@ -8,23 +8,30 @@ Lo que hacen los servicios y las rutas se prueba ejecutándolos en
 
 from __future__ import annotations
 
+import csv
 import inspect
-from collections.abc import Callable
+import io
+from datetime import UTC, datetime
 from importlib import import_module
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from psycopg.errors import CheckViolation
 
+from db.database import connect
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
+from db.repositories.pursuit_comments import PursuitCommentRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
-from db.repositories.pursuits import _PRESUPUESTO_DEL_PURSUIT_SQL, PursuitRepository
+from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import WatchlistRepository
 from services import pursuit_attachments as adjuntos
 from services.pursuit_bajas import agrupar, baja_propia_pct
 from services.pursuit_menciones import resolver
 from shared.go_no_go_template import PESO_DEFECTO, calcular, discrepa, normalizar_pesos
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario_con_organizacion
 
 
 @pytest.mark.parametrize(
@@ -103,16 +110,49 @@ def test_resolver_menciones(
     assert resultado.sin_resolver == sin_resolver
 
 
-def test_un_fallo_al_guardar_menciones_no_tumba_el_comentario(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import db.repositories.pursuit_comments as mod
+def _persona(nombre: str) -> tuple[int, int]:
+    """``(user_id, organization_id)`` con su organización personal."""
+    return crear_usuario_con_organizacion(f"{nombre}@example.test")
 
-    def _caida() -> Any:
-        raise RuntimeError("BD caída")
 
-    monkeypatch.setattr(mod, "connect", _caida)
-    assert mod.PursuitCommentRepository().guardar_menciones(1, [2]) == 0
+def _oportunidad(user_id: int, organization_id: int, licitacion_id: str, **campos: Any) -> int:
+    """Siembra el expediente y abre su oportunidad. ``campos`` son del expediente."""
+    sembrar_licitacion(licitacion_id, **{"titulo": f"Servicio {licitacion_id}", **campos})
+    fila, _creada = PursuitRepository().create(
+        organization_id=organization_id,
+        licitacion_id=licitacion_id,
+        responsible_user_id=user_id,
+        actor_user_id=user_id,
+    )
+    return int(fila["id"])
+
+
+def _adjunto(pursuit_id: int, organization_id: int, user_id: int, size_bytes: int = 1024) -> Any:
+    return PursuitAttachmentsRepository().create(
+        pursuit_id=pursuit_id,
+        organization_id=organization_id,
+        blob_key=f"org/{organization_id}/{pursuit_id}/a",
+        filename="propuesta.pdf",
+        content_type="application/pdf",
+        size_bytes=size_bytes,
+        sha256="a" * 64,
+        uploaded_by_user_id=user_id,
+    )
+
+
+def test_un_fallo_de_mencion_no_tumba_el_comentario(tmp_db: object) -> None:
+    """La cuenta mencionada ya no existe: se pierde el aviso, no el comentario."""
+    user_id, org_id = _persona("menciones")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-MENCION")
+    repo = PursuitCommentRepository()
+    comentario, _ = repo.create(
+        organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="Ojo"
+    )
+
+    assert repo.guardar_menciones(int(comentario["id"]), [user_id + 999]) == 0
+
+    filas, _total = repo.list_for_pursuit(org_id, pursuit_id)
+    assert [f["body"] for f in filas] == ["Ojo"]
 
 
 def test_una_baja_negativa_no_se_esconde() -> None:
@@ -143,65 +183,166 @@ def test_el_delta_compara_contra_el_mercado(
     assert segmento.delta_pct == delta
 
 
-def test_el_presupuesto_de_la_oportunidad_exige_base_sin_iva() -> None:
-    """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1)."""
-    for fragmento in (
-        "l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva",
-        "lo.importe_tipo = 'sin_iva' THEN lo.importe",
-    ):
-        assert fragmento in _PRESUPUESTO_DEL_PURSUIT_SQL
+def test_la_oferta_al_expediente_entero_exige_base_sin_iva(tmp_db: object) -> None:
+    """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1).
+
+    La oferta a un lote la fija ``tests/test_baja_por_lote.py``.
+    """
+    user_id, org_id = _persona("mi-baja")
+    for licitacion_id, tipo in (("C6-SIN-IVA", "sin_iva"), ("C6-CON-IVA", "con_iva")):
+        _oportunidad(
+            user_id,
+            org_id,
+            licitacion_id,
+            importe=121_000.0,
+            importe_base_sin_iva=100_000.0,
+            importe_tipo=tipo,
+        )
+    with connect() as conn:
+        conn.execute("UPDATE pursuits SET offer_price_eur = 80000")
+
+    ofertas = PursuitRepository().ofertas_presentadas(org_id)
+    assert [(o["licitacion_id"], o["presupuesto"]) for o in ofertas] == [("C6-SIN-IVA", 100_000.0)]
 
 
-_SOLO_SI_ES_SUYA = "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s"
+def test_la_accion_derivada_no_toca_la_version_ni_el_ledger(tmp_db: object) -> None:
+    """Si lo hiciera, cerrar una tarea daría conflicto de concurrencia."""
+    user_id, org_id = _persona("derivada")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-DERIVADA")
+
+    def leer() -> tuple[Any, ...]:
+        with connect() as conn:
+            fila = conn.execute(
+                "SELECT next_action, next_action_due, version, updated_by_user_id, "
+                "(SELECT COUNT(*) FROM pursuit_events e WHERE e.pursuit_id = p.id) "
+                "FROM pursuits p WHERE id = %s",
+                (pursuit_id,),
+            ).fetchone()
+        return tuple(fila)
+
+    antes = leer()
+    PursuitRepository().set_next_action_derivada(
+        org_id, pursuit_id, titulo="Pedir el aval", vence="2027-01-10"
+    )
+
+    assert leer() == ("Pedir el aval", "2027-01-10", *antes[2:])
 
 
-@pytest.mark.parametrize(
-    ("metodo", "fragmento"),
-    [
-        (PursuitRepository.ofertas_presentadas, "_PRESUPUESTO_DEL_PURSUIT_SQL"),
-        # Un SELECT previo dejaría ventana entre comprobar y escribir.
-        (PursuitTasksRepository.create, _SOLO_SI_ES_SUYA),
-        (PursuitAttachmentsRepository.create, _SOLO_SI_ES_SUYA),
-        (PursuitAttachmentsRepository.get, "organization_id = %s"),
-        (PursuitAttachmentsRepository.list_for_pursuit, "organization_id = %s"),
-        (PursuitAttachmentsRepository.delete, "organization_id = %s"),
-        (PursuitAttachmentsRepository.set_indexable, "organization_id = %s"),
-        (PursuitTasksRepository.agenda, "t.vence IS NULL, t.vence"),
-        # La tarea es trabajo del equipo: se suelta al responsable, no se borra.
-        (PursuitTasksRepository.anonymize_user_references, "responsable_user_id = NULL"),
-        # La nota es de la persona aunque el favorito sea de la organización.
-        (WatchlistRepository.set_nota, "WHERE {_IDENT} AND id_externo = %s"),
-        # Como columnas: una línea antes de las cabeceras rompe a pandas y a Excel.
-        (PursuitRepository.export_rows, "%s AS organizacion_id, %s AS exportado_en"),
-        (OrganizationRepository.contar_dato_corporativo, "pursuit_attachments"),
-    ],
-    ids=lambda v: v.__qualname__ if callable(v) else None,
-)
-def test_la_consulta_lleva_su_frontera(metodo: Callable[..., Any], fragmento: str) -> None:
-    assert fragmento in inspect.getsource(metodo)
+def test_la_agenda_ordena_los_sin_fecha_al_final(tmp_db: object) -> None:
+    user_id, org_id = _persona("agenda")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-AGENDA")
+    repo = PursuitTasksRepository()
+    for titulo, vence in (("sin", None), ("tarde", "2027-02-01"), ("pronto", "2027-01-01")):
+        repo.create(pursuit_id=pursuit_id, organization_id=org_id, titulo=titulo, vence=vence)
+
+    assert [t["titulo"] for t in repo.agenda(org_id)] == ["pronto", "tarde", "sin"]
 
 
-@pytest.mark.parametrize(
-    ("metodo", "prohibido"),
-    [
-        # Si la tocara, cerrar una tarea daría conflicto de concurrencia.
-        (PursuitRepository.set_next_action_derivada, "version"),
-        (PursuitRepository.set_next_action_derivada, "pursuit_events"),
-        (PursuitRepository.set_next_action_derivada, "updated_by_user_id"),
-        (PursuitTasksRepository.anonymize_user_references, "DELETE"),
-        (WatchlistRepository.set_nota, "organization_id"),
-    ],
-    ids=lambda v: v.__name__ if callable(v) else v,
-)
-def test_la_consulta_no_toca(metodo: Callable[..., Any], prohibido: str) -> None:
-    """Se mira el cuerpo: los docstrings nombran justo lo que se evita."""
-    assert prohibido not in inspect.getsource(metodo).split('"""')[-1]
+def test_nada_se_crea_en_la_oportunidad_de_otra_organizacion(tmp_db: object) -> None:
+    """La pertenencia va en el INSERT: un SELECT previo dejaría una ventana."""
+    ana, org_a = _persona("crear-a")
+    bea, org_b = _persona("crear-b")
+    pursuit_a = _oportunidad(ana, org_a, "C6-CREAR")
+    tareas, ficheros = PursuitTasksRepository(), PursuitAttachmentsRepository()
+
+    assert tareas.create(pursuit_id=pursuit_a, organization_id=org_b, titulo="Intrusa") is None
+    assert _adjunto(pursuit_a, org_b, bea) is None
+    for org in (org_a, org_b):
+        assert tareas.list_by_pursuit(org, pursuit_a) == []
+        assert ficheros.list_for_pursuit(pursuit_a, organization_id=org) == []
 
 
-def test_el_export_declara_organizacion_y_fecha() -> None:
-    from services.exports import PURSUIT_COLUMNS
+def test_otra_organizacion_no_lee_ni_cambia_un_adjunto(tmp_db: object) -> None:
+    ana, org_a = _persona("adjuntos-a")
+    bea, org_b = _persona("adjuntos-b")
+    pursuit_a = _oportunidad(ana, org_a, "C6-ADJ-LEER")
+    adjunto = _adjunto(pursuit_a, org_a, ana)
+    repo = PursuitAttachmentsRepository()
 
-    assert {"organizacion_id", "exportado_en"} <= set(PURSUIT_COLUMNS)
+    assert repo.get(adjunto["id"], organization_id=org_b) is None
+    assert repo.list_for_pursuit(pursuit_a, organization_id=org_b) == []
+    assert repo.set_indexable(adjunto["id"], organization_id=org_b, indexable=True) is None
+    assert repo.delete(adjunto["id"], organization_id=org_b, actor_user_id=bea) is None
+
+    assert repo.get(adjunto["id"], organization_id=org_a) == adjunto
+
+
+def test_borrar_una_cuenta_no_borra_su_tarea(tmp_db: object) -> None:
+    """Se suelta el nombre; el trabajo del equipo y el de los demás, no."""
+    ana, org_id = _persona("tarea-ana")
+    bea, _ = _persona("tarea-bea")
+    pursuit_id = _oportunidad(ana, org_id, "C6-BAJA")
+    repo = PursuitTasksRepository()
+    for titulo, responsable in (("de Ana", ana), ("de Bea", bea)):
+        repo.create(
+            pursuit_id=pursuit_id,
+            organization_id=org_id,
+            titulo=titulo,
+            responsable_user_id=responsable,
+        )
+
+    repo.anonymize_user_references(ana)
+
+    tareas = repo.list_by_pursuit(org_id, pursuit_id)
+    assert {t["titulo"]: t["responsable_user_id"] for t in tareas} == {
+        "de Ana": None,
+        "de Bea": bea,
+    }
+
+
+def test_cada_persona_escribe_solo_su_nota(tmp_db: object) -> None:
+    """Dos personas del equipo siguen el mismo expediente, una compartiéndolo."""
+    ana, org_id = _persona("nota-ana")
+    bea, _ = _persona("nota-bea")
+    sin_favorito, _ = _persona("nota-sin")
+    sembrar_licitacion("C6-NOTA", "Servicio")
+    repo = WatchlistRepository()
+    repo.add_item(ana, "C6-NOTA", org_id, "organization")
+    repo.add_item(bea, "C6-NOTA", org_id)
+
+    assert repo.set_nota(ana, "C6-NOTA", "de Ana") is True
+    assert repo.set_nota(bea, "C6-NOTA", "de Bea") is True
+    assert repo.set_nota(sin_favorito, "C6-NOTA", "intrusa") is False
+
+    with connect() as conn:
+        filas = conn.execute("SELECT user_id, nota FROM watchlist_items").fetchall()
+    assert {int(f[0]): f[1] for f in filas} == {ana: "de Ana", bea: "de Bea"}
+
+
+def test_la_advertencia_de_borrado_cuenta_lo_que_se_lleva(tmp_db: object) -> None:
+    """Un recuento que falla sale como ``-1`` sin lanzar: aquí se vería."""
+    user_id, org_id = _persona("advertencia")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-ADVERTENCIA")
+    PursuitCommentRepository().create(
+        organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="Ojo"
+    )
+    _adjunto(pursuit_id, org_id, user_id)
+
+    assert OrganizationRepository().contar_dato_corporativo(org_id) == {
+        "oportunidades": 1,
+        "comentarios": 1,
+        "miembros": 1,
+        "adjuntos": 1,
+        "documentos": 0,
+    }
+
+
+def test_el_csv_declara_organizacion_y_fecha_y_no_ejecuta_formulas(tmp_db: object) -> None:
+    """El origen va en columnas: una línea antes de las cabeceras rompe a pandas y a Excel."""
+    from services.exports import render_pursuits_export
+
+    user_id, org_id = _persona("export")
+    _oportunidad(user_id, org_id, "C6-EXPORT", titulo="=1+1")
+
+    contenido, _tipo, total = render_pursuits_export(user_id, formato="csv")
+
+    [fila] = csv.DictReader(io.StringIO(contenido.decode("utf-8-sig")), delimiter=";")
+    assert total == 1
+    assert fila["licitacion_id"] == "C6-EXPORT"
+    assert fila["tender_title"] == "'=1+1"
+    assert fila["organizacion_id"] == str(org_id)
+    exportado = datetime.fromisoformat(fila["exportado_en"])
+    assert abs((datetime.now(UTC) - exportado).total_seconds()) < 600
 
 
 @pytest.mark.parametrize("peligroso", ["=1+1", "+1+1", "-1+1", "@SUM(A1)", "\t=cmd|' /C calc'!A0"])
@@ -284,13 +425,14 @@ class TestAdjuntosPropios:
                 filename="a.pdf", content_type="application/pdf", size_bytes=size_bytes
             )
 
-    def test_el_tope_tambien_vive_en_la_base(self) -> None:
+    def test_el_tope_tambien_vive_en_la_base(self, tmp_db: object) -> None:
         """Una ruta nueva que olvide validar choca contra el CHECK de v127."""
-        from db.alembic.versions import v127_pursuit_attachments as mig
+        user_id, org_id = _persona("tope")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-TOPE")
 
-        fuente = inspect.getsource(mig.upgrade)
-        assert "ck_pursuit_attachments_size" in fuente
-        assert "26214400" in fuente, "25 MiB, el mismo MAX_BYTES del servicio"
+        with pytest.raises(CheckViolation):
+            _adjunto(pursuit_id, org_id, user_id, adjuntos.MAX_BYTES + 1)
+        assert _adjunto(pursuit_id, org_id, user_id, adjuntos.MAX_BYTES) is not None
 
     @pytest.mark.parametrize(
         ("entrada", "esperado"),

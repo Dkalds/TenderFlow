@@ -1,9 +1,10 @@
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   pursuitKeys,
   useCreatePursuit,
   useLicitacionesConPursuit,
+  useMoverPursuit,
   usePipelineAgenda,
   usePursuit,
   usePursuits,
@@ -128,6 +129,46 @@ describe("usePipelineAgenda", () => {
     rerender({ soloMios: true });
     expect(result.current).toMatchObject({ isPending: false, isPlaceholderData: true });
     expect(result.current.data).toBe(anterior);
+  });
+});
+
+describe("la organización activa en listados y escrituras", () => {
+  it.each([
+    ["el listado", () => usePursuits()],
+    ["la agenda", () => usePipelineAgenda({ soloMios: false, tecnologia: null, ccaa: null })],
+  ])("al cambiar de organización, %s no enseña los datos de la anterior", async (_caso, useConsulta) => {
+    // Los de otro equipo no son «el dato de antes»: pintarlos bajo éste mentiría.
+    elegirOrganizacion(2);
+    const fetchMock = servir(
+      (url) => (url.includes("organization_id=3") ? SIN_RESPUESTA : { items: [], total: 0 }),
+      [org(2), org(3)],
+    );
+    const { result } = montar<{ data: unknown; isSuccess: boolean; isPending: boolean }, unknown>(useConsulta);
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    act(() => elegirOrganizacion(3));
+    await waitFor(() => expect(pedidas(fetchMock, "organization_id=3")).toHaveLength(1));
+
+    expect(result.current).toMatchObject({ data: undefined, isPending: true });
+  });
+
+  // Sin `organization_id` la API busca la oportunidad en la personal y responde
+  // 404: desde un equipo no se podría guardar nada.
+  it("guardar desde la ficha y mover en el tablero la mandan, y mover lleva la versión que se veía", async () => {
+    elegirOrganizacion(2);
+    const fetchMock = servir(() => pursuit, [org(2)]);
+    const { result } = montar(() => ({ guardar: useUpdatePursuit(5), mover: useMoverPursuit() }));
+
+    await act(() => result.current.guardar.mutateAsync({ status: "qualifying" }));
+    await act(() => result.current.mover.mutateAsync({ id: 5, status: "qualifying", expected_version: 4 }));
+
+    const ruta = "PATCH /api/v1/pursuits/5?organization_id=2";
+    expect(pedidas(fetchMock, "PATCH")).toEqual([ruta, ruta]);
+    // `expected_version` evita pisar el cambio que otra persona hizo mientras tanto.
+    expect(cuerpos(fetchMock, "PATCH")).toEqual([
+      { status: "qualifying" },
+      { status: "qualifying", expected_version: 4 },
+    ]);
   });
 });
 

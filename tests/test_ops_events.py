@@ -32,9 +32,18 @@ def con_corpus(tmp_db, monkeypatch) -> None:
     monkeypatch.setattr("scheduler.healthcheck._comprobar_vista_canonicas", lambda *_a: True)
 
 
-def test_avisa_de_muchas_escrituras_lentas(tmp_db):
-    _sembrar("write_slow", veces=25)
-    assert any("write_slow_high" in w for w in _check()["warnings"])
+@pytest.mark.parametrize(
+    ("evento", "veces", "aviso"),
+    [("write_slow", 20, "write_slow_high:20"), ("writers_high", 1, "writers_high:1")],
+    ids=["write_slow", "writers_high"],
+)
+def test_avisa_en_cuanto_los_eventos_llegan_al_umbral(tmp_db, evento, veces, aviso):
+    _sembrar(evento, veces=veces)
+
+    result = _check()
+
+    assert aviso in result["warnings"]
+    assert {"name": f"ops_events_{evento}", "ok": False} in result["checks"]
 
 
 def test_avisa_de_errores_capturados_repetidos(tmp_db):

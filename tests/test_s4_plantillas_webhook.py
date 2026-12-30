@@ -44,13 +44,8 @@ def test_la_plantilla_de_teams_es_una_adaptive_card_15_con_el_expediente() -> No
 
 @pytest.mark.parametrize(
     "payload",
-    [
-        _PAYLOAD,
-        {**_PAYLOAD, "titulo": _TITULO + "T" * 400},
-        # Block Kit admite como mucho 10 `fields` por `section`: se trocean.
-        {"titulo": _TITULO, **{f"campo_{i:02d}": f"valor {i}" for i in range(30)}},
-    ],
-    ids=["normal", "titulo_largo", "treinta_campos"],
+    [_PAYLOAD, {**_PAYLOAD, "titulo": _TITULO + "T" * 400}],
+    ids=["normal", "titulo_largo"],
 )
 def test_la_plantilla_de_slack_es_block_kit_con_el_expediente(payload: dict[str, Any]) -> None:
     cuerpo = _renderizado("slack_blocks", payload, "block_kit_schema.json")
@@ -59,6 +54,25 @@ def test_la_plantilla_de_slack_es_block_kit_con_el_expediente(payload: dict[str,
     assert cabecera["type"] == "header"
     # Slack rechaza el mensaje si se pasa, y el esquema no lo puede expresar por tipo de bloque.
     assert len(cabecera["text"]["text"]) <= 150
+
+
+def test_slack_trocea_los_campos_en_secciones_de_diez(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Block Kit admite como mucho 10 ``fields`` por ``section``.
+
+    El recorte de ``_hechos`` deja hoy ocho, así que el troceo solo se ve dándole más
+    pares de los que caben en una sección.
+    """
+    payload = {f"campo_{i:02d}": f"valor {i}" for i in range(30)}
+
+    def _campos_por_seccion() -> list[int]:
+        bloques = _renderizado("slack_blocks", payload, "block_kit_schema.json")["blocks"]
+        return [len(bloque["fields"]) for bloque in bloques if bloque["type"] == "section"]
+
+    assert _campos_por_seccion() == [8]
+
+    pares = [(f"campo_{i:02d}", f"valor {i}") for i in range(23)]
+    monkeypatch.setattr("shared.events._hechos", lambda _payload: pares)
+    assert _campos_por_seccion() == [10, 10, 3]
 
 
 @pytest.mark.parametrize("formato", ["json", None, "", "formato_que_no_existe"])

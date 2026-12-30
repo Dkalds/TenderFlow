@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import HTTPException
 
+from api.auth import hash_api_key
 from api.routes import security
 
 
@@ -49,26 +50,48 @@ def test_si_falla_el_refresco_se_siguen_usando_las_claves_anteriores(
     assert get.call_count == 1
 
 
-def test_solo_pasa_la_firma_de_github_sobre_ese_cuerpo(monkeypatch: pytest.MonkeyPatch) -> None:
-    clave = ec.generate_private_key(ec.SECP256R1())
-    pem = clave.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+def test_solo_un_aviso_con_la_firma_de_github_revoca_la_clave(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La ruta no pide credenciales: sin la firma cualquiera tumbaría claves ajenas."""
+    k1, p384, ajena = (
+        ec.generate_private_key(curva) for curva in (ec.SECP256R1(), ec.SECP384R1(), ec.SECP256R1())
     )
-    monkeypatch.setattr(security, "_github_keys_cache", (math.inf, {"k1": pem.decode()}))
-    firma = base64.b64encode(clave.sign(b"cuerpo", ec.ECDSA(hashes.SHA256()))).decode()
+    publicas = {
+        nombre: clave.public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        .decode()
+        for nombre, clave in (("k1", k1), ("p384", p384))
+    }
+    monkeypatch.setattr(security, "_github_keys_cache", (math.inf, publicas))
+    monkeypatch.setattr("db.audit.log_event", MagicMock())
+    revocar = MagicMock(return_value=True)
+    monkeypatch.setattr("api.auth.revoke_api_key", revocar)
+    aviso = json.dumps([{"token": "lic_filtrada", "type": "t", "url": "u"}]).encode()
 
-    security._verify_github_signature("k1", firma, b"cuerpo")
+    def firmar(clave: ec.EllipticCurvePrivateKey) -> str:
+        return base64.b64encode(clave.sign(aviso, ec.ECDSA(hashes.SHA256()))).decode()
+
+    def avisar(identificador: str | None, firma: str | None, cuerpo: bytes) -> None:
+        peticion = SimpleNamespace(body=AsyncMock(return_value=cuerpo))
+        asyncio.run(security.leaked_key_notification(peticion, identificador, firma))  # type: ignore[arg-type]  # doble de Request: solo se usa .body()
 
     for identificador, enviada, cuerpo in [
-        (None, firma, b"cuerpo"),
-        ("k1", None, b"cuerpo"),
-        ("k1", firma, b"otro cuerpo"),
-        ("k1", "no es base64", b"cuerpo"),
-        ("desconocida", firma, b"cuerpo"),
+        (None, firmar(k1), aviso),
+        ("k1", None, aviso),
+        ("k1", firmar(k1), aviso.replace(b"filtrada", b"de-otro")),
+        ("k1", "no es base64", aviso),
+        ("k1", firmar(ajena), aviso),
+        ("desconocida", firmar(k1), aviso),
+        ("p384", firmar(p384), aviso),
     ]:
         with pytest.raises(HTTPException) as rechazo:
-            security._verify_github_signature(identificador, enviada, cuerpo)
+            avisar(identificador, enviada, cuerpo)
         assert rechazo.value.status_code == 403
+    revocar.assert_not_called()
+
+    avisar("k1", firmar(k1), aviso)
+    revocar.assert_called_once_with(hash_api_key("lic_filtrada"))
 
 
 def test_la_firma_y_la_revocacion_corren_fuera_del_event_loop() -> None:

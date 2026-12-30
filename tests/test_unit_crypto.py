@@ -21,11 +21,23 @@ from shared.crypto import (
 _CLAVE = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
 
 
-def test_el_secreto_del_webhook_depende_solo_de_la_clave_y_del_id():
+@pytest.mark.parametrize(
+    ("material", "esperado"),
+    [
+        (None, "jtiwB7tU7b4qRu8NnAdPSr7KAE7hn7fVe1HjaBS7Is4"),  # pragma: allowlist secret
+        ("mat", "TUF8OZyr_q-xSuu-u3VerDXolvBHv_KV7ypXp8RG_MA"),  # pragma: allowlist secret
+    ],
+    ids=["v1", "v2_rotado"],
+)
+def test_la_derivacion_no_cambia_entre_versiones(material: str | None, esperado: str):
+    """El cliente ya tiene su secreto: otra derivación le rompe todas las firmas."""
+    assert derive_webhook_secret(_CLAVE, 1, material) == esperado
+
+
+def test_el_secreto_del_webhook_depende_de_la_clave_y_del_id():
     secreto = derive_webhook_secret(_CLAVE, 1)
 
     assert re.fullmatch(r"[A-Za-z0-9_-]+", secreto)
-    assert derive_webhook_secret(_CLAVE, 1) == secreto
     assert derive_webhook_secret(_CLAVE, 2) != secreto
     assert derive_webhook_secret("otra" + _CLAVE, 1) != secreto
 

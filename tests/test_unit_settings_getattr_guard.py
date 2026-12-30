@@ -58,13 +58,18 @@ def _referencias() -> dict[str, set[str]]:
     return encontrados
 
 
-def test_ningun_getattr_de_settings_apunta_a_un_campo_inexistente() -> None:
+def _huerfanos(referencias: dict[str, set[str]]) -> dict[str, list[str]]:
+    """Las referencias a nombres que ``Settings`` no declara, con sus ficheros."""
     declarados = set(Settings.model_fields) | {n for n in dir(Settings) if not n.startswith("__")}
-    huerfanos = {
+    return {
         nombre: sorted(ficheros)
-        for nombre, ficheros in _referencias().items()
+        for nombre, ficheros in referencias.items()
         if nombre not in declarados
     }
+
+
+def test_ningun_getattr_de_settings_apunta_a_un_campo_inexistente() -> None:
+    huerfanos = _huerfanos(_referencias())
 
     assert not huerfanos, (
         "Estos getattr(settings, ...) apuntan a campos que Settings no declara, "
@@ -89,6 +94,15 @@ def test_la_allowlist_de_paquetes_no_se_queda_atras() -> None:
         "_PAQUETES_DE_PRODUCCION si su código se despliega, o a _NO_PRODUCCION "
         "si no."
     )
+
+
+def test_el_guard_detecta_un_campo_inexistente() -> None:
+    """El guard tiene que fallar con el bug presente, o no vale nada."""
+    referencias = {
+        "CAMPO_QUE_NO_EXISTE_JAMAS": {"api/inventado.py"},
+        "FORWARDED_ALLOW_IPS": {"api/middleware.py"},
+    }
+    assert _huerfanos(referencias) == {"CAMPO_QUE_NO_EXISTE_JAMAS": ["api/inventado.py"]}
 
 
 def test_el_escaner_encuentra_los_getattr_reales() -> None:

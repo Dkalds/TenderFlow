@@ -14,6 +14,8 @@ from shared.dto import OrganizationSettings
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir, invitar, maquina
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _LECTURA = ["pursuits:read", "licitaciones:read", "exports:read", "analytics:read"]
 
 
@@ -87,6 +89,8 @@ def test_la_clave_no_alcanza_otra_organizacion_ni_lo_personal(duena):
 
     assert "EXP-AJENO" not in volcado.get("/api/v1/pursuits").text
     exigir(volcado.get("/api/v1/pursuits", params={"organization_id": ajena}), 403)
+    # Ni sabe que su responsable tiene otras.
+    assert [o["id"] for o in volcado.get("/api/v1/organizations").json()] == [propia]
 
     for personal in (
         "exports/calendario/enlace",

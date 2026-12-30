@@ -95,10 +95,8 @@ def test_si_la_medicion_falla_el_paso_no_lanza(db: ModuleType, evento: MagicMock
     evento.assert_not_called()
 
 
-def test_el_paso_esta_declarado_es_advisory_y_tiene_ejecutor() -> None:
-    import scheduler.pipeline_pasos_impl as pasos
+def test_el_paso_esta_declarado_y_es_advisory() -> None:
     from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_TIER
 
     assert "follows_paridad" in CANONICAL_STEPS
     assert STEP_TIER["follows_paridad"] == "advisory"
-    assert callable(pasos._run_follows_paridad)

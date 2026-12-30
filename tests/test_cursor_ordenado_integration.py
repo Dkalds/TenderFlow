@@ -26,6 +26,16 @@ _IMPORTES = {
     "C-06": None,
     "C-07": 900.0,
 }
+_TITULOS = {
+    "C-01": "Alfa soporte",
+    "C-02": "Beta licencias",
+    "C-03": "Gamma consultoría",
+    "C-04": "Delta mantenimiento",
+    "C-05": "Épsilon migración",
+    # El de C-02: el desempate del orden por título es el id.
+    "C-06": "Beta licencias",
+    "C-07": "Eta auditoría",
+}
 _FECHADAS_DESC = sorted(_IMPORTES, reverse=True)
 
 
@@ -34,7 +44,7 @@ def sembrado(client: TestClient, auth: dict[str, str]) -> TestClient:
     for dia, (id_externo, importe) in enumerate(_IMPORTES.items(), start=5):
         sembrar_licitacion(
             id_externo,
-            f"Soporte {id_externo}",
+            _TITULOS[id_externo],
             importe=importe,
             fecha_publicacion=f"2026-01-{dia:02}",
             tecnologia="SAP",
@@ -78,12 +88,28 @@ def _recorrer(cliente: TestClient, **orden: str) -> list[str]:
         ("importe", ["C-05", "C-01", "C-02", "C-03", "C-07", "C-04", "C-06"]),
         # Descendente: empate por id descendente; nulos también al final.
         ("-importe", ["C-07", "C-03", "C-02", "C-01", "C-05", "C-06", "C-04"]),
-        ("titulo", _FECHADAS_DESC[::-1]),
         ("-fecha_publicacion", _FECHADAS_DESC[::-1]),
         ("fecha_publicacion", _FECHADAS_DESC),
     ],
 )
 def test_cada_fila_una_vez_y_en_orden(sembrado: TestClient, sort: str, esperado: list[str]) -> None:
+    assert _recorrer(sembrado, sort=sort) == esperado
+
+
+@pytest.mark.parametrize(
+    ("sort", "order_by"),
+    [("titulo", "titulo, id_externo"), ("-titulo", "titulo DESC, id_externo DESC")],
+)
+def test_por_titulo_sale_en_el_orden_de_la_base(
+    sembrado: TestClient, sort: str, order_by: str
+) -> None:
+    """El orden de texto lo decide la colación de la base, no Python: se le pregunta a ella."""
+    with connect() as c:
+        filas = c.execute(f"SELECT id_externo FROM licitaciones ORDER BY {order_by}").fetchall()  # noqa: S608
+    esperado = [f[0] for f in filas]
+
+    # Si coincidiera con el orden por id, ignorar el título pasaría en verde.
+    assert esperado not in (_FECHADAS_DESC, _FECHADAS_DESC[::-1])
     assert _recorrer(sembrado, sort=sort) == esperado
 
 

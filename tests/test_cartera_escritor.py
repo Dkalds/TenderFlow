@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
 # Se importa aquí para que no se cargue por primera vez con ``alcance_resuelto``
 # doblado: se quedaría con el doble para el resto de la suite.
 import services.pursuit_comments  # noqa: F401
+from scheduler import pipeline_pasos_impl as pasos
 from services import cartera
 from services.cartera import (
     EVENTO_CARTERA_VENCE,
@@ -331,6 +332,19 @@ def test_el_paso_diario_es_advisory() -> None:
 
     assert "cartera_avisos" in CANONICAL_STEPS
     assert STEP_TIER["cartera_avisos"] == "advisory"
+
+
+def test_el_paso_diario_sincroniza_antes_de_avisar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Al revés, el aviso saldría con la fecha de fin anterior a la prórroga."""
+    orden = MagicMock()
+    monkeypatch.setattr(pasos, "_run_periodic", lambda _nombre, _ttl, fn: fn() or "ok")
+    monkeypatch.setattr(cartera, "sincronizar_cartera", orden.sincronizar)
+    monkeypatch.setattr(cartera, "emitir_avisos_de_fin", orden.avisar)
+
+    assert pasos._run_cartera_avisos() == "ok"
+
+    assert orden.mock_calls[0] == call.sincronizar(dry_run=False)
+    assert orden.mock_calls[-1] == call.avisar()
 
 
 @pytest.fixture()

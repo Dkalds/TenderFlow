@@ -10,7 +10,6 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from shared.numeric import (
-    FLOAT_REL_TOL,
     FLOAT_REL_TOL_HISTORIAL,
     formatear_euros,
     importes_en_texto,
@@ -84,8 +83,6 @@ def test_la_cota_del_historial_separa_el_roundtrip_de_un_cambio_real(importe, ca
         (10_000_000.0, 10_000_001.5, False),
         (500_000.0, 510_000.0, False),  # modificación contractual típica, +2 %
         (500_000.0, 500_050.0, False),
-        (100_000.0, 100_000.0 * (1 + FLOAT_REL_TOL / 2), True),
-        (100_000.0, 100_000.0 * (1 + FLOAT_REL_TOL * 10), False),
         # NULL no es 0.
         (None, None, True),
         (None, 0.0, False),

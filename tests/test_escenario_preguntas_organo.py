@@ -19,6 +19,8 @@ from shared.dates import hoy_peninsular
 from shared.tender_facts import DeadlineFact, EvidenceRef, TenderFactSheet
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 EXPEDIENTE = "EXP-PREGUNTAS"
 HOY = str(hoy_peninsular())
 URL = "https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=abc"

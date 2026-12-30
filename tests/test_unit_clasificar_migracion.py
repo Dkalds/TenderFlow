@@ -31,47 +31,47 @@ def _migracion(tmp_path: Path, cuerpo: str, cabecera: str = "") -> cm.Veredicto:
     return cm.clasificar("v2_nueva", ruta, [anterior])
 
 
+_ADITIVAS = [
+    "v174_predicciones_baja_sombra",  # tabla nueva con RLS y permisos en un DO
+    "v187_fact_sheets_attempts",  # columna NOT NULL con default
+    "v188_cursor_sombra_tipada",  # índice CONCURRENTLY
+    "v195_lic_organo_slug_indice",  # repara un índice a medias si lo hay
+    "v204_watchlist_rules_ambito",  # columnas nullable
+    "v206_autovacuum_adjudicaciones",  # ajustes de almacenamiento
+    "v207_adj_nif_normalizado_indice",
+]
+
+_A_MANO = [
+    ("v153_rekey_pscp_id_externo", ""),
+    ("v156_importes_double_precision", "cambia el tipo"),
+    ("v164_identidad_placsp_rekey", ""),
+    ("v166_source_health_status_disabled", "borra"),
+    ("v186_resoluciones_llegada", "NOT NULL"),
+    ("v197_domain_event_dispatches_lease", "reescribe filas"),
+    ("v199_lic_analitica_id_externo", "renombra"),
+    ("v202_retirar_feature_store", "borra: drop table feature_store"),
+    ("v205_mv_canonicas_relanzamiento", "borra"),
+    ("v220_retirar_mat_clusters", "borra: drop table"),
+    ("v221_mv_empresas_sin_duplicados", "borra"),
+]
+
+
 @pytest.fixture(scope="module")
 def reales() -> dict[str, cm.Veredicto]:
-    """El veredicto de cada migración del repo."""
+    """Solo las que se miran: clasificar el linaje entero cuesta segundos."""
     grafo, rutas = grafo_del_repo()
-    return {v.revision: v for v in cm.clasificar_revisiones(list(grafo), grafo, rutas)}
+    revisiones = [*_ADITIVAS, *(revision for revision, _ in _A_MANO)]
+    return {v.revision: v for v in cm.clasificar_revisiones(revisiones, grafo, rutas)}
 
 
-@pytest.mark.parametrize(
-    "revision",
-    [
-        "v174_predicciones_baja_sombra",  # tabla nueva con RLS y permisos en un DO
-        "v187_fact_sheets_attempts",  # columna NOT NULL con default
-        "v188_cursor_sombra_tipada",  # índice CONCURRENTLY
-        "v195_lic_organo_slug_indice",  # repara un índice a medias si lo hay
-        "v204_watchlist_rules_ambito",  # columnas nullable
-        "v206_autovacuum_adjudicaciones",  # ajustes de almacenamiento
-        "v207_adj_nif_normalizado_indice",
-    ],
-)
+@pytest.mark.parametrize("revision", _ADITIVAS)
 def test_las_aditivas_del_repo_pueden_aplicarse_solas(
     reales: dict[str, cm.Veredicto], revision: str
 ) -> None:
     assert reales[revision].motivos == ()
 
 
-@pytest.mark.parametrize(
-    ("revision", "motivo"),
-    [
-        ("v153_rekey_pscp_id_externo", ""),
-        ("v156_importes_double_precision", "cambia el tipo"),
-        ("v164_identidad_placsp_rekey", ""),
-        ("v166_source_health_status_disabled", "borra"),
-        ("v186_resoluciones_llegada", "NOT NULL"),
-        ("v197_domain_event_dispatches_lease", "reescribe filas"),
-        ("v199_lic_analitica_id_externo", "renombra"),
-        ("v202_retirar_feature_store", "borra: drop table feature_store"),
-        ("v205_mv_canonicas_relanzamiento", "borra"),
-        ("v220_retirar_mat_clusters", "borra: drop table"),
-        ("v221_mv_empresas_sin_duplicados", "borra"),
-    ],
-)
+@pytest.mark.parametrize(("revision", "motivo"), _A_MANO)
 def test_las_que_cambian_o_borran_esperan_a_una_persona(
     reales: dict[str, cm.Veredicto], revision: str, motivo: str
 ) -> None:

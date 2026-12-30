@@ -7,7 +7,7 @@ import { registrarEvento } from "@/lib/analytics";
 import { followKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { montar, partida, pedidas, respuesta, servir } from "./entorno";
+import { montar, partida, pedidas, respuesta, servir, SIN_RESPUESTA } from "./entorno";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
@@ -38,16 +38,36 @@ describe("useFollows", () => {
 });
 
 describe("alta y baja", () => {
+  const LISTA = followKeys.lista("cpv", "seguir");
+
+  it.each([
+    [
+      "seguir marca",
+      useSeguir,
+      [],
+      [expect.objectContaining({ target_type: "cpv", target_id: "72260000", kind: "seguir" })],
+    ],
+    ["dejar de seguir quita la marca", useDejarDeSeguir, [CPV], []],
+  ])("%s en el acto, sin esperar al servidor", async (_caso, useAlternar, antes, despues) => {
+    servir(() => SIN_RESPUESTA);
+    const { client, result } = montar(() => useAlternar("cpv"));
+    client.setQueryData(LISTA, antes);
+
+    act(() => result.current.mutate("72260000"));
+
+    await waitFor(() => expect(client.getQueryData(LISTA)).toEqual(despues));
+  });
+
   it("seguir deshace el optimismo y avisa si el servidor dice que no", async () => {
     servir(() => {
       throw new Error("offline");
     });
     const { client, result } = montar(() => useSeguir("cpv"));
-    client.setQueryData(followKeys.lista("cpv", "seguir"), []);
+    client.setQueryData(LISTA, []);
 
     await act(() => result.current.mutateAsync("X").catch(() => undefined));
 
-    expect(client.getQueryData(followKeys.lista("cpv", "seguir"))).toEqual([]);
+    expect(client.getQueryData(LISTA)).toEqual([]);
     expect(toast.error).toHaveBeenCalled();
   });
 

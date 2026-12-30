@@ -22,9 +22,9 @@ import {
 } from "@/lib/filters";
 
 /** Aplica acciones sobre un hook de ámbito y devuelve las query strings que escribió. */
-async function urlsTras<T>(hook: () => T, acciones: (resultado: T) => void): Promise<string[]> {
+async function urlsTras<T>(hook: () => T, acciones: (resultado: T) => void, searchParams = ""): Promise<string[]> {
   const onUrlUpdate = vi.fn();
-  const { result, unmount } = renderHook(hook, { wrapper: withNuqsTestingAdapter({ onUrlUpdate }) });
+  const { result, unmount } = renderHook(hook, { wrapper: withNuqsTestingAdapter({ searchParams, onUrlUpdate }) });
   await act(async () => acciones(result.current));
   await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
   unmount();
@@ -110,6 +110,18 @@ describe("useFilters · ida y vuelta por la URL", () => {
     });
     expect(qs).toBe("");
     expect(leerFiltros(qs)).toMatchObject(SIN_AMBITO);
+  });
+
+  it("vaciar un filtro con null quita su clave de la URL y no toca las demás", async () => {
+    const urls = await urlsTras(
+      useFilters,
+      (f) => {
+        f.setImporteMin(null);
+        f.setRango({ desde: null, hasta: null });
+      },
+      "?q=obras&importe_min=5000&fecha_desde=2024-01-01&fecha_hasta=2024-02-01",
+    );
+    expect(urls.at(-1)).toBe("?q=obras");
   });
 
   it("el ámbito sobrevive a un enlace que ya trae su propia query", async () => {

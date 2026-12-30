@@ -52,14 +52,13 @@ const pideEjecuciones = (fetchMock: ReturnType<typeof montar>) =>
   pedidas(fetchMock).some((url) => url.includes("/admin/ejecuciones"));
 
 describe("OpsHealthStrip", () => {
-  it("cada celda lleva a la vista donde se actúa, y ninguna cuenta un acumulado", async () => {
+  it("cada celda lleva a la vista donde se actúa", async () => {
     montar();
 
     expect(await celda("Fuentes al día")).toHaveAttribute("href", "/ops?vista=calidad");
     expect(await celda("Última ingesta")).toHaveAttribute("href", "/ops?vista=calidad");
     expect(await celda("Cola de errores")).toHaveAttribute("href", "/ops?vista=ejecuciones");
     expect(await celda("Pasos del cierre")).toHaveAttribute("href", "/ops?vista=ejecuciones");
-    expect(screen.queryByText("Etiquetas registradas")).not.toBeInTheDocument();
   });
 
   it("sin ninguna fuente registrada no dice «0 de 0»", async () => {

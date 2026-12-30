@@ -24,15 +24,13 @@ from db.sql_fragments import clave_canonica_agrupable_sql
 from db.upsert import Licitacion, upsert_licitaciones, upsert_licitaciones_with_history
 from tests.test_nucleo_tipado import FECHAS_ISO, NO_SON_FECHA
 
-# `db_float4` cambia tipos y tira las vistas que los leen: schema de usar y tirar
-# también con TF_TEST_SCHEMA_STRATEGY=truncate.
-pytestmark = pytest.mark.schema_propio
-
 
 @pytest.fixture()
 def db_float4(tmp_db: Any) -> None:
     """``importe`` y ``duracion_valor`` como en producción, ``real``, y no el
-    ``double precision`` que crea ``alembic upgrade head``."""
+    ``double precision`` que crea ``alembic upgrade head``.
+
+    Tira las vistas que los leen: quien la use lleva ``schema_propio``."""
     with connect() as c:
         c.execute("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
         c.execute("DROP VIEW IF EXISTS licitaciones_unicas")
@@ -76,6 +74,7 @@ def _verificar_todo() -> dict[str, int]:
     return {**suma, "divergentes": sum(lote.afectadas for lote in lotes)}
 
 
+@pytest.mark.schema_propio
 def test_importe_num_hace_round_trip_exacto_con_la_columna_vieja_en_float4(db_float4: Any) -> None:
     """Y el backfill no machaca la sombra exacta con lo que queda en el ``real``:
     la verificación los compara con tolerancia."""
@@ -107,17 +106,17 @@ def test_la_sombra_de_fecha_limite_sigue_a_la_reingesta(
     assert _verificar_todo()["divergentes"] == 0
 
 
-@pytest.mark.parametrize("texto", [*FECHAS_ISO, *NO_SON_FECHA])
-def test_funcion_sql_y_gemela_python_dan_lo_mismo(tmp_db: Any, texto: str) -> None:
-    assert _fila("SELECT nucleo_iso_a_timestamptz(%s)", texto) == (a_timestamptz(texto),)
+# Todos los valores sobre un schema: levantarlo por cada uno era lo caro.
+def test_funcion_sql_y_gemela_python_dan_lo_mismo(tmp_db: Any) -> None:
+    textos = [*FECHAS_ISO, *NO_SON_FECHA]
+    sql = {t: _fila("SELECT nucleo_iso_a_timestamptz(%s)", t)[0] for t in textos}
+    assert sql == {t: a_timestamptz(t) for t in textos}
 
 
-@pytest.mark.parametrize(
-    "valor", [0.125, -0.125, 12_345_678.91, 999_999_999_999.99, 999_999_999_999.996, 1e13]
-)
-def test_importe_sql_y_gemela_python_dan_lo_mismo(tmp_db: Any, valor: float) -> None:
+def test_importe_sql_y_gemela_python_dan_lo_mismo(tmp_db: Any) -> None:
+    valores = [0.125, -0.125, 12_345_678.91, 999_999_999_999.99, 999_999_999_999.996, 1e13]
     consulta = f"SELECT {importe_num_sql('v')} FROM (SELECT CAST(%s AS double precision) AS v) s"  # noqa: S608 -- fragmento constante
-    assert _fila(consulta, valor) == (a_importe_num(valor),)
+    assert {v: _fila(consulta, v)[0] for v in valores} == {v: a_importe_num(v) for v in valores}
 
 
 def test_la_clave_canonica_no_se_mueve_con_el_backfill_ni_con_el_flag(

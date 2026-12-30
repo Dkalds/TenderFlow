@@ -21,6 +21,7 @@ import pytest
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from starlette.testclient import TestClient
 
+from config import settings
 from db import mcp_oauth
 from db.connection import connect_read
 from db.upsert import Licitacion, upsert_licitaciones
@@ -221,6 +222,7 @@ def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
         "ficha_licitacion": {"id_externo": "EXP-SAL-1"},
     }
     esquemas = {t["name"]: t["outputSchema"] for t in admin.rpc("tools/list")["tools"]}
+    assert llamadas.keys() == esquemas.keys()
     for nombre, args in llamadas.items():
         assert set(esquemas[nombre]["required"]) <= set(admin.salida(nombre, **args)), nombre
 
@@ -330,10 +332,15 @@ def test_sondas(
     assert exigir(http.get(ruta)) == cuerpo
 
 
-def test_host_interno_de_render_no_da_421_en_metrics(http: TestClient) -> None:
+def test_metrics_contesta_por_el_host_interno_de_render_y_pide_credencial(
+    http: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Prometheus scrapea ``tenderflow-mcp:8080/metrics`` por la red privada de Render."""
+    monkeypatch.setattr(settings, "ENV", "prod")
     r = http.get("/metrics", headers={"Host": "tenderflow-mcp:8080"})
-    assert r.status_code != 421
+    # El 401 con esa cabecera es del propio endpoint: ni 421 por el host ni 404.
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"] == "ApiKey"
 
 
 def test_host_ajeno_rechazado(admin: Admin) -> None:

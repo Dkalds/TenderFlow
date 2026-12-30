@@ -30,9 +30,10 @@ from psycopg.errors import QueryCanceled
 from pydantic import SecretStr
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
 from config import settings
 from config.settings import mcp_database_ssl_problema
@@ -686,6 +687,38 @@ def test_middleware_seguridad_http_cabeceras_y_tope_de_cuerpo() -> None:
     topes = (mod_servidor.MAX_BYTES_CUERPO_MCP, mod_servidor.MAX_BYTES_CUERPO_CONSENTIMIENTO)
     for ruta, tope in zip(rutas, topes, strict=True):
         assert cliente.post(ruta, content=b"x" * (tope + 1)).status_code == 413
+
+
+async def test_un_cuerpo_sin_content_length_se_cuenta_y_se_reensambla_por_trozos() -> None:
+    """``Transfer-Encoding: chunked``: el tope no puede depender de lo que declare el cliente.
+
+    Directo contra ASGI: el ``TestClient`` junta los trozos en un solo evento.
+    """
+
+    async def eco(scope: Scope, receive: Receive, send: Send) -> None:
+        await Response(await Request(scope, receive).body())(scope, receive, send)
+
+    async def enviar(trozos: list[bytes]) -> tuple[int, bytes]:
+        eventos = iter(
+            {"type": "http.request", "body": t, "more_body": i < len(trozos)}
+            for i, t in enumerate(trozos, 1)
+        )
+        enviados: list[Message] = []
+
+        async def receive() -> Message:
+            return next(eventos)
+
+        async def send(mensaje: Message) -> None:
+            enviados.append(mensaje)
+
+        scope: Scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": []}
+        await mod_servidor._SeguridadHttp(eco, segura=False)(scope, receive, send)
+        return enviados[0]["status"], enviados[1]["body"]
+
+    trozos = [letra * 1000 for letra in (b"a", b"b", b"c")]
+    assert await enviar(trozos) == (200, b"".join(trozos))
+    estado, _ = await enviar([b"x" * 1000] * (mod_servidor.MAX_BYTES_CUERPO_MCP // 1000 + 1))
+    assert estado == 413
 
 
 def test_metrics_y_readyz_en_servidor(monkeypatch: pytest.MonkeyPatch) -> None:

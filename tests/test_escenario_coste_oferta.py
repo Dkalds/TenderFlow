@@ -8,6 +8,7 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from pypdf import PdfReader
 
 from db.upsert import Lote, replace_lotes
@@ -15,6 +16,8 @@ from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir, mover
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 #: Un concepto y una cifra que no pueden aparecer por casualidad en otra salida.
 _CONCEPTO = "Consultor reservado Zeta"

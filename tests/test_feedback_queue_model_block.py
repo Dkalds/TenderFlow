@@ -31,7 +31,7 @@ class _Clasificador:
                 "predicted": ["SAP"],
                 "principal": "SAP",
                 "max_proba": 0.723456,
-                "thresholds": {"SAP": 0.5, "SALESFORCE": 0.6},
+                "thresholds": {"SAP": 0.512345, "SALESFORCE": 0.6},
             }
             for _ in items
         ]
@@ -61,7 +61,7 @@ def test_trae_el_contexto_y_sin_clasificador_no_hay_bloque_model(item):
     assert item["descripcion"] == _FILA["descripcion"][:500]
     assert item["organo"] == "AEAT"
     assert item["url_origen"] == _FILA["url"]
-    for campo in ("cpv", "importe", "ccaa", "fecha_publicacion"):
+    for campo in ("titulo", "cpv", "importe", "ccaa", "fecha_publicacion"):
         assert item[campo] == _FILA[campo]
     assert item["model"] is None
 
@@ -73,5 +73,5 @@ def test_el_bloque_model_redondea_a_tres_decimales(item):
         "tech_predicted": ["SAP"],
         "tech_principal": "SAP",
         "tech_max_proba": 0.723,
-        "tech_thresholds": {"SAP": 0.5, "SALESFORCE": 0.6},
+        "tech_thresholds": {"SAP": 0.512, "SALESFORCE": 0.6},
     }

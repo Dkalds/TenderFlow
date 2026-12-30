@@ -52,14 +52,14 @@ const CLAVES: ClavesInstancia = {
   truncado: false,
 };
 
-/** Monta la tarjeta y devuelve las peticiones que van saliendo, como «MÉTODO ruta». */
+/** Monta la tarjeta y devuelve las peticiones que van saliendo, como «MÉTODO ruta». `status` es solo el de la primera. */
 function montar(cambios: Partial<ClavesInstancia> = {}, status = 200) {
   const peticiones: string[] = [];
   servir((url, metodo) => {
     peticiones.push(`${metodo} ${url.split("?")[0]}`);
     return metodo === "DELETE"
       ? { id: 3, name: "Script antiguo", user_id: null, estado: "revocada" }
-      : respuesta(status, { ...CLAVES, ...cambios });
+      : respuesta(peticiones.length === 1 ? status : 200, { ...CLAVES, ...cambios });
   });
   render(<ClavesInstanciaCard />, { wrapper: conProveedores() });
   return peticiones;
@@ -107,9 +107,14 @@ describe("Claves de la instancia: listado", () => {
     expect(await screen.findByText("No hay ninguna clave de API en la instancia")).toBeInTheDocument();
   });
 
-  it("un fallo se dice, en vez de una lista vacía", async () => {
-    montar({}, 500);
+  it("un fallo se dice, en vez de una lista vacía, y «Reintentar» la trae", async () => {
+    const peticiones = montar({}, 500);
     expect(await screen.findByText("No se pudieron cargar las claves")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await fila("Integración CRM");
+    expect(peticiones).toEqual(["GET /api/v1/admin/api-keys", "GET /api/v1/admin/api-keys"]);
+    expect(screen.queryByText("No se pudieron cargar las claves")).toBeNull();
   });
 });
 

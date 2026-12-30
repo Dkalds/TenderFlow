@@ -100,6 +100,21 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
     pulsar("Asignar un responsable");
     const disparador = await screen.findByRole("combobox", { name: "Responsable de la oportunidad" }, DESCARGA);
     await waitFor(() => expect(disparador).toHaveFocus());
+
+    fireEvent.keyDown(disparador, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Ana Gómez" }));
+    expect(h.mutate).toHaveBeenCalledWith({ responsible_user_id: 5, expected_version: 4 }, expect.anything());
+  });
+
+  it("quitar el responsable manda null, no el valor del desplegable", async () => {
+    render(<ConEdicion pursuit={oportunidad({ responsible_user_id: 5, responsible_name: "Ana Gómez" })} />);
+    pulsar("Cambiar el responsable");
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Responsable de la oportunidad" }, DESCARGA), {
+      key: "Enter",
+    });
+
+    fireEvent.click(await screen.findByRole("option", { name: "Sin asignar" }));
+    expect(h.mutate).toHaveBeenCalledWith({ responsible_user_id: null, expected_version: 4 }, expect.anything());
   });
 });
 

@@ -181,13 +181,13 @@ _AVISOS = {
     "watchlist": "scheduler.watchlist_alerts.check_and_notify",
     "avisos_competidores": "scheduler.competitor_alerts.check_and_notify",
     "reglas": "scheduler.watchlist_rules_alerts.check_rules_and_notify",
-    "plazos": "services.deadline_reminders.check_all_users_deadlines",
-    "adjudicaciones": "services.pursuit_awards.notify_detected_awards",
+    "recordatorios_plazo": "services.deadline_reminders.check_all_users_deadlines",
+    "adjudicaciones_oportunidades": "services.pursuit_awards.notify_detected_awards",
     "puntuaciones_acta": "services.puntuaciones_acta.encolar_pendientes",
 }
 
 
-@pytest.mark.parametrize("paso", ["avisos_competidores", "reglas", "puntuaciones_acta"])
+@pytest.mark.parametrize("paso", [paso for paso in _AVISOS if paso != "watchlist"])
 def test_un_aviso_roto_deja_correr_a_los_demas(monkeypatch: pytest.MonkeyPatch, paso: str) -> None:
     """Los secundarios solo cuentan; las reglas sin evaluar ponen además el paso en error."""
     corridos: list[str] = []

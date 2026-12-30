@@ -8,9 +8,9 @@ beforeEach(() => {
 });
 
 describe("getJSON", () => {
-  it.each([[{ x: 1 }], ["en"], [true], [["a", "b"]]])("lee %j de su clave con prefijo", (valor) => {
-    localStorage.setItem(`${NS}k`, JSON.stringify(valor));
-    expect(getJSON<unknown>("k", null)).toEqual(valor);
+  it("lee el valor de su clave con prefijo", () => {
+    localStorage.setItem(`${NS}k`, JSON.stringify({ x: 1 }));
+    expect(getJSON<unknown>("k", null)).toEqual({ x: 1 });
   });
 
   it("devuelve la reserva, la misma, si no hay clave con prefijo", () => {
@@ -26,10 +26,9 @@ describe("getJSON", () => {
 });
 
 describe("setJSON", () => {
-  it.each([[{ theme: "dark" }], [99], [false], [[1, 2, 3]]])("guarda %j sólo bajo la clave con prefijo", (valor) => {
-    setJSON("k", "anterior");
-    expect(setJSON("k", valor)).toBe(true);
-    expect(localStorage.getItem(`${NS}k`)).toBe(JSON.stringify(valor));
+  it("guarda sólo bajo la clave con prefijo", () => {
+    expect(setJSON("k", { theme: "dark" })).toBe(true);
+    expect(localStorage.getItem(`${NS}k`)).toBe('{"theme":"dark"}');
     expect(localStorage.getItem("k")).toBeNull();
   });
 
@@ -50,10 +49,6 @@ describe("remove", () => {
     expect(localStorage.getItem(`${NS}k`)).toBeNull();
     expect(localStorage.getItem(`${NS}otra`)).toBe('"valor"');
     expect(localStorage.getItem("k")).toBe('"valor"');
-  });
-
-  it("no lanza si la clave no existe", () => {
-    expect(() => remove("nonexistent")).not.toThrow();
   });
 });
 

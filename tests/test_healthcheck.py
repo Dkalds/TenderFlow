@@ -135,6 +135,19 @@ def test_un_run_viejo_degrada_y_con_alert_no_pone_el_job_en_rojo(tmp_db):
     assert _main("--alert") == 0
 
 
+def test_critico_si_la_ultima_ingesta_fallo(tmp_db):
+    """Reciente no basta: una ingesta que acabó en error es crítica."""
+    _run_ok()
+    with connect() as c:
+        c.execute("UPDATE extraction_runs SET status = 'error'")
+
+    result = run_check()
+
+    assert result["status"] == "critical"
+    assert "last_run_failed:r1" in result["errors"]
+    assert {"name": "last_run_fresh", "ok": False} in result["checks"]
+
+
 def _error_de_frontend(veces: int) -> None:
     from db.repositories.client_errors import registrar
 

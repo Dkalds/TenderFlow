@@ -76,6 +76,16 @@ def test_kpis():
 
 
 @pytest.mark.usefixtures("dataset")
+def test_un_organo_repetido_cuenta_una_vez_y_la_ccaa_nula_ninguna():
+    sembrar({"id_externo": "OV-13", "organo_contratacion": "O1", "ccaa": None})
+
+    res = get_overview(OverviewFilters())
+    assert (res.total_licitaciones, res.organos_unicos, res.ccaa_cubiertas) == (13, 12, 4)
+    # Con filtros la cuenta va por otra consulta.
+    assert get_overview(OverviewFilters(q="OV-13")).ccaa_cubiertas == 0
+
+
+@pytest.mark.usefixtures("dataset")
 def test_desgloses_por_estado_mes_organo_y_ccaa():
     res = get_overview(OverviewFilters())
 

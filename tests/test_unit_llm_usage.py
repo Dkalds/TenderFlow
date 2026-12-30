@@ -1,16 +1,17 @@
-"""Tokens y coste del LLM en Prometheus (``llm.client._record_usage``).
+"""Tokens y coste del LLM en Prometheus y en el presupuesto (``llm.client._record_usage``).
 
 El uso que reporta o estima cada proveedor es de ``tests/test_llm_providers.py``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from unittest.mock import MagicMock, call, patch
+import sys
+from unittest.mock import MagicMock, call
 
 import pytest
 
 import llm.client as cliente
+from llm.budget import BudgetGuard
 
 
 @pytest.fixture
@@ -59,32 +60,49 @@ def test_record_usage_empty_dict_noop(contadores) -> None:
     contadores[0].labels.assert_not_called()
 
 
-def test_record_usage_no_prometheus(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Sin prometheus_client no hay contadores: no debe lanzar."""
+@pytest.fixture
+def presupuesto(monkeypatch: pytest.MonkeyPatch) -> BudgetGuard:
+    """El presupuesto al que llega el gasto, en memoria."""
+    guard = BudgetGuard(daily_limit_usd=100.0, monthly_limit_usd=1000.0)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guard)
+    return guard
+
+
+def test_sin_prometheus_el_gasto_sigue_llegando_al_presupuesto(
+    monkeypatch: pytest.MonkeyPatch, presupuesto: BudgetGuard
+) -> None:
     monkeypatch.setattr(cliente, "_metricas", None)
 
     cliente._record_usage(
-        "gpt-4o", "openai", {"input_tokens": 100, "output_tokens": 50, "source": 0}
+        "gpt-6-luna", "openai", {"input_tokens": 100, "output_tokens": 50, "source": 0}
+    )
+
+    precio_in, precio_out = cliente._PRICE_PER_MTOK["gpt-6-luna"]
+    assert presupuesto.spent("daily") == pytest.approx(
+        (100 * precio_in + 50 * precio_out) / 1_000_000
     )
 
 
-def test_partial_consumption_does_not_record_tokens() -> None:
-    """Si el provider no puebla el uso antes del cierre, el cliente no lo inventa."""
+def test_cortar_el_stream_registra_el_uso_estimado(
+    monkeypatch: pytest.MonkeyPatch, presupuesto: BudgetGuard
+) -> None:
+    """Lo ya generado se factura aunque el lector se vaya: tiene que llegar al presupuesto.
 
-    def fake_stream(*_args: object, usage_sink: dict[str, int], **_kw: object) -> Iterator[str]:
-        yield "primero"
-        yield "segundo"
-        usage_sink["input_tokens"] = 100  # inalcanzable si se abandona antes
+    ``/ask`` cierra el stream al vencer su timeout o desconectarse el cliente. El
+    provider es el real, con solo el SDK simulado: es él quien estima el uso al
+    cerrarse, y el cliente quien lo registra.
+    """
+    trozos = [MagicMock(), MagicMock()]
+    trozos[0].choices[0].delta.content = "primero"
+    trozos[1].choices[0].delta.content = "segundo"
+    sdk = MagicMock()
+    sdk.OpenAI.return_value.chat.completions.create.return_value = iter(trozos)
+    monkeypatch.setitem(sys.modules, "openai", sdk)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")  # pragma: allowlist secret
 
-    recorded: list[dict[str, int]] = []
+    gen = cliente.stream_llm_response("pregunta válida", [], model="gpt-6-luna", keywords=[])
+    assert next(gen) == "primero"
+    assert presupuesto.spent("daily") == 0
+    gen.close()
 
-    with (
-        patch("llm.providers.openai_provider.stream", fake_stream),
-        patch("llm.client._record_usage", lambda _m, _p, usage: recorded.append(dict(usage))),
-    ):
-        gen = cliente.stream_llm_response("pregunta válida", [], model="gpt-6-luna", keywords=[])
-        assert next(gen) == "primero"
-        gen.close()
-
-    # Se registra en el `finally`, con el uso vacío.
-    assert recorded == [{}]
+    assert presupuesto.spent("daily") > 0

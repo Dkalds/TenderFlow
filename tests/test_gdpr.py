@@ -65,18 +65,24 @@ def _alerta(user_key: str, organization_id: int | None = None) -> None:
 
 
 def test_export_feedback(titular):
-    _escribir(
-        "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) "
-        "VALUES ('EXP-001', 1, 'good', %s, %s)",
-        titular[0],
-        now_utc_iso(),
-    )
+    otra = crear_usuario("otra@example.test")
+    for expediente, user_id in (("EXP-001", titular[0]), ("EXP-002", otra)):
+        _escribir(
+            "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) "
+            "VALUES (%s, 1, 'good', %s, %s)",
+            expediente,
+            user_id,
+            now_utc_iso(),
+        )
+    # Lo de la otra persona no sale en la descarga.
     assert [f["expediente"] for f in gdpr.export_feedback(titular[0])] == ["EXP-001"]
 
 
 def test_export_watchlist_cpv(titular):
     _vigilar_cpv(titular[0])
+    _vigilar_cpv(crear_usuario("otra@example.test"))
 
+    # Una sola: la entrada de la otra persona no sale en la descarga.
     (fila,) = gdpr.export_watchlist(titular[0])
     assert (fila["cpv_prefix"], fila["email"]) == ("72", "ana@example.com")
     # La columna la deriva la base del correo del usuario.
@@ -93,13 +99,25 @@ def test_anonimizar_la_watchlist_cpv_conserva_la_fila_sin_datos_personales(titul
     assert _filas("SELECT user_key, email, user_id FROM watchlist_cpv") == [("DELETED", None, None)]
 
 
-def test_export_audit_log():
-    _escribir(
-        "INSERT INTO audit_log (user_key, action, detail, created_at) "
-        "VALUES ('hash1', 'login', 'ok', %s)",
-        now_utc_iso(),
-    )
+def test_export_audit_log(titular):
+    """Solo lo propio, tanto por clave como por id; quien no tiene nada, lista vacía."""
+    yo, otra = titular[0], crear_usuario("otra@example.test")
+    for user_key, user_id, accion in (
+        ("hash1", None, "login"),
+        ("clave-nueva", yo, "logout"),
+        ("hash2", otra, "ajena"),
+    ):
+        _escribir(
+            "INSERT INTO audit_log (user_key, user_id, action, detail, created_at) "
+            "VALUES (%s, %s, %s, 'ok', %s)",
+            user_key,
+            user_id,
+            accion,
+            now_utc_iso(),
+        )
     assert [f["action"] for f in gdpr.export_audit_log("hash1")] == ["login"]
+    propias = gdpr.export_audit_log("hash1", user_id=yo)
+    assert {f["action"] for f in propias} == {"login", "logout"}
     assert gdpr.export_audit_log("nope") == []
 
 
@@ -182,5 +200,10 @@ def test_revoke_all_api_keys_for_user(titular):
 
 def test_set_key_expiry(titular):
     clave = _clave(titular[0])
+    ajena = _clave(crear_usuario("otra@example.test"))
+    antes = dict(_filas("SELECT id, expires_at FROM api_keys"))
+
     gdpr.set_key_expiry(clave, "2030-01-01T00:00:00Z")
-    assert _filas("SELECT expires_at FROM api_keys") == [("2030-01-01T00:00:00Z",)]
+
+    despues = dict(_filas("SELECT id, expires_at FROM api_keys"))
+    assert despues == {clave: "2030-01-01T00:00:00Z", ajena: antes[ajena]}

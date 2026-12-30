@@ -12,6 +12,7 @@ import pytest
 
 from config import settings
 from services.ml.baja_model import BajaModel
+from services.ml.retencion_model import RetencionModel
 from services.ml.sap_classifier import SAPClassifier
 from services.ml.tech_classifier import TechnologyClassifier
 from shared.release_assets import ML_MODELS_RELEASE_TAG, AssetLocalizado
@@ -25,8 +26,13 @@ from shared.release_assets import ML_MODELS_RELEASE_TAG, AssetLocalizado
             lambda: BajaModel(modelos={}, categorias={}, metadata={}),
             "ML_BAJA_MODEL_SHA256",
         ),
+        (
+            RetencionModel,
+            lambda: RetencionModel(clf=None, metadata={}),
+            "ML_RETENCION_MODEL_SHA256",
+        ),
     ],
-    ids=["sap", "baja"],
+    ids=["sap", "baja", "retencion"],
 )
 def artefacto(request, tmp_path) -> tuple[Callable[[], Any], Path, str]:
     """Modelo guardado (``.pkl`` + ``.sha256``): cómo se carga, dónde está y su setting de pin."""
@@ -49,7 +55,10 @@ def test_un_pin_que_no_coincide_se_rechaza(artefacto, monkeypatch) -> None:
 
 @pytest.mark.parametrize("formato", [str.lower, str.upper], ids=["minusculas", "mayusculas"])
 def test_el_pin_correcto_se_acepta(artefacto, monkeypatch, formato) -> None:
+    """En ENV=prod y sin ``.sha256``: lo único que lo deja pasar es el pin."""
     cargar, ruta, pin = artefacto
+    ruta.with_suffix(".sha256").unlink()
+    monkeypatch.setattr(settings, "ENV", "prod")
     monkeypatch.setattr(settings, pin, formato(_sha256(ruta)))
     assert cargar() is not None
 

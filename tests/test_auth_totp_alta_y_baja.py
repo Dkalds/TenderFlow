@@ -57,6 +57,17 @@ def test_totp_confirmation_requires_a_second_factor_before_access(client, sesion
     assert sesion.get("/me/keys").status_code == 200
 
 
+@pytest.mark.parametrize("con_totp", [False, True])
+def test_el_login_dice_si_falta_el_segundo_factor(client, sesion, con_totp):
+    if con_totp:
+        _activar(sesion)
+
+    login = client.post("/api/v1/auth/login", json={"email": sesion.email, "password": PASSWORD})
+
+    assert login.status_code == 200, login.text
+    assert login.json()["mfa_required"] is con_totp
+
+
 def test_el_alta_abandonada_se_puede_reempezar(sesion):
     primera = sesion.post("/auth/totp/setup")
     assert primera.status_code == 200, primera.text

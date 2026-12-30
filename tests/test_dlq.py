@@ -96,3 +96,11 @@ def test_resumen_y_resolucion_por_fuente_y_ambito() -> None:
         ("bulk_202601", "download"),
         ("bulk_202602", "parse"),
     }
+
+
+def test_sin_ambito_solo_se_resuelven_los_fallos_sin_ambito() -> None:
+    for scope, ref in ((None, "a"), (None, "b"), ("parse", None)):
+        dlq.record_failure("run-1", "bulk_202601", ERROR, scope=scope, payload_ref=ref)
+
+    assert dlq.mark_matching_resolved("bulk_202601") == 2
+    assert [f["scope"] for f in dlq.list_unresolved()] == ["parse"]

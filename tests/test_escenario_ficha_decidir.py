@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
+import pytest
+
 from db.database import connect
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
@@ -14,6 +16,8 @@ from tests.recorridos import (
     insertar,
     sembrar_adjudicacion,
 )
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 #: NIF de prueba de la organización del escenario.
 NIF_PROPIO = "B11223344"  # pragma: allowlist secret -- NIF de prueba

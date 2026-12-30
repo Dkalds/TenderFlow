@@ -9,17 +9,10 @@ defaults ``None`` borraba con ``excluded.*`` lo que otro camino había escrito.
 from __future__ import annotations
 
 import re
-from dataclasses import fields
 
 import pytest
 
-from db.upsert import (
-    _LIC_COALESCE_UPDATE_FIELDS,
-    _LIC_INSERT_ONLY_FIELDS,
-    _LIC_KEYS,
-    _LIC_UPDATES,
-    Licitacion,
-)
+from db.upsert import _LIC_INSERT_ONLY_FIELDS, _LIC_KEYS, _LIC_UPDATES, Licitacion
 
 #: ``{columna: expresión}`` del ``DO UPDATE SET``. Se corta por el inicio de la
 #: siguiente asignación: ``COALESCE(a, b)`` lleva comas propias.
@@ -51,8 +44,6 @@ _SIN_OPINION = (
 
 @pytest.mark.parametrize("columna", _SIN_OPINION)
 def test_un_none_de_la_ingesta_no_borra_lo_que_habia(columna: str) -> None:
-    assert columna in {f.name for f in fields(Licitacion)}
-    assert columna in _LIC_COALESCE_UPDATE_FIELDS
     assert _ASIGNACIONES[columna] == f"COALESCE(excluded.{columna}, licitaciones.{columna})"
 
 

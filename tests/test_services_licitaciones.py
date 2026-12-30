@@ -66,8 +66,13 @@ def test_search_advanced_sin_total():
 
 
 def test_load_drift_window_cuenta_los_dias_hacia_atras():
-    hace_diez_dias = (datetime.now(UTC) - timedelta(days=10)).isoformat()[:10]
-    sembrar_licitacion("RECIENTE", "De hace diez días", cpv="1", fecha_publicacion=hace_diez_dias)
+    for dias in (5, 40, 100):
+        sembrar_licitacion(
+            f"HACE-{dias}",
+            f"De hace {dias} días",
+            cpv=str(dias),
+            fecha_publicacion=(datetime.now(UTC) - timedelta(days=dias)).isoformat()[:10],
+        )
 
-    assert [fila["cpv"] for fila in load_drift_window(days=30)] == ["1"]
-    assert load_drift_window(days=30, offset_days=20) == []
+    assert [fila["cpv"] for fila in load_drift_window(days=30)] == ["5"]
+    assert [fila["cpv"] for fila in load_drift_window(days=30, offset_days=30)] == ["40"]

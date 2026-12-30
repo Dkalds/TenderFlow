@@ -33,14 +33,26 @@ def test_revocar_es_idempotente(tmp_db):
     assert _repo.revoke_by_id(99999) is None
 
 
-def test_update_last_used(tmp_db):
+def test_update_last_used_solo_toca_esa_clave(tmp_db):
     dueno = dueno_de_prueba()
-    clave_de_prueba("usada", user_id=dueno)
-    (fila,) = _repo.get_all_for_user(dueno)
-    assert fila["last_used"] is None
+    for nombre in ("usada", "quieta"):
+        clave_de_prueba(nombre, user_id=dueno)
+    ids = {fila["name"]: fila["id"] for fila in _repo.get_all_for_user(dueno)}
 
-    _repo.update_last_used(fila["id"])
-    _repo.update_last_used(99999)  # un id que no existe no lanza
+    def _sin_usar() -> set[str]:
+        return {f["name"] for f in _repo.get_all_for_user(dueno) if f["last_used"] is None}
 
-    assert _repo.get_all_for_user(dueno)[0]["last_used"] is not None
-    assert _repo.get_all_for_user(999) == []
+    _repo.update_last_used(99999)  # un id que no existe ni lanza ni toca ninguna
+    assert _sin_usar() == {"usada", "quieta"}
+    _repo.update_last_used(ids["usada"])
+    assert _sin_usar() == {"quieta"}
+
+
+def test_cada_persona_solo_ve_sus_claves(tmp_db):
+    ana, luis = dueno_de_prueba("ana"), dueno_de_prueba("luis")
+    clave_de_prueba("de-ana", user_id=ana)
+    clave_de_prueba("de-luis", user_id=luis)
+
+    assert [f["name"] for f in _repo.get_all_for_user(ana)] == ["de-ana"]
+    assert [f["name"] for f in _repo.get_all_for_user(luis)] == ["de-luis"]
+    assert _repo.get_all_for_user(99999) == []

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
+from redis.exceptions import TimeoutError as RedisTimeoutError
 from redis.retry import Retry
 
 import services.rate_limit_redis as rl_redis
+from db.database import connect
 from db.rate_limits import cleanup_expired, is_login_locked_out, record_failed_login
 from services.rate_limiting import (
     DbRateLimiter,
@@ -198,7 +201,8 @@ def test_un_redis_caido_no_se_reintenta_hasta_el_fin_del_enfriamiento(redis_fals
 def test_un_fallo_en_plena_operacion_tambien_enfria_y_suelta_el_cliente(redis_falso) -> None:
     """Un Redis colgado no puede costar un timeout por petición."""
     cliente = redis_falso.return_value
-    cliente.pipeline.return_value.execute.side_effect = TimeoutError("timeout")
+    # El de redis-py no hereda del `TimeoutError` de Python.
+    cliente.pipeline.return_value.execute.side_effect = RedisTimeoutError("timeout")
 
     assert rl_redis.check_rate_limit_redis("k") is None
     cliente.close.assert_called_once()
@@ -206,6 +210,19 @@ def test_un_fallo_en_plena_operacion_tambien_enfria_y_suelta_el_cliente(redis_fa
     assert rl_redis.check_rate_limit_redis("k") is None
     assert redis_falso.call_count == 1
     assert cliente.pipeline.call_count == 1
+
+
+def test_si_falla_la_retirada_de_la_denegada_sigue_denegada(redis_falso) -> None:
+    """``None`` pasaría la decisión a la BD, con la cuota intacta: entraría quien ya la agotó."""
+    cliente = redis_falso.return_value = _cliente(cuenta=121)
+    cliente.zrem.side_effect = RedisTimeoutError("timeout")
+
+    assert rl_redis.check_rate_limit_redis("k", max_calls=120) is False
+    cliente.zrem.assert_called_once()
+    cliente.close.assert_called_once()
+    # En enfriamiento: la siguiente ni opera ni reconecta.
+    assert rl_redis.check_rate_limit_redis("k", max_calls=120) is None
+    assert redis_falso.call_count == 1
 
 
 def test_mientras_otro_hilo_conecta_no_se_espera(redis_falso) -> None:
@@ -218,7 +235,20 @@ def test_mientras_otro_hilo_conecta_no_se_espera(redis_falso) -> None:
 # ── La tabla rate_limits ─────────────────────────────────────────────────────
 
 
-def test_los_fallos_de_login_se_cuentan_y_la_limpieza_los_borra(tmp_db) -> None:
-    assert is_login_locked_out("cliente", max_attempts=5) == (False, 0.0)
+def test_los_fallos_de_login_se_cuentan(tmp_db) -> None:
     assert [record_failed_login("cliente") for _ in range(2)] == [1, 2]
-    assert cleanup_expired(window_seconds=0) == 2
+    # Por debajo del máximo no hay bloqueo ni segundos de espera que anunciar.
+    assert is_login_locked_out("cliente", max_attempts=5) == (False, 0.0)
+
+
+def test_la_limpieza_borra_lo_caducado_y_respeta_lo_vigente(tmp_db) -> None:
+    """Borrar lo vigente levantaría un bloqueo de login."""
+    ahora = time.time()
+    with connect() as c:
+        for clave, ts in (("vieja", ahora - 2 * 86_400), ("vigente", ahora)):
+            c.execute("INSERT INTO rate_limits (key, ts) VALUES (%s, %s)", (clave, ts))
+
+    assert cleanup_expired() == 1
+
+    with connect() as c:
+        assert c.execute("SELECT key FROM rate_limits").fetchall() == [("vigente",)]

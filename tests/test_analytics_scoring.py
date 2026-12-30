@@ -338,6 +338,23 @@ def test_las_descartadas_salen_del_ranking_y_el_corte_se_rellena():
     assert res.total_scored == 27
 
 
+def test_si_falla_la_lectura_de_descartes_se_puntua_el_universo_entero():
+    """Un ranking con filas de más es mejor que ninguno."""
+    with patch("db.radar_dismissals.list_ids", side_effect=RuntimeError("boom")) as leer:
+        res = _puntuar(_rows(10), limit=50, exclude_dismissed=True, user_id=1)
+
+    leer.assert_called_once()
+    assert res.total_scored == len(res.opportunities) == 10
+
+
+def test_con_todo_descartado_el_ranking_sale_vacio():
+    filas = _rows(10)
+    with _patch_dismissals([f["id_externo"] for f in filas]):
+        res = _puntuar(filas, limit=50, exclude_dismissed=True, user_id=1)
+
+    assert (res.opportunities, res.total_scored) == ([], 0)
+
+
 @pytest.mark.parametrize(
     "peticion",
     [

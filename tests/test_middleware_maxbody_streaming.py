@@ -1,6 +1,7 @@
-"""`_MaxBodyMiddleware` ante cuerpos troceados y sin `Content-Length`.
+"""`_MaxBodyMiddleware`: el tope del cuerpo, con `Content-Length` y sin él.
 
-Es el camino lento (`limiting_receive`), el único que limita un cuerpo con
+Con la cabecera se rechaza sin leer nada. Casi todo el fichero prueba el camino
+lento (`limiting_receive`), el único que limita un cuerpo con
 `Transfer-Encoding: chunked`. Casi todo se habla en ASGI y no con `TestClient`:
 el de Starlette junta los trozos en un único mensaje, y lo que se fija es que el
 límite se aplica a la **suma** de los trozos.
@@ -91,6 +92,37 @@ def _ejecutar(
 
 def _estados(enviados: list[Message]) -> list[int]:
     return [m["status"] for m in enviados if m["type"] == "http.response.start"]
+
+
+@pytest.mark.parametrize(
+    ("content_length", "status", "lecturas"),
+    [(LIMITE + 1, 413, 0), (LIMITE, 200, 1)],
+    ids=["un_byte_de_mas", "justo_el_limite"],
+)
+def test_el_content_length_se_rechaza_sin_leer_el_cuerpo(
+    content_length: int, status: int, lecturas: int
+) -> None:
+    """El camino rápido: con un byte de más no se lee nada; el límite exacto pasa."""
+    leidos: list[int] = []
+    enviados: list[Message] = []
+
+    async def receive() -> Message:
+        leidos.append(1)
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    scope: Scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "headers": [(b"content-length", str(content_length).encode())],
+    }
+    asyncio.run(_MaxBodyMiddleware(_AppQueLeeTodo())(scope, receive, send))
+
+    assert _estados(enviados) == [status]
+    assert len(leidos) == lecturas
 
 
 @pytest.mark.parametrize("ruta", [_RUTA_ADJUNTOS, "/api/v1/organizations/7/documentos"])

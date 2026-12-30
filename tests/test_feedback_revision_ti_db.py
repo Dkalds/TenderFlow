@@ -1,12 +1,13 @@
-"""``FeedbackRepository.filas_revision_ti`` contra el schema real (Postgres).
+"""``FeedbackRepository`` contra el schema real (Postgres).
 
-Fija lo que un doble no puede: que el ``DISTINCT ON`` se queda con la revisión
+De ``filas_revision_ti`` fija lo que un doble no puede: que el ``DISTINCT ON`` se queda con la revisión
 más reciente de cada expediente y que el JOIN con ``licitaciones`` trae las
 columnas que necesita ``services.ml.golden_ti``.
 """
 
 from __future__ import annotations
 
+from db.idempotency import store_response
 from db.repositories.feedback import FUENTE_REVISION_TI, FeedbackRepository
 
 
@@ -45,3 +46,14 @@ def test_filas_revision_ti_devuelve_la_mas_reciente_por_expediente(db) -> None:
         "cpv": "72000000",
     }
     assert {campo: filas[0][campo] for campo in esperado} == esperado
+
+
+def test_la_clave_de_idempotencia_es_de_feedback_y_guarda_la_primera_respuesta(db) -> None:
+    """La tabla la comparten varias rutas: la misma clave en otra no es un reintento."""
+    repo = FeedbackRepository()
+    store_response("k", "webhooks", {"id": 7})
+    assert repo.exists_idempotency("k") is None
+
+    repo.store_idempotency("k", {"expediente": "EXP-1"})
+    repo.store_idempotency("k", {"expediente": "EXP-2"})
+    assert repo.exists_idempotency("k") == {"expediente": "EXP-1"}

@@ -12,8 +12,10 @@ import pytest
 
 from api.routes.me import _user_key
 from api.routes.watchlist_rules import _user_id as _watchlist_rules_user_id
+from db.sessions import create_session, list_active_sessions
 from services.watchlist_rules import WatchlistRule, create_rule, list_rules
-from tests.recorridos import exigir
+from tests.claves import clave_de_prueba, dueno_de_prueba
+from tests.recorridos import exigir, maquina
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 EMAIL = "session-user@test.com"
@@ -61,10 +63,12 @@ def test_export_con_sesion_saca_las_claves_del_usuario(client):
     claves.assert_called_once_with(99)
 
 
-def test_export_con_clave_de_api_es_un_zip(client, auth):
+def test_export_con_clave_de_api_lleva_los_datos_de_su_dueno(client, auth):
     resp = client.get("/api/v1/me/data", headers=auth)
     assert resp.status_code == 200, resp.text
-    assert resp.headers["content-type"] == "application/zip"
+    zf = zipfile.ZipFile(io.BytesIO(resp.content))
+    assert json.loads(zf.read("metadata.json"))["auth_method"] == "api_key"
+    assert [k["name"] for k in json.loads(zf.read("api_keys.json"))] == ["test-key"]
 
 
 def test_borrar_la_cuenta_con_sesion_la_anonimiza_y_revoca_todo(client):
@@ -130,9 +134,12 @@ def test_logout_all_con_sesion_cierra_lo_suyo_y_los_tokens_mcp(client):
     tokens_mcp.assert_called_once_with(11)
 
 
-@pytest.mark.parametrize("revocadas", [3, 0])
-def test_logout_all_con_clave_de_api_cierra_las_sesiones_de_su_dueno(client, auth, revocadas):
-    with patch("api.routes.me.revoke_all_sessions", return_value=revocadas) as sesiones:
-        cuerpo = exigir(client.post("/api/v1/auth/logout-all", headers=auth))
-    assert cuerpo["sessions_revoked"] == revocadas
-    sesiones.assert_called_once()
+def test_logout_all_con_clave_de_api_cierra_las_sesiones_de_su_dueno(client):
+    dueno, ajeno = dueno_de_prueba(), dueno_de_prueba()
+    for user_id in (dueno, dueno, ajeno):
+        create_session(user_id)
+    integracion = maquina(clave_de_prueba("logout", scopes="*", user_id=dueno))
+
+    assert exigir(integracion.post("/api/v1/auth/logout-all"))["sessions_revoked"] == 2
+    assert list_active_sessions(dueno) == []
+    assert len(list_active_sessions(ajeno)) == 1

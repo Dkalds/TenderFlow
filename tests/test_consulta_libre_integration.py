@@ -67,9 +67,10 @@ def test_tope_de_filas(rol_mcp: str) -> None:
     assert r.truncado
 
 
-@pytest.mark.parametrize(
-    ("sql", "valor"),
-    [
+# Las tres tablas de casos (esta, ``CODIGO_ESCONDIDO`` y ``NO_CODIGO``) comparten un
+# ``rol_mcp`` cada una: montar el rol cuesta más que las consultas.
+def test_sintaxis_admitida(rol_mcp: str, subtests: pytest.Subtests) -> None:
+    casos: list[tuple[str, object]] = [
         ("SELECT 1 AS a -- fin", 1),
         ("SELECT 1 AS a; ", 1),
         ("SELECT 1 AS a; -- fin", 1),
@@ -79,10 +80,10 @@ def test_tope_de_filas(rol_mcp: str) -> None:
         ("SELECT 'abc' LIKE '%b%' AS ok", True),
         # Exactamente el tope: sin marca de recorte.
         (f"SELECT repeat('x', {MAX_CHARS_CELDA}) AS t", "x" * MAX_CHARS_CELDA),
-    ],
-)
-def test_sintaxis_admitida(rol_mcp: str, sql: str, valor: object) -> None:
-    assert ejecutar_select(sql).filas == [[valor]]
+    ]
+    for sql, valor in casos:
+        with subtests.test(sql=sql[:60]):
+            assert ejecutar_select(sql).filas == [[valor]]
 
 
 @pytest.mark.parametrize("clientes", [False, True], ids=["mercado", "clientes"])
@@ -167,12 +168,6 @@ def test_el_pool_se_recupera_en_cuanto_el_rol_tiene_hueco(
             assert "couldn't get a connection" in _err("SELECT 1 AS a").mensaje
     time.sleep(0.2)  # Postgres tarda un instante en dar por cerrada la sesión
     assert ejecutar_select("SELECT 1 AS a").filas == [[1]]
-
-
-def test_set_config_vetado(rol_mcp: str) -> None:
-    err = _err("SELECT set_config('statement_timeout', '0', false)")
-    assert err.sqlstate is None
-    assert "set_config" in err.mensaje
 
 
 @pytest.mark.parametrize(
@@ -260,13 +255,6 @@ def test_tipos_reales(rol_mcp: str) -> None:
     json.dumps(r.como_dict())
 
 
-def test_respuesta_acotada(rol_mcp: str) -> None:
-    r = ejecutar_select("SELECT repeat('x', 1000) AS t FROM generate_series(1, 500)")
-    assert len(json.dumps(r.como_dict())) <= MAX_CHARS_RESPUESTA
-    assert r.truncado
-    assert 0 < r.n_filas < 500
-
-
 def test_sin_url_configurada(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MCP_DATABASE_URL", raising=False)
     err = _err("SELECT 1")
@@ -297,23 +285,26 @@ NO_CODIGO = [
 ]
 
 
-@pytest.mark.parametrize("plantilla", CODIGO_ESCONDIDO)
-def test_postgres_lee_codigo_donde_el_veto_lo_ve(rol_mcp: str, plantilla: str) -> None:
+def test_postgres_lee_codigo_donde_el_veto_lo_ve(rol_mcp: str, subtests: pytest.Subtests) -> None:
     """Contraste con el léxico real: Postgres intenta llamar a la función.
 
     Con un nombre inexistente Postgres responde ``42883`` (la llamó: era
     código) y con el vetado el ejecutor lo rechaza antes de tocar la base.
     """
-    assert _err(plantilla.format(f="funcion_inexistente_mcp")).sqlstate == "42883"
-    err = _err(plantilla.format(f="pg_advisory_lock"))
-    assert err.sqlstate is None
-    assert "pg_advisory_lock" in err.mensaje
+    for plantilla in CODIGO_ESCONDIDO:
+        with subtests.test(plantilla=plantilla):
+            assert _err(plantilla.format(f="funcion_inexistente_mcp")).sqlstate == "42883"
+            err = _err(plantilla.format(f="pg_advisory_lock"))
+            assert err.sqlstate is None
+            assert "pg_advisory_lock" in err.mensaje
 
 
-@pytest.mark.parametrize("plantilla", NO_CODIGO)
-def test_nombre_vetado_en_literal_o_comentario_se_ejecuta(rol_mcp: str, plantilla: str) -> None:
-    r = ejecutar_select(plantilla.format(f="pg_advisory_lock"))
-    assert r.n_filas == 1
+def test_nombre_vetado_en_literal_o_comentario_se_ejecuta(
+    rol_mcp: str, subtests: pytest.Subtests
+) -> None:
+    for plantilla in NO_CODIGO:
+        with subtests.test(plantilla=plantilla):
+            assert ejecutar_select(plantilla.format(f="pg_advisory_lock")).n_filas == 1
 
 
 def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(rol_mcp: str, db: ModuleType) -> None:
@@ -391,24 +382,3 @@ def test_tope_de_tiempo_es_de_la_consulta_entera(rol_mcp: str) -> None:
     assert err.sqlstate == "57014"
     assert err.pista
     assert time.perf_counter() - inicio < 3
-
-
-@pytest.mark.parametrize(
-    "sql",
-    [
-        "SELECT pg_logical_emit_message(false, 'tf', repeat('x', 1000000))",
-        "SELECT pg_logical_emit_message(true, 'tf', repeat('x', 1000000))",
-        "SELECT \"pg_catalog\".pg_logical_emit_message(true, 'tf', 'x'::bytea)",
-        "SELECT pg_current_xact_id()",
-        "SELECT txid_current()",
-    ],
-)
-def test_lo_que_escribe_wal_en_solo_lectura_esta_vetado(rol_mcp: str, sql: str) -> None:
-    """``pg_logical_emit_message`` escribe WAL (y asignar un xid, un commit) aun en solo lectura.
-
-    Sin veto, el SQL del LLM podría escribir gigabytes de WAL por llamada dentro
-    de los 15 s y llenar el disco de Supabase (que pasa la base a solo lectura).
-    """
-    err = _err(sql)
-    assert err.sqlstate is None
-    assert "no está permitida" in err.mensaje

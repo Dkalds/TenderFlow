@@ -61,7 +61,9 @@ def test_el_stream_saluda_se_despide_y_no_se_cachea(client, auth):
     assert "text/event-stream" in resp.headers["content-type"]
     # Va autenticado: no puede quedar en una caché compartida.
     assert resp.headers["cache-control"] == "private, no-store"
-    assert [nombre for nombre, _ in _eventos(resp.text)] == ["heartbeat", "close"]
+    (saludo, datos), cierre = _eventos(resp.text)
+    assert saludo == "heartbeat" and isinstance(datos, dict)
+    assert cierre == ("close", {"reason": "max_duration_reached"})
 
 
 def test_una_ingesta_nueva_se_emite_una_vez(client, auth):

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -60,6 +61,13 @@ def test_el_orden_y_las_mayusculas_no_cambian_el_hash() -> None:
     assert mod._hash_de({"SAP": ["SAP", "Sap Hana"]}) == mod._hash_de({"SAP": ["sap hana", "sap"]})
 
 
+def test_el_universo_cpv_entra_en_el_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con otro universo, las mismas keywords no dejan entrar lo mismo."""
+    antes = mod._hash_de({"SAP": ["sap"]})
+    monkeypatch.setattr(mod, "CPV_PREFIXES_UNIVERSO", (*mod.CPV_PREFIXES_UNIVERSO, "99"))
+    assert mod._hash_de({"SAP": ["sap"]}) != antes
+
+
 def test_editar_el_diccionario_cambia_el_linaje_y_los_dos_consumidores(en_tabla: Fijar) -> None:
     import scraper.filters as filtros
     from services.tech_signal import _tech_patterns
@@ -112,15 +120,30 @@ def test_el_impacto_pliega_tildes_y_no_usa_comodines(db, keyword: str, esperado:
 
 
 @pytest.mark.parametrize(
-    ("metodo", "ruta"),
-    [("put", ""), ("delete", ""), ("post", "/sembrar"), ("get", "/impacto")],
+    ("metodo", "ruta", "extra"),
+    [
+        ("PUT", "", {"json": {"tecnologia": "SAP", "keyword": "sap btp"}}),
+        ("DELETE", "", {"params": {"tecnologia": "SAP", "keyword": "sap btp"}}),
+        ("POST", "/sembrar", {}),
+        ("GET", "/impacto", {"params": {"keyword": "sap btp"}}),
+    ],
+    ids=["anadir", "retirar", "sembrar", "impacto"],
 )
-def test_editar_exige_admin(metodo: str, ruta: str) -> None:
+def test_editar_exige_admin(
+    monkeypatch: pytest.MonkeyPatch, metodo: str, ruta: str, extra: dict[str, Any]
+) -> None:
     from fastapi.testclient import TestClient
 
+    import api.routes.tecnologias_keywords as rutas
     from api.app import app
     from tests.usuarios import autenticado_como, principal_de_sesion
 
-    with autenticado_como(principal_de_sesion(5)):
-        respuesta = TestClient(app).request(metodo, f"/api/v1/tecnologias/keywords{ruta}")
-    assert respuesta.status_code == 403
+    tabla = MagicMock()
+    monkeypatch.setattr(rutas, "_repo", tabla)
+    monkeypatch.setattr(rutas, "sembrar_desde_semilla", tabla.sembrar)
+
+    with autenticado_como(principal_de_sesion(5, scopes=["*"])):
+        respuesta = TestClient(app).request(metodo, f"/api/v1/tecnologias/keywords{ruta}", **extra)
+
+    assert respuesta.status_code == 403, respuesta.text
+    assert tabla.mock_calls == []

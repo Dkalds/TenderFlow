@@ -59,6 +59,8 @@ def test_la_plausibilidad_va_en_las_dos_subconsultas_y_antes_del_corte(builder, 
 def test_pares_baja_agregada_pasa_el_corte_a_la_query():
     _, params = _capturar(lambda repo: repo.pares_baja_agregada("2026-06-30"))
     assert _MINIMA in params
+    # Una por subconsulta: sin el corte, el entrenamiento vería el futuro.
+    assert params.count("2026-06-30") == 2
 
 
 def test_la_epoch_de_excel_no_ancla_ninguna_fila(db):

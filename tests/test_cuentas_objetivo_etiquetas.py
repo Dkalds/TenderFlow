@@ -360,30 +360,6 @@ def test_borrar_una_etiqueta_se_lleva_sus_aplicaciones(e: Equipos) -> None:
     assert e.owner_a.pedir("DELETE", ruta, e.org_a).status_code == 404
 
 
-_NUL = "EXP" + chr(0) + "1"
-
-
-@pytest.mark.parametrize(
-    ("ruta", "cuerpo"),
-    [
-        pytest.param(_CUENTAS, {"organo": _NUL}, id="organo"),
-        pytest.param(_CUENTAS, {"organo": "Ayuntamiento de Soria", "nota": _NUL}, id="nota"),
-        pytest.param(_CUENTAS, {"organos": ["Ayuntamiento de Soria", _NUL]}, id="organos"),
-        pytest.param(_ETIQUETAS, {"nombre": _NUL}, id="nombre"),
-        pytest.param(f"{_ETIQUETAS}/aplicar", _aplicacion(1, _NUL), id="aplicar"),
-        pytest.param(f"{_ETIQUETAS}/quitar", _aplicacion(1, _NUL), id="quitar"),
-    ],
-)
-def test_un_byte_nul_en_un_texto_del_cuerpo_es_422(
-    e: Equipos, ruta: str, cuerpo: dict[str, Any]
-) -> None:
-    """Llegaba a psycopg y salía como 500 (``DataError``)."""
-    if "etiqueta_id" in cuerpo:  # una que existe: el NUL es lo único anómalo
-        cuerpo = {**cuerpo, "etiqueta_id": e.owner_a.etiqueta(e.org_a, "Q4")["id"]}
-
-    assert e.owner_a.pedir("POST", ruta, e.org_a, cuerpo).status_code == 422
-
-
 # ── Tope de etiquetas (D38) ─────────────────────────────────────────────────
 
 

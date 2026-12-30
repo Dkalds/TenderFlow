@@ -28,6 +28,8 @@ from tests.usuarios import autenticado_como, principal_de_sesion
 _CUENTAS = "/api/v1/cuentas"
 _ETIQUETAS = "/api/v1/etiquetas"
 _CUENTA = f"{_CUENTAS}/7"
+#: Lo cortan dos capas, `rechazar_nul_en_el_cuerpo` y `SafeStr`: sin ninguna, el
+#: NUL llega a psycopg y sale como 500.
 _NUL = "EXP" + chr(0) + "1"
 
 # `Any`: el cuerpo de una petición es JSON arbitrario.
@@ -162,12 +164,14 @@ _CUERPOS_INVALIDOS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {
         "nota-larga": {**_SORIA, "nota": "x" * 2001},
         "campo-extra": {**_SORIA, "organization_id": 1},
         "sin-organo": {},
+        "organo-nul": {"organo": _NUL},
+        "nota-nul": {**_SORIA, "nota": _NUL},
         "organo-y-organos": {**_SORIA, **_PLENO},
         "lista-vacia": {"organos": []},
         "organos-largo": {"organos": ["x" * 501]},
         "mas-de-50": {"organos": [f"Órgano {n}" for n in range(51)]},
         "organos-en-blanco": {"organos": ["   "]},
-        "organos-nul": {"organos": [_NUL]},
+        "organos-nul": {"organos": ["Ayuntamiento de Soria", _NUL]},
         "nombre-en-blanco": {"nombre": "   ", **_PLENO},
         "nombre-nul": {"nombre": _NUL, **_PLENO},
         "nombre-sin-organos": {"nombre": "Cliente sin órganos"},
@@ -197,6 +201,7 @@ _CUERPOS_INVALIDOS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {
         "color-corto": {"nombre": "Q4", "color": "#abc"},
         "color-no-hex": {"nombre": "Q4", "color": "#gggggg"},
         "extra": {"nombre": "Q4", "organization_id": 1},
+        "nombre-nul": {"nombre": _NUL},
     },
     **{
         ("post", f"{_ETIQUETAS}/{accion}"): {
@@ -205,6 +210,7 @@ _CUERPOS_INVALIDOS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {
             "objeto-vacio": {**_OBJETO, "objeto_id": ""},
             "objeto-largo": {**_OBJETO, "objeto_id": "x" * 121},
             "campo-extra": {**_OBJETO, "extra": 1},
+            "objeto-nul": {**_OBJETO, "objeto_id": _NUL},
         }
         for accion in ("aplicar", "quitar")
     },
@@ -212,7 +218,6 @@ _CUERPOS_INVALIDOS: dict[tuple[str, str], dict[str, dict[str, Any]]] = {
         "tipo-desconocido": {"objeto_tipo": "licitacion", "objeto_ids": ["1"]},
         "sin-tipo": {"objeto_ids": ["1"]},
         "mas-de-200-ids": {"objeto_tipo": "favorito", "objeto_ids": [str(i) for i in range(201)]},
-        # `SafeStr`: el NUL llegaba a psycopg y salía como 500.
         "byte-nul": {"objeto_tipo": "favorito", "objeto_ids": [_NUL]},
     },
 }

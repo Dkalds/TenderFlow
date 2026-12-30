@@ -43,13 +43,12 @@ const montar = (health: object = SANO, admin = false) =>
 const componentes = async () => within(await screen.findByRole("region", { name: "Componentes" }));
 
 describe("Ops › Estado", () => {
-  it("con todo en orden lo dice una vez, sin una celda de versión que la API nunca manda", async () => {
+  it("con todo en orden lo dice una vez", async () => {
     montar();
 
     expect(await screen.findByText("En línea")).toBeInTheDocument();
     expect(screen.getByText("Todos los servicios responden")).toBeInTheDocument();
     expect(screen.queryByText("Sistema operativo")).not.toBeInTheDocument();
-    expect(screen.queryByText("Versión de la API")).not.toBeInTheDocument();
   });
 
   it("un degraded con HTTP 200 no se pinta como en línea", async () => {

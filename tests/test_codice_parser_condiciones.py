@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 from lxml import etree
 
-from scraper.codice_parser import parse_condiciones, parse_peso_precio
+from scraper.codice_parser import parse_condiciones, parse_entry_unfiltered, parse_peso_precio
 from tests.codice_comun import LOS_DOS_PARSERS, entry
 
 
@@ -391,3 +391,21 @@ def test_parse_entry_lleva_las_condiciones_en_la_licitacion(parse) -> None:
     assert [g.porcentaje for g in lic.condiciones.garantias] == [5.0]
     # El agregado sale del mismo bloque, y coincide.
     assert lic.peso_precio_pct == 60.0
+
+
+def test_unas_condiciones_ilegibles_no_tumban_la_licitacion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Son un añadido: sin ellas la licitación entra igual, y no va a la cola de errores."""
+
+    def _revienta(_entry: etree._Element) -> None:
+        raise ValueError("TenderingTerms inesperado")
+
+    monkeypatch.setattr("scraper.codice_parser.parse_condiciones", _revienta)
+
+    presupuesto = _nodo("BudgetAmount", TaxExclusiveAmount="500000.00")
+    lic = parse_entry_unfiltered(_entry(terminos=_nodo("ProcurementProject", presupuesto)))
+
+    assert lic is not None
+    assert lic.condiciones is None
+    assert lic.importe == 500_000.0

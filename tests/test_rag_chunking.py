@@ -24,7 +24,9 @@ def test_chunks_stay_within_size_and_lose_no_word():
     chunks = chunk_text(texto, chunk_size=150, overlap_ratio=0.1)
     assert len(chunks) > 1
     assert all(0 < len(c) <= 150 for c in chunks)
-    # El solape sí puede empezar a mitad de palabra: por eso no es una igualdad.
+    # El solape puede abrir un chunk a mitad de palabra, y tapa la que se cortó antes: el
+    # corte se mira en la última de cada uno.
+    assert {c.split()[-1] for c in chunks} <= set(texto.split())
     assert set(texto.split()) <= {palabra for c in chunks for palabra in c.split()}
 
 

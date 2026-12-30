@@ -23,6 +23,8 @@ from tests.recorridos import (
     sembrar_ficha,
 )
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 
 @pytest.fixture
 def sesion(client, api_db) -> Sesion:

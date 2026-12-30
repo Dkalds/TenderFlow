@@ -16,7 +16,12 @@ from services.organizations import (
 )
 from shared.dto import OrganizationMembershipUpsert
 from tests.recorridos import exigir
-from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
+from tests.usuarios import (
+    autenticado_como,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+    principal_de_sesion,
+)
 
 _REPO = OrganizationRepository()
 _NUEVA = "nueva@example.com"  # la ruta rechaza los dominios reservados
@@ -94,6 +99,45 @@ def test_no_se_anade_a_nadie_a_una_organizacion_personal(equipo):
     personal = int(_REPO.ensure_personal_organization(equipo.owner)["id"])
     with pytest.raises(OrganizationPermissionError, match="personal"):
         add_member_by_email(equipo.owner, personal, _NUEVA, "member")
+
+
+def test_salir_conserva_la_membresia_revocada(equipo, db):
+    """Un comentario firmado por alguien que ya no está sigue siendo suyo: la fila no se borra."""
+    _REPO.add_membership(equipo.org, equipo.nueva, "member")
+
+    assert _REPO.salir(equipo.org, equipo.nueva) is True
+
+    with db.connect() as c:
+        filas = c.execute(
+            "SELECT role, status FROM organization_memberships "
+            "WHERE organization_id = %s AND user_id = %s",
+            (equipo.org, equipo.nueva),
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [("member", "revoked")]
+
+
+def test_la_personal_sin_membresia_se_repara_como_owner(db):
+    user_id, personal = crear_usuario_con_organizacion("personal-rota@example.test")
+    with db.connect() as c:
+        c.execute("DELETE FROM organization_memberships WHERE user_id = %s", (user_id,))
+
+    reparada = _REPO.ensure_personal_organization(user_id)
+
+    assert (reparada["id"], reparada["role"]) == (personal, "owner")
+
+
+def test_una_membresia_revocada_de_la_personal_no_se_reactiva_sola(db):
+    """`ensure_personal_organization` corre en cada petición sin organización: si la
+    reactivara, devolvería el acceso a quien se le quitó."""
+    user_id, _ = crear_usuario_con_organizacion("personal-revocada@example.test")
+    with db.connect() as c:
+        c.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s",
+            (user_id,),
+        )
+
+    with pytest.raises(RuntimeError, match="sin membresía"):
+        _REPO.ensure_personal_organization(user_id)
 
 
 def test_el_alta_directa_cuenta_en_la_cuota_y_el_canje_no_cuenta_dos_veces(equipo):

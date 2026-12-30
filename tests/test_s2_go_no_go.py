@@ -231,6 +231,24 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
     assert item.dato_organizacion.startswith(f"{gana}:")
 
 
+@pytest.mark.parametrize(
+    ("declaradas", "veredicto"),
+    [(2, "no_cumple"), (3, "cumple")],
+    ids=["falta-una-persona", "las-justas"],
+)
+def test_el_equipo_tiene_que_llegar_al_numero_de_personas(declaradas: int, veredicto: str) -> None:
+    """Con la experiencia de sobra, faltar gente también deja fuera."""
+    pedido = hecho("Consultor SAP", role="Consultor SAP", quantity=3, minimum_years=2)
+    checklist = _evaluar(
+        {"team_requirements": [pedido]},
+        perfiles_equipo=[{"rol": "Consultor SAP", "anios": 5, "cantidad": declaradas}],
+    )
+    (item,) = familia(checklist, "team_requirements").items
+    assert item.veredicto == veredicto
+    if veredicto == "no_cumple":
+        assert item.motivo == "El pliego exige 3 persona(s) y la plantilla declara 2."
+
+
 # ── Solvencia técnica acumulada anual (art. 90.1.a LCSP) ────────────────────
 
 
@@ -269,11 +287,11 @@ def test_solvencia_tecnica_excluye_referencias_anteriores_a_tres_anios() -> None
 # ── Clasificación empresarial estructurada (art. 77.1.b LCSP) ───────────────
 
 
-def _clasificacion(nombre: str) -> dict[str, Any]:
+def _clasificacion(nombre: str, vigente_hasta: str = "2028-01-01") -> dict[str, Any]:
     return {
         "nombre": nombre,
         "tipo": "clasificacion_empresarial",
-        "vigente_hasta": "2028-01-01",
+        "vigente_hasta": vigente_hasta,
     }
 
 
@@ -286,32 +304,66 @@ def test_clasificacion_superior_cubre_categoria_inferior() -> None:
     assert "Categoría 2" in corta.motivo and "Categoría 3" in corta.motivo
 
 
-def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
-    """Una clasificación oficial declarada y vigente acredita solvencia económica y técnica."""
-    solvencia = [
-        {"orden": 1, "clase": "economica", "tipo_codigo": "5", "umbral_importe": 2_000_000},
-        {"orden": 2, "clase": "tecnica", "descripcion": "Contratos similares por 1.000.000 €"},
-        {
-            "orden": 3,
-            "clase": "clasificacion",
-            "tipo_codigo": "V2",
-            "descripcion": "Grupo V, Subgrupo 2, Categoría 4",
-        },
-    ]
-    oficiales = CondicionesOficiales.model_validate(
-        {
-            "licitacion_id": "EXP-1",
-            "url_publicacion": "https://contrataciondelestado.es/exp",
-            "actualizado": "2026-10-12T10:00:00Z",
-            "ambitos": [{"solvencia": solvencia}],
-        }
-    )
+#: Solvencia publicada: importes y, en su lugar, clasificación V-2-4.
+_OFICIALES = CondicionesOficiales.model_validate(
+    {
+        "licitacion_id": "EXP-1",
+        "url_publicacion": "https://contrataciondelestado.es/exp",
+        "actualizado": "2026-10-12T10:00:00Z",
+        "ambitos": [
+            {
+                "solvencia": [
+                    {
+                        "orden": 1,
+                        "clase": "economica",
+                        "tipo_codigo": "5",
+                        "umbral_importe": 2_000_000,
+                    },
+                    {
+                        "orden": 2,
+                        "clase": "tecnica",
+                        "descripcion": "Contratos similares por 1.000.000 €",
+                    },
+                    {
+                        "orden": 3,
+                        "clase": "clasificacion",
+                        "tipo_codigo": "V2",
+                        "descripcion": "Grupo V, Subgrupo 2, Categoría 4",
+                    },
+                ]
+            }
+        ],
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("nombre", "vigente_hasta", "plazo", "veredicto"),
+    [
+        pytest.param(
+            "Grupo V, Subgrupo 2, Categoría 5", "2028-01-01", None, "cumple", id="en-letra"
+        ),
+        pytest.param("V-2-5", "2028-01-01", _PLAZO, "cumple", id="cubre-y-vigente"),
+        pytest.param("P-2-5", "2028-01-01", _PLAZO, "desconocido", id="otro-grupo"),
+        pytest.param("V-3-5", "2028-01-01", _PLAZO, "desconocido", id="otro-subgrupo"),
+        pytest.param("V-2-5", "2026-11-10", _PLAZO, "desconocido", id="caduca-antes-de-presentar"),
+        pytest.param("V-2-5", "2026-10-31", _PLAZO, "desconocido", id="caducada"),
+        # Sin plazo publicado, la caducidad se mira contra hoy.
+        pytest.param("V-2-5", "2026-10-31", None, "desconocido", id="caducada-sin-plazo"),
+    ],
+)
+def test_solo_la_clasificacion_exigida_y_vigente_acredita_solvencia_art_77(
+    nombre: str, vigente_hasta: str, plazo: date | None, veredicto: str
+) -> None:
+    """Decir «cumple» con otra clasificación manda a presentarse a quien quedará excluido."""
     checklist = _evaluar(
         None,
-        oficiales=oficiales,
-        certificaciones=[_clasificacion("Grupo V, Subgrupo 2, Categoría 5")],
+        oficiales=_OFICIALES,
+        plazo=plazo,
+        certificaciones=[_clasificacion(nombre, vigente_hasta)],
     )
-    for nombre in ("economic_solvency", "technical_solvency"):
-        de_la_familia = familia(checklist, nombre)
-        assert de_la_familia.veredicto == "cumple", nombre
-        assert "art. 77.1.b" in de_la_familia.items[0].motivo
+    for solvencia in ("economic_solvency", "technical_solvency"):
+        de_la_familia = familia(checklist, solvencia)
+        assert de_la_familia.veredicto == veredicto, solvencia
+        if veredicto == "cumple":
+            assert "art. 77.1.b" in de_la_familia.items[0].motivo

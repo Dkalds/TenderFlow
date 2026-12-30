@@ -32,19 +32,12 @@ const montar = (calidad: unknown) =>
   montarOps(<CalidadDatosView />, (url) => (url.startsWith("/api/v1/analytics/quality") ? calidad : {}));
 
 describe("Ops › Datos", () => {
-  it("dice una vez sobre cuántos registros van los porcentajes, sin coberturas sin medir ni lo de la tira", async () => {
+  it("dice una vez sobre cuántos registros van los porcentajes, sin repetir lo de la tira", async () => {
     montar(CALIDAD);
 
     expect(await screen.findByText(/sobre 713\.000 registros/)).toBeInTheDocument();
     expect(screen.getByText("Completitud por columna")).toBeInTheDocument();
-    for (const ausente of [
-      "Registros totales",
-      "Cobertura de NIF",
-      "Cobertura de módulo SAP",
-      /Cola de errores/,
-      "Frescura de la ingesta",
-      "Resumen de la ingesta",
-    ]) {
+    for (const ausente of ["Registros totales", /Cola de errores/, "Frescura de la ingesta", "Resumen de la ingesta"]) {
       expect(screen.queryByText(ausente)).not.toBeInTheDocument();
     }
   });

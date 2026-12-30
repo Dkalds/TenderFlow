@@ -22,9 +22,9 @@ def test_strong_password_passes():
         ("ABCDEFGH12345!@#$", "minúsculas"),
         ("AbCdEfGhIjKlMnOp!", "dígito"),
         ("AbCdEfGhIjKl1234", "especial"),
-        ("Deloitte123456.!Xx", "patrón débil"),
-        ("MyPassword1234!@", "patrón débil"),
-        ("SuperAdmin1234!@", "patrón débil"),
+        ("Deloitte123456.!Xx", "patrón débil conocido: 'deloitte'"),
+        ("MyPassword1234!@", "patrón débil conocido: 'password'"),
+        ("SuperAdmin1234!@", "patrón débil conocido: 'admin'"),
     ],
 )
 def test_weak_password_fails(password: str, motivo: str):

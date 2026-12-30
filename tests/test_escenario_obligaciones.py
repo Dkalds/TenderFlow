@@ -27,6 +27,8 @@ from tests.recorridos import (
     sembrar_ficha,
 )
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _CITA = "La disponibilidad mensual será como mínimo del 99,5 %"
 
 

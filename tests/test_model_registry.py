@@ -36,7 +36,8 @@ def test_registrar_activar_y_volver_atras():
     assert register_version(name="m", path="p1", sha256="a1", activate=True) == 1
     assert get_active("m")["is_active"] == 1
     register_version(name="m", path="p2", sha256="a2", activate=True)
-    assert get_active("m")["version"] == 2
+    activa = get_active("m")
+    assert (activa["version"], activa["path"]) == (2, "p2")
 
     assert activate_version("m", 1) is True
 
@@ -117,8 +118,11 @@ def _entrenado_en(db, fecha: str) -> None:
 
 def test_feedbacks_since_last_train(db):
     register_version(name="sap", path="p", sha256="s", activate=True)
-    _entrenado_en(db, "2020-01-01T00:00:00")
     _feedback(db, "EXP-VIEJA", "2019-01-01T00:00:00")
+    # Registrar fecha el entrenamiento: esa etiqueta ya la vio.
+    assert feedbacks_since_last_train("sap") == 0
+
+    _entrenado_en(db, "2020-01-01T00:00:00")
     _feedback(db, "EXP-001")
     _feedback(db, "EXP-002", relevante=0)
 

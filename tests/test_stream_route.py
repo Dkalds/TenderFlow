@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from api.routes.stream import _DEFAULT_BATCH
+
 RUTA = "/api/v1/licitaciones/stream"
 
 
@@ -16,18 +18,21 @@ def test_stream_requires_api_key(client, headers):
 
 
 @pytest.mark.parametrize(
-    ("last_event_id", "cursor"),
+    ("last_event_id", "cursor", "pedido", "batch"),
     [
-        (None, 0.0),
-        ("1767052800.5", 1767052800.5),
+        (None, 0.0, 5, 5),
+        (None, 0.0, 9999, _DEFAULT_BATCH * 2),
+        ("1767052800.5", 1767052800.5, 5, 5),
         # Ni lo ilegible ni lo no finito llegan al generador.
-        ("not-a-number", 0.0),
-        ("NaN", 0.0),
-        ("inf", 0.0),
-        ("-inf", 0.0),
+        ("not-a-number", 0.0, 5, 5),
+        ("NaN", 0.0, 5, 5),
+        ("inf", 0.0, 5, 5),
+        ("-inf", 0.0, 5, 5),
     ],
 )
-def test_stream_sse_con_su_cursor_y_su_batch(client, api_key, monkeypatch, last_event_id, cursor):
+def test_stream_sse_con_su_cursor_y_su_batch(
+    client, api_key, monkeypatch, last_event_id, cursor, pedido, batch
+):
     recibido: list[tuple[float, int]] = []
 
     async def _generador(request, event_id, batch):
@@ -37,9 +42,9 @@ def test_stream_sse_con_su_cursor_y_su_batch(client, api_key, monkeypatch, last_
     monkeypatch.setattr("api.routes.stream._event_generator", _generador)
     headers = {"X-API-Key": api_key} | ({"Last-Event-ID": last_event_id} if last_event_id else {})
 
-    resp = client.get(RUTA, params={"batch": 5}, headers=headers)
+    resp = client.get(RUTA, params={"batch": pedido}, headers=headers)
 
     assert resp.status_code == 200
     assert "text/event-stream" in resp.headers["content-type"]
     assert resp.text == "event: heartbeat\n\n"
-    assert recibido == [(cursor, 5)]
+    assert recibido == [(cursor, batch)]

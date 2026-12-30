@@ -84,22 +84,24 @@ class TestListUsers:
 
 
 def test_la_baja_oculta_la_cuenta_conserva_sus_accesos_y_se_revierte():
-    uid = _cuenta()
+    uid, otra = _cuenta(), _cuenta("otra")
     log_access(auth_method="google", user_id=uid)
 
     deactivate_user(uid)
+    primera = get_user_by_id(uid, include_deactivated=True)
     deactivate_user(uid)  # ni repetirla ni darla sobre quien no existe es un error
     deactivate_user(9999)
 
     assert get_user_by_id(uid) is None
-    assert list_users() == []
+    assert [u["id"] for u in list_users()] == [otra]
     oculta = get_user_by_id(uid, include_deactivated=True)
-    assert oculta is not None
+    assert primera is not None and oculta is not None
     assert oculta["deactivated_at"] is not None
+    assert oculta["deactivated_at"] == primera["deactivated_at"]
     assert len(_accesos()) == 1
 
     reactivate_user(uid)
-    assert [u["id"] for u in list_users()] == [uid]
+    assert {u["id"] for u in list_users()} == {uid, otra}
 
 
 def test_anonimizar_borra_la_pii_y_conserva_el_esqueleto_de_auditoria():
@@ -107,6 +109,7 @@ def test_anonimizar_borra_la_pii_y_conserva_el_esqueleto_de_auditoria():
     log_access(auth_method="google", user_id=uid)
     with connect() as c:  # las filas antiguas sí llevaban el correo
         c.execute("UPDATE access_log SET email = 'ana@example.com'")
+        c.execute("UPDATE users SET password_hash = 'hash-de-prueba'")  # pragma: allowlist secret
 
     anonymize_user(uid)
 
@@ -114,6 +117,8 @@ def test_anonimizar_borra_la_pii_y_conserva_el_esqueleto_de_auditoria():
     assert cuenta is not None
     assert (cuenta["email"], cuenta["display_name"], cuenta["oauth_sub"]) == (None, None, None)
     assert cuenta["deactivated_at"] is not None
+    with connect() as c:
+        assert c.execute("SELECT password_hash FROM users").fetchone()[0] is None
     assert _accesos() == [(uid, "google", None, True)]
 
 

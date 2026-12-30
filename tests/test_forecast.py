@@ -1,13 +1,19 @@
-"""``build_forecast_df``: fecha de fin estimada y estado según lo que falta."""
+"""``build_forecast_df`` (fecha de fin estimada y estado según lo que falta) y la
+proyección de volumen cuando Holt-Winters no ajusta."""
 
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
 
-from services.analytics.forecast import build_forecast_df
+from services.analytics.forecast import (
+    MODELO_LINEAL,
+    build_forecast_df,
+    forecast_volume_from_monthly,
+)
 
 _SIN_ADJUDICACIONES = pd.DataFrame()
 
@@ -53,18 +59,21 @@ def test_el_fin_sale_de_la_duracion_y_ordena_el_resultado():
 def test_la_adjudicacion_aporta_ganador_y_baja():
     adjudicacion = pd.DataFrame(
         {
-            "licitacion_id": ["lic-0"],
-            "fecha_adjudicacion": ["2024-03-01"],
-            "importe_adjudicado": [45_000.0],
-            "n_ofertas_recibidas": [3],
-            "nombre": ["Empresa X"],
+            "licitacion_id": ["lic-0", "lic-1"],
+            "fecha_adjudicacion": "2024-03-01",
+            "importe_adjudicado": [45_000.0, float("nan")],
+            "n_ofertas_recibidas": 3,
+            "nombre": "Empresa X",
         }
     )
     result = build_forecast_df(_licitaciones(), adjudicacion).set_index("id_externo")
 
     assert result.loc["lic-0", "adjudicatarios"] == "Empresa X"
     assert result.loc["lic-0", "baja_pct"] == pytest.approx(10.0)
+    # Adjudicada sin importe publicado: su baja no se conoce, y no es del 100 %.
+    assert result.loc["lic-1", "adjudicatarios"] == "Empresa X"
     assert pd.isna(result.loc["lic-1", "baja_pct"])
+    assert pd.isna(result.loc["lic-2", "baja_pct"])
 
 
 def test_estado_segun_lo_que_falta_para_el_fin():
@@ -74,3 +83,20 @@ def test_estado_segun_lo_que_falta_para_el_fin():
 
     assert list(result["estado_forecast"]) == ["Ya vencido", "<3 meses", "6-12 meses"]
     assert list(result["dias_hasta_fin"]) == pytest.approx([-10, 30, 300], abs=1)
+
+
+def test_sin_holt_winters_se_proyecta_la_recta_y_se_dice(monkeypatch: pytest.MonkeyPatch):
+    """La recta sigue donde acaba la serie, y ``modelo`` dice que no es Holt-Winters."""
+    monkeypatch.setattr(
+        "statsmodels.tsa.holtwinters.ExponentialSmoothing",
+        MagicMock(side_effect=ValueError("no converge")),
+    )
+    meses = pd.date_range("2025-01-01", periods=5, freq="MS")
+    hist = pd.DataFrame({"mes": meses, "valor": [1.0, 2.0, 3.0, 4.0, 5.0]})
+
+    result = forecast_volume_from_monthly(hist, months_ahead=3)
+
+    proyeccion = result[result["tipo"] == "forecast"]
+    assert set(result["modelo"]) == {MODELO_LINEAL}
+    assert list(proyeccion["valor"]) == pytest.approx([6.0, 7.0, 8.0])
+    assert [f"{m:%Y-%m}" for m in proyeccion["mes"]] == ["2025-06", "2025-07", "2025-08"]

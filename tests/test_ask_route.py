@@ -160,29 +160,42 @@ class TestAcceso:
 
 class TestValidacion:
     @pytest.mark.parametrize(
-        "cuerpo",
+        ("cuerpo", "campo"),
         [
-            {"question": "ab"},
-            {},
-            {"question": _PREGUNTA, "top_k": 999},
-            {"question": _PREGUNTA, "top_k": 0},
-            {
-                "question": _PREGUNTA,
-                "messages": [{"role": "user", "content": f"m{i}"} for i in range(21)],
-            },
-            {"question": _PREGUNTA, "messages": [{"role": "system", "content": "inyección"}]},
-            {"question": _PREGUNTA, "messages": [{"role": "user", "content": "x" * 4001}]},
+            ({"question": "ab"}, ["question"]),
+            ({"top_k": 999}, ["top_k"]),
+            ({"top_k": 0}, ["top_k"]),
+            (
+                {"messages": [{"role": "user", "content": f"m{i}"} for i in range(21)]},
+                ["messages"],
+            ),
+            (
+                {"messages": [{"role": "system", "content": "inyección"}]},
+                ["messages", 0, "role"],
+            ),
+            (
+                {"messages": [{"role": "user", "content": "x" * 4001}]},
+                ["messages", 0, "content"],
+            ),
         ],
-        ids=["corta", "ausente", "top_k alto", "top_k 0", "21 mensajes", "rol", "mensaje largo"],
+        ids=["corta", "top_k alto", "top_k 0", "21 mensajes", "rol", "mensaje largo"],
     )
-    def test_cuerpo_invalido_es_422(self, ask_client, cuerpo):
-        assert ask_client.post(_ASK, json=cuerpo).status_code == 422
+    def test_cuerpo_invalido_es_422_solo_por_su_campo(self, ask_client, cuerpo, campo):
+        resp = ask_client.post(_ASK, json={"question": _PREGUNTA, **cuerpo})
+        assert resp.status_code == 422
+        assert [e["loc"] for e in resp.json()["errors"]] == [["body", *campo]]
+
+    def test_sin_pregunta_es_422(self, ask_client):
+        resp = ask_client.post(_ASK, json={})
+        assert resp.status_code == 422
+        assert [e["loc"] for e in resp.json()["errors"]] == [["body", "question"]]
 
     @pytest.mark.parametrize("ruta", [_ASK, _RESUMEN])
     def test_modelo_desconocido_es_400(self, ask_client, ruta):
         with patch(_RETRIEVE, return_value=[]):
             resp = ask_client.post(ruta, json={"question": _PREGUNTA, "model": "modelo-raro-xyz"})
         assert resp.status_code == 400
+        assert "'modelo-raro-xyz' no disponible" in resp.json()["detail"]
 
 
 class TestAskStreaming:
@@ -402,6 +415,24 @@ class TestAskSobreUnaLicitacion:
 
         assert _evento(resp, "text")["text"] == SIN_RESPALDO
         assert "999" not in resp.text
+
+    def test_un_fallo_al_calcular_las_citas_no_rompe_la_respuesta(self, ask_client):
+        """El texto ya se entregó: el stream se cierra bien, sin evento de fuentes."""
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()),
+            patch("services.rag.citas.evento_sources", side_effect=RuntimeError("citas")) as citas,
+        ):
+            resp = _preguntar(
+                ask_client,
+                _LLM("Respuesta de prueba", " con datos."),
+                question="¿De qué trata?",
+                id_externo="EXP-1",
+            )
+
+        citas.assert_called_once()
+        eventos = _datos(resp)
+        assert "".join(e.get("text", "") for e in eventos) == "Respuesta de prueba con datos."
+        assert not [e for e in eventos if "sources" in e or "sin_fuentes" in e]
 
 
 class TestResumenEndpoint:

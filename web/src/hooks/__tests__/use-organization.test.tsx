@@ -14,6 +14,8 @@ import {
   useOrganizationMembers,
   useOrganizations,
   useOrganizationStore,
+  usePuedeEscribir,
+  useRolActivo,
 } from "@/hooks/use-organization";
 import { conProveedores } from "@/test/proveedores";
 import { elegirOrganizacion, montar, org, servir } from "./entorno";
@@ -157,6 +159,22 @@ describe("olvidarOrganizacionPorDefecto", () => {
 
     expect(recordada()).toBeUndefined();
     expect(useOrganizationStore.getState().activeOrganizationId).toBe(9);
+  });
+});
+
+describe("useRolActivo y usePuedeEscribir", () => {
+  it.each([
+    ["viewer", false],
+    ["member", true],
+    ["owner", true],
+  ] as const)("con rol %s, ¿puede escribir? %s", async (role, puede) => {
+    servirListado([org(9, true), { ...org(21), role }]);
+
+    const { result } = montar(() => ({ rol: useRolActivo(), puede: usePuedeEscribir() }));
+
+    // Mientras no se sabe el rol no se ofrece ningún botón de escritura.
+    expect(result.current).toEqual({ rol: undefined, puede: false });
+    await waitFor(() => expect(result.current).toEqual({ rol: role, puede }));
   });
 });
 

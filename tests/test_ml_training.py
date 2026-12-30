@@ -180,7 +180,7 @@ _PENDIENTE = {
 class TestPrecomputeMlProba:
     @staticmethod
     def _precomputar(
-        filas: list[dict[str, Any]], *, limpiadas: int = 0, **predict: Any
+        filas: list[dict[str, Any]], *, limpiadas: int = 0, batch_size: int = 10, **predict: Any
     ) -> tuple[dict[str, Any], MagicMock]:
         with (
             patch(_SAP) as clase,
@@ -189,7 +189,7 @@ class TestPrecomputeMlProba:
             patch(f"{_REPO}.guardar_ml_proba", return_value=1) as guardar,
         ):
             clase.load.return_value.pipeline.predict_proba.configure_mock(**predict)
-            return precompute_ml_proba(batch_size=10, force=True), guardar
+            return precompute_ml_proba(batch_size=batch_size, force=True), guardar
 
     def test_updates_rows(self) -> None:
         result, guardar = self._precomputar([_PENDIENTE], return_value=np.array([[0.2, 0.8]]))
@@ -206,8 +206,14 @@ class TestPrecomputeMlProba:
         assert result["updated"] == 0
 
     def test_predict_failure_continues(self) -> None:
-        result, _ = self._precomputar([_PENDIENTE], side_effect=RuntimeError("boom"))
-        assert result["updated"] == 0
+        """Un lote que falla no se escribe y no frena a los siguientes."""
+        result, guardar = self._precomputar(
+            [_PENDIENTE, {**_PENDIENTE, "id_externo": "ext2"}],
+            batch_size=1,
+            side_effect=[RuntimeError("boom"), np.array([[0.2, 0.8]])],
+        )
+        assert result["updated"] == 1
+        guardar.assert_called_once_with([(0.8, "ext2")])
 
 
 class TestPrecomputeMlTecnologias:

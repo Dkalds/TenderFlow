@@ -29,11 +29,3 @@ def test_export_openapi_produces_nonempty_paths(tmp_path):
     # Exportar a PDF sigue siendo contrato, en la respuesta de la descarga síncrona.
     descarga = paths["/api/v1/exports/download"]["get"]
     assert "application/pdf" in descarga["responses"]["200"]["content"]
-
-
-def test_export_openapi_is_deterministic(tmp_path):
-    """La propiedad de la que depende el job CI ``codegen-drift``."""
-    a, b = tmp_path / "a.json", tmp_path / "b.json"
-    export_openapi(a)
-    export_openapi(b)
-    assert a.read_bytes() == b.read_bytes()

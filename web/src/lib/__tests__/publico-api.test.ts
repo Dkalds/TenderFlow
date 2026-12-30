@@ -19,7 +19,16 @@ const responde = (cuerpo: unknown) => pedidos.mockResolvedValue(ok(cuerpo));
 const sinRed = () => pedidos.mockRejectedValue(new Error("ECONNREFUSED"));
 const urlPedida = () => new URL(pedidos.mock.calls[0][0] as string);
 
+/** Agota la espera del reintento, que si no serían 300 ms de reloj real por cada llamada fallida. */
+async function trasLaEspera<T>(peticion: Promise<T>): Promise<T> {
+  // El rechazo llega mientras avanza el reloj: sin esto contaría como no manejado.
+  peticion.catch(() => {});
+  await vi.advanceTimersByTimeAsync(300);
+  return peticion;
+}
+
 beforeEach(() => {
+  vi.useFakeTimers();
   pedidos.mockReset();
   vi.stubGlobal("fetch", pedidos);
   vi.stubEnv("API_BASE_URL", "http://backend:8080");
@@ -69,7 +78,7 @@ describe("ausencia confirmada frente a fallo transitorio", () => {
   ])("%s lanza con su estado tras dos intentos exactos", async (_caso, respuesta, estado) => {
     pedidos.mockImplementation(respuesta);
 
-    const error = await obtenerLicitacion("R1").catch((e: unknown) => e);
+    const error = await trasLaEspera(obtenerLicitacion("R1")).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ErrorApiPublica);
     expect((error as ErrorApiPublica).estado).toBe(estado);
@@ -84,7 +93,7 @@ describe("ausencia confirmada frente a fallo transitorio", () => {
     ["entradasSitemap", () => entradasSitemap(0, 10)],
   ])("%s tampoco devuelve su reserva ante un fallo", async (_nombre, pedir) => {
     sinRed();
-    await expect(pedir()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera<unknown>(pedir())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 
   it.each([
@@ -97,11 +106,16 @@ describe("ausencia confirmada frente a fallo transitorio", () => {
     await expect(pedir()).resolves.toEqual(esperado);
   });
 
-  it("un fallo aislado se recupera en el segundo intento", async () => {
+  it("un fallo aislado se recupera en el segundo intento, tras 300 ms", async () => {
     const hubs = { ccaa: [{ slug: "galicia", total: 10 }], cpv: [{ codigo: "72", total: 5 }] };
     pedidos.mockRejectedValueOnce(new Error("socket hang up")).mockResolvedValue(ok(hubs));
 
-    await expect(obtenerHubs()).resolves.toEqual(hubs);
+    const peticion = obtenerHubs();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(pedidos).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(peticion).resolves.toEqual(hubs);
     expect(pedidos).toHaveBeenCalledTimes(2);
   });
 });
@@ -114,8 +128,8 @@ describe("degradación solo en el build deliberadamente sin backend", () => {
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
     sinRed();
 
-    await expect(obtenerHubs()).resolves.toEqual({ ccaa: [], cpv: [], organo: [] });
-    await expect(contarPublicables()).resolves.toBe(0);
+    await expect(trasLaEspera(obtenerHubs())).resolves.toEqual({ ccaa: [], cpv: [], organo: [] });
+    await expect(trasLaEspera(contarPublicables())).resolves.toBe(0);
     expect(aviso).toHaveBeenCalled();
   });
 
@@ -127,7 +141,7 @@ describe("degradación solo en el build deliberadamente sin backend", () => {
     vi.stubEnv("NEXT_PHASE", fase);
     sinRed();
 
-    await expect(contarPublicables()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(contarPublicables())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 });
 

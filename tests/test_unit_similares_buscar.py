@@ -8,12 +8,10 @@ sitio. Las consultas se prueban contra Postgres en ``tests/test_repo_similares.p
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
 import services.similares as mod
-from db.repositories.similares import candidatos_a_predecesor
 from services.similares import (
     UMBRAL_PREDECESOR,
     UMBRAL_SOLAPE_FTS,
@@ -186,20 +184,6 @@ def test_solo_el_predecesor_se_pide_acotado_al_organo(repo: _RepoDoble) -> None:
     assert predecesor["cpv4"] == "7250"
     assert predecesor["antes_de"] == "2026-01-15"
     assert "organo_id" not in repo.pedidos["similar"], "lo parecido es de cualquier órgano"
-
-
-def test_con_el_organo_resuelto_la_consulta_acota_por_su_id() -> None:
-    with (
-        patch("db.repositories.similares.connect_read") as conexion,
-        patch("db.repositories.similares.rows_to_dicts", return_value=[]),
-    ):
-        candidatos_a_predecesor(
-            id_externo="X", organo_id=5, organo_contratacion="Otro", cpv4="7250", antes_de=None
-        )
-
-    sql, params = conexion.return_value.__enter__.return_value.execute.call_args.args
-    assert "l.organo_id = %s" in sql
-    assert params == ["X", "7250%", 5, 50]
 
 
 def test_el_tope_de_similares_se_respeta_y_n_cuenta_todo_lo_mirado(repo: _RepoDoble) -> None:

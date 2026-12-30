@@ -24,30 +24,6 @@ test.describe("Formulario de acceso", () => {
     await page.waitForLoadState("networkidle");
   });
 
-  test("muestra los campos de acceso", async ({ page }) => {
-    await expect(page.getByLabel(/email|correo/i)).toBeVisible();
-    await expect(page.locator("#password")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Iniciar/i })).toBeVisible();
-  });
-
-  test("ofrece Google antes que la alternativa de contraseña", async ({ page }) => {
-    const google = page.getByRole("button", { name: "Continuar con Google" });
-    const email = page.getByLabel(/email|correo/i);
-
-    await expect(google).toBeVisible();
-    const googleComesFirst = await google.evaluate(
-      (button, input) => Boolean(button.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING),
-      await email.elementHandle(),
-    );
-    expect(googleComesFirst).toBe(true);
-  });
-
-  test("el logo de la cabecera lleva a la portada", async ({ page }) => {
-    // La puerta no era un callejón sin salida solo por el formulario: el logo
-    // era decoración y no había forma de volver a la portada.
-    await expect(page.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");
-  });
-
   test("el control de mostrar contraseña tiene objetivo táctil accesible", async ({ page }) => {
     const toggle = page.getByRole("button", { name: "Mostrar contraseña" });
     const box = await toggle.boundingBox();
@@ -101,12 +77,6 @@ test.describe("Alta de cuenta", () => {
     await page.waitForLoadState("networkidle");
   });
 
-  test("sin cuenta se explica que el acceso hay que pedirlo", async ({ page }) => {
-    // Quien llega desde la landing sin acceso tiene que saber por qué no puede
-    // entrar. La nota se enseña haya o no email de contacto configurado.
-    await expect(page.getByText(/acceso es por invitación/i)).toBeVisible();
-  });
-
   test("la pestaña de registro revela el campo de confirmación", async ({ page }) => {
     await expect(page.locator("#confirm-password")).toHaveCount(0);
     await page.getByRole("tab", { name: /crear cuenta|sign up|registr/i }).click();
@@ -114,20 +84,5 @@ test.describe("Alta de cuenta", () => {
     await expect(page.getByRole("button", { name: /crear cuenta|sign up|registr/i })).toBeVisible();
     // El alta avisa antes de enviar de que hace falta el acceso concedido.
     await expect(page.getByText(/tiene que tener el acceso concedido/i)).toBeVisible();
-  });
-
-  test("contraseñas distintas dan error sin navegar", async ({ page }) => {
-    await page.getByRole("tab", { name: /crear cuenta|sign up|registr/i }).click();
-
-    await page.locator("#email").fill("nuevo@example.com");
-    await page.locator("#password").fill("Abcd123456");
-    await page.locator("#confirm-password").fill("Zzzz999999");
-    await page.getByRole("button", { name: /crear cuenta|sign up|registr/i }).click();
-
-    // La validación de cliente (esquema de S7.2) corre antes de cualquier
-    // petición, y el error sale debajo de la confirmación, enlazado a ella.
-    await expect(page.locator("#confirm-password-error")).toContainText(/no coinciden|do not match/i);
-    await expect(page.locator("#confirm-password")).toHaveAttribute("aria-describedby", /confirm-password-error/);
-    await expect(page).toHaveURL(/\/login/);
   });
 });

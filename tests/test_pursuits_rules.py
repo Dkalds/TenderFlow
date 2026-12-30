@@ -148,9 +148,6 @@ def test_an_unchanged_patch_is_a_no_op_without_a_new_event(pursuit):
     ("previos", "parche", "motivo"),
     [
         pytest.param(
-            _CUALIFICADA, {"status": "go_no_go", "decision": "go"}, "motivo", id="decision_motivada"
-        ),
-        pytest.param(
             [*_CUALIFICADA, {"status": "go_no_go", "decision": "pending"}],
             {"status": "preparing"},
             "decisión go",

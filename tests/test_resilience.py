@@ -181,14 +181,20 @@ def test_el_circuito_de_placsp_sale_de_settings():
     assert placsp_breaker.reset_timeout == settings.BREAKER_BASE_TIMEOUT
 
 
-def test_el_plazo_se_dobla_en_cada_apertura_y_vuelve_al_cerrar():
+def test_el_plazo_se_dobla_en_cada_apertura_hasta_el_tope_y_vuelve_al_cerrar():
+    """Sin tope, la fuente quedaría horas sin reintentar."""
     listener = _AdaptiveBackoffListener(base_timeout=60, max_timeout=480)
     circuito = pybreaker.CircuitBreaker(reset_timeout=60, listeners=[listener])
 
     for antes, despues, plazo in (
         ("closed", "open", 60),
         ("half-open", "open", 120),
+        ("half-open", "open", 240),
+        ("half-open", "open", 480),
+        ("half-open", "open", 480),
         ("half-open", "closed", 60),
+        # Y la apertura siguiente vuelve a empezar por la base.
+        ("closed", "open", 60),
     ):
         listener.state_change(circuito, SimpleNamespace(name=antes), SimpleNamespace(name=despues))
         assert circuito.reset_timeout == plazo, (antes, despues)

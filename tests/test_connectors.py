@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from psycopg import errors as pg_errors
 
 from db.repositories.documentos import DocumentosRepository
 from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
@@ -140,6 +141,58 @@ def test_runner_fetch_roto_no_avanza_cursor(db):
     assert db.get_cursor("fake") is None
 
 
+def _fallar_escritura(monkeypatch, funcion: str, error: Exception, *, veces: int) -> MagicMock:
+    """Hace fallar las ``veces`` primeras llamadas a ``funcion``; el doble las cuenta todas."""
+    original = getattr(base, funcion)
+
+    def _escribir(*args, **kwargs):
+        if doble.call_count <= veces:
+            raise error
+        return original(*args, **kwargs)
+
+    doble = MagicMock(side_effect=_escribir)
+    monkeypatch.setattr(base, funcion, doble)
+    monkeypatch.setattr(base.time, "sleep", lambda _s: None)
+    return doble
+
+
+_CON_ADJUDICACION = {"id": "N1", "ganadores": [(None, None)]}
+
+
+@pytest.mark.parametrize("error", [pg_errors.DeadlockDetected, pg_errors.QueryCanceled])
+def test_runner_reintenta_el_lote_ante_contencion_de_postgres(db, monkeypatch, error):
+    """Un deadlock pasajero no tumba la pasada, ni duplica o cuenta dos veces."""
+    escribir = _fallar_escritura(
+        monkeypatch, "upsert_licitaciones_with_history", error("contención"), veces=1
+    )
+
+    result = run_connector(FakeConnector(_CON_ADJUDICACION))
+
+    assert escribir.call_count == 2
+    assert (result.nuevas, result.adjudicaciones, result.errores) == (1, 1, 0)
+    assert _filas(db, "SELECT COUNT(*) FROM adjudicaciones") == [(1,)]
+    assert db.get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+
+@pytest.mark.parametrize(
+    ("error", "intentos"),
+    [
+        pytest.param(pg_errors.UndefinedColumn, 1, id="permanente_no_se_reintenta"),
+        pytest.param(pg_errors.DeadlockDetected, 3, id="contencion_que_no_cede_se_rinde"),
+    ],
+)
+def test_runner_no_avanza_el_cursor_si_el_lote_no_se_escribe(db, monkeypatch, error, intentos):
+    escribir = _fallar_escritura(
+        monkeypatch, "replace_adjudicaciones_batch", error("no se escribe"), veces=99
+    )
+
+    result = run_connector(FakeConnector(_CON_ADJUDICACION))
+
+    assert escribir.call_count == intentos
+    assert result.fetch_failed
+    assert db.get_cursor("fake") is None
+
+
 def test_runner_pasa_cursor_al_conector(db):
     db.set_cursor("fake", last_seen_updated="2025-12-01")
     fake = FakeConnector()
@@ -176,6 +229,14 @@ def test_runner_misma_empresa_y_mismo_importe_en_dos_lotes_no_pierde_filas_al_re
     assert (segunda.errores, segunda.adjudicaciones) == (0, 2)
     assert _filas(db, ids) == ids_antes
     assert _filas(db, _ADJUDICACIONES) == esperadas
+
+
+def test_runner_persiste_los_lotes_de_un_expediente_sin_adjudicar(db):
+    """El caso de toda licitación abierta: los lotes no dependen de que haya adjudicación."""
+    for _ in range(2):  # la reingesta reemplaza, no acumula
+        run_connector(FakeConnector({"id": "N1", "lotes": ["1", "2"]}))
+
+    assert _filas(db, "SELECT numero FROM lotes ORDER BY numero") == [("1",), ("2",)]
 
 
 def test_runner_lote_que_desaparece_se_borra_con_sus_adjudicaciones(db):

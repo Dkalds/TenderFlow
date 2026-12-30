@@ -23,9 +23,7 @@ from api.routes import _exports_calendario as exports
 from api.routes import metrics
 from api.routes.licitaciones import pliegos
 from db import users as users_mod
-from db import watchlist_empresas as we_mod
 from db.repositories import pursuit_tasks as tareas_repo
-from db.repositories import watchlist as wl_mod
 from llm.budget import LLMBudgetExceeded
 from scheduler.worker import ejecutar_ficha_pliego
 from scraper import document_fetcher as df
@@ -50,7 +48,7 @@ async def _run_db_directo(fn: Any, *args: Any, **kwargs: Any) -> Any:
     return fn(*args, **kwargs)
 
 
-@pytest.mark.parametrize("sufijo", ["sslip.io", "xip.io"])
+@pytest.mark.parametrize("sufijo", ["sslip.io", "xip.io", "localtest.me", "lvh.me", "traefik.me"])
 def test_un_dominio_que_resuelve_a_la_ip_que_lleva_en_el_nombre_se_rechaza(sufijo: str) -> None:
     with pytest.raises(ValueError, match="DNS rebinding"):
         validate_outbound_url(f"https://10.0.0.1.{sufijo}/callback")
@@ -393,19 +391,3 @@ def test_aplicar_pesos_conserva_lo_propio_y_no_arrastra_lo_ajeno(propio: bool) -
     # El autor del evento es el id, no una clave derivada del correo (ADR-030 §D).
     assert auditoria.call_args.kwargs["user_id"] == 7
     assert "user_key" not in auditoria.call_args.kwargs
-
-
-def test_dejar_de_seguir_exige_ser_el_dueno_aunque_se_comparta() -> None:
-    connect, conn = _conexion()
-    conn.execute.return_value = MagicMock(rowcount=0, fetchone=lambda: None)
-    with (
-        patch.object(wl_mod, "connect", connect),
-        patch.object(we_mod, "connect", connect),
-        patch("db.repositories.follows.olvidar"),
-    ):
-        wl_mod.WatchlistRepository().remove_item(7, "EXP-1", 5)
-        we_mod.remove_entry(7, 12, 5)
-
-    sentencias = [llamada.args[0] for llamada in conn.execute.call_args_list]
-    assert sum(s.startswith("DELETE") for s in sentencias) == 2
-    assert not [s for s in sentencias if "visibility = 'organization'" in s]

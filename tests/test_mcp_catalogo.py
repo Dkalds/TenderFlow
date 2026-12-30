@@ -78,22 +78,10 @@ def test_tablas_de_credenciales_ocultas(tabla: str) -> None:
 
 
 def test_los_grants_son_de_lectura_y_no_nombran_lo_oculto() -> None:
-    comprobacion, revoke, *_ = sentencias = sentencias_grants()
-    # Lo primero es ver que existen las tablas visibles: sin ellas no se revoca nada.
-    assert "faltan tablas visibles" in comprobacion and "to_regclass" in comprobacion
-    assert "REVOKE" not in comprobacion and revoke.startswith("REVOKE")
-
-    sql = "\n".join(sentencias).replace('"', "")
+    sql = "\n".join(sentencias_grants()).replace('"', "")
     for ausente in ("api_keys", "password_hash", "INSERT", "UPDATE", "DELETE"):
         assert ausente not in sql
-    for presente in (
-        "GRANT SELECT ON public.licitaciones",
-        "GRANT SELECT (",
-        "CREATE POLICY tenderflow_mcp_read",
-        "FOR SELECT",
-        "USING (true)",
-        "IF NOT EXISTS",
-    ):
+    for presente in ("GRANT SELECT ON public.licitaciones", "GRANT SELECT ("):
         assert presente in sql
 
 

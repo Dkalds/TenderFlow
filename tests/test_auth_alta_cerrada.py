@@ -31,6 +31,8 @@ from observability.mailer import credenciales_que_faltan
 from shared.auth_core import hash_password
 from tests.concesiones import conceder
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _REGISTER = "/api/v1/auth/register"
 _VERIFY = "/api/v1/auth/verify-email"
 _LOGIN = "/api/v1/auth/login"

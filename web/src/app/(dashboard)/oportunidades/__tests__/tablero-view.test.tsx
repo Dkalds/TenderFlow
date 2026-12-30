@@ -6,12 +6,14 @@
  * vuelve.
  */
 import { describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { pedidas, servir as servirApi } from "@/test/respuesta-api";
+import { escrituras, pedidas, respuesta, servir as servirApi } from "@/test/respuesta-api";
 import { DialogoCierreTablero } from "../_components/dialogo-cierre";
 import TableroView from "../_components/tablero-view";
+import { useTablero } from "../_hooks/use-tablero";
 import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
 import { oportunidad } from "./oportunidad";
 
@@ -34,8 +36,9 @@ const fila = (id: number, tender_title: string, cambios: Partial<Pursuit> = {}) 
     ...cambios,
   });
 
-const servir = (items: Pursuit[], total = items.length) =>
-  servirApi((url) => {
+const servir = (items: Pursuit[], total = items.length, alMover?: () => unknown) =>
+  servirApi((url, metodo) => {
+    if (alMover && metodo === "PATCH") return alMover();
     if (url.startsWith("/api/v1/pursuits/metrics")) {
       return {
         organization_id: 7,
@@ -65,6 +68,20 @@ function montar(filtros: Partial<FiltrosTablero> = {}) {
   );
   const { rerender } = render(vista(filtros), { wrapper: conProveedores() });
   return { ...espias, filtrar: (cambios: Partial<FiltrosTablero>) => rerender(vista(cambios)) };
+}
+
+/** Los cambios de fase enviados; las etiquetas de las filas se leen también con un POST. */
+const movimientos = (api: ReturnType<typeof servir>) => escrituras(api).filter(([metodo]) => metodo === "PATCH");
+const fase = (nombre: string) => screen.getByRole("region", { name: nombre });
+
+/** Arrastra una tarjeta a esa zona, por defecto la de su fase; devuelve si la zona la deja soltar. */
+async function arrastrar(titulo: string, destino: string, zona = () => fase(destino).lastElementChild!) {
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+  fireEvent.dragStart((await screen.findByText(titulo)).closest("article")!, { dataTransfer });
+  // `fireEvent` devuelve `false` cuando el manejador llama a `preventDefault`.
+  const aceptada = !fireEvent.dragOver(zona(), { dataTransfer });
+  fireEvent.drop(zona(), { dataTransfer });
+  return aceptada;
 }
 
 describe("TableroView", () => {
@@ -179,14 +196,66 @@ describe("TableroView", () => {
     servir([fila(1, "Abierta")]);
     montar();
 
-    const tarjeta = (await screen.findByText("Abierta")).closest("article")!;
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
-    fireEvent.dragStart(tarjeta, { dataTransfer });
-    const carril = screen.getByRole("button", { name: "Cerradas, 0" });
-    fireEvent.dragOver(carril, { dataTransfer });
-    fireEvent.drop(carril, { dataTransfer });
+    await arrastrar("Abierta", "Cerradas", () => screen.getByRole("button", { name: "Cerradas, 0" }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("soltar una tarjeta en la fase siguiente manda el estado con la versión que se veía", async () => {
+    const abierta = fila(1, "Abierta");
+    const api = servir([abierta], 1, () => ({ ...abierta, status: "qualifying", version: 5 }));
+    montar();
+    expect(await arrastrar("Abierta", "En cualificación")).toBe(true);
+
+    await waitFor(() =>
+      expect(movimientos(api)).toEqual([
+        ["PATCH", "/api/v1/pursuits/1?organization_id=7", { status: "qualifying", expected_version: 4 }],
+      ]),
+    );
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«Abierta» pasa a En cualificación"));
+  });
+
+  it("si otra persona la movió antes, la tarjeta vuelve a su fase y se dice por qué", async () => {
+    let contestar: (respuesta: Response) => void = () => {};
+    servir([fila(1, "Abierta")], 1, () => new Promise((resolve) => (contestar = resolve)));
+    montar();
+    await arrastrar("Abierta", "En cualificación");
+
+    // Se pinta en su fase nueva sin esperar al servidor…
+    expect(await within(fase("En cualificación")).findByText("Abierta")).toBeInTheDocument();
+
+    // …y el 409 la devuelve.
+    contestar(respuesta(409, { detail: "version conflict" }));
+    expect(await within(fase("Identificada")).findByText("Abierta")).toBeInTheDocument();
+    expect(within(fase("En cualificación")).queryByText("Abierta")).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      "No se pudo mover la oportunidad",
+      expect.objectContaining({ description: expect.stringContaining("Alguien del equipo la movió") }),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("una fase a la que el flujo no deja saltar no acepta la tarjeta", async () => {
+    const api = servir([fila(1, "Abierta")]);
+    montar();
+    // Sin `preventDefault` en el `dragover` el navegador no llega a soltar.
+    expect(await arrastrar("Abierta", "Presentada")).toBe(false);
+
+    expect(within(fase("Identificada")).getByText("Abierta")).toBeInTheDocument();
+    expect(movimientos(api)).toEqual([]);
+  });
+
+  it("el movimiento prohibido que llegue al hook se explica y no se envía", async () => {
+    const api = servir([]);
+    const { result } = renderHook(() => useTablero(), { wrapper: conProveedores() });
+
+    // Con espera: la mutación llama a `fetch` después, y sin ella el recuento de abajo siempre da cero.
+    await act(async () => result.current.moverA(fila(1, "Abierta"), "submitted"));
+
+    expect(toast.warning).toHaveBeenCalledWith("«Abierta» no puede pasar a Presentada", {
+      description: "Desde «Identificada» solo se avanza a «En cualificación» o se retira.",
+    });
+    expect(escrituras(api)).toEqual([]);
   });
 
   it("en móvil se ve una fase cada vez, y arranca en la primera que tiene algo", async () => {

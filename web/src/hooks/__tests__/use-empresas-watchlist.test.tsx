@@ -2,7 +2,7 @@
 import { waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useEmpresasWatchlist, useToggleEmpresaWatch } from "@/hooks/use-empresas-watchlist";
-import { watchlistKeys } from "@/lib/query-keys";
+import { competitiveKeys, watchlistKeys } from "@/lib/query-keys";
 import { cuerpos, invalidadasPor, lanzar, montar, pedidas, respuesta, servir } from "./entorno";
 
 const RUTA = "/api/v1/competitive/watchlist";
@@ -62,14 +62,19 @@ describe("useToggleEmpresaWatch", () => {
     expect(pedidas(fetchMock, "GET")).toHaveLength(2);
   });
 
-  it("también refresca cuando la llamada falla, y solo las empresas seguidas", async () => {
+  it("también refresca cuando la llamada falla: la lista y los movimientos, sin tirar el resto de Competencia", async () => {
     servir(() => respuesta(500, { detail: "no se pudo" }));
     const { client, result } = montar(() => useToggleEmpresaWatch());
     const alternar = lanzar(result.current, { empresaIds: [7], watched: false });
     const { empresas, items } = watchlistKeys;
+    // «Tus vigilados» sale de los movimientos, no de la lista.
+    const movimientos = competitiveKeys.watchlistMovimientos(30);
+    const socios = competitiveKeys.partners(null, null, 5);
 
     expect(
-      await invalidadasPor(client, [empresas, items], () => expect(alternar()).rejects.toThrow("no se pudo")),
-    ).toEqual([empresas]);
+      await invalidadasPor(client, [empresas, items, movimientos, socios], () =>
+        expect(alternar()).rejects.toThrow("no se pudo"),
+      ),
+    ).toEqual([empresas, movimientos]);
   });
 });

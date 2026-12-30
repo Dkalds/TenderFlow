@@ -186,6 +186,13 @@ def test_instalar_el_redactor_dos_veces_no_apila_filtros():
     assert [type(f).__name__ for f in filtros].count("AccessLogQueryRedactor") == 1
 
 
+def test_configurar_dos_veces_no_duplica_el_handler():
+    for _ in range(2):
+        configure_logging(level="INFO", json_logs=True)
+    raiz = logging.getLogger()
+    assert (raiz.level, len(raiz.handlers)) == (logging.INFO, 1)
+
+
 # ── Las trazas que imprime `logging` ────────────────────────────────────────
 
 

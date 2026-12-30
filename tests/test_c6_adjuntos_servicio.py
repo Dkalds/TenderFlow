@@ -132,6 +132,18 @@ def test_el_tope_por_organizacion_frena_antes_de_escribir(
     assert almacen.objetos == {}
 
 
+def test_el_hueco_que_otra_subida_ocupa_no_deja_bytes(
+    almacen: _AlmacenFalso, repo: _RepoFalso
+) -> None:
+    """El repositorio, que cuenta con la fila bloqueada, dice que ya no cabe."""
+    with (
+        patch.object(repo, "create", side_effect=mod.CuotaDeDocumentosSuperada(7)),
+        pytest.raises(mod.AttachmentTooLarge),
+    ):
+        _subir()
+    assert almacen.objetos == {}
+
+
 def test_un_tipo_fuera_de_la_lista_no_llega_al_almacen(almacen: _AlmacenFalso) -> None:
     with pytest.raises(mod.AttachmentTypeRejected):
         _subir("virus.exe", "application/x-msdownload")

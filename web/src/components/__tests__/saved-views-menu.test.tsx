@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { snapshotFilters } from "@/lib/saved-views";
 import { useUiStore } from "@/lib/ui-store";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
+import { escrituras, pedidas } from "@/test/respuesta-api";
 
 // Solo se dobla `useFilters` (nuqs, con su propio test): la consulta y las
 // mutaciones de las vistas guardadas son las de verdad.
@@ -69,15 +71,26 @@ describe("SavedViewsMenu", () => {
     expect(screen.getByText("No tienes vistas guardadas")).toBeInTheDocument();
   });
 
-  it("submits a new view name (triggers the save mutation)", async () => {
+  it("guarda el ámbito de ahora con el nombre escrito y vacía el campo", async () => {
     renderMenu([]);
     fireEvent.click(boton());
-    fetchMock.mockReset().mockImplementation(async () => Response.json({ ok: true }));
+    fetchMock.mockImplementation(async () => Response.json({ items: [] }));
     const nombre = screen.getByLabelText("Nombre de la vista");
     fireEvent.change(nombre, { target: { value: "Nueva vista" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar vista actual/ }));
     await waitFor(() => expect(nombre).toHaveValue(""));
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
+    expect(escrituras(fetchMock)).toEqual([
+      ["POST", "/api/v1/saved-filters", { name: "Nueva vista", filters_json: snapshotFilters(filtersStub) }],
+    ]);
+  });
+
+  it("eliminar una vista borra esa y no la aplica", async () => {
+    renderMenu(VIEWS);
+    fireEvent.click(boton());
+    fetchMock.mockImplementation(async () => Response.json({ items: VIEWS }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar vista Vista A" }));
+    await waitFor(() => expect(pedidas(fetchMock, "DELETE")).toEqual(["DELETE /api/v1/saved-filters/1"]));
+    expect(setQ).not.toHaveBeenCalled();
   });
 
   it("opens from the ui store (command palette) and Escape closes it there too", () => {

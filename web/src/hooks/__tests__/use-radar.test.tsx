@@ -10,7 +10,7 @@ import {
 } from "@/hooks/use-radar";
 import { registrarEvento } from "@/lib/analytics";
 import { callUrl } from "@/test/respuesta-api";
-import { cuerpos, elegirOrganizacion, montar, org, pedidas, servir, SIN_RESPUESTA } from "./entorno";
+import { cuerpos, elegirOrganizacion, montar, org, pedidas, respuesta, servir, SIN_RESPUESTA } from "./entorno";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
@@ -151,14 +151,38 @@ describe("descarte server-side", () => {
     const { result } = montar(() => ({ lista: useRadarDismissals(), dismiss: useDismissRadarTender() }));
     await waitFor(() => expect(result.current.lista.data).toEqual(["YA-DESCARTADA"]));
 
-    await act(() => result.current.dismiss.mutateAsync({ idExterno: "NUEVA", score: 82, banda: "Caliente" }));
+    await act(() => result.current.dismiss.mutateAsync({ idExterno: "NUEVA", score: 82, banda: "Caliente", dias: 30 }));
 
     expect(pedidas(fetchMock, "POST")).toEqual(["POST /api/v1/radar/dismissals"]);
     // El score y la banda no se pueden reconstruir después: sin ellos no se sabe si el Radar prioriza bien.
+    // Un descarte no caduca: con días, el servidor responde 422.
     expect(cuerpos(fetchMock, "POST")).toMatchObject([
-      { id_externo: "NUEVA", organization_id: 7, score: 82, banda: "Caliente" },
+      { id_externo: "NUEVA", organization_id: 7, score: 82, banda: "Caliente", dias: null },
     ]);
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "descartar" });
+  });
+
+  it("descartar refleja la señal al momento y la devuelve si el servidor falla", async () => {
+    let responder: (respuesta: Response) => void = () => {};
+    let listados = 0;
+    servirApi((_url, metodo) => {
+      if (metodo === "POST") return new Promise((resolve) => (responder = resolve));
+      // La relectura de después no contesta: si lo hiciera, taparía que el hook no deshiciera su propio cambio.
+      return listados++ === 0 ? { ids: [] } : SIN_RESPUESTA;
+    });
+    const { result } = montar(() => ({ lista: useRadarDismissals(), dismiss: useDismissRadarTender() }));
+    await waitFor(() => expect(result.current.lista.data).toEqual([]));
+
+    act(() => result.current.dismiss.mutate({ idExterno: "NUEVA" }));
+    // El POST sigue en vuelo.
+    await waitFor(() => expect(result.current.lista.data).toEqual(["NUEVA"]));
+    expect(result.current.dismiss.isPending).toBe(true);
+
+    await act(async () => responder(respuesta(500, { detail: "boom" })));
+    await waitFor(() => expect(result.current.dismiss.isError).toBe(true));
+    expect(result.current.lista.data).toEqual([]);
+    // Un descarte que no ocurrió no se cuenta.
+    expect(registrarEvento).not.toHaveBeenCalled();
   });
 
   it("el triaje dice si se leyó la explicación del score, sin mandarlo al servidor", async () => {
@@ -182,5 +206,19 @@ describe("descarte server-side", () => {
 
     expect(pedidas(fetchMock, "DELETE")).toEqual(["DELETE /api/v1/radar/dismissals/DESCARTADA?organization_id=7"]);
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "recuperar" });
+  });
+
+  it("deshacer tras cambiar de equipo borra el descarte donde se hizo, y para todos si fue de equipo", async () => {
+    // El aviso con «Deshacer» sigue en pantalla después de cambiar de organización.
+    const fetchMock = servirApi(() => ({ ids: [] }));
+    const { result } = montar(() => useRestoreRadarTender());
+    const deshacer = result.current.mutateAsync;
+
+    act(() => elegirOrganizacion(8));
+    await act(() => deshacer({ idExterno: "PA-S 2026/58", equipo: true }));
+
+    expect(pedidas(fetchMock, "DELETE")).toEqual([
+      "DELETE /api/v1/radar/dismissals/PA-S%202026%2F58?organization_id=7&equipo=true",
+    ]);
   });
 });

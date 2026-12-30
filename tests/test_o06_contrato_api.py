@@ -85,23 +85,7 @@ def test_las_tres_operaciones_del_hecho_8_devuelven_dtos(spec: dict[str, Any], r
     assert any(c.get("type") == "array" and "$ref" in c.get("items", {}) for c in candidatos)
 
 
-@pytest.mark.parametrize(
-    "ruta",
-    [
-        "/api/v1/analytics/compare-periods",
-        "/api/v1/analytics/resumen/sankey",
-        "/api/v1/analytics/resumen/top",
-        "/api/v1/licitaciones",
-    ],
-)
-def test_las_cuatro_operaciones_estan_deprecadas(spec: dict[str, Any], ruta: str) -> None:
-    """La marca es lo único que avisa a un integrador que no lee el repositorio.
-
-    Fechas en docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md.
-    """
-    assert spec["paths"][ruta]["get"].get("deprecated") is True
-
-
+# Qué operaciones están deprecadas, y con qué fecha: ``test_deprecacion_cabeceras.py``.
 def test_el_listado_por_cursor_no_esta_deprecado(spec: dict[str, Any]) -> None:
     """El sustituto tiene que seguir vivo: si no, la deprecación no ofrece salida."""
     assert spec["paths"]["/api/v1/licitaciones/cursor"]["get"].get("deprecated") is not True

@@ -573,8 +573,8 @@ anotado aquí. Los tests que la implementación debe traer: dos licitaciones de
 upsert real); el feed vivo y el bulk escriben la misma fila; los gemelos del
 expediente natural coinciden en los casos de §2; un aviso TED con BT-22 sigue
 casando con su PLACSP; la ficha pública con `ref` vieja redirige; y la
-migración B aborta con cada una de sus guardas (como
-`tests/test_v153_rekey_pscp_id_externo_migration.py` hacía con v153, ya retirado).
+migración B aborta con cada una de sus guardas (lo prueba
+`tests/test_v164_identidad_placsp_rekey_migration.py`).
 
 ## Alternativas descartadas
 

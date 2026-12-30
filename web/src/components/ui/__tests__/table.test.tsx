@@ -33,6 +33,8 @@ describe("Table", () => {
     );
     expect(screen.getByRole("table", { name: "Listado de licitaciones" })).toBe(ref.current);
     expect(ref.current).toHaveClass("tabla-propia");
+    // La tabla se desplaza dentro de su contenedor, no en la página.
+    expect(ref.current?.parentElement).toHaveClass("overflow-auto");
     expect(screen.getAllByRole("rowgroup").map((grupo) => grupo.tagName)).toEqual(["THEAD", "TBODY"]);
     expect(screen.getByRole("row", { name: "Proyecto A 10.000 €" })).toHaveClass("fila-propia");
     // La columna de cifras va a la derecha, sin pasar la prop al DOM.

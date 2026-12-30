@@ -91,7 +91,8 @@ def test_preview_puntua_con_el_perfil_del_cuerpo_y_no_lo_guarda(sesion, radar_vi
     assert _perfil(sesion)["weights"] is None
     assert _perfil(sesion)["afinidad_keywords"] is None
 
-    assert len(_previsualizar(sesion, limit=2)["opportunities"]) == 2
+    # Con límite salen las primeras de esa misma lista.
+    assert _previsualizar(sesion, limit=2)["opportunities"] == primeras[:2]
 
 
 def test_preview_sin_cambios_respecto_al_guardado_no_mueve_nada(sesion, radar_vivo):

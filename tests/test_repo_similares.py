@@ -75,6 +75,22 @@ def test_el_predecesor_es_adjudicado_anterior_y_del_mismo_organo_y_cpv4(db) -> N
     assert set(_ids(_predecesores(antes_de=None))) == {"PREVIO", "POSTERIOR"}
 
 
+def test_con_organo_id_manda_el_maestro_y_no_el_nombre(db) -> None:
+    """Dos compradores que publican con el mismo nombre no comparten predecesor."""
+    ahora = "2026-10-01T00:00:00+00:00"
+    for organo_id, lic in ((71, "DEL-PEDIDO"), (72, "DEL-HOMONIMO")):
+        with connect() as c:
+            c.execute(
+                "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, "
+                "created_at, updated_at) VALUES (%s, 'Ayuntamiento de Ávila', %s, %s, %s)",
+                (organo_id, f"ayuntamiento de avila {organo_id}", ahora, ahora),
+            )
+        _licitacion(lic, organo_id=organo_id)
+        sembrar_adjudicacion(lic, "ALFA SA", importe_adjudicado=80.0)
+
+    assert _ids(_predecesores(organo_id=71)) == ["DEL-PEDIDO"]
+
+
 def test_los_similares_son_de_cualquier_organo_mas_recientes_primero(db) -> None:
     _licitacion("OBJ")
     _licitacion("VIEJO", "2024-05-01", organo_contratacion="Diputación de Soria")

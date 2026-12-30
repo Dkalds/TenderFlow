@@ -6,8 +6,12 @@ from typing import Any
 
 import pytest
 
+from db.database import connect
 from db.repositories.audit import AuditRepository
+from services.email_digest import token_de_baja
+from services.watchlist_rules import WatchlistRule, comprobar_criterios, create_rule, list_rules
 from tests.recorridos import exigir
+from tests.usuarios import crear_usuario
 
 _RUTA = "/api/v1/watchlist/rules"
 
@@ -108,11 +112,42 @@ def test_un_criterio_que_no_casaria_con_nada_se_rechaza(client, auth, cuerpo, ru
 def test_todas_las_provincias_del_catalogo_se_pueden_vigilar(client, auth):
     provincias = client.get("/api/v1/meta/filters", headers=auth).json()["provincia"]
     assert {"nombre": "Sevilla", "ccaa": "Andalucía"} in provincias
+    # La validación es una función pura: una petición por provincia no prueba más.
+    for provincia in provincias:
+        # Lanza ``ValueError`` si no casa con el catálogo.
+        comprobar_criterios(WatchlistRule(provincia=provincia["nombre"], ccaa=provincia["ccaa"]))
     # El selector sin red ofrece las comunidades sin tilde: es la misma.
-    provincias.append({"nombre": "Sevilla", "ccaa": "Andalucia"})
+    for ccaa in ("Andalucía", "Andalucia"):
+        criterio = {"provincia": "Sevilla", "ccaa": ccaa}
+        exigir(client.post(f"{_RUTA}/preview", json=criterio, headers=auth))
 
-    def acepta(provincia: dict[str, str]) -> bool:
-        criterio = {"provincia": provincia["nombre"], "ccaa": provincia["ccaa"]}
-        return client.post(f"{_RUTA}/preview", json=criterio, headers=auth).status_code == 200
 
-    assert [p for p in provincias if not acepta(p)] == []
+@pytest.mark.parametrize(("metodo", "aceptados"), [("GET", {200, 303}), ("POST", {200})])
+def test_el_enlace_de_baja_pausa_solo_las_reglas_de_quien_lo_recibio(client, metodo, aceptados):
+    """Escribe sin sesión, autorizado solo por la firma: la de Ana no vale para Berta.
+
+    El GET es quien pulsa el pie del digest; el POST, el cliente de correo, que no
+    sigue redirecciones (RFC 8058).
+    """
+    ana, berta = crear_usuario("ana@example.test"), crear_usuario("berta@example.test")
+    for persona in (ana, berta):
+        create_rule(persona, WatchlistRule(keyword="SAP"))
+    with connect() as c:
+        filas = c.execute("SELECT user_id, user_key FROM watchlist_rules").fetchall()
+    claves = {int(fila[0]): str(fila[1]) for fila in filas}
+    firma_de_ana = token_de_baja(claves[ana])
+
+    def baja(persona: int) -> int:
+        params = {"k": claves[persona], "t": firma_de_ana}
+        return client.request(
+            metodo, f"{_RUTA}/baja", params=params, follow_redirects=False
+        ).status_code
+
+    def activas() -> list[bool]:
+        return [list_rules(persona)[0].active for persona in (ana, berta)]
+
+    assert baja(berta) == 403
+    assert activas() == [True, True]
+
+    assert baja(ana) in aceptados
+    assert activas() == [False, True]

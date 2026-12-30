@@ -5,8 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+import pytest
+
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import declarar_nif, exigir, sembrar_adjudicacion, sembrar_lote
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 #: NIF de prueba de la organización del escenario.
 NIF_PROPIO = "B11223344"  # pragma: allowlist secret -- NIF de prueba

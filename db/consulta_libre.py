@@ -115,7 +115,7 @@ PISTAS: Mapping[str, str] = MappingProxyType(
         "42501": (
             "Permiso denegado. Si es una tabla de clientes, usuarios o auditoría "
             "(de_cliente en describir_esquema), solo la lee consultar_sql_clientes. Si no, "
-            "es una credencial o un secreto, que nadie ve: pide columnas concretas, "
+            "es una credencial, un secreto o un dato privado, que nadie ve: pide columnas concretas, "
             "SELECT * no funciona en tablas con columnas ocultas."
         ),
         "25006": "Solo se permiten consultas de lectura (SELECT / WITH … SELECT).",

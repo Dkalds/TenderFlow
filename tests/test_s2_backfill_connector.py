@@ -111,10 +111,8 @@ def _resultado_falso(source_id: str, *, fetch_failed: bool = False) -> SimpleNam
     )
 
 
-def _correr_bucle(
-    meses: list[tuple[int, int]], *, roto: str = "", **kwargs: Any
-) -> tuple[list[str], list[dict[str, Any]]]:
-    """Corre el bucle sobre ``meses``: los source_id en orden y los resultados finales.
+def _correr_bucle(*, roto: str = "", **kwargs: Any) -> tuple[list[str], list[dict[str, Any]]]:
+    """Corre el bucle: los source_id en orden y los resultados finales.
 
     ``bulk_YYYYMM`` es el ``source_id`` con el que se escriben ``extracciones`` y la DLQ.
     """
@@ -127,7 +125,6 @@ def _correr_bucle(
         return _resultado_falso(connector.source_id)
 
     with (
-        patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=meses),
         patch("scraper.connectors.base.run_connector", side_effect=_run_connector),
         patch("observability.bind_run_context", return_value="run-test"),
         patch("services.extraction_runs.record_run", return_value=nullcontext(MagicMock())),
@@ -141,15 +138,19 @@ def _correr_bucle(
 
 
 def test_el_bucle_de_backfill_construye_un_conector_por_mes() -> None:
-    vistos, _ = _correr_bucle([(2025, 12), (2026, 1), (2026, 2)], desde=(2025, 12))
+    vistos, _ = _correr_bucle(desde=(2025, 12), hasta=(2026, 2))
     assert vistos == ["bulk_202512", "bulk_202601", "bulk_202602"]
 
 
 def test_un_mes_que_revienta_no_aborta_los_siguientes() -> None:
-    vistos, resultados = _correr_bucle(
-        [(2026, 9), (2026, 8), (2026, 7)], roto="bulk_202608", months=3
-    )
+    # Con ``months`` los meses cuentan desde hoy: se fijan.
+    with patch(
+        "scheduler.pipeline_carriles.meses_a_procesar",
+        return_value=[(2026, 9), (2026, 8), (2026, 7)],
+    ) as meses:
+        vistos, resultados = _correr_bucle(roto="bulk_202608", months=3)
 
+    meses.assert_called_once_with(3, desde=None, hasta=None)
     assert vistos == ["bulk_202609", "bulk_202608", "bulk_202607"]
     estados = {(r["year"], r["month"]): r["status"] for r in resultados}
     assert estados == {(2026, 9): "ok", (2026, 8): "error", (2026, 7): "ok"}

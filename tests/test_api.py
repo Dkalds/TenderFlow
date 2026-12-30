@@ -114,21 +114,23 @@ def test_un_webhook_a_la_red_interna_o_mal_formado_es_422(client, cambio):
 
 
 @pytest.mark.parametrize(
-    ("metodo", "ruta", "criterio", "estado"),
+    ("metodo", "ruta", "criterio", "rechazado"),
     [
-        ("GET", _LISTADO, {"q": "x" * 200}, 200),
-        ("GET", _LISTADO, {"q": "x" * 201}, 422),
-        ("GET", _LISTADO, {"limit": 9999}, 422),
-        ("POST", _SEARCH, {"q": "SAP"}, 200),
-        ("POST", _SEARCH, {"q": "x" * 201}, 422),
+        ("GET", _LISTADO, {"q": "x" * 200}, None),
+        ("GET", _LISTADO, {"q": "x" * 201}, ["query", "q"]),
+        ("GET", _LISTADO, {"limit": 9999}, ["query", "limit"]),
+        ("POST", _SEARCH, {"q": "SAP"}, None),
+        ("POST", _SEARCH, {"q": "x" * 201}, ["body", "q"]),
     ],
     ids=["q-200", "q-201", "limit-9999", "search", "search-q-201"],
 )
-def test_limites_de_los_parametros(client, auth, metodo, ruta, criterio, estado):
+def test_limites_de_los_parametros(client, auth, metodo, ruta, criterio, rechazado):
+    """El 422 dice qué parámetro falló (``errors``, la extensión de RFC 7807)."""
     donde = "params" if metodo == "GET" else "json"
     resp = client.request(metodo, ruta, headers=auth, **{donde: criterio})
-    assert resp.status_code == estado
-    assert ("errors" in resp.json()) is (estado == 422)
+    assert resp.status_code == (422 if rechazado else 200)
+    if rechazado:
+        assert [e["loc"] for e in resp.json()["errors"]] == [rechazado]
 
 
 def test_un_cuerpo_de_mas_de_1_mb_es_413(client, auth):
@@ -282,7 +284,10 @@ def test_el_cursor_recorre_todo_sin_repetir(client, auth, corpus):
     assert (primera.json()["limit"], primera.json()["has_more"]) == (1, True)
 
     siguiente = {"limit": 1, "cursor": primera.json()["next_cursor"]}
-    assert _ids(client.get(_CURSOR, params=siguiente, headers=auth)) == ["LIC-001"]
+    ultima = client.get(_CURSOR, params=siguiente, headers=auth)
+    assert _ids(ultima) == ["LIC-001"]
+    # La última página no deja un cursor colgando.
+    assert (ultima.json()["has_more"], ultima.json()["next_cursor"]) == (False, None)
 
     vacia = client.get(_CURSOR, params={"tecnologia": "NONEXISTENT"}, headers=auth).json()
     assert (vacia["items"], vacia["next_cursor"], vacia["has_more"]) == ([], None, False)

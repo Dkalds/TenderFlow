@@ -413,13 +413,17 @@ def test_integration_una_gemela_ya_escondida_no_puede_ser_canonica(db: Any) -> N
 
 
 def test_integration_promueve_la_marca_pendiente_y_respeta_la_resuelta(db: Any) -> None:
-    avisos = {f"ted:{n}-2026": ReferenciaCruzada(expediente="EXP-P") for n in range(1, 5)}
+    avisos = {f"ted:{n}-2026": ReferenciaCruzada(expediente="EXP-P") for n in range(1, 7)}
     sembrar(_placsp("EXP-P"), _ted("ted:0-2026"), *map(_ted, avisos))
     marcar("ted:1-2026", "ted:0-2026", "pending")
     marcar("ted:2-2026", "ted:0-2026", "pending")
     assert dedupe_repo.resolver_pendiente("ted:2-2026", accept=False, resolved_by="revisor")
     marcar("ted:3-2026", "ted:0-2026", "confirmed")
     marcar("ted:4-2026", "ted:0-2026", "pending", resolved_at="2026-11-01T00:00:00+00:00")
+    # Confirmada manda la primera evidencia, la decidiera una persona o una regla.
+    for lic, quien in (("ted:5-2026", "revisor"), ("ted:6-2026", "auto:regla")):
+        marcar(lic, "ted:0-2026", "pending")
+        assert dedupe_repo.resolver_pendiente(lic, accept=True, resolved_by=quien)
 
     detect_duplicados_por_referencia(fuente="ted", referencias=avisos)
 
@@ -428,6 +432,8 @@ def test_integration_promueve_la_marca_pendiente_y_respeta_la_resuelta(db: Any) 
         "ted:2-2026": ("ted:0-2026", "rejected"),
         "ted:3-2026": ("ted:0-2026", "confirmed"),
         "ted:4-2026": ("ted:0-2026", "pending"),
+        "ted:5-2026": ("ted:0-2026", "confirmed"),
+        "ted:6-2026": ("ted:0-2026", "confirmed"),
     }
 
 

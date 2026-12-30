@@ -100,12 +100,19 @@ describe("ReglaCard", () => {
       expect(screen.getByText(valor)).toBeInTheDocument();
     }
   });
+});
 
-  it("permite suscribirse al cierre próximo sin editar ni pausar la regla de otra persona", async () => {
+describe("ReglaCard · equipo", () => {
+  /** Una regla de otra persona, con Ana de responsable y su último aviso revisado. */
+  function montarEquipo(cambios: Partial<NonNullable<typeof RULE.equipo>> = {}, role = "member") {
     const client = crearQueryClientDePrueba();
     // Sin caducidad: la organización sale de la caché y no de una petición.
     client.setQueryDefaults(organizationKeys.all, { staleTime: Infinity });
-    client.setQueryData(organizationKeys.all, [{ id: 7, role: "member", is_personal: false }]);
+    // La 9 va delante para que la activa no sea la de la regla.
+    client.setQueryData(organizationKeys.all, [
+      { id: 9, role: "member", is_personal: false },
+      { id: 7, role, is_personal: false },
+    ]);
     const enviar = apiResponde(200, {});
     const equipo = {
       propia: false,
@@ -117,9 +124,14 @@ describe("ReglaCard", () => {
       soy_responsable: false,
       ultimo_aviso: 12,
       revisada: true,
+      ...cambios,
     };
     montar({ rule: { ...RULE, visibility: "organization", organization_id: 7, equipo } }, client);
+    return enviar;
+  }
 
+  it("permite suscribirse al cierre próximo sin editar ni pausar la regla de otra persona", async () => {
+    const enviar = montarEquipo();
     expect(screen.getByText(/Responsable: Ana · Revisión confirmada/)).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: "Editar regla" })).toBeNull();
@@ -129,6 +141,34 @@ describe("ReglaCard", () => {
     await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
     expect(enviar.mock.calls[0][0]).toBe("/api/v1/watchlist/rules/42/equipo");
     expect(cuerpoEnviado(enviar, 0)).toEqual({ accion: "urgentes", organization_id: 7 });
+  });
+
+  const MIA = { suscrita: true, responsable_id: 5, soy_responsable: true, revisada: false };
+  const SIN_NADIE = { suscrita: true, responsable_id: null, responsable_nombre: null };
+
+  it.each([
+    ["Confirmar revisión", MIA, { accion: "revisar", ultimo_aviso: 12 }],
+    ["Dejar la revisión", MIA, { accion: "soltar" }],
+    ["Me encargo", SIN_NADIE, { accion: "asumir" }],
+  ])("«%s» manda su acción en la organización de la regla", async (boton, equipo, cuerpo) => {
+    const enviar = montarEquipo(equipo);
+    pulsar(boton);
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    expect(cuerpoEnviado(enviar)).toEqual({ ...cuerpo, organization_id: 7 });
+  });
+
+  it("con otra persona de responsable no se ofrece encargarse ni confirmar por ella", () => {
+    montarEquipo({ suscrita: true, revisada: false });
+    expect(screen.getByRole("button", { name: "Darme de baja" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Me encargo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar revisión" })).toBeNull();
+  });
+
+  it("con rol de lectura se ve quién responde, sin ningún botón de equipo", () => {
+    montarEquipo(MIA, "viewer");
+    expect(screen.getByText(/Responsable: Tú · Pendiente de revisión/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Alerta de equipo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar revisión" })).toBeNull();
   });
 });
 

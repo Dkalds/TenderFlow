@@ -1,7 +1,8 @@
 """La frontera services↔db de ``services/ml/retencion_labels.py``, sin Postgres.
 
 Fija qué consume ``construir_pares`` de la capa de datos y el emparejamiento con
-los datos inyectados. El camino de punta a punta contra Postgres está en
+los datos inyectados. La excepción es la consulta de adjudicaciones: su orden y sus
+exclusiones solo los demuestra el motor. El camino de punta a punta contra Postgres está en
 ``tests/test_ml_retencion.py``.
 """
 
@@ -17,6 +18,9 @@ import pytest
 import services.ml.retencion_labels as rl
 from db.contrato_eventos import contar_por_licitacion_y_tipo
 from db.repositories.adjudicaciones import AdjudicacionRepository
+from tests.dedupe_comun import marcar
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import sembrar_adjudicacion
 from tests.retencion_comun import adjudicacion, cerrar_ventanas, construir
 
 
@@ -58,18 +62,27 @@ def test_el_modulo_no_importa_ninguna_conexion() -> None:
 # Las dos consultas conservan lo que el etiquetado da por hecho
 
 
-def test_load_para_retencion_ordena_ascendente_y_excluye_duplicados() -> None:
-    conn, cm = _conexion([], ("licitacion_id",))
-    with patch("db.repositories.adjudicaciones.connect_read", return_value=cm):
-        AdjudicacionRepository().load_para_retencion()
+def test_load_para_retencion_ordena_ascendente_y_excluye_duplicados(db) -> None:
+    """El orden ascendente es contractual: ``previos[0]`` es el primer contrato de la
+    relación órgano-empresa en las features anti-fuga."""
+    for lic, fecha in (
+        ("SEGUNDO", "2023-05-01"),
+        ("DUPLICADO", "2023-03-01"),
+        ("TERCERO", "2024-01-15"),
+        ("SIN-FECHA", None),
+        ("PRIMERO", "2022-11-30"),
+    ):
+        sembrar_licitacion(lic, "Soporte", fecha_fin="2025-12-31")
+        sembrar_adjudicacion(lic, "ALFA SA", importe_adjudicado=80.0, fecha_adjudicacion=fecha)
+    marcar("DUPLICADO", "SEGUNDO")
 
-    sql = conn.execute.call_args[0][0]
-    # El orden ascendente es contractual: `previos[0]` es el primer
-    # contrato de la relación órgano-empresa en las features anti-fuga.
-    assert "ORDER BY a.fecha_adjudicacion ASC" in sql
-    assert "licitaciones_duplicados" in sql
-    assert "fecha_fin_efectiva" in sql
-    assert "a.fecha_adjudicacion IS NOT NULL" in sql
+    filas = AdjudicacionRepository().load_para_retencion()
+
+    assert [(f["licitacion_id"], str(f["fecha_fin_efectiva"])[:10]) for f in filas] == [
+        ("PRIMERO", "2025-12-31"),
+        ("SEGUNDO", "2025-12-31"),
+        ("TERCERO", "2025-12-31"),
+    ]
 
 
 @pytest.mark.parametrize(

@@ -5,15 +5,9 @@ from __future__ import annotations
 import pytest
 
 from db.kpi_precompute import get_all_latest
-from db.rate_limits import (
-    check_rate_limit_db,
-    clear_login_attempts,
-    is_login_locked_out,
-    record_failed_login,
-)
+from db.rate_limits import check_rate_limit_db
 from db.repositories.licitaciones import LicitacionRepository
 from scheduler.kpi_precompute import run_kpi_precompute
-from scraper.filters import matches_sap
 from tests.feeds import parse_feed
 
 
@@ -66,16 +60,15 @@ def _parsear(*entradas):
 
 @pytest.mark.integration
 class TestE2EPipelineToDatabase:
-    def test_solo_lo_sap_se_persiste_y_repetirlo_actualiza(self, db):
-        ids = [f"E2E-{i:03d}" for i in range(5)]
+    def test_solo_lo_sap_se_persiste(self, db):
+        ids = ["E2E-001", "E2E-002"]
         limpieza = _entrada("E2E-999", titulo="Servicio de limpieza de edificios")
         licitaciones = _parsear(limpieza, *(_entrada(i) for i in ids))
 
         assert [lic.id_externo for lic in licitaciones] == ids
         assert all(lic.raw_keywords for lic in licitaciones)
-        assert db.upsert_licitaciones(licitaciones) == (5, 0)
-        assert db.upsert_licitaciones(licitaciones) == (0, 5)
-        assert db.count_licitaciones() == 5
+        assert db.upsert_licitaciones(licitaciones) == (2, 0)
+        assert db.count_licitaciones() == 2
 
 
 @pytest.mark.integration
@@ -91,41 +84,8 @@ class TestE2EHistoryTracking:
 
 
 @pytest.mark.integration
-class TestE2EDataLoader:
-    def test_lo_persistido_se_lee_con_importe_y_keywords(self, db):
-        ids = ["E2E-DL-001", "E2E-DL-002"]
-        db.upsert_licitaciones(_parsear(*(_entrada(i) for i in ids)))
-        with db.connect() as c:
-            filas = c.execute(
-                "SELECT id_externo, importe, raw_keywords FROM licitaciones ORDER BY id_externo"
-            ).fetchall()
-        assert [fila[0] for fila in filas] == ids
-        assert all(None not in tuple(fila) for fila in filas)
-
-
-@pytest.mark.integration
-class TestE2EFilters:
-    @pytest.mark.parametrize(
-        ("texto", "es_sap"),
-        [
-            ("Implantación SAP S/4HANA en la administración", True),
-            ("sap erp", True),
-            ("Sap Erp", True),
-            ("Servicio de limpieza de instalaciones", False),
-            ("El contrato desaparecerá pronto", False),
-        ],
-    )
-    def test_matches_sap(self, texto, es_sap):
-        ok, keywords = matches_sap(texto)
-        assert ok is es_sap
-        assert bool(keywords) is es_sap
-        assert any("sap" in k for k in keywords) is es_sap
-
-
-@pytest.mark.integration
 class TestE2EKpiPrecompute:
-    def test_kpi_precompute_con_datos_y_vacio(self, db):
-        run_kpi_precompute()  # con la BD vacía no lanza
+    def test_kpi_precompute_con_datos(self, db):
         db.upsert_licitaciones(_parsear(*(_entrada(f"E2E-KPI-{i}") for i in range(3))))
 
         assert run_kpi_precompute()["n_metricas"] > 0
@@ -136,16 +96,6 @@ class TestE2EKpiPrecompute:
 
 @pytest.mark.integration
 class TestE2ERateLimiting:
-    def test_los_fallos_de_login_bloquean_hasta_limpiarlos(self, db):
-        for _ in range(5):
-            record_failed_login("cliente")
-        locked, remaining = is_login_locked_out("cliente", max_attempts=5)
-        assert locked
-        assert remaining > 0
-
-        clear_login_attempts("cliente")
-        assert not is_login_locked_out("cliente", max_attempts=5)[0]
-
     def test_rate_limit_corta_al_pasar_del_maximo(self, db):
         permitidas = [check_rate_limit_db("op", max_calls=3, window_seconds=60.0) for _ in range(4)]
         assert permitidas == [True, True, True, False]

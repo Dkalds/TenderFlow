@@ -237,10 +237,17 @@ def test_ted_corre_despues_de_las_plataformas_del_comprador() -> None:
 
 
 @pytest.mark.parametrize("conector", CONECTORES, ids=lambda c: c.nombre)
-def test_ejecutar_corre_sin_argumentos_y_no_cierra_el_pool(conector: Conector) -> None:
+def test_ejecutar_corre_sin_argumentos_y_no_cierra_el_pool(
+    conector: Conector, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """El worker comparte el pool con la cola: ``close_pool()`` se la llevaría."""
-    ejecutar = importlib.import_module(conector.modulo).ejecutar
+    modulo = importlib.import_module(conector.modulo)
+    ejecutar = modulo.ejecutar
     inspect.signature(ejecutar).bind()
+    # ``Conector`` devuelve lo que devuelva el módulo: la pasada lo mira.
+    resultado = object()
+    monkeypatch.setattr(modulo, "ejecutar", lambda: resultado)
+    assert conector.ejecutar() is resultado
 
     nodos = list(ast.walk(ast.parse(textwrap.dedent(inspect.getsource(ejecutar)))))
     usados = {n.id for n in nodos if isinstance(n, ast.Name)}

@@ -178,6 +178,31 @@ def test_budget_guard_no_duplica_gasto_si_falla_expire_al_sincronizar():
     assert g.spent("monthly") == pytest.approx(0.4)
 
 
+def test_budget_guard_no_pierde_ni_duplica_gasto_si_redis_recae_al_sincronizar():
+    """Redis vuelve a caer a mitad del volcado: lo no volcado se re-encola, y solo eso."""
+    redis_fake = FakeRedis()
+    orig_incr = redis_fake.incrbyfloat
+    # Falla el registro, luego vuelca el día y recae con el mes; después, sano.
+    fallos = iter([True, False, True])
+
+    def _incr(key: str, amount: float) -> float:
+        if next(fallos, False):
+            raise ConnectionError("down")
+        return orig_incr(key, amount)
+
+    redis_fake.incrbyfloat = _incr  # type: ignore[method-assign]
+
+    g = _guard(daily=10.0, redis_client=redis_fake)
+    g.record(0.4)
+    g._breaker._saltar_hasta = 0.0
+    g.spent("daily")  # vuelca el día y recae con el mes
+    assert list(redis_fake.store.values()) == [pytest.approx(0.4)]
+
+    g._breaker._saltar_hasta = 0.0
+    assert g.spent("daily") == pytest.approx(0.4)
+    assert g.spent("monthly") == pytest.approx(0.4)
+
+
 def test_budget_guard_usa_cliente_redis_con_retry_y_pool_acotado(monkeypatch):
     monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:6379/0", raising=False)
     monkeypatch.setattr(settings, "REDIS_PASSWORD", SecretStr(""), raising=False)

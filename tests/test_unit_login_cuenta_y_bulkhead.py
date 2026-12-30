@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import HTTPException, Response
+from fastapi import BackgroundTasks, HTTPException, Response
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from starlette.requests import Request
@@ -125,8 +126,12 @@ def _login(
     *,
     verifica: bool = False,
     denegado: str | None = None,
+    antes: Callable[[], Awaitable[None]] | None = None,
 ) -> tuple[Any, MagicMock]:
-    """Ejecuta ``login``; devuelve el resultado o la excepción, y el espía de auditoría."""
+    """Ejecuta ``login``; devuelve el resultado o la excepción, y el espía de auditoría.
+
+    ``antes`` corre en el mismo event loop, justo antes de la petición.
+    """
 
     def _verifica(candidata: str, pw_hash: str) -> bool:
         contadores.eventos.append(("verify",))
@@ -154,6 +159,8 @@ def _login(
     ):
 
         async def main() -> Any:
+            if antes is not None:
+                await antes()
             try:
                 resultado: Any = await auth.login(
                     auth.LoginRequest(email=_CORREO, password=_CONTRASENA),
@@ -263,18 +270,60 @@ def test_las_contrasenas_de_login_y_alta_tienen_tope(modelo: Any) -> None:
         modelo(email=_CORREO, password="a" * 513)
 
 
-def test_el_login_corre_tras_el_bulkhead_del_kdf() -> None:
-    """Si alguien vuelve a ``run_db``, los 24 hilos del pool general vuelven a poder
-    ejecutar argon2 a la vez (64 MiB cada uno)."""
-    import inspect
-
-    fuente = inspect.getsource(auth.login)
-    assert "run_kdf(_authenticate)" in fuente
-    assert "run_db(_authenticate)" not in fuente
-    assert "run_kdf(_consume)" in inspect.getsource(contrasena.confirm_password_reset)
-
-
 # ── run_kdf ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def kdf_ocupado(monkeypatch: pytest.MonkeyPatch) -> Callable[[], Awaitable[None]]:
+    """Corrutina que ocupa los tres huecos; va dentro del event loop que los va a pedir."""
+    monkeypatch.setattr(concurrencia, "_KDF_ESPERA_S", 0.05)
+
+    async def ocupar() -> None:
+        for i in range(KDF_TOKENS):
+            await kdf_limiter().acquire_on_behalf_of(f"ocupante-{i}")
+
+    return ocupar
+
+
+def test_con_el_kdf_saturado_el_login_responde_503_sin_verificar(
+    kdf_ocupado: Callable[[], Awaitable[None]],
+) -> None:
+    """Si el login vuelve a ``run_db``, los 24 hilos del pool general vuelven a poder
+    ejecutar argon2 a la vez (64 MiB cada uno)."""
+    contadores = _Contadores()
+
+    resultado, _ = _login(contadores, _USUARIO, verifica=True, antes=kdf_ocupado)
+
+    assert isinstance(resultado, HTTPException), resultado
+    assert resultado.status_code == 503
+    assert "verify" not in contadores.nombres()
+
+
+def test_con_el_kdf_saturado_confirmar_la_contrasena_responde_503_sin_mirar_el_enlace(
+    kdf_ocupado: Callable[[], Awaitable[None]],
+) -> None:
+    """La misma puerta que el login: el reset también acaba en un argon2."""
+
+    async def main() -> None:
+        await kdf_ocupado()
+        await contrasena.confirm_password_reset(
+            contrasena.PasswordResetConfirm(
+                token="t" * 43,
+                password="RecuperaElAcceso2026",  # pragma: allowlist secret # gitleaks:allow
+            ),
+            _peticion(),
+            BackgroundTasks(),
+        )
+
+    with (
+        patch.object(contrasena, "_password_reset_rate_allowed", AsyncMock(return_value=True)),
+        patch("db.password_reset.reset_token_vigente", return_value=False) as vigente,
+        pytest.raises(HTTPException) as exc,
+    ):
+        asyncio.run(main())
+
+    assert exc.value.status_code == 503
+    vigente.assert_not_called()
 
 
 def test_run_kdf_ejecuta_la_funcion_una_vez_y_devuelve_el_hueco() -> None:
@@ -315,15 +364,12 @@ def test_run_kdf_no_pasa_del_cupo_de_hilos() -> None:
 
 
 def test_run_kdf_saturado_responde_503_con_retry_after_sin_ejecutar_nada(
-    monkeypatch: pytest.MonkeyPatch,
+    kdf_ocupado: Callable[[], Awaitable[None]],
 ) -> None:
-    monkeypatch.setattr(concurrencia, "_KDF_ESPERA_S", 0.05)
     llamadas: list[int] = []
 
     async def main() -> HTTPException:
-        limiter = kdf_limiter()
-        for i in range(KDF_TOKENS):  # los tres huecos, ocupados
-            await limiter.acquire_on_behalf_of(f"ocupante-{i}")
+        await kdf_ocupado()
         with pytest.raises(HTTPException) as exc:
             await concurrencia.run_kdf(lambda: llamadas.append(1))
         return exc.value

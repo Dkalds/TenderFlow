@@ -22,8 +22,18 @@ describe("Badge", () => {
     expect(className).not.toContain("bg-primary ");
   });
 
-  it("los tonos son un tinte al 10 % con el texto del tono", () => {
-    expect(chapa({ variant: "warning" })).toHaveClass("bg-warning/10", "text-warning", "border-warning/30");
+  it.each([
+    // Los tonos son un tinte al 10 % con el borde al 30 % y el texto del tono.
+    ["success", "bg-success/10 text-success border-success/30"],
+    ["warning", "bg-warning/10 text-warning border-warning/30"],
+    ["info", "bg-info/10 text-info border-info/30"],
+    // Sin relleno en oscuro: sobre su propio tinte no llega a 4,5:1.
+    ["destructive", "bg-destructive/10 text-destructive border-destructive/30 dark:bg-transparent"],
+    ["secondary", "bg-secondary text-secondary-foreground border-transparent"],
+    ["outline", "border-border text-foreground"],
+    ["default", "bg-primary-selected text-primary border-primary-line"],
+  ] as const)("la variante %s lleva sus colores: %s", (variant, clases) => {
+    expect(chapa({ variant })).toHaveClass(clases);
   });
 
   it("la talla sm baja a 11 px y respeta la clase del llamador", () => {

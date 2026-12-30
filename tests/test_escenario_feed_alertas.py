@@ -7,8 +7,12 @@ clave en ``?token=`` porque los lectores no saben mandar cabeceras.
 
 from __future__ import annotations
 
+import pytest
+
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import exigir, navegador
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def test_cu04_el_feed_de_alertas_lista_lo_que_casa_la_regla(client, api_db):

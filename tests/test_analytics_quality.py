@@ -12,25 +12,11 @@ import pytest
 from services.analytics.quality import QualityResult, get_quality
 from tests.analitica_comun import sembrar
 
-# `schema_propio`: `_sembrar` suelta el CHECK ISO de `fecha_publicacion`.
-pytestmark = [pytest.mark.usefixtures("tmp_db"), pytest.mark.schema_propio]
-
-_FECHAS = ("2026-03-01T00:00:00+00:00", "2026-03-02", "31/12/2025", None)
+pytestmark = pytest.mark.usefixtures("tmp_db")
 
 
 def _sembrar(*fechas: str | None) -> None:
-    """Una licitación por fecha.
-
-    En producción el CHECK ISO es ``NOT VALID`` y conviven con él filas antiguas
-    ``DD/MM/YYYY``: hay que soltarlo para poder sembrar el caso que se mide.
-    """
-    from db.connection import connect
-
-    with connect() as c:
-        c.execute(
-            "ALTER TABLE licitaciones "
-            "DROP CONSTRAINT IF EXISTS ck_licitaciones_fecha_publicacion_iso"
-        )
+    """Una licitación por fecha."""
     sembrar(
         *({"id_externo": f"Q{i}", "fecha_publicacion": f} for i, f in enumerate(fechas)),
         importe=1.0,
@@ -45,9 +31,17 @@ def _calidad(pendientes: int = 0) -> QualityResult:
         return get_quality()
 
 
-def test_completitud_y_formato_de_fecha_son_metricas_distintas():
-    _sembrar(*_FECHAS)
-    res = _calidad(pendientes=7)
+@pytest.mark.schema_propio
+def test_completitud_y_formato_de_fecha_son_metricas_distintas(db):
+    # En producción el CHECK ISO es ``NOT VALID`` y conviven con él filas antiguas
+    # ``DD/MM/YYYY``: hay que soltarlo para poder sembrar el caso que se mide.
+    with db.connect() as c:
+        c.execute(
+            "ALTER TABLE licitaciones "
+            "DROP CONSTRAINT IF EXISTS ck_licitaciones_fecha_publicacion_iso"
+        )
+    _sembrar("2026-03-01T00:00:00+00:00", "2026-03-02", "31/12/2025", None)
+    res = _calidad()
 
     assert res.total_records == 4
     assert res.pct_fecha == 75.0
@@ -61,10 +55,21 @@ def test_completitud_y_formato_de_fecha_son_metricas_distintas():
     assert por_columna["fecha_publicacion"] == 75.0
     assert por_columna["url"] == 0.0
 
-    assert res.dlq_count == 7
     # Nadie las mide: un 0 se leería como una medida.
     assert res.cobertura_nif is None
     assert res.cobertura_modulo_sap is None
+
+
+def test_dlq_count_cuenta_solo_los_fallos_abiertos():
+    from db.dlq import mark_matching_resolved, record_failure
+
+    for fuente, ref in (("placsp", "A"), ("placsp", "B"), ("ted", "C")):
+        assert record_failure(None, fuente, ValueError("roto"), scope="parse", payload_ref=ref)
+    assert mark_matching_resolved("ted", "parse") == 1
+    # Con filas: sin ellas `get_quality` sale por otra rama, con su propio conteo.
+    _sembrar("2026-03-01")
+
+    assert get_quality().dlq_count == 2
 
 
 def test_sin_registros_la_dlq_sigue_contando():
@@ -83,11 +88,11 @@ def test_todas_las_fechas_iso():
 
 
 def test_si_la_dlq_no_responde_el_resto_del_panel_se_calcula():
-    _sembrar(*_FECHAS)
+    _sembrar("2026-03-01", "2026-03-02")
     with patch("db.dlq.count_unresolved", side_effect=RuntimeError("no table")):
         res = get_quality()
     assert res.dlq_count == 0
-    assert res.total_records == 4
+    assert res.total_records == 2
 
 
 def test_filas_sin_organizacion(db):

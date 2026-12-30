@@ -48,8 +48,9 @@ def _tecnologia(titulo: str, cpvs: list[str], organo: str = "Ayuntamiento de Pin
     ("titulo", "cpvs", "tecnologia"),
     [
         ("Mantenimiento de SAP S/4HANA", [_SOFTWARE], "SAP"),
-        # Una ambigua pide un CPV de TI.
-        ("Servicio de mantenimiento correctivo de ascensores", ["50750000-7"], None),
+        # Una ambigua pide un CPV de TI, y vale con que no sea el primero.
+        ("Servicio de mantenimiento correctivo", ["50750000-7"], None),
+        ("Servicio de mantenimiento correctivo", ["50750000-7", _SOFTWARE], "DESARROLLO"),
         (
             "Mantenimiento correctivo del sistema de información corporativo",
             [_SOFTWARE],

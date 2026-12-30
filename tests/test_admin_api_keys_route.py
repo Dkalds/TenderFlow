@@ -114,5 +114,7 @@ def test_revocar_una_clave_legada_sin_dueno(client, admin):
     assert resumen["activas_sin_dueno"] == 0
 
 
-def test_revocar_inexistente_es_404(client, admin):
+def test_revocar_inexistente_es_404_y_no_toca_las_demas(client, admin):
     assert client.delete(f"{RUTA}/987654", headers=admin[1]).status_code == 404
+    [propia] = client.get(RUTA, headers=admin[1]).json()["items"]
+    assert (propia["name"], propia["estado"]) == ("admin-ops", "activa")

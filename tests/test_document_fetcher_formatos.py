@@ -340,7 +340,8 @@ def test_purga_los_binarios_de_expedientes_cerrados(repo, almacen, estado):
     ("estado", "actualizado", "meses"),
     [
         ("PUB", _ANTIGUO, 24),
-        ("ADJ", (datetime.now(UTC) - timedelta(days=90)).isoformat(), 24),
+        # A un día de cumplir el plazo, que cuenta meses de 30 días.
+        ("ADJ", (datetime.now(UTC) - timedelta(days=24 * 30 - 1)).isoformat(), 24),
         ("ADJ", _ANTIGUO, 1000),
         # Cero desactiva la purga en vez de borrarlo todo.
         ("ADJ", _ANTIGUO, 0),

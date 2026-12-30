@@ -1,7 +1,7 @@
 /**
- * Las vistas de Mercado viven en `_components/<x>-view.tsx` y las monta una sola
- * entrada. Consolidar no elimina nada: la ruta absorbida sigue llevando a su vista
- * por el redirect, y ningún `page.tsx` importa otro.
+ * Consolidar no elimina nada: la ruta absorbida sigue llevando a su vista por el
+ * redirect, y ningún `page.tsx` importa otro. Que el espacio monta cada vista lo
+ * comprueba `page.test.tsx`.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -29,9 +29,7 @@ describe("vistas de Mercado", () => {
     ["tecnologias", "tecnologias"],
     ["organos", "organos"],
     ["renovaciones", "renovaciones"],
-  ])("/%s se monta desde _components y su 308 lleva a ?vista=%s", (ruta, vista) => {
-    expect(read(MERCADO_DIR, "page.tsx")).toContain(`./_components/${ruta}-view`);
-    expect(existsSync(path.join(MERCADO_DIR, "_components", `${ruta}-view.tsx`))).toBe(true);
+  ])("el 308 de /%s lleva a ?vista=%s, y nada lo tapa", (ruta, vista) => {
     // El redirect es lo que mantiene vivo un marcador de `/geografia`…
     expect(redirects.get(`/${ruta}`)).toBe(`/mercado?vista=${vista}`);
     // …y gana siempre: un `page.tsx` a su sombra se compilaría sin ejecutarse nunca.

@@ -8,30 +8,29 @@ from scraper.filters import matches_sap
 
 
 @pytest.mark.parametrize(
-    ("textos", "partes"),
+    ("textos", "keywords"),
     [
-        # El regex puede capturar la keyword con contexto («mantenimiento sap»):
-        # se busca la parte, no la keyword entera.
-        (["Contrato de mantenimiento SAP"], ["sap"]),
-        (["Migración a S/4HANA en el Ministerio"], []),
-        (["Desarrollo ABAP para módulo FI"], ["abap"]),
-        (["Implantación Fiori en ayuntamiento"], []),
-        (["Soporte SAP ABAP y Fiori"], ["sap", "abap", "fiori"]),
-        (["sistema sap hana"], []),
-        (["saping is not a SAP product"], []),
-        ([None, "Proyecto SAP S/4HANA completo"], []),
+        # Puede traer también la keyword con contexto («mantenimiento sap»).
+        (["Contrato de mantenimiento SAP"], {"sap"}),
+        (["Migración a S/4HANA en el Ministerio"], {"s/4hana"}),
+        (["Desarrollo ABAP para módulo FI"], {"abap"}),
+        (["Implantación Fiori en ayuntamiento"], {"fiori"}),
+        (["Soporte SAP ABAP y Fiori"], {"sap", "abap", "fiori"}),
+        (["sistema sap hana"], {"sap"}),
+        ([None, "Proyecto SAP S/4HANA completo"], {"sap", "s/4hana"}),
     ],
 )
-def test_detecta_sap(textos, partes):
+def test_detecta_sap(textos, keywords):
     found, kws = matches_sap(*textos)
     assert found is True
-    assert [p for p in partes if not any(p in k for k in kws)] == []
+    assert keywords <= set(kws)
 
 
 @pytest.mark.parametrize(
     "textos",
     [
         ["El proyecto desapareció del portal"],
+        ["saping is not a product"],
         ["Mantenimiento de instalaciones eléctricas"],
         [""],
         [None],

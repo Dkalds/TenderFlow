@@ -10,8 +10,12 @@ import csv
 import io
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _PESOS = "/organizations/go-no-go/weights"
 

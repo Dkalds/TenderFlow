@@ -131,6 +131,22 @@ def test_run_drift_report_con_datos_se_serializa(monkeypatch, tmp_path):
     assert (guardado["ref_n"], guardado["cur_n"]) == (50, 20)
 
 
+def test_un_cambio_de_reparto_por_ccaa_es_drift(monkeypatch, tmp_path):
+    def ventana(_dias, offset_days=0):
+        madrid, galicia = (100, 10) if offset_days else (10, 100)
+        return pd.DataFrame({"ccaa": ["Madrid"] * madrid + ["Galicia"] * galicia})
+
+    monkeypatch.setattr(drift_report, "_load_window", ventana)
+    monkeypatch.setattr(drift_report, "_REPORTS_DIR", tmp_path)
+    _ventanas_proba(monkeypatch, return_value=([], []))
+
+    result = run_drift_report()
+
+    assert result["columns"]["ccaa"]["drift"] is True
+    assert result["prediction_drift"]["drift_detected"] is False
+    assert result["drift_detected"] is True
+
+
 @pytest.fixture()
 def f1(monkeypatch):
     """Modelo activo con referencia humana, 25 revisiones positivas y un clasificador
@@ -164,11 +180,6 @@ def test_caida_de_f1_con_el_artefacto_resuelto(f1):
     f1.resolver.assert_called_once_with("sap_classifier")
     f1.clasificador.load.assert_called_once_with(f1.resolver.return_value)
 
-    # Con correcciones hay varias filas por expediente: solo cuenta la última.
-    sql = " ".join(f1.conn.execute.call_args.args[0].split())
-    assert "SELECT DISTINCT ON (f.expediente)" in sql
-    assert "ORDER BY f.expediente, f.created_at DESC, f.id DESC" in sql
-
 
 _FALLA = {"side_effect": Exception("x")}
 
@@ -195,6 +206,7 @@ def test_sin_poder_medir_la_caida_es_cero(f1, pieza, cambio, evento):
     assert f1.clasificador.load.called is (evento in {"load_failed", "predict_failed"})
 
 
-def test_sin_sklearn_la_caida_es_cero(monkeypatch):
+def test_sin_sklearn_la_caida_es_cero(f1, monkeypatch):
     monkeypatch.setitem(sys.modules, "sklearn.metrics", None)
-    assert compute_f1_drop() == 0.0
+    assert compute_f1_drop(min_labelled=5) == 0.0
+    f1.activo.assert_not_called()

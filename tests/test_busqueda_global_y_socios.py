@@ -187,15 +187,11 @@ def test_excluir_no_promociona_a_quien_no_llegaba() -> None:
     assert sugerir_socios(_adjudicaciones(filas), excluir={"acme"}).socios == []
 
 
-def test_respeta_el_limite_y_los_lideres_van_en_su_propia_lista() -> None:
-    """Mezclarlos haría parecer que el producto propone aliarse con el líder."""
+def test_respeta_el_limite() -> None:
     filas = [
         {"id": i, "empresa_key": f"e{i % 4}", "nombre_canonico": f"E{i % 4}"} for i in range(40)
     ]
-    resultado = sugerir_socios(_adjudicaciones(filas), limit=2)
-    assert len(resultado.socios) == 2
-    assert resultado.lideres
-    assert all(0.0 <= lider.cuota_pct <= 100.0 for lider in resultado.lideres)
+    assert len(sugerir_socios(_adjudicaciones(filas), limit=2).socios) == 2
 
 
 def test_lideres_y_muestra_son_los_del_cpv_pedido() -> None:

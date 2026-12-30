@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 
 import pytest
 
@@ -11,6 +13,7 @@ from api.routes.meta import _FILTERS_CACHE_KEY
 from db.repositories.licitaciones import LicitacionRepository
 from shared.cache import API_NAMESPACE, cache_key, get_cache
 from shared.concurrency import reset_limiters
+from tests.escenarios import sembrar_licitacion
 
 
 @pytest.fixture()
@@ -87,12 +90,25 @@ def test_bulk_get_max_100_ids(client, auth):
     assert r.status_code == 422
 
 
-def test_bulk_get_csv_format(client, auth):
-    r = client.post(
-        "/api/v1/licitaciones/bulk-get?format=csv", json={"ids": ["NO-EXISTE"]}, headers=auth
-    )
-    assert r.status_code == 200
-    assert "text/csv" in r.headers["content-type"]
+def test_bulk_get_csv_neutraliza_las_formulas(client, auth):
+    """El título lo escribe un tercero: en la hoja de cálculo no puede ser una fórmula."""
+    sembrar_licitacion("CSV-1", "=HYPERLINK(1)")
+
+    def pedir(id_externo: str) -> str:
+        r = client.post(
+            "/api/v1/licitaciones/bulk-get?format=csv", json={"ids": [id_externo]}, headers=auth
+        )
+        assert r.status_code == 200
+        assert "text/csv" in r.headers["content-type"]
+        assert "licitaciones_bulk.csv" in r.headers["content-disposition"]
+        return r.text
+
+    [fila] = csv.DictReader(io.StringIO(pedir("CSV-1")))
+    assert (fila["id_externo"], fila["titulo"]) == ("CSV-1", "'=HYPERLINK(1)")
+
+    # Sin filas, solo la cabecera.
+    [cabecera] = pedir("NO-EXISTE").splitlines()
+    assert cabecera.startswith("id_externo,titulo,")
 
 
 def test_cursor_pagination_index_exists(db):

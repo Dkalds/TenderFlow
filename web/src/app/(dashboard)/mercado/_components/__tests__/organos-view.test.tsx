@@ -1,4 +1,4 @@
-/** El ámbito activo llega a las dos peticiones de Órganos: el ranking y el perfil de al lado. */
+/** El ámbito activo llega al perfil de al lado, y no solo al ranking (ese, en `use-organos-view.test.tsx`). */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
@@ -26,9 +26,12 @@ vi.mock("@/components/charts/organos-charts", () => ({
 import OrganosView from "../organos-view";
 
 const LISTA = {
-  organos: [{ organo_contratacion: "ORG A", count: 2, importe: 1_500_000, pct: 66.67, ccaa: "Madrid" }],
-  total_organos: 1,
-  importe_total: 1_500_000,
+  organos: [
+    { organo_contratacion: "ORG A", count: 2, importe: 1_500_000, pct: 66.67, ccaa: "Madrid" },
+    { organo_contratacion: "ORG B", count: 1, importe: 500_000, pct: 33.33, ccaa: "Madrid" },
+  ],
+  total_organos: 2,
+  importe_total: 2_000_000,
   concentracion_top10: 100,
   treemap_breakdown: [],
 };
@@ -58,17 +61,19 @@ const TIMEOUT_CASO = 30_000;
 
 let fetchMock: ReturnType<typeof servir>;
 
-/** Las peticiones hechas al ranking o al perfil, en orden. */
-const pedidas = (detalle: boolean) =>
+/** Las peticiones del perfil de ORG B, en orden: el nombre va percent-encoded en el path y el ámbito, en la query. */
+const pedidasB = () =>
   fetchMock.mock.calls
-    .map(callUrl)
-    .filter((url) => ES_DETALLE.test(url) === detalle)
-    .map((url) => new URL(url, "http://localhost"));
+    .map((call) => new URL(callUrl(call), "http://localhost"))
+    .filter((url) => url.pathname === "/api/v1/analytics/organos/ORG%20B");
 
+/** Abre el segundo: el perfil del primero sale solo, sin que nadie pulse. */
 async function abrirOrgano() {
   const vista = render(<OrganosView />, { wrapper: conProveedores() });
-  fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, ESPERA));
-  await waitFor(() => expect(pedidas(true)).not.toHaveLength(0), ESPERA);
+  const boton = await screen.findByRole("button", { name: "ORG B" }, ESPERA);
+  expect(pedidasB()).toHaveLength(0);
+  fireEvent.click(boton);
+  await waitFor(() => expect(pedidasB()).not.toHaveLength(0), ESPERA);
   return vista;
 }
 
@@ -76,21 +81,16 @@ beforeEach(() => {
   fetchMock = servir((url) => (ES_DETALLE.test(url) ? DETALLE : LISTA));
 });
 
-describe("Órganos — el ámbito llega a las dos peticiones", () => {
+describe("Órganos — el ámbito llega al perfil", () => {
   it(
-    "pide el ranking y el perfil con el mismo ámbito",
+    "pide el perfil del órgano pulsado con el ámbito activo",
     async () => {
       mockFilterParams.mockReturnValue({ tecnologia: "SAP", ccaa: "Madrid" });
       await abrirOrgano();
 
-      const [[ranking], [detalle]] = [pedidas(false), pedidas(true)];
-      expect(ranking.pathname).toBe("/api/v1/analytics/organos");
-      // El nombre viaja percent-encoded en el path, el ámbito en la query.
-      expect(detalle.pathname).toBe("/api/v1/analytics/organos/ORG%20A");
-      for (const { searchParams } of [ranking, detalle]) {
-        expect(searchParams.get("tecnologia")).toBe("SAP");
-        expect(searchParams.get("ccaa")).toBe("Madrid");
-      }
+      const [{ searchParams }] = pedidasB();
+      expect(searchParams.get("tecnologia")).toBe("SAP");
+      expect(searchParams.get("ccaa")).toBe("Madrid");
     },
     TIMEOUT_CASO,
   );
@@ -109,7 +109,7 @@ describe("Órganos — el ámbito llega a las dos peticiones", () => {
       });
 
       await waitFor(
-        () => expect(pedidas(true).map((url) => url.searchParams.get("tecnologia"))).toContain("SALESFORCE"),
+        () => expect(pedidasB().map((url) => url.searchParams.get("tecnologia"))).toContain("SALESFORCE"),
         ESPERA,
       );
     },

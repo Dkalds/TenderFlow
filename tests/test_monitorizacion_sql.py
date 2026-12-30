@@ -80,10 +80,13 @@ def test_ml_proba_por_ventana_separa_las_dos_ventanas(db):
 
 def test_revision_ti_desde_trae_la_ultima_revision_por_expediente(db):
     _licitacion(db, "E1", 5, 10.0)
+    ultima = _dia(-1)
     with db.connect() as c:
         for relevante, fuente, creado in (
+            # Dos del mismo instante: cuenta la última insertada.
+            (1, FUENTE_REVISION_TI, ultima),
+            (0, FUENTE_REVISION_TI, ultima),
             (1, FUENTE_REVISION_TI, _dia(-3)),
-            (0, FUENTE_REVISION_TI, _dia(-1)),
             (1, "llm_batch", _dia(0)),
         ):
             c.execute(

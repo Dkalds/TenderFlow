@@ -99,6 +99,11 @@ def _iterar(cursor: str | None, **kwargs: Any) -> tuple[list[str], dict[str, Any
         # SSRF: ni dominios externos ni otros esquemas.
         ("https://evil.example.com/steal?data=1", False),
         ("file:///etc/passwd", False),
+        # Un host parecido al oficial es lo que engaña a un filtro por texto.
+        ("https://evilcontrataciondelestado.es/a.atom", False),
+        ("https://contrataciondelestado.es.evil.com/a.atom", False),
+        ("https://evil.com/contrataciondelestado.es", False),
+        ("https://contrataciondelestado.es@evil.com/a.atom", False),
     ],
 )
 def test_parse_feed_links_solo_sigue_enlaces_de_place(siguiente: str | None, aceptada: bool):

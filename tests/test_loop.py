@@ -6,9 +6,11 @@ import functools
 import os
 import signal
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from typing import Any
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import structlog
@@ -24,6 +26,23 @@ def fallos(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     contador: dict[str, int] = {}
     monkeypatch.setattr(loop, "_consecutive_failures", contador)
     return contador
+
+
+@pytest.fixture
+def metricas(monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], None]:
+    """Comprueba que la ejecución dejó un recuento con su estado y una duración."""
+    # Se parchean en ``scheduler.loop``, que las importa por nombre.
+    total, duracion = MagicMock(), MagicMock()
+    monkeypatch.setattr(loop, "scheduler_job_total", total)
+    monkeypatch.setattr(loop, "scheduler_job_duration_seconds", duracion)
+
+    def comprobar(job: str, status: str) -> None:
+        total.labels.assert_called_once_with(job=job, status=status)
+        total.labels.return_value.inc.assert_called_once_with()
+        duracion.labels.assert_called_once_with(job=job)
+        duracion.labels.return_value.observe.assert_called_once()
+
+    return comprobar
 
 
 @pytest.mark.parametrize(
@@ -44,7 +63,7 @@ def test_env_int(monkeypatch, valor: str | None, opciones: dict[str, int], esper
 
 
 class TestRunJob:
-    def test_calls_function_and_logs(self, fallos) -> None:
+    def test_calls_function_and_logs(self, fallos, metricas) -> None:
         fallos["test_job"] = 2
         fn = MagicMock(return_value={"status": "ok"})
         with patch("scheduler.loop.log") as mock_log:
@@ -52,8 +71,9 @@ class TestRunJob:
         fn.assert_called_once()
         mock_log.info.assert_called_once()
         assert fallos == {}, "un éxito pone a cero el backoff"
+        metricas("test_job", "success")
 
-    def test_exception_is_caught_counted_and_notified(self, fallos) -> None:
+    def test_exception_is_caught_counted_and_notified(self, fallos, metricas) -> None:
         fn = MagicMock(side_effect=RuntimeError("boom"))
         with patch("scheduler.loop.log") as mock_log, patch("scheduler.loop.notify") as mock_notify:
             assert loop._run_job("test_job", fn) is False
@@ -61,6 +81,7 @@ class TestRunJob:
         mock_log.error.assert_called_once()
         assert mock_log.error.call_args.kwargs["exc_info"][1].args == ("boom",)
         assert fallos == {"test_job": 1}
+        metricas("test_job", "error")
 
     def test_heavy_flag_delegates_to_run_heavy_job(self) -> None:
         fn = MagicMock()
@@ -220,13 +241,33 @@ def test_resolve_interval(
     assert loop._resolve_interval(job) == esperado
 
 
-def test_main_sale_limpio_al_recibir_la_parada(monkeypatch) -> None:
+def _job(nombre: str, **campos: Any) -> ScheduledJob:
+    return ScheduledJob(
+        name=nombre,
+        fn=lambda: None,
+        interval_env="TEST_INTERVAL_MINUTES",
+        default_interval_minutes=60,
+        **campos,
+    )
+
+
+def test_main_lanza_los_jobs_que_ya_tocan_y_sale_limpio_con_la_parada(monkeypatch) -> None:
+    """Cada uno con su modo y su presupuesto; el que lleva desfase inicial, espera."""
+    ligero = _job("ligero", timeout_seconds=90)
+    pesado = _job("pesado", heavy=True)
+    diferido = _job("diferido", initial_offset_minutes=5)
     monkeypatch.setenv("SCHEDULER_PLANE", "docker")
     with (
         patch("scheduler.loop.configure_logging"),
-        patch("scheduler.loop._run_job", return_value=True),
+        patch("scheduler.loop.build_default_registry", return_value=[ligero, pesado, diferido]),
+        patch("scheduler.loop._run_job", return_value=True) as run_job,
         patch("scheduler.loop._stop_event") as parada,
     ):
-        parada.wait.return_value = True
+        parada.wait.return_value = True  # la parada llega tras la primera vuelta
         assert loop.main() == 0
+
     parada.wait.assert_called_once()
+    assert run_job.call_args_list == [
+        call("ligero", ligero.fn, heavy=False, timeout_s=90),
+        call("pesado", pesado.fn, heavy=True, timeout_s=None),
+    ]

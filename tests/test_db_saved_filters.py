@@ -98,12 +98,19 @@ def test_una_vista_sin_id_la_ve_y_la_borra_quien_tiene_su_clave(
     equipo: tuple[int, int, int],
 ) -> None:
     org, duena, companero = equipo
+    save_filter("con otro id", "{}", org, user_id=companero)
+    clave = user_key_from_email("duena@example.test", duena)
     with connect() as c:
         c.execute(
             "UPDATE saved_filters SET user_id = NULL, user_key = %s WHERE name = 'privada'",
-            (user_key_from_email("duena@example.test", duena),),
+            (clave,),
         )
-    vista = _ids(org, duena)["privada"]
+        # La misma clave en una fila con ``user_id``: manda el id.
+        c.execute("UPDATE saved_filters SET user_key = %s WHERE name = 'con otro id'", (clave,))
+    vistas = _ids(org, duena)
+    assert set(vistas) == {"compartida", "privada"}
+    ajena = _ids(org, companero)["con otro id"]
 
-    assert delete_saved_filter(vista, organization_id=org, user_id=companero) is False
-    assert delete_saved_filter(vista, organization_id=org, user_id=duena) is True
+    assert delete_saved_filter(ajena, organization_id=org, user_id=duena) is False
+    assert delete_saved_filter(vistas["privada"], organization_id=org, user_id=companero) is False
+    assert delete_saved_filter(vistas["privada"], organization_id=org, user_id=duena) is True

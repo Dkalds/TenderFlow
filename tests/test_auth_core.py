@@ -58,6 +58,18 @@ class TestRedisNonceStore:
         with patch("redis.Redis"):
             yield _RedisNonceStore("redis://localhost")
 
+    def test_el_cliente_lleva_la_contrasena_y_no_puede_colgar_el_login(self):
+        contrasena = "clave"  # pragma: allowlist secret
+        with patch("redis.Redis") as redis:
+            _RedisNonceStore("redis://localhost", password=contrasena)
+        redis.from_url.assert_called_once_with(
+            "redis://localhost",
+            password=contrasena,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+            decode_responses=True,
+        )
+
     @pytest.mark.parametrize("existe", [0, 1])
     def test_contains_pregunta_a_redis(self, store, existe):
         store._client.exists.return_value = existe

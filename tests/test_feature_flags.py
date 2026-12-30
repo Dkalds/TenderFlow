@@ -86,13 +86,14 @@ def test_is_enabled(tmp_db, campos, email, esperado):
 
 
 def test_is_enabled_partial_rollout_deterministic(tmp_db):
-    set_flag("partial_flag", enabled=True, rollout_pct=50)
-    correos = [f"u{i}@example.com" for i in range(20)]
-
-    primera = [is_enabled("partial_flag", user_email=c) for c in correos]
-
-    assert [is_enabled("partial_flag", user_email=c) for c in correos] == primera
-    assert set(primera) == {True, False}
+    """Cada correo cae siempre en el mismo cubo: subir el porcentaje añade, no quita."""
+    # sha256("partial_flag:<correo>") % 100
+    cubos = {"test@example.com": 42, "luis@example.com": 60, "ana@example.com": 71}
+    # 42 y 60 son también los bordes: el cubo N entra a partir de N + 1 %.
+    for pct in (42, 43, 60, 65):
+        set_flag("partial_flag", enabled=True, rollout_pct=pct)
+        activos = {correo for correo in cubos if is_enabled("partial_flag", user_email=correo)}
+        assert activos == {correo for correo, cubo in cubos.items() if cubo < pct}, pct
 
 
 def test_get_lista_las_del_backend_y_las_declaradas_sin_fila(client, api_db):

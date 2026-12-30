@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
+import pytest
+
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
 from services.normalization import normalize_company
 from services.puntuaciones_acta import extraer_puntuaciones
@@ -17,6 +19,8 @@ from tests.recorridos import (
     sembrar_adjudicacion,
     sembrar_documento,
 )
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _puntuar(sesion: Sesion, pid: int, criterio: str, puntuacion: int) -> dict:

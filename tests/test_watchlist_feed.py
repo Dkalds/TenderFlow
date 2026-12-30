@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from tests.claves import clave_de_prueba
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import exigir, maquina, navegador
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _RUTA = "/api/v1/watchlist/feed.xml"
 

@@ -1,4 +1,8 @@
-"""``PlacspAtomConnector`` y ``PlacspBulkConnector``: contrato y paridad con ``parse_entry``."""
+"""Contrato de ``PlacspAtomConnector`` y ``PlacspBulkConnector``.
+
+El contenido campo a campo del parseo lo fija ``test_codice_parser_golden.py``. El nombre
+del fichero viene de cuando se comparaba con el pipeline legacy.
+"""
 
 from __future__ import annotations
 
@@ -10,10 +14,9 @@ from unittest.mock import patch
 import pytest
 from lxml import etree
 
-from scraper.codice_parser import acotar_por_organo, parse_entry
 from scraper.connectors.base import RawNotice, run_connector
 from scraper.connectors.placsp import PlacspAtomConnector, PlacspBulkConnector
-from tests.codice_comun import ATOM, entry, entry_xml
+from tests.codice_comun import ATOM, TITULO, entry, entry_xml
 
 _ACTUALIZADO = "2026-07-05T10:00:00Z"
 # El título trae SAP: la entry pasa la puerta tecnológica.
@@ -38,9 +41,10 @@ def test_el_cursor_sale_de_la_pasada() -> None:
     # `source_id` es la clave con la que se guarda el cursor.
     assert (connector.source_id, connector.new_cursor()) == ("placsp", None)
 
-    with _feed_vivo(etag='"abc123"', last_modified="lm"):
+    with _feed_vivo(etag='"abc123"', last_modified="lm") as leer:
         (notice,) = connector.fetch({"last_seen_updated": "2026-07-04T00:00:00Z", "etag": None})
 
+    assert leer.call_args.kwargs["last_seen_updated"] == "2026-07-04T00:00:00Z"
     assert notice.payload[1] == _ACTUALIZADO
     assert connector.new_cursor() == {
         "last_seen_updated": _ACTUALIZADO,
@@ -58,20 +62,14 @@ def test_un_304_conserva_el_cursor_anterior() -> None:
     assert connector.new_cursor() == {**previo, "last_modified": None}
 
 
-def test_parse_da_la_misma_licitacion_que_parse_entry(tmp_db) -> None:
-    legacy = parse_entry(entry(_CFS))
-    assert legacy is not None
-    # La puerta de identidad que aplican sus llamadores (ADR-038).
-    assert acotar_por_organo(legacy, entry(_CFS)) is not None
-
+def test_parse_da_la_licitacion_de_la_entry() -> None:
     parsed = PlacspAtomConnector().parse(RawNotice("n", (entry(_CFS), _ACTUALIZADO)))
 
     assert parsed is not None
-    lic = parsed.licitacion
-    assert (lic.id_externo, lic.titulo, lic.fuente) == (legacy.id_externo, legacy.titulo, "placsp")
+    assert (parsed.licitacion.titulo, parsed.licitacion.fuente) == (TITULO, "placsp")
 
 
-def test_un_payload_corrupto_lanza(tmp_db) -> None:
+def test_un_payload_corrupto_lanza() -> None:
     """``run_connector`` necesita la excepción para mandarlo a la DLQ."""
     with pytest.raises((TypeError, AttributeError)):
         PlacspAtomConnector().parse(RawNotice(natural_id="bad", payload=(object(), None)))

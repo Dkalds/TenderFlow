@@ -48,17 +48,28 @@ def test_get_by_ids_preserva_el_orden_y_omite_lo_que_no_existe(tres_sap) -> None
 
 def test_list_cursor_filtra_por_tecnologia(tres_sap) -> None:
     sembrar_licitacion("OTRA", "Otro ERP implantacion", tecnologia="Oracle")
+    # Lo observado sin clasificar no sale ni sin filtro.
+    sembrar_licitacion(
+        "SIN-CLASIFICAR",
+        "Suministro de mobiliario",
+        cpv="39100000",
+        fuente="pscp",
+        analysis_universe="pscp_observed",
+    )
 
-    sap = {"L000", "L001", "L002"}
-    assert {r["id_externo"] for r in _repo.list_cursor()} == {*sap, "OTRA"}
+    sap = ["L000", "L001", "L002"]
+    assert sorted(r["id_externo"] for r in _repo.list_cursor()) == [*sap, "OTRA"]
     filtradas = _repo.list_cursor(FiltrosLicitacion(tecnologia="SAP"))
-    assert {r["id_externo"] for r in filtradas} == sap
+    assert sorted(r["id_externo"] for r in filtradas) == sap
 
 
 def test_search_fts_docs(tres_sap) -> None:
+    sembrar_licitacion("OTRA", "Licencias de ofimática", tecnologia="Microsoft")
+
     filas = _repo.search_fts_docs("SAP FI mantenimiento")
-    assert {r["id_externo"] for r in filas} == {"L000", "L001", "L002"}
-    assert "titulo" in filas[0]
+    assert {r["id_externo"]: r["titulo"] for r in filas} == {
+        f"L{i:03d}": f"Licitacion {i} SAP FI CO mantenimiento" for i in range(3)
+    }
     assert _repo.search_fts_docs("XYZXYZXYZ123NUNCAEXISTE") == []
 
 

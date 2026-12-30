@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import MagicMock
@@ -12,6 +13,7 @@ from llm.budget import BudgetGuard
 from llm.client import AVAILABLE_MODELS, provider_for
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import llm_models_canary
+from scheduler.pipeline_pasos_impl import _run_llm_models_canary
 
 NIM = [m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"]
 
@@ -107,11 +109,10 @@ def test_un_fallo_de_red_es_error_y_no_ausente(canary):
     assert "DNS caído" in str(result["error"])
 
 
-@pytest.mark.parametrize("status", [404, 410])
-def test_modelo_listado_con_chat_retirado_falla_nombrandolo(canary, status):
+def test_modelo_listado_con_chat_404_falla_nombrandolo(canary):
     """El incidente del 2026-10-20: ``nemotron-3-super`` seguía en el catálogo
     y el chat daba 404; el canary dio ``llm_models_canary_ok``."""
-    result = canary(chat=LLMModelUnavailableError(model=NIM[0], status_code=status))
+    result = canary(chat=LLMModelUnavailableError(model=NIM[0], status_code=404))
 
     assert result["missing"] == NIM
     assert result["unserved"] == NIM
@@ -152,3 +153,23 @@ def test_el_chat_suma_al_gasto_del_guard(canary):
     canary()
 
     assert guard.spent("daily") > 0
+
+
+@pytest.fixture
+def _sin_ventana(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ejecuta el paso sin ``db.job_locks``: la cadencia no es lo que se prueba."""
+    monkeypatch.setattr(
+        "scheduler.pipeline_pasos_impl._run_periodic", lambda _name, _ttl, fn: fn() or "ok"
+    )
+
+
+def test_el_paso_lanza_nombrando_el_modelo_retirado(canary, _sin_ventana):
+    """Un modelo ausente sale como fallo del paso: así llega el email, no solo el log."""
+    canary(NIM[1:], con_key=False)
+    with pytest.raises(RuntimeError, match=re.escape(NIM[0])):
+        _run_llm_models_canary()
+
+
+def test_el_paso_no_lanza_por_un_fallo_de_red(canary, _sin_ventana):
+    canary(OSError("DNS caído"))
+    assert _run_llm_models_canary() == "ok"

@@ -195,6 +195,18 @@ def test_sin_ponderar_cada_lista_pesa_lo_mismo(dos_listas, alpha):
     assert [[c["texto"] for c in d["chunks"]] for d in docs] == [[], ["fragmento del pliego"]]
 
 
+def test_lo_que_sale_en_las_dos_listas_suma_y_va_primero(api_db):
+    """Primero en las dos listas son dos sumandos iguales: no se pueden deduplicar."""
+    # El id va el último por orden alfabético, que es como se deshacen los empates.
+    _seed(("L-Z-AMBAS", "Servicios SAP"), ("L-VEC", "Gestión documental corporativa"))
+    _seed_chunk("L-Z-AMBAS", _vec(0))
+    _seed_chunk("L-VEC", _vec(1))
+
+    docs = _fusion()
+    assert [d["id_externo"] for d in docs] == ["L-Z-AMBAS", "L-VEC"]
+    assert float(docs[0]["rrf_score"]) == pytest.approx(2.0 / (RRF_K + 1))
+
+
 @pytest.mark.parametrize("alpha", [None, 0.5])
 def test_un_empate_no_se_ordena_segun_el_plan(dos_listas, alpha):
     ordenes = []

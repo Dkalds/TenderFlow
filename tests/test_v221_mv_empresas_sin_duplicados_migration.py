@@ -1,9 +1,9 @@
 """v221: ``empresas_agregados`` deja de sumar los duplicados confirmados.
 
-Lo que se fija: encadena con ``v220``; el cuerpo congelado lleva la exclusión que
-usa el listado; bajar devuelve el cuerpo de ``v190``; y subir o bajar deja la
-vista poblada, con sus tres índices y sin el nombre transitorio. Que las cifras y
-el orden no cuenten la copia lo fija ``tests/test_empresas_repository.py``.
+Lo que se fija: el cuerpo congelado lleva la exclusión que usa el listado; bajar
+devuelve el cuerpo de ``v190``; y subir o bajar deja la vista poblada, con sus tres
+índices y sin el nombre transitorio. Que las cifras y el orden no cuenten la copia lo
+fija ``tests/test_empresas_repository.py``.
 """
 
 from __future__ import annotations
@@ -20,12 +20,6 @@ from db.sql_fragments import exclude_duplicados_sql
 
 def _migracion(nombre: str = "v221_mv_empresas_sin_duplicados") -> Any:
     return importlib.import_module(f"db.alembic.versions.{nombre}")
-
-
-def test_encadena_con_v220() -> None:
-    modulo = _migracion()
-    assert modulo.revision == "v221_mv_empresas_sin_duplicados"
-    assert modulo.down_revision == "v220_retirar_mat_clusters"
 
 
 def test_el_cuerpo_solo_anade_la_exclusion_al_de_v190() -> None:

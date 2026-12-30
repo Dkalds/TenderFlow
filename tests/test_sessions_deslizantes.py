@@ -232,6 +232,19 @@ def test_purge_borra_sesiones_mas_alla_del_techo(tmp_db: object) -> None:
         assert c.execute("SELECT 1 FROM sessions").fetchone() is None
 
 
+def test_purge_borra_las_revocadas_y_las_caducadas_hace_mas_de_30_dias(tmp_db: object) -> None:
+    viva, hace_29, hace_31, revocada = (_crear(f"u{i}@example.com") for i in range(4))
+    ahora = datetime.now(UTC)
+    _envejecer(hace_29, expires_at=ahora - timedelta(days=29))
+    _envejecer(hace_31, expires_at=ahora - timedelta(days=31))
+    sesiones.revoke_session(revocada)
+
+    assert sesiones.purge_expired_sessions() == 2
+    with connect() as c:
+        quedan = {fila[0] for fila in c.execute("SELECT token_hash FROM sessions").fetchall()}
+    assert quedan == {sesiones._hash_token(viva), sesiones._hash_token(hace_29)}
+
+
 def test_revocar_es_idempotente_y_no_alcanza_a_otros_usuarios(tmp_db: object) -> None:
     ana, eva = crear_usuario("ana@example.com"), crear_usuario("eva@example.com")
     una, otra, de_eva = (sesiones.create_session(uid) for uid in (ana, ana, eva))

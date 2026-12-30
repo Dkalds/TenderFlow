@@ -22,12 +22,16 @@ from shared.public_ref import codificar_ref, decodificar_ref
         "a" * 300,
     ],
 )
-def test_la_ref_es_estable_segura_en_una_url_y_vuelve_al_id(id_externo: str) -> None:
+def test_la_ref_es_segura_en_una_url_y_vuelve_al_id(id_externo: str) -> None:
     ref = codificar_ref(id_externo)
-    assert ref == codificar_ref(id_externo)
     assert not set(ref) & set("/+= ")
     assert ref.isascii()
     assert decodificar_ref(ref) == id_externo
+
+
+def test_la_ref_de_un_expediente_no_cambia_entre_versiones() -> None:
+    """Las URLs ya indexadas llevan este valor: otra codificación las deja en 404."""
+    assert codificar_ref("PA-S 2026/000058") == "UEEtUyAyMDI2LzAwMDA1OA"
 
 
 @pytest.mark.parametrize(

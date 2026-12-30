@@ -475,7 +475,11 @@ def favoritos_desde_follows(
     """
     sql = (
         "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
-        "       f.created_at, f.organization_id, f.visibility, wi.nota, "
+        "       f.created_at, f.organization_id, f.visibility, "
+        # Por la fila de origen y no por `f`: el join es por `user_key`, que tras un
+        # cambio de correo puede traer la nota de quien tuvo antes esa clave.
+        "       CASE WHEN wi.user_id = %s OR (wi.user_id IS NULL "
+        "       AND wi.user_key = clave_legada_de_usuario(%s)) THEN wi.nota END AS nota, "
         "       l.titulo, l.importe, l.estado, l.fecha_publicacion, l.fecha_limite "
         "FROM follows f "
         "LEFT JOIN watchlist_items wi "
@@ -486,7 +490,7 @@ def favoritos_desde_follows(
         "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
         "ORDER BY f.created_at DESC, f.id DESC"
     )
-    params: list[object] = [organization_id, user_id, user_id]
+    params: list[object] = [user_id, user_id, organization_id, user_id, user_id]
     if limit is not None:
         sql += " LIMIT %s OFFSET %s"
         params.extend([max(1, int(limit)), max(0, int(offset))])

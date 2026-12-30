@@ -91,6 +91,42 @@ def test_una_observacion_por_unidad_de_compra(db, lotes, adjudicado, esperadas):
     ]
 
 
+def test_un_lote_de_dos_empresas_cuenta_su_presupuesto_una_vez(db):
+    """Ni en el dataset agregado ni en la baja real que se sirve del lote, que
+    tampoco mezcla otros lotes ni otros expedientes."""
+    with db.connect() as c:
+        ids = sembrar_expediente(c, "DOS", {"1": 90_000}, ("1", 40_000), ("1", 35_000))
+        otros = sembrar_expediente(
+            c, "OTRO", {"1": 90_000, "2": 10_000}, ("1", 80_000), ("2", 9_000)
+        )
+
+    agregado = {f["id_externo"]: f for f in MlDatasetRepository().pares_baja_agregada()}["DOS"]
+    assert (agregado["presupuesto_efectivo"], agregado["total_adjudicado"]) == (90_000, 75_000)
+
+    repo = PrediccionesRepository()
+    assert repo.baja_real_de_lote("DOS", ids["1"]) == {
+        "presupuesto": 90_000,
+        "total_adjudicado": 75_000,
+    }
+    assert repo.baja_real_de_lote("OTRO", otros["1"])["total_adjudicado"] == 80_000
+    lote = repo.lote_de("DOS", ids["1"])
+    assert lote is not None
+    assert (lote["id"], lote["numero"]) == (ids["1"], "1")
+
+    # El lote existe, pero es de otro expediente.
+    assert repo.baja_real_de_lote("OTRO", ids["1"]) is None
+    assert repo.lote_de("OTRO", ids["1"]) is None
+
+
+def test_la_baja_real_del_lote_exige_un_presupuesto_sin_iva(db):
+    """Con IVA en el denominador, la «baja» sería en parte el impuesto."""
+    with db.connect() as c:
+        ids = sembrar_expediente(c, "BRUTO", {"1": 90_000}, ("1", 75_000))
+        c.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE id = %s", (ids["1"],))
+
+    assert PrediccionesRepository().baja_real_de_lote("BRUTO", ids["1"]) is None
+
+
 def test_no_se_mezclan_bases_de_lote_ni_se_sustituye_la_suma_por_el_expediente(db):
     with db.connect() as c:
         lotes = {"1": 60_000, "2": 48_400}
@@ -238,7 +274,9 @@ def test_comparar_mae_p50_no_sustituye_nada(db):
     comparacion = comparar_mae_p50()
     assert comparacion["expediente"]["granularidad"] == "expediente"
     assert comparacion["lote"]["granularidad"] == "lote"
-    # Sin lotes, las dos vistas miden lo mismo.
+    # Sin lotes, las dos vistas miden lo mismo, y empatar no basta para cambiar.
+    assert comparacion["comparable"] is True
+    assert comparacion["delta_mae_p50"] == pytest.approx(0.0)
     assert comparacion["recomendacion"] == "mantener_agregado"
     assert cal_mod.GRANULARIDAD_SERVIDA == "expediente"
 

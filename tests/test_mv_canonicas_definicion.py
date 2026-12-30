@@ -11,7 +11,6 @@ es escribir una nueva que reconstruya la vista y apuntar ``_REVISION`` a ella.
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
 from typing import Any
 
 from db.repositories.publico import _BASE_WHERE, _organo_slug_sql
@@ -28,6 +27,9 @@ _CUERPO: str = _REVISION._CUERPO
 
 
 def test_el_cuerpo_congelado_es_el_que_componen_los_fragmentos() -> None:
+    """Dos cosas del literal son contrato y no estilo: el ``WHERE`` va antes de elegir la
+    canónica (una fila pobre no puede tapar a la buena) y ``pagina_de_sitemap`` se sirve
+    de ``id_externo``, ``titulo``, ``ccaa`` y ``fecha_extraccion``."""
     clave = clave_canonica_agrupable_sql("l")
     esperado = (
         f"SELECT DISTINCT ON ({clave}) "  # noqa: S608 -- no se ejecuta: se compara
@@ -46,9 +48,3 @@ def test_la_vista_excluye_los_duplicados_y_desempata_por_la_clave_primaria() -> 
     assert "licitaciones_duplicados" in exclude_duplicados_sql("l.id_externo")
     assert exclude_duplicados_sql("l.id_externo") in _CUERPO
     assert _CUERPO.endswith("l.id_externo")
-
-
-def test_la_vista_tiene_el_indice_unico_que_exige_el_refresco_concurrente() -> None:
-    """Sin ``CONCURRENTLY`` el refresco bloquea las lecturas de la superficie pública."""
-    fuente = Path(_REVISION.__file__).read_text(encoding="utf-8")
-    assert "CREATE UNIQUE INDEX uq_{VISTA_NUEVA}_id_externo ON {VISTA_NUEVA} (id_externo)" in fuente

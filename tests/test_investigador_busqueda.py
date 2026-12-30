@@ -250,10 +250,42 @@ def test_preparar(q: str, barra: dict[str, Any], ambito: Ambito, consulta: dict[
     assert {campo: getattr(entendida, campo) for campo in consulta} == consulta
 
 
+_COMPLETO = Ambito(
+    ccaa=("Madrid", "Galicia"),
+    ccaa_del_texto=("Andalucía",),
+    tecnologia=("SAP",),
+    fecha_desde="2026-01-01",
+    fecha_hasta="2026-12-31",
+    importe_min=1000.0,
+    importe_max=9000.0,
+    solo_abiertas=True,
+    cierre_desde="2026-02-01",
+    cierre_hasta="2026-02-28",
+    procedimiento=("1",),
+    organo=("AEAT",),
+)
+
+
 @pytest.mark.parametrize(
     ("ambito", "esperado"),
     [
         (Ambito(), {}),
+        (
+            _COMPLETO,
+            {
+                "ccaa": ["Madrid", "Galicia"],
+                "tecnologia": ["SAP"],
+                "fecha_desde": "2026-01-01",
+                "fecha_hasta": "2026-12-31",
+                "importe_min": 1000.0,
+                "importe_max": 9000.0,
+                "solo_abiertas": True,
+                "cierre_desde": "2026-02-01",
+                "cierre_hasta": "2026-02-28",
+                "procedimiento": ["1"],
+                "organo": ["AEAT"],
+            },
+        ),
         (
             Ambito(ccaa=("Madrid",), ccaa_del_texto=("Galicia",), solo_abiertas=True),
             {"ccaa": ["Madrid"], "solo_abiertas": True},
@@ -264,22 +296,10 @@ def test_preparar(q: str, barra: dict[str, Any], ambito: Ambito, consulta: dict[
             {"ccaa": ["Galicia", "Andalucía"]},
         ),
     ],
-    ids=["solo-lo-que-acota", "la-barra-manda-sobre-la-frase", "provincia"],
+    ids=["solo-lo-que-acota", "completo", "la-barra-manda-sobre-la-frase", "provincia"],
 )
 def test_filtros_de_fusion(ambito: Ambito, esperado: dict[str, Any]) -> None:
     assert filtros_de_fusion(ambito) == esperado
-
-
-_COMPLETO = Ambito(
-    ccaa=("Madrid", "Galicia"),
-    ccaa_del_texto=("Andalucía",),
-    tecnologia=("SAP",),
-    fecha_desde="2026-01-01",
-    fecha_hasta="2026-12-31",
-    importe_min=1000.0,
-    importe_max=9000.0,
-    solo_abiertas=True,
-)
 
 
 def test_los_filtros_de_fusion_son_argumentos_de_hybrid_search_docs() -> None:

@@ -15,7 +15,9 @@ from fastapi import Response
 
 from db.users import (
     CuentaDeOtroProveedorError,
+    CuentaDesactivadaError,
     create_user,
+    deactivate_user,
     get_or_create_oauth_user,
     get_user_by_email,
 )
@@ -123,6 +125,22 @@ def test_no_vincula_una_cuenta_de_otro_proveedor(tmp_db):
     assert error.value.proveedor_existente == "google"
     assert CORREO not in str(error.value)
     assert _identidad() == (uid, "google", "sub-de-google")
+
+
+def test_no_vincula_ni_reabre_una_cuenta_desactivada(db):
+    """Dada de baja y encontrada por el correo: el primer acceso con OAuth no la revive."""
+    uid = _cuenta_local()
+    deactivate_user(uid)
+
+    with pytest.raises(CuentaDesactivadaError):
+        get_or_create_oauth_user(email=CORREO, oauth_provider="google", oauth_sub="g")
+
+    with db.connect_read() as c:
+        filas = c.execute(
+            "SELECT id, oauth_provider, oauth_sub, password_hash, deactivated_at IS NOT NULL "
+            "FROM users"
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [(uid, None, None, _HASH_LOCAL, True)]
 
 
 @pytest.mark.parametrize("cuenta", [_cuenta_local, _cuenta_de_google], ids=["local", "otro-sub"])

@@ -76,11 +76,14 @@ describe("alta y baja optimistas", () => {
   });
 
   it("quita de la caché antes de que responda el DELETE", async () => {
-    const { responder } = fetchPendiente();
-    const { result, enCache } = montar(useRemoveWatchlistItem);
+    const { fetchMock, responder } = fetchPendiente();
+    const idExterno = "PA-S 2026/000058";
+    const { result, enCache } = montar(useRemoveWatchlistItem, [{ ...ITEMS[0], id_externo: idExterno }, ITEMS[1]]);
 
-    act(() => result.current.mutate("EXT-1"));
+    act(() => result.current.mutate(idExterno));
     await waitFor(() => expect(enCache()).toEqual([ITEMS[1]]));
+    // Sin escapar, la ruta no casa y el favorito no se puede quitar.
+    await waitFor(() => expect(pedidas(fetchMock)).toEqual(["DELETE /api/v1/watchlist/items/PA-S%202026%2F000058"]));
 
     responder(respuesta(204));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));

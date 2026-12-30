@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 import db.database as db_mod
 from tests.escenarios import abrir_sesion
 from tests.recorridos import exigir, navegador
 from tests.test_competitive import insert_contract, resolve
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def test_cu18_del_ranking_al_perfil_del_rival_y_a_vigilarlo(client, api_db):
