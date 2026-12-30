@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from sqlalchemy import Select, UnaryExpression, and_, func, or_, select
 
 from db.database import connect_read, fts_available
@@ -265,7 +263,7 @@ class ListadoMixin(FiltrosMixin):
             )
 
         # Query SA Core
-        base: Select[Any] = select(*_columnas_resumen()).select_from(licitaciones)
+        base: Select[*tuple[object, ...]] = select(*_columnas_resumen()).select_from(licitaciones)
         if clauses:
             base = base.where(and_(*clauses))
 
