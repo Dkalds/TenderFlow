@@ -58,7 +58,7 @@ Los recorridos completos de usuario, con su test, están en
 ## Puesta en marcha en local
 
 Requiere Python 3.14 (el de `.python-version`, el mismo de CI y producción),
-Node 22 para `web/` (la versión de CI y de `docker/Dockerfile.web`; el repo no
+Node 26 para `web/` (la versión de CI y de `docker/Dockerfile.web`; el repo no
 la fija con `engines`) y Docker para Postgres.
 
 ```bash
@@ -81,7 +81,7 @@ Para arrancar las piezas por separado:
 
 ```bash
 make api                            # FastAPI en modo desarrollo
-cd web && npm ci && cd ..
+cd web && npm ci && cd ..           # o `npm run instalar`: con Bun, más rápido
 make web-dev                        # Next.js en http://localhost:3000
 ```
 

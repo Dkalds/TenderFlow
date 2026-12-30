@@ -2,6 +2,7 @@ node_modules
 .next
 .vercel
 e2e
+playwright.config.ts
 coverage
 *.test.ts
 *.test.tsx
