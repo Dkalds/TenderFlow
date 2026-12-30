@@ -196,7 +196,7 @@ def extraer_puntuaciones(
     siempre al anterior del expediente (``PuntuacionesActaRepository.guardar``).
     El ``error`` solo suma al tope de reencolado si ``ultimo_intento``: los
     reintentos de la cola dentro de una pasada no lo agotan. Tampoco suma que la
-    plataforma no sirva el acta (:class:`JobSinReintento`: un intento por pasada):
+    plataforma no sirva ningún acta (:class:`JobSinReintento`: un intento por pasada):
     nadie más las descarga, y con el tope agotado no se leerían cuando vuelva.
     """
     from services.modelos_llm import modelo_para
@@ -263,6 +263,8 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
         motivo = _motivo_sin_texto(actas)
         if motivo:
             return _Lectura("sin_tabla", 0, error_detail=motivo)
+        # shortcut: con otra acta ya leída no se llega aquí y el ``sin_tabla`` sí
+        # suma al tope; mirarlo también allí cuando PLACSP sirva algún acta.
         if descarga.get("skipped") or any(fila.get("rechazado") for fila in actas):
             raise JobSinReintento(f"La plataforma no deja descargar el acta ({descarga})")
         raise RuntimeError(f"No se pudo descargar ni leer el acta del expediente ({descarga})")

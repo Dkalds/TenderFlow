@@ -156,7 +156,8 @@ Lo consume el mismo plano que hoy consume la cola en la API (ADR-028 §G).
 | Hay acta pero ninguna fila sobrevive | `sin_tabla` |
 | Todas las actas publicadas son escaneadas (`sin_texto`) o de un formato no soportado (`unsupported`) | `sin_tabla`, derivado del `status` guardado de cada documento, no del recuento de la descarga |
 | El expediente no tiene referencias `acta` | `sin_acta` (lo escribe el disparo, sin job) |
-| Proveedor caído, respuesta vacía, descarga fallida | `error`; reintento con el backoff de la cola hasta `jobs_max_intentos`, y el disparo lo reencola en cada pasada (atajo sin tope, registrado en el backlog) |
+| Proveedor caído, respuesta vacía, descarga fallida | `error`; reintento con el backoff de la cola hasta `jobs_max_intentos`, y el disparo lo reencola hasta 3 pasadas |
+| La plataforma no sirve el acta (cortafuegos o circuito abierto) | `error`; un intento por pasada, sin tope |
 
 Un acta escaneada o de un formato no soportado termina en `sin_tabla` con
 `error_detail` que lo dice. Un `sin_tabla` no es definitivo mientras quede un
