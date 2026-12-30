@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 import requests
 
 from config import settings
+from db.database import now_utc_iso
+from db.repositories.organo_adscripcion import FilaAdscripcion
 from db.upsert import Adjudicacion, Licitacion, Lote
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
@@ -46,6 +48,7 @@ from scraper.puerta_tecnologica import MOTIVO_SIN_SENAL as MOTIVO_SIN_SENAL
 from scraper.puerta_tecnologica import senal_tecnologica as senal_tecnologica
 from scraper.resilience import http_retry
 from services.classification import normalizar_estado
+from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import ANIO_MINIMO_PLAUSIBLE, es_fecha_plausible
 from shared.geo import nuts_to_ccaa
 from shared.sistema_contratacion import SistemaContratacion
@@ -417,6 +420,31 @@ def _marca_actualizacion(record: dict[str, object]) -> str | None:
     return marca if _ISO_DATE_PREFIX.match(marca) else None
 
 
+#: Organismo, departamento y ámbito: la jerarquía que publica PSCP, de abajo arriba.
+_CAMPOS_ORGANISMO = ("nom_organ", "nom_departament_ens", "nom_ambit")
+
+
+def adscripcion_de_registro(record: dict[str, object], visto_en: str) -> FilaAdscripcion | None:
+    """De quién depende el organismo de la fila, o ``None`` si no lo dice.
+
+    La clave es el nombre que queda en ``organo_contratacion``; si salió de otro
+    campo que ``nom_organ``, la fila no identifica a un organismo.
+    """
+    nombre, *superiores = (str(record.get(c) or "").strip() for c in _CAMPOS_ORGANISMO)
+    cadena = tuple(s for s in superiores if s)
+    if not nombre or not cadena:
+        return None
+    return FilaAdscripcion(
+        clave=f"{SOURCE_ID}:{nombre}",
+        nombre=nombre,
+        cadena=cadena,
+        actividades=(),
+        ministerio=ministerio_de(cadena),
+        sector=sector_de(nombre, cadena, ()),
+        visto_en=visto_en,
+    )
+
+
 def _fase_to_estado(fase: str | None) -> str | None:
     """Fase PSCP → código canónico, vía el normalizador compartido.
 
@@ -700,6 +728,20 @@ class PscpConnector:
                     break
         return encontrados
 
+    def leer_organismos(self) -> list[FilaAdscripcion]:
+        """Todos los organismos del dataset, agrupados por el servidor en una petición."""
+        campos = ",".join(_CAMPOS_ORGANISMO)
+        resp = _pedir_pagina(
+            self._session,
+            self._resource_url,
+            params={"$select": campos, "$group": campos, "$limit": "50000"},
+            headers={"X-App-Token": self.app_token} if self.app_token else {},
+        )
+        ahora = now_utc_iso()
+        filas = [f for r in resp.json() if (f := adscripcion_de_registro(r, ahora)) is not None]
+        # Unos pocos salen con y sin departamento: vale la fila que lo trae.
+        return list({f.clave: f for f in sorted(filas, key=lambda f: len(f.cadena))}.values())
+
     # ── parse ────────────────────────────────────────────────────────────
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
@@ -842,6 +884,11 @@ class PscpConnector:
             adjudicaciones=adjudicaciones,
             lotes=lotes,
             acumular_lotes=lote_numero is not None,
+            adscripcion=(
+                adscripcion_de_registro(record, lic.fecha_actualizacion_fuente)
+                if lic.fecha_actualizacion_fuente
+                else None
+            ),
         )
 
     def _fecha_adjudicacion_plausible(
