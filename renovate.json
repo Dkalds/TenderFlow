@@ -3,7 +3,8 @@
   "description": [
     "Actualizaciones de versión de todo el repo. Sustituye a las version updates de Dependabot (.github/dependabot.yml las deja a cero y conserva sus ignore para las security updates).",
     "Por qué Renovate: recompila los cuatro lockfiles con el mismo `uv pip compile` de `make lock` (Dependabot borraba el pin de setuptools y los `# via` de api/pipeline en cada PR), no ensancha los techos de los .in y mueve a la vez el pin de una herramienta y el `rev` de su hook de pre-commit.",
-    "Se fusiona solo (ADR-042), con TODOS los checks del PR en verde y pasado el `minimumReleaseAge`: parches y menores de Python y de la web, las acciones de GitHub y los digests de los Dockerfile. Lo demás lo fusiona una persona: mayores, menores de una 0.x, lo que carga modelos entrenados, credenciales y cifrado, la capa de BD, las herramientas de lint y las acciones de terceros. Un parche de seguridad sigue la misma regla, sin esperar la antigüedad.",
+    "Se fusiona solo (ADR-042 y ADR-047), con TODOS los checks del PR en verde y pasado el `minimumReleaseAge`: parches y menores de Python y de la web (7 días), sus mayores (14), lo que carga modelos entrenados (14, y el job `puntuacion` de ci.yml), credenciales, cifrado y capa de BD (30), las acciones de GitHub y los digests de los Dockerfile (7). Lo demás lo fusiona una persona: menores de una 0.x, mayores de acciones y de imágenes, las herramientas de lint y las acciones de terceros. Un parche de seguridad sigue la misma regla, sin esperar la antigüedad.",
+    "Las mayores entran de una en una: cada una tiene su PR (las reglas de grupo son solo de menores y parches; un monorepo se mueve junto) y Renovate fusiona como mucho un PR por pasada.",
     "`platformAutomerge` va apagado a propósito: con él fusiona GitHub en cuanto pasan los checks obligatorios de master, que son dos (tests y E2E), aunque lint, tipos o el escaneo de la imagen estén en rojo. Apagado, fusiona Renovate, que los espera a todos.",
     "Un grupo solo se fusiona solo si todo lo que lleva puede: por eso lo excluido tiene grupo propio.",
     "El `minimumReleaseAge` de las packageRules con `matchPackageNames` repite el global a propósito: la regla de Semgrep `renovate-missing-minimum-release-age` (security.yml) no ve el de arriba y marca cada una (issue #470)."
@@ -63,12 +64,11 @@
       "automerge": true
     },
     {
-      "description": "En una 0.x la menor puede romper la API: a mano.",
-      "matchManagers": ["pip-compile"],
-      "matchUpdateTypes": ["minor"],
-      "matchCurrentVersion": "/^0\\./",
-      "groupName": "python 0.x minor",
-      "automerge": false
+      "description": "Mayores de Python y de la web: solas, sin grupo, con dos semanas publicadas.",
+      "matchManagers": ["pip-compile", "npm"],
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "14 days",
+      "automerge": true
     },
     {
       "description": "Frontend: mismo comportamiento que tenía Dependabot (sube el rango de package.json y el lock).",
@@ -112,8 +112,9 @@
       "automerge": true
     },
     {
-      "description": "A mano: lo que carga los modelos entrenados (un .pkl de otra versión puede no abrir o predecir otra cosa), credenciales y cifrado (httpx2 canjea el código de OAuth), y la capa de BD.",
+      "description": "Lo que carga los modelos entrenados: un .pkl de otra versión puede no abrir o predecir otra cosa. El job `puntuacion` de ci.yml lo compara; su lista es la de scripts/comparar_puntuacion.py. Una mayor sigue la regla general de mayores, también con ese job.",
       "matchManagers": ["pip-compile"],
+      "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": [
         "scikit-learn",
         "numpy",
@@ -123,7 +124,17 @@
         "lightgbm",
         "statsmodels",
         "onnxruntime",
-        "tokenizers",
+        "tokenizers"
+      ],
+      "minimumReleaseAge": "14 days",
+      "groupName": "python modelos",
+      "automerge": true
+    },
+    {
+      "description": "Credenciales y cifrado (httpx2 canjea el código de OAuth) y la capa de BD: 30 días, y el E2E de acceso (web/e2e/login.spec.ts), que corre en todos los PR.",
+      "matchManagers": ["pip-compile"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchPackageNames": [
         "argon2-cffi",
         "argon2-cffi-bindings",
         "bcrypt",
@@ -138,8 +149,38 @@
         "sqlalchemy",
         "alembic"
       ],
-      "minimumReleaseAge": "7 days",
-      "groupName": "python a mano (modelos, credenciales y BD)",
+      "minimumReleaseAge": "30 days",
+      "groupName": "python credenciales y BD",
+      "automerge": true
+    },
+    {
+      "description": "Sus mayores: la misma lista, sin grupo para que cada una tenga su PR.",
+      "matchManagers": ["pip-compile"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "argon2-cffi",
+        "argon2-cffi-bindings",
+        "bcrypt",
+        "cryptography",
+        "pyjwt",
+        "httpx2",
+        "httpcore2",
+        "mcp",
+        "psycopg",
+        "psycopg-binary",
+        "psycopg-pool",
+        "sqlalchemy",
+        "alembic"
+      ],
+      "minimumReleaseAge": "30 days",
+      "automerge": true
+    },
+    {
+      "description": "En una 0.x la menor puede romper la API: a mano. Va detrás de los grupos de arriba para que también valga en ellos.",
+      "matchManagers": ["pip-compile"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^0\\./",
+      "groupName": "python 0.x minor",
       "automerge": false
     },
     {
@@ -168,7 +209,7 @@
       "description": "scikit-learn 1.9.x: regresión de HistGradientBoostingRegressor con una columna numérica 100% NaN. La 1.10 no se veta: su PR tiene que pasar tests/test_s3_feature_todo_nan.py.",
       "matchManagers": ["pip-compile"],
       "matchPackageNames": ["scikit-learn"],
-      "minimumReleaseAge": "7 days",
+      "minimumReleaseAge": "14 days",
       "allowedVersions": "!/^1\\.9\\./"
     },
     {
