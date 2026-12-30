@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { plazoPresentacion } from "../plazo";
+import { enPlazoDelHub, plazoPresentacion } from "../plazo";
+
+it("un índice de hubs atrasado no da más en plazo que anuncios tiene la página", () => {
+  expect(enPlazoDelHub({ en_plazo: 12 }, [], 9)).toBe(9);
+  expect(enPlazoDelHub({ en_plazo: 4 }, [], 9)).toBe(4);
+});
 
 describe("plazoPresentacion", () => {
   const HOY = new Date("2026-08-28T10:00:00+02:00");

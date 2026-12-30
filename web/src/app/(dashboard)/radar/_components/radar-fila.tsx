@@ -241,10 +241,10 @@ export function RadarFila({
         )}
       </div>
 
-      {/* En la ficha, importe, plazo y acciones comparten línea. Por debajo de
-          390 px se aprietan los huecos y la barra para que siga cabiendo; un
-          importe más largo baja las acciones a la suya. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-[389px]:gap-x-2 lg:contents">
+      {/* En la ficha, importe, plazo y acciones comparten línea. En móvil se
+          aprietan los huecos y la barra para que quepan con «339,2 mil €»; en
+          una pantalla más estrecha las acciones bajan a la suya. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-sm:gap-x-2 lg:contents">
         <span className="tf-tnum text-tf-body font-semibold lg:text-right">
           {formatCompactCurrency(tender.importe)}
         </span>
@@ -256,7 +256,7 @@ export function RadarFila({
           <BarraPct
             pct={plazo?.pct ?? 0}
             color="currentColor"
-            className={cn("h-0.5 w-14 rounded-sm max-[389px]:w-10", tonoDelPlazo)}
+            className={cn("h-0.5 w-14 rounded-sm max-sm:w-10", tonoDelPlazo)}
           />
         </div>
 

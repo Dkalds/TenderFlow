@@ -7,13 +7,11 @@
  * **Sigue existiendo aunque ya haya tareas, y no es una duplicación.** Desde
  * C6.1 `next_action` se *deriva* de la tarea abierta más urgente: crear,
  * completar o borrar una tarea la recalcula la API
- * (`services/pursuit_tasks.py`). Pero editarla a mano sigue siendo posible y es
- * lo que sostiene dos casos reales: la oportunidad que todavía no tiene ninguna
- * tarea —escribir aquí el siguiente paso es más barato que abrir una ficha de
- * tarea— y la que necesita una nota que no es una tarea asignable a nadie.
- * Guardar aquí **pisa** el valor derivado hasta que la siguiente tarea lo
- * recalcule; por eso la fila de esa acción manual aparece en la agenda con
- * `tarea_id` nulo.
+ * (`db/repositories/pursuit_tasks.py`). Editarla a mano es para la oportunidad que
+ * todavía no tiene ninguna abierta: escribir aquí el siguiente paso es más
+ * barato que abrir una ficha de tarea, y su fila sale en la agenda con
+ * `tarea_id` nulo. Con tareas abiertas la API responde un conflicto en vez de
+ * pisar lo derivado: lo que se edita entonces es la tarea.
  *
  * Va como componente aparte y montado con `key` por selección/versión: cambiar
  * de fila remonta el editor con el valor del servidor, sin efectos que

@@ -44,9 +44,12 @@ interface AdjudicatarioEntry {
   importe: number;
 }
 
-interface EstacionalidadEntry {
+export interface EstacionalidadEntry {
   mes_numero: number;
+  /** La media redondeada a un entero: solo se pinta si falta `media`. */
   count: number;
+  /** La media sin redondear; una API anterior al campo no la trae. */
+  media?: number | null;
 }
 
 const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -251,7 +254,12 @@ export function OrganosEstacionalidadChart({ data, height = 200 }: { data: Estac
           labelFormatter={(m) => MONTH_LABELS[(m as number) - 1] ?? String(m)}
           formatter={(v) => [formatNumber(v as number), "Media de licitaciones"]}
         />
-        <Bar dataKey="count" fill={CHART_SERIES[0]} maxBarSize={24} radius={[4, 4, 0, 0]} />
+        <Bar
+          dataKey={(mes: EstacionalidadEntry) => mes.media ?? mes.count}
+          fill={CHART_SERIES[0]}
+          maxBarSize={24}
+          radius={[4, 4, 0, 0]}
+        />
       </BarChart>
     </LienzoGrafico>
   );

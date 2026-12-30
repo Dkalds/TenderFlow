@@ -1,15 +1,24 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
-import { cambioDeDecision, type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import { decisionLabel } from "@/components/pursuits/pursuit-presenters";
 import { useUpdatePursuit, type Pursuit, type PursuitDecision } from "@/hooks/use-pursuits";
 import { EMPTY, cn, formatDate } from "@/lib/utils";
+
+// Solo se pinta antes de la fase «Decisión»: su popover no viaja con la ficha.
+const DecidirYa = dynamic(() => import("./decidir-ya").then((modulo) => modulo.DecidirYa), {
+  loading: () => (
+    <Button type="button" variant="tinted" size="sm" disabled>
+      Decidir ya
+    </Button>
+  ),
+});
 
 const OPCIONES: readonly PursuitDecision[] = ["go", "no_go"];
 
@@ -66,10 +75,6 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
     });
   };
 
-  const decidirYa = (tomada: Decision, alGuardar: () => void) => {
-    actualizar.mutate(cambioDeDecision(tomada, pursuit.version), { onSuccess: alGuardar });
-  };
-
   if (todaviaNo) {
     return (
       <section
@@ -84,7 +89,11 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
         <p className="text-muted-foreground text-tf-meta flex-1 basis-48">
           Se toma en la fase «Decisión», o antes si ya está claro.
         </p>
-        <DecidirGoNoGo etiqueta="Decidir ya" guardando={actualizar.isPending} onGuardar={decidirYa} />
+        <DecidirYa
+          version={pursuit.version}
+          guardando={actualizar.isPending}
+          onGuardar={(cambio, alGuardar) => actualizar.mutate(cambio, { onSuccess: alGuardar })}
+        />
       </section>
     );
   }

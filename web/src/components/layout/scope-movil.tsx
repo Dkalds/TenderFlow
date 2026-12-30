@@ -45,11 +45,15 @@ export interface BarraAmbitoMovilProps {
  */
 export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
   const { chips, recuento, fueraDeAmbito, onAbrir } = props;
-  // Abierta en esta ruta: el editor enlaza a Licitaciones y la barra no se
-  // desmonta al navegar, así que la hoja se quedaba encima de la otra pantalla.
+  // El editor enlaza a Licitaciones y la barra no se desmonta al navegar: se
+  // cierra al cambiar de ruta, y no vuelve a abrirse sola al regresar.
   const pathname = usePathname();
-  const [abiertaEn, setAbiertaEn] = React.useState<string | null>(null);
-  const abierta = abiertaEn !== null && abiertaEn === pathname;
+  const [abierta, setAbierta] = React.useState(false);
+  const [rutaVista, setRutaVista] = React.useState(pathname);
+  if (rutaVista !== pathname) {
+    setRutaVista(pathname);
+    setAbierta(false);
+  }
   // Se monta al abrirla por primera vez y se queda montada: así anima también
   // al cerrarse.
   const [montada, setMontada] = React.useState(false);
@@ -65,7 +69,7 @@ export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
         onClick={() => {
           onAbrir();
           setMontada(true);
-          setAbiertaEn(pathname);
+          setAbierta(true);
         }}
         className="tf-pressable border-border bg-card text-tf-meta flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-left md:hidden"
       >
@@ -84,9 +88,7 @@ export function BarraAmbitoMovil(props: BarraAmbitoMovilProps) {
         <ChevronDown className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
       </button>
 
-      {montada && (
-        <HojaAmbito {...props} open={abierta} onOpenChange={(abrir) => setAbiertaEn(abrir ? pathname : null)} />
-      )}
+      {montada && <HojaAmbito {...props} open={abierta} onOpenChange={setAbierta} />}
     </>
   );
 }

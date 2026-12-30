@@ -2,7 +2,7 @@ import { filterParamsFromSearch, type SearchParamsServidor } from "@/lib/filter-
 import { licitacionKeys, licitacionesKeys } from "@/lib/query-keys";
 import type { ConsultaServidor } from "@/lib/server-prefetch";
 import { PAGE_SIZE, buildQueryParams } from "../_hooks/detalle-table-model";
-import { cierreParams, ordenInicial } from "./cierre";
+import { cierreParams } from "./cierre";
 
 /** Parámetro de la URL con la ficha abierta (`?lic=<id_externo>`). */
 export const PARAMETRO_FICHA = "lic";
@@ -20,10 +20,9 @@ function leer(search: SearchParamsServidor, clave: string): string | null {
  * Las dos dependen solo de la URL, que el servidor lee igual que el navegador:
  * el ámbito global (`filterParamsFromSearch`, la misma derivación que
  * `useFilterParams`), el recorte por ventana de cierre (`cierreParams`) y la
- * página de entrada, que es la primera, con `with_total` y el orden de partida
- * (`ordenInicial`; `buildQueryParams` con el estado inicial de
- * `useDetalleTableState`). La clave y la ruta salen de las mismas funciones que
- * `useDetalleQueries`.
+ * página de entrada, que es la primera, sin orden y con `with_total`
+ * (`buildQueryParams` con el estado inicial de `useDetalleTableState`). La
+ * clave y la ruta salen de las mismas funciones que `useDetalleQueries`.
  *
  * Fuera quedan, a propósito:
  *
@@ -45,7 +44,7 @@ export function consultasDetalle(search: SearchParamsServidor): ConsultaServidor
   const params = buildQueryParams({
     filterParams: filtros,
     pagination: { pageIndex: 0, pageSize: PAGE_SIZE },
-    sorting: ordenInicial(filtros),
+    sorting: [],
   });
   const consultas: ConsultaServidor[] = [
     {

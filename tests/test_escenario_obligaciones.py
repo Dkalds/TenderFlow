@@ -4,18 +4,17 @@ from __future__ import annotations
 
 import json
 import threading
-import time
 from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from db.database import connect, connect_read
+from db.database import connect
 from db.repositories.pursuits import PursuitRepository
 from services.obligaciones_contrato import cambiar_obligacion
 from shared.dates import hoy_peninsular
 from shared.dto import ObligacionCambio
-from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.escenarios import Sesion, abrir_sesion, esperar_a, sembrar_licitacion
 from tests.recorridos import (
     abrir_oportunidad,
     crear_equipo,
@@ -64,9 +63,7 @@ def _tareas_en_agenda(sesion: Sesion) -> list[tuple[str, str | None]]:
 def test_fechar_una_obligacion_conserva_la_accion_escrita_a_mano(client, api_db):
     """La tarea de la revisión también deriva ``next_action`` y la habría sustituido."""
     sesion, pursuit_id, base = _contrato(client, con_ficha=False)
-    PursuitRepository().set_next_action_derivada(
-        sesion.organization_id, pursuit_id, titulo="Llamar al órgano", vence=_dia(2)
-    )
+    mover(sesion, pursuit_id, next_action="Llamar al órgano", next_action_due=_dia(2))
 
     exigir(sesion.post(base, json={"titulo": "Informe", "proxima_revision": _dia(3)}))
 
@@ -80,14 +77,54 @@ def test_fechar_una_obligacion_conserva_la_accion_escrita_a_mano(client, api_db)
 def test_una_obligacion_sin_fecha_no_borra_la_accion_escrita_a_mano(client, api_db):
     """Sin tarea que derivar, la próxima acción se queda como estaba."""
     sesion, pursuit_id, base = _contrato(client, con_ficha=False)
-    PursuitRepository().set_next_action_derivada(
-        sesion.organization_id, pursuit_id, titulo="Llamar al órgano", vence=_dia(2)
-    )
+    mover(sesion, pursuit_id, next_action="Llamar al órgano", next_action_due=_dia(2))
 
     exigir(sesion.post(base, json={"titulo": "Informe"}))
 
     detalle = exigir(sesion.get(f"/pursuits/{pursuit_id}"))
     assert (detalle["next_action"], detalle["next_action_due"]) == ("Llamar al órgano", _dia(2))
+
+
+def test_registrar_la_revision_no_resucita_su_tarea_renombrada(client, api_db):
+    """Al cerrarla en el mismo cambio, su título seguía en ``next_action`` y pasaba por manual."""
+    sesion, pursuit_id, base = _contrato(client, con_ficha=False)
+    alta = {"titulo": "Informe", "proxima_revision": _dia(0)}
+    clave = exigir(sesion.post(base, json=alta))["vigentes"][0]["clave"]
+    tareas = f"/pursuits/{pursuit_id}/tasks"
+    [tarea] = exigir(sesion.get(tareas))
+    exigir(sesion.patch(f"{tareas}/{tarea['id']}", json={"titulo": "Pedir el informe a Ana"}))
+
+    revision = {"fecha": _dia(0), "cumple": True, "proxima_revision": _dia(30)}
+    exigir(sesion.post(f"{base}/{clave}/revisiones", json=revision))
+
+    assert [(t["titulo"], t["estado"]) for t in exigir(sesion.get(tareas))] == [
+        ("Revisar: Informe", "pendiente"),
+        ("Pedir el informe a Ana", "hecha"),
+    ]
+    detalle = exigir(sesion.get(f"/pursuits/{pursuit_id}"))
+    assert (detalle["next_action"], detalle["next_action_due"]) == ("Revisar: Informe", _dia(30))
+
+
+def test_la_accion_a_mano_no_se_guarda_con_tareas_abiertas(client, api_db):
+    """La siguiente tarea la habría borrado sin aviso: es un conflicto, no un guardado."""
+    sesion, pursuit_id, base = _contrato(client, con_ficha=False)
+    exigir(sesion.post(base, json={"titulo": "Informe", "proxima_revision": _dia(3)}))
+    antes = exigir(sesion.get(f"/pursuits/{pursuit_id}"))
+
+    for cambio in ({"next_action": "Llamar al órgano"}, {"next_action_due": _dia(9)}):
+        assert "tareas abiertas" in mover(sesion, pursuit_id, 409, **cambio)["detail"]
+    assert exigir(sesion.get(f"/pursuits/{pursuit_id}")) == antes
+
+    # Reenviarla sin tocarla no es cambiarla.
+    igual = {"next_action": antes["next_action"], "next_action_due": antes["next_action_due"]}
+    assert mover(sesion, pursuit_id, awarded_amount_eur=190_000, **igual)["next_action"] == (
+        "Revisar: Informe"
+    )
+
+    [tarea] = exigir(sesion.get(f"/pursuits/{pursuit_id}/tasks"))
+    exigir(sesion.patch(f"/pursuits/{pursuit_id}/tasks/{tarea['id']}", json={"estado": "hecha"}))
+    escrita = mover(sesion, pursuit_id, next_action="Llamar al órgano")
+    assert escrita["next_action"] == "Llamar al órgano"
 
 
 def test_cu49_del_pliego_a_la_revision_con_penalizacion(client, api_db):
@@ -198,7 +235,7 @@ def test_cu49_dos_personas_a_la_vez_dejan_una_sola_revision(
     def anotar_y_ceder(*args: Any, **kwargs: Any) -> None:
         if threading.current_thread() is hilo_a and hilo_b.ident is None:
             hilo_b.start()
-            _esperar_a(hilo_b)
+            esperar_a(hilo_b)
         anotar(*args, **kwargs)
 
     monkeypatch.setattr(PursuitRepository, "_append_event", staticmethod(anotar_y_ceder))
@@ -217,20 +254,6 @@ def test_cu49_dos_personas_a_la_vez_dejan_una_sola_revision(
             'AND payload_json LIKE \'%%"accion": "vigente"%%\''
         ).fetchone()
     assert aceptaciones[0] == 1
-
-
-def _esperar_a(hilo: threading.Thread) -> None:
-    """Vuelve cuando ``hilo`` acabó o hay una sesión esperando un cerrojo."""
-    limite = time.monotonic() + 10
-    while hilo.is_alive() and time.monotonic() < limite:
-        with connect_read() as c:
-            [esperando] = c.execute(
-                "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                "AND datname = current_database() AND query ILIKE '%%pursuits%%'"
-            ).fetchone()
-        if esperando:
-            return
-        time.sleep(0.05)
 
 
 def test_cu49_completar_la_tarea_no_es_haber_revisado(client, api_db):

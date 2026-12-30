@@ -81,6 +81,14 @@ describe("ProximaAccion — sin tareas", () => {
     ]);
   });
 
+  it("guardar otro bloque de la ficha no borra lo que se está escribiendo", async () => {
+    const { rerender } = montar(oportunidad(), []);
+    pulsar("Añadir");
+    fireEvent.change(await screen.findByLabelText("Qué toca hacer"), { target: { value: "Llamar" } });
+    rerender(<Ficha pursuit={oportunidad({ version: 5 })} />);
+    expect(screen.getByLabelText("Qué toca hacer")).toHaveValue("Llamar");
+  });
+
   it("Escape la cierra sin guardar", async () => {
     const { fetchMock } = montar(oportunidad(), []);
     pulsar("Añadir");
@@ -125,6 +133,19 @@ describe("ProximaAccion — la primera tarea abierta", () => {
         { titulo: "Pedir el DEUC firmado", vence: null, limpiar_vence: true, limpiar_responsable: false },
       ],
     ]);
+  });
+
+  it("solo manda lo que se cambió: la fecha que otra persona haya puesto entretanto se queda", async () => {
+    const { fetchMock } = montar(CON_TAREA, [tarea({ vence: "2026-10-01" })]);
+    pulsar("Editar");
+    fireEvent.change(await screen.findByLabelText("Qué toca hacer"), { target: { value: "Pedir el DEUC firmado" } });
+    pulsar("Guardar");
+    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
+    expect(escrituras(fetchMock)[0][2]).toEqual({
+      titulo: "Pedir el DEUC firmado",
+      limpiar_vence: false,
+      limpiar_responsable: false,
+    });
   });
 
   it("se completa desde aquí, y se puede deshacer", async () => {

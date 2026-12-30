@@ -253,8 +253,8 @@ def asignar_kit_de_pursuit(
     una con el nombre del documento y se anota el vínculo en el ledger.
 
     Pasa por el servicio de tareas y no por su repositorio: la comprobación de
-    que el responsable es miembro activo y la derivación de ``next_action``
-    viven allí, y duplicarlas aquí sería el segundo sitio donde olvidarlas.
+    que el responsable es miembro activo vive allí, y duplicarla aquí sería el
+    segundo sitio donde olvidarla.
     """
     from services.kit_presentacion import anotar_tarea
     from services.pursuit_tasks import create_task, update_task

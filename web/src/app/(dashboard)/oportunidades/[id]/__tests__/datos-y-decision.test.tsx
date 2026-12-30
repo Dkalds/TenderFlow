@@ -144,14 +144,19 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
 describe("DecisionComite", () => {
   const motivar = (value: string) =>
     fireEvent.change(screen.getByLabelText("Motivo de la decisión"), { target: { value } });
+  /** Llega en su propio trozo: hasta entonces el botón está, pero desactivado. */
+  const decidirYa = async () => {
+    await waitFor(() => expect(screen.getByRole("button", { name: "Decidir ya" })).toBeEnabled());
+    pulsar("Decidir ya");
+  };
 
-  it("antes de «Decisión» es una línea, y también se puede decidir ya: el GO salta a preparar la oferta", () => {
+  it("antes de «Decisión» es una línea, y también se puede decidir ya: el GO salta a preparar la oferta", async () => {
     render(<DecisionComite pursuit={oportunidad()} />);
     expect(screen.getByText(/Se toma en la fase «Decisión»/)).toBeInTheDocument();
     expect(screen.queryByText("Sin decidir todavía.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "GO" })).not.toBeInTheDocument();
 
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("GO");
     motivar("Encaja con la práctica");
     pulsar("Guardar decisión");
@@ -166,9 +171,9 @@ describe("DecisionComite", () => {
     ["sin_capacidad", "Sin capacidad"],
     // El motivo de la decisión dice lo que se pulsó, no el nombre del informe.
     ["no_presentada", "Se nos pasó"],
-  ])("en un NO-GO basta con marcar la causa (%s)", (codigo, etiqueta) => {
+  ])("en un NO-GO basta con marcar la causa (%s)", async (codigo, etiqueta) => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("NO-GO");
     pulsar(etiqueta);
     pulsar("Guardar decisión");
@@ -179,9 +184,9 @@ describe("DecisionComite", () => {
     );
   });
 
-  it("y el NO-GO anticipado la retira", () => {
+  it("y el NO-GO anticipado la retira", async () => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("NO-GO");
     // «Otro» no explica nada: es la única causa que pide el motivo escrito.
     pulsar("Otro");

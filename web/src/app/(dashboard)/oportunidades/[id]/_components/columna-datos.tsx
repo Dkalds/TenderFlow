@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { FichaDatos, type CampoDeDatos } from "./ficha-datos";
 import { ProximaAccion } from "./proxima-accion";
@@ -25,7 +26,7 @@ export function ColumnaDatos({
 }: {
   pursuit: Pursuit;
   editando: Editable | null;
-  onEditar: (campo: Editable | null) => void;
+  onEditar: React.Dispatch<React.SetStateAction<Editable | null>>;
 }) {
   return (
     <aside
@@ -39,7 +40,8 @@ export function ColumnaDatos({
         key={pursuit.id}
         pursuit={pursuit}
         editando={editando === "proxima"}
-        onEditar={(abierto) => onEditar(abierto ? "proxima" : null)}
+        // Se cierra al acabar de guardar, y para entonces puede haber otra celda abierta.
+        onEditar={(abierto) => onEditar(abierto ? "proxima" : (actual) => (actual === "proxima" ? null : actual))}
       />
     </aside>
   );

@@ -67,15 +67,16 @@ export function ProximaAccion({
           ? "Vence hoy"
           : `Vence en ${plazo.dias} d`;
 
-  const guardar = (accion: Accion) => {
+  const guardar = (accion: Accion, alAbrir: Accion) => {
     if (tarea) {
+      // La tarea no lleva versión: mandar lo que no se tocó desharía lo que otra
+      // persona cambió mientras esto estaba abierto.
       actualizarTarea.mutate(
         {
           pursuitId: pursuit.id,
           taskId: tarea.id,
-          titulo: accion.texto,
-          vence: accion.vence,
-          limpiar_vence: !accion.vence,
+          ...(accion.texto !== alAbrir.texto && { titulo: accion.texto }),
+          ...(accion.vence !== alAbrir.vence && { vence: accion.vence, limpiar_vence: !accion.vence }),
         },
         { onSuccess: alGuardar },
       );
@@ -121,8 +122,9 @@ export function ProximaAccion({
         // Sin la lista no se sabe si lo que se edita es una tarea o el texto a mano.
         consulta.data ? (
           <Formulario
-            // Un dato nuevo del servidor vuelve a sembrar los campos.
-            key={tarea ? `tarea-${tarea.id}` : pursuit.version}
+            // A mano, solo vuelve a sembrar los campos si cambió la propia acción:
+            // con la versión, guardar otro bloque de la ficha borraba lo escrito.
+            key={tarea ? `tarea-${tarea.id}` : JSON.stringify([pursuit.next_action, pursuit.next_action_due])}
             inicial={{ texto: texto ?? "", vence: vence ?? null }}
             deTarea={tarea != null}
             guardando={actualizar.isPending || actualizarTarea.isPending}
@@ -207,9 +209,11 @@ function Formulario({
   /** Una tarea no puede quedarse sin título; el texto a mano sí se puede borrar. */
   deTarea: boolean;
   guardando: boolean;
-  onGuardar: (accion: Accion) => void;
+  /** `alAbrir` es lo que enseñaba el formulario al abrirse, no lo último del servidor. */
+  onGuardar: (accion: Accion, alAbrir: Accion) => void;
   onCancelar: () => void;
 }) {
+  const [alAbrir] = React.useState(inicial);
   const [texto, setTexto] = React.useState(inicial.texto);
   const [vence, setVence] = React.useState(inicial.vence ?? "");
   const accionId = React.useId();
@@ -227,7 +231,7 @@ function Formulario({
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        onGuardar({ texto: texto.trim(), vence: vence || null });
+        onGuardar({ texto: texto.trim(), vence: vence || null }, alAbrir);
       }}
     >
       <Field label="Qué toca hacer" htmlFor={accionId}>

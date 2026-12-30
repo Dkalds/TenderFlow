@@ -197,7 +197,7 @@ def test_la_estacionalidad_cuenta_las_fechas_de_otro_formato(tmp_db) -> None:
 
     # Tres publicaciones en los dos abriles del tramo. Con la fecha con hora
     # descartada, como hacía pandas, saldría 2 / 2 = 1.
-    assert {e.mes_numero: e.count for e in result.estacionalidad}[4] == 1.5
+    assert {e.mes_numero: (e.count, e.media) for e in result.estacionalidad}[4] == (2, 1.5)
 
 
 def test_peso_del_comprador_exige_cinco_pesos_conocidos(tmp_db) -> None:

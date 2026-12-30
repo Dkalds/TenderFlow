@@ -25,7 +25,7 @@ import type {
   Schemas,
   SimilaresResult,
 } from "@/lib/api-types";
-import { analyticsKeys, licitacionKeys } from "@/lib/query-keys";
+import { licitacionKeys, radarKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 const LIMITE_SIMILARES = 5;
@@ -49,14 +49,15 @@ export function useLicitacion(id: string | null) {
  * ya la traiga. `puntuada` es `null` si el scoring no la conoce.
  *
  * Va aparte de la ficha, que no la espera: si falla, la ficha sale sin ella.
+ * `tecnologia` es la que puntúa en la lista de al lado, para que las dos digan lo mismo.
  */
-export function usePuntuacion(id: string | null) {
+export function usePuntuacion(id: string | null, tecnologia?: string) {
   const organizationId = useActiveOrganizationId();
   return useQuery({
-    queryKey: analyticsKeys.scoringBatch(organizationId, id ? [id] : []),
+    queryKey: radarKeys.scoringBatch(organizationId, id ? [id] : [], tecnologia),
     queryFn: ({ signal }) =>
       fetchWithAuth<Schemas["ScoringResult"]>(
-        conOrganizacion("/api/v1/analytics/scoring", organizationId, { ids: id! }),
+        conOrganizacion("/api/v1/analytics/scoring", organizationId, { ids: id!, ...(tecnologia && { tecnologia }) }),
         { signal },
       ),
     enabled: Boolean(id) && organizacionResuelta(organizationId),

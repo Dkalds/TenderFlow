@@ -29,6 +29,7 @@ export function useRadarDescartadas(
   visible: boolean,
   restore: (id: string) => void,
   equipo: ReadonlySet<string>,
+  tecnologia: string | null,
 ) {
   // Confirmadas, con los DELETE a la espera de que se cierre el aviso: ya no se
   // cuentan ni se pintan.
@@ -38,7 +39,7 @@ export function useRadarDescartadas(
     () => dismissedIds.filter((id) => !porRestaurar.has(id)),
     [dismissedIds, porRestaurar],
   );
-  const hidratadas = useRadarDismissedTenders(vigentes, visible);
+  const hidratadas = useRadarDismissedTenders(vigentes, visible, tecnologia);
   // Restaurar en bloque nunca puede cambiar lo que decidió la organización.
   const personales = vigentes.filter((id) => !equipo.has(id));
   const items: RadarTender[] = React.useMemo(

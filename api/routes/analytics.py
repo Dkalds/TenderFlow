@@ -292,7 +292,8 @@ def scoring(
         default=None,
         description=(
             "CSV de id_externo (maximo 500): puntua exactamente esas licitaciones "
-            "(alineado a la pagina del listado), ignorando min_score/band/limit/tecnologia"
+            "(alineado a la pagina del listado), ignorando min_score/band/limit. "
+            "tecnologia no filtra filas, pero si cuenta en la puntuacion."
         ),
     ),
     exclude_dismissed: bool = Query(

@@ -11,12 +11,10 @@
  *   abre `/detalle?cierre_desde=D&cierre_hasta=D` con el mismo ámbito, así que
  *   la celda es un enlace honesto (ADR-014, patrón 5).
  * - **Publicaciones** (vista secundaria): la serie `group_by=day` de
- *   `/analytics/trends`. Antes se repartía la serie SEMANAL ÷7 con un fudge de
- *   día laborable —el patrón 1 que prohíbe ADR-014—.
+ *   `/analytics/trends`.
  *
- * Lo que se calcula aquí es geometría, no analítica: en qué semana y fila cae
- * cada día del año elegido, y las sumas por mes y día de la semana de esos
- * mismos conteos diarios.
+ * Aquí se calcula geometría, no analítica: dónde cae cada día del año elegido,
+ * y las sumas por mes y día de la semana de esos mismos conteos diarios.
  */
 
 import { useMemo, useState } from "react";
@@ -35,8 +33,7 @@ const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Se
 
 /**
  * Años navegables en la vista de vencimientos: no hay una serie de la que
- * deducirlos sin pedirla entera, y un plazo de presentación rara vez cae a más
- * de un año vista. Un año sin cierres se pinta vacío, no se inventa.
+ * deducirlos sin pedirla entera, y un plazo rara vez cae a más de un año vista.
  */
 const VENCIMIENTOS_ANIOS_ATRAS = 5;
 const VENCIMIENTOS_ANIOS_ADELANTE = 1;
@@ -243,6 +240,9 @@ export function useCalendarioView() {
   );
 
   const activa = modo === "vencimientos" ? vencimientos : publicaciones;
+  // Mientras llega un año, la consulta sirve el anterior: pintarlo daría por ceros días que no cubre.
+  const deOtroAnio =
+    modo === "vencimientos" && vencimientos.data != null && !vencimientos.data.desde.startsWith(`${selectedYear}-`);
 
   const dayMap = useMemo(
     () =>
@@ -292,7 +292,7 @@ export function useCalendarioView() {
     selectedYear,
     setSelectedYear,
     vencimientos: vencimientos.data,
-    isLoading: activa.isLoading,
+    isLoading: activa.isLoading || deOtroAnio,
     error: activa.error,
     /** Reintenta la consulta de la métrica activa (el «Reintentar» del error). */
     refetch: () => void activa.refetch(),

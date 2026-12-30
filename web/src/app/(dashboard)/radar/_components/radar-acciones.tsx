@@ -22,7 +22,7 @@ import type { ModoInspector } from "../_hooks/use-media-query";
  * en hover sobre esa fila; al 5 %, algo más.
  */
 const PRINCIPAL =
-  "tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro inline-flex h-9 flex-1 items-center justify-center rounded-md border px-2.5 font-semibold whitespace-pre max-[389px]:px-2 md:flex-none md:px-5 lg:h-6.5 lg:px-2.5";
+  "tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro inline-flex h-9 flex-1 items-center justify-center rounded-md border px-2.5 font-semibold whitespace-pre max-sm:px-2 md:flex-none md:px-5 lg:h-6.5 lg:px-2.5";
 
 /**
  * Acciones de una fila: descartar, seguir y una con texto, que depende de dónde
@@ -85,7 +85,7 @@ export function RadarAcciones({
         // (ver `radar-fila.tsx`). Sin esto, la capa se comería los clics de
         // «Seguir» y «Descartar», que es el mismo síntoma que tenía el
         // `nested-interactive` de antes por otro motivo.
-        "relative z-10 flex flex-1 items-center justify-end gap-2 max-[389px]:gap-1.5 lg:gap-1.5",
+        "relative z-10 flex flex-1 items-center justify-end gap-2 max-sm:gap-1.5 lg:gap-1.5",
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >

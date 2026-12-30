@@ -10,7 +10,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { estadoLabel } from "@/lib/estados";
 import { cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import type { MergedRow } from "../_hooks/detalle-table-model";
-import { DiasPlazo, FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
+import { FiltroCruzado, Procedimiento, RotuloMovil, Tecnologia } from "./detalle-celdas";
+import { DiasPlazo } from "./dias-plazo";
 
 const SEPARADOR = <span aria-hidden="true">·</span>;
 

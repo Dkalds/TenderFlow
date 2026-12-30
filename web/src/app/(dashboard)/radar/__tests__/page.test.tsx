@@ -25,6 +25,7 @@ vi.mock("@/hooks/use-pursuits", () => {
   ];
   return {
     useCreatePursuit: () => ({ mutateAsync: createPursuit, isPending: false }),
+    useExpedientesAbiertos: () => [],
     usePursuitMetrics: () => metricsState,
     usePipelineAgenda: () => ({ data: { items: agenda } }),
   };

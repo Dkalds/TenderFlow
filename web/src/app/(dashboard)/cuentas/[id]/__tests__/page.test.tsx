@@ -55,6 +55,7 @@ vi.mock("@/hooks/use-cuentas", () => {
   };
 });
 
+import { diaISO } from "@/lib/utils";
 import FichaCuentaPage from "@/app/(dashboard)/cuentas/[id]/page";
 
 const AMBITOS = {
@@ -240,7 +241,7 @@ describe("FichaCuentaPage", () => {
     expect(screen.getAllByRole("link", { name: /^Ver las abiertas de/ })).toHaveLength(2);
     expect(screen.getByRole("link", { name: `Ver las abiertas de ${ECONOMIA}` })).toHaveAttribute(
       "href",
-      `/detalle?solo_abiertas=true&q=${encodeURIComponent(ECONOMIA)}`,
+      `/detalle?solo_abiertas=true&cierre_desde=${diaISO()}&q=${encodeURIComponent(ECONOMIA)}`,
     );
   });
 

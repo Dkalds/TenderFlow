@@ -225,7 +225,7 @@ describe("DetalleView — ficha", () => {
   });
 
   it("abierta desde el Radar, volver y Esc llevan al Radar con ella", async () => {
-    pintar("?lic=1a&ficha=completa&origen=radar");
+    pintar("?lic=1a&ficha=completa&origen=%2Fradar");
     await pulsar("Volver al Radar");
     expect(router.push).toHaveBeenLastCalledWith("/radar?ver=1a");
 

@@ -14,7 +14,7 @@ import type { ModoInspector } from "../../radar/_hooks/use-media-query";
  *   `tarjeta`), donde no hay inspector: antes, abrir una fila en el móvil era
  *   un clic sin respuesta.
  *
- * `vuelta` es el espacio desde el que se abrió (`?origen=`), si no fue la tabla.
+ * `vuelta` es la pantalla desde el que se abrió (`?origen=`), si no fue la tabla.
  */
 export function useFichaCompleta({ modo, detailId }: { modo: ModoInspector; detailId: string | null }) {
   const [ficha, setFicha] = useQueryState(

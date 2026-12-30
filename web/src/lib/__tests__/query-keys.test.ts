@@ -49,7 +49,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   // El orden de las columnas que eligió el usuario también es la petición.
   muestra(k.comparacionKeys.fichas, [["A", "B"]], [["A", "C"]], [["B", "A"]]),
   muestra(k.analyticsKeys.overview, [{ desde: "2026-01-01" }], [{ desde: "2026-02-01" }]),
-  muestra(k.analyticsKeys.scoringBatch, [1, ["ES-1"]], [2, ["ES-1"]]),
+  muestra(k.radarKeys.scoringBatch, [1, ["ES-1"]], [2, ["ES-1"]], [1, ["ES-1"], "SAP"]),
   muestra(k.analyticsKeys.desdeUltimaVisita, [21], [null]),
   muestra(k.radarKeys.scopedScoring, [1, "SAP"], [2, "SAP"], [1, "SAP", false, false, true]),
   muestra(
@@ -57,6 +57,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
     ["dismissed-tenders", 1, ["ES-1"]],
     ["followed-tenders", 1, ["ES-1"]],
     ["dismissed-tenders", 2, ["ES-1"]],
+    ["dismissed-tenders", 1, ["ES-1"], "SAP"],
   ),
   muestra(k.radarKeys.descartes, [1], [2]),
   muestra(k.radarKeys.proximas, [5], [10]),
@@ -238,6 +239,13 @@ describe("`all` invalida de verdad a sus hijas", () => {
     expect(invalidadas.map((query) => query.queryKey)).toEqual(claves);
   });
 
+  it("lo que invalida la puntuación del Radar alcanza la de las filas de Licitaciones y la de la ficha", () => {
+    // Guardar el perfil o los pesos invalida `radarKeys.scoring`.
+    const client = cacheCon([k.radarKeys.scoringBatch(1, ["ES-1"])]);
+    void client.invalidateQueries({ queryKey: k.radarKeys.scoring });
+    expect(client.getQueryState(k.radarKeys.scoringBatch(1, ["ES-1"]))?.isInvalidated).toBe(true);
+  });
+
   it("el inventario de claves huérfanas de su `all` no crece por descuido", () => {
     // Conservan su literal histórico y cada sitio de uso las invalida a mano:
     // añadir una aquí es una decisión.
@@ -247,7 +255,6 @@ describe("`all` invalida de verdad a sus hijas", () => {
     );
 
     expect(huerfanas.map(({ nombre }) => nombre).sort()).toEqual([
-      "analyticsKeys.scoringBatch",
       "competitiveKeys.companyAwards",
       "competitiveKeys.companyProfile",
       "empresasKeys.detail",

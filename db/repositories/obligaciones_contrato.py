@@ -14,7 +14,11 @@ from contextlib import contextmanager
 
 from db.connection import _PgConnAdapter
 from db.database import connect, now_utc_iso
-from db.repositories.pursuit_tasks import MAX_TITULO, adoptar_accion_manual
+from db.repositories.pursuit_tasks import (
+    MAX_TITULO,
+    adoptar_accion_manual,
+    derivar_next_action,
+)
 from db.repositories.pursuits import ObligacionEventRow, PursuitRepository
 
 
@@ -60,9 +64,11 @@ class CambioObligaciones:
         )
 
     def crear_tarea(self, titulo: str, *, vence: str, responsable_user_id: int | None) -> int:
-        adoptar_accion_manual(
-            self._conn, self._organization_id, self._pursuit_id, titulo_nuevo=titulo
-        )
+        # Si ya se cerró una tarea aquí, ``next_action`` es su título y no algo escrito a mano.
+        if not self.toco_tareas:
+            adoptar_accion_manual(
+                self._conn, self._organization_id, self._pursuit_id, titulo_nuevo=titulo
+            )
         ahora = now_utc_iso()
         fila = self._conn.execute(
             "INSERT INTO pursuit_tasks "
@@ -131,17 +137,20 @@ def cambio_en_exclusiva(
 
     El segundo que llega espera aquí y lee ya lo que escribió el primero.
     ``NO KEY`` porque basta para eso y deja insertar comentarios o tareas, que
-    solo comprueban que la oportunidad existe. Dentro no se abre otra conexión
-    ni se escribe en ``pursuits``: ``next_action`` se deriva después.
+    solo comprueban que la oportunidad existe. Dentro no se abre otra conexión, y
+    ``next_action`` se deriva al salir, en la misma transacción.
     """
     with connect() as conn:
         conn.execute(
             "SELECT 1 FROM pursuits WHERE id = %s AND organization_id = %s FOR NO KEY UPDATE",
             (pursuit_id, organization_id),
         )
-        yield CambioObligaciones(
+        cambio = CambioObligaciones(
             conn,
             organization_id=organization_id,
             pursuit_id=pursuit_id,
             actor_user_id=actor_user_id,
         )
+        yield cambio
+        if cambio.toco_tareas:
+            derivar_next_action(conn, organization_id, pursuit_id)

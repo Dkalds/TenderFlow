@@ -42,10 +42,10 @@ function codigo(cpv: LicitacionPublica["cpv"], nombre: string | null | undefined
  * plazo y publicación; la cabecera, fuente, estado y expediente). Valores del
  * endpoint tal cual (ADR-014).
  */
-function datosDeAnuncio(lic: LicitacionPublica, cpvNombre: string | null | undefined): Par[] {
+function datosDeAnuncio(lic: LicitacionPublica): Par[] {
   return [
     ["Órgano de contratación", organo(lic)],
-    ["CPV", codigo(lic.cpv, cpvNombre)],
+    ["CPV", codigo(lic.cpv, lic.cpv_nombre)],
     ["Tipo de contrato", lic.tipo_contrato ?? null],
     ["Procedimiento", lic.procedimiento ?? null],
     ["Tramitación", lic.tramitacion ?? null],
@@ -58,15 +58,8 @@ function datosDeAnuncio(lic: LicitacionPublica, cpvNombre: string | null | undef
 }
 
 /** Sólo se pintan los pares con valor: un campo vacío no ocupa hueco. */
-export function DatosDelAnuncio({
-  lic,
-  cpvNombre,
-}: {
-  lic: LicitacionPublica;
-  /** Nombre oficial del CPV, si el índice de hubs lo trae. */
-  cpvNombre?: string | null;
-}) {
-  const datos = datosDeAnuncio(lic, cpvNombre).filter((par): par is [string, ReactNode] => Boolean(par[1]));
+export function DatosDelAnuncio({ lic }: { lic: LicitacionPublica }) {
+  const datos = datosDeAnuncio(lic).filter((par): par is [string, ReactNode] => Boolean(par[1]));
 
   return (
     <section>

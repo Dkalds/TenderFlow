@@ -153,16 +153,23 @@ const MAX_HIDRATADAS = 200;
 
 type SegmentoPorIds = "dismissed-tenders" | "followed-tenders";
 
-function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enabled: boolean) {
+// `tecnologia` no filtra: puntúa con ella, como el ranking y la ficha de al lado.
+function useScoringPorIds(
+  segmento: SegmentoPorIds,
+  ids: readonly string[],
+  enabled: boolean,
+  tecnologia: string | null,
+) {
   const organizationId = useActiveOrganizationId();
   const visibles = ids.slice(0, MAX_HIDRATADAS);
   const query = useQuery({
-    queryKey: radarKeys.porIds(segmento, organizationId, visibles),
+    queryKey: radarKeys.porIds(segmento, organizationId, visibles, tecnologia),
     queryFn: ({ signal }) =>
       apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
             ids: visibles.join(","),
+            tecnologia: tecnologia ?? undefined,
             organization_id: organizationId ?? undefined,
           },
         },
@@ -173,7 +180,7 @@ function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enab
     // Seguir, dejar de seguir o restaurar cambian los ids, y con ellos la clave:
     // sin esto el segmento pasaba por el esqueleto en cada gesto. Mismo criterio
     // que `useRadar`: sólo dentro de la misma organización (posición 2 de
-    // `radarKeys.porIds`; la última son los ids, que es justo lo que cambia).
+    // `radarKeys.porIds`; los ids van detrás, y son justo lo que cambia).
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === organizationId ? previous : undefined,
   });
@@ -188,12 +195,12 @@ function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enab
   };
 }
 
-export function useRadarDismissedTenders(ids: readonly string[], enabled: boolean) {
-  return useScoringPorIds("dismissed-tenders", ids, enabled);
+export function useRadarDismissedTenders(ids: readonly string[], enabled: boolean, tecnologia: string | null = null) {
+  return useScoringPorIds("dismissed-tenders", ids, enabled, tecnologia);
 }
 
-export function useRadarFollowedTenders(ids: readonly string[], enabled: boolean) {
-  return useScoringPorIds("followed-tenders", ids, enabled);
+export function useRadarFollowedTenders(ids: readonly string[], enabled: boolean, tecnologia: string | null = null) {
+  return useScoringPorIds("followed-tenders", ids, enabled, tecnologia);
 }
 
 /** Señales que el usuario descartó, persistidas server-side. */

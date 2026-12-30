@@ -22,7 +22,7 @@ import { ChipPlazo, plazoVisual, statusLabel } from "@/components/pursuits/pursu
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { PursuitStatus } from "@/hooks/use-pursuits";
 import type { AmbitoCifra, CuentaOrgano, FichaCuenta } from "@/hooks/use-cuentas";
-import { cn, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { cn, diaISO, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 import { AccionVencimiento } from "./accion-vencimiento";
 
@@ -92,9 +92,10 @@ function EstadoAbierta({ publicacion }: { publicacion: Publicacion }) {
 }
 
 /**
- * Lo que se puede ofertar hoy, con el enlace a esas filas en Licitaciones. No es
+ * Lo que se puede ofertar hoy, con el enlace a buscarlo en Licitaciones. No es
  * parte del total del bloque: ese cuenta 90 días. Licitaciones busca un órgano
- * cada vez, así que con varios hay un enlace por órgano.
+ * cada vez, así que con varios hay un enlace por órgano. `cierre_desde` va
+ * porque allí «solo abiertas» mira el estado y no si el plazo ya pasó.
  */
 function AbiertasHoy({ abiertas, organos }: { abiertas: number; organos: readonly CuentaOrgano[] }) {
   const varios = organos.length > 1;
@@ -109,7 +110,7 @@ function AbiertasHoy({ abiertas, organos }: { abiertas: number; organos: readonl
         organos.map(({ id, organo_nombre }) => (
           <EnlaceIr
             key={id}
-            href={`/detalle?solo_abiertas=true&q=${encodeURIComponent(organo_nombre)}`}
+            href={`/detalle?solo_abiertas=true&cierre_desde=${diaISO()}&q=${encodeURIComponent(organo_nombre)}`}
             aria-label={varios ? `Ver las abiertas de ${organo_nombre}` : undefined}
           >
             {varios ? organo_nombre : "Ver en Licitaciones"}

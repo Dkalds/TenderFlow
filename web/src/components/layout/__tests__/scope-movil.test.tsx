@@ -4,9 +4,10 @@
  * está todo lo que la barra de escritorio pone a la vista.
  */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/radar" }));
+const ruta = vi.hoisted(() => ({ actual: "/radar" }));
+vi.mock("next/navigation", () => ({ usePathname: () => ruta.actual }));
 vi.mock("@/components/layout/menus-diferidos", () => ({
   VistasDiferidas: () => <button type="button">Vistas</button>,
   ExportarDiferido: ({ label }: { label: string }) => <button type="button">{label}</button>,
@@ -19,7 +20,7 @@ import { BarraAmbitoMovil, type BarraAmbitoMovilProps } from "@/components/layou
 function montar(extra: Partial<BarraAmbitoMovilProps> = {}) {
   const quitar = vi.fn();
   const onAbrir = vi.fn();
-  render(
+  const barra = () => (
     <BarraAmbitoMovil
       chips={[
         { key: "Tecnología", value: "SAP", remove: quitar },
@@ -33,9 +34,14 @@ function montar(extra: Partial<BarraAmbitoMovilProps> = {}) {
       onAbrir={onAbrir}
       extraExport={{}}
       {...extra}
-    />,
+    />
   );
-  return { fila: screen.getByRole("button", { name: /^Ámbito/ }), quitar, onAbrir };
+  const { rerender } = render(barra());
+  const irA = (otra: string) => {
+    ruta.actual = otra;
+    rerender(barra());
+  };
+  return { fila: screen.getByRole("button", { name: /^Ámbito/ }), quitar, onAbrir, irA };
 }
 
 /** La hoja llega con `next/dynamic` al abrirse. */
@@ -45,6 +51,15 @@ async function abrirHoja(fila: HTMLElement) {
 }
 
 describe("BarraAmbitoMovil", () => {
+  it("se cierra al cambiar de pantalla, y al volver no se abre sola", async () => {
+    const { fila, irA } = montar();
+    await abrirHoja(fila);
+    irA("/detalle");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    irA("/radar");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("resume en una fila los filtros, cuántos son y el recuento, y solo existe por debajo de md", () => {
     const { fila } = montar();
     expect(fila).toHaveClass("md:hidden");

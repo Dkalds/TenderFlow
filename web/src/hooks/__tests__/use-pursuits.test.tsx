@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   pursuitKeys,
   useCreatePursuit,
+  useExpedientesAbiertos,
   useLicitacionesConPursuit,
   useMoverPursuit,
   usePipelineAgenda,
@@ -53,6 +54,23 @@ describe("listado y mutaciones", () => {
     expect(registrarEvento).toHaveBeenCalledWith("pursuit_creado", { primera_vez: "si" });
   });
 
+  it("el que se abre desde cualquier botón consta mientras se pide y después; el que falla, no", async () => {
+    let responder = (_: unknown) => {};
+    const altas = [new Promise((resolver) => (responder = resolver)), respuesta(403, { detail: "no" })];
+    servir(() => altas.shift(), [org(1)]);
+    const { result } = montar(() => ({ alta: useCreatePursuit(), abiertos: useExpedientesAbiertos() }));
+
+    act(() => result.current.alta.mutate({ licitacion_id: "lic-1" }));
+    await waitFor(() => expect(result.current.abiertos).toEqual(["lic-1"]));
+    await act(async () => responder(pursuit));
+    await waitFor(() => expect(result.current.alta.isSuccess).toBe(true));
+    expect(result.current.abiertos).toEqual(["lic-1"]);
+
+    act(() => result.current.alta.mutate({ licitacion_id: "lic-2" }));
+    await waitFor(() => expect(result.current.alta.isError).toBe(true));
+    expect(result.current.abiertos).toEqual(["lic-1"]);
+  });
+
   it("al abrir, vuelve a preguntar si el pliego de ese expediente se está leyendo", async () => {
     // La ficha desde la que se abre deja `{running: false}` fresco 5 minutos, y el
     // checklist mandaba lanzar la lectura que el alta acababa de encolar.
@@ -98,6 +116,16 @@ describe("listado y mutaciones", () => {
 
     expect(await invalidadasPor(client, [radarKeys.scoring], cambiar)).toEqual([]);
     expect(registrarEvento).not.toHaveBeenCalled();
+  });
+
+  it("registrar solo el resultado relee el Radar: la API cierra la fase con él", async () => {
+    elegirOrganizacion(1);
+    servir(() => ({ ...pursuit, status: "won", outcome: "won", version: 2 }), [org(1)]);
+
+    const { client, result } = montar(() => useUpdatePursuit(1));
+    const cerrar = lanzar(result.current, { outcome: "won" as const });
+
+    expect(await invalidadasPor(client, [radarKeys.scoring], cerrar)).toEqual([radarKeys.scoring]);
   });
 
   it("mover una tarjeta en el tablero también relee el Radar, aunque aplace el resto", async () => {

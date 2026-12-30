@@ -9,7 +9,6 @@
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 import { useScopedHref } from "@/lib/filters";
-import { formatNumber } from "@/lib/utils";
 
 import { useGeografiaView } from "../_hooks/use-geografia-view";
 import { GeografiaRanking, GeografiaReparto } from "./geografia-graficos";
@@ -67,15 +66,8 @@ export default function GeografiaView() {
               }. Pulsa una en el mapa o en los gráficos para quedarte con ella.`
         }
       >
-        {hayElegida && (
-          <EnlaceIr href={scopedHref("/detalle")}>
-            {!elegida
-              ? "Ver sus licitaciones"
-              : elegida.count === 1
-                ? "Ver su licitación"
-                : `Ver sus ${formatNumber(elegida.count)} licitaciones`}
-          </EnlaceIr>
-        )}
+        {/* Sin cifra: esta vista cuenta todo lo publicado y el listado, solo lo de tecnología. */}
+        {hayElegida && <EnlaceIr href={scopedHref("/detalle")}>Ver sus licitaciones</EnlaceIr>}
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>
 

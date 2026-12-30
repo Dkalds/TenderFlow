@@ -7,6 +7,7 @@
 
 import dynamic from "next/dynamic";
 
+import type { EstacionalidadEntry } from "@/components/charts/organos-charts";
 import { CotaScore } from "@/components/console/chip-banda";
 import { BarraReparto, Muestra } from "@/components/console/dibujos";
 import { PanelLoading, SectionTitle } from "@/components/console/panel";
@@ -84,7 +85,7 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
   );
 }
 
-export function CuandoPublica({ estacionalidad }: { estacionalidad: { mes_numero: number; count: number }[] }) {
+export function CuandoPublica({ estacionalidad }: { estacionalidad: EstacionalidadEntry[] }) {
   return (
     <section>
       <SectionTitle as="h3" hint="media de licitaciones de cada mes">

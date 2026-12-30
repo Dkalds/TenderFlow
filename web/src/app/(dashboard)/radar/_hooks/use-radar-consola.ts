@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { type FiltroEtiqueta, useFiltroEtiqueta } from "@/components/etiquetas/filtro-etiqueta";
 import { useHidratado } from "@/hooks/use-hidratado";
-import { useCreatePursuit } from "@/hooks/use-pursuits";
+import { useCreatePursuit, useExpedientesAbiertos } from "@/hooks/use-pursuits";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { useFilters } from "@/lib/filters";
@@ -124,9 +124,9 @@ export function useRadarConsola(): RadarConsola {
   // entrar: los dos segmentos se hidratan por id y cuentan el total real (con 9
   // seguidas y 6 fuera del corte, «Siguiendo» decía 3).
   const delEquipo = new Set(decisiones?.historial?.filter((d) => d.equipo && d.vigente).map((d) => d.id_externo));
-  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore, delEquipo);
+  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore, delEquipo, tecnologia);
   const idsSeguidos = React.useMemo(() => [...followedIds].sort(), [followedIds]);
-  const seguidas = useRadarFollowedTenders(idsSeguidos, segment === "siguiendo");
+  const seguidas = useRadarFollowedTenders(idsSeguidos, segment === "siguiendo", tecnologia);
 
   // «Próximas» no tiene score ni plazo y trae su propio total.
   const proximas = useRadarProximas();
@@ -170,7 +170,7 @@ export function useRadarConsola(): RadarConsola {
     vista.isLoading ||
     (segment === "siguiendo" && seguidas.isLoading) ||
     (segment === "descartadas" && descartadas.isLoading);
-  const { active, activeIndex, setSelected } = useFilaActiva(rows, cargando);
+  const { active, activeIndex, setSelected } = useFilaActiva(rows, cargando, useExpedientesAbiertos());
 
   const setSegment = React.useCallback(
     (next: SegmentKey) => {
@@ -182,9 +182,8 @@ export function useRadarConsola(): RadarConsola {
 
   const { marcar: marcarExplicacion, abierta: explicacionAbierta } = useExplicacionesAbiertas();
 
-  // Descartar, silenciar y posponer (F5.6) son el mismo POST con otra acción.
-  // El score y la banda viajan con él: son los que el usuario tenía delante al
-  // decidir, y no se pueden reconstruir después (revisión v93).
+  // Descartar, silenciar y posponer son el mismo POST con otra acción. El score y la
+  // banda que se tenían delante al decidir viajan con él: después no se reconstruyen.
   const aplazar = React.useCallback(
     (tender: RadarTender, accion?: AccionAplazar, dias?: number, opciones?: OpcionesDescarte) => {
       const titulo = !accion
@@ -205,8 +204,7 @@ export function useRadarConsola(): RadarConsola {
           ...opciones,
         },
         {
-          // El aviso con «Deshacer» sale tras confirmarse el POST: evita que
-          // un DELETE rápido llegue antes que el alta y se pierda.
+          // Tras confirmarse el POST: un «Deshacer» rápido llegaría antes que el alta y se perdería.
           onSuccess: () => {
             toast(titulo, {
               description: tender.titulo ?? undefined,

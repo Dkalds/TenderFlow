@@ -8,7 +8,7 @@ import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { fetchWithAuth } from "@/lib/api-client";
 import { separarFormula } from "@/lib/formula-titulo";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { analyticsKeys, licitacionKeys, licitacionesKeys } from "@/lib/query-keys";
+import { licitacionKeys, licitacionesKeys, radarKeys } from "@/lib/query-keys";
 import type { LicitacionesCursorPage } from "@/lib/api-types";
 import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
 import { truncate } from "@/lib/utils";
@@ -115,7 +115,7 @@ export function useDetalleQueries({
   const { data: scoring } = useQuery({
     // Con la organización activa, como el Radar: sin ella el backend puntúa con
     // el perfil de la personal y la misma fila salía con otra banda aquí.
-    queryKey: analyticsKeys.scoringBatch(organizationId, pageIds),
+    queryKey: radarKeys.scoringBatch(organizationId, pageIds),
     queryFn: ({ signal }) =>
       fetchWithAuth<ScoringResponse>(`/api/v1/analytics/scoring?${parametrosScoring(pageIds, organizationId)}`, {
         signal,
@@ -123,9 +123,9 @@ export function useDetalleQueries({
     enabled: pageIds.length > 0 && organizacionResuelta(organizationId),
     staleTime: 5 * 60_000,
     // Mismo criterio que `useRadar`: mantener el score previo al paginar, pero
-    // sólo dentro de la misma organización (posición 1 de `scoringBatch`).
+    // sólo dentro de la misma organización (posición 2 de `scoringBatch`).
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === organizationId ? previous : undefined,
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
   });
 
   const {

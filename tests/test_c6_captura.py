@@ -11,6 +11,8 @@ from __future__ import annotations
 import csv
 import inspect
 import io
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib import import_module
 from typing import Any
@@ -19,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from psycopg.errors import CheckViolation
 
+from db.connection import _PgConnAdapter
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
@@ -30,8 +33,10 @@ from services import pursuit_attachments as adjuntos
 from services.pursuit_bajas import agrupar, baja_propia_pct
 from services.pursuit_menciones import resolver
 from services.pursuit_tasks import create_task, delete_task, update_task
+from services.pursuits import PursuitConflictError, update_pursuit
+from shared.dto import PursuitUpdate
 from shared.go_no_go_template import PESO_DEFECTO, calcular, discrepa, normalizar_pesos
-from tests.escenarios import sembrar_licitacion
+from tests.escenarios import esperar_a, sembrar_licitacion
 from tests.usuarios import crear_usuario_con_organizacion
 
 
@@ -222,19 +227,165 @@ def test_la_accion_derivada_no_toca_la_version_ni_el_ledger(tmp_db: object) -> N
         return tuple(fila)
 
     antes = leer()
-    PursuitRepository().set_next_action_derivada(
-        org_id, pursuit_id, titulo="Pedir el aval", vence="2027-01-10"
+    PursuitTasksRepository().create(
+        pursuit_id=pursuit_id, organization_id=org_id, titulo="Pedir el aval", vence="2027-01-10"
     )
 
     assert leer() == ("Pedir el aval", "2027-01-10", *antes[2:])
+
+
+def _escribir_accion(user_id: int, pursuit_id: int, accion: str, vence: str | None = None) -> None:
+    """La próxima acción escrita a mano, como la guarda la consola."""
+    cambio = PursuitUpdate.model_validate({"next_action": accion, "next_action_due": vence})
+    update_pursuit(user_id, pursuit_id, cambio)
 
 
 def _con_accion_manual(nombre: str, accion: str, vence: str | None) -> tuple[int, int, int]:
     """``(user_id, organization_id, pursuit_id)`` con la próxima acción escrita a mano."""
     user_id, org_id = _persona(nombre)
     pursuit_id = _oportunidad(user_id, org_id, f"C6-{nombre}")
-    PursuitRepository().set_next_action_derivada(org_id, pursuit_id, titulo=accion, vence=vence)
+    _escribir_accion(user_id, pursuit_id, accion, vence)
     return user_id, org_id, pursuit_id
+
+
+def _proxima(org_id: int, pursuit_id: int) -> tuple[str | None, str | None]:
+    fila = PursuitRepository().get(org_id, pursuit_id)
+    assert fila is not None
+    return fila["next_action"], fila["next_action_due"]
+
+
+@pytest.mark.parametrize("con_oportunidad", [True, False])
+def test_cada_escritura_de_tareas_deja_al_dia_la_proxima_accion(
+    tmp_db: object, con_oportunidad: bool
+) -> None:
+    """Va dentro del repositorio: quien escriba una tarea no puede olvidarse de derivar."""
+    user_id, org_id = _persona("al-dia")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-AL-DIA")
+    repo = PursuitTasksRepository()
+    en: Any = {"pursuit_id": pursuit_id} if con_oportunidad else {}
+
+    def crear(titulo: str, vence: str) -> int:
+        tarea = repo.create(
+            pursuit_id=pursuit_id, organization_id=org_id, titulo=titulo, vence=vence
+        )
+        assert tarea is not None
+        return tarea["id"]
+
+    aval, precio = crear("Pedir el aval", "2027-01-10"), crear("Precio", "2027-02-01")
+    assert _proxima(org_id, pursuit_id) == ("Pedir el aval", "2027-01-10")
+    repo.update(org_id, aval, vence="2027-03-01", **en)
+    assert _proxima(org_id, pursuit_id) == ("Precio", "2027-02-01")
+    repo.update(org_id, precio, estado="hecha", **en)
+    assert _proxima(org_id, pursuit_id) == ("Pedir el aval", "2027-03-01")
+    repo.delete(org_id, aval, **en)
+    # Sin tarea abierta se vacía, en vez de quedarse en la última.
+    assert _proxima(org_id, pursuit_id) == (None, None)
+
+
+def test_sin_cambios_en_la_tarea_no_se_borra_la_accion_manual(tmp_db: object) -> None:
+    user_id, org_id = _persona("sin-cambios")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-SIN-CAMBIOS")
+    tarea = create_task(user_id, pursuit_id, titulo="Pedir el aval")
+    update_task(user_id, pursuit_id, tarea["id"], estado="hecha")
+    _escribir_accion(user_id, pursuit_id, "Llamar al órgano")
+
+    update_task(user_id, pursuit_id, tarea["id"])
+
+    assert _proxima(org_id, pursuit_id) == ("Llamar al órgano", None)
+
+
+def test_si_no_se_puede_derivar_no_se_guarda_la_tarea(
+    tmp_db: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Una tarea guardada con la acción vieja es justo el desfase que se evita."""
+    user_id, org_id = _persona("todo-o-nada")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-TODO-O-NADA")
+    ejecutar = _PgConnAdapter.execute
+
+    def execute(self: _PgConnAdapter, sql: str, params: Any = None) -> _PgConnAdapter:
+        if sql.startswith("UPDATE pursuits SET next_action"):
+            raise RuntimeError("BD caída")
+        return ejecutar(self, sql, params)
+
+    monkeypatch.setattr(_PgConnAdapter, "execute", execute)
+    with pytest.raises(RuntimeError, match="BD caída"):
+        create_task(user_id, pursuit_id, titulo="Pedir el aval")
+
+    assert _tareas(org_id, pursuit_id) == []
+
+
+def _a_la_vez(
+    monkeypatch: pytest.MonkeyPatch,
+    marca: str,
+    primera: Callable[[], object],
+    segunda: Callable[[], object],
+) -> list[Exception]:
+    """Para a ``primera`` justo antes del SQL que empieza por ``marca`` y suelta a ``segunda``.
+
+    ``segunda`` acaba o se queda esperando el cerrojo de la otra. Devuelve sus errores.
+    """
+    fallos: list[Exception] = []
+
+    def suelta() -> None:
+        try:
+            segunda()
+        except Exception as exc:
+            fallos.append(exc)
+
+    hilo = threading.Thread(target=suelta, daemon=True)
+    ejecutar = _PgConnAdapter.execute
+
+    def execute(self: _PgConnAdapter, sql: str, params: Any = None) -> _PgConnAdapter:
+        es_la_primera = threading.current_thread() is threading.main_thread()
+        if es_la_primera and hilo.ident is None and sql.startswith(marca):
+            hilo.start()
+            esperar_a(hilo)
+        return ejecutar(self, sql, params)
+
+    monkeypatch.setattr(_PgConnAdapter, "execute", execute)
+    primera()
+    hilo.join(20)
+    assert hilo.ident is not None and not hilo.is_alive()
+    return fallos
+
+
+def test_dos_cierres_a_la_vez_no_dejan_una_tarea_hecha_como_proxima(
+    tmp_db: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La siguiente tarea nueva la habría tomado por escrita a mano y la habría resucitado."""
+    user_id, org_id = _persona("dos-cierres")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-DOS-CIERRES")
+    ids = [create_task(user_id, pursuit_id, titulo=t)["id"] for t in ("Aval", "Precio")]
+
+    fallos = _a_la_vez(
+        monkeypatch,
+        "UPDATE pursuits SET next_action",
+        lambda: update_task(user_id, pursuit_id, ids[0], estado="hecha"),
+        lambda: update_task(user_id, pursuit_id, ids[1], estado="hecha"),
+    )
+
+    assert fallos == []
+    assert _proxima(org_id, pursuit_id) == (None, None)
+    create_task(user_id, pursuit_id, titulo="Presentar")
+    assert [t[0] for t in _tareas(org_id, pursuit_id) if t[3] == "pendiente"] == ["Presentar"]
+
+
+def test_la_accion_escrita_mientras_se_crea_la_primera_tarea_no_se_pierde_en_silencio(
+    tmp_db: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sin nada escrito aún, la oportunidad se bloquea igual: quien escribe se entera."""
+    user_id, org_id = _persona("cruce")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-CRUCE")
+
+    fallos = _a_la_vez(
+        monkeypatch,
+        "INSERT INTO pursuit_tasks",
+        lambda: create_task(user_id, pursuit_id, titulo="Pedir el aval"),
+        lambda: _escribir_accion(user_id, pursuit_id, "Llamar al órgano"),
+    )
+
+    assert [type(f) for f in fallos] == [PursuitConflictError]
+    assert _proxima(org_id, pursuit_id) == ("Pedir el aval", None)
 
 
 def _tareas(org_id: int, pursuit_id: int) -> list[tuple[Any, ...]]:
@@ -284,9 +435,7 @@ def test_una_tarea_cerrada_solo_vuelve_si_alguien_la_escribe_otra_vez(
     tarea = create_task(user_id, pursuit_id, titulo="Llamar al órgano")
     update_task(user_id, pursuit_id, tarea["id"], estado="hecha")
     if repetida:
-        PursuitRepository().set_next_action_derivada(
-            org_id, pursuit_id, titulo="Llamar al órgano", vence=None
-        )
+        _escribir_accion(user_id, pursuit_id, "Llamar al órgano")
 
     create_task(user_id, pursuit_id, titulo="Precio")
 
@@ -300,9 +449,7 @@ def test_tocar_una_tarea_cerrada_conserva_la_accion_manual(tmp_db: object, cambi
     pursuit_id = _oportunidad(user_id, org_id, "C6-CERRADA")
     tarea = create_task(user_id, pursuit_id, titulo="Pedir el aval")
     update_task(user_id, pursuit_id, tarea["id"], estado="hecha")
-    PursuitRepository().set_next_action_derivada(
-        org_id, pursuit_id, titulo="Llamar al órgano", vence=None
-    )
+    _escribir_accion(user_id, pursuit_id, "Llamar al órgano")
 
     if cambio == "reabrir":
         update_task(user_id, pursuit_id, tarea["id"], estado="pendiente")

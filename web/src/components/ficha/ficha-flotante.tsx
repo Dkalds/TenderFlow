@@ -27,6 +27,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { useLicitacion, usePuntuacion } from "@/hooks/use-licitacion";
+import { useFilters } from "@/lib/filters";
 import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
 import { useFichaFlotante } from "./enlace-ficha";
 import { rutaFichaCompleta } from "./origen-ficha";
@@ -46,7 +47,11 @@ export function FichaFlotante() {
   // El mismo GET y la misma clave que /detalle, que lo tipa con `lib/licitacion-detail`
   // (campos opcionales como `null`): de ahí el `as` del inspector.
   const { data, error, refetch } = useLicitacion(idExterno);
-  const { data: puntuacion } = usePuntuacion(idExterno);
+  // Las listas de estas dos pantallas puntúan con la tecnología del ámbito: sin
+  // ella, la misma licitación salía con otra puntuación en la ficha de al lado.
+  const { tecnologias } = useFilters();
+  const puntuaConTecnologia = pathname === "/radar" || pathname === "/resumen";
+  const { data: puntuacion } = usePuntuacion(idExterno, puntuaConTecnologia ? tecnologias[0] : undefined);
   // Anclada junto al Radar, el aviso de perfil ya lo da su lista: dos veces sobra.
   const signals = anclada && pathname === "/radar" ? null : puntuacion?.signals;
   const cerrar = () => void setVer(null, { history: "replace" });
@@ -87,7 +92,7 @@ export function FichaFlotante() {
         key={data.id_externo}
         licitacion={conPuntuacion(data as LicitacionDetail, puntuacion?.puntuada, signals)}
         onClose={cerrar}
-        onExpandir={() => router.push(rutaFichaCompleta(data.id_externo, pathname))}
+        onExpandir={() => router.push(rutaFichaCompleta(data.id_externo, pathname + window.location.search))}
       />
     ) : error ? (
       <PanelError title="No se pudo abrir la ficha" error={error} onRetry={() => void refetch()} className="m-4" />

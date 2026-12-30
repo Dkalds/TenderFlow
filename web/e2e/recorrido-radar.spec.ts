@@ -138,6 +138,15 @@ test("al volver de la ficha completa siguen la bandeja, el orden y la fila", asy
   await ficha.getByRole("button", { name: "Abrir la ficha completa" }).click();
   await expect(page).toHaveURL(/\/detalle\?.*ficha=completa/, { timeout: 20_000 });
 
+  // Lo mismo por «Volver al Radar», que es una navegación nueva, que por «atrás».
+  await page.getByRole("button", { name: "Volver al Radar" }).click();
+  await expect(page).toHaveURL(/\/radar\?/);
+  await expect(todas).toHaveAttribute("aria-pressed", "true");
+  await expect(orden.locator("option:checked")).toHaveText("Importe");
+  await expect(activa.getByRole("button", { name: elegida!, exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/detalle\?.*ficha=completa/);
+
   await page.goBack();
   await expect(page).toHaveURL(/\/radar\?/);
   await expect(todas).toHaveAttribute("aria-pressed", "true");

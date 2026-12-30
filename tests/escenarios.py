@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -120,6 +121,22 @@ def esperar_al_siguiente_codigo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Adelanta 30 s el reloj de la app y del servidor: cada código vale una sola vez."""
     ahora = time.time
     monkeypatch.setattr(time, "time", lambda: ahora() + 30)
+
+
+def esperar_a(hilo: threading.Thread) -> None:
+    """Vuelve cuando ``hilo`` acabó o hay una sesión esperando el cerrojo de una oportunidad."""
+    from db.database import connect_read
+
+    limite = time.monotonic() + 10
+    while hilo.is_alive() and time.monotonic() < limite:
+        with connect_read() as c:
+            [esperando] = c.execute(
+                "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                "AND datname = current_database() AND query ILIKE '%%pursuits%%'"
+            ).fetchone()
+        if esperando:
+            return
+        time.sleep(0.05)
 
 
 def sembrar_licitacion(id_externo: str, titulo: str, **campos: Any) -> None:

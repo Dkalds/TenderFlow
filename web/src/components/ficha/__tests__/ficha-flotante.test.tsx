@@ -9,6 +9,7 @@ const { push, consulta } = vi.hoisted(() => ({
   consulta: {
     estado: { data: undefined as unknown, error: null as unknown },
     puntuacion: undefined as unknown,
+    pedida: [] as unknown[],
     pathname: "/radar",
   },
 }));
@@ -16,7 +17,10 @@ const { push, consulta } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => consulta.pathname }));
 vi.mock("@/hooks/use-licitacion", () => ({
   useLicitacion: () => ({ ...consulta.estado, refetch: vi.fn() }),
-  usePuntuacion: () => ({ data: consulta.puntuacion }),
+  usePuntuacion: (...args: unknown[]) => {
+    consulta.pedida = args;
+    return { data: consulta.puntuacion };
+  },
 }));
 vi.mock("@/components/detail-inspector", () => ({
   DetailInspector: (props: { licitacion: LicitacionDetail; onClose: () => void; onExpandir: () => void }) => (
@@ -42,7 +46,7 @@ const PUNTUACION = {
 };
 
 /** Monta con `?ver=EXP-1` y las media queries de `casan` (ninguna es el móvil). */
-function montar(casan: string[] = []) {
+function montar(casan: string[] = [], searchParams = "?ver=EXP-1") {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...original(query),
@@ -55,7 +59,7 @@ function montar(casan: string[] = []) {
       <input aria-label="Buscar" />
       <FichaFlotante />
     </>,
-    { wrapper: withNuqsTestingAdapter({ searchParams: "?ver=EXP-1", onUrlUpdate }) },
+    { wrapper: withNuqsTestingAdapter({ searchParams, onUrlUpdate }) },
   );
   return onUrlUpdate;
 }
@@ -91,6 +95,16 @@ describe("FichaFlotante", () => {
   });
 
   it.each([
+    ["/radar", "SAP"],
+    ["/resumen", "SAP"],
+    ["/cuentas", undefined],
+  ])("en %s puntúa con la misma tecnología que su lista: %s", (pathname, tecnologia) => {
+    consulta.pathname = pathname;
+    montar([], "?ver=EXP-1&tecnologia=SAP,Oracle");
+    expect(consulta.pedida).toEqual(["EXP-1", tecnologia]);
+  });
+
+  it.each([
     ["/radar", ESCRITORIO, 0], // La lista de al lado ya lo avisa.
     ["/radar", [], 1],
     ["/cuentas", ESCRITORIO, 1],
@@ -123,7 +137,7 @@ describe("FichaFlotante", () => {
     const onUrlUpdate = montar();
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir la ficha completa" }));
-    expect(push).toHaveBeenCalledWith("/detalle?lic=EXP-1&ficha=completa&origen=radar");
+    expect(push).toHaveBeenCalledWith("/detalle?lic=EXP-1&ficha=completa&origen=%2Fradar");
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar ficha" }));
     await esperarCierre(onUrlUpdate);

@@ -55,7 +55,8 @@ export function enPlazoDelHub(
   licitaciones: readonly Pick<LicitacionPublica, "en_plazo">[],
   total: number,
 ): number | null {
-  if (hub?.en_plazo != null) return hub.en_plazo;
+  // El índice y la página se cachean por separado: nunca más de los que hay.
+  if (hub?.en_plazo != null) return Math.min(hub.en_plazo, total);
   const seSabe = licitaciones.length === total && licitaciones.every((lic) => lic.en_plazo != null);
   return seSabe ? licitaciones.filter((lic) => lic.en_plazo).length : null;
 }

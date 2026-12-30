@@ -29,6 +29,8 @@ const estado = {
   cargando: false,
   descartadas: [] as string[],
   seguidas: [] as string[],
+  // Los que se están abriendo como oportunidad, desde la lista o desde la ficha.
+  abiertos: [] as string[],
   // Seguidas que no entran en el top-24 del ranking: sólo llegan por `ids=`.
   fueraDelRanking: [] as RadarTender[],
   proximasTotal: 3 as number | null,
@@ -85,6 +87,7 @@ const createPursuit = vi.fn();
 const useCreatePursuitMock = vi.fn((_meta?: unknown) => ({ mutateAsync: createPursuit, isPending: false }));
 vi.mock("@/hooks/use-pursuits", () => ({
   useCreatePursuit: (meta?: unknown) => useCreatePursuitMock(meta),
+  useExpedientesAbiertos: () => estado.abiertos,
 }));
 
 const setActiveOrganizationId = vi.fn();
@@ -137,6 +140,7 @@ beforeEach(() => {
   ];
   estado.descartadas = ["D"];
   estado.seguidas = ["C"];
+  estado.abiertos = [];
   estado.fueraDelRanking = [];
   estado.conOportunidad = [];
   estado.total = 0;
@@ -256,6 +260,17 @@ describe("useRadarConsola", () => {
       rerender();
       expect(result.current.active?.id_externo).toBe("A");
       await waitFor(() => expect(url()).toContain("fila=A"));
+    });
+
+    it("si salió porque se abrió su oportunidad no: escribir la URL cancelaría la navegación a ella", async () => {
+      const { result, rerender, url } = montarConUrl("?fila=A");
+      // Da igual quién la abra, la lista o la ficha de al lado: el ranking la deja fuera antes de llegar.
+      estado.abiertos = ["A"];
+      estado.items = estado.items.filter((item) => item.id_externo !== "A");
+      rerender();
+      await new Promise((resolver) => setTimeout(resolver, 100));
+      expect(url()).toBe("?fila=A");
+      expect(result.current.active).toBeDefined();
     });
 
     it("sin tocar nada, la URL se queda limpia", async () => {

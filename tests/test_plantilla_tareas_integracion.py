@@ -11,6 +11,7 @@ import pytest
 
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuits import PursuitRepository
 from services.organizations import OrganizationPermissionError
 from services.plantilla_tareas import (
     PlantillaTareas,
@@ -71,6 +72,9 @@ def test_pasar_a_preparing_crea_las_tareas_una_sola_vez(equipo) -> None:
         ("Precio", None),
         ("Revisión legal", "2026-11-21"),
     ]
+    ficha = PursuitRepository().get(org, pursuit.id)
+    assert ficha is not None
+    assert (ficha["next_action"], ficha["next_action_due"]) == ("Revisión legal", "2026-11-21")
 
 
 def test_owner_y_admin_la_sustituyen_y_un_member_solo_la_lee(tmp_db, equipo) -> None:

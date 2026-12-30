@@ -99,6 +99,23 @@ describe("useCalendarioView", () => {
     expect(result.current.proximos7[3]).toEqual({ fecha: `${anio + 1}-01-02`, count: 7 });
   });
 
+  it("al cambiar de año sigue cargando hasta que llega el suyo: no pinta el anterior como ceros", async () => {
+    let servirSiguiente = false;
+    const siguiente = { ...VENCIMIENTOS, desde: `${anio + 1}-01-01`, hasta: `${anio + 1}-12-31` };
+    const { result, client } = montarConAmbito(useCalendarioView, "", (ruta) =>
+      ruta.includes(`desde=${anio + 1}-01-01`) ? (servirSiguiente ? siguiente : null) : VENCIMIENTOS,
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setSelectedYear(anio + 1));
+    expect(result.current.vencimientos).toBeDefined();
+    expect(result.current.isLoading).toBe(true);
+
+    servirSiguiente = true;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
   it("el conmutador cambia a publicaciones y pide la serie diaria", async () => {
     const { result, urls } = montar();
     act(() => result.current.setModo("publicaciones"));

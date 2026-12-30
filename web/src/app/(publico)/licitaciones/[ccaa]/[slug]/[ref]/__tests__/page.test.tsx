@@ -3,10 +3,10 @@ import { render, screen } from "@testing-library/react";
 
 import type { LicitacionPublica } from "@/lib/publico-api";
 
-vi.mock("@/lib/publico-api", () => ({ obtenerLicitacion: vi.fn(), obtenerHubs: vi.fn() }));
+vi.mock("@/lib/publico-api", () => ({ obtenerLicitacion: vi.fn() }));
 vi.mock("@vercel/analytics", () => ({ track: vi.fn() }));
 
-const { obtenerHubs, obtenerLicitacion } = await import("@/lib/publico-api");
+const { obtenerLicitacion } = await import("@/lib/publico-api");
 const ficha = await import("../page");
 
 /** Deja a la API contestando con este anuncio y devuelve las props de su ficha. */
@@ -36,16 +36,10 @@ describe("FichaLicitacion", () => {
     expect(screen.queryByText(/Hasta el/)).not.toBeInTheDocument();
   });
 
-  it("nombra el CPV desde el índice de hubs, y si el índice falla la ficha sale con el código", async () => {
-    const hub = { codigo: "72263000", nombre: "Servicios de implementación de software", total: 3 };
-    vi.mocked(obtenerHubs).mockResolvedValueOnce({ ccaa: [], cpv: [hub], organo: [] });
-    const { unmount } = render(await ficha.default(conAnuncio({ cpv: "72263000" })));
-    expect(screen.getByText("CPV").nextElementSibling).toHaveTextContent(`72263000 ${hub.nombre}`);
-
-    unmount();
-    vi.mocked(obtenerHubs).mockRejectedValueOnce(new Error("503"));
-    render(await ficha.default(conAnuncio({ cpv: "72263000" })));
-    expect(screen.getByText("CPV").nextElementSibling).toHaveTextContent(/^72263000$/);
+  it("nombra el CPV con el nombre que trae el anuncio", async () => {
+    const cpv_nombre = "Servicios de implementación de software";
+    render(await ficha.default(conAnuncio({ cpv: "72263000-6", cpv_nombre })));
+    expect(screen.getByText("CPV").nextElementSibling).toHaveTextContent(`72263000-6 ${cpv_nombre}`);
   });
 
   it("un estado sin traducción no se publica: ni el código ni un rótulo inventado", async () => {

@@ -42,6 +42,7 @@ import { PlazoEnFila } from "./plazo-en-visita";
  * alguno (una API anterior al campo), va seguida y sin subtítulos.
  */
 
+// shortcut: el grupo y la cifra «en plazo» son los de la copia ISR, reagrupar en el navegador si hay hubs con copias de días
 function agrupar(licitaciones: LicitacionPublica[]): { rotulo: string | null; filas: LicitacionPublica[] }[] {
   if (licitaciones.some((lic) => lic.en_plazo == null)) return [{ rotulo: null, filas: licitaciones }];
   const resto = licitaciones.filter((lic) => !lic.en_plazo);

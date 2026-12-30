@@ -12,7 +12,7 @@ import { CHART_SERIES } from "@/lib/chart-colors";
 import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { EMPTY, cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
-import { DiasPlazo } from "../../detalle/_components/detalle-celdas";
+import { DiasPlazo } from "../../detalle/_components/dias-plazo";
 import { esNueva, type TimelineItem } from "./types";
 import {
   COLUMNAS,

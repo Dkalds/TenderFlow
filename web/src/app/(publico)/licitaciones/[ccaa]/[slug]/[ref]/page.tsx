@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { obtenerHubs, obtenerLicitacion, type LicitacionPublica } from "@/lib/publico-api";
+import { obtenerLicitacion, type LicitacionPublica } from "@/lib/publico-api";
 import { TWITTER_COMPARTIDO } from "@/lib/site";
 import { migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaHubCcaa, rutaLicitacion } from "@/lib/slug";
@@ -123,9 +123,6 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
   }
 
   const migas = migasDe(lic);
-  // El anuncio trae solo el código. El nombre es un añadido: si el índice falla, la ficha sale sin él.
-  const hubs = lic.cpv ? await obtenerHubs().catch(() => null) : null;
-  const cpvNombre = hubs?.cpv.find((hub) => hub.codigo === lic.cpv)?.nombre;
 
   return (
     <>
@@ -148,7 +145,7 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
                 </p>
               )}
 
-              <DatosDelAnuncio lic={lic} cpvNombre={cpvNombre} />
+              <DatosDelAnuncio lic={lic} />
 
               <LotesLicitacion lotes={lic.lotes ?? []} />
 

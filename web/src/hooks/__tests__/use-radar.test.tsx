@@ -100,6 +100,16 @@ describe("useRadar", () => {
   });
 });
 
+it.each([
+  ["Siguiendo", useRadarFollowedTenders],
+  ["Descartadas", useRadarDismissedTenders],
+])("«%s» puntúa con la tecnología del ámbito, como el ranking y la ficha de al lado", async (_nombre, useSegmento) => {
+  const fetchMock = servirApi(() => ({ opportunities: [scored("GLOBAL")] }));
+  const { result } = montar(() => useSegmento(["GLOBAL"], true, "SAP"));
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  expect(pedidas(fetchMock, "/scoring")).toEqual([expect.stringContaining("ids=GLOBAL&tecnologia=SAP")]);
+});
+
 describe("datos previos mientras llega la respuesta nueva", () => {
   /** La API contesta a la primera consulta; tras `callar()`, las siguientes quedan pendientes. */
   function servirUnaVez() {

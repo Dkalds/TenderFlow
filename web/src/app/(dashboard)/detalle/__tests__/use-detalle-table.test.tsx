@@ -55,27 +55,6 @@ describe("useDetalleTableState", () => {
     expect(tabla().queryParams.sort).toBeUndefined();
   });
 
-  it("con un recorte por cierre entra por lo que antes vence, y al quitarlo vuelve a lo más reciente", () => {
-    const { result, rerender } = renderHook(
-      (filterParams: Record<string, string>) => useDetalleTableState({ filterParams, q: "" }),
-      { initialProps: { cierre_hasta: "2026-08-27" } as Record<string, string> },
-    );
-    expect(result.current.sorting).toEqual([{ id: "fecha_limite", desc: false }]);
-    // Se ordena sobre la página cargada, y el pie lo dice.
-    expect(result.current.clientSorted).toBe(true);
-
-    rerender({});
-    expect(result.current.sorting).toEqual([]);
-  });
-
-  it("el orden elegido manda sobre el del recorte, también «sin orden»", () => {
-    const { result } = renderHook(() => useDetalleTableState({ filterParams: { cierre_hasta: "2026-08-27" }, q: "" }));
-    act(() => result.current.toggleSort("fecha_limite"));
-    expect(result.current.sorting).toEqual([{ id: "fecha_limite", desc: true }]);
-    act(() => result.current.setSorting([]));
-    expect(result.current.sorting).toEqual([]);
-  });
-
   it("cambiar la búsqueda vuelve a la primera página y olvida los cursores; repetirla, no", () => {
     const { tabla, buscar } = enLaSegunda();
     buscar("");
