@@ -14,6 +14,8 @@ from tests.asistente import URL_MCP, Asistente, servidor_mcp
 from tests.concesiones import conceder
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 SEIS = {
     "mi_agenda",
     "mis_oportunidades",

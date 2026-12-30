@@ -1,54 +1,38 @@
-"""Tests para api/routes/me.py — export de datos GDPR, borrado, keys y logout-all."""
+"""Tests para api/routes/me.py — export de datos GDPR, keys y logout-all."""
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from unittest.mock import patch
+
+from db.sessions import create_session, list_active_sessions
+from tests.claves import clave_de_prueba, dueno_de_prueba
 
 
 class TestMeEndpoints:
-    """Cover me.py uncovered lines."""
+    """Lo que hace una clave de API; con sesión, en ``test_routes_me_dual_auth.py``."""
 
-    @patch("api.routes.me.export_audit_log", return_value=[])
-    @patch("api.routes.me.export_feedback", return_value=[])
-    @patch("api.routes.me.export_watchlist", return_value=[])
-    @patch("api.routes.me._key_repo")
-    @patch("api.routes.me.log_event")
-    def test_export_my_data(
-        self,
-        mock_log_event,
-        mock_repo,
-        mock_watchlist,
-        mock_feedback,
-        mock_audit,
-        client,
-        auth,
-    ):
-        mock_repo.get_all_for_user.return_value = []
+    def test_export_con_clave_de_api_lleva_los_datos_de_su_dueno(self, client, auth):
         resp = client.get("/api/v1/me/data", headers=auth)
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "application/zip"
+        assert resp.status_code == 200, resp.text
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            assert json.loads(zf.read("metadata.json"))["auth_method"] == "api_key"
+            assert [k["name"] for k in json.loads(zf.read("api_keys.json"))] == ["test-key"]
 
-    @patch("api.routes.me.anonymize_user_data")
-    @patch("api.routes.me.log_event")
-    def test_delete_my_data_rejects_api_key(self, mock_log_event, mock_anon, client, auth):
-        resp = client.delete("/api/v1/me", headers=auth)
-        assert resp.status_code == 403
-        mock_anon.assert_not_called()
+    def test_logout_all_con_clave_de_api_cierra_las_sesiones_de_su_dueno(self, client, api_db):
+        dueno, ajeno = dueno_de_prueba(), dueno_de_prueba()
+        for user_id in (dueno, dueno, ajeno):
+            create_session(user_id)
+        clave = clave_de_prueba("logout", scopes="*", user_id=dueno)
 
-    @patch("api.routes.me.revoke_all_sessions", return_value=3)
-    @patch("api.routes.me.log_event")
-    def test_logout_all_with_user(self, mock_log, mock_revoke, client, auth):
-        resp = client.post("/api/v1/auth/logout-all", headers=auth)
-        assert resp.status_code == 200
-        assert resp.json()["sessions_revoked"] == 3
+        resp = client.post("/api/v1/auth/logout-all", headers={"X-API-Key": clave})
 
-    @patch("api.routes.me.revoke_all_sessions", return_value=0)
-    @patch("api.routes.me.log_event")
-    def test_logout_all_no_user(self, mock_log, mock_revoke, client, auth):
-        """Sin sesiones vivas el endpoint responde 200 con el contador a cero."""
-        resp = client.post("/api/v1/auth/logout-all", headers=auth)
-        assert resp.status_code == 200
-        assert resp.json()["sessions_revoked"] == 0
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["sessions_revoked"] == 2
+        assert list_active_sessions(dueno) == []
+        assert len(list_active_sessions(ajeno)) == 1
 
     @patch("api.routes.me._key_repo")
     def test_list_my_keys(self, mock_repo, client, auth):

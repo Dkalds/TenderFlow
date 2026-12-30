@@ -18,8 +18,9 @@ El paso `llm_consenso` del cierre (`services/consenso_llm.py`, una vez al día):
 1. **Elige la muestra una vez**: los 400 anuncios estratificados de §1 —misma
    consulta, misma semilla—, un refuerzo de hasta 60 que el LLM etiquetó como
    SAP (en la muestra apenas sale ninguno) y todo lo que ya etiquetó una persona.
-2. **Lee cada anuncio dos veces**: con dos preguntas distintas y, si hay más de
-   un modelo servido, con dos modelos, de proveedores distintos si se puede.
+2. **Lee cada anuncio dos veces**: con dos preguntas distintas y dos modelos de
+   familias distintas ([modelos-ia.md](modelos-ia.md)). Sin dos familias que
+   aprueben su examen no lee nada, y lo ya leído se sigue midiendo.
    Ninguna lectura recibe `ml_proba`, la tecnología de las reglas ni las keywords
    que casaron: es lo que se evalúa. Tampoco el identificador, porque los del
    golden dicen la respuesta (`g-no-ti-04`).

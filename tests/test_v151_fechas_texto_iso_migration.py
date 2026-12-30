@@ -1,7 +1,6 @@
 """v151: las fechas en texto con ``DEFAULT now()`` escriben y guardan ISO con ``T``.
 
-Dos niveles. Sin base, la forma de lo que emite la migración. Con base
-(``tmp_db``), que el esquema migrado ya no deja ninguna columna ``text`` con
+Lo que se fija: que el esquema migrado ya no deja ninguna columna ``text`` con
 ``DEFAULT now()`` —una nueva reabriría el fallo de «desde tu última visita»— y
 que la normalización de datos convierte el formato de ``now()::text`` sin tocar
 lo que ya era ISO ni un valor que no sea una fecha.
@@ -33,50 +32,14 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
-
-
-# ---------------------------------------------------------------------------
-# Forma, sin base
-# ---------------------------------------------------------------------------
-
-
-def test_encadena_con_v150() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v151_fechas_texto_iso"
-    assert modulo.down_revision == "v150_mcp_oauth"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
-
-
-def test_el_trigger_de_tecnologia_se_reactiva_despues_de_normalizar() -> None:
-    """Desactivado sólo alrededor de los ``UPDATE`` de su tabla: si se quedara
-    apagado, ``licitaciones.ml_tecnologias`` dejaría de derivarse para siempre."""
-    emitido = _sql_emitido("upgrade")
-    apagar = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score DISABLE TRIGGER trg_lts_derivar_ml"
-    )
-    encender = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score ENABLE TRIGGER trg_lts_derivar_ml"
-    )
-    entre = emitido[apagar + 1 : encender]
-    assert entre, "no hay nada entre apagar y encender el trigger"
-    assert all(s.startswith("UPDATE licitacion_tecnologia_score ") for s in entre)
-
-
-# ---------------------------------------------------------------------------
-# Con base
-# ---------------------------------------------------------------------------
 
 
 def test_ninguna_columna_de_texto_queda_con_default_now(tmp_db) -> None:

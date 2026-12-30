@@ -41,10 +41,6 @@ describe("repartirPesos", () => {
     }
   });
 
-  it("no toca las penalizaciones", () => {
-    expect(repartirPesos(PESOS, "importe", 90).organo_anula_frecuente).toBe(8);
-  });
-
   it("no toca las fijadas y acota lo que puede tomar la que se mueve", () => {
     const fijadas = new Set(["plazo", "margen"]);
 

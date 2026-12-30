@@ -188,27 +188,34 @@ describe("useAddWatchlistItem", () => {
 
 describe("useRemoveWatchlistItem", () => {
   it("optimistically removes an item from the cache before the DELETE resolves", async () => {
+    // Los `id_externo` de PLACSP llevan barras y espacios.
+    const idExterno = "PA-S 2026/000058";
     const qc = createClient();
-    qc.setQueryData(WATCHLIST_ITEMS_KEY, ITEMS);
+    qc.setQueryData(WATCHLIST_ITEMS_KEY, [{ ...ITEMS[0], id_externo: idExterno }, ITEMS[1]]);
 
     let resolveDelete!: (value: Response) => void;
     const pending = new Promise<Response>((resolve) => {
       resolveDelete = resolve;
     });
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockReturnValue(pending));
+    const fetchMock = vi.fn<typeof fetch>().mockReturnValue(pending);
+    vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useRemoveWatchlistItem(), {
       wrapper: createWrapper(qc),
     });
 
     act(() => {
-      result.current.mutate("EXT-1");
+      result.current.mutate(idExterno);
     });
 
     await waitFor(() => {
       const cached = qc.getQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY);
-      expect(cached?.some((item) => item.id_externo === "EXT-1")).toBe(false);
+      expect(cached?.some((item) => item.id_externo === idExterno)).toBe(false);
     });
+    // Sin escapar, la ruta no casa y el favorito no se puede quitar.
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(callMethod(fetchMock.mock.calls[0])).toBe("DELETE");
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/watchlist/items/PA-S%202026%2F000058");
 
     resolveDelete(makeResponse(null, 204));
 

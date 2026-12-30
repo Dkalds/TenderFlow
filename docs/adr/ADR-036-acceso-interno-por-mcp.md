@@ -29,6 +29,11 @@ tags: [adr]
 - **Revisión (2026-12-30):** el límite del rol sube de 5 a 8 conexiones y el pool baja
   de 5 a 3. Con 5 y 5, la instancia nueva de un deploy no podía conectar hasta que se
   cerraba la vieja, y `consultar_sql` fallaba unos minutos.
+- **Revisión (2026-12-30):** la nota personal de un favorito (`watchlist_items.nota`) y
+  el motivo de un descarte del Radar (`radar_dismissals.motivo`) dejan de ser legibles,
+  aunque no sean credenciales ni secretos: la pantalla promete a quien los escribe «Solo
+  la ves tú» y «Motivo (privado)». El motivo de un descarte de equipo comparte columna y
+  se oculta también. El resto de cada fila sigue visible.
 - **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
   clientes, atado a una organización y apagado por defecto. Ver el final del
   documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).

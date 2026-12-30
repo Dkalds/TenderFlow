@@ -76,6 +76,7 @@ def test_pursuits_api_create_list_detail_and_metrics(client, api_db):
         assert detail.status_code == 200
         assert len(detail.json()["events"]) == 1
 
+        # Registrada después de `/pursuits/{pursuit_id}`, esta ruta daría 422.
         metrics = client.get(
             "/api/v1/pursuits/metrics",
             params={"organization_id": organization_id},

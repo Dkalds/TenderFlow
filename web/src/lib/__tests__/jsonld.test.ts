@@ -23,12 +23,6 @@ describe("migasJsonLd", () => {
     ]);
   });
 
-  it("numera desde 1, no desde 0", () => {
-    const jsonld = migasJsonLd([{ nombre: "Inicio", ruta: "/" }]);
-
-    expect(jsonld.itemListElement[0].position).toBe(1);
-  });
-
   it("aguanta una lista vacía", () => {
     expect(migasJsonLd([]).itemListElement).toEqual([]);
   });

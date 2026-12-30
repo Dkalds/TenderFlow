@@ -76,7 +76,8 @@ def _normal_row(id_: int, name: str, importe: float, **kw) -> dict:
 
 
 class TestBuildPartnershipGraph:
-    def test_ute_produces_nodes_and_edges(self):
+    def test_dos_utes_de_las_mismas_empresas_acumulan_contratos_e_importe(self):
+        """Con dos nodos no hay agrupación que mostrar: ``community`` es ``None``."""
         df = _make_df(
             [
                 _ute_row(1, "UTE ACME / BETA", 100_000),
@@ -84,11 +85,12 @@ class TestBuildPartnershipGraph:
             ]
         )
         result = build_partnership_graph(df)
-        assert len(result["nodes"]) >= 2
-        assert len(result["edges"]) >= 1
-        edge = result["edges"][0]
-        assert "source" in edge and "target" in edge
-        assert edge["contratos"] == 2
+        acumulado = {"contratos": 2, "importe": 300_000.0}
+        assert sorted(result["nodes"], key=lambda n: n["name"]) == [
+            {"name": "ACME", **acumulado, "community": None},
+            {"name": "BETA", **acumulado, "community": None},
+        ]
+        assert result["edges"] == [{"source": "ACME", "target": "BETA", **acumulado}]
 
     def test_empty_dataframe(self):
         df = _make_df([])
@@ -109,17 +111,6 @@ class TestBuildPartnershipGraph:
         # Only 1 contract, require 2
         result = build_partnership_graph(df, min_contratos=2)
         assert result == {"nodes": [], "edges": []}
-
-    def test_nodes_carry_community_field(self):
-        """Cada nodo expone `community` (int o None) — contrato del grafo."""
-        df = _make_df(
-            [
-                _ute_row(1, "UTE ACME / BETA", 100_000),
-                _ute_row(2, "UTE ACME / BETA", 200_000),
-            ]
-        )
-        result = build_partnership_graph(df)
-        assert all("community" in n for n in result["nodes"])
 
     def test_community_detects_two_clusters(self):
         """Dos tríadas densas y desconectadas → ≥2 comunidades distintas."""

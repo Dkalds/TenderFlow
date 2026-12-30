@@ -21,6 +21,11 @@ _text = st.text(min_size=0, max_size=200)
 _text_or_none = st.one_of(st.none(), _text)
 _non_str = st.one_of(st.integers(), st.floats(allow_nan=False), st.booleans(), st.binary())
 
+# Random text almost never contains a keyword, so the found list would always be empty.
+_text_with_keywords = st.lists(
+    st.sampled_from(["SAP", "ABAP", "S/4HANA", "Fiori", "obra", "carretera"]), max_size=6
+).map(" ".join)
+
 _VALID_KEYS = {"id_externo", "organo_contratacion", "estado", "moneda", "importe"}
 
 
@@ -28,12 +33,6 @@ _VALID_KEYS = {"id_externo", "organo_contratacion", "estado", "moneda", "importe
 
 
 class TestParseSummaryProperties:
-    @given(_text_or_none)
-    def test_always_returns_dict(self, summary):
-        """parse_summary never raises and always returns a dict."""
-        result = parse_summary(summary)
-        assert isinstance(result, dict)
-
     @given(_text_or_none)
     def test_keys_are_subset_of_expected(self, summary):
         """Output keys are always within the documented set."""
@@ -45,20 +44,20 @@ class TestParseSummaryProperties:
         """None and empty string always return {}."""
         assert parse_summary(summary) == {}
 
-    @given(_text_or_none)
-    def test_importe_is_float_when_present(self, summary):
-        """When 'importe' key is present it must be a float."""
-        result = parse_summary(summary)
-        if "importe" in result:
-            assert isinstance(result["importe"], float)
-
-    @given(_text_or_none)
-    def test_moneda_is_nonempty_string_when_present(self, summary):
-        """When 'moneda' key is present it must be a non-empty string."""
-        result = parse_summary(summary)
-        if "moneda" in result:
-            assert isinstance(result["moneda"], str)
-            assert result["moneda"]  # non-empty
+    @given(st.from_regex(r"[0-9.,]{1,12}", fullmatch=True))
+    def test_unreadable_importe_does_not_drop_the_other_fields(self, importe):
+        """An importe that is not a number is omitted; id and estado survive."""
+        result = parse_summary(
+            f"Id licitación: X-1; Órgano de Contratación: Org; Importe: {importe} EUR; Estado: PUB"
+        )
+        assert result.get("id_externo") == "X-1"
+        assert result.get("estado") == "PUB"
+        try:
+            esperado = float(importe.replace(",", "."))
+        except ValueError:
+            assert "importe" not in result
+        else:
+            assert result["importe"] == esperado
 
     @given(
         id_=st.text(
@@ -86,6 +85,7 @@ class TestParseSummaryProperties:
         assert result.get("organo_contratacion") == organo.strip()
         assert result.get("estado") == estado
         assert result.get("moneda") == "EUR"
+        assert result["importe"] == float(importe)
 
 
 # ── normalize_company ─────────────────────────────────────────────────────────
@@ -161,20 +161,20 @@ class TestMatchesSapProperties:
         result = matches_sap(*texts)
         assert isinstance(result, tuple)
 
-    @given(_text_or_none)
+    @given(_text_with_keywords)
     def test_found_list_is_sorted(self, text):
         """The returned keyword list is always sorted."""
         _, found = matches_sap(text)
         assert found == sorted(found)
 
-    @given(_text_or_none)
+    @given(_text_with_keywords)
     def test_found_items_are_lowercase(self, text):
         """Each keyword in the found list is lowercase."""
         _, found = matches_sap(text)
         for kw in found:
             assert kw == kw.lower()
 
-    @given(_text_or_none)
+    @given(_text_with_keywords)
     def test_bool_consistent_with_list(self, text):
         """The bool return is True iff the found list is non-empty."""
         matched, found = matches_sap(text)

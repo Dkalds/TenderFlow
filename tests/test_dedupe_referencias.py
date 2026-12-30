@@ -586,20 +586,6 @@ def test_sin_nada_que_buscar_las_candidatas_no_tocan_la_base() -> None:
     conectar.assert_not_called()
 
 
-def test_el_marcado_solo_promueve_lo_pendiente_sin_resolver() -> None:
-    """Lo que un humano resolvió —``confirmed`` o ``rejected``— no se reescribe."""
-    from db.repositories import dedupe as dedupe_repo
-
-    ctx = MagicMock()
-    with patch("db.repositories.dedupe.connect", return_value=ctx):
-        dedupe_repo.marcar_duplicados_por_referencia([("ted:1", "EXP-1", "k", 1.0, "confirmed")])
-
-    sql = _normalizar(ctx.__enter__.return_value.executemany.call_args.args[0])
-    assert "ON CONFLICT(licitacion_id) DO UPDATE" in sql
-    assert "WHERE licitaciones_duplicados.status = 'pending'" in sql
-    assert "licitaciones_duplicados.resolved_at IS NULL" in sql
-
-
 # ---------------------------------------------------------------------------
 # Enganche en el runner de conectores
 # ---------------------------------------------------------------------------
@@ -898,6 +884,40 @@ def test_integration_promueve_la_marca_pendiente_y_respeta_la_rechazada(db) -> N
     with connect_read() as c:
         assert _marca(c, "ted:1-2026") == ("EXP-P", "confirmed")
         assert _marca(c, "ted:2-2026") == ("ted:0-2026", "rejected")
+
+
+def test_integration_el_marcado_no_reescribe_lo_confirmado_ni_lo_resuelto(db) -> None:
+    """La primera evidencia fuerte sigue mandando, la decidiera quien la decidiera."""
+    from db.database import connect, connect_read
+    from db.repositories.dedupe import marcar_duplicados_por_referencia
+
+    cuando = "2026-12-01T00:00:00+00:00"
+    marcas = [
+        # (licitación, status, resolved_at, resolved_by)
+        ("ted:1-2026", "confirmed", cuando, "revisor"),
+        ("ted:2-2026", "confirmed", None, None),
+        ("ted:3-2026", "confirmed", cuando, "auto:regla"),
+        ("ted:4-2026", "pending", cuando, "revisor"),
+    ]
+    with connect() as c:
+        for fila in (_placsp("EXP-1"), _placsp("EXP-OTRA"), *(_ted(m[0]) for m in marcas)):
+            _insertar(c, fila)
+        for dup, status, resuelta, por in marcas:
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                " confianza, status, resolved_at, resolved_by) "
+                "VALUES (%s, 'EXP-OTRA', 'x', 0.8, %s, %s, %s)",
+                (dup, status, resuelta, por),
+            )
+
+    marcar_duplicados_por_referencia([(m[0], "EXP-1", "k", 1.0, "confirmed") for m in marcas])
+
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT licitacion_id, canonical_id, status, resolved_at, resolved_by "
+            "FROM licitaciones_duplicados ORDER BY licitacion_id"
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [(m[0], "EXP-OTRA", *m[1:]) for m in marcas]
 
 
 def test_integration_se_retiran_solo_las_marcas_automaticas_que_tapan_una_licitacion(db) -> None:

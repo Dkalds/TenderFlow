@@ -445,14 +445,17 @@ class WatchlistRepository:
             )
         sql = (
             "SELECT wi.id, wi.id_externo, wi.created_at, "
-            "       wi.organization_id, wi.visibility, wi.nota, "
+            "       wi.organization_id, wi.visibility, "
+            # Lo compartido es el expediente: la nota, solo a quien la escribió.
+            "       CASE WHEN wi.user_id = %s OR (wi.user_id IS NULL "
+            "       AND wi.user_key = clave_legada_de_usuario(%s)) THEN wi.nota END AS nota, "
             "       l.titulo, l.importe, l.estado, l.fecha_publicacion, l.fecha_limite "
             "FROM watchlist_items wi "
             "LEFT JOIN licitaciones l ON l.id_externo = wi.id_externo "
             + self._ITEMS_SCOPE_WHERE
             + "ORDER BY wi.created_at DESC, wi.id DESC"
         )
-        params: list[object] = [organization_id, user_id, user_id]
+        params: list[object] = [user_id, user_id, organization_id, user_id, user_id]
         if limit is not None:
             sql += " LIMIT %s OFFSET %s"
             params.extend([max(1, int(limit)), max(0, int(offset))])

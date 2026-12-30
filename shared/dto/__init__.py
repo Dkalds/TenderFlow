@@ -44,6 +44,7 @@ parche para eso; el paquete las sustituye:
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
 - ``agenda``: la agenda de Mi Pipeline.
+- ``investigador``: la ficha de filtros de una pregunta y su respuesta.
 - ``jobs``: estado de la cola de trabajo.
 - ``condiciones``: condiciones oficiales de PLACSP.
 - ``filtros``: los filtros del listado de licitaciones (``FiltrosLicitacion``).
@@ -170,6 +171,19 @@ from shared.dto.genericos import (
     StatusMessage,
     StatusOk,
     TotalCount,
+)
+from shared.dto.investigador import (
+    Asunto,
+    AvisoInvestigador,
+    Cifra,
+    ContratoEncontrado,
+    Duda,
+    Ficha,
+    FilaRanking,
+    PreguntaIn,
+    RespuestaInvestigador,
+    Sector,
+    TarifaLeida,
 )
 from shared.dto.jobs import (
     JobEstadoDTO,
@@ -317,13 +331,16 @@ __all__ = [
     "AgendaUrgencia",
     "AmbitoCifra",
     "AmpliacionDelOrgano",
+    "Asunto",
     "AuditEntryOut",
+    "AvisoInvestigador",
     "BaseImporte",
     "BloqueOportunidadesCuenta",
     "BloquePublicacionesCuenta",
     "BloqueVencimientosCuenta",
     "CalendarioEnlace",
     "CertificacionEnlazada",
+    "Cifra",
     "ClaseSolvenciaOficial",
     "CoberturaMetricaDTO",
     "CompetitiveCompanyActaCriterioDTO",
@@ -346,6 +363,7 @@ __all__ = [
     "CondicionesAmbito",
     "CondicionesOficiales",
     "ContratoBasado",
+    "ContratoEncontrado",
     "CosteDeContrato",
     "CreatedId",
     "CriterioOficial",
@@ -364,6 +382,7 @@ __all__ = [
     "DiferenciaCriterio",
     "DocumentoBibliotecaIn",
     "DocumentoBibliotecaOut",
+    "Duda",
     "Error",
     "ErrorDeValidacion",
     "EstadoDelPipeline",
@@ -375,9 +394,11 @@ __all__ = [
     "EtiquetaCreate",
     "EventoProductoIn",
     "ExpectedAward",
+    "Ficha",
     "FichaCuenta",
     "FilaActaRef",
     "FilaPuntuacion",
+    "FilaRanking",
     "FiltrosLicitacion",
     "FollowItem",
     "FollowsResult",
@@ -434,6 +455,7 @@ __all__ = [
     "PipelineAgendaKpis",
     "PipelineAgendaResponse",
     "PlazoRecursoEspecial",
+    "PreguntaIn",
     "ProblemDetail",
     "ProximaRevisionIn",
     "PublicacionCuenta",
@@ -465,13 +487,16 @@ __all__ = [
     "ReportSchedule",
     "ReportScheduleOut",
     "RequisitoSolvenciaOficial",
+    "RespuestaInvestigador",
     "RevisionNueva",
     "RevisionObligacion",
     "SafeStr",
+    "Sector",
     "SenalClasificadorDTO",
     "SessionsRevoked",
     "StatusMessage",
     "StatusOk",
+    "TarifaLeida",
     "TipoDocumentoBiblioteca",
     "TipoHitoPliego",
     "TipoObligacion",

@@ -1,9 +1,10 @@
 """C6.3 — los caminos de `services/pursuit_attachments.py` que tocan el almacén.
 
 `tests/test_c6_captura.py::TestAdjuntosPropios` fija las reglas puras —lista
-blanca, topes, saneado del nombre, firma y caducidad— leyendo el código. Aquí se
-**ejecutan** las cuatro funciones que orquestan repositorio y almacén, con los
-dos simulados, porque lo que deciden es un orden y qué hacen cuando algo falla:
+blanca, topes, saneado del nombre, firma y caducidad— y la frontera de
+organización del repositorio. Aquí van las cuatro funciones que orquestan
+repositorio y almacén, con los dos simulados, porque lo que deciden es un orden y
+qué hacen cuando algo falla:
 
 - el binario se escribe **antes** que la fila, y si la fila no se puede crear
   —el pursuit no era de esa organización— el objeto recién escrito se borra;
@@ -174,6 +175,23 @@ class TestSubir:
         with (a := _entorno(mod, almacen, repo))[0], a[1], a[2], a[3]:
             with pytest.raises(mod.AttachmentTooLarge):
                 mod.subir(1, 42, filename="p.pdf", content_type="application/pdf", data=PDF)
+        assert almacen.objetos == {}
+
+    def test_el_hueco_que_otra_subida_ocupa_no_deja_bytes(self) -> None:
+        """El repositorio, que cuenta con la fila bloqueada, dice que ya no cabe."""
+        import services.pursuit_attachments as mod
+
+        almacen, repo = _AlmacenFalso(), _RepoFalso()
+        with (
+            (a := _entorno(mod, almacen, repo))[0],
+            a[1],
+            a[2],
+            a[3],
+            patch.object(repo, "create", side_effect=mod.CuotaDeDocumentosSuperada(7)),
+            pytest.raises(mod.AttachmentTooLarge),
+        ):
+            mod.subir(1, 42, filename="p.pdf", content_type="application/pdf", data=PDF)
+
         assert almacen.objetos == {}
 
     def test_un_tipo_fuera_de_la_lista_no_llega_al_almacen(self) -> None:

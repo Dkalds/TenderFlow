@@ -20,12 +20,14 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-05T10:00:00Z") });
   irA("/direccion");
   fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({})));
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -37,8 +39,9 @@ function montar(organizationId: OrganizacionActiva) {
   return renderHook(() => useCuadroDireccion(organizationId), { wrapper });
 }
 
+/** La última petición del cuadro. */
 function pedida(): URL {
-  const llamada = fetchMock.mock.calls.find((c) => callUrl(c).startsWith("/api/v1/pursuits/direccion"));
+  const llamada = fetchMock.mock.calls.findLast((c) => callUrl(c).startsWith("/api/v1/pursuits/direccion"));
   if (!llamada) throw new Error("no se pidió el cuadro");
   return new URL(callUrl(llamada), "http://x");
 }
@@ -51,7 +54,7 @@ describe("useCuadroDireccion", () => {
     expect(result.current.periodo).toBe("12m");
     const url = pedida();
     expect(url.searchParams.get("organization_id")).toBe("7");
-    expect(url.searchParams.get("period_from")).toMatch(/^\d{4}-\d{2}-\d{2}/);
+    expect(url.searchParams.get("period_from")).toBe("2025-03-05T00:00:00.000Z");
     expect(url.searchParams.has("period_to")).toBe(false);
   });
 
@@ -87,6 +90,7 @@ describe("useCuadroDireccion", () => {
     act(() => result.current.cambiarPeriodo("anio"));
     await waitFor(() => expect(result.current.periodo).toBe("anio"));
     expect(window.location.search).toBe("?periodo=anio");
+    await waitFor(() => expect(pedida().searchParams.get("period_from")).toBe("2026-01-01T00:00:00.000Z"));
 
     act(() => result.current.cambiarPeriodo("12m"));
     await waitFor(() => expect(result.current.periodo).toBe("12m"));

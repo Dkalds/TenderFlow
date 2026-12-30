@@ -163,3 +163,17 @@ def test_la_pasada_enlaza_el_organismo_con_su_ficha(bd: ModuleType) -> None:
             ).fetchone()[0]
             == 1
         )
+
+
+def test_la_pasada_cruza_por_nombre_lo_que_no_trae_codigo(bd: ModuleType) -> None:
+    from scheduler.pipeline_pasos_impl import _run_organos_resolve
+
+    _ingerir(_entry())
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, organo_contratacion, "
+            "fecha_extraccion) SELECT 'ted:1', 'x', 'ted', organo_contratacion, '2026-12-30' "
+            "FROM licitaciones"
+        )
+    _run_organos_resolve()
+    assert [f.clave.startswith("nombre:") for f in repo.todas()] == [False, True]

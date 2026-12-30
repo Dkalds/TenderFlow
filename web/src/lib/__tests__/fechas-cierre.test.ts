@@ -59,4 +59,16 @@ describe("cambiosDeFechas", () => {
     expect(cambiosDeFechas(base, base)).toEqual({});
     expect(cambiosDeFechas({ ...base, cierre: "2026-06-01" }, base)).toEqual({ fecha_cierre: "2026-06-01" });
   });
+
+  it("la presentación corregida viaja, sola o con el cierre; vaciarla no manda nada", () => {
+    const base = { presentacion: "2026-05-01", cierre: HOY };
+    expect(cambiosDeFechas({ ...base, presentacion: "2026-04-28" }, base)).toEqual({
+      fecha_presentacion: "2026-04-28",
+    });
+    expect(cambiosDeFechas({ presentacion: "2026-04-28", cierre: "2026-06-01" }, base)).toEqual({
+      fecha_presentacion: "2026-04-28",
+      fecha_cierre: "2026-06-01",
+    });
+    expect(cambiosDeFechas({ ...base, presentacion: "" }, base)).toEqual({});
+  });
 });

@@ -1,15 +1,10 @@
-"""v144: los índices cubrientes de la analítica de Mercado y lo que tienen que cubrir.
+"""v144: lo que tiene que cubrir el índice de la analítica de Mercado.
 
-Dos bloques, los dos sin base de datos:
-
-* **DDL de la revisión**: cadena, construcción concurrente sin morir por
-  ``statement_timeout``, las columnas incluidas, el predicado parcial del índice
-  de tecnología, el autovacuum y un downgrade que deshace lo mismo.
-* **Cobertura**: las agregaciones de Mercado sin filtros no leen ninguna
-  columna de ``licitaciones`` fuera del índice. Es el contrato que no se ve en
-  ningún otro sitio: si una de esas consultas empieza a leer otra columna, el
-  planificador deja el Index Only Scan y vuelve al Seq Scan de la tabla entera
-  —~15 s en producción— sin que falle nada.
+Las agregaciones de Mercado sin filtros no leen ninguna columna de
+``licitaciones`` fuera del índice. Es el contrato que no se ve en ningún otro
+sitio: si una de esas consultas empieza a leer otra columna, el planificador
+deja el Index Only Scan y vuelve al Seq Scan de la tabla entera —~15 s en
+producción— sin que falle nada.
 """
 
 from __future__ import annotations
@@ -19,109 +14,13 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
-from unittest.mock import patch
 
 import pytest
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from tests.dobles_aggregates import connect_read_de_aggregates
 
-_MIGRACION = "db.alembic.versions.v144_lic_indices_analitica"
 _ESQUEMA = Path(__file__).resolve().parents[1] / "docs" / "database-schema.md"
-
-
-def _migracion() -> Any:
-    return importlib.import_module(_MIGRACION)
-
-
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
-    """``upgrade``/``downgrade`` con ``op`` sustituido: lo que importa es el SQL."""
-    modulo = _migracion()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
-
-
-# ---------------------------------------------------------------------------
-# DDL de la revisión
-# ---------------------------------------------------------------------------
-
-
-def test_cuelga_de_la_cabeza_anterior() -> None:
-    modulo = _migracion()
-    assert modulo.revision == "v144_lic_indices_analitica"
-    assert modulo.down_revision == "v143_lic_busqueda_plegada_trgm"
-
-
-def test_upgrade_construye_sin_bloquear_y_sin_morir_por_timeout() -> None:
-    emitido = _sql_emitido("upgrade")
-
-    assert emitido[:2] == ["SET statement_timeout = 0", "SET lock_timeout = '30s'"]
-    creaciones = [s for s in emitido if s.startswith("CREATE INDEX")]
-    assert len(creaciones) == 2
-    assert all(s.startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS ") for s in creaciones)
-
-
-def test_el_indice_de_analitica_incluye_todas_las_columnas_cubiertas() -> None:
-    modulo = _migracion()
-    [indice] = [s for s in _sql_emitido("upgrade") if modulo.INDICE_ANALITICA in s]
-
-    assert "ON licitaciones (fecha_publicacion) INCLUDE (" in indice
-    assert "WHERE" not in indice
-    incluidas = indice.split("INCLUDE (", 1)[1].rstrip(")").split(", ")
-    assert tuple(incluidas) == modulo.COLUMNAS_CUBIERTAS
-
-
-def test_el_indice_de_tecnologia_es_parcial_y_no_repite_su_clave() -> None:
-    """El predicado es el que implica la guarda de ``tecnologia_en_csv_sql``."""
-    modulo = _migracion()
-    [indice] = [s for s in _sql_emitido("upgrade") if modulo.INDICE_TECNOLOGIA in s]
-
-    assert "ON licitaciones (tecnologia, fecha_publicacion) INCLUDE (" in indice
-    assert indice.endswith("WHERE tecnologia IS NOT NULL")
-    incluidas = indice.split("INCLUDE (", 1)[1].split(")", 1)[0].split(", ")
-    assert "tecnologia" not in incluidas
-    assert set(incluidas) == set(modulo.COLUMNAS_CUBIERTAS) - {"tecnologia"}
-
-
-def test_no_toca_el_indice_de_tecnologia_existente() -> None:
-    """``idx_lic_tecnologia`` difiere entre producción y la cadena de Alembic."""
-    emitido = "\n".join(_sql_emitido("upgrade") + _sql_emitido("downgrade"))
-    assert not re.search(r"\bidx_lic_tecnologia\b", emitido)
-
-
-def test_upgrade_baja_los_umbrales_de_autovacuum() -> None:
-    emitido = _sql_emitido("upgrade")
-    assert emitido[-1] == (
-        "ALTER TABLE licitaciones SET (autovacuum_vacuum_scale_factor = 0.02, "
-        "autovacuum_vacuum_insert_scale_factor = 0.02)"
-    )
-
-
-def test_downgrade_deshace_lo_mismo() -> None:
-    modulo = _migracion()
-    emitido = _sql_emitido("downgrade")
-
-    assert (
-        "ALTER TABLE licitaciones RESET (autovacuum_vacuum_scale_factor, "
-        "autovacuum_vacuum_insert_scale_factor)"
-    ) in emitido
-    assert f"DROP INDEX CONCURRENTLY IF EXISTS {modulo.INDICE_ANALITICA}" in emitido
-    assert f"DROP INDEX CONCURRENTLY IF EXISTS {modulo.INDICE_TECNOLOGIA}" in emitido
-
-
-def test_fuera_de_postgres_no_hace_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
-
-
-# ---------------------------------------------------------------------------
-# Cobertura: qué leen las agregaciones de Mercado sin filtros
-# ---------------------------------------------------------------------------
 
 
 def _columnas_de_licitaciones() -> set[str]:

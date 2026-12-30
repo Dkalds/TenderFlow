@@ -10,9 +10,13 @@ from __future__ import annotations
 import hashlib
 import json
 
+import pytest
+
 from db.database import DocumentoReferencia, connect
 from db.repositories.documentos import DocumentoPagina, DocumentosRepository
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 EXPEDIENTE = "placsp:EXP-RECTIFICADO"
 SERVLET = "https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?doc="

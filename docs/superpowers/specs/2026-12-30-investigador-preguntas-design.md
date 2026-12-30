@@ -1,7 +1,8 @@
 # Investigador que responde preguntas — diseño
 
 - **Fecha:** 2026-12-30
-- **Estado:** aprobado por el propietario el 2026-12-30. No hay nada construido
+- **Estado:** aprobado por el propietario el 2026-12-30. Construidas las
+  entregas 1 y 2 del §9; la 2, tras la flag `investigador_preguntas`, apagada
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -93,6 +94,10 @@ frase + frases anteriores
    → si la IA falla o tarda más de 20 s: búsqueda por palabras de hoy, avisando
 ```
 
+La búsqueda por palabras la hace la pantalla: el endpoint responde `palabras` con el
+motivo y el cliente llama a `POST /search/semantic`. `no_cubierto` lleva un asunto
+de una lista cerrada, para contar qué se pide sin guardar la frase.
+
 **La ficha** (Pydantic, estricta; rechaza campos desconocidos):
 
 | Grupo | Campos |
@@ -119,6 +124,8 @@ Reglas fijas:
   sin tildes y por palabras completas («INTA» no casa con «Quintanar»), tanto en
   el nombre canónico como en el publicado: NTT Data tiene 60 contratos en la
   prueba y por el canónico solo salían 15. Si un nombre no casa con nada, se dice.
+  Un órgano incluye lo que cuelga de él (§5.1): sin eso, «universidades» pierde los
+  rectorados cuyo nombre no lo dice.
 - **Fecha por defecto** cuando la frase no la concreta: adjudicación para lo que
   hable de ganar, adjudicar o baja; publicación para lo demás.
 - **Una fuente de cada regla.** Bajas, vencimientos y duplicados salen de
@@ -166,8 +173,10 @@ es la búsqueda por palabras.
   ni cadena que lo aclaren queda sin clasificar. Los códigos son los de la lista
   oficial `ContractingAuthorityActivityCode-2.10`.
 - **PSCP** (Cataluña) no trae la cadena, pero sí departamento y ámbito
-  (`nom_departament_ens`, `nom_ambit`). TED y los RSS se quedan sin dato salvo que
-  su organismo ya lo tenga por otra fuente.
+  (`nom_departament_ens`, `nom_ambit`). TED y los RSS no traen
+  nada, y los contratos de PLACSP anteriores a octubre de 2021 identifican al
+  organismo por su NIF: los tres se cruzan por el nombre exacto, si lleva a un solo
+  organismo y la comunidad no lo contradice.
 - **Histórico.** Los contratos de PLACSP y agregadas ya guardan el identificador
   oficial de su organismo (44.871 de 44.871), y PSCP da los suyos en una consulta.
   Lo completa el reproceso nocturno que ya existe, leyendo los ZIP mensuales y
@@ -180,7 +189,8 @@ es la búsqueda por palabras.
 - **Comprobada:** etiqueta del texto (`tecnologia`) sostenida por una palabra
   inequívoca; o por una ambigua («SAP») cuando el CPV es de informática **o** el
   título habla de software (licencias, aplicación, ERP, módulo, implantación,
-  máster…).
+  máster…). El título y los CPV de equipos (302, 5032) solo valen para SAP: con el
+  302 entrarían los cables Lightning como Salesforce.
 - **Posible:** el resto de etiquetas del texto y las puestas solo por el modelo
   automático (`ml_tecnologias`).
 - **Por qué no basta el CPV**, que era la primera idea: de los 138 contratos «SAP»
@@ -195,12 +205,15 @@ es la búsqueda por palabras.
 ### 5.3 Baja: confirmada o dudosa
 
 - **Confirmada:** presupuesto que consta sin IVA, comparado lote con lote; o, sin
-  lotes, una única adjudicación.
-- **Dudosa:** no consta si el presupuesto lleva IVA, o hay varias adjudicaciones
-  sin lote; en ese caso se compara la **suma** de lo adjudicado.
-- **No se calcula** si el presupuesto lleva IVA, es de TED (publica el valor
-  estimado) o el adjudicado es un precio unitario (`SUELO_PRECIO_UNITARIO`).
+  lotes, una única adjudicación. En los dos casos, de una sola empresa.
+- **Dudosa:** no consta si el presupuesto lleva IVA, o hay varias empresas o
+  importes; se compara la **suma** de los importes distintos. Dos empresas con el
+  mismo importe pueden ser una UTE o un acuerdo marco: la fuente no lo dice.
+- **No se calcula** si el presupuesto lleva IVA, es un valor estimado (todo TED y
+  parte de PSCP) o el adjudicado es un precio unitario (`SUELO_PRECIO_UNITARIO`).
 - La baja media y los rankings por baja usan solo confirmadas.
+- La **suma de presupuesto** cuenta solo la base sin IVA declarada y dice cuántos
+  contratos quedan fuera por no declararla (ADR-032).
 
 ### 5.4 Tarifa por hora: leída del pliego
 
@@ -261,7 +274,8 @@ Con la pregunta real del propietario y los datos de hoy:
   antes de abrirlo a clientes.
 - El texto de la pregunta no va a logs ni a telemetría: solo salida elegida,
   campos usados, tiempo y número de resultados.
-- ~8.000 tokens de entrada por pregunta nueva, casi todos fijos. Con el
+- Las instrucciones no llevan el glosario de la prueba, que explicaba cómo escribir
+  SQL y era casi todo su gasto (~8.000 tokens). Si el examen baja, vuelve. Con el
   presupuesto agotado se cae a la búsqueda por palabras.
 
 ## 8. Cómo se sabe que funciona
@@ -287,7 +301,7 @@ Con la pregunta real del propietario y los datos de hoy:
 | PR | Contenido | Sirve por sí solo |
 |---|---|---|
 | 1 | Organismos: parser, migración, ingesta e histórico ([plan](../plans/2026-12-30-investigador-1-organismos.md)) | Empieza a acumular el dato |
-| 2 | Ficha, consulta y endpoint con la IA, tras la flag; examen | Se puede medir de verdad |
+| 2 | Ficha, consulta y endpoint con la IA, tras la flag; examen ([plan](../plans/2026-12-30-investigador-2-preguntas.md)) | Se puede medir de verdad |
 | 3 | Pantalla: chips, dudosos, cifras y conversación; CU-23 | El propietario lo usa |
 | 4 | Asistente y alertas con la misma ficha | Se abre a clientes |
 

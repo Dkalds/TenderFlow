@@ -314,6 +314,7 @@ def test_calendario_ics_construye_ics_fuera_del_event_loop(
         ("GET", "/api/v1/empresas/1", "empresas:read"),
         # Consultas, exports, analítica y licitaciones
         ("POST", "/api/v1/ask", "ask:read"),
+        ("POST", "/api/v1/investigador/preguntar", "ask:read"),
         ("GET", "/api/v1/exports/download", "exports:read"),
         ("GET", "/api/v1/analytics/overview", "analytics:read"),
         ("GET", "/api/v1/licitaciones/EXP-1/checklist", "pursuits:read"),

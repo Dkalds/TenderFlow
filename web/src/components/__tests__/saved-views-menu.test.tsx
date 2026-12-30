@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { snapshotFilters } from "@/lib/saved-views";
 import { useUiStore } from "@/lib/ui-store";
 
 // Only the nuqs-backed useFilters is stubbed (covered by filters-hooks.test);
@@ -98,21 +100,34 @@ describe("SavedViewsMenu", () => {
     expect(setQ).toHaveBeenCalledWith("cloud");
   });
 
-  it("submits a new view name (triggers the save mutation)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: () => "application/json" },
-      json: async () => ({ ok: true }),
-    });
+  it("guarda el ámbito de ahora con el nombre escrito y vacía el campo", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
     renderMenu({ views: [] });
     fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    fireEvent.change(screen.getByLabelText("Nombre de la vista"), {
-      target: { value: "Nueva vista" },
-    });
+    const campo = screen.getByLabelText("Nombre de la vista");
+    fireEvent.change(campo, { target: { value: "Nueva vista" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar vista actual/ }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    await waitFor(() => expect(campo).toHaveValue(""));
+    const escrituras = fetchMock.mock.calls.filter((call) => callMethod(call) === "POST");
+    expect(escrituras.map(callUrl)).toEqual(["/api/v1/saved-filters"]);
+    expect(JSON.parse(String((escrituras[0][1] as RequestInit).body))).toEqual({
+      name: "Nueva vista",
+      filters_json: snapshotFilters(filtersStub),
+    });
+  });
+
+  it("eliminar una vista borra esa y no la aplica", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse({ items: VIEWS }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderMenu({ views: VIEWS });
+    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar vista Vista A" }));
+
+    const borrados = () => fetchMock.mock.calls.filter((call) => callMethod(call) === "DELETE").map(callUrl);
+    await waitFor(() => expect(borrados()).toEqual(["/api/v1/saved-filters/1"]));
+    expect(setQ).not.toHaveBeenCalled();
   });
 
   it("opens when the ui store's savedViewsOpen flag is set externally (e.g. from the command palette)", () => {

@@ -917,12 +917,13 @@ def test_el_organo_se_pliega_como_en_sql_y_no_mas() -> None:
     assert plegar_organo("   ") is None
 
 
-def test_la_clave_es_estable_entre_llamadas() -> None:
-    """No hay hashing con semilla ni conjuntos por medio: la misma entrada, la misma
-    salida. Si dejara de serlo, el sitemap cambiaría de URL en cada regeneración."""
-    entradas = ("Departament de Salut", "Servei de manteniment", "72000000")
-
-    assert len({republicacion_key(*entradas) for _ in range(50)}) == 1
+def test_la_clave_es_estable_entre_procesos() -> None:
+    """Un valor literal y no dos llamadas: `hash()` coincide consigo mismo dentro de un
+    proceso y cambia en el siguiente, y el sitemap cambiaría de URL en cada regeneración."""
+    assert (
+        republicacion_key("Departament de Salut", "Servei de manteniment", "72000000")
+        == "departament de salut|7200||servei de manteniment"
+    )
 
 
 @pytest.mark.parametrize(

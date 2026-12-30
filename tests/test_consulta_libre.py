@@ -260,7 +260,9 @@ VETADAS = [
     "dblink_exec",
     "ts_stat",
     "ts_rewrite",
-    # Escriben WAL o asignan un xid aunque la transacción sea de solo lectura.
+    # Escriben WAL o asignan un xid aunque la transacción sea de solo lectura: sin
+    # veto, el SQL del LLM podría escribir gigabytes por llamada dentro de los 15 s
+    # y llenar el disco de Supabase (que pasa la base a solo lectura).
     "pg_logical_emit_message",
     "pg_logical_slot_get_changes",
     "pg_current_xact_id",

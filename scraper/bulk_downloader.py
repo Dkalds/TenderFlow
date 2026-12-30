@@ -14,6 +14,8 @@ from __future__ import annotations
 import time
 import zipfile
 from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import pybreaker
@@ -25,7 +27,7 @@ from config import (
     settings,
 )
 from observability.logging import get_logger
-from scraper.resilience import http_retry, placsp_breaker
+from scraper.resilience import PlazoAgotadoError, http_retry, placsp_breaker
 
 log = get_logger(__name__)
 
@@ -36,12 +38,32 @@ BULK_URL_TEMPLATE = (
 )
 
 
+#: Lo pone quien tiene un tope de tiempo, con :func:`descargas_hasta`. En el
+#: contexto y no de argumento: entre él y la descarga hay cinco funciones.
+_limite: ContextVar[float | None] = ContextVar("limite_descarga_zip", default=None)
+
+
+@contextmanager
+def descargas_hasta(limite: float) -> Iterator[None]:
+    """Pasado *limite* (``time.monotonic()``), la descarga lanza ``PlazoAgotadoError``.
+
+    ``REQUEST_TIMEOUT`` no la corta: es por lectura de socket, y un ZIP de 150 MB a
+    70 KB/s (2026-12-30, 36 min) no lo agota nunca.
+    """
+    token = _limite.set(limite)
+    try:
+        yield
+    finally:
+        _limite.reset(token)
+
+
 @placsp_breaker
 @http_retry
 def _download(url: str, dest: Path) -> Path:
     log.info("bulk_download_start", url=url, dest=str(dest))
     headers = {"User-Agent": USER_AGENT}
     tmp = dest.with_suffix(".tmp")
+    limite = _limite.get()
     with requests.get(url, headers=headers, stream=True, timeout=settings.REQUEST_TIMEOUT) as r:
         r.raise_for_status()
         content_length = r.headers.get("Content-Length")
@@ -56,6 +78,10 @@ def _download(url: str, dest: Path) -> Path:
         try:
             with open(tmp, "wb") as f:
                 for chunk in r.iter_content(chunk_size=8192):
+                    if limite is not None and time.monotonic() >= limite:
+                        raise PlazoAgotadoError(
+                            f"{dest.name}: plazo agotado con {downloaded:,} bytes leídos."
+                        )
                     downloaded += len(chunk)
                     if downloaded > settings.MAX_DOWNLOAD_SIZE_BYTES:
                         raise ValueError(

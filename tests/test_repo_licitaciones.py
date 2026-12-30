@@ -79,17 +79,29 @@ def test_repo_get_by_ids_no_existe(tmp_db):
 
 
 def test_repo_list_cursor_sin_cursor(tmp_db):
-    """list_cursor sin cursor devuelve todas las licitaciones clasificadas."""
+    """list_cursor sin cursor devuelve lo clasificado; lo observado sin clasificar, no."""
+    from db.upsert import Licitacion, upsert_licitaciones
+
     db_mod, _ = tmp_db
     seed_licitaciones(db_mod, 5)
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo="SIN-CLASIFICAR",
+                titulo="Suministro de mobiliario",
+                cpv="39100000",
+                fuente="pscp",
+                analysis_universe="pscp_observed",
+                fecha_publicacion="2026-01-01T00:00:00+00:00",
+                fecha_extraccion="2026-01-01",
+            )
+        ]
+    )
 
     from db.repositories.licitaciones import LicitacionRepository
 
-    repo = LicitacionRepository()
-    results = repo.list_cursor()
-    assert len(results) >= 5
-    for r in results:
-        assert r["tecnologia"] is not None
+    results = LicitacionRepository().list_cursor()
+    assert sorted(r["id_externo"] for r in results) == [f"L{i:03d}" for i in range(5)]
 
 
 def test_repo_list_cursor_filtro_tecnologia(tmp_db):
@@ -113,12 +125,8 @@ def test_repo_list_cursor_filtro_tecnologia(tmp_db):
 
     from db.repositories.licitaciones import LicitacionRepository
 
-    repo = LicitacionRepository()
-    results = repo.list_cursor(FiltrosLicitacion(tecnologia="SAP"))
-    for r in results:
-        assert r["tecnologia"] == "SAP"
-    ids = {r["id_externo"] for r in results}
-    assert "OTRA-001" not in ids
+    results = LicitacionRepository().list_cursor(FiltrosLicitacion(tecnologia="SAP"))
+    assert sorted(r["id_externo"] for r in results) == ["L000", "L001", "L002"]
 
 
 # ---------------------------------------------------------------------------
@@ -127,19 +135,29 @@ def test_repo_list_cursor_filtro_tecnologia(tmp_db):
 
 
 def test_repo_search_fts_docs_devuelve_resultados(tmp_db):
-    """search_fts_docs retorna documentos que contienen la query."""
+    """search_fts_docs retorna los documentos que contienen la query, y solo esos."""
+    from db.upsert import Licitacion, upsert_licitaciones
+
     db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
+    items = seed_licitaciones(db_mod, 5)
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo="OTRA-001",
+                titulo="Licencias de ofimática",
+                tecnologia="Microsoft",
+                fecha_publicacion="2026-01-01T00:00:00+00:00",
+                fecha_extraccion="2026-01-01",
+            )
+        ]
+    )
 
     from db.repositories.licitaciones import LicitacionRepository
 
-    repo = LicitacionRepository()
-    results = repo.search_fts_docs("SAP FI mantenimiento")
-    assert isinstance(results, list)
-    # Con FTS disponible en tmp_db debe encontrar algo
-    if results:
-        assert "id_externo" in results[0]
-        assert "titulo" in results[0]
+    results = LicitacionRepository().search_fts_docs("SAP FI mantenimiento")
+    assert {r["id_externo"]: r["titulo"] for r in results} == {
+        lic.id_externo: lic.titulo for lic in items
+    }
 
 
 def test_repo_search_fts_docs_sin_match(tmp_db):

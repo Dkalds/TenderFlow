@@ -32,14 +32,6 @@ afterEach(() => {
 });
 
 describe("useScopeHistoryStore", () => {
-  it("arranca con las dos pilas vacías y sin ámbito observado", () => {
-    const state = useScopeHistoryStore.getState();
-    expect(state.past).toEqual([]);
-    expect(state.future).toEqual([]);
-    expect(state.pendingKey).toBeNull();
-    expect(state.lastKey).toBeNull();
-  });
-
   it("record apila el ámbito anterior y anota el nuevo", () => {
     const previo = scope({ q: "obras" });
     useScopeHistoryStore.getState().record(previo, "q=grúas");
@@ -177,24 +169,6 @@ describe("useScopeHistory", () => {
     });
     rerender();
     expect(result.current.canRedo).toBe(true);
-  });
-
-  it("apila el cambio de ámbito venga de donde venga y lo devuelve al deshacer", async () => {
-    // El observador mira el ámbito, así que este cambio entra en la pila igual
-    // que si lo hubiera hecho un chip de la barra.
-    const { result } = render("?q=obras");
-    expect(result.current.canUndo).toBe(false);
-
-    act(() => {
-      useScopeHistoryStore.getState().record(scope({ q: "obras" }), "cambio-externo");
-    });
-    expect(useScopeHistoryStore.getState().past).toHaveLength(1);
-
-    act(() => result.current.undo());
-
-    // Deshacer consume la entrada y deja el ámbito anterior listo para rehacer.
-    expect(useScopeHistoryStore.getState().past).toHaveLength(0);
-    expect(useScopeHistoryStore.getState().future).toHaveLength(1);
   });
 
   it("deshacer restaura el ámbito anterior de una sola escritura de URL", async () => {

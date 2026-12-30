@@ -1,50 +1,18 @@
-"""Allowlist OAuth dinámica: composición y fail-closed."""
+"""Concesiones de acceso, sin BD: lo que se decide antes de tocar la tabla.
+
+Los tests con Postgres de estas mismas funciones (concesión de dominio,
+reactivación tras revocar, transacción de ``grant_access_request``) viven en
+``tests/test_access_grants_integration.py``; la composición de la allowlist
+estática con la dinámica, en ``tests/test_acceso_oauth_permitido.py``.
+"""
 
 from __future__ import annotations
 
-import asyncio
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
-from api.routes.auth.comun import _oauth_access_allowed
-
-
-def test_static_grant_skips_database():
-    with (
-        patch("services.access_grants.oauth_email_allowed", return_value=True),
-        patch("db.access_grants.is_access_granted") as dynamic,
-    ):
-        assert asyncio.run(_oauth_access_allowed("allowed@example.test")) is True
-    dynamic.assert_not_called()
-
-
-def test_dynamic_grant_allows_email():
-    with (
-        patch("services.access_grants.oauth_email_allowed", return_value=False),
-        patch("db.access_grants.is_access_granted", return_value=True),
-    ):
-        assert asyncio.run(_oauth_access_allowed("allowed@example.test")) is True
-
-
-def test_dynamic_allowlist_failure_is_closed():
-    with (
-        patch("services.access_grants.oauth_email_allowed", return_value=False),
-        patch(
-            "db.access_grants.is_access_granted",
-            side_effect=RuntimeError("database unavailable"),
-        ),
-    ):
-        assert asyncio.run(_oauth_access_allowed("unknown@example.test")) is False
-
-
-# ── Sin BD: lo que se decide antes de tocar la tabla ────────────────────────
-#
-# Los tests con Postgres de estas mismas funciones (concesión de dominio,
-# reactivación tras revocar, transacción de `grant_access_request`) viven en
-# `tests/test_access_grants_integration.py`.
 
 
 class _ConexionFalsa:

@@ -9,6 +9,7 @@ documentos, el cruce de cuentas por órgano plegado y la lectura del digest con
 
 from __future__ import annotations
 
+from contextvars import copy_context
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -19,6 +20,7 @@ from db.events import (
     append_domain_event,
     caducar_pendientes,
     claim_channel,
+    complete_channel,
     count_pending_events,
     mark_dispatched,
     pending_events,
@@ -160,6 +162,37 @@ def test_caducar_reabre_el_lease_vencido_salvo_que_ya_sea_viejo(tmp_db):
     assert caducar_pendientes(corte) == {"pursuit.created": 1}
 
     assert [e["id"] for e in pending_events()] == [reciente]
+
+
+def test_quien_pierde_el_lease_no_cierra_el_canal_de_quien_lo_retomo(tmp_db):
+    """Dos despachadores: el lento vuelve cuando otro ya tiene su canal."""
+    evento = _creada(1)
+    # El token del lease vive en una ContextVar: un contexto por despachador.
+    lento, rapido = copy_context(), copy_context()
+    vencido = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+
+    def _vencer() -> None:
+        with connect() as c:
+            c.execute("UPDATE domain_event_dispatches SET lease_until = %s", (vencido,))
+
+    def _cerrado() -> bool:
+        with connect() as c:
+            fila = c.execute("SELECT completed_at FROM domain_event_dispatches").fetchone()
+        return fila[0] is not None
+
+    assert lento.run(claim_channel, evento, "webhook")
+    assert not rapido.run(claim_channel, evento, "webhook"), "el lease sigue vigente"
+    _vencer()
+    assert rapido.run(claim_channel, evento, "webhook")
+
+    lento.run(complete_channel, evento, "webhook")
+    assert not _cerrado()
+    rapido.run(complete_channel, evento, "webhook")
+    assert _cerrado()
+
+    # Un canal entregado no se vuelve a reclamar, tampoco con el lease vencido.
+    _vencer()
+    assert not lento.run(claim_channel, evento, "webhook")
 
 
 def test_la_cola_acumulada_no_se_entrega_y_lo_reciente_si(
@@ -565,7 +598,7 @@ def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(
 
     assert avisos_outbox.emitir_vencimientos_de_cuentas() == vencen
     avisados = {e["payload"]["id_externo"] for e in _eventos("cuenta.vencimiento_proximo")}
-    assert avisados == {"ted:10-2026", "ted:11-2026"} if vencen == 2 else {"ted:10-2026"}
+    assert avisados == ({"ted:10-2026", "ted:11-2026"} if vencen == 2 else {"ted:10-2026"})
     (fila,) = CuentasRepository().resumen(org_id, meses_vencimiento=12)
     assert fila["vencen"] == vencen
 

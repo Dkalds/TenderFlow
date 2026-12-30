@@ -7,7 +7,7 @@ import os
 import signal
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 
 def _job_colgado(pid_file: Path) -> None:
@@ -67,29 +67,6 @@ class TestEnvInt:
 
         with patch.dict(os.environ, {"TEST_VAR_XYZ": "-5"}):
             assert _env_int("TEST_VAR_XYZ", 10, min_value=1) == 1
-
-    def test_default(self) -> None:
-        from scheduler.loop import _env_int
-
-        assert _env_int("NONEXISTENT_VAR_12345", 99) == 99
-
-    def test_from_env(self) -> None:
-        from scheduler.loop import _env_int
-
-        with patch.dict("os.environ", {"TEST_INT_VAR": "42"}):
-            assert _env_int("TEST_INT_VAR", 10) == 42
-
-    def test_invalid_value(self) -> None:
-        from scheduler.loop import _env_int
-
-        with patch.dict("os.environ", {"TEST_INT_VAR": "abc"}):
-            assert _env_int("TEST_INT_VAR", 10) == 10
-
-    def test_min_value(self) -> None:
-        from scheduler.loop import _env_int
-
-        with patch.dict("os.environ", {"TEST_INT_VAR": "0"}):
-            assert _env_int("TEST_INT_VAR", 10, min_value=5) == 5
 
 
 class TestRunJob:
@@ -158,41 +135,52 @@ class TestRunJob:
         ]
         assert sin_presupuesto == []
 
-    @patch("observability.runtime_metrics.scheduler_job_duration_seconds")
-    @patch("observability.runtime_metrics.scheduler_job_total")
+    # Se parchean en ``scheduler.loop``, que importa las métricas por nombre.
+    @patch("scheduler.loop.scheduler_job_duration_seconds")
+    @patch("scheduler.loop.scheduler_job_total")
     def test_success_records_metrics(self, mock_total: MagicMock, mock_dur: MagicMock) -> None:
         from scheduler.loop import _consecutive_failures, _run_job
 
-        _consecutive_failures.pop("test_light", None)
-        result = _run_job("test_light", lambda: "ok")
-        assert result is True
+        with patch.dict(_consecutive_failures, {"test_light": 3}):
+            assert _run_job("test_light", lambda: "ok") is True
+            assert "test_light" not in _consecutive_failures
 
-    @patch("observability.runtime_metrics.scheduler_job_duration_seconds")
-    @patch("observability.runtime_metrics.scheduler_job_total")
+        mock_total.labels.assert_called_once_with(job="test_light", status="success")
+        mock_total.labels.return_value.inc.assert_called_once_with()
+        mock_dur.labels.assert_called_once_with(job="test_light")
+        mock_dur.labels.return_value.observe.assert_called_once()
+
+    @patch("scheduler.loop.scheduler_job_duration_seconds")
+    @patch("scheduler.loop.scheduler_job_total")
     @patch("scheduler.loop.notify")
     def test_failure_records_metrics(
-        self, mock_notify: MagicMock, mock_dur: MagicMock, mock_total: MagicMock
+        self, mock_notify: MagicMock, mock_total: MagicMock, mock_dur: MagicMock
     ) -> None:
         from scheduler.loop import _consecutive_failures, _run_job
 
         def _fail():
             raise RuntimeError("boom")
 
-        result = _run_job("test_fail_job", _fail)
-        assert result is False
-        assert _consecutive_failures.get("test_fail_job", 0) >= 1
-        _consecutive_failures.pop("test_fail_job", None)
+        with patch.dict(_consecutive_failures, clear=True):
+            assert _run_job("test_fail_job", _fail) is False
+            assert _consecutive_failures == {"test_fail_job": 1}
+
+        mock_total.labels.assert_called_once_with(job="test_fail_job", status="error")
+        mock_total.labels.return_value.inc.assert_called_once_with()
+        mock_dur.labels.assert_called_once_with(job="test_fail_job")
+        mock_dur.labels.return_value.observe.assert_called_once()
 
     def test_overlap_skipped(self) -> None:
         from scheduler.loop import _active_jobs, _run_job
 
         fake_thread = MagicMock()
         fake_thread.is_alive.return_value = True
-        _active_jobs["test_overlap"] = fake_thread
+        fn = MagicMock()
 
-        result = _run_job("test_overlap", lambda: None)
-        assert result is False
-        del _active_jobs["test_overlap"]
+        with patch.dict(_active_jobs, {"test_overlap": fake_thread}):
+            assert _run_job("test_overlap", fn) is False
+
+        fn.assert_not_called()
 
     def test_timeout_de_job_pesado_mata_el_proceso(self, tmp_path: Path) -> None:
         """Un job pesado que excede su tope no sigue corriendo en un proceso huérfano.
@@ -278,15 +266,6 @@ class TestBackoff:
         assert result == timedelta(minutes=480)
         _consecutive_failures.pop("test_cap", None)
 
-    def test_no_failures(self) -> None:
-        from datetime import timedelta
-
-        from scheduler.loop import _backoff_interval, _consecutive_failures
-
-        _consecutive_failures.pop("test_job", None)
-        result = _backoff_interval("test_job", timedelta(minutes=10))
-        assert result == timedelta(minutes=10)
-
     def test_with_failures(self) -> None:
         from datetime import timedelta
 
@@ -296,16 +275,6 @@ class TestBackoff:
         result = _backoff_interval("test_job_bo", timedelta(minutes=10))
         assert result == timedelta(minutes=40)
         _consecutive_failures.pop("test_job_bo", None)
-
-    def test_max_backoff(self) -> None:
-        from datetime import timedelta
-
-        from scheduler.loop import _backoff_interval, _consecutive_failures
-
-        _consecutive_failures["test_job_max"] = 100
-        result = _backoff_interval("test_job_max", timedelta(minutes=10))
-        assert result == timedelta(minutes=80)
-        _consecutive_failures.pop("test_job_max", None)
 
 
 class TestJobRegistry:
@@ -367,21 +336,6 @@ class TestJobRegistry:
         names = [j.name for j in registry]
         assert len(names) == len(set(names)), "Duplicate job names found"
 
-    def test_scheduled_job_dataclass(self):
-        from scheduler.jobs._base import ScheduledJob
-
-        job = ScheduledJob(
-            name="test",
-            fn=lambda: None,
-            interval_env="TEST_INTERVAL",
-            default_interval_minutes=60,
-            initial_offset_minutes=5,
-            heavy=True,
-        )
-        assert job.name == "test"
-        assert job.heavy is True
-        assert job.initial_offset_minutes == 5
-
 
 class TestResolveInterval:
     def test_minutes_env_var(self):
@@ -433,44 +387,36 @@ class TestResolveInterval:
 
 class TestMain:
     def test_main_runs_one_iteration_then_stops(self):
-        """main() ejecuta al menos una iteración antes de ser interrumpido."""
-        from scheduler.loop import _stop_event, main
+        """Una vuelta lanza los jobs que ya tocan, con su modo y su presupuesto."""
+        from scheduler.jobs._base import ScheduledJob
+        from scheduler.loop import main
 
-        call_count = {"n": 0}
+        def _job(name: str, **kw: object) -> ScheduledJob:
+            return ScheduledJob(
+                name=name,
+                fn=lambda: None,
+                interval_env="TEST_INTERVAL_MINUTES",
+                default_interval_minutes=60,
+                **kw,
+            )
 
-        original_wait = _stop_event.wait
-
-        def fake_wait(timeout=None):
-            call_count["n"] += 1
-            return True  # simula señal de parada → salida limpia del bucle
+        ligero = _job("ligero", timeout_seconds=90)
+        pesado = _job("pesado", heavy=True)
+        diferido = _job("diferido", initial_offset_minutes=5)
 
         with (
             patch.dict(os.environ, {"SCHEDULER_PLANE": "docker"}),
             patch("scheduler.loop.configure_logging"),
-            patch("scheduler.loop._run_job"),
+            patch("scheduler.loop.build_default_registry", return_value=[ligero, pesado, diferido]),
+            patch("scheduler.loop._run_job") as run_job,
+            patch("scheduler.loop._stop_event") as parada,
             patch("scheduler.loop.log"),
         ):
-            _stop_event.wait = fake_wait
-            try:
-                result = main()
-            finally:
-                _stop_event.wait = original_wait
-                _stop_event.clear()
+            parada.wait.return_value = True  # señal de parada tras la primera vuelta
+            assert main() == 0
 
-        assert call_count["n"] >= 1
-        assert result == 0
-
-    @patch("scheduler.loop._stop_event")
-    @patch("scheduler.loop.configure_logging")
-    def test_immediate_stop(self, mock_log_cfg: MagicMock, mock_stop: MagicMock) -> None:
-        from scheduler.loop import main
-
-        mock_stop.wait.return_value = True
-
-        with (
-            patch.dict(os.environ, {"SCHEDULER_PLANE": "docker"}),
-            patch("scheduler.loop._run_job", return_value=True),
-        ):
-            result = main()
-
-        assert result == 0
+        parada.wait.assert_called_once()
+        assert run_job.call_args_list == [
+            call("ligero", ligero.fn, heavy=False, timeout_s=90),
+            call("pesado", pesado.fn, heavy=True, timeout_s=None),
+        ]

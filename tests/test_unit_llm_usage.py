@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from llm.budget import BudgetGuard
+
+
+def _guard_en_memoria() -> BudgetGuard:
+    return BudgetGuard(daily_limit_usd=100.0, monthly_limit_usd=1000.0)
+
 
 def test_record_usage_increments_counters():
     """_record_usage incrementa tokens y coste cuando prometheus está disponible."""
@@ -100,16 +108,22 @@ def test_record_usage_empty_dict_noop():
 
 
 def test_record_usage_no_prometheus():
-    """Sin prometheus_client, _record_usage no falla."""
-    from llm.client import _record_usage
+    """Sin prometheus_client, el gasto sigue llegando al presupuesto."""
+    from llm.client import _PRICE_PER_MTOK, _record_usage
 
+    guard = _guard_en_memoria()
     with (
         patch("llm.client._llm_counters_init", True),
         patch("llm.client._llm_tokens_counter", None),
         patch("llm.client._llm_cost_counter", None),
+        patch("llm.budget.get_budget_guard", return_value=guard),
     ):
-        # No debe lanzar excepción
-        _record_usage("gpt-4o", "openai", {"input_tokens": 100, "output_tokens": 50, "source": 0})
+        _record_usage(
+            "gpt-6-luna", "openai", {"input_tokens": 100, "output_tokens": 50, "source": 0}
+        )
+
+    price_in, price_out = _PRICE_PER_MTOK["gpt-6-luna"]
+    assert guard.spent("daily") == pytest.approx((100 * price_in + 50 * price_out) / 1_000_000)
 
 
 def test_anthropic_usage_sink_populated():
@@ -232,50 +246,31 @@ def test_openai_usage_sink_estimation_fallback():
     assert usage["output_tokens"] == 1  # 4 chars // 4
 
 
-def test_partial_consumption_does_not_record_tokens():
-    """Si el provider no puebla el uso antes del cierre, el cliente no lo inventa.
+def test_cortar_el_stream_registra_el_uso_estimado(monkeypatch: pytest.MonkeyPatch):
+    """Lo ya generado se factura aunque el lector se vaya: tiene que llegar al presupuesto.
 
-    Este doble solo puebla ``usage_sink`` al final de su stream; al cerrarse el
-    generador a mitad (``GeneratorExit``), el sink queda vacío y ``_record_usage``
-    es no-op. Los providers reales ya no se comportan así: desde que ``/ask``
-    cierra el stream al vencer su timeout o desconectarse el cliente, estiman el
-    uso en el ``GeneratorExit`` para que el presupuesto no pierda lo ya generado
-    (ver ``tests/test_llm_providers.py``). El RFC de observabilidad lo aceptaba
-    cuando el uso solo alimentaba un contador; hoy alimenta también el breaker.
+    ``/ask`` cierra el stream al vencer su timeout o desconectarse el cliente. El
+    provider es el real, con solo el SDK simulado: es él quien estima el uso al
+    cerrarse, y el cliente quien lo registra.
     """
-    from collections.abc import Iterator
+    from llm.client import stream_llm_response
 
-    def fake_stream(
-        system: str,
-        messages: list,
-        model: str,
-        api_key: str,
-        usage_sink: dict | None = None,
-        **kwargs: object,
-    ) -> Iterator[str]:
-        yield "primero"
-        yield "segundo"
-        # Solo se puebla al final — inalcanzable si se abandona antes.
-        if usage_sink is not None:
-            usage_sink["input_tokens"] = 100
-            usage_sink["output_tokens"] = 50
-            usage_sink["source"] = 0
-
-    recorded: list[dict] = []
-
-    def spy_record(model: str, provider: str, usage: dict) -> None:
-        recorded.append(dict(usage))
+    trozos = [MagicMock(), MagicMock()]
+    trozos[0].choices[0].delta.content = "primero"
+    trozos[1].choices[0].delta.content = "segundo"
+    mock_openai_mod = MagicMock()
+    mock_openai_mod.OpenAI.return_value.chat.completions.create.return_value = iter(trozos)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")  # pragma: allowlist secret
+    guard = _guard_en_memoria()
 
     with (
-        patch("llm.providers.openai_provider.stream", fake_stream),
-        patch("llm.client._record_usage", spy_record),
+        patch.dict("sys.modules", {"openai": mock_openai_mod}),
+        patch("llm.budget.get_budget_guard", return_value=guard),
     ):
-        from llm.client import stream_llm_response
-
         gen = stream_llm_response("pregunta válida", [], model="gpt-6-luna", keywords=[])
         first = next(gen)  # consumir solo el primer chunk
+        assert guard.spent("daily") == 0
         gen.close()  # abandonar antes de agotar
 
     assert first == "primero"
-    # _record_usage corre en el finally, pero con usage vacío (no se pobló).
-    assert recorded == [{}]
+    assert guard.spent("daily") > 0

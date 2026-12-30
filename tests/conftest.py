@@ -12,10 +12,13 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
-from typing import NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
+
+if TYPE_CHECKING:
+    from psycopg import Connection
 
 # ── Auto-marking de tests por convención de nombre + uso de fixtures ────────
 # Evita anotar manualmente los tests. Reglas, en orden:
@@ -358,14 +361,17 @@ def _clear_service_data_caches():
     from services.analytics.scoring_signals import clear_scoring_signals_cache
     from services.investigador.search_engine import codificar_consulta
     from services.ml.pricing_scenarios import clear_historico_cache
+    from services.modelos_llm import olvidar
 
     clear_scoring_signals_cache()
     clear_historico_cache()
     codificar_consulta.cache_clear()
+    olvidar()
     yield
     clear_scoring_signals_cache()
     clear_historico_cache()
     codificar_consulta.cache_clear()
+    olvidar()
 
 
 @pytest.fixture(autouse=True)
@@ -1127,6 +1133,25 @@ class _SchemaSesion:
         self.vigilancia_ddl = False
         self.ultimo_anonimo = 0
         self.tests_sin_huella = 0
+        self._admin: Connection[Any] | None = None
+
+    def admin(self) -> Connection[Any]:
+        """La conexión de mantenimiento del worker, una para todos sus tests.
+
+        Abrir una por limpieza y otra por comprobación costaba ~30 ms de conexión
+        y otros ~30 de sondear cien tablas con la caché de catálogo fría.
+        """
+        import psycopg
+
+        if self._admin is None or self._admin.closed:
+            self._admin = psycopg.connect(self.base_url, autocommit=True)
+        return self._admin
+
+    def soltar_admin(self) -> None:
+        """Cierra la conexión: tras un error puede quedar con un ``SET`` a medias."""
+        if self._admin is not None:
+            self._admin.close()
+            self._admin = None
 
     def construir(self) -> None:
         """(Re)crea el schema. Hasta que acaba bien, ``huella`` queda vacía."""
@@ -1183,6 +1208,7 @@ class _SchemaSesion:
     def destruir(self) -> None:
         import psycopg
 
+        self.soltar_admin()
         with psycopg.connect(self.base_url, autocommit=True) as conn:
             conn.execute("SET tf.ddl_silencio = 'on'")
             conn.execute(f'DROP SCHEMA IF EXISTS "{self.schema}" CASCADE')
@@ -1240,9 +1266,9 @@ def _pg_schema_por_truncado(request):
         estado.construir()
     else:
         try:
-            with psycopg.connect(estado.base_url, autocommit=True) as conn:
-                _limpia_schema(conn, estado)
+            _limpia_schema(estado.admin(), estado)
         except psycopg.Error:
+            estado.soltar_admin()
             # Un schema a medio reconstruir (la reconstrucción falló, p. ej. por
             # falta de locks en un cluster cargado) no se vacía: se rehace. Sin
             # esto, un solo fallo dejaba en error al resto de tests del worker.
@@ -1259,9 +1285,14 @@ def _pg_schema_por_truncado(request):
     finally:
         db_mod.close_pool()
         db_mod.set_pg_test_url(None)
-        with psycopg.connect(estado.base_url, autocommit=True) as conn:
-            motivo = _hubo_ddl(conn, estado)
-            envenenado = motivo is not None and (_huella_ddl(conn, estado.schema) != estado.huella)
+        try:
+            motivo = _hubo_ddl(estado.admin(), estado)
+        except psycopg.OperationalError:
+            # Postgres cortó la conexión compartida: no es culpa de este test.
+            estado.soltar_admin()
+            motivo = _hubo_ddl(estado.admin(), estado)
+        conn = estado.admin()
+        envenenado = motivo is not None and (_huella_ddl(conn, estado.schema) != estado.huella)
         if envenenado:
             estado.construir()
             if motivo in ("sin schema", "periodica"):
@@ -1387,8 +1418,8 @@ def _la_app_es_siempre_la_misma():
     distintos, así que un test instala su sustitución de ``require_any_auth``
     en un ``app`` que ya no responde y su petición sale con **401**.
 
-    Pasó de verdad: ``tests/test_unit_dockerfile_api.py`` descargaba ``api.app``
-    para medir qué arrastra su import y no reponía el original.
+    Pasó de verdad: un test ya retirado descargaba ``api.app`` para medir qué
+    arrastra su import y no reponía el original.
     ``test_webhooks_rotate_secret.py`` fallaba dos tests por tirada con
     ``-n 4``, nunca los mismos, y pasaba en solitario y con ``-p no:randomly``.
     Costó tres tiradas completas y un ``print(id(app))`` averiguarlo, porque el
@@ -1427,9 +1458,8 @@ def _la_app_es_siempre_la_misma():
         "Este test dejó un `api.app` recargado en `sys.modules`. El resto de la "
         "suite tiene referencias al objeto `app` anterior y sus "
         "`dependency_overrides` dejan de aplicarse (401 inexplicables en otros "
-        "ficheros). Si hace falta recargarlo, hay que reponer el módulo "
-        "original al salir — ver `_api_app_descargada` en "
-        "tests/test_unit_dockerfile_api.py."
+        "ficheros). Si hace falta recargarlo, hay que reponer al salir el "
+        "módulo original, en `sys.modules` y como atributo `app` del paquete `api`."
     )
 
 

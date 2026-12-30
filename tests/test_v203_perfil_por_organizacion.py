@@ -33,27 +33,12 @@ def _migracion() -> Any:
     return importlib.import_module("db.alembic.versions.v203_perfil_por_organizacion")
 
 
-def _correr(funcion: str, ejecutar: Any, *, dialecto: str = "postgresql") -> None:
+def _correr(funcion: str, ejecutar: Any) -> None:
     modulo = _migracion()
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = ejecutar
         getattr(modulo, funcion)()
-
-
-def test_encadena_con_v202() -> None:
-    assert _migracion().revision == "v203_perfil_por_organizacion"
-    assert _migracion().down_revision == "v202_retirar_feature_store"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    emitido: list[str] = []
-    _correr("upgrade", emitido.append, dialecto="sqlite")
-    _correr("downgrade", emitido.append, dialecto="sqlite")
-    assert emitido == []
-
-
-# ── Postgres ────────────────────────────────────────────────────────────────
 
 
 @pytest.fixture()

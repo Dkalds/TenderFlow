@@ -22,10 +22,12 @@ from scraper.bulk_downloader import (
 
 
 class TestIterXmlFiles:
-    def _make_zip(self, files: dict[str, bytes], tmp_path: Path) -> Path:
+    def _make_zip(
+        self, files: dict[str, bytes], tmp_path: Path, compresion: int = zipfile.ZIP_STORED
+    ) -> Path:
         """Crea un ZIP en tmp_path con los ficheros dados."""
         zpath = tmp_path / "test.zip"
-        with zipfile.ZipFile(zpath, "w") as zf:
+        with zipfile.ZipFile(zpath, "w", compresion) as zf:
             for name, content in files.items():
                 zf.writestr(name, content)
         return zpath
@@ -63,6 +65,33 @@ class TestIterXmlFiles:
         zpath = self._make_zip(files, tmp_path)
         results = list(iter_xml_files(zpath))
         assert len(results) == 5
+
+    # Defensas contra ZIP bombs: el miembro anómalo se salta y el bueno se entrega.
+
+    def test_un_miembro_con_ratio_de_bomba_se_salta(self, tmp_path):
+        """Pesa menos que el máximo por miembro: solo lo delata la compresión."""
+        zpath = self._make_zip(
+            {"bomba.xml": b"0" * 1_000_000, "bueno.xml": b"<x/>"}, tmp_path, zipfile.ZIP_DEFLATED
+        )
+        assert list(iter_xml_files(zpath)) == [("bueno.xml", b"<x/>")]
+
+    def test_un_miembro_que_declara_mas_del_maximo_no_se_lee(self, tmp_path, monkeypatch):
+        """Guardado sin comprimir, su ratio es 1: solo lo delata el tamaño."""
+        registro = MagicMock()
+        monkeypatch.setattr("scraper.bulk_downloader.log", registro)
+        monkeypatch.setattr("scraper.bulk_downloader.settings.MAX_XML_SIZE_BYTES", 100)
+        zpath = self._make_zip({"grande.xml": b"0" * 101, "bueno.xml": b"<x/>"}, tmp_path)
+
+        assert list(iter_xml_files(zpath)) == [("bueno.xml", b"<x/>")]
+        # El evento distingue esta defensa de la que cuenta bytes al leer.
+        [aviso] = registro.warning.call_args_list
+        assert aviso.args == ("zip_member_too_large",)
+        assert aviso.kwargs["name"] == "grande.xml"
+
+    def test_pasadas_diez_mil_entradas_no_se_mira_ninguna_mas(self, tmp_path):
+        relleno = {f"{i}.txt": b"" for i in range(9_999)}
+        zpath = self._make_zip({**relleno, "ultima.xml": b"<x/>", "de-mas.xml": b"<y/>"}, tmp_path)
+        assert list(iter_xml_files(zpath)) == [("ultima.xml", b"<x/>")]
 
 
 # ─── download_month ──────────────────────────────────────────────────────────
@@ -108,11 +137,15 @@ class TestDownloadMonth:
             patch("scraper.bulk_downloader.settings.DOWNLOADS_DIR", tmp_path),
             patch("scraper.bulk_downloader.ensure_data_dirs"),
             patch("scraper.bulk_downloader.time.sleep"),
-            patch("requests.get", return_value=mock_response),
+            patch("requests.get", return_value=mock_response) as mock_get,
         ):
             result = download_month(2024, 1, force=True)
 
-        assert result is not None
+        assert result == dest
+        # El ZIP de la caché traía feed.xml: lo que queda en disco es lo descargado.
+        with zipfile.ZipFile(dest) as zf:
+            assert zf.namelist() == ["data.xml"]
+        mock_get.assert_called_once()
 
     def test_404_returns_none(self, tmp_path):
         """Un 404 significa que el mes no está publicado."""
@@ -173,24 +206,28 @@ class TestDownloadMonth:
 class TestDownloadMonthValidation:
     """Tests for year/month input validation in download_month."""
 
-    def test_invalid_month_zero_raises(self):
-        with pytest.raises(ValueError, match="month must be 1-12"):
-            download_month(2024, 0)
+    @pytest.mark.parametrize(
+        ("year", "month", "mensaje"),
+        [
+            pytest.param(2024, 0, "month must be 1-12", id="mes-0"),
+            pytest.param(2024, 13, "month must be 1-12", id="mes-13"),
+            pytest.param(2024, -1, "month must be 1-12", id="mes-negativo"),
+            pytest.param(1999, 6, "year must be >= 2000", id="anio-1999"),
+        ],
+    )
+    def test_fecha_invalida_lanza(self, year, month, mensaje):
+        with pytest.raises(ValueError, match=mensaje):
+            download_month(year, month)
 
-    def test_invalid_month_13_raises(self):
-        with pytest.raises(ValueError, match="month must be 1-12"):
-            download_month(2024, 13)
-
-    def test_invalid_month_negative_raises(self):
-        with pytest.raises(ValueError, match="month must be 1-12"):
-            download_month(2024, -1)
-
-    def test_invalid_year_raises(self):
-        with pytest.raises(ValueError, match="year must be >= 2000"):
-            download_month(1999, 6)
-
-    def test_valid_boundary_month_1(self, tmp_path):
-        """month=1 is valid — should not raise before attempting download."""
+    @pytest.mark.parametrize(
+        ("year", "month"),
+        [
+            pytest.param(2024, 1, id="mes-1"),
+            pytest.param(2024, 12, id="mes-12"),
+            pytest.param(2000, 1, id="anio-2000"),
+        ],
+    )
+    def test_fecha_limite_valida_llega_a_descargar(self, tmp_path, year, month):
         with (
             patch("scraper.bulk_downloader.settings.DOWNLOADS_DIR", tmp_path),
             patch("scraper.bulk_downloader.ensure_data_dirs"),
@@ -198,35 +235,8 @@ class TestDownloadMonthValidation:
             patch(
                 "scraper.bulk_downloader._download",
                 side_effect=requests.HTTPError(response=MagicMock(status_code=404)),
-            ),
+            ) as descarga,
         ):
-            result = download_month(2024, 1)
+            result = download_month(year, month)
         assert result is None
-
-    def test_valid_boundary_month_12(self, tmp_path):
-        """month=12 is valid — should not raise before attempting download."""
-        with (
-            patch("scraper.bulk_downloader.settings.DOWNLOADS_DIR", tmp_path),
-            patch("scraper.bulk_downloader.ensure_data_dirs"),
-            patch("scraper.bulk_downloader.time.sleep"),
-            patch(
-                "scraper.bulk_downloader._download",
-                side_effect=requests.HTTPError(response=MagicMock(status_code=404)),
-            ),
-        ):
-            result = download_month(2024, 12)
-        assert result is None
-
-    def test_valid_boundary_year_2000(self, tmp_path):
-        """year=2000 is the minimum valid year."""
-        with (
-            patch("scraper.bulk_downloader.settings.DOWNLOADS_DIR", tmp_path),
-            patch("scraper.bulk_downloader.ensure_data_dirs"),
-            patch("scraper.bulk_downloader.time.sleep"),
-            patch(
-                "scraper.bulk_downloader._download",
-                side_effect=requests.HTTPError(response=MagicMock(status_code=404)),
-            ),
-        ):
-            result = download_month(2000, 1)
-        assert result is None
+        descarga.assert_called_once()

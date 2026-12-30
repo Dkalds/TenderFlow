@@ -7,11 +7,16 @@ ejercitan el bucle contra Postgres y son de integración.
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
+from fastapi import FastAPI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -179,27 +184,69 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_el_perfil_worker_monta_solo_el_router_de_salud() -> None:
+def test_el_perfil_worker_monta_solo_el_router_de_salud(tmp_path: Path) -> None:
     """Es lo que hace que la URL pública del worker no sea otra copia de la API.
 
-    Se comprueba sobre el código y no arrancando la app con el perfil puesto:
-    ``api/app.py`` construye la app al importarse y el módulo ya está cargado
-    por el resto de la suite, así que reimportarlo con otro ``APP_PROFILE``
-    contaminaría a los demás tests.
+    En un proceso aparte: ``api/app.py`` construye la app al importarse y el
+    módulo ya está cargado por el resto de la suite, así que reimportarlo con
+    otro ``APP_PROFILE`` contaminaría a los demás tests.
     """
-    texto = (_RAIZ / "api/app.py").read_text(encoding="utf-8")
-    assert '_ES_WORKER = settings.APP_PROFILE == "worker"' in texto
-    assert "if not _ES_WORKER:" in texto
-    # El router de salud se monta ANTES del guard: es el único que el worker
-    # publica, y es el que sondea Render.
-    assert texto.index("app.include_router(health_router") < texto.index("if not _ES_WORKER:")
+    entorno = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
+    entorno |= {"PYTHONPATH": str(_RAIZ), "APP_PROFILE": "worker", "ENV": "dev"}
+
+    resultado = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            # Las rutas y no `openapi()`, que calla las de `include_in_schema=False` (`/metrics`).
+            "import json; from api.app import app; from api.rutas import rutas_planas; "
+            "print(json.dumps(sorted(r.plantilla for r in rutas_planas(app.routes))))",
+        ],
+        cwd=tmp_path,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+    assert resultado.returncode == 0, resultado.stderr[-2000:]
+    # La última línea: antes puede haber salido algún log.
+    assert json.loads(resultado.stdout.splitlines()[-1]) == [
+        "/",
+        "/api/docs",
+        "/api/openapi.json",
+        "/api/redoc",
+        "/api/v1/health",
+        "/api/v1/health/live",
+        "/api/v1/health/ready",
+        "/docs/oauth2-redirect",
+    ]
 
 
-def test_el_lifespan_arranca_y_para_el_consumidor_en_el_perfil_worker() -> None:
-    texto = (_RAIZ / "api/app.py").read_text(encoding="utf-8")
-    assert 'if settings.APP_PROFILE == "worker":' in texto
-    assert "arrancar_en_hilo()" in texto
-    assert "worker.detener()" in texto
+def test_el_lifespan_arranca_y_para_el_consumidor_en_el_perfil_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import api.app as app_mod
+    from config import settings
+
+    monkeypatch.setattr(settings, "APP_PROFILE", "worker")
+
+    async def _arrancar_y_parar() -> None:
+        async with app_mod.lifespan(FastAPI()):
+            arrancar.return_value.detener.assert_not_called()
+
+    with (
+        patch.object(app_mod, "init_db"),
+        patch("db.database.close_pool"),
+        patch("scheduler.worker.arrancar_en_hilo") as arrancar,
+        patch("scheduler.cron_plane.arrancar_en_hilo") as arrancar_cron,
+    ):
+        asyncio.run(_arrancar_y_parar())
+
+    for hilo in (arrancar, arrancar_cron):
+        hilo.assert_called_once_with()
+        hilo.return_value.detener.assert_called_once_with()
 
 
 def test_worker_es_valido_como_app_profile() -> None:
@@ -315,6 +362,30 @@ def test_el_worker_detenido_no_reclama_mas() -> None:
     with patch("scheduler.worker.procesar_uno") as procesar:
         assert worker.procesar_tanda() == 0
     procesar.assert_not_called()
+
+
+def test_una_caida_de_la_cola_no_mata_el_bucle() -> None:
+    """Muerto el bucle, Render vería sano un servicio que ya no consume la cola."""
+    from scheduler.worker import Worker
+
+    worker = Worker(worker_id="w")
+
+    def _tanda(**_: object) -> int:
+        if procesar.call_count == 1:
+            raise ConnectionError("BD caída")
+        worker.detener()
+        return 0
+
+    with (
+        patch("scheduler.worker.reclamar_caducados"),
+        patch.object(worker._parar, "wait") as esperar,
+        patch.object(worker, "procesar_tanda", side_effect=_tanda) as procesar,
+    ):
+        worker.run_forever()
+
+    assert procesar.call_args_list == [call(maximo=10, worker_id="w")] * 2
+    # Tras el fallo espera al siguiente ciclo: no martillea una base caída.
+    assert esperar.call_args_list == [call(worker.poll_segundos)] * 2
 
 
 def test_el_worker_solo_reclama_los_tipos_a_demanda(tmp_db) -> None:
@@ -440,3 +511,21 @@ def test_el_cierre_por_cola_no_reintenta_un_paso_roto(tmp_db) -> None:
     assert resultados["kpi_precompute"] == "error"
     assert resultados["watchlist_notify"] == "ok"
     assert _jobs_por_estado()["failed"] == 1
+
+
+def test_el_cierre_por_cola_salta_lo_que_depende_de_un_paso_roto(tmp_db) -> None:
+    """Sin las reglas evaluadas no sale el digest, y avisa solo el paso que falló."""
+    from scheduler.pipeline_cierre import _cierre_por_cola
+    from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_SKIPPED_DEP
+
+    objetivos = {f"_run_{name}": MagicMock() for name in CANONICAL_STEPS}
+    objetivos["_run_watchlist_notify"].side_effect = RuntimeError("boom")
+    with (
+        patch.multiple("scheduler.pipeline_pasos_impl", **objetivos),
+        patch("scheduler.pipeline_cierre._notify_step_failure") as avisar,
+    ):
+        resultados = _cierre_por_cola(lane="daily")
+
+    assert resultados["digests"] == STEP_SKIPPED_DEP
+    objetivos["_run_digests"].assert_not_called()
+    assert [c.args[0] for c in avisar.call_args_list] == ["watchlist_notify"]

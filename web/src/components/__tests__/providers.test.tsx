@@ -91,16 +91,6 @@ beforeEach(() => {
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe("Providers", () => {
-  it("renders without crashing", () => {
-    expect(() =>
-      render(
-        <Providers>
-          <span>hello</span>
-        </Providers>,
-      ),
-    ).not.toThrow();
-  });
-
   it("renders children in the DOM", () => {
     render(
       <Providers>
@@ -109,17 +99,6 @@ describe("Providers", () => {
     );
     expect(screen.getByTestId("child")).toBeInTheDocument();
     expect(screen.getByText("child content")).toBeInTheDocument();
-  });
-
-  it("renders multiple children", () => {
-    render(
-      <Providers>
-        <span data-testid="a">A</span>
-        <span data-testid="b">B</span>
-      </Providers>,
-    );
-    expect(screen.getByTestId("a")).toBeInTheDocument();
-    expect(screen.getByTestId("b")).toBeInTheDocument();
   });
 });
 
@@ -148,6 +127,17 @@ describe("crearQueryClient — la política común de consultas", () => {
     expect(alVolver([...pursuitKeys.list({}), 7])).toBe(true);
     expect(alVolver([...pursuitKeys.detail("10"), 7])).toBe(true);
     expect(alVolver([...pursuitKeys.tasks("10"), 7])).toBe(true);
+  });
+
+  it("una consulta que falla llega al aviso de error, con el `meta` que decide si se calla", async () => {
+    const error = new Error("sin red");
+    const meta = { errorTitle: "No se pudo cargar" };
+    await expect(
+      crearQueryClient().fetchQuery({ queryKey: ["falla"], queryFn: () => Promise.reject(error), retry: false, meta }),
+    ).rejects.toBe(error);
+
+    expect(mockNotifyQueryError).toHaveBeenCalledTimes(1);
+    expect(mockNotifyQueryError).toHaveBeenCalledWith(error, meta);
   });
 
   it("una consulta cancelada no llega al aviso de error", async () => {

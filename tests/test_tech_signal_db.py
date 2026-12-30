@@ -214,7 +214,7 @@ class TestUpsertSignals:
 
         assert n == 0
         assert repo.list_for_licitacion("SIG-SE") == []
-        assert repo.list_metadata_pending_llm_signal(signal_version="v1") == []
+        assert repo.list_metadata_pending_llm_signal(prefijo_version="v1") == []
         with connect() as c:
             filas = c.execute(
                 "SELECT tecnologia, score FROM licitacion_tecnologia_pliego "

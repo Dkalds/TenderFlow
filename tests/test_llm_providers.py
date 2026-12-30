@@ -28,13 +28,16 @@ MULTI_TURN: list[ChatMessage] = [
 
 
 # ---------------------------------------------------------------------------
-# openai_provider.stream — empty api_key
+# stream — empty api_key
 # ---------------------------------------------------------------------------
 
 
-def test_openai_stream_no_api_key_yields_nothing() -> None:
-    result = list(oai.stream(SYSTEM, MESSAGES, "gpt-4", ""))
-    assert result == []
+@pytest.mark.parametrize(("provider", "sdk"), [(oai, "openai"), (anth, "anthropic")])
+def test_stream_no_api_key_yields_nothing_without_calling_the_sdk(provider: Any, sdk: str) -> None:
+    modulo = MagicMock()
+    with patch.dict("sys.modules", {sdk: modulo}):
+        assert list(provider.stream(SYSTEM, MESSAGES, "modelo", "")) == []
+    assert modulo.mock_calls == []
 
 
 # ---------------------------------------------------------------------------
@@ -53,7 +56,7 @@ def _make_openai_chunk(text: str | None) -> MagicMock:
     return chunk
 
 
-def test_openai_stream_yields_chunks() -> None:
+def test_openai_stream_sin_usage_sink_ignora_el_chunk_sin_choices() -> None:
     chunks = [_make_openai_chunk("Hello"), _make_openai_chunk(" world"), _make_openai_chunk(None)]
     mock_stream_obj = iter(chunks)
 
@@ -66,8 +69,7 @@ def test_openai_stream_yields_chunks() -> None:
     with patch.dict("sys.modules", {"openai": mock_openai_module}):
         result = list(oai.stream(SYSTEM, MESSAGES, "gpt-4o", "sk-fake-key"))
 
-    assert "Hello" in result
-    assert " world" in result
+    assert result == ["Hello", " world"]
 
 
 def test_openai_stream_prepends_system_message() -> None:
@@ -116,16 +118,6 @@ def test_openai_stream_import_error_caught() -> None:
 
 
 # ---------------------------------------------------------------------------
-# anthropic_provider.stream — empty api_key
-# ---------------------------------------------------------------------------
-
-
-def test_anthropic_stream_no_api_key_yields_nothing() -> None:
-    result = list(anth.stream(SYSTEM, MESSAGES, "claude-3", ""))
-    assert result == []
-
-
-# ---------------------------------------------------------------------------
 # anthropic_provider.stream — mocked anthropic client
 # ---------------------------------------------------------------------------
 
@@ -136,22 +128,6 @@ def _mock_anthropic_stream_ctx(texts: list[str]) -> MagicMock:
     mock_stream_ctx.__exit__ = MagicMock(return_value=False)
     mock_stream_ctx.text_stream = iter(texts)
     return mock_stream_ctx
-
-
-def test_anthropic_stream_yields_chunks() -> None:
-    # The anthropic client uses a context manager `with client.messages.stream(...) as s:`
-    # and iterates `s.text_stream`
-    mock_client = MagicMock()
-    mock_client.messages.stream.return_value = _mock_anthropic_stream_ctx(["Hello", " Anthropic"])
-
-    mock_anthropic_module = MagicMock()
-    mock_anthropic_module.Anthropic.return_value = mock_client
-
-    with patch.dict("sys.modules", {"anthropic": mock_anthropic_module}):
-        result = list(anth.stream(SYSTEM, MESSAGES, "claude-sonnet", "ant-fake"))
-
-    assert "Hello" in result
-    assert " Anthropic" in result
 
 
 def test_anthropic_stream_passes_system_and_messages() -> None:
@@ -260,19 +236,6 @@ def test_anthropic_stream_retries_on_connection_error() -> None:
 
     assert result == []
     assert call_count[0] == 3
-
-
-def test_openai_stream_warning_on_missing_key() -> None:
-    """openai_provider.stream emite warning cuando api_key está vacía."""
-    # api_key="" → early return, sin llamar a OpenAI
-    result = list(oai.stream(SYSTEM, MESSAGES, "gpt-4o", ""))
-    assert result == []
-
-
-def test_anthropic_stream_warning_on_missing_key() -> None:
-    """anthropic_provider.stream emite warning cuando api_key está vacía."""
-    result = list(anth.stream(SYSTEM, MESSAGES, "claude-sonnet", ""))
-    assert result == []
 
 
 # ── Key rechazada: se lanza, ni se reintenta ni se disfraza de vacío ──────────

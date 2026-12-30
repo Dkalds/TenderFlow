@@ -1,10 +1,9 @@
 """Tests del retrieval híbrido (plan Pliegos+RAG, F9 — cierra la deuda F3b).
 
-``PgTsBackend.hybrid_search_docs`` requiere Postgres+pgvector real para un
-test de integración genuino (no disponible en este entorno); aquí se
-verifica la construcción de la query con una conexión falsa que captura
-SQL/params — mismo patrón que los tests de migraciones dialect-guarded
-(``op.execute`` mockeado).
+La fusión, el orden y los filtros se prueban contra Postgres en
+``test_search_semantic_hybrid.py``. Aquí, sin base, lo que hace
+``PgTsBackend.hybrid_search_docs`` alrededor del SQL: el orden de los
+parámetros, el parseo de los ``chunks`` y qué devuelve si la consulta falla.
 """
 
 from __future__ import annotations
@@ -74,16 +73,6 @@ def _row(id_externo: str, rrf: float, chunks) -> tuple:
 
 
 class TestHybridSearchDocsQueryConstruction:
-    def test_sql_contains_rrf_formula_and_ctes(self):
-        conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(conn, "sap basis", [0.1, 0.2], limit=5)
-
-        assert "1.0 / (%s + rnk)" in conn.last_sql
-        assert "fts_ranked" in conn.last_sql
-        assert "vec_ranked" in conn.last_sql
-        assert "UNION ALL" in conn.last_sql
-        assert "<=> %s::halfvec" in conn.last_sql
-
     def test_param_order_without_filters(self):
         conn = _FakeConn(rows=[])
         query = "sap basis"
@@ -101,18 +90,6 @@ class TestHybridSearchDocsQueryConstruction:
             RRF_K,  # fused SUM(1.0/(k+rnk))
             7,  # outer LIMIT
         ]
-
-    def test_param_order_with_ccaa_and_tecnologia_filters(self):
-        conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(
-            conn, "q", [0.1], ccaa="Madrid", tecnologia="SAP", limit=5, candidate_k=20
-        )
-
-        assert conn.last_params[:4] == ["q", "q", "Madrid", "SAP"]
-        assert "l.ccaa = %s" in conn.last_sql
-        # El CSV de la fila, no igualdad: «ERP,SAP» también es SAP.
-        assert tecnologia_en_csv_sql("l.tecnologia", n=1) in conn.last_sql
-        assert "l.tecnologia = " not in conn.last_sql
 
     def test_tecnologia_csv_is_split_like_the_fts_fallback(self):
         """``/ask`` pasa el mismo ``tecnologia`` al híbrido y a ``search_fts_docs``.
@@ -163,13 +140,6 @@ class TestHybridSearchDocsQueryConstruction:
         docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
 
         assert docs == []
-
-    def test_results_ordered_by_rrf_score_as_returned_by_sql(self):
-        """El orden lo da la SQL (ORDER BY rrf_score DESC); el wrapper Python
-        no reordena -- solo verificamos que preserva el orden de las filas."""
-        conn = _FakeConn(rows=[_row("EXP-A", 0.05, None), _row("EXP-B", 0.03, None)])
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
-        assert [d["id_externo"] for d in docs] == ["EXP-A", "EXP-B"]
 
 
 # ── hybrid_search_docs: los filtros acotan las DOS listas de la fusión ──

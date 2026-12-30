@@ -9,12 +9,16 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+import pytest
+
 from db.database import connect
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from services.deadline_reminders import check_hitos_del_pliego
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _documento(licitacion_id: str, *, retirado: bool = False) -> int:

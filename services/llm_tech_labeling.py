@@ -136,9 +136,9 @@ class Clasificacion(NamedTuple):
     otros_fabricantes: tuple[str, ...] = ()
 
 
-# ``method`` de la señal y versión del prompt. La ``signal_version`` incluye el
-# modelo: cambiar de modelo (o bumpear PROMPT_VERSION) deja pendiente de nuevo
-# a todo el universo, que es justo lo que se quiere para reprocesar.
+# ``method`` de la señal y versión del prompt. Subir PROMPT_VERSION deja pendiente
+# de nuevo a todo el universo. Cambiar de modelo no: ``signal_version`` guarda cuál
+# respondió, pero lo etiquetado vale hasta que cambie la pregunta (ADR-044).
 #
 # v2 (2026-09-27): definición por etiqueta y cita literal verificada contra el
 # anuncio. Hasta que una licitación se reclasifica, su respuesta v1 sigue siendo
@@ -231,9 +231,13 @@ _PUNTUACION_TIPOGRAFICA = str.maketrans(
 _BORDES_DE_CITA = " \"'.,;:"
 
 
+#: Con lo que empieza la versión de toda respuesta a la pregunta vigente.
+PREFIJO_VERSION = f"llm-meta-{PROMPT_VERSION}/"
+
+
 def signal_version(model: str) -> str:
     """Versión de la señal: prompt + modelo que la produjo."""
-    return f"llm-meta-{PROMPT_VERSION}/{model}"
+    return PREFIJO_VERSION + model
 
 
 def build_question() -> str:
@@ -423,9 +427,9 @@ def classify_licitacion(lic: Mapping[str, object], *, model: str) -> Clasificaci
             keywords=[],
             mode=_MODE,
             max_tokens=_MAX_OUTPUT_TOKENS,
-            # Sin fallback de proveedor: ``signal_version`` incluye el modelo y
-            # gobierna qué se reprocesa; responder con otro modelo dejaría la
-            # señal atribuida al equivocado. Mejor fallar y reintentar mañana.
+            # Sin fallback de proveedor: ``signal_version`` guarda el modelo, y
+            # responder con otro dejaría la señal atribuida al equivocado.
+            # Mejor fallar y reintentar mañana.
             fallback=False,
         )
     )

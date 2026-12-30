@@ -27,12 +27,15 @@ real nunca puede alcanzar.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.app import app
 from api.routes.dual_auth import require_any_auth
+from db.repositories.webhooks import WebhookRepository
 
 # Fixtures client, auth, api_db se heredan de conftest.py
 
@@ -85,6 +88,81 @@ def _create_webhook(client, auth, monkeypatch, *, name="hook", url=_WEBHOOK_URL)
     )
     assert r.status_code == 201, r.text
     return r.json()
+
+
+# ---------------------------------------------------------------------------
+# Idempotency-Key: la reserva se libera, caduca y es de quien la hizo
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "fallo",
+    [
+        pytest.param({"side_effect": RuntimeError("bd caída")}, id="el_alta_lanza"),
+        pytest.param({"return_value": (0, "")}, id="sin_secreto"),
+    ],
+)
+def test_un_alta_fallida_no_deja_la_clave_bloqueada(monkeypatch, fallo):
+    """Repetir la misma petición con la misma clave crea el webhook, no da 409."""
+    from api.routes import webhooks as rutas
+
+    monkeypatch.setattr(rutas, "validate_outbound_url", lambda url, **_: url)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def _alta():
+        return client.post(
+            "/api/v1/webhooks",
+            json={"name": "hook", "url": _WEBHOOK_URL, "event_types": ["*"]},
+            headers={"Idempotency-Key": "alta-que-falla-001"},
+        )
+
+    with patch.object(rutas._repo, "create", **fallo):
+        assert _alta().status_code == 500
+
+    reintento = _alta()
+    assert reintento.status_code == 201, reintento.text
+    assert [w["id"] for w in client.get("/api/v1/webhooks").json()] == [reintento.json()["id"]]
+
+
+def _reservar(token: str) -> tuple[bool, dict]:
+    return WebhookRepository().idempotency_reserve("clave", "webhook.create:u", "huella", token, 60)
+
+
+def test_solo_quien_reservo_la_clave_puede_liberarla(api_db):
+    """Con un token ajeno, dos altas simultáneas acabarían creando dos webhooks."""
+    repo = WebhookRepository()
+    assert _reservar("t1")[0] is True
+
+    repo.idempotency_release("clave", "webhook.create:u", "t2")
+    assert _reservar("t2")[0] is False
+
+    repo.idempotency_release("clave", "webhook.create:u", "t1")
+    assert _reservar("t2")[0] is True
+
+
+def test_una_reserva_huerfana_caduca_y_su_dueno_ya_no_puede_cerrarla(api_db):
+    from db.database import connect
+
+    repo = WebhookRepository()
+    assert _reservar("viejo")[0] is True
+    assert _reservar("nuevo")[0] is False, "una reserva reciente no se puede quitar"
+
+    hace_dos_minutos = (datetime.now(UTC) - timedelta(minutes=2)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE idempotency_keys SET created_at = %s", (hace_dos_minutos,))
+    assert _reservar("nuevo")[0] is True
+
+    assert repo.idempotency_finalize("clave", "webhook.create:u", "viejo", {"id": 1}) is False
+    assert _reservar("otro") == (
+        False,
+        {
+            "_pending": True,
+            "_request_fingerprint": "huella",
+            "_reservation_token": "nuevo",
+        },
+    )
+    assert repo.idempotency_finalize("clave", "webhook.create:u", "nuevo", {"id": 2}) is True
+    assert _reservar("otro") == (False, {"id": 2})
 
 
 # ---------------------------------------------------------------------------
@@ -358,8 +436,6 @@ def test_un_webhook_global_sin_dueno_no_entra_en_la_vista_de_ningun_equipo(clien
     en la lista de un equipo ni abrirse por su detalle. Incluirlo daría a
     cualquier miembro de cualquier organización la integración de la instancia.
     """
-    from db.repositories.webhooks import WebhookRepository
-
     global_id, _ = WebhookRepository().create(
         name="integracion-de-instancia",
         url=_WEBHOOK_URL,

@@ -23,6 +23,7 @@ from config.keywords import TECH_LABELS
 from db.repositories.tecnologia_pliego import TecnologiaPliegoRepository
 from services.llm_tech_labeling import (
     METHOD,
+    PREFIJO_VERSION,
     Clasificacion,
     build_docs,
     build_question,
@@ -259,9 +260,6 @@ class TestEsTi:
         )
         assert _parse(raw).otros_fabricantes == ("Qlik", "Z" * 60)
 
-    def test_la_version_del_prompt_es_v4(self):
-        assert signal_version("m").startswith("llm-meta-v4/")
-
 
 def _respuesta_v3(**informativos: object) -> str:
     """Una respuesta v3 válida (TI, ERP con cita) con los campos informativos dados."""
@@ -495,9 +493,11 @@ class TestClassifyLicitacion:
 
 
 class TestSignalVersion:
-    def test_includes_prompt_and_model(self):
-        """Cambiar de modelo debe dejar pendiente al universo entero."""
-        assert signal_version("deepseek-ai/deepseek-v4-pro") != signal_version("gpt-4o-mini")
+    def test_guarda_el_modelo_y_empieza_por_la_pregunta(self):
+        """Lo pendiente se mira por la pregunta: cambiar de modelo no reetiqueta."""
+        versiones = {signal_version("nvidia/a"), signal_version("qwen/b")}
+        assert len(versiones) == 2
+        assert all(v.startswith(PREFIJO_VERSION) for v in versiones)
 
     def test_the_prompt_that_defines_confianza_es_ti_is_v4(self):
         """Definir ``confianza_es_ti`` es otro prompt: lo clasificado con el
@@ -774,7 +774,7 @@ class TestMuestraModeEnElJob:
         repo.list_muestra_pending_llm_signal.assert_called_once_with(
             cuotas=esperado,
             semilla="sem-x",
-            signal_version=signal_version(settings.LLM_TECH_LABELING_MODEL),
+            prefijo_version=PREFIJO_VERSION,
             method=METHOD,
         )
         assert counts["no_signal"] == 1
@@ -905,7 +905,7 @@ class TestEstratoMuestraSqlPlaceholders:
         monkeypatch.setattr("db.repositories.tecnologia_pliego.connect_read", _connect_read_falso)
 
         TecnologiaPliegoRepository().list_muestra_pending_llm_signal(
-            cuotas={"pscp|otros|es|sin_kw|sin_modelo": 1}, semilla="s", signal_version="v1"
+            cuotas={"pscp|otros|es|sin_kw|sin_modelo": 1}, semilla="s", prefijo_version="v1"
         )
 
         sql = capturado["sql"]
@@ -1105,6 +1105,44 @@ class TestRejectedKeyStopsTheBatch:
         assert batch_failed_systemically(counts) is True
 
 
+def test_un_modelo_que_contesta_vacio_se_releva_a_mitad_del_lote(monkeypatch):
+    """Lo que queda del lote lo etiqueta otro, y la versión dice cuál."""
+    from unittest.mock import MagicMock
+
+    from llm import disponibilidad
+    from scheduler.jobs.llm_tech_labeling import run
+    from services.llm_tech_labeling import signal_version
+
+    monkeypatch.setattr(settings, "LLM_TECH_LABELING_ENABLED", True, raising=False)
+    monkeypatch.setattr(disponibilidad, "_sondeos", {})
+    monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
+    monkeypatch.setattr(
+        "services.modelos_llm.modelo_para",
+        lambda _tarea, _conf: "z-ai/b" if "nvidia/a" in disponibilidad._sondeos else "nvidia/a",
+    )
+    repo = MagicMock()
+    repo.list_metadata_pending_llm_signal.return_value = [
+        {"id_externo": f"EXP-V{i}", "titulo": "t", "descripcion": "d"} for i in range(5)
+    ]
+
+    def _responde(**kwargs):
+        yield "" if kwargs["model"] == "nvidia/a" else '{"tecnologias": [], "es_ti": false}'
+
+    with (
+        patch("db.repositories.tecnologia_pliego.TecnologiaPliegoRepository", return_value=repo),
+        patch("db.repositories.feedback.FeedbackRepository"),
+        patch("llm.budget.get_budget_guard"),
+        patch("observability.ops_events.record_event"),
+        patch("services.tech_signal.merge_doc_signals", return_value={"licitaciones_merged": 0}),
+        patch("services.llm_tech_labeling.stream_llm_response", side_effect=_responde),
+    ):
+        counts = run()
+
+    assert counts["error"] == 3
+    versiones = [c.kwargs["signal_version"] for c in repo.upsert_signals.call_args_list]
+    assert versiones == [signal_version("z-ai/b")] * 2
+
+
 class TestUnavailableModelStopsTheBatch:
     """Con el modelo retirado, el mismo corte que con la key, y con su nombre.
 
@@ -1273,7 +1311,7 @@ class TestListMetadataPendingLlmSignal:
     def test_selects_licitaciones_without_signal(self, repo):
         _insert_licitacion("EXP-P1")
 
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
 
         assert [p["id_externo"] for p in pendientes] == ["EXP-P1"]
         assert pendientes[0]["descripcion"] == "Mantenimiento del ERP"
@@ -1286,14 +1324,14 @@ class TestListMetadataPendingLlmSignal:
             "EXP-P2", method=METHOD, signal_version="v1", scores={"SAP": TechSignal(score=0.9)}
         )
 
-        assert repo.list_metadata_pending_llm_signal(signal_version="v1") == []
+        assert repo.list_metadata_pending_llm_signal(prefijo_version="v1") == []
 
     def test_sentinel_also_counts_as_processed(self, repo):
         """Una licitación sin tecnología no puede volver cada corrida."""
         _insert_licitacion("EXP-P3")
         repo.upsert_signals("EXP-P3", method=METHOD, signal_version="v1", scores={})
 
-        assert repo.list_metadata_pending_llm_signal(signal_version="v1") == []
+        assert repo.list_metadata_pending_llm_signal(prefijo_version="v1") == []
 
     def test_sin_evidencia_sentinel_also_counts_as_processed(self, repo):
         """Reclasificarla con el mismo prompt daría la misma respuesta: espera
@@ -1303,9 +1341,18 @@ class TestListMetadataPendingLlmSignal:
             "EXP-P6", method=METHOD, signal_version="v1", scores={}, sin_evidencia=True
         )
 
-        assert repo.list_metadata_pending_llm_signal(signal_version="v1") == []
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v2")
+        assert repo.list_metadata_pending_llm_signal(prefijo_version="v1") == []
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v2")
         assert [p["id_externo"] for p in pendientes] == ["EXP-P6"]
+
+    def test_lo_que_etiqueto_otro_modelo_no_se_repite(self, repo):
+        """NVIDIA retira modelos cada pocas semanas: solo la pregunta reabre el corpus."""
+        _insert_licitacion("EXP-P7")
+        repo.upsert_signals(
+            "EXP-P7", method=METHOD, signal_version=signal_version("nvidia/retirado"), scores={}
+        )
+
+        assert repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION) == []
 
     def test_version_bump_makes_them_pending_again(self, repo):
         from db.repositories.tecnologia_pliego import TechSignal
@@ -1315,7 +1362,7 @@ class TestListMetadataPendingLlmSignal:
             "EXP-P4", method=METHOD, signal_version="v1", scores={"SAP": TechSignal(score=0.9)}
         )
 
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v2")
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v2")
 
         assert [p["id_externo"] for p in pendientes] == ["EXP-P4"]
 
@@ -1328,7 +1375,7 @@ class TestListMetadataPendingLlmSignal:
             "EXP-P5", method="keywords", signal_version="v1", scores={"SAP": TechSignal(score=0.9)}
         )
 
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
 
         assert [p["id_externo"] for p in pendientes] == ["EXP-P5"]
 
@@ -1336,7 +1383,7 @@ class TestListMetadataPendingLlmSignal:
         _insert_licitacion("EXP-OLD", fecha="2020-01-01")
         _insert_licitacion("EXP-NEW", fecha="2026-08-01")
 
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
 
         assert [p["id_externo"] for p in pendientes] == ["EXP-NEW", "EXP-OLD"]
 
@@ -1441,13 +1488,13 @@ class TestListMuestraPendingLlmSignal:
         cuotas = {self._CLAVE: 2}
 
         primera = repo.list_muestra_pending_llm_signal(
-            cuotas=cuotas, semilla="test-seed", signal_version="v1"
+            cuotas=cuotas, semilla="test-seed", prefijo_version="v1"
         )
         repetida = repo.list_muestra_pending_llm_signal(
-            cuotas=cuotas, semilla="test-seed", signal_version="v1"
+            cuotas=cuotas, semilla="test-seed", prefijo_version="v1"
         )
         otra_semilla = repo.list_muestra_pending_llm_signal(
-            cuotas=cuotas, semilla="otra-semilla", signal_version="v1"
+            cuotas=cuotas, semilla="otra-semilla", prefijo_version="v1"
         )
 
         assert {p["id_externo"] for p in primera} == {"EST-Q2", "EST-Q4"}
@@ -1464,7 +1511,7 @@ class TestListMuestraPendingLlmSignal:
         repo.upsert_signals("EXC-2", method=METHOD, signal_version="v1", scores={})
 
         pendientes = repo.list_muestra_pending_llm_signal(
-            cuotas={self._CLAVE: 3}, semilla="seed-excl", signal_version="v1"
+            cuotas={self._CLAVE: 3}, semilla="seed-excl", prefijo_version="v1"
         )
 
         assert {p["id_externo"] for p in pendientes} == {"EXC-1", "EXC-3"}
@@ -1473,9 +1520,9 @@ class TestListMuestraPendingLlmSignal:
         _insert_con_estrato("EST-SHAPE", fuente="pscp")
 
         de_la_muestra = repo.list_muestra_pending_llm_signal(
-            cuotas={self._CLAVE: 1}, semilla="shape-seed", signal_version="v1"
+            cuotas={self._CLAVE: 1}, semilla="shape-seed", prefijo_version="v1"
         )
-        normal = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        normal = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
 
         assert len(de_la_muestra) == 1
         assert len(normal) == 1
@@ -1542,12 +1589,7 @@ class TestRunJob:
             counts = run()
 
         assert counts["no_signal"] == 1
-        assert (
-            repo.list_metadata_pending_llm_signal(
-                signal_version=signal_version(settings.LLM_TECH_LABELING_MODEL)
-            )
-            == []
-        )
+        assert repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION) == []
 
     def test_empty_stream_counts_error_and_leaves_it_pending(self, repo):
         """Sin NVIDIA_API_KEY el provider no emite nada. No es 'sin tecnología'."""
@@ -1560,9 +1602,7 @@ class TestRunJob:
 
         assert counts["error"] == 1
         assert counts["scored"] == 0
-        pendientes = repo.list_metadata_pending_llm_signal(
-            signal_version=signal_version(settings.LLM_TECH_LABELING_MODEL)
-        )
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION)
         assert [p["id_externo"] for p in pendientes] == ["EXP-J4"]
 
     def test_invalid_json_leaves_it_pending(self, repo):
@@ -1614,9 +1654,7 @@ class TestRunJob:
         assert counts["scored"] == 1
         assert counts["error"] == 0
         # El segundo no se clasificó: sigue pendiente, no marcado como procesado.
-        pendientes = repo.list_metadata_pending_llm_signal(
-            signal_version=signal_version(settings.LLM_TECH_LABELING_MODEL)
-        )
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION)
         assert [p["id_externo"] for p in pendientes] == ["EXP-J9"]
 
     def test_low_confidence_persists_but_stays_out_of_the_merge(self, repo):
@@ -1654,12 +1692,7 @@ class TestRunJob:
         assert counts["sin_evidencia"] == 1
         assert counts["no_signal"] == 0
         assert counts["etiquetas_sin_evidencia"] == 1
-        assert (
-            repo.list_metadata_pending_llm_signal(
-                signal_version=signal_version(settings.LLM_TECH_LABELING_MODEL)
-            )
-            == []
-        )
+        assert repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION) == []
         assert repo.list_for_licitacion("EXP-J11") == []
         with connect() as c:
             filas = c.execute(

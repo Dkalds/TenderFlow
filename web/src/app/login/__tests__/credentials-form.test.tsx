@@ -129,6 +129,7 @@ describe("CredentialsForm — alta", () => {
     const mensaje = await screen.findByText("Las contraseñas no coinciden");
     expect(mensaje).toHaveAttribute("id", "confirm-password-error");
     expect(document.querySelector("#confirm-password")).toHaveAttribute("aria-invalid", "true");
+    expect(document.querySelector("#confirm-password")).toHaveAttribute("aria-describedby", "confirm-password-error");
     expect(document.querySelector("#password")).not.toHaveAttribute("aria-invalid");
     expect(fetchMock).not.toHaveBeenCalled();
   });

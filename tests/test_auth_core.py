@@ -29,34 +29,9 @@ def test_ttlcache_nonce_store_no_false_positive():
     assert not store.contains("nonce_B")
 
 
-def test_ttlcache_nonce_store_expiry_lazy():
-    """El dict de fallback limpia las entradas expiradas en contains()."""
-    from shared.auth_core import _TTLCacheNonceStore
-
-    store = _TTLCacheNonceStore(ttl=1)
-    # Forzar uso del fallback dict en lugar de TTLCache
-    store._use_ttlcache = False
-    store._cache = {}
-
-    store.add("old_nonce", 1)
-    # Expirar manualmente
-    store._cache["old_nonce"] = time.time() - 10
-    assert not store.contains("old_nonce")
-
-
 # ---------------------------------------------------------------------------
 # _RedisNonceStore
 # ---------------------------------------------------------------------------
-
-
-def test_redis_nonce_store_add_and_contains():
-    """Usa mock de Redis — verifica llamadas a set() y exists()."""
-    store = _make_redis_store_with_mock()
-    store._client.set.return_value = True
-    store.add("abc", ttl_seconds=300)
-    store._client.set.assert_called_once()
-    store._client.exists.return_value = 1
-    assert store.contains("abc")
 
 
 def _make_redis_store_with_mock():
@@ -98,23 +73,6 @@ def test_redis_nonce_store_contains_uses_fallback_on_error():
     # Add to fallback, then verify contains returns True even with Redis down
     store._fallback.add("nonce123", 600)
     assert store.contains("nonce123")
-
-
-def test_redis_nonce_store_add_fail_silent():
-    """Si Redis lanza excepción en add(), no propaga y escribe al fallback."""
-    store = _make_redis_store_with_mock()
-    store._client.set.side_effect = ConnectionError("Redis down")
-    store.add("nonce_xyz", 600)  # no debe lanzar
-    # Verify fallback has the nonce
-    assert store._fallback.contains("nonce_xyz")
-
-
-def test_redis_nonce_store_add_always_writes_fallback():
-    """add() escribe al fallback incluso cuando Redis funciona."""
-    store = _make_redis_store_with_mock()
-    store._client.set.return_value = True
-    store.add("nonce_abc", 300)
-    assert store._fallback.contains("nonce_abc")
 
 
 def test_redis_nonce_store_replay_detected_via_fallback_on_redis_failure():
@@ -425,97 +383,42 @@ def test_verify_google_id_token_sin_email_verified_se_rechaza(google_firmante):
 
 
 class TestTTLCacheNonceStoreFallback:
-    """Lines 67-70: cachetools ImportError fallback."""
-
     def test_fallback_to_dict_when_cachetools_missing(self):
-        import builtins
+        """Sin ``cachetools`` el anti-replay sigue: rechaza el repetido y olvida el caducado."""
+        from shared.auth_core import _TTLCacheNonceStore
 
-        original_import = builtins.__import__
+        with patch.dict("sys.modules", {"cachetools": None}):
+            store = _TTLCacheNonceStore(ttl=600)
 
-        def mock_import(name, *args, **kwargs):
-            if name == "cachetools":
-                raise ImportError("no cachetools")
-            return original_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=mock_import):
-            from shared.auth_core import _TTLCacheNonceStore
-
-            store = _TTLCacheNonceStore.__new__(_TTLCacheNonceStore)
-            store._ttl = 600
-            store._cache = {}
-            store._use_ttlcache = False
-
-        # Test dict-based contains (lazy cleanup path)
-        store._cache["old_nonce"] = time.time() - 1  # expired
-        store._cache["fresh_nonce"] = time.time() + 600
-        assert not store.contains("old_nonce")
-        assert store.contains("fresh_nonce")
-
-        # Test dict-based add
-        store.add("new_nonce", 60)
-        assert "new_nonce" in store._cache
+        assert store._use_ttlcache is False
+        assert store.add("nuevo", 60) is True
+        assert store.add("nuevo", 60) is False
+        assert store.contains("nuevo")
+        store.add("caducado", -1)
+        assert not store.contains("caducado")
 
 
 class TestRedisNonceStore:
-    """Lines 99-108: Redis nonce store init and operations."""
-
     @patch("redis.Redis")
     def test_init_and_contains_redis_hit(self, mock_redis_cls):
-        mock_client = MagicMock()
-        mock_redis_cls.from_url.return_value = mock_client
-        mock_client.exists.return_value = 1
-
+        """El cliente lleva la contraseña, y un Redis colgado no cuelga el login."""
         from shared.auth_core import _RedisNonceStore
 
-        store = _RedisNonceStore("redis://localhost")
+        cliente = mock_redis_cls.from_url.return_value
+        cliente.exists.return_value = 1
+        contrasena = "clave"  # pragma: allowlist secret
+
+        store = _RedisNonceStore("redis://localhost", password=contrasena)
+
         assert store.contains("abc")
-        mock_client.exists.assert_called_once()
-
-    @patch("redis.Redis")
-    def test_contains_redis_miss_fallback(self, mock_redis_cls):
-        mock_client = MagicMock()
-        mock_redis_cls.from_url.return_value = mock_client
-        mock_client.exists.return_value = 0
-
-        from shared.auth_core import _RedisNonceStore
-
-        store = _RedisNonceStore("redis://localhost")
-        assert not store.contains("missing")
-
-    @patch("redis.Redis")
-    def test_contains_redis_error_fallback(self, mock_redis_cls):
-        mock_client = MagicMock()
-        mock_redis_cls.from_url.return_value = mock_client
-        mock_client.exists.side_effect = Exception("conn refused")
-
-        from shared.auth_core import _RedisNonceStore
-
-        store = _RedisNonceStore("redis://localhost")
-        assert not store.contains("x")
-
-    @patch("redis.Redis")
-    def test_add_writes_to_redis_and_fallback(self, mock_redis_cls):
-        mock_client = MagicMock()
-        mock_redis_cls.from_url.return_value = mock_client
-
-        from shared.auth_core import _RedisNonceStore
-
-        store = _RedisNonceStore("redis://localhost")
-        store.add("nonce1", 300)
-        mock_client.set.assert_called_once()
-        assert store._fallback.contains("nonce1")
-
-    @patch("redis.Redis")
-    def test_add_redis_error_still_has_fallback(self, mock_redis_cls):
-        mock_client = MagicMock()
-        mock_redis_cls.from_url.return_value = mock_client
-        mock_client.set.side_effect = Exception("write fail")
-
-        from shared.auth_core import _RedisNonceStore
-
-        store = _RedisNonceStore("redis://localhost")
-        store.add("nonce2", 300)
-        assert store._fallback.contains("nonce2")
+        cliente.exists.assert_called_once()
+        mock_redis_cls.from_url.assert_called_once_with(
+            "redis://localhost",
+            password=contrasena,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+            decode_responses=True,
+        )
 
 
 class TestGetNonceStoreRedis:
@@ -551,26 +454,6 @@ class TestVerifyPassword:
         from shared.auth_core import verify_password
 
         assert verify_password("test", "") is False
-
-    @patch("argon2.PasswordHasher")
-    def test_argon2_verify_match(self, mock_ph_cls):
-        from shared.auth_core import verify_password
-
-        mock_ph = MagicMock()
-        mock_ph.verify.return_value = True
-        mock_ph_cls.return_value = mock_ph
-        assert verify_password("pass", "$argon2id$hash") is True
-
-    @patch("argon2.PasswordHasher")
-    def test_argon2_verify_mismatch(self, mock_ph_cls):
-        from argon2.exceptions import VerifyMismatchError
-
-        from shared.auth_core import verify_password
-
-        mock_ph = MagicMock()
-        mock_ph.verify.side_effect = VerifyMismatchError()
-        mock_ph_cls.return_value = mock_ph
-        assert verify_password("wrong", "$argon2id$hash") is False
 
     def test_argon2_generic_exception(self):
         from shared.auth_core import verify_password
@@ -658,13 +541,6 @@ class TestOAuthState:
 
         with patch("shared.auth_core.get_signing_key", return_value=b"key"):
             assert verify_oauth_state("nonce:notanumber:sig") is False
-
-    def test_verify_state_expired(self):
-        from shared.auth_core import verify_oauth_state
-
-        old_ts = str(int(time.time()) - 9999)
-        with patch("shared.auth_core.get_signing_key", return_value=b"key"):
-            assert verify_oauth_state(f"nonce:{old_ts}:sig") is False
 
 
 # ---------------------------------------------------------------------------

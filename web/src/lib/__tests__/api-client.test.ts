@@ -141,22 +141,6 @@ describe("ApiError", () => {
     const err = new ApiError(500, "Server crash");
     expect(err.message).toBe("Server crash");
   });
-
-  it("is an instance of Error", () => {
-    const err = new ApiError(400, "Bad request");
-    expect(err).toBeInstanceOf(Error);
-  });
-
-  it("is an instance of ApiError", () => {
-    const err = new ApiError(400, "Bad request");
-    expect(err).toBeInstanceOf(ApiError);
-  });
-
-  it("can be caught as Error", () => {
-    expect(() => {
-      throw new ApiError(500, "boom");
-    }).toThrow(Error);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -328,6 +312,26 @@ describe("fetchWithAuth — cancelación", () => {
   });
 });
 
+describe("fetchWithAuth — CSRF", () => {
+  // Hasta 2026-08 las mutaciones que pasaban por aquí viajaban sin token.
+  it.each([
+    ["una mutación lo manda", "POST", "mytoken"],
+    ["una lectura no, aunque el método venga en minúsculas", "get", undefined],
+  ])("%s", async (_caso, method, esperado) => {
+    Object.defineProperty(document, "cookie", {
+      writable: true,
+      configurable: true,
+      value: "csrf_token=mytoken",
+    });
+    const fetchMock = mockFetch(200, {});
+
+    await fetchWithAuth("/api/v1/algo", { method });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe(esperado);
+  });
+});
+
 describe("esAborto", () => {
   it("reconoce la cancelación venga como DOMException o como Error", () => {
     expect(esAborto(new DOMException("aborted", "AbortError"))).toBe(true);
@@ -429,14 +433,10 @@ describe("apiMutate", () => {
     }
   });
 
-  it("throws ApiError on non-ok response (e.g. 400)", async () => {
-    mockFetch(400, { detail: "Bad request" }, false);
-    await expect(apiMutate("POST", "/api/bad")).rejects.toThrow(ApiError);
-  });
-
   it("ApiError has the correct status code on failure", async () => {
     mockFetch(403, { detail: "Forbidden" }, false);
     await expect(apiMutate("DELETE", "/api/admin")).rejects.toMatchObject({
+      name: "ApiError",
       status: 403,
       message: "Forbidden",
     });
@@ -495,4 +495,21 @@ describe("apiMutate", () => {
 
     expect(locationMock.href).toBe(`/login?redirect=${encodeURIComponent("/mi-watchlist")}`);
   });
+
+  it.each(["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/totp/verify"])(
+    "un 401 de %s es el error del formulario, no una sesión caducada: no redirige",
+    async (ruta) => {
+      // Con el pathname de otra pantalla: en /login la redirección ya no hace nada.
+      const locationMock = { href: "", pathname: "/registro", search: "" };
+      vi.stubGlobal("window", { ...globalThis.window, location: locationMock });
+      mockFetch(401, { detail: "Credenciales incorrectas" });
+
+      await expect(apiMutate("POST", ruta, {})).rejects.toMatchObject({
+        status: 401,
+        message: "Credenciales incorrectas",
+      });
+
+      expect(locationMock.href).toBe("");
+    },
+  );
 });

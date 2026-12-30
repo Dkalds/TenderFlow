@@ -345,6 +345,30 @@ def test_healthcheck_degraded_when_last_run_stale(tmp_db):
     assert any(w.startswith("last_run_stale") for w in result["warnings"])
 
 
+def test_healthcheck_critico_si_la_ultima_ingesta_fallo(tmp_db):
+    """Reciente no basta: una ingesta que acabó en error es crítica."""
+    from datetime import datetime
+
+    from db.database import connect
+
+    ahora = datetime.now(UTC).isoformat()
+    with connect() as c:
+        c.execute(
+            "INSERT INTO extraction_runs "
+            "(run_id, started_at, ended_at, duration_ms, status, "
+            " months_attempted, months_ok) "
+            "VALUES ('r-error', %s, %s, 1000, 'error', 1, 0)",
+            (ahora, ahora),
+        )
+
+    from scheduler.healthcheck import run_check
+
+    result = run_check(freshness_hours=36)
+    assert result["status"] == "critical"
+    assert "last_run_failed:r-error" in result["errors"]
+    assert {"name": "last_run_fresh", "ok": False} in result["checks"]
+
+
 def test_healthcheck_degraded_when_dlq_above_threshold(tmp_db):
     from datetime import datetime
 

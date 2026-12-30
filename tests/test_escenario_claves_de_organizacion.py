@@ -6,10 +6,13 @@ qué alcanza la clave, quién la gestiona y qué le pasa cuando su autor se va.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from shared.dto import OrganizationSettings
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _LECTURA = ["pursuits:read", "licitaciones:read", "exports:read", "analytics:read"]
 
@@ -112,6 +115,8 @@ def test_la_clave_no_alcanza_otra_organizacion_ni_lo_personal(client, api_db):
     assert "EXP-AJENO" not in maquina.get("/api/v1/pursuits").text
     otra = maquina.get("/api/v1/pursuits", params={"organization_id": ajena})
     assert otra.status_code == 403, otra.text
+    # Ni sabe que su responsable tiene otras.
+    assert [o["id"] for o in maquina.get("/api/v1/organizations").json()] == [propia]
 
     for personal in (
         "/api/v1/exports/calendario/enlace",

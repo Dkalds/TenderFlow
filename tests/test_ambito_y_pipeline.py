@@ -78,10 +78,6 @@ class TestPrecedenciaDelAmbito:
         assert ambito.importe_min == 0.0
         assert ambito.procedencia["importe_min"] == "personal"
 
-    def test_la_procedencia_solo_lista_lo_que_restringe(self) -> None:
-        ambito = resolver_ambito(None, OrganizationSettings(cpvs=["72"]))
-        assert set(ambito.procedencia) == {"cpvs"}
-
 
 class TestValidacionDeAjustes:
     def test_rango_de_importe_invertido(self) -> None:

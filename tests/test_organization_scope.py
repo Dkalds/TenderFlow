@@ -189,7 +189,7 @@ def test_omitting_organization_id_scopes_to_personal_not_merged_across_orgs(clie
     # aparecer en la vista por defecto (personal) -- si apareciera, sería la
     # señal exacta del bug: un GET sin organization_id viendo filas de OTRA
     # organización solo porque las creó el mismo user_key.
-    assert "SCOPE-SHARED-ITEM" not in ids
+    assert ids == {"SCOPE-PERSONAL-ITEM"}
 
 
 def test_organization_id_without_membership_is_rejected(client, api_db):

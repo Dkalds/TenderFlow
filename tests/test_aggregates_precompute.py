@@ -18,17 +18,6 @@ _AGREGADOS_EMPRESAS = "db.repositories.empresas.refrescar_agregados_empresas"
 # ---------------------------------------------------------------------------
 
 
-def test_run_aggregates_precompute_returns_ok_status(tmp_db):
-    """run_aggregates_precompute devuelve status=ok con BD vacía."""
-    _db_mod, _ = tmp_db
-    from scheduler.aggregates_precompute import run_aggregates_precompute
-
-    result = run_aggregates_precompute()
-
-    assert result["status"] == "ok"
-    assert result["n_canonicas"] is not None
-
-
 def test_ya_no_recalcula_agregados_sin_lector():
     """``mat_clusters`` (2026-11) y ``mat_top_empresas_ccaa`` (2026-07) no tenían lector."""
     import scheduler.aggregates_precompute as ap

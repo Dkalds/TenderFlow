@@ -5,6 +5,9 @@ decidir → presentar → ganar) y el ledger append-only. Este módulo cubre lo
 contrario: cada guarda que impide que una oportunidad llegue a un estado
 incoherente. Son las validaciones que separan un funnel fiable de uno que
 acumula datos que ninguna métrica puede interpretar después.
+
+Expediente u oportunidad inexistentes, decisión sin motivo y versión caducada se
+prueban por HTTP, con su código, en ``test_pursuits_api_contract.py``.
 """
 
 from __future__ import annotations
@@ -17,8 +20,6 @@ from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from services.organizations import OrganizationAccessError
 from services.pursuits import (
-    PursuitConflictError,
-    PursuitNotFoundError,
     PursuitTransitionError,
     PursuitValidationError,
     create_pursuit,
@@ -85,33 +86,7 @@ def _reach_submitted(owner: int, organization_id: int, pursuit_id: int) -> None:
     _advance(owner, organization_id, pursuit_id, status="submitted", offer_price_eur=900)
 
 
-# ── Existencia y scope ───────────────────────────────────────────────────
-
-
-def test_create_rejects_a_tender_that_does_not_exist(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-
-    with pytest.raises(PursuitValidationError, match="licitación"):
-        create_pursuit(
-            owner,
-            PursuitCreate(licitacion_id="NO-EXISTE", organization_id=organization_id),
-        )
-
-
-def test_get_and_update_report_not_found_for_an_unknown_pursuit(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-
-    with pytest.raises(PursuitNotFoundError):
-        get_pursuit(owner, 9999, organization_id=organization_id)
-    with pytest.raises(PursuitNotFoundError):
-        update_pursuit(
-            owner,
-            9999,
-            PursuitUpdate(status="qualifying"),
-            organization_id=organization_id,
-        )
+# ── Responsable y edición ────────────────────────────────────────────────
 
 
 def test_responsible_must_be_an_active_member(tmp_db):
@@ -125,28 +100,6 @@ def test_responsible_must_be_an_active_member(tmp_db):
             owner,
             pursuit_id,
             PursuitUpdate(responsible_user_id=outsider),
-            organization_id=organization_id,
-        )
-
-
-# ── Concurrencia optimista ───────────────────────────────────────────────
-
-
-def test_a_stale_expected_version_is_a_conflict_not_a_silent_overwrite(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-
-    # La versión 1 ya no existe: quien la trajera leyó antes de esa transición.
-    with pytest.raises(PursuitConflictError, match="modificada"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(
-                status="go_no_go", decision="go", decision_reason="x", expected_version=1
-            ),
             organization_id=organization_id,
         )
 
@@ -169,21 +122,6 @@ def test_an_unchanged_patch_is_a_no_op_without_a_new_event(tmp_db):
 
 
 # ── Decisión go/no-go ────────────────────────────────────────────────────
-
-
-def test_a_decision_requires_a_reason(tmp_db):
-    db_mod, _ = tmp_db
-    owner, organization_id = _org(db_mod)
-    pursuit_id = _open(owner, organization_id)
-    _advance(owner, organization_id, pursuit_id, status="qualifying")
-
-    with pytest.raises(PursuitValidationError, match="motivo"):
-        update_pursuit(
-            owner,
-            pursuit_id,
-            PursuitUpdate(status="go_no_go", decision="go"),
-            organization_id=organization_id,
-        )
 
 
 def test_reverting_a_decision_to_pending_clears_its_timestamp(tmp_db):

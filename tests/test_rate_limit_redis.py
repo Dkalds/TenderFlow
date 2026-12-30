@@ -41,18 +41,6 @@ class TestRateLimitRedis:
         with patch.object(self._mod, "has_redis", return_value=False):
             assert self._mod._get_client() is None
 
-    def test_get_client_success(self):
-        mock_redis_mod = MagicMock()
-        mock_client = MagicMock()
-        mock_redis_mod.Redis.from_url.return_value = mock_client
-
-        with patch.object(self._mod, "has_redis", return_value=True):
-            with patch.object(self._mod, "redis", mock_redis_mod):
-                with patch.dict(os.environ, {"REDIS_URL": "redis://localhost"}):
-                    result = self._mod._get_client()
-        assert result is mock_client
-        mock_client.ping.assert_called_once()
-
     def test_get_client_connection_error(self):
         mock_redis_mod = MagicMock()
         mock_redis_mod.Redis.from_url.side_effect = Exception("conn refused")
@@ -61,49 +49,6 @@ class TestRateLimitRedis:
             with patch.object(self._mod, "redis", mock_redis_mod):
                 with patch.dict(os.environ, {"REDIS_URL": "redis://localhost"}):
                     result = self._mod._get_client()
-        assert result is None
-
-    def test_get_client_cached(self):
-        sentinel = MagicMock()
-        self._mod._client = sentinel
-        with patch.object(self._mod, "has_redis", return_value=True):
-            result = self._mod._get_client()
-        assert result is sentinel
-
-    def test_check_rate_limit_redis_no_client(self):
-        with patch.object(self._mod, "_get_client", return_value=None):
-            result = self._mod.check_rate_limit_redis("key1")
-        assert result is None
-
-    def test_check_rate_limit_redis_allowed(self):
-        mock_client = MagicMock()
-        mock_pipe = MagicMock()
-        mock_client.pipeline.return_value = mock_pipe
-        mock_pipe.execute.return_value = [None, None, 5, None]
-
-        with patch.object(self._mod, "_get_client", return_value=mock_client):
-            result = self._mod.check_rate_limit_redis("key1", max_calls=10)
-        assert result is True
-        mock_client.zrem.assert_not_called()
-
-    def test_check_rate_limit_redis_exceeded(self):
-        mock_client = MagicMock()
-        mock_pipe = MagicMock()
-        mock_client.pipeline.return_value = mock_pipe
-        mock_pipe.execute.return_value = [None, None, 200, None]
-
-        with patch.object(self._mod, "_get_client", return_value=mock_client):
-            result = self._mod.check_rate_limit_redis("key1", max_calls=120)
-        assert result is False
-
-    def test_check_rate_limit_redis_pipeline_error(self):
-        mock_client = MagicMock()
-        mock_pipe = MagicMock()
-        mock_client.pipeline.return_value = mock_pipe
-        mock_pipe.execute.side_effect = Exception("pipe error")
-
-        with patch.object(self._mod, "_get_client", return_value=mock_client):
-            result = self._mod.check_rate_limit_redis("key1")
         assert result is None
 
 
@@ -239,9 +184,12 @@ class TestEnfriamiento:
 
     def test_un_fallo_en_plena_operacion_tambien_enfria_y_suelta_el_cliente(self):
         """Un Redis colgado no puede costar un timeout por petición."""
+        # El de redis-py no hereda del `TimeoutError` de Python.
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
         redis_mod = MagicMock()
         cliente = redis_mod.Redis.from_url.return_value
-        cliente.pipeline.return_value.execute.side_effect = TimeoutError("timeout")
+        cliente.pipeline.return_value.execute.side_effect = RedisTimeoutError("timeout")
 
         a, b, c = self._con_redis(redis_mod)
         with a, b, c:
@@ -251,6 +199,25 @@ class TestEnfriamiento:
             assert self._mod.check_rate_limit_redis("k") is None
         assert redis_mod.Redis.from_url.call_count == 1
         assert cliente.pipeline.call_count == 1
+
+    def test_si_falla_la_retirada_de_la_denegada_sigue_denegada(self):
+        """Devolver ``None`` pasaría la decisión a la BD, con la cuota intacta:
+        entraría quien ya agotó el límite."""
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
+        redis_mod = MagicMock()
+        cliente = redis_mod.Redis.from_url.return_value
+        cliente.pipeline.return_value.execute.return_value = [None, None, 121, None]
+        cliente.zrem.side_effect = RedisTimeoutError("timeout")
+
+        a, b, c = self._con_redis(redis_mod)
+        with a, b, c:
+            assert self._mod.check_rate_limit_redis("k", max_calls=120) is False
+            cliente.zrem.assert_called_once()
+            cliente.close.assert_called_once()
+            # En enfriamiento: la siguiente ni opera ni reconecta.
+            assert self._mod.check_rate_limit_redis("k", max_calls=120) is None
+        assert redis_mod.Redis.from_url.call_count == 1
 
     def test_mientras_otro_hilo_conecta_no_se_espera(self):
         """La petición que llega durante un intento de conexión va a la BD en

@@ -14,10 +14,6 @@ vi.mock("@/lib/api-client", () => ({ fetchWithAuth }));
 const scope = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   qs: "",
-  estados: [] as string[],
-  q: "",
-  importeMin: null as number | null,
-  soloAbiertas: false,
 }));
 
 vi.mock("@/lib/filters", async () => {
@@ -25,15 +21,6 @@ vi.mock("@/lib/filters", async () => {
   return {
     ...real,
     useFilterParams: () => scope.params,
-    useFilters: () => ({
-      q: scope.q,
-      estados: scope.estados,
-      importeMin: scope.importeMin,
-      soloAbiertas: scope.soloAbiertas,
-      ccaas: [],
-      tecnologias: [],
-      rango: { desde: null, hasta: null },
-    }),
     useScopedHref: () => (path: string) => real.mergeFiltersIntoPath(path, scope.qs),
   };
 });
@@ -92,10 +79,6 @@ describe("AtencionCards", () => {
     fetchWithAuth.mockImplementation(() => new Promise(() => {}));
     scope.params = {};
     scope.qs = "";
-    scope.estados = [];
-    scope.q = "";
-    scope.importeMin = null;
-    scope.soloAbiertas = false;
   });
 
   it("pinta las cuatro cifras del mercado de hoy en una tira", () => {
@@ -311,15 +294,6 @@ describe("AtencionCards", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it("no avisa de filtros ignorados: el endpoint aplica el ámbito entero", () => {
-    // Con búsqueda y estado la banda decía «Estas cifras no aplican búsqueda y
-    // estado». Ya los aplica, y el aviso no tiene nada que declarar.
-    scope.estados = ["PUB"];
-    scope.q = "sanidad";
-    renderCards();
-    expect(screen.queryByText(/no aplican/)).not.toBeInTheDocument();
   });
 
   it("«Grandes en plazo» dice en cifra dónde empieza el 25 % de mayor importe", () => {

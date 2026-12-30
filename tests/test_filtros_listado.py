@@ -2,11 +2,11 @@
 
 Dos clases de test, y la segunda es la que importa:
 
-- :class:`TestClausulas` comprueba el SQL que se genera, sin BD. Barato y
-  suficiente para las reglas que se pueden leer (prefijo en el CPV, códigos
-  normalizados, NULL fuera del rango de importe).
+- :class:`TestClausulas` comprueba, sin BD, que los filtros vacíos no cambian
+  el WHERE. Lo que hace cada filtro se ve abajo, con filas.
 - :class:`TestParidad` compara **listado por offset, cursor y rama FTS** con
-  los mismos filtros. Es el criterio de aceptación del plan y el que protege
+  los mismos filtros, y con las filas que cada uno tiene que traer. Es el
+  criterio de aceptación del plan y el que protege
   contra la avería real: `list_cursor` tenía sus propias cláusulas y comparaba
   `tecnologia` por igualdad cuando la columna guarda un CSV, así que el
   endpoint «recomendado para datasets grandes» enseñaba un universo distinto
@@ -79,42 +79,6 @@ class TestClausulas:
         )
         assert antes == despues
 
-    def test_importe_acota_por_los_dos_lados(self) -> None:
-        sql = _sql(importe_min=100_000, importe_max=500_000)
-        assert "importe >=" in sql
-        assert "importe <=" in sql
-
-    def test_cpv_es_prefijo_y_no_igualdad(self) -> None:
-        """`72` tiene que traer los servicios de TI enteros."""
-        sql = _sql(cpv="72")
-        assert "LIKE" in sql.upper()
-        assert "cpv =" not in sql
-
-    def test_cpv_multivalor(self) -> None:
-        sql = _sql(cpv="72,48")
-        assert sql.upper().count("LIKE") >= 2
-
-    def test_organo_pliega_acentos(self) -> None:
-        """«Cataluña» y «Cataluna» no pueden ser dos órganos distintos."""
-        sql = _sql(organo="Ayuntamiento de Alcalá")
-        assert "translate" in sql.lower()
-
-    def test_procedimiento_compara_normalizado_en_los_dos_lados(self) -> None:
-        """Sin el `ltrim` en SQL, las filas guardadas como `01` se pierden."""
-        sql = _sql(procedimiento="1")
-        assert "ltrim" in sql.lower()
-
-    def test_dias_restantes_excluye_terminales(self) -> None:
-        """Un adjudicado con fecha límite futura no «vence en 5 días»."""
-        sql = _sql(dias_restantes_max=5)
-        assert "estado" in sql
-        assert "fecha_limite" in sql
-
-    def test_dias_restantes_pone_suelo_en_hoy(self) -> None:
-        """«Vence en 30 días» no puede incluir lo que venció ayer."""
-        sql = _sql(dias_restantes_max=30)
-        assert sql.count("fecha_limite") >= 2
-
 
 @pytest.mark.usefixtures("tmp_db")
 class TestParidad:
@@ -166,7 +130,7 @@ class TestParidad:
         for id_ext, titulo, importe, cpv, organo, prov, proc, tram, tipo, dias in filas:
             conn.execute(
                 # `fecha_extraccion` es NOT NULL desde el baseline y no tiene
-                # DEFAULT: sin ella el INSERT revienta y los 18 casos de esta
+                # DEFAULT: sin ella el INSERT revienta y los casos de esta
                 # clase mueren en el setup, no en el assert.
                 "INSERT INTO licitaciones (id_externo, titulo, importe, cpv, "
                 "organo_contratacion, provincia, procedimiento, tramitacion, "
@@ -209,26 +173,39 @@ class TestParidad:
             str(i["id_externo"]) for i in _repo.list_cursor(FiltrosLicitacion(**filtros), limit=200)
         }
 
-    @pytest.mark.parametrize(
-        "filtros",
-        [
-            {},
-            {"importe_min": 100_000},
-            {"importe_max": 100_000},
-            {"importe_min": 100_000, "importe_max": 500_000},
-            {"cpv": "72"},
-            {"cpv": "72,48"},
-            {"organo": "alcala"},
-            {"provincia": "Madrid"},
-            {"procedimiento": "1"},
-            {"tramitacion": "2"},
-            {"tipo_contrato": "2"},
-            {"dias_restantes_max": 30},
-            {"cpv": "72", "importe_min": 100_000, "procedimiento": "1"},
-        ],
-    )
-    def test_offset_y_cursor_devuelven_lo_mismo(self, filtros: dict[str, Any]) -> None:
-        assert self._ids_offset(**filtros) == self._ids_cursor(**filtros)
+    def test_offset_y_cursor_devuelven_lo_mismo(self) -> None:
+        """Las dos rutas comparten `_base_filters`: compararlas solo entre sí
+        no vería un filtro que dejase de aplicarse en ambas."""
+        casos: list[tuple[dict[str, Any], set[str]]] = [
+            ({}, {"E1", "E2", "E3"}),
+            ({"importe_min": 100_000}, {"E1", "E2"}),
+            ({"importe_max": 100_000}, {"E3"}),
+            ({"importe_min": 100_000, "importe_max": 500_000}, {"E1"}),
+            ({"cpv": "72"}, {"E1"}),
+            ({"cpv": "72,48"}, {"E1", "E2"}),
+            # Los acentos se pliegan en los dos lados, lo guardado y lo pedido.
+            ({"organo": "alcala"}, {"E1", "E3"}),
+            ({"organo": "ALCALÁ"}, {"E1", "E3"}),
+            ({"provincia": "Madrid"}, {"E1", "E3"}),
+            ({"procedimiento": "1"}, {"E1", "E3"}),
+            ({"tramitacion": "2"}, {"E2"}),
+            ({"tipo_contrato": "2"}, {"E1", "E2"}),
+            ({"dias_restantes_max": 30}, {"E1"}),
+            ({"cpv": "72", "importe_min": 100_000, "procedimiento": "1"}, {"E1"}),
+        ]
+        for filtros, esperado in casos:
+            assert self._ids_offset(**filtros) == esperado, filtros
+            assert self._ids_cursor(**filtros) == esperado, filtros
+
+    def test_dias_restantes_no_trae_lo_ya_vencido(self) -> None:
+        """«Vence en 30 días» no puede incluir lo que venció ayer."""
+        from db.database import connect
+
+        ayer = (datetime.now(UTC) - timedelta(days=1)).date().isoformat()
+        with connect() as c:
+            c.execute("UPDATE licitaciones SET fecha_limite = %s WHERE id_externo = 'E3'", (ayer,))
+        assert self._ids_offset(dias_restantes_max=30) == {"E1"}
+        assert self._ids_cursor(dias_restantes_max=30) == {"E1"}
 
     def test_el_texto_libre_no_descarta_los_filtros(self) -> None:
         """La rama FTS reescribe el WHERE en SQL crudo: si se queda atrás,

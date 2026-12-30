@@ -37,6 +37,23 @@ def test_cerrar_las_demas_deja_abierta_la_propia(client, api_db):
     assert ajena.get("/me/sessions").status_code == 200
 
 
+def test_cerrar_una_sesion_solo_cierra_esa_y_solo_la_cierra_su_duena(client, api_db):
+    """Los ids públicos se pueden enumerar: el de otra persona es un 404 que no cierra nada."""
+    sesion = abrir_sesion("una-sesion@example.com", client)
+    ajena = abrir_sesion("otra-persona@example.com")
+    movil = _otra_sesion_de(sesion.email)
+    portatil = _otra_sesion_de(sesion.email)
+    (id_movil,) = [s["id"] for s in movil.get("/api/v1/me/sessions").json()["items"] if s["actual"]]
+
+    assert ajena.delete(f"/me/sessions/{id_movil}").status_code == 404
+    assert movil.get("/api/v1/me/sessions").status_code == 200
+
+    assert sesion.delete(f"/me/sessions/{id_movil}").status_code == 204
+    assert movil.get("/api/v1/me/sessions").status_code == 401
+    assert portatil.get("/api/v1/me/sessions").status_code == 200
+    assert sesion.get("/me/sessions").status_code == 200
+
+
 def test_cambiar_el_nombre(client, api_db):
     sesion = abrir_sesion("mi-nombre@example.com", client)
 

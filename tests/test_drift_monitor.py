@@ -6,37 +6,28 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from services.ml.thresholds import F1_DROP_CRIT, F1_DROP_WARN, PSI_CRIT, PSI_WARN
 
-class TestClassify:
-    def test_ok(self):
-        from scheduler.drift_monitor import _classify
 
-        sev, _det = _classify(0.0, 0.0)
-        assert sev == "ok"
+@pytest.mark.parametrize(
+    ("psi", "f1_drop", "severidad"),
+    [
+        pytest.param(0.0, 0.0, "ok", id="ok"),
+        pytest.param(0.12, 0.0, "warn", id="warn-psi"),
+        pytest.param(0.0, 0.05, "warn", id="warn-f1"),
+        pytest.param(0.30, 0.0, "crit", id="crit-psi"),
+        pytest.param(0.0, 0.15, "crit", id="crit-f1"),
+        # El umbral exacto ya cuenta.
+        pytest.param(PSI_WARN, 0.0, "warn", id="frontera-warn-psi"),
+        pytest.param(0.0, F1_DROP_WARN, "warn", id="frontera-warn-f1"),
+        pytest.param(PSI_CRIT, 0.0, "crit", id="frontera-crit-psi"),
+        pytest.param(0.0, F1_DROP_CRIT, "crit", id="frontera-crit-f1"),
+    ],
+)
+def test_classify(psi, f1_drop, severidad):
+    from scheduler.drift_monitor import _classify
 
-    def test_warn_psi(self):
-        from scheduler.drift_monitor import _classify
-
-        sev, _ = _classify(0.12, 0.0)
-        assert sev == "warn"
-
-    def test_warn_f1(self):
-        from scheduler.drift_monitor import _classify
-
-        sev, _ = _classify(0.0, 0.05)
-        assert sev == "warn"
-
-    def test_crit_psi(self):
-        from scheduler.drift_monitor import _classify
-
-        sev, _ = _classify(0.30, 0.0)
-        assert sev == "crit"
-
-    def test_crit_f1(self):
-        from scheduler.drift_monitor import _classify
-
-        sev, _ = _classify(0.0, 0.15)
-        assert sev == "crit"
+    assert _classify(psi, f1_drop)[0] == severidad
 
 
 class TestRunOnce:
@@ -55,13 +46,14 @@ class TestRunOnce:
             assert status.severity == "ok"
             assert status.psi == pytest.approx(0.01)
 
+    @pytest.mark.parametrize(("psi", "severidad"), [(0.15, "warn"), (0.30, "crit")])
     @patch("scheduler.drift_monitor.log")
-    def test_warn_triggers_notify(self, mock_log):
+    def test_el_drift_avisa_con_su_severidad(self, mock_log, psi, severidad):
         mock_notify = MagicMock()
         with patch.dict(
             "sys.modules",
             {
-                "scheduler.concept_drift": MagicMock(compute_psi=MagicMock(return_value=0.15)),
+                "scheduler.concept_drift": MagicMock(compute_psi=MagicMock(return_value=psi)),
                 "scheduler.drift_report": MagicMock(compute_f1_drop=MagicMock(return_value=0.0)),
                 "observability.alerts": MagicMock(notify=mock_notify),
             },
@@ -69,24 +61,10 @@ class TestRunOnce:
             from scheduler.drift_monitor import run_once
 
             status = run_once("m")
-            assert status.severity == "warn"
-            mock_notify.assert_called_once()
 
-    @patch("scheduler.drift_monitor.log")
-    def test_crit_triggers_notify(self, mock_log):
-        mock_notify = MagicMock()
-        with patch.dict(
-            "sys.modules",
-            {
-                "scheduler.concept_drift": MagicMock(compute_psi=MagicMock(return_value=0.30)),
-                "scheduler.drift_report": MagicMock(compute_f1_drop=MagicMock(return_value=0.0)),
-                "observability.alerts": MagicMock(notify=mock_notify),
-            },
-        ):
-            from scheduler.drift_monitor import run_once
-
-            status = run_once()
-            assert status.severity == "crit"
+        assert status.severity == severidad
+        mock_notify.assert_called_once()
+        assert mock_notify.call_args.kwargs["level"] == severidad
 
     @patch("scheduler.drift_monitor.log")
     def test_import_error_psi(self, mock_log):
@@ -162,12 +140,3 @@ class TestRunDriftChecks:
 
         job = next(j for j in build_default_registry() if j.name == "drift_report")
         assert job.fn is run_drift_checks
-
-
-class TestDriftStatus:
-    def test_dataclass(self):
-        from scheduler.drift_monitor import DriftStatus
-
-        ds = DriftStatus(psi=0.1, f1_drop=0.05, severity="warn", detail="test")
-        assert ds.psi == 0.1
-        assert ds.severity == "warn"

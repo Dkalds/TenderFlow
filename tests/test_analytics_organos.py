@@ -1,12 +1,9 @@
-"""Tests unitarios para services/analytics organos + organo_detail + overview.
+"""Tests para services/analytics organos + organo_detail.
 
-Los tres módulos agregan/proyectan vía SQL (ADR-023) — los tests siembran
-datos reales (``tmp_db``) en vez de mockear loaders: ``organos`` y
-``overview`` sobre ``db.repositories.aggregates``, ``organo_detail`` sobre
-las proyecciones acotadas por órgano (licitaciones + adjudicaciones). En
-``overview``, ``_adj_indicadores`` (hhi/pct_oferta_unica/lead_time_medio/pct_pyme,
-también SQL vía ``overview_adjudicaciones_indicadores``) se mockea con su
-valor neutro para mantener esos smoke tests centrados en ``licitaciones``.
+Los dos módulos agregan/proyectan vía SQL (ADR-023) — los tests siembran
+datos reales (``tmp_db``) en vez de mockear loaders: ``organos`` sobre
+``db.repositories.aggregates``, ``organo_detail`` sobre las proyecciones
+acotadas por órgano (licitaciones + adjudicaciones).
 """
 
 from __future__ import annotations
@@ -17,15 +14,6 @@ import pytest
 
 from services.analytics.organo_detail import OrganoDetailFilters, get_organo_detail
 from services.analytics.organos import OrganosFilters, get_organos
-from services.analytics.overview import OverviewFilters, get_overview
-
-# Valor neutro de overview_adjudicaciones_indicadores (BD de adjudicaciones vacía).
-_ADJ_IND_NEUTRAL: dict[str, float | None] = {
-    "hhi": 0.0,
-    "pct_oferta_unica": 0.0,
-    "lead_time_medio": None,
-    "pct_pyme": 0.0,
-}
 
 _LICITACION_FIELDS = {
     "id_externo",
@@ -60,7 +48,7 @@ def _insert_licitaciones(rows: list[dict]) -> None:
 
     Descarta claves que no son columnas de ``Licitacion`` (p. ej.
     ``modulos_str``, un campo derivado que añade ``load_dataframe()``, no una
-    columna cruda — ``get_overview`` nunca lo usa).
+    columna cruda).
     """
     from db.upsert import Licitacion, upsert_licitaciones
 
@@ -706,86 +694,3 @@ def test_endpoint_organo_detail_reenvia_el_ambito(sesion, api_db):
     assert todo.json()["kpis"]["total_licitaciones"] == 2
     assert solo_sap.json()["kpis"]["total_licitaciones"] == 1
     assert [s["id_externo"] for s in solo_sap.json()["top_scored"]] == ["HTTP-SAP"]
-
-
-# ── get_overview (smoke) ────────────────────────────────────────────────────
-
-
-def test_get_overview_basic(tmp_db):
-    _insert_licitaciones(_lic_rows())
-    with patch("services.analytics.overview._adj_indicadores", return_value=_ADJ_IND_NEUTRAL):
-        result = get_overview(OverviewFilters())
-    assert result.total_licitaciones == 3
-    assert result.organos_unicos == 2
-    assert result.importe_total == 1_700_000.0
-    # CCAA distintas reales (Madrid, Cataluña) — no derivado de concentración
-    assert result.ccaa_cubiertas == 2
-
-
-def test_get_overview_empty(tmp_db):
-    with patch("services.analytics.overview._adj_indicadores", return_value=_ADJ_IND_NEUTRAL):
-        result = get_overview(OverviewFilters())
-    assert result.total_licitaciones == 0
-    assert result.ccaa_cubiertas == 0
-
-
-def test_get_overview_q_filters_titulo_organo_id(tmp_db):
-    """El filtro q hace substring case-insensitive sobre titulo/órgano/id,
-    en paridad con la búsqueda del listado (KPI bar honesto con q activo)."""
-    _insert_licitaciones(_lic_rows())
-    with patch("services.analytics.overview._adj_indicadores", return_value=_ADJ_IND_NEUTRAL):
-        por_titulo = get_overview(OverviewFilters(q="sap"))
-        por_organo = get_overview(OverviewFilters(q="org b"))
-        sin_match = get_overview(OverviewFilters(q="nomatch-xyz"))
-    assert por_titulo.total_licitaciones == 1  # "Servicio SAP cloud"
-    assert por_organo.total_licitaciones == 1  # L3 (ORG B)
-    assert sin_match.total_licitaciones == 0
-
-
-def test_get_overview_importe_min_excludes_below_and_nan(tmp_db):
-    """importe_min filtra como ``importe >= %s`` en SQL (NaN excluido)."""
-    rows = _lic_rows()
-    rows.append(
-        {
-            "id_externo": "L5",
-            "titulo": "Sin importe",
-            "organo_contratacion": "ORG C",
-            "importe": None,
-            "estado": "PUB",
-            "fecha_publicacion": "2025-03-01",
-            "ccaa": "Madrid",
-            "tipo_contrato": "2",
-            "url": None,
-            "modulos_str": None,
-        }
-    )
-    _insert_licitaciones(rows)
-    with patch("services.analytics.overview._adj_indicadores", return_value=_ADJ_IND_NEUTRAL):
-        result = get_overview(OverviewFilters(importe_min=500_000.0))
-    # Solo L1 (1M) y L2 (500K); L3 (200K) y L5 (None) quedan fuera.
-    assert result.total_licitaciones == 2
-
-
-def test_get_overview_ccaa_cubiertas_ignores_nulls(tmp_db):
-    """ccaa_cubiertas cuenta CCAA distintas reales; las filas con ccaa nulo no
-    inflan ni rompen el conteo (Patrón 1 meta-RFC: cobertura real, no derivada)."""
-    rows = _lic_rows()  # Madrid, Madrid, Cataluña → 2 distintas
-    rows.append(
-        {
-            "id_externo": "L4",
-            "titulo": "Sin CCAA",
-            "organo_contratacion": "ORG C",
-            "importe": 10_000.0,
-            "estado": "PUB",
-            "fecha_publicacion": "2025-03-01",
-            "ccaa": None,
-            "tipo_contrato": "2",
-            "url": None,
-            "modulos_str": None,
-        }
-    )
-    _insert_licitaciones(rows)
-    with patch("services.analytics.overview._adj_indicadores", return_value=_ADJ_IND_NEUTRAL):
-        result = get_overview(OverviewFilters())
-    # La fila con ccaa=None se excluye → siguen siendo 2 (Madrid, Cataluña).
-    assert result.ccaa_cubiertas == 2

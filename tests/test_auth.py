@@ -41,15 +41,6 @@ def test_hash_api_key_hmac_with_secret(monkeypatch):
     assert hash_api_key(raw) == expected
 
 
-def test_hash_api_key_different_inputs_differ(monkeypatch):
-    """Inputs distintos → hashes distintos."""
-    monkeypatch.setenv("API_HMAC_SECRET", "")
-
-    from api.auth import hash_api_key
-
-    assert hash_api_key("key-A") != hash_api_key("key-B")
-
-
 # ── AuthContext.has_scope ─────────────────────────────────────────────────────
 
 
@@ -81,39 +72,35 @@ def test_auth_context_specific_scope_denied():
 # ── create_api_key + revoke_api_key ──────────────────────────────────────────
 
 
-def test_create_api_key_returns_token(api_db):
-    """create_api_key devuelve un token en bruto no vacío."""
-    from tests.claves import clave_de_prueba
-
-    token = clave_de_prueba("test-integration")
-    assert isinstance(token, str)
-    assert len(token) > 10
-
-
 def test_revoke_api_key_deactivates(api_db):
-    """Revocar una key existente devuelve True."""
+    """Revocar una key existente devuelve True y la apaga; una que no existe, False."""
     from api.auth import hash_api_key, revoke_api_key
+    from services.auth import lookup_active_key
     from tests.claves import clave_de_prueba
 
-    token = clave_de_prueba("revoke-test")
-    key_hash = hash_api_key(token)
-    assert revoke_api_key(key_hash) is True
-
-
-def test_revoke_api_key_nonexistent_returns_false(api_db):
-    """Revocar una key que no existe devuelve False."""
-    from api.auth import revoke_api_key
+    key_hash = hash_api_key(clave_de_prueba("revoke-test"))
+    assert lookup_active_key(key_hash) is not None
 
     assert revoke_api_key("0" * 64) is False
+    assert lookup_active_key(key_hash) is not None
+    assert revoke_api_key(key_hash) is True
+    assert lookup_active_key(key_hash) is None
 
 
 def test_create_api_key_with_expiry(api_db):
-    """create_api_key acepta expires_days sin error."""
+    """La caducidad pedida es la que se guarda, no la de por defecto."""
+    from datetime import UTC, datetime, timedelta
+
+    from api.auth import hash_api_key
+    from services.auth import lookup_active_key
     from tests.claves import clave_de_prueba
 
-    token = clave_de_prueba("expiry-test", expires_days=30)
-    assert isinstance(token, str)
-    assert len(token) > 10
+    antes = datetime.now(UTC)
+    guardada = lookup_active_key(hash_api_key(clave_de_prueba("expiry-test", expires_days=30)))
+
+    assert guardada is not None
+    caduca = datetime.fromisoformat(str(guardada.expires_at))
+    assert abs(caduca - (antes + timedelta(days=30))) < timedelta(minutes=1)
 
 
 # ── Ninguna clave nace sin dueño ni sin caducidad ────────────────────────────

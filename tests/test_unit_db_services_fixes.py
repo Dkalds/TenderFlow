@@ -225,37 +225,6 @@ def test_marcar_agotado_si_marca_error_y_borra_fragmentos_cuando_sigue_pending(
     assert fake_conn.chunks == []
 
 
-def test_marcar_agotado_doble_ligero_en_ready_no_invoca_marcar_sin_texto(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``marcar_agotado`` delega con ``solo_si_pendiente=True`` y respeta ``False`` en ``ready``."""
-
-    class _RepoLigero:
-        def __init__(self) -> None:
-            self.llamadas: list[tuple[str, str, bool]] = []
-
-        def marcar_sin_texto(
-            self,
-            attachment_id: int,
-            *,
-            organization_id: int,
-            estado: str,
-            error: str,
-            solo_si_pendiente: bool = False,
-        ) -> bool:
-            self.llamadas.append((estado, error, solo_si_pendiente))
-            return False
-
-    repo = _RepoLigero()
-    monkeypatch.setattr(jobs, "job_activo", lambda *_a, **_kw: None)
-    monkeypatch.setattr(memoria, "_repo", lambda: repo)
-
-    assert memoria.marcar_agotado(11, 7) is False
-    assert len(repo.llamadas) == 1
-    assert repo.llamadas[0][0] == "error"
-    assert repo.llamadas[0][2] is True
-
-
 # ── 3. _classify en services/contract_events.py ─────────────────────────────
 
 

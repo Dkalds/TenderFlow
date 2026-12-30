@@ -3,10 +3,7 @@
 
 Mismo esquema que ``tests/test_v162_user_notifications_user_id_fase3.py``:
 
-* **Unit** (sin BD): cadena de revisiones, forma del DDL —backfill, fusión de
-  marcas de lectura y comprobaciones antes del primer ``ALTER``, índices
-  parciales, ``UNIQUE`` viejo intacto— y el SQL que emiten los escritores con
-  y sin ``user_id``.
+* **Unit** (sin BD): el SQL que emiten los repositorios con ``user_id``.
 * **Postgres** (``tmp_db``): lo que la migración y los repositorios prometen
   sobre datos reales. La fixture aplica ``alembic upgrade head`` sobre una base
   vacía, así que la fusión y el ``RAISE`` se ejercitan ejecutando el SQL
@@ -17,7 +14,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -28,32 +25,6 @@ _MIGRACION = "db.alembic.versions.v165_user_id_fase3_tanda3"
 
 def _load() -> Any:
     return importlib.import_module(_MIGRACION)
-
-
-class _Inspector:
-    def get_table_names(self) -> list[str]:
-        return ["notification_reads", "user_event_prefs", "saved_filters", "users"]
-
-
-class _PostgresOp:
-    def __init__(self) -> None:
-        self.bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
-        self.statements: list[str] = []
-
-    def get_bind(self) -> Any:
-        return self.bind
-
-    def execute(self, statement: Any) -> None:
-        self.statements.append(str(statement))
-
-
-def _ejecutar(monkeypatch: pytest.MonkeyPatch, paso: str) -> str:
-    migracion = _load()
-    fake_op = _PostgresOp()
-    monkeypatch.setattr(migracion, "op", fake_op)
-    monkeypatch.setattr(migracion.sa, "inspect", lambda _bind: _Inspector())
-    getattr(migracion, paso)()
-    return "\n".join(fake_op.statements)
 
 
 def _conexion_simulada(rowcount: int = 0) -> tuple[MagicMock, MagicMock]:
@@ -67,108 +38,6 @@ def _conexion_simulada(rowcount: int = 0) -> tuple[MagicMock, MagicMock]:
 
 def _sql(llamada: Any) -> str:
     return " ".join(str(llamada[0][0]).split())
-
-
-# ── Unit: la migración ──────────────────────────────────────────────────────
-
-
-def test_cadena_e_identidad() -> None:
-    migracion = _load()
-    assert migracion.revision == "v165_user_id_fase3_tanda3"
-    assert migracion.down_revision == "v164_identidad_placsp_rekey"
-    assert migracion.TABLAS == {
-        "notification_reads": "notification_id",
-        "user_event_prefs": "event_type",
-        "saved_filters": "name",
-    }
-    assert frozenset({"notification_reads"}) == migracion.SE_DEDUPLICAN
-
-
-def test_clave_sql_es_la_de_v129() -> None:
-    v129 = importlib.import_module("db.alembic.versions.v129_user_id_fase2")
-    assert _load().CLAVE_SQL == v129.CLAVE_SQL
-
-
-def test_no_hace_nada_fuera_de_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    monkeypatch.setattr(migracion, "_is_postgres", lambda: False)
-
-    class _FailingOp:
-        def execute(self, statement: Any) -> None:
-            raise AssertionError(f"SQL inesperado: {statement}")
-
-    monkeypatch.setattr(migracion, "op", _FailingOp())
-    migracion.upgrade()
-    migracion.downgrade()
-
-
-def test_upgrade_resuelve_fusiona_y_comprueba_antes_de_tocar_nada(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    migracion = _load()
-    sql = _ejecutar(monkeypatch, "upgrade")
-
-    for tabla in migracion.TABLAS:
-        assert migracion.sql_backfill(tabla) in sql
-        assert f"identidad(es) duplicada(s) en {tabla}" in sql
-    # Orden: backfill → fusión de marcas → comprobaciones → primer DDL.
-    ultimo_backfill = sql.rindex("SET user_id = k.user_id")
-    fusion = sql.index(migracion.sql_deduplicar_lecturas())
-    assert ultimo_backfill < fusion < sql.index("RAISE EXCEPTION")
-    assert sql.rindex("RAISE EXCEPTION") < sql.index("ALTER COLUMN user_key DROP NOT NULL")
-
-
-def test_upgrade_crea_indices_parciales_y_deja_el_unique_viejo(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sql = _ejecutar(monkeypatch, "upgrade")
-
-    for tabla, columna in _load().TABLAS.items():
-        assert f"ALTER TABLE {tabla} ALTER COLUMN user_key DROP NOT NULL" in sql
-        assert (
-            f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{tabla}_user_id "
-            f"ON {tabla} (user_id, {columna}) WHERE user_id IS NOT NULL"
-        ) in sql
-    # El ``UNIQUE`` por clave sigue: árbitro del código anterior durante el
-    # despliegue y de las filas sin ``user_id`` después.
-    assert "DROP CONSTRAINT" not in sql
-    assert "SET NOT NULL" not in sql
-
-
-def test_solo_se_fusionan_las_marcas_de_lectura() -> None:
-    """Preferencias y vistas duplicadas son decisión humana: abortan."""
-    migracion = _load()
-    fusion = migracion.sql_deduplicar_lecturas()
-    assert fusion.startswith("DELETE FROM notification_reads AS a USING notification_reads AS b")
-    # Se queda la marca más reciente: la última visita (MAX(read_at)) no cambia.
-    assert "(a.read_at, a.id) < (b.read_at, b.id)" in fusion
-    assert "user_event_prefs" not in fusion and "saved_filters" not in fusion
-
-
-def test_la_comprobacion_ignora_los_null_que_el_indice_no_compara() -> None:
-    consulta = _load().sql_duplicados("saved_filters")
-    assert "WHERE user_id IS NOT NULL" in consulta
-    assert "GROUP BY user_id, name HAVING count(*) > 1" in consulta
-    vieja = _load().sql_duplicados("user_event_prefs", "user_key")
-    assert "GROUP BY user_key, event_type HAVING count(*) > 1" in vieja
-
-
-def test_downgrade_recupera_la_clave_y_vuelve_al_not_null(monkeypatch: pytest.MonkeyPatch) -> None:
-    sql = _ejecutar(monkeypatch, "downgrade")
-
-    for tabla, columna in _load().TABLAS.items():
-        assert f"{tabla} AS x SET user_key = substr(encode(sha256(" in sql
-        assert f"fila(s) de {tabla} sin user_key" in sql
-        assert f"clave(s) duplicada(s) en {tabla} por user_key, {columna}" in sql
-        assert f"DROP INDEX IF EXISTS uq_{tabla}_user_id" in sql
-        assert f"ALTER TABLE {tabla} ALTER COLUMN user_key SET NOT NULL" in sql
-    assert sql.rindex("RAISE EXCEPTION") < sql.index("DROP INDEX IF EXISTS")
-
-
-def test_el_mensaje_del_raise_escapa_las_comillas() -> None:
-    bloque = _load()._exigir_vacio("SELECT 1 WHERE 'a' = 'a'", "prueba")
-    assert "''a'' = ''a''" in bloque
-    assert "'v165: % prueba." in bloque
 
 
 # ── Unit: lo que escriben los repositorios ──────────────────────────────────

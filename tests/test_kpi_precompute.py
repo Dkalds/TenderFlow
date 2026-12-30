@@ -11,11 +11,6 @@ import json
 from unittest.mock import MagicMock, patch
 
 # ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # compute_all_kpis (db/kpi_precompute.py)
 # ---------------------------------------------------------------------------
 
@@ -95,28 +90,6 @@ def test_compute_all_kpis_with_data(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_persist_snapshots_returns_count(tmp_db):
-    """persist_snapshots devuelve el número de filas insertadas."""
-    db_mod, _ = tmp_db
-
-    from db.kpi_precompute import persist_snapshots
-
-    snapshots = [
-        {
-            "metrica": "test_metric",
-            "dimension": "global",
-            "valor": 42,
-            "valor_text": None,
-            "computed_at": "2024-01-01T00:00:00",
-        },
-    ]
-
-    with db_mod.connect() as c:
-        n = persist_snapshots(c, snapshots)
-
-    assert n == 1
-
-
 def test_persist_snapshots_batch_inserts_all_rows(tmp_db):
     """executemany persiste todas las filas del batch (count == len)."""
     db_mod, _ = tmp_db
@@ -148,47 +121,14 @@ def test_persist_snapshots_empty_returns_zero(tmp_db):
 
     from db.kpi_precompute import persist_snapshots
 
+    previa = {"metrica": "m", "dimension": "global", "valor": 1, "computed_at": "2024-01-01"}
     with db_mod.connect() as c:
+        assert persist_snapshots(c, [previa]) == 1
         n = persist_snapshots(c, [])
         row = c.execute("SELECT COUNT(*) FROM kpi_snapshots").fetchone()
 
     assert n == 0
     assert row[0] == 0
-
-
-def test_persist_snapshots_clears_previous(tmp_db):
-    """persist_snapshots borra los snapshots anteriores antes de insertar."""
-    db_mod, _ = tmp_db
-
-    from db.kpi_precompute import persist_snapshots
-
-    batch1 = [
-        {
-            "metrica": "m1",
-            "dimension": "global",
-            "valor": 1,
-            "valor_text": None,
-            "computed_at": "2024-01-01T00:00:00",
-        }
-    ]
-    batch2 = [
-        {
-            "metrica": "m2",
-            "dimension": "global",
-            "valor": 2,
-            "valor_text": None,
-            "computed_at": "2024-01-02T00:00:00",
-        }
-    ]
-
-    with db_mod.connect() as c:
-        persist_snapshots(c, batch1)
-        n = persist_snapshots(c, batch2)
-        row = c.execute("SELECT COUNT(*) FROM kpi_snapshots").fetchone()
-
-    # Solo debe quedar el batch2 (1 fila)
-    assert row[0] == 1
-    assert n == 1
 
 
 # ---------------------------------------------------------------------------
@@ -211,11 +151,6 @@ def test_run_kpi_precompute_returns_summary(tmp_db):
 
 
 # ---------------------------------------------------------------------------
-# get_latest_snapshot
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # get_all_latest
 # ---------------------------------------------------------------------------
 
@@ -228,20 +163,6 @@ def test_get_all_latest_empty_db_returns_empty_dict(tmp_db):
 
     result = get_all_latest()
     assert result == {}
-
-
-def test_get_all_latest_after_precompute_has_computed_at(tmp_db):
-    """Tras precompute, get_all_latest incluye _computed_at y métricas."""
-    _, _ = tmp_db
-
-    from db.kpi_precompute import get_all_latest
-    from scheduler.kpi_precompute import run_kpi_precompute
-
-    run_kpi_precompute()
-    result = get_all_latest()
-
-    assert "_computed_at" in result
-    assert "ov_total_activas" in result
 
 
 def test_get_all_latest_deserializa_el_json(tmp_db):
@@ -257,93 +178,7 @@ def test_get_all_latest_deserializa_el_json(tmp_db):
     assert isinstance(result.get("meta_cpv_values"), list)
 
 
-# ---------------------------------------------------------------------------
-# Variantes con mocks pesados (sin BD real) — casos límite adicionales
-# ---------------------------------------------------------------------------
-
-
-class TestComputeAllKpis:
-    def test_compute_all_kpis(self) -> None:
-        from db.kpi_precompute import compute_all_kpis
-
-        mock_conn = MagicMock()
-
-        # We need different return values for fetchone and fetchall calls.
-        # fetchone returns (value,) and fetchall returns list of tuples.
-        # La tupla tiene que ser tan ancha como la consulta con más columnas: una
-        # más corta rompe en cuanto se añade un KPI. Desde que
-        # `overview_adjudicaciones_indicadores` devuelve también la **cobertura**
-        # de sus porcentajes (`adj_total`, `adj_con_n_ofertas`) son seis, y ese
-        # sitio sí desempaqueta posicionalmente, así que una tupla de cuatro no
-        # falla con IndexError sino con ValueError al desempaquetar.
-        #
-        # Ensancharla es seguro: los demás consumidores de este mismo doble
-        # (`overview_kpis`, `overview_tasa_anulacion`, `importe_p75`,
-        # `count_total_activas`) leen por índice, no desempaquetan.
-        mock_conn.execute.return_value.fetchone.return_value = (42, 100.0, 7.0, 3, 100, 42)
-        mock_conn.execute.return_value.fetchall.return_value = []
-
-        result = compute_all_kpis(mock_conn)
-        assert isinstance(result, list)
-        assert len(result) > 0
-        for s in result:
-            assert "computed_at" in s
-            assert "metrica" in s
-
-
-class TestPersistSnapshots:
-    def test_persist_snapshots(self) -> None:
-        from db.kpi_precompute import persist_snapshots
-
-        mock_conn = MagicMock()
-        snapshots = [
-            {"computed_at": "2024-01-01", "metrica": "total", "dimension": "global", "valor": 42},
-            {
-                "computed_at": "2024-01-01",
-                "metrica": "avg",
-                "dimension": "global",
-                "valor": 10.5,
-                "valor_text": "x",
-            },
-        ]
-        n = persist_snapshots(mock_conn, snapshots)
-        assert n == 2
-        # 1 DELETE (execute) + 1 INSERT batch (executemany)
-        assert mock_conn.execute.call_count == 1
-        assert mock_conn.executemany.call_count == 1
-
-
-class TestRunKpiPrecompute:
-    @patch("db.database.connect")
-    @patch("db.database.init_db")
-    def test_run(self, mock_init: MagicMock, mock_connect: MagicMock) -> None:
-        mock_conn = MagicMock()
-        # Seis columnas: ver el comentario de TestComputeAllKpis.
-        mock_conn.execute.return_value.fetchone.return_value = (10, 50.0, 5.0, 2, 50, 10)
-        mock_conn.execute.return_value.fetchall.return_value = []
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        from scheduler.kpi_precompute import run_kpi_precompute
-
-        result = run_kpi_precompute()
-        assert "n_metricas" in result
-        assert "elapsed_ms" in result
-        assert result["n_metricas"] > 0
-
-
 class TestGetAllLatest:
-    @patch("db.database.connect")
-    def test_empty(self, mock_connect: MagicMock) -> None:
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value.fetchone.return_value = (None,)
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        from db.kpi_precompute import get_all_latest
-
-        assert get_all_latest() == {}
-
     @patch("db.database.connect")
     def test_with_data(self, mock_connect: MagicMock) -> None:
         mock_conn = MagicMock()

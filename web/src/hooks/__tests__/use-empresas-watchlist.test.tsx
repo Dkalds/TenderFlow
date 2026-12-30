@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useEmpresasWatchlist, useToggleEmpresaWatch } from "@/hooks/use-empresas-watchlist";
-import { watchlistKeys } from "@/lib/query-keys";
+import { competitiveKeys, watchlistKeys } from "@/lib/query-keys";
 import { callMethod, callUrl, jsonResponse } from "./fetch-call";
 
 /** Un `QueryClient` estable por test (ver `use-meta-filters.test.tsx`). */
@@ -155,26 +155,24 @@ describe("useToggleEmpresaWatch", () => {
     expect(fetchMock.mock.calls.filter((call) => callMethod(call) === "GET")).toHaveLength(2);
   });
 
-  it("invalida exactamente la clave de la consulta de empresas seguidas", async () => {
-    // Complemento del test anterior: fija *qué* clave se invalida. Si alguien
-    // cambiara la clave en un sitio y no en el otro, esto lo ve.
+  it("caduca también los movimientos de las vigiladas, sin tirar el resto de Competencia", async () => {
+    // «Tus vigilados» sale de los movimientos, no de la lista: sin esto, seguir
+    // a una empresa no se veía allí hasta pasados 5 minutos.
     //
-    // Se espía `invalidateQueries` en vez de mirar `state.isInvalidated`: ese
-    // flag es transitorio —React Query lo limpia en cuanto la consulta se
-    // refetchea— así que afirmarlo es una carrera contra el propio cliente. En
-    // esta máquina pasaba y en CI fallaba. Lo que el hook promete es la
-    // llamada, no el flag.
+    // Aquí `isInvalidated` no es una carrera: nadie observa estas consultas, así
+    // que nada las vuelve a pedir y el flag se queda como lo dejó el hook.
     stubFetch([]);
     const { client, wrapper } = crearEntorno();
-    client.setQueryData(watchlistKeys.empresas, { items: [] });
-    const invalidar = vi.spyOn(client, "invalidateQueries");
+    const movimientos = competitiveKeys.watchlistMovimientos(30);
+    const socios = competitiveKeys.partners(null, null, 5);
+    client.setQueryData(movimientos, { items: [] });
+    client.setQueryData(socios, { socios: [] });
 
     const { result } = renderHook(() => useToggleEmpresaWatch(), { wrapper });
     await result.current.mutateAsync({ empresaIds: [7], watched: false });
 
-    await waitFor(() =>
-      expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: watchlistKeys.empresas })),
-    );
+    expect(client.getQueryState(movimientos)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(socios)?.isInvalidated).toBe(false);
   });
 
   it("también refresca cuando la llamada falla", async () => {
@@ -189,8 +187,8 @@ describe("useToggleEmpresaWatch", () => {
     const { result } = renderHook(() => useToggleEmpresaWatch(), { wrapper });
     await expect(result.current.mutateAsync({ empresaIds: [7], watched: false })).rejects.toThrow("no se pudo");
 
-    // Mismo motivo que arriba: se comprueba la invalidación, no el flag
-    // `isInvalidated`, que el cliente limpia por su cuenta.
+    // Fija *qué* clave se invalida: si alguien la cambiara en un sitio y no en
+    // el otro, esto lo ve.
     await waitFor(() =>
       expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: watchlistKeys.empresas })),
     );

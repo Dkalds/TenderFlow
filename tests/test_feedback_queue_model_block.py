@@ -5,6 +5,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+#: Más de los 500 caracteres que enseña la cola.
+_DESCRIPCION_LARGA = "Implantacion SAP S/4HANA Cloud para gestion financiera. " * 11
+
 
 @pytest.fixture()
 def seeded_db(api_db):
@@ -21,7 +24,7 @@ def seeded_db(api_db):
             [
                 "Q-001",
                 "Sistema SAP ERP para AEAT",
-                "Implantacion SAP S/4HANA Cloud para gestion financiera",
+                _DESCRIPCION_LARGA,
                 "AEAT",
                 500000.0,
                 "PUB",
@@ -73,163 +76,44 @@ def _auth(seeded_db):
     return {"X-API-Key": seeded_db._api_key}
 
 
+def _cola(seeded_db) -> dict[str, dict]:
+    """Los candidatos de la cola por ``id_externo``: siempre los dos sembrados."""
+    resp = seeded_db.get(
+        "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
+    )
+    assert resp.status_code == 200
+    items = {item["id_externo"]: item for item in resp.json()["items"]}
+    assert items.keys() == {"Q-001", "Q-002"}
+    return items
+
+
 class TestFeedbackQueueContextFields:
     def test_queue_returns_context_fields(self, seeded_db):
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        items = data.get("items", [])
-        if items:
-            item = items[0]
-            assert "descripcion" in item
-            assert "cpv" in item
-            assert "importe" in item
-            assert "organo" in item
-            assert "ccaa" in item
-            assert "fecha_publicacion" in item
-            assert "url_origen" in item
+        item = _cola(seeded_db)["Q-001"]
 
-    def test_queue_descripcion_truncated_500(self, seeded_db):
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            if item.get("descripcion"):
-                assert len(item["descripcion"]) <= 500
-
-    def test_queue_importe_is_number_or_null(self, seeded_db):
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            if item.get("importe") is not None:
-                assert isinstance(item["importe"], (int, float))
+        esperado = {
+            "titulo": "Sistema SAP ERP para AEAT",
+            "descripcion": _DESCRIPCION_LARGA[:500],
+            "cpv": "72000000",
+            "importe": 500000.0,
+            "organo": "AEAT",
+            "ccaa": "Madrid",
+            "fecha_publicacion": "2025-01-15",
+            "url_origen": "https://example.com/q/001",
+        }
+        assert {campo: item[campo] for campo in esperado} == esperado
 
 
 class TestFeedbackQueueModelBlock:
-    def test_model_block_present_when_tech_classifier_unavailable(self, seeded_db, monkeypatch):
+    def test_model_block_null_when_tech_classifier_unavailable(self, seeded_db, monkeypatch):
         monkeypatch.setattr(
             "services.ml.tech_classifier.TechnologyClassifier.is_available",
             classmethod(lambda cls, path=None: False),
         )
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            assert item.get("model") is None
 
-    def test_model_block_has_expected_keys(self, seeded_db, monkeypatch):
-        from services.ml.tech_classifier import TechnologyClassifier
+        assert [item["model"] for item in _cola(seeded_db).values()] == [None, None]
 
-        class _FakeClassifier:
-            labels = TechnologyClassifier.labels if hasattr(TechnologyClassifier, "labels") else []
-
-            def predict_batch(self, items):
-                return [
-                    {
-                        "scores": {
-                            "SAP": 0.72,
-                            "SALESFORCE": 0.10,
-                            "ORACLE": 0.05,
-                            "MICROSOFT": 0.03,
-                            "SERVICENOW": 0.0,
-                            "WORKDAY": 0.0,
-                            "IBM": 0.0,
-                            "OPENTEXT": 0.0,
-                            "UNIT4": 0.0,
-                            "META4": 0.0,
-                            "SOPRA": 0.0,
-                            "SAGE": 0.0,
-                            "INFOR": 0.0,
-                        },
-                        "predicted": ["SAP"],
-                        "principal": "SAP",
-                        "max_proba": 0.72,
-                        "thresholds": {
-                            "SAP": 0.5,
-                            "SALESFORCE": 0.5,
-                            "ORACLE": 0.5,
-                            "MICROSOFT": 0.5,
-                            "SERVICENOW": 0.5,
-                            "WORKDAY": 0.5,
-                            "IBM": 0.5,
-                            "OPENTEXT": 0.5,
-                            "UNIT4": 0.5,
-                            "META4": 0.5,
-                            "SOPRA": 0.5,
-                            "SAGE": 0.5,
-                            "INFOR": 0.5,
-                        },
-                    }
-                    for _ in items
-                ]
-
-        monkeypatch.setattr(
-            "services.ml.tech_classifier.TechnologyClassifier.is_available",
-            classmethod(lambda cls, path=None: True),
-        )
-        monkeypatch.setattr(
-            "services.ml.tech_classifier.TechnologyClassifier.load",
-            classmethod(lambda cls, path=None: _FakeClassifier()),
-        )
-
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            model = item.get("model")
-            if model is not None:
-                assert "tech_scores" in model
-                assert "tech_predicted" in model
-                assert "tech_principal" in model
-                assert "tech_max_proba" in model
-                assert "tech_thresholds" in model
-
-    def test_tech_scores_sums_positive(self, seeded_db, monkeypatch):
-        class _FakeClf:
-            def predict_batch(self, items):
-                return [
-                    {
-                        "scores": {"SAP": 0.72, "SALESFORCE": 0.10},
-                        "predicted": ["SAP"],
-                        "principal": "SAP",
-                        "max_proba": 0.72,
-                        "thresholds": {"SAP": 0.5, "SALESFORCE": 0.6},
-                    }
-                    for _ in items
-                ]
-
-        monkeypatch.setattr(
-            "services.ml.tech_classifier.TechnologyClassifier.is_available",
-            classmethod(lambda cls, path=None: True),
-        )
-        monkeypatch.setattr(
-            "services.ml.tech_classifier.TechnologyClassifier.load",
-            classmethod(lambda cls, path=None: _FakeClf()),
-        )
-
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            model = item.get("model")
-            if model is not None:
-                total = sum(model["tech_scores"].values())
-                assert total > 0
-
-    def test_tech_scores_rounded_3_decimals(self, seeded_db, monkeypatch):
+    def test_model_block_lleva_los_scores_a_3_decimales(self, seeded_db, monkeypatch):
         class _FakeClf:
             def predict_batch(self, items):
                 return [
@@ -238,7 +122,7 @@ class TestFeedbackQueueModelBlock:
                         "predicted": ["SAP"],
                         "principal": "SAP",
                         "max_proba": 0.723456,
-                        "thresholds": {"SAP": 0.5, "SALESFORCE": 0.6},
+                        "thresholds": {"SAP": 0.512345, "SALESFORCE": 0.6},
                     }
                     for _ in items
                 ]
@@ -252,13 +136,11 @@ class TestFeedbackQueueModelBlock:
             classmethod(lambda cls, path=None: _FakeClf()),
         )
 
-        resp = seeded_db.get(
-            "/api/v1/feedback/queue?strategy=random&limit=10", headers=_auth(seeded_db)
-        )
-        assert resp.status_code == 200
-        items = resp.json().get("items", [])
-        for item in items:
-            model = item.get("model")
-            if model is not None:
-                for score in model["tech_scores"].values():
-                    assert score == round(score, 3)
+        for item in _cola(seeded_db).values():
+            assert item["model"] == {
+                "tech_scores": {"SAP": 0.723, "SALESFORCE": 0.101},
+                "tech_predicted": ["SAP"],
+                "tech_principal": "SAP",
+                "tech_max_proba": 0.723,
+                "tech_thresholds": {"SAP": 0.512, "SALESFORCE": 0.6},
+            }

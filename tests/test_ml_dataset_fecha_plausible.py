@@ -85,6 +85,8 @@ def test_adjudicaciones_por_empresa_tampoco_alimenta_el_hhi_con_la_epoch_de_exce
 def test_pares_baja_agregada_pasa_el_corte_a_la_query():
     sql, params = _capturar(lambda: MlDatasetRepository().pares_baja_agregada("2026-06-30"))
     assert ml_dataset._FECHA_ADJ_MINIMA in params
+    # Una por subconsulta: sin el corte, el entrenamiento vería el futuro.
+    assert params.count("2026-06-30") == 2
     assert sql.count("%s") == len(params)
 
 

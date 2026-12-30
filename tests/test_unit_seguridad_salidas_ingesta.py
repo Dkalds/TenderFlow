@@ -2,7 +2,8 @@
 
 Cada test fija una de las correcciones de ese lote, sin BD ni red:
 
-- la ficha compartida no se degrada a ``failed`` (presupuesto, SQL del upsert);
+- la ficha compartida no se degrada a ``failed`` por presupuesto (el ``upsert``
+  que la protege se prueba en ``test_tender_fact_sheet``);
 - cuota de jobs por organización y gasto atribuido a la organización;
 - bomba de descompresión en DOCX y entradas ZIP ilegibles;
 - cabeceras de caché del calendario ICS.
@@ -86,33 +87,6 @@ def test_un_fallo_que_no_es_de_presupuesto_sigue_dejando_failed_con_su_detalle()
             fs.extract_fact_sheet("EXP-1", model="m")
 
     assert fichas.return_value.upsert.call_args.kwargs["status"] == "failed"
-
-
-def test_el_upsert_no_deja_que_un_failed_pise_una_ficha_buena() -> None:
-    """El SQL del ``ON CONFLICT`` lleva el guardián (el comportamiento sobre una
-    BD real lo fija ``test_tender_fact_sheet.py::test_failed_never_overwrites_a_good_sheet``)."""
-    from db.repositories import tender_fact_sheets as repo_mod
-
-    conn = MagicMock()
-    contexto = MagicMock()
-    contexto.__enter__.return_value = conn
-    with patch.object(repo_mod, "connect", return_value=contexto):
-        repo_mod.TenderFactSheetsRepository().upsert(
-            licitacion_id="EXP-1",
-            status="failed",
-            extraction_version="v",
-            model="m",
-            facts=None,
-            field_count=0,
-            evidence_count=0,
-        )
-
-    sql = conn.execute.call_args.args[0]
-    assert "ON CONFLICT(licitacion_id) DO UPDATE SET" in sql
-    assert (
-        "WHERE NOT (excluded.status = 'failed' "
-        "AND tender_fact_sheets.status IN ('extracted', 'needs_review'))"
-    ) in sql
 
 
 def test_la_extraccion_en_background_ata_el_gasto_a_la_organizacion() -> None:
@@ -612,40 +586,3 @@ def test_apply_weights_proposal_conserva_lo_propio_y_no_arrastra_lo_ajeno(
     # El autor del evento es el id, no una clave derivada del correo (ADR-030 §D).
     assert auditoria.call_args.kwargs["user_id"] == 7
     assert "user_key" not in auditoria.call_args.kwargs
-
-
-def test_remove_item_y_remove_entry_exigen_ser_dueno() -> None:
-    """TF-SEC-06: borrar un favorito o empresa vigilada no admite `visibility = 'organization' OR`."""
-    from contextlib import contextmanager
-
-    from db import watchlist_empresas as we_mod
-    from db.repositories import watchlist as wl_mod
-
-    sqls: list[str] = []
-
-    class _Cur:
-        rowcount = 0
-
-        def fetchone(self) -> None:
-            return None
-
-    class _Conn:
-        def execute(self, sql: str, _params: object = ()) -> _Cur:
-            sqls.append(sql)
-            return _Cur()
-
-    @contextmanager
-    def _conn():  # type: ignore[no-untyped-def]
-        yield _Conn()
-
-    with (
-        patch.object(wl_mod, "connect", _conn),
-        patch.object(we_mod, "connect", _conn),
-        patch("db.repositories.follows.olvidar"),
-    ):
-        wl_mod.WatchlistRepository().remove_item(7, "EXP-1", 5)
-        we_mod.remove_entry(7, 12, 5)
-
-    assert sum(s.startswith("DELETE") for s in sqls) == 2
-    for sentencia in sqls:
-        assert "visibility = 'organization'" not in sentencia

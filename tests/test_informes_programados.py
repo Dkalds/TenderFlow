@@ -655,12 +655,23 @@ def test_el_paso_no_lanza_aunque_el_envio_falle(tmp_db: tuple[ModuleType, Path])
 
     user_id, org_id = _organizacion(db_mod, "esp-caido@example.test")
     _pursuit(db_mod, org_id, user_id, id_externo="ESP-1")
+    # El paso usa la hora real: la programación tiene que estar en ventana ahora.
+    ahora = datetime.now(UTC)
     report_schedules.guardar(
-        org_id, activo=True, dia_semana=0, hora_utc=7, destinatarios=["a@b.test"]
+        org_id,
+        activo=True,
+        dia_semana=ahora.weekday(),
+        hora_utc=ahora.hour,
+        destinatarios=["a@b.test"],
     )
 
-    with patch("observability.mailer.enviar", side_effect=RuntimeError("ESP caído")):
-        assert _run_informes_programados() in {"ok", "skipped"}
+    with patch("observability.mailer.enviar", side_effect=RuntimeError("ESP caído")) as enviar:
+        assert _run_informes_programados() == "ok"
+
+    assert enviar.call_count == 1
+    fila = report_schedules.get(org_id)
+    assert fila is not None
+    assert fila["ultimo_envio_at"] is None, "la ventana quedó sellada: no habrá reintento"
 
 
 def test_el_opt_out_es_un_tipo_del_catalogo_de_preferencias() -> None:

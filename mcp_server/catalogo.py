@@ -6,7 +6,8 @@ usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee
 dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
-contraseña o secretos de webhook.
+contraseña o secretos de webhook. Tampoco la nota personal de un favorito ni el
+motivo de un descarte del Radar.
 
 Fuente única de la política. De este módulo salen tres cosas, y solo estas:
 
@@ -456,7 +457,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Códigos y tokens OAuth del MCP, solo sha256 (v150).",
     ),
     # ── Seguimiento y notificaciones ───────────────────────────────────────
-    ("watchlist_items", _V, _SEG, "Licitaciones favoritas de cada usuario u organización."),
+    (
+        "watchlist_items",
+        _C,
+        _SEG,
+        "Licitaciones favoritas de cada usuario u organización (sin la nota personal).",
+    ),
     ("watchlist_cpv", _V, _SEG, "Alertas por prefijo CPV."),
     ("watchlist_empresas", _V, _SEG, "Alertas por empresa seguida."),
     ("watchlist_rule_members", _O, _SEG, "Suscripciones personales y revisión de alertas."),
@@ -490,7 +496,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _SEG,
         "Entradas pendientes de enviar en el próximo resumen por correo.",
     ),
-    ("radar_dismissals", _V, _SEG, "Licitaciones descartadas del radar por cada usuario."),
+    (
+        "radar_dismissals",
+        _C,
+        _SEG,
+        "Licitaciones descartadas del radar por cada usuario o equipo (sin el motivo escrito).",
+    ),
     (
         "follows",
         _V,
@@ -519,6 +530,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _V,
         _ML,
         "Muestra de evaluación leída por dos pasadas LLM: es_ti y sap solo si coinciden.",
+    ),
+    (
+        "llm_modelos",
+        _V,
+        _ML,
+        "Modelos de IA probados por tarea: aciertos, latencia y cuál se usa (titular_desde).",
     ),
     ("model_versions", _V, _ML, "Versiones de modelos entrenados con sus métricas."),
     (
@@ -668,6 +685,43 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
         ("token_hash",),
     ),
+    "radar_dismissals": (
+        (
+            "user_key",
+            "id_externo",
+            "created_at",
+            "score",
+            "banda",
+            "hasta",
+            "accion",
+            "organization_id",
+            "user_id",
+            "desglose",
+            "id",
+            "autor_id",
+            "restaurado_por",
+            "restaurado_at",
+            "revisar_si",
+            "foto",
+            "equipo_id",
+        ),
+        # La pantalla lo rotula «Motivo (privado)». El de equipo va en la misma
+        # columna, y un GRANT no distingue filas.
+        ("motivo",),
+    ),
+    "watchlist_items": (
+        (
+            "id",
+            "user_key",
+            "user_id",
+            "id_externo",
+            "created_at",
+            "organization_id",
+            "visibility",
+        ),
+        # La pantalla promete a quien la escribe «Solo la ves tú».
+        ("nota",),
+    ),
 }
 
 #: Pares ``(tabla, columna)`` cuyo nombre parece secreto (hash, key, token…) y
@@ -703,7 +757,6 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("notification_reads", "user_key"),
         ("pending_digests", "user_key"),
         ("radar_dismissals", "user_key"),
-        ("radar_dismissals", "motivo"),
         ("radar_dismissals", "foto"),
         ("saved_filters", "user_key"),
         ("user_notifications", "user_key"),

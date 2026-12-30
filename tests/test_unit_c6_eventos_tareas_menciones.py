@@ -256,10 +256,11 @@ def test_el_reintento_idempotente_no_vuelve_a_avisar(
     monkeypatch: pytest.MonkeyPatch, cola: dict[str, Any]
 ) -> None:
     """Un cliente que reenvía tras un corte no manda dos avisos."""
-    mod, _ = _montar_comentarios(monkeypatch, creado=False)
+    mod, guardadas = _montar_comentarios(monkeypatch, creado=False)
 
     _comentar(mod, "@{Ana Ruiz} ¿revisas la garantía?")
 
+    assert guardadas == []
     assert cola["escritos"] == []
 
 

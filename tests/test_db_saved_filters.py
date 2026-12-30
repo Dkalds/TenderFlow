@@ -55,130 +55,13 @@ class TestSaveFilter:
         )
 
 
-class TestListSavedFilters:
-    @patch("db.saved_filters.connect")
-    def test_list_returns_dicts(self, mock_connect):
-        from db.saved_filters import list_saved_filters
-
-        mock_cursor = MagicMock()
-        mock_cursor.description = [("id",), ("name",), ("filters_json",), ("created_at",)]
-        mock_cursor.fetchall.return_value = [(1, "f1", "{}", "2024-01-01")]
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value = mock_cursor
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        result = list_saved_filters(3, user_id=11)
-        assert result == [{"id": 1, "name": "f1", "filters_json": "{}", "created_at": "2024-01-01"}]
-
-    @patch("db.saved_filters.connect")
-    def test_list_always_scopes_by_organization_and_user(self, mock_connect):
-        """La lectura acota por organización Y por visibilidad/dueño.
-
-        Sustituye a la comprobación implícita que hacía el test de arriba
-        cuando ``organization_id`` era opcional: llamarlo con un solo argumento
-        ejercitaba la rama sin filtro de organización, la que devolvía los
-        filtros de un ``user_key`` fuese cual fuese su organización. Esa rama
-        ya no existe; lo que hay que seguir vigilando es que la única query que
-        queda lleve los dos predicados, porque de ellos depende el aislamiento
-        (ver ``tests/test_user_key_sql_isolation.py``).
-        """
-        from db.saved_filters import list_saved_filters
-
-        mock_cursor = MagicMock()
-        mock_cursor.description = [("id",)]
-        mock_cursor.fetchall.return_value = []
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value = mock_cursor
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        list_saved_filters(3, user_id=11)
-        sql = " ".join(mock_conn.execute.call_args[0][0].split())
-        assert "organization_id = %s" in sql
-        assert "user_id IS NULL AND user_key = clave_legada_de_usuario(%s)" in sql
-        # v181: la identidad viaja como el par ``(user_id, user_id)``; la clave
-        # legada la calcula la base y ningún llamador la conoce.
-        assert mock_conn.execute.call_args[0][1] == (3, 11, 11)
-
-
-class TestDeleteSavedFilter:
-    @patch("db.saved_filters.connect")
-    def test_delete_always_scopes_by_organization(self, mock_connect):
-        """No queda ninguna rama de borrado sin ``organization_id``.
-
-        Este test ejercitaba la rama sin organización y esperaba los
-        parámetros ``(42, "user1")``: un DELETE por id acotado solo al dueño,
-        que cruzaba organizaciones sin decirlo. Era el fail-open de
-        ``api/tenancy.py`` en su versión más cara -- un borrado. Se sustituye
-        por la comprobación de que la única query que sobrevive acota por
-        organización y por dueño a la vez.
-        """
-        from db.saved_filters import delete_saved_filter
-
-        mock_conn = MagicMock()
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        mock_conn.execute.return_value.rowcount = 1
-
-        assert delete_saved_filter(42, organization_id=3, user_id=11) is True
-        mock_conn.execute.assert_called_once()
-        sql = " ".join(mock_conn.execute.call_args[0][0].split())
-        assert "organization_id = %s" in sql
-        assert "user_key = clave_legada_de_usuario(%s)" in sql
-        assert mock_conn.execute.call_args[0][1] == (42, 3, 11, 11)
-
-    @patch("db.saved_filters.connect")
-    def test_delete_reports_a_miss_instead_of_faking_success(self, mock_connect):
-        """Si el predicado no casa con nada, se dice que no.
-
-        La ruta HTTP traduce este ``False`` en un 404: sin él, borrar el filtro
-        de otra organización devolvería 200 y el usuario creería que hizo algo.
-        Vale sin Postgres, a diferencia de ``TestDeleteSavedFilterOwnership``.
-        """
-        from db.saved_filters import delete_saved_filter
-
-        mock_conn = MagicMock()
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        mock_conn.execute.return_value.rowcount = 0
-
-        assert delete_saved_filter(42, organization_id=3, user_id=11) is False
-
-    @patch("db.saved_filters.connect")
-    def test_org_branch_keeps_the_owner_predicate(self, mock_connect):
-        """El borrado en organización exige dueño, no solo pertenencia.
-
-        La rama tenía ``AND (visibility = 'organization' OR user_key = %s)``:
-        el ``OR`` dejaba que cualquier miembro borrase la vista compartida de
-        un compañero. Se comprueba sobre el SQL emitido —no contando
-        parámetros— para que la asercion siga valiendo si cambia el formato.
-
-        El predicado de identidad lleva su propio ``OR`` (id o clave legada),
-        así que lo que se vigila es que ``visibility`` no entre en el borrado:
-        la pertenencia al equipo no es alternativa a ser el dueño.
-        """
-        from db.saved_filters import delete_saved_filter
-
-        mock_conn = MagicMock()
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-        mock_conn.execute.return_value.rowcount = 1
-
-        assert delete_saved_filter(7, organization_id=3, user_id=11) is True
-        sql = " ".join(mock_conn.execute.call_args[0][0].split())
-        assert "user_id = %s" in sql
-        assert "visibility" not in sql.lower()
-        assert mock_conn.execute.call_args[0][1] == (7, 3, 11, 11)
-
-
 class TestDeleteSavedFilterOwnership:
     """Dos usuarios de la MISMA organización: compartir no es ceder el borrado.
 
     Contra la base real (no mocks): ``list_saved_filters`` sigue mostrando la
-    vista compartida a los dos, pero solo su dueño puede destruirla.
+    vista compartida a los dos, pero solo su dueño puede destruirla. La rama
+    tenía ``AND (visibility = 'organization' OR user_key = %s)``: el ``OR``
+    dejaba que cualquier miembro borrase la vista de un compañero.
     """
 
     @staticmethod
@@ -260,3 +143,33 @@ class TestDeleteSavedFilterOwnership:
         assert (
             delete_saved_filter(int(compartida["id"]), organization_id=99, user_id=owner) is False
         )
+
+    def test_la_clave_legada_solo_vale_en_filas_sin_user_id(self, api_db):
+        """Una fila anterior a v129 es de quien da su clave; con ``user_id``, manda el id."""
+        from db.database import connect
+        from db.saved_filters import delete_saved_filter, list_saved_filters
+
+        org, owner, other = self._escenario()
+        ids: dict[str, int] = {}
+        with connect() as c:
+            for nombre, user_id in (("legada", None), ("con dueño", other)):
+                fila = c.execute(
+                    "INSERT INTO saved_filters "
+                    "(user_key, user_id, name, filters_json, created_at, organization_id) "
+                    "VALUES (clave_legada_de_usuario(%s), %s, %s, '{}', '2026-01-01', %s) "
+                    "RETURNING id",
+                    (owner, user_id, nombre, org),
+                ).fetchone()
+                assert fila is not None
+                ids[nombre] = int(fila[0])
+
+        visibles = {row["name"] for row in list_saved_filters(org, user_id=owner)}
+        assert "legada" in visibles
+        assert "con dueño" not in visibles
+
+        def borra(nombre: str, user_id: int) -> bool:
+            return delete_saved_filter(ids[nombre], organization_id=org, user_id=user_id)
+
+        assert borra("con dueño", owner) is False
+        assert borra("legada", other) is False
+        assert borra("legada", owner) is True

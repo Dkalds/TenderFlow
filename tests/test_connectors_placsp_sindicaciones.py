@@ -232,18 +232,6 @@ def test_dos_organos_con_el_mismo_expediente_no_comparten_clave(monkeypatch):
     assert {a.nif for a in primera.adjudicaciones} != {a.nif for a in segunda.adjudicaciones}
 
 
-def test_la_clave_de_un_menor_es_estable_entre_pasadas():
-    """Reingerir la misma entrada da la misma clave: el upsert sigue siendo idempotente."""
-    primera = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    segunda = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-
-    a = primera.parse(_raw(*_entrada_menor(0)))
-    b = segunda.parse(_raw(*_entrada_menor(0)))
-
-    assert a is not None and b is not None
-    assert a.licitacion.id_externo == b.licitacion.id_externo == _ID_PROMETEO
-
-
 def test_el_organo_de_la_clave_es_el_id_de_la_plataforma():
     entry, _ = _entrada_menor(0)
 

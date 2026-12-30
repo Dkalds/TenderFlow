@@ -1,4 +1,4 @@
-"""Tests for scheduler/drift_report.py — KS test, chi2, and F1 drop detection."""
+"""Tests for scheduler/drift_report.py — KS test, categorical drift, and F1 drop detection."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from scheduler.drift_report import _ks_test
 
@@ -30,39 +31,6 @@ def test_ks_test_with_drift():
     result = _ks_test(ref, cur)
     assert result["drift"] is True
     assert result["p_value"] < 0.05
-
-
-def test_chi2_no_shift():
-    from scipy.stats import chi2_contingency
-
-    counts = [50, 30, 20]
-    table = [counts, counts]
-    _, pval, _, _ = chi2_contingency(table)
-    assert pval > 0.05
-
-
-def test_chi2_with_shift():
-    from scipy.stats import chi2_contingency
-
-    ref = [100, 50, 10]
-    cur = [10, 50, 100]
-    table = [ref, cur]
-    _, pval, _, _ = chi2_contingency(table)
-    assert pval < 0.05
-
-
-def test_f1_drop_computation():
-    """Verify F1 drop is computed correctly from known predictions."""
-    from sklearn.metrics import f1_score
-
-    y_true = [1, 1, 1, 0, 0, 0, 1, 0]
-    y_pred = [1, 0, 1, 0, 1, 0, 1, 0]
-    trained_f1 = 0.95
-    current_f1 = float(f1_score(y_true, y_pred, zero_division=0))
-    drop = max(0.0, trained_f1 - current_f1)
-    relative = drop / trained_f1
-    assert 0.0 < relative < 1.0
-    assert current_f1 < trained_f1
 
 
 def test_empty_window():
@@ -139,15 +107,6 @@ class TestKsTest:
         result = _ks_test(ref, cur)
         assert result["reason"] == "insufficient_data"
         assert result["drift"] is False
-
-    def test_ks_test_sufficient_data(self):
-        np.random.seed(42)
-        ref = pd.Series(np.random.normal(0, 1, 100))
-        cur = pd.Series(np.random.normal(0, 1, 50))
-        result = _ks_test(ref, cur)
-        assert "statistic" in result
-        assert "p_value" in result
-        assert bool(result["drift"]) in (True, False)
 
 
 # ── _prediction_drift ─────────────────────────────────────────────────────────
@@ -268,6 +227,26 @@ class TestRunDriftReport:
         guardado = json.loads(Path(result["json_path"]).read_text(encoding="utf-8"))
         assert guardado["ref_n"] == 50 and guardado["cur_n"] == 20
 
+    def test_un_cambio_de_reparto_por_ccaa_es_drift(self, tmp_path):
+        from scheduler.drift_report import run_drift_report
+
+        def _ventana(madrid: int, galicia: int) -> pd.DataFrame:
+            return pd.DataFrame({"ccaa": ["Madrid"] * madrid + ["Galicia"] * galicia})
+
+        def _load(days, offset_days=0):
+            return _ventana(100, 10) if offset_days > 0 else _ventana(10, 100)
+
+        sin_drift = {"drift_detected": False, "n_recent": 0, "n_previous": 0}
+        with (
+            patch("scheduler.drift_report._load_window", side_effect=_load),
+            patch("scheduler.drift_report._REPORTS_DIR", tmp_path),
+            patch("scheduler.drift_report._prediction_drift", return_value=sin_drift),
+        ):
+            result = run_drift_report()
+
+        assert result["columns"]["ccaa"]["drift"] is True
+        assert result["drift_detected"] is True
+
 
 # ── compute_f1_drop ────────────────────────────────────────────────────────────
 
@@ -278,11 +257,13 @@ class TestComputeF1Drop:
     def test_import_error(self):
         from scheduler.drift_report import compute_f1_drop
 
-        with patch.dict("sys.modules", {"sklearn": None, "sklearn.metrics": None}):
-            # Force an ImportError in the function
-            result = compute_f1_drop()
-        # It may or may not fail depending on cached imports; just ensure no crash
-        assert isinstance(result, float)
+        with (
+            patch("db.model_registry.get_active") as get_active,
+            patch.dict("sys.modules", {"sklearn": None, "sklearn.metrics": None}),
+        ):
+            assert compute_f1_drop() == 0.0
+
+        get_active.assert_not_called()
 
     def test_no_active_model(self):
         from scheduler.drift_report import compute_f1_drop
@@ -293,98 +274,64 @@ class TestComputeF1Drop:
                     result = compute_f1_drop()
         assert result == 0.0
 
-    def test_active_model_no_f1(self):
+    def _caida_f1(
+        self, conexion: MagicMock, clf_cls: MagicMock, *, min_labelled: int = 5
+    ) -> tuple[float, MagicMock]:
+        """``compute_f1_drop`` con referencia humana; devuelve también el resolutor."""
         from scheduler.drift_report import compute_f1_drop
 
-        with patch(
-            "db.model_registry.get_active", return_value={"metrics": {}, "path": "model.pkl"}
+        with (
+            patch(
+                "db.model_registry.get_active",
+                return_value={"metrics": {"golden_holdout_f1": 0.9}, "path": "model.pkl"},
+            ),
+            patch("db.repositories.feedback.connect", return_value=conexion),
+            patch("services.ml.sap_classifier.SAPClassifier", clf_cls),
+            patch(
+                "services.ml.model_artifacts.resolve_active_artifact",
+                return_value=Path("resuelto.pkl"),
+            ) as resolver,
         ):
-            with patch("db.repositories.feedback.connect"):
-                with patch("services.ml.sap_classifier.SAPClassifier"):
-                    result = compute_f1_drop()
-        assert result == 0.0
+            return compute_f1_drop(min_labelled=min_labelled), resolver
 
     def test_query_failed(self):
-        from scheduler.drift_report import compute_f1_drop
+        conexion = self._filas_y_conexion()
+        execute = conexion.__enter__.return_value.execute
+        execute.side_effect = Exception("db error")
 
-        mock_connect = MagicMock()
-        mock_conn = MagicMock()
-        mock_conn.execute.side_effect = Exception("db error")
-        mock_connect.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.__exit__ = MagicMock(return_value=False)
+        caida, resolver = self._caida_f1(conexion, MagicMock())
 
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
-        ):
-            with patch("db.repositories.feedback.connect", return_value=mock_connect):
-                with patch("services.ml.sap_classifier.SAPClassifier"):
-                    result = compute_f1_drop()
-        assert result == 0.0
+        assert caida == 0.0
+        execute.assert_called_once()
+        resolver.assert_not_called()
 
     def test_insufficient_labelled(self):
-        from scheduler.drift_report import compute_f1_drop
+        """Con 25 etiquetas y un mínimo de 26 no se llega a buscar el modelo."""
+        conexion = self._filas_y_conexion()
 
-        mock_connect = MagicMock()
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value.fetchall.return_value = [("exp1", 1, "t", "d", "cpv", 100)]
-        mock_connect.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.__exit__ = MagicMock(return_value=False)
+        caida, resolver = self._caida_f1(conexion, MagicMock(), min_labelled=26)
 
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
-        ):
-            with patch("db.repositories.feedback.connect", return_value=mock_connect):
-                with patch("services.ml.sap_classifier.SAPClassifier"):
-                    result = compute_f1_drop(min_labelled=20)
-        assert result == 0.0
+        assert caida == 0.0
+        conexion.__enter__.return_value.execute.assert_called_once()
+        resolver.assert_not_called()
 
     def test_load_model_failed(self):
-        from scheduler.drift_report import compute_f1_drop
+        clf_cls = MagicMock()
+        clf_cls.load.side_effect = Exception("model not found")
 
-        mock_connect = MagicMock()
-        mock_conn = MagicMock()
-        rows = [("exp", 1, "titulo", "desc", "cpv", 100)] * 25
-        mock_conn.execute.return_value.fetchall.return_value = rows
-        mock_connect.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.__exit__ = MagicMock(return_value=False)
+        caida, _ = self._caida_f1(self._filas_y_conexion(), clf_cls)
 
-        mock_clf_cls = MagicMock()
-        mock_clf_cls.load.side_effect = Exception("model not found")
-
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
-        ):
-            with patch("db.repositories.feedback.connect", return_value=mock_connect):
-                with patch("services.ml.sap_classifier.SAPClassifier", mock_clf_cls):
-                    result = compute_f1_drop(min_labelled=5)
-        assert result == 0.0
+        assert caida == 0.0
+        clf_cls.load.assert_called_once()
 
     def test_predict_failed(self):
-        from scheduler.drift_report import compute_f1_drop
+        clf_cls = MagicMock()
+        clf_cls.load.return_value.predict.side_effect = Exception("predict error")
 
-        mock_connect = MagicMock()
-        mock_conn = MagicMock()
-        rows = [("exp", 1, "titulo", "desc", "cpv", 100)] * 25
-        mock_conn.execute.return_value.fetchall.return_value = rows
-        mock_connect.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.__exit__ = MagicMock(return_value=False)
+        caida, _ = self._caida_f1(self._filas_y_conexion(), clf_cls)
 
-        mock_clf = MagicMock()
-        mock_clf.predict.side_effect = Exception("predict error")
-        mock_clf_cls = MagicMock()
-        mock_clf_cls.load.return_value = mock_clf
-
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
-        ):
-            with patch("db.repositories.feedback.connect", return_value=mock_connect):
-                with patch("services.ml.sap_classifier.SAPClassifier", mock_clf_cls):
-                    result = compute_f1_drop(min_labelled=5)
-        assert result == 0.0
+        assert caida == 0.0
+        clf_cls.load.return_value.predict.assert_called_once()
 
     def test_successful_f1_drop(self):
         from scheduler.drift_report import compute_f1_drop
@@ -419,7 +366,8 @@ class TestComputeF1Drop:
                         return_value=Path("resuelto.pkl"),
                     ):
                         result = compute_f1_drop(min_labelled=5)
-        assert result > 0.0  # there should be a drop since predictions are all wrong
+        # Falla todas las predicciones: la caída es relativa (1.0), no absoluta (0.9).
+        assert result == pytest.approx(1.0)
 
     def _filas_y_conexion(self) -> MagicMock:
         mock_connect = MagicMock()
@@ -479,35 +427,28 @@ class TestComputeF1Drop:
         assert result == 0.0
         mock_clf_cls.load.assert_not_called()
 
-    def test_cuenta_una_revision_por_expediente_la_mas_reciente(self):
-        """Con correcciones hay varias filas ``revision_ti`` por expediente: la
-        etiqueta es la última, y contarlas todas pesaba doble el expediente
-        corregido (y con su etiqueta vieja)."""
-        from scheduler.drift_report import compute_f1_drop
+    def test_entre_revisiones_del_mismo_instante_cuenta_la_ultima_insertada(self, tmp_db):
+        """El desempate; la revisión más reciente, en ``test_monitorizacion_sql.py``."""
+        from db.database import connect
+        from db.repositories.feedback import FUENTE_REVISION_TI, FeedbackRepository
 
-        mock_connect = MagicMock()
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value.fetchall.return_value = [
-            ("exp", 1, "titulo", "desc", "cpv", 100)
-        ] * 25
-        mock_connect.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.__exit__ = MagicMock(return_value=False)
-        mock_clf = MagicMock()
-        mock_clf.predict.return_value = (1, 0.9)
-        mock_clf_cls = MagicMock()
-        mock_clf_cls.load.return_value = mock_clf
+        instante = "2026-06-01T10:00:00+00:00"
+        with connect() as c:
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+                "VALUES ('E1', 'titulo', %s)",
+                (instante,),
+            )
+            for relevante in (1, 0):
+                c.execute(
+                    "INSERT INTO ml_feedback (expediente, relevante, nota, source, created_at) "
+                    "VALUES ('E1', %s, '', %s, %s)",
+                    (relevante, FUENTE_REVISION_TI, instante),
+                )
 
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"golden_holdout_f1": 0.9}, "path": "model.pkl"},
-        ):
-            with patch("db.repositories.feedback.connect", return_value=mock_connect):
-                with patch("services.ml.sap_classifier.SAPClassifier", mock_clf_cls):
-                    compute_f1_drop(min_labelled=5)
+        filas = FeedbackRepository().revision_ti_desde("2026-01-01T00:00:00+00:00")
 
-        sql = " ".join(mock_conn.execute.call_args.args[0].split())
-        assert "SELECT DISTINCT ON (f.expediente)" in sql
-        assert "ORDER BY f.expediente, f.created_at DESC, f.id DESC" in sql
+        assert [(f[0], f[1]) for f in filas] == [("E1", 0)]
 
     def test_sin_referencia_humana_no_alerta(self):
         """Una versión registrada antes del gate unificado no dispara alertas.
@@ -519,8 +460,13 @@ class TestComputeF1Drop:
         """
         from scheduler.drift_report import compute_f1_drop
 
-        with patch(
-            "db.model_registry.get_active",
-            return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
+        with (
+            patch(
+                "db.model_registry.get_active",
+                return_value={"metrics": {"f1": 0.9}, "path": "model.pkl"},
+            ),
+            patch("db.repositories.feedback.connect") as consulta,
         ):
             assert compute_f1_drop(min_labelled=5) == 0.0
+
+        consulta.assert_not_called()

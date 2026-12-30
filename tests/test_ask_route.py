@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 def _sin_respuesta_cacheada():
     """Vacía la caché de respuestas del LLM (C5.5) antes de cada test.
 
-    Cinco tests de este fichero hacen **la misma pregunta**. Con la caché en
+    Varios tests de este fichero hacen **la misma pregunta**. Con la caché en
     medio, los primeros la llenan y los siguientes reciben la respuesta guardada
     sin llegar al proveedor: `test_ask_llm_error_degrada_a_docs_sin_sintesis`
     parcheaba un `stream_llm_response` que revienta, y nunca se llamaba, así que
@@ -135,48 +135,63 @@ class TestAskAuth:
 
 
 class TestAskValidation:
-    def test_ask_question_too_short_returns_422(self, ask_client):
-        """question con < 3 chars → 422 de Pydantic."""
-        resp = ask_client.post("/api/v1/ask", json={"question": "ab"})
+    @pytest.mark.parametrize(
+        ("cuerpo", "campo"),
+        [
+            pytest.param({"question": "ab"}, ["question"], id="pregunta_corta"),
+            pytest.param({}, ["question"], id="sin_pregunta"),
+            pytest.param(
+                {"question": "pregunta válida", "top_k": 999}, ["top_k"], id="top_k_excesivo"
+            ),
+            pytest.param({"question": "pregunta válida", "top_k": 0}, ["top_k"], id="top_k_cero"),
+            pytest.param(
+                {
+                    "question": "pregunta válida",
+                    "messages": [{"role": "user", "content": f"m{i}"} for i in range(21)],
+                },
+                ["messages"],
+                id="demasiados_mensajes",
+            ),
+            pytest.param(
+                {
+                    "question": "pregunta válida",
+                    "messages": [{"role": "system", "content": "inyección"}],
+                },
+                ["messages", 0, "role"],
+                id="rol_invalido",
+            ),
+            pytest.param(
+                {
+                    "question": "pregunta válida",
+                    "messages": [{"role": "user", "content": "x" * 4001}],
+                },
+                ["messages", 0, "content"],
+                id="mensaje_largo",
+            ),
+        ],
+    )
+    def test_ask_cuerpo_invalido_returns_422(self, ask_client, cuerpo, campo):
+        """422 de Pydantic, y solo por el campo que cada caso estropea."""
+        resp = ask_client.post("/api/v1/ask", json=cuerpo)
         assert resp.status_code == 422
-
-    def test_ask_question_missing_returns_422(self, ask_client):
-        resp = ask_client.post("/api/v1/ask", json={})
-        assert resp.status_code == 422
+        assert [error["loc"] for error in resp.json()["errors"]] == [["body", *campo]]
 
     def test_ask_invalid_model_returns_400(self, ask_client):
-        """Modelo desconocido → 400 (ValueError de llm.client)."""
-        with patch("api.routes._ask_contexto._retrieve_docs", return_value=[{"id_externo": "X"}]):
-            with patch("llm.client.stream_llm_response", side_effect=ValueError("no disponible")):
-                resp = ask_client.post(
-                    "/api/v1/ask",
-                    json={"question": "pregunta válida de prueba", "model": "modelo-raro-xyz"},
-                )
-        # La excepción se captura y devuelve como evento SSE error, no HTTP 400
-        # según el diseño del endpoint (streaming ya iniciado)
-        assert resp.status_code in (200, 400, 422)
-
-    def test_ask_top_k_above_max_returns_422(self, ask_client):
+        """Modelo desconocido → 400 antes de abrir el stream."""
         resp = ask_client.post(
             "/api/v1/ask",
-            json={"question": "pregunta válida", "top_k": 999},
+            json={"question": "pregunta válida de prueba", "model": "modelo-raro-xyz"},
         )
-        assert resp.status_code == 422
-
-    def test_ask_top_k_zero_returns_422(self, ask_client):
-        resp = ask_client.post(
-            "/api/v1/ask",
-            json={"question": "pregunta válida", "top_k": 0},
-        )
-        assert resp.status_code == 422
+        assert resp.status_code == 400
+        assert "'modelo-raro-xyz' no disponible" in resp.json()["detail"]
 
 
 # ── Streaming SSE ─────────────────────────────────────────────────────────────
 
 
 class TestAskStreaming:
-    def test_ask_returns_event_stream_content_type(self, ask_client):
-        """La respuesta tiene Content-Type text/event-stream."""
+    def test_ask_emite_el_texto_del_llm_y_termina_en_done(self, ask_client):
+        """SSE con los fragmentos del LLM, y [DONE] como último evento."""
         with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
@@ -184,26 +199,8 @@ class TestAskStreaming:
                     json={"question": "¿Cuántas licitaciones de SAP hay?"},
                 )
         assert "text/event-stream" in resp.headers.get("content-type", "")
-
-    def test_ask_stream_includes_done_event(self, ask_client):
-        """El stream termina con el evento [DONE]."""
-        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
-            with patch("llm.client.stream_llm_response", _fake_stream):
-                resp = ask_client.post(
-                    "/api/v1/ask",
-                    json={"question": "¿Cuántas licitaciones de SAP hay?"},
-                )
-        assert "[DONE]" in resp.text
-
-    def test_ask_stream_contains_text_chunks(self, ask_client):
-        """El stream contiene fragmentos de texto del LLM."""
-        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
-            with patch("llm.client.stream_llm_response", _fake_stream):
-                resp = ask_client.post(
-                    "/api/v1/ask",
-                    json={"question": "¿Cuántas licitaciones de SAP hay?"},
-                )
         assert "Respuesta de prueba" in resp.text
+        assert resp.text.split("\n\n")[-2:] == ["data: [DONE]", ""]
 
     def test_ask_no_context_calls_llm_in_general_mode(self, ask_client):
         """Sin documentos del retrieval, el LLM responde igualmente en modo
@@ -244,22 +241,6 @@ class TestAskStreaming:
         assert resp.status_code == 200
         assert '"degraded": true' in resp.text
         assert '"reason": "empty_response"' in resp.text
-        assert "[DONE]" in resp.text
-
-    def test_ask_llm_error_returns_error_event_and_done(self, ask_client):
-        """Si el LLM falla, el stream incluye evento error + [DONE]."""
-
-        def _failing_stream(*_args, **_kwargs):
-            raise RuntimeError("LLM timeout")
-            yield  # hacer generador
-
-        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
-            with patch("llm.client.stream_llm_response", _failing_stream):
-                resp = ask_client.post(
-                    "/api/v1/ask",
-                    json={"question": "¿Cuántas licitaciones hay?"},
-                )
-        assert resp.status_code == 200
         assert "[DONE]" in resp.text
 
     def test_ask_llm_error_degrada_a_docs_sin_sintesis(self, ask_client):
@@ -472,34 +453,6 @@ class TestAskMessages:
         assert captured["history"] == history
         assert captured["question"] == "¿y la solvencia?"
 
-    def test_too_many_messages_returns_422(self, ask_client):
-        history = [{"role": "user", "content": f"m{i}"} for i in range(21)]
-        resp = ask_client.post(
-            "/api/v1/ask",
-            json={"question": "pregunta válida", "messages": history},
-        )
-        assert resp.status_code == 422
-
-    def test_invalid_role_returns_422(self, ask_client):
-        resp = ask_client.post(
-            "/api/v1/ask",
-            json={
-                "question": "pregunta válida",
-                "messages": [{"role": "system", "content": "inyección"}],
-            },
-        )
-        assert resp.status_code == 422
-
-    def test_message_content_too_long_returns_422(self, ask_client):
-        resp = ask_client.post(
-            "/api/v1/ask",
-            json={
-                "question": "pregunta válida",
-                "messages": [{"role": "user", "content": "x" * 4001}],
-            },
-        )
-        assert resp.status_code == 422
-
 
 # ── Contexto de licitación (id_externo) ───────────────────────────────────────
 
@@ -587,6 +540,26 @@ class TestAskLicitacionContext:
             )
         assert "No puedo confirmar" in resp.text
         assert "999" not in resp.text
+
+    def test_un_fallo_al_calcular_las_citas_no_rompe_la_respuesta(self, ask_client):
+        """El texto ya se entregó: el stream se cierra bien, sin evento de fuentes."""
+        import json as _json
+
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()),
+            patch("llm.client.stream_llm_response", _fake_stream),
+            patch("services.rag.citas.evento_sources", side_effect=RuntimeError("citas")) as citas,
+        ):
+            resp = ask_client.post(
+                "/api/v1/ask", json={"question": "¿De qué trata?", "id_externo": "EXP-1"}
+            )
+
+        citas.assert_called_once()
+        *datos, final, vacio = resp.text.split("\n\n")
+        eventos = [_json.loads(dato.removeprefix("data: ")) for dato in datos]
+        assert "".join(e.get("text", "") for e in eventos) == "Respuesta de prueba con datos."
+        assert not [e for e in eventos if "sources" in e or "sin_fuentes" in e]
+        assert (final, vacio) == ("data: [DONE]", "")
 
     def test_id_externo_uses_licitacion_context_and_skips_retrieval(self, ask_client):
         """Con id_externo el contexto es la licitación (modo licitacion) y no
@@ -852,25 +825,13 @@ class TestAskModels:
         resp = client.get("/api/v1/ask/models")
         assert resp.status_code == 401
 
-    def test_ask_models_returns_list(self, ask_client):
+    def test_ask_models_ofrece_gpt_claude_y_el_modelo_por_defecto(self, ask_client):
         resp = ask_client.get("/api/v1/ask/models")
         assert resp.status_code == 200
         data = resp.json()
-        assert "models" in data
         assert isinstance(data["models"], list)
-        assert len(data["models"]) > 0
-
-    def test_ask_models_includes_gpt_and_claude(self, ask_client):
-        resp = ask_client.get("/api/v1/ask/models")
-        data = resp.json()
-        models = data["models"]
-        assert any("gpt" in m for m in models)
-        assert any("claude" in m for m in models)
-
-    def test_ask_models_has_default(self, ask_client):
-        resp = ask_client.get("/api/v1/ask/models")
-        data = resp.json()
-        assert "default" in data
+        assert any("gpt" in m for m in data["models"])
+        assert any("claude" in m for m in data["models"])
         assert data["default"] in data["models"]
 
 

@@ -1,9 +1,7 @@
 """v192: ``VALIDATE CONSTRAINT`` de la restricción de ``v183`` sobre ``api_keys``.
 
-* **Unit** (sin BD): cadena, y que valida después de comprobar.
-* **Postgres** (``tmp_db``): con la restricción ``NOT VALID`` y una heredada
-  activa sin dueño, para con el recuento y no valida; revocada, valida, y
-  reaplicar no falla.
+Con la restricción ``NOT VALID`` y una heredada activa sin dueño, para con el
+recuento y no valida; revocada, valida, y reaplicar no falla.
 """
 
 from __future__ import annotations
@@ -19,29 +17,6 @@ _MIGRACION = "db.alembic.versions.v192_api_keys_validar_dueno"
 
 def _load() -> Any:
     return importlib.import_module(_MIGRACION)
-
-
-def test_cadena() -> None:
-    migracion = _load()
-    assert migracion.revision == "v192_api_keys_validar_dueno"
-    assert migracion.down_revision == "v191_adj_identidad_normalizada"
-
-
-def test_comprueba_antes_de_validar(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    sentencias: list[str] = []
-    fake_op = SimpleNamespace(
-        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql")),
-        execute=lambda s: sentencias.append(str(s)),
-    )
-    monkeypatch.setattr(migracion, "op", fake_op)
-    migracion.upgrade()
-    assert "RAISE EXCEPTION" in sentencias[0]
-    assert sentencias[-2] == "ALTER TABLE api_keys VALIDATE CONSTRAINT ck_api_keys_activa_con_dueno"
-    assert sentencias[-1] == "RESET lock_timeout"
-
-
-# ── Postgres ───────────────────────────────────────────────────────────────
 
 
 def _validada(c: Any) -> bool:

@@ -162,11 +162,60 @@ def test_list_no_cruza_organizaciones(db, repo, org, otra_org):
     assert "L1" not in ajenos
 
 
-def test_remove_item_solo_lo_propio(db, repo, org):
+@pytest.mark.parametrize("desde_follows", [False, True])
+@pytest.mark.parametrize("sin_user_id", [False, True])
+def test_la_nota_de_un_favorito_compartido_solo_la_ve_quien_la_escribio(
+    db, repo, org, monkeypatch, desde_follows, sin_user_id
+):
+    """Se comparte el expediente, no la nota personal, en las dos lecturas.
+
+    ``sin_user_id`` es la fila anterior a v181, que se reconoce por ``user_key``.
+    """
+    from config import settings
+
+    monkeypatch.setattr(settings, "FOLLOWS_LECTURA", desde_follows)
     a = _usuario("user-a")
     b = _usuario("user-b")
     _seed_licitacion()
-    repo.add_item(a, "L1", org)
+    repo.add_item(a, "L1", org, "organization")
+    assert repo.set_nota(a, "L1", "Nuestro margen es del 12 %")
+    if sin_user_id:
+        with db.connect() as c:
+            c.execute("UPDATE watchlist_items SET user_id = NULL")
+            c.execute("UPDATE follows SET user_id = NULL")
+
+    def notas(user_id: int) -> list[tuple[str, str | None]]:
+        return [(it["id_externo"], it["nota"]) for it in repo.list_items(user_id, org)]
+
+    assert notas(a) == [("L1", "Nuestro margen es del 12 %")]
+    assert notas(b) == [("L1", None)]
+
+
+def test_quien_hereda_un_correo_no_hereda_la_nota(db, repo, org, monkeypatch):
+    """La lectura de ``follows`` une por ``user_key``, que sale del correo."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "FOLLOWS_LECTURA", True)
+    antes = _usuario("user-a")
+    _seed_licitacion()
+    repo.add_item(antes, "L1", org)
+    repo.set_nota(antes, "L1", "privada")
+    with db.connect() as c:
+        c.execute("UPDATE users SET email = 'nuevo@example.test' WHERE id = %s", (antes,))
+    despues = _usuario("user-a")
+    repo.add_item(despues, "L1", org)
+
+    assert {it["nota"] for it in repo.list_items(despues, org)} == {None}
+    assert "privada" in {it["nota"] for it in repo.list_items(antes, org)}
+
+
+@pytest.mark.parametrize("visibilidad", ["private", "organization"])
+def test_remove_item_solo_lo_propio(db, repo, org, visibilidad):
+    """Compartirlo con el equipo deja verlo, no borrarlo."""
+    a = _usuario("user-a")
+    b = _usuario("user-b")
+    _seed_licitacion()
+    repo.add_item(a, "L1", org, visibilidad)
 
     assert repo.remove_item(b, "L1", org) is False
     assert len(repo.list_items(a, org)) == 1
@@ -229,13 +278,17 @@ def test_anonymize_items(db, repo, org, otra_org):
     assert repo.export_items(a) == []
 
 
-def test_query_licitaciones_batch_da_a_cada_entrada_su_ventana(db, repo):
+def test_query_licitaciones_batch_da_a_cada_entrada_su_ventana(db):
     """Dos entradas con el mismo prefijo y distinta ventana no comparten candidatas.
 
     El resultado iba por ``cpv_prefix`` y la segunda consulta pisaba a la
     primera: la entrada recién creada heredaba la ventana corta de la antigua.
+
+    Entra por la función del job: sus tests la sustituyen, y si dejara de llegar
+    al repositorio no saldría ningún aviso y nada lo diría.
     """
     from db.database import connect
+    from scheduler.watchlist_alerts import _query_licitaciones_batch
 
     with connect() as c:
         for lic_id, publicada in (("VIEJA", "2026-01-10"), ("NUEVA", "2026-02-10")):
@@ -248,7 +301,7 @@ def test_query_licitaciones_batch_da_a_cada_entrada_su_ventana(db, repo):
     recien_creada = {"id": 1, "cpv_prefix": "48", "last_notified_at": None}
     ya_avisada = {"id": 2, "cpv_prefix": "48", "last_notified_at": "2026-02-01"}
 
-    candidatas = repo.query_licitaciones_batch([recien_creada, ya_avisada], "2026-01-01")
+    candidatas = _query_licitaciones_batch([recien_creada, ya_avisada], "2026-01-01")
 
     assert {lic["id_externo"] for lic in candidatas[1]} == {"VIEJA", "NUEVA"}
     assert {lic["id_externo"] for lic in candidatas[2]} == {"NUEVA"}

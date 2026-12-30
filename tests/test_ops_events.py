@@ -30,22 +30,6 @@ def test_ops_events_buffer_cap():
         oe._buffer = original_buffer
 
 
-def test_ops_events_record_event_no_fail_on_error():
-    """record_event nunca falla aunque haya errores internos."""
-    import observability.ops_events as oe
-
-    original_buffer = oe._buffer
-    oe._buffer = None  # type: ignore[assignment] -- forzar error interno
-    try:
-        # No debe lanzar excepcion
-        try:
-            oe.record_event("crash_test")
-        except Exception:
-            pass  # si falla internamente, ese es el bug; lo capturamos sin fail
-    finally:
-        oe._buffer = original_buffer
-
-
 def test_ops_events_thread_safety():
     """record_event es thread-safe bajo concurrencia."""
     import observability.ops_events as oe
@@ -58,8 +42,8 @@ def test_ops_events_thread_safety():
             t.start()
         for t in threads:
             t.join()
-        # No hay crash, buffer tiene entre 1 y 50 eventos (maxlen puede truncar)
-        assert len(oe._buffer) <= 50
+        # Ni uno perdido ni repetido: caben los 50.
+        assert sorted(e["event_type"] for e in oe._buffer) == sorted(f"evt_{i}" for i in range(50))
     finally:
         oe._buffer = original_buffer
 
@@ -103,24 +87,32 @@ def test_ops_events_writers_high_not_emitted_below_threshold():
 # ---------------------------------------------------------------------------
 
 
-def test_healthcheck_ops_events_check_warn(tmp_db):
-    """run_check marca warning si hay >=20 write_slow en las ultimas 6h."""
+@pytest.mark.parametrize(
+    ("evento", "cuantos", "aviso", "check"),
+    [
+        ("write_slow", 20, "write_slow_high:20", "ops_events_write_slow"),
+        ("writers_high", 1, "writers_high:1", "ops_events_writers_high"),
+    ],
+    ids=["write_slow", "writers_high"],
+)
+def test_healthcheck_ops_events_check_warn(tmp_db, evento, cuantos, aviso, check):
+    """run_check avisa en cuanto los eventos de las ultimas 6h llegan al umbral."""
     from datetime import UTC, datetime, timedelta
 
     import db.database as db_mod
     from scheduler.healthcheck import run_check
 
-    # Seed ops_events con 25 write_slow recientes
     with db_mod.connect() as c:
-        cutoff = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        for _ in range(25):
+        hace_una_hora = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        for _ in range(cuantos):
             c.execute(
                 "INSERT INTO ops_events (ts, event_type, detail) VALUES (%s,%s,%s)",
-                (cutoff, "write_slow", "test"),
+                (hace_una_hora, evento, "test"),
             )
 
     result = run_check(freshness_hours=9999, dlq_threshold=9999)
-    assert any("write_slow_high" in w for w in result["warnings"])
+    assert aviso in result["warnings"]
+    assert {"name": check, "ok": False} in result["checks"]
 
 
 def test_healthcheck_avisa_de_errores_capturados_repetidos(tmp_db):
@@ -249,33 +241,26 @@ def test_healthcheck_ops_events_tabla_ausente(tmp_db):
 
 
 def test_ops_events_flush_no_recursion():
-    """_piggyback_flush no llama connect() de db.connection (evita recursion)."""
+    """_piggyback_flush vuelca el buffer sin pasar por connect() (evita recursion)."""
+    from unittest.mock import patch
+
     import observability.ops_events as oe
 
-    calls: list[str] = []
-
-    original_flush = oe.flush_events
-
-    def mock_flush():
-        calls.append("flush")
-        # flush real usa libsql directo, no connect()
-
-    oe.flush_events = mock_flush  # type: ignore[method-assign]
-    try:
-        oe._buffer.append(
-            {
-                "ts": "2026-01-01T00:00:00+00:00",
-                "event_type": "test",
-                "value": None,
-                "plane": None,
-                "pid": 1,
-                "detail": None,
-            }
-        )
+    with (
+        patch.object(oe, "_buffer", deque(maxlen=200)),
+        patch.object(oe, "_flush_postgres") as escribir,
+        patch("db.connection.connect") as connect,
+    ):
         oe._piggyback_flush()
-        assert calls == ["flush"]
-    finally:
-        oe.flush_events = original_flush  # type: ignore[method-assign]
+        escribir.assert_not_called()  # buffer vacío: el commit no paga nada
+
+        oe.record_event("test")
+        oe._piggyback_flush()
+
+        assert [e["event_type"] for e in escribir.call_args.args[0]] == ["test"]
+        assert not oe._buffer
+    escribir.assert_called_once()
+    connect.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

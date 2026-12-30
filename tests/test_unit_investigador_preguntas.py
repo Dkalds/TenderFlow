@@ -1,0 +1,325 @@
+"""De la frase a la respuesta: qué hace el servicio con lo que elige la IA (sin IA ni BD)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import sys
+from datetime import date
+from typing import Any
+
+import pytest
+
+from db.repositories.investigador_ficha import Listado
+from llm.budget import LLMBudgetExceeded
+from llm.herramientas import Eleccion, Herramienta, SinEleccion
+from llm.prompts import ChatMessage
+from services.investigador import preguntas
+from shared.dto import AvisoInvestigador, Cifra, ContratoEncontrado, Ficha, FilaRanking, PreguntaIn
+
+HOY = date(2026, 12, 30)
+
+
+class _Ia:
+    """``elegir_herramienta`` de mentira: devuelve ``eligira`` y apunta lo que recibe."""
+
+    def __init__(self) -> None:
+        self.eligira: Eleccion | Exception = Eleccion("buscar", {"tecnologias": ["SAP"]})
+        self.llamadas: list[tuple[str, list[ChatMessage], dict[str, Herramienta], float]] = []
+
+    def __call__(
+        self, system: str, messages: list[ChatMessage], herramientas: Any, *, plazo_s: float
+    ) -> Eleccion:
+        por_nombre = {h.nombre: h for h in herramientas}
+        self.llamadas.append((system, messages, por_nombre, plazo_s))
+        if isinstance(self.eligira, Exception):
+            raise self.eligira
+        return self.eligira
+
+
+@pytest.fixture
+def ia(monkeypatch: pytest.MonkeyPatch) -> _Ia:
+    falsa = _Ia()
+    monkeypatch.setattr(preguntas, "elegir_herramienta", falsa)
+    monkeypatch.setattr(preguntas, "ministerios", lambda: ["Ministerio de Defensa"])
+    preguntas._fichas.clear()
+    return falsa
+
+
+def _contrato(id_externo: str) -> ContratoEncontrado:
+    vacios = dict.fromkeys(ContratoEncontrado.model_fields)
+    return ContratoEncontrado(
+        **vacios | {"id_externo": id_externo, "titulo": "T", "adjudicatarias": [], "dudas": []}
+    )
+
+
+class _Bd:
+    def __init__(self) -> None:
+        self.listado = Listado([_contrato("a")], 1, [], 0, [])
+        self.sin_resolver: list[str] = []
+        self.cercanos_pedidos: list[Ficha] = []
+        self.firmes: dict[str, list[str]] = {}
+
+
+@pytest.fixture
+def bd(monkeypatch: pytest.MonkeyPatch) -> _Bd:
+    falsa = _Bd()
+
+    def listado(ficha: Ficha, firmes: Any, **_: Any) -> Listado:
+        falsa.firmes = dict(firmes)
+        return falsa.listado
+
+    def cercanos(ficha: Ficha, firmes: Any, **_: Any) -> list[ContratoEncontrado]:
+        falsa.cercanos_pedidos.append(ficha)
+        return [_contrato("cerca")]
+
+    aviso = AvisoInvestigador(tipo="posibles_repetidos", n=1)
+    monkeypatch.setattr(preguntas.repo, "listado", listado)
+    monkeypatch.setattr(preguntas.repo, "cercanos", cercanos)
+    monkeypatch.setattr(
+        preguntas.repo,
+        "ranking",
+        lambda *_, **__: (
+            [FilaRanking(clave="1", nombre="ACME", contratos=2, importe=3.0)],
+            [aviso],
+        ),
+    )
+    monkeypatch.setattr(
+        preguntas.repo,
+        "cifras",
+        lambda *_, **__: ([Cifra(anio=None, valor=7.0, contratos=7)], [aviso]),
+    )
+    monkeypatch.setattr(preguntas.repo, "nombres_sin_resolver", lambda _: falsa.sin_resolver)
+    monkeypatch.setattr(preguntas.repo, "organismos_incluidos", lambda _: ["INTA"])
+    monkeypatch.setattr(
+        preguntas.tecnologias_diccionario, "vigente", lambda: ({"SAP": ["SAP", "S/4HANA"]}, "v1")
+    )
+    return falsa
+
+
+def _traducir(frase: str | None = "contratos de SAP", **resto: Any) -> preguntas.Traduccion:
+    return preguntas.traducir(PreguntaIn(frase=frase, **resto), hoy=HOY)
+
+
+# ── traducir ─────────────────────────────────────────────────────────────
+
+
+def test_la_ia_rellena_la_ficha(ia: _Ia) -> None:
+    ia.eligira = Eleccion(
+        "buscar", {"tecnologias": ["SAP"], "ministerio": "Ministerio de Defensa", "baja_min": 20}
+    )
+    t = _traducir("SAP en defensa con baja superior al 20 %")
+    assert t.salida == "resultado"
+    assert t.ficha == Ficha(tecnologias=("SAP",), ministerio="Ministerio de Defensa", baja_min=20)
+    [(system, mensajes, herramientas, plazo)] = ia.llamadas
+    assert "2026-12-30" in system
+    assert mensajes == [{"role": "user", "content": "SAP en defensa con baja superior al 20 %"}]
+    assert set(herramientas) == {"buscar", "sin_datos", "no_cubierto"}
+    assert plazo == 20
+    campos = herramientas["buscar"].parametros["properties"]
+    assert isinstance(campos, dict)
+    assert set(campos) == set(Ficha.model_fields)
+    assert campos["ministerio"]["enum"] == ["Ministerio de Defensa"]
+    assert "SAP" in campos["tecnologias"]["items"]["enum"]
+
+
+def test_sin_ministerios_el_campo_no_se_ofrece(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(preguntas, "ministerios", list)
+    _traducir()
+    campos = ia.llamadas[0][2]["buscar"].parametros["properties"]
+    assert isinstance(campos, dict)
+    assert "ministerio" not in campos
+
+
+@pytest.mark.parametrize("frase", ["SAP", "2024/000123", "placsp:123:EXP-1"])
+def test_atajo_sin_ia(ia: _Ia, frase: str) -> None:
+    t = _traducir(frase)
+    assert (t.salida, t.motivo) == ("palabras", "atajo")
+    assert ia.llamadas == []
+
+
+def test_una_palabra_que_sigue_a_otra_pregunta_no_es_atajo(ia: _Ia) -> None:
+    assert _traducir("¿Madrid?", ficha=Ficha(tecnologias=("SAP",))).salida == "resultado"
+    assert _traducir("¿Madrid?", anteriores=["contratos de SAP"]).salida == "resultado"
+    assert _traducir("2024/000123", ficha=Ficha(tecnologias=("SAP",))).motivo == "atajo"
+
+
+def test_ficha_sin_frase_no_llama_a_la_ia(ia: _Ia) -> None:
+    ficha = Ficha(tecnologias=("SAP",))
+    t = _traducir(None, ficha=ficha)
+    assert (t.salida, t.ficha) == ("resultado", ficha)
+    assert ia.llamadas == []
+
+
+def test_chip_quitado_no_vuelve(ia: _Ia) -> None:
+    _traducir(
+        "¿y solo en Madrid?",
+        anteriores=["licitaciones de SAP en defensa"],
+        ficha=Ficha(tecnologias=("SAP",)),
+    )
+    mensajes = ia.llamadas[0][1]
+    assert [m["role"] for m in mensajes] == ["user", "assistant", "user"]
+    assert "defensa" in mensajes[0]["content"]
+    ultimo = mensajes[-1]["content"]
+    assert ultimo.startswith("¿y solo en Madrid?")
+    assert json.loads(ultimo[ultimo.index("{") :]) == {"tecnologias": ["SAP"]}
+    assert "defensa" not in ultimo.lower()
+
+
+@pytest.mark.parametrize(
+    "argumentos",
+    [
+        {"baja_min": 40, "baja_max": 20},
+        {"publicada_desde": "2026-02-30"},
+        {"vence_hasta": "9999-12-31"},
+        {"tecnologias": ["COBOL"]},
+        {"inventado": 1},
+        {"ministerio": "Ministerio de Magia"},
+    ],
+)
+def test_limites_cruzados_caen_a_palabras(ia: _Ia, argumentos: dict[str, object]) -> None:
+    ia.eligira = Eleccion("buscar", argumentos)
+    t = _traducir()
+    assert (t.salida, t.motivo, t.ficha) == ("palabras", "ia_no_disponible", None)
+
+
+@pytest.mark.parametrize(
+    ("fallo", "motivo"),
+    [
+        (SinEleccion("plazo"), "ia_no_disponible"),
+        (LLMBudgetExceeded("daily", 1.0, 1.0), "presupuesto"),
+    ],
+)
+def test_sin_ia_se_cae_a_palabras_y_no_se_recuerda(ia: _Ia, fallo: Exception, motivo: str) -> None:
+    ia.eligira = fallo
+    t = _traducir()
+    assert (t.salida, t.motivo) == ("palabras", motivo)
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"]})
+    assert _traducir().salida == "resultado"
+
+
+def test_sin_datos_y_no_cubierto(ia: _Ia) -> None:
+    ia.eligira = Eleccion("sin_datos", {"motivo": "Solo se publican los ganadores."})
+    t = _traducir("qué ofertas perdió Indra")
+    assert (t.salida, t.motivo) == ("sin_datos", "Solo se publican los ganadores.")
+    ia.eligira = Eleccion("no_cubierto", {"asunto": "requisitos_y_solvencia", "que": "La ISO"})
+    t = _traducir("contratos que piden ISO 27001")
+    assert (t.salida, t.asunto, t.motivo) == ("no_cubierto", "requisitos_y_solvencia", "La ISO")
+    ia.eligira = Eleccion("no_cubierto", {"asunto": "un asunto inventado"})
+    t = _traducir("otra cosa")
+    assert (t.salida, t.asunto) == ("no_cubierto", "otro")
+
+
+def test_cache_distingue_ficha_vigente_y_dia(ia: _Ia) -> None:
+    assert not _traducir().de_cache
+    assert _traducir().de_cache
+    assert len(ia.llamadas) == 1
+    _traducir(ficha=Ficha(tecnologias=("ORACLE",)))
+    _traducir(anteriores=["contratos de Oracle"])
+    preguntas.traducir(PreguntaIn(frase="contratos de SAP"), hoy=date(2026, 12, 31))
+    assert len(ia.llamadas) == 4
+
+
+# ── responder ────────────────────────────────────────────────────────────
+
+
+def _responder(**ficha: Any) -> Any:
+    pregunta = PreguntaIn(ficha=Ficha(**ficha))
+    return preguntas.responder(pregunta, preguntas.traducir(pregunta, hoy=HOY), hoy=HOY)
+
+
+def test_listado(bd: _Bd) -> None:
+    r = _responder(tecnologias=("SAP",))
+    assert r.salida == "resultado"
+    assert [c.id_externo for c in r.contratos] == ["a"]
+    assert (r.total, r.organismos, r.cercanos) == (1, ["INTA"], [])
+    assert r.ficha == Ficha(tecnologias=("SAP",))
+    # «sap» a secas puede ser otra cosa: no cuenta como prueba.
+    assert bd.firmes == {"SAP": ["s/4hana"]}
+
+
+def test_cercanos_solo_si_no_hay_ninguno(bd: _Bd) -> None:
+    _responder(baja_min=20)
+    assert bd.cercanos_pedidos == []
+    bd.listado = Listado([], 0, [_contrato("dudoso")], 1, [])
+    r = _responder(baja_min=20)
+    assert [c.id_externo for c in r.cercanos] == ["cerca"]
+    assert [c.id_externo for c in r.dudosos] == ["dudoso"]
+
+
+def test_nombre_que_no_casa_se_dice_y_no_se_quita(bd: _Bd) -> None:
+    bd.sin_resolver = ["Acmé"]
+    r = _responder(empresas=("Acmé",))
+    assert r.sin_resolver == ["Acmé"]
+    assert r.ficha.empresas == ("Acmé",)
+
+
+@pytest.mark.parametrize("salida", ["ranking_empresas", "ranking_organos"])
+def test_ranking(bd: _Bd, salida: str) -> None:
+    r = _responder(salida=salida)
+    assert [f.nombre for f in r.ranking] == ["ACME"]
+    assert (r.cifras, r.contratos, len(r.avisos)) == ([], [], 1)
+
+
+@pytest.mark.parametrize(
+    "salida", ["recuento", "suma_adjudicado", "suma_presupuesto", "baja_media"]
+)
+def test_cifra(bd: _Bd, salida: str) -> None:
+    r = _responder(salida=salida)
+    assert [c.valor for c in r.cifras] == [7.0]
+    assert (r.ranking, r.contratos, len(r.avisos)) == ([], [], 1)
+
+
+def test_lo_que_no_es_ficha_no_toca_la_base(ia: _Ia) -> None:
+    pregunta = PreguntaIn(frase="SAP")
+    r = preguntas.responder(pregunta, preguntas.traducir(pregunta, hoy=HOY), hoy=HOY)
+    assert (r.salida, r.motivo, r.ficha) == ("palabras", "atajo", None)
+
+
+def test_el_log_no_lleva_la_frase(
+    ia: _Ia, bd: _Bd, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    casos: list[Eleccion | Exception] = [
+        Eleccion("buscar", {"empresas": ["Zapatillas"], "baja_min": 20}),
+        Eleccion("buscar", {"empresas": ["Zapatillas"], "baja_min": "Zapatillas"}),
+        Eleccion("buscar", {"zapatillas": True}),
+        Eleccion("sin_datos", {"motivo": "No hay Zapatillas"}),
+        Eleccion("no_cubierto", {"asunto": "otro", "que": "Zapatillas"}),
+        SinEleccion("argumentos"),
+    ]
+    for i, caso in enumerate(casos):
+        ia.eligira = caso
+        pregunta = PreguntaIn(frase=f"contratos de Zapatillas {i}")
+        preguntas.responder(pregunta, preguntas.traducir(pregunta, hoy=HOY), hoy=HOY)
+    salida = capsys.readouterr()
+    registrado = caplog.text + salida.out + salida.err
+    assert registrado.count("investigador.pregunta") >= len(casos)
+    assert "empresas" in registrado
+    assert "apatillas" not in registrado
+
+
+def test_se_anota_fuera_de_la_excepcion(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Con una en curso, ``logging`` la vuelca, frase incluida, si un handler falla."""
+    en_curso: list[object] = []
+    monkeypatch.setattr(
+        preguntas.log, "warning", lambda *_, **__: en_curso.append(sys.exc_info()[0])
+    )
+    ia.eligira = Eleccion("buscar", {"baja_min": "Zapatillas"})
+    assert _traducir().salida == "palabras"
+    assert en_curso == [None]
+
+
+@pytest.mark.parametrize("fallo", [False, True])
+def test_flag(monkeypatch: pytest.MonkeyPatch, fallo: bool) -> None:
+    vistos: list[tuple[str, str | None]] = []
+
+    def is_enabled(name: str, user_email: str | None = None) -> bool:
+        vistos.append((name, user_email))
+        if fallo:
+            raise RuntimeError
+        return True
+
+    monkeypatch.setattr(preguntas, "is_enabled", is_enabled)
+    assert preguntas.preguntas_activas("ana@example.com") is not fallo
+    assert vistos == [("investigador_preguntas", "ana@example.com")]

@@ -94,6 +94,12 @@ NUEVAS: dict[str, str] = {
         "vistas con nombre, no un historial con tope. Apuntar es un gesto explícito de la "
         "pantalla cuando la búsqueda responde."
     ),
+    "POST /api/v1/investigador/preguntar": (
+        "Se miró POST /search/semantic, que busca palabras y solo devuelve contratos: es "
+        "contrato público y no cabe en él un ranking, una cifra ni los filtros que la persona "
+        "corrige. POST /ask redacta texto a partir de unos documentos, no consulta la base "
+        "con filtros."
+    ),
     "POST /api/v1/auth/password/change": (
         "Se miró POST /auth/password-reset/confirm, que cambia la contraseña pero exige el "
         "token de un solo uso que llega por correo, no la contraseña actual: quien la "

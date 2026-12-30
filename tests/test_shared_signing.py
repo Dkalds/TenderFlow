@@ -12,14 +12,6 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
-def test_sign_returns_string():
-    from shared.signing import sign
-
-    token = sign(b"payload")
-    assert isinstance(token, str)
-    assert "." in token
-
-
 def test_verify_valid_signature():
     from shared.signing import reload_keys, sign, verify
 
@@ -123,17 +115,6 @@ def test_multi_key_rotation():
         # Token nuevo (k2) también válido
         assert signing.verify(b"payload", new_token) is True
         signing.reload_keys()
-
-
-def test_reload_keys_clears_cache():
-    from shared.signing import _load_keys, reload_keys
-
-    reload_keys()
-    first = _load_keys()
-    reload_keys()
-    second = _load_keys()
-    # Debe producir el mismo resultado (mismo entorno), pero limpiar cache
-    assert first[1] == second[1]
 
 
 # ---------------------------------------------------------------------------

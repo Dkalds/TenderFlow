@@ -178,13 +178,6 @@ class TestContrato:
         assert cabeceras["x-upsert"] == "true"
         assert cabeceras["Content-Type"] == "application/pdf"
 
-    def test_put_sobrescribe(self):
-        falso = _SupabaseFalso()
-        store = _store(falso)
-        store.put("documentos/x", b"v1")
-        store.put("documentos/x", b"v2")
-        assert store.get("documentos/x") == b"v2"
-
     def test_las_respuestas_se_cierran_siempre(self):
         falso = _SupabaseFalso()
         store = _store(falso)

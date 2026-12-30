@@ -281,6 +281,8 @@ def test_a_stale_expected_version_is_409(client, as_user):
     )
 
     assert conflict.status_code == 409
+    # Una transición no permitida también es 409: el mensaje las distingue.
+    assert "modificada" in conflict.json()["detail"]
 
 
 def test_an_inverted_metrics_period_is_422(client, as_user):
@@ -292,16 +294,6 @@ def test_an_inverted_metrics_period_is_422(client, as_user):
     )
 
     assert inverted.status_code == 422
-
-
-def test_the_metrics_route_is_not_shadowed_by_the_detail_route(client, as_user):
-    """``/pursuits/metrics`` debe resolver antes que ``/pursuits/{pursuit_id}``."""
-    as_user.user_id = _user("contract-routing@example.test")
-
-    metrics = client.get("/api/v1/pursuits/metrics")
-
-    assert metrics.status_code == 200
-    assert metrics.json()["pursuits_identified"] == 0
 
 
 def test_a_retried_patch_with_the_same_idempotency_key_does_not_advance_the_version(

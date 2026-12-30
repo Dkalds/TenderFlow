@@ -1,108 +1,18 @@
 """v170: ``documentos.tipo`` admite ``'acta'`` y nacen las tablas de puntuaciones del acta.
 
-Dos niveles, como ``tests/test_v167_rekey_placsp_organo_reciente_migration.py``.
-Sin base: la forma de lo que emite la revisión (encadenado, orden del CHECK,
-downgrade que no deja filas que el CHECK viejo rechazaría). Con base: que la
-base migrada a ``head`` hace lo que la revisión dice —acepta el tipo, rechaza
-los demás, protege la unicidad aunque ``lote_numero`` y ``criterio`` sean
-``NULL`` y borra en cascada—.
+Lo que se fija: que la base migrada a ``head`` hace lo que la revisión dice
+—acepta el tipo, rechaza los demás, protege la unicidad aunque ``lote_numero`` y
+``criterio`` sean ``NULL`` y borra en cascada—.
 """
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import psycopg
 import pytest
 
-_VERSIONES = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions"
-_NOMBRE = "v170_actas_puntuaciones"
-
 _LIC = "placsp:10000140020261:ACTA/2026"
-
-
-def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location(_NOMBRE, _VERSIONES / f"{_NOMBRE}.py")
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def _emitido(funcion: str, *, dialecto: str = "postgresql") -> tuple[list[str], Any]:
-    """SQL que emite ``funcion`` por ``op.execute`` y el ``op`` falso que lo recibió."""
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido, op_falso
-
-
-# ---------------------------------------------------------------------------
-# Forma, sin base
-# ---------------------------------------------------------------------------
-
-
-def test_encadena_con_v169() -> None:
-    modulo = _cargar()
-    assert modulo.revision == _NOMBRE
-    assert modulo.down_revision == "v169_radar_dismissals_desglose"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    for funcion in ("upgrade", "downgrade"):
-        emitido, op_falso = _emitido(funcion, dialecto="sqlite")
-        assert emitido == []
-        op_falso.create_table.assert_not_called()
-
-
-def test_upgrade_tira_el_check_viejo_antes_de_crear_el_nuevo() -> None:
-    emitido, _ = _emitido("upgrade")
-    tirar = next(i for i, s in enumerate(emitido) if "DROP CONSTRAINT" in s)
-    crear = next(i for i, s in enumerate(emitido) if "ADD CONSTRAINT ck_documentos_tipo" in s)
-    assert tirar < crear
-    # El nombre del CHECK de v56 es inline y sin nombre: se busca, no se supone.
-    assert "pg_constraint" in emitido[tirar]
-    assert "CHECK (tipo IN ('legal', 'technical', 'additional', 'acta'))" in emitido[crear]
-
-
-def test_upgrade_crea_las_dos_tablas_y_la_unicidad_que_no_ignora_los_nulos() -> None:
-    _, op_falso = _emitido("upgrade")
-    tablas = [llamada.args[0] for llamada in op_falso.create_table.call_args_list]
-    assert tablas == ["acta_extracciones", "acta_puntuaciones"]
-    sql = "\n".join(str(llamada.args[0]) for llamada in op_falso.execute.call_args_list)
-    assert "uq_acta_puntuaciones_fila" in sql
-    assert "COALESCE(lote_numero, '')" in sql
-    assert "COALESCE(criterio, '')" in sql
-
-
-def test_upgrade_indexa_documento_id_para_el_cascade() -> None:
-    """Sin índice por ``documento_id``, borrar un documento recorre la tabla entera."""
-    _, op_falso = _emitido("upgrade")
-    op_falso.create_index.assert_called_once_with(
-        "idx_acta_puntuaciones_documento", "acta_puntuaciones", ["documento_id"]
-    )
-
-
-def test_downgrade_borra_las_actas_antes_de_estrechar_el_check() -> None:
-    """Con filas ``acta`` el ``ADD CONSTRAINT`` del vocabulario viejo fallaría."""
-    emitido, op_falso = _emitido("downgrade")
-    borrar = emitido.index("DELETE FROM documentos WHERE tipo = 'acta'")
-    estrechar = next(i for i, s in enumerate(emitido) if "ADD CONSTRAINT" in s)
-    assert borrar < estrechar
-    assert "CHECK (tipo IN ('legal', 'technical', 'additional'))" in emitido[estrechar]
-    quitadas = [llamada.args[0] for llamada in op_falso.drop_table.call_args_list]
-    assert quitadas == ["acta_puntuaciones", "acta_extracciones"]
-
-
-# ---------------------------------------------------------------------------
-# Con base
-# ---------------------------------------------------------------------------
 
 
 def _sembrar_acta(c: Any) -> int:

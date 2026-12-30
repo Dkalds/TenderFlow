@@ -70,6 +70,10 @@ Cambios, cada uno medido o reproducido:
   schema o DDL sin schema, y además cada 50 tests. Validado provocando cada
   tipo de deriva sin `schema_propio` (ver el comentario de
   `_SQL_VIGILANCIA_DDL` en `tests/conftest.py`).
+- La limpieza y la vigilancia comparten una conexión por worker
+  (`_SchemaSesion.admin`) en vez de abrir dos por test. Medido el 2026-12-30 en
+  dos ficheros con base, uno detrás de otro: preparar 63,8 → 22,1 ms por test,
+  recoger 21,8 → 8,6 ms.
 
 Suite completa (`python -m pytest tests -n 4`, sin cobertura, pgvector real),
 en la misma máquina y una tirada detrás de otra:

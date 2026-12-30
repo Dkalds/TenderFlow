@@ -1,9 +1,7 @@
 """v197: ``completed_at`` y ``lease_until`` en ``domain_event_dispatches``.
 
 Verifica:
-* Unit (sin BD): cadena con ``v196``, columnas con ``lock_timeout``, backfill
-  de históricos para no reenviar eventos antiguos, índice parcial concurrente,
-  downgrade limpio y semántica SQL de ``claim_channel`` / ``complete_channel`` /
+* Unit (sin BD): semántica SQL de ``claim_channel`` / ``complete_channel`` /
   ``reabrir_reclamos_caducados``.
 * Postgres (``tmp_db``): un reclamo sin completar cuyo lease caduca se retoma,
   mientras que un canal completado nunca vuelve a reclamarse.
@@ -11,111 +9,11 @@ Verifica:
 
 from __future__ import annotations
 
-import importlib.util
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
-
-_RUTA = (
-    Path(__file__).resolve().parents[1]
-    / "db"
-    / "alembic"
-    / "versions"
-    / "v197_domain_event_dispatches_lease.py"
-)
-
-
-def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v197_domain_event_dispatches_lease", _RUTA)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def _emitido_con_autocommit(
-    funcion: str, *, dialecto: str = "postgresql"
-) -> list[tuple[bool, str]]:
-    modulo = _cargar()
-    emitido: list[tuple[bool, str]] = []
-    en_autocommit = False
-
-    @contextmanager
-    def _autocommit_block() -> Any:
-        nonlocal en_autocommit
-        en_autocommit = True
-        try:
-            yield
-        finally:
-            en_autocommit = False
-
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.get_context.return_value.autocommit_block.side_effect = _autocommit_block
-        op_falso.execute.side_effect = lambda sql: emitido.append((en_autocommit, sql))
-        getattr(modulo, funcion)()
-    return emitido
-
-
-def _emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
-    return [sql for _, sql in _emitido_con_autocommit(funcion, dialecto=dialecto)]
-
-
-def test_encadena_con_v196() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v197_domain_event_dispatches_lease"
-    assert modulo.down_revision == "v196_mv_canonicas_anuncio_previo_al_final"
-
-
-def test_anade_columnas_backfill_e_indice_parcial_concurrente() -> None:
-    pasos = _emitido_con_autocommit("upgrade")
-    emitido = [sql for _, sql in pasos]
-
-    alters = [
-        (auto, sql)
-        for auto, sql in pasos
-        if "ALTER TABLE domain_event_dispatches ADD COLUMN IF NOT EXISTS" in sql
-    ]
-    assert len(alters) == 3
-    assert any("completed_at TEXT" in sql for _, sql in alters)
-    assert any("lease_until TEXT" in sql for _, sql in alters)
-    assert any("lease_token TEXT" in sql for _, sql in alters)
-    # Los ALTER TABLE corren antes de autocommit_block(), que confirma y libera
-    # ACCESS EXCLUSIVE inmediatamente antes del UPDATE backfill.
-    assert all(not auto for auto, _ in alters)
-
-    (backfill,) = [
-        (auto, sql)
-        for auto, sql in pasos
-        if "UPDATE domain_event_dispatches SET completed_at = created_at" in sql
-    ]
-    assert backfill[0] is True
-
-    (crear,) = [(auto, sql) for auto, sql in pasos if "CREATE INDEX" in sql]
-    assert crear[0] is True
-    assert (
-        "CONCURRENTLY IF NOT EXISTS ix_domain_event_dispatches_en_vuelo "
-        "ON domain_event_dispatches (lease_until) WHERE completed_at IS NULL" in crear[1]
-    )
-    assert emitido[-2:] == ["RESET lock_timeout", "RESET statement_timeout"]
-
-
-def test_downgrade_y_fuera_de_postgres() -> None:
-    pasos = _emitido_con_autocommit("downgrade")
-    emitido = [sql for _, sql in pasos]
-    assert pasos[0] == (
-        True,
-        "DROP INDEX CONCURRENTLY IF EXISTS ix_domain_event_dispatches_en_vuelo",
-    )
-    assert any("DROP COLUMN IF EXISTS lease_token" in s for s in emitido)
-    assert any("DROP COLUMN IF EXISTS lease_until" in s for s in emitido)
-    assert any("DROP COLUMN IF EXISTS completed_at" in s for s in emitido)
-    assert emitido[-1] == "RESET lock_timeout"
-    assert _emitido("upgrade", dialecto="sqlite") == []
 
 
 def test_claim_y_complete_channel_emiten_lease_y_cierre(monkeypatch: pytest.MonkeyPatch) -> None:

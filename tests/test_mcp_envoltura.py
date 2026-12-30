@@ -935,6 +935,43 @@ def test_middleware_seguridad_http_cabeceras_y_tope_de_cuerpo() -> None:
     assert grande_cons.status_code == 413
 
 
+async def test_un_cuerpo_sin_content_length_se_cuenta_y_se_reensambla_por_trozos() -> None:
+    """``Transfer-Encoding: chunked``: el tope no puede depender de lo que declare el cliente.
+
+    Directo contra ASGI: el ``TestClient`` junta los trozos en un solo evento.
+    """
+    from starlette.requests import Request
+    from starlette.responses import Response
+    from starlette.types import Message, Receive, Scope, Send
+
+    from mcp_server.servidor import MAX_BYTES_CUERPO_MCP, _SeguridadHttp
+
+    async def eco(scope: Scope, receive: Receive, send: Send) -> None:
+        await Response(await Request(scope, receive).body())(scope, receive, send)
+
+    async def enviar(trozos: list[bytes]) -> tuple[int, bytes]:
+        eventos = iter(
+            {"type": "http.request", "body": t, "more_body": i < len(trozos)}
+            for i, t in enumerate(trozos, 1)
+        )
+        enviados: list[Message] = []
+
+        async def receive() -> Message:
+            return next(eventos)
+
+        async def send(mensaje: Message) -> None:
+            enviados.append(mensaje)
+
+        scope: Scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": []}
+        await _SeguridadHttp(eco, segura=False)(scope, receive, send)
+        return enviados[0]["status"], enviados[1]["body"]
+
+    trozos = [letra * 1000 for letra in (b"a", b"b", b"c")]
+    assert await enviar(trozos) == (200, b"".join(trozos))
+    estado, _ = await enviar([b"x" * 1000] * (MAX_BYTES_CUERPO_MCP // 1000 + 1))
+    assert estado == 413
+
+
 @pytest.mark.usefixtures("token", "limiter", "auditoria")
 async def test_consultar_sql_con_solo_plan_llama_a_explicar_select(
     monkeypatch: pytest.MonkeyPatch, servidor: Any

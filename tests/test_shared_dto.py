@@ -47,6 +47,17 @@ def test_licitacion_publica_instantiation():
     assert dto.fuente == "placsp"
 
 
+@pytest.mark.parametrize("campo", ["ref", "expediente", "titulo", "fuente"])
+def test_licitacion_publica_no_sale_sin_sus_campos_obligatorios(campo):
+    from shared.dto import LicitacionPublica
+
+    datos = {"ref": "r", "expediente": "X", "titulo": "T", "fuente": "placsp"}
+    del datos[campo]
+    with pytest.raises(pydantic.ValidationError) as exc:
+        LicitacionPublica(**datos)
+    assert [e["loc"] for e in exc.value.errors()] == [(campo,)]
+
+
 def test_licitacion_publica_optional_fields():
     from shared.dto import LicitacionPublica
 
@@ -158,7 +169,8 @@ def test_from_attributes_orm_compat():
         actualizado = None
         lotes: ClassVar[list[object]] = []
 
-    dto = LicitacionPublica.model_validate(FakeRow(), from_attributes=True)
+    # Sin `from_attributes=True` aquí: pasarlo valdría aunque el modelo lo perdiera.
+    dto = LicitacionPublica.model_validate(FakeRow())
     assert dto.ref == "ORM-001"
     assert dto.importe == pytest.approx(100.0)
 

@@ -71,48 +71,46 @@ def _organizacion_y_owner(nombre: str) -> tuple[int, int]:
 def test_export_feedback(tmp_db):
     db_mod, _ = tmp_db
     _seed_user_and_key(db_mod, user_id=7, key_id=70, key_hash="feedback-key")
+    _seed_user_and_key(db_mod, user_id=8, key_id=80, key_hash="feedback-key-otra")
     with connect() as c:
-        c.execute(
-            "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) VALUES (%s, %s, %s, %s, %s)",
-            ("EXP-001", 1, "good", 7, now_utc_iso()),
-        )
+        for expediente, user_id in (("EXP-001", 7), ("EXP-002", 8)):
+            c.execute(
+                "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (expediente, 1, "good", user_id, now_utc_iso()),
+            )
     from services.gdpr import export_feedback
 
-    rows = export_feedback(7)
-    assert len(rows) == 1
-    assert rows[0]["expediente"] == "EXP-001"
+    # Lo de la otra persona no sale en la descarga.
+    assert [r["expediente"] for r in export_feedback(7)] == ["EXP-001"]
 
 
 # ---------------------------------------------------------------------------
-# export_watchlist / export_audit_log
+# export_audit_log (export_watchlist: tests/test_gdpr_watchlist_cpv.py)
 # ---------------------------------------------------------------------------
-
-
-def test_export_watchlist_unknown_user_is_empty(tmp_db):
-    """Un usuario sin entradas exporta lista vacía (la tabla real es watchlist_cpv).
-
-    Histórico: este test se llamaba ``test_export_watchlist_returns_empty_gracefully``
-    y documentaba el bug de la tabla inexistente; el flujo real está cubierto en
-    ``tests/test_gdpr_watchlist_cpv.py``.
-    """
-    _db_mod, _ = tmp_db
-    from services.gdpr import export_watchlist
-
-    assert export_watchlist(999_999) == []
 
 
 def test_export_audit_log(tmp_db):
-    _db_mod, _ = tmp_db
+    """Solo lo propio, tanto por clave como por id; quien no tiene nada, lista vacía."""
+    db_mod, _ = tmp_db
+    _seed_user_and_key(db_mod, user_id=7, key_id=70, key_hash="audit-key")
+    _seed_user_and_key(db_mod, user_id=8, key_id=80, key_hash="audit-key-otra")
     with connect() as c:
-        c.execute(
-            "INSERT INTO audit_log (user_key, action, detail, created_at) VALUES (%s, %s, %s, %s)",
-            ("hash1", "login", "ok", now_utc_iso()),
-        )
+        for user_key, user_id, action in (
+            ("hash1", None, "login"),
+            ("clave-nueva", 7, "logout"),
+            ("hash2", 8, "ajena"),
+        ):
+            c.execute(
+                "INSERT INTO audit_log (user_key, user_id, action, detail, created_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (user_key, user_id, action, "ok", now_utc_iso()),
+            )
     from services.gdpr import export_audit_log
 
-    rows = export_audit_log("hash1")
-    assert len(rows) == 1
-    assert rows[0]["action"] == "login"
+    assert [r["action"] for r in export_audit_log("hash1")] == ["login"]
+    assert {r["action"] for r in export_audit_log("hash1", user_id=7)} == {"login", "logout"}
+    assert export_audit_log("nope") == []
 
 
 def test_el_export_lleva_las_llamadas_al_mcp_de_la_persona_y_de_nadie_mas(tmp_db):
@@ -127,13 +125,6 @@ def test_el_export_lleva_las_llamadas_al_mcp_de_la_persona_y_de_nadie_mas(tmp_db
 
     filas = export_account_data(yo)["auditoria_mcp"]
     assert [f["action"] for f in filas] == ["mcp.consultar_sql"]
-
-
-def test_export_audit_log_empty(tmp_db):
-    _db_mod, _ = tmp_db
-    from services.gdpr import export_audit_log
-
-    assert export_audit_log("nope") == []
 
 
 # ---------------------------------------------------------------------------
@@ -319,12 +310,11 @@ def test_revoke_all_api_keys_for_user(tmp_db):
 
 def test_set_key_expiry(tmp_db):
     db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, key_id=11, key_hash="exp1")
+    _seed_user_and_key(db_mod, user_id=11, key_id=11, key_hash="exp1")
+    _seed_user_and_key(db_mod, user_id=12, key_id=12, key_hash="exp2")
     from services.gdpr import set_key_expiry
 
     set_key_expiry(11, "2030-01-01T00:00:00Z")
     with connect() as c:
-        row = c.execute("SELECT expires_at FROM api_keys WHERE id = 11").fetchone()
-    # If expires_at column exists, should be set
-    if row:
-        assert row[0] == "2030-01-01T00:00:00Z" or row[0] is None
+        filas = c.execute("SELECT id, expires_at FROM api_keys").fetchall()
+    assert {f[0]: f[1] for f in filas} == {11: "2030-01-01T00:00:00Z", 12: _CADUCA}

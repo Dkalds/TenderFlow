@@ -322,6 +322,7 @@ def _abrir_stream_llm_ask(
     """Abre el stream del proveedor atribuyendo el presupuesto al principal y la organización."""
     from llm.budget import bind_budget_org, bind_budget_subject
     from llm.client import MAX_QUESTION_LEN, stream_llm_response
+    from services.modelos_llm import aptos
     from services.rag.citas import INSTRUCCIONES_CITAS
 
     keywords = [w for w in request.question.split() if len(w) > 3][:10]
@@ -347,6 +348,7 @@ def _abrir_stream_llm_ask(
         mode=contexto.mode,
         stop=stop,
         datos_calculados=contexto.datos_calculados,
+        reservas=aptos("etiquetado"),
     )
 
 
@@ -584,6 +586,7 @@ async def resumen_licitacion(
 
     from llm.budget import bind_budget_org, bind_budget_subject
     from llm.client import stream_llm_response
+    from services.modelos_llm import aptos
     from services.rag.resumen import (
         RESUMEN_CACHE_NAMESPACE,
         RESUMEN_CACHE_TTL_SECONDS,
@@ -657,6 +660,7 @@ async def resumen_licitacion(
                     mode="resumen",
                     max_tokens=RESUMEN_MAX_TOKENS,
                     stop=stop,
+                    reservas=aptos("etiquetado"),
                 )
                 for token in con_respaldo(stream, chunks, exigir=False):
                     parts.append(token)

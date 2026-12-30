@@ -26,6 +26,7 @@ from scraper.document_fetcher import (
     _extract_paginas,
     _tiene_texto,
 )
+from shared.object_store import ObjectStoreError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "documentos"
 
@@ -235,6 +236,32 @@ class TestFetchAndExtract:
             )
         assert resultado == "error"
         assert [nombre for nombre, _ in repo.marcas][-1] == "mark_error"
+
+    def test_con_el_almacen_caido_el_texto_se_extrae_igual(self, monkeypatch):
+        """Guardar el binario es best-effort: un corte del bucket no deja pliegos sin texto."""
+
+        class _AlmacenCaido:
+            enabled = True
+
+            def put(self, *_args: Any, **_kwargs: Any) -> None:
+                raise ObjectStoreError("bucket caído")
+
+        repo = _RepoDoble()
+        monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", lambda: repo)
+        monkeypatch.setattr(df, "get_object_store", _AlmacenCaido)
+        with patch.object(
+            df,
+            "_download_bytes",
+            return_value=(_fixture("pliego_con_texto.pdf"), CONTENT_TYPE_PDF),
+        ):
+            resultado = df.fetch_and_extract(
+                {"id": 9, "uri": "https://x/p.pdf", "source_hash": None, "blob_key": None}
+            )
+
+        assert resultado == "extracted"
+        nombres = [nombre for nombre, _ in repo.marcas]
+        assert "mark_extracted" in nombres
+        assert "mark_blob" not in nombres
 
 
 class TestFichaBajoDemanda:

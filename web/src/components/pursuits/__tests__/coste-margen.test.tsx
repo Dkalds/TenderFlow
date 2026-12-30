@@ -9,10 +9,11 @@ const h = vi.hoisted(() => ({
   error: null as Error | null,
   escribe: true,
   guardar: vi.fn(),
+  refetch: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-pursuit-costes", () => ({
-  usePursuitCostes: () => ({ data: h.coste, isPending: false, error: h.error, refetch: vi.fn() }),
+  usePursuitCostes: () => ({ data: h.coste, isPending: false, error: h.error, refetch: h.refetch }),
   useGuardarCostes: () => ({ mutate: h.guardar, isPending: false }),
 }));
 vi.mock("@/hooks/use-organization", () => ({ usePuedeEscribir: () => h.escribe }));
@@ -34,6 +35,7 @@ beforeEach(() => {
   h.error = null;
   h.escribe = true;
   h.guardar.mockReset();
+  h.refetch.mockReset();
 });
 
 describe("CosteMargenPanel", () => {
@@ -168,6 +170,8 @@ describe("CosteMargenPanel", () => {
     h.error = new Error("sin red");
     montar();
     expect(screen.getByText("No se pudo cargar el coste de la oferta")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(h.refetch).toHaveBeenCalledTimes(1);
   });
 });
 

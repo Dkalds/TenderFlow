@@ -18,6 +18,9 @@ const data: Row[] = [
   { name: "Alpha", value: 1 },
 ];
 
+/** La primera columna, en el orden en que están las filas. */
+const nombres = () => screen.getAllByText(/^(Alpha|Beta)$/).map((celda) => celda.textContent);
+
 describe("DataTable", () => {
   it("renders headers and a row per data item", () => {
     render(<DataTable columns={columns} data={data} />);
@@ -38,8 +41,10 @@ describe("DataTable", () => {
     expect(header.getAttribute("aria-sort")).toBe("none");
     fireEvent.click(header);
     expect(header.getAttribute("aria-sort")).toBe("ascending");
+    expect(nombres()).toEqual(["Alpha", "Beta"]);
     fireEvent.click(header);
     expect(header.getAttribute("aria-sort")).toBe("descending");
+    expect(nombres()).toEqual(["Beta", "Alpha"]);
   });
 
   it("toggles sorting via the keyboard (Enter)", () => {
@@ -49,6 +54,11 @@ describe("DataTable", () => {
     expect(header.getAttribute("aria-sort")).toBe("none");
     fireEvent.keyDown(header, { key: "Enter" });
     expect(header.getAttribute("aria-sort")).toBe("descending");
+    expect(nombres()).toEqual(["Beta", "Alpha"]);
+    // Los datos ya venían en orden descendente: solo el segundo Enter mueve filas.
+    fireEvent.keyDown(header, { key: "Enter" });
+    expect(header.getAttribute("aria-sort")).toBe("ascending");
+    expect(nombres()).toEqual(["Alpha", "Beta"]);
   });
 });
 

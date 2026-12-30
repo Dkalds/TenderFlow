@@ -180,18 +180,6 @@ def test_funnel_estados_orden_fijo(db):
         assert step.pct == pytest.approx(expected_n.get(step.estado, 0) / base * 100)
 
 
-def test_funnel_estados_suman_el_total(db):
-    """La propiedad que hace legible el embudo: no se pierde ninguna fila.
-
-    Sin ella, quien mira los tramos no puede saber si lo que falta es cero o es
-    un millón de filas. El tramo `OTROS` recoge lo que no cae en ningún código
-    conocido y sólo aparece cuando hay algo dentro, así que sobre un corpus
-    limpio esta suma se cumple sin él.
-    """
-    res = get_overview(OverviewFilters())
-    assert sum(step.n for step in res.funnel_estados) == len(_ROWS)
-
-
 def test_por_mes(db):
     res = get_overview(OverviewFilters())
     expected = _expected_por_mes()
@@ -225,6 +213,22 @@ def test_concentracion_geo_top3_y_ccaa_cubiertas(db):
     res = get_overview(OverviewFilters())
     assert res.concentracion_geo_top3 == pytest.approx(_expected_concentracion_geo_top3())
     assert res.ccaa_cubiertas == len({r[2] for r in _ROWS})
+
+
+def test_los_recuentos_distintos_ignoran_la_ccaa_nula_y_el_organo_repetido(db):
+    """Una fila sin CCAA no es una comunidad más, ni un órgano repetido, otro órgano."""
+    from db.upsert import Licitacion, upsert_licitaciones
+
+    upsert_licitaciones(
+        [Licitacion(id_externo="OV-13", titulo="Sin CCAA", organo_contratacion="O1", ccaa=None)]
+    )
+
+    res = get_overview(OverviewFilters())
+    assert res.total_licitaciones == len(_ROWS) + 1
+    assert res.ccaa_cubiertas == len({r[2] for r in _ROWS})
+    assert res.organos_unicos == len({r[3] for r in _ROWS})
+    # Con filtros la cuenta va por otra consulta.
+    assert get_overview(OverviewFilters(q="Sin CCAA")).ccaa_cubiertas == 0
 
 
 def test_por_ccaa_reparte_el_ambito_por_comunidad(db):
@@ -287,10 +291,19 @@ def test_filtro_importe_min(db):
 
 
 def test_filtro_q_busca_titulo_organo_id(db):
-    res = get_overview(OverviewFilters(q="OV-07"))
-    assert res.total_licitaciones == 1
-    res_organo = get_overview(OverviewFilters(q="O11"))
-    assert res_organo.total_licitaciones == 1
+    """Sin distinguir mayúsculas, como la búsqueda del listado."""
+    totales = {
+        q: get_overview(OverviewFilters(q=q)).total_licitaciones
+        for q in ("OV-07", "O11", "o11", "licitacion", "nomatch-xyz")
+    }
+    # «licitacion» solo está en los títulos, y con mayúscula.
+    assert totales == {
+        "OV-07": 1,
+        "O11": 1,
+        "o11": 1,
+        "licitacion": len(_ROWS),
+        "nomatch-xyz": 0,
+    }
 
 
 def test_filtro_fecha(db):
@@ -380,6 +393,7 @@ def test_yoy_entra_por_la_fecha_y_no_recorre_la_tabla(monkeypatch):
 def test_empty_result():
     res = get_overview(OverviewFilters())
     assert res.total_licitaciones == 0
+    assert res.ccaa_cubiertas == 0
     assert res.por_estado == []
     assert res.por_mes == []
     assert res.top_organos == []

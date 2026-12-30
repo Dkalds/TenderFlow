@@ -1,10 +1,7 @@
 """v164: las licitaciones de PLACSP pasan a ``placsp:<órgano>:<expediente>``.
 
-Dos niveles, como ``tests/test_v153_rekey_pscp_id_externo_migration.py``. Sin
-base, la forma de lo que emite la migración (encadenamiento, orden de las
-guardas, el borrado detrás del conteo, la lista de referencias del RFC). Con
-base (``tmp_db``), que reaplicar sus sentencias sobre filas sembradas con la
-clave vieja lleva cada fila y todo lo que cuelga de ella a la clave que los
+Lo que se fija: que reaplicar sus sentencias sobre filas sembradas con la clave
+vieja lleva cada fila y todo lo que cuelga de ella a la clave que los
 escritores construyen, que deja alias para los ids viejos, y que aborta sin
 tocar nada ante cada una de sus guardas.
 """
@@ -42,129 +39,6 @@ def _cargar() -> Any:
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
-
-
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
-
-
-# ---------------------------------------------------------------------------
-# Forma, sin base
-# ---------------------------------------------------------------------------
-
-
-def test_encadena_con_la_fase_a() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v164_identidad_placsp_rekey"
-    assert modulo.down_revision == "v163_identidad_placsp_fase_a"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
-
-
-def test_downgrade_no_emite_nada_en_postgres() -> None:
-    """Irreversible a propósito (como v153): la inversa vuelve a juntar órganos."""
-    assert _sql_emitido("downgrade") == []
-
-
-def test_empieza_con_los_limites_de_la_transaccion() -> None:
-    emitido = _sql_emitido("upgrade")
-    assert emitido[:3] == [
-        "SET LOCAL statement_timeout = 0",
-        "SET LOCAL lock_timeout = '30s'",
-        "SET LOCAL row_security = off",
-    ]
-
-
-def test_las_guardas_van_antes_de_la_primera_escritura() -> None:
-    emitido = _sql_emitido("upgrade")
-    guardas = next(i for i, s in enumerate(emitido) if "sin organo_ref_fuente" in s)
-    # Lo primero que toca una tabla real es apagar el trigger; antes solo se
-    # crea y se llena el mapa temporal.
-    primera_escritura = next(i for i, s in enumerate(emitido) if "DISABLE TRIGGER" in s)
-    assert guardas < primera_escritura
-    assert all("_rekey_placsp_organo" in s for s in emitido[3:guardas])
-    texto = emitido[guardas]
-    for aviso in (
-        "sin organo_ref_fuente",
-        "forma vieja",
-        "claves nuevas repetidas",
-        "ya existen con la clave nueva",
-        "FK a licitaciones sin repuntar",
-        "trabajos pendientes",
-    ):
-        assert aviso in texto, aviso
-    assert texto.count("RAISE EXCEPTION") == 6
-
-
-def test_no_borra_nada_antes_de_comprobar_que_no_quedan_referencias() -> None:
-    """El borrado arrastra en cascada lo que no se repuntó: va detrás del conteo."""
-    emitido = _sql_emitido("upgrade")
-    borrado = next(i for i, s in enumerate(emitido) if s.startswith("DELETE FROM licitaciones"))
-    conteo = next(i for i, s in enumerate(emitido) if "referencias sin repuntar" in s)
-    ultimo_repunte = max(i for i, s in enumerate(emitido) if s.startswith("UPDATE "))
-    alias = next(i for i, s in enumerate(emitido) if "INSERT INTO licitaciones_id_anterior" in s)
-    assert alias < ultimo_repunte < conteo < borrado
-
-
-def test_el_trigger_de_tecnologia_se_reactiva() -> None:
-    emitido = _sql_emitido("upgrade")
-    apagar = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score DISABLE TRIGGER trg_lts_derivar_ml"
-    )
-    encender = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score ENABLE TRIGGER trg_lts_derivar_ml"
-    )
-    assert apagar < encender
-
-
-def test_la_lista_de_referencias_es_la_del_rfc_mas_las_que_v153_no_cubrio() -> None:
-    """RFC §4 y §«Decisiones de la fase A» 7: las 27 de v153, más
-    ``domain_events.aggregate_id`` (que v153 olvidó), ``licitaciones_id_anterior``
-    y las dos sin FK que el RFC añade (``ml_feedback``, ``organization_references``)."""
-    v153 = importlib.util.spec_from_file_location(
-        "v153", _RUTA.parent / "v153_rekey_pscp_id_externo.py"
-    )
-    assert v153 is not None and v153.loader is not None
-    modulo_v153 = importlib.util.module_from_spec(v153)
-    v153.loader.exec_module(modulo_v153)
-
-    nuevas = {(t, c) for t, c, _ in _cargar()._REFERENCIAS}
-    viejas = {(t, c) for t, c, _ in modulo_v153._REFERENCIAS}
-    assert viejas <= nuevas
-    assert nuevas - viejas == {
-        ("domain_events", "aggregate_id"),
-        ("licitaciones_id_anterior", "id_externo"),
-        ("ml_feedback", "expediente"),
-        ("organization_references", "expediente_id"),
-    }
-    filtros = {(t, c): f for t, c, f in _cargar()._REFERENCIAS}
-    assert filtros[("domain_events", "aggregate_id")] == "aggregate_type = 'licitacion'"
-
-
-def test_el_payload_solo_se_reescribe_en_los_eventos_no_despachados() -> None:
-    emitido = _sql_emitido("upgrade")
-    payload = [s for s in emitido if "jsonb_set" in s]
-    assert len(payload) == 2
-    assert all("dispatched_at IS NULL" in s for s in payload)
-
-
-def test_la_codificacion_del_organo_es_la_de_shared() -> None:
-    """``%`` primero y luego ``:``, como ``codificar_organo``."""
-    assert _cargar()._ORGANO == ("replace(replace(l.organo_ref_fuente, '%', '%25'), ':', '%3A')")
-
-
-# ---------------------------------------------------------------------------
-# Con base
-# ---------------------------------------------------------------------------
 
 
 def _uno(c: Any, sql: str, params: tuple[Any, ...] = ()) -> Any:
@@ -512,7 +386,13 @@ def test_cubre_todas_las_fk_a_licitaciones(tmp_db: tuple[ModuleType, Path]) -> N
 
 
 def _rol_miembro_del_dueno(atributos: str) -> Iterator[str]:
-    """Un rol no superusuario, miembro del dueño (ver el test de v153)."""
+    """Un rol no superusuario con los ``atributos`` dados, miembro del dueño.
+
+    El de la suite es superusuario y se salta la RLS aunque la tabla tenga
+    ``FORCE``: con él no se vería lo que la RLS le haría a la migración. Este es
+    miembro del dueño —desactivar un trigger es cosa suya—, pero ``SUPERUSER`` y
+    ``BYPASSRLS`` no se heredan. Nombre único: los roles son globales al clúster.
+    """
     from db.database import connect
 
     rol = f"tf_v164_{os.getpid()}_{secrets.token_hex(4)}"

@@ -1,4 +1,4 @@
-"""Tests para db/connection.py — helpers de fecha, safe_pragma y connect."""
+"""Tests para db/connection.py — helpers de fecha, connect y pool."""
 
 from __future__ import annotations
 
@@ -23,16 +23,6 @@ def test_now_utc_returns_utc_datetime():
     assert result.tzinfo == UTC
 
 
-def test_now_utc_iso_returns_iso_string():
-    from db.connection import now_utc_iso
-
-    result = now_utc_iso()
-    assert isinstance(result, str)
-    # Debe ser parseable como datetime ISO
-    parsed = datetime.fromisoformat(result)
-    assert parsed.tzinfo is not None
-
-
 def test_now_utc_iso_is_recent():
     from db.connection import now_utc_iso
 
@@ -45,27 +35,6 @@ def test_now_utc_iso_is_recent():
 
 
 # ── connect / connect_read ────────────────────────────────────────────────────
-
-
-def test_connect_returns_working_connection(tmp_db):
-    """connect() devuelve una conexión con la que se puede hacer SELECT."""
-    db_mod, _ = tmp_db
-
-    with db_mod.connect() as conn:
-        result = conn.execute("SELECT 1").fetchone()
-        assert result is not None
-        assert result[0] == 1
-
-
-def test_connect_read_returns_working_connection(tmp_db):
-    """connect_read() devuelve una conexión que puede leer."""
-    _db_mod, _ = tmp_db
-    from db.connection import connect_read
-
-    with connect_read() as conn:
-        result = conn.execute("SELECT 1").fetchone()
-        assert result is not None
-        assert result[0] == 1
 
 
 def test_connect_read_after_write(tmp_db):
@@ -136,12 +105,10 @@ def test_un_proceso_que_no_cierra_el_pool_sale_sin_esperar_a_sus_hilos(tmp_db):
 
 # ── Convención de paramstyle (el shim qmark se retiró en 2026-08) ────────────
 #
-# Los tests de `_translate_qmarks` desaparecen con la función: el SQL del
-# proyecto se escribe ya en el paramstyle de psycopg3 y no hay traducción en
-# runtime que verificar. Lo que sigue habiendo que garantizar es la propiedad
-# que aquel shim aseguraba de rebote y que causó un bug de producción
-# (ADR-018): un `%` literal dentro de una sentencia CON parámetros tiene que ir
-# doblado, o psycopg lo lee como inicio de placeholder.
+# Lo que hay que garantizar es la propiedad que aquel shim aseguraba de rebote y
+# que causó un bug de producción (ADR-018): un `%` literal dentro de una
+# sentencia CON parámetros tiene que ir doblado, o psycopg lo lee como inicio de
+# placeholder.
 
 
 def test_like_con_porcentaje_literal_y_parametros(tmp_db):

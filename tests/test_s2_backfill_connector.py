@@ -178,20 +178,19 @@ def _correr_bucle(**kwargs: Any) -> list[str]:
 
 
 def test_el_bucle_bulk_construye_un_conector_por_mes_reciente() -> None:
-    with patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2026, 9), (2026, 8)]):
+    with patch(
+        "scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2026, 9), (2026, 8)]
+    ) as meses:
         assert _correr_bucle(months=2) == ["bulk_202609", "bulk_202608"]
+    meses.assert_called_once_with(2, desde=None, hasta=None)
 
 
 def test_el_bucle_de_backfill_recorre_el_rango_completo() -> None:
-    with patch(
-        "scheduler.pipeline_carriles.meses_a_procesar",
-        return_value=[(2025, 12), (2026, 1), (2026, 2)],
-    ):
-        assert _correr_bucle(desde=(2025, 12)) == [
-            "bulk_202512",
-            "bulk_202601",
-            "bulk_202602",
-        ]
+    assert _correr_bucle(desde=(2025, 12), hasta=(2026, 2)) == [
+        "bulk_202512",
+        "bulk_202601",
+        "bulk_202602",
+    ]
 
 
 def test_un_mes_que_revienta_no_aborta_los_siguientes() -> None:

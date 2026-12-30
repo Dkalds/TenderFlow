@@ -1,11 +1,9 @@
-"""`_MaxBodyMiddleware` real ante cuerpos que llegan troceados y sin `Content-Length`.
+"""`_MaxBodyMiddleware`: el tope del cuerpo, con `Content-Length` y sin él.
 
-`test_unit_maxbody_middleware.py` prueba una copia del middleware escrita dentro
-del propio test, no la clase de `api.middleware`. Aquí se prueba la clase real
-por su camino lento (`limiting_receive`, que suma los bytes mensaje a mensaje).
-Es el único que limita un cuerpo sin `Content-Length`, porque el camino rápido
-solo mira esa cabecera: el caso de un cliente que manda el cuerpo con
-`Transfer-Encoding: chunked`.
+El camino rápido solo mira esa cabecera y rechaza sin leer nada. Casi todo el
+fichero prueba el lento (`limiting_receive`, que suma los bytes mensaje a
+mensaje), el único que limita un cuerpo sin `Content-Length`: el caso de un
+cliente que manda el cuerpo con `Transfer-Encoding: chunked`.
 
 Casi todo se habla en ASGI directamente y no con `TestClient`: el de Starlette
 junta en un único mensaje `http.request` el cuerpo que se le da por trozos, y lo
@@ -112,6 +110,37 @@ def _inicios(enviados: list[Message]) -> list[Message]:
 
 
 _CUERPO_413: Message = {"type": "http.response.body", "body": _MaxBodyMiddleware._413_BODY}
+
+
+@pytest.mark.parametrize(
+    ("content_length", "status", "lecturas"),
+    [(LIMITE + 1, 413, 0), (LIMITE, 200, 1)],
+    ids=["un_byte_de_mas", "justo_el_limite"],
+)
+def test_el_content_length_se_rechaza_sin_leer_el_cuerpo(
+    content_length: int, status: int, lecturas: int
+) -> None:
+    """El camino rápido: con un byte de más no se lee nada; el límite exacto pasa."""
+    leidos: list[int] = []
+    enviados: list[Message] = []
+
+    async def receive() -> Message:
+        leidos.append(1)
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(mensaje: Message) -> None:
+        enviados.append(mensaje)
+
+    scope: Scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "headers": [(b"content-length", str(content_length).encode())],
+    }
+    asyncio.run(_MaxBodyMiddleware(_AppQueLeeTodo())(scope, receive, send))
+
+    assert [m["status"] for m in _inicios(enviados)] == [status]
+    assert len(leidos) == lecturas
 
 
 _RUTA_ADJUNTOS = "/api/v1/pursuits/7/adjuntos"
