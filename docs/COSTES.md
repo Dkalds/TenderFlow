@@ -165,6 +165,16 @@ por versión del extractor, cuando cambian los documentos si el fallo era de
 ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Cambia
 qué fichas se pagan, no cuántas: el número lo sigue fijando `PLIEGO_FACTS_BATCH`.
 
+Desde el 2026-12-30 el cierre de cada pasada pide además la ficha de lo que
+saldrá en el resumen diario y aún no la tiene
+(`services/digest_pliego.py::pedir_fichas_que_faltan`), con un tope de
+`MAX_FICHAS_POR_PASADA` (10) y fuera del lote nocturno. Entre el 1 de noviembre
+y el 29 de diciembre casaron con una regla 42 licitaciones, 7 el día que más, sin
+contar un alta de 141: a la cota de 0,016 USD, como mucho 0,11 USD nocionales
+en uno de esos días y 0,96 con seis pasadas llenas, sin contar los reintentos de
+la cola (hasta dos por ficha que falle). La hace la API, así que cuenta en su
+`LLM_BUDGET_USD_MONTHLY`; `PLIEGO_FACTS_ENABLED` no la apaga.
+
 | Concepto | Valor |
 |---|---|
 | Coste por ficha medido (USD, con fecha) | **por medir** tras la primera semana con Redis compartido |

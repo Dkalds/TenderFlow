@@ -614,6 +614,7 @@ def extract_fact_sheet_on_demand(
     licitacion_id: str,
     *,
     model: str = DEFAULT_MODEL,
+    ultimo_intento: bool = True,
 ) -> TenderFactSheetRecord:
     """Ficha bajo demanda: trae los pliegos que falten y extrae después.
 
@@ -640,7 +641,7 @@ def extract_fact_sheet_on_demand(
             licitacion_id=licitacion_id,
             reintentable=bool(fetched.get("skipped")) and not fetched.get("error"),
         )
-    return extract_fact_sheet(licitacion_id, model=model)
+    return extract_fact_sheet(licitacion_id, model=model, ultimo_intento=ultimo_intento)
 
 
 _SIN_TEXTO = "No hay texto por página disponible para extraer la ficha"
@@ -932,8 +933,13 @@ def extract_fact_sheet(
     licitacion_id: str,
     *,
     model: str = DEFAULT_MODEL,
+    ultimo_intento: bool = True,
 ) -> TenderFactSheetRecord:
-    """Extrae, valida citas y persiste la ficha vigente de una licitación."""
+    """Extrae, valida citas y persiste la ficha vigente de una licitación.
+
+    Un fallo solo suma al tope de reintentos del lote nocturno si
+    ``ultimo_intento``: los que la cola va a repetir en segundos no lo agotan.
+    """
     documentos = DocumentosRepository()
     sheets = TenderFactSheetsRepository()
     pages = documentos.list_pages_by_licitacion(licitacion_id)
@@ -975,6 +981,7 @@ def extract_fact_sheet(
             field_count=0,
             evidence_count=0,
             error_detail=str(exc)[:2000],
+            cuenta_intento=ultimo_intento,
         )
         raise
 
@@ -1006,6 +1013,7 @@ def run_background_extraction(
     model: str,
     budget_subject: str | None = None,
     budget_org: str | None = None,
+    ultimo_intento: bool = True,
 ) -> bool:
     """Cuerpo del BackgroundTask de ``POST …/ficha-pliego/extract-async``.
 
@@ -1033,7 +1041,9 @@ def run_background_extraction(
     # del usuario: el tope diario por organización (C2.9) nunca lo vería.
     bind_budget_org(budget_org)
     try:
-        record = extract_fact_sheet_on_demand(licitacion_id, model=model)
+        record = extract_fact_sheet_on_demand(
+            licitacion_id, model=model, ultimo_intento=ultimo_intento
+        )
     except ValidationError:
         # extract_fact_sheet ya persistió el estado failed con su detalle.
         log.warning("fact_sheet_background_validation_failed", licitacion_id=licitacion_id)
@@ -1050,6 +1060,8 @@ def run_background_extraction(
                 field_count=0,
                 evidence_count=0,
                 error_detail=str(exc)[:2000],
+                # El resto ya lo guardó y lo contó `extract_fact_sheet`.
+                cuenta_intento=ultimo_intento and isinstance(exc, SinPaginasError),
             )
         except Exception:
             # El contrato de esta función es «nunca lanza»: si ni el estado
