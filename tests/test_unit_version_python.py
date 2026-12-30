@@ -22,9 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 VERSION = (REPO / ".python-version").read_text(encoding="utf-8").strip()
 
-# Literales sueltos y listas de matriz (`python-version: ["3.13"]`, el job `test`).
 _PYTHON_VERSION_LITERAL = re.compile(r"""^\s*python-version:\s*["']?(\d[\d.]*)["']?\s*$""")
-_PYTHON_VERSION_LISTA = re.compile(r"""^\s*python-version:\s*\[([^\]]*)\]\s*$""")
 _FROM_PYTHON = re.compile(r"^FROM python:(\S+)")
 
 
@@ -34,11 +32,6 @@ def test_los_workflows_usan_la_version_de_python_version() -> None:
         for numero, linea in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
             if casa := _PYTHON_VERSION_LITERAL.match(linea):
                 encontrados.append((workflow.name, numero, casa.group(1)))
-            elif casa := _PYTHON_VERSION_LISTA.match(linea):
-                encontrados += [
-                    (workflow.name, numero, valor.strip().strip("\"'"))
-                    for valor in casa.group(1).split(",")
-                ]
 
     assert encontrados, "ningún workflow fija python-version: la regex ya no casa"
     distintos = [

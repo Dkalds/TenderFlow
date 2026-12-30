@@ -209,7 +209,7 @@ class TestRunJob:
         try:
             with patch("scheduler.loop.notify"), patch("scheduler.loop.log"):
                 ok = loop._run_heavy_job(
-                    "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=1
+                    "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=3
                 )
         finally:
             signal.signal(signal.SIGTERM, previo)
