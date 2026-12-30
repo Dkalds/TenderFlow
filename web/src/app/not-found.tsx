@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Costa } from "@/app/(publico)/_components/costa";
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import { CTA_PRIMARIO, CTA_SECUNDARIO } from "@/app/(publico)/_components/piel-publica";
 import { Puerta } from "@/app/(publico)/_components/puerta";
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
  */
 export default function RootNotFound() {
   return (
-    <MarcoPuerta>
+    <MarcoPuerta fondo={<Costa tierra className="-z-10 mt-auto hidden translate-x-[8%] translate-y-[6%] lg:block" />}>
       <Puerta
         titulo="Esta página no existe"
         lede="Error 404. Puede que el enlace sea antiguo o que la dirección esté mal escrita."

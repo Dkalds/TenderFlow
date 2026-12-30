@@ -42,6 +42,7 @@ from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.publico import FilaLicitacionPublica, FilaLotePublico, PublicoRepository
 from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
+from services.classification import CPV_NAMES
 from shared.dto import LicitacionPublica, LotePublico, Pagina, PgDateTime
 from shared.fuentes import FUERA_DE_ALCANCE, REGISTERED_SOURCES, VIA_DE_ENTRADA_FUERA_DE_ALCANCE
 from shared.identidad_placsp import expediente_natural
@@ -312,6 +313,8 @@ class HubCcaa(BaseModel):
     slug: str
     nombre: str
     total: int = Field(ge=0)
+    #: De ``total``, los que admiten ofertas ahora. Campo ADITIVO.
+    en_plazo: int | None = Field(default=None, ge=0)
 
 
 class HubCpv(BaseModel):
@@ -319,6 +322,9 @@ class HubCpv(BaseModel):
 
     codigo: str
     total: int = Field(ge=0)
+    #: ``None`` si ``CPV_NAMES`` no lo nombra: no se le pone el de su familia.
+    #: Campo ADITIVO.
+    nombre: str | None = None
 
 
 class HubOrgano(BaseModel):
@@ -343,6 +349,10 @@ class Hubs(BaseModel):
     #: llegan al umbral del índice, del de más anuncios al de menos. Lo anuncia
     #: el sitemap. Solo slugs, que ya viajan en cada anuncio (``organo_slug``).
     organo_slugs: list[str] = Field(default_factory=list)
+    #: Campo ADITIVO: expedientes publicables que admiten ofertas ahora, también
+    #: los que no tienen comunidad o la tienen bajo el umbral. Por eso no es la
+    #: suma de ``ccaa``, y por eso lo da la API.
+    en_plazo: int | None = Field(default=None, ge=0)
 
 
 class _InstantaneaHubs(NamedTuple):
@@ -377,13 +387,27 @@ def _cargar_hubs() -> _InstantaneaHubs:
         ccaa = _repo.hubs_ccaa()
         cpv = _repo.hubs_cpv()
         organo = _repo.organos_publicos()
+        en_plazo = {str(h["slug"]): int(h["total"]) for h in _repo.en_plazo_por_ccaa()}
         return _InstantaneaHubs(
             hubs=Hubs(
                 ccaa=[
-                    HubCcaa(slug=str(h["slug"]), nombre=str(h["nombre"]), total=int(h["total"]))
+                    HubCcaa(
+                        slug=str(h["slug"]),
+                        nombre=str(h["nombre"]),
+                        total=int(h["total"]),
+                        en_plazo=en_plazo.get(str(h["slug"]), 0),
+                    )
                     for h in ccaa
                 ],
-                cpv=[HubCpv(codigo=str(h["codigo"]), total=int(h["total"])) for h in cpv],
+                cpv=[
+                    HubCpv(
+                        codigo=str(h["codigo"]),
+                        total=int(h["total"]),
+                        nombre=CPV_NAMES.get(str(h["codigo"])),
+                    )
+                    for h in cpv
+                ],
+                en_plazo=sum(en_plazo.values()),
                 organo=[
                     HubOrgano(slug=str(h["slug"]), nombre=str(h["nombre"]), total=int(h["total"]))
                     for h in organo

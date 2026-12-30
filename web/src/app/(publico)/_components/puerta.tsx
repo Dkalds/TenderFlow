@@ -2,13 +2,13 @@
  * Lo que se viene a hacer en la puerta: `/login`, `/restablecer-contrasena`,
  * `/verificar-correo` y el 404 raíz. Titular, una línea de entrada y el
  * formulario, centrados en la mitad clara de la pantalla; la otra mitad —la
- * marca y el mapa— la pone `MarcoPuerta` desde el servidor.
+ * marca y su fondo— la pone `MarcoPuerta`.
  *
  * El formulario va sin caja: la mitad entera ya es su panel.
  *
  * Una sola animación de entrada, la del panel (200 ms): es una pantalla que se
- * ve una vez por sesión. El orden de tabulación es el visual: logo, panel y lo
- * que cuelga debajo.
+ * ve una vez por sesión. El orden de tabulación es el visual: logo, pausa del
+ * fondo, panel y lo que cuelga debajo.
  *
  * Sin `"use client"`: la monta tanto el 404 raíz (servidor) como el login
  * (cliente). `main#main-content` con `tabIndex={-1}` es el destino del enlace

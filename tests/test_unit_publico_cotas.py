@@ -28,7 +28,16 @@ _HUBS = "/api/v1/publico/hubs"
 def repo(monkeypatch: pytest.MonkeyPatch) -> Iterator[Mock]:
     falso = Mock()
     falso.hubs_ccaa.return_value = [_HUB_CCAA]
-    falso.hubs_cpv.return_value = []
+    # Uno sin comunidad y otro en una bajo el umbral: solo salen en el total.
+    falso.en_plazo_por_ccaa.return_value = [
+        {"slug": "comunidad-de-madrid", "total": 2},
+        {"slug": "", "total": 1},
+        {"slug": "ceuta", "total": 1},
+    ]
+    falso.hubs_cpv.return_value = [
+        {"codigo": "72000000", "total": 9},
+        {"codigo": "79999999", "total": 4},
+    ]
     falso.organos_publicos.return_value = [
         {**_HUB_ORGANO, "con_hub": True},
         {**_ORGANO_SIN_HUB, "con_hub": False},
@@ -63,7 +72,12 @@ def test_los_hubs_se_leen_una_vez_para_varias_visitas(cliente: TestClient, repo:
     assert cliente.get(_HUBS).json() == primera
     _listar(cliente, "organo=ayuntamiento-de-segovia")
 
-    assert primera["ccaa"] == [_HUB_CCAA]
+    assert primera["ccaa"] == [{**_HUB_CCAA, "en_plazo": 2}]
+    assert primera["en_plazo"] == 4, "cuenta también lo que no tiene página de comunidad"
+    assert [h["nombre"] for h in primera["cpv"]] == [
+        "Servicios TI: consultoría, desarrollo, internet",
+        None,
+    ]
     # El índice pide umbral; `organo_slugs`, que va al sitemap, es toda página de órgano.
     assert primera["organo"] == [_HUB_ORGANO]
     assert primera["organo_slugs"] == ["ayuntamiento-de-segovia", "ayuntamiento-de-sepulveda"]

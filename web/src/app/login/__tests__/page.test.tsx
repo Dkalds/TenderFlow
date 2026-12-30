@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(q
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ useSession: () => sesion.actual }));
 
+import { FondoParticulas } from "@/app/(publico)/_components/fondo-particulas";
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
@@ -59,10 +60,10 @@ function darseDeAlta(clave = CLAVE, confirmacion = clave) {
 }
 
 describe("lo que se ofrece", () => {
-  it("la puerta: titular, logo a la portada, destino del enlace de salto y sin fondo en movimiento", () => {
+  it("la puerta: titular, logo a la portada, destino del enlace de salto y fondo en movimiento", () => {
     // El logo es del marco, que monta el layout de la ruta.
     render(
-      <MarcoPuerta>
+      <MarcoPuerta fondo={<FondoParticulas />}>
         <LoginPage />
       </MarcoPuerta>,
     );
@@ -70,7 +71,9 @@ describe("lo que se ofrece", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Entra en TenderFlow" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");
     expect(document.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
-    expect(document.querySelector("canvas")).toBeNull();
+    // El fondo en movimiento va en el marco, nunca detrás del formulario.
+    expect(document.querySelector("header canvas")).not.toBeNull();
+    expect(document.querySelector("main canvas")).toBeNull();
   });
 
   it("Google va antes que el formulario, y sin bandera de entorno no hay Microsoft", () => {
@@ -97,7 +100,7 @@ describe("lo que se ofrece", () => {
       "href",
       "/restablecer-contrasena",
     );
-    expect(screen.getByText(/el acceso es por invitación/i)).toBeInTheDocument();
+    expect(screen.getByText(/para entrar hace falta el acceso concedido/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Solicita acceso para tu equipo" })).toHaveAttribute(
       "href",
       "/#solicitar-acceso",
@@ -116,7 +119,7 @@ describe("lo que se ofrece", () => {
       "/#solicitar-acceso",
     );
     // La nota del acceso no se repite debajo con el mismo enlace.
-    expect(screen.queryByText(/el acceso es por invitación/i)).toBeNull();
+    expect(screen.queryByText(/para entrar hace falta el acceso concedido/i)).toBeNull();
   });
 
   it("el ojo alterna entre ocultar y mostrar la contraseña", () => {

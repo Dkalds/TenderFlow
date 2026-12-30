@@ -128,6 +128,11 @@ def borrar_semilla_dev() -> None:
             "DELETE FROM predicciones_baja WHERE licitacion_id IN "
             "(SELECT id_externo FROM licitaciones WHERE fuente='seed')"
         )
+        # Sin `ON DELETE CASCADE`: una fila del seed que cambió alguna vez frenaba el reset.
+        c.execute(
+            "DELETE FROM licitaciones_history WHERE id_externo IN "
+            "(SELECT id_externo FROM licitaciones WHERE fuente='seed')"
+        )
         c.execute("DELETE FROM adjudicaciones WHERE licitacion_id LIKE 'SEED-%'")
         c.execute("DELETE FROM licitaciones WHERE fuente='seed'")
 

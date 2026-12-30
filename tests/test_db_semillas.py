@@ -14,7 +14,9 @@ from db.semillas import (
 )
 from db.sql_fragments import TECHNOLOGY_OBSERVED_SQL
 from db.upsert import Licitacion, upsert_licitaciones
+from db.users import create_user
 from scripts.backfill_universo_negativos import main as backfill_universo_negativos
+from scripts.seed_dev import step_comparables, step_licitaciones
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -135,7 +137,32 @@ def test_predicciones_demo_se_actualizan_y_el_reset_las_borra() -> None:
 
     assert _ids("SELECT round(p50::numeric, 2) FROM predicciones_baja") == {"0.30"}
 
+    # Con historial, como cualquier fila que cambió entre dos siembras: su FK no va en cascada.
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_history "
+            "(id_externo, captured_at, snapshot_json, changed_fields) "
+            "VALUES ('SEED-1', '2026-01-02', '{}', 'estado')"
+        )
+
     borrar_semilla_dev()
 
     assert _ids("SELECT licitacion_id FROM predicciones_baja") == set()
     assert _ids("SELECT id_externo FROM licitaciones WHERE fuente = 'seed'") == set()
+
+
+def test_los_comparables_dan_historico_y_se_borran_con_la_semilla() -> None:
+    """Lo que enseñan las capturas de la portada, y que el reset lo recoge entero."""
+    usuario = create_user(email="demo@example.test", password_hash="x")  # pragma: allowlist secret
+    step_licitaciones()
+    step_comparables(usuario)
+
+    adjudicados = _ids("SELECT licitacion_id FROM adjudicaciones")
+    assert {i.rsplit("-", 1)[0] for i in adjudicados} == {"SEED-COMP"}
+    assert _ids("SELECT licitacion_id FROM tender_fact_sheets") == {"SEED-2026-008"}
+
+    borrar_semilla_dev()
+
+    for tabla in ("adjudicaciones", "tender_fact_sheets"):
+        assert _ids(f"SELECT licitacion_id FROM {tabla}") == set()  # noqa: S608 — literales de arriba
+    assert _ids("SELECT id_externo FROM licitaciones") == set()

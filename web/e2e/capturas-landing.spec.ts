@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { test } from "@playwright/test";
+import { test, type Locator, type Page } from "@playwright/test";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
@@ -25,26 +25,33 @@ import { SEED_LICITACION } from "./fixtures";
  *     CAPTURAS=1 npx playwright test capturas-landing --project=chromium
  *
  * o `npm run capturas:landing`, que es lo mismo. Requiere el stack completo
- * levantado (Postgres sembrado + API + `npm run dev`).
+ * levantado (API + `npm run build && npm run start`) sobre una base sembrada con
+ *
+ *     python scripts/seed_dev.py --reset --with-predicciones --con-comparables
+ *
+ * Sin `--con-comparables` faltan el histórico, la fórmula de precio y el perfil,
+ * y las pantallas salen con sus avisos de dato ausente.
  *
  * ## Qué se captura, y por qué así
  *
- * El expediente es `SEED-2026-008`, que el seed siembra con histórico y
- * predicción: no arrastra avisos de señal ausente, así que la bandeja se ve en
- * su estado normal y no en el degradado. Si el seed cambia y vuelven los
- * avisos, se ve aquí antes que en producción.
+ * Una pantalla por decisión de la portada, siempre del mismo expediente
+ * (`SEED-2026-008`): el Radar para «dónde pujar», y de su ficha, la baja con el
+ * simulador para «a qué precio» y los rivales para «contra quién».
  *
  * El tema se fuerza con `emulateMedia` y no tocando `localStorage`: los dos
  * providers de la app son `next-themes` con `defaultTheme="system"`, así que
  * emular la preferencia del sistema es exactamente lo que hará el navegador de
  * un visitante.
  *
- * Se capturan los dos recortes en **los dos temas**: `radar-hero.webp` y
- * `radar-hero-movil.webp` (oscuro) y sus variantes `-claro`
- * (`radar-hero-claro.webp`, `radar-hero-movil-claro.webp`).
- * `CapturaProducto` las sirve con `<source media="(prefers-color-scheme: dark)">`
- * para que quien tiene el sistema en claro no vea una consola oscura. Importa
- * los cuatro ficheros: borrar uno rompe el build.
+ * Cada una sale en **los dos temas**: el fichero a secas es el oscuro y su
+ * variante lleva `-claro`. `landing-captura.tsx` las sirve con
+ * `<source media="(prefers-color-scheme: dark)">` para que quien tiene el sistema
+ * en claro no vea una consola oscura. Importa todos los ficheros: borrar uno
+ * rompe el build.
+ *
+ * Las dos de la ficha se toman a ancho de móvil, y son la misma imagen en
+ * cualquier pantalla: en la portada ocupan media columna, y así el texto se lee
+ * a su tamaño en los dos sitios.
  *
  * El recorte estrecho no es la misma imagen reducida: una consola de escritorio
  * a 375 px deja el texto de la tabla por debajo de 2 px. Se captura el cuerpo
@@ -52,14 +59,17 @@ import { SEED_LICITACION } from "./fixtures";
  * naturaleza y cuenta la misma historia. Hasta el 2026-11-16 se tomaba de
  * `/detalle` a 375 px esperando «Desglose de score», que ya no vive allí.
  *
- * Con `next dev` la captura saca la insignia de desarrollo de Next: se toma
- * contra `npm run build && npm run start`.
+ * Con `next dev` la captura saca la insignia de desarrollo de Next: de ahí el
+ * build.
  */
 
 const DESTINO = path.resolve(__dirname, "..", "src", "app", "(publico)", "_assets");
 
 /** Mismo ancho que `responsive.spec.ts`, para no inventar otro. */
 const ESCRITORIO = { width: 1440, height: 900 };
+
+/** La ficha entera cabe sin desplazarse: si no, sus barras fijas tapan el recorte. */
+const FICHA = { width: 440, height: 5000 };
 
 /** Calidad alta pero con pérdida: son capturas de interfaz, no fotografía, y
  *  el peso viaja en el LCP de la portada. Los ficheros anteriores rondaban los
@@ -100,13 +110,30 @@ async function guardarWebp(png: Buffer, nombre: string): Promise<void> {
  * título, que no abre el inspector. Antes se cierra la franja de primer uso
  * del ámbito, que no forma parte de lo que la portada enseña.
  */
-async function abrirInspector(page: import("@playwright/test").Page): Promise<void> {
+async function abrirInspector(page: Page): Promise<void> {
   await page.goto("/radar");
   await page.getByRole("button", { name: "Entendido, no volver a mostrar" }).click();
   const fila = page.locator("[data-active]").filter({ hasText: SEED_LICITACION.tituloRadar }).first();
   await fila.waitFor({ timeout: 20_000 });
   await fila.locator('[data-slot="radar-fila-seleccion"]').click();
   await page.getByText("Desglose de score").waitFor();
+}
+
+/** Recorta la ficha entre dos elementos, a ras de texto: el aire lo pone el marco de la portada. */
+async function recortarFicha(page: Page, desde: Locator, hasta: Locator): Promise<Buffer> {
+  const [arriba, abajo] = [await desde.boundingBox(), await hasta.boundingBox()];
+  if (!arriba || !abajo) throw new Error("No se encontró el bloque de la ficha");
+  // Más de 4 px meterían las esquinas del panel o el renglón siguiente.
+  const aire = 3;
+  return page.screenshot({
+    animations: "disabled",
+    clip: {
+      x: abajo.x - aire,
+      y: arriba.y - aire,
+      width: abajo.width + aire * 2,
+      height: abajo.y + abajo.height - arriba.y + aire * 2,
+    },
+  });
 }
 
 test.describe("Capturas de la landing", () => {
@@ -146,6 +173,24 @@ test.describe("Capturas de la landing", () => {
         clip: { ...columna, height: finDesglose.y - columna.y - 24 },
       });
       await guardarWebp(png, `radar-hero-movil${sufijo}.webp`);
+    });
+
+    test(`precio y rivales, de la ficha (${tema})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: tema });
+      await page.setViewportSize(FICHA);
+      await page.goto(`/detalle?lic=${SEED_LICITACION.radarId}`);
+      const bloque = page.locator("#ficha-competencia");
+      const tabla = bloque.getByRole("table", { name: "Puntos de precio por baja de referencia" });
+      await tabla.waitFor();
+
+      const precio = await recortarFicha(page, bloque.getByRole("heading", { name: "Baja esperada" }), tabla);
+      await guardarWebp(precio, `precio${sufijo}.webp`);
+      const rivales = await recortarFicha(
+        page,
+        bloque.getByRole("heading", { name: "Quién lo tiene hoy" }),
+        bloque.getByText("Cuota sobre lo adjudicado"),
+      );
+      await guardarWebp(rivales, `rivales${sufijo}.webp`);
     });
   }
 });

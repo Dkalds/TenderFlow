@@ -67,6 +67,7 @@ def _normalizar(sql: str) -> str:
         ("contar", {"ccaa_slug": "cataluna"}),
         ("ultima_incorporacion", {}),
         ("hubs_ccaa", {}),
+        ("en_plazo_por_ccaa", {}),
         ("hubs_cpv", {}),
         ("pagina_de_sitemap", {"desplazamiento": 0, "tamano": 100}),
     ],

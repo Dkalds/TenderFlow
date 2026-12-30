@@ -74,7 +74,7 @@ export default async function SolicitudRecibida({ searchParams }: { searchParams
       <p className="text-muted-foreground mt-5 max-w-[58ch] text-lg leading-relaxed text-pretty">
         {fallo
           ? fallo.texto
-          : "Queda anotada. El acceso se habilita a mano, con tu email o el dominio de tu empresa, así que la respuesta llega por correo y no es inmediata."}
+          : "Si la pediste con un correo de empresa, lo normal es que en breve te llegue a ese buzón el enlace para crear tu cuenta. Con un correo personal la revisa una persona, y tarda más."}
       </p>
       <Link href={fallo ? `/#${ANCLA_SOLICITUD}` : "/"} className={cn(fallo ? CTA_PRIMARIO : CTA_SECUNDARIO, "mt-9")}>
         {fallo ? "Volver al formulario" : "Volver a la portada"}

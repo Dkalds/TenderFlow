@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { CONTENIDO } from "../../_content/landing";
 
 /** La honestidad de la franja (ADR-014): ni ceros, ni recuentos del cliente, ni fechas inventadas. */
 vi.mock("@/lib/publico-api", () => ({ obtenerResumenPublico: vi.fn(), obtenerHubs: vi.fn() }));
@@ -23,6 +24,18 @@ describe("FranjaDatos", () => {
 
     for (const cifra of ["12.345", "17", "42"]) expect(screen.getByText(cifra)).toBeInTheDocument();
     expect(screen.queryByText(/Último expediente incorporado/)).not.toBeInTheDocument();
+  });
+
+  it("pone delante los concursos en plazo y dice que el total cuenta los cerrados", async () => {
+    conDatos(114236, 17, 42);
+    const hubs = await obtenerHubs();
+    vi.mocked(obtenerHubs).mockResolvedValue({ ...hubs, en_plazo: 740 });
+
+    render(await FranjaDatos());
+
+    const etiquetas = screen.getAllByRole("term").map((dt) => dt.textContent);
+    expect(etiquetas.slice(0, 2)).toEqual([CONTENIDO.franjaEnPlazo, CONTENIDO.franjaExpedientes]);
+    expect(screen.getAllByRole("definition")[0]).toHaveTextContent("740");
   });
 
   it.each([

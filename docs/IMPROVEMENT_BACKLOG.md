@@ -47,6 +47,8 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Quitar `ENV` del entorno cloud «Tenderflow» de Claude Code: es la única variable de producción que queda y una sesión no puede tocarla, y ampliar `permissions.allow` de `.claude/settings.json` — [Harness de agentes: entorno cloud sin producción y allow-list (acción del propietario)](#p2-harness-de-agentes-entorno-cloud-sin-producción-y-allow-list-acción-del-propietario)
 - Antes de activar Microsoft (aplazado por el plan 2026-10): anotar con fecha el valor de `OAUTH_MICROSOFT_CLIENT_ID` en Render (vacío = apagado), añadir `email` y `xms_edov` como claims opcionales del ID token en Entra ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3) y probar un login real sin `oidc_id_token_email_not_verified` en el log. Sin el claim, nadie entra con Microsoft.
+- Borrar el secret `TEST_PYPI_TOKEN`, si existe: lo usaba solo `release-sdk.yml`, que ya no está. `gh secret delete TEST_PYPI_TOKEN --repo Dkalds/TenderFlow`, y revocar el token en <https://test.pypi.org/manage/account/>.
+- OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento).
 - OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento). Y OK para `.secrets.baseline`, para poner al día `.impeccable/design.json` (paleta anterior a la de `DESIGN.md` del 2026-12-30; solo lo usa el panel en vivo de Impeccable), porque `detect-secrets` toma su huella por secreto: `/impeccable document` y después `detect-secrets scan --baseline .secrets.baseline`.
 
 **Infraestructura y pagos**
@@ -229,7 +231,6 @@ _Sin ítems abiertos._
   - **Externos del informe semanal:** no tienen `List-Unsubscribe`, porque no hay mecanismo de baja para quien no es cuenta.
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
-  - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
   - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.

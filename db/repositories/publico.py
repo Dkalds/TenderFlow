@@ -52,11 +52,14 @@ from db.sql_fragments import (
     fila_canonica_sql,
     fold_expr,
     importe_select_sql,
+    plazo_vivo_sql,
     universo_producto_sql,
 )
+from shared.estados import abierta_sql
 
 __all__ = [
     "EVENTO_REFRESCO_CANONICAS",
+    "EnPlazoCcaaRow",
     "EntradaSitemapRow",
     "EstadoRefrescoCanonicas",
     "FilaLicitacionPublica",
@@ -218,6 +221,14 @@ class HubCcaaRow(TypedDict):
 
     slug: str
     nombre: str
+    total: int
+
+
+class EnPlazoCcaaRow(TypedDict):
+    """Una fila de :meth:`PublicoRepository.en_plazo_por_ccaa`."""
+
+    #: Vacío en los expedientes sin comunidad: cuentan para el total.
+    slug: str
     total: int
 
 
@@ -728,6 +739,26 @@ class PublicoRepository:
 
         with connect_read() as c:
             return typed_rows(HubCcaaRow, rows_to_dicts(c.execute(sql)))
+
+    def en_plazo_por_ccaa(self) -> list[EnPlazoCcaaRow]:
+        """Expedientes publicables que admiten ofertas ahora, por comunidad.
+
+        El mismo juicio que «admite ofertas» en el Investigador: estado abierto y
+        plazo vivo. Se cruza con ``licitaciones`` porque la vista no lleva ni el
+        estado ni la fecha límite, y se empieza por la fecha: con el índice de
+        ``fecha_limite`` son unas mil filas, no el corpus.
+        """
+        sql = (
+            f"SELECT {_ccaa_slug_sql('c')} AS slug, COUNT(*) AS total "
+            f"FROM licitaciones l JOIN {VISTA_CANONICAS} c ON c.id_externo = l.id_externo "
+            # Cota para el índice, con holgura de zona; decide `plazo_vivo_sql`.
+            "WHERE l.fecha_limite >= to_char(now() - interval '2 days', 'YYYY-MM-DD') "
+            f"AND {plazo_vivo_sql('l.fecha_limite')} AND {abierta_sql('l.estado')} "
+            "GROUP BY slug"
+        )
+
+        with connect_read() as c:
+            return typed_rows(EnPlazoCcaaRow, rows_to_dicts(c.execute(sql)))
 
     def slugs_ccaa(self) -> list[str]:
         """Slug de cada comunidad que aparece en el corpus, **sin umbral de volumen**.
