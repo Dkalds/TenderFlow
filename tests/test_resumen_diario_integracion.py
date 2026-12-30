@@ -238,6 +238,15 @@ def test_solo_se_pide_la_ficha_que_se_puede_hacer(correo: dict[str, Any]) -> Non
     assert job is not None
     assert (job.payload["licitacion_id"], job.organization_id) == ("LEIDA", None)
 
+    # La que ya pidió alguien al abrir la oportunidad se espera, no se paga dos veces.
+    _doc("RES-2")
+    suya = jobs.enqueue(
+        jobs.TIPO_FICHA_PLIEGO,
+        {"licitacion_id": "RES-2", "model": "m"},
+        organization_id=correo["org"],
+    )
+    assert sorted(pedir_fichas_que_faltan()) == sorted([pedida, suya])
+
 
 def test_una_regla_que_casa_muchas_no_llena_la_cola(correo: dict[str, Any]) -> None:
     from services import jobs
@@ -255,9 +264,10 @@ def test_una_regla_que_casa_muchas_no_llena_la_cola(correo: dict[str, Any]) -> N
     assert len(pedidas) == MAX_FICHAS_POR_PASADA
     primera, segunda = pedidas[0], pedidas[1]
     assert primera is not None and segunda is not None
-    # Lo que cierra antes va primero, y entre una y otra cabe quien pulse «Extraer ficha».
+    # Lo que cierra antes va primero, y espaciadas: quien pulse «Extraer ficha» no
+    # espera a toda la tanda.
     assert primera.payload["licitacion_id"] == f"MUCHAS-{MAX_FICHAS_POR_PASADA + 1}"
-    assert segunda.run_after - primera.run_after == timedelta(seconds=60)
+    assert segunda.run_after - primera.run_after == timedelta(seconds=90)
 
 
 @pytest.mark.parametrize("falla", ["pedir", "esperar", "nadie_la_hace"])

@@ -58,22 +58,24 @@ from services.email_digest import (
     visibles_por_bloque,
 )
 from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate, fecha_de_plazo
-from services.jobs import TIPO_FICHA_PLIEGO, enqueue, obtener
+from services.jobs import TIPO_FICHA_PLIEGO, enqueue, job_activo, obtener
 from services.watchlist import load_pending_digests
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
 from shared.tender_facts import TenderFactSheetRecord
 
 log = get_logger(__name__)
 
-#: Fichas que una pasada pide para el resumen. Un día normal casan de 1 a 7
-#: licitaciones; una regla nueva casó 141 de golpe (2026-12-25), y el resto lo
-#: hace el lote nocturno, que ya las pone por delante.
+#: Fichas que una pasada pide para el resumen. Casan como mucho 7 licitaciones al
+#: día; una regla nueva casó 141 de golpe (2026-12-25), y el resto lo hace el
+#: lote nocturno, que ya las pone por delante.
 MAX_FICHAS_POR_PASADA = 10
-#: Segundos entre una y la siguiente. La cola la atiende un solo consumidor, en
-#: orden: todas a la vez harían esperar un cuarto de hora a quien pulse «Extraer
-#: ficha» (cada una tarda minuto y medio de media).
-_SEPARACION_SEGUNDOS = 60
-#: Lo que el resumen espera como mucho. El cierre tarda de 2 a 16 min y tiene 45.
+#: Segundos entre una y la siguiente: lo que tarda una de media. La cola la
+#: atiende un solo consumidor, en orden, y todas a la vez harían esperar un
+#: cuarto de hora a quien pulse «Extraer ficha»; así espera más o menos una.
+_SEPARACION_SEGUNDOS = 90
+#: Lo que el resumen espera como mucho: caben unas seis pedidas en la misma
+#: pasada que envía. El cierre más largo de noviembre y diciembre gastó 26 de sus
+#: 45 min (``scrape-daily.yml``).
 ESPERA_MAXIMA_SEGUNDOS = 600
 _SONDEO_SEGUNDOS = 10
 
@@ -173,8 +175,8 @@ def _oficiales(licitacion_id: str, filas: list[dict[str, object]]) -> Condicione
 def pedir_fichas_que_faltan() -> list[int]:
     """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene.
 
-    Devuelve los jobs, también los que otra pasada dejó en marcha: la cola
-    deduplica por expediente. Una ficha ``failed`` no se repite aquí; cuándo
+    Devuelve los jobs, también los que ya estaban en marcha, de otra pasada o de
+    quien acaba de abrir la oportunidad. Una ficha ``failed`` no se repite aquí; cuándo
     merece otro intento lo decide el lote nocturno
     (``TenderFactSheetsRepository.list_pending_licitaciones``).
 
@@ -203,14 +205,20 @@ def pedir_fichas_que_faltan() -> list[int]:
         ]
     )
     ahora = datetime.now(UTC)
-    trabajos = [
-        enqueue(
-            TIPO_FICHA_PLIEGO,
-            {"licitacion_id": fila["licitacion_id"], "model": settings.PLIEGO_FACTS_MODEL},
-            run_after=ahora + timedelta(seconds=i * _SEPARACION_SEGUNDOS),
+    trabajos: list[int] = []
+    for i, fila in enumerate(faltan[:MAX_FICHAS_POR_PASADA]):
+        lic = str(fila["licitacion_id"])
+        # `enqueue` deduplica por organización: el job de un usuario no lo vería.
+        en_marcha = job_activo(TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=lic)
+        trabajos.append(
+            en_marcha.id
+            if en_marcha
+            else enqueue(
+                TIPO_FICHA_PLIEGO,
+                {"licitacion_id": lic, "model": settings.PLIEGO_FACTS_MODEL},
+                run_after=ahora + timedelta(seconds=i * _SEPARACION_SEGUNDOS),
+            )
         )
-        for i, fila in enumerate(faltan[:MAX_FICHAS_POR_PASADA])
-    ]
     if trabajos:
         log.info("digest_fichas_pedidas", pedidas=len(trabajos), faltan=len(faltan))
     return trabajos

@@ -398,6 +398,7 @@ class TenderFactSheetsRepository:
         field_count: int,
         evidence_count: int,
         error_detail: str | None = None,
+        cuenta_intento: bool = True,
     ) -> None:
         """Inserta o reemplaza de forma idempotente la ficha vigente.
 
@@ -409,7 +410,9 @@ class TenderFactSheetsRepository:
 
         ``attempts`` (v187) cuenta los ``failed`` seguidos que la fila ha
         guardado y vuelve a 0 con una ficha extraída; el selector lo usa de
-        tope. shortcut: el fallo que no pisa una ficha buena tampoco cuenta,
+        tope. ``cuenta_intento`` en ``False`` lo deja como estaba: es el fallo
+        de un job al que la cola aún le da otro intento, y tres en minuto y
+        medio agotarían un tope pensado para noches distintas. shortcut: el fallo que no pisa una ficha buena tampoco cuenta,
         así que esa reextracción por versión sigue sin tope; contarlo pide otra
         marca de tiempo que no sea ``updated_at`` (la lee ``go_no_go``).
         """
@@ -426,7 +429,7 @@ class TenderFactSheetsRepository:
                 "(licitacion_id, status, extraction_version, model, data_json, "
                 "field_count, evidence_count, error_detail, extracted_at, updated_at, attempts) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "CASE WHEN %s::text = 'failed' THEN 1 ELSE 0 END) "
+                "%s) "
                 "ON CONFLICT(licitacion_id) DO UPDATE SET "
                 "status=excluded.status, extraction_version=excluded.extraction_version, "
                 "model=excluded.model, data_json=excluded.data_json, "
@@ -434,7 +437,7 @@ class TenderFactSheetsRepository:
                 "error_detail=excluded.error_detail, extracted_at=excluded.extracted_at, "
                 "updated_at=excluded.updated_at, "
                 "attempts=CASE WHEN excluded.status = 'failed' "
-                "THEN tender_fact_sheets.attempts + 1 ELSE 0 END "
+                "THEN tender_fact_sheets.attempts + excluded.attempts ELSE 0 END "
                 "WHERE NOT (excluded.status = 'failed' "
                 "AND tender_fact_sheets.status IN ('extracted', 'needs_review'))",
                 (
@@ -448,6 +451,6 @@ class TenderFactSheetsRepository:
                     error_detail,
                     extracted_at,
                     now,
-                    status,
+                    int(status == "failed" and cuenta_intento),
                 ),
             )
