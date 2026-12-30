@@ -118,6 +118,48 @@ test("Intro sobre una señal abre su ficha al lado de la lista y no crea la opor
   expect(altas).toEqual([]);
 });
 
+test("al volver de la ficha completa siguen la bandeja, el orden y la fila", async ({ page }) => {
+  // CU-10
+  test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
+  await page.goto("/radar");
+  await seleccionarFilaDelRadar(page, TITULO);
+  const todas = page.getByRole("group", { name: "Bandejas" }).getByRole("button", { name: /^Todas\b/ });
+  const importe = page.getByRole("group", { name: "Orden" }).getByRole("button", { name: "Importe" });
+  await todas.click();
+  await importe.click();
+
+  // Una que no sea la primera: esa es la de por defecto y no probaría nada.
+  const segunda = page.locator("[data-active]").nth(1);
+  await segunda.getByRole("button", { name: /^Seleccionar / }).click();
+  const activa = page.locator('[data-active="true"]');
+  const elegida = await segunda.getByRole("button", { name: /^Seleccionar / }).getAttribute("aria-label");
+  await page.keyboard.press("Enter");
+  const ficha = page.getByRole("complementary", { name: "Ficha de la licitación" });
+  await ficha.getByRole("button", { name: "Abrir la ficha completa" }).click();
+  await expect(page).toHaveURL(/\/detalle\?.*ficha=completa/, { timeout: 20_000 });
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/radar\?/);
+  await expect(todas).toHaveAttribute("aria-pressed", "true");
+  await expect(importe).toHaveAttribute("aria-pressed", "true");
+  await expect(activa.getByRole("button", { name: elegida!, exact: true })).toBeVisible();
+
+  // Lo que se cambia con la ficha abierta sigue al cerrarla con «atrás»: esa
+  // entrada del historial guarda la lista de antes de abrirla.
+  await page.getByRole("group", { name: "Orden" }).getByRole("button", { name: "Plazo" }).click();
+  await expect(activa.getByRole("button", { name: elegida!, exact: true })).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(activa.getByRole("button", { name: elegida!, exact: true })).toHaveCount(0);
+  await expect(activa).toHaveCount(1);
+  const otra = await activa.getByRole("button", { name: /^Seleccionar / }).getAttribute("aria-label");
+  await page.goBack();
+  await expect(ficha).toHaveCount(0);
+  await expect(page).toHaveURL(/\/radar\?.*orden=plazo/);
+  await expect(importe).toHaveAttribute("aria-pressed", "false");
+  await expect(todas).toHaveAttribute("aria-pressed", "true");
+  await expect(activa.getByRole("button", { name: otra!, exact: true })).toBeVisible();
+});
+
 /** Lo que el servidor tiene descartado para esta cuenta. */
 async function descartadas(page: Page): Promise<string[]> {
   const respuesta = await page.request.get("/api/v1/radar/dismissals");
