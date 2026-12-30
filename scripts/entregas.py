@@ -36,7 +36,6 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from observability.acciones_github import anotar  # noqa: E402
 from scripts.esperar_deploy import leer, mismo_commit  # noqa: E402
 
 #: Nombres de los workflows por los que se reconoce lo que hizo un run
@@ -57,6 +56,14 @@ _RUNS = 50
 Objeto = dict[str, Any]
 
 
+def _avisar(titulo: str, mensaje: str) -> None:
+    # Aquí dentro: ese paquete trae dependencias, y «Reglas del PR» lee el historial
+    # antes de instalar nada.
+    from observability.acciones_github import anotar
+
+    anotar("warning", titulo, mensaje)
+
+
 def salida(*orden: str) -> str:
     return subprocess.run(orden, capture_output=True, text=True, check=True, timeout=60).stdout
 
@@ -71,7 +78,7 @@ def commit_servido(base: str) -> str | None:
     try:
         _, payload = leer(base)
     except Exception as exc:  # caída o sin red: un deploy puede ser justo el arreglo
-        anotar("warning", "La API no contesta", f"No se sabe qué commit sirve: {exc}")
+        _avisar("La API no contesta", f"No se sabe qué commit sirve: {exc}")
         return None
     commit = str(payload.get("commit", "")) if isinstance(payload, dict) else ""
     return commit if commit not in ("", "unknown") else None
@@ -202,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         base=os.environ.get("SMOKE_BASE_URL", ""),
     )
     if motivo:
-        anotar("warning", "Entrega retirada sin desplegar", f"{motivo}.")
+        _avisar("Entrega retirada sin desplegar", f"{motivo}.")
         print("retirada=true")
     return 0
 

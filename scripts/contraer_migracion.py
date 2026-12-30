@@ -9,8 +9,8 @@ Una aditiva no pasa por aquí. Las demás solo entran en ``master`` si su módul
 - ``PREPARADA_POR``: la migración anterior con la que el código ya funcionaba sin lo
   que esta quita. Tiene que llevar 7 días en producción; 30 si aquí se borra una
   tabla o una columna.
-- ``COMPROBACION_PREVIA``: por cada restricción nueva, la consulta que cuenta las filas
-  que la incumplen. Se lanza en producción antes de aplicar
+- ``COMPROBACION_PREVIA``: por cada restricción nueva, una consulta que cuenta las filas
+  que la incumplen. Se lanza en producción al empezar el ensayo
   (``scripts/ensayo_migracion.py``).
 
 Además: lo que cambia filas no va en una migración (va en una reparación,
@@ -55,6 +55,7 @@ _RESTRICCION = re.compile(
     r"\badd (?:constraint|unique|check|primary key|foreign key|exclude)\b"
     r"|\bvalidate constraint\b|\bset not null\b|^create unique index\b"
 )
+_VALIDA = re.compile(r"\bvalidate constraint (\w+)")
 _TIRA_TABLA = re.compile(r"\bdrop table (?:if exists )?([^()]+?)(?: cascade| restrict)?$")
 _TIRA_COLUMNA = re.compile(r"\bdrop column (?:if exists )?([a-z_]\w*)")
 #: ``ALTER TABLE t DROP x``: la palabra COLUMN es opcional.
@@ -129,6 +130,13 @@ def _restringida(s: str) -> str | None:
     return indice[4] if indice else "?"
 
 
+def _cuantas_restricciones(sentencias: Sequence[str]) -> int:
+    """Restricciones que ponen; añadir una sin validar y validarla después es la misma."""
+    todas = "; ".join(sentencias)
+    repetidas = sum(f"add constraint {nombre} " in todas for nombre in _VALIDA.findall(todas))
+    return sum(len(_RESTRICCION.findall(s)) for s in sentencias) - repetidas
+
+
 def tablas_restringidas(ruta: Path) -> set[str]:
     """Tablas a las que esta migración pone una restricción."""
     sentencias = (s for camino in cm.caminos_sql(ruta) for s in cm.partir(camino))
@@ -174,11 +182,12 @@ def juzgar(
             f"cuando lleve {DIAS_RETIRADA} días así"
         )
     try:
-        previa = comprobaciones(ruta)
-        if not previa and {_restringida(s) for _, s in sentencias} - nuevas - {None}:
+        ponen = [s for _, s in sentencias if _restringida(s) not in {None, *nuevas}]
+        faltan = _cuantas_restricciones(ponen) - len(comprobaciones(ruta))
+        if faltan > 0:
             fallos.append(
-                "pone una restricción nueva y no declara COMPROBACION_PREVIA, la consulta que "
-                "cuenta las filas que la incumplen"
+                f"faltan {faltan} consultas en COMPROBACION_PREVIA: una por restricción "
+                "nueva, que cuente las filas que la incumplen"
             )
     except ValueError as exc:
         fallos.append(str(exc))

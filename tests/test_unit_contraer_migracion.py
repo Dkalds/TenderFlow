@@ -6,6 +6,8 @@ usa, así que lo que no se sabe (qué servía producción, qué hace el SQL) la 
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -111,6 +113,27 @@ def test_una_restriccion_nueva_trae_su_recuento(juez: Juez, cuerpo: str) -> None
     assert juez(cuerpo, f'PREPARADA_POR = "v2"\n{_CONTAR}') == []
 
 
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        'op.alter_column("t", "nueva", nullable=False)\nop.create_unique_constraint("u", "t", ["x"])',
+        'op.execute("ALTER TABLE t ALTER nueva SET NOT NULL, ADD CONSTRAINT u UNIQUE (x)")',
+    ],
+)
+def test_cada_restriccion_trae_su_recuento(juez: Juez, cuerpo: str) -> None:
+    (fallo,) = juez(cuerpo, f'PREPARADA_POR = "v2"\n{_CONTAR}')
+    assert "faltan 1 consultas en COMPROBACION_PREVIA" in fallo
+
+
+def test_anadir_sin_validar_y_validar_es_una_sola_restriccion(juez: Juez) -> None:
+    cuerpo = (
+        'op.execute("ALTER TABLE t ADD CONSTRAINT ck CHECK (nueva IS NOT NULL) NOT VALID")\n'
+        'op.execute("ALTER TABLE t VALIDATE CONSTRAINT ck")'
+    )
+    assert juez(cuerpo, f'PREPARADA_POR = "v2"\n{_CONTAR}') == []
+    assert "faltan 1" in juez(cuerpo)[0]
+
+
 def test_el_indice_unico_de_una_vista_que_se_rehace_no_cuenta(juez: Juez) -> None:
     rehace = (
         'op.execute("DROP MATERIALIZED VIEW t")\n'
@@ -178,4 +201,24 @@ def test_el_codigo_del_pr_no_recibe_el_token() -> None:
     con_token = [p for p in job["steps"] if "github.token" in str(p.get("env", {}))]
     (paso,) = con_token
     assert 'git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"' in paso["run"]
-    assert paso["run"].index('cd "$RUNNER_TEMP/base"') < paso["run"].index("python ")
+    assert paso["run"].index('cd "$RUNNER_TEMP/base"') < paso["run"].index("python3 ")
+    # Antes, nada del PR: solo la descarga, que no deja el token, y un `git diff`.
+    descarga, detectar = job["steps"][: job["steps"].index(paso)]
+    assert descarga["uses"].startswith("actions/checkout@")
+    assert descarga["with"]["persist-credentials"] is False
+    assert detectar["run"].count("git ") == 1 and "python" not in detectar["run"]
+
+
+def test_el_historial_se_lee_solo_con_la_biblioteca_estandar(tmp_path: Path) -> None:
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\necho '{\"workflow_runs\": []}'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    # `-S`: sin los paquetes instalados, como el paso que lleva el token.
+    r = subprocess.run(
+        [sys.executable, "-S", "scripts/contraer_migracion.py", "historial"],
+        cwd=c._REPO_ROOT,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "GITHUB_REPOSITORY": "o/r"},
+        capture_output=True,
+        text=True,
+    )
+    assert (r.returncode, r.stdout) == (0, '{"7": null, "30": null}\n'), r.stderr

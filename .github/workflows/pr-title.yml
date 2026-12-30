@@ -79,7 +79,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          filter: blob:none
+          # Más abajo corre código del PR: que no encuentre el token.
+          persist-credentials: false
 
       - name: ¿Trae migraciones nuevas?
         id: migraciones
@@ -90,28 +91,27 @@ jobs:
           nuevas=$(git diff --name-only --no-renames --diff-filter=A "origin/$BASE_REF...HEAD" -- 'db/alembic/versions/*.py')
           if [ -n "$nuevas" ]; then echo "nuevas=true" >> "$GITHUB_OUTPUT"; fi
 
-      # Solo entonces: clasificarlas ejecuta su `upgrade()` contra un `op` de mentira.
-      - name: Preparar Python
-        if: steps.migraciones.outputs.nuevas == 'true'
-        uses: ./.github/actions/preparar-python
-        with:
-          requirements: requirements-api.txt
-
-      # El token va solo aquí, y lo que corre es el código de la rama base, no el del
-      # PR: el paso siguiente, que sí ejecuta el del PR, recibe un fichero.
+      # El token va solo aquí, con el código de la rama base y la biblioteca estándar:
+      # antes de que corra ninguna acción ni dependencia del PR, que recibe un fichero.
       - name: Qué ha servido producción
         if: steps.migraciones.outputs.nuevas == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.base_ref }}
-          ENV: dev
         run: |
           set -euo pipefail
           git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
           cd "$RUNNER_TEMP/base"
           # Sin él, una migración aditiva pasa igual y una que no lo es se rechaza.
-          python scripts/contraer_migracion.py historial > "$RUNNER_TEMP/historial.json" \
+          python3 scripts/contraer_migracion.py historial > "$RUNNER_TEMP/historial.json" \
             || echo '{}' > "$RUNNER_TEMP/historial.json"
+
+      # Solo con migraciones: clasificarlas ejecuta su `upgrade()` contra un `op` de mentira.
+      - name: Preparar Python
+        if: steps.migraciones.outputs.nuevas == 'true'
+        uses: ./.github/actions/preparar-python
+        with:
+          requirements: requirements-api.txt
 
       - name: Comprobar el PR
         env:
