@@ -834,8 +834,13 @@ jobs:
           set -euo pipefail
           git worktree add /tmp/base "origin/${BASE_REF}"
           # El script se ejecuta desde el árbol base, no desde el de la PR: lo
-          # que interesa es el contrato que la base publica hoy.
-          (cd /tmp/base && python scripts/export_openapi.py /tmp/openapi-base.json)
+          # que interesa es el contrato que la base publica hoy. Con su propio
+          # entorno: con el de la PR, retirar una dependencia que la base
+          # todavía importa tumbaba este paso.
+          cd /tmp/base
+          uv venv --python 3.13 /tmp/venv-base
+          uv pip install --python /tmp/venv-base/bin/python --require-hashes -r requirements.txt
+          /tmp/venv-base/bin/python scripts/export_openapi.py /tmp/openapi-base.json
 
       - name: Detect breaking changes
         env:
