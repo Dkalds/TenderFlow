@@ -830,8 +830,15 @@ class TedConnector:
         country: str = "ESP",
         default_lookback_days: int = 30,
         overlap_days: int = _OVERLAP_DAYS,
+        ventana: tuple[str, str] | None = None,
+        solo_modificaciones: bool = False,
         session: requests.Session | None = None,
     ) -> None:
+        #: Primer y último día (YYYYMMDD) de una relectura: no usa el cursor ni lo mueve,
+        #: y no mete avisos que no estén en la base (``scraper.connectors.base._es_relectura``).
+        self.ventana = ventana
+        self.relectura = self.solo_existentes = ventana is not None
+        self.solo_modificaciones = solo_modificaciones
         self.cpv_families = cpv_families
         self.country = country
         self.default_lookback_days = default_lookback_days
@@ -849,9 +856,12 @@ class TedConnector:
 
     def _build_query(self, since_yyyymmdd: str) -> str:
         cpv_clause = " OR ".join(f"classification-cpv IN ({fam}*)" for fam in self.cpv_families)
+        hasta = f"AND publication-date <= {self.ventana[1]} " if self.ventana else ""
+        if self.solo_modificaciones:
+            hasta += f"AND notice-type = {_NOTICE_MODIFICACION} "
         return (
             f"place-of-performance IN ({self.country}) "
-            f"AND publication-date >= {since_yyyymmdd} "
+            f"AND publication-date >= {since_yyyymmdd} {hasta}"
             f"AND ({cpv_clause})"
         )
 
@@ -866,6 +876,8 @@ class TedConnector:
         ``main()`` sustituye este método para el flag ``--desde``: mantener la
         firma (cursor → YYYYMMDD) es parte del contrato.
         """
+        if self.ventana:
+            return self.ventana[0]
         watermark = _cursor_date((cursor or {}).get("last_seen_updated"))
         if watermark is not None:
             return (watermark - timedelta(days=self.overlap_days)).strftime("%Y%m%d")
@@ -1417,7 +1429,7 @@ class TedConnector:
     # ── cursor ───────────────────────────────────────────────────────────
 
     def new_cursor(self) -> dict[str, object] | None:
-        if self._max_pub_date is None:
+        if self._max_pub_date is None or self.ventana:
             return None
         return {"last_seen_updated": self._max_pub_date}
 

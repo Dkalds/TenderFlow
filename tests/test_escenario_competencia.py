@@ -88,7 +88,8 @@ def test_cu18_darse_de_baja_del_correo_de_empresas_vigiladas(client, api_db, mon
         "observability.mailer.enviar",
         lambda mensaje: mensajes.append(mensaje) or ResultadoEnvio(ok=True),
     )
-    insert_contract(db_mod, "BAJA-1", "Rival SL", nif="B11111111")
+    hoy = datetime.now(UTC).date().isoformat()
+    insert_contract(db_mod, "BAJA-1", "Rival SL", nif="B11111111", fecha_adjudicacion=hoy)
     resolve(db_mod)
     sesion = abrir_sesion("baja-vigiladas@example.com", client)
     empresa_id = sesion.get("/analytics/competitors").json()["competitors"][0]["empresa_id"]
@@ -114,7 +115,7 @@ def test_cu18_darse_de_baja_del_correo_de_empresas_vigiladas(client, api_db, mon
     assert "empresas_vigiladas" in {t["tipo"] for t in ajustes["tipos"]}
     assert len(sesion.get("/competitive/watchlist").json()["items"]) == 1
 
-    insert_contract(db_mod, "BAJA-2", "Rival SL", nif="B11111111")
+    insert_contract(db_mod, "BAJA-2", "Rival SL", nif="B11111111", fecha_adjudicacion=hoy)
     resolve(db_mod)
     assert check_and_notify() == 0
     assert len(mensajes) == 1

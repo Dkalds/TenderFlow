@@ -290,7 +290,12 @@ def check_and_notify() -> int:
             # Copias: `_anotar_segmento` marca las filas según la organización
             # de cada entrada, y compartirlas filtraría el motivo de una a otra.
             # cast: la copia es la misma fila; `_motivo_segmento` lo añade luego.
-            nuevas = [cast("_AdjAnotada", dict(adj)) for adj in nuevas_por[empresa_id, since]]
+            # Una de histórico no se cuenta como nueva; que venza pronto, sí es noticia.
+            nuevas = [
+                cast("_AdjAnotada", dict(adj))
+                for adj in nuevas_por[empresa_id, since]
+                if adj["es_noticia"]
+            ]
             vencimientos = _recien_en_ventana(
                 vencimientos_por[empresa_id],
                 nuevas_por[empresa_id, since],

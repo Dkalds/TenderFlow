@@ -28,6 +28,7 @@ def test_consulta_una_vez_por_empresa_y_no_mezcla_organizaciones():
         "titulo": "Soporte",
         "organo_contratacion": "Ayto",
         "cpv": "72",
+        "es_noticia": True,
     }
     entradas = [_entrada(1, "a@x.test", 10), _entrada(2, "b@x.test", 20)]
     cuerpos: dict[str, str] = {}

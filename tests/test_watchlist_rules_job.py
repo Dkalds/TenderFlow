@@ -174,15 +174,15 @@ def test_avisa_de_lo_que_entra_despues_del_corte_y_aun_sirve():
     _lic("TARDE", 20, fecha_limite=en_plazo)
     _lic("CIERRA-HOY", 20, fecha_limite=hoy.isoformat())
     _lic("NUEVA", 1)
-    # Entran hoy, pero ni tienen plazo vivo ni son recientes.
-    _lic("VENCIDA", 20, fecha_limite=(hoy - timedelta(days=1)).isoformat())
+    # Sin plazo, hasta 30 días antes del corte solo llega tarde; más es histórico.
     _lic("SIN-PLAZO", 10)
-    _lic("SIN-PLAZO-VIEJA", 90)
+    _lic("SIN-PLAZO-VIEJA", 40)
+    _lic("VENCIDA", 20, fecha_limite=(hoy - timedelta(days=1)).isoformat())
     # Ya estaba en la base, aunque una pasada posterior la haya vuelto a sellar.
     _lic("YA-VISTA", 30, fecha_limite=en_plazo, primera_extraccion=_hace(30))
 
     assert _pasada() == 1
-    assert _campana() == ["CIERRA-HOY", "NUEVA", "TARDE"]
+    assert _campana() == ["CIERRA-HOY", "NUEVA", "SIN-PLAZO", "TARDE"]
 
 
 # ── Páginas: un evento por página, ni una coincidencia perdida ───────────────

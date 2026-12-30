@@ -99,7 +99,10 @@ export function RadarView() {
   // el ancho entero en vez de dejar el panel con su texto de «selecciona una».
   const enProximas = consola.segment === "proximas";
   const enDescartadas = consola.segment === "descartadas";
-  const conAlertas = consola.deMisAlertas && (consola.segment === "bandeja" || consola.segment === "todas");
+  const delRanking = consola.segment === "bandeja" || consola.segment === "todas";
+  const conAlertas = consola.deMisAlertas && delRanking;
+  const cargadas = consola.counts.todas ?? 0;
+  const total = consola.ranking?.total ?? cargadas;
 
   const statusLine = enProximas
     ? consola.proximas.error
@@ -121,6 +124,7 @@ export function RadarView() {
           segment={consola.segment}
           onSegment={consola.setSegment}
           counts={consola.counts}
+          recortado={total > cargadas}
           sort={consola.sort}
           onSort={consola.setSort}
           // «Restaurar» solo se ofrece donde se ven las descartadas.
@@ -168,6 +172,10 @@ export function RadarView() {
               onExplicacion={consola.marcarExplicacion}
               afinidadOrigen={consola.signals?.afinidad_origen}
               descarte={consola}
+              // Por el recuento y no por las filas: un filtro de etiqueta también las vacía.
+              primeras={
+                consola.segment === "bandeja" && total > cargadas && !consola.counts.bandeja ? cargadas : undefined
+              }
               alertas={
                 conAlertas
                   ? { reglasActivas: consola.ranking?.reglasActivas, onQuitar: () => consola.setDeMisAlertas(false) }
@@ -180,7 +188,7 @@ export function RadarView() {
         <RadarPie
           statusLine={statusLine}
           ranking={!enProximas}
-          alertas={conAlertas ? { total: consola.ranking?.total ?? 0, cargadas: consola.counts.todas ?? 0 } : undefined}
+          alcance={delRanking && consola.ranking ? { total, cargadas, deMisAlertas: conAlertas } : undefined}
         />
       </section>
 

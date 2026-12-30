@@ -665,9 +665,13 @@ def pasada(monkeypatch, esperas):
     monkeypatch.setattr(base, "run_connector", functools.partial(base.run_connector, batch_size=3))
 
     def ejecutar(sesion) -> int:
-        """La invocación de ``operaciones-datos.yml`` (operación ``purga-pscp``)."""
+        """La invocación de ``scrape-daily.yml``.
+
+        Con ``--desde`` es una relectura (``tests/test_relectura_pscp.py``): no escribe
+        por lotes ni mueve el cursor.
+        """
         monkeypatch.setattr(pscp, "PscpConnector", functools.partial(PscpConnector, session=sesion))
-        return pscp.main(["--desde", "2000-01-01", "--dataset", "abcd-1234"])
+        return pscp.main(["--dataset", "abcd-1234"])
 
     escrito.ejecutar = ejecutar
     return escrito

@@ -99,6 +99,8 @@ _FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
         "data_publicacio_formalitzacio",
         "data_publicacio_contracte",
         "data_publicacio_avaluacio",
+        # Sin las del anuncio previo, la consulta y la alerta futura: el upsert conserva la
+        # más antigua, y la licitación saldría meses después como publicada entonces.
     ),
     "fecha_limite": ("termini_presentacio_ofertes", "data_limit_presentacio"),
     # Validado contra API viva ybgg-dgi6 (2026-06-11): los campos reales son
@@ -505,12 +507,15 @@ class PscpConnector:
     # refleja el progreso parcial ya persistido: el avance por lote es seguro y
     # necesario (el dataset con republicación completa ~1.86M filas no cabe en el
     # timeout de un solo run). Los feeds newest-first (ATOM/TED) no lo declaran.
-    cursor_advances_incrementally = True
+    # Una relectura (``desde``) lo apaga: ver ``__init__``.
+    cursor_advances_incrementally: bool = True
     # El paso de documentos corre antes del cierre del lote (resolución de
     # empresas + dedupes), no detrás: ver `run_connector`. Lee de la BD las
     # convocatorias vigentes, así que no necesita nada de lo que el cierre
     # escribe, y detrás de él no llegaba a correr nunca.
     completar_documentos_primero = True
+    #: 112 expedientes tienen varias filas sin lote y con la misma marca (2026-12-30).
+    repite_filas_sin_lote = True
 
     def __init__(
         self,
@@ -521,7 +526,15 @@ class PscpConnector:
         default_lookback_days: int = 30,
         session: requests.Session | None = None,
         solo_cpv: tuple[str, ...] = (),
+        desde: str | None = None,
+        solo_existentes: bool = False,
     ) -> None:
+        #: Primer día de una relectura: ni usa el cursor ni lo mueve. El dataset repite
+        #: cada expediente (una fila por lote y por fase), así que se escribe al final.
+        self.desde = desde
+        self.relectura = desde is not None
+        self.solo_existentes = solo_existentes
+        self.cursor_advances_incrementally = not self.relectura
         if not all(p.isdigit() for p in solo_cpv):
             # Van dentro del `$where`: solo dígitos, nada que escapar.
             raise ValueError(f"solo_cpv admite prefijos numéricos, no {solo_cpv!r}")
@@ -579,6 +592,8 @@ class PscpConnector:
         """
         from datetime import UTC, datetime, timedelta
 
+        if self.desde is not None:
+            return self.desde
         last = (cursor or {}).get("last_seen_updated")
         if last:
             return str(last)
@@ -614,7 +629,7 @@ class PscpConnector:
         # upsert lo absorbe).
         last_id = (
             str((cursor or {}).get("last_entry_id") or "")
-            if (cursor or {}).get("last_seen_updated")
+            if (cursor or {}).get("last_seen_updated") and not self.relectura
             else ""
         )
         log.info("pscp_fetch_start", dataset=self.dataset_id, since=since)
@@ -691,7 +706,10 @@ class PscpConnector:
         presupuesto_s: float,
         reloj: Callable[[], float] = time.monotonic,
     ) -> list[ParsedTender]:
-        """La última versión publicada de esos expedientes, sin tocar el cursor.
+        """Todas las filas publicadas de esos expedientes, sin tocar el cursor.
+
+        Una por lote y por fase: ``escribir_relectura`` se queda con la última fase y
+        junta sus lotes.
 
         Una petición por expediente, por su ``codi_expedient``: la ficha, que es lo
         que lo identifica, va dentro de una URL por la que el dataset no filtra. El
@@ -725,7 +743,6 @@ class PscpConnector:
                     parsed = self.parse(RawNotice(natural_id=natural_id, payload=record))
                     if parsed is not None:
                         encontrados.append(parsed)
-                    break
         return encontrados
 
     def leer_organismos(self) -> list[FilaAdscripcion]:
@@ -959,16 +976,24 @@ class PscpConnector:
 
     def new_cursor(self) -> dict[str, object] | None:
         # Filtrada por CPV, la marca más alta vista no dice nada de las filas de
-        # otras familias que quedan detrás: moverla las saltaría para siempre.
-        if self._max_pub_date is None or self.solo_cpv:
+        # otras familias que quedan detrás: moverla las saltaría para siempre. La de
+        # una relectura puede ser anterior a la guardada, y la haría retroceder.
+        if self._max_pub_date is None or self.solo_cpv or self.relectura:
             return None
         return {"last_seen_updated": self._max_pub_date, "last_entry_id": self._max_pub_id}
 
 
 def ejecutar(
-    *, dataset_id: str | None = None, desde: str | None = None, solo_cpv: tuple[str, ...] = ()
+    *,
+    dataset_id: str | None = None,
+    desde: str | None = None,
+    solo_cpv: tuple[str, ...] = (),
+    solo_existentes: bool = False,
 ) -> ConnectorRunResult | None:
     """Una pasada incremental de PSCP; ``None`` si la fuente está apagada.
+
+    Con ``desde`` es una relectura: escribe solo si llega al final y no mueve el cursor.
+    ``solo_existentes`` deja fuera los expedientes que no están en la base.
 
     Sin dataset configurado la fuente está APAGADA, no rota (S2.5): se declara
     ``disabled`` en ``ops_events``, que es lo que lee el chequeo de frescura
@@ -989,17 +1014,18 @@ def ejecutar(
             ),
         )
         return None
-    connector = PscpConnector(dataset_id=dataset, solo_cpv=solo_cpv)
-    if desde:
-        connector._since = lambda cursor: desde  # type: ignore[method-assign]  # --desde sustituye _since en la instancia, como en TED
-    return run_connector(connector)
+    return run_connector(
+        PscpConnector(
+            dataset_id=dataset, solo_cpv=solo_cpv, desde=desde, solo_existentes=solo_existentes
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Ingesta PSCP Catalunya (Socrata)")
-    parser.add_argument("--desde", help="Fecha inicial YYYY-MM-DD (ignora el cursor)")
+    parser.add_argument("--desde", help="Fecha inicial YYYY-MM-DD (ni usa ni mueve el cursor)")
     parser.add_argument("--dataset", help="Override de PSCP_DATASET_ID")
     parser.add_argument(
         "--solo-cpv",

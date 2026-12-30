@@ -49,10 +49,14 @@ def buzon(monkeypatch: pytest.MonkeyPatch) -> _Buzon:
     return b
 
 
+def _dia(dias: int) -> str:
+    return (datetime.now(UTC) + timedelta(days=dias)).date().isoformat()
+
+
 def _contrato(db, lic_id: str, *, vence_en: int = 400, **campos) -> int:
-    """Un contrato del rival ya enlazado; por defecto vence fuera de la ventana de aviso."""
-    fin = (datetime.now(UTC) + timedelta(days=vence_en)).date().isoformat()
-    insert_contract(db, lic_id, **_RIVAL, fecha_fin=fin, **campos)
+    """Un contrato del rival ya enlazado: recién adjudicado y, salvo ``vence_en``, sin vencer."""
+    campos = {"fecha_adjudicacion": _dia(-5), "fecha_fin": _dia(vence_en), **campos}
+    insert_contract(db, lic_id, **_RIVAL, **campos)
     resolve(db)
     empresa_id = empresa_de(lic_id)
     assert empresa_id is not None
@@ -110,7 +114,7 @@ def test_avisa_cada_adjudicacion_una_vez_y_solo_cuando_esta_enlazada(db, buzon: 
     assert check_and_notify() == 0
 
     # Una que se enlaza después de una pasada, en CCAA nueva, sale en la siguiente.
-    insert_contract(db, "W-02", **_RIVAL, ccaa="Galicia")
+    insert_contract(db, "W-02", **_RIVAL, ccaa="Galicia", fecha_adjudicacion=_dia(-5))
     assert empresa_de("W-02") is None
     assert check_and_notify() == 0
     resolve(db)
@@ -144,6 +148,54 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
     texto = buzon.mensajes[-1].text
     assert "V-89" in texto
     assert not any(lic_id in texto for lic_id in ("V-30", "V-60", "V-95"))
+
+
+def test_lo_que_trae_una_carga_de_historico_no_es_una_adjudicacion_nueva(db, buzon: _Buzon) -> None:
+    def contrato(lic_id: str, fecha: str | None, **campos) -> int:
+        return _contrato(db, lic_id, organo=_ORGANO, fecha_adjudicacion=fecha, **campos)
+
+    empresa = contrato("H-RECIENTE", _dia(-5))
+    contrato("H-2024", "2024-11-05")
+    contrato("H-2024-VENCE", "2024-11-06", vence_en=40)
+    contrato("H-SIN-FECHA", None, fecha_actualizacion_fuente=_dia(-3))
+    contrato("H-SIN-FECHA-2024", None, fecha_actualizacion_fuente="2024-11-05")
+    _, _, org = _vigilar(empresa, "historico")
+    _seguir_organo(org)
+
+    assert check_and_notify() == 1
+    texto = buzon.mensajes[0].text
+    nuevas = texto.split("H-2024-VENCE")[0]
+    assert "Adjudicaciones nuevas (2)" in nuevas
+    assert "Contrato H-RECIENTE" in nuevas and "Contrato H-SIN-FECHA\n" in nuevas
+    assert "Contrato H-2024\n" not in texto and "H-SIN-FECHA-2024" not in texto
+    # Que venza en 40 días sí es noticia, se adjudicara cuando se adjudicara.
+    assert "H-2024-VENCE" in texto
+    con_evento = [
+        i for i in ("H-RECIENTE", "H-2024", "H-2024-VENCE") if get_events("licitacion", i)
+    ]
+    assert con_evento == ["H-RECIENTE"]
+
+
+def test_pscp_publica_hoy_adjudicaciones_de_hace_medio_ano(db, buzon: _Buzon) -> None:
+    def contrato(lic_id: str, fuente: str, adjudicada: int, tocada: int) -> int:
+        fechas = {
+            "fecha_adjudicacion": _dia(-adjudicada),
+            "fecha_actualizacion_fuente": _dia(-tocada),
+        }
+        return _contrato(db, lic_id, fuente=fuente, **fechas)
+
+    empresa = contrato("P-TARDIA", "pscp", 190, 1)
+    contrato("P-HISTORICO", "pscp", 190, 168)
+    # Un lote que rescata una relectura: la fuente lo publicó hace meses.
+    contrato("P-RESCATADA", "pscp", 110, 100)
+    # La misma fecha en otra fuente no dice nada: allí la marca cambia por cualquier cosa.
+    contrato("P-PLACSP", "placsp", 190, 1)
+    _vigilar(empresa, "pscp-tardia")
+
+    assert check_and_notify() == 1
+    texto = buzon.mensajes[0].text
+    assert "P-TARDIA" in texto
+    assert not any(i in texto for i in ("P-HISTORICO", "P-RESCATADA", "P-PLACSP"))
 
 
 @pytest.mark.parametrize(

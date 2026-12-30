@@ -345,10 +345,18 @@ class PlacspBulkConnector:
             2026-10-30): reingerir el mes entero pasa de dos horas y vuelve a
             escribir lo que ya estaba. Lo que pasa el filtro sigue la regla de
             siempre, así que no entra nada que la ingesta viva no admitiría.
+        solo_existentes: Relee el mes para corregir lo guardado, sin meter expedientes
+            que no estén en la base (``scraper.connectors.base._es_relectura``).
     """
 
     def __init__(
-        self, year: int, month: int, *, force: bool = False, solo_cpv: tuple[str, ...] = ()
+        self,
+        year: int,
+        month: int,
+        *,
+        force: bool = False,
+        solo_cpv: tuple[str, ...] = (),
+        solo_existentes: bool = False,
     ) -> None:
         if not (1 <= month <= 12):
             raise ValueError(f"month must be 1-12, got {month}")
@@ -358,6 +366,7 @@ class PlacspBulkConnector:
         self.month = month
         self.force = force
         self.solo_cpv = solo_cpv
+        self.relectura = self.solo_existentes = solo_existentes
         self._core = _PlacspParseCore()
 
     #: Un mes se relee cuando el ATOM ya pudo traer algo posterior

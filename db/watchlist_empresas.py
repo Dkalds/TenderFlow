@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import iso_guard
+from db.sql_fragments import cortes_adjudicacion_noticia, iso_guard
 
 if TYPE_CHECKING:
     from db.repositories.follows import EmpresaSeguida
@@ -80,6 +80,8 @@ class AdjudicacionNueva(TypedDict):
     url: str | None
     ccaa_nueva: bool
     cpv_nuevo: bool
+    #: False si se adjudicó hace meses y llegó con una carga de histórico.
+    es_noticia: bool
 
 
 class MovimientosVigiladas(TypedDict):
@@ -389,6 +391,13 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
     ``fecha_extraccion``: la reingesta borra e inserta las adjudicaciones y
     re-sella la segunda, con lo que cada reingesta repetía el aviso. El
     ``COALESCE`` cubre las filas que escribió el código anterior a v185.
+
+    ``es_noticia`` separa la recién adjudicada de la que llegó con una carga de
+    histórico. Sin fecha de adjudicación decide cuándo la tocó la fuente por última
+    vez y, si tampoco se sabe, no lo es: decir «nueva» de una de 2024 es peor que
+    dejarla solo en la ficha de la empresa. En PSCP decide solo esa marca de la fuente:
+    publica hoy adjudicaciones de hace medio año, y una relectura puede rescatar un lote
+    que publicó hace meses.
     """
     # shortcut: 500 por empresa y ventana, paginar si una empresa gana más en una
     # semana (lo que tarda como mucho en volver a mirarse).
@@ -408,14 +417,17 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
                    WHERE a3.empresa_id = a.empresa_id
                      AND substr(l3.cpv, 1, 2) = substr(l.cpv, 1, 2)
                      AND COALESCE(a3.primera_extraccion, a3.fecha_extraccion) < %s
-               )) AS cpv_nuevo
+               )) AS cpv_nuevo,
+               COALESCE(CASE WHEN l.fuente = 'pscp' THEN l.fecha_actualizacion_fuente >= %s
+                             ELSE COALESCE(a.fecha_adjudicacion, l.fecha_actualizacion_fuente,
+                                           l.fecha_publicacion) >= %s
+                        END, false) AS es_noticia
         FROM adjudicaciones a
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         WHERE a.empresa_id = %s AND COALESCE(a.primera_extraccion, a.fecha_extraccion) >= %s
         ORDER BY a.fecha_adjudicacion DESC
         LIMIT 500
     """
+    parametros = (since, since, *cortes_adjudicacion_noticia(since), empresa_id, since)
     with connect_read() as c:
-        return typed_rows(
-            AdjudicacionNueva, rows_to_dicts(c.execute(sql, (since, since, empresa_id, since)))
-        )
+        return typed_rows(AdjudicacionNueva, rows_to_dicts(c.execute(sql, parametros)))

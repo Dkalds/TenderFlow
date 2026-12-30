@@ -7,13 +7,16 @@ escribía una fila de historial con ``changed_fields='importe'`` en cada
 reingesta de un expediente intacto. ``services/contract_events.py`` derivó de
 algunas de ellas un evento ``modificacion`` de ``importe``. Este módulo da el
 SQL para encontrarlas y borrarlas; qué fila es ruido lo decide quien llama
-(``scripts/limpiar_ruido_importe_historial.py``).
+(``services.reparaciones_datos.es_ruido``).
 
 Cada snapshot es el estado *anterior* al cambio de su fila, así que el importe
 «después» de una fila es el del snapshot siguiente del mismo expediente o, si
 es la última, el de la fila actual de ``licitaciones``. Los snapshots de más de
 50 000 caracteres están truncados y no son JSON válido: el importe se extrae
 con una expresión regular en SQL, que además evita traer el snapshot entero.
+
+Desde ``v156`` el detector tolera ese redondeo, así que una fila posterior es un
+cambio publicado, por pequeño que sea: no se mira. Tampoco las del propio día 6.
 """
 
 from __future__ import annotations
@@ -44,7 +47,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) sig ON true
 LEFT JOIN licitaciones l ON l.id_externo = h.id_externo
-WHERE h.id > %(desde_id)s AND h.changed_fields = 'importe'
+WHERE h.id > %(desde_id)s AND h.changed_fields = 'importe' AND h.captured_at < '2026-11-06'
 ORDER BY h.id
 LIMIT %(lote)s
 """
@@ -79,7 +82,7 @@ def _numero(valor: object) -> float | None:
 
 
 def candidatos_ruido_importe(desde_id: int, lote: int) -> list[CandidatoRuido]:
-    """Hasta ``lote`` filas con ``changed_fields='importe'`` e ``id > desde_id``, por id.
+    """Hasta ``lote`` filas de antes de ``v156`` con ``changed_fields='importe'``, por id.
 
     ``despues`` sale del snapshot siguiente del mismo expediente o, si no lo
     hay, de ``licitaciones.importe``; ``None`` si no se pudo leer (snapshot

@@ -1,0 +1,124 @@
+name: Relectura completa de PSCP (fin de semana)
+
+# Relee PSCP entera cuando el lector guarda algo que antes no guardaba: el reproceso
+# `relectura-pscp` de `scheduler/reprocesos.py` (docs/runbooks/reprocesos.md). Va
+# aparte de `reprocesos.yml` porque dura horas y solo escribe si llega al final.
+# Con su versión ya aplicada, la pasada semanal termina sin leer nada.
+#
+# Se apaga, como los demás reprocesos, con `REPROCESOS_ENABLED=false`.
+
+on:
+  schedule:
+    # Sábado por la noche, tras la pasada de las 20:23 de `scrape-daily.yml`. La de
+    # las 00:23 espera en el grupo `scrape` a que acabe.
+    - cron: "52 21 * * 6"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  # Para saber si hay ingesta en curso o en cola.
+  actions: read
+
+jobs:
+  # Fuera del grupo `scrape`, por lo mismo que en `reprocesos.yml`: entrar con una
+  # pasada en cola la cancelaría.
+  puerta:
+    if: vars.REPROCESOS_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      libre: ${{ steps.mirar.outputs.libre }}
+    steps:
+      - name: Mirar si hay ingesta en curso o en cola
+        id: mirar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml reprocesos.yml; do
+            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$n" != "0" ]; then
+              echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. La relectura queda para el sábado que viene, o se lanza a mano cuando termine."
+              echo "libre=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "libre=true" >> "$GITHUB_OUTPUT"
+
+  relectura:
+    needs: puerta
+    if: needs.puerta.outputs.libre == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: scrape
+      cancel-in-progress: false
+    # Preparación (~3) + generación (2 + 5) + preflight (3) + relectura (215) = 228.
+    # Menos de 4 h: así solo coincide con una pasada, por tarde que GitHub la arranque.
+    # Con dos, la segunda cancelaría a la que esperaba. Leer los 2,1 millones de filas
+    # son unas 2 h 25 min al ritmo de septiembre de 2026 (812.591 en 55 min).
+    timeout-minutes: 235
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+      # Al cerrar resuelve las empresas de lo releído, como la ingesta (docs/runbooks/empresas-dudosas.md).
+      EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}
+
+    steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      # Los tres pasos que siguen son los de `scrape-daily.yml` (ADR-041).
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/relectura-pscp.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          uv pip install --system --require-hashes -r requirements.txt
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      # El intento se cuenta antes de empezar, así que un corte por tiempo también
+      # gasta uno de los dos que tiene.
+      - name: Releer PSCP si está pendiente
+        timeout-minutes: 215
+        env:
+          PSCP_DATASET_ID: ${{ vars.PSCP_DATASET_ID }}
+          PSCP_APP_TOKEN: ${{ secrets.PSCP_APP_TOKEN }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scheduler/relecturas.py ]; then
+            echo "::notice title=Sin relectura::El commit compatible con la BD aún no la trae: falta migrar."
+            exit 0
+          fi
+          python -m scheduler.reprocesos --carril sabado

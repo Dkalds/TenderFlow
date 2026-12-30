@@ -9,9 +9,10 @@ import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
 
 let items: RadarTender[] = [];
 let signals: ScoringSignals | null = null;
+let total: number | undefined;
 const seguidas = { ids: new Set<string>() };
 const useRadar = vi.fn((_tecnologia: string | null) => ({
-  data: { items, signals },
+  data: { items, signals, total },
   isLoading: false,
   error: null,
   refetch: vi.fn(),
@@ -31,6 +32,7 @@ import { ParaTi, VISIBLES_PARA_TI } from "../para-ti";
 beforeEach(() => {
   seguidas.ids = new Set();
   signals = null;
+  total = undefined;
   // «D» rompe la banda y no el orden: si algo se reordenase, se vería.
   items = Object.entries({ A: 77, B: 76, C: 75, D: 69, E: 64, F: 60, G: 55, H: 52, I: 50 }).map(
     ([id, score]) =>
@@ -66,6 +68,19 @@ describe("ParaTi", () => {
     render(<ParaTi />);
     expect(screen.queryByText("Licencias A")).toBeNull();
     expect(screen.getByText("8 por revisar en tu bandeja · por score")).toBeInTheDocument();
+  });
+
+  it("si el ranking llega recortado, dice de cuántas y no lo da por todo lo pendiente", () => {
+    total = 765;
+    const { unmount } = render(<ParaTi />);
+    expect(screen.getByText("Las mejores de 765 en tu Radar · por score")).toBeInTheDocument();
+    expect(screen.queryByText(/por revisar en tu bandeja/)).toBeNull();
+    unmount();
+
+    seguidas.ids = new Set(items.map((t) => t.id_externo));
+    render(<ParaTi />);
+    expect(screen.getByText("Ya sigues las 9 mejores")).toBeInTheDocument();
+    expect(screen.queryByText("Nada por revisar en tu bandeja")).toBeNull();
   });
 
   it("con la bandeja vacía lo dice y no pinta filas", () => {

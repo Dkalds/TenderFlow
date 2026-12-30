@@ -71,6 +71,7 @@ from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     TOLERANCIA_SOBRECOSTE,
     UNIVERSO_NEGATIVOS_SEMBRADOS,
+    UNIVERSOS_RETIRADOS,
     UNIVERSOS_TECNOLOGICOS,
     exclude_duplicados_sql,
     fecha_referencia_abierta_sql,
@@ -1184,7 +1185,8 @@ def filas_pendientes_ml_tecnologias(
     de score; la que se puntuó sin ninguna (todas las etiquetas a 0.0) la marca
     :func:`guardar_scores_tecnologia`, así que no vuelve a salir aquí.
 
-    Con ``licitacion_ids`` devuelve exactamente esas, puntuadas o no.
+    Con ``licitacion_ids`` devuelve exactamente esas, puntuadas o no; sin ellos,
+    nunca las retiradas del radar (``UNIVERSOS_RETIRADOS``).
     ``after_id`` y ``limit`` permiten leer por cursor (``id_externo > %s
     ORDER BY id_externo LIMIT %s``) desde :func:`iter_filas_pendientes_ml_tecnologias`.
     """
@@ -1193,12 +1195,15 @@ def filas_pendientes_ml_tecnologias(
     if licitacion_ids is not None:
         clausulas.append("id_externo = ANY(%s)")
         params.append(list(licitacion_ids))
-    elif not force:
-        clausulas.append("ml_proba_max IS NULL")
+    else:
+        clausulas.append("(analysis_universe IS NULL OR analysis_universe <> ALL(%s))")
+        params.append(list(UNIVERSOS_RETIRADOS))
+        if not force:
+            clausulas.append("ml_proba_max IS NULL")
     if after_id is not None:
         clausulas.append("id_externo > %s")
         params.append(after_id)
-    where = f" WHERE {' AND '.join(clausulas)}" if clausulas else ""
+    where = f" WHERE {' AND '.join(clausulas)}"
     tail = ""
     if after_id is not None or limit is not None:
         tail = " ORDER BY id_externo"
@@ -1279,6 +1284,7 @@ def guardar_scores_tecnologia(
     (purga, dedupe o re-key de la ingesta, que corren a la vez) se salta en vez
     de tumbar con la clave foránea todo lo que queda del precompute: el
     2026-10-31 un ``force=True`` sobre ~12.000 filas cayó en mitad por una sola.
+    También la que se retiró del radar en ese rato: la etiqueta la devolvería.
     """
     with connect() as c:
         if reemplazar:
@@ -1294,12 +1300,13 @@ def guardar_scores_tecnologia(
                 "INSERT INTO licitacion_tecnologia_score "
                 "(licitacion_id, tecnologia, probabilidad, threshold_aplicado, computed_at) "
                 "SELECT %s, %s, %s, %s, %s "
-                "WHERE EXISTS (SELECT 1 FROM licitaciones WHERE id_externo = %s) "
+                "WHERE EXISTS (SELECT 1 FROM licitaciones WHERE id_externo = %s "
+                "AND (analysis_universe IS NULL OR analysis_universe <> ALL(%s))) "
                 "ON CONFLICT(licitacion_id, tecnologia) DO UPDATE SET "
                 "probabilidad=excluded.probabilidad, "
                 "threshold_aplicado=excluded.threshold_aplicado, "
                 "computed_at=excluded.computed_at",
-                [(*fila, ahora, fila[0]) for fila in scores],
+                [(*fila, ahora, fila[0], list(UNIVERSOS_RETIRADOS)) for fila in scores],
             )
         if sin_score:
             c.executemany(

@@ -31,46 +31,53 @@ def _snapshot(id_externo: str, importe: float | None, descripcion: str = "d") ->
     )
 
 
+def _historial(c: Any, id_externo: str, snapshot: str, cambiados: str) -> int:
+    return int(
+        c.execute(
+            "INSERT INTO licitaciones_history "
+            "(id_externo, captured_at, source, snapshot_json, changed_fields) "
+            "VALUES (%s, '2026-08-10T10:00:00+00:00', 'ted', %s, %s) RETURNING id",
+            (id_externo, snapshot, cambiados),
+        ).fetchone()[0]
+    )
+
+
+def _evento(c: Any, history_id: int, id_externo: str, tipo: str, campo: str) -> None:
+    c.execute(
+        "INSERT INTO contrato_eventos (licitacion_id, tipo, fecha, campo, history_id) "
+        "VALUES (%s, %s, '2026-08-10', %s, %s)",
+        (id_externo, tipo, campo, history_id),
+    )
+
+
+def _sembrar(c: Any) -> dict[str, int]:
+    """Tres licitaciones y su historial; devuelve los ``licitaciones_history.id``."""
+    # Importe actual tal como lo dejó v156: el float4 convertido a double.
+    for id_externo, importe in ((_A, 12345.669921875), (_B, 200.0), (_C, 50.0)):
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion, importe) "
+            "VALUES (%s, 't', 'ted', '2026-08-10T10:00:00+00:00', %s)",
+            (id_externo, importe),
+        )
+    ids = {
+        "a1": _historial(c, _A, _snapshot(_A, 12345.67), "importe"),
+        # Un texto que cita la clave no debe leerse como el importe.
+        "a2": _historial(c, _A, _snapshot(_A, 12345.67, 'dice "importe": 1'), "estado"),
+        "a3": _historial(c, _A, _snapshot(_A, 12345.67), "importe"),
+        "b1": _historial(c, _B, _snapshot(_B, 100.0), "importe"),
+        # Truncado antes de llegar al importe, como hace el upsert pasados 50 000.
+        "c1": _historial(c, _C, _snapshot(_C, 50.0)[:60] + "...(truncado)", "importe"),
+    }
+    _evento(c, ids["a1"], _A, "modificacion", "importe")
+    _evento(c, ids["a2"], _A, "cambio_estado", "estado")
+    _evento(c, ids["b1"], _B, "modificacion", "importe")
+    return ids
+
+
 @pytest.fixture()
 def ids(db: Any) -> dict[str, int]:
-    """Tres licitaciones y su historial; devuelve los ``licitaciones_history.id``."""
     with db.connect() as c:
-
-        def _historial(id_externo: str, snapshot: str, cambiados: str) -> int:
-            return c.execute(
-                "INSERT INTO licitaciones_history "
-                "(id_externo, captured_at, source, snapshot_json, changed_fields) "
-                "VALUES (%s, '2026-08-10T10:00:00+00:00', 'ted', %s, %s) RETURNING id",
-                (id_externo, snapshot, cambiados),
-            ).fetchone()[0]
-
-        # Importe actual tal como lo dejó v156: el float4 convertido a double.
-        for id_externo, importe in ((_A, 12345.669921875), (_B, 200.0), (_C, 50.0)):
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion, importe) "
-                "VALUES (%s, 't', 'ted', '2026-08-10T10:00:00+00:00', %s)",
-                (id_externo, importe),
-            )
-        ids = {
-            "a1": _historial(_A, _snapshot(_A, 12345.67), "importe"),
-            # Un texto que cita la clave no debe leerse como el importe.
-            "a2": _historial(_A, _snapshot(_A, 12345.67, 'dice "importe": 1'), "estado"),
-            "a3": _historial(_A, _snapshot(_A, 12345.67), "importe"),
-            "b1": _historial(_B, _snapshot(_B, 100.0), "importe"),
-            # Truncado antes de llegar al importe, como hace el upsert pasados 50 000.
-            "c1": _historial(_C, _snapshot(_C, 50.0)[:60] + "...(truncado)", "importe"),
-        }
-        for clave, id_externo, tipo, campo in (
-            ("a1", _A, "modificacion", "importe"),
-            ("a2", _A, "cambio_estado", "estado"),
-            ("b1", _B, "modificacion", "importe"),
-        ):
-            c.execute(
-                "INSERT INTO contrato_eventos (licitacion_id, tipo, fecha, campo, history_id) "
-                "VALUES (%s, %s, '2026-08-10', %s, %s)",
-                (id_externo, tipo, campo, ids[clave]),
-            )
-    return ids
+        return _sembrar(c)
 
 
 def _columna(db: Any, sql: str) -> list[int]:

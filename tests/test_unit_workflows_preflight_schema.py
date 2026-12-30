@@ -36,6 +36,7 @@ def _pasos_y_ordenes(nombre: str, job_id: str | None) -> tuple[list[dict[str, An
         ("operaciones-datos.yml", "historico_agregadas"),
         ("pliegos.yml", "pliegos"),
         ("reprocesos.yml", "reprocesos"),
+        ("relectura-pscp.yml", "relectura"),
         ("modelos-ia.yml", None),
     ],
 )
@@ -61,6 +62,7 @@ def test_nada_escribe_antes_del_preflight_ni_si_falla(nombre: str, job_id: str |
         ("ml-scoring.yml", None),
         ("pliegos.yml", "pliegos"),
         ("reprocesos.yml", "reprocesos"),
+        ("relectura-pscp.yml", "relectura"),
         ("modelos-ia.yml", None),
     ],
 )

@@ -13,7 +13,7 @@ Cuando una entrada alcanza ``max_retries``:
      la cola sin ayuda, se lanza una alerta ERROR.
 
 ``python -m scheduler.dlq_retry`` relee UN mes de los pendientes: es el último
-paso de ``.github/workflows/reprocesos.yml``.
+paso de ``.github/workflows/reprocesos.yml``. Si no hay ninguno, uno del histórico.
 
 Configuración vía variables de entorno:
   - ``DLQ_MAX_RETRIES``  — máx. reintentos (default 5)
@@ -71,6 +71,9 @@ PRESUPUESTO_ATOM_S = 5 * 60.0
 #: Tope del ZIP en la relectura nocturna de un mes: del step de 65 min de
 #: ``reprocesos.yml`` quedan unos 45 para procesarlo. Lo normal es bajarlo en 2 a 13.
 _PLAZO_DESCARGA_S = 20 * 60.0
+#: Con menos que esto gastado, la cola no releyó ningún mes y la hora es para la
+#: relectura del histórico (``scheduler/relecturas.py``).
+_TURNO_LIBRE_S = 5 * 60.0
 
 
 def _del_entorno(nombre: str, defecto: int) -> int:
@@ -557,11 +560,19 @@ def retry_failed_extractions(
     return resolved
 
 
-if __name__ == "__main__":
-    from scheduler.reprocesos import ingesta_a_la_espera
+def main() -> int:
+    from scheduler.reprocesos import correr, ingesta_a_la_espera
 
     configure_logging()
     if ingesta_a_la_espera():
         log.info("dlq_retry_mes_cede_a_la_ingesta")
-    else:
-        retry_failed_extractions(un_solo_mes=True)
+        return 0
+    inicio = time.monotonic()
+    retry_failed_extractions(un_solo_mes=True)
+    if time.monotonic() - inicio > _TURNO_LIBRE_S:
+        return 0
+    return 0 if correr(presupuesto_s=_PLAZO_DESCARGA_S, carril="mes") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

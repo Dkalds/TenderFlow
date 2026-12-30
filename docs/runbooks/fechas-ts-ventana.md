@@ -27,7 +27,8 @@ verificación, en rojo si queda algo divergente) o desde una máquina con
 `DATABASE_URL` de producción.
 
 **Estado (2026-12-30):** pasos 1 a 6 hechos, cero divergencias en producción. El 7
-va solo.
+va solo. Si las sombras vuelven a apartarse del texto, el reproceso nocturno
+`fechas-ts` repite el paso 4 ([reprocesos.md](reprocesos.md)).
 
 **Al escribir esto (2026-10-25):** volumen medido con el
 MCP de solo lectura ese día: `licitaciones` 88.925 filas vivas,

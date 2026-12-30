@@ -30,9 +30,11 @@ from __future__ import annotations
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from db.database import (
+    campos_con_historial,
     get_cursor,
     now_utc_iso,
     replace_adjudicaciones_batch,
@@ -46,6 +48,7 @@ from observability import get_logger
 from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
 from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI
+from shared.numeric import values_equal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -170,8 +173,26 @@ def _pasada_de(connector: Connector) -> str:
 
     El ``source_id``, salvo en un conector que lee solo una parte de su fuente y
     lo declara en ``pasada_id``: su verde no dice que la fuente entera se leyera.
+    El de una relectura tampoco dice que la pasada diaria corra.
     """
+    if _es_relectura(connector):
+        return f"relectura_{connector.source_id}"
     return str(getattr(connector, "pasada_id", connector.source_id))
+
+
+def _es_relectura(connector: Connector) -> bool:
+    """¿Vuelve a leer lo ya ingerido, en vez de seguir desde el cursor?
+
+    Opt-in por atributo (PSCP con ``desde``, TED con ``ventana``). No escribe nada
+    hasta haberlo leído todo: la fuente repite expedientes, y a mitad de camino la
+    base se quedaría con una versión vieja. Nada suyo va a la cola de fallos: quien la
+    lanza la repite si falla, y reintentar un aviso releería la fuente o el mes sin
+    ``solo_existentes``. Lo que falla suelto se cuenta en ``errores``.
+
+    Las que lanza ``scheduler/relecturas.py`` llevan además ``solo_existentes``:
+    corrigen lo guardado y no amplían el corpus.
+    """
+    return bool(getattr(connector, "relectura", False))
 
 
 def _ref_de_aviso(connector: Connector, raw: RawNotice) -> str:
@@ -283,6 +304,12 @@ class ConnectorRunResult:
     # Los errores por-aviso (parse → DLQ) NO lo activan: esos son recuperables
     # y no deben marcar el run entero como fallido.
     fetch_failed: bool = False
+    #: Las modificaciones sueltas (TED) no se pudieron guardar, y no están en otro sitio.
+    modificaciones_perdidas: bool = False
+    #: Expedientes que la fuente publica y no están en la base, con ``solo_existentes``.
+    ausentes: int = 0
+    #: Los que una relectura deja como estaban (``_LoteDeIngesta._quitar_las_repetidas``).
+    repetidos: int = 0
     #: Ver :func:`_pasada_de`.
     pasada_id: str = ""
     # Contadores propios del conector, por MOTIVO (C4.1, C4.4).
@@ -684,6 +711,10 @@ def resolver_lotes_adjudicaciones(
     return resueltas, sin_lote
 
 
+def _campos_que_cambian(guardada: Mapping[str, object], lic: Licitacion) -> int:
+    return sum(not values_equal(antes, getattr(lic, campo)) for campo, antes in guardada.items())
+
+
 class _LoteDeIngesta:
     """El lote pendiente de escribir de un run, con su dedupe por recencia.
 
@@ -694,6 +725,16 @@ class _LoteDeIngesta:
     orden → gana la ÚLTIMA = la más VIEJA (estado/importe/fecha_limite
     regresados + filas de historial fantasma con diff nuevo→viejo).
     """
+
+    _POR_EXPEDIENTE = (
+        "lic_por_id",
+        "adj_por_lic",
+        "docs_por_lic",
+        "lotes_por_lic",
+        "modificaciones_por_lic",
+        "segun_lote",
+        "filas_sin_lote",
+    )
 
     def __init__(
         self,
@@ -712,6 +753,10 @@ class _LoteDeIngesta:
         self.lotes_por_lic: dict[str, list[Lote]] = {}
         self.modificaciones_por_lic: dict[str, list[ModificacionContrato]] = {}
         self.adscripciones: list[FilaAdscripcion] = []
+        # PSCP: la licitación según cada una de sus filas de lote, si hay varias.
+        self.segun_lote: dict[str, list[Licitacion]] = {}
+        # Cuántas filas de la versión conservada no dicen de qué lote son.
+        self.filas_sin_lote: dict[str, int] = {}
         # Mejor recencia (fecha_actualizacion_fuente) vista por id_externo en TODO
         # el run: persiste entre lotes para descartar reapariciones más viejas de
         # un expediente ya escrito en un flush anterior.
@@ -732,28 +777,26 @@ class _LoteDeIngesta:
             # no la pisamos con una más vieja. Con esto, tanto en feeds
             # newest-first como ASC, gana siempre la versión más reciente
             # —incluso cuando la fuente no dice cuál lo es.
+            pendiente = self.lic_por_id.get(lic_id)
+            if pendiente is not None and recencia == self.mejor_recencia[lic_id]:
+                # La misma versión, no una más vieja: otra fila suya.
+                if parsed.acumular_lotes:
+                    self.segun_lote.setdefault(lic_id, [pendiente]).append(parsed.licitacion)
+                    self._acumular_lote(lic_id, parsed)
+                else:
+                    self.filas_sin_lote[lic_id] += 1
             return
         self.mejor_recencia[lic_id] = recencia
+        self.filas_sin_lote[lic_id] = 0 if parsed.acumular_lotes else 1
         self.lic_por_id[lic_id] = parsed.licitacion
+        self.segun_lote.pop(lic_id, None)
         # Companion data sincronizada con la versión conservada: se reemplaza
         # (no se acumula) y se limpia con pop si viene vacía, para no mezclar
         # adjudicaciones/lotes/docs de dos versiones ni borrar en BD las
         # existentes con un replace vacío (los ids sin adj no entran al dict,
         # salvo que el conector pida borrarlas con `borrar_adjudicaciones`).
         if parsed.acumular_lotes:
-            if parsed.adjudicaciones:
-                lotes_nuevos = {a.lote_numero_raw for a in parsed.adjudicaciones}
-                previas = [
-                    a
-                    for a in self.adj_por_lic.get(lic_id, [])
-                    if a.lote_numero_raw not in lotes_nuevos
-                ]
-                self.adj_por_lic[lic_id] = [*previas, *parsed.adjudicaciones]
-            if parsed.lotes:
-                por_num = {lote.numero: lote for lote in self.lotes_por_lic.get(lic_id, [])}
-                for lote in parsed.lotes:
-                    por_num[lote.numero] = lote
-                self.lotes_por_lic[lic_id] = list(por_num.values())
+            self._acumular_lote(lic_id, parsed)
         else:
             if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
                 self.adj_por_lic[lic_id] = parsed.adjudicaciones
@@ -774,6 +817,75 @@ class _LoteDeIngesta:
         if parsed.adscripcion:
             self.adscripciones.append(parsed.adscripcion)
 
+    def _acumular_lote(self, lic_id: str, parsed: ParsedTender) -> None:
+        """Suma los lotes y las adjudicaciones de ``parsed`` a los que ya había."""
+        if parsed.adjudicaciones:
+            lotes_nuevos = {a.lote_numero_raw for a in parsed.adjudicaciones}
+            previas = [
+                a for a in self.adj_por_lic.get(lic_id, []) if a.lote_numero_raw not in lotes_nuevos
+            ]
+            self.adj_por_lic[lic_id] = [*previas, *parsed.adjudicaciones]
+        if parsed.lotes:
+            por_num = {lote.numero: lote for lote in self.lotes_por_lic.get(lic_id, [])}
+            for lote in parsed.lotes:
+                por_num[lote.numero] = lote
+            self.lotes_por_lic[lic_id] = list(por_num.values())
+
+    def _elegir_entre_filas_de_lote(self) -> None:
+        """De las filas de lote de un expediente, la que menos cambia lo guardado.
+
+        PSCP pone en cada una el presupuesto de su lote, así que cuál llegue antes
+        decidiría el ``importe``, y dejaría historial y avisos de un cambio que la
+        fuente no hizo.
+        """
+        guardadas = campos_con_historial(self.segun_lote)
+        for lic_id, opciones in self.segun_lote.items():
+            if guardada := guardadas.get(lic_id):
+                self.lic_por_id[lic_id] = min(opciones, key=partial(_campos_que_cambian, guardada))
+
+    def partes(self, tamano: int) -> Iterator[_LoteDeIngesta]:
+        """El lote en trozos de ``tamano`` expedientes, para escribir una relectura."""
+        ids = list(self.lic_por_id)
+        # Una por organismo: juntas serían tantas como filas leídas.
+        adscripciones = list({a.clave: a for a in self.adscripciones}.values())
+        for inicio in range(0, len(ids), tamano):
+            trozo = ids[inicio : inicio + tamano]
+            parte = _LoteDeIngesta(self.connector, self.result, advances_incrementally=False)
+            for nombre in self._POR_EXPEDIENTE:
+                todo = getattr(self, nombre)
+                setattr(parte, nombre, {i: todo[i] for i in trozo if i in todo})
+            parte.adscripciones, adscripciones = adscripciones, []
+            yield parte
+
+    def _quitar(self, ids: Iterable[str]) -> None:
+        for lic_id in ids:
+            for nombre in self._POR_EXPEDIENTE:
+                getattr(self, nombre).pop(lic_id, None)
+
+    def _apartar(self, evento: str, ids: list[str]) -> int:
+        """Saca esos expedientes de la relectura, y deja una muestra en el log."""
+        self._quitar(ids)
+        if ids:
+            log.info(evento, source=self.source_id, expedientes=len(ids), muestra=ids[:20])
+        return len(ids)
+
+    def _quitar_las_ausentes(self) -> None:
+        """Saca los expedientes que no están en la base, y los cuenta."""
+        guardadas = campos_con_historial(self.lic_por_id)
+        self.result.ausentes += self._apartar(
+            "relectura_ausentes", [i for i in self.lic_por_id if i not in guardadas]
+        )
+
+    def _quitar_las_repetidas(self) -> None:
+        """Saca los expedientes con varias filas sin lote de la misma versión, y los cuenta.
+
+        Cada una trae su importe y su adjudicatario, y nada dice cuál vale: elegir una
+        cambiaría lo guardado sin que la fuente haya cambiado.
+        """
+        self.result.repetidos += self._apartar(
+            "relectura_repetidos", [i for i, n in self.filas_sin_lote.items() if n > 1]
+        )
+
     def _quitar_las_ya_superadas(self) -> None:
         """Saca del lote los expedientes cuya fila guardada es de una versión posterior.
 
@@ -788,12 +900,7 @@ class _LoteDeIngesta:
             for lic_id, lic in self.lic_por_id.items()
             if _posterior(guardadas.get(lic_id, ""), lic.fecha_actualizacion_fuente or "")
         ]
-        for lic_id in superadas:
-            del self.lic_por_id[lic_id]
-            self.adj_por_lic.pop(lic_id, None)
-            self.docs_por_lic.pop(lic_id, None)
-            self.lotes_por_lic.pop(lic_id, None)
-            self.modificaciones_por_lic.pop(lic_id, None)
+        self._quitar(superadas)
         if superadas:
             log.info("connector_version_superada", source=self.source_id, avisos=len(superadas))
 
@@ -801,6 +908,14 @@ class _LoteDeIngesta:
         source_id = self.source_id
         if getattr(self.connector, "conserva_version_mas_nueva", False):
             self._quitar_las_ya_superadas()
+        if getattr(self.connector, "solo_existentes", False):
+            self._quitar_las_ausentes()
+        if not self.advances_incrementally and getattr(
+            self.connector, "repite_filas_sin_lote", False
+        ):
+            self._quitar_las_repetidas()
+        if self.segun_lote:
+            self._elegir_entre_filas_de_lote()
         upsert_result = upsert_licitaciones_with_history(
             list(self.lic_por_id.values()), source=source_id
         )
@@ -824,11 +939,14 @@ class _LoteDeIngesta:
                     resueltas=resueltas,
                 )
         if self.adj_por_lic:
+            relectura = _es_relectura(self.connector)
             n_adj, n_dropped, n_failed = replace_adjudicaciones_batch(
-                self.adj_por_lic, run_id=None, fuente=source_id
+                self.adj_por_lic, run_id=None, fuente=source_id, a_la_cola=not relectura
             )
             if n_dropped:
                 log.warning("adj_rows_dropped", dropped=n_dropped, persisted=n_adj)
+            if relectura:
+                n_failed += n_dropped
         if self.docs_por_lic:
             _persist_documentos(self.docs_por_lic, source_id=source_id)
         if self.modificaciones_por_lic:
@@ -839,6 +957,10 @@ class _LoteDeIngesta:
 
     def flush(self) -> None:
         """Escribe el lote pendiente, vuelca sus cifras en ``result`` y lo vacía."""
+        # shortcut: los lotes de un expediente de PSCP repartidos entre dos tandas se pisan.
+        # A diario no pasa (0 en 129 días); si PSCP republica todo, como el 2026-07-13, sí:
+        # `rehacer` de `relectura-pscp`. Esperar a que cambie la marca no vale: ese día la
+        # compartieron 1,8 millones de filas, y el `:id` que las ordena es aleatorio.
         if not self.lic_por_id:
             return
         source_id = self.source_id
@@ -873,7 +995,9 @@ class _LoteDeIngesta:
         result.modified_ids.extend(upsert_result.modified)
         result.adjudicaciones += n_adj
         result.errores += n_failed
-        self.lic_por_id.clear()
+        for nombre in self._POR_EXPEDIENTE:
+            getattr(self, nombre).clear()
+        self.adscripciones.clear()
         if self.advances_incrementally:
             # Feeds ASC (PSCP): un id no reaparece más viejo en un lote posterior
             # (el stream avanza monótono por updated_at), así que no hace falta
@@ -881,11 +1005,6 @@ class _LoteDeIngesta:
             # runs enormes (catch-up de ~1.86M filas). Los feeds newest-first la
             # conservan para deduplicar entre lotes.
             self.mejor_recencia.clear()
-        self.adj_por_lic.clear()
-        self.docs_por_lic.clear()
-        self.lotes_por_lic.clear()
-        self.modificaciones_por_lic.clear()
-        self.adscripciones.clear()
         # Avance de cursor por lote SOLO para conectores que lo declaran seguro
         # (``cursor_advances_incrementally``). Es correcto cuando ``new_cursor()``
         # refleja el progreso PARCIAL persistido (feeds procesados de más viejo a
@@ -927,7 +1046,8 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     proceso a mitad de camino -- conserva el progreso hasta el último lote.
     En el resto (feeds del más nuevo al más viejo: ATOM, TED) avanza solo al
     final, tras persistir todo el fetch; el motivo está en
-    ``_LoteDeIngesta.flush``.
+    ``_LoteDeIngesta.flush``. Una relectura (:func:`_es_relectura`) no escribe
+    nada hasta haber leído todo.
     """
     inicio = time.monotonic()
     # Toda fila que parsee esta pasada lleva una `fecha_extraccion` posterior.
@@ -944,6 +1064,7 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     # (getattr evita forzar a todos los conectores a declararlo en el Protocol).
     advances_incrementally = bool(getattr(connector, "cursor_advances_incrementally", False))
     lote = _LoteDeIngesta(connector, result, advances_incrementally=advances_incrementally)
+    relectura = _es_relectura(connector)
 
     try:
         for raw in connector.fetch(cursor):
@@ -956,18 +1077,21 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
                 # no entiende el formato»: lo segundo falla en todos.
                 result.errores += 1
                 _contar_error("parse")
-                record_failure(
-                    None, pasada, e, scope="parse", payload_ref=_ref_de_aviso(connector, raw)
-                )
+                ref = _ref_de_aviso(connector, raw)
+                if relectura:
+                    log.warning("relectura_ilegible", source=source_id, aviso=ref, error=str(e))
+                else:
+                    record_failure(None, pasada, e, scope="parse", payload_ref=ref)
                 continue
             if parsed is None:
                 result.descartadas += 1
                 continue
             result.parsed += 1
             lote.anadir(parsed)
-            if len(lote) >= batch_size:
+            if len(lote) >= batch_size and not relectura:
                 lote.flush()
-        lote.flush()
+        for parte in lote.partes(batch_size) if relectura else (lote,):
+            parte.flush()
     except Exception as e:
         # Con ``advances_incrementally`` el cursor ya avanzó (en lote.flush)
         # hasta el último lote persistido: solo se pierde el lote aún sin
@@ -976,7 +1100,8 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
         result.errores += 1
         result.fetch_failed = True
         _contar_error("fetch")
-        record_failure(None, pasada, e, scope="fetch")
+        if not relectura:
+            record_failure(None, pasada, e, scope="fetch")
         log.error("connector_run_failed", source=source_id, error=str(e), exc_info=True)
         _record_source_completed(result)
         return result
@@ -992,10 +1117,10 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     # avanza (la pasada siguiente lo relee; con `v180` sin aplicar, todas).
     # Corre aunque el lote venga vacío: una pasada de TED puede traer solo
     # avisos de modificación.
-    modificaciones_escritas = _modificaciones_sin_licitacion(connector)
+    result.modificaciones_perdidas = not _modificaciones_sin_licitacion(connector)
 
     final_cursor = connector.new_cursor()
-    if final_cursor and modificaciones_escritas:
+    if final_cursor and not result.modificaciones_perdidas:
         set_cursor(source_id, **final_cursor)
 
     completar_documentos = _completar_documentos_de(connector)

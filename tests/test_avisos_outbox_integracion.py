@@ -40,12 +40,13 @@ def _hace(**tiempo: float) -> str:
 
 
 def _lic(id_externo: str, *, adjudicada: bool = False, **campos: Any) -> None:
+    """Un expediente publicado hoy."""
     fila = {
         "id_externo": id_externo,
         "titulo": f"Expediente {id_externo}",
         "estado": "PUB",
         "organo_contratacion": "Ayuntamiento de Pruebas",
-        "fecha_publicacion": "2025-01-01",
+        "fecha_publicacion": _hace()[:10],
         "fecha_extraccion": "2025-01-01",
         "primera_extraccion": "2025-01-01T00:00:00+00:00",
         "fuente": "placsp",
@@ -64,12 +65,12 @@ def _lic(id_externo: str, *, adjudicada: bool = False, **campos: Any) -> None:
             )
 
 
-def _seguir(email: str, user_id: int, org_id: int) -> None:
+def _seguir(email: str, user_id: int, org_id: int, *, id_externo: str = _ID) -> None:
     with connect() as c:
         c.execute(
             "INSERT INTO watchlist_items (user_key, user_id, id_externo, created_at, "
             " organization_id) VALUES (%s, %s, %s, '2026-09-01', %s)",
-            (user_key_from_email(email, user_id), user_id, _ID, org_id),
+            (user_key_from_email(email, user_id), user_id, id_externo, org_id),
         )
 
 
@@ -321,26 +322,42 @@ def test_publicacion_nueva_de_una_cuenta_seguida(cuenta):
     assert payload["organization_id"] == org_id
 
 
-def test_una_consulta_preliminar_antigua_no_avisa_al_ingerirla_por_primera_vez(cuenta):
-    """La primera página de la sindicación de consultas trae meses de histórico.
-
-    El retraso de cualquier otra fuente sigue avisando: ahí la fecha no se mira.
-    """
-    ingerida = {"primera_extraccion": _hace(hours=2)}
+@pytest.mark.parametrize("fuente", ["placsp_consultas", "placsp", "ted"])
+def test_lo_antiguo_no_avisa_al_ingerirlo_por_primera_vez(cuenta, fuente):
+    """La cola de fallos, una carga a mano o la primera página de consultas traen histórico."""
+    ingerida = {"primera_extraccion": _hace(hours=2), "fuente": fuente}
+    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
     hace_90 = _hace(days=90)[:10]
-    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
-    _lic("G1-CPM-VIEJA", fuente="placsp_consultas", fecha_publicacion=hace_90, **ingerida)
-    assert avisos_outbox.emitir_avisos_de_cuentas() == 0
-
-    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
     # Más vieja que el cursor y aun así reciente: el feed publica a rachas.
-    reciente = _hace(days=10)[:10]
-    _lic("G1-CPM-RECIENTE", fuente="placsp_consultas", fecha_publicacion=reciente, **ingerida)
-    _lic("G1-PUB-TARDIA", fecha_publicacion=hace_90, **ingerida)
+    hace_10 = _hace(days=10)[:10]
+    _lic("G1-VIEJA", fecha_publicacion=hace_90, **ingerida)
+    _lic("G1-CERRADA", fecha_publicacion=hace_90, fecha_limite=hace_10, **ingerida)
+    _lic("G1-SIN-FECHAS", fecha_publicacion=None, **ingerida)
+    _lic("G1-RECIENTE", fecha_publicacion=hace_10, **ingerida)
+    # Llega tarde, pero aún se puede presentar oferta.
+    en_plazo = _hace(days=-5)[:10]
+    _lic("G1-EN-PLAZO", fecha_publicacion=hace_90, fecha_limite=en_plazo, **ingerida)
     assert avisos_outbox.emitir_avisos_de_cuentas() == 2
 
     avisadas = {p["id_externo"] for p in _payloads("cuenta.publicacion_nueva")}
-    assert avisadas == {"G1-CPM-RECIENTE", "G1-PUB-TARDIA"}
+    assert avisadas == {"G1-RECIENTE", "G1-EN-PLAZO"}
+
+
+def test_un_anuncio_previo_sin_fecha_avisa_por_la_marca_de_la_fuente(cuenta):
+    """PSCP publica el previo sin fecha de publicación: solo su marca dice que es de hoy."""
+    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
+    for id_externo, dias in (("G1-PREVIO", 1), ("G1-PREVIO-VIEJO", 168)):
+        _lic(
+            id_externo,
+            primera_extraccion=_hace(hours=2),
+            fuente="pscp",
+            fecha_publicacion=None,
+            fecha_actualizacion_fuente=_hace(days=dias),
+        )
+
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 1
+    (payload,) = _payloads("cuenta.publicacion_nueva")
+    assert payload["id_externo"] == "G1-PREVIO"
 
 
 def test_vencimiento_a_seis_meses_de_una_cuenta_una_sola_vez(cuenta):
