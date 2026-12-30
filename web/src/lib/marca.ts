@@ -12,28 +12,24 @@
  * allí también; `services/email_html.py` lleva su propia copia para el correo.
  */
 
-/** Caja del símbolo: el disco, de radio 12, la llena entera. */
+/** Caja del símbolo: las dos mitades la llenan de arriba abajo. */
 export const MARCA_VIEWBOX = "0 0 24 24" as const;
 
-/** El disco (la O) con la V recortada. Va en el color del texto. */
-export const MARCA_CUERPO = "M2.68 4.44 A12 12 0 1 0 21.32 4.44 L12 20.57 Z" as const;
-
-/** La cuña que cierra el disco, separada por la línea de la V. Va siempre en `sol`. */
-export const MARCA_CUNA = "M3.91 3.13 A12 12 0 0 1 20.09 3.13 L12 17.14 Z" as const;
+/** El símbolo: una O partida en dos mitades, la derecha más alta. De un solo color. */
+export const MARCA_SIMBOLO =
+  "M11.37 2.53 A10.74 10.74 0 0 0 11.37 24 Z M12.63 0 A10.74 10.74 0 0 1 12.63 21.47 Z" as const;
 
 /**
  * Colores de la marca fuera del navegador (hex, sin variables CSS). Cada uno es
  * un token de `globals.css`; lo comprueba `marca.test.ts`.
  *
- * - `sol`: la cuña del símbolo.
  * - `brand`: verde pino, el `--primary` del tema claro.
  * - `acento`: el `--primary` del tema oscuro, para lo que va sobre `tinta`.
  * - `tinta`: el fondo oscuro de las OG, del favicon y de `global-error`.
- * - `papel`: el texto claro sobre `tinta`, y el disco del símbolo ahí.
+ * - `papel`: el texto claro sobre `tinta`, y el símbolo ahí.
  * - `gris`: el texto secundario sobre `tinta`.
  */
 export const MARCA_HEX = {
-  sol: "#FBD037",
   brand: "#09674E",
   acento: "#52CB97",
   tinta: "#0B1312",

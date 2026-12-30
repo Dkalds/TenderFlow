@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { MARCA_CUERPO, MARCA_CUNA, MARCA_NOMBRE, MARCA_VIEWBOX } from "@/lib/marca";
+import { MARCA_NOMBRE, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 
 /**
  * Lado del símbolo por tamaño, como clase literal y no como `style`: el logo se
@@ -18,14 +18,14 @@ interface TenderFlowLogoProps {
   showText?: boolean;
   /** Lado del símbolo, en px. */
   boxSize?: keyof typeof LADO;
-  /** Sobre el marco verde (`--rail`): el disco y los textos van en los claros del marco. */
+  /** Sobre el marco verde (`--rail`): el símbolo y los textos van en los claros del marco. */
   sobreMarco?: boolean;
   className?: string;
 }
 
 /**
- * Símbolo + wordmark. El símbolo va suelto, sin caja, halo ni sombra: el disco ya
- * es su propia forma. El wordmark va en `font-display` a 16 px, el mínimo al que
+ * Símbolo + wordmark. El símbolo va suelto, sin caja, halo ni sombra: ya es
+ * su propia forma. El wordmark va en `font-display` a 16 px, el mínimo al que
  * la regla de la casa permite la display; la línea de sector, en sans a 12 px y
  * en frase.
  */
@@ -38,8 +38,7 @@ export function TenderFlowLogo({ showText = true, boxSize = 32, sobreMarco = fal
         aria-hidden="true"
         className={cn("shrink-0", sobreMarco ? "text-rail-foreground" : "text-foreground", LADO[boxSize])}
       >
-        <path d={MARCA_CUERPO} className="fill-current" />
-        <path d={MARCA_CUNA} className="fill-sol" />
+        <path d={MARCA_SIMBOLO} fill="currentColor" />
       </svg>
 
       {showText && (

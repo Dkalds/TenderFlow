@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { CONTENIDO } from "@/app/(publico)/_content/landing";
-import { MARCA_CUERPO, MARCA_CUNA, MARCA_HEX, MARCA_VIEWBOX } from "@/lib/marca";
+import { MARCA_HEX, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 import { SITE_NAME } from "@/lib/site";
 
 /* El texto alternativo dice lo que se ve: la marca y el titular del hero, de su
@@ -52,8 +52,7 @@ export default function Image() {
       {/* Marca */}
       <div style={{ display: "flex", alignItems: "center" }}>
         <svg width={68} height={68} viewBox={MARCA_VIEWBOX} style={{ marginRight: 24 }}>
-          <path d={MARCA_CUERPO} fill={MARCA_HEX.papel} />
-          <path d={MARCA_CUNA} fill={MARCA_HEX.sol} />
+          <path d={MARCA_SIMBOLO} fill={MARCA_HEX.papel} />
         </svg>
         <div
           style={{

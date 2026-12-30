@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { CONTENIDO } from "@/app/(publico)/_content/landing";
 import { fuenteOrigen } from "@/lib/fuentes";
-import { MARCA_CUERPO, MARCA_CUNA, MARCA_HEX, MARCA_VIEWBOX } from "@/lib/marca";
+import { MARCA_HEX, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 import { obtenerLicitacion } from "@/lib/publico-api";
 import { SITE_NAME } from "@/lib/site";
 import { formatCurrency } from "@/lib/utils";
@@ -97,8 +97,7 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
           <svg width={50} height={50} viewBox={MARCA_VIEWBOX} style={{ marginRight: 18 }}>
-            <path d={MARCA_CUERPO} fill={TINTA} />
-            <path d={MARCA_CUNA} fill={MARCA_HEX.sol} />
+            <path d={MARCA_SIMBOLO} fill={TINTA} />
           </svg>
           <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: TINTA, letterSpacing: "-0.02em" }}>
             {SITE_NAME}

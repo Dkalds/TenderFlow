@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { MARCA_CUERPO, MARCA_CUNA, MARCA_HEX, MARCA_NOMBRE, MARCA_VIEWBOX } from "@/lib/marca";
+import { MARCA_NOMBRE, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 import { reportError } from "@/lib/report-error";
 import "./global-error.css";
 
@@ -23,8 +23,8 @@ import "./global-error.css";
  *   lanzar nunca. El `digest` que se le enseña al usuario es el mismo que viaja
  *   en el reporte, de modo que un "Código: 1a2b3c" en un correo de soporte se
  *   cruza con la línea del log sin tener que preguntar nada más.
- * - `lib/marca.ts`: solo constantes, aquí el símbolo y el nombre. Los demás hex
- *   de la marca están escritos en `global-error.css`, y un test comprueba que
+ * - `lib/marca.ts`: solo constantes, aquí el símbolo y el nombre. Los hex de
+ *   la marca están escritos en `global-error.css`, y un test comprueba que
  *   coinciden con `MARCA_HEX`.
  * - La hoja en un fichero importado, no en un `<style>`: esta página la pinta
  *   el cliente, no puede leer el nonce, y una CSP sin `'unsafe-inline'`
@@ -54,8 +54,7 @@ export default function GlobalError({
         <main className="ge-main">
           <p className="ge-marca">
             <svg width={28} height={28} viewBox={MARCA_VIEWBOX} aria-hidden="true">
-              <path d={MARCA_CUERPO} fill="currentColor" />
-              <path d={MARCA_CUNA} fill={MARCA_HEX.sol} />
+              <path d={MARCA_SIMBOLO} fill="currentColor" />
             </svg>
             {MARCA_NOMBRE}
           </p>

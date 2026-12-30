@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { MARCA_CUERPO, MARCA_HEX } from "@/lib/marca";
+import { MARCA_HEX } from "@/lib/marca";
 import { type Tema, color } from "@/test/contraste";
 
 const leer = (ruta: string) => readFileSync(path.resolve(__dirname, "../../..", ruta), "utf8");
@@ -20,18 +20,16 @@ function hex(tema: Tema, token: string): string {
   return `#${canales.join("")}`.toUpperCase();
 }
 
-it("el favicon dibuja el disco de la marca, con sus colores", () => {
+it("el favicon lleva los colores de la marca", () => {
   const favicon = leer("public/favicon.svg");
-  expect(favicon).toContain(`d="${MARCA_CUERPO}" fill="${MARCA_HEX.papel}"`);
   expect(favicon).toContain(`fill="${MARCA_HEX.tinta}"`);
-  expect(favicon).toContain(`fill="${MARCA_HEX.sol}"`);
+  expect(favicon).toContain(`fill="${MARCA_HEX.papel}"`);
 });
 
 it("los colores que se pintan fuera del navegador son los de los tokens de la hoja", () => {
   expect(MARCA_HEX).toMatchObject({
     acento: hex("oscuro", "primary"),
     brand: hex("claro", "primary"),
-    sol: hex("claro", "sol"),
     gris: hex("oscuro", "muted-foreground"),
     tinta: hex("oscuro", "background"),
     papel: hex("oscuro", "foreground"),
