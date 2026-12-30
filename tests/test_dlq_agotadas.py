@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
+
+from scraper.resilience import PlazoAgotadoError
 
 _AHORA = datetime.now(UTC)
 
@@ -162,8 +164,9 @@ def test_un_error_de_esquema_vuelve_a_la_cola_cuando_la_bd_ya_migro(dlq) -> None
     assert dlq.estado(fid) == (False, False, "auto:esquema_al_dia")
 
 
-def test_un_error_pasajero_espera_un_dia_antes_de_volver_a_la_cola(dlq) -> None:
-    ayer = dlq.agotada(error="ConnectTimeout", scope="fetch")
+@pytest.mark.parametrize("error", ["ConnectTimeout", PlazoAgotadoError.__name__])
+def test_un_error_pasajero_espera_un_dia_antes_de_volver_a_la_cola(dlq, error: str) -> None:
+    ayer = dlq.agotada(error=error, scope="fetch")
     recien = dlq.agotada(error="ConnectTimeout", scope="otro", agotada_en=_hace(hours=2))
     tramo = dlq.agotada(
         fuente="placsp_watched_company_awards_bulk_202612",
@@ -278,6 +281,34 @@ def test_de_noche_se_relee_un_solo_mes_y_el_intento_cuenta_antes_de_empezar(
 
     assert [f for f, _ in vistos] == ["bulk_202605"]
     assert vistos[0][1] == {"bulk_202605": 1, "bulk_202606": 0, "pscp": 0}
+
+
+def test_de_noche_una_descarga_lenta_se_corta_y_el_mes_sigue_pendiente(
+    dlq, monkeypatch, tmp_path
+) -> None:
+    from config import settings
+    from db import dlq as cola
+    from scheduler import dlq_retry
+
+    cola.record_failure(None, "bulk_202605", RuntimeError("x"), scope="fetch")
+    monkeypatch.setattr(dlq_retry, "_is_due", lambda _f: True)
+    monkeypatch.setattr(dlq_retry, "_PLAZO_DESCARGA_S", 0.0)
+    monkeypatch.setattr(settings, "DOWNLOADS_DIR", tmp_path)
+    monkeypatch.setattr(settings, "REQUEST_DELAY_SECONDS", 0)
+    respuesta = MagicMock(headers={})
+    respuesta.__enter__.return_value = respuesta
+    respuesta.iter_content.return_value = iter([b"x"])
+
+    with patch("scraper.bulk_downloader.requests.get", return_value=respuesta) as pedir:
+        assert dlq_retry.retry_failed_extractions(un_solo_mes=True) == 0
+
+    pedir.assert_called_once()
+    assert list(tmp_path.iterdir()) == []
+    (pendiente,) = cola.list_unresolved()
+    assert (pendiente["fuente"], pendiente["error_type"]) == (
+        "bulk_202605",
+        PlazoAgotadoError.__name__,
+    )
 
 
 def test_en_actions_el_rastro_lo_firma_la_api(dlq, monkeypatch: pytest.MonkeyPatch) -> None:
