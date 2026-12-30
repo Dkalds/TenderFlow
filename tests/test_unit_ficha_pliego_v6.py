@@ -363,35 +363,6 @@ class TestRespuestaVacia:
         assert "respuesta vacía" in persistida["error_detail"]
 
 
-class TestEstadoDeLaFicha:
-    @pytest.mark.parametrize(
-        ("aceptados", "invalidos", "inverificables", "cortada", "estado"),
-        [
-            (30, 0, 0, False, "extracted"),
-            (30, 1, 3, False, "extracted"),
-            (8, 1, 1, False, "extracted"),  # justo el 20 %
-            (8, 1, 2, False, "needs_review"),
-            (0, 0, 1, False, "needs_review"),
-            # Cortada no se sabe cuánto falta: aunque lo que llegó sea perfecto.
-            (30, 0, 0, True, "needs_review"),
-        ],
-    )
-    def test_a_revisar_cuando_se_descarta_mas_de_la_quinta_parte(
-        self, aceptados, invalidos, inverificables, cortada, estado
-    ):
-        from services.rag.fact_sheet import ExtraccionHechos, _estado_de
-        from shared.tender_facts import TenderFactSheet
-
-        extraccion = ExtraccionHechos(
-            facts=TenderFactSheet(),
-            invalidos=invalidos,
-            inverificables=inverificables,
-            seleccionadas=[],
-            cortada=cortada,
-        )
-        assert _estado_de(extraccion, aceptados) == estado
-
-
 class TestReintentoDelProveedor:
     def test_la_saturacion_sin_codigo_http_se_reintenta(self):
         """NIM manda «Service temporarily overloaded» como evento SSE, sin

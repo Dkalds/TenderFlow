@@ -41,7 +41,13 @@ FALLOS_DEL_PROVEEDOR: tuple[str, ...] = (
     "no disponible. Modelos soportados",
     "devolvió una respuesta vacía",
     "superó el tope de",
+    "no hay segundo lector",
+    "el segundo lector no contestó",
 )
+
+
+def _del_proveedor(error_detail: str | None) -> bool:
+    return any(s in (error_detail or "") for s in FALLOS_DEL_PROVEEDOR)
 
 
 def _patrones_like(subcadenas: Sequence[str]) -> list[str]:
@@ -71,7 +77,9 @@ class TenderFactSheetsRepository:
            ``DocumentosRepository.list_pendientes``).
         2. Fila con ``extraction_version`` distinta a la vigente y
            ``status != 'failed'`` -- un bump del extractor (ej. la pregunta
-           añadió ``technologies`` en v2) la deja stale.
+           añadió ``technologies`` en v2) la deja stale. Tras un intento fallido
+           espera ``reintento_dias``, y con ``max_intentos`` se deja como está;
+           ninguna de las dos cosas si cambian sus documentos.
         3. ``status = 'failed'`` que **merece otro intento**, por
            ``updated_at ASC``. Solo si la licitación sigue abierta con plazo
            o tiene oportunidad o favorito (demanda 0-1): cerrada y sin nadie
@@ -126,6 +134,11 @@ class TenderFactSheetsRepository:
         corte_reintento = (ahora - timedelta(days=max(0, int(reintento_dias)))).isoformat()
         tokens_tec = tecnologia_tokens_sql("b.tecnologia")
         tokens_ml = tecnologia_tokens_sql("b.ml_tecnologias")
+        cambio = (
+            "EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = k.licitacion_id "
+            "AND d.tipo <> 'acta' AND k.intentada_at < "
+            "GREATEST(nucleo_iso_a_timestamptz(d.updated_at), d.retirado_at))"
+        )
         with connect_read() as c:
             rows = c.execute(
                 "WITH tecnologias_org AS ("
@@ -153,7 +166,10 @@ class TenderFactSheetsRepository:
                 "  SELECT c.licitacion_id, l.tecnologia, l.ml_tecnologias, "
                 "  tf.licitacion_id IS NULL AS sin_ficha, tf.status, "
                 "  tf.extraction_version, COALESCE(tf.error_detail, '') AS error_detail, "
-                "  tf.updated_at, COALESCE(tf.attempts, 0) AS attempts, "
+                "  tf.updated_at, COALESCE(tf.attempts, 0) AS attempts, tf.relectura_intentada_at, "
+                # Un fallo no mueve la fecha de la ficha buena que se conserva.
+                "  GREATEST(nucleo_iso_a_timestamptz(tf.updated_at), tf.relectura_intentada_at) "
+                "    AS intentada_at, "
                 f"  ({abierta_sql('l.estado')} AND {iso_guard('l.fecha_limite')} "
                 "    AND l.fecha_limite >= %s) AS abierta "
                 "  FROM candidatos c "
@@ -210,10 +226,10 @@ class TenderFactSheetsRepository:
                 "SELECT licitacion_id, demanda FROM clasificados k "
                 # Con fallo de documentos, o con el tope de intentos alcanzado
                 # sea cual sea el fallo, solo vuelve si cambió algún documento.
-                "WHERE k.tier <> 2 OR ((k.abierta OR k.demanda <= 1) AND CASE "
-                "  WHEN k.error_detail LIKE ANY(%s::text[]) OR k.attempts >= %s THEN EXISTS ("
-                "    SELECT 1 FROM documentos d WHERE d.licitacion_id = k.licitacion_id "
-                "    AND d.tipo <> 'acta' AND d.updated_at > k.updated_at) "
+                "WHERE k.tier = 0 OR ((k.tier = 1 OR k.abierta OR k.demanda <= 1) AND CASE "
+                f"  WHEN k.error_detail LIKE ANY(%s::text[]) OR k.attempts >= %s THEN {cambio} "
+                f"  WHEN k.tier = 1 THEN {cambio} "
+                "    OR COALESCE(k.relectura_intentada_at, '-infinity') < %s::timestamptz "
                 "  WHEN k.extraction_version != %s THEN TRUE "
                 "  ELSE k.error_detail LIKE ANY(%s::text[]) AND k.updated_at < %s "
                 "END) "
@@ -233,6 +249,7 @@ class TenderFactSheetsRepository:
                     list(casan_regla),
                     _patrones_like(FALLOS_DE_DOCUMENTOS),
                     max(1, int(max_intentos)),
+                    corte_reintento,
                     extraction_version,
                     _patrones_like(FALLOS_DEL_PROVEEDOR),
                     corte_reintento,
@@ -241,6 +258,101 @@ class TenderFactSheetsRepository:
             ).fetchall()
             registrar_demanda("ficha", (row[1] for row in rows))
             return [str(row[0]) for row in rows]
+
+    def list_relecturas(
+        self,
+        *,
+        limit: int = 20,
+        reintento_dias: int = 3,
+        max_intentos: int = 3,
+        ahora: datetime | None = None,
+    ) -> list[str]:
+        """Fichas «a revisar» o fallidas que toca volver a leer, por fecha de cierre.
+
+        Son las de antes de ADR-046 y las que el modelo no supo leer, que
+        :meth:`list_pending_licitaciones` no repite mientras no cambie la versión.
+        Primero las que siguen en plazo; las vencidas, solo si alguien las abrió
+        (:meth:`pedir_relectura`). Un fallo de los documentos no se arregla
+        releyendo. Entre dos lecturas pasan ``reintento_dias``, para que las que no
+        salen no ocupen el lote cada noche, y a la tercera que falla se deja. Los
+        fallos del proveedor no cuentan: no dicen nada de la ficha.
+        """
+        ahora = ahora or datetime.now(UTC)
+        corte = ahora - timedelta(days=max(0, int(reintento_dias)))
+        with connect_read() as c:
+            filas = c.execute(
+                "WITH candidatas AS ("
+                "  SELECT tf.licitacion_id, tf.relectura_pedida_at, l.fecha_limite, "
+                f"  ({abierta_sql('l.estado')} AND {iso_guard('l.fecha_limite')} "
+                "    AND l.fecha_limite >= %s) AS abierta "
+                "  FROM tender_fact_sheets tf "
+                "  JOIN licitaciones l ON l.id_externo = tf.licitacion_id "
+                "  WHERE COALESCE(tf.relectura_intentada_at, '-infinity') < %s AND ("
+                "     (tf.status = 'needs_review' AND tf.attempts < %s) "
+                "     OR (tf.status = 'failed' AND tf.updated_at < %s "
+                "         AND (tf.attempts < %s "
+                "              OR COALESCE(tf.error_detail, '') LIKE ANY(%s::text[])) "
+                "         AND NOT COALESCE(tf.error_detail, '') LIKE ANY(%s::text[]))) "
+                "  AND EXISTS (SELECT 1 FROM documento_pages dp "
+                "    JOIN documentos d ON d.id = dp.documento_id "
+                "    WHERE d.licitacion_id = tf.licitacion_id AND d.tipo <> 'acta' "
+                "    AND d.retirado_at IS NULL)"
+                ") SELECT licitacion_id FROM candidatas "
+                "WHERE abierta OR relectura_pedida_at IS NOT NULL "
+                "ORDER BY abierta DESC, CASE WHEN abierta THEN fecha_limite END, "
+                "relectura_pedida_at, licitacion_id LIMIT %s",
+                (
+                    ahora.date().isoformat(),
+                    corte,
+                    max(1, int(max_intentos)),
+                    corte.isoformat(),
+                    max(1, int(max_intentos)),
+                    _patrones_like(FALLOS_DEL_PROVEEDOR),
+                    _patrones_like(FALLOS_DE_DOCUMENTOS),
+                    max(1, min(int(limit), 200)),
+                ),
+            ).fetchall()
+        return [str(f[0]) for f in filas]
+
+    def pedir_relectura(self, licitacion_id: str) -> None:
+        """Alguien abrió la ficha: si está «a revisar» o fallida, se relee aunque venciera."""
+        with connect() as c:
+            c.execute(
+                "UPDATE tender_fact_sheets SET relectura_pedida_at = now() "
+                "WHERE licitacion_id = %s AND relectura_pedida_at IS NULL "
+                "AND status IN ('needs_review', 'failed')",
+                (licitacion_id,),
+            )
+
+    def contrastables(self, *, desde: str, limit: int) -> list[dict[str, Any]]:
+        """Fichas con criterios, garantías o solvencia, por ``licitacion_id``, para la medida semanal.
+
+        ``pesos`` son los del anuncio y solo vienen si se comparan sin interpretar,
+        como en ``db.repositories.modelos_llm.casos_fichas``. Fuera las que esperan a
+        rehacerse por un documento retirado: ya no hablan del pliego vigente.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT tf.licitacion_id, tf.extraction_version, tf.model, tf.data_json, "
+                "  tf.updated_at, (SELECT array_agg(k.peso_pct::float8 ORDER BY k.orden) "
+                "    FROM licitacion_criterios_adjudicacion k "
+                "    WHERE k.licitacion_id = tf.licitacion_id "
+                "    HAVING count(*) >= 2 AND count(k.peso_pct) = count(*) "
+                "    AND count(k.lote_numero) = 0 AND count(k.padre_orden) = 0 "
+                "    AND sum(k.peso_pct) BETWEEN 99 AND 101) AS pesos "
+                "FROM tender_fact_sheets tf "
+                "WHERE tf.licitacion_id > %s AND tf.status IN ('extracted', 'needs_review') "
+                "AND tf.data_json IS NOT NULL AND tf.field_count > 0 "
+                "AND NOT EXISTS (SELECT 1 FROM documentos d "
+                "  WHERE d.licitacion_id = tf.licitacion_id "
+                "  AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at)) "
+                "ORDER BY tf.licitacion_id LIMIT %s",
+                (desde, limit),
+            )
+            filas = rows_to_dicts(cur)
+        for fila in filas:
+            fila["facts"] = json.loads(str(fila.pop("data_json")))
+        return filas
 
     def list_candidatas_golden(
         self, *, por_grupo: int = 15, fuente: str | None = None
@@ -409,12 +521,13 @@ class TenderFactSheetsRepository:
         sigue siendo candidata a reextraerse por versión.
 
         ``attempts`` (v187) cuenta los ``failed`` seguidos que la fila ha
-        guardado y vuelve a 0 con una ficha extraída; el selector lo usa de
-        tope. ``cuenta_intento`` en ``False`` lo deja como estaba: es el fallo
+        guardado y vuelve a 0 con una ficha ``extracted``, no con una que hay que
+        volver a leer; el selector lo usa de tope. ``cuenta_intento`` en ``False`` lo deja como estaba: es el fallo
         de un job al que la cola aún le da otro intento, y tres en minuto y
-        medio agotarían un tope pensado para noches distintas. shortcut: el fallo que no pisa una ficha buena tampoco cuenta,
-        así que esa reextracción por versión sigue sin tope; contarlo pide otra
-        marca de tiempo que no sea ``updated_at`` (la lee ``go_no_go``).
+        medio agotarían un tope pensado para noches distintas. Sobre una ficha que
+        se conserva, el fallo solo se anota: cuándo fue y, si no es del proveedor,
+        que hubo uno más. Salga como salga, la relectura que alguien pidió al abrirla
+        ya está atendida.
         """
         now = now_utc_iso()
         data_json = (
@@ -435,9 +548,11 @@ class TenderFactSheetsRepository:
                 "model=excluded.model, data_json=excluded.data_json, "
                 "field_count=excluded.field_count, evidence_count=excluded.evidence_count, "
                 "error_detail=excluded.error_detail, extracted_at=excluded.extracted_at, "
-                "updated_at=excluded.updated_at, "
-                "attempts=CASE WHEN excluded.status = 'failed' "
-                "THEN tender_fact_sheets.attempts + excluded.attempts ELSE 0 END "
+                "updated_at=excluded.updated_at, relectura_pedida_at=NULL, "
+                "relectura_intentada_at=CASE WHEN excluded.status = 'extracted' "
+                "THEN NULL ELSE now() END, "
+                "attempts=CASE WHEN excluded.status = 'extracted' "
+                "THEN 0 ELSE tender_fact_sheets.attempts + excluded.attempts END "
                 "WHERE NOT (excluded.status = 'failed' "
                 "AND tender_fact_sheets.status IN ('extracted', 'needs_review'))",
                 (
@@ -454,3 +569,10 @@ class TenderFactSheetsRepository:
                     int(status == "failed" and cuenta_intento),
                 ),
             )
+            if status == "failed" and cuenta_intento:
+                c.execute(
+                    "UPDATE tender_fact_sheets SET attempts = attempts + %s, "
+                    "relectura_intentada_at = now(), relectura_pedida_at = NULL "
+                    "WHERE licitacion_id = %s AND status IN ('extracted', 'needs_review')",
+                    (int(not _del_proveedor(error_detail)), licitacion_id),
+                )

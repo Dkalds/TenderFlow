@@ -128,6 +128,13 @@ def test_sin_base_de_datos_vale_el_configurado_y_su_relevo(tabla, monkeypatch) -
 
     monkeypatch.setattr(modelos_llm.repo, "listar", _caida)
     assert modelos_llm.modelo_para("fichas", DEFAULT_MODEL) == FALLBACK_MODELS[1]
+    assert not modelos_llm.sin_examinar("fichas"), "no se sabe: no es lo mismo que vacía"
+
+
+def test_sin_examinar_es_la_tabla_leida_y_sin_filas_de_la_tarea(tabla) -> None:
+    tabla(_titular(_A))
+    assert modelos_llm.sin_examinar("fichas")
+    assert not modelos_llm.sin_examinar("etiquetado")
 
 
 # ── los dos lectores ────────────────────────────────────────────────────────

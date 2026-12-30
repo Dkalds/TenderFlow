@@ -8,6 +8,8 @@ Una vez al día (``.github/workflows/modelos-ia.yml``):
 2. Prueba los modelos del catálogo que tocan: los nuevos, los que llevan
    :data:`_VALIDEZ` sin medirse y, si una tarea no tiene ninguno apto, todos.
 3. Vuelve a elegir con lo medido.
+4. Si hay una pregunta nueva para las fichas, la examina con los mismos casos: solo
+   entra si no acierta menos que la vigente (ADR-046).
 
 Sale con error, y deja una issue, solo si la clave no vale, si faltan casos de
 prueba o si una tarea sigue sin ningún modelo apto y hoy no se estrenó ninguno. Lo
@@ -27,6 +29,7 @@ from typing import Final, TypedDict
 import requests
 
 from config import settings
+from db import registros_mantenimiento as registros
 from db.repositories import modelos_llm as repo
 from db.repositories.modelos_llm import Evaluacion, Tarea
 from llm.budget import LLMBudgetExceeded, get_budget_guard
@@ -38,7 +41,14 @@ from observability.logging import configure_logging, get_logger
 from observability.ops_events import flush_events, record_event
 from scheduler.jobs.llm_models_canary import leer_catalogo
 from services import modelos_llm
-from services.bateria_modelos import Caso, ModeloMudoError, casos_de, evaluar
+from services.bateria_modelos import (
+    Caso,
+    ModeloMudoError,
+    casos_de,
+    evaluar,
+    examinar_pregunta,
+)
+from services.rag import fact_sheet
 
 log = get_logger(__name__)
 
@@ -175,6 +185,20 @@ class _Pasada:
             for modelo in repetir:
                 self._anotar(self._examinar(modelo, tarea, casos))
 
+    def examinar_pregunta(self) -> None:
+        """La pregunta nueva de las fichas, una vez: entra sola si no acierta menos."""
+        candidata = fact_sheet.PREGUNTA_CANDIDATA
+        if candidata is None or registros.leer(registros.PREGUNTA_FICHAS, candidata.version):
+            return
+        titular = next((f for f in repo.listar() if f.tarea == "fichas" and f.titular_desde), None)
+        if titular is None or titular.estado != "apto":
+            return
+        try:
+            if examinar_pregunta(candidata, titular.modelo, seguir=self._seguir) is None:
+                raise _Corte("la pregunta nueva de las fichas se examina otro día")
+        except ModeloMudoError as exc:
+            raise _Corte("NVIDIA no contesta") from exc
+
     def _examinar(self, modelo: str, tarea: Tarea, casos: list[Caso]) -> Evaluacion:
         try:
             evaluacion = evaluar(modelo, tarea, casos, seguir=self._seguir)
@@ -211,8 +235,8 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
     if not provider_key_available("nvidia"):
         corte, avisar = "falta NVIDIA_API_KEY", True
     else:
-        # El último relevo va siempre: lo medido hasta el corte ya cuenta.
-        for paso in (pasada.relevar, pasada.probar, pasada.relevar):
+        # El segundo relevo va siempre: lo medido hasta el corte ya cuenta.
+        for paso in (pasada.relevar, pasada.probar, pasada.relevar, pasada.examinar_pregunta):
             try:
                 paso()
             except _Corte as exc:

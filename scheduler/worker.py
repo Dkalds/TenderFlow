@@ -100,6 +100,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
 
     registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
+    antes = get_fact_sheet(licitacion_id)
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),
@@ -121,6 +122,8 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         "estado_ficha": ficha.status,
         "campos": ficha.field_count,
         "citas": ficha.evidence_count,
+        # Un fallo no toca la ficha buena que había, ni su fecha.
+        "conservada": antes is not None and antes.updated_at == ficha.updated_at,
     }
 
 

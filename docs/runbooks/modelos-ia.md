@@ -23,7 +23,7 @@ que el que tuvo antes y si hay dos familias para el consenso.
 | Estado | Qué significa |
 | --- | --- |
 | `apto` | aprobó el examen y contesta a tiempo |
-| `lento` | aprobó, pero solo sirve como segundo lector del consenso |
+| `lento` | aprobó, pero solo sirve como segundo lector del consenso de etiquetado |
 | `descartado` | suspendió, tarda demasiado, no contesta o ya no existe (lo dice `motivo`); se vuelve a probar a la semana, o al día siguiente si la tarea no tiene ninguno apto |
 
 Si no contesta ninguno de los modelos conocidos, el problema es de NVIDIA y no se descarta a nadie.
@@ -39,6 +39,35 @@ Si no contesta ninguno de los modelos conocidos, el problema es de NVIDIA y no s
 | `sin tiempo…` o `presupuesto…` | Además hay una tarea sin modelo apto y hoy no se estrenó ninguno: no avanza. Mirar cuánto gasta el resto antes de las 05:43 y cuánto tarda cada examen |
 
 Sin una tarea vacía, ninguno de esos cortes es un fallo: la pasada siguiente continúa.
+
+## La ficha del pliego
+
+Lo que el primer modelo deja en duda lo confirma otro `apto` de otra familia
+([ADR-046](../adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)). Con el titular marcado como
+degradado, lo confirma todo.
+
+| Qué se ve | Qué pasa |
+| --- | --- |
+| `documentos_relectura_sin_segundo_lector` en el log de `pliegos.yml` | No hay dos familias aptas para `fichas`, o el examen aún no ha corrido (`llm_modelos` vacía). Las fichas nuevas se hacen; las «a revisar» y las fallidas no se releen. Se arregla solo cuando apruebe otra |
+| «No hay segundo lector» en el log `fact_sheet_segundo_lector_fallido` | La ficha se guarda sin lo dudoso y marcada para releerla |
+| Fichas fallidas con «el segundo lector no contestó» | La respuesta salió cortada y nadie pudo confirmarla. Se reintenta sola sin gastar intentos; la guardada no se toca |
+| «La lectura nueva trae menos criterios y con otro reparto» en el log | No se pudo juntar con la guardada, que se conserva. A la tercera se deja |
+| `fact_sheet_hechos_rescatados` en el log | La lectura nueva se dejó hechos que la guardada tenía y siguen en el pliego; se han añadido |
+| Un job de «Reprocesar» con `conservada: true` en su resultado | La lectura nueva falló y sigue la ficha que había. El motivo está en el log |
+| La relectura aplaza fichas con tiempo de sobra | Se ha gastado la mitad de `LLM_BUDGET_USD_MONTHLY`. Sigue el mes que viene |
+| `pliegos.yml` corta la fase de fichas con «no hay segundo lector que lo confirme» | Además el titular está degradado: no se hacen fichas nuevas y las guardadas siguen igual hasta que haya otro apto |
+| El informe mensual marca la medida de las fichas | Bajó más de 5 puntos de una semana a otra. `por_lector` dice con qué pregunta y modelo; `contradicciones`, qué hechos chocan con el anuncio (no se enseñan, pero siguen guardados) |
+
+```sql
+SELECT registrado_at, ok, datos FROM registros_mantenimiento
+WHERE tipo = 'calidad_fichas' ORDER BY registrado_at DESC LIMIT 8;
+```
+
+**Cambiar la pregunta.** No se edita la vigente: se escribe la nueva en `PREGUNTA_CANDIDATA`
+(`services/rag/fact_sheet.py`) con la versión siguiente y se despliega. La pasada diaria
+examina con el titular la nueva y la vigente sobre los mismos pliegos, hasta 24 lecturas; si
+no caben ese día, se repite entero al siguiente. Si acierta al menos lo mismo, entra y las
+fichas se rehacen por lotes. Si no, queda registrada como suspendida y no se usa.
 
 ## Repetir un examen
 

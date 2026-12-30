@@ -7,7 +7,7 @@ plan pide explícitamente para este job.
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import numpy as np
 import pytest
@@ -541,7 +541,9 @@ def test_run_passes_batch_sizes_from_settings(repo):
         patch.object(settings, "PLIEGO_CHUNK_BATCH", 5),
         patch.object(settings, "PLIEGO_EMBED_BATCH", 3),
         patch.object(settings, "PLIEGO_FACTS_BATCH", 2),
+        patch.object(settings, "PLIEGO_RELECTURA_BATCH", 6),
         patch.object(settings, "PLIEGO_TECH_SIGNAL_BATCH", 9),
+        patch.object(documentos_embeddings, "_run_calidad_phase", return_value=None),
         patch.object(settings, "RESUMEN_PREGEN_BATCH", 4),
         patch.object(
             documentos_embeddings, "_abiertas_que_casan_reglas", return_value=["R"]
@@ -559,6 +561,7 @@ def test_run_passes_batch_sizes_from_settings(repo):
         patch.object(
             documentos_embeddings, "_run_memoria_organizacion_phase", return_value={}
         ) as memoria,
+        patch("services.modelos_llm.segundo_lector", return_value="otro/modelo"),
     ):
         run()
 
@@ -572,9 +575,11 @@ def test_run_passes_batch_sizes_from_settings(repo):
         limit=5, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS, casan_regla=["R"]
     )
     embed.assert_called_once_with(limit=3, max_seconds=settings.PLIEGO_EMBED_MAX_SECONDS)
-    facts.assert_called_once_with(
-        limit=2, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS, casan_regla=["R"]
-    )
+    # Primero las nuevas; la relectura, detrás y con su propio tope.
+    assert facts.call_args_list == [
+        call(limit=2, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS, casan_regla=["R"]),
+        call(limit=6, max_seconds=settings.PLIEGO_RELECTURA_MAX_SECONDS, relectura=True),
+    ]
     tech_signal.assert_called_once_with(
         limit=9, max_seconds=settings.PLIEGO_TECH_SIGNAL_MAX_SECONDS
     )

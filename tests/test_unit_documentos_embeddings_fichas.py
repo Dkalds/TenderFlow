@@ -12,6 +12,7 @@ prueba es cómo viaja el fallo desde el proveedor hasta el exit code.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -31,7 +32,6 @@ from scheduler.jobs.documentos_embeddings import (
 # Lo que dejaba cada noche del 401: el lote entero (25) en error, ninguna ficha.
 _FACTS_401_NOCTURNO: dict[str, Any] = {
     "procesadas": 0,
-    "needs_review": 0,
     "error": 25,
     "disabled": 0,
 }
@@ -41,7 +41,7 @@ _RETIRADO = "El proveedor no sirve el modelo m (HTTP 410): está retirado o no e
 
 
 def _facts(**over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"procesadas": 0, "needs_review": 0, "error": 0, "disabled": 0}
+    base: dict[str, Any] = {"procesadas": 0, "error": 0, "disabled": 0}
     base.update(over)
     return base
 
@@ -58,10 +58,6 @@ class TestFactsFailedSystemically:
     def test_errores_sueltos_con_fichas_no_es_sistemico(self) -> None:
         """Un pliego que el modelo no sabe leer es normal."""
         assert facts_failed_systemically(_facts(procesadas=22, error=3)) is False
-
-    def test_needs_review_cuenta_como_ficha_hecha(self) -> None:
-        """``needs_review`` es un subconjunto de ``procesadas``, no un fallo."""
-        assert facts_failed_systemically(_facts(procesadas=25, needs_review=25)) is False
 
     def test_credencial_rechazada_es_sistemica_aunque_haya_fichas(self) -> None:
         """Si la key cae a mitad de lote, la corrida siguiente fallará entera."""
@@ -249,6 +245,20 @@ class TestElModeloSaturadoSeReleva:
         }
         documentos = MagicMock()
         documentos.list_pages_by_licitacion.return_value = [_pagina()]
+        cita = {"documento_id": 1, "page_number": 1, "quote": _pagina()["texto"]}
+        leido = json.dumps(
+            {
+                "award_criteria": [
+                    {
+                        "name": "Precio",
+                        "description": "Precio",
+                        "weight_pct": 60,
+                        "confidence": 0.9,
+                        "evidence": [cita],
+                    }
+                ]
+            }
+        )
 
         with (
             patch(
@@ -260,7 +270,7 @@ class TestElModeloSaturadoSeReleva:
             patch("llm.budget.get_budget_guard"),
             patch(
                 "services.rag.fact_sheet.stream_llm_response",
-                side_effect=lambda *_, model, **__: iter([] if model == principal else ["{}"]),
+                side_effect=lambda *_, model, **__: iter([] if model == principal else [leido]),
             ),
             patch("services.tech_signal.ingest_llm_technologies"),
         ):
@@ -411,7 +421,7 @@ class TestRunCli:
         assert "HTTP 410" in cuerpo
 
     def test_una_fase_de_fichas_sana_no_rompe_el_workflow(self) -> None:
-        codigo, notify = _correr_cli(_facts(procesadas=22, needs_review=5, error=3))
+        codigo, notify = _correr_cli(_facts(procesadas=22, error=3))
 
         assert codigo == 0
         notify.assert_not_called()

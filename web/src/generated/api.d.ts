@@ -12415,6 +12415,8 @@ export interface components {
             campos?: number | null;
             /** Citas */
             citas?: number | null;
+            /** Conservada */
+            conservada?: boolean | null;
             /** Descarga */
             descarga?: string | null;
             /** Estado Ficha */

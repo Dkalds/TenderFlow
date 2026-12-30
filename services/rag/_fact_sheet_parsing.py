@@ -500,9 +500,8 @@ def _parse_facts(
 ) -> tuple[TenderFactSheet, int]:
     """Valida la respuesta del LLM hecho a hecho, no todo o nada.
 
-    El descarte NO es silencioso: cuenta como ``rejected`` igual que una cita
-    inverificable, así que la ficha queda en ``needs_review`` y la UI lo avisa.
-    El tope por familia se respeta aquí porque el modelo lo valida de vuelta al
+    El descarte NO es silencioso: cuenta como ``rejected`` y sale en el log. La
+    pantalla dice en su familia que el dato no se localizó con certeza. El tope por familia se respeta aquí porque el modelo lo valida de vuelta al
     releer la fila persistida, y un exceso rompería la lectura, no la escritura.
     """
     log_activo = logger if logger is not None else log
@@ -544,8 +543,12 @@ def _validate_fact_evidence(
     *,
     indice: _IndicePaginas | None = None,
     logger: _LogEventos | None = None,
+    dudosos: TenderFactSheet | None = None,
 ) -> tuple[TenderFactSheet, int]:
-    """Descarta hechos sin una cita que exista literalmente en la página."""
+    """Descarta hechos sin una cita que exista literalmente en la página.
+
+    Con ``dudosos``, los descartados se dejan ahí para el segundo lector.
+    """
     log_activo = logger if logger is not None else log
     idx = indice if indice is not None else _indexar_paginas(pages)
     rechazados: Counter[str] = Counter()
@@ -564,6 +567,8 @@ def _validate_fact_evidence(
                     f"{field_name} doc:{item.documento_id} p.{item.page_number}: {item.quote[:160]}"
                     for item in fact.evidence[: 5 - len(ejemplos)]
                 )
+                if dudosos is not None:
+                    getattr(dudosos, field_name).append(fact)
                 continue
             fact.evidence = valid
             kept.append(fact)

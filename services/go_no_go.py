@@ -60,6 +60,7 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.organizations import alcance_resuelto
+from services.rag.ficha_vigente import ficha_vigente
 from shared.dates import fecha_de_plazo as fecha_de_plazo
 from shared.dates import hoy_peninsular
 from shared.dto import (
@@ -1282,11 +1283,10 @@ def build_checklist(
             if row is None:
                 raise ChecklistNotFoundError("Oportunidad no encontrada.")
             licitacion_id = str(row["licitacion_id"])
-            raw = _fact_sheets_repo.get(licitacion_id)
+            record = ficha_vigente(_fact_sheets_repo.get(licitacion_id))
             capacidades = _capabilities_repo.get(resolved_id)
             oficiales = _condiciones_oficiales_de(licitacion_id)
 
-        record = TenderFactSheetRecord.model_validate(raw) if raw else None
         capabilities = OrganizationCapabilities.model_validate(capacidades)
         lote = row.get("lote_numero")
         checklist = evaluate(
@@ -1346,8 +1346,7 @@ def checklist_de_licitacion(
     propios de un lote llegan con el prefijo «Lote n · » (``_requisitos_oficiales``).
     """
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
-        raw = _fact_sheets_repo.get(licitacion_id)
-        record = TenderFactSheetRecord.model_validate(raw) if raw else None
+        record = ficha_vigente(_fact_sheets_repo.get(licitacion_id))
         capabilities = OrganizationCapabilities.model_validate(_capabilities_repo.get(resolved_id))
         return evaluate(
             licitacion_id=licitacion_id,

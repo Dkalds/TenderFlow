@@ -279,13 +279,20 @@ def test_el_handler_de_la_ficha_lanza_si_la_extraccion_quedo_en_failed() -> None
     extraer.assert_called_once()
 
 
-def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:
+@pytest.mark.parametrize(("antes", "conservada"), [(None, False), ("ayer", False), ("hoy", True)])
+def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar(
+    antes: str | None, conservada: bool
+) -> None:
+    """Y si no la mejoró, lo dice: sin eso «Reprocesar» parecía haber funcionado."""
     from scheduler.worker import ejecutar_ficha_pliego
 
-    ficha = MagicMock(status="extracted", field_count=12, evidence_count=9, error_detail=None)
+    ficha = MagicMock(
+        status="extracted", field_count=12, evidence_count=9, error_detail=None, updated_at="hoy"
+    )
+    previa = None if antes is None else MagicMock(updated_at=antes)
     with (
         patch("services.rag.fact_sheet.run_background_extraction"),
-        patch("services.rag.fact_sheet.get_fact_sheet", return_value=ficha),
+        patch("services.rag.fact_sheet.get_fact_sheet", side_effect=[previa, ficha]),
     ):
         resultado = ejecutar_ficha_pliego(
             _job(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-1", "model": "m"})
@@ -296,6 +303,7 @@ def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:
         "estado_ficha": "extracted",
         "campos": 12,
         "citas": 9,
+        "conservada": conservada,
     }
 
 
