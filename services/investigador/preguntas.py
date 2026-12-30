@@ -11,16 +11,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import cache
 from typing import Literal, get_args
 
 from cachetools import TTLCache
 from pydantic import ValidationError
 
-from config.keywords import TECH_CATEGORIAS, es_ambigua
+from config.keywords import (
+    TECH_CATEGORIAS,
+    TECHNOLOGY_KEYWORDS,
+    es_ambigua,
+    patron_de_keywords,
+)
 from db.feature_flags import FLAG_PREGUNTAS_INVESTIGADOR, is_enabled
 from db.repositories import investigador_ficha as repo
 from db.repositories.organo_adscripcion import ministerios
@@ -30,6 +37,7 @@ from llm.prompts import ChatMessage
 from observability.logging import get_logger
 from services import tecnologias_diccionario
 from shared.dto import Asunto, Ficha, PreguntaIn, RespuestaInvestigador
+from shared.texto import sin_tildes
 
 log = get_logger(__name__)
 
@@ -66,6 +74,32 @@ class Traduccion:
     asunto: Asunto | None = None
     ms_ia: int = 0
     de_cache: bool = False
+    #: Había una ficha en pantalla y la frase no parte de ella.
+    otra_pregunta: bool = False
+
+
+#: Cómo se enseña lo que cumple los filtros, no qué contratos son.
+_FORMA = {"salida", "medida", "por_anio", "orden"}
+_COMPRADOR = ("organos", "ministerio", "sector")
+
+#: Sobre la frase plegada. Lo que retoca lo que hay en pantalla aunque nombre contratos.
+_RETOQUE = re.compile(
+    r"^(?:y|e|o|pero|ahora|sin|mejor|quit\w+|exclu\w+|elimin\w+|cambi\w+|filtr\w+)\b|"
+    r"\b(?:es[ao]s|est[ao]s|ell[ao]s|mism[ao]s?)\b"
+)
+#: Se suma a lo que ya se pide; no lo sustituye.
+_ESTRECHA = re.compile(r"\b(?:solo|solamente|tambien|ademas|anad\w+|agreg\w+|inclu[iy]\w*)\b")
+_OBJETO = re.compile(
+    r"\b(?:licitacion|contrato|proyecto|concurso|adjudicacion|pliego|expediente|anuncio)(?:e?s)?\b"
+)
+#: Media frase: «con más de un 20 % de baja», «las de Salesforce».
+_FRAGMENTO = re.compile(r"(?:con|de|del|en|desde|hasta|por|para|l[ao]s (?:de|del|que|mas|menos))\b")
+_TRABAJO = re.compile(r"\b(?:servicio|suministro|obra|mantenimiento|oportunidad)(?:e?s)?\b")
+
+
+@cache
+def _tecnologia() -> re.Pattern[str]:
+    return patron_de_keywords(k for kws in TECHNOLOGY_KEYWORDS.values() for k in kws)
 
 
 # shortcut: la caché es por proceso, llevarla a Redis cuando la API corra en más de uno.
@@ -87,7 +121,57 @@ def traducir(pregunta: PreguntaIn, *, hoy: date) -> Traduccion:
         return Traduccion("resultado", ficha=pregunta.ficha)
     if _es_atajo(pregunta.frase, sigue=pregunta.ficha is not None or bool(pregunta.anteriores)):
         return Traduccion("palabras", motivo="atajo")
+    vigente = pregunta.ficha
+    if vigente is None:
+        return _traducir_frase(pregunta, hoy)
+    if not _es_otra_pregunta(pregunta.frase):
+        traduccion = _traducir_frase(pregunta, hoy)
+        if traduccion.ficha is None or _ESTRECHA.search(_plegar(pregunta.frase)):
+            return traduccion
+        return replace(traduccion, ficha=_sin_comprador_viejo(traduccion.ficha, vigente))
+    # Sin la ficha delante: si la ve, copia sus filtros aunque se le diga que no.
+    traduccion = _traducir_frase(PreguntaIn(frase=pregunta.frase), hoy)
+    if traduccion.ficha is None:
+        return traduccion
+    if traduccion.ficha.model_dump(exclude_defaults=True).keys() - _FORMA:
+        return replace(traduccion, otra_pregunta=True)
+    # «¿Cuántos contratos son?»: no dice cuáles, así que son los que hay en pantalla.
+    dicho = {k: getattr(traduccion.ficha, k) for k in _FORMA}
+    return replace(traduccion, ficha=vigente.model_copy(update=dicho))
 
+
+def _es_otra_pregunta(frase: str) -> bool:
+    """Si la frase dice por sí sola qué contratos busca, y no retoca los de la pantalla.
+
+    La decide el código y no la IA: sin razonar contesta siempre lo mismo, y razonando tarda
+    más que el plazo.
+    """
+    # shortcut: por cómo empieza y qué nombra, así que «¿qué ha comprado el INTA?» afina;
+    # pasar a la IA cuando una rápida acierte.
+    plegada = _plegar(frase)
+    if " " not in plegada or _RETOQUE.search(plegada) or _ESTRECHA.search(plegada):
+        return False
+    if _OBJETO.search(plegada):
+        return True
+    if _FRAGMENTO.match(plegada):
+        return False
+    return bool(_TRABAJO.search(plegada) or _tecnologia().search(frase))
+
+
+def _plegar(frase: str) -> str:
+    return sin_tildes(frase).lower().strip("¿?¡! «»\"'")
+
+
+def _sin_comprador_viejo(ficha: Ficha, vigente: Ficha) -> Ficha:
+    """Al preguntar «¿y en universidades?» sobre «defensa», la IA deja puestas las dos."""
+    puestos = {c: v for c in _COMPRADOR if (v := getattr(ficha, c))}
+    viejos = {c for c, v in puestos.items() if v == getattr(vigente, c)}
+    if viejos == puestos.keys():
+        return ficha
+    return ficha.model_copy(update={c: Ficha.model_fields[c].default for c in viejos})
+
+
+def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
     lista = ministerios()
     system = _INSTRUCCIONES.format(
         hoy=hoy.isoformat(),
@@ -217,7 +301,7 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         return Traduccion("no_cubierto", motivo=_texto(argumentos.get("que")), asunto=asunto)
     ficha = None
     try:
-        ficha = Ficha.model_validate({k: _sin_envolver(v) for k, v in argumentos.items()})
+        ficha = Ficha.model_validate({k: _sin_envolver(k, v) for k, v in argumentos.items()})
     except ValidationError as exc:
         # Ni el mensaje, que repite el valor, ni un campo inventado: los escribe la IA.
         campos = sorted({str(x) for e in exc.errors() for x in e["loc"]} & set(Ficha.model_fields))
@@ -232,13 +316,23 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
     return Traduccion("resultado", ficha=ficha)
 
 
-def _sin_envolver(valor: object) -> object:
-    """Sin razonar, la IA mete a veces el JSON dentro de una cadena: ``'"listado"'``."""
+def _sin_envolver(nombre: str, valor: object) -> object:
+    """Sin razonar, la IA mete a veces el JSON dentro de una cadena (``'"listado"'``), un valor
+    suelto donde va una lista o una lista de uno donde va un valor."""
     if isinstance(valor, str) and valor.startswith(('"', "[")):
         try:
-            return json.loads(valor)
+            valor = json.loads(valor)
         except ValueError:
-            pass
+            return valor
+    campo = Ficha.model_fields.get(nombre)
+    es_lista = campo is not None and campo.default == ()
+    if es_lista and isinstance(valor, str):
+        valor = [valor]
+    if not es_lista and isinstance(valor, list) and len(valor) == 1:
+        return valor[0]
+    if nombre == "tecnologias" and isinstance(valor, list):
+        # El código, y no el nombre que se lee: «Salesforce».
+        return [v.upper() if isinstance(v, str) else v for v in valor]
     return valor
 
 
@@ -253,7 +347,11 @@ def responder(pregunta: PreguntaIn, traduccion: Traduccion, *, hoy: date) -> Res
         # La pantalla enseña la ficha que vuelve: solo lo que filtra de verdad.
         ficha = ficha.model_copy(update={"ccaa": repo.comunidades_que_filtran(ficha)})
     respuesta = RespuestaInvestigador(
-        salida=traduccion.salida, motivo=traduccion.motivo, asunto=traduccion.asunto, ficha=ficha
+        salida=traduccion.salida,
+        motivo=traduccion.motivo,
+        asunto=traduccion.asunto,
+        ficha=ficha,
+        otra_pregunta=traduccion.otra_pregunta,
     )
     if ficha is not None:
         _ejecutar(respuesta, ficha, pregunta, hoy)

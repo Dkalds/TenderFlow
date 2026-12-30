@@ -82,6 +82,8 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   const sinLectura = respuesta?.salida === "palabras";
   // Mientras llega una ficha corregida, la respuesta que sigue a la vista es de otra pregunta.
   const cayo = sinLectura && !pregunta.isPlaceholderData;
+  // Una frase que se entendía sola empieza otra conversación: no «sigue a» la de antes.
+  const hilo = respuesta?.otra_pregunta && !pregunta.isPlaceholderData ? [] : antes;
   let ficha: Ficha | null = null;
   if (!corregida && respuesta?.ficha) ficha = compactar(respuesta.ficha);
   // «Eso no se publica» y un fallo no traen filtros: siguen puestos los de antes.
@@ -100,7 +102,7 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
       }
       // En una lista de palabras no hay filtros a la vista de los que partir.
       const base = sigue && sePregunta && !cayo ? (ficha ?? fichaUrl) : null;
-      const frases = frase === consulta ? antes : [...antes, consulta];
+      const frases = frase === consulta ? hilo : [...hilo, consulta];
       void setParametros({
         ...DE_CERO,
         consulta: frase,
@@ -116,13 +118,13 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
       respuesta: sinLectura || (pregunta.isPlaceholderData && respuesta?.salida !== "resultado") ? null : respuesta,
       contratos: pregunta.contratos,
       ficha,
-      anteriores: antes,
+      anteriores: hilo,
       cargando: pregunta.isLoading,
       leyendo: !corregida && pregunta.isFetching && !pregunta.isFetchingNextPage,
       actualizando: pregunta.isPlaceholderData || pregunta.isRefetching,
       error: pregunta.error,
       reintentar,
-      corregir: (nueva) => void setParametros({ ficha: compactar(nueva), corregida: "1" }),
+      corregir: (nueva) => void setParametros({ ficha: compactar(nueva), corregida: "1", antes: hilo }),
       mostrarMas: pregunta.hasNextPage ? () => void pregunta.fetchNextPage() : null,
       cargandoMas: pregunta.isFetchingNextPage,
       comoPalabras: () => void setParametros({ ...DE_CERO, consulta: texto.trim() || consulta, palabras: "1" }),

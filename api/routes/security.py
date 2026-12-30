@@ -137,10 +137,12 @@ async def csp_report(request: Request) -> None:
     csp_data = body.get("csp-report") or body
     if not isinstance(csp_data, dict):
         return
-    blocked_uri = str(csp_data.get("blocked-uri", ""))[:500]
+    # Sin query ni fragmento: llevan la pregunta del Investigador y enlaces de un solo uso.
+    blocked_uri, document_uri, source_file = (
+        re.split(r"[?#]", str(csp_data.get(campo, "")), maxsplit=1)[0][:500]
+        for campo in ("blocked-uri", "document-uri", "source-file")
+    )
     violated_directive = str(csp_data.get("violated-directive", ""))[:200]
-    document_uri = str(csp_data.get("document-uri", ""))[:500]
-    source_file = str(csp_data.get("source-file", ""))[:500]
 
     log.warning(
         "csp_violation",

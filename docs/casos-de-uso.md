@@ -373,8 +373,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Con las preguntas encendidas para su cuenta (flag `investigador_preguntas`), la
   IA convierte la frase en filtros y responde con contratos, un ranking o una
   cifra. Quita un filtro sin volver a pasar por la IA, afina con otra frase y
-  llega de cada cifra a sus contratos. Lo dudoso va aparte y con su motivo. Si no
-  quiere que la IA lea la frase, la busca como palabras.
+  llega de cada cifra a sus contratos. Una pregunta que ya dice qué contratos
+  busca no hereda los filtros de la anterior. Lo dudoso va aparte y con su
+  motivo. Si no quiere que la IA lea la frase, la busca como palabras.
 
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
