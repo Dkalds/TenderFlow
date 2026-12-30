@@ -404,9 +404,7 @@ def lectura(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_el_flag_nace_apagado() -> None:
-    from config.settings import Settings
-
-    assert Settings.model_fields["FECHAS_TS_LECTURA"].default is False
+    assert not sf.fechas_ts_lectura_activa()
 
 
 def test_instante_sql_sigue_el_flag(lectura: Any) -> None:

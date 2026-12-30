@@ -26,9 +26,10 @@ from typing import Any
 
 import anyio
 import pytest
+from fastapi import Response
 from pydantic import BaseModel
 
-from api.routes import _analytics_forecast, _analytics_resumen, competitive
+from api.routes import _analytics_forecast, _analytics_resumen, competitive, follows
 from api.routes import analytics as analytics_routes
 from services.segmento_renovaciones import Segmento
 from shared.cache import reset_cache
@@ -457,6 +458,11 @@ def movimientos(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
     monkeypatch.setattr(competitive, "remove_entry", lambda *_a: True)
     monkeypatch.setattr(competitive, "cached_response", lambda *_a: None)
     monkeypatch.setattr(competitive, "store_response", lambda *_a: None)
+    monkeypatch.setattr(follows, "resolve_organization_ctx", _resolver)
+    fila = {"id": 1, "user_key": "a", "kind": "seguir", "visibility": "private"}
+    fila |= {"target_type": "empresa", "target_id": "7"}
+    monkeypatch.setattr(follows.repo, "registrar", lambda **_kw: fila)
+    monkeypatch.setattr(follows.repo, "olvidar", lambda **_kw: True)
     return calculos
 
 
@@ -469,7 +475,7 @@ def test_cada_cuenta_tiene_sus_movimientos(movimientos: list[tuple[int, int]]):
     assert movimientos == [(1, 1), (2, 2)]
 
 
-@pytest.mark.parametrize("accion", ["vigilar", "dejar"])
+@pytest.mark.parametrize("accion", ["vigilar", "dejar", "vigilar_follows", "dejar_follows"])
 def test_cambiar_lo_vigilado_recalcula_a_toda_la_organizacion(
     accion: str, movimientos: list[tuple[int, int]]
 ):
@@ -484,6 +490,11 @@ def test_cambiar_lo_vigilado_recalcula_a_toda_la_organizacion(
         if accion == "vigilar":
             cuerpo = competitive.WatchlistEmpresaRequest(empresa_id=7)
             await competitive.post_watchlist(cuerpo, idempotency_key=None, ctx=_CTX_A)
+        elif accion == "vigilar_follows":
+            seguir = follows.FollowBody(target_type="empresa", target_id="7")
+            await follows.post_follow(seguir, Response(), ctx=_CTX_A)
+        elif accion == "dejar_follows":
+            await follows.delete_follow("empresa", "7", kind="seguir", ctx=_CTX_A)
         else:
             await competitive.delete_watchlist(7, ctx=_CTX_A)
         await leer_todos()

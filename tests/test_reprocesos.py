@@ -136,6 +136,39 @@ def test_uno_que_falla_no_frena_a_los_demas_y_se_reintenta(bd) -> None:
     assert vistos == ["", "1", "2"]
 
 
+def test_el_nucleo_tipado_rellena_lo_que_falta_y_vuelve_si_deja_de_coincidir(bd) -> None:
+    registro = tuple(r for r in REPROCESOS if r.nombre == "nucleo-tipado")
+
+    def sombra() -> str:
+        with bd.connect() as c:
+            return str(c.execute("SELECT importe_num FROM licitaciones").fetchone()[0])
+
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion, importe) "
+            "VALUES ('L-1', 'Prueba', '2026-09-01T00:00:00+00:00', 1500)"
+        )
+    _correr(registro)
+    assert sombra() == "1500.00"
+
+    # Alguien cambia el importe sin pasar por el upsert.
+    hace_diez_dias = datetime.now(UTC) - timedelta(days=10)
+    with bd.connect() as c:
+        c.execute("UPDATE licitaciones SET importe = 2000")
+        c.execute("UPDATE ingestion_cursors SET updated_at = %s", (hace_diez_dias.isoformat(),))
+    _correr(registro)
+    assert sombra() == "1500.00"  # nadie lo ha medido todavía
+
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO ops_events (ts, event_type, value) "
+            "VALUES (%s, 'nucleo_tipado_divergencias', 1)",
+            (datetime.now(UTC).isoformat(),),
+        )
+    _correr(registro)
+    assert sombra() == "2000.00"
+
+
 def test_rehacer_repite_sin_subir_la_version_y_sigue_si_se_corta(bd) -> None:
     vistos: list[str] = []
     registro = _registro(_de_tres_trozos(vistos))

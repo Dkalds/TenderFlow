@@ -15,7 +15,8 @@ Fase **aditiva**, la primera de tres:
    cero diferencias por usuario. Hasta que ese número sea cero, mover una
    lectura a `follows` es apostar el dato del cliente a que el backfill salió
    bien. El código de esa lectura ya está (ver «Lectura desde `follows`» más
-   abajo), detrás de `FOLLOWS_LECTURA`, apagado: encenderlo es la fase 2.
+   abajo), detrás de `FOLLOWS_LECTURA`: encenderlo es la fase 2, y lo hace
+   solo `scheduler/jobs/cambios_solos.py` cuando la serie lo demuestra.
 3. **Después, por RFC y con fecha.** Retirada de los endpoints antiguos
    (`docs/rfc/2026-09-19-rfc-retirada-endpoints-watchlist.md`).
 
@@ -45,6 +46,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING, TypedDict
 
+from db import lecturas
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
@@ -68,6 +70,14 @@ _COLS = (
 
 #: Ver el docstring del módulo. Recibe siempre el par `(user_id, user_id)`.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
+
+#: ``target_type`` → tabla de origen de su ``seguir`` y la columna del objetivo. Mientras
+#: las dos vivan, lo que se cambia o se quita aquí se cambia o se quita también allí: si
+#: no, lo que ve el usuario dependería de cuál se lea.
+_ORIGEN_DE_SEGUIR = {
+    "licitacion": ("watchlist_items", "id_externo"),
+    "empresa": ("watchlist_empresas", "empresa_id::text"),
+}
 
 
 class _FilaFollowCruda(TypedDict):
@@ -251,6 +261,15 @@ def registrar(
                     )
                 ),
             )
+            if kind == "seguir" and target_type in _ORIGEN_DE_SEGUIR:
+                # Volver a seguirlo desde otra organización lo mueve en los dos sitios.
+                tabla, objetivo = _ORIGEN_DE_SEGUIR[target_type]
+                c.execute(
+                    f"UPDATE {tabla} SET visibility = %s, "
+                    "organization_id = COALESCE(%s, organization_id) "
+                    f"WHERE {objetivo} = %s AND {_IDENT}",
+                    (visibility, organization_id, str(target_id), user_id, user_id),
+                )
         return _fila(filas[0]) if filas else None
     except Exception as exc:
         log.warning(
@@ -271,7 +290,7 @@ def olvidar(
     kind: str = "seguir",
     organization_id: int | None = None,
 ) -> bool:
-    """Borra un seguimiento propio. `True` si había algo que borrar.
+    """Borra un seguimiento propio, también en su tabla de origen. `True` si había algo.
 
     No acota por organización: se borra **lo tuyo**. Un seguimiento compartido
     lo ve toda la organización, pero la fila es de quien la creó, igual que la
@@ -291,7 +310,15 @@ def olvidar(
                 f"AND kind = %s AND {_IDENT}",
                 (target_type, str(target_id), kind, user_id, user_id),
             )
-            return bool(cur.rowcount > 0)
+            borrado = bool(cur.rowcount > 0)
+            if kind == "seguir" and target_type in _ORIGEN_DE_SEGUIR:
+                tabla, objetivo = _ORIGEN_DE_SEGUIR[target_type]
+                origen = c.execute(
+                    f"DELETE FROM {tabla} WHERE {objetivo} = %s AND {_IDENT}",
+                    (str(target_id), user_id, user_id),
+                )
+                borrado = borrado or bool(origen.rowcount > 0)
+            return borrado
     except Exception as exc:
         log.warning("follow_olvidar_fallido", target_type=target_type, error=str(exc))
         return False
@@ -390,7 +417,7 @@ def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> lis
 
 # ── Lectura desde `follows` (ADR-031 §B, fase 2) ────────────────────────────
 #
-# Detrás de `FOLLOWS_LECTURA` (apagado por defecto). Con el flag encendido, las
+# Detrás de `FOLLOWS_LECTURA` (`db/lecturas.py`). Con el flag encendido, las
 # tres pantallas antiguas —favoritos, empresas vigiladas y descartes del
 # Radar— siguen llamando a sus endpoints de siempre, pero **qué** sigue el
 # usuario lo decide `follows`; la tabla de origen sólo aporta las columnas que
@@ -406,15 +433,8 @@ def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> lis
 
 
 def lectura_desde_follows() -> bool:
-    """Valor vigente de ``settings.FOLLOWS_LECTURA``.
-
-    Importación diferida, igual que ``db.sql_fragments.lectura_tipada_activa``:
-    el flag se lee en cada llamada para que la vuelta atrás sea un cambio de
-    configuración y no un despliegue.
-    """
-    from config import settings
-
-    return bool(settings.FOLLOWS_LECTURA)
+    """¿Se lee ya de ``follows``? Lo decide ``db.lecturas``."""
+    return lecturas.activa("FOLLOWS_LECTURA")
 
 
 def _iso(valor: datetime | str | None) -> str | None:
@@ -622,15 +642,17 @@ def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str
     Devuelve filas de cada lado y las parejas ``(user_key, target_id)`` que
     faltan y que sobran, completas: acotar cuántas se enseñan es cosa de quien
     llama. ``EXCEPT`` y no un ``LEFT JOIN ... IS NULL``: la
-    comparación es sobre la tupla entera (usuario + objetivo), y ``EXCEPT`` la
-    escribe una vez en vez de repetir la condición con sus NULLs.
+    comparación es sobre la tupla entera (usuario, objetivo y ámbito), y
+    ``EXCEPT`` la escribe una vez en vez de repetir la condición con sus NULLs.
+    El ámbito cuenta porque las lecturas filtran por organización y visibilidad.
 
     Los literales que se interpolan salen de :data:`PARES_DE_ORIGEN`, nunca de
     entrada externa.
     """
-    origen = f"SELECT user_key, {target_expr} AS target_id FROM {tabla}"
+    ambito = "organization_id, COALESCE(NULLIF(visibility, ''), 'private')"
+    origen = f"SELECT user_key, {target_expr} AS target_id, {ambito} FROM {tabla}"
     destino = (
-        "SELECT user_key, target_id FROM follows "
+        f"SELECT user_key, target_id, {ambito} FROM follows "
         f"WHERE target_type = '{target_type}' AND kind = '{kind}'"
     )
     if tabla == "radar_dismissals":

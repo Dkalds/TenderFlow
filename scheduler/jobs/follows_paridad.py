@@ -13,10 +13,11 @@ esperaba a que alguien se acordara. Un número que hay que ir a buscar no es un
 número que exista.
 
 Como paso de la pasada, la condición de ADR-031 se cumple sola: cada día queda
-un registro de cuántas filas faltan, y el humano pasa de «ejecutar el script» a
-«mirar si lleva N días en cero». Eso es lo único que hace este job — **no
-repara, no escribe en `follows`, no mueve ninguna lectura**. Retirar los
-endpoints antiguos sigue siendo una decisión con RFC (ADR-031 §B punto 3).
+un registro de cuántas filas no coinciden. Eso es lo único que hace este job — **no
+repara, no escribe en `follows`, no mueve ninguna lectura**. La mueve
+``scheduler/jobs/cambios_solos.py`` cuando la serie lleva 14 días en cero.
+Retirar los endpoints antiguos sigue siendo una decisión con RFC (ADR-031 §B
+punto 3).
 
 Cadencia diaria, no cada cuatro horas: compara tres tablas enteras y el número
 no se mueve en horas. ``_run_periodic`` se encarga.
@@ -35,9 +36,10 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-#: Tipo del evento en ``ops_events``. El ``value`` es ``faltan`` agregado: es
-#: el único que bloquea la migración (ver la cabecera del script de paridad).
-TIPO_EVENTO = "follows_paridad_faltan"
+#: Tipo del evento en ``ops_events``. El ``value`` son las filas que bloquean la
+#: migración (ver la cabecera del script de paridad). Hasta 2026-12-30 la serie se
+#: llamaba ``follows_paridad_faltan`` y no miraba ni el ámbito ni los descartes de más.
+TIPO_EVENTO = "follows_paridad_diferencias"
 
 
 @dataclass(slots=True)
@@ -49,12 +51,14 @@ class Resumen:
     filas_follows: int = 0
     faltan: int = 0
     sobran: int = 0
+    #: Las que bloquean: todo lo que falta y los descartes que sobran.
+    diferencias: int = 0
     usuarios_con_diferencias: int = 0
 
     @property
     def ok(self) -> bool:
-        """La condición de ADR-031 §B: ni una fila de origen sin reflejar."""
-        return self.faltan == 0
+        """La condición de ADR-031 §B: nada que el usuario dejara de ver."""
+        return self.diferencias == 0
 
 
 def ejecutar() -> Resumen:
@@ -79,6 +83,7 @@ def ejecutar() -> Resumen:
         resumen.filas_follows += d.filas_follows
         resumen.faltan += d.faltan
         resumen.sobran += d.sobran
+        resumen.diferencias += d.bloquean
         resumen.usuarios_con_diferencias += d.usuarios_con_diferencias
 
     detalle = json.dumps(
@@ -88,7 +93,7 @@ def ejecutar() -> Resumen:
         },
         ensure_ascii=False,
     )
-    record_event(TIPO_EVENTO, value=float(resumen.faltan), detail=detalle)
+    record_event(TIPO_EVENTO, value=float(resumen.diferencias), detail=detalle)
 
     if resumen.ok:
         log.info(
@@ -99,10 +104,10 @@ def ejecutar() -> Resumen:
         )
     else:
         # Aviso y no error: la pasada no está rota. Lo que está roto es la
-        # condición para migrar, y quien la mira es una persona, no el exit code.
+        # condición para leer de `follows`, y la mira `cambios_solos`.
         log.warning(
             "follows_paridad_bloquea",
-            faltan=resumen.faltan,
+            diferencias=resumen.diferencias,
             usuarios=resumen.usuarios_con_diferencias,
             detalle=detalle,
         )

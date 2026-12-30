@@ -708,6 +708,15 @@ class OrganizationRepository:
                     (organization_id, user_id, user_id),
                 )
                 changed += max(0, int(getattr(cur, "rowcount", 0) or 0))
+            # Su copia en `follows`, o la paridad los vería distintos para siempre. Los
+            # descartes no: `radar_dismissals` no se reclama.
+            conn.execute(
+                "UPDATE follows SET organization_id = %s "
+                "WHERE organization_id IS NULL AND kind = 'seguir' "
+                "AND (user_id = %s OR "
+                "(user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))",
+                (organization_id, user_id, user_id),
+            )
         return changed
 
     def export_memberships_for_user(self, user_id: int) -> list[dict[str, object]]:

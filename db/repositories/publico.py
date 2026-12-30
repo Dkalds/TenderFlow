@@ -112,7 +112,7 @@ _COLS_PUBLICAS: tuple[str, ...] = (
 def _select_publico() -> str:
     """:data:`_COLS_PUBLICAS` sobre ``l``, con el importe del núcleo tipado vigente (T2).
 
-    La superficie pública es una de las cinco consultas calientes del plan. Lo
+    La superficie pública es una de las cuatro consultas calientes del plan. Lo
     único que cambia aquí es de dónde **sale** el importe: la sombra exacta de
     ``v133`` (casteada a ``double precision`` y con ``AS importe``, para que el
     tipo de :class:`FilaLicitacionPublica` siga diciendo la verdad) en vez del
