@@ -270,6 +270,32 @@ def test_los_hubs_por_debajo_del_umbral_no_tienen_pagina(corpus, repo):
     assert repo.hubs_cpv() == [{"codigo": "72000000", "total": 3}]
 
 
+def test_en_plazo_solo_cuenta_lo_publicable_que_aun_admite_ofertas(corpus, repo):
+    """Abierto y con plazo vivo: ni lo vencido, ni lo cerrado, ni lo que no declara plazo."""
+    futuro = "2099-01-01T14:00:00+01:00"
+    filas = [
+        ("PUB", futuro, _MADRID, "P-01"),
+        ("PUB", "2020-01-01", _MADRID, "P-02"),
+        ("ADJ", futuro, _MADRID, "P-03"),
+        # Sin comunidad: cuenta, en la fila de slug vacío. P-05 no trae plazo.
+        ("PUB", "2099-01-01", None, "P-04"),
+        # Duplicado confirmado: no es publicable.
+        ("PUB", futuro, _GALICIA, "P-08"),
+    ]
+    with corpus.connect() as conn:
+        for fila in filas:
+            conn.execute(
+                "UPDATE licitaciones SET estado = %s, fecha_limite = %s, ccaa = %s "
+                "WHERE id_externo = %s",
+                fila,
+            )
+    refrescar_vista_canonicas()
+
+    en_plazo = {h["slug"]: h["total"] for h in repo.en_plazo_por_ccaa()}
+
+    assert en_plazo == {"comunidad-de-madrid": 1, "": 1}
+
+
 # Con el órgano por defecto de `sembrar_licitacion` y el mismo mes, CPV y título, dos filas
 # son el mismo contrato: publica la más antigua, que mantiene quieta la URL del sitemap.
 @pytest.mark.parametrize(

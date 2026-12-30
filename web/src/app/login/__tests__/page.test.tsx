@@ -100,7 +100,7 @@ describe("lo que se ofrece", () => {
       "href",
       "/restablecer-contrasena",
     );
-    expect(screen.getByText(/el acceso es por invitación/i)).toBeInTheDocument();
+    expect(screen.getByText(/para entrar hace falta el acceso concedido/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Solicita acceso para tu equipo" })).toHaveAttribute(
       "href",
       "/#solicitar-acceso",
@@ -119,7 +119,7 @@ describe("lo que se ofrece", () => {
       "/#solicitar-acceso",
     );
     // La nota del acceso no se repite debajo con el mismo enlace.
-    expect(screen.queryByText(/el acceso es por invitación/i)).toBeNull();
+    expect(screen.queryByText(/para entrar hace falta el acceso concedido/i)).toBeNull();
   });
 
   it("el ojo alterna entre ocultar y mostrar la contraseña", () => {

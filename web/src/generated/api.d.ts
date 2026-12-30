@@ -12099,6 +12099,8 @@ export interface components {
          * @description Una comunidad autónoma con página de índice propia.
          */
         HubCcaa: {
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Nombre */
             nombre: string;
             /** Slug */
@@ -12113,6 +12115,8 @@ export interface components {
         HubCpv: {
             /** Codigo */
             codigo: string;
+            /** Nombre */
+            nombre?: string | null;
             /** Total */
             total: number;
         };
@@ -12137,6 +12141,8 @@ export interface components {
             ccaa: components["schemas"]["HubCcaa"][];
             /** Cpv */
             cpv: components["schemas"]["HubCpv"][];
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Organo */
             organo?: components["schemas"]["HubOrgano"][];
             /** Organo Slugs */
@@ -14978,8 +14984,8 @@ export interface components {
          *
          *     Con ``PesosPropuestos.fuente == "triaje"`` los dos lados son otros:
          *     ``media_ganadas`` es la de las oportunidades **abiertas** y
-         *     ``media_perdidas`` la de las señales **descartadas**. Los nombres se
-         *     conservan para no romper el contrato; la pantalla rotula por ``fuente``.
+         *     ``media_perdidas`` la de las señales **descartadas**, con lo retirado por
+         *     una de :data:`CAUSAS_FALLO_RADAR`. Los nombres se conservan para no romper el contrato; la pantalla rotula por ``fuente``.
          */
         PesoPropuestoDimension: {
             /** Delta */
@@ -15042,6 +15048,11 @@ export interface components {
             n_ganadas: number;
             /** N Perdidas */
             n_perdidas: number;
+            /**
+             * N Retiradas
+             * @default 0
+             */
+            n_retiradas: number;
             /** Organization Id */
             organization_id: number;
             /**

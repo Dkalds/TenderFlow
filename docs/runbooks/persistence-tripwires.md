@@ -8,7 +8,7 @@ tripwire de persistencia.
 **Responsable**: el mantenedor. (Este runbook decía «Equipo de Operaciones»; no
 existe tal equipo.)
 
-**Fecha de esta revisión**: 2026-09-06 (O0.4 del plan de arquitectura v2).
+**Fecha de esta revisión**: 2026-12-30.
 
 ---
 
@@ -32,21 +32,25 @@ El cutover parte esa credencial en dos:
 Si la credencial de runtime se filtra, el daño se limita a los datos, no al
 schema.
 
-## Estado a 2026-09-06
+## Estado a 2026-12-30
 
-**No ejecutado.** El SQL está escrito (`scripts/setup_pg_roles.sql`) y el repo
-ya tiene puestas las barreras que el cutover necesita, pero el rol no se ha
-creado ni se ha rotado ninguna credencial. Desde el repositorio esto no se puede
-verificar; se comprueba así:
+**Falta el paso del propietario.** `migrate.yml` aplica `scripts/setup_pg_roles.sql`
+detrás de cada migración y cuando cambia el fichero: crea `tenderflow_app` sin
+permiso de entrada (`NOLOGIN`) y le reaplica permisos y políticas, también en las
+tablas nuevas. No se cambia nada en producción hasta que alguien le da contraseña y
+la pone en `DATABASE_URL`. Se ve en el editor SQL de Supabase:
 
-```bash
-# ¿Con qué rol conecta la app hoy?
-psql "$DATABASE_URL" -c "SELECT current_user"
-# tenderflow_app  → cutover hecho
-# postgres (u otro dueño) → cutover pendiente
+```sql
+SELECT rolname, rolcanlogin, rolsuper, rolbypassrls
+FROM pg_roles WHERE rolname = 'tenderflow_app';
+-- sin fila          → la entrega con el script aún no ha corrido
+-- rolcanlogin = f   → creado, falta activarlo
+SELECT usename, count(*) FROM pg_stat_activity
+WHERE datname = 'postgres' GROUP BY 1;
+-- la app en `postgres` → pendiente; en `tenderflow_app` → hecho
 ```
 
-y, en GitHub Actions, por el banner que `migrate.yml` deja en el resumen del run
+En GitHub Actions lo dice el banner que `migrate.yml` deja en el resumen del run
 («Fallback de credencial») cuando `DATABASE_ADMIN_URL` no existe como secret.
 
 ### Barreras que ya están en el repositorio
@@ -68,77 +72,79 @@ Son las que hacen que el cutover no se pueda deshacer por descuido:
 - `.github/workflows/migrate.yml` — usa `DATABASE_ADMIN_URL` y avisa a gritos
   cuando cae al fallback de `DATABASE_URL`.
 
-## Procedimiento (acción humana, en ventana)
+## Procedimiento
 
-Requiere el rol dueño de la base y acceso a Supabase, Render y GitHub Secrets.
-Gate `secrets+ops` de AGENTS.md §6: lo ejecuta el mantenedor, no un agente.
+Lo hace el propietario: son credenciales de producción (AGENTS.md §6). No hace falta
+`psql`. Los secretos no se pegan en un chat ni en un fichero del repo.
 
 ```
-[ ] 1. Ventana. Elegir un hueco fuera de la ventana de ingesta (scrape-daily) y
-       con `migrate.yml` sin runs en curso.
+[ ] 1. Ventana: sin runs de `scrape-daily` ni de `migrate.yml` en curso.
 
-[ ] 2. Password del rol nuevo:
-           openssl rand -base64 32
-       Sustituir <GENERAR_PASSWORD_FUERTE> en scripts/setup_pg_roles.sql (no
-       commitear el fichero con la password dentro).
+[ ] 2. Comprobar con la consulta de arriba que `tenderflow_app` existe. Si no,
+       `gh workflow run migrate.yml -f mode=grants-mcp`.
 
-[ ] 3. Crear el rol y sus políticas, conectado como el rol DUEÑO:
-           psql "$DATABASE_ADMIN_URL" -f scripts/setup_pg_roles.sql
-       El script es idempotente. Conectar con el rol dueño no es opcional: el
-       ALTER DEFAULT PRIVILEGES solo alcanza a los objetos que cree el rol que
-       lo ejecuta.
+[ ] 3. Contraseña de letras y números, para no tener que codificarla en la URL
+       (`openssl rand -hex 24` o un gestor), y activarlo en el editor SQL:
+           ALTER ROLE tenderflow_app LOGIN PASSWORD '<contraseña>';
 
-[ ] 4. Construir la URL del rol de runtime (Supavisor session pooler, 5432):
-           postgresql://tenderflow_app:<password>@<host>:5432/postgres?sslmode=verify-full
+[ ] 4. Copiar la URL actual de Render y guardarla en un gestor de contraseñas:
+       es la vuelta atrás, y GitHub no deja leer un secret guardado. La nueva es
+       esa misma cambiando solo usuario y contraseña; host, puerto 5432 y
+       `sslmode=verify-full` se quedan:
+           postgresql://tenderflow_app.<project-ref>:<contraseña>@<host-del-pooler>:5432/postgres?sslmode=verify-full
 
-[ ] 5. Correr los DOS controles de aceptación de la Parte 2 contra esa URL,
-       ANTES de rotar nada. Si el control 1 no falla como debe, parar aquí.
+[ ] 5. GitHub → Settings → Secrets and variables → Actions, en este orden:
+       [ ] a. **Crear** `DATABASE_ADMIN_URL` con la URL actual, la del rol dueño.
+              Va primero: sin ella, `migrate.yml` migraría con el rol nuevo, que
+              no puede.
+       [ ] b. `DATABASE_URL` ← la URL nueva.
 
-[ ] 6. Comprobar que la app funciona con el rol nuevo antes de hacerlo
-       permanente: con esa URL en el `.env` local,
-           ENV=dev python scripts/doctor.py
-       y una lectura y una escritura reales (p. ej. `python -m scheduler.run_update`
-       contra una base de pruebas, o el smoke local).
+[ ] 6. Lanzar `healthcheck.yml` a mano y mirar el log: un error de conexión o de
+       permisos es de la URL y se corrige antes de tocar Render. Un `critical`
+       por datos viejos no lo es. Después, una pasada de `scrape-daily.yml` prueba
+       que Actions también escribe con el rol nuevo.
 
-[ ] 7. Rotar los secretos, en este orden:
-       [ ] a. GitHub → Settings → Secrets → Actions → **crear**
-              `DATABASE_ADMIN_URL` con la URL del rol dueño (la de hoy).
-       [ ] b. GitHub → `DATABASE_URL` ← la URL de tenderflow_app.
-       [ ] c. Render → tenderflow-api → Environment → `DATABASE_URL` ← la URL de
-              tenderflow_app. **NUNCA** añadir `DATABASE_ADMIN_URL` a un
-              servicio de Render: `scripts/check_env_parity.py` falla si aparece
-              en `render.yaml`, pero el dashboard no lo comprueba.
-       [ ] d. `.env` local de cada mantenedor.
+[ ] 7. Render → la API → Environment → `DATABASE_URL` ← la URL nueva. Guardar
+       despliega `master`. **Nunca** `DATABASE_ADMIN_URL` en Render:
+       `scripts/check_env_parity.py` lo comprueba en `render.yaml`, no en el panel.
+       El servicio del MCP no se toca: tiene su propio rol.
 
-[ ] 8. Redesplegar la API y comprobar:
-           curl -s "$SMOKE_BASE_URL/api/v1/health/ready" | python -m json.tool
-       `schema` en `ok`, y la superficie pública sirviendo datos.
+[ ] 8. `/health/ready` de la API con `schema: ok`, y en la web, entrar, abrir una
+       licitación y añadirla y quitarla de favoritos.
 
-[ ] 9. Lanzar `migrate.yml` con `mode=plan`: el resumen del run ya NO debe
-       mostrar el banner «Fallback de credencial».
+[ ] 9. `gh workflow run migrate.yml -f mode=plan`: sin el banner «Fallback de
+       credencial».
 
-[ ] 10. Cerrar la puerta del fallback: en el paso «Credencial de migración» de
-        .github/workflows/migrate.yml, cambiar el `exit 0` final por `exit 1`.
-        Mientras siga en `exit 0`, un `DATABASE_ADMIN_URL` borrado por error
-        hace que la migración vuelva a correr con la credencial de la app y solo
-        deje un warning.
+[ ] 10. En el paso «Credencial de migración» de `migrate.yml`, cambiar el `exit 0`
+        final por `exit 1`: si no, un `DATABASE_ADMIN_URL` borrado por error solo
+        deja un aviso.
 
-[ ] 11. Anotar aquí la fecha del cutover y actualizar el párrafo «Cutover
-        pendiente» de docs/SECURITY.md.
+[ ] 11. Anotar aquí la fecha y actualizar «Cutover pendiente» en docs/SECURITY.md.
 
-[ ] 12. Rotación posterior: `DATABASE_URL` cada 90 días (docs/SECURITY.md).
+[ ] 12. Pasado un día, y con la consulta de `pg_stat_activity` sin ningún cliente
+        de la app en `postgres`, rotar la contraseña del rol dueño, que hasta ahora
+        viajaba en el runtime: actualizar `DATABASE_ADMIN_URL` y la copia del paso 4.
+        Después, `DATABASE_URL` cada 90 días (docs/SECURITY.md).
 ```
 
-**Rollback.** Volver a poner en `DATABASE_URL` (Render + Actions) la URL del rol
-dueño. El rol `tenderflow_app` puede quedarse creado sin efecto; el script es
-idempotente y no hay que deshacer nada más.
+**Rollback.** Volver a poner en `DATABASE_URL` (Render y Actions) la URL del rol
+dueño, la que se guardó en el paso 4. El rol puede quedarse creado: sin
+nadie que lo use no hace nada.
+
+**Lo que la app puede con este rol** lo prueba `tests/test_setup_pg_roles.py`: escribe,
+llama a las funciones del esquema, refresca las vistas materializadas y no puede hacer
+DDL. Postgres deja ejecutar a todos cualquier función nueva: una `SECURITY DEFINER`
+tiene que llevar en su migración el `REVOKE EXECUTE … FROM PUBLIC`.
 
 ---
 
 # Parte 2 — Los dos controles de aceptación
 
 Son los criterios de O0.4. Se ejecutan **con la credencial del rol de la app**,
-en el paso 5 del procedimiento, y se repiten después del cutover.
+tras el paso 8 del procedimiento. Quien no tenga `psql` corre en el editor SQL 2a y 2b,
+cambiando `current_user` por `'tenderflow_app'`, y
+`SELECT has_schema_privilege('tenderflow_app', 'public', 'CREATE')`, que tiene que dar
+`f`; el resto lo cubre el test de arriba.
 
 Convención de las órdenes de abajo: `$DATABASE_URL_APP` es la URL de
 `tenderflow_app` y `$DATABASE_ADMIN_URL` la del rol dueño.

@@ -27,7 +27,7 @@ on:
         default: "head"
         required: false
       mode:
-        description: "plan = solo informa qué se aplicaría · apply = lo ejecuta · grants-mcp = reaplica los GRANT del rol del MCP · reindex-gin = rehace los índices de la búsqueda por texto"
+        description: "plan = solo informa qué se aplicaría · apply = lo ejecuta · grants-mcp = reaplica los permisos de los roles de la app y del MCP · reindex-gin = rehace los índices de la búsqueda por texto"
         type: choice
         options:
           - plan
@@ -435,6 +435,31 @@ jobs:
             export DATABASE_URL="$DATABASE_ADMIN_URL"
           fi
           alembic upgrade "${TARGET}"
+
+      # Una tabla nueva sin política para `tenderflow_app` no le enseña ninguna fila.
+      # El script crea el rol sin LOGIN si falta; lo activa el propietario
+      # (docs/runbooks/persistence-tripwires.md, Parte 1).
+      - name: Permisos del rol de la app
+        if: inputs.mode == 'grants-mcp' || (inputs.mode == 'apply' && steps.hueco.outputs.superada != 'true')
+        run: |
+          set -euo pipefail
+          if [ -n "${DATABASE_ADMIN_URL:-}" ]; then
+            export DATABASE_URL="$DATABASE_ADMIN_URL"
+          fi
+          if [ -n "${DATABASE_SSL_ROOT_CERT:-}" ]; then
+            export PGSSLROOTCERT="$DATABASE_SSL_ROOT_CERT"
+          fi
+          # Sin `--single-transaction`: crear una política bloquea su tabla hasta el commit,
+          # y el fichero hace uno por tabla. Si una está ocupada, lo hecho se queda.
+          for intento in 1 2 3; do
+            if psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/setup_pg_roles.sql; then
+              echo "Permisos del rol tenderflow_app reaplicados." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Intento $intento fallido."
+            sleep 20
+          done
+          exit 1
 
       # Paso 1.3 de docs/runbooks/mcp-interno.md sin una máquina con la
       # credencial: tras clasificar una tabla nueva en mcp_server/catalogo.py y

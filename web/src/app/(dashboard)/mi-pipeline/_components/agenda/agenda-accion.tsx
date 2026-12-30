@@ -54,7 +54,7 @@ export interface AccionesFila {
   onVerCita: () => void;
   onEditarAccion: () => void;
   onVerRenovacion: (pursuitId: number) => void;
-  /** Pide confirmación para retirar la oportunidad como no presentada. */
+  /** Pide confirmación para retirar la oportunidad, con su causa. */
   onRetirar: () => void;
   onApuntarAccion: (accion: AccionApuntada, alGuardar: () => void) => void;
   apuntando: boolean;

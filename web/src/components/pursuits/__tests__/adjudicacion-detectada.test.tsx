@@ -138,7 +138,12 @@ describe("AdjudicacionDetectada", () => {
       expect(screen.getByText(/Oferta presentada/)).toBeInTheDocument();
 
       pulsar(/Marcar como retirada/);
-      expect(enviado()).toMatchObject({ status: "withdrawn", outcome_reason_code: "no_presentada" });
+      // CU-06: retirar pide siempre la causa.
+      expect(mutateAsync).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Confirmar retirada" })).toBeDisabled();
+      pulsar("Rival instalado");
+      pulsar("Confirmar retirada");
+      expect(enviado()).toMatchObject({ status: "withdrawn", outcome_reason_code: "rival_instalado" });
     },
   );
 

@@ -30,9 +30,11 @@ __all__ = ["ESTADOS_PRE_LICITACION"]
 
 # ── Decoder CPV ─────────────────────────────────────────────────────────
 CPV_NAMES: dict[str, str] = {
+    "32000000": "Equipos de comunicaciones y telecomunicaciones",
     "48000000": "Software y sistemas información",
     "48100000": "Software industria específica",
     "48200000": "Software de redes/internet",
+    "48218000": "Software de gestión de licencias",
     "48300000": "Software creación documentos",
     "48400000": "Software transacciones/asuntos personales",
     "48440000": "Software financiero/análisis",

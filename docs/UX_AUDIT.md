@@ -48,11 +48,17 @@ documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
   `page.tsx` del grupo para que ninguna quede detrás del login.
 - El aviso legal no publica valores de relleno: `lib/legal-placeholder.ts` los
   rechaza en el build y al pintar, y valida el NIF por su letra de control.
-- El hero enseña expedientes reales del corpus (`_components/ultimos-publicados.tsx`),
-  no una captura con datos inventados. La jerga vive en las páginas de evidencia.
+- El hero enseña el mapa de los concursos en plazo y, debajo, expedientes reales
+  (`_components/ultimos-publicados.tsx`), no una captura con datos inventados. El
+  total del corpus va siempre dicho como «contando los ya cerrados».
+- El orden es decidir, trabajar y comprobar: las tres decisiones con su pantalla, del
+  pliego a la oferta y de dónde sale el dato. La jerga vive en las páginas de evidencia.
+- En móvil la cabecera no lleva botón: el acceso se repite en el hero, tras las
+  decisiones, junto al origen del dato y en el cierre.
 - Composición editorial: filetes en vez de tarjetas, sin ornamento de fondo.
 - Las capturas se regeneran con `npm run capturas:landing` contra
-  `npm run build && npm run start`; `next dev` pinta su insignia encima.
+  `npm run build && npm run start` y el seed que dice la cabecera de su spec;
+  `next dev` pinta su insignia encima.
 
 ### Lo que queda
 

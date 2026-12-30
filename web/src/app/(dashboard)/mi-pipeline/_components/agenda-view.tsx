@@ -59,7 +59,7 @@ export default function AgendaView() {
         items={agenda.porRetirar}
         retirando={agenda.retirando}
         onCancelar={agenda.cancelarRetirada}
-        onConfirmar={(seleccion) => void agenda.confirmarRetirada(seleccion)}
+        onConfirmar={(seleccion, retirada) => void agenda.confirmarRetirada(seleccion, retirada)}
       />
       {agenda.citaAbierta?.cita && (
         <PaginaPliegoDialog

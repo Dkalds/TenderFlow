@@ -36,7 +36,9 @@ export const MOTIVOS_PERDIDA = [
  * Por qué no se va. Lista aparte porque la pregunta es otra: «precio» y
  * «oferta técnica» solo tienen sentido tras presentar, y a quien se retira le
  * faltaba poder decir que no encaja o que no hay equipo. Los códigos que
- * comparte con la de pérdidas llevan la misma etiqueta.
+ * comparte con la de pérdidas llevan la misma etiqueta, salvo `no_presentada`:
+ * al elegirlo se dice «Se nos pasó», y en los informes sigue como «No
+ * presentada» (`etiquetaMotivo`), que vale también para los cierres antiguos.
  */
 export const MOTIVOS_RETIRADA = [
   { codigo: "no_encaja", etiqueta: "No encaja", ayuda: "El objeto no es lo que hacemos." },
@@ -47,8 +49,8 @@ export const MOTIVOS_RETIRADA = [
   { codigo: "solvencia", etiqueta: "Solvencia", ayuda: "No acreditamos la solvencia exigida." },
   { codigo: "plazo", etiqueta: "Plazo", ayuda: "No da tiempo a preparar la oferta." },
   { codigo: "desierto_o_anulado", etiqueta: "Desierto o anulado", ayuda: "El órgano no adjudicó a nadie." },
-  { codigo: "no_presentada", etiqueta: "No presentada", ayuda: "Decidimos no presentar al final." },
-  { codigo: "otro", etiqueta: "Otro", ayuda: "Ninguno de los anteriores." },
+  { codigo: "no_presentada", etiqueta: "Se nos pasó", ayuda: "El plazo acabó sin que nadie lo decidiera." },
+  { codigo: "otro", etiqueta: "Otro", ayuda: "Ninguna de las anteriores." },
 ] as const satisfies ReadonlyArray<{ codigo: MotivoCierre; etiqueta: string; ayuda: string }>;
 
 /** Etiqueta de los cierres anteriores a F3.1 en el reparto. */

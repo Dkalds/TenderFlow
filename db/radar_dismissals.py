@@ -22,6 +22,7 @@ perder el historial y retira solo su puntero en ``follows``.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Final, TypedDict
 
@@ -395,12 +396,15 @@ def descartes_por_banda(organization_id: int) -> dict[str, int]:
         return {str(banda): int(n) for banda, n in rows.fetchall()}
 
 
-def descartes_con_desglose(organization_id: int, *, limit: int = 2000) -> list[str]:
+def descartes_con_desglose(
+    organization_id: int, *, causas_retirada: Sequence[str] = (), limit: int = 2000
+) -> list[str]:
     """Desgloses (JSON) de los descartes permanentes hechos desde la organización.
 
-    Es la mitad «no encaja» de la propuesta de pesos por triaje
-    (``services/pursuits_pesos.py::get_weights_proposal``); la otra mitad son las
-    oportunidades abiertas con desglose.
+    Es parte del lado «no encaja» de la propuesta de pesos por triaje
+    (``services/pursuits_pesos.py::get_weights_proposal``); el resto son las
+    oportunidades retiradas por una de ``causas_retirada``, y por eso se deja
+    fuera el descarte de una licitación que ya cuenta como retirada.
 
     Solo ``accion IS NULL`` —el descarte de siempre—: silenciar es «ahora no» y
     posponer es trabajo aplazado, y ninguno de los dos dice que la licitación no
@@ -410,10 +414,14 @@ def descartes_con_desglose(organization_id: int, *, limit: int = 2000) -> list[s
     """
     with connect_read() as c:
         cur = c.execute(
-            "SELECT desglose FROM radar_dismissals "
-            "WHERE organization_id = %s AND restaurado_at IS NULL AND accion IS NULL "
-            "AND hasta IS NULL AND desglose IS NOT NULL "
-            "ORDER BY created_at DESC LIMIT %s",
-            (organization_id, max(1, min(int(limit), 20000))),
+            "SELECT rd.desglose FROM radar_dismissals rd "
+            "WHERE rd.organization_id = %s AND rd.restaurado_at IS NULL AND rd.accion IS NULL "
+            "AND rd.hasta IS NULL AND rd.desglose IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM pursuits p "
+            "WHERE p.organization_id = rd.organization_id AND p.licitacion_id = rd.id_externo "
+            "AND p.status = 'withdrawn' AND p.outcome_reason_code = ANY(%s) "
+            "AND p.desglose_al_abrir IS NOT NULL) "
+            "ORDER BY rd.created_at DESC LIMIT %s",
+            (organization_id, list(causas_retirada), max(1, min(int(limit), 20000))),
         )
         return [str(row[0]) for row in cur.fetchall()]

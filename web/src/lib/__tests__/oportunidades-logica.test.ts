@@ -47,6 +47,8 @@ describe("motivos de pérdida", () => {
     ["sin_codificar", "Sin codificar"],
     ["precio", "Precio"],
     ["sin_capacidad", "Sin capacidad"],
+    // Al elegirlo se dice «Se nos pasó»; el informe conserva su nombre.
+    ["no_presentada", "No presentada"],
   ])("etiqueta %s", (codigo, etiqueta) => {
     expect(etiquetaMotivo(codigo)).toBe(etiqueta);
   });

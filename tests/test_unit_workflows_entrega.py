@@ -370,6 +370,18 @@ def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
     assert orden.index("db.schema_revision") < orden.index("setup_pg_role_mcp.sql")
 
 
+def test_los_permisos_de_la_app_van_detras_de_cada_apply() -> None:
+    """Sin ellos, una tabla nueva no le enseña ninguna fila a ``tenderflow_app``."""
+    app, mcp = "Permisos del rol de la app", "Grants del rol del MCP"
+    paso = _paso(MIGRATE, "migrate", app)
+    assert paso["if"] == _paso(MIGRATE, "migrate", mcp)["if"]
+    # Con una sola transacción quedarían bloqueadas a la vez todas las tablas.
+    assert 'psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f scripts/setup_pg_roles.sql' in paso["run"]
+    nombres = [p.get("name") for p in MIGRATE["jobs"]["migrate"]["steps"]]
+    # Antes que el del MCP, que acaba con `exit 0` si su rol no existe.
+    assert nombres.index("Apply — alembic upgrade") < nombres.index(app) < nombres.index(mcp)
+
+
 def test_renovate_espera_a_todos_los_checks() -> None:
     """``platformAutomerge`` solo esperaría a los checks del ruleset, que se mantiene a mano."""
     assert RENOVATE["automerge"] is False

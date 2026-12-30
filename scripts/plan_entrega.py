@@ -13,7 +13,7 @@ stdout, para ``$GITHUB_OUTPUT``:
 - ``accion``: ``entregar``, ``nada`` (superado, ya desplegado, nada que llegue a
   la imagen, o falta configuración) o ``parar`` (hace falta una persona);
 - ``modo_bd``: ``apply`` con migraciones pendientes, ``grants-mcp`` si solo
-  cambiaron los permisos del rol del MCP o no se sabe qué cambió, o vacío;
+  cambiaron los permisos de un rol (``PERMISOS``) o no se sabe qué cambió, o vacío;
 - ``anterior``: el commit al que volver si la verificación falla. Vacío si no se
   sabe cuál es, o si entre los dos hay una migración que no es aditiva: el código
   viejo no funcionaría con ese esquema;
@@ -57,7 +57,8 @@ from scripts.esperar_deploy import mismo_commit  # noqa: E402
 #: ``web/`` lo publica Vercel.
 FUERA_DE_LA_IMAGEN = ("docs/", "tests/", "web/", ".github/", ".claude/", ".devcontainer/")
 
-GRANTS_MCP = "scripts/setup_pg_role_mcp.sql"
+#: Los aplica ``migrate.yml``, también sin migraciones, con ``mode=grants-mcp``.
+PERMISOS = ("scripts/setup_pg_roles.sql", "scripts/setup_pg_role_mcp.sql")
 
 COMANDOS = (
     "gh workflow run migrate.yml -f mode=apply -f target=head   # solo con migraciones pendientes\n"
@@ -128,11 +129,11 @@ def decidir(
         detalle = "; ".join(f"{v.revision} ({v.motivos[0]})" for v in a_mano)
         return Plan("parar", f"migración que no puede aplicarse sola: {detalle}")
     # Sin saber qué cambió, los permisos se reaplican: es idempotente, y nadie vuelve a mirarlo.
-    solo_permisos = "grants-mcp" if cambiados is None or GRANTS_MCP in cambiados else ""
+    solo_permisos = "grants-mcp" if cambiados is None or set(PERMISOS) & set(cambiados) else ""
     modo_bd = "apply" if pendientes else solo_permisos
     # Sin saber qué cambió tampoco se sabe si el código viejo aguanta el esquema.
     puede_volver = cambiados is not None and all(v.aditiva for v in veredictos)
-    sin_migrar = "permisos del MCP y deploy" if solo_permisos else "solo deploy"
+    sin_migrar = "permisos de los roles y deploy" if solo_permisos else "solo deploy"
     return Plan(
         "entregar",
         f"{len(pendientes)} migración(es) aditiva(s) y deploy" if pendientes else sin_migrar,

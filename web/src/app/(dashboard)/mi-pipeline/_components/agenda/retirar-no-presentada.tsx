@@ -8,11 +8,9 @@
  * API no reabre, así que aquí sí hay diálogo — a diferencia de completar una
  * tarea o descartar una señal, que se deshacen desde el aviso.
  *
- * No pregunta el motivo, como hace el cierre del tablero: lo que el botón
- * afirma («No nos presentamos») **es** el motivo, `no_presentada` en la lista
- * cerrada de D37. Hacerlo elegir en un desplegable sería pedir dos veces lo
- * mismo. Quien se retiró por otra causa —precio, solvencia— la registra desde
- * la ficha, donde está la lista entera.
+ * Pregunta la causa, como las demás vías de retirar: «No nos presentamos» dice
+ * qué pasó, no por qué, y sin ella no se sabe si falló el Radar o el equipo.
+ * Varias a la vez comparten una sola causa.
  *
  * **Varias a la vez**, porque se acumulan: cinco plazos pasados eran cinco
  * diálogos idénticos. Con más de una se listan con su casilla, todas marcadas:
@@ -25,6 +23,8 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { CamposRetirada } from "@/components/pursuits/campos-retirada";
+import type { CausaRetirada, Retirada } from "@/components/pursuits/selector-causa";
 import { formatDate, formatNumber } from "@/lib/utils";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { claveDe } from "./agenda-meta";
@@ -35,7 +35,7 @@ interface Props {
   items: readonly PipelineAgendaItem[];
   retirando: boolean;
   onCancelar: () => void;
-  onConfirmar: (seleccion: readonly PipelineAgendaItem[]) => void;
+  onConfirmar: (seleccion: readonly PipelineAgendaItem[], retirada: Retirada) => void;
 }
 
 /** Por qué ya no admite oferta: la licitación se resolvió, o el plazo pasó. */
@@ -70,6 +70,8 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
   // Se guarda lo que se **deja fuera**: el punto de partida es retirarlas todas.
   const [fuera, setFuera] = React.useState<ReadonlySet<string>>(new Set());
   const seleccion = items.filter((item) => !fuera.has(claveDe(item)));
+  const [codigo, setCodigo] = React.useState<CausaRetirada | null>(null);
+  const [nota, setNota] = React.useState("");
 
   const alternar = (item: PipelineAgendaItem) => {
     const clave = claveDe(item);
@@ -86,7 +88,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
       <DialogContent className="w-[460px] max-w-[calc(100vw-2rem)]">
-        <DialogTitle>{varias ? "Retirar como no presentadas" : "Retirar como no presentada"}</DialogTitle>
+        <DialogTitle>{varias ? "Retirar las oportunidades" : "Retirar la oportunidad"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {varias
             ? "Desmarca la que sí se presentó: se queda en la agenda, para registrarla en su ficha."
@@ -106,14 +108,25 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
           </ul>
         )}
 
+        <CamposRetirada
+          className="mb-4"
+          codigo={codigo}
+          nota={nota}
+          disabled={retirando}
+          onCambiar={(cambio) => {
+            if (cambio.codigo) setCodigo(cambio.codigo);
+            if (cambio.nota !== undefined) setNota(cambio.nota);
+          }}
+        />
+
         <p className="text-tf-meta text-muted-foreground mb-4">
           {varias
-            ? "Se cierran como retiradas, con el motivo «No presentada», y salen de la agenda. No se pueden reabrir."
+            ? "Se cierran como retiradas por la misma causa y salen de la agenda. No se pueden reabrir."
             : `${
                 cierreDelExpediente(unica)
                   ? "La licitación ya está resuelta"
                   : `El plazo de presentación pasó${unica.due_date ? ` el ${formatDate(unica.due_date)}` : ""}`
-              }. La oportunidad se cierra como retirada, con el motivo «No presentada», y sale de la agenda. No se puede reabrir.`}
+              }. La oportunidad se cierra como retirada y sale de la agenda. No se puede reabrir.`}
         </p>
 
         <div className="flex items-center justify-end gap-2">
@@ -123,7 +136,11 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
           {/* «Retirar» y no «Cerrar»: la X del diálogo ya se anuncia así, y dos
               botones con el mismo nombre y sentidos opuestos es justo lo que
               oye quien navega con lector de pantalla. */}
-          <Button size="sm" disabled={retirando || seleccion.length === 0} onClick={() => onConfirmar(seleccion)}>
+          <Button
+            size="sm"
+            disabled={retirando || seleccion.length === 0 || !codigo}
+            onClick={() => codigo && onConfirmar(seleccion, { codigo, nota })}
+          >
             {retirando
               ? "Retirando…"
               : varias && seleccion.length > 0

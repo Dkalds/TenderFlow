@@ -6,7 +6,7 @@ import { CONTENIDO } from "./_content/landing";
 import { FranjaDatos } from "./_components/franja-datos";
 import { HeroLanding } from "./_components/landing-hero";
 import { ComoFuncionaLanding } from "./_components/landing-como-funciona";
-import { SeccionesLanding } from "./_components/landing-secciones";
+import { DatoLanding, FlujoLanding } from "./_components/landing-secciones";
 import { FaqLanding } from "./_components/landing-faq";
 import { ExplorarLanding } from "./_components/landing-explorar";
 import { CierreLanding } from "./_components/landing-cierre";
@@ -39,10 +39,14 @@ import { UltimosPublicados } from "./_components/ultimos-publicados";
  * ## La composición
  *
  * Se abre y se cierra con el marco pino de la consola. En medio, papel y hoja
- * se alternan y cada bloque tiene la forma de lo que cuenta: el mapa de lo
- * publicado, la hoja de anuncios, las tres decisiones en grande, el muro de
- * familias, la figura de los pesos. Lo que hace de imagen es siempre dato del
- * producto o su propia explicación, no un adorno.
+ * se alternan y cada bloque tiene la forma de lo que cuenta: el mapa de los
+ * concursos en plazo, la hoja de anuncios, las tres decisiones con su pantalla,
+ * lo que se hace después con el pliego, el muro de familias y la figura de los
+ * pesos. Primero lo que se decide y luego de dónde sale. Lo que hace de imagen
+ * es siempre dato del producto o su propia explicación, no un adorno.
+ *
+ * Hay un acceso a la solicitud en el hero, tras las decisiones, junto al origen
+ * del dato y en el cierre: en móvil la cabecera no lleva botón.
  *
  * ## Qué queda en este fichero
  *
@@ -151,7 +155,7 @@ export default function LandingPage() {
       <HeroLanding />
 
       {/* La prueba, no la promesa: los expedientes reales montan sobre la banda y a su lado, las cifras del corpus. */}
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-end gap-x-14 gap-y-12 px-6 pb-20 md:pb-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-x-14 gap-y-12 px-6 pb-20 md:pb-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <div className="relative -mt-16 md:-mt-20">
           <UltimosPublicados />
         </div>
@@ -159,7 +163,8 @@ export default function LandingPage() {
       </div>
 
       <ComoFuncionaLanding />
-      <SeccionesLanding />
+      <FlujoLanding />
+      <DatoLanding />
       <FaqLanding />
       <ExplorarLanding />
       <CierreLanding />

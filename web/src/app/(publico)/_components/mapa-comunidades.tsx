@@ -3,6 +3,7 @@ import { LeyendaMapa, MapaEspana, nombreEnMapa } from "@/components/charts/mapa-
 import type { Hubs } from "@/lib/publico-api";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn, formatNumber } from "@/lib/utils";
+import { CONTENIDO } from "../_content/landing";
 import { Costa } from "./costa";
 
 /**
@@ -12,23 +13,11 @@ import { Costa } from "./costa";
  * media columna estrecha las cifras quedarían por debajo de 10 px: no se pintan,
  * y siguen en el nombre de cada enlace.
  */
-export function MapaBanda({
-  ccaa,
-  junto = false,
-  className,
-}: {
-  ccaa: Hubs["ccaa"];
-  junto?: boolean;
-  className?: string;
-}) {
+export function MapaBanda({ className, ...mapa }: Parameters<typeof MapaComunidades>[0]) {
   return (
     <div className={cn("relative", className)}>
       <Costa className="absolute inset-x-0 top-0" />
-      <MapaComunidades
-        ccaa={ccaa}
-        junto={junto}
-        className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden"
-      />
+      <MapaComunidades {...mapa} className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden" />
     </div>
   );
 }
@@ -43,18 +32,25 @@ export function MapaBanda({
  *
  * `junto` a una lista con los mismos enlaces: el mapa sale del recorrido del
  * teclado y del lector de pantalla, que ya tienen la lista.
+ *
+ * `enPlazo` pinta los concursos que todavía admiten ofertas en vez del total,
+ * que lo domina quien publica también lo ya cerrado.
  */
 export function MapaComunidades({
   ccaa,
   junto = false,
+  enPlazo = false,
   className,
 }: {
   ccaa: Hubs["ccaa"];
   junto?: boolean;
+  enPlazo?: boolean;
   className?: string;
 }) {
+  const cuenta = (hub: Hubs["ccaa"][number]) => (enPlazo ? (hub.en_plazo ?? 0) : hub.total);
+  const titulo = enPlazo ? CONTENIDO.mapaEnPlazo : "Licitaciones";
   const hubs = new Map(ccaa.map((hub) => [nombreEnMapa(hub.nombre), hub]));
-  const valores = new Map([...hubs].map(([nombre, hub]) => [nombre, hub.total]));
+  const valores = new Map([...hubs].map(([nombre, hub]) => [nombre, cuenta(hub)]));
   return (
     <div className={className} aria-hidden={junto || undefined}>
       <MapaEspana
@@ -69,7 +65,8 @@ export function MapaComunidades({
               // Diecisiete prefetch de golpe no compensan un clic.
               prefetch={false}
               tabIndex={junto ? -1 : undefined}
-              aria-label={`${nombre}: ${formatNumber(hub.total)} licitaciones`}
+              // Rótulo delante: «1 concursos en plazo» no concuerda, y aquí un 1 es posible.
+              aria-label={`${nombre}, ${titulo.toLowerCase()}: ${formatNumber(cuenta(hub))}`}
               className={cn(
                 // `circle`: Ceuta y Melilla.
                 "outline-none [&_:is(path,circle)]:transition-[stroke] [&_:is(path,circle)]:duration-150",
@@ -82,7 +79,7 @@ export function MapaComunidades({
         }}
       />
       <div className="mt-3">
-        <LeyendaMapa valores={valores} titulo="Licitaciones" />
+        <LeyendaMapa valores={valores} titulo={titulo} />
       </div>
     </div>
   );

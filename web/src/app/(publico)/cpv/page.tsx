@@ -21,9 +21,8 @@ import { RankingHubs } from "../_components/ranking-hubs";
  * 404 como para que los hubs por código reciban enlaces internos.
  *
  * Los totales por código vienen del endpoint de hubs (ADR-014: aquí no se
- * agrega nada). Los códigos van agrupados por división porque es lo único que
- * tiene nombre: el endpoint no da el de cada código, y repetir el de la división
- * en seis filas parecía el nombre de seis cosas distintas.
+ * agrega nada), agrupados por división. El nombre de cada código también lo da el
+ * endpoint; el que no lo tiene en su catálogo se queda en el código.
  */
 
 export const metadata: Metadata = {
@@ -103,13 +102,13 @@ export default async function IndiceCpv() {
                   )}
                 </h2>
                 <RankingHubs
-                  codigo
                   maximo={maximo}
                   filas={cpv
                     .filter((hub) => hub.codigo.startsWith(division))
                     .map((hub) => ({
                       href: rutaHubCpv(hub.codigo),
-                      nombre: hub.codigo,
+                      codigo: hub.codigo,
+                      nombre: hub.nombre ?? "",
                       total: hub.total,
                     }))}
                 />
