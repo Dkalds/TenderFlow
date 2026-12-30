@@ -46,6 +46,12 @@ tags: [adr]
   «Reglas del PR» impide que Renovate fusione nada. Cada
   migración se ensaya en una copia antes de aplicarse, y una no aditiva declara cuál
   la preparó.
+- **Revisión (2026-12-30, sexta):** el ruleset deja de exigir que el PR esté al día
+  con `master`: cada merge obligaba a repetir la CI de los demás PR abiertos, y la
+  cuenta corre 20 jobs a la vez. Dos PR que fallan solo juntos se ven ahora en la CI de
+  `master`, antes de desplegar. Esa CI no repite lo que un PR ya pasó sobre el mismo
+  árbol y corre lo que ese PR se saltó (`scripts/alcance_ci.py`): todo commit que
+  se despliega sigue probado entero.
 
 ---
 

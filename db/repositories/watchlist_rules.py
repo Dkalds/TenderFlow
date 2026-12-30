@@ -48,6 +48,7 @@ from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula, Columna
 from db.sql_fragments import (
+    cortes_publicacion_noticia,
     dia_plazo_sql,
     instante_plazo_sql,
     instante_sql,
@@ -55,7 +56,6 @@ from db.sql_fragments import (
     plazo_vivo_sql,
 )
 from observability.logging import get_logger
-from shared.dates import hoy_peninsular
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -216,9 +216,10 @@ def daily_match_counts(clauses: Sequence[Clausula], *, desde_iso: str) -> dict[s
 def _llego_desde(desde: str) -> Clausula:
     """Entró en la base desde ``desde`` y todavía es noticia.
 
-    «Todavía es noticia» es que siga en plazo o que se publicara también desde
-    ``desde``: sin esa segunda mitad, una carga histórica —expedientes viejos
-    sin fecha límite que entran hoy— avisaría de todos.
+    «Todavía es noticia» es que siga en plazo o que se publicara hace poco
+    (:func:`~db.sql_fragments.cortes_publicacion_noticia`): sin esa segunda mitad,
+    una carga histórica —expedientes viejos sin fecha límite que entran hoy—
+    avisaría de todos.
 
     ``primera_extraccion`` la escribe el upsert solo al insertar, así que una
     reingesta no la mueve. El ``COALESCE`` cubre la fila que no la tenga, como en
@@ -234,14 +235,11 @@ def _llego_desde(desde: str) -> Clausula:
         f"COALESCE({instante_sql('licitaciones', 'primera_extraccion', 'licitaciones')}, "
         f"{instante_sql('licitaciones', 'fecha_extraccion', 'licitaciones')}) >= {marcador}"
     ).bindparams(wr_desde=desde)
+    # Prefiltro indexable: la regla comprueba después el instante exacto del cierre.
+    plazo, publicada = cortes_publicacion_noticia(desde)
     return and_(
         entro,
-        or_(
-            # Prefiltro indexable: el cierre de madrugada puede caer ayer en UTC.
-            # La regla comprueba después el instante exacto.
-            licitaciones.c.fecha_limite >= (hoy_peninsular() - timedelta(days=1)).isoformat(),
-            licitaciones.c.fecha_publicacion >= desde,
-        ),
+        or_(licitaciones.c.fecha_limite >= plazo, licitaciones.c.fecha_publicacion >= publicada),
     )
 
 

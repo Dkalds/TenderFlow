@@ -60,6 +60,7 @@ export function RadarLista({
   afinidadOrigen,
   descarte,
   alertas,
+  primeras,
 }: {
   listRef: React.RefObject<HTMLDivElement | null>;
   rows: RadarTender[];
@@ -83,6 +84,8 @@ export function RadarLista({
   descarte: Descarte;
   /** Con «De mis alertas» puesto, para que el vacío hable de las reglas. */
   alertas?: VacioDeAlertas;
+  /** Cuántas llegaron de un ranking recortado, si ya no queda ninguna en la bandeja. */
+  primeras?: number;
 }) {
   const showEmpty = !isLoading && !error && rows.length === 0;
 
@@ -100,7 +103,7 @@ export function RadarLista({
       ) : isLoading ? (
         <RadarEsqueleto barras={9} />
       ) : showEmpty ? (
-        <RadarVacio alertas={alertas} />
+        <RadarVacio alertas={alertas} primeras={primeras} />
       ) : (
         rows.map((tender, index) => {
           const publicado = tender.fecha_publicacion ? new Date(tender.fecha_publicacion).getTime() : 0;

@@ -17,28 +17,30 @@ const SHORTCUTS = [
 export function RadarPie({
   statusLine,
   ranking = true,
-  alertas,
+  alcance,
 }: {
   statusLine: string;
   ranking?: boolean;
-  /** Con «De mis alertas»: cuántas hay y cuántas de ellas han llegado. */
-  alertas?: { total: number; cargadas: number };
+  /** En las bandejas del ranking: cuántas hay, cuántas han llegado y si son las de sus alertas. */
+  alcance?: { total: number; cargadas: number; deMisAlertas: boolean };
 }) {
   const withFilters = useWithFilters();
-  const alcance = !alertas
-    ? "Hasta 24 abiertas, las mejor puntuadas"
-    : alertas.total > alertas.cargadas
-      ? `Las ${formatNumber(alertas.cargadas)} mejores de ${formatNumber(alertas.total)}`
-      : "Todas las de tus alertas";
   return (
     <div className="border-divider bg-card text-tf-micro text-muted-foreground flex h-[34px] min-w-0 flex-none items-center gap-3 border-t px-3 md:px-3.5">
       <span className={cn("tf-tnum", ranking ? "flex-none" : "truncate")}>{statusLine}</span>
-      {/* Qué lista es: el top del ranking (`limit=24`), no todas las abiertas.
-          «Hasta»: el ámbito puede dejar menos, y decir «las 24» sobre 4 filas
-          era falso. En Próximas no aplica: es otra bandeja, sin score. */}
+      {/* Qué lista es: el principio del ranking o todo él. «Siguiendo» y
+          «Descartadas» se cargan por id y Próximas no tiene score: ahí no aplica. */}
       {ranking && (
         <>
-          <span className="hidden min-w-0 truncate lg:inline">{alcance}</span>
+          {alcance && (
+            <span className="hidden min-w-0 truncate lg:inline">
+              {alcance.total > alcance.cargadas
+                ? `Las ${formatNumber(alcance.cargadas)} mejores de ${formatNumber(alcance.total)}`
+                : alcance.deMisAlertas
+                  ? "Todas las de tus alertas"
+                  : "El ranking entero, sin las descartadas"}
+            </span>
+          )}
           <EnlaceIr
             href={withFilters("/detalle")}
             className="text-tf-micro hidden flex-none whitespace-nowrap lg:inline-flex"

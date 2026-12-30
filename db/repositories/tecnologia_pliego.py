@@ -29,6 +29,7 @@ from typing import Any, NamedTuple, TypedDict
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.feedback import FUENTES_HUMANAS
+from db.sql_fragments import UNIVERSOS_RETIRADOS
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -973,9 +974,12 @@ class TecnologiaPliegoRepository:
         with connect() as c:
             c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (_MERGE_LOCK_KEY,))
             lic_rows = c.execute(
-                "SELECT id_externo, ml_tecnologias FROM licitaciones WHERE id_externo = ANY(%s)",
+                "SELECT id_externo, ml_tecnologias, analysis_universe FROM licitaciones "
+                "WHERE id_externo = ANY(%s)",
                 (chunk,),
             ).fetchall()
+            # Una etiqueta las devolvería al radar.
+            retiradas = {str(row[0]) for row in lic_rows if row[2] in UNIVERSOS_RETIRADOS}
             score_rows = c.execute(
                 "SELECT licitacion_id, tecnologia, probabilidad, threshold_aplicado "
                 "FROM licitacion_tecnologia_score WHERE licitacion_id = ANY(%s)",
@@ -1004,6 +1008,8 @@ class TecnologiaPliegoRepository:
                 # licitación cuenta como error y las demás se escriben.
                 if licitacion_id not in predicted:
                     errors[licitacion_id] = "licitacion_id sin fila en licitaciones"
+                    continue
+                if licitacion_id in retiradas:
                     continue
                 state: dict[str, Any] = {
                     "predicted": predicted[licitacion_id],

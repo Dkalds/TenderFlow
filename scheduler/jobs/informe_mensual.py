@@ -34,8 +34,9 @@ from db.repositories import modelos_llm
 from llm.catalogo import familia_de
 from observability import alerts
 from observability.logging import configure_logging, get_logger
+from scheduler import relecturas
 from scheduler.jobs.cambios_solos import FLAGS
-from scheduler.reprocesos import protegidas
+from scheduler.reprocesos import protegidas, terminado
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
 from services.bateria_modelos import BATERIAS
 from services.modelos_llm import degradado
@@ -259,6 +260,62 @@ def _reparaciones() -> list[Metrica]:
     ]
 
 
+def _relecturas() -> list[Metrica]:
+    estados = {
+        n: relecturas.estado(n) for n in (relecturas.PLACSP, relecturas.TED, relecturas.PSCP)
+    }
+    empezadas = {nombre: e for nombre, e in estados.items() if e is not None and e.en_curso}
+
+    def por_tramo(cuentas: dict[str, dict[str, int]]) -> str:
+        return "; ".join(
+            f"{nombre}: {', '.join(f'{tramo} ({n})' for tramo, n in sorted(cuenta.items()))}"
+            for nombre, cuenta in cuentas.items()
+            if cuenta
+        )
+
+    faltan = por_tramo({nombre: e.ausentes for nombre, e in empezadas.items()})
+    repetidos = por_tramo({nombre: e.repetidos for nombre, e in empezadas.items()})
+    fallos = por_tramo({nombre: e.fallos for nombre, e in empezadas.items()})
+    notas = []
+    for nombre, e in empezadas.items():
+        if e.descartada:
+            va = f"descartada en {e.en_curso}"
+        else:
+            va = "terminada" if terminado(nombre) else f"va por {e.en_curso}"
+        saltados = f", saltados {', '.join(e.saltados)}" if e.saltados else ""
+        notas.append(f"{nombre}: {va}{saltados}")
+    return [
+        Metrica(
+            "relecturas_ausentes",
+            "Expedientes que la fuente publica y no están en la base",
+            sum(sum(e.ausentes.values()) for e in empezadas.values()) if empezadas else None,
+            # PLACSP repite en cada ZIP lo que cambió ese mes.
+            nota=faltan and f"uno puede contar en varios meses; {faltan}",
+        ),
+        Metrica(
+            "relecturas_sin_corregir",
+            "Expedientes y filas que la relectura leyó y no pudo corregir",
+            sum(sum(e.repetidos.values()) + sum(e.fallos.values()) for e in empezadas.values())
+            if empezadas
+            else None,
+            nota="; ".join(
+                f"{que}, {cuales}"
+                for que, cuales in (
+                    ("con varias filas sin lote", repetidos),
+                    ("con fallos", fallos),
+                )
+                if cuales
+            ),
+        ),
+        Metrica(
+            "relecturas_sin_leer",
+            "Tramos de la fuente que no se pudieron releer",
+            sum(len(e.saltados) + e.descartada for e in empezadas.values()) if empezadas else None,
+            nota="; ".join(notas) or "ninguna ha empezado",
+        ),
+    ]
+
+
 def _cambios_solos() -> list[Metrica]:
     encendidas = 0
     notas = []
@@ -433,6 +490,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Turnos", lambda: _turnos(ahora)),
         ("Simulacro", lambda: _simulacro(ahora)),
         ("Reparaciones de datos", _reparaciones),
+        ("Relecturas de la fuente", _relecturas),
         ("Cambios que se encienden solos", _cambios_solos),
         ("Modelos de IA", _modelos_ia),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),

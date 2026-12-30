@@ -409,14 +409,42 @@ describe("RadarPage", () => {
   });
 
   it("declara que la lista es el ranking de mercado, que es lo que ahora entrega", () => {
-    // El copy anterior ("las 24 abiertas más recientes") describía con
-    // honestidad una limitación que ya no existe: la fuente es
-    // `GET /analytics/scoring?limit=24`, el top-24 del corpus abierto.
+    radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 765 };
     renderRadar();
 
-    expect(screen.getByText(/Hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
+    expect(screen.getByText("Las 1 mejores de 765")).toBeInTheDocument();
+    // El recuento de la pestaña es lo cargado: el «+» dice que hay más detrás.
+    expect(screen.getByRole("button", { name: "Bandeja 1+" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Todas 1+" })).toBeInTheDocument();
     // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
+
+    // «Siguiendo» se carga por id: su lista no es el principio de ningún ranking.
+    fireEvent.click(screen.getByRole("button", { name: /^Siguiendo/ }));
+    expect(screen.queryByText(/mejores de/)).not.toBeInTheDocument();
+  });
+
+  it("si el ranking cabe entero, lo dice y cuenta sin «+»", () => {
+    radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 1 };
+    renderRadar();
+
+    expect(screen.getByText("El ranking entero, sin las descartadas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bandeja 1" })).toBeInTheDocument();
+  });
+
+  it("si ya sigues todas las que llegaron recortadas, no dice que la bandeja esté al día", () => {
+    watchedItems.push({ id_externo: "LIC-1" });
+    radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 765 };
+    const { unmount } = renderRadar(undefined, "1");
+    expect(screen.getByText("Quedan más de tus alertas, con menos puntuación.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver todo el Radar" })).toBeInTheDocument();
+    unmount();
+
+    renderRadar();
+    expect(screen.getByText("Ya has revisado las 1 mejores")).toBeInTheDocument();
+    expect(screen.queryByText("Bandeja al día")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bandeja 0" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
 
   it("«De mis alertas» se pone y se quita desde la barra, y queda en la URL", async () => {
@@ -427,7 +455,7 @@ describe("RadarPage", () => {
     expect(screen.getByRole("button", { name: "De mis alertas" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.get("alertas")).toBe("1");
-    expect(screen.queryByText(/Hasta 24 abiertas/)).not.toBeInTheDocument();
+    expect(screen.queryByText("El ranking entero, sin las descartadas")).not.toBeInTheDocument();
   });
 
   it("con «De mis alertas» dice cuántas quedan fuera del corte", () => {

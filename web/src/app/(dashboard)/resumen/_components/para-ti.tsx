@@ -49,6 +49,8 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
     [radar.data?.items, seguidas],
   );
   const filas = bandeja.slice(0, VISIBLES_PARA_TI);
+  // El ranking llega recortado: sin decir de cuántas, su tope parecía lo pendiente.
+  const recortado = radar.data != null && radar.data.total > radar.data.items.length;
 
   return (
     <Panel className="flex min-w-0 flex-col">
@@ -58,9 +60,11 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
           id="resumen-para-ti"
           title="Para ti"
           hint={
-            bandeja.length > 0
-              ? `${formatNumber(bandeja.length)} por revisar en tu bandeja · por score`
-              : "lo primero de tu bandeja del Radar"
+            bandeja.length === 0
+              ? "lo primero de tu bandeja del Radar"
+              : recortado
+                ? `Las mejores de ${formatNumber(radar.data?.total)} en tu Radar · por score`
+                : `${formatNumber(bandeja.length)} por revisar en tu bandeja · por score`
           }
           actions={<EnlaceIr href="/radar">Abrir el Radar</EnlaceIr>}
           className="mb-2"
@@ -80,8 +84,16 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
           ))
         ) : filas.length === 0 ? (
           <PanelEmpty
-            title="Nada por revisar en tu bandeja"
-            hint="Aquí salen las licitaciones abiertas con mejor puntuación, en cuanto el Radar las puntúa."
+            title={
+              recortado
+                ? `Ya sigues las ${formatNumber(radar.data?.items.length)} mejores`
+                : "Nada por revisar en tu bandeja"
+            }
+            hint={
+              recortado
+                ? "Quedan más abiertas, con menos puntuación, en Licitaciones."
+                : "Aquí salen las licitaciones abiertas con mejor puntuación, en cuanto el Radar las puntúa."
+            }
           />
         ) : (
           <ul className="flex flex-col">

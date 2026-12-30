@@ -69,7 +69,7 @@ RUN python descargar_modelo_embeddings.py --destino /modelos/embeddings
 #   conjunto de la API más el SDK `mcp`. Arranca con `python -m mcp_server`, que
 #   el entrypoint ejecuta tal cual cuando recibe un comando en vez de opciones.
 #
-# El CI construye las tres variantes (`.github/workflows/ci.yml::docker-build`).
+# El CI construye las tres variantes (`ci.yml::docker-api` y `docker-variantes`).
 #
 # Solo se copian los lockfiles: `pyproject.toml` no lo lee este `pip install`,
 # y copiarlo aquí invalidaba la capa (y las siguientes) en cada cambio de

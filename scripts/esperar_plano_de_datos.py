@@ -43,6 +43,7 @@ PLANO_DE_DATOS = (
     "scrape-bulk.yml",
     "operaciones-datos.yml",
     "reprocesos.yml",
+    "relectura-pscp.yml",
     "ml-scoring.yml",
     "pliegos.yml",
     "modelos-ia.yml",

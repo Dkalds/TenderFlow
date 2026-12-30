@@ -953,13 +953,17 @@ class _Pasada:
         self.fallos: list[tuple[str, str]] = []
 
     def ejecutar(self, sesion) -> int:
-        """La invocación de ``operaciones-datos.yml`` (operacion ``reingesta-pscp``): ``python -m scraper.connectors.pscp --desde …``."""
+        """La invocación de ``scrape-daily.yml``: ``python -m scraper.connectors.pscp``.
+
+        Con ``--desde`` es una relectura (``tests/test_relectura_pscp.py``): no escribe
+        por lotes ni mueve el cursor.
+        """
         from scraper.connectors import pscp
 
         self._monkeypatch.setattr(
             pscp, "PscpConnector", lambda **kw: PscpConnector(session=sesion, **kw)
         )
-        return pscp.main(["--desde", "2000-01-01", "--dataset", "abcd-1234"])
+        return pscp.main(["--dataset", "abcd-1234"])
 
 
 @pytest.fixture()

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { PanelEmpty } from "@/components/console/panel";
+import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { useWithFilters } from "@/lib/filters";
+import { formatNumber } from "@/lib/utils";
 
 const enlaceWatchlist = (
   <Link href="/mi-watchlist" className="text-primary font-medium hover:underline">
@@ -19,9 +21,27 @@ export interface VacioDeAlertas {
 /**
  * La bandeja vacía, diciendo qué hacer (C7.3). Con «De mis alertas» hay dos
  * vacíos que no son el mismo: no tener ninguna regla activa y haberlo revisado
- * todo.
+ * todo. `primeras`: el ranking llegó recortado y esas ya las siguió o descartó
+ * todas; hay más detrás, así que no está al día.
  */
-export function RadarVacio({ alertas }: { alertas?: VacioDeAlertas }) {
+export function RadarVacio({ alertas, primeras }: { alertas?: VacioDeAlertas; primeras?: number }) {
+  const withFilters = useWithFilters();
+  const verTodo = alertas && (
+    <Button type="button" variant="outline" size="sm" onClick={alertas.onQuitar}>
+      Ver todo el Radar
+    </Button>
+  );
+  if (primeras) {
+    return (
+      <PanelEmpty
+        size="pagina"
+        className="md:px-3.5"
+        title={`Ya has revisado las ${formatNumber(primeras)} mejores`}
+        hint={`Quedan más ${alertas ? "de tus alertas" : "abiertas"}, con menos puntuación.`}
+        action={verTodo ?? <EnlaceIr href={withFilters("/detalle")}>Ver todas en Licitaciones</EnlaceIr>}
+      />
+    );
+  }
   if (!alertas) {
     return (
       <PanelEmpty
@@ -54,11 +74,7 @@ export function RadarVacio({ alertas }: { alertas?: VacioDeAlertas }) {
           </>
         )
       }
-      action={
-        <Button type="button" variant="outline" size="sm" onClick={alertas.onQuitar}>
-          Ver todo el Radar
-        </Button>
-      }
+      action={verTodo}
     />
   );
 }

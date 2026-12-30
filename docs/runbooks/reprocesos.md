@@ -32,32 +32,92 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
 | `rectificaciones-ted` | cambia qué versión de una convocatoria rectificada es la vigente |
 | `adscripcion-organos` | cambia cómo se deduce el ministerio o el sector de un organismo |
+| `fechas-ts` | cambia cómo se traduce una fecha a su columna con zona; además se repite solo, como mucho cada semana, si la medición diaria encuentra filas que no coinciden |
+| `nombres-normalizados` | cambia cómo se normaliza el nombre o el NIF de un adjudicatario |
+| `historial-importe` | cambia qué diferencia de importe es solo redondeo |
+| `eventos-plazo` | cambia qué evento de plazo es un dato que faltaba y no una prórroga |
+| `pscp-huerfanas` | cambia qué ficha de PSCP se da por retirada |
+| `avisos-modificacion` | cambia qué fila de TED es un aviso de modificación y no una licitación |
+| `relectura-placsp`, `relectura-ted`, `relectura-pscp` | el lector guarda un campo nuevo que hay que traer al histórico; no llevan huella, lo decide quien cambia el lector |
+
+Los nombres de los que arreglan un dato mal guardado están en `shared/reparaciones.py`,
+que cualquier capa puede importar para citarlos.
 
 Al estrenarse cuentan como hechos los que ya se habían corrido a mano en
 producción. `empresas` espera a que termine `separar-empresas`: antes enlazaría
-contratos a fichas que todavía mezclan empresas.
+contratos a fichas que todavía mezclan empresas. `avisos-modificacion` espera a
+`relectura-ted`, que es quien dice qué avisos son de modificación.
 
 ## Reparaciones protegidas
 
-`separar-empresas` cambia de ficha contratos ya guardados. Va por
+Las que cambian de sitio o quitan datos ya guardados van por
 `scheduler/reparacion_protegida.py`, que ocupa el sitio del OK previo
 ([ADR-043](../adr/ADR-043-reparaciones-sin-ok-previo.md)):
+
+| Reparación | Qué hace | Qué se comprueba en cada lote, además de que los contratos y los importes siguen igual |
+| --- | --- | --- |
+| `separar-empresas` | reparte entre varias una ficha que mezcla empresas | cada contrato acaba en una ficha, y ninguna queda vacía |
+| `historial-importe` | borra las filas de historial que solo guardan redondeo, y sus eventos | ningún evento cita una fila borrada |
+| `eventos-plazo` | borra las «prórrogas» que solo eran un plazo que faltaba | cada evento borrado no tenía valor anterior |
+| `pscp-huerfanas` | saca del radar las fichas que PSCP ya no publica | siguen en la base, y ya no se enseñan |
+| `avisos-modificacion` | saca del radar los avisos de modificación de TED guardados como licitación | lo mismo |
 
 - La primera noche ensaya con el 1 %. Si falla más de una de cada diez, lo deshace
   y lo repite la noche siguiente; al segundo ensayo malo queda descartada y llega el
   correo «Reparación de datos descartada».
-- Cada lote se comprueba antes de confirmarse. Una ficha que no pasa se aparta y se
+- Cada lote se comprueba antes de confirmarse. Una fila que no pasa se aparta y se
   reintenta otra noche, una vez.
 - Hay un tope por noche, también si se relanza el mismo día.
 - Todo lo que cambia queda 30 días en `diario_reparaciones`. *Run workflow* con
   `deshacer` lo revierte, también lo de versiones anteriores, y no repara más. Funciona
-  con `REPROCESOS_ENABLED=false`. Las fichas que cambiaron después se quedan como están.
-  Si el run se corta por tiempo, repetilo: sigue por donde iba. Un run en rojo con
-  `reparacion_nada_que_deshacer` es que no había nada, o ya pasaron los 30 días.
+  con `REPROCESOS_ENABLED=false`. Las filas que cambiaron después se quedan como están.
+  Si el run se corta por tiempo, repetilo antes de que pasen esos 30 días: sigue por
+  donde iba (el historial de importe entero son varios), pero ya no comprueba si falta
+  algo en el diario. Lo borrado del historial y de los eventos no caduca. Un run en rojo
+  con `reparacion_caducada` es que parte del diario se purgó antes de empezar a deshacer:
+  no ha tocado nada, porque lo dejaría a medias. Con `reparacion_nada_que_deshacer`, que
+  no quedaba nada.
 
 **Si llega «Reparación de datos descartada»**, los datos están como antes. Los
 eventos `reparacion_lote_fallido` del log dicen qué comprobación falló; necesita
 código y subir la versión.
+
+## Relecturas de la fuente
+
+Un campo que el lector no guardaba solo llega volviendo a leer el anuncio. Lo hace
+`scheduler/relecturas.py`, sin diario, porque escribe el upsert de siempre:
+
+| Relectura | Cuándo corre | Qué lee cada vez |
+| --- | --- | --- |
+| `relectura-placsp` | la misma noche, en la hora de la cola de fallos y si esta no gastó el turno | un ZIP mensual, de 2025-01 al mes en curso |
+| `relectura-ted` | con los demás reprocesos | por la API: primero, de una vez, solo los avisos de modificación de 2024-11 a 2026-05; después, todo, un mes por pasada desde 2026-06, que es desde cuando la base tiene TED |
+| `relectura-pscp` | los sábados a las 21:52 UTC, en `relectura-pscp.yml` | todo |
+
+- **No meten expedientes que la base no tenga**, ni avisan de ellos: corrigen lo guardado,
+  no amplían el corpus. Cuántos faltan, y de qué mes, sale en el informe mensual
+  («Expedientes que la fuente publica y no están en la base»); el evento
+  `relectura_ausentes` del log nombra veinte.
+- **Escriben al terminar de leer.** Si se cortan leyendo, la base se queda como estaba. El
+  cursor de la ingesta diaria no se mueve nunca.
+- **Cada mes de PLACSP se mide antes y después** con las cifras de
+  `scripts/verificar_reingesta.py`. Si aparecen defectos que no había, se para y llega
+  «Relectura de la fuente descartada».
+- **Lo que no se puede corregir se queda como estaba** y sale en el informe mensual
+  («Expedientes y filas que la relectura leyó y no pudo corregir»): los expedientes de PSCP
+  con varias filas sin lote y la misma marca, donde nada dice cuál vale, y los avisos o
+  adjudicaciones que fallan. No van a la cola de fallos: están en el log, en
+  `relectura_repetidos`, `relectura_ilegible` y `upsert_row_dropped`.
+- El intento se apunta antes de empezar. Un mes que no se lee entero (se agota el tiempo,
+  TED falla) o del que no llega ni una fila (PLACSP no publica el ZIP, o manda otra cosa)
+  se repite la noche siguiente, y tras dos intentos se salta. PSCP tiene dos sábados: si
+  ninguno acaba, el tercero la descarta sin leer. Lo dice el informe mensual.
+- `rehacer` empieza otra vez desde el primer mes. Con `relectura-pscp` solo la deja
+  pendiente: corre el sábado, o al lanzar `relectura-pscp.yml`.
+- **Si PSCP republica el dataset entero**, como el 2026-07-13, lanzá `rehacer` con
+  `relectura-pscp`: la ingesta diaria escribe de 200 en 200 expedientes, y uno con sus
+  lotes repartidos entre dos tandas se queda solo con los de la última.
+- Mientras corre PSCP, la ingesta de las 00:23 espera a que acabe. Se corta antes de las
+  4 h para no coincidir con dos pasadas: solo cabe una en cola.
 
 ## Volver a pasar uno sin cambiar el código
 
@@ -81,12 +141,13 @@ GitHub atrasa a veces la pasada de las 00:23 y esa noche no corre nada. Si pasan
 un commit anterior ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)),
 cuyas versiones son menores que las guardadas, y no reprocesa.
 
-Su último paso relee un mes de la cola de fallos: [dlq-replay.md](dlq-replay.md).
+Su último paso relee un mes de la cola de fallos ([dlq-replay.md](dlq-replay.md)) o, si
+no hay ninguno, el siguiente de `relectura-placsp`.
 
 ## Apagarlo
 
 Variable de repositorio `REPROCESOS_ENABLED=false`. Lo pendiente se retoma al
-quitarla. Apaga también la relectura nocturna de la cola de fallos.
+quitarla. Apaga también la relectura nocturna de la cola de fallos y la de PSCP.
 
 ## Si llega «Reproceso automático interrumpido»
 
@@ -96,11 +157,7 @@ correo se repite, el error va en el correo y necesita código.
 
 ## Lo que sigue a mano, y por qué
 
-En `operaciones-datos.yml`, salvo el último:
+En `operaciones-datos.yml`, `historico-agregadas`, que es de una sola vez.
 
-- `backfill-fechas-ts` e `historico-agregadas` son de una sola vez.
-- `reingesta-pscp` relee la fuente entera, no lo guardado, y tarda más de dos
-  horas. El dataset trae una fila por fase: cortada a mitad, deja fases viejas a
-  la vista y el cursor de la fuente atrás.
-- `scrape-bulk.yml` relee meses enteros de PLACSP, no lo guardado: de 20 min a dos
-  horas por mes. No pisa lo que el ATOM ya trajo más nuevo.
+`backfill-fechas-ts`, `reingesta-pscp` y `scrape-bulk.yml` hacen a mano lo que ya hacen
+solos los reprocesos. Quedan para no esperar a la noche o para acotar los meses.

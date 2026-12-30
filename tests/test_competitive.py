@@ -894,7 +894,7 @@ def test_perfil_empresa_sin_ute_devuelve_lista_vacia(db):
 def _watched_empresa(db, nombre="Watched SL", nif="B99999997"):
     from db.database import connect_read
 
-    insert_contract(db, "W-01", nombre, nif=nif)
+    insert_contract(db, "W-01", nombre, nif=nif, fecha_adjudicacion=_date(-5))
     resolve(db)
     with connect_read() as c:
         return int(
@@ -1013,13 +1013,14 @@ def test_competitor_alerts_detecta_nuevas_y_territorio(db, monkeypatch):
 
     # Reingerir W-01 borra e inserta su adjudicación y re-sella su
     # `fecha_extraccion`: no es una novedad y no debe volver a avisar.
-    insert_contract(db, "W-01", "Watched SL", nif="B99999997")
+    recientes = {"nif": "B99999997", "fecha_adjudicacion": _date(-5)}
+    insert_contract(db, "W-01", "Watched SL", **recientes)
     resolve(db)
     assert competitor_alerts.check_and_notify() == 0
     assert sent == []
 
     # Nueva adjudicación en CCAA nueva → alerta con marca de territorio
-    insert_contract(db, "W-02", "Watched SL", nif="B99999997", ccaa="Galicia")
+    insert_contract(db, "W-02", "Watched SL", ccaa="Galicia", **recientes)
     resolve(db)
     assert competitor_alerts.check_and_notify() == 1
     assert "Galicia" in sent[0]["body"]
@@ -1073,7 +1074,14 @@ def test_competitor_alerts_avisa_la_adjudicacion_enlazada_tras_una_pasada(db, mo
     )
     assert competitor_alerts.check_and_notify() == 1  # W-01, dentro del lookback inicial
 
-    insert_contract(db, "W-03", "Watched SL", nif="B99999997", ccaa="Galicia")
+    insert_contract(
+        db,
+        "W-03",
+        "Watched SL",
+        nif="B99999997",
+        ccaa="Galicia",
+        fecha_adjudicacion=_date(-5),
+    )
     assert _empresa_de_adjudicacion("W-03") is None  # aún sin enlazar
     assert competitor_alerts.check_and_notify() == 0  # la pasada no la ve
 

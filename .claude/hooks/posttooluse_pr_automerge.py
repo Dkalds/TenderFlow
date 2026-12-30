@@ -119,8 +119,8 @@ def preparar_pr(raiz: str, numero: int, recien_creado: bool) -> str:
         return f"{aviso}No se pudo activar el automerge del PR {numero}: {motivo}. Decíselo al usuario."
     return (
         f"{aviso}Automerge activado en el PR {numero}: se fusiona (squash) al pasar los checks "
-        "obligatorios. Si `master` avanza, GitHub espera a que la rama se ponga al día: eso lo "
-        "hace la sesión. Si no debe integrarse solo, pasalo a borrador."
+        "obligatorios. Que `master` avance no lo frena: la rama solo se actualiza si hay "
+        "conflicto. Si no debe integrarse solo, pasalo a borrador."
     )
 
 
