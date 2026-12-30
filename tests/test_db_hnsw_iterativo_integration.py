@@ -70,7 +70,7 @@ def _fragmentos_de_galicia(conn: Any) -> int:
 def test_integration_el_ambito_estrecho_no_pierde_fragmentos(tmp_db: Any) -> None:
     schema = _sembrar()
     # Con doscientas filas el planificador ordenaría la tabla entera; en
-    # producción (medio millón) entra por el índice, que es el caso que falla.
+    # producción (unos 190.000) entra por el índice, que es el caso que falla.
     opciones = (
         f"-c search_path={schema},public -c hnsw.iterative_scan=off "
         "-c enable_seqscan=off -c enable_sort=off -c enable_bitmapscan=off"

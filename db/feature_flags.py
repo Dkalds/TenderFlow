@@ -34,7 +34,7 @@ FLAG_BUSQUEDA_SEMANTICA = "busqueda_semantica"
 FLAGS_DECLARADAS: dict[str, str] = {
     FLAG_BUSQUEDA_SEMANTICA: (
         "Investigador: completa la búsqueda por texto con lo que se parece por "
-        "significado en los pliegos. Necesita el modelo de embeddings en la API; "
+        "significado en los pliegos en plazo, con oportunidad o favoritos. Necesita el modelo de embeddings en la API; "
         "sin él responde por texto."
     ),
 }

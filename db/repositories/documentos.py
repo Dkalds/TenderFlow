@@ -168,6 +168,7 @@ _FUERA_DE_JUEGO: Final = 5
 
 #: El vector de un fragmento ``dc``. El de ``documento_chunks`` ya no se escribe:
 #: vale para el asistente de los expedientes que lo tenían antes de v235.
+#: shortcut: ese vector ya no se recalcula, quitar el COALESCE al cambiar de modelo.
 _JOIN_VECTOR_SQL: Final = (
     "LEFT JOIN documento_vectores v "
     "ON v.documento_id = dc.documento_id AND v.chunk_index = dc.chunk_index"

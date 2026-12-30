@@ -13,7 +13,7 @@ from pydantic_settings import BaseSettings
 
 
 class PliegosSettings(BaseSettings):
-    """Embeddings de ``documento_chunks``, /ask híbrido y fases de ``documentos_embeddings``."""
+    """Embeddings de los pliegos, /ask híbrido y fases de ``documentos_embeddings``."""
 
     # ── Embeddings / NLP ─────────────────────────────────────────────────
     # Modelo sentence-transformers a usar. Cambiar a un modelo multilingual para
@@ -22,7 +22,7 @@ class PliegosSettings(BaseSettings):
     #   "paraphrase-multilingual-MiniLM-L12-v2"   (~400 MB, rápido)
     #   "paraphrase-multilingual-mpnet-base-v2"    (~1.1 GB, mejor calidad)
     EMBEDDING_MODEL: str = "paraphrase-multilingual-MiniLM-L12-v2"
-    # Versión lógica de los embeddings persistidos (documento_chunks) — si
+    # Versión lógica de los embeddings persistidos (documento_vectores) — si
     # cambia, se re-embebe. (El índice FAISS al que aludía originalmente se
     # retiró en 2026-07.)
     EMBEDDING_VERSION: str = "v1"

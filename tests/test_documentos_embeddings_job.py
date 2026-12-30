@@ -334,7 +334,8 @@ class TestRunEmbedPhase:
         abierta lo conserva, que su asistente sigue buscando por significado."""
         from db.database import connect
 
-        docs = {exp: _seed_troceado(repo, exp)["id"] for exp in ("ABIERTA", "CERRADA", "MIA")}
+        expedientes = ("ABIERTA", "CERRADA", "MIA", "RETIRADO")
+        docs = {exp: _seed_troceado(repo, exp)["id"] for exp in expedientes}
         with (
             _mock_ml_available(),
             patch(
@@ -353,11 +354,16 @@ class TestRunEmbedPhase:
                     "INSERT INTO watchlist_items (user_key, id_externo, created_at) "
                     "VALUES ('ana@example.com', 'MIA', CURRENT_TIMESTAMP)"
                 )
+                # Rectificado en origen con el plazo todavía abierto.
+                c.execute(
+                    "UPDATE documentos SET retirado_at = now() WHERE id = %s", (docs["RETIRADO"],)
+                )
             encode.reset_mock()
             _run_embed_phase()
             encode.assert_not_called()
 
         assert repo.count_chunks(docs["CERRADA"], con_vector=True) == 0
+        assert repo.count_chunks(docs["RETIRADO"], con_vector=True) == 0
         assert repo.count_chunks(docs["CERRADA"]) > 0
         assert repo.count_chunks(docs["ABIERTA"], con_vector=True) > 0
         assert repo.count_chunks(docs["MIA"], con_vector=True) > 0
