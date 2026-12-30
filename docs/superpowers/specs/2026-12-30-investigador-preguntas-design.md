@@ -1,7 +1,7 @@
 # Investigador que responde preguntas — diseño
 
 - **Fecha:** 2026-12-30
-- **Estado:** propuesto, pendiente de aprobación. No hay nada construido
+- **Estado:** aprobado por el propietario el 2026-12-30. No hay nada construido
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -113,8 +113,8 @@ Reglas fijas:
 - **La IA no escribe SQL ni ve resultados.** Recibe la frase, hasta cinco frases
   anteriores, **la ficha vigente** (con los chips que la persona haya quitado), la
   fecha y los vocabularios. Si la ficha y las frases no coinciden, manda la ficha:
-  quien quitó «Defensa» no la recupera al preguntar «¿y solo en Madrid?». Ningún texto de
-  pliegos o anuncios entra en este paso.
+  quien quitó «Defensa» no la recupera al preguntar «¿y solo en Madrid?». Ningún
+  texto de pliegos o anuncios entra en este paso.
 - **Los nombres los resuelve la base, no la IA.** Órganos y empresas se buscan
   sin tildes y por palabras completas («INTA» no casa con «Quintanar»), tanto en
   el nombre canónico como en el publicado: NTT Data tiene 60 contratos en la
@@ -150,9 +150,10 @@ es la búsqueda por palabras.
 
 ### 5.1 De quién depende cada organismo
 
-- El parser lee la cadena de `ParentLocatedParty` (nombre y DIR3 si lo trae) y
-  todos los `ActivityCode`. Se guarda **por organismo**, no por contrato, en una
-  migración aditiva ligada a `organos`.
+- El parser lee la cadena de `ParentLocatedParty` y todos los `ActivityCode`. Se
+  guarda **por organismo**, no por contrato, en una tabla nueva (migración
+  aditiva). Comprobado el 2026-12-30 en el feed oficial: 384 de 384 anuncios la
+  traen, y los 93 estatales llegan a su ministerio.
 - **Ministerio** = todo lo que cuelga de él en esa cadena, incluidas sus
   sociedades. Una tabla de alias une los nombres que ha tenido («Hacienda y
   Función Pública»). La pantalla enseña qué organismos entraron.
@@ -160,29 +161,32 @@ es la búsqueda por palabras.
   Salud»). El código de actividad solo decide si la cadena no dice nada **y** es el
   único declarado: hay organismos que declaran muchos (el Ayuntamiento de Ronda,
   diez, entre ellos salud) y entrarían en todos los sectores. Quien declara varios
-  sin cadena que lo aclare queda sin clasificar. El significado de cada código se toma de la lista oficial
-  `ContractingAuthorityActivityCode-2.10`, no de las muestras.
+  sin cadena que lo aclare queda sin clasificar. Los códigos son los de la lista
+  oficial `ContractingAuthorityActivityCode-2.10`.
 - **PSCP** (Cataluña) no trae la cadena, pero sí departamento y ámbito
   (`nom_departament_ens`, `nom_ambit`). TED y los RSS se quedan sin dato salvo que
   su organismo ya lo tenga por otra fuente.
-- **Histórico.** Los organismos de PLACSP y agregadas con contratos desde 2025
-  reúnen 59.612 de sus 60.481 contratos (99 %). Hace falta una pasada por los ZIP
-  mensuales que escriba **solo** los organismos, sin tocar licitaciones. Escribe
-  en producción: la lanza el propietario, con ensayo previo que cuente filas.
+- **Histórico.** Los contratos de PLACSP y agregadas ya guardan el identificador
+  oficial de su organismo (44.871 de 44.871), y PSCP da los suyos en una consulta.
+  Lo completa el reproceso nocturno que ya existe, leyendo los ZIP mensuales y
+  escribiendo **solo** la tabla nueva: nadie tiene que lanzarlo.
 - Un organismo sin dato **no** se descarta en silencio: el resultado dice cuántos
   contratos de los demás filtros quedan sin clasificar.
 
 ### 5.2 Tecnología: comprobada o posible
 
-- **Comprobada:** etiqueta del texto (`tecnologia`) que admitiría hoy la puerta de
-  entrada, `scraper/puerta_tecnologica.py::senal_tecnologica`: o la sostiene una
-  palabra inequívoca, o es ambigua («SAP») y el CPV no la contradice. Sin CPV
-  conserva el beneficio de la duda, como en la ingesta.
-- **Posible:** etiqueta del texto que esa puerta rechazaría, o puesta solo por el
-  modelo automático (`ml_tecnologias`).
-- El veredicto se guarda aparte al ingerir, en una migración aditiva, y se calcula
-  una vez para lo ya guardado. Como `services/` no puede importar de `scraper/`, la
-  consulta lee el dato guardado y no la función.
+- **Comprobada:** etiqueta del texto (`tecnologia`) sostenida por una palabra
+  inequívoca; o por una ambigua («SAP») cuando el CPV es de informática **o** el
+  título habla de software (licencias, aplicación, ERP, módulo, implantación,
+  máster…).
+- **Posible:** el resto de etiquetas del texto y las puestas solo por el modelo
+  automático (`ml_tecnologias`).
+- **Por qué no basta el CPV**, que era la primera idea: de los 138 contratos «SAP»
+  sin CPV de informática, leídos uno a uno el 2026-12-30, unos 110 son SAP de
+  verdad («suministro de 800 licencias SAP»). Los falsos son film de embalar,
+  apartamentos o locales de ADIF.
+- Se decide al consultar, con lo ya guardado (`raw_keywords`, `cpv`, `titulo`): no
+  hace falta columna nueva.
 - Las posibles van aparte y **no suman** en cifras ni rankings. No se corrigen en
   masa las etiquetas guardadas ni cambia ADR-026: es el criterio de esta pantalla.
 
@@ -280,7 +284,7 @@ Con la pregunta real del propietario y los datos de hoy:
 
 | PR | Contenido | Sirve por sí solo |
 |---|---|---|
-| 1 | Organismos y veredicto de la etiqueta: parser, migración, ingesta y pasada del histórico | Empieza a acumular el dato |
+| 1 | Organismos: parser, migración, ingesta e histórico ([plan](../plans/2026-12-30-investigador-1-organismos.md)) | Empieza a acumular el dato |
 | 2 | Ficha, consulta y endpoint con la IA, tras la flag; examen | Se puede medir de verdad |
 | 3 | Pantalla: chips, dudosos, cifras y conversación; CU-23 | El propietario lo usa |
 | 4 | Asistente y alertas con la misma ficha | Se abre a clientes |
