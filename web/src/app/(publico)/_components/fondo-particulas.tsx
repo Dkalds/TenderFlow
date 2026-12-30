@@ -48,7 +48,8 @@ export function FondoParticulas() {
     import("./red-particulas").then(
       ({ crearRed }) => {
         if (!montado) return;
-        creada = crearRed(elemento, ctx);
+        // El primer SVG del marco es el del logo.
+        creada = crearRed(elemento, ctx, elemento.parentElement?.querySelector("svg") ?? null);
         setRed(creada);
       },
       () => {},
