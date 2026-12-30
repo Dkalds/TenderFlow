@@ -455,6 +455,18 @@ class PursuitRepository:
                 is not None
             )
 
+    def abierta(self, organization_id: int, licitacion_id: str, lote_numero: str | None) -> bool:
+        """Si la organización ya tiene oportunidad de ese expediente y lote."""
+        with connect_read() as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM pursuits WHERE organization_id = %s AND licitacion_id = %s "
+                    "AND lote_numero IS NOT DISTINCT FROM %s",
+                    (organization_id, licitacion_id, lote_numero),
+                ).fetchone()
+                is not None
+            )
+
     def lote_by_id(self, licitacion_id: str, lote_id: int) -> LoteRow | None:
         """El lote ``lote_id`` **si pertenece** a ``licitacion_id``, o ``None``.
 

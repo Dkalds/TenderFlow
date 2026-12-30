@@ -8,7 +8,7 @@ const SHORTCUTS = [
   { key: "J K", label: "navegar" },
   { key: "S", label: "seguir" },
   { key: "X", label: "descartar" },
-  { key: "⏎", label: "abrir" },
+  { key: "⏎", label: "abrir ficha" },
 ];
 
 /** Pie de la consola: qué se está viendo y con qué teclas se recorre. */

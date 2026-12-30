@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import * as React from "react";
 import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { useDensity } from "@/lib/density";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
@@ -14,6 +15,7 @@ import { RadarInspectorPanel } from "./radar-inspector-panel";
 import { RadarCabecera, RadarLista } from "./radar-lista";
 import { RadarPie } from "./radar-pie";
 import { RestaurarDescartadas } from "./restaurar-descartadas";
+import { useFichaDeLaFila } from "../_hooks/use-ficha-de-la-fila";
 import { useAnchoDeTabla, useModoInspector } from "../_hooks/use-media-query";
 import { useRadarConsola } from "../_hooks/use-radar-consola";
 import { useRadarTeclado } from "../_hooks/use-radar-teclado";
@@ -69,7 +71,7 @@ const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.Rad
  * dependen de la organización activa (`_lib/prefetch.ts`).
  */
 export function RadarView() {
-  const consola = useRadarConsola();
+  const { consola, ver } = useFichaDeLaFila(useRadarConsola());
   const compact = useDensity((s) => s.compact);
   const enTabla = useAnchoDeTabla();
   const modo = useModoInspector();
@@ -82,16 +84,18 @@ export function RadarView() {
     setSelected: consola.setSelected,
     dismiss: consola.dismiss,
     toggleFollow: consola.toggleFollow,
-    openPursuit: consola.openPursuit,
   });
 
-  const { active, setSelected, openPursuit, dismiss } = consola;
-  const abrirFicha = React.useCallback(
+  const { active, rows, setSelected, openPursuit, dismiss } = consola;
+
+  const verFicha = React.useCallback(
     (index: number) => {
       setSelected(index);
-      setFichaAbierta(true);
+      // En móvil no hay inspector: la ficha del expediente, que ahí es el panel.
+      if (modo === "tarjeta") abrirFicha(rows[index].id_externo);
+      else setFichaAbierta(true);
     },
-    [setSelected],
+    [modo, rows, setSelected],
   );
 
   // «Próximas» (T5) es otra bandeja con otra fuente: `PRE`/`CPM` abiertos, sin
@@ -115,7 +119,9 @@ export function RadarView() {
   return (
     <div className="flex h-full min-h-0">
       {/* El borde derecho solo separa de algo cuando el inspector existe. */}
-      <section className={cn("flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}>
+      <section
+        className={cn("@container/radar flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}
+      >
         <RadarControles
           segment={consola.segment}
           onSegment={consola.setSegment}
@@ -154,7 +160,7 @@ export function RadarView() {
               lastVisit={consola.lastVisit}
               rowHeight={compact ? 44 : 56}
               enTabla={enTabla}
-              conFicha={modo === "sheet"}
+              modo={modo}
               isLoading={consola.isLoading}
               error={consola.error}
               onRetry={consola.refetch}
@@ -162,7 +168,7 @@ export function RadarView() {
               onDismiss={consola.dismiss}
               onFollowed={consola.avisarSeguimiento}
               onOpenPursuit={(tender) => void openPursuit(tender)}
-              onOpenFicha={abrirFicha}
+              onOpenFicha={verFicha}
               onExplicacion={consola.marcarExplicacion}
               afinidadOrigen={consola.signals?.afinidad_origen}
             />
@@ -172,7 +178,9 @@ export function RadarView() {
         <RadarPie statusLine={statusLine} ranking={!enProximas} />
       </section>
 
-      {!enProximas && (
+      {/* Anclada, la ficha ocupa el sitio del inspector: las dos columnas juntas
+          dejaban la lista sin título. */}
+      {!enProximas && !(modo === "anclado" && ver) && (
         <RadarInspectorPanel
           modo={modo}
           tender={active}

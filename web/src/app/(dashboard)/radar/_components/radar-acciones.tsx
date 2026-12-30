@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 
 /**
- * Acciones de una fila: descartar, seguir, abrir oportunidad y —solo en la
- * franja en la que el inspector es un `Sheet`— abrir la ficha.
+ * Acciones de una fila: descartar, seguir, abrir oportunidad y —mientras el
+ * inspector no esté anclado al lado— ver la ficha.
  *
  * Tienen columna propia y no se superponen a Importe ni a Plazo: al cambiar de
  * fila nada se mueve. En móvil están siempre visibles: revelarlas al
@@ -34,7 +34,7 @@ export function RadarAcciones({
   isActive: boolean;
   /** Verdadero solo donde el bloque está oculto (`lg:opacity-0`) y no es activo. */
   inerte: boolean;
-  /** El inspector se abre como panel: entre `md` y `xl` hace falta un disparador. */
+  /** Por debajo de `xl` hace falta un disparador: sin él, en móvil no se lee nada antes de «Abrir». */
   conFicha: boolean;
   onDismiss: () => void;
   /** Tras alternar «Seguir», con el estado nuevo (el toast con deshacer). */
@@ -144,7 +144,7 @@ export function RadarAcciones({
             Abrir
           </button>
         </TooltipTrigger>
-        <TooltipContent>Abrir oportunidad · ⏎</TooltipContent>
+        <TooltipContent>Abrir oportunidad para el equipo</TooltipContent>
       </Tooltip>
     </div>
   );

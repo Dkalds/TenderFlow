@@ -329,7 +329,8 @@ async def post_cartera_renovacion(
 
     licitacion_id = await id_vigente(body.licitacion_id, response)
     try:
-        return await _facade.run_db(
+        # `run_cpu`: crear la oportunidad puntúa el expediente (pandas).
+        return await _facade.run_cpu(
             _facade.preparar_renovacion,
             int(ctx["user_id"]),
             cartera_id,
