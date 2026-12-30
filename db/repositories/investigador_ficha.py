@@ -113,9 +113,15 @@ class _Filtros:
 # ── Nombres ──────────────────────────────────────────────────────────────
 
 
+def _patron_texto(texto: str) -> str:
+    # El diccionario español no reduce los plurales catalanes: «webs», «servidors».
+    patron = patron_palabra([texto.translate(FOLD_TABLE).lower()])
+    return patron.removesuffix(r"\M") + r"(e?s)?\M" if patron.endswith(r"\M") else patron
+
+
 def _patrones_organo(nombre: str) -> list[str]:
-    # Los símbolos separan palabras: «ADIF - Presidencia», «(SEPE)».
-    palabras = palabras_de_organo(re.sub(r"[^\w'\u2019]", " ", nombre))
+    # Los símbolos separan palabras: «ADIF - Presidencia», «(SEPE)». Los de «C++» y «C#», no.
+    palabras = palabras_de_organo(re.sub(r"[^\w'\u2019+#]", " ", nombre))
     return [patron_palabra(variantes) for variantes in palabras]
 
 
@@ -240,7 +246,7 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
         )
         f.y("(" + " OR ".join([una] * len(ficha.texto)) + ")")
         for texto in ficha.texto:
-            f.params += [texto, *[patron_palabra([texto.translate(FOLD_TABLE).lower()])] * 2]
+            f.params += [texto, *[_patron_texto(texto)] * 2]
     if ficha.organos:
         ids, params = _alguno(ficha.organos, _patrones_organo, _en_organo_o_cadena, " UNION ALL ")
         f.y(f"l.id_externo IN {ids}", *params)

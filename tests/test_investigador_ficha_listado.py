@@ -285,6 +285,14 @@ def test_texto_por_palabras_enteras() -> None:
     assert _ids(texto=["GIS"]) == set()
 
 
+def test_texto_con_su_plural_catalan() -> None:
+    contrato("webs", titulo="Manteniment de webs municipals")
+    contrato("servidors", titulo="Subministrament de servidors")
+    contrato("escaners", titulo="Compra d'escàners")
+    for palabra, id_ in (("web", "webs"), ("servidor", "servidors"), ("escáner", "escaners")):
+        assert _ids(texto=[palabra]) == {id_}
+
+
 def test_sin_filtros_no_rompe() -> None:
     contrato("uno")
     assert _ids() == {"uno"}

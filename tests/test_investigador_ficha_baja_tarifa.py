@@ -190,6 +190,14 @@ def test_tarifa_con_perfil_y_cita() -> None:
     assert {c.id_externo for c in _listar(perfiles=["programador"]).contratos} == {"t"}
 
 
+def test_un_perfil_no_pierde_sus_simbolos() -> None:
+    contrato("mas")
+    _pliego("mas", _tarifas(("Programador C++", 50.0)))
+    contrato("sostenido")
+    _pliego("sostenido", _tarifas(("Programador C#", 60.0)))
+    assert [c.id_externo for c in _listar(perfiles=["programador C++"]).contratos] == ["mas"]
+
+
 def test_data_json_no_json_no_rompe() -> None:
     contrato("roto")
     _pliego("roto", "{no es json")
