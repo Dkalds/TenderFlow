@@ -4,7 +4,7 @@ title: Retirar `user_key` del payload del webhook `watchlist_rule.matched`
 issue: "(sin issue: ADR-030 fase 3, T4 del plan de arquitectura 2026-09 v2)"
 author: agent:claude-code
 date: 2026-09-18
-status: draft
+status: approved
 retirada_propuesta: 2026-12-17
 ---
 
@@ -107,3 +107,11 @@ Mientras no se decida, **no se añade ningún campo nuevo**: añadir `user_id`
 * Fase B: `grep -n user_key shared/events.py` vacío;
   `python scripts/check_user_key_ratchet.py` falla hasta que la entrada se
   borre de `CONGELADOS`, que es la señal de que se ha hecho.
+
+## Aprobación
+
+2026-12-30, propietario: aprobado con la opción 1 (el receptor no recibe nada en su lugar). La
+fase A no hace falta: ese día no hay ningún webhook dado de alta ni ninguna entrega en
+producción, así que no hay a quién anunciárselo, y la fecha propuesta ya ha pasado. Se
+implementa la fase B, tras volver a comprobar que la tabla `webhooks` sigue sin
+suscripciones a este evento.

@@ -133,8 +133,8 @@ export function CreateForm({
       </form>
       <p className={cn(AYUDA_CAMPO, "mt-3")}>
         La URL debe ser <code className="font-mono">https://</code>. Cada entrega va firmada con HMAC para que tu
-        sistema pueda comprobar que viene de TenderFlow. Con Slack o Teams, pega la URL del <em>incoming webhook</em>{" "}
-        del canal y elige su formato: el mensaje llega ya maquetado.
+        sistema pueda comprobar que viene de Outvey. Con Slack o Teams, pega la URL del <em>incoming webhook</em> del
+        canal y elige su formato: el mensaje llega ya maquetado.
       </p>
     </Panel>
   );

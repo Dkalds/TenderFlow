@@ -53,6 +53,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `RENDER_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `RENDER_MCP_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `EMAIL_WEBHOOK_SECRET` | Autentica los avisos de rebote y queja del ESP (`whsec_…` en Resend, `usuario:contraseña` en Postmark): solo sirve para fingir un rebote. Se cambia al cambiar de ESP; Resend firma con las dos claves mientras tanto |
+| `VIGIA_TURNOS_APP_ID` | Identificador de la GitHub App del vigía; lo que rota es su `VIGIA_TURNOS_APP_PRIVATE_KEY` |
 | `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render, y solo mientras no esté la GitHub App que lo sustituye. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
 | `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TOKEN` | Opcional, solo en GitHub Secrets: lee la factura en `mantenimiento-mensual.yml`; caduca solo |
@@ -314,10 +315,14 @@ Límites que conviene tener presentes:
 - **Cada lunes** (`security.yml`): Semgrep sobre el repo entero (`p/ci`, `p/python`, `p/security-audit`,
   `p/owasp-top-ten`), `pip-audit` y Trivy: lo que puede ponerse en rojo sin que cambie el
   código. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
-- **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión
-  (`renovate.json`, semanal). Hoy las fusiona una persona: «Reglas del PR» exige la sección
-  `## Revisión`, que un PR de Renovate no lleva. Lo que `renovate.json` deja fusionar solo
-  en cuanto eso se decida, con todos los checks en verde
+- **Renovate** abre las actualizaciones de versión y las de seguridad (`renovate.json`,
+  semanal). Las *security updates* de **Dependabot** siguen encendidas porque son las que abren
+  las de dependencias **indirectas de npm**, que Renovate no propone. En Python repiten
+  las suyas y estropean los lockfiles: se cierra el PR de Dependabot y se queda el de
+  Renovate, o se corre `make lock` en su rama si no hay otro.
+  «Reglas del PR» no le pide a Renovate la sección `## Revisión` si el PR solo lleva
+  commits suyos y ficheros de versiones. Lo que `renovate.json` deja fusionar
+  solo, con todos los checks en verde
   ([ADR-047](adr/ADR-047-ampliar-contraer-y-ensayar.md)): las menores
   y los parches a los 7 días de publicarse; las mayores de Python y de la web, y lo que
   carga modelos entrenados, a los 14; credenciales, cifrado y capa de BD, a los 30.

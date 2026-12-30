@@ -123,3 +123,7 @@ se retira es la ruta, no la tabla.
   caché de `cache_response`).
 - `python scripts/check_api_surface.py` y `python scripts/check_openapi_contract.py`
   siguen verdes: la fase 1 no añade ni quita operaciones.
+
+## Aprobación
+
+2026-12-30, propietario: aprobada la fase 2, el borrado, a partir del 2027-02-01.

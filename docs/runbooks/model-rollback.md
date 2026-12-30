@@ -307,7 +307,7 @@ sentence-transformers no se ha ejecutado: necesita el extra `[ml]`.
 
 **Encenderlo en producción (propietario):**
 
-1. En Render, servicio `tenderflow-api` → *Environment*: añadir las cuatro variables de la tabla.
+1. En Render, servicio `TenderFlow` (la API) → *Environment*: añadir las cuatro variables de la tabla.
    No van en `render.yaml`: el Blueprint no gobierna el servicio y `check_env_parity` exigiría
    declararlas también en `.env.example`.
 2. *Manual Deploy → Clear build cache & deploy*. En el log del build tiene que salir

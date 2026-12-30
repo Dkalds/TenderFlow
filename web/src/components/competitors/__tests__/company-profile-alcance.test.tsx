@@ -80,7 +80,7 @@ describe("CompanyProfile · alcance", () => {
     expect(primera.get("ccaa")).toBe("Madrid");
     expect(primera.get("tecnologia")).toBe("SAP");
     // El título de la ruta solo lleva el número: la ficha pone el nombre.
-    expect(document.title).toBe("Ejemplo Digital | TenderFlow");
+    expect(document.title).toBe("Ejemplo Digital | Outvey");
     expect(screen.getByRole("button", { name: "Tu ámbito" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("group", { name: "Periodo" })).toBeInTheDocument();
   });

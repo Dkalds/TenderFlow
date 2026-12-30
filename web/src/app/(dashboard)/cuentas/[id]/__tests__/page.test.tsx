@@ -279,7 +279,7 @@ describe("FichaCuentaPage", () => {
 
   it("la pestaña lleva el nombre de la cuenta", () => {
     render(<FichaCuentaPage />);
-    expect(document.title).toBe("Ayuntamiento de Madrid | TenderFlow");
+    expect(document.title).toBe("Ayuntamiento de Madrid | Outvey");
   });
 
   it("un enlace que no es de ninguna cuenta lo dice sin pedir nada", () => {

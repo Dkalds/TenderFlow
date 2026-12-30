@@ -144,11 +144,7 @@ export function ConsoleRail() {
         // a `RAIL_WIDTH`.
         className="bg-rail sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
-        <Link
-          href={withFilters("/resumen")}
-          aria-label="TenderFlow · ir al resumen"
-          className="mb-3 shrink-0 rounded-md"
-        >
+        <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="mb-3 shrink-0 rounded-md">
           <TenderFlowLogo showText={false} boxSize={32} sobreMarco />
         </Link>
 
@@ -203,7 +199,7 @@ export function ConsoleRail() {
       >
         <Link
           href={withFilters("/resumen")}
-          aria-label="TenderFlow Sector público · ir al resumen"
+          aria-label="Outvey Sector público · ir al resumen"
           className="min-w-0 rounded-md"
         >
           <TenderFlowLogo boxSize={28} sobreMarco />

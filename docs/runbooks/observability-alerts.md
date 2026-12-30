@@ -213,7 +213,7 @@ Mientras no esté la App usa, como hasta ahora, un token personal
 5. En la página de la App, apuntar el **App ID** (un número). Más abajo, en *Private keys*,
    **Generate a private key**: descarga un fichero `.pem`.
 6. En *Install App*, instalarla con **Only select repositories** → solo este.
-7. En Render, servicio `tenderflow-api` → *Environment*, añadir y guardar (redespliega):
+7. En Render, servicio `TenderFlow` (la API) → *Environment*, añadir y guardar (redespliega):
    - `VIGIA_TURNOS_APP_ID`: el número del paso 5.
    - `VIGIA_TURNOS_APP_PRIVATE_KEY`: el contenido entero del `.pem`, con sus líneas
      `BEGIN` y `END`. Vale en varias líneas o en una con `\n`.

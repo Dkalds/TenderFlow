@@ -75,7 +75,7 @@ export default async function IndiceCpv() {
       <BandaPagina titulo="Licitaciones por código CPV">
         <EntradaBanda>
           El CPV (Common Procurement Vocabulary) es la clasificación con la que la administración identifica el objeto
-          de cada contrato. Estos son los códigos con actividad en TenderFlow, agrupados por división y ordenados por
+          de cada contrato. Estos son los códigos con actividad en Outvey, agrupados por división y ordenados por
           volumen dentro de cada una.
         </EntradaBanda>
       </BandaPagina>

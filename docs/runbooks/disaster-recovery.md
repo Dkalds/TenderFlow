@@ -147,7 +147,7 @@ gh workflow disable entrega.yml
 gh run list --workflow entrega.yml --limit 5
 gh run cancel <id del que siga en curso>
 gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=true
-#     Con GitHub caído: dashboard de Render → tenderflow-api → Deploys → "Rollback".
+#     Con GitHub caído: dashboard de Render → TenderFlow (la API) → Deploys → "Rollback".
 #     Con el arreglo ya en master, el primer deploy lo lanza una persona. Mientras no lo
 #     haga, la entrega ve que alguien volvió atrás a mano y se para en cada push:
 gh workflow run deploy.yml

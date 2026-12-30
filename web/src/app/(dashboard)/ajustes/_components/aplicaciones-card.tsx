@@ -2,7 +2,7 @@
 
 /**
  * Aplicaciones conectadas: los clientes MCP que autorizaste a consultar
- * TenderFlow en tu nombre.
+ * Outvey en tu nombre.
  *
  * Autorizar uno era un clic en `/oauth/authorize` y retirarlo no se podía: los
  * tokens se renuevan solos, así que la única salida era cambiar la contraseña y
@@ -25,7 +25,7 @@ export function AplicacionesCard() {
   return (
     <BloqueAjuste
       titulo="Aplicaciones conectadas"
-      explicacion="Consultan TenderFlow en tu nombre. Al desconectar una, deja de entrar hasta que la vuelvas a autorizar."
+      explicacion="Consultan Outvey en tu nombre. Al desconectar una, deja de entrar hasta que la vuelvas a autorizar."
     >
       {isPending ? (
         <Skeleton className="h-16 w-full rounded-md" />
@@ -40,7 +40,7 @@ export function AplicacionesCard() {
         <PanelEmpty
           size="linea"
           title="No has conectado ninguna aplicación"
-          hint="Si autorizas a un asistente de IA a consultar TenderFlow en tu nombre, aparecerá aquí para poder desconectarlo."
+          hint="Si autorizas a un asistente de IA a consultar Outvey en tu nombre, aparecerá aquí para poder desconectarlo."
         />
       ) : (
         <ul className="divide-divider divide-y">

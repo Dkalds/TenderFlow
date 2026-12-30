@@ -52,7 +52,7 @@ function montar({ ruta = "/resumen", admin = true, organizacion = ACME } = {}) {
 const espacios = (rail: HTMLElement) =>
   within(rail)
     .getAllByRole("link")
-    .filter((enlace) => enlace.getAttribute("aria-label") !== "TenderFlow · ir al resumen");
+    .filter((enlace) => enlace.getAttribute("aria-label") !== "Outvey · ir al resumen");
 
 describe("ConsoleRail", () => {
   it("enlaza todos los espacios cuando eres admin, con su nombre a la vista y nada oculto", () => {
@@ -128,7 +128,7 @@ describe("ConsoleRail", () => {
     expect(rail).toHaveClass("bg-rail", `w-[${RAIL_WIDTH}px]`);
     expect(rail.className).not.toMatch(/gradient/);
     expect(rail).not.toHaveAttribute("style");
-    const marca = within(rail).getByRole("link", { name: "TenderFlow · ir al resumen" });
+    const marca = within(rail).getByRole("link", { name: "Outvey · ir al resumen" });
     expect(marca).toHaveAttribute("href", "/resumen");
     expect(marca.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
@@ -136,7 +136,7 @@ describe("ConsoleRail", () => {
   it("la barra móvil lleva la marca, buscar, la campana y la cuenta, sin hamburguesa, vidrio ni separador", () => {
     const { container, movil } = montar();
     expect(movil).toHaveClass("md:hidden", "bg-rail");
-    expect(within(movil).getByText("TenderFlow")).toHaveClass("font-display", "text-tf-lede");
+    expect(within(movil).getByText("Outvey")).toHaveClass("font-display", "text-tf-lede");
     for (const name of ["Buscar", /^Notificaciones/, "Menú de cuenta"]) {
       expect(within(movil).getByRole("button", { name })).toBeInTheDocument();
     }

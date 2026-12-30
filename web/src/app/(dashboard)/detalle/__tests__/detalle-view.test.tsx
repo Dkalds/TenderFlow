@@ -235,12 +235,12 @@ describe("DetalleView — ficha", () => {
   });
 
   it("la pestaña del navegador lleva el nombre de la ficha, y al cerrarla vuelve el de la pantalla", async () => {
-    document.title = "Licitaciones | TenderFlow";
+    document.title = "Licitaciones | Outvey";
     pintar("?lic=1a");
-    await waitFor(() => expect(document.title).toBe("Ficha de 1a · 1a | TenderFlow"));
+    await waitFor(() => expect(document.title).toBe("Ficha de 1a · 1a | Outvey"));
 
     await pulsar("cerrar inspector");
-    await waitFor(() => expect(document.title).toBe("Licitaciones | TenderFlow"));
+    await waitFor(() => expect(document.title).toBe("Licitaciones | Outvey"));
   });
 });
 

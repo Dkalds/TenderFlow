@@ -221,7 +221,7 @@ describe("ficha de la oportunidad — cerrada", TEST_LENTO, () => {
 it("la pestaña del navegador dice de qué oportunidad es, sin la fórmula del título", () => {
   h.pursuit.data = oportunidad({ tender_title: "Servicio de mantenimiento de la plataforma documental" });
   render(<FichaOportunidad />);
-  expect(document.title).toMatch(/plataforma documental · 2026\/0410 \| TenderFlow$/);
+  expect(document.title).toMatch(/plataforma documental · 2026\/0410 \| Outvey$/);
 });
 
 describe("ficha de la oportunidad — sin cascada", () => {

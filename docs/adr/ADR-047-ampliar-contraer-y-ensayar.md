@@ -53,7 +53,7 @@ COMPROBACION_PREVIA = {"nif repetido": "SELECT COUNT(*) FROM ..."}
 - Lo que cambia filas no va en una migración: es una reparación
   ([ADR-043](ADR-043-reparaciones-sin-ok-previo.md)).
 - Una tabla o columna se retira renombrándola a `retirada_…`. Borrarla exige que el
-  renombrado lleve 30 días y, mientras no se apruebe el
+  renombrado lleve 30 días y, mientras no se implemente el
   [RFC](../rfc/2026-12-30-rfc-borrar-lo-retirado.md), el OK del propietario.
 
 ### Ensayo antes de cada `apply`
@@ -99,10 +99,10 @@ ensayo falle por algo ajeno a la migración.
 ### Dependencias
 
 `renovate.json` permite que Renovate fusione solo, con todos los checks en verde, lo de
-la tabla. **Hoy no llega a fusionar nada**: «Reglas del PR» exige la sección `## Revisión`
-en todo PR que toque código, y los suyos no la llevan. Quitarle esa exigencia es relajar un
-gate, así que lo decide el propietario («Acciones del propietario» del
-[backlog](../IMPROVEMENT_BACKLOG.md)).
+la tabla. «Reglas del PR» no le exige la sección `## Revisión`, que los suyos no llevan, si
+todos los commits son suyos y solo tocan ficheros de versiones (`solo_sube_versiones` en
+`scripts/check_pr.py`), también en los que después fusiona una persona. Es relajar
+un gate, y lo aprobó el propietario el 2026-12-30. Las demás reglas se le aplican igual.
 
 | Qué | Antigüedad | Además |
 |---|---|---|

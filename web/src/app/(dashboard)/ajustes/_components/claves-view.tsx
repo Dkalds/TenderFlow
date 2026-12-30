@@ -152,7 +152,7 @@ export default function ClavesView() {
           <PanelEmpty
             size="linea"
             title="Todavía no tienes ninguna clave"
-            hint="Con una clave de API, tus sistemas consultan TenderFlow sin pasar por el navegador."
+            hint="Con una clave de API, tus sistemas consultan Outvey sin pasar por el navegador."
           />
         ) : (
           <ul className="divide-divider divide-y">

@@ -10,7 +10,7 @@ import { TITULO_BLOQUE } from "../../_components/piel-publica";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Dossier de comité compartido · TenderFlow",
+  title: "Dossier de comité compartido · Outvey",
   robots: { index: false, follow: false },
 };
 
