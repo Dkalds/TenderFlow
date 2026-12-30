@@ -187,6 +187,10 @@ test-load:  ## Tests de carga/benchmark
 eval-clasificacion:  ## Eval manual del prompt «¿es TI?» con el LLM real: estabilidad y A/B (ARGS="--entrada f.jsonl --contra antes.json")
 	python scripts/eval_clasificacion_llm.py $(ARGS)
 
+.PHONY: eval-mcp
+eval-mcp:  ## Eval del MCP desplegado con el LLM real (requiere MCP_TOKEN y NVIDIA_API_KEY; ARGS="--contra antes.json")
+	python scripts/evaluar_mcp.py $(ARGS)
+
 # ── Lockfile reproducible con hashes (uv) ────────────────────────────────
 # Requiere uv instalado (https://github.com/astral-sh/uv).
 # Genera requirements.txt y requirements-dev.txt con --generate-hashes.

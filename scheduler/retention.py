@@ -53,6 +53,7 @@ SOLICITUDES_ACCESO_RETENTION_MESES = settings.RETENTION_SOLICITUDES_ACCESO_MESES
 COLUMNA_FECHA: dict[str, str] = {
     "extraction_runs": "started_at",
     "audit_log": "created_at",
+    "mcp_audit_log": "created_at",
     "licitaciones_history": "captured_at",
     "access_log": "logged_in_at",
     "idempotency_keys": "created_at",
@@ -74,6 +75,7 @@ COLUMNA_FECHA: dict[str, str] = {
     "email_supresiones": "updated_at",
     "email_eventos": "created_at",
     "domain_events": "created_at",
+    "pending_digests": "matched_at",
     # Por la fecha en que el job terminó, no por la de encolado.
     "jobs": "updated_at",
 }
@@ -120,6 +122,12 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el "
         "medio, y la purga firma un ancla para que la cadena siga verificando. En "
         "producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`).",
+    ),
+    ReglaRetencion(
+        "mcp_audit_log",
+        "RETENTION_AUDIT_LOG_DAYS",
+        "Quién consultó qué por el MCP, en una cadena propia. Misma finalidad, mismo "
+        "plazo y misma purga anclada que `audit_log`.",
     ),
     ReglaRetencion(
         "failed_extractions",
@@ -218,6 +226,12 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "Outbox de eventos. Solo los **ya despachados**: uno pendiente es trabajo por "
         "hacer. El payload puede nombrar a quien originó el evento.",
     ),
+    ReglaRetencion(
+        "pending_digests",
+        "RETENTION_EMAIL_EVENTOS_DAYS",
+        "Avisos por correo. Solo los **ya enviados**: llevan la dirección de quien "
+        "los recibió, y hasta que caducan evitan repetir el mismo aviso.",
+    ),
     # Mismo ajuste que `extraction_runs` y no uno propio: es la misma clase de
     # dato (diagnóstico de ejecuciones) y la vista Ejecuciones de Ops mira 90
     # días atrás (`api/routes/admin_ejecuciones.py::HORIZONTE_DIAS`).
@@ -304,7 +318,7 @@ def run_retention(
 
     Args:
         runs_days: Override de extraction_runs (días). `None` = política.
-        audit_days: Override de audit_log (días). `None` = política.
+        audit_days: Override de audit_log y mcp_audit_log (días). `None` = política.
         dlq_days: Override de failed_extractions resueltos. `None` = política.
         history_days: Override de licitaciones_history. `None` = política.
         access_days: Override de access_log. `None` = política.
@@ -345,6 +359,7 @@ def run_retention(
         for tabla, dias in (
             ("extraction_runs", runs_days),
             ("audit_log", audit_days),
+            ("mcp_audit_log", audit_days),
             ("licitaciones_history", history_days),
             ("access_log", access_days),
             ("idempotency_keys", idempotency_days),
@@ -372,6 +387,7 @@ def run_retention(
             ("email_supresiones", _plazo("email_supresiones")),
             ("email_eventos", _plazo("email_eventos")),
             ("domain_events", _plazo("domain_events")),
+            ("pending_digests", _plazo("pending_digests")),
             ("jobs", _plazo("jobs")),
         )
     ]

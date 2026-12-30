@@ -583,12 +583,12 @@ def test_envoltura_valida_serializa_y_audita_fuera_del_event_loop(
         hilos["preparar"] = threading.get_ident()
         return preparar_orig(resultado, validador, texto_de_terceros=texto_de_terceros)
 
-    def _log_action_spy(*args: Any, **kwargs: Any) -> None:
+    def _registrar_spy(*args: Any, **kwargs: Any) -> None:
         hilos["auditoria"] = threading.get_ident()
         auditadas.append((args, kwargs))
 
     monkeypatch.setattr(envoltura, "_preparar_respuesta", _preparar_spy)
-    monkeypatch.setattr(proveedor, "log_action", _log_action_spy)
+    monkeypatch.setattr(proveedor, "registrar_mcp", _registrar_spy)
 
     def _tool_sync(texto: str) -> dict[str, Any]:
         return {"total": 1, "resultados": [{"id": "EXP-1"}], "aviso": "solo keywords"}

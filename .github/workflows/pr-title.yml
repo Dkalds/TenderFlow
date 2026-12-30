@@ -62,3 +62,24 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: echo "$PR_TITLE" | npx commitlint
+
+  reglas:
+    # Migraciones append-only, tamaño y revisión escrita (scripts/check_pr.py).
+    # Aquí y no en ci.yml por lo mismo que el título: al corregir la descripción
+    # se vuelve a evaluar sola.
+    name: Reglas del PR
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Comprobar el PR
+        env:
+          # Por env, nunca interpolada: la descripción la escribe cualquiera.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_pr.py --base "origin/$BASE_REF" --pr

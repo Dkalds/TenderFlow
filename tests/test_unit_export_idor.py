@@ -3,8 +3,7 @@
 **Reescrito el 2026-09-03.** La versión anterior sembraba trabajos en
 ``api.routes.exports._store`` —un ``dict`` de proceso— y comprobaba que un
 usuario no pudiera leer el de otro. Ese store y los tres endpoints asíncronos
-que lo usaban se retiraron al aplicar
-``docs/rfc/2026-09-03-rfc-retirada-exports-asincronos.md``: la premisa que los
+que lo usaban se retiraron: la premisa que los
 hacía aceptables («una instancia única que no se reinicia») no se sostiene en
 el despliegue real, así que ``POST`` en un worker y ``GET`` en otro daba un 404
 inexplicable.

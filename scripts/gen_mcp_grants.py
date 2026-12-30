@@ -22,7 +22,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from mcp_server.catalogo import ROL_MCP, sentencias_grants, sentencias_rol  # noqa: E402
+from mcp_server.catalogo import (  # noqa: E402
+    ROL_MCP,
+    ROL_SERVICIO,
+    sentencias_grants,
+    sentencias_grants_servicio,
+    sentencias_rol,
+    sentencias_rol_servicio,
+)
 
 SALIDA = _REPO_ROOT / "scripts" / "setup_pg_role_mcp.sql"
 
@@ -33,9 +40,11 @@ _CABECERA = """\
 -- (`--check` falla en CI/tests si este fichero está desfasado).
 --
 -- Rol `tenderflow_mcp` del MCP interno de solo lectura: SELECT sobre las tablas
--- de datos de mercado y de cliente del catálogo, nada sobre credenciales ni
--- secretos (api_keys, sessions, TOTP, tokens, tablas OAuth del MCP, cadena de
--- auditoría), y sin columnas con hashes de contraseña o secretos de webhook.
+-- de mercado del catálogo. Las de clientes, usuarios y auditoría solo las lee
+-- `tenderflow_mcp_clientes`, un rol sin login que el MCP asume, consulta a consulta,
+-- desde `consultar_sql_clientes`. Ninguno ve credenciales ni secretos (api_keys,
+-- sessions, TOTP, tokens, tablas OAuth del MCP, cadena de auditoría), ni columnas
+-- con hashes de contraseña o secretos de webhook.
 -- Transacciones de solo lectura, timeouts y 5 conexiones como máximo.
 --
 -- Cómo ejecutar (acción manual del usuario — gate secrets+ops, AGENTS.md §6):
@@ -78,6 +87,13 @@ def generar() -> str:
         "\n-- ── 3. Privilegios de lectura y política RLS ───────────────────────────────\n"
     )
     partes.extend(f"{s};\n" for s in sentencias_grants(ROL_MCP, "public"))
+    partes.append(
+        "\n-- ── 4. Rol del proceso del MCP (su DATABASE_URL) ────────────────────────────\n"
+        "-- Nace sin login ni contraseña; lo activa el propietario a mano:\n"
+        "-- docs/runbooks/mcp-interno.md, «Rol propio para DATABASE_URL».\n"
+    )
+    partes.extend(f"{s};\n" for s in sentencias_rol_servicio(ROL_SERVICIO))
+    partes.extend(f"{s};\n" for s in sentencias_grants_servicio(ROL_SERVICIO, "public"))
     return "".join(partes)
 
 

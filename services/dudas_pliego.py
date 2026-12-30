@@ -28,7 +28,7 @@ from db.repositories.licitaciones import LicitacionRepository
 from services.plazos_pliego import Anclas, fecha_en_texto, plazo_de_consultas
 from shared.dates import a_fecha, hoy_peninsular, instante_utc
 from shared.dto import CondicionesOficiales, CriterioOficial
-from shared.numeric import importes_en_texto
+from shared.numeric import formatear_numero, importes_en_texto
 from shared.tender_facts import EvidenceRef, FactItem, TenderFactSheet
 from shared.texto import sin_tildes
 
@@ -155,8 +155,7 @@ def _dia(fecha: date) -> str:
 
 
 def _eur(valor: float) -> str:
-    entero = f"{valor:,.2f}".replace(",", "·").replace(".", ",").replace("·", ".")
-    return f"{entero.removesuffix(',00')}\u00a0€"
+    return f"{formatear_numero(valor, decimales=2).removesuffix(',00')}\u00a0€"
 
 
 def _numero(valor: float) -> str:

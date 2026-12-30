@@ -1,11 +1,12 @@
-# Moverla o quitarle pasos puede poner en rojo `scrape-daily`, `ml-scoring` y
-# `reprocesos` mientras haya una migración pendiente: cambian a un commit anterior
-# (ADR-041) y el runner relee este fichero, el de ese commit, al cerrar el job.
+# Moverla o quitarle pasos puede poner en rojo `scrape-daily`, `ml-scoring`,
+# `reprocesos` y `pliegos` mientras haya una migración pendiente: cambian a un commit
+# anterior (ADR-041) y el runner relee este fichero, el de ese commit, al cerrar el job.
 name: Preparar Python
 description: >-
-  Python de .python-version con caché de pip y las dependencias de un fichero
-  de requirements. El checkout va antes, en el workflow: la acción vive en el
-  propio repo y sin él no existe.
+  Python de .python-version, `uv` y las dependencias de un fichero de
+  requirements. El checkout va antes, en el workflow: la acción vive en el
+  propio repo y sin él no existe. `uv` queda en el PATH para lo que añada
+  el job después (`uv pip install --system …`).
 
 inputs:
   requirements:
@@ -19,12 +20,13 @@ runs:
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version-file: .python-version
-        cache: pip
 
     - name: Install dependencies
       shell: bash
       env:
         REQUIREMENTS: ${{ inputs.requirements }}
+        # La misma que `UV_VERSION` de ci.yml: lo exige tests/test_unit_version_python.py.
+        UV_VERSION: "0.13.17"
       run: |
-        python -m pip install --upgrade pip
-        pip install -r "$REQUIREMENTS"
+        python -m pip install "uv==$UV_VERSION"
+        uv pip install --system --require-hashes -r "$REQUIREMENTS"

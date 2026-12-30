@@ -1,14 +1,14 @@
 """`get_by_id` nombra sus columnas y no se deja fuera nada que lean sus consumidores.
 
 Hasta el 2026-11-19 era un `SELECT *`: una columna nueva viajaba en cada lectura
-y el orden de las columnas era contrato implícito. La fila entera solo la quiere
-la herramienta MCP `ficha_licitacion`, por `get_fila_completa`.
+y el orden de las columnas era contrato implícito. La herramienta MCP
+`ficha_licitacion` tiene su propia lista cerrada, por `get_anuncio`.
 """
 
 from __future__ import annotations
 
 from api.routes.licitaciones.modelos import LicitacionDetail
-from db.repositories.licitaciones import _COLS_DETALLE, LicitacionRepository
+from db.repositories.licitaciones import _COLS_ANUNCIO, _COLS_DETALLE, LicitacionRepository
 from services.rag.context import _PRIMARY_DOC_FIELDS
 
 #: Lo que leen de `get_by_id` el dossier, el detalle de tecnologías, pursuits y
@@ -71,12 +71,22 @@ def test_get_by_id_trae_la_proyeccion_y_no_las_columnas_internas(tmp_db) -> None
     assert "ml_proba" not in fila
 
 
-def test_get_fila_completa_trae_todas_las_columnas(tmp_db) -> None:
+def test_get_anuncio_trae_su_lista_cerrada_sin_trazas_del_pipeline(tmp_db) -> None:
     db_mod, _ = tmp_db
     _sembrar(db_mod)
 
-    fila = LicitacionRepository().get_fila_completa("PROY-1")
+    fila = LicitacionRepository().get_anuncio("PROY-1")
 
     assert fila is not None
-    assert set(fila) == _columnas(db_mod)
-    assert LicitacionRepository().get_fila_completa("NO-EXISTE") is None
+    assert list(fila) == list(_COLS_ANUNCIO)
+    assert set(_COLS_ANUNCIO) <= _columnas(db_mod)
+    assert not set(fila) & {
+        "raw_keywords",
+        "filter_version",
+        "classifier_model_version",
+        "inclusion_reason",
+        "analysis_universe",
+        "ml_proba",
+        "search_vector",
+    }
+    assert LicitacionRepository().get_anuncio("NO-EXISTE") is None

@@ -51,7 +51,7 @@ _VERSIONS = _REPO_ROOT / "db" / "alembic" / "versions"
 
 #: Ítems abiertos y líneas del backlog congelados tras la revisión del 2026-12-30. Solo bajan.
 TOPE_ITEMS = 42
-TOPE_LINEAS = 672
+TOPE_LINEAS = 671
 
 #: Encabezado de un ítem: `### [P2] Título del ítem`.
 _ITEM = re.compile(r"^###\s*\[(P[0-3])\]\s*(.+?)\s*$", re.M)
@@ -72,7 +72,7 @@ _ESTADO_ACTUAL = re.compile(
 #: que estar dentro de la negrita o cursiva de apertura, no en la prosa.
 _NOTA_CON_FECHA = re.compile(r"^\s*(?:-\s*)?\*{1,2}[^*\n]{0,60}?(\d{4}-\d{2}-\d{2})", re.M)
 #: Ruta del repo citada entre comillas invertidas en el Estado actual
-#: (`scripts/x.py`, `db/alembic/versions/v159_….py`, `docs/STATUS.md`). Una frase
+#: (`scripts/gen_status.py`,`db/alembic/versions/v159_….py`, `docs/STATUS.md`). Una frase
 #: falsa no se detecta, pero sí la que nombra un fichero que ya no está.
 _RUTA_CITADA = re.compile(
     r"`((?:\.?[\w-]+/)+[\w.-]+\.(?:py|ts|tsx|md|yml|yaml|json|sql|toml|mjs|txt))`"

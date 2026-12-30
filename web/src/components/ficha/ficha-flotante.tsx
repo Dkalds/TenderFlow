@@ -62,6 +62,20 @@ export function FichaFlotante() {
     return () => window.removeEventListener("keydown", alPulsar);
   }, [anclada, abierta, setVer]);
 
+  // Abierta con el teclado, el foco pasa a la columna y vuelve al cerrarla: va
+  // después de la pantalla en el DOM, y llegar tabulando exigía recorrerla entera.
+  // Con el ratón no se mueve. El `Sheet` ya lo hace por su cuenta.
+  const columna = React.useRef<HTMLDivElement>(null);
+  const enColumna = anclada && Boolean(abierta);
+  React.useEffect(() => {
+    const origen = document.activeElement;
+    if (!enColumna || !(origen instanceof HTMLElement) || !origen.matches(":focus-visible")) return;
+    columna.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body) origen.focus({ preventScroll: true });
+    };
+  }, [enColumna]);
+
   const cuerpo =
     data && data.id_externo === idExterno ? (
       // Una ficha por expediente: el scroll y la pestaña no pasan a la siguiente.
@@ -86,7 +100,11 @@ export function FichaFlotante() {
   if (anclada) {
     // Sin animación de salida, como el inspector de /detalle: desaparece con `?ver=`.
     return abierta ? (
-      <div className="border-divider bg-card flex w-[clamp(30rem,40vw,46rem)] flex-none flex-col border-l">
+      <div
+        ref={columna}
+        tabIndex={-1}
+        className="border-divider bg-card flex w-[clamp(30rem,40vw,46rem)] flex-none flex-col border-l focus-visible:-outline-offset-2!"
+      >
         {cuerpo}
       </div>
     ) : null;

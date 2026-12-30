@@ -14,9 +14,8 @@ Sin argumentos solo lista, y guarda lo listado como integrado en
 ``<git-common-dir>/cerrar-ramas.json``. Con ``--borrar`` quita solo lo que esa
 lista aprobó y sigue integrado, sin ``--force``: un worktree con cambios o
 ficheros sin seguir se conserva, pero los **ignorados** (``.env*``, ``data/*``,
-``node_modules``) se van con él. Borrar ramas requiere OK del usuario
-(AGENTS.md §6); el comando ``/cerrar`` lo pide entre las dos pasadas. Las
-ramas remotas no se tocan.
+``node_modules``) se van con él: por eso el comando ``/cerrar`` pide el OK del
+usuario entre las dos pasadas. Las ramas remotas no se tocan.
 """
 
 from __future__ import annotations

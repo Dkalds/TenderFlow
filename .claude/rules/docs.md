@@ -11,7 +11,7 @@ paths:
   (`make casos-uso`) y la de gates del playbook
   (`python scripts/run_gates.py --list`).
 - **Links**: markdown relativo en el cuerpo; los wikilinks, solo en el frontmatter
-  ([obsidian.md](../../docs/runbooks/obsidian.md)). Un documento nuevo de primer
+  y entre comillas (GitHub no los renderiza en el cuerpo). Un documento nuevo de primer
   nivel se enlaza en [docs/README.md](../../docs/README.md).
 - **Backlog**: cada ítem empieza por su línea **Estado actual (AAAA-MM-DD)** con la
   clase `código`, `propietario`, `medir` o `mixto`. Se reescribe, no se apila. Un

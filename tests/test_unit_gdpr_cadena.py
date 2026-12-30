@@ -78,6 +78,7 @@ def test_la_cadena_de_borrado_alcanza_tareas_y_segundo_factor(
         ("db.repositories.consultas_recientes", "borrar_de_usuario"),
         ("db.repositories.notification_preferences", "borrar_de_usuario"),
         ("db.watchlist_empresas", "borrar_de_usuario"),
+        ("db.repositories.report_schedules", "quitar_destinatario"),
     ):
         monkeypatch.setattr(f"{modulo}.{funcion}", lambda *a, **k: 0)
     monkeypatch.setattr(gdpr, "delete_user_profile", lambda *a, **k: None)
@@ -168,11 +169,13 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     monkeypatch.setattr(gdpr._pursuit_task_repo, "export_for_user", lambda uid: [])
     monkeypatch.setattr("db.repositories.consultas_recientes.listar", lambda uid: ["sap"])
     monkeypatch.setattr("services.biblioteca.exportar_personal", lambda uid: [])
+    monkeypatch.setattr(gdpr._audit_repo, "export_mcp", lambda uid, **_: [])
     monkeypatch.setattr(
         gdpr.watchlist_empresas,
         "exportar_de_usuario",
         lambda uid: [{"empresa_id": 8, "email": "yo@example.test"}],
     )
+    monkeypatch.setattr(gdpr._watchlist_repo, "exportar_digests", lambda uid, limit: [])
 
     cuenta = gdpr.export_account_data(3)
 
@@ -180,11 +183,13 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "cuenta",
         "accesos",
         "sesiones",
+        "auditoria_mcp",
         "preferencias_notificacion",
         "descartes_radar",
         "asistente_feedback",
         "pursuit_tasks",
         "vigilancia_empresas",
+        "avisos_por_correo",
         "consultas_recientes",
         "biblioteca_personal",
     }

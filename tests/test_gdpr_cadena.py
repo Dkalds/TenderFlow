@@ -244,3 +244,69 @@ def test_export_y_borrado_alcanzan_las_empresas_vigiladas(tmp_db):
     assert vigilancia.exportar_de_usuario(yo) == []
     # La vigilancia de la compañera es dato suyo: el borrado no la toca.
     assert [f["email"] for f in vigilancia.exportar_de_usuario(otra)] == ["companera@example.test"]
+
+
+# ── pending_digests: lleva la dirección del destinatario ───────────────────
+
+
+def test_export_borrado_y_retencion_alcanzan_los_avisos_por_correo(tmp_db):
+    from db.repositories.watchlist import WatchlistRepository
+    from scheduler.retention import run_retention
+    from services.gdpr import export_account_data
+
+    db_mod, _ = tmp_db
+    repo = WatchlistRepository()
+    yo, otra = _user("digest@example.test"), _user("digest-otra@example.test")
+    viejo = (datetime.now(UTC) - timedelta(days=3000)).isoformat()
+    ahora = datetime.now(UTC).isoformat()
+    # (regla, usuario, fecha): la 3 y la 4 son de la compañera y ya vencieron.
+    for regla, uid, correo, fecha in (
+        (1, yo, "digest@example.test", ahora),
+        (2, otra, "digest-otra@example.test", ahora),
+        (3, otra, "digest-otra@example.test", viejo),
+        (4, otra, "digest-otra@example.test", viejo),
+    ):
+        assert repo.store_pending_digests(
+            user_key=f"clave-{uid}",
+            recipient=correo,
+            entry_id=regla,
+            licitacion_ids=["LIC-1"],
+            frequency="daily",
+            matched_at=fecha,
+            user_id=uid,
+        )
+    with db_mod.connect() as c:
+        c.execute("UPDATE pending_digests SET sent = 1 WHERE entry_id IN (1, 3)")
+
+    (fila,) = export_account_data(yo)["avisos_por_correo"]
+    assert fila["recipient_email"] == "digest@example.test"
+
+    anonymize_user_data("clave", user_id=yo)
+    assert run_retention(apply=True)["pending_digests"] == 1
+
+    with db_mod.connect_read() as c:
+        quedan = {r[0] for r in c.execute("SELECT entry_id FROM pending_digests").fetchall()}
+    # El enviado propio se borra; de la compañera solo caduca el enviado viejo.
+    assert quedan == {2, 4}
+
+
+# ── informes programados: la lista de destinatarios lleva correos ──────────
+
+
+def test_el_borrado_saca_el_correo_de_los_informes_programados(tmp_db):
+    from db.repositories import report_schedules
+
+    yo, otra = _user("informe@example.test"), _user("informe-otra@example.test")
+    orgs = [int(OrganizationRepository().ensure_personal_organization(u)["id"]) for u in (yo, otra)]
+    listas = (["Informe@Example.test", "xinforme@example.test"], ["informe@example.test"])
+    for org, lista in zip(orgs, listas, strict=True):
+        report_schedules.guardar(org, activo=True, dia_semana=0, hora_utc=7, destinatarios=lista)
+
+    anonymize_user_data("clave", user_id=yo)
+
+    compartida, solo_yo = (report_schedules.get(org) for org in orgs)
+    assert compartida is not None and solo_yo is not None
+    # El otro correo, que contiene el borrado, se queda y el informe sigue.
+    assert (compartida["destinatarios"], compartida["activo"]) == (["xinforme@example.test"], True)
+    # Sin nadie en la lista se apaga: vacía significaría «owner y admin».
+    assert (solo_yo["destinatarios"], solo_yo["activo"]) == (None, False)

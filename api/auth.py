@@ -18,7 +18,6 @@ Uso básico::
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import secrets
 import time
@@ -80,15 +79,7 @@ class AuthContext:
 # ── Hashing ──────────────────────────────────────────────────────────────────
 
 
-def hash_api_key(raw: str) -> str:
-    """HMAC-SHA256 (con server secret si configurado) o SHA-256 plain."""
-    from config import settings
-
-    secret = settings.API_HMAC_SECRET.get_secret_value()
-    if secret:
-        return hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
-    return hashlib.sha256(raw.encode()).hexdigest()
-
+hash_api_key = auth_service.hash_api_key
 
 # Alias privado legacy
 _hash_key = hash_api_key

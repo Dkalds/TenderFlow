@@ -42,7 +42,7 @@ import { Panel, PanelEmpty, PanelError, SectionTitle } from "@/components/consol
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
-import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
+import { useFactSheetDocumentos, useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import type { DocumentoSummary } from "@/lib/api-types";
 import { formatDate } from "@/lib/utils";
 import { ChecklistFamilia } from "./checklist-familia";
@@ -77,6 +77,36 @@ function Procedencia({
   ].filter(Boolean);
   if (partes.length === 0) return <>sin versión de ficha declarada</>;
   return <>{partes.join(" · ")}</>;
+}
+
+/**
+ * Abrir la oportunidad ya lanza la lectura del pliego: mientras corre se dice,
+ * en vez de pedir que se lance. Al terminar, el hook invalida el checklist.
+ * Componente aparte para sondear el estado solo cuando no hay ficha.
+ */
+function SinFicha({ licitacionId, onAbrirPliego }: { licitacionId: string; onAbrirPliego?: () => void }) {
+  const { isStarting, running } = useTenderFactSheetExtraction(licitacionId);
+  if (isStarting || running) {
+    return (
+      <PanelEmpty
+        title="Extrayendo la ficha del pliego…"
+        hint="Puedes seguir trabajando: el contraste con tu capacidad aparecerá aquí al terminar."
+      />
+    );
+  }
+  return (
+    <PanelEmpty
+      title="Todavía no hay ficha del pliego extraída"
+      hint="Sin ficha no hay nada contra lo que contrastar tu capacidad. La extracción se lanza desde la pestaña «Pliego»."
+      action={
+        onAbrirPliego ? (
+          <Button type="button" variant="outline" size="sm" onClick={onAbrirPliego}>
+            Abrir la pestaña «Pliego»
+          </Button>
+        ) : undefined
+      }
+    />
+  );
 }
 
 export function ChecklistGoNoGo({
@@ -152,17 +182,7 @@ export function ChecklistGoNoGo({
       </SectionTitle>
 
       {!hayFuente ? (
-        <PanelEmpty
-          title="Todavía no hay ficha del pliego extraída"
-          hint="Sin ficha no hay nada contra lo que contrastar tu capacidad. La extracción se lanza desde la pestaña «Pliego»."
-          action={
-            onAbrirPliego ? (
-              <Button type="button" variant="outline" size="sm" onClick={onAbrirPliego}>
-                Abrir la pestaña «Pliego»
-              </Button>
-            ) : undefined
-          }
-        />
+        <SinFicha licitacionId={licitacionId} onAbrirPliego={onAbrirPliego} />
       ) : data.requisitos_extraidos === 0 ? (
         <p role="status" className="text-muted-foreground text-tf-meta leading-relaxed">
           La ficha del pliego no extrajo ningún requisito de {enumerar(sinHechos, "ni")}, así que no hay nada que

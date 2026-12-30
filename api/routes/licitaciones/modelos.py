@@ -73,7 +73,7 @@ class LoteOut(BaseModel):
 
     `GET /licitaciones/{id}` devolvía el expediente sin sus lotes, así que un
     multi-lote se presentaba como uno solo con el presupuesto total —la misma
-    confusión que `EFFECTIVE_BUDGET_SQL` resolvió del lado del cálculo, sin
+    confusión que `BASE_COMPARABLE_SQL` resolvió del lado del cálculo, sin
     resolver del lado de lo que el usuario ve.
     """
 

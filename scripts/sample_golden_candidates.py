@@ -117,7 +117,7 @@ def _cargar_candidatos(pool: int) -> list[dict[str, Any]]:
     """Trae candidatos sin feedback humano desde el repositorio de licitaciones."""
     from db.repositories.licitaciones import LicitacionRepository
 
-    return LicitacionRepository().get_unlabelled_candidates(limit=pool)
+    return [{**fila} for fila in LicitacionRepository().get_unlabelled_candidates(limit=pool)]
 
 
 def _vacio_a_none(valor: Any) -> Any:

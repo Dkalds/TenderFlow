@@ -22,6 +22,7 @@
 import * as React from "react";
 import { EnlaceIr, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { SociosUte } from "@/components/competitors/socios-ute";
+import { ExtraerPliegoBoton } from "@/components/ficha/ficha-oportunidad";
 import { ChecklistFamilia, faltaDatoPropio } from "@/components/pursuits/checklist-familia";
 import { useChecklistLicitacion } from "@/hooks/use-licitacion";
 import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
@@ -93,7 +94,8 @@ export function FichaCumplo({ licitacion: l }: { licitacion: LicitacionDetail })
         <PanelEmpty
           size="sm"
           title="Todavía no hay requisitos con los que comparar"
-          hint="Aparecen cuando se extrae la ficha del pliego o el anuncio publica la solvencia. Abrir la oportunidad lanza la extracción."
+          hint="Aparecen cuando se extrae la ficha del pliego o el anuncio publica la solvencia."
+          action={<ExtraerPliegoBoton licitacionId={l.id_externo} />}
         />
       ) : (
         <>

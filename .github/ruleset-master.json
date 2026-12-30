@@ -1,0 +1,70 @@
+{
+  "name": "master: CI obligatoria para fusionar",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "~DEFAULT_BRANCH"
+      ]
+    }
+  },
+  "bypass_actors": [],
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "Tests (Postgres) (3.13)"
+          },
+          {
+            "context": "Frontend E2E (Playwright, backend real)"
+          },
+          {
+            "context": "Lint, typecheck & pre-commit"
+          },
+          {
+            "context": "Schema migrations (online apply, Postgres)"
+          },
+          {
+            "context": "Security audit"
+          },
+          {
+            "context": "SAST (bandit)"
+          },
+          {
+            "context": "Docker build + Trivy scan"
+          },
+          {
+            "context": "Codegen Drift Check"
+          },
+          {
+            "context": "API contract (breaking changes · fixtures)"
+          },
+          {
+            "context": "API contract fuzzing (Schemathesis) · parte 1/2"
+          },
+          {
+            "context": "API contract fuzzing (Schemathesis) · parte 2/2"
+          },
+          {
+            "context": "Frontend tests (cobertura)"
+          },
+          {
+            "context": "Frontend (typecheck · lint · build)"
+          },
+          {
+            "context": "Commitlint (PR titles)"
+          },
+          {
+            "context": "Reglas del PR"
+          }
+        ]
+      }
+    }
+  ]
+}

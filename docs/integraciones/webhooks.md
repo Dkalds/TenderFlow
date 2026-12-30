@@ -456,4 +456,4 @@ la misma columna `secret` dentro del sentinel (`derived:v2:<material>`), y lo
 mete en el contexto de derivación (`"webhook-v2:{id}:{material}"`). El material
 solo no firma nada —hace falta la clave maestra, que sigue fuera de la base de
 datos—, así que la garantía de RFC 049 se conserva. Helpers en
-`shared/crypto.py`; el `UPDATE` en `db/repositories/webhooks.py::rotate_secret`.
+`shared/crypto.py`; el `UPDATE` en `db/repositories/webhooks.py::WebhookRepository.rotate_secret`.

@@ -49,7 +49,7 @@ def technology_observed_sql(alias: str = "l") -> str:
     usa un índice parcial cuando demuestra que el ``WHERE`` implica su
     predicado, y no normaliza variantes del ``COALESCE``. Por eso esto emite
     para ``alias='l'`` exactamente :data:`TECHNOLOGY_OBSERVED_SQL`, carácter a
-    carácter (lo fija ``tests/test_s1_fragmentos_paridad.py``), y por eso el
+    carácter (lo fija ``tests/test_unit_universo_sql.py``), y por eso el
     alias **no puede ir vacío**: una consulta sobre ``licitaciones`` sin alias
     tiene que ponerle uno, no quitarle el prefijo al predicado.
 
@@ -319,10 +319,10 @@ def plazo_vivo_sql(
 
 # ── C1.1 / ADR-032: la base de comparación ──────────────────────────────────
 #
-# Bajó de ``services/sql_fragments.py`` (que lo reexporta) cuando la competencia
-# esperada de la ficha (``db/repositories/competencia_esperada.py``) necesitó la
-# baja típica del ganador desde ``db/``: la fórmula por fila tiene que ser una
-# sola, y ``db/`` no puede importarla de arriba (ADR-024).
+# Vive aquí y no en ``services/`` porque la competencia esperada de la ficha
+# (``db/repositories/competencia_esperada.py``) necesita la baja típica del
+# ganador: la fórmula por fila tiene que ser una sola, y ``db/`` no puede
+# importarla de arriba (ADR-024).
 #
 # Una baja es `(presupuesto - adjudicado) / presupuesto`. Si unas filas traen el
 # presupuesto CON IVA y otras SIN, la media no es una media de nada: una baja
@@ -575,8 +575,7 @@ def fold_expr(column: str) -> str:
     dos tablas pasaran a :data:`FOLD_SRC_SQL`/:data:`FOLD_DST_SQL`: forma parte
     de la clave canónica, y el índice de ``v101`` congela esa expresión
     (``tests/test_clave_canonica_index.py``). También es la expresión que
-    indexarían los GIN trigram propuestos para la búsqueda ``q``
-    (``docs/plans/2026-09-indices-busqueda-propuestos.md``).
+    indexan los GIN trigram de la búsqueda ``q`` (``v143``).
     """
     return f"lower(translate({column}, {FOLD_SRC_SQL}, {FOLD_DST_SQL}))"
 
@@ -652,8 +651,7 @@ def tecnologia_tokens_sql(col: str) -> str:
 
     ``licitaciones.tecnologia`` guarda un CSV (``"SAP,SALESFORCE"``). Esta es
     **la** expresión normalizada de ese CSV: la comparten el filtro de los
-    agregados, el del listado (SQLAlchemy) y el índice GIN propuesto en
-    ``docs/plans/2026-09-indices-busqueda-propuestos.md``, y por eso tiene que
+    agregados, el del listado (SQLAlchemy) y el índice GIN de ``v142``, y por eso tiene que
     seguir siendo una sola. Un índice de expresión solo se usa si la consulta
     repite su expresión; una grafía distinta —otro orden de ``replace`` y
     ``COALESCE``, un ``trim`` por elemento— no rompe ningún resultado, solo

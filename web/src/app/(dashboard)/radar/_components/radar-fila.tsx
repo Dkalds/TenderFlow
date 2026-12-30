@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
@@ -10,7 +11,8 @@ import { RadarAcciones } from "./radar-acciones";
 import { accionRadar } from "./radar-decision";
 import type { Descarte } from "./radar-descarte-motivo";
 import { RadarScore } from "./radar-score";
-import { RADAR_GRID, claseFondoBanda, urgency } from "./radar-shared";
+import { OCULTO_SI_ESTRECHA, RADAR_GRID, claseFondoBanda, urgency } from "./radar-shared";
+import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
  * Una señal del Radar: fila de la tabla a partir de `lg`, ficha en columna por
@@ -33,7 +35,7 @@ export function RadarFila({
   isNew,
   rowHeight,
   enTabla,
-  conFicha,
+  modo,
   onSelect,
   onDismiss,
   onFollowed,
@@ -57,7 +59,7 @@ export function RadarFila({
   afinidadOrigen?: string | null;
   /** A partir de `lg` las acciones ocultas salen del orden de tabulación. */
   enTabla: boolean;
-  conFicha: boolean;
+  modo: ModoInspector;
   onSelect: (index: number) => void;
   onDismiss: (tender: RadarTender) => void;
   /** Tras alternar «Seguir» (lo hace `SeguirBoton`), con el estado nuevo. */
@@ -105,10 +107,11 @@ export function RadarFila({
         onClick={() => onSelect(index)}
         onFocus={() => onSelect(index)}
         onKeyDown={(event) => {
+          // Intro solo lee: crear la oportunidad es de todo el equipo y tiene su botón.
           if (event.key !== "Enter") return;
           event.preventDefault();
           onSelect(index);
-          onOpenPursuit(tender);
+          abrirFicha(tender.id_externo);
         }}
         className="focus-visible:ring-ring absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
@@ -124,7 +127,7 @@ export function RadarFila({
       <div className="flex min-w-0 items-center gap-3 lg:contents">
         <RadarScore
           tender={tender}
-          sinInspector={!enTabla && !conFicha}
+          sinInspector={modo === "tarjeta"}
           descarte={descarte}
           onExplicacion={onExplicacion}
           afinidadOrigen={afinidadOrigen}
@@ -193,7 +196,7 @@ export function RadarFila({
           en móvil: siguen ahí, en una línea secundaria bajo el
           título, en vez de competir con score, plazo e importe. */}
       <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
-        <span className="text-tf-meta text-muted-foreground min-w-0 flex-1 truncate">
+        <span className={cn("text-tf-meta text-muted-foreground min-w-0 flex-1 truncate", OCULTO_SI_ESTRECHA)}>
           {tender.organo_contratacion ?? "—"}
         </span>
 
@@ -233,7 +236,7 @@ export function RadarFila({
         tender={tender}
         isActive={isActive}
         inerte={enTabla && !isActive}
-        conFicha={conFicha}
+        conFicha={modo !== "anclado"}
         onDismiss={() => onDismiss(tender)}
         onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
         onOpenPursuit={() => onOpenPursuit(tender)}

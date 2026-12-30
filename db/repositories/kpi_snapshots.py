@@ -116,13 +116,11 @@ _PREFIJO_TECNOLOGIA: Final = "tecnologia:"
 
 #: Cuántas tecnologías llevan variante precalculada. Cada una cuesta dos
 #: agregaciones más por pasada (``overview_kpis`` y ``overview_tasa_anulacion``
-#: con su filtro), secuenciales sobre ``licitaciones`` mientras no exista el GIN
-#: sobre ``tecnologia_tokens_sql`` (propuesto en
-#: ``docs/plans/2026-09-indices-busqueda-propuestos.md``); con él pasan a leer
+#: con su filtro), que con el GIN sobre ``tecnologia_tokens_sql`` (``v142``) leen
 #: solo las filas de esa tecnología. Cinco es un tope conservador, no una
 #: medida: cuánto del tráfico filtrado cubre depende de qué tecnologías filtra
 #: la gente, que hoy no se registra. Subirlo alarga un paso que ya es el más
-#: lento de la pasada; conviene hacerlo con ``v142`` aplicada.
+#: lento de la pasada.
 N_TECNOLOGIAS_VARIANTES: Final = 5
 
 #: Métricas que lleva cada variante. Son las dos piezas **dependientes del

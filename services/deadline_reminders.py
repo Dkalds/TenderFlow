@@ -357,10 +357,8 @@ def _candidatos_favoritos(
 
 def _dias_hasta(raw: object, hoy: date) -> int | None:
     """Días naturales hasta una fecha ISO (o datetime ISO); ``None`` si no parsea."""
-    try:
-        return (date.fromisoformat(str(raw)[:10]) - hoy).days
-    except (ValueError, TypeError):
-        return None
+    dia = a_fecha(raw)
+    return (dia - hoy).days if dia else None
 
 
 def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:

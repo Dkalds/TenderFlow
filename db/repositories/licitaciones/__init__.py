@@ -28,6 +28,7 @@ from db.repositories.licitaciones.filas import (
     DriftRow,
     ExportPdfRow,
     HistorialRow,
+    LicitacionBusquedaRow,
     LicitacionLoteRow,
     LicitacionResumenRow,
     ProximaRow,
@@ -51,6 +52,7 @@ __all__ = [
     "ExportPdfRow",
     "FilaLoteFicha",
     "HistorialRow",
+    "LicitacionBusquedaRow",
     "LicitacionLoteRow",
     "LicitacionRepository",
     "LicitacionResumenRow",
@@ -119,6 +121,20 @@ _COLS_DETALLE = (
 )
 
 
+#: Columnas que devuelve ``get_anuncio``: las de la ficha menos las keywords del
+#: pipeline, más el importe exacto y las claves del órgano, el marco y la primera
+#: extracción, que el glosario del MCP explica. Lista cerrada: una columna nueva de
+#: ``licitaciones`` no sale por el MCP hasta que alguien la añade aquí.
+_COLS_ANUNCIO = (
+    *(c for c in _COLS_DETALLE if c != "raw_keywords"),
+    "importe_num",
+    "organo_id",
+    "organo_ref_fuente",
+    "marco_ref",
+    "primera_extraccion",
+)
+
+
 class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
     """Acceso de lectura a la tabla ``licitaciones``."""
 
@@ -138,17 +154,15 @@ class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
         """Las columnas de ``_COLS_DETALLE`` del expediente, o None."""
         return self._fila(f"SELECT {', '.join(_COLS_DETALLE)} FROM licitaciones", id_externo)
 
-    def get_fila_completa(self, id_externo: str) -> dict[str, object] | None:
-        """La fila entera del expediente, o None.
+    def get_anuncio(self, id_externo: str) -> dict[str, object] | None:
+        """Las columnas de ``_COLS_ANUNCIO`` del expediente, o None.
 
-        Solo para ``services.expediente.expediente_completo`` (herramienta MCP
-        ``ficha_licitacion``), que enseña todas las columnas menos una lista
-        negra para que una columna nueva salga sin tocar código. Trae
-        ``ml_proba``, ``inclusion_reason`` y el resto del pipeline: no se
-        reutiliza en una superficie pública (``scripts/check_public_surface.py``).
+        Para ``services.expediente.expediente_completo`` (herramienta MCP
+        ``ficha_licitacion``, también la del cliente). Lleva ``tecnologia`` y
+        las columnas de ML: no se reutiliza en una superficie pública
+        (``scripts/check_public_surface.py``).
         """
-        # SELECT *: el MCP (services/expediente.py) enseña la fila menos su lista negra
-        return self._fila("SELECT * FROM licitaciones", id_externo)
+        return self._fila(f"SELECT {', '.join(_COLS_ANUNCIO)} FROM licitaciones", id_externo)
 
     @staticmethod
     def _fila(select: str, id_externo: str) -> dict[str, object] | None:
@@ -354,7 +368,7 @@ def lotes_de(id_externo: str) -> list[FilaLoteFicha]:
     anónima, pero la ficha autenticada no la usaba: `GET /licitaciones/{id}`
     devolvía el expediente sin sus lotes, y el frontend no tenía de dónde
     sacarlos. Un expediente multi-lote se presentaba como uno solo con el
-    presupuesto total, que es la misma confusión que `EFFECTIVE_BUDGET_SQL`
+    presupuesto total, que es la misma confusión que `BASE_COMPARABLE_SQL`
     resolvió del lado del cálculo.
 
     Orden numérico cuando el número lo permite: `ORDER BY numero` como texto

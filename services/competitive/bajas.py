@@ -79,7 +79,7 @@ def bajas_agregadas(
 
     ``baja_pct`` = (presupuesto - adjudicado) / presupuesto * 100, con
     presupuesto = el del lote si la adjudicación lo tiene resuelto (ver
-    :data:`db.sql_fragments.EFFECTIVE_BUDGET_SQL`). Devuelve media,
+    :data:`db.sql_fragments.BASE_COMPARABLE_SQL`). Devuelve media,
     mínimo, máximo, nº de contratos e importe total por grupo;
     ``min_contratos`` filtra grupos sin masa estadística.
 

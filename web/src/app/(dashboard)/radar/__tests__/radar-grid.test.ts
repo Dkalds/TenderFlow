@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RAIL_WIDTH } from "@/components/layout/console-rail";
-import { RADAR_GRID } from "../_components/radar-shared";
+import { OCULTO_SI_ESTRECHA, RADAR_GRID } from "../_components/radar-shared";
 import { MQ_INSPECTOR_ANCLADO, MQ_INSPECTOR_SHEET, MQ_TABLA_RADAR } from "../_hooks/use-media-query";
 
 /**
@@ -83,6 +83,19 @@ describe("RADAR_GRID", () => {
     // El E2E corre a 1280: con siete columnas el título medía 0 px y no se veía.
     const disponible = aPx(minWidth(MQ_INSPECTOR_ANCLADO)) - RAIL_WIDTH - INSPECTOR_ANCLADO;
     expect(disponible - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
+  });
+
+  it("a 1280, con la ficha del expediente al lado, cede Órgano y al título le queda sitio", () => {
+    // La ficha flotante mide `40vw` ahí (`ficha-flotante.tsx`): más que el inspector.
+    const [, umbral, estrecha] = /xl:@max-\[([\d.]+rem)\]\/radar:grid-cols-\[([^\]]+)\]/.exec(RADAR_GRID)!;
+    const ancho = aPx(minWidth(MQ_INSPECTOR_ANCLADO));
+    const conFicha = ancho * 0.6 - RAIL_WIDTH;
+    expect(conFicha).toBeLessThan(aPx(umbral));
+    expect(conFicha - anchoSinTitulo(estrecha.split("_"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
+    // Con el inspector sigue entera, y por encima del umbral también cabe.
+    expect(ancho - RAIL_WIDTH - INSPECTOR_ANCLADO).toBeGreaterThan(aPx(umbral));
+    expect(aPx(umbral) - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
+    expect(OCULTO_SI_ESTRECHA).toContain(`@max-[${umbral}]/radar`);
   });
 
   it("la tabla empieza donde cabe con el rail y la barra de la lista", () => {

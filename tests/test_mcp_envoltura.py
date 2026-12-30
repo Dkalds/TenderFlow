@@ -66,10 +66,20 @@ def limiter(monkeypatch: pytest.MonkeyPatch) -> LimiterFalso:
 
 @pytest.fixture()
 def auditoria(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
-    """``log_action`` parcheado donde lo llama ``auditar_oauth`` (la única llamada del MCP)."""
+    """``registrar_mcp`` parcheado donde lo llama ``auditar_oauth`` (la única llamada)."""
     llamadas: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-    monkeypatch.setattr(proveedor, "log_action", lambda *a, **k: llamadas.append((a, k)))
+    monkeypatch.setattr(
+        proveedor, "registrar_mcp", lambda *a, **k: llamadas.append(((a[0], "mcp", *a[1:]), k))
+    )
     return llamadas
+
+
+@pytest.fixture()
+def auditoria_caida(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _cae(*_: Any, **__: Any) -> None:
+        raise RuntimeError("canceling statement due to lock timeout")
+
+    monkeypatch.setattr(proveedor, "registrar_mcp", _cae)
 
 
 @pytest.fixture()
@@ -112,7 +122,7 @@ async def test_audita_exito_con_sql_y_filas(
     resultado_db = ResultadoConsulta(
         columnas=["uno"], filas=[[1], [2]], n_filas=2, truncado=False, duracion_ms=3
     )
-    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql: resultado_db)
+    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql, *, clientes: resultado_db)
 
     resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1 AS uno -- ñ"})
 
@@ -135,7 +145,7 @@ async def test_audita_exito_con_sql_y_filas(
 async def test_audita_tambien_el_error(
     monkeypatch: pytest.MonkeyPatch, auditoria: list[Any], servidor: Any
 ) -> None:
-    def falla(sql: str) -> ResultadoConsulta:
+    def falla(sql: str, *, clientes: bool) -> ResultadoConsulta:
         raise ErrorConsulta("42P01", "no existe la relación «nada»", "usa describir_esquema")
 
     monkeypatch.setattr(consulta, "ejecutar_select", falla)
@@ -288,6 +298,7 @@ async def test_solo_describir_esquema_es_de_mundo_cerrado(servidor: Any) -> None
         "describir_esquema",
         "describir_tabla",
         "consultar_sql",
+        "consultar_sql_clientes",
         "buscar_licitaciones",
         "buscar_en_pliegos",
         "ficha_licitacion",
@@ -364,6 +375,29 @@ async def test_sin_token_es_error_de_tool(
     assert llamadas == []
     (args, kwargs), *_ = auditoria
     assert args[0] == "anon" and kwargs == {"user_id": None}
+
+
+@pytest.mark.usefixtures("token", "limiter", "auditoria_caida")
+async def test_sin_rastro_la_administracion_no_entrega_la_respuesta() -> None:
+    def tool() -> dict[str, Any]:
+        return {"filas": [["dato de un cliente"]]}
+
+    with pytest.raises(ToolError) as exc:
+        await envoltura.herramienta("consultar_sql", tool)()
+    assert "auditoría" in str(exc.value)
+    assert "dato de un cliente" not in str(exc.value)
+
+
+@pytest.mark.usefixtures("token", "limiter", "auditoria_caida")
+async def test_sin_rastro_tampoco_se_entrega_el_error_de_la_tool() -> None:
+    """El error de un ``email::int`` trae el correo dentro."""
+
+    def tool() -> dict[str, Any]:
+        raise ErrorHerramienta('invalid input syntax for type integer: "a@cliente.es"', "revisa")
+
+    with pytest.raises(ToolError) as exc:
+        await envoltura.herramienta("consultar_sql_clientes", tool)()
+    assert "auditoría" in str(exc.value) and "cliente.es" not in str(exc.value)
 
 
 def test_conserva_firma_y_documentacion() -> None:
@@ -543,6 +577,36 @@ def test_main_aborta_en_prod_si_falta_config(monkeypatch: pytest.MonkeyPatch) ->
     assert arrancado == []
 
 
+@pytest.mark.parametrize(
+    ("entorno", "clientes", "rol", "arranca"),
+    [
+        ("prod", "true", "postgres", False),
+        ("prod", "true", None, True),
+        ("prod", "", "postgres", True),
+        ("dev", "true", "postgres", True),
+    ],
+)
+def test_main_no_abre_a_clientes_en_prod_con_un_rol_que_se_salta_la_rls(
+    monkeypatch: pytest.MonkeyPatch, entorno: str, clientes: str, rol: str | None, arranca: bool
+) -> None:
+    from config import settings
+    from mcp_server import __main__ as principal
+
+    monkeypatch.setattr(settings, "ENV", entorno)
+    monkeypatch.setenv("MCP_CLIENTES_ENABLED", clientes)
+    monkeypatch.setattr(principal, "validar_configuracion", list)
+    monkeypatch.setattr(principal, "crear_app", object)
+    monkeypatch.setattr(principal, "rol_salta_rls", lambda: rol)
+    arrancado: list[object] = []
+    monkeypatch.setattr(principal.uvicorn, "run", lambda *a, **k: arrancado.append(a))
+    if arranca:
+        principal.main()
+    else:
+        with pytest.raises(SystemExit, match="postgres"):
+            principal.main()
+    assert bool(arrancado) is arranca
+
+
 def test_main_arranca_uvicorn_en_el_puerto(monkeypatch: pytest.MonkeyPatch) -> None:
     import uvicorn
 
@@ -689,16 +753,16 @@ def test_validar_api_key_metricas_valida_scope_admin_y_error_bd(
         ),
     )
     monkeypatch.setattr(svc_auth, "get_stored_hash", lambda _id: clave_hash)
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
     assert svc_auth.validar_api_key_metricas(clave) == (True, 200)
     assert svc_auth.validar_api_key_metricas("otra") == (False, 401)
 
     # Titular no admin → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
     assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
 
     # Scope insuficiente → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    monkeypatch.setattr(svc_auth, "get_active_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
     monkeypatch.setattr(
         svc_auth,
         "lookup_active_key",
@@ -882,12 +946,16 @@ async def test_consultar_sql_con_solo_plan_llama_a_explicar_select(
         truncado=False,
         duracion_ms=2,
     )
-    recibidos: list[str] = []
-    monkeypatch.setattr(consulta, "explicar_select", lambda sql: recibidos.append(sql) or plan_res)
+    recibidos: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        consulta,
+        "explicar_select",
+        lambda sql, *, clientes: recibidos.append((sql, clientes)) or plan_res,
+    )
 
     resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1", "solo_plan": True})
 
-    assert recibidos == ["SELECT 1"]
+    assert recibidos == [("SELECT 1", False)]
     assert resultado.structured_content is not None
     assert resultado.structured_content["columnas"] == ["plan"]
 

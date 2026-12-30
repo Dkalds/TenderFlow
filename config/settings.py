@@ -67,6 +67,7 @@ from config.settings_entorno import _ROOT
 from config.settings_llm import LlmSettings
 from config.settings_mcp import (
     RUTA_MCP_CLIENTE,
+    mcp_cimd_hosts,
     mcp_cliente_url,
     mcp_clientes_enabled,
     mcp_database_ssl_problema,
@@ -106,6 +107,7 @@ __all__ = [
     "jobs_lock_ttl_segundos",
     "jobs_max_intentos",
     "jobs_worker_poll_segundos",
+    "mcp_cimd_hosts",
     "mcp_cliente_url",
     "mcp_clientes_enabled",
     "mcp_database_ssl_problema",

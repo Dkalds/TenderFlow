@@ -17,7 +17,7 @@ C4Context
 
     System(licitaciones, "TenderFlow", "Detecta, analiza y alerta sobre licitaciones del sector público")
 
-    System_Ext(fuentes, "Fuentes de contratación (PLACSP, PSCP, TACRC, TED)", "CODICE/UBL + Atom, vía scraper/connectors (ADR-009)")
+    System_Ext(fuentes, "Fuentes de contratación (PLACSP, TED y portales autonómicos)", "CODICE/UBL + Atom, vía scraper/connectors (ADR-009)")
     System_Ext(oauth, "Google OAuth", "Identidad federada")
     System_Ext(mcpclient, "Cliente MCP (Claude u otro)", "Asistente del administrador")
     System_Ext(llm, "Proveedor LLM (NVIDIA NIM / OpenAI / Anthropic)", "Síntesis RAG para /api/v1/ask")
@@ -46,8 +46,8 @@ C4Container
     System_Boundary(s1, "TenderFlow") {
         Container(web, "Web frontend", "Next.js 16", "UI analítica y exploración")
         Container(api, "API REST", "FastAPI", "API pública v1 con auth por API-Key, incl. /ask (RAG)")
-        Container(mcp, "MCP interno", "Python, SDK mcp (Streamable HTTP sin estado)", "Servicio aparte en Render (tenderflow-mcp): seis tools de solo lectura, OAuth 2.1 propio solo para admins (ADR-036)")
-        Container(scraper, "Scraper", "Python", "connectors/: PLACSP bulk+Atom, PSCP, TACRC, TED")
+        Container(mcp, "MCP interno", "Python, SDK mcp (Streamable HTTP sin estado)", "Servicio aparte en Render (tenderflow-mcp): siete tools de solo lectura, OAuth 2.1 propio solo para admins (ADR-036)")
+        Container(scraper, "Scraper", "Python", "connectors/: PLACSP (bulk y Atom), TED y portales autonómicos")
         Container(sched, "Scheduler (plano cron)", "GitHub Actions en producción; APScheduler solo en local/dev", "Ingesta programada, KPI/aggregates precompute, drift, retrain, retención, alertas. Un solo plano activo por entorno (ADR-012); el trabajo a demanda va al worker de ADR-028")
         ContainerDb(db, "Postgres / Supabase", "Database", "Datos operacionales (ADR-016); motor único también en dev/CI (ADR-018/ADR-021)")
         Container(models, "Model registry + artefactos", "joblib", "Versiones, métricas, drift")

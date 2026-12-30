@@ -21,7 +21,7 @@ import type {
   PursuitPlazo,
   PursuitUpdate,
 } from "@/lib/api-types";
-import { pursuitKeys } from "@/lib/query-keys";
+import { fichaKeys, pursuitKeys } from "@/lib/query-keys";
 import { descripcionDeConflicto, META_ERROR_EN_LINEA, type QueryFeedbackMeta } from "@/lib/query-feedback";
 
 export type Pursuit = PursuitDetail;
@@ -238,7 +238,10 @@ export function useCreatePursuit(meta?: QueryFeedbackMeta) {
         ...input,
         organization_id: input.organization_id ?? organizationId ?? undefined,
       }),
-    onSuccess: (pursuit) => {
+    onSuccess: (pursuit, input) => {
+      // El alta encola la lectura del pliego: el «no está en curso» que dejó en
+      // caché la ficha desde la que se abre ya no vale.
+      void queryClient.invalidateQueries({ queryKey: fichaKeys.estado(input.licitacion_id) });
       // Activación: el salto de mirar el mercado a trabajar una oportunidad.
       // Ni el id del pursuit ni el de la organización entran en el evento — el
       // hecho es "alguien se comprometió", no "quién con qué".

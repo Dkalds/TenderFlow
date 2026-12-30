@@ -249,12 +249,10 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
     ``_sql_agregado`` aplica con ``n_adjudicaciones = n_con_lote``, resuelto
     aquí por fila en vez de por expediente.
 
-    ``COALESCE(lo.importe, l.importe)`` es la regla de denominador por fila que
-    ``db.repositories.pricing`` ya usa (gemela de
-    ``db.sql_fragments.EFFECTIVE_BUDGET_SQL``); la diferencia es que aquí
-    el ``COALESCE`` nunca cae al expediente para una fila **con** lote, porque
-    esas se exigen con ``lo.importe > 0``: un lote sin presupuesto publicado no
-    tiene denominador propio y no puede entrar en el dataset por lote.
+    El ``COALESCE(lo.importe, l.importe)`` del denominador nunca cae al
+    expediente para una fila **con** lote, porque esas se exigen con
+    ``lo.importe > 0``: un lote sin presupuesto publicado no tiene denominador
+    propio y no puede entrar en el dataset por lote.
     """
     filtro_adj, params = _filtro_fecha_adj("a.fecha_adjudicacion", hasta)
     filtro_mixto, params_mixto = _filtro_fecha_adj("fecha_adjudicacion", hasta)

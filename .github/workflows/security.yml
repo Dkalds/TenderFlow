@@ -56,7 +56,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
 
       - name: Install detect-secrets
         run: pip install detect-secrets==1.5.0
@@ -75,7 +74,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
 
       - name: Install bandit
         run: pip install "bandit[toml]==1.9.4"
@@ -103,16 +101,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-          cache: pip
+      - uses: ./.github/actions/preparar-python
 
-      - name: Install dependencies
+      - name: Install pip-audit
         run: |
+          # El audit mira también el `pip` del runner, que puede ir atrasado.
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pip-audit
+          uv pip install --system pip-audit
 
       # NOTA: Los CVE ignorados en ci.yml (audit job) se re-evalúan aquí sin --ignore-vuln.
       # Si este job falla por esos mismos CVE, es señal de que ya tienen fix y se pueden

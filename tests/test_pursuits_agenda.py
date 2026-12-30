@@ -16,7 +16,7 @@ primeras se aplastaban en un mismo ``due_date`` del que nadie sabía cuál era.
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -48,24 +48,6 @@ from tests.dobles_tenencia import alcance_fijo
 )
 def test_urgencia_bandas(dias: int | None, banda: str) -> None:
     assert spa._urgencia(dias) == banda
-
-
-@pytest.mark.parametrize(
-    ("valor", "esperado"),
-    [
-        ("2026-08-20", date(2026, 8, 20)),
-        ("2026-08-20T14:00:00+00:00", date(2026, 8, 20)),
-        ("2026-08-20 14:00:00.123+00", date(2026, 8, 20)),
-        (date(2026, 8, 20), date(2026, 8, 20)),
-        (datetime(2026, 8, 20, 14, 0, tzinfo=UTC), date(2026, 8, 20)),
-        ("garbage", None),
-        ("", None),
-        (None, None),
-        (42, None),
-    ],
-)
-def test_parse_iso_date(valor: object, esperado: date | None) -> None:
-    assert spa._parse_iso_date(valor) == esperado
 
 
 def test_la_agenda_no_confunde_hoy_con_todavia_presentable(monkeypatch):

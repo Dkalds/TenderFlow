@@ -28,7 +28,7 @@ Lista completa de subencargados y mecanismos de transferencia:
 ## 2. Cifrado
 
 - **En tránsito:** HTTPS en toda superficie pública (HSTS, `api/middleware.py`);
-  TLS verificado contra la base (`config/settings.py::_validate_prod_database_ssl`).
+  TLS verificado contra la base (`config/settings_bd.py::_validate_prod_database_ssl`).
 - **En reposo:** el que provee cada plataforma (Supabase, Render, Vercel). No hay
   claves por cliente ni BYOK (§12).
 - **Cifrado de aplicación, adicional:** secretos TOTP con Fernet
@@ -75,6 +75,7 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
 - `audit_log` encadenado con SHA-256/HMAC por entrada (`db/audit.py`), verificado
   entero a diario con alerta crítica si se rompe (`scheduler/custodia.py`), y a
   demanda con `scripts/verify_audit_chain.py` y `GET /api/v1/security/audit/verify`.
+  Las llamadas al MCP van en su propia cadena, `mcp_audit_log`, con la misma custodia.
 - Catálogo cerrado de eventos (`shared/audit_events.py`): organización,
   miembros, invitaciones, capacidad y NIF, autenticación, sesiones, claves API,
   exportaciones, GDPR, webhooks.
