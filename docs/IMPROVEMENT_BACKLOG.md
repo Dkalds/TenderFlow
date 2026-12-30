@@ -231,7 +231,6 @@ _Sin ítems abiertos._
   - **Externos del informe semanal:** no tienen `List-Unsubscribe`, porque no hay mecanismo de baja para quien no es cuenta.
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
-  - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
   - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.

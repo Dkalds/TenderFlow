@@ -12099,6 +12099,8 @@ export interface components {
          * @description Una comunidad autónoma con página de índice propia.
          */
         HubCcaa: {
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Nombre */
             nombre: string;
             /** Slug */
@@ -12113,6 +12115,8 @@ export interface components {
         HubCpv: {
             /** Codigo */
             codigo: string;
+            /** Nombre */
+            nombre?: string | null;
             /** Total */
             total: number;
         };
@@ -12137,6 +12141,8 @@ export interface components {
             ccaa: components["schemas"]["HubCcaa"][];
             /** Cpv */
             cpv: components["schemas"]["HubCpv"][];
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Organo */
             organo?: components["schemas"]["HubOrgano"][];
             /** Organo Slugs */

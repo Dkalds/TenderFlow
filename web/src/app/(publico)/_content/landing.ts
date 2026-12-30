@@ -13,34 +13,19 @@
  * código de este repositorio. No hay métricas de clientes, ni cifras de ahorro,
  * ni precios, ni testimonios, y no es un descuido: no existen en el producto, y
  * una landing es una declaración pública de una empresa real. Si algo suena
- * bien pero no se puede señalar dónde está implementado, no entra.
+ * bien pero no se puede señalar dónde está implementado, no entra. Que se pueda
+ * señalar es la regla de quien edita, no algo que se le diga al lector.
  *
- * SEGUNDA REGLA, de 2026-09: **presupuesto**. La versión anterior pintaba 1.697
- * palabras y explicaba concentración HHI, cuantiles p10/p50/p90, CODICE,
- * cursores incrementales y embeddings; una pregunta sobre si uno puede crearse
- * una cuenta se respondía con cookies httpOnly, CSRF y TOTP. Todo era cierto y
- * casi nada era legible para quien decide si escribir, que es un responsable de
- * ofertas de un partner tecnológico. Esa profundidad no se ha borrado: se ha
- * mudado a las tres páginas de evidencia —/cobertura, /metodologia y
- * /seguridad—, que ahora sí se enlazan desde aquí.
+ * SEGUNDA REGLA: **presupuesto**. La portada entera, con los anuncios y el
+ * formulario, ronda las 1.100 palabras (medido el 2026-12-30). La jerga y el
+ * método viven en las tres páginas de evidencia —/cobertura, /metodologia y
+ * /seguridad—, que se enlazan desde aquí. Antes de añadir un párrafo, mira si su
+ * sitio es una de ellas.
  *
- * El presupuesto vigente es **este texto y un titular de 56 caracteres**: con
- * los anuncios, los índices y el formulario, la página pinta unas 1.400 palabras
- * (medido el 2026-12-30 con datos de demostración). Es mucho para una landing de
- * consumo y deliberado para ésta: el producto se vende explicando qué mide y qué
- * no, y una portada de cuatro frases obligaría a prometer en vez de demostrar. Lo que se recortó fue jerga y repetición, no argumento. Antes de
- * añadir un párrafo, mira si su sitio es una de las tres páginas de evidencia.
+ * TERCERA: **una sola voz**. Se tutea al lector de principio a fin, y se evitan
+ * los gestos de plantilla: rayas de inciso, puntos medios y el «X, no Y».
  *
- * TERCERA: **una sola voz**. Se tutea al lector de principio a fin. El texto
- * anterior alternaba «si tu negocio» con «vuestros concursos» y «¿qué queréis
- * mirar?» en la misma pantalla.
- *
- * Al verificar una afirmación, la fuente sigue siendo el código. El README
- * ayuda: su tabla de características ya no da TED por "pendiente de cablear"
- * —lo declara activo cada cuatro horas, que es lo que hace
- * `.github/workflows/scrape-daily.yml` pese a llamarse "daily"—, así que esta
- * cabecera dejó de advertir contra él el 2026-09-06 (O0.7c del plan de
- * arquitectura v2).
+ * Al verificar una afirmación, la fuente es el código, no el README.
  */
 
 import type { ContenidoLanding } from "./landing-tipos";
@@ -55,14 +40,13 @@ export const CONTENIDO: ContenidoLanding = {
     "Radar de licitaciones públicas de tecnología enterprise en España: scoring " +
     "de oportunidad, baja de referencia por segmento y competencia por órgano.",
 
-  eyebrow: "Licitaciones de tecnología · Sector público español",
+  eyebrow: "Licitaciones de tecnología del sector público español",
 
-  // 56 caracteres. El anterior tenía 88 y ocupaba tres renglones del hero.
-  // Conserva la keyword de búsqueda y las tres decisiones, que son la promesa
-  // entera del producto.
+  // 56 caracteres: la keyword de búsqueda y las tres decisiones, que son la
+  // promesa entera del producto.
   h1: "Licitaciones TI: dónde pujar, a qué precio, contra quién",
   // Nombra al destinatario con las familias que el clasificador reconoce de
-  // verdad (ver `familias`) en vez de volver a describir el producto.
+  // verdad (`landing-familias.ts`) en vez de volver a describir el producto.
   subtitulo:
     "Un radar de concursos públicos de tecnología en España, para equipos que " +
     "venden SAP, Salesforce, Microsoft o ServiceNow a la administración.",
@@ -80,14 +64,21 @@ export const CONTENIDO: ContenidoLanding = {
 
   // «A diario» y no «cada cuatro horas»: es el cron pedido, pero GitHub lo
   // retrasa y se salta pasadas (de una a cinco al día en diciembre de 2026).
-  notaFuentes: "Fuentes oficiales: PLACSP a diario, TED y los canales de Galicia y Euskadi.",
+  // Las cinco entran en cada pasada de `scrape-daily.yml`.
+  notaFuentes:
+    "Fuentes oficiales, a diario: la Plataforma de Contratación del Sector Público, la de " +
+    "Cataluña, TED y los canales de Galicia y Euskadi.",
+
+  mapaEnPlazo: "Concursos en plazo",
 
   ultimosTitulo: "Últimos anuncios publicados",
   ultimosFecha: "El más reciente:",
   ultimosEnlace: "Explorar los anuncios por comunidad autónoma",
 
   ctaIntermedioTitulo: "¿Te sirve para tus concursos?",
-  ctaIntermedioTexto: "No hace falta llegar al final de la página para pedir acceso.",
+  // «Normalmente»: la regla (`services/concesion_automatica.py`) tiene topes
+  // diarios y se puede apagar. Lo mismo en las preguntas y en la página de gracias.
+  ctaIntermedioTexto: "Con un correo de empresa, el acceso se concede normalmente sin esperar a nadie.",
 
   publicoCierreTitulo: "Esto es solo la parte pública",
   publicoCierreTexto:
@@ -96,127 +87,125 @@ export const CONTENIDO: ContenidoLanding = {
     "se lleva normalmente ese tipo de contrato.",
 
   pilaresTitulo: "Tres decisiones sobre un mismo mercado",
+  capturaNota:
+    "Las pantallas son las del producto. Los expedientes y las empresas que aparecen en ellas son datos de demostración.",
   pilares: [
     {
       titulo: "Dónde pujar",
-      icono: "radar",
       texto:
-        "Cada día, los concursos abiertos ordenados por lo que encajan contigo: " +
-        "importe, plazo, competencia esperada, margen, afinidad y señal técnica. " +
-        "Los pesos son tuyos, y lo que descartas no vuelve a aparecer.",
+        "Los concursos abiertos, ordenados cada día por lo que encajan contigo, y al lado " +
+        "de dónde sale la puntuación de cada uno. Los pesos son tuyos, y lo que descartas " +
+        "no vuelve a aparecer.",
+      captura: "radar",
+      capturaEtiqueta: "Radar",
+      capturaAlt:
+        "Radar de TenderFlow: concursos abiertos ordenados por score, con banda, órgano, " +
+        "tecnología, importe y plazo, y el panel de detalle con las seis dimensiones que " +
+        "componen la puntuación.",
     },
     {
       titulo: "A qué precio",
-      icono: "precio",
       texto:
-        "Cuánto se baja habitualmente en ese tipo de contrato, por empresa, órgano, " +
-        "código CPV y comunidad autónoma, con escenarios cuando hay adjudicaciones " +
-        "comparables suficientes para sostenerlos.",
+        "Cuánto se ha bajado en contratos parecidos y cuántos puntos de precio te daría " +
+        "cada baja con la fórmula del pliego.",
+      captura: "precio",
+      capturaEtiqueta: "Ficha del expediente: precio",
+      capturaAlt:
+        "Baja esperada de un expediente, con su mediana y su intervalo, y la tabla de " +
+        "puntos de precio que corresponden a bajas del 5 % al 25 %.",
     },
     {
       titulo: "Contra quién",
-      icono: "competencia",
       texto:
-        "Quién se lleva normalmente estos contratos y con qué cuota, con las uniones " +
-        "temporales resueltas, y qué publica cada órgano de contratación y con qué " +
-        "resultado.",
+        "Quién tiene hoy el contrato, quién se lleva los de ese tipo y con qué cuota, con " +
+        "las uniones temporales resueltas.",
+      captura: "rivales",
+      capturaEtiqueta: "Ficha del expediente: competencia",
+      capturaAlt:
+        "Competencia de un expediente: el adjudicatario actual, y cinco empresas con sus " +
+        "contratos ganados, su cuota y su baja mediana.",
     },
   ],
 
-  // La enumeración está en `landing-familias.ts` (canon: config/keywords.py).
+  // La enumeración está en `landing-familias.ts` (canon: config/keywords.py); los
+  // CPV, en `CPV_PREFIXES_UNIVERSO`.
   familiasTitulo:
-    "Solo entra el expediente con señal de tecnología: trece familias de fabricante y doce " +
-    "categorías de TI —también en catalán, euskera y gallego—, más los servicios TI y " +
-    "software (CPV 48 y 72) de PLACSP y TED.",
+    "Se reconocen también en catalán, euskera y gallego. Los servicios TI, el software y las " +
+    "telecomunicaciones (CPV 72, 48 y 32) entran aunque no nombren a ninguna.",
 
-  capturaTitulo: "La bandeja de cada mañana",
-  capturaTexto:
-    "El triaje diario: los expedientes abiertos ordenados por score, con su banda, el " +
-    "órgano, el importe y los días que quedan. A la derecha, de dónde sale la " +
-    "puntuación de cada uno.",
-  capturaAlt:
-    "Radar de TenderFlow: bandeja de triaje ordenada por score, con banda, órgano, " +
-    "tecnología, importe y plazo por expediente, y el panel de detalle con el " +
-    "desglose de las seis dimensiones que componen la puntuación.",
-  capturaEtiqueta: "Radar · triaje diario",
-  capturaNota: "Interfaz real del producto. Los expedientes de la imagen son datos de demostración.",
-
-  franjaExpedientes: "Expedientes publicables ahora mismo",
+  franjaEnPlazo: "Concursos que todavía admiten ofertas",
+  franjaExpedientes: "Anuncios publicados, contando los ya cerrados",
   franjaComunidades: "Comunidades autónomas con índice propio",
   franjaCpv: "Códigos CPV con volumen suficiente",
   franjaActualizado: "Último expediente incorporado",
   franjaNota:
-    "Cifras de la parte pública, con hasta una hora de retraso. No es " +
-    "toda la contratación pública: es lo que ha entrado en el radar tecnológico y " +
-    "supera el umbral de contenido para publicarse.",
+    "Cifras de la parte pública, con hasta una hora de retraso. Solo cuentan los " +
+    "expedientes con señal de tecnología. Entre los cerrados están los contratos menores " +
+    "que Cataluña publica ya concluidos.",
 
-  // Tres secciones, no siete. Cada una responde a una pregunta que un comprador
-  // hace de verdad, y termina donde está la respuesta larga.
-  secciones: [
-    {
-      icono: "corpus",
-      h2: "Un radar tecnológico, no un censo de toda la contratación pública",
-      parrafos: [
-        "Solo entra el expediente con señal de tecnología enterprise, marcado con el motivo por el que entró. Comparar precios y competencia exige un mercado acotado: en un índice general esas comparaciones no significan nada.",
-        "La fuente principal es la Plataforma de Contratación del Sector Público, que se consulta a diario; TED y los canales de Galicia y Euskadi añaden descubrimiento reciente, no histórico completo.",
-      ],
-      bullets: [
-        "Datos de fuentes oficiales, reutilizados al amparo de la Ley 37/2007. No es tiempo real, y no sustituye a consultar la fuente antes de presentar una oferta.",
-        "Lo que la fuente no publica queda vacío, y se mide cuánto falta en órgano de contratación, importe y CPV.",
-        "Si vigilas una empresa se conservan sus adjudicaciones desde que la das de alta, aunque el expediente no dé señal tecnológica.",
-      ],
-      enlaces: [
-        { texto: "Qué entra en TenderFlow y qué queda fuera", href: "/cobertura" },
-        { texto: "Explora las licitaciones por código CPV", href: "/cpv" },
-        { texto: "Ver los anuncios publicados, por comunidad autónoma", href: "/licitaciones" },
-      ],
-    },
-    {
-      icono: "scoring",
-      h2: "Cada número dice de dónde sale, y cuándo no hay bastante para decirlo",
-      parrafos: [
-        "El orden del día se calcula sobre seis dimensiones y el desglose viaja con cada expediente: se ve qué aportó cada una y cuál no tenía dato. Una señal que falta puntúa neutral en su dimensión y queda declarada; las ausencias que sí penalizan lo hacen en la dimensión de riesgo, a la vista.",
-        "Con la baja de referencia pasa lo mismo: hay escenarios cuando existen adjudicaciones comparables suficientes, y cuando no las hay el producto responde que la muestra es insuficiente.",
-      ],
-      bullets: [
-        "Cuatro bandas —Caliente, Atractiva, Tibia y Descarte— para cortar el listado por umbral.",
-        "El clasificador de familia SAP es auditable: la API devuelve qué términos pesaron en su decisión.",
-        "Los escenarios son descriptivos: no devuelven probabilidad de ganar, y así está escrito en el código.",
-      ],
-      enlaces: [{ texto: "Cómo se calcula cada señal, y cuándo se declara insuficiente", href: "/metodologia" }],
-    },
-    {
-      icono: "flujo",
-      h2: "Del pliego al go/no-go, sin salir del expediente",
-      parrafos: [
-        "Un proceso nocturno lee los pliegos publicados, y con eso una licitación se resume al vuelo —objeto, importes, plazos, requisitos y riesgos— citando los fragmentos que ha usado. Lo que aún no está procesado se declara en vez de improvisarse.",
-        "Las reglas de vigilancia se definen por palabra, CPV, importe y comunidad, con previsualización antes de guardarlas. Lo que decides trabajar pasa al tablero de oportunidades, con responsable, motivo de go/no-go y precio ofertado.",
-      ],
-      bullets: [
-        "Renovaciones: contratos que vencen, con su riesgo de cambio de proveedor.",
-        "API REST documentada, con claves de ámbito acotado que provisiona el operador.",
-        "Tus datos son tuyos: exportables desde tu cuenta, y el borrado revoca sesiones y claves.",
-      ],
-      enlaces: [{ texto: "Controles de acceso y tratamiento de datos", href: "/seguridad" }],
-    },
-  ],
+  flujo: {
+    h2: "Del pliego a la oferta, sin salir del expediente",
+    parrafos: [
+      "Los pliegos se leen a diario, y lo que todavía no está leído se dice. Desde ahí, cada concurso que decides trabajar tiene responsable, tareas y precio ofertado.",
+    ],
+    funciones: [
+      {
+        nombre: "Preguntas al pliego",
+        texto: "Cada respuesta cita el fragmento y la página de donde sale. Si no puede respaldarla, lo dice.",
+      },
+      {
+        nombre: "Rectificaciones",
+        texto: "Las cláusulas añadidas, quitadas y modificadas, con el antes y el después.",
+      },
+      {
+        nombre: "Memoria técnica",
+        texto:
+          "Un documento de Word con un apartado por criterio, lo que el pliego pide en cada uno y el hueco para que lo redactes tú.",
+      },
+      {
+        nombre: "Comité",
+        texto:
+          "Importe, plazo, requisitos, rivales y precio en una sola presentación, donde queda guardada la decisión y su motivo.",
+      },
+      {
+        nombre: "Renovaciones",
+        texto: "Los contratos que vencen, con su riesgo de cambio de proveedor.",
+      },
+      {
+        nombre: "Alertas",
+        texto: "Por palabra, CPV, importe y comunidad, con vista previa antes de guardarlas.",
+      },
+    ],
+    enlaces: [{ texto: "Controles de acceso y tratamiento de datos", href: "/seguridad" }],
+  },
+
+  dato: {
+    h2: "Cada número dice de dónde sale",
+    parrafos: [
+      "Solo entra el expediente con señal de tecnología, marcado con el motivo por el que entró. Comparar precios y rivales exige un mercado acotado: mezclado con obra y suministros, no significa nada.",
+      "El orden del día suma seis dimensiones, y cada expediente enseña qué aportó cada una y cuál no tenía dato. Cuando faltan adjudicaciones comparables, el producto responde que la muestra es insuficiente.",
+      "Los datos son oficiales y se reutilizan al amparo de la Ley 37/2007. Lo que la fuente no publica queda vacío. Antes de presentar una oferta, consulta siempre el anuncio original.",
+    ],
+    enlaces: [
+      { texto: "Qué entra en TenderFlow y qué queda fuera", href: "/cobertura" },
+      { texto: "Cómo se calcula cada señal", href: "/metodologia" },
+    ],
+  },
 
   faqTitulo: "Preguntas frecuentes",
   // Solo lo que el cuerpo de la página no responde, y en menos de sesenta
   // palabras cada una. Las dos últimas son las que todo comprador pregunta: que
-  // la respuesta sea "no hay precio publicado" y "no hay plazo comprometido" no
-  // es motivo para omitirlas — es la respuesta, y omitirla deja al visitante con
-  // la pregunta encima en el momento de decidir si escribe.
+  // no haya precio publicado ni plazo comprometido no es motivo para omitirlas.
   faq: [
     {
       pregunta: "¿Me dice la probabilidad de ganar un concurso?",
       respuesta:
-        "No, y es una decisión de diseño. Lo que hay es comportamiento histórico: cuánto se ha bajado en adjudicaciones comparables y con qué dispersión. Cuando no hay casos resueltos suficientes para sostener esa lectura, el producto lo declara en vez de dar una cifra.",
+        "No, y es deliberado. Lo que hay es comportamiento histórico: cuánto se ha bajado en adjudicaciones comparables y con qué dispersión.",
     },
     {
       pregunta: "¿Puedo crearme una cuenta yo mismo?",
       respuesta:
-        "Hoy no. El acceso es por invitación: se habilita tu email o el dominio de tu empresa y entras con contraseña o con Google. Por eso el botón principal es solicitar acceso y no crear una cuenta.",
+        "Primero se pide el acceso, con el formulario de abajo. Cuando se concede te llega un enlace para crear la cuenta, y desde entonces entras con contraseña o con Google. Vale solo para esa dirección, no para toda tu empresa.",
     },
     {
       pregunta: "¿Qué pasa con mis datos y con lo que guardo dentro?",
@@ -226,40 +215,23 @@ export const CONTENIDO: ContenidoLanding = {
     {
       pregunta: "¿Cuánto cuesta?",
       respuesta:
-        "No hay precio publicado. No existe alta self-service, ni pasarela de pago, ni planes: el acceso se concede uno a uno, y las condiciones se hablan en la conversación que abre la solicitud. Poner mientras tanto un «desde X €» sería inventarse el dato.",
+        "No hay tarifa publicada, ni planes, ni pago en línea: pedir acceso no te cobra nada. Las condiciones se hablan contigo directamente.",
     },
     {
       pregunta: "¿Cuánto tarda la respuesta?",
       respuesta:
-        "No hay plazo comprometido, porque ningún automatismo lo sostendría: la solicitud entra en una cola que revisa una persona, y el acceso se habilita a mano. Si tienes una fecha de presentación encima, dilo en el mensaje.",
+        "Con un correo de empresa, normalmente no hay que esperar a nadie: se comprueba el dominio y te llega el enlace. Con uno personal, como Gmail, la solicitud la revisa una persona y no hay plazo comprometido. Si tienes cerca una fecha de presentación, dilo en el mensaje.",
     },
   ],
 
   explorarTitulo: "Explora los concursos publicados",
-  explorarTexto:
-    "Una parte de los datos es pública y no necesita cuenta: los anuncios ya " +
-    "publicados, agrupados por comunidad autónoma y por código CPV.",
-  explorar: [
-    {
-      titulo: "Por comunidad autónoma",
-      texto: "Los anuncios publicados en cada comunidad, con su importe, plazo y estado.",
-      href: "/licitaciones",
-      icono: "corpus",
-    },
-    {
-      titulo: "Por código CPV",
-      texto: "Los mismos anuncios, agrupados por el código de clasificación del contrato.",
-      href: "/cpv",
-      icono: "scoring",
-    },
-  ],
+  explorarTexto: "Los anuncios son públicos y no piden cuenta.",
+  explorarCcaa: "Por comunidad autónoma",
+  explorarCpv: "Por código CPV",
 
   cierreTitulo: "Compruébalo sobre tus propios concursos",
-  cierreTexto:
-    "Todo lo que hay en esta página se puede señalar en el código: de dónde vienen " +
-    "los datos, cada cuánto entran, qué se filtra y qué no se calcula. Escribe y lo " +
-    "vemos sobre los expedientes que te interesan.",
-  cierreNota: "El acceso es por invitación.",
+  cierreTexto: "Pide acceso y pruébalo con los expedientes que te interesan.",
+  cierreNota: "Pídelo con tu correo de empresa. Con uno personal, la solicitud la revisa una persona y tarda más.",
 
   responsablePrefijo: "Responsable del sitio:",
 

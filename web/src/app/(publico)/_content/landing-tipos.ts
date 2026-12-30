@@ -11,22 +11,18 @@
  * como props, así que son también el contrato entre el copy y la maquetación.
  */
 
-/** Clave temática de cada bloque.
- *
- * Nació para elegir el icono de una tarjeta; el rediseño de 2026-09 retiró los
- * iconos de la portada y la clave se quedó por otro motivo: es lo que permite a
- * `landing-secciones.tsx` dar a cada sección su forma sin comparar títulos, que
- * cambian en cada revisión de copy. Sigue siendo una clave y no una posición: reordenar
- * este fichero no descoloca nada. */
-export type IconoLanding = "radar" | "precio" | "competencia" | "corpus" | "scoring" | "pliegos" | "flujo";
+/** Pantalla del producto que enseña cada decisión (`landing-captura.tsx`). */
+export type CapturaLanding = "radar" | "precio" | "rivales";
 
-/** Los tres verbos del producto, arriba del todo. Cada uno resume una
- * consola real (Radar / baja de referencia / módulo competitivo); el detalle
- * verificable de cada afirmación vive en la sección correspondiente. */
+/** Las tres decisiones del titular, cada una con la pantalla en la que se toma.
+ *  El alt va aquí y no en el TSX porque es copy: lo lee un lector de pantalla y
+ *  lo indexa Google como cualquier otro texto. */
 export interface PilarLanding {
   titulo: string;
   texto: string;
-  icono: IconoLanding;
+  captura: CapturaLanding;
+  capturaEtiqueta: string;
+  capturaAlt: string;
 }
 
 /** Enlace interno hacia la superficie pública de datos o hacia una página de
@@ -39,24 +35,18 @@ export interface EnlaceLanding {
 export interface SeccionLanding {
   h2: string;
   parrafos: string[];
-  bullets: string[];
-  icono: IconoLanding;
-  /** Vacío en las secciones que no tienen dónde seguir leyendo. */
-  enlaces?: EnlaceLanding[];
+  enlaces: EnlaceLanding[];
+}
+
+/** Una función del producto, por su nombre. */
+export interface FuncionLanding {
+  nombre: string;
+  texto: string;
 }
 
 export interface PreguntaLanding {
   pregunta: string;
   respuesta: string;
-}
-
-/** Tarjeta de la sección "Explorar". Vivía como JSX literal en `page.tsx`, que
- * es exactamente lo que este fichero existe para evitar. */
-export interface ExplorarLanding {
-  titulo: string;
-  texto: string;
-  href: string;
-  icono: IconoLanding;
 }
 
 export interface ContenidoLanding {
@@ -79,8 +69,8 @@ export interface ContenidoLanding {
   ultimosTitulo: string;
   ultimosFecha: string;
   ultimosEnlace: string;
-  /** Reclamo intermedio. El único punto de conversión estaba al final de la
-   *  página: quien ya estaba convencido a mitad no tenía dónde actuar. */
+  /** Reclamo tras las tres decisiones: quien ya está convencido no tiene que
+   *  recorrer la página para actuar. */
   ctaIntermedioTitulo: string;
   ctaIntermedioTexto: string;
   /** Cierre de los hubs públicos, que son las páginas por las que se entra
@@ -89,21 +79,18 @@ export interface ContenidoLanding {
   publicoCierreTitulo: string;
   publicoCierreTexto: string;
   pilaresTitulo: string;
+  /** No es opcional: la interfaz es real pero los expedientes y las empresas de
+   *  las imágenes son de demostración, y presentarlos como reales rompería la
+   *  regla de `landing.ts`. */
+  capturaNota: string;
   pilares: PilarLanding[];
   familiasTitulo: string;
-  /** Rótulos y alt de la única captura del producto. El alt va aquí y no en el
-   *  TSX porque es copy: lo lee un lector de pantalla y lo indexa Google como
-   *  cualquier otro texto. */
-  capturaTitulo: string;
-  capturaTexto: string;
-  capturaAlt: string;
-  capturaEtiqueta: string;
-  /** No es opcional: la interfaz es real pero los expedientes de la imagen son
-   *  de demostración, y presentarlos como reales rompería la regla de arriba. */
-  capturaNota: string;
+  /** Leyenda del mapa del hero, y el nombre de lo que cuenta en cada enlace. */
+  mapaEnPlazo: string;
   /** Etiquetas de la franja de cifras. Los números los da el backend; lo único
    *  que se escribe aquí es cómo se llaman, y ahí está el riesgo: una etiqueta
    *  generosa convierte un agregado honesto en una cifra inflada. */
+  franjaEnPlazo: string;
   franjaExpedientes: string;
   franjaComunidades: string;
   franjaCpv: string;
@@ -113,12 +100,15 @@ export interface ContenidoLanding {
    *  afirmar que el pipeline corrió cuando el dato no lo demuestra. */
   franjaActualizado: string;
   franjaNota: string;
-  secciones: SeccionLanding[];
+  flujo: SeccionLanding & { funciones: FuncionLanding[] };
+  dato: SeccionLanding;
   faqTitulo: string;
   faq: PreguntaLanding[];
   explorarTitulo: string;
   explorarTexto: string;
-  explorar: ExplorarLanding[];
+  /** Enlaces a los dos índices, que encabezan su lista. */
+  explorarCcaa: string;
+  explorarCpv: string;
   cierreTitulo: string;
   cierreTexto: string;
   cierreNota: string;

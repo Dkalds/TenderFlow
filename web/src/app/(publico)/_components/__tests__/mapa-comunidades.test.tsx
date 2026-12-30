@@ -19,6 +19,14 @@ describe("MapaComunidades", () => {
     expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
+  it("en la portada cuenta los concursos en plazo, no el total", () => {
+    render(<MapaComunidades ccaa={[{ ...CCAA[0], en_plazo: 7 }, CCAA[1]]} enPlazo />);
+
+    expect(screen.getByRole("link", { name: "Madrid: 7 concursos en plazo" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Galicia: 0 concursos en plazo" })).toBeInTheDocument();
+    expect(screen.getByText("Concursos en plazo")).toBeInTheDocument();
+  });
+
   it("junto a la lista no repite sus enlaces al teclado ni al lector de pantalla", () => {
     const { container } = render(<MapaComunidades ccaa={CCAA} junto />);
 
