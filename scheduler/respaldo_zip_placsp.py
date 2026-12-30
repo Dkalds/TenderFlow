@@ -19,10 +19,10 @@ vuelve a cero. Por qué 6 por defecto:
 - El ZIP se regenera **una vez al día**. Con una pasada cada 4 h, 6 pasadas son
   un día: caer antes, o en cada pasada mientras dure, reprocesaría el mismo
   fichero y se comería la ventana del carril para no traer nada nuevo.
-- Un feed sano no pasa 4 h sin una sola entrada: el cursor es la entrada más
-  reciente de **todo** el país, antes del filtro de tecnología, y en
-  condiciones normales va minutos por detrás. Un día entero parado no es un
-  falso positivo posible.
+- PLACSP genera el feed una vez al día, hacia las 20-21 h de Madrid (medido el
+  2026-12-30), así que lo normal son cinco pasadas seguidas sin avance. La
+  sexta puede ser un falso positivo si la tanda se retrasa o un domingo o festivo
+  sin ella: cuesta releer el ZIP y recorta a 15 min el ATOM de esa pasada.
 - El primer respaldo llega a las 24 h del congelamiento, antes de que el
   healthcheck dé el aviso de las 48 h. El aviso sigue saltando —el ATOM sigue
   roto y eso hay que verlo—; el respaldo solo acota cuánto dato se pierde.
