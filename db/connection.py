@@ -361,16 +361,23 @@ EXTRA_FLOAT_DIGITS = "3"
 #: ``hnsw.iterative_scan`` de cada sesión: el índice de ``documento_chunks`` sigue
 #: buscando hasta llenar el ``LIMIT``. Producción (pgvector 0.8.2) sirve ``off`` y
 #: el filtro se aplica sobre 40 vecinos: con un rango de importes, la búsqueda por
-#: significado devolvía 22 fragmentos de los 50 pedidos (medido el 2026-12-30).
+#: significado devolvía entre 11 y 34 fragmentos de los 50 pedidos.
 #: ``strict_order`` conserva el orden por distancia y es el defecto desde la 1.0.
 HNSW_ITERATIVE_SCAN = "strict_order"
+
+#: ``hnsw.max_scan_tuples``: hasta dónde sigue esa búsqueda. Medido en producción
+#: el 2026-12-30 (docs/sli-slo.md §8): con 400 el rango de importes llega a 50; con
+#: el defecto, 20000, un filtro que casi nada cumple pasaba de 25 s.
+#: shortcut: un ámbito muy estrecho sigue saliendo corto, subirlo si la tabla cabe en memoria.
+HNSW_MAX_SCAN_TUPLES = "400"
 
 
 def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], None]:
     """Callback ``configure`` del pool: fija los ajustes de sesión con ``SET``.
 
-    ``extra_float_digits`` (:data:`EXTRA_FLOAT_DIGITS`) y ``hnsw.iterative_scan``
-    (:data:`HNSW_ITERATIVE_SCAN`) van siempre: no dependen de ningún ajuste.
+    ``extra_float_digits`` (:data:`EXTRA_FLOAT_DIGITS`) y los dos de HNSW
+    (:data:`HNSW_ITERATIVE_SCAN`, :data:`HNSW_MAX_SCAN_TUPLES`) van siempre: no
+    dependen de ningún ajuste.
 
     Duplica a propósito lo que ``_pg_connect_kwargs`` ya pide por ``options``,
     porque **ese camino no está llegando a las conexiones de la API**. Con
@@ -410,6 +417,7 @@ def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], N
         ajustes: list[tuple[str, str]] = [
             ("extra_float_digits", EXTRA_FLOAT_DIGITS),
             ("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN),
+            ("hnsw.max_scan_tuples", HNSW_MAX_SCAN_TUPLES),
         ]
         if stmt_ms > 0:
             ajustes.append(("statement_timeout", str(stmt_ms)))

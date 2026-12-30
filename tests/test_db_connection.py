@@ -351,7 +351,11 @@ def test_configure_con_timeouts_desactivados_solo_fija_lo_incondicional(monkeypa
     conn = _FakeConn()
     conn_mod._make_pg_configure(read_only=False)(conn)
 
-    assert _ajustes(conn) == {"extra_float_digits": "3", "hnsw.iterative_scan": "strict_order"}
+    assert _ajustes(conn) == {
+        "extra_float_digits": "3",
+        "hnsw.iterative_scan": "strict_order",
+        "hnsw.max_scan_tuples": "400",
+    }
     assert conn.commits == 1
 
 

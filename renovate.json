@@ -112,7 +112,7 @@
       "automerge": true
     },
     {
-      "description": "A mano: lo que carga los modelos entrenados (un .pkl de otra versión puede no abrir o predecir otra cosa), credenciales y cifrado, y la capa de BD.",
+      "description": "A mano: lo que carga los modelos entrenados (un .pkl de otra versión puede no abrir o predecir otra cosa), credenciales y cifrado (httpx2 canjea el código de OAuth), y la capa de BD.",
       "matchManagers": ["pip-compile"],
       "matchPackageNames": [
         "scikit-learn",
@@ -129,6 +129,8 @@
         "bcrypt",
         "cryptography",
         "pyjwt",
+        "httpx2",
+        "httpcore2",
         "mcp",
         "psycopg",
         "psycopg-binary",
