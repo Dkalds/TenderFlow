@@ -164,8 +164,8 @@ cumple, no se hace: se abre una issue que diga qué falta.
 | Workflows | Los tests `test_unit_workflow*` en verde, permisos mínimos y ningún secreto en un paso que ejecute código de un PR |
 | Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR |
 | Borrar un test | Se borra con el código que probaba, y el PR lo nombra. Relajar uno para que pase, nunca |
-| Abrir PR e issues, cerrar los propios | Con la plantilla y la revisión de `revisor` escrita |
-| Fusionar un PR propio | Todos los checks en verde sobre su último commit, al día con `master`, sin hallazgos ni hilos abiertos, y la tarea incluía integrarlo |
+| Abrir PR e issues, cerrar los propios | Con la plantilla y la revisión de `revisor` escrita. Ni el PR ni sus commits llevan firma de Claude |
+| Fusionar un PR propio | Un hook activa el automerge al abrirlo: GitHub lo fusiona con los checks obligatorios en verde y al día con `master`. Con hallazgos sin resolver, o si el usuario quiere verlo antes, se abre en borrador |
 | Force-push | Solo con `--force-with-lease` en la rama propia |
 
 **Sigue siendo del propietario**, siempre: secretos, `.env*`, `.gitleaks.toml` y
