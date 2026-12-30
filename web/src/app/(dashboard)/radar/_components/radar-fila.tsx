@@ -11,14 +11,14 @@ import { RadarAcciones } from "./radar-acciones";
 import { accionRadar } from "./radar-decision";
 import type { Descarte } from "./radar-descarte-motivo";
 import { RadarScore } from "./radar-score";
-import { OCULTO_SI_ESTRECHA, RADAR_GRID, claseFondoBanda, urgency } from "./radar-shared";
+import { RADAR_GRID, urgency } from "./radar-shared";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
  * Una señal del Radar: fila de la tabla a partir de `lg`, ficha en columna por
  * debajo.
  *
- * **Es un solo árbol.** Los cuatro envoltorios de dentro agrupan la ficha móvil
+ * **Es un solo árbol.** Los envoltorios de dentro agrupan la ficha móvil
  * y se disuelven con `lg:contents`: a partir de `lg` sus hijos caen directos en
  * la rejilla, en el mismo orden que rotula la cabecera. Es lo que permite que
  * ficha y fila no puedan divergir — una segunda lista `lg:hidden` sí podría.
@@ -73,7 +73,10 @@ export function RadarFila({
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
+  const quien = [tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ");
   const { accion, generica } = accionRadar(tender, days);
+  // A menos de 56 px no caben dos líneas de título y la de datos.
+  const compacta = rowHeight < 56;
 
   return (
     <div
@@ -83,7 +86,7 @@ export function RadarFila({
       // ocupa dos líneas y recortarla a 44 px la dejaría sin nada.
       style={{ "--tf-radar-fila": `${rowHeight}px` } as React.CSSProperties}
       className={cn(
-        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 md:px-3.5 [@media(max-height:460px)]:gap-1 [@media(max-height:460px)]:py-1.5",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-4 py-3 md:px-3.5 [@media(max-height:460px)]:gap-1 [@media(max-height:460px)]:py-1.5",
         "lg:grid lg:h-[var(--tf-radar-fila)] lg:items-center lg:py-0",
         RADAR_GRID,
         // `/9` y no `/10` en la fila activa: es el tinte que mide
@@ -120,13 +123,14 @@ export function RadarFila({
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-y-0 left-0 w-0.5",
-          isActive ? claseFondoBanda(tender.band) : "bg-transparent",
+          isActive ? "bg-primary" : "bg-transparent",
         )}
       />
 
       <div className="flex min-w-0 items-center gap-3 lg:contents">
         <RadarScore
           tender={tender}
+          compacta={compacta}
           sinInspector={modo === "tarjeta"}
           descarte={descarte}
           onExplicacion={onExplicacion}
@@ -158,70 +162,65 @@ export function RadarFila({
                 </Badge>
               </Pista>
             )}
-            {/* Dos líneas en móvil, una en tabla (`line-clamp-1` en vez de `truncate` para que mande `lg:`). */}
+            {/* Dos líneas salvo en la fila compacta (`line-clamp-1` en vez de `truncate` para que mande `lg:`). */}
             <span
               className={cn(
-                "text-tf-body line-clamp-2 min-w-0 lg:line-clamp-1",
-                isActive ? "text-foreground font-semibold" : "font-medium",
+                "text-tf-body line-clamp-2 min-w-0 leading-tight font-medium",
+                compacta && "lg:line-clamp-1",
+                isActive && "text-foreground font-semibold",
               )}
             >
               {tender.titulo}
             </span>
           </div>
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
-              contenedor flex y la línea se cortaría a medias. La mono solo
-              para los códigos (expediente y CPV); la comunidad es una palabra.
-              La acción solo sale si es propia de esta señal (plazo, presupuesto,
-              órgano): «Revisar los avisos» en las doce filas no distinguía ninguna. */}
-          <div className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
+              contenedor flex y la línea se cortaría a medias. Va de lo que más
+              distingue a lo que menos: la acción, solo si es propia de esta señal
+              (plazo, presupuesto, órgano), y los códigos al final, que en la
+              tabla pueden cortarse porque los repite el inspector. En la ficha
+              no hay inspector al lado: llevan su propia línea. */}
+          <div className="text-tf-meta text-muted-foreground mt-0.5 block truncate">
             {!generica && (
               <>
                 <span className="text-foreground font-medium">{accion}</span> ·{" "}
               </>
             )}
-            <span className="font-mono">
+            {quien}
+            {/* Entre `lg` y `xl` la tecnología tiene columna (ver `RADAR_GRID`). */}
+            {tech ? (
+              <span className="lg:max-xl:hidden">
+                {quien && " · "}
+                {tech}
+              </span>
+            ) : null}
+            <span className="max-lg:hidden"> · </span>
+            <span className="text-tf-micro font-mono max-lg:block max-lg:truncate">
               {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {tender.ccaa ? <> · {tender.ccaa}</> : null}
-            {/* Desde `xl` la tecnología no tiene columna (el inspector anclado
-                se come el ancho, ver `RADAR_GRID`): va aquí, en texto. */}
-            {tech ? <span className="hidden xl:inline"> · {tech}</span> : null}
           </div>
         </div>
       </div>
 
-      {/* Órgano y tecnología son las dos columnas que se subordinan
-          en móvil: siguen ahí, en una línea secundaria bajo el
-          título, en vez de competir con score, plazo e importe. */}
-      <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
-        <span className={cn("text-tf-meta text-muted-foreground min-w-0 flex-1 truncate", OCULTO_SI_ESTRECHA)}>
-          {tender.organo_contratacion ?? "—"}
-        </span>
-
-        {/* `xl:hidden`: desde `xl` la rejilla no tiene esta columna y la
-            tecnología va en la línea del título. */}
+      <div className="hidden min-w-0 lg:max-xl:block">
         {tech ? (
-          <Badge
-            variant="info"
-            size="sm"
-            className="block max-w-[46%] flex-none justify-self-start truncate leading-5 lg:max-w-full xl:hidden"
-          >
+          <Badge variant="info" size="sm" className="block max-w-full justify-self-start truncate leading-5">
             {tech}
           </Badge>
         ) : (
-          <span className="text-tf-micro text-muted-foreground flex-none xl:hidden">—</span>
+          <span className="text-tf-micro text-muted-foreground">—</span>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3 lg:contents">
+      {/* En la ficha, importe, plazo y acciones comparten línea. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:contents">
         <span className="tf-tnum text-tf-body font-semibold lg:text-right">
           {formatCompactCurrency(tender.importe)}
         </span>
 
         <div className="flex flex-none flex-col items-end gap-1.5">
-          <span className={cn("tf-tnum text-tf-meta leading-none font-semibold", urg.texto)}>
+          <span className={cn("tf-tnum text-tf-body leading-none font-semibold", urg.texto)}>
             {days != null ? `${days} d` : "—"}
           </span>
           {/* La mecha se pinta ya en su valor: una transición entre dos
@@ -230,18 +229,18 @@ export function RadarFila({
             <span className={cn("block h-full", urg.fondo, urg.ancho)} />
           </span>
         </div>
-      </div>
 
-      <RadarAcciones
-        tender={tender}
-        isActive={isActive}
-        inerte={enTabla && !isActive}
-        conFicha={modo !== "anclado"}
-        onDismiss={() => onDismiss(tender)}
-        onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
-        onOpenPursuit={() => onOpenPursuit(tender)}
-        onOpenFicha={() => onOpenFicha(index)}
-      />
+        <RadarAcciones
+          tender={tender}
+          isActive={isActive}
+          inerte={enTabla && !isActive}
+          conFicha={modo !== "anclado"}
+          onDismiss={() => onDismiss(tender)}
+          onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
+          onOpenPursuit={() => onOpenPursuit(tender)}
+          onOpenFicha={() => onOpenFicha(index)}
+        />
+      </div>
     </div>
   );
 }

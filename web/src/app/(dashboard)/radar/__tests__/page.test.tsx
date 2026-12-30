@@ -271,6 +271,24 @@ describe("RadarPage", () => {
     expect(screen.queryByText(ausente)).not.toBeInTheDocument();
   });
 
+  it("«Orden» reordena la bandeja por el criterio elegido", () => {
+    radarState.data = {
+      items: [
+        tender({ id_externo: "LIC-1", titulo: "Mejor puntuada", score: 90, importe: 1000 }),
+        tender({ id_externo: "LIC-2", titulo: "Más cara", score: 40, importe: 900000 }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+    renderRadar();
+    const titulos = () =>
+      screen.getAllByRole("button", { name: /^Seleccionar / }).map((fila) => fila.getAttribute("aria-label"));
+    expect(titulos()).toEqual(["Seleccionar Mejor puntuada", "Seleccionar Más cara"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Orden" }), { target: { value: "importe" } });
+
+    expect(titulos()).toEqual(["Seleccionar Más cara", "Seleccionar Mejor puntuada"]);
+  });
+
   it("declara el alcance de la lista y dónde están las demás, con el mismo ámbito", () => {
     renderRadar();
 
@@ -489,6 +507,8 @@ describe("RadarPage", () => {
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
+    // Sin métrica de calidad tampoco hay acierto que enseñar.
+    expect(screen.queryByRole("button", { name: "Acierto del Radar" })).not.toBeInTheDocument();
   });
 
   it("sin perfil dice que la puntuación no mide encaje y lleva a completarlo", () => {
@@ -521,10 +541,11 @@ describe("RadarPage", () => {
     // La API doblada responde `{}`, sin `total`: «—» y no un «0» que afirmaría
     // que no hay compras anunciadas.
     renderRadar();
+    expect(screen.getByRole("combobox", { name: "Orden" })).toBeInTheDocument();
     pulsar(/^Próximas\s*—$/);
 
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Plazo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Orden" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Selecciona una señal/)).not.toBeInTheDocument();
     expect(await screen.findByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
   });
@@ -642,7 +663,7 @@ describe("RadarPage — foco y teclado", () => {
   });
 
   it.each([
-    ["un botón de la página", "Plazo"],
+    ["un botón de la página", "Solo elegibles"],
     ["un botón de la fila", "Descartar Fila uno"],
   ])("Intro sobre %s lo deja actuar y no abre además la ficha", (_caso, name) => {
     renderTresFilas();

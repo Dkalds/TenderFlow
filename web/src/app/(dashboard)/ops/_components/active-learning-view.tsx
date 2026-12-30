@@ -6,7 +6,7 @@
  * palabras y los votos sobre el asistente.
  *
  * Son apartados y no una pantalla seguida porque la cola llega a veinte
- * tarjetas: lo que fuera debajo no lo vería nadie, y lo que fuera encima la
+ * expedientes: lo que fuera debajo no lo vería nadie, y lo que fuera encima la
  * empujaría fuera de la pantalla. El estado de la cola vive aquí arriba, así
  * que cambiar de apartado no pierde lo marcado.
  *
@@ -20,7 +20,7 @@
  */
 
 import { useState } from "react";
-import { Segmented } from "@/components/console/panel";
+import { Panel, PanelTitle, Segmented } from "@/components/console/panel";
 import { AdminGuard } from "@/components/admin-guard";
 import { useActiveLearning, type ActiveLearning } from "../_hooks/use-active-learning";
 import { DiccionarioCard } from "./active-learning/diccionario-card";
@@ -52,7 +52,7 @@ function ActiveLearningContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="sr-only">Etiquetado</h1>
+        <h2 className="sr-only">Etiquetado</h2>
         <Segmented aria-label="Apartado de Etiquetado" value={apartado} options={APARTADOS} onChange={setApartado} />
       </div>
 
@@ -65,23 +65,41 @@ function ActiveLearningContent() {
 
 function Cola({ estado }: { estado: ActiveLearning }) {
   return (
-    <>
-      <LabelingStats
-        stats={estado.stats}
-        statsLoading={estado.statsLoading}
-        queueSize={estado.queueSize}
-        queueLoading={estado.queueLoading}
-      />
-
-      <ModelInfoCard
-        activeModel={estado.activeModel}
-        metric={estado.metric}
-        metricTrend={estado.metricTrend}
-        feedbacksSinceTrain={estado.feedbacksSinceTrain}
-        ultimaRegistrada={estado.ultimaRegistrada}
-      />
-
-      <LabelingQueue estado={estado} />
-    </>
+    // La cola primero: es el trabajo. Lo que la acompaña se consulta de vez en cuando.
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-4">
+        <LabelingQueue estado={estado} />
+      </div>
+      <aside aria-label="Contexto de la cola" className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
+        <LabelingStats
+          stats={estado.stats}
+          statsLoading={estado.statsLoading}
+          queueSize={estado.queueSize}
+          queueLoading={estado.queueLoading}
+        />
+        <ModelInfoCard
+          activeModel={estado.activeModel}
+          metric={estado.metric}
+          metricTrend={estado.metricTrend}
+          feedbacksSinceTrain={estado.feedbacksSinceTrain}
+          ultimaRegistrada={estado.ultimaRegistrada}
+        />
+        {estado.hasTechData && (
+          <Panel>
+            <PanelTitle title="Tecnologías en cola" as="h2" />
+            <dl className="text-tf-body space-y-1">
+              {Object.entries(estado.techCounts)
+                .sort(([, a], [, b]) => b - a)
+                .map(([tech, n]) => (
+                  <div key={tech} className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground min-w-0 truncate">{tech}</dt>
+                    <dd className="tf-tnum font-medium">{n}</dd>
+                  </div>
+                ))}
+            </dl>
+          </Panel>
+        )}
+      </aside>
+    </div>
   );
 }

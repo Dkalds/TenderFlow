@@ -1,15 +1,9 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
-import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
+import { BarrasRanking } from "@/components/charts/barras-ranking";
 import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
-import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCurrency, formatCompactCurrency } from "@/lib/utils";
 import type { Renovaciones } from "../../_hooks/use-renovaciones";
-
-/** Alto del gráfico, y el mismo que gastan el esqueleto y el vacío: así la
- *  página no salta cuando llega el dato ni cuando resulta que no hay. */
-const ALTO = 320;
 
 /**
  * Cartera en juego por empresa.
@@ -33,34 +27,24 @@ export function RenovacionesCartera({
   onRetry?: () => void;
 }) {
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle title="Cartera en juego por empresa" hint={`Las 10 con más importe que vence en ${meses} meses`} />
       {isLoading ? (
-        <PanelLoading height={ALTO} />
+        <PanelLoading height={300} />
       ) : error ? (
-        <PanelError
-          variant="inline"
-          title="No se pudo cargar la cartera en juego"
-          error={error}
-          onRetry={onRetry}
-          height={ALTO}
-        />
+        <PanelError variant="inline" title="No se pudo cargar la cartera en juego" error={error} onRetry={onRetry} />
       ) : topCartera.length === 0 ? (
-        <PanelEmpty
-          title="Ningún contrato vence en esta ventana"
-          hint="Amplía el horizonte para ver más."
-          height={ALTO}
-        />
+        <PanelEmpty title="Ninguna empresa con contratos que venzan en esta ventana" size="linea" />
       ) : (
-        <LienzoGrafico alto={ALTO}>
-          <BarChart accessibilityLayer data={topCartera} layout="vertical" margin={{ left: 120 }}>
-            <CartesianGrid horizontal={false} />
-            <XAxis type="number" tickFormatter={(v: number) => formatCompactCurrency(v)} fontSize={11} />
-            <YAxis type="category" dataKey="empresa" width={120} fontSize={11} />
-            <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Importe en juego"]} />
-            <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
-          </BarChart>
-        </LienzoGrafico>
+        <BarrasRanking
+          data={topCartera}
+          categoria="empresa"
+          valor="importe"
+          serie="Importe en juego"
+          formato={formatCompactCurrency}
+          detalle={(e) => formatCurrency(e.importe)}
+          anchoCategoria={150}
+        />
       )}
     </Panel>
   );

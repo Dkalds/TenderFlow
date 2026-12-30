@@ -543,7 +543,7 @@ sentence-transformers no se ha ejecutado: necesita el extra `[ml]`.
 2. *Manual Deploy → Clear build cache & deploy*. En el log del build tiene que salir
    `descargar_modelo_embeddings: sentence-transformers/…@e8f8c211… en /modelos/embeddings`; si
    sale «sin revisión», las variables no llegaron como build args.
-3. Encender la flag `busqueda_semantica` en Administración → Feature flags, primero solo para tu
+3. Encender la flag `busqueda_semantica` en Ops › Accesos y claves → Feature flags, primero solo para tu
    correo; cuándo abrirla a todos lo dice el [backlog](../IMPROVEMENT_BACKLOG.md). En el código está
    apagada por defecto; su estado en producción lo lleva [sli-slo.md](../sli-slo.md) § 8. Sin ella
    la búsqueda es solo por texto. Encendida para todos, cada domingo

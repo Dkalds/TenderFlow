@@ -1,23 +1,24 @@
-import type { ReactElement } from "react";
-import { describe, it, expect } from "vitest";
+import { cloneElement, type ReactElement } from "react";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CalendarioDowChart, CalendarioMonthlyChart } from "@/components/charts/calendario-charts";
 import { CalidadCompletenessChart } from "@/components/charts/calidad-datos-charts";
 import { CompetidoresMapaChart, type PuntoMapaCompetidor } from "@/components/charts/competitors-charts";
-import { GeografiaBarChart, GeografiaPieChart } from "@/components/charts/geografia-charts";
 import {
   OrganosAdjudicatariosChart,
   OrganosEstacionalidadChart,
   OrganosMapaChart,
   type PuntoMapaOrgano,
 } from "@/components/charts/organos-charts";
-import {
-  TecnologiasBarChart,
-  TecnologiasDonutChart,
-  TecnologiasEvolutionChart,
-  TecnologiasGeoBarChart,
-} from "@/components/charts/tecnologias-charts";
+import { TecnologiasEvolutionChart } from "@/components/charts/tecnologias-charts";
 import { WaterfallChart } from "@/components/charts/waterfall-chart";
+
+// jsdom no mide: sin un tamaño fijo Recharts no dibuja nada.
+vi.mock("recharts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("recharts")>()),
+  ResponsiveContainer: ({ children }: { children: ReactElement<{ width: number; height: number }> }) =>
+    cloneElement(children, { width: 600, height: 340 }),
+}));
 
 const nada = () => {};
 type Medianas = [number, number] | [null, null];
@@ -44,24 +45,6 @@ const mapaOrganos = ([x, y]: Medianas) => (
   <OrganosMapaChart puntos={ORGANOS} medianaCount={x} medianaImporte={y} onOrganoClick={nada} />
 );
 
-const CCAA = [
-  { ccaa: "Madrid", count: 100, importe: 900_000, pct: 40 },
-  { ccaa: "Cataluña", count: 80, importe: 700_000, pct: 30 },
-];
-const TECHS = ["IA", "Cloud"];
-const TECNOLOGIAS = TECHS.map((tecnologia) => ({
-  tecnologia,
-  count: 30,
-  importe: 500_000,
-  importe_medio: 16_000,
-  pct: 40,
-  pct_adjudicado: 20,
-  _color: "#4f46e5",
-}));
-const EVOLUCION = [
-  { mes: "Ene", IA: 5, Cloud: 3 },
-  { mes: "Feb", IA: 8, Cloud: 6 },
-];
 // Los tres tramos de color: >= 90, >= 70 y el resto.
 const COMPLETITUD = [95, 78, 42].map((pct) => ({ columna: `columna ${pct}`, pct }));
 
@@ -74,25 +57,31 @@ const GRAFICOS: Record<string, ReactElement> = {
   "competidores por clientes": mapaCompetidores("clientes", [3, 50]),
   "un competidor solo, sin medianas": mapaCompetidores("precio", [null, null], [competidor("A")]),
   "competidores sin puntos": mapaCompetidores("precio", [null, null], []),
-  "barras por comunidad": <GeografiaBarChart data={CCAA} />,
-  "barras por comunidad que filtran": <GeografiaBarChart data={CCAA} onSelect={nada} />,
-  "tarta por comunidad": <GeografiaPieChart data={CCAA} />,
-  "tarta por comunidad que filtra": <GeografiaPieChart data={CCAA} onSelect={nada} />,
   "mapa de órganos con medianas y cuadrantes": mapaOrganos([96, 61_400_000]),
   "mapa de órganos sin medianas": mapaOrganos([null, null]),
   adjudicatarios: <OrganosAdjudicatariosChart data={[{ nombre: "Indra", count: 12, importe: 18_200_000 }]} />,
   estacionalidad: <OrganosEstacionalidadChart data={[{ mes_numero: 11, count: 12 }]} height={150} />,
-  "evolución por volumen": <TecnologiasEvolutionChart data={EVOLUCION} techs={TECHS} trendMetric="count" />,
-  "evolución por importe": <TecnologiasEvolutionChart data={EVOLUCION} techs={TECHS} trendMetric="importe" />,
-  "tecnologías por volumen": <TecnologiasBarChart data={TECNOLOGIAS} metrica="count" />,
-  "tecnologías por importe": <TecnologiasBarChart data={TECNOLOGIAS} metrica="importe" />,
-  "reparto de tecnologías": <TecnologiasDonutChart data={TECNOLOGIAS} />,
-  "tecnologías por comunidad": <TecnologiasGeoBarChart data={[{ ccaa: "Madrid", IA: 10, Cloud: 6 }]} techs={TECHS} />,
 };
 
 it.each(Object.entries(GRAFICOS))("%s: se pinta sin caer en su frontera de error", (_nombre, grafico) => {
   render(grafico);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+describe("TecnologiasEvolutionChart", () => {
+  const data = [
+    { mes: "2026-01", Otras: 9, IA: 5, Cloud: 3 },
+    { mes: "2026-02", Otras: 7, IA: 8, Cloud: 6 },
+  ];
+
+  it.each(["count", "importe"] as const)("con %s, la leyenda sigue el orden recibido y «Otras» cierra", (metrica) => {
+    const { container } = render(
+      <TecnologiasEvolutionChart data={data} techs={["Otras", "IA", "Cloud"]} trendMetric={metrica} />,
+    );
+    const leyenda = [...container.querySelectorAll(".recharts-legend-item-text")].map((n) => n.textContent);
+    expect(leyenda).toEqual(["IA", "Cloud", "Otras"]);
+    expect(container.querySelectorAll(".recharts-area-area")).toHaveLength(3);
+  });
 });
 
 describe("WaterfallChart", () => {

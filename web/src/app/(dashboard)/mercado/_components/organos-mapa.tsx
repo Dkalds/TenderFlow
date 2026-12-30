@@ -13,6 +13,7 @@
 
 import dynamic from "next/dynamic";
 
+import { Muestra } from "@/components/console/dibujos";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { ALTO_MAPA } from "@/components/charts/alturas";
@@ -42,16 +43,17 @@ export function OrganosMapa({
   isLoading: boolean;
   onOrganoClick: (organo: string) => void;
 }) {
-  const conMedianas = medianas.count != null && medianas.importe != null;
+  // La misma condición con la que el gráfico pinta los cuadrantes.
+  const conMedianas = medianas.count != null && medianas.importe != null && medianas.count > 0 && medianas.importe > 0;
   // Los ejes son logarítmicos y no tienen cero: un órgano sin importe conocido
   // no se puede situar. Se dice cuántos quedan fuera en vez de esconderlos.
   const dibujables = puntos.filter((p) => p.count > 0 && p.importe > 0);
   const sinImporte = puntos.length - dibujables.length;
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle
         title="Mapa de compradores"
-        hint="licitaciones e importe de cada órgano, en escala logarítmica"
+        hint="Licitaciones en horizontal e importe en vertical, en escala logarítmica"
         actions={
           filtrado ? (
             <Badge variant="neutral" size="sm">
@@ -63,7 +65,7 @@ export function OrganosMapa({
       {isLoading ? (
         <PanelLoading height={ALTO_MAPA} />
       ) : dibujables.length === 0 ? (
-        <PanelEmpty title="Ningún órgano" hint={VACIO} height={ALTO_MAPA} />
+        <PanelEmpty title="Ningún órgano" hint={VACIO} size="sm" />
       ) : (
         <>
           <OrganosMapaChart
@@ -81,20 +83,27 @@ export function OrganosMapa({
             </li>
             <li className="flex items-center gap-1.5">
               <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
-                <circle cx="5" cy="5" r="3" fill="hsl(var(--primary))" stroke="hsl(var(--primary))" strokeWidth="1.5" />
+                <circle cx="5" cy="5" r="4" fill={CHART_SERIES[0]} stroke="hsl(var(--foreground))" strokeWidth="1.5" />
               </svg>
               Seleccionado
             </li>
             {conMedianas && (
-              <li className="flex items-center gap-1.5">
-                <svg aria-hidden="true" className="h-2.5 w-4 flex-none" viewBox="0 0 16 10">
-                  <line x1="0" y1="5" x2="16" y2="5" stroke="currentColor" strokeDasharray="3 2" />
-                </svg>
-                Medianas de los {formatNumber(puntos.length)} órganos:{" "}
-                <span className="tf-tnum">
-                  {formatNumber(medianas.count)} licitaciones y {formatCurrency(medianas.importe)}
-                </span>
-              </li>
+              <>
+                {/* El rótulo del cuadrante no cabe dentro del dibujo por debajo de `lg`: aquí se lee siempre. */}
+                <li className="flex items-center gap-1.5">
+                  <Muestra color="hsl(var(--chart-1) / 0.15)" />
+                  Grandes compradores: más licitaciones y más importe que la mediana
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <svg aria-hidden="true" className="h-2.5 w-4 flex-none" viewBox="0 0 16 10">
+                    <line x1="0" y1="5" x2="16" y2="5" stroke="currentColor" strokeDasharray="3 2" />
+                  </svg>
+                  Medianas de los {formatNumber(puntos.length)} órganos:{" "}
+                  <span className="tf-tnum">
+                    {formatNumber(medianas.count)} licitaciones y {formatCurrency(medianas.importe)}
+                  </span>
+                </li>
+              </>
             )}
             {sinImporte > 0 && (
               <li>

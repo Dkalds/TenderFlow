@@ -66,10 +66,10 @@ const ICONO_TIPO: Record<TipoResultado, LucideIcon> = {
  * grupo es un rótulo de dato (sans a 11 px, en frase) y cada fila un destino.
  */
 const GRUPO =
-  "px-1 text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-tf-micro [&_[cmdk-group-heading]]:font-medium";
+  "px-1 text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-tf-micro [&_[cmdk-group-heading]]:font-medium";
 const FILA =
   "flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-tf-body text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground";
-/** Icono de fila: gris. El naranja es de la acción y la selección, no de la decoración. */
+/** Icono de fila: gris. El color es de la acción y la selección, no de la decoración. */
 const ICONO_FILA = "h-4 w-4 flex-none text-muted-foreground";
 
 const IconoBuscar = ICONO_CONCEPTO.buscar;
@@ -301,7 +301,8 @@ function CommandPaletteInner() {
         className="border-border bg-popover text-popover-foreground relative z-10 w-full max-w-xl overflow-hidden rounded-xl border shadow-lg"
         loop
       >
-        <div className="border-divider flex items-center gap-2 border-b px-3">
+        {/* El foco se dice en la fila entera: el recuadro del campo quedaba suelto dentro de ella. */}
+        <div className="border-divider focus-within:border-ring flex items-center gap-3 border-b-2 px-4">
           {/* Es un buscador: lupa, no destello. */}
           <IconoBuscar className={ICONO_FILA} aria-hidden="true" />
           <Command.Input
@@ -309,7 +310,7 @@ function CommandPaletteInner() {
             value={search}
             onValueChange={setSearch}
             placeholder="Buscar páginas, acciones o id de licitación…"
-            className="text-campo placeholder:text-muted-foreground h-12 w-full bg-transparent outline-none focus-visible:outline-none"
+            className="text-campo placeholder:text-muted-foreground h-13 w-full bg-transparent focus-visible:outline-none!"
           />
           <Kbd className="text-muted-foreground hidden px-1.5 sm:inline-flex">Esc</Kbd>
         </div>
@@ -342,7 +343,9 @@ function CommandPaletteInner() {
                 >
                   <IconoBuscar className={ICONO_FILA} aria-hidden="true" />
                   {/* Texto libre, no un código: en sans y entre comillas latinas. */}
-                  Buscar <span className="font-medium">«{idQuery}»</span> en licitaciones
+                  <span className="min-w-0 truncate">
+                    Buscar <span className="font-medium">«{idQuery}»</span> en licitaciones
+                  </span>
                 </Command.Item>
               )}
             </Command.Group>

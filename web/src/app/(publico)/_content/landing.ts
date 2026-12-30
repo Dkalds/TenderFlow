@@ -24,11 +24,11 @@
  * mudado a las tres páginas de evidencia —/cobertura, /metodologia y
  * /seguridad—, que ahora sí se enlazan desde aquí.
  *
- * El presupuesto vigente es **1.119 palabras visibles y un titular de 56
- * caracteres**, medidos, no estimados. Son números altos para una landing de
- * consumo y deliberados para ésta: el producto se vende explicando qué mide y
- * qué no, y una portada de cuatro frases obligaría a prometer en vez de
- * demostrar. Lo que se recortó fue jerga y repetición, no argumento. Antes de
+ * El presupuesto vigente es **este texto y un titular de 56 caracteres**: con
+ * los anuncios, los índices y el formulario, la página pinta unas 1.400 palabras
+ * (medido el 2026-12-30 con datos de demostración). Es mucho para una landing de
+ * consumo y deliberado para ésta: el producto se vende explicando qué mide y qué
+ * no, y una portada de cuatro frases obligaría a prometer en vez de demostrar. Lo que se recortó fue jerga y repetición, no argumento. Antes de
  * añadir un párrafo, mira si su sitio es una de las tres páginas de evidencia.
  *
  * TERCERA: **una sola voz**. Se tutea al lector de principio a fin. El texto
@@ -43,7 +43,6 @@
  * arquitectura v2).
  */
 
-import { FAMILIAS_LANDING } from "./landing-familias";
 import type { ContenidoLanding } from "./landing-tipos";
 
 export const CONTENIDO: ContenidoLanding = {
@@ -96,7 +95,6 @@ export const CONTENIDO: ContenidoLanding = {
     "llega con su score de oportunidad, la baja de referencia de su segmento y quién " +
     "se lleva normalmente ese tipo de contrato.",
 
-  pilaresKicker: "Cómo funciona",
   pilaresTitulo: "Tres decisiones sobre un mismo mercado",
   pilares: [
     {
@@ -125,12 +123,11 @@ export const CONTENIDO: ContenidoLanding = {
     },
   ],
 
-  // Única enumeración de las familias en toda la página (canon: config/keywords.py).
+  // La enumeración está en `landing-familias.ts` (canon: config/keywords.py).
   familiasTitulo:
     "Solo entra el expediente con señal de tecnología: trece familias de fabricante y doce " +
     "categorías de TI —también en catalán, euskera y gallego—, más los servicios TI y " +
     "software (CPV 48 y 72) de PLACSP y TED.",
-  familias: FAMILIAS_LANDING,
 
   capturaTitulo: "La bandeja de cada mañana",
   capturaTexto:
@@ -157,7 +154,6 @@ export const CONTENIDO: ContenidoLanding = {
   // hace de verdad, y termina donde está la respuesta larga.
   secciones: [
     {
-      kicker: "Qué entra",
       icono: "corpus",
       h2: "Un radar tecnológico, no un censo de toda la contratación pública",
       parrafos: [
@@ -176,7 +172,6 @@ export const CONTENIDO: ContenidoLanding = {
       ],
     },
     {
-      kicker: "De dónde sale",
       icono: "scoring",
       h2: "Cada número dice de dónde sale, y cuándo no hay bastante para decirlo",
       parrafos: [
@@ -191,7 +186,6 @@ export const CONTENIDO: ContenidoLanding = {
       enlaces: [{ texto: "Cómo se calcula cada señal, y cuándo se declara insuficiente", href: "/metodologia" }],
     },
     {
-      kicker: "Qué haces con ello",
       icono: "flujo",
       h2: "Del pliego al go/no-go, sin salir del expediente",
       parrafos: [
@@ -207,7 +201,6 @@ export const CONTENIDO: ContenidoLanding = {
     },
   ],
 
-  faqKicker: "FAQ",
   faqTitulo: "Preguntas frecuentes",
   // Solo lo que el cuerpo de la página no responde, y en menos de sesenta
   // palabras cada una. Las dos últimas son las que todo comprador pregunta: que

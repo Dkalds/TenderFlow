@@ -11,12 +11,8 @@
  * caminos de entrada y sus errores viven en `_hooks/use-login-form.ts`, y cada
  * bloque del panel en `_components/`.
  *
- * La composición es la de la portada (decisión D4, 2026-09-26): texto a la
- * izquierda, formulario en un panel sólido a la derecha y el logo enlazado a
- * `/`. La retícula, el halo y la tarjeta de cristal centrada se fueron con ella
- * (el porqué, en `puerta.tsx`). El fondo animado de partículas, que volvió el
- * 2026-10-04, se retira otra vez el 2026-12-05 por decisión del dueño: era el
- * último motivo de plantilla «tech» y el login vuelve a ser la portada en calma.
+ * La otra mitad de la pantalla —la marca y el mapa, sin fondo animado— la monta
+ * el layout desde el servidor (`marco-puerta.tsx`).
  */
 
 import { lazy, Suspense } from "react";
@@ -89,10 +85,5 @@ function LoginPageContent() {
     );
   }
 
-  // Sin "tiempo real" en el lede: la ingesta es cada cuatro horas y el propio
-  // FAQ de la portada lo dice; el copy público no promete lo que el producto no
-  // hace.
-  return (
-    <Puerta titulo="Entra en TenderFlow" lede="El radar de licitaciones TI del sector público español." panel={panel} />
-  );
+  return <Puerta titulo="Entra en TenderFlow" panel={panel} />;
 }

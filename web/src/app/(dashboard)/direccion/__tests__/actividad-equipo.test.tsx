@@ -4,7 +4,7 @@
  * nombre legible ni actor.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
 
@@ -124,6 +124,32 @@ describe("ActividadEquipo", () => {
     expect(screen.queryByText(/^Resultado:/)).toBeNull();
     // Dos días distintos, dos encabezados.
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+  });
+
+  it("lo seguido de una persona en una oportunidad se nombra una vez y no pierde ningún paso ni su hora", async () => {
+    const enLaMisma = { pursuit_id: 100, titulo: "Servicio SAP" };
+    const etapa = { campo: "status", desde: "preparing", hasta: "submitted" };
+    apiGet.mockResolvedValue(
+      pagina([
+        item(5, { ...enLaMisma, cambios: [etapa] }),
+        item(4, { ...enLaMisma, evento: "checklist_evaluated", cuando: "2026-09-08T19:10:00+00:00" }),
+        item(3, { ...enLaMisma, actor: "Luis Pérez", evento: "pursuit.created" }),
+        // Dos cuentas de baja pueden ser dos personas: no se juntan.
+        item(2, { ...enLaMisma, actor: null }),
+        item(1, { ...enLaMisma, actor: null }),
+      ]),
+    );
+    pintar();
+
+    const pasos = within(await screen.findByRole("list", { name: "Paso a paso" }));
+    expect(pasos.getByText("movió")).toBeInTheDocument();
+    expect(pasos.getByText("Etapa: Preparando oferta → Presentada")).toBeInTheDocument();
+    expect(pasos.getByText("evaluó el go/no-go")).toBeInTheDocument();
+    const horas = [...document.querySelectorAll("time")].map((hora) => hora.getAttribute("datetime"));
+    expect(horas).toHaveLength(5);
+    expect(new Set(horas).size).toBe(2);
+    expect(screen.getAllByText("Ana López")).toHaveLength(1);
+    expect(screen.getAllByText("Alguien del equipo")).toHaveLength(2);
   });
 });
 

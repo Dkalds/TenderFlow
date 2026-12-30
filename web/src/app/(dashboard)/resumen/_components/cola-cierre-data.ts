@@ -17,7 +17,7 @@ export function filasQueCaben(altoPx: number, minimo = VISIBLES): number {
   return Math.max(minimo, Math.floor(altoPx / ALTO_FILA_PX));
 }
 
-/** La ventana de la cola, en horas: el 100 % de la barra de cada fila. */
+/** La ventana de la cola, en horas: el ancho entero del reloj. */
 export const VENTANA_HORAS = 48;
 
 export interface FilaCierre {

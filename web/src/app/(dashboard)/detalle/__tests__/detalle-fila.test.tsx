@@ -12,13 +12,19 @@ import type { MergedRow } from "../_hooks/detalle-table-model";
 vi.mock("@/hooks/use-meta-filters", () => ({
   useMetaFilters: () => ({
     data: {
-      procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }],
+      procedimiento: [
+        {
+          codigo: "1",
+          etiqueta: "Abierto",
+          descripcion: "Cualquier empresa puede presentar oferta.",
+        },
+      ],
     },
   }),
 }));
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => <button type="button">Añadir a favoritos</button> }));
 
-import { COLUMNS } from "../_components/detalle-columnas";
+import { COLUMNS, columnasDe } from "../_components/detalle-columnas";
 import { DetalleFila } from "../_components/detalle-fila";
 
 const FILA = {
@@ -39,7 +45,7 @@ const FILA = {
   band: "Atractiva",
 } as unknown as MergedRow;
 
-function pintar(cambios: Partial<MergedRow> = {}) {
+function pintar(cambios: Partial<MergedRow> = {}, vista: { compact?: boolean; conFicha?: boolean } = {}) {
   const handlers = { onOpen: vi.fn(), onToggleCcaa: vi.fn(), onToggleTecnologia: vi.fn() };
   render(
     <table>
@@ -56,6 +62,7 @@ function pintar(cambios: Partial<MergedRow> = {}) {
           atenuada={false}
           onToggleSelect={vi.fn()}
           {...handlers}
+          {...vista}
         />
       </tbody>
     </table>,
@@ -77,7 +84,6 @@ describe("DetalleFila", () => {
       `pub. ${formatDate("2026-10-27")}`,
       // El procedimiento, con su etiqueta legible del catálogo de `/meta/filters`.
       "Abierto",
-      "24 d para cierre",
     ]) {
       expect(en.getByText(texto)).toBeInTheDocument();
     }
@@ -109,6 +115,32 @@ describe("DetalleFila", () => {
     const celda = pintar({ estado: null }).en.getAllByRole("cell")[6];
     expect(celda).toHaveAccessibleName(/^Estado:/);
     expect(within(celda).getByText("Estado:")).toHaveClass("sr-only", "md:hidden");
+  });
+
+  it("da a la fecha límite columna propia, y pinta el score en su cota sin repetir la banda a la vista", () => {
+    const celdas = pintar().en.getAllByRole("cell");
+    expect(celdas[5]).toHaveTextContent(/24 d para cierre$/);
+    const score = celdas[COLUMNS.length - 1];
+    expect(score.querySelector("[data-slot=cota-score]")).toHaveTextContent(/^72$/);
+    expect(within(score).getByText("Atractiva")).toHaveClass("sr-only");
+  });
+
+  it("en compacta queda en una línea: expediente, CPV y publicación solo en la tarjeta del móvil", () => {
+    const { fila, en } = pintar({}, { compact: true });
+    expect(fila).toHaveClass("h-9");
+    const codigos = en.getByText(/^pub\./).parentElement;
+    expect(codigos).toHaveTextContent(/CPV/);
+    expect(codigos).toHaveClass("md:hidden");
+    expect(codigos).not.toHaveClass("max-md:hidden");
+    expect(en.getByRole("button", { name: "Filtrar por Murcia" })).toBeInTheDocument();
+  });
+
+  it("con la ficha al lado deja tres celdas de dato, con el plazo bajo el importe", () => {
+    const { en } = pintar({}, { conFicha: true });
+    const celdas = en.getAllByRole("cell");
+    expect(celdas).toHaveLength(columnasDe(true).length);
+    expect(celdas[3]).toHaveTextContent(/942\.990\s€24 d para cierre$/);
+    expect(en.queryByText("Publicada")).toBeNull();
   });
 
   it("pinta el día de Madrid, no el del servidor: si difieren, la página no hidrata", () => {

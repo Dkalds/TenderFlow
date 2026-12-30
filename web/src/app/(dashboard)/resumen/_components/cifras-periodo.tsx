@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
+import { EMPTY, formatNumber, formatPercent } from "@/lib/utils";
 
 /**
  * Las cifras del periodo — lo publicado en 30 días y lo que se puso en juego.
@@ -54,10 +54,11 @@ export function CifrasPeriodo() {
             </span>
           )}
           {delta != null && (
-            <span className={cn("tf-tnum text-tf-meta font-medium", delta >= 0 ? "text-success" : "text-destructive")}>
+            // Neutro: que el mercado publique más o menos no es bueno ni malo.
+            <span className="tf-tnum text-tf-body text-muted-foreground font-medium">
               {delta >= 0 ? "+" : ""}
               {formatPercent(delta)}
-              <span className="sr-only"> frente a los 30 días previos</span>
+              <span className="font-normal max-sm:sr-only"> frente a los 30 días previos</span>
             </span>
           )}
         </dd>

@@ -19,7 +19,8 @@ export function GrafanaCard() {
 
   return (
     <Panel>
-      <PanelTitle title="Métricas en Grafana" hint="Las series de Prometheus, con más detalle" />
+      <PanelTitle title="Métricas en Grafana" as="h2" />
+      <p className="text-tf-body text-muted-foreground mb-3">Las series de Prometheus, con más detalle.</p>
       {grafanaUrl ? (
         <Button asChild size="sm">
           <a href={grafanaUrl} target="_blank" rel="noopener noreferrer">

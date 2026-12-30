@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listarLicitaciones } from "@/lib/publico-api";
-import { cn, formatNumber } from "@/lib/utils";
+import { nombreEnMapa } from "@/components/charts/mapa-espana";
 import { migasJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { CCAA_SIN_ASIGNAR, rutaHubCcaa } from "@/lib/slug";
+import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagina";
+import { Costa } from "./costa";
 import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
 import { CierrePublico } from "./cierre-publico";
 import { metadatosPublicos } from "./metadatos-publicos";
-import { KICKER, TITULO_PAGINA } from "./piel-publica";
 
 /**
  * Hub de licitaciones por comunidad autónoma.
@@ -75,6 +76,7 @@ export async function paginaHubCcaa(ccaa: string, pagina: number) {
   if (licitaciones.length === 0) notFound();
 
   const nombre = nombreDesdeSlug(ccaa);
+  const enMapa = nombreEnMapa(licitaciones[0].ccaa ?? "");
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre, ruta: rutaHubCcaa(ccaa) },
@@ -84,21 +86,25 @@ export async function paginaHubCcaa(ccaa: string, pagina: number) {
     <>
       <JsonLd datos={migasJsonLd(migas)} />
 
-      <div className="mx-auto w-full max-w-5xl px-6 py-12">
-        {/* El rótulo de toda la superficie pública, con el total al lado: sin
-            icono ni píldora. El total lo da el endpoint del listado; aquí no
-            se cuenta nada. */}
-        <p className={KICKER}>
-          Por comunidad autónoma · <span className="tf-tnum">{formatNumber(total)}</span> publicadas
-        </p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones de tecnología en {nombre}</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
+      <BandaPagina
+        titulo={`Licitaciones de tecnología en ${nombre}`}
+        lado={<Costa tierra comunidad={enMapa} className="hidden lg:block" />}
+      >
+        <EntradaBanda>
           Concursos públicos con componente de tecnología enterprise publicados por órganos de contratación{" "}
           {nombre === "sin comunidad autónoma asignada" ? "sin comunidad asignada en la fuente" : `de ${nombre}`}. Cada
           ficha enlaza al anuncio original del perfil del contratante.
-        </p>
+        </EntradaBanda>
+        <TotalBanda total={total} />
+      </BandaPagina>
 
-        <ListadoLicitaciones licitaciones={licitaciones} jsonLdNombre={`Licitaciones en ${nombre}`} />
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <ListadoLicitaciones
+          licitaciones={licitaciones}
+          jsonLdNombre={`Licitaciones en ${nombre}`}
+          omitir={[enMapa]}
+          className={HOJA_BANDA}
+        />
 
         <Paginacion base={rutaHubCcaa(ccaa)} paginaActual={pagina} total={total} porPagina={POR_PAGINA} />
 

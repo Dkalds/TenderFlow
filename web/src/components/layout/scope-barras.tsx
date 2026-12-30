@@ -1,14 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Info, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import { Info, Redo2, RotateCcw, Undo2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Diferido } from "@/components/ui/carga-diferida";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ScopeChip, type Chip } from "@/components/layout/scope-chips";
 import { VistasDiferidas } from "@/components/layout/menus-diferidos";
+import { ICONO_CONCEPTO } from "@/lib/iconos";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
+
+const IconoBuscar = ICONO_CONCEPTO.buscar;
+const IconoFiltrar = ICONO_CONCEPTO.filtrar;
 
 /**
  * Las dos ramas de contenido de la barra de ámbito (`scope-bar.tsx`): la de
@@ -27,7 +31,7 @@ export function BotonAnadir({ className, ...props }: React.ComponentProps<"butto
       type="button"
       aria-haspopup="dialog"
       className={cn(
-        "border-border text-tf-meta text-muted-foreground hover:border-primary-line-strong hover:text-foreground inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md border border-dashed bg-transparent px-2.5 font-medium transition-colors md:h-6.5",
+        "text-tf-meta border-primary-line bg-card text-primary hover:border-primary-line-strong hover:bg-accent inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 font-medium transition-colors md:h-7",
         className,
       )}
       {...props}
@@ -40,8 +44,29 @@ export function BotonAnadir({ className, ...props }: React.ComponentProps<"butto
 const cargarPopoverEditor = () =>
   import("@/components/layout/popover-editor-ambito").then((modulo) => modulo.PopoverEditorAmbito);
 
-/** 32 px en móvil (diana para el pulgar, como el botón `sm`) y 24 desde `md`. */
-const NAV_BUTTON = "grid size-8 place-items-center rounded-md border transition-colors md:size-6";
+/** Deshacer o rehacer el ámbito. */
+function BotonHistorial({
+  nombre,
+  icono: Icono,
+  activo,
+  onClick,
+}: {
+  nombre: string;
+  icono: LucideIcon;
+  activo: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" onClick={onClick} disabled={!activo} aria-label={nombre}>
+          <Icono aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{nombre}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /**
  * «Buscar» abre la paleta. El atajo se enseña en un `<kbd>` que el lector de
@@ -70,11 +95,16 @@ export function BotonBuscar({
       // Por debajo de `md` «Buscar» vive en la barra superior (`console-rail.tsx`):
       // aquí, al final de una barra que se desplaza en horizontal, quedaba fuera
       // de la pantalla.
-      className={cn("text-muted-foreground hover:text-foreground hidden flex-none md:inline-flex", className)}
+      // Con forma de campo, que es lo que abre: ancho y con el rótulo a la
+      // izquierda. Es lo que cede sitio cuando la barra lleva varios chips.
+      className={cn(
+        "text-muted-foreground hover:text-foreground hidden w-72 min-w-32 shrink justify-start md:inline-flex",
+        className,
+      )}
     >
+      <IconoBuscar aria-hidden="true" />
       Buscar
-      {/* Sin teclado no hay atajo que enseñar: por debajo de `md` se oculta. */}
-      <Kbd aria-hidden="true" className="hidden md:inline-flex">
+      <Kbd aria-hidden="true" className="ml-auto">
         ⌘K
       </Kbd>
     </Button>
@@ -170,7 +200,10 @@ export function BarraConAmbito({
   const { canUndo, canRedo, undo, redo } = historial;
   return (
     <>
-      <span className="text-tf-meta text-muted-foreground flex-none font-medium">Ámbito</span>
+      <span className="text-tf-body flex flex-none items-center gap-1.5 font-semibold">
+        <IconoFiltrar className="text-primary h-4 w-4" aria-hidden="true" />
+        Ámbito
+      </span>
 
       {/* Nunca más estrecho que sus chips (`min-w-max`): si la barra no cabe
           —a 375 px siempre; en escritorio, con varios chips o con uno y el
@@ -211,44 +244,8 @@ export function BarraConAmbito({
           empujaba «+ Añadir» con su editor abierto. */}
       {(canUndo || canRedo) && (
         <div className="flex flex-none items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={undo}
-                disabled={!canUndo}
-                aria-label="Deshacer cambio de ámbito"
-                className={cn(
-                  NAV_BUTTON,
-                  canUndo
-                    ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
-                    : "border-divider-subtle text-muted-foreground/40 cursor-default",
-                )}
-              >
-                <Undo2 className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Deshacer cambio de ámbito</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={redo}
-                disabled={!canRedo}
-                aria-label="Rehacer cambio de ámbito"
-                className={cn(
-                  NAV_BUTTON,
-                  canRedo
-                    ? "border-border text-muted-foreground hover:text-foreground cursor-pointer"
-                    : "border-divider-subtle text-muted-foreground/40 cursor-default",
-                )}
-              >
-                <Redo2 className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Rehacer cambio de ámbito</TooltipContent>
-          </Tooltip>
+          <BotonHistorial nombre="Deshacer cambio de ámbito" icono={Undo2} activo={canUndo} onClick={undo} />
+          <BotonHistorial nombre="Rehacer cambio de ámbito" icono={Redo2} activo={canRedo} onClick={redo} />
         </div>
       )}
 
@@ -276,14 +273,14 @@ export function BarraConAmbito({
 
       <div className="flex-1" />
 
-      {/* En móvil, solo el recuento: la fecha de actualización empujaba las
-          vistas guardadas fuera de la pantalla. */}
+      {/* Por debajo de `lg`, solo el recuento: la fecha de actualización empujaba
+          la campana fuera de la pantalla. */}
       <div className="text-tf-meta text-muted-foreground flex flex-none items-center gap-1.5">
-        <span className="tf-tnum">{recuento}</span>
-        <span aria-hidden="true" className="hidden sm:inline">
+        <span className="tf-tnum text-foreground font-semibold">{recuento}</span>
+        <span aria-hidden="true" className="hidden lg:inline">
           ·
         </span>
-        <span className="hidden sm:inline">{textoActualizacion(relative)}</span>
+        <span className="hidden lg:inline">{textoActualizacion(relative)}</span>
       </div>
 
       <VistasDiferidas />

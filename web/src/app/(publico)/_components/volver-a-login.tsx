@@ -6,7 +6,7 @@ export function VolverALogin() {
   return (
     <Link
       href="/login"
-      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -my-1.5 inline-flex items-center gap-2 rounded-sm py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       Volver a iniciar sesión

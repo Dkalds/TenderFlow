@@ -1,23 +1,23 @@
 "use client";
 
 /**
- * Los tres gráficos de Tendencias CPV: el multilínea de importe por periodo
- * (con el botón que abre la previsión), la previsión —de un CPV pintado o del
- * mercado entero, rotulada con el ámbito que declara la API— y el ranking Top
- * 15 por importe.
+ * Los dos gráficos de Tendencias CPV: el multilínea de importe por periodo (con
+ * el botón que abre la previsión) y la previsión, de un CPV pintado o del
+ * mercado entero, rotulada con el ámbito que declara la API.
  */
 
-import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
+import type { ReactNode } from "react";
+import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CHART_SERIES, getSeriesColor } from "@/lib/chart-colors";
+import { getSeriesColor } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
-import type { CpvChartRow, CpvSeries, TopCpv } from "../_hooks/use-tendencias-cpv-view";
+import type { CpvChartRow, CpvSeries } from "../_hooks/use-tendencias-cpv-view";
 import { CuerpoGrafico } from "./cuerpo-grafico";
 import { GraficoPrevision } from "./grafico-prevision";
 
@@ -30,7 +30,10 @@ export function TendenciasCpvSeries({
   showForecast,
   onToggleForecast,
   isLoading,
+  children,
 }: {
+  /** El selector de CPV, que hace de leyenda encima del gráfico. */
+  children?: ReactNode;
   allCpvs: CpvSeries[];
   effectiveCpvs: Set<string>;
   data: CpvChartRow[];
@@ -54,13 +57,14 @@ export function TendenciasCpvSeries({
           </Button>
         }
       />
+      {children}
       <CuerpoGrafico alto={350} isLoading={isLoading} vacio={!data.length} titulo="Sin serie" hint={VACIO_CPV}>
         <LienzoGrafico alto={350}>
-          <LineChart accessibilityLayer data={data}>
-            <CartesianGrid />
+          <LineChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} />
             <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-            <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-            <Tooltip formatter={(value) => [formatCurrency(value as number), ""]} />
+            <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+            <Tooltip formatter={(value) => formatCurrency(value as number)} />
             {allCpvs
               .filter((c) => effectiveCpvs.has(c.cpv))
               .map((c) => (
@@ -108,7 +112,7 @@ export function TendenciasCpvForecast({
         className="mb-1"
         actions={
           <>
-            <Badge variant={esGlobal ? "warning" : "outline"} size="sm">
+            <Badge variant="outline" size="sm">
               {esGlobal ? "Todo el mercado" : `CPV ${cpvRespuesta}`}
             </Badge>
             <label className="text-tf-meta flex items-center gap-2">
@@ -150,26 +154,7 @@ export function TendenciasCpvForecast({
         titulo="Sin previsión"
         hint="La serie de este CPV es demasiado corta para prever. Prueba con otro o con el mercado entero."
       >
-        <GraficoPrevision data={data} alto={300} />
-      </CuerpoGrafico>
-    </Panel>
-  );
-}
-
-export function TendenciasCpvTop({ topCpvs, isLoading }: { topCpvs: TopCpv[]; isLoading: boolean }) {
-  return (
-    <Panel>
-      <PanelTitle title="Los 15 CPV con más importe" />
-      <CuerpoGrafico alto={400} isLoading={isLoading} vacio={!topCpvs.length} titulo="Ningún CPV" hint={VACIO_CPV}>
-        <LienzoGrafico alto={Math.max(300, topCpvs.length * 30)}>
-          <BarChart accessibilityLayer data={topCpvs} layout="vertical">
-            <CartesianGrid />
-            <YAxis dataKey="cpv" type="category" tick={{ fontSize: 12 }} width={140} />
-            <XAxis type="number" tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-            <Tooltip formatter={(value) => [formatCurrency(value as number), "Importe"]} />
-            <Bar dataKey="importe_total" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} name="Importe" />
-          </BarChart>
-        </LienzoGrafico>
+        <GraficoPrevision data={data} />
       </CuerpoGrafico>
     </Panel>
   );

@@ -483,6 +483,20 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(push).toHaveBeenCalledWith("/oportunidades/123");
   });
 
+  it("solo lleva énfasis la acción de lo que urge o de la fila activa", () => {
+    const tarea = (id: number, urgencia: AgendaItem["urgencia"]) =>
+      item({ ...TAREA, urgencia, tarea_id: id, tarea_texto: `Tarea ${id}` });
+    pintar({ items: [tarea(1, "vencida"), tarea(2, "hoy"), tarea(3, "mes")] });
+
+    const [vencida, hoy, mes] = filas().getAllByRole("button", { name: "Completar" });
+    expect(vencida).toHaveClass("text-primary");
+    expect(hoy).toHaveClass("text-primary");
+    expect(mes).not.toHaveClass("text-primary");
+
+    pulsar(/^Tarea: Tarea 3/, filas());
+    expect(mes).toHaveClass("text-primary");
+  });
+
   it("el doble clic abre la fila, pero no cuando cae en uno de sus botones", () => {
     pintar();
 
@@ -781,6 +795,12 @@ describe("AgendaView — contadores que filtran", () => {
 
     fireEvent.click(contador(/Por cerrar/));
     expect(screen.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
+  });
+
+  it("sin importes publicados no dice «0 €»", () => {
+    pintar({ contadores: { ...CONTADORES, plazo_semana_importe_eur: 0 } });
+
+    expect(contador(/Presentar en 7 días/)).not.toHaveTextContent("€");
   });
 
   it("pulsar uno deja solo sus filas y lo escribe en la URL sin navegar", () => {

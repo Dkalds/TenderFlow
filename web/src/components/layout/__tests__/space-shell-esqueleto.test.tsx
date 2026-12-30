@@ -1,7 +1,8 @@
 /**
  * El esqueleto de ruta de un espacio (`space-shell-esqueleto.tsx`): el relevo
  * con `SpaceShell` solo es invisible si miden lo mismo. Sin navegador se fijan
- * las clases de altura y relleno y una pestaña por vista del conmutador.
+ * las clases de altura y relleno, el borde duro con `bleed` o con pestañas y una
+ * pestaña por vista del conmutador.
  */
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
@@ -43,16 +44,29 @@ describe("SpaceShellEsqueleto", () => {
     const { raiz, cabecera, cuerpo } = montar("mercado");
 
     for (const caja of [raiz, shell.firstElementChild]) expect(caja).toHaveClass("h-full", "min-h-0");
-    for (const caja of [cabecera, shell.querySelector("header")]) expect(caja).toHaveClass("h-11", "px-4");
-    for (const caja of [cuerpo, shell.querySelector('[data-slot="space-shell-cuerpo"]')]) {
-      expect(caja).toHaveClass("px-4", "pt-4", "pb-6");
+    const cabeceraShell = shell.querySelector("header")!;
+    expect(cabecera.className).toBe(cabeceraShell.className);
+    // La fila del título, y dentro de ella la línea del título.
+    expect(cabecera.firstElementChild!.className).toBe(cabeceraShell.firstElementChild!.className);
+    for (const titulo of [cabecera.querySelector(".font-display"), cabeceraShell.querySelector("h1")]) {
+      expect(titulo).toHaveClass("text-tf-title", "md:text-tf-display");
     }
-    expect(cabecera).not.toHaveClass("border-b");
+    // La fila de pestañas mide lo que cada pestaña.
+    for (const caja of [cabecera.lastElementChild, shell.querySelector('[role="tab"]')]) {
+      expect(caja).toHaveClass("h-9");
+    }
+    for (const caja of [cuerpo, shell.querySelector('[data-slot="space-shell-cuerpo"]')]) {
+      expect(caja).toHaveClass("px-4", "pt-4", "pb-8", "md:px-6", "md:pt-5");
+    }
   });
 
-  it("con `bleed`, borde duro y cuerpo sin relleno, igual que el shell", () => {
-    const { cabecera, cuerpo } = montar("oportunidades", true);
-    expect(cabecera).toHaveClass("border-b");
-    expect(cuerpo).not.toHaveClass("px-4");
+  it("con `bleed`, borde duro y cuerpo sin relleno; sin él ni pestañas, al revés, igual que el shell", () => {
+    const conBleed = montar("oportunidades", true);
+    expect(conBleed.cabecera).toHaveClass("border-b");
+    expect(conBleed.cuerpo).not.toHaveClass("px-4");
+
+    const sinNada = montar("resumen");
+    expect(sinNada.cabecera).not.toHaveClass("border-b");
+    expect(sinNada.cuerpo).toHaveClass("px-4");
   });
 });

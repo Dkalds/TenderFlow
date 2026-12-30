@@ -12,7 +12,7 @@ const FICHA = "https://contrataciondelestado.es/wps/poc?idEvl=abc";
 function pintar(items?: unknown[], fichaUrl?: string) {
   const client = crearQueryClientDePrueba();
   if (items) client.setQueryData(["documentos", "L-1"], { items });
-  return render(<DocumentosBlock licitacionId="L-1" fichaUrl={fichaUrl} />, { wrapper: conProveedores(client) });
+  render(<DocumentosBlock licitacionId="L-1" fichaUrl={fichaUrl} />, { wrapper: conProveedores(client) });
 }
 
 const PCAP = {
@@ -37,8 +37,10 @@ const PPT = {
 };
 
 describe("DocumentosBlock", () => {
-  it("renders nothing when there are no documents and no ficha link", () => {
-    expect(pintar([]).container.firstChild).toBeNull();
+  it("says so when there are no documents and no ficha link, without promising one", () => {
+    pintar([]);
+    expect(screen.getByText("No hemos indexado pliegos de este expediente.")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it.each([

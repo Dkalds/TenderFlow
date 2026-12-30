@@ -1,5 +1,5 @@
 /**
- * Ops › Administración › Claves de API de la instancia (CU-20).
+ * Ops › Accesos y claves › Claves de API de la instancia (CU-20).
  *
  * Los datos van tipados con el esquema generado: si el backend renombra un
  * campo, el test deja de compilar en vez de seguir pasando con una forma vieja.

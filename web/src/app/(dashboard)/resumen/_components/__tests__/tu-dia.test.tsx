@@ -43,7 +43,8 @@ const A_CERO: NonNullable<PipelineAgenda["contadores"]> = {
   plazo_pasado: 0,
 };
 
-const celda = (rotulo: string) => screen.getByText(rotulo).closest<HTMLElement>('[data-slot="stat-cell"]')!;
+/** El titular, por su texto entero: «Go/No-Go» va en un `span` que no se parte. */
+const titular = (texto: string) => screen.getByText((_, nodo) => nodo?.tagName === "P" && nodo.textContent === texto);
 const tira = () => screen.queryByRole("list", { name: "Próximos 7 días" });
 
 beforeEach(() => {
@@ -75,9 +76,8 @@ describe("TuDia", () => {
     render(<TuDia />);
 
     expect(screen.getByText(/1 oferta por presentar en 7 días \(940 mil € en juego\)/)).toBeInTheDocument();
-    expect(within(celda("Go/No-Go pendientes")).getByText("2")).toBeInTheDocument();
-    expect(celda("Go/No-Go pendientes").closest("a")).toHaveAttribute("href", "/mi-pipeline?filtro=go_no_go");
-    expect(within(celda("Sin próxima acción")).getByText("2")).toBeInTheDocument();
+    expect(titular("2 decisiones Go/No-Go pendientes")).toBeInTheDocument();
+    expect(screen.getByText("2 oportunidades sin próxima acción")).toBeInTheDocument();
 
     const dias = within(tira()!).getAllByRole("listitem");
     expect(dias).toHaveLength(8);
@@ -88,6 +88,41 @@ describe("TuDia", () => {
       "href",
       "/mi-pipeline?filtro=plazo_pasado",
     );
+  });
+
+  it("el titular es lo primero que atender y lleva la única acción; el resto enlaza a su filtro", () => {
+    render(<TuDia />);
+
+    expect(screen.getByRole("link", { name: "Decidir ahora" })).toHaveAttribute("href", "/mi-pipeline?filtro=go_no_go");
+    // El titular no se repite debajo.
+    expect(titular("2 decisiones Go/No-Go pendientes").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: /por presentar en 7 días/ })).toHaveAttribute(
+      "href",
+      "/mi-pipeline?filtro=plazo_semana",
+    );
+    expect(screen.getByRole("link", { name: "2 oportunidades sin próxima acción" })).toHaveAttribute(
+      "href",
+      "/mi-pipeline?filtro=sin_paso",
+    );
+  });
+
+  it("sin Go/No-Go por decidir, encabeza lo siguiente", () => {
+    agenda.contadores = { ...A_CERO, accion_vencida: 3, sin_paso: 1 };
+    render(<TuDia />);
+
+    expect(screen.getByText("3 acciones de hoy o vencidas").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "Ver las acciones" })).toHaveAttribute(
+      "href",
+      "/mi-pipeline?filtro=accion_vencida",
+    );
+  });
+
+  it("una oferta sin importe declarado no dice que hay 0 € en juego", () => {
+    agenda.contadores = { ...A_CERO, plazo_semana: 1 };
+    render(<TuDia />);
+
+    expect(screen.getByText("1 oferta por presentar en 7 días")).toBeInTheDocument();
+    expect(screen.queryByText(/0\s*€/)).toBeNull();
   });
 
   it("lo que está a cero no se escribe en la línea de la semana", () => {
@@ -117,7 +152,7 @@ describe("TuDia", () => {
     render(<TuDia />);
 
     expect(screen.getByText(/6 ofertas por presentar en 7 días/)).toBeInTheDocument();
-    expect(within(celda("Go/No-Go pendientes")).getByText("7")).toBeInTheDocument();
+    expect(titular("7 decisiones Go/No-Go pendientes")).toBeInTheDocument();
   });
 
   it("sin nada pendiente es una frase, sin cifras a cero, tira de días ni aviso de plazos pasados", () => {
@@ -125,7 +160,7 @@ describe("TuDia", () => {
     render(<TuDia />);
 
     expect(screen.getByText("Nada pendiente esta semana.")).toBeInTheDocument();
-    expect(screen.queryByText("Go/No-Go pendientes")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Go\/No-Go pendiente/);
     expect(tira()).not.toBeInTheDocument();
     expect(screen.queryByText(/ya no admite/)).toBeNull();
     expect(screen.getByRole("link", { name: /Buscar oportunidades en el Radar/ })).toHaveAttribute("href", "/radar");

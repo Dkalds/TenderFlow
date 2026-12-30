@@ -13,44 +13,21 @@
  * en una ruta pública arrastraría su grafo —sonner, el cliente de la API,
  * Radix— al primer JavaScript de la página, cuyo techo en `bundle-budget.json`
  * solo puede bajar. Además, las constantes de un módulo `"use client"` llegan a
- * un componente de servidor como referencias de cliente, no como cadenas. Por
- * eso `ROTULO` repite aquí la receta de `ROTULO_DATO`: si cambia una, cambia la
- * otra.
+ * un componente de servidor como referencias de cliente, no como cadenas.
  */
 
-/* Rótulo de sección: versal fina en gris, sin píldora, sin icono y sin mono.
- * Es el único de la superficie pública (auditoría F46): los hubs, los índices,
- * las páginas de evidencia y el 404 escribían a mano un eyebrow naranja en
- * monoespaciada con un icono dentro —el más repetido de las plantillas— y la
- * portada este. Se quedó este. */
-export const KICKER = "text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase";
-
-/* Rótulo de un dato (la etiqueta de un par etiqueta/valor): sans, en frase y a
- * 11 px, la misma receta que `ROTULO_DATO` en la consola (D2). La versal queda
- * para las cabeceras de columna de tabla (`CABECERA_COLUMNA`). */
-export const ROTULO = "text-tf-micro font-medium text-muted-foreground";
-
-/* Titular de página fuera de la portada (hubs, índices, ficha, evidencia,
- * aviso legal, 404). Un solo peso y un solo tracking: estaban repartidos entre
- * `font-bold` y `font-semibold` y entre -0,025 y -0,02 em según quién escribiera
- * la página. */
+/* Titular de página sobre papel (aviso legal, página de gracias, 404 público).
+ * El de las páginas con banda pino lo pone `BandaPagina`. */
 export const TITULO_PAGINA = "font-display text-3xl font-semibold tracking-[-0.02em] text-balance md:text-4xl";
 
 /* Titular de sección dentro de una página (las de evidencia, la cobertura
  * declarada): un escalón por debajo del de página. */
-export const TITULO_SECCION = "font-display text-2xl font-semibold tracking-[-0.02em] text-balance";
+export const TITULO_SECCION =
+  "font-display text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance md:text-3xl";
 
 /* Titular de bloque en una página de lectura seguida (aviso legal, la ficha):
  * lo justo para partir el texto sin competir con el titular de la página. */
 export const TITULO_BLOQUE = "font-display text-xl font-semibold tracking-[-0.02em]";
-
-/* Tarjeta de un índice (por comunidad, por CPV, por órgano): la tarjeta entera
- * es el enlace, así que no lleva flecha; al pasar el ratón cambian el filete y
- * el color del nombre (`group-hover:text-primary` en el hijo), nada se desplaza
- * ni gana sombra. Estaba copiada en los tres índices. */
-export const TARJETA_INDICE =
-  "group border-divider bg-card focus-visible:ring-ring hover:border-primary-line-strong block rounded-xl border px-5 py-4 " +
-  "transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
 const FOCO =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +

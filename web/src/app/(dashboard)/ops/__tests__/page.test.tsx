@@ -53,7 +53,7 @@ describe("OpsPage", () => {
       "Ejecuciones",
       "Datos",
       "Etiquetado",
-      "Administración",
+      "Accesos y claves",
     ]);
   });
 
@@ -71,8 +71,8 @@ describe("OpsPage", () => {
   // `flags` y `webhooks` eran vistas: aterrizan en su sección de Administración.
   it.each([
     ["ejecuciones", "vista ejecuciones", /Ejecuciones/],
-    ["flags", "vista administración en feature-flags", /Administración/],
-    ["webhooks", "vista administración en webhooks", /Administración/],
+    ["flags", "vista administración en feature-flags", /Accesos y claves/],
+    ["webhooks", "vista administración en webhooks", /Accesos y claves/],
   ])("con `?vista=%s` monta «%s»", async (vista, montada, pestana) => {
     montar(`/ops?vista=${vista}`);
 
@@ -86,7 +86,7 @@ describe("OpsPage", () => {
     expect(await screen.findByRole("tab", { name: "Ejecuciones 2" })).toBeInTheDocument();
     // Duplicados y órganos por decidir; una cola sin medir no suma ni rompe la otra.
     expect(await screen.findByRole("tab", { name: "Datos 4" })).toBeInTheDocument();
-    expect(await screen.findByRole("tab", { name: "Administración 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Accesos y claves 3" })).toBeInTheDocument();
     // Sin nada esperando, la pestaña va sin número.
     expect(screen.getByRole("tab", { name: "Estado" })).toBeInTheDocument();
   });

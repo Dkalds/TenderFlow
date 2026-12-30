@@ -9,17 +9,9 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { useDensity } from "@/lib/density";
 
 /**
- * Título accesible de la página actual.
- *
- * 18 de las 33 páginas del dashboard no tenían ningún `<h1>` —incluidas Radar,
- * Detalle, Oportunidades, Mi Watchlist y Competidores—, así que un lector de
- * pantalla no obtenía título de página al navegar. Resolverlo aquí, y no con un
- * parche por página, garantiza que exista exactamente uno y que siga al mapa de
- * espacios en vez de duplicarse a mano en cada ruta nueva.
- *
- * Las páginas que ya pintan su propio `<h1>` visible lo mantienen: este va
- * oculto visualmente (`sr-only`) y el orden del DOM lo deja como primer
- * encabezado, que es lo que anuncia el lector.
+ * El nombre del espacio, para anunciarlo al navegar. El `<h1>` no sale de aquí:
+ * lo pinta cada pantalla (`SpaceShell` o su cabecera propia), y uno oculto en el
+ * marco dejaba dos. Lo comprueba `e2e/accessibility.spec.ts`.
  */
 function usePageTitle(): string {
   const pathname = usePathname();
@@ -95,7 +87,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           dibuja su borde. Tiene que ser el primer hijo del contenedor con
           scroll, no de la página, o mediría otra cosa. */}
       <ScrollEdgeSentinel />
-      <h1 className="sr-only">{pageTitle}</h1>
       {children}
     </main>
   );

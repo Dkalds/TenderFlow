@@ -95,7 +95,7 @@ describe("DesdeUltimaVisita", () => {
   it("declara el recorte de la ventana y pliega lo que no cabe", async () => {
     apiGet.mockResolvedValue(
       diff(
-        [1, 2, 3, 4, 5, 6].map((i) => novedad(i)),
+        [1, 2, 3, 4, 5, 6, 7, 8].map((i) => novedad(i)),
         true,
       ),
     );
@@ -103,5 +103,8 @@ describe("DesdeUltimaVisita", () => {
 
     expect(await screen.findByText(/no se mira más atrás/)).toBeInTheDocument();
     expect(screen.getByText("Ver 2 más")).toBeInTheDocument();
+    // Una sola clase de cambio: su nombre, sin una barra llena que no reparte nada.
+    expect(screen.getByText("Plazos ampliados")).toBeInTheDocument();
+    expect(document.querySelector("rect[fill]")).toBeNull();
   });
 });

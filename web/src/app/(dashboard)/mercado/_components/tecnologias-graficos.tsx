@@ -1,34 +1,27 @@
 "use client";
 
 /**
- * Los cinco gráficos de Tecnologías: la evolución mensual (con su conmutador
- * conteo/importe), las dos barras complementarias —volumen coloreado por
- * importe e importe coloreado por volumen— y el par donut + distribución
- * geográfica.
+ * Los gráficos de Tecnologías: cuánto pesa cada una, en licitaciones y en
+ * importe, y su evolución mensual (con su conmutador de métrica).
  */
 
 import dynamic from "next/dynamic";
 
-import { Panel, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
+import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 
-import type { BarItem, TecnologiaItem, TrendMetric } from "../_hooks/use-tecnologias-view";
-import { CuerpoGrafico } from "./cuerpo-grafico";
+import type { TecnologiaItem, TrendMetric } from "../_hooks/use-tecnologias-view";
 
 const TecnologiasEvolutionChart = dynamic(
   () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasEvolutionChart })),
   { ssr: false, loading: () => <PanelLoading height={340} /> },
 );
-const TecnologiasBarChart = dynamic(
-  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasBarChart })),
+const BarrasTecnologia = dynamic(
+  () =>
+    import("@/components/charts/barras-ranking").then((m) => ({
+      default: m.BarrasRanking<TecnologiaItem>,
+    })),
   { ssr: false, loading: () => <PanelLoading height={420} /> },
-);
-const TecnologiasDonutChart = dynamic(
-  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasDonutChart })),
-  { ssr: false, loading: () => <PanelLoading height={400} /> },
-);
-const TecnologiasGeoBarChart = dynamic(
-  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasGeoBarChart })),
-  { ssr: false, loading: () => <PanelLoading height={400} /> },
 );
 
 const VACIO = "Ninguna licitación del ámbito actual tiene tecnología identificada.";
@@ -51,9 +44,8 @@ export function TecnologiasEvolucion({
   onTrendMetricChange: (metric: TrendMetric) => void;
   isLoading: boolean;
 }) {
-  const vacio = !data.length || !techs.length;
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle
         title="Evolución mensual por tecnología"
         actions={
@@ -65,9 +57,13 @@ export function TecnologiasEvolucion({
           />
         }
       />
-      <CuerpoGrafico alto={340} isLoading={isLoading} vacio={vacio} titulo="Sin evolución" hint={VACIO}>
+      {isLoading ? (
+        <PanelLoading height={340} />
+      ) : data.length > 0 && techs.length > 0 ? (
         <TecnologiasEvolutionChart data={data} techs={techs} trendMetric={trendMetric} />
-      </CuerpoGrafico>
+      ) : (
+        <PanelEmpty title="Sin evolución" hint={VACIO} size="sm" />
+      )}
     </Panel>
   );
 }
@@ -77,56 +73,46 @@ export function TecnologiasBarras({
   importeBar,
   isLoading,
 }: {
-  volumeBar: BarItem[];
-  importeBar: BarItem[];
+  volumeBar: TecnologiaItem[];
+  importeBar: TecnologiaItem[];
   isLoading: boolean;
 }) {
-  const estado = { alto: 420, isLoading, titulo: "Ninguna tecnología", hint: VACIO } as const;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Panel>
-        <PanelTitle title="Licitaciones por tecnología" hint="El color indica el importe" />
-        <CuerpoGrafico {...estado} vacio={!volumeBar.length}>
-          <TecnologiasBarChart data={volumeBar} metrica="count" />
-        </CuerpoGrafico>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Panel className="min-w-0">
+        <PanelTitle title="Licitaciones por tecnología" />
+        {isLoading ? (
+          <PanelLoading height={420} />
+        ) : volumeBar.length > 0 ? (
+          <BarrasTecnologia
+            data={volumeBar}
+            categoria="tecnologia"
+            valor="count"
+            serie="Licitaciones"
+            formato={formatNumber}
+            detalle={(t) => `${formatNumber(t.count)} · ${formatCurrency(t.importe)}`}
+          />
+        ) : (
+          <PanelEmpty title="Ninguna tecnología" hint={VACIO} size="sm" />
+        )}
       </Panel>
 
-      <Panel>
-        <PanelTitle title="Importe por tecnología" hint="El color indica el número de licitaciones" />
-        <CuerpoGrafico {...estado} vacio={!importeBar.length}>
-          <TecnologiasBarChart data={importeBar} metrica="importe" />
-        </CuerpoGrafico>
-      </Panel>
-    </div>
-  );
-}
-
-export function TecnologiasDistribucion({
-  donutData,
-  geoData,
-  geoTechs,
-  isLoading,
-}: {
-  donutData: TecnologiaItem[];
-  geoData: Record<string, number | string>[];
-  geoTechs: string[];
-  isLoading: boolean;
-}) {
-  const estado = { alto: 400, isLoading, hint: VACIO } as const;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Panel>
-        <PanelTitle title="Reparto de licitaciones por tecnología" />
-        <CuerpoGrafico {...estado} vacio={!donutData.length} titulo="Ninguna tecnología">
-          <TecnologiasDonutChart data={donutData} />
-        </CuerpoGrafico>
-      </Panel>
-
-      <Panel>
-        <PanelTitle title="Tecnologías por comunidad autónoma" hint="Las 10 CCAA con más licitaciones" />
-        <CuerpoGrafico {...estado} vacio={!geoData.length || !geoTechs.length} titulo="Sin reparto geográfico">
-          <TecnologiasGeoBarChart data={geoData} techs={geoTechs} />
-        </CuerpoGrafico>
+      <Panel className="min-w-0">
+        <PanelTitle title="Importe por tecnología" />
+        {isLoading ? (
+          <PanelLoading height={420} />
+        ) : importeBar.length > 0 ? (
+          <BarrasTecnologia
+            data={importeBar}
+            categoria="tecnologia"
+            valor="importe"
+            serie="Importe"
+            formato={formatCompactCurrency}
+            detalle={(t) => `${formatCurrency(t.importe)} · ${formatNumber(t.count)} licitaciones`}
+          />
+        ) : (
+          <PanelEmpty title="Ninguna tecnología" hint={VACIO} size="sm" />
+        )}
       </Panel>
     </div>
   );

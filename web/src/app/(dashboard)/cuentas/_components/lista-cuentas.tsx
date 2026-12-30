@@ -4,10 +4,10 @@
  * La cartera de cuentas del equipo, con lo que pasa hoy en cada una.
  *
  * La primera versión era una lista de nombres: decía a quién se seguía y nada
- * de qué pasaba con ellos. Cada fila trae ahora cuatro cifras —licitaciones
+ * de qué pasaba con ellos. Cada ficha trae ahora cuatro datos —licitaciones
  * abiertas, última publicación, contratos que vencen y oportunidades
  * activas— que calcula la API (`GET /cuentas/resumen`, ADR-014) con su
- * universo y su ventana, que se explican debajo de la tabla.
+ * universo y su ventana, que se explican debajo de la lista.
  *
  * El resumen llega aparte de la lista: es más caro, y la lista se pinta sin
  * esperarlo. Una cifra que no ha llegado es un esqueleto, no un cero.
@@ -15,12 +15,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Plus } from "lucide-react";
 
-import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { PanelEmpty, PanelError, ROTULO_DATO, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
@@ -31,15 +31,39 @@ import {
   type CuentaResumen,
   type CuentasResumen,
 } from "@/hooks/use-cuentas";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { cn, EMPTY, formatDate, formatNumber } from "@/lib/utils";
 
 import { EditarCuentaDialog } from "./editar-cuenta-dialog";
-import { ListaCuentasEsqueleto } from "./lista-cuentas-esqueleto";
+import { ListaCuentasEsqueleto, REJILLA_CUENTAS } from "./lista-cuentas-esqueleto";
 import { useBajaConDeshacer } from "../_hooks/use-baja-con-deshacer";
 
-function Cifra({ valor, cargando }: { valor: React.ReactNode; cargando: boolean }) {
-  if (cargando) return <Skeleton className="ml-auto h-4 w-8" />;
-  return <span>{valor}</span>;
+// Diferido: trae el menú de Radix, que la primera pintura de la lista no necesita.
+const CuentaMenu = dynamic(() => import("./cuenta-menu").then((m) => ({ default: m.CuentaMenu })), {
+  ssr: false,
+  loading: () => <span className="h-7 w-7 flex-none" />,
+});
+
+/** El cero va en gris: lo que se busca con la vista es la cuenta que se mueve. */
+function Cifra({ rotulo, valor, cargando }: { rotulo: string; valor: number | undefined; cargando: boolean }) {
+  return (
+    <div className="flex flex-col-reverse justify-end">
+      <dt className={ROTULO_DATO}>{rotulo}</dt>
+      <dd
+        className={cn(
+          "tf-tnum font-display text-tf-display font-semibold",
+          !valor && "text-muted-foreground font-normal",
+        )}
+      >
+        {cargando ? (
+          <span className="flex h-[1lh] items-center">
+            <Skeleton className="h-5 w-8 rounded-sm" />
+          </span>
+        ) : (
+          formatNumber(valor)
+        )}
+      </dd>
+    </div>
+  );
 }
 
 function Organos({ cuenta }: { cuenta: Cuenta }) {
@@ -106,11 +130,12 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
     // que la pantalla está rota, no como que todavía no hay nada.
     return (
       <PanelEmpty
+        size="pagina"
         title="Tu equipo todavía no sigue ninguna cuenta"
         hint="Crea una cuenta con los órganos de un cliente y todo el equipo recibirá en la campana sus publicaciones nuevas y los contratos que entren en sus últimos seis meses."
         action={
           onNueva ? (
-            <Button size="sm" onClick={onNueva}>
+            <Button onClick={onNueva}>
               <Plus aria-hidden="true" />
               Nueva cuenta
             </Button>
@@ -120,106 +145,79 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
     );
   }
 
-  const cargandoCifras = resumen.isLoading;
-  const sinCifras = resumen.isError;
-  const cifra = (cuenta: Cuenta, campo: "abiertas" | "vencen" | "oportunidades_activas") => {
-    const fila = porCuenta.get(cuenta.id);
-    return sinCifras || !fila ? "—" : formatNumber(fila[campo]);
-  };
-
   return (
-    <div className="flex flex-col gap-3">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Cuenta</TableHead>
-            <TableHead className="text-right">Abiertas</TableHead>
-            <TableHead>Última publicación</TableHead>
-            <TableHead className="text-right">Vencen en 12 meses</TableHead>
-            <TableHead className="text-right">Oportunidades</TableHead>
-            <TableHead>Etiquetas</TableHead>
-            {puedeEscribir && <TableHead className="w-24 text-right">Acciones</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {cuentas.map((cuenta) => {
-            const fila = porCuenta.get(cuenta.id);
-            const aplicadas = etiquetas[String(cuenta.id)];
-            return (
-              <TableRow key={cuenta.id}>
-                <TableCell className="max-w-[22rem]">
-                  <Link href={`/cuentas/${cuenta.id}`} className="block truncate font-medium hover:underline">
+    <div className="flex flex-col gap-5">
+      <ul className={REJILLA_CUENTAS}>
+        {cuentas.map((cuenta) => {
+          // Sin fila no hay dato (una cuenta recién creada con el resumen aún por
+          // refrescar, o el resumen caído): «—», no un cero ni «sin publicaciones».
+          const fila = resumen.isError ? undefined : porCuenta.get(cuenta.id);
+          const aplicadas = etiquetas[String(cuenta.id)];
+          return (
+            <li key={cuenta.id} className={cn(SUPERFICIE_PANEL, "flex flex-col p-5 pb-3")}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link
+                    href={`/cuentas/${cuenta.id}`}
+                    className="font-display text-tf-lede hover:text-primary block font-semibold text-pretty hover:underline"
+                  >
                     {cuenta.nombre}
                   </Link>
                   <Organos cuenta={cuenta} />
-                  {cuenta.nota && (
-                    <span className="text-tf-meta text-muted-foreground block truncate italic">{cuenta.nota}</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Cifra cargando={cargandoCifras} valor={cifra(cuenta, "abiertas")} />
-                </TableCell>
-                <TableCell>
-                  {/* Sin fila no hay dato (una cuenta recién creada con el
-                      resumen aún por refrescar): «—», no «sin publicaciones». */}
-                  <Cifra
-                    cargando={cargandoCifras}
-                    valor={
-                      sinCifras || !fila
-                        ? "—"
+                  {cuenta.nota && <p className="text-tf-meta text-muted-foreground line-clamp-2">{cuenta.nota}</p>}
+                </div>
+                {puedeEscribir && (
+                  <CuentaMenu
+                    nombre={cuenta.nombre}
+                    onEditar={() => setEditando(cuenta)}
+                    onDejar={() =>
+                      dejarDeSeguir(
+                        cuenta,
+                        (aplicadas ?? []).map((etiqueta) => etiqueta.id),
+                      )
+                    }
+                    pendiente={pendiente}
+                  />
+                )}
+              </div>
+              {/* `mt-auto`: las cifras de una fila de fichas quedan a la misma altura. */}
+              <dl className="mt-auto grid grid-cols-[1fr_1.3fr_1fr] gap-x-4 pt-5 pb-4">
+                <Cifra rotulo="Abiertas" valor={fila?.abiertas} cargando={resumen.isLoading} />
+                <Cifra rotulo="Vencen en 12 meses" valor={fila?.vencen} cargando={resumen.isLoading} />
+                <Cifra rotulo="Oportunidades" valor={fila?.oportunidades_activas} cargando={resumen.isLoading} />
+              </dl>
+              <div className="border-divider-subtle flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2">
+                <div className="text-tf-meta text-muted-foreground flex items-center gap-1.5">
+                  Última publicación
+                  {resumen.isLoading ? (
+                    <Skeleton className="h-3 w-16 rounded-sm" />
+                  ) : (
+                    <span className="text-foreground tf-tnum font-medium">
+                      {!fila
+                        ? EMPTY
                         : fila.ultima_publicacion
                           ? formatDate(fila.ultima_publicacion)
-                          : "Sin publicaciones"
-                    }
-                  />
-                </TableCell>
-                <TableCell className="text-right">
-                  <Cifra cargando={cargandoCifras} valor={cifra(cuenta, "vencen")} />
-                </TableCell>
-                <TableCell className="text-right">
-                  <Cifra cargando={cargandoCifras} valor={cifra(cuenta, "oportunidades_activas")} />
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <EtiquetaChips etiquetas={aplicadas} />
-                    {puedeEscribir && (
-                      <EtiquetasEditor
-                        objetoTipo="cuenta"
-                        objetoId={String(cuenta.id)}
-                        aplicadas={aplicadas}
-                        descripcion={cuenta.nombre}
-                        soloIcono
-                      />
-                    )}
-                  </div>
-                </TableCell>
-                {puedeEscribir && (
-                  <TableCell className="text-right whitespace-nowrap">
-                    <Button variant="ghost" size="icon-sm" onClick={() => setEditando(cuenta)}>
-                      <Pencil aria-hidden="true" />
-                      <span className="sr-only">Editar {cuenta.nombre}</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() =>
-                        dejarDeSeguir(
-                          cuenta,
-                          (aplicadas ?? []).map((etiqueta) => etiqueta.id),
-                        )
-                      }
-                      disabled={pendiente}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      <span className="sr-only">Dejar de seguir {cuenta.nombre}</span>
-                    </Button>
-                  </TableCell>
-                )}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+                          : "Sin publicaciones"}
+                    </span>
+                  )}
+                </div>
+                <div className="-mr-2 ml-auto flex flex-wrap items-center gap-1.5">
+                  <EtiquetaChips etiquetas={aplicadas} />
+                  {puedeEscribir && (
+                    <EtiquetasEditor
+                      objetoTipo="cuenta"
+                      objetoId={String(cuenta.id)}
+                      aplicadas={aplicadas}
+                      descripcion={cuenta.nombre}
+                      soloIcono
+                    />
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
       {resumen.data && <QueCuentan resumen={resumen.data} />}
 

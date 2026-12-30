@@ -61,7 +61,7 @@ export function FeedbackButtons({
             type="button"
             onClick={() => vote("si")}
             aria-label="Respuesta útil"
-            className="text-muted-foreground hover:text-foreground grid h-6 w-6 place-items-center rounded-md transition-colors"
+            className="text-muted-foreground hover:bg-primary-hover hover:text-foreground grid h-8 w-8 place-items-center rounded-md transition-colors md:h-6 md:w-6"
           >
             <ThumbsUp className="h-3 w-3" aria-hidden="true" />
           </button>
@@ -69,7 +69,7 @@ export function FeedbackButtons({
             type="button"
             onClick={() => vote("no")}
             aria-label="Respuesta no útil"
-            className="text-muted-foreground hover:text-foreground grid h-6 w-6 place-items-center rounded-md transition-colors"
+            className="text-muted-foreground hover:bg-primary-hover hover:text-foreground grid h-8 w-8 place-items-center rounded-md transition-colors md:h-6 md:w-6"
           >
             <ThumbsDown className="h-3 w-3" aria-hidden="true" />
           </button>

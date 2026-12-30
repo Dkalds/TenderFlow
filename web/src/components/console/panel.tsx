@@ -8,8 +8,9 @@ import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
+import { SUPERFICIE_PANEL } from "./superficie";
 
-export { ChipBanda, esBandaConocida, type BandaPuntuacion, type ChipBandaProps } from "./chip-banda";
+export { SUPERFICIE_PANEL } from "./superficie";
 export { Aviso, type TonoAviso } from "./aviso";
 export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
 
@@ -35,8 +36,9 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  * - **Mono** solo para identificadores y código (expediente, CPV, NIF, claves,
  *   rutas): `Fact variant="codigo"`. Cifras, importes, fechas y palabras en
  *   sans; el `tnum` ya viene del body.
- * - **Cifra de KPI** a 20 px (`text-tf-title font-semibold`) en `StatCell`,
- *   que es el KPI canónico.
+ * - **Cifra de KPI** en la display, a 26 px (20 si la celda es estrecha), en
+ *   `StatCell`, que es el KPI canónico. Una por tira puede ir `destacado` (32 px).
+ * - **Título de panel** a 15 px (`PanelTitle`): manda sobre las filas de 13.
  * - **Superficies** opacas (`bg-card`), sin degradados ni sombra. El énfasis de
  *   un panel es su borde (`tono`), nunca un relleno de color.
  * - **Tintes**: `/5` hover, `/10` seleccionado o chip, `/15` énfasis fuerte;
@@ -88,14 +90,11 @@ export const TONO_PANEL = {
 
 export type TonoPanel = keyof typeof TONO_PANEL;
 
-/** La superficie de un panel, para elementos que no pueden ser un `Panel`. */
-export const SUPERFICIE_PANEL = "rounded-xl border border-divider bg-card";
-
 /**
  * Rejilla de 1 px que junta celdas `Fact` o `StatCell` en un solo bloque: el
  * hueco de 1 px deja ver el divisor del fondo. Las columnas las pone quien la usa.
  */
-export const REJILLA_DATOS = "grid gap-px overflow-hidden rounded-xl border border-divider bg-divider";
+export const REJILLA_DATOS = "grid gap-px overflow-hidden rounded-xl border border-divider bg-divider bg-clip-padding";
 
 export function Panel({
   className,
@@ -107,7 +106,7 @@ export function Panel({
   tono?: TonoPanel;
 }) {
   return (
-    <div className={cn(SUPERFICIE_PANEL, "px-4 py-3.5", tono && TONO_PANEL[tono], className)} {...props}>
+    <div className={cn(SUPERFICIE_PANEL, "px-4 py-4 md:px-5", tono && TONO_PANEL[tono], className)} {...props}>
       {children}
     </div>
   );
@@ -137,7 +136,7 @@ export function PanelTitle({
     // desbordaba Equipo a 375 px). La pista no fuerza el salto (`basis-0`):
     // se queda junto al título y se recorta, como en escritorio.
     <div className={cn("mb-3 flex items-baseline gap-2 max-md:flex-wrap max-md:gap-y-2", className)}>
-      <Nivel id={id} className="text-tf-body flex-none font-semibold">
+      <Nivel id={id} className="text-tf-lede flex-none font-semibold">
         {title}
       </Nivel>
       {hint && (
@@ -240,8 +239,9 @@ const PULSABLE_SOBRE_TARJETA =
  * separadas: leen como una sola fila de dato en vez de como cuatro objetos que
  * compiten.
  *
- * La cifra va a 20 px (`text-tf-title`), sans y seminegrita, con cifras
- * tabulares; el rótulo, a 11 px en frase (`ROTULO_DATO`).
+ * La cifra va en la display, seminegrita y con cifras tabulares: a 26 px si la
+ * celda mide 11 rem o más y a 20 si es más estrecha, para no cortar un importe.
+ * El rótulo, a 11 px en frase (`ROTULO_DATO`).
  */
 export function StatCell({
   label,
@@ -252,11 +252,18 @@ export function StatCell({
   loading,
   href,
   tono,
+  destacado,
   className,
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
   hint?: React.ReactNode;
+  /**
+   * La cifra que responde a la pregunta de la vista: una por tira como mucho,
+   * a 32 px y sobre el tinte de la marca. El ancho lo pone quien la usa
+   * (`className="col-span-2"`).
+   */
+  destacado?: boolean;
   /**
    * El dibujo de la cifra, entre el valor y su pie: una barra de proporción,
    * una regla con zonas, doce columnas. Un gráfico mínimo que sitúa el número,
@@ -276,27 +283,37 @@ export function StatCell({
   tono?: "success" | "destructive" | "warning";
   className?: string;
 }) {
+  const talla = destacado ? "text-tf-display @[11rem]:text-tf-hero" : "text-tf-title @[11rem]:text-tf-display";
   const body = (
     <>
-      {/* En móvil el rótulo y la pista se parten en líneas en vez de cortarse:
-          a media columna de 375 px quedaban en «Importe de licitación ponde…». */}
+      {/* Con poco ancho el rótulo se parte en líneas en vez de cortarse: a media
+          columna de 375 px quedaba en «Importe de licitación ponde…», y a un
+          sexto de 1024, en «Concentración (…». La pista, solo en móvil. */}
       <div className="mb-1 flex min-w-0 items-center gap-1.5">
-        <span className={cn("truncate max-md:whitespace-normal", ROTULO_DATO)}>{label}</span>
+        <span className={cn("truncate max-xl:whitespace-normal", ROTULO_DATO)}>{label}</span>
         {badge}
       </div>
       {loading ? (
-        <Skeleton className="h-6 w-24 rounded-sm" />
+        // Mide lo que la línea de la cifra que va a haber.
+        <div className={cn("flex h-[1lh] items-center", talla)}>
+          <Skeleton className="h-[0.8em] w-24 rounded-sm" />
+        </div>
       ) : (
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className={cn("tf-tnum text-tf-title truncate font-semibold", tono && TEXTO_TONO[tono])}>{value}</span>
+          <span className={cn("tf-tnum font-display truncate font-semibold", talla, tono && TEXTO_TONO[tono])}>
+            {value}
+          </span>
         </div>
       )}
       {grafico != null && !loading && <div className="mt-2">{grafico}</div>}
-      {hint && <div className="text-tf-meta text-muted-foreground mt-1 truncate max-md:whitespace-normal">{hint}</div>}
+      {/* Dos líneas y no una: la nota es la base de la cifra, y a 1024 px se cortaba. */}
+      {hint && (
+        <div className="text-tf-meta text-muted-foreground mt-1 line-clamp-2 max-md:line-clamp-none">{hint}</div>
+      )}
     </>
   );
 
-  const base = cn("min-w-0 bg-card px-3.5 py-2.5", className);
+  const base = cn("@container min-w-0 px-4 py-3", destacado ? "bg-accent" : "bg-card", className);
   const pulsable = cn("text-left transition-colors active:duration-0", PULSABLE_SOBRE_TARJETA);
 
   if (href) {
@@ -333,10 +350,16 @@ const COLUMNAS_LG = {
  */
 export function StatStrip({
   columns = 4,
+  sinMarco,
   className,
   children,
 }: {
   columns?: keyof typeof COLUMNAS_LG;
+  /**
+   * Dentro de un `Panel`: sin caja propia, solo los filetes entre celdas, y con
+   * el texto de la primera a plomo con el título del panel.
+   */
+  sinMarco?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -348,6 +371,7 @@ export function StatStrip({
         REJILLA_DATOS,
         "grid-cols-2",
         COLUMNAS_LG[columns],
+        sinMarco && "-mx-4 rounded-none border-0",
         // Una celda que trae su propio marco (`KpiCard` suelto) lo pierde dentro
         // de la tira: aquí el marco es la rejilla.
         "[&_[data-slot=stat-cell]]:rounded-none [&_[data-slot=stat-cell]]:border-0",
@@ -401,8 +425,8 @@ export type AltoEsqueleto = keyof typeof ALTO_ESQUELETO;
  * Los tres estados de un panel de datos, con el alto del contenido real para
  * que la página no salte cuando llega el dato.
  */
-export function PanelLoading({ height = 260 }: { height?: AltoEsqueleto }) {
-  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height])} />;
+export function PanelLoading({ height = 260, className }: { height?: AltoEsqueleto; className?: string }) {
+  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height], className)} />;
 }
 
 /**
@@ -432,13 +456,15 @@ export function PanelEmpty({
   /**
    * `md` (por defecto) para un panel o una página; `sm` dentro de una lista;
    * `linea` cuando lo normal es que no haya nada: una frase bajo el título, sin
-   * reservar alto.
+   * reservar alto; `pagina` cuando el vacío es la pantalla entera: alineado a la
+   * izquierda, con titular y su siguiente paso en `action`.
    */
-  size?: "linea" | "sm" | "md";
+  size?: "linea" | "sm" | "md" | "pagina";
   height?: number;
   className?: string;
 }) {
   const enLinea = size === "linea";
+  const dePagina = size === "pagina";
   const icono = Icono ? <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" /> : null;
   return (
     <div
@@ -446,15 +472,21 @@ export function PanelEmpty({
       // cambio de estado que el lector de pantalla tiene que oír.
       role="status"
       className={cn(
-        !enLinea && "grid place-items-center px-4 text-center",
-        !enLinea && (size === "sm" ? "py-5" : "py-9"),
+        dePagina && "px-5 py-8 md:px-8 md:py-12",
+        !enLinea && !dePagina && "grid place-items-center px-4 text-center",
+        !enLinea && !dePagina && (size === "sm" ? "py-5" : "py-9"),
         className,
       )}
       style={height ? { minHeight: height } : undefined}
     >
       <div className={enLinea ? "flex flex-wrap items-baseline gap-x-2" : "max-w-[420px]"}>
         {title && (
-          <p className="text-tf-body text-foreground inline-flex items-center gap-1.5 font-medium">
+          <p
+            className={cn(
+              "text-foreground inline-flex items-center gap-1.5",
+              dePagina ? "font-display text-tf-title font-semibold text-balance" : "text-tf-body font-medium",
+            )}
+          >
             {icono}
             {title}
           </p>
@@ -462,7 +494,8 @@ export function PanelEmpty({
         {hint && (
           <p
             className={cn(
-              "text-tf-meta text-muted-foreground",
+              dePagina ? "text-tf-body" : "text-tf-meta",
+              "text-muted-foreground",
               title && !enLinea && "mt-1",
               !title && icono && "inline-flex items-center gap-1.5",
             )}
@@ -471,7 +504,7 @@ export function PanelEmpty({
             {hint}
           </p>
         )}
-        {action && <div className="mt-3 flex justify-center">{action}</div>}
+        {action && <div className={cn("flex", dePagina ? "mt-5" : "mt-3 justify-center")}>{action}</div>}
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { urlHttp } from "@/lib/url-http";
-import { cn, formatFechaExpediente } from "@/lib/utils";
+import { cn, formatFechaExpediente, formatNumber } from "@/lib/utils";
 
 /**
  * Secciones de la ficha que el inspector y la ficha completa pintan igual.
@@ -27,7 +27,18 @@ export function FichaPuntuacion({ licitacion: l }: { licitacion: LicitacionDetai
   if (l.score == null) return null;
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as="h3" id={id}>
+      <SectionTitle
+        as="h3"
+        id={id}
+        hint={
+          <>
+            <span className="tf-tnum text-foreground font-semibold">
+              {formatNumber(l.score, "es-ES", { decimales: 1 })}
+            </span>{" "}
+            sobre 100
+          </>
+        }
+      >
         Desglose de la puntuación
       </SectionTitle>
       <ScoreDesglose desglose={l.score_desglose} pesos={l.score_pesos} />

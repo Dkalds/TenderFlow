@@ -3,8 +3,8 @@
 /**
  * Competidores — quién gana, con cuánta cuota y a qué baja.
  *
- * Primero el dibujo, después la lista: el titular de dato y las cifras del
- * mercado arriba, el reparto en una barra, el mapa de competidores junto a tus
+ * Primero el dibujo, después la lista: el titular de dato con el reparto en una
+ * barra, las cifras del mercado, el mapa de competidores junto a tus
  * vigilados, el perfil de la empresa abierta en una franja, el cara a cara y la
  * matriz por comunidad, el mercado por segmento (concentración, cuota y bajas)
  * y el ranking al final. Hasta 2026-10 era una tabla de
@@ -81,7 +81,7 @@ export default function CompetidoresView() {
   const totalEmpresas = data?.total_empresas ?? null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <CompetidoresCabecera
         concentracion={series.concentracion}
         metrica={metrica}
@@ -96,14 +96,7 @@ export default function CompetidoresView() {
         isLoading={isLoading}
       />
 
-      <CompetidoresCifras data={data} meses={series.meses} isLoading={isLoading} />
-
-      {/* Las cuotas de esta pantalla solo son las del ámbito si la API lo
-          analizó entero y el maestro tiene resueltas las empresas. Si alguna de
-          las dos cosas falla, se avisa aquí, junto a las cifras que afecta. */}
-      <CompetidoresTruncado truncado={data?.truncado} limite={data?.limite_filas} />
-      <CompetidoresResolucion />
-
+      {/* El titular y su dibujo van seguidos: la barra es la frase, dibujada. */}
       <CompetidoresReparto
         tramos={series.reparto}
         metrica={metrica}
@@ -111,9 +104,23 @@ export default function CompetidoresView() {
         onEmpresaClick={abrirEmpresa}
       />
 
+      {/* Las cuotas de esta pantalla solo son las del ámbito si la API lo
+          analizó entero y el maestro tiene resueltas las empresas. Si alguna de
+          las dos cosas falla, se avisa aquí, entre el reparto y las cifras. */}
+      <CompetidoresTruncado truncado={data?.truncado} limite={data?.limite_filas} />
+      <CompetidoresResolucion />
+
+      <CompetidoresCifras data={data} meses={series.meses} isLoading={isLoading} />
+
       {/* `grid-cols-1`: sin él la columna implícita mide lo que pida su
-          contenido, y el mapa (recharts) ensanchaba la página en el móvil. */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          contenido, y el mapa (recharts) ensanchaba la página en el móvil. Sin
+          vigiladas el mapa se queda el ancho entero y ellas, una línea debajo. */}
+      <div
+        className={cn(
+          "grid grid-cols-1 items-start gap-4",
+          vigiladas.size > 0 && "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]",
+        )}
+      >
         <CompetidoresMapa
           mapa={series.mapa}
           lente={lente}
@@ -143,7 +150,9 @@ export default function CompetidoresView() {
         />
       )}
 
-      <div className={cn("grid grid-cols-1 gap-4", duelo && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]")}>
+      <div
+        className={cn("grid grid-cols-1 items-start gap-4", duelo && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]")}
+      >
         {abierta && rival && duelo && (
           <CompetidoresDuelo nombreA={abierta.nombre} nombreB={rival.nombre} filas={duelo} onQuitar={quitarRival} />
         )}
@@ -159,7 +168,7 @@ export default function CompetidoresView() {
       {/* El mercado por segmento: dónde está concentrado, quién manda en cada
           trozo y a qué baja se gana. Antes del ranking porque responde a
           «dónde entrar», que el ranking (quién gana) no contesta. */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <CompetidoresSegmentos />
         <CompetidoresBajas />
       </div>

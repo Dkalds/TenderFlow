@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FiguraScoring } from "../_components/figura-scoring";
 import { metadatosPublicos } from "../_components/metadatos-publicos";
 import { PaginaEvidencia, type SeccionEvidencia } from "../_components/pagina-evidencia";
 
@@ -15,6 +16,7 @@ const SECCIONES: SeccionEvidencia[] = [
       "El ranking puntúa de 0 a 100 las oportunidades abiertas. Combina importe, plazo, competencia, margen, afinidad y señal técnica. Los pesos globales son 20, 15, 20, 20, 15 y 10 puntos respectivamente; cada perfil puede sustituirlos manteniendo una suma de 100.",
       "Sin portfolio explícito, la afinidad se omite y su peso se redistribuye. Una señal ausente usa un valor neutral y añade un indicador de riesgo: la falta de dato no se confunde con una valoración negativa.",
     ],
+    figura: <FiguraScoring />,
     puntos: [
       "Bandas: Caliente desde 75, Atractiva desde 50, Tibia desde 25 y Descarte por debajo.",
       "El importe se normaliza entre los percentiles 10 y 90 del mercado abierto puntuable.",
@@ -62,7 +64,6 @@ const SECCIONES: SeccionEvidencia[] = [
 export default function MetodologiaPage() {
   return (
     <PaginaEvidencia
-      kicker="Metodología"
       titulo="Cómo se construye cada señal"
       introduccion="TenderFlow separa hechos oficiales, estadística descriptiva y predicción. Esta página explica qué calcula cada capa y cuándo el producto debe responder que no sabe suficiente."
       secciones={SECCIONES}

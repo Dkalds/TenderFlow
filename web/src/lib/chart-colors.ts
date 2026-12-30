@@ -24,7 +24,7 @@ export const CHART_SERIES = [
 ] as const;
 
 /**
- * Un solo acento (2026-12-05): lo que se mide va en naranja y lo que se compara
+ * Un solo acento: lo que se mide va en el verde de la marca y lo que se compara
  * con ello, en tinta y gris. Para gráficos de una serie, de una serie con su
  * contraste (cuenta frente a importe) y repartos donde manda la primera. Los
  * diez tonos de `CHART_SERIES` quedan para lo categórico de verdad (muchas
@@ -36,7 +36,7 @@ export const SERIES_SOBRIAS = [SERIE_PRINCIPAL, "hsl(var(--foreground))", "hsl(v
 /** «El resto»: el gris medio de `chart-8`, más claro que cualquier serie sobria. */
 export const SERIE_RESTO = CHART_SERIES[7];
 
-/** Serie `i` de la paleta sobria: naranja la primera, después tinta y gris alternos. */
+/** Serie `i` de la paleta sobria: verde la primera, después tinta y gris alternos. */
 export function getSerieSobria(i: number): string {
   if (i <= 0) return SERIES_SOBRIAS[0];
   return SERIES_SOBRIAS[1 + ((i - 1) % 2)];
@@ -81,20 +81,19 @@ export function getSeriesTextClass(i: number): string {
  */
 export const ESTADO_CHART_COLOR: Record<string, string> = {
   Publicada: "hsl(var(--chart-1))",
-  Adjudicada: "hsl(var(--chart-2))",
-  Desierta: "hsl(var(--chart-3))",
-  Evaluación: "hsl(var(--chart-4))",
-  Anulada: "hsl(var(--chart-5))",
-  "En plazo": "hsl(var(--chart-6))",
-  Resuelta: "hsl(var(--chart-7))",
-  "Anuncio previo": "hsl(var(--chart-9))",
-  Creada: "hsl(var(--chart-10))",
+  "En plazo": "hsl(var(--chart-7))",
+  Evaluación: "hsl(var(--chart-5))",
+  Adjudicada: "hsl(var(--chart-3))",
+  Resuelta: "hsl(var(--chart-9))",
+  Desierta: "hsl(var(--chart-2))",
+  Anulada: "hsl(var(--chart-10))",
+  "Anuncio previo": "hsl(var(--chart-4))",
+  Creada: "hsl(var(--chart-6))",
   // Estados PSCP canonizados por la migración v91. «Publicación agregada» es
-  // el 93% del corpus, así que es la barra que domina la composición del
-  // Resumen: darle color propio es lo que la distingue del resto.
+  // el 93% del corpus: va en el gris de «el resto» para que se vean los demás.
   "Publicación agregada": "hsl(var(--chart-8))",
-  "En ejecución": "hsl(var(--chart-3))",
-  "Consulta preliminar": "hsl(var(--chart-6))",
+  "En ejecución": "hsl(var(--chart-9))",
+  "Consulta preliminar": "hsl(var(--chart-4))",
 };
 
 export function getEstadoChartColor(estado: string | null | undefined): string {

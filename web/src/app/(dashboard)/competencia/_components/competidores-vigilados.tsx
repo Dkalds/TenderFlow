@@ -72,6 +72,20 @@ export function CompetidoresVigilados() {
   const senales = data?.senales ?? [];
   const dias = data?.dias;
 
+  // Sin vigiladas el panel va a lo ancho bajo el mapa: una línea, no un hueco.
+  if (!isLoading && carriles.length === 0) {
+    return (
+      <Panel className="py-3 md:flex md:items-baseline md:gap-4">
+        <PanelTitle title="Tus vigilados" className="mb-1 flex-none md:mb-0" />
+        <PanelEmpty
+          size="linea"
+          title="No vigilas ninguna empresa"
+          hint="Pulsa «Vigilar empresa» en el perfil de un competidor, o la estrella en Empresas, para ver aquí sus movimientos."
+        />
+      </Panel>
+    );
+  }
+
   return (
     <Panel className="flex flex-col">
       <PanelTitle
@@ -80,13 +94,7 @@ export function CompetidoresVigilados() {
         className="mb-2"
       />
       {isLoading ? (
-        <Skeleton className="h-64 w-full" />
-      ) : carriles.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="No vigilas ninguna empresa"
-          hint="Pulsa «Vigilar empresa» en el perfil de un competidor, o la estrella en el maestro de Empresas, para ver aquí su actividad y sus movimientos."
-        />
+        <Skeleton className="h-10 w-full" />
       ) : (
         <div className="space-y-4">
           <div>

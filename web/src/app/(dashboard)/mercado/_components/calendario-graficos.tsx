@@ -11,18 +11,17 @@
 
 import dynamic from "next/dynamic";
 
-import { Panel, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 
 import type { DowPoint, MonthlyPoint } from "../_hooks/use-calendario-view";
-import { CuerpoGrafico } from "./cuerpo-grafico";
 
 const CalendarioMonthlyChart = dynamic(
   () => import("@/components/charts/calendario-charts").then((m) => ({ default: m.CalendarioMonthlyChart })),
-  { ssr: false, loading: () => <PanelLoading height={300} /> },
+  { ssr: false, loading: () => <PanelLoading height={350} /> },
 );
 const CalendarioDowChart = dynamic(
   () => import("@/components/charts/calendario-charts").then((m) => ({ default: m.CalendarioDowChart })),
-  { ssr: false, loading: () => <PanelLoading height={200} /> },
+  { ssr: false, loading: () => <PanelLoading height={340} /> },
 );
 
 export function CalendarioMensual({
@@ -38,17 +37,19 @@ export function CalendarioMensual({
   isLoading: boolean;
 }) {
   return (
-    <Panel>
-      <PanelTitle title={`${etiqueta} por mes — ${selectedYear}`} />
-      <CuerpoGrafico
-        alto={300}
-        isLoading={isLoading}
-        vacio={!data.length}
-        titulo={`Sin ${etiqueta.toLowerCase()} en ${selectedYear}`}
-        hint="Prueba con otro año o amplía el ámbito."
-      >
+    <Panel className="min-w-0 lg:col-span-2">
+      <PanelTitle title={`${etiqueta} por mes en ${selectedYear}`} />
+      {isLoading ? (
+        <PanelLoading height={350} />
+      ) : data.length > 0 ? (
         <CalendarioMonthlyChart data={data} etiqueta={etiqueta} />
-      </CuerpoGrafico>
+      ) : (
+        <PanelEmpty
+          size="sm"
+          title={`Sin ${etiqueta.toLowerCase()} en ${selectedYear}`}
+          hint="Prueba con otro año o amplía el ámbito."
+        />
+      )}
     </Panel>
   );
 }
@@ -63,17 +64,19 @@ export function CalendarioDiaSemana({
   isLoading: boolean;
 }) {
   return (
-    <Panel>
-      <PanelTitle title={`Distribución por día de la semana — ${selectedYear}`} />
-      <CuerpoGrafico
-        alto={200}
-        isLoading={isLoading}
-        vacio={!data.some((d) => d.promedio > 0)}
-        titulo={`Sin actividad en ${selectedYear}`}
-        hint="No hay días con licitaciones en este año y ámbito."
-      >
+    <Panel className="min-w-0">
+      <PanelTitle title="Media por día de la semana" hint={String(selectedYear)} />
+      {isLoading ? (
+        <PanelLoading height={340} />
+      ) : data.some((d) => d.promedio > 0) ? (
         <CalendarioDowChart data={data} />
-      </CuerpoGrafico>
+      ) : (
+        <PanelEmpty
+          size="sm"
+          title={`Sin actividad en ${selectedYear}`}
+          hint="No hay días con licitaciones en este año y ámbito."
+        />
+      )}
     </Panel>
   );
 }

@@ -161,10 +161,10 @@ esto. El movimiento es el de Sonner, que ya respeta reduced-motion.
     bloque global quita, la pulsación sería un salto. El cambio de color se
     queda.
 - `prefers-reduced-transparency: reduce` y `prefers-contrast: more` —
-  `.tf-glass` y `.tf-glass-strong` caen a fondo sólido (mismo fallback que el
+  `.tf-glass-strong` cae a fondo sólido (mismo fallback que el
   `@supports not (backdrop-filter)` existente). El vidrio solo se usa donde de
-  verdad pasa contenido por debajo: la cabecera pública sticky y las capas
-  flotantes no modales; un modal va en `bg-popover` sólido.
+  verdad pasa contenido por debajo: las capas flotantes no modales. La cabecera
+  pública es sólida y un modal va en `bg-popover` sólido.
 - `hover:` está redefinido globalmente detrás de
   `@media (hover: hover) and (pointer: fine)` — el estado hover nunca se
   activa por un tap en táctil.

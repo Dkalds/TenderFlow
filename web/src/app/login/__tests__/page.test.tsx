@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(q
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ useSession: () => sesion.actual }));
 
+import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import LoginPage from "@/app/login/page";
 import { registrarEvento } from "@/lib/analytics";
 import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
@@ -59,7 +60,12 @@ function darseDeAlta(clave = CLAVE, confirmacion = clave) {
 
 describe("lo que se ofrece", () => {
   it("la puerta: titular, logo a la portada, destino del enlace de salto y sin fondo en movimiento", () => {
-    pintar();
+    // El logo es del marco, que monta el layout de la ruta.
+    render(
+      <MarcoPuerta>
+        <LoginPage />
+      </MarcoPuerta>,
+    );
 
     expect(screen.getByRole("heading", { level: 1, name: "Entra en TenderFlow" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");

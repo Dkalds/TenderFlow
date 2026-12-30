@@ -3,8 +3,9 @@
  * ventana (ADR-014), lo que no es un dato firme se rotula, el último órgano no
  * se puede quitar y un `viewer` la lee sin acciones de escritura.
  */
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
   id: "1",
@@ -23,9 +24,12 @@ vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
   EtiquetasEditor: () => <button type="button">Etiquetas</button>,
 }));
-// El análisis por órgano pide Mercado por su cuenta; aquí no es el sujeto.
+// El análisis por órgano pide Mercado por su cuenta; aquí no es el sujeto, solo
+// el sitio donde van los bloques.
 vi.mock("@/app/(dashboard)/cuentas/[id]/_components/analisis-organo", () => ({
-  AnalisisOrgano: () => <section aria-label="Análisis por órgano" />,
+  AnalisisOrgano: ({ children }: { children: ReactNode }) => (
+    <section aria-label="Análisis por órgano">{children}</section>
+  ),
 }));
 vi.mock("@/hooks/use-cuentas", () => {
   const mutacion = () => ({ mutate: vi.fn(), isPending: false });
@@ -143,6 +147,37 @@ describe("FichaCuentaPage", () => {
     expect(screen.getByText("Abierta")).toBeInTheDocument();
     expect(screen.getByText(/sin IVA/)).toBeInTheDocument();
     expect(screen.getByText(/\(estimado\)/)).toBeInTheDocument();
+  });
+
+  it("recortadas a seis, las abiertas van delante y el resto está a un clic", () => {
+    const base = ficha();
+    const cerradas = Array.from({ length: 7 }, (_, indice) => ({
+      ...base.publicaciones.items[0],
+      id_externo: `CERRADA-${indice}`,
+      titulo: `Cerrada ${indice}`,
+      abierta: false,
+    }));
+    const abierta = { ...base.publicaciones.items[0], titulo: "La abierta", fecha_limite: null };
+    estado.ficha = {
+      ...base,
+      publicaciones: { ...base.publicaciones, items: [...cerradas, abierta] },
+    };
+    render(<FichaCuentaPage />);
+
+    expect(screen.getAllByRole("link", { name: /^(Cerrada \d|La abierta)$/ }).map((e) => e.textContent)).toEqual([
+      "La abierta",
+      "Cerrada 0",
+      "Cerrada 1",
+      "Cerrada 2",
+      "Cerrada 3",
+      "Cerrada 4",
+    ]);
+    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByText("Se muestran 6 de 25 publicaciones.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver 2 más" }));
+    expect(screen.getByRole("link", { name: "Cerrada 6" })).toBeInTheDocument();
+    expect(screen.getByText("Se muestran 8 de 25 publicaciones.")).toBeInTheDocument();
   });
 
   it("enlaza el expediente, el adjudicatario y la oportunidad a sus fichas", () => {

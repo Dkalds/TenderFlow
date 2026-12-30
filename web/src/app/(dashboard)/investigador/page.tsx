@@ -16,17 +16,24 @@
  * excluirse, y se marcan resultados con el asistente a la vista.
  */
 
+import dynamic from "next/dynamic";
+
 import { useInvestigador } from "./_hooks/use-investigador";
 import { InvestigadorAsistente } from "./_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "./_components/investigador-config-panel";
 import { ConsultasDeEjemplo } from "./_components/investigador-empty";
 import { InvestigadorError, InvestigadorSkeleton } from "./_components/investigador-feedback";
-import { InvestigadorResults } from "./_components/investigador-results";
 import { InvestigadorSearchBar } from "./_components/investigador-search-bar";
 import { alertaDeBusqueda, avisoDeAmbito, chipsDeInterpretacion, textoBuscado } from "./_lib/interpretacion";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { useAsistente } from "@/lib/asistente-store";
 import { cn } from "@/lib/utils";
+
+// Hasta que se busca no hay lista: mientras llega, el mismo esqueleto que la búsqueda.
+const InvestigadorResults = dynamic(
+  () => import("./_components/investigador-results").then((modulo) => modulo.InvestigadorResults),
+  { loading: () => <InvestigadorSkeleton /> },
+);
 
 export default function InvestigadorPage() {
   const inv = useInvestigador();
@@ -38,45 +45,55 @@ export default function InvestigadorPage() {
 
   return (
     <SpaceShell spaceKey="investigador">
-      <div className={cn("space-y-4", asistenteAbierto && "xl:pr-[34rem]")}>
-        <InvestigadorSearchBar
-          texto={inv.texto}
-          onTextoChange={inv.setTexto}
-          onSubmit={inv.submit}
-          busy={inv.buscando}
-          history={inv.history}
-          ambito={inv.ambito}
-          ambitoAplicado={aplicarAmbito}
-          onAmbitoAplicadoChange={(aplicado) => inv.updateConfig({ aplicarAmbito: aplicado })}
-          avisoAmbito={avisoDeAmbito(inv.interpretacion)}
-          entendido={entendido}
-          onQuitarFiltro={inv.quitarFiltro}
-          hayQuitados={inv.hayQuitados}
-          buscadoComo={textoBuscado(inv.interpretacion, inv.consulta)}
-          talCual={inv.talCual}
-          onBuscarTalCual={inv.buscarTalCual}
-          onLeerFrase={inv.leerFrase}
-        >
-          <InvestigadorConfigPanel
-            config={inv.config}
-            onChange={inv.updateConfig}
-            models={inv.models}
-            fusionDisponible={inv.fusionDisponible}
+      <div className={cn("space-y-6", asistenteAbierto && "xl:pr-[34rem]")}>
+        {/* La misma caja en los dos estados: en blanco, centrada a lo ancho de
+            una lectura; con consulta, encima de la lista. No se desmonta, o
+            perdería el foco al buscar. */}
+        <div className={cn("space-y-5", inv.showEmpty && "mx-auto max-w-[45rem] pt-6")}>
+          {inv.showEmpty && (
+            <h2 className="font-display text-tf-title text-center font-semibold text-balance">
+              ¿Qué quieres encontrar en las licitaciones y sus pliegos?
+            </h2>
+          )}
+          <InvestigadorSearchBar
+            texto={inv.texto}
+            onTextoChange={inv.setTexto}
+            onSubmit={inv.submit}
+            busy={inv.buscando}
+            history={inv.history}
+            ambito={inv.ambito}
+            ambitoAplicado={aplicarAmbito}
+            onAmbitoAplicadoChange={(aplicado) => inv.updateConfig({ aplicarAmbito: aplicado })}
+            avisoAmbito={avisoDeAmbito(inv.interpretacion)}
+            entendido={entendido}
+            onQuitarFiltro={inv.quitarFiltro}
+            hayQuitados={inv.hayQuitados}
+            buscadoComo={textoBuscado(inv.interpretacion, inv.consulta)}
+            talCual={inv.talCual}
+            onBuscarTalCual={inv.buscarTalCual}
+            onLeerFrase={inv.leerFrase}
           >
-            {inv.showEmpty ? (
-              <ConsultasDeEjemplo onPick={inv.submit} />
-            ) : (
-              <InvestigadorAsistente
-                consulta={inv.consulta}
-                filtros={inv.filtros}
-                seleccion={inv.seleccion}
-                onPreguntar={inv.preguntar}
-                onQuitar={inv.quitarSeleccion}
-                onAbrir={inv.abrirAsistente}
-              />
-            )}
-          </InvestigadorConfigPanel>
-        </InvestigadorSearchBar>
+            <InvestigadorConfigPanel
+              config={inv.config}
+              onChange={inv.updateConfig}
+              models={inv.models}
+              fusionDisponible={inv.fusionDisponible}
+            >
+              {inv.showEmpty ? (
+                <ConsultasDeEjemplo onPick={inv.submit} />
+              ) : (
+                <InvestigadorAsistente
+                  consulta={inv.consulta}
+                  filtros={inv.filtros}
+                  seleccion={inv.seleccion}
+                  onPreguntar={inv.preguntar}
+                  onQuitar={inv.quitarSeleccion}
+                  onAbrir={inv.abrirAsistente}
+                />
+              )}
+            </InvestigadorConfigPanel>
+          </InvestigadorSearchBar>
+        </div>
 
         {!inv.showEmpty && (
           <div className="min-w-0 space-y-3">

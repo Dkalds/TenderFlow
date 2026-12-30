@@ -7,7 +7,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { conProveedores } from "@/test/proveedores";
 
-const { fetchWithAuth } = vi.hoisted(() => ({ fetchWithAuth: vi.fn() }));
+const { fetchWithAuth, acciones } = vi.hoisted(() => ({
+  fetchWithAuth: vi.fn(),
+  acciones: {
+    dossier: { generando: false, descargar: vi.fn() },
+    pliego: { extrayendo: false, disponible: true, extraer: vi.fn() },
+  },
+}));
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -18,11 +24,13 @@ vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: () => true,
 }));
 // Las acciones tienen su propio test (`seguir-boton`, `ficha-oportunidad`).
-vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => null }));
+vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => <button type="button">Seguir</button> }));
 vi.mock("@/components/ficha/ficha-oportunidad", () => ({
-  OportunidadBoton: () => null,
+  OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
   DossierBoton: () => null,
   ExtraerPliegoBoton: () => null,
+  useDossier: () => acciones.dossier,
+  useExtraerPliego: () => acciones.pliego,
 }));
 
 import { DetailInspector } from "@/components/detail-inspector";
@@ -133,9 +141,45 @@ function pintar(extra?: Partial<LicitacionDetail>, onExpandir?: () => void) {
 const abrirPestana = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 const UN_SOLO_CONTRATO = "Un solo contrato, sin división en lotes.";
 
-beforeEach(() => responder());
+beforeEach(() => {
+  responder();
+  Object.assign(acciones.dossier, { generando: false });
+  Object.assign(acciones.pliego, { extrayendo: false, disponible: true });
+});
 
 describe("DetailInspector", () => {
+  it("pone la puntuación en su cota junto al título y la cifra exacta en el desglose", () => {
+    pintar();
+    const cota = screen.getByText("Puntuación", { selector: ".sr-only" }).parentElement!;
+    expect(cota).toHaveTextContent("Puntuación78Caliente");
+    const desglose = screen.getByRole("region", { name: "Desglose de la puntuación" });
+    expect(desglose).toHaveTextContent("78,4 sobre 100");
+  });
+
+  it("guarda lo menos frecuente en «Más acciones»", async () => {
+    pintar();
+    expect(screen.getByRole("button", { name: "Abrir oportunidad" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Seguir" })).toBeInTheDocument();
+    expect(screen.queryByText("Reportar dato")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Más acciones" }), { key: "Enter" });
+    const opciones = (await screen.findAllByRole("menuitem")).map((opcion) => opcion.textContent);
+    expect(opciones).toEqual(["Comparar", "Extraer pliego", "Dossier PDF", "Copiar enlace", "Reportar dato"]);
+
+    // El diálogo se monta fuera del menú: sigue abierto cuando este se cierra.
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reportar dato" }));
+    expect(await screen.findByRole("dialog", { name: "Reportar un dato incorrecto" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem")).not.toBeInTheDocument();
+  });
+
+  it("lo que está en marcha se ve fuera del menú", () => {
+    acciones.dossier.generando = true;
+    Object.assign(acciones.pliego, { extrayendo: true, disponible: false });
+    pintar();
+    expect(screen.getByRole("button", { name: "Extrayendo pliego…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Generando dossier…" })).toBeDisabled();
+  });
+
   it("pone en la cabecera el órgano, el lugar, la fecha límite y la baja esperada como estimación", async () => {
     pintar();
     const ficha = within(screen.getByRole("complementary", { name: "Ficha de la licitación" }));
@@ -156,7 +200,11 @@ describe("DetailInspector", () => {
     expect(screen.getAllByText("Estimación").length).toBeGreaterThan(0);
   });
 
-  it("sin puntuación, la cuarta cifra son las ofertas esperadas", async () => {
+  it("la cuarta cifra son las ofertas esperadas, y sin puntuación no hay cota", async () => {
+    pintar();
+    expect(await screen.findByText("~4")).toBeInTheDocument();
+    cleanup();
+
     pintar({ score: undefined, band: null, score_desglose: undefined });
     expect(screen.queryByText("Puntuación")).not.toBeInTheDocument();
     expect(await screen.findByText("~4")).toBeInTheDocument();

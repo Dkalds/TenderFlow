@@ -98,6 +98,27 @@ describe("Seguridad: sesiones y aplicaciones conectadas", () => {
     await waitFor(() => expect(api.llamadas(`GET ${lista}`).length).toBeGreaterThan(1));
   });
 
+  it("con muchas enseña cinco, la tuya primero, y las demás a petición", async () => {
+    const { items = [] } = SESIONES;
+    const [otra] = items.filter((sesion) => !sesion.actual);
+    api.respuestas["GET /api/v1/me/sessions"] = [
+      200,
+      {
+        items: [
+          ...Array.from({ length: 7 }, (_, i) => ({ ...otra, id: `otra-${i}` })),
+          ...items.filter((sesion) => sesion.actual),
+        ],
+      },
+    ];
+    montar(<SeguridadView />);
+    const lista = (await screen.findByText("Esta sesión")).closest("ul")!;
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(lista).getAllByRole("listitem")[0]).toHaveTextContent("Esta sesión");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver las demás (3)" }));
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(8);
+  });
+
   it("si solo está tu sesión no ofrece cerrar otras, y sin aplicaciones explica qué aparecería", async () => {
     api.respuestas["GET /api/v1/me/sessions"] = [200, { items: SESIONES.items?.filter((sesion) => sesion.actual) }];
     api.respuestas["GET /api/v1/me/mcp-clients"] = [200, { items: [] }];

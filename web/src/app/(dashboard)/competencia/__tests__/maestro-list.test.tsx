@@ -122,9 +122,18 @@ describe("MaestroList", () => {
   });
 
   it("sin resultados dice qué probar y por qué puede faltar una empresa", () => {
-    renderLista({ rows: [], total: 0 });
-    expect(screen.getByText("Sin resultados")).toBeInTheDocument();
+    const props = renderLista({ rows: [], total: 0, search: "nadie" });
+    expect(screen.getByText("Ninguna empresa coincide con la búsqueda")).toBeInTheDocument();
     expect(screen.getByText(/aún no se han incorporado al maestro/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas las empresas" }));
+    expect(props.onSearchChange).toHaveBeenCalledWith("");
+  });
+
+  it("sin empresas y sin búsqueda, el vacío no culpa a la búsqueda", () => {
+    renderLista({ rows: [], total: 0 });
+    expect(screen.getByText("El maestro todavía no tiene empresas")).toBeInTheDocument();
+    expect(screen.queryByText("Ninguna empresa coincide con la búsqueda")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver los competidores" })).toBeInTheDocument();
   });
 
   it("el error del maestro es del bloque: mensaje humano, el detalle técnico plegado y su reintento", () => {

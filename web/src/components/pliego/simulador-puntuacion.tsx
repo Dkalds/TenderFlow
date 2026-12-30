@@ -175,7 +175,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
 
   return (
     <section aria-labelledby={`${idPropia}-titulo`} className="space-y-3">
-      <SectionTitle as="h3" id={`${idPropia}-titulo`} className="mb-0">
+      <SectionTitle as="h3" id={`${idPropia}-titulo`}>
         Simulador de puntuación del precio
       </SectionTitle>
 
@@ -385,7 +385,8 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       <span key={e.baja}>
                         Con una baja del {pctDe(e.baja)} obtienes <strong>{puntos(e.puntos)}</strong>
                         {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`} puntos de
-                        precio.{e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
+                        precio.
+                        {e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
                       </span>
                     ))}
                     {propio.data.temeridad_sobre_media &&

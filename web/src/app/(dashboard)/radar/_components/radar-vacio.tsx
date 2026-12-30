@@ -25,7 +25,8 @@ export function RadarVacio({ alertas }: { alertas?: VacioDeAlertas }) {
   if (!alertas) {
     return (
       <PanelEmpty
-        className="py-16"
+        size="pagina"
+        className="md:px-3.5"
         title="Bandeja al día"
         hint={
           <>
@@ -39,7 +40,8 @@ export function RadarVacio({ alertas }: { alertas?: VacioDeAlertas }) {
   const sinReglas = alertas.reglasActivas === 0;
   return (
     <PanelEmpty
-      className="py-16"
+      size="pagina"
+      className="md:px-3.5"
       title={sinReglas ? "No tienes ninguna regla activa" : "Nada por revisar de tus alertas"}
       hint={
         sinReglas ? (

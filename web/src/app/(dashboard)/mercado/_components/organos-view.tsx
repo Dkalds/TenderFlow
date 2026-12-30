@@ -84,7 +84,7 @@ export default function OrganosView() {
         isLoading={isLoading}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <OrganosMapa
           puntos={puntos}
           medianas={medianas}

@@ -175,7 +175,7 @@ class TestValorPonderado:
         assert (tarjeta.valor, tarjeta.unidad) == (50_000, "eur")
         # La que no tiene importe no cuenta como cero, y se declara.
         assert tarjeta.n == 1
-        assert tarjeta.nota is not None and "sin importe" in tarjeta.nota
+        assert tarjeta.nota == "No se cuentan: 1 abierta sin importe comparable."
         assert cuadro.probabilidades_etapa_usadas == {"preparing": 50}
         assert cuadro.prevision_trimestral  # la previsión viaja con la cifra
         # El pipeline es una foto: no se compara con el periodo anterior.

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Rol tipográfico del frontmatter → paso de la escala `--text-tf-*`.
 PASO_POR_ROL = {
     "display": "hero",
+    "page-title": "display",
     "headline": "title",
     "kpi": "title",
     "title": "lede",

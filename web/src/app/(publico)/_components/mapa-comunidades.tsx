@@ -3,6 +3,35 @@ import { LeyendaMapa, MapaEspana, nombreEnMapa } from "@/components/charts/mapa-
 import type { Hubs } from "@/lib/publico-api";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn, formatNumber } from "@/lib/utils";
+import { Costa } from "./costa";
+
+/**
+ * El mapa con las curvas del mar detrás, para la banda pino de la portada y del
+ * índice. `junto` solo en el índice, que trae la lista entera: la de la portada
+ * se corta, y allí el mapa es el único camino a varias comunidades. En móvil y a
+ * media columna estrecha las cifras quedarían por debajo de 10 px: no se pintan,
+ * y siguen en el nombre de cada enlace.
+ */
+export function MapaBanda({
+  ccaa,
+  junto = false,
+  className,
+}: {
+  ccaa: Hubs["ccaa"];
+  junto?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("relative", className)}>
+      <Costa className="absolute inset-x-0 top-0" />
+      <MapaComunidades
+        ccaa={ccaa}
+        junto={junto}
+        className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden"
+      />
+    </div>
+  );
+}
 
 /**
  * El mapa de los anuncios publicados, con cada comunidad enlazada a su página.
@@ -15,11 +44,19 @@ import { cn, formatNumber } from "@/lib/utils";
  * `junto` a una lista con los mismos enlaces: el mapa sale del recorrido del
  * teclado y del lector de pantalla, que ya tienen la lista.
  */
-export function MapaComunidades({ ccaa, junto = false }: { ccaa: Hubs["ccaa"]; junto?: boolean }) {
+export function MapaComunidades({
+  ccaa,
+  junto = false,
+  className,
+}: {
+  ccaa: Hubs["ccaa"];
+  junto?: boolean;
+  className?: string;
+}) {
   const hubs = new Map(ccaa.map((hub) => [nombreEnMapa(hub.nombre), hub]));
   const valores = new Map([...hubs].map(([nombre, hub]) => [nombre, hub.total]));
   return (
-    <div aria-hidden={junto || undefined}>
+    <div className={className} aria-hidden={junto || undefined}>
       <MapaEspana
         valores={valores}
         region={(nombre, _valor, dibujo) => {
@@ -34,8 +71,9 @@ export function MapaComunidades({ ccaa, junto = false }: { ccaa: Hubs["ccaa"]; j
               tabIndex={junto ? -1 : undefined}
               aria-label={`${nombre}: ${formatNumber(hub.total)} licitaciones`}
               className={cn(
-                "outline-none [&_path]:transition-[stroke] [&_path]:duration-150",
-                "hover:[&_path]:stroke-foreground focus-visible:[&_path]:stroke-foreground focus-visible:[&_path]:stroke-[4]",
+                // `circle`: Ceuta y Melilla.
+                "outline-none [&_:is(path,circle)]:transition-[stroke] [&_:is(path,circle)]:duration-150",
+                "hover:[&_:is(path,circle)]:stroke-foreground focus-visible:[&_:is(path,circle)]:stroke-foreground focus-visible:[&_:is(path,circle)]:stroke-[4]",
               )}
             >
               {dibujo}

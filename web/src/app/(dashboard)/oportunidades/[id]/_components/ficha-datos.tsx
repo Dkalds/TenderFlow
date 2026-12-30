@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { iniciales, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { iniciales, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { useLicitacion } from "@/hooks/use-licitacion";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import { textoAdjudicacion } from "@/lib/adjudicacion-prevista";
@@ -32,17 +32,20 @@ const EditorResponsable = dynamic(() => import("./ficha-datos-editores").then((m
   loading: EsqueletoEditor,
 });
 
+/** Las cifras de media celda; la de licitación, que abre la rejilla, va una talla por encima. */
+const CIFRA = "tf-tnum font-display text-tf-title font-semibold";
+
 /** Los dos datos de la rejilla que se editan en su propia celda. */
 export type CampoDeDatos = "oferta" | "responsable";
 
 /**
  * Los datos que sostienen la decisión, en una rejilla de celdas pegadas.
  *
- * Los cuatro del diseño —oferta, plazo, importe y responsable— más la
- * adjudicación prevista. El órgano ya no ocupa celda: lo dice el subtítulo de
- * la cabecera, y su sitio lo ocupa el importe de licitación, la primera cifra
- * que se mira para decidir y que la ficha solo enseñaba en «Expediente». Ninguna
- * cifra se calcula aquí: el pursuit y el expediente las traen hechas.
+ * Abre el importe de licitación, la primera cifra que se mira para decidir;
+ * debajo, lo que se va a ofertar y cuándo hay que entregarlo, y al final quién
+ * responde y cuándo se adjudica. El órgano no ocupa celda: lo dice el subtítulo
+ * de la cabecera. Ninguna cifra se calcula aquí: el pursuit y el expediente las
+ * traen hechas.
  *
  * La oferta y el responsable se editan en su celda. Son los dos huecos que más
  * piden los pasos de salida, y antes se rellenaban al final de «Todos los
@@ -65,7 +68,10 @@ export function FichaDatos({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <dl aria-label="Datos de la oportunidad" className={cn(REJILLA_DATOS, "grid-cols-2")}>
+      <dl aria-label="Datos de la oportunidad" className={cn(REJILLA_DATOS, "grid-cols-2 md:max-xl:grid-cols-6")}>
+        {/* Cuánto vale: la cifra que abre la columna. */}
+        <ImporteLicitacion pursuit={pursuit} />
+
         <Celda
           // Espacio duro: en la celda estrecha la base no se parte.
           etiqueta={"Oferta prevista, sin\u00a0IVA"}
@@ -82,10 +88,7 @@ export function FichaDatos({
             <EditorOferta pursuit={pursuit} onCerrar={() => onEditar(null)} />
           ) : (
             <span
-              className={cn(
-                sinImporte ? "text-tf-body font-medium" : "tf-tnum text-tf-lede leading-none font-semibold",
-                sinImporte && !cerrada && "text-warning",
-              )}
+              className={cn(sinImporte ? "text-tf-body font-medium" : CIFRA, sinImporte && !cerrada && "text-warning")}
             >
               {sinImporte ? "Sin importe" : formatCompactCurrency(pursuit.offer_price_eur)}
             </span>
@@ -94,15 +97,8 @@ export function FichaDatos({
 
         <Celda etiqueta="Plazo de presentación">
           {plazo ? (
-            <span className="flex flex-wrap items-baseline gap-1.5">
-              <span
-                className={cn(
-                  plazo.banda === "pasado"
-                    ? "text-tf-body font-semibold"
-                    : "tf-tnum text-tf-lede leading-none font-semibold",
-                  plazo.clases.texto,
-                )}
-              >
+            <span className="flex flex-wrap items-baseline gap-x-1.5">
+              <span className={cn(plazo.banda === "pasado" ? "text-tf-body font-semibold" : CIFRA, tonoPlazo(plazo))}>
                 {plazo.banda === "pasado" ? "Vencido" : `${plazo.dias} d`}
               </span>
               <span className="text-muted-foreground text-tf-micro">
@@ -115,10 +111,9 @@ export function FichaDatos({
           )}
         </Celda>
 
-        <ImporteLicitacion pursuit={pursuit} />
-
         <Celda
           etiqueta="Responsable"
+          ancha
           accion={
             onEditar && editando !== "responsable" ? (
               <BotonEditar
@@ -154,9 +149,7 @@ export function FichaDatos({
             la estiraba hasta siete líneas y descuadraba la rejilla. */}
         {cerrada ? (
           <Celda etiqueta="Importe adjudicado" ancha>
-            <span className="tf-tnum text-tf-lede leading-none font-semibold">
-              {formatCompactCurrency(pursuit.awarded_amount_eur)}
-            </span>
+            <span className={CIFRA}>{formatCompactCurrency(pursuit.awarded_amount_eur)}</span>
           </Celda>
         ) : (
           <Celda etiqueta="Adjudicación prevista" pie={adjudicacion.base} ancha>
@@ -204,15 +197,17 @@ function ImporteLicitacion({ pursuit }: { pursuit: Pursuit }) {
   const { importe, etiqueta } = importeDeOportunidad(pursuit, licitacion);
 
   return (
-    <Celda etiqueta={etiqueta}>
+    <Celda etiqueta={etiqueta} ancha="primera">
       {isPending ? (
-        <Skeleton className="h-[15px] w-20 rounded-sm" />
+        <span className="text-tf-display flex h-[1lh] items-center">
+          <Skeleton className="h-[0.8em] w-32 rounded-sm" />
+        </span>
       ) : isError ? (
         // Un fallo no es «sin importe»: la pestaña «Expediente» lo dice con
         // Reintentar (la consulta es la misma y no lanza toast).
         <span className="text-muted-foreground text-tf-body">No se pudo cargar</span>
       ) : importe != null ? (
-        <span className="tf-tnum text-tf-lede leading-none font-semibold">{formatCompactCurrency(importe)}</span>
+        <span className="tf-tnum font-display text-tf-display font-semibold">{formatCompactCurrency(importe)}</span>
       ) : (
         <span className="text-muted-foreground text-tf-body">Sin importe publicado</span>
       )}
@@ -235,14 +230,21 @@ function Celda({
   etiqueta: string;
   pie?: string;
   accion?: React.ReactNode;
-  ancha?: boolean;
+  /** `primera`: ancha en la columna, y un tercio cuando la rejilla va a lo ancho. */
+  ancha?: boolean | "primera";
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("bg-card min-w-0 px-3.5 py-2.5", ancha && "col-span-2")}>
+    <div
+      className={cn(
+        "bg-card flex min-w-0 flex-col justify-between px-4 py-3 md:max-xl:col-span-2",
+        ancha && "col-span-2",
+        ancha === true && "md:max-xl:col-span-3",
+      )}
+    >
       {/* El botón de editar va dentro del `dt` y no en un envoltorio: un
           grupo de `dl` solo admite `dt` y `dd` como hijos. */}
-      <dt className="mb-1.5 flex items-center justify-between gap-1">
+      <dt className="mb-1 flex items-center justify-between gap-1">
         <span className={ROTULO_DATO}>{etiqueta}</span>
         {accion}
       </dt>

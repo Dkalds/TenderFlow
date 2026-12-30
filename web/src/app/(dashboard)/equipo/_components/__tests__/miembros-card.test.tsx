@@ -150,3 +150,39 @@ describe("MiembrosCard", () => {
     expect(onSelectOrganization).toHaveBeenCalledWith(22);
   });
 });
+
+describe("MiembrosCard sin saber qué organización es", () => {
+  function pintarSinActiva(estado: "cargando" | "error" | "listo") {
+    servir(() => respuesta(200, MIEMBROS));
+    render(
+      <MiembrosCard
+        organizations={[]}
+        estadoOrganizaciones={estado}
+        activeOrganization={undefined}
+        activeOrganizationId={undefined}
+        onSelectOrganization={vi.fn()}
+        canManage={false}
+      />,
+      { wrapper: conProveedores() },
+    );
+    // En ningún caso se lee como un equipo vacío.
+    expect(screen.queryByText(/Todavía no hay miembros/)).toBeNull();
+  }
+
+  it("mientras carga lo dice, y no pide elegir", () => {
+    pintarSinActiva("cargando");
+    expect(screen.getByRole("combobox", { name: "Organización activa" })).toHaveTextContent("Cargando…");
+    expect(screen.queryByText(/Elige una organización/)).toBeNull();
+  });
+
+  it("si el listado falla lo dice y deja reintentar", () => {
+    pintarSinActiva("error");
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar tu organización");
+    expect(screen.getByRole("button", { name: /Reintentar/ })).toBeInTheDocument();
+  });
+
+  it("con el listado y sin ninguna elegida, pide elegir", () => {
+    pintarSinActiva("listo");
+    expect(screen.getByText("Elige una organización para ver su equipo")).toBeInTheDocument();
+  });
+});

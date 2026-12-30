@@ -199,7 +199,8 @@ describe("Renovaciones — totales y tabla", () => {
   });
 });
 
-describe("Renovaciones — la cartera en juego no dice «Ningún contrato» mientras carga ni si falla", () => {
+describe("Renovaciones — la cartera en juego no se da por vacía mientras carga ni si falla", () => {
+  const VACIO = "Ninguna empresa con contratos que venzan en esta ventana";
   const esqueleto = () => document.querySelector('[data-slot="skeleton"]');
 
   it("cargando", () => {
@@ -207,7 +208,7 @@ describe("Renovaciones — la cartera en juego no dice «Ningún contrato» mien
 
     expect(screen.getByText("Cartera en juego por empresa")).toBeInTheDocument();
     expect(esqueleto()).toBeInTheDocument();
-    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -219,7 +220,7 @@ describe("Renovaciones — la cartera en juego no dice «Ningún contrato» mien
     const alerta = screen.getByRole("alert");
     expect(alerta).toHaveTextContent("No se pudo cargar la cartera en juego");
     expect(alerta).toHaveTextContent("Resumen no disponible");
-    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -228,7 +229,7 @@ describe("Renovaciones — la cartera en juego no dice «Ningún contrato» mien
   it("solo lo dice cuando el resumen terminó sin error y sin datos", () => {
     render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Ningún contrato vence en esta ventana");
+    expect(screen.getByRole("status")).toHaveTextContent(VACIO);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(esqueleto()).not.toBeInTheDocument();
   });

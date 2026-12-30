@@ -5,8 +5,7 @@ import { respuestaDeContrato } from "@/test/contrato";
 
 /**
  * `useTecnologiasView` con el ámbito real de la URL, y las transformaciones de
- * la vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014); el
- * único agregado local es el bucket «Otros» del donut.
+ * la vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014).
  */
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -113,22 +112,12 @@ describe("useTecnologiasView", () => {
     expect(client.getQueryData(clave)).toEqual(DETALLE);
   });
 
-  it("el donut agrupa en «Otros» lo que pasa de diez y conserva los totales", async () => {
-    const { donutData } = (await montar()).result.current;
-    expect(donutData).toHaveLength(10);
-    expect(donutData.slice(0, 2).map((d) => d.tecnologia)).toEqual(["SAP", "Oracle"]);
-    expect(donutData[9].tecnologia).toBe("Otros");
-    const suma = (xs: { count: number }[]) => xs.reduce((s, x) => s + x.count, 0);
-    expect(suma(donutData)).toBe(suma(AGREGADO.tecnologias));
-  });
-
-  it("las barras recortan a quince, excluyen importe cero y van en orden ascendente para el eje", async () => {
+  it("las barras recortan a quince, excluyen importe cero y van de mayor a menor", async () => {
     const { volumeBar, importeBar } = (await montar()).result.current;
     expect(volumeBar.length).toBeLessThanOrEqual(15);
-    expect(volumeBar.at(-1)?.tecnologia).toBe("SAP");
+    expect(volumeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "Oracle"]);
     expect(importeBar.some((b) => b.tecnologia === "Oracle")).toBe(false);
-    expect(importeBar.at(-1)?.tecnologia).toBe("SAP");
-    expect(volumeBar.every((b) => b._color.startsWith("hsl("))).toBe(true);
+    expect(importeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "T9"]);
   });
 
   it("la métrica de la evolución y el filtro local no vuelven a pedir nada", async () => {
@@ -138,7 +127,8 @@ describe("useTecnologiasView", () => {
     expect(result.current.evolTechs).toEqual(["Oracle", "SAP"]);
     expect(result.current.evolData).toEqual([
       { mes: "2026-01", SAP: 1, Oracle: 4 },
-      { mes: "2026-02", SAP: 2 },
+      // Sin fila del `GROUP BY` no hubo ninguna: es un cero, no un hueco.
+      { mes: "2026-02", SAP: 2, Oracle: 0 },
     ]);
     act(() => result.current.setTrendMetric("importe"));
     expect(result.current.evolData[0]).toEqual({ mes: "2026-01", SAP: 100, Oracle: 50 });
@@ -150,17 +140,18 @@ describe("useTecnologiasView", () => {
     expect(urls()).toHaveLength(pedidas);
   });
 
-  it("el heatmap y el reparto geográfico ordenan por totales del backend", async () => {
-    const { heatmap, geoTechs, geoData } = (await montar()).result.current;
-    expect(heatmap).toMatchObject({ techs: ["Oracle", "SAP"], organos: ["Org B", "Org A"], maxVal: 9 });
-    expect(heatmap!.cell.get("SAP||Org A")).toBe(5);
-    expect(geoTechs).toEqual(["Oracle", "SAP"]);
-    expect(geoData.map((g) => g.ccaa)).toEqual(["Cataluña", "Madrid"]);
+  it("los cruces con órgano y con comunidad ordenan por totales del backend", async () => {
+    const { heatmapOrganos, heatmapCcaa } = (await montar()).result.current;
+    const techs = ["Oracle", "SAP"];
+    expect(heatmapOrganos).toMatchObject({ techs, columnas: ["Org B", "Org A"], maxVal: 9 });
+    expect(heatmapOrganos!.cell.get("SAP||Org A")).toBe(5);
+    expect(heatmapCcaa).toMatchObject({ techs, columnas: ["Cataluña", "Madrid"], maxVal: 6 });
+    expect(heatmapCcaa!.cell.get("Oracle||Cataluña")).toBe(6);
   });
 
   it("sin cruces no hay heatmap: no se fabrica una matriz vacía", async () => {
     const { result } = await montar("", { ...AGREGADO, cross_organo: [], tecnologias: [] });
-    expect(result.current.heatmap).toBeNull();
-    expect(result.current.donutData).toEqual([]);
+    expect(result.current.heatmapOrganos).toBeNull();
+    expect(result.current.heatmapCcaa).not.toBeNull();
   });
 });

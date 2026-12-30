@@ -116,7 +116,7 @@ Lo demás es opcional y está comentado en `.env.example`:
 
 | Para qué | Variables |
 |---|---|
-| Entrar con Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_REDIRECT_URI`, y los accesos de arranque `OAUTH_ALLOWED_EMAILS`, `OAUTH_ALLOWED_DOMAINS`, `OAUTH_ADMIN_EMAILS`. El resto de accesos se concede desde Ops › Administración ([runbook](docs/runbooks/conceder-acceso.md)) |
+| Entrar con Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_REDIRECT_URI`, y los accesos de arranque `OAUTH_ALLOWED_EMAILS`, `OAUTH_ALLOWED_DOMAINS`, `OAUTH_ADMIN_EMAILS`. El resto de accesos se concede desde Ops › Accesos y claves ([runbook](docs/runbooks/conceder-acceso.md)) |
 | Firmar tokens CSRF | `SIGNING_KEY`, independiente del client secret (obligatoria en producción) |
 | Asistente RAG (`/api/v1/ask`) | `NVIDIA_API_KEY` (proveedor por defecto); alternativos `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` |
 | Alertas por email | `ALERT_EMAIL_TO`, `ALERT_SMTP_USER`, `ALERT_SMTP_PASSWORD` |

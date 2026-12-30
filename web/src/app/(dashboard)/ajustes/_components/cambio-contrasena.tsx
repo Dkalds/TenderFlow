@@ -18,12 +18,13 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CampoContrasena } from "@/app/login/_components/campo-contrasena";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { cambioContrasenaFormulario } from "@/lib/forms/esquemas";
 import { getErrorMessage } from "@/lib/query-feedback";
 import { useCambiarContrasena } from "../_hooks/use-cambio-contrasena";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 const VACIO = { current_password: "", new_password: "", confirmacion: "" };
 
@@ -42,12 +43,10 @@ export function CambioContrasena() {
   const alternar = () => setVisible((v) => !v);
 
   return (
-    <Panel>
-      <PanelTitle title="Contraseña" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Al cambiarla, esta sesión sigue abierta, se cierran las demás y tus claves de API personales dejan de valer. Te
-        avisaremos por correo.
-      </p>
+    <BloqueAjuste
+      titulo="Contraseña"
+      explicacion="Al cambiarla, esta sesión sigue abierta, se cierran las demás y tus claves de API personales dejan de valer. Te avisaremos por correo."
+    >
       <form onSubmit={enviar} noValidate className="max-w-sm space-y-3">
         <Field label="Contraseña actual" htmlFor={campo("current_password")} error={errores.current_password?.message}>
           <CampoContrasena
@@ -85,6 +84,6 @@ export function CambioContrasena() {
           {getErrorMessage(cambiar.error, "accion")}
         </Aviso>
       )}
-    </Panel>
+    </BloqueAjuste>
   );
 }

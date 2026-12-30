@@ -104,7 +104,7 @@ describe("ConsoleRail", () => {
 
   it("el rail es una superficie sólida, mide RAIL_WIDTH sin atributo style (C2.8) y su monograma vuelve al resumen", () => {
     const { rail } = montar({ ruta: "/detalle" });
-    expect(rail).toHaveClass("bg-card", `w-[${RAIL_WIDTH}px]`);
+    expect(rail).toHaveClass("bg-rail", `w-[${RAIL_WIDTH}px]`);
     expect(rail.className).not.toMatch(/gradient/);
     expect(rail).not.toHaveAttribute("style");
     const marca = within(rail).getByRole("link", { name: "TenderFlow · ir al resumen" });
@@ -114,7 +114,7 @@ describe("ConsoleRail", () => {
 
   it("la barra móvil lleva la marca, buscar, la campana y la cuenta, sin hamburguesa, vidrio ni separador", () => {
     const { container, movil } = montar();
-    expect(movil).toHaveClass("md:hidden", "bg-background");
+    expect(movil).toHaveClass("md:hidden", "bg-rail");
     expect(within(movil).getByText("TenderFlow")).toHaveClass("font-display", "text-tf-lede");
     for (const name of ["Buscar", /^Notificaciones/, "Menú de cuenta"]) {
       expect(within(movil).getByRole("button", { name })).toBeInTheDocument();

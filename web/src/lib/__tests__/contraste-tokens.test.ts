@@ -9,7 +9,7 @@
  * texto van como tinte, y eso se mide aparte con cada pila que existe en la UI.
  */
 import { describe, it, expect } from "vitest";
-import { HOJA, type Rgb, TEMAS, color, hslToRgb, mezcla, ratioContraste } from "@/test/contraste";
+import { HOJA, type Rgb, TEMAS, type Tema, color, hslToRgb, mezcla, ratioContraste } from "@/test/contraste";
 
 /** Umbrales de la norma: 1.4.3 para texto, 1.4.11 para objetos gráficos. */
 const AA_TEXTO = 4.5;
@@ -28,6 +28,7 @@ const PARES_DE_TEXTO = [
     "success",
     "warning",
     "info",
+    "destructive",
     "urgency-critical",
     "urgency-high",
     "urgency-medium",
@@ -40,6 +41,7 @@ const PARES_DE_TEXTO = [
   ["popover-foreground", "popover"],
   ["secondary-foreground", "secondary"],
   ["accent-foreground", "accent"],
+  ["primary-foreground", "primary"],
 ];
 
 describe("calculadora de contraste", () => {
@@ -100,7 +102,7 @@ describe("tema claro: texto sobre superficies tintadas", () => {
   const PLAZOS = ["urgency-critical", "urgency-high", "urgency-medium", "urgency-low"];
 
   const PILAS: [string, string[], (token: string) => Rgb][] = [
-    // La superficie opaca más oscura del tema: ~0,4 puntos más exigente que la tarjeta.
+    // No es blanco puro: más exigente que la tarjeta.
     ["el fondo de página", ["success", "warning", "info", ...PLAZOS.slice(1), ...SCORES], () => pagina],
     [
       "su propio tinte máximo (chips, badges, paginación)",
@@ -133,7 +135,27 @@ describe("tema claro: texto sobre superficies tintadas", () => {
   });
 });
 
-// No cumple AA; se fija el ratio actual como suelo para que al menos no empeore.
-it("deuda conocida: --destructive sobre la tarjeta oscura no baja de 4,2:1", () => {
-  expect(ratioContraste(color("oscuro", "destructive"), color("oscuro", "card"))).toBeGreaterThanOrEqual(4.2);
+describe("el marco y las cotas", () => {
+  // El marco (rail, cabecera de la portada) va igual en los dos temas: sus tokens
+  // solo están en `:root`. El par `sol`/`rail` es el anillo de foco.
+  it.each([
+    ["rail-foreground", "rail"],
+    ["rail-muted", "rail"],
+    ["sol", "rail"],
+    ["sol-foreground", "sol"],
+  ])("--%s pasa 4,5:1 sobre --%s", (token, superficie) => {
+    expect(ratioContraste(color("claro", token), color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
+
+  it.each(["cota-hot", "cota-warm", "cota-cold", "cota-skip"])(
+    "--%s-foreground pasa 4,5:1 sobre su cota en los dos temas",
+    (cota) => {
+      // En oscuro solo se redefinen las dos bajas.
+      const de = (tema: Tema, token: string) => TEMAS[tema].get(token) ?? color("claro", token);
+      for (const tema of ["claro", "oscuro"] as const) {
+        const medido = ratioContraste(de(tema, `${cota}-foreground`), de(tema, cota));
+        expect(medido, `tema ${tema}`).toBeGreaterThanOrEqual(AA_TEXTO);
+      }
+    },
+  );
 });

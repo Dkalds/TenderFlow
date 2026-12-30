@@ -6,7 +6,6 @@ import { StatCell, StatStrip } from "@/components/console/panel";
 import { BarraBaja } from "@/components/prediccion-baja";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
@@ -34,12 +33,9 @@ export function pieDeImporte(l: LicitacionDetail): string | undefined {
 
 /**
  * Las cifras con las que se decide si mirar una licitación, arriba y pegadas
- * en una tira (`StatStrip`): importe, fecha límite, puntuación, baja esperada
- * y ofertas esperadas.
- *
- * Antes la fecha límite vivía en la rejilla de campos, debajo de la
- * puntuación, la competencia, la baja y el simulador: el dato que dice si
- * todavía se puede presentar una oferta era el último en verse.
+ * en una tira (`StatStrip`): importe, fecha límite, baja esperada y ofertas
+ * esperadas. La puntuación va junto al título (`FichaCota`), y su cifra exacta
+ * sobre el desglose.
  *
  * Baja y ofertas son estimaciones y lo dicen en su rótulo. Las dos salen de las
  * mismas consultas que los bloques de Competencia (`usePrediccionBaja`,
@@ -112,10 +108,10 @@ function CifraOfertas({ licitacionId }: { licitacionId: string }) {
 }
 
 /**
- * - `columnas={2}`: el inspector, dos por fila y las cuatro primeras cifras.
- * - `columnas={5}`: la ficha completa, todas en una fila desde `lg`.
+ * - `columnas={2}`: el inspector, dos por fila.
+ * - `columnas={4}`: la ficha completa, todas en una fila desde `lg`.
  */
-export function FichaCifras({ licitacion: l, columnas }: { licitacion: LicitacionDetail; columnas: 2 | 5 }) {
+export function FichaCifras({ licitacion: l, columnas }: { licitacion: LicitacionDetail; columnas: 2 | 4 }) {
   const plazo = plazoVisual(l.fecha_limite);
 
   const celdas = [
@@ -132,36 +128,9 @@ export function FichaCifras({ licitacion: l, columnas }: { licitacion: Licitacio
       // El color de la rampa nunca va solo: lo acompaña el texto con los días.
       hint={plazo ? <span className={cn("font-medium", plazo.clases.texto)}>{plazo.texto}</span> : undefined}
     />,
-    l.score != null ? (
-      <StatCell
-        key="score"
-        label="Puntuación"
-        badge={l.band ? <StatusBadge value={l.band} kind="band" /> : undefined}
-        value={formatNumber(l.score, "es-ES", { decimales: 1 })}
-        grafico={<BarraPct pct={l.score} />}
-        hint="Sobre 100"
-      />
-    ) : null,
     <CifraBaja key="baja" licitacionId={l.id_externo} />,
     <CifraOfertas key="ofertas" licitacionId={l.id_externo} />,
-  ].filter(Boolean);
+  ];
 
-  // El inspector enseña cuatro: con puntuación, la de ofertas queda para la
-  // pestaña Competencia; sin ella, ocupa su sitio.
-  const visibles = columnas === 2 ? celdas.slice(0, 4) : celdas;
-
-  return (
-    <StatStrip
-      // Sin puntuación son cuatro: con cinco columnas quedaba un hueco gris.
-      columns={columnas === 5 && visibles.length === 4 ? 4 : columnas}
-      className={cn(
-        // Con un número impar de cifras, la última ocupa la fila entera en vez
-        // de dejar a su lado un hueco del gris de la rejilla.
-        "[&>*:nth-child(odd):last-child]:col-span-2",
-        columnas === 5 && "lg:[&>*:nth-child(odd):last-child]:col-span-1",
-      )}
-    >
-      {visibles}
-    </StatStrip>
-  );
+  return <StatStrip columns={columnas}>{celdas}</StatStrip>;
 }

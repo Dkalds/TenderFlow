@@ -1,91 +1,67 @@
-"use client";
-
 /**
- * Matriz de permisos por rol sobre los espacios de la consola.
- *
- * Los cuatro roles eran una etiqueta junto al nombre: sabías que alguien era
- * «viewer» y no qué podía hacer. La matriz responde la pregunta que de verdad
- * se hace quien invita a alguien — a qué le está dando acceso.
+ * Qué puede hacer cada rol, como una escalera: cada uno puede lo suyo y todo lo
+ * del anterior. Responde lo que se pregunta quien invita a alguien: a qué le
+ * está dando acceso.
  *
  * Es documentación de la política que aplica el backend, no la política: lo que
  * manda son sus comprobaciones de permisos.
- *
- * Salió de `page.tsx` en el troceado de S7 (allowlist de `max-lines`).
  */
 
-import { Check } from "lucide-react";
 import { Panel, PanelTitle } from "@/components/console/panel";
-import { Th } from "@/components/ui/table";
 import { ROLE_LABELS } from "../_lib/etiquetas";
 
-const ROLES = ["owner", "admin", "member", "viewer"] as const;
-type Role = (typeof ROLES)[number];
-
-const PERMISSIONS: { capability: string; detail: string; roles: Role[] }[] = [
+const ESCALONES: { rol: keyof typeof ROLE_LABELS; puede: { que: string; donde: string }[] }[] = [
   {
-    capability: "Ver los espacios de análisis",
-    detail: "Radar, Mercado, Competencia",
-    roles: ["owner", "admin", "member", "viewer"],
+    rol: "viewer",
+    puede: [{ que: "Ver los espacios de análisis", donde: "Radar, Mercado, Competencia" }],
   },
   {
-    capability: "Guardar vistas y reglas propias",
-    detail: "Mi Watchlist, Mi perfil",
-    roles: ["owner", "admin", "member"],
+    rol: "member",
+    puede: [
+      { que: "Guardar vistas y reglas propias", donde: "Mi Watchlist, Mi perfil" },
+      { que: "Abrir y editar oportunidades", donde: "Decisión, responsable, precio" },
+    ],
   },
   {
-    capability: "Abrir y editar oportunidades",
-    detail: "decisión, responsable, precio",
-    roles: ["owner", "admin", "member"],
+    rol: "admin",
+    puede: [
+      { que: "Declarar NIF y capacidad", donde: "Pestaña Organización" },
+      { que: "Invitar y quitar miembros", donde: "Equipo" },
+    ],
   },
-  { capability: "Declarar NIF y capacidad", detail: "pestaña Organización", roles: ["owner", "admin"] },
-  { capability: "Invitar y quitar miembros", detail: "Equipo", roles: ["owner", "admin"] },
-  { capability: "Cambiar el rol de otros", detail: "Equipo", roles: ["owner"] },
-  { capability: "Ops y administración", detail: "cola de errores, claves de API, feature flags", roles: ["owner"] },
+  {
+    rol: "owner",
+    puede: [
+      { que: "Cambiar el rol de otros", donde: "Equipo" },
+      { que: "Ops y administración", donde: "Cola de errores, claves de API, feature flags" },
+    ],
+  },
 ];
 
 export function MatrizPermisos() {
   return (
     <Panel>
-      <PanelTitle title="Qué puede hacer cada rol" />
-      <div className="overflow-x-auto">
-        <table className="text-tf-meta w-full border-collapse">
-          <thead>
-            <tr className="border-divider border-b">
-              <Th className="px-2 py-2 text-left">Capacidad</Th>
-              {ROLES.map((role) => (
-                <Th key={role} className="w-24 px-2 py-2 text-center">
-                  {ROLE_LABELS[role]}
-                </Th>
+      <PanelTitle title="Qué puede hacer cada rol" as="h2" />
+      <ol className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-1">
+        {ESCALONES.map(({ rol, puede }, indice) => (
+          <li key={rol} className="border-divider border-t pt-3">
+            <h3 className="text-tf-body font-semibold">{ROLE_LABELS[rol]}</h3>
+            {indice > 0 && (
+              <p className="text-tf-meta text-muted-foreground">
+                Todo lo de {ROLE_LABELS[ESCALONES[indice - 1].rol].toLowerCase()}, y además:
+              </p>
+            )}
+            <ul className="mt-1.5 space-y-1.5">
+              {puede.map(({ que, donde }) => (
+                <li key={que} className="text-tf-body">
+                  {que}
+                  <span className="text-tf-meta text-muted-foreground block">{donde}</span>
+                </li>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {PERMISSIONS.map((permission) => (
-              <tr key={permission.capability} className="border-divider-subtle border-b last:border-b-0">
-                <td className="px-2 py-2">
-                  <div className="text-tf-body font-medium">{permission.capability}</div>
-                  <div className="text-tf-micro text-muted-foreground">{permission.detail}</div>
-                </td>
-                {ROLES.map((role) => {
-                  const allowed = permission.roles.includes(role);
-                  return (
-                    <td key={role} className="px-2 py-2 text-center">
-                      <span className="sr-only">{allowed ? "Permitido" : "No permitido"}</span>
-                      {allowed ? (
-                        <Check className="text-success mx-auto h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <span className="text-muted-foreground" aria-hidden="true">
-                          ·
-                        </span>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </ul>
+          </li>
+        ))}
+      </ol>
     </Panel>
   );
 }

@@ -16,11 +16,11 @@ import { useBatallasContraMi } from "@/hooks/use-empresa-competencia";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Schemas } from "@/lib/api-types";
-import { CHART_SERIES } from "@/lib/chart-colors";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 import { buildCasillas, COLUMNA_CASILLA, FILA_CASILLA, PASO_CASILLA } from "../_hooks/casillas-ccaa";
 import { BarraReparto, Muestra } from "@/components/console/dibujos";
+import { COLOR_RESTO, colorDePuesto } from "./competidores-reparto";
 
 /* ── Dónde gana ─────────────────────────────────────────────────────── */
 
@@ -108,15 +108,14 @@ export function QuienLeCompra({ organos, totalOrganos }: { organos: CompanyBreak
   const conNombre = organos.slice(0, ORGANOS_CON_NOMBRE);
   const resto = Math.max(0, 100 - conNombre.reduce((suma, o) => suma + o.cuota_empresa_pct, 0));
   const otros = totalOrganos - conNombre.length;
-  // «Otros» va siempre en `chart-8`, nunca en otro índice.
   const tramos = [
-    ...conNombre.map((o, i) => ({ nombre: o.label, pct: o.cuota_empresa_pct, color: CHART_SERIES[i] })),
+    ...conNombre.map((o, i) => ({ nombre: o.label, pct: o.cuota_empresa_pct, color: colorDePuesto(i) })),
     ...(resto > 0.05
       ? [
           {
             nombre: otros > 0 ? `Otros ${formatNumber(otros)} órganos` : "Otros órganos",
             pct: resto,
-            color: CHART_SERIES[7],
+            color: COLOR_RESTO,
           },
         ]
       : []),
@@ -132,9 +131,9 @@ export function QuienLeCompra({ organos, totalOrganos }: { organos: CompanyBreak
       ) : (
         <>
           <BarraReparto tramos={tramos} />
-          <ol className="mt-2 space-y-1">
+          <ol className="mt-3 space-y-1.5">
             {tramos.map((t) => (
-              <li key={t.nombre} className="text-tf-meta flex items-center gap-2">
+              <li key={t.nombre} className="text-tf-body flex items-center gap-2">
                 <Muestra color={t.color} />
                 <Pista contenido={t.nombre}>
                   <span className="min-w-0 flex-1 truncate font-medium">{t.nombre}</span>

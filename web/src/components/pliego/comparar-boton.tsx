@@ -25,6 +25,19 @@ const CLASE_COMPARAR = cn(
   "aria-pressed:border-primary-line-strong aria-pressed:bg-primary-selected aria-pressed:text-primary",
 );
 
+export function useMarcarParaComparar(id: string, titulo: string | null | undefined) {
+  const marcado = useBandejaComparacion((s) => s.items.some((i) => i.id === id));
+  const alternar = useBandejaComparacion((s) => s.alternar);
+  return {
+    marcado,
+    alternar: () => {
+      if (!alternar({ id, titulo: titulo ?? null })) {
+        toast.error(`Ya hay ${MAX_COMPARAR} expedientes para comparar. Quita uno para añadir otro.`);
+      }
+    },
+  };
+}
+
 export function CompararBoton({
   id,
   titulo,
@@ -34,17 +47,14 @@ export function CompararBoton({
   titulo: string | null | undefined;
   className?: string;
 }) {
-  const marcado = useBandejaComparacion((s) => s.items.some((i) => i.id === id));
-  const alternar = useBandejaComparacion((s) => s.alternar);
+  const { marcado, alternar } = useMarcarParaComparar(id, titulo);
   return (
     <button
       type="button"
       aria-pressed={marcado}
       onClick={(event) => {
         event.stopPropagation();
-        if (!alternar({ id, titulo: titulo ?? null })) {
-          toast.error(`Ya hay ${MAX_COMPARAR} expedientes para comparar. Quita uno para añadir otro.`);
-        }
+        alternar();
       }}
       className={className ?? CLASE_COMPARAR}
     >

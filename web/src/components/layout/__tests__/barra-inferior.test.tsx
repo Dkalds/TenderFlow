@@ -61,7 +61,7 @@ describe("BarraInferior", () => {
   ])("en %s, sin botón propio, el activo es «Más» y se dice, no solo se pinta", (pathname, espacio) => {
     const nav = montar(pathname);
     expect(activos(nav)).toEqual([]);
-    expect(within(nav).getByRole("button", { name: `Más, estás en ${espacio}` })).toHaveClass("text-foreground");
+    expect(within(nav).getByRole("button", { name: `Más, estás en ${espacio}` })).toHaveClass("text-rail-foreground");
   });
 
   it("«Más» abre todos los espacios visibles, con el activo marcado", { timeout: 30_000 }, async () => {

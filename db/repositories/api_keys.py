@@ -239,7 +239,7 @@ class ApiKeyRepository:
     def list_all(self, *, limit: int = 500) -> list[dict[str, Any]]:
         """Lista las API keys de la instancia con su dueño. Nunca el hash ni el token.
 
-        Es lo que lee Ops > Administración: hasta 2026-10 no había ninguna
+        Es lo que lee Ops > Accesos y claves: hasta 2026-10 no había ninguna
         pantalla desde la que ver las claves de otros, y en producción había 89
         activas sin dueño ni caducidad que nadie podía revocar. ``prefix`` son
         los ocho primeros caracteres del token —los que el integrador reconoce

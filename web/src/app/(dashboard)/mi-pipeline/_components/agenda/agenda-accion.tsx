@@ -25,6 +25,9 @@
  * El contrato sin fecha de fin ofrece **ponerla**: sin ella no tiene ventana de
  * relicitación, y «Ver contrato» no la arregla.
  *
+ * El tinte dice **cuál toca**, no que el botón exista: solo lo llevan la fila
+ * seleccionada, lo vencido y lo de hoy. Con uno por fila, ninguno destacaba.
+ *
  * El diálogo de «Preparar renovación» se **importa** del espacio de
  * Oportunidades en vez de duplicarse: es el mismo flujo (`POST
  * /pursuits/cartera/{id}/renovacion`, idempotente) y dos copias
@@ -33,8 +36,7 @@
 
 import type { MouseEvent } from "react";
 import { ArrowRight, X } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { PrepararRenovacion } from "@/app/(dashboard)/oportunidades/_components/preparar-renovacion";
 import { type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
@@ -42,14 +44,6 @@ import { type AgendaContador, bandaDe, esRevisionDeContrato } from "./agenda-met
 import { tituloDe } from "./agenda-texto";
 import { type AccionApuntada, ApuntarAccion } from "./apuntar-accion";
 import { FechaFinContrato } from "./fecha-fin-contrato";
-
-/**
- * El `Button` `sm` de la consola: 32 px de alto en móvil (diana para el pulgar;
- * 24×24 es el mínimo de WCAG 2.5.8, no una medida cómoda) y 28 desde `md`.
- */
-const BOTON = cn(buttonVariants({ variant: "outline", size: "sm" }), "truncate");
-const NEUTRO = "text-muted-foreground hover:text-foreground";
-const PRIMARIO = "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary";
 
 export interface AccionesFila {
   onAbrir: () => void;
@@ -73,17 +67,29 @@ export interface AccionesFila {
 export function AgendaAccion({
   item,
   acciones,
+  activa = false,
   filtro = null,
 }: {
   item: PipelineAgendaItem;
   acciones: AccionesFila;
+  /** La fila está seleccionada: su paso es el que lleva el tinte. */
+  activa?: boolean;
   /** El contador que filtra la lista: dice qué ha venido a hacer quien mira. */
   filtro?: AgendaContador | null;
 }) {
+  const banda = bandaDe(item);
+  const variante = activa || banda === "vencida" || banda === "hoy" ? "tinted" : "quiet";
+
   const detener = (fn: () => void) => (event: MouseEvent) => {
     event.stopPropagation();
     fn();
   };
+
+  const paso = (etiqueta: string, fn: () => void) => (
+    <Button type="button" variant={variante} size="sm" onClick={detener(fn)} className="truncate">
+      {etiqueta}
+    </Button>
+  );
 
   /**
    * Con una acción propia delante, la ficha queda a un botón de icono: la fila
@@ -93,12 +99,12 @@ export function AgendaAccion({
   const abrirConIcono = (nombre: string) => (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
       // Con el título: el mismo icono se repite en cada fila.
       aria-label={`${nombre}: ${tituloDe(item)}`}
       onClick={detener(acciones.onAbrir)}
-      className={cn("flex-none", NEUTRO)}
+      className="text-muted-foreground flex-none"
     >
       <ArrowRight aria-hidden="true" />
     </Button>
@@ -106,14 +112,11 @@ export function AgendaAccion({
 
   if (item.kind === "pursuit") {
     const abrirFicha = abrirConIcono("Abrir ficha");
-    const banda = bandaDe(item);
     if (banda === "plazo_pasado") {
       return (
         // 8 px entre los dos: uno cierra la oportunidad y el otro solo la abre.
         <span className="flex items-center gap-2">
-          <button type="button" onClick={detener(acciones.onRetirar)} className={cn(BOTON, NEUTRO)}>
-            No nos presentamos
-          </button>
+          {paso("No nos presentamos", acciones.onRetirar)}
           {abrirFicha}
         </span>
       );
@@ -122,18 +125,14 @@ export function AgendaAccion({
       // La licitación ya se resolvió: lo pendiente es decir cómo quedó. El
       // cierre (ganada o perdida, con su motivo) vive en la ficha, que además
       // propone el resultado cruzando los NIF de los adjudicatarios.
-      return (
-        <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, PRIMARIO)}>
-          Registrar resultado
-        </button>
-      );
+      return paso("Registrar resultado", acciones.onAbrir);
     }
     const cuenta = item.cuenta_en ?? [];
     const sinPaso = cuenta.includes("sin_paso");
     if (cuenta.includes("go_no_go") && !(filtro === "sin_paso" && sinPaso)) {
       return (
         <span className="flex items-center gap-2">
-          <DecidirGoNoGo guardando={acciones.decidiendo} onGuardar={acciones.onDecidir} />
+          <DecidirGoNoGo guardando={acciones.decidiendo} onGuardar={acciones.onDecidir} variant={variante} />
           {abrirFicha}
         </span>
       );
@@ -141,65 +140,41 @@ export function AgendaAccion({
     if (sinPaso) {
       return (
         <span className="flex items-center gap-2">
-          <ApuntarAccion guardando={acciones.apuntando} onGuardar={acciones.onApuntarAccion} />
+          <ApuntarAccion variant={variante} guardando={acciones.apuntando} onGuardar={acciones.onApuntarAccion} />
           {abrirFicha}
         </span>
       );
     }
-    return (
-      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
-        Abrir ficha
-      </button>
-    );
+    return paso("Abrir ficha", acciones.onAbrir);
   }
 
-  if (esRevisionDeContrato(item)) {
-    // Cerrarla aquí dejaría el contrato sin saber si cumplió.
-    return (
-      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, PRIMARIO)}>
-        Registrar revisión
-      </button>
-    );
-  }
+  // Cerrarla aquí dejaría el contrato sin saber si cumplió.
+  if (esRevisionDeContrato(item)) return paso("Registrar revisión", acciones.onAbrir);
 
   if (item.kind === "tarea") {
     // Sin `tarea_id` la fila es la `next_action` manual del pursuit: no hay
     // tarea que cerrar, así que la acción es editarla donde se escribió.
-    return item.tarea_id == null ? (
-      <button type="button" onClick={detener(acciones.onEditarAccion)} className={cn(BOTON, NEUTRO)}>
-        Editar acción
-      </button>
-    ) : (
-      <button type="button" onClick={detener(acciones.onCompletar)} className={cn(BOTON, PRIMARIO)}>
-        Completar
-      </button>
-    );
+    return item.tarea_id == null
+      ? paso("Editar acción", acciones.onEditarAccion)
+      : paso("Completar", acciones.onCompletar);
   }
 
   if (item.kind === "hito") {
     // El plazo lo leyó una máquina: lo primero es poder ir a comprobarlo.
     return item.hito?.cita ? (
       <span className="flex items-center gap-2">
-        <button type="button" onClick={detener(acciones.onVerCita)} className={cn(BOTON, NEUTRO)}>
-          Ver en el pliego
-        </button>
+        {paso("Ver en el pliego", acciones.onVerCita)}
         {abrirConIcono("Abrir ficha")}
       </span>
     ) : (
-      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
-        Abrir ficha
-      </button>
+      paso("Abrir ficha", acciones.onAbrir)
     );
   }
 
   if (item.kind === "contrato") {
     if (item.renovacion_pursuit_id != null) {
       const destino = item.renovacion_pursuit_id;
-      return (
-        <button type="button" onClick={detener(() => acciones.onVerRenovacion(destino))} className={cn(BOTON, NEUTRO)}>
-          Ver renovación
-        </button>
-      );
+      return paso("Ver renovación", () => acciones.onVerRenovacion(destino));
     }
     // `due_kind="relicitacion"` es exactamente «hay ventana y nadie ha
     // preparado la renovación todavía» (ver `_contrato_item`).
@@ -225,32 +200,26 @@ export function AgendaAccion({
         <span className="flex items-center gap-2">
           <FechaFinContrato
             etiqueta="Poner fecha de fin"
+            variant={variante}
             guardando={acciones.guardandoFechaFin}
             onGuardar={acciones.onFijarFechaFin}
-            className={PRIMARIO}
           />
           {abrirConIcono("Ver contrato")}
         </span>
       );
     }
-    return (
-      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
-        Ver contrato
-      </button>
-    );
+    return paso("Ver contrato", acciones.onAbrir);
   }
 
   return (
     // 8 px y no 4 entre abrir y la X: son la acción contraria, pegadas, y en
     // móvil se pulsan con el pulgar.
     <span className="flex items-center gap-2">
-      <button type="button" onClick={detener(acciones.onSeguir)} className={cn(BOTON, PRIMARIO)}>
-        {item.kind === "renovacion" ? "Anticipar" : "Abrir oportunidad"}
-      </button>
+      {paso(item.kind === "renovacion" ? "Anticipar" : "Abrir oportunidad", acciones.onSeguir)}
       {item.kind === "senal" && (
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon-sm"
           aria-label="Descartar señal"
           onClick={detener(acciones.onDescartar)}

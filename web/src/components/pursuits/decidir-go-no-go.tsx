@@ -21,7 +21,7 @@
  */
 
 import * as React from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { decisionLabel, statusLabel } from "@/components/pursuits/pursuit-presenters";
@@ -75,11 +75,14 @@ export function DecidirGoNoGo({
   etiqueta = "Decidir",
   guardando,
   onGuardar,
+  variant = "tinted",
 }: {
   etiqueta?: string;
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (decision: Decision, alGuardar: () => void) => void;
+  /** `quiet` en una fila en reposo; con tinte cuando es el paso que toca. */
+  variant?: "tinted" | "quiet";
 }) {
   const [abierto, setAbierto] = React.useState(false);
   const [decision, setDecision] = React.useState<DecisionTomada | null>(null);
@@ -103,18 +106,16 @@ export function DecidirGoNoGo({
   return (
     <Popover open={abierto} onOpenChange={setAbierto}>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant={variant}
+          size="sm"
           // Dentro de una fila que se selecciona al pulsarla, el botón no tiene
           // por qué seleccionarla.
           onClick={(event) => event.stopPropagation()}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary truncate",
-          )}
         >
           {etiqueta}
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"

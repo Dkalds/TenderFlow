@@ -89,13 +89,14 @@ describe("SpaceShell", () => {
     return { container, cuerpo: container.querySelector('[data-slot="space-shell-cuerpo"]')! };
   }
 
-  it("pone el nombre del espacio como única cabecera, con su descripción y las acciones de la pantalla", () => {
+  it("el nombre del espacio manda como única cabecera, con su descripción y las acciones de la pantalla", () => {
     montar({ actions: <button>Exportar</button> });
     const titulo = screen.getByRole("heading", { level: 1, name: "Mercado" });
-    // La display solo a partir de 15 px (decisión D1).
-    expect(titulo).toHaveClass("font-display", "text-tf-lede", "font-semibold");
+    // La display solo a partir de 15 px (decisión D1), y por encima de los
+    // títulos de panel (15 px): si no, la pantalla no tiene titular.
+    expect(titulo).toHaveClass("font-display", "text-tf-title", "md:text-tf-display", "font-semibold");
     expect(titulo.className).not.toMatch(/text-\[/);
-    expect(screen.getByText(mercado.description)).toHaveClass("text-tf-meta", "text-muted-foreground");
+    expect(screen.getByText(mercado.description)).toHaveClass("text-tf-body", "text-muted-foreground");
     expect(screen.getByRole("button", { name: "Exportar" })).toBeInTheDocument();
     expect(screen.getByText("contenido")).toBeInTheDocument();
   });
@@ -166,10 +167,16 @@ describe("SpaceShell", () => {
     expect(screen.getByText("contenido")).toBeInTheDocument();
   });
 
-  // `relative` en los dos: sin él, los `sr-only` y los `<select>` ocultos de Radix
+  // `relative` en todos: sin él, los `sr-only` y los `<select>` ocultos de Radix
   // cuelgan del viewport y alargan el documento (lo mide `e2e/responsive.spec.ts`).
-  it("sin bleed scrollea el cuerpo y el separador es el borde de scroll, apagado en el tope", () => {
+  it("con pestañas scrollea el cuerpo y el filete es la base de las pestañas", () => {
     const { container, cuerpo } = montar();
+    expect(cuerpo).toHaveClass("relative", "overflow-y-auto");
+    expect(container.querySelector("header")).toHaveClass("border-b");
+  });
+
+  it("sin bleed ni pestañas no hay borde duro: el separador es el borde de scroll, apagado en el tope", () => {
+    const { container, cuerpo } = montar({ spaceKey: "resumen", view: undefined });
     expect(cuerpo).toHaveClass("relative", "overflow-y-auto");
     expect(container.querySelector("header")).not.toHaveClass("border-b");
     expect(container.querySelector("[data-scroll-edge]")).toHaveAttribute("data-scroll-edge", "off");

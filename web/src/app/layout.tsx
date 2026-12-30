@@ -10,7 +10,7 @@ import "./globals.css";
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: MARCA_HEX.tinta },
-    { media: "(prefers-color-scheme: light)", color: "#F7F5F3" },
+    { media: "(prefers-color-scheme: light)", color: "#F0F4F1" },
   ],
   width: "device-width",
   initialScale: 1,

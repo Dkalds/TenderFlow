@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { PanelError, PanelLoading, PanelTabs, PanelTitle, panelDePestana } from "@/components/console/panel";
+import { PanelError, PanelLoading, PanelTabs, panelDePestana } from "@/components/console/panel";
 import { usePublicaciones } from "../_hooks/use-publicaciones";
 import { CifrasPeriodo } from "./cifras-periodo";
 import { ImportesHistograma } from "./publicaciones/importes-histograma";
@@ -74,8 +74,12 @@ export function PublicacionesPanel() {
     // cifras (2026-11-16, rediseño del Resumen). En columna, el corte ocupa
     // el alto que sobra cuando «Lo que sigues», al lado, es más alto.
     <div className="flex min-w-0 flex-1 flex-col">
-      {/* `h3`: un apartado de «Mercado hoy» (`h2`). */}
-      <PanelTitle as="h3" title="Publicaciones en el periodo" hint={HINTS[corte]} className="mb-2" />
+      {/* `h3` y un tamaño menos que un `PanelTitle`: es un apartado de «Mercado
+          hoy», y al mismo cuerpo se leían como dos paneles. */}
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
+        <h3 className="text-tf-body font-semibold">Publicaciones en el periodo</h3>
+        <span className="text-tf-meta text-muted-foreground min-w-0">{HINTS[corte]}</span>
+      </div>
       {/* La cifra del mes y los cortes en una línea. */}
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <CifrasPeriodo />

@@ -1,16 +1,12 @@
 "use client";
 
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, Legend, AreaChart, Area } from "recharts";
+import { Area, AreaChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from "recharts";
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
-import { Tarta } from "@/components/charts/tarta";
-import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { formatCompactCurrency, formatCurrency, formatMonth, formatNumber } from "@/lib/utils";
+import { getSeriesColor, SERIE_RESTO } from "@/lib/chart-colors";
 
-interface TecnologiaVolumen {
-  tecnologia: string;
-  count: number;
-  importe: number;
-}
+/** El grupo que la API forma con las tecnologías menos frecuentes. */
+const OTRAS = "Otras";
 
 export function TecnologiasEvolutionChart({
   data,
@@ -18,88 +14,55 @@ export function TecnologiasEvolutionChart({
   trendMetric,
 }: {
   data: Record<string, number | string>[];
+  /** De más a menos licitaciones: es el orden del apilado y el de la leyenda. */
   techs: string[];
   trendMetric: "count" | "importe";
 }) {
-  const formato = trendMetric === "importe" ? formatCurrency : formatNumber;
+  const enEuros = trendMetric === "importe";
+  // «Otras» cierra la pila en gris, sin gastar un tono de la paleta.
+  const series = [...techs.filter((t) => t !== OTRAS), ...techs.filter((t) => t === OTRAS)];
+  const colorDe = (tech: string) => {
+    if (tech === OTRAS) return SERIE_RESTO;
+    const idx = series.indexOf(tech);
+    return getSeriesColor(idx >= 7 ? idx + 1 : idx);
+  };
   return (
     <LienzoGrafico alto={340}>
-      <AreaChart accessibilityLayer data={data}>
-        <CartesianGrid />
+      <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} />
         <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-        <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => formato(v)} />
-        <Tooltip formatter={(v, name) => [formato(v as number), name as string]} />
-        <Legend />
-        {techs.map((tech, idx) => (
+        <YAxis
+          width={enEuros ? 64 : 44}
+          tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
+        />
+        <Tooltip formatter={(v) => (enEuros ? formatCurrency(Number(v)) : formatNumber(Number(v)))} />
+        <Legend
+          itemSorter={null}
+          iconSize={0}
+          // El icono de recharts toma el color del trazo, que aquí es el del papel: no se vería.
+          formatter={(nombre: string) => (
+            <span className="text-foreground text-tf-meta inline-flex items-center gap-1.5">
+              <svg viewBox="0 0 8 8" className="size-2 flex-none" aria-hidden="true">
+                <circle cx="4" cy="4" r="4" fill={colorDe(nombre)} />
+              </svg>
+              {nombre}
+            </span>
+          )}
+        />
+        {series.map((tech) => (
           <Area
             key={tech}
-            type="monotone"
+            type="linear"
             dataKey={tech}
             name={tech}
             stackId="1"
-            stroke={getSeriesColor(idx)}
-            fill={getSeriesColor(idx)}
-            fillOpacity={0.5}
+            stroke="hsl(var(--card))"
+            strokeWidth={1}
+            fill={colorDe(tech)}
+            fillOpacity={0.85}
           />
         ))}
       </AreaChart>
-    </LienzoGrafico>
-  );
-}
-
-/** Barras por tecnología: su número de licitaciones o su importe, con la otra medida en el tooltip. */
-export function TecnologiasBarChart({
-  data,
-  metrica,
-}: {
-  data: (TecnologiaVolumen & { _color: string })[];
-  metrica: "count" | "importe";
-}) {
-  const porImporte = metrica === "importe";
-  return (
-    <LienzoGrafico alto={Math.max(300, data.length * 28)}>
-      <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
-        <CartesianGrid />
-        <XAxis
-          type="number"
-          tick={{ fontSize: 11 }}
-          tickFormatter={porImporte ? (v: number) => formatCompactCurrency(v) : undefined}
-        />
-        <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
-        <Tooltip
-          formatter={(_v, _n, p) => {
-            const { count = 0, importe = 0 } = (p?.payload ?? {}) as Partial<TecnologiaVolumen>;
-            const partes = [`${formatNumber(count)} lic`, formatCurrency(importe)];
-            return [(porImporte ? partes.reverse() : partes).join(" · "), porImporte ? "Importe" : "Volumen"];
-          }}
-        />
-        <Bar dataKey={metrica} radius={[0, 4, 4, 0]}>
-          {data.map((entry, idx) => (
-            <Cell key={idx} fill={entry._color} />
-          ))}
-        </Bar>
-      </BarChart>
-    </LienzoGrafico>
-  );
-}
-
-export function TecnologiasDonutChart({ data }: { data: TecnologiaVolumen[] }) {
-  return <Tarta data={data} medida="count" nombre="tecnologia" formato={formatNumber} radioInterior={70} />;
-}
-
-export function TecnologiasGeoBarChart({ data, techs }: { data: Record<string, number | string>[]; techs: string[] }) {
-  return (
-    <LienzoGrafico alto={Math.max(360, data.length * 34)}>
-      <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 90 }}>
-        <CartesianGrid />
-        <XAxis type="number" tick={{ fontSize: 11 }} />
-        <YAxis dataKey="ccaa" type="category" width={84} tick={{ fontSize: 10 }} />
-        <Tooltip formatter={(v, name) => [formatNumber(v as number), name as string]} />
-        <Legend />
-        {techs.map((tech, idx) => (
-          <Bar key={tech} dataKey={tech} name={tech} fill={getSeriesColor(idx)} />
-        ))}
-      </BarChart>
     </LienzoGrafico>
   );
 }

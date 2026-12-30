@@ -6,8 +6,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { licitacionKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
-import { pedidas, servir } from "@/test/respuesta-api";
+import { crearQueryClientDePrueba } from "@/test/query-client";
+import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
 
@@ -83,14 +85,14 @@ function contestar(ruta: string) {
 let api: ReturnType<typeof servir>;
 
 /** Pinta la vista; devuelve la lectura de los parámetros de la URL tras el último cambio. */
-function pintar(searchParams = "") {
+function pintar(searchParams = "", client = crearQueryClientDePrueba()) {
   const onUrlUpdate = vi.fn();
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
   render(
     <Nuqs>
       <DetalleView />
     </Nuqs>,
-    { wrapper: conProveedores() },
+    { wrapper: conProveedores(client) },
   );
   return () => (onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? new URLSearchParams()) as URLSearchParams;
 }
@@ -146,6 +148,21 @@ describe("DetalleView — ficha", () => {
     await pulsar("cerrar inspector");
     await waitFor(() => expect(url().has("lic")).toBe(false));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull());
+  });
+
+  it("si falla el refresco con el inspector abierto, la tabla no recupera las columnas que no caben", async () => {
+    const client = crearQueryClientDePrueba();
+    pintar("?lic=1a", client);
+    expect(await screen.findByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+    const columnas = screen.getAllByRole("columnheader").length;
+
+    api.mockImplementation(async () => respuesta(500, {}));
+    const clave = licitacionKeys.detail("1a");
+    await client.invalidateQueries({ queryKey: clave });
+    await waitFor(() => expect(client.getQueryState(clave)?.status).toBe("error"));
+
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(columnas);
   });
 
   it("la ficha completa sustituye a la tabla, y volver regresa al inspector", async () => {

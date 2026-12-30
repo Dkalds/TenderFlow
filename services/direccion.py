@@ -801,7 +801,8 @@ def _tarjeta_valor_ponderado(pipeline: PipelinePonderado) -> TarjetaMetrica:
     """
     fuera: list[str] = []
     if pipeline.sin_importe:
-        fuera.append(f"{pipeline.sin_importe} abierta(s) sin importe comparable")
+        abiertas = "abierta" if pipeline.sin_importe == 1 else "abiertas"
+        fuera.append(f"{pipeline.sin_importe} {abiertas} sin importe comparable")
     if pipeline.plazo_vencido:
         fuera.append(f"{pipeline.plazo_vencido} sin presentar con el plazo ya pasado")
     if pipeline.con_importe:

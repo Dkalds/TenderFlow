@@ -30,6 +30,7 @@ export function ErroresNavegadorCard() {
     <Panel>
       <PanelTitle
         title="Errores en el navegador"
+        as="h2"
         hint="Fallos de JavaScript que han visto los usuarios, agrupados por huella"
       />
       {isLoading ? (
@@ -48,7 +49,7 @@ export function ErroresNavegadorCard() {
           rotulo="Errores de JavaScript del navegador, agrupados"
           columnas={["Mensaje", "Ruta", "Veces", "Última vez"]}
           derecha={["Veces"]}
-          className="min-w-[640px]"
+          className="min-w-[640px] [&_:is(td,th):first-child]:pl-0"
         >
           {filas.map((fila) => (
             <tr key={fila.fingerprint} className="border-divider border-b last:border-0">

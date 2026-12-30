@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { PursuitStatusBadge, loteEtiqueta, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { PursuitStatusBadge, loteEtiqueta, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { daysLeft } from "@/lib/utils";
 
 describe("pursuit presenters", () => {
@@ -34,6 +34,15 @@ describe("pursuit presenters", () => {
     expect(plazoVisual(hoyALasDos, ahora)).toMatchObject({ dias: 0, texto: "Vence hoy" });
     expect(plazoVisual(mananaALasNueve, ahora)?.texto).toBe("1 d para cierre");
     expect(daysLeft(hoyALasDos, ahora)).toBe(0);
+  });
+
+  it("solo tiñe el plazo de la ficha en la última semana", () => {
+    const tono = (dias: number) => tonoPlazo(plazoVisual(new Date(Date.now() + dias * 86_400_000).toISOString())!);
+
+    expect(tono(2)).toContain("--urgency-critical");
+    expect(tono(6)).toContain("--urgency-high");
+    expect(tono(12)).toBe("text-foreground");
+    expect(tono(40)).toBe("text-foreground");
   });
 
   it.each([

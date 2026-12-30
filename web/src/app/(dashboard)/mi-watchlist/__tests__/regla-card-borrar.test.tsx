@@ -82,8 +82,9 @@ describe("ReglaCard", () => {
     });
 
     expect(screen.getByRole("heading", { name: "Nube en Aragón" })).toBeInTheDocument();
+    // La cifra y su palabra van en nodos distintos: se mira el párrafo entero.
+    expect(screen.getByText((_, nodo) => nodo?.tagName === "P" && nodo.textContent === "1 abierta")).toBeVisible();
     for (const valor of [
-      "1 abierta",
       "Infraestructura, cloud y redes",
       "Ayuntamiento de Alcañiz",
       "Aragón",

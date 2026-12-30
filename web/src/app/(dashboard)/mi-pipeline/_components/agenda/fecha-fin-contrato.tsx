@@ -24,7 +24,7 @@ export function FechaFinContrato({
   inicial,
   guardando,
   onGuardar,
-  className,
+  variant = "outline",
 }: {
   etiqueta: string;
   /** La fecha que el contrato ya tiene, si se está corrigiendo. */
@@ -32,7 +32,7 @@ export function FechaFinContrato({
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (fecha: string, alGuardar: () => void) => void;
-  className?: string;
+  variant?: "outline" | "tinted" | "quiet";
 }) {
   const previa = inicial ? inicial.slice(0, 10) : "";
   const [abierto, setAbierto] = React.useState(false);
@@ -58,7 +58,7 @@ export function FechaFinContrato({
         <button
           type="button"
           onClick={(event) => event.stopPropagation()}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "truncate", className)}
+          className={cn(buttonVariants({ variant, size: "sm" }), "truncate")}
         >
           {etiqueta}
         </button>

@@ -86,8 +86,10 @@ describe("TecnologiasTopScore", () => {
   it("pinta la banda del backend, no un umbral local del score", () => {
     // 79 con banda Caliente: con el umbral de 80 habría salido como secundaria.
     montar({ score: 79, band: "Caliente" });
-    expect(screen.getByText("Caliente")).toHaveAttribute("data-slot", "chip-banda");
-    expect(screen.getByText("79")).toBeInTheDocument();
+    const cota = screen.getByText("79");
+    expect(cota).toHaveAttribute("data-slot", "cota-score");
+    expect(cota).toHaveClass("bg-cota-hot");
+    expect(cota.parentElement).toHaveTextContent("Puntuación, banda Caliente: 79");
   });
 
   it("sin título, el enlace lleva el expediente", () => {

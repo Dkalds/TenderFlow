@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
@@ -9,28 +10,41 @@ import { oportunidad } from "../../__tests__/oportunidad";
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { mutate, revision } = vi.hoisted(() => ({
   mutate: vi.fn(),
-  revision: { guardar: vi.fn(), escribe: true, extra: {} as object, error: null as Error | null },
+  revision: {
+    guardar: vi.fn(),
+    pedido: vi.fn(),
+    escribe: true,
+    extra: {} as object,
+    error: null as Error | null,
+    sinControl: null as Error | null,
+  },
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
   useOrganizationMembers: () => ({ data: [] }),
 }));
 vi.mock("@/hooks/use-pursuit-kit", () => ({
-  useControlOferta: () => ({
-    consulta: {
-      data: {
-        revision: 3,
-        huella: "a".repeat(64),
-        bloqueos: ["Falta precio"],
-        avisos: [],
-        revisar: true,
-        adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
-        historial: [],
-        ...revision.extra,
+  useControlOferta: (...args: unknown[]) => {
+    revision.pedido(...args);
+    return {
+      consulta: {
+        error: revision.sinControl,
+        data: revision.sinControl
+          ? undefined
+          : {
+              revision: 3,
+              huella: "a".repeat(64),
+              bloqueos: ["Falta precio"],
+              avisos: [],
+              revisar: true,
+              adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
+              historial: [],
+              ...revision.extra,
+            },
       },
-    },
-    guardar: { mutate: revision.guardar, error: revision.error },
-  }),
+      guardar: { mutate: revision.guardar, error: revision.error },
+    };
+  },
   usePursuitKit: () => ({ data: undefined }),
   resumenKit: () => ({ listos: 0, total: 0 }),
 }));
@@ -47,7 +61,7 @@ beforeAll(async () => {
 }, 120_000);
 
 beforeEach(() => {
-  Object.assign(revision, { escribe: true, extra: {}, error: null });
+  Object.assign(revision, { escribe: true, extra: {}, error: null, sinControl: null });
 });
 
 describe("PathFases", () => {
@@ -65,10 +79,13 @@ describe("PathFases", () => {
 });
 
 describe("Revisión de oferta", () => {
-  const pintar = () => render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
+  const alternar = vi.fn();
+  const control = (status: Pursuit["status"] = "preparing", abierta = true) => (
+    <RevisionOferta pursuit={oportunidad({ status })} abierta={abierta} onAlternar={alternar} />
+  );
 
   it("no traslada la comprobación de firma a otra versión", () => {
-    pintar();
+    render(control());
     const version = screen.getByRole("combobox");
     const firma = screen.getByLabelText(/comprobado la firma/);
     fireEvent.change(version, { target: { value: "8" } });
@@ -79,7 +96,7 @@ describe("Revisión de oferta", () => {
   });
 
   it("confirma la versión que se ha revisado sin confundir cero y ausencia", () => {
-    pintar();
+    render(control());
     expect(screen.getByRole("status")).toHaveTextContent("Ha cambiado la oferta");
     fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "0" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
@@ -107,16 +124,33 @@ describe("Revisión de oferta", () => {
     );
   });
 
+  it("plegada, dice que no se pudo comprobar si el control falla", () => {
+    revision.sinControl = new Error("500");
+    const { rerender } = render(control("preparing", false));
+    expect(screen.getByText(/No se pudo comprobar la revisión/)).toBeInTheDocument();
+    // Fuera de preparación y presentada el control no se pide: no hay nada que avisar.
+    rerender(control("qualifying", false));
+    expect(screen.queryByText(/No se pudo comprobar la revisión/)).not.toBeInTheDocument();
+    expect(revision.pedido).toHaveBeenLastCalledWith(expect.anything(), false);
+  });
+
+  it("lo escrito sobrevive al cambio de fase", () => {
+    const { rerender } = render(control("go_no_go"));
+    fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "12" } });
+    rerender(control());
+    expect(screen.getByLabelText("Horas de preventa")).toHaveValue(12);
+  });
+
   it("permite consultar, pero no confirmar, con rol de lectura", () => {
     revision.escribe = false;
-    pintar();
+    render(control());
     expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
   });
 
   it("si la API rechaza la revisión, dice qué falta y no un aviso de filtros", () => {
     revision.error = new ApiError(422, "Comprueba la firma y marca su casilla.", undefined, "PUT /kit/control");
-    render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
+    render(control());
     expect(screen.getByText("Comprueba la firma y marca su casilla.")).toBeInTheDocument();
     expect(screen.queryByText(/filtro/)).not.toBeInTheDocument();
   });
@@ -136,11 +170,23 @@ describe("Revisión de oferta", () => {
         },
       ],
     };
-    render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
+    render(control());
     fireEvent.click(screen.getByText(/Historial de revisiones/));
     expect(screen.getByText("DEUC: oferta.pdf · #8")).toBeInTheDocument();
     expect(screen.getByText("memoria técnica: archivo no disponible · #5")).toBeInTheDocument();
     expect(screen.getByText(/oferta: oferta\.pdf · #8 · justificante: archivo no disponible · #5/)).toBeInTheDocument();
+  });
+
+  it("plegada, dice cómo está la revisión y qué la bloquea", () => {
+    render(control("preparing", false));
+    const fila = screen.getByRole("button", {
+      name: /Control de entrega y preventa.*Ha cambiado la oferta/,
+    });
+    expect(fila).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/Un bloqueo.*Falta precio/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Horas de preventa")).not.toBeInTheDocument();
+    fireEvent.click(fila);
+    expect(alternar).toHaveBeenCalledWith(true);
   });
 });
 

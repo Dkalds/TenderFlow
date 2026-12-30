@@ -98,7 +98,7 @@ export function UltimasPublicaciones() {
   return (
     <Panel>
       <PanelTitle
-        as="h3"
+        as="h2"
         title="Últimas publicaciones"
         hint={
           hayNuevas ? (

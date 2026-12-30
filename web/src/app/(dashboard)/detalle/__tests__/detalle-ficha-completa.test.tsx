@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { conProveedores } from "@/test/proveedores";
 
-const { fetchWithAuth, apiMutate } = vi.hoisted(() => ({ fetchWithAuth: vi.fn(), apiMutate: vi.fn() }));
+const { fetchWithAuth, apiMutate } = vi.hoisted(() => ({
+  fetchWithAuth: vi.fn(),
+  apiMutate: vi.fn(),
+}));
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -12,9 +15,11 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   apiMutate,
 }));
 vi.mock("@/components/ficha/ficha-oportunidad", () => ({
-  OportunidadBoton: () => null,
-  DossierBoton: () => null,
+  OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
+  DossierBoton: () => <button type="button">Dossier PDF</button>,
   ExtraerPliegoBoton: () => null,
+  useDossier: () => ({ generando: false, descargar: vi.fn() }),
+  useExtraerPliego: () => ({ extrayendo: false, disponible: true, extraer: vi.fn() }),
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -106,13 +111,22 @@ describe("DetalleFichaCompleta", () => {
   it("pasa a la anterior o la siguiente de la página, y dice dónde está", () => {
     const anterior = { indice: 1, id: "A" };
     const { onIr } = pintar({ pasos: { posicion: { indice: 2, total: 25 }, anterior, siguiente: null } });
-    expect(screen.getByText("3 de 25 en esta página")).toBeInTheDocument();
+    expect(screen.getByText("3 de 25")).toHaveTextContent(/^3 de 25 en esta página$/);
 
     fireEvent.click(screen.getByRole("button", { name: "Licitación anterior" }));
     const siguiente = screen.getByRole("button", { name: "Licitación siguiente" });
     expect(siguiente).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(siguiente);
     expect(onIr).toHaveBeenCalledExactlyOnceWith(anterior);
+  });
+
+  it("deja a la vista el dossier y el enlace al portal, con abrir la oportunidad por delante", () => {
+    pintar();
+    const ficha = screen.getByRole("article");
+    expect(within(ficha).getByRole("button", { name: "Abrir oportunidad" })).toBeInTheDocument();
+    expect(within(ficha).getByRole("button", { name: "Dossier PDF" })).toBeInTheDocument();
+    expect(within(ficha).getAllByRole("link", { name: /PLACSP/ })[0]).toHaveAttribute("href", LICITACION.url);
+    expect(within(ficha).queryByRole("button", { name: "Reportar dato" })).not.toBeInTheDocument();
   });
 
   it("«Volver a la tabla» sale de la ficha", () => {

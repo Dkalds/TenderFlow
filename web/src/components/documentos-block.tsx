@@ -97,8 +97,7 @@ export function DocumentosBlock({
   fichaUrl: fichaCruda,
 }: {
   licitacionId: string;
-  /** Deeplink a la ficha del expediente (`licitacion.url`). Sin él el bloque
-   *  mantiene el comportamiento anterior: si no hay documentos, no se pinta. */
+  /** Deeplink a la ficha del expediente (`licitacion.url`). */
   fichaUrl?: string | null;
 }) {
   // Mismo hook que la ficha del expediente: compartían la clave
@@ -118,7 +117,7 @@ export function DocumentosBlock({
   const nuevos = documentosNuevos(items);
 
   // Sin la respuesta delante no se sabe si hay pliegos: no se niega que los haya.
-  if (!data && (isLoading || fichaUrl)) {
+  if (!data) {
     return (
       <div className="mt-6 space-y-2">
         <SectionTitle as="h3">Documentos</SectionTitle>
@@ -133,22 +132,14 @@ export function DocumentosBlock({
   }
 
   if (items.length === 0) {
-    if (!fichaUrl) {
-      return retirados.length > 0 ? (
-        <div className="mt-6 space-y-2">
-          <SectionTitle as="h3">Documentos</SectionTitle>
-          <VersionesRetiradas documentos={retirados} />
-        </div>
-      ) : null;
-    }
     return (
       <div className="mt-6 space-y-2">
         <SectionTitle as="h3">Documentos</SectionTitle>
         <p className="text-tf-meta text-muted-foreground">
-          No hemos indexado pliegos de este expediente. Pueden estar publicados en la ficha de la plataforma de
-          contratación.
+          No hemos indexado pliegos de este expediente.
+          {fichaUrl && " Pueden estar publicados en la ficha de la plataforma de contratación."}
         </p>
-        <EnlaceFicha href={fichaUrl}>{textosFicha(fichaUrl).ver}</EnlaceFicha>
+        {fichaUrl && <EnlaceFicha href={fichaUrl}>{textosFicha(fichaUrl).ver}</EnlaceFicha>}
         <VersionesRetiradas documentos={retirados} />
       </div>
     );

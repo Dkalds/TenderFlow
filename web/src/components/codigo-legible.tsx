@@ -28,7 +28,7 @@ export function CodigoLegible({
   if (!resuelto) return null;
   const entrada = conAyuda ? glosarioDeCodigo(familia, resuelto) : undefined;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-1">
       <span>{resuelto.etiqueta}</span>
       {!resuelto.catalogado && (
         <span className="text-tf-micro text-muted-foreground font-normal">(código no catalogado)</span>

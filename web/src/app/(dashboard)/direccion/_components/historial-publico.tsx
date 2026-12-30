@@ -48,14 +48,14 @@ export function HistorialPublico({ historial }: { historial: Historial }) {
       ) : (
         <>
           <p className="tf-tnum text-tf-body">
-            <span className="font-semibold">{formatNumber(historial.contratos)}</span>{" "}
+            <span className="font-display text-tf-title font-semibold">{formatNumber(historial.contratos)}</span>{" "}
             {historial.contratos === 1 ? "contrato" : "contratos"} por{" "}
-            <span className="font-semibold">{formatCurrency(historial.importe_eur)}</span>
+            <span className="font-display text-tf-title font-semibold">{formatCurrency(historial.importe_eur)}</span>
             {historial.contratos > muestra.length ? ". Los de más importe:" : "."}
           </p>
-          <ul className="divide-divider-subtle text-tf-meta mt-2 divide-y">
+          <ul className="divide-divider-subtle text-tf-body mt-2 divide-y">
             {muestra.map((contrato) => (
-              <li key={contrato.licitacion_id} className="flex items-baseline justify-between gap-3 py-1.5">
+              <li key={contrato.licitacion_id} className="flex items-baseline justify-between gap-3 py-2">
                 <Link
                   href={`/detalle?lic=${encodeURIComponent(contrato.licitacion_id)}`}
                   className="min-w-0 truncate hover:underline"
@@ -69,7 +69,7 @@ export function HistorialPublico({ historial }: { historial: Historial }) {
               </li>
             ))}
           </ul>
-          <p className="text-tf-micro text-muted-foreground mt-2">
+          <p className="text-tf-meta text-muted-foreground mt-2">
             Las ofertas que no ganaste no se publican: de aquí no sale una tasa de éxito.
           </p>
         </>

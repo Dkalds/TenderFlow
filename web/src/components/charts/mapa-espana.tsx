@@ -45,7 +45,12 @@ const CLASES = [
   { relleno: "fill-muted", fondo: "bg-muted", tinta: "fill-muted-foreground" },
   { relleno: "fill-primary-ramp-1", fondo: "bg-primary-ramp-1", tinta: "fill-foreground" },
   { relleno: "fill-primary-ramp-2", fondo: "bg-primary-ramp-2", tinta: "fill-foreground" },
-  { relleno: "fill-primary-ramp-3", fondo: "bg-primary-ramp-3", tinta: "fill-foreground" },
+  // `line-strong` (50 %) y no `ramp-3` (55 %): con esa, la cifra baja de 4,5:1 en oscuro.
+  {
+    relleno: "fill-primary-line-strong",
+    fondo: "bg-primary-line-strong",
+    tinta: "fill-foreground",
+  },
   { relleno: "fill-primary-ramp-4", fondo: "bg-primary-ramp-4", tinta: "fill-primary-foreground" },
 ] as const;
 
@@ -114,7 +119,11 @@ export function MapaEspana({
                 textAnchor="middle"
                 dominantBaseline="central"
                 aria-hidden="true"
-                className={cn("tf-tnum pointer-events-none font-medium", fuera ? "fill-foreground" : estilo.tinta)}
+                className={cn(
+                  // El SVG encoge con la pantalla: en móvil, 20 unidades son 7 px.
+                  "tf-tnum max-sm:text-tf-hero pointer-events-none font-medium",
+                  fuera ? "fill-foreground" : estilo.tinta,
+                )}
                 fontSize={20}
               >
                 {formatCompacto(valor)}

@@ -13,7 +13,7 @@ const { fetchWithAuth, apiMutate, setView, estado } = vi.hoisted(() => ({
   fetchWithAuth: vi.fn(),
   apiMutate: vi.fn().mockResolvedValue({}),
   setView: vi.fn(),
-  estado: { vista: "empresas", admin: true },
+  estado: { vista: "empresas", admin: true, sesionCargando: false },
 }));
 
 vi.mock("@/lib/api-client", () => ({
@@ -26,7 +26,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("@/hooks/use-admin", () => ({ useAdmin: () => estado.admin }));
+vi.mock("@/lib/auth", () => ({
+  useSession: () => ({
+    isAdmin: estado.admin && !estado.sesionCargando,
+    isLoading: estado.sesionCargando,
+  }),
+}));
 // Del shell interesa lo que la página le pasa y el `?vista=` que decide qué cuerpo se monta.
 vi.mock("@/components/layout/space-shell", () => ({
   useSpaceView: () => ({ view: estado.vista, setView }),
@@ -118,12 +123,13 @@ const pedidas = (prefijo: string) =>
   fetchWithAuth.mock.calls.map(([url]) => url as string).filter((url) => url.startsWith(prefijo));
 
 function pintar() {
-  render(<CompetenciaPage />, { wrapper: conProveedores() });
+  return render(<CompetenciaPage />, { wrapper: conProveedores() });
 }
 
 beforeEach(() => {
   estado.vista = "empresas";
   estado.admin = true;
+  estado.sesionCargando = false;
   fetchWithAuth.mockReset().mockImplementation(responder);
 });
 
@@ -145,6 +151,34 @@ describe("Competencia › qué monta cada vista", () => {
     pintar();
     expect(await screen.findByText("Cola reservada a administradores", {}, CARGA_DE_VISTA)).toBeInTheDocument();
     expect(pedidas("/api/v1/empresas/reviews")).toHaveLength(0);
+  });
+
+  it("mientras no se sabe quién entra, ni niega la cola ni la pide", async () => {
+    estado.vista = "revision";
+    estado.sesionCargando = true;
+    const { container, rerender } = pintar();
+    await waitFor(() => {
+      expect(container.querySelector('[data-slot="empresas-esqueleto"]')).toBeNull();
+      expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    }, CARGA_DE_VISTA);
+    expect(screen.queryByText("Cola reservada a administradores")).not.toBeInTheDocument();
+    expect(pedidas("/api/v1/empresas/reviews")).toHaveLength(0);
+
+    estado.sesionCargando = false;
+    rerender(<CompetenciaPage />);
+    await waitFor(() => expect(pedidas("/api/v1/empresas/reviews")).not.toHaveLength(0));
+  });
+
+  it("sin empresas lo dice una vez, y la búsqueda sin suerte también", async () => {
+    fetchWithAuth.mockImplementation(async (url: string) =>
+      url.startsWith("/api/v1/empresas?") ? { ...LISTA, items: [], total: 0 } : responder(url),
+    );
+    pintar();
+    expect(await screen.findByText("El maestro todavía no tiene empresas", {}, CARGA_DE_VISTA)).toBeInTheDocument();
+    expect(screen.queryByText("Ninguna empresa coincide con la búsqueda")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar empresa"), { target: { value: "nadie" } });
+    await waitFor(() => expect(screen.getAllByText("Ninguna empresa coincide con la búsqueda")).toHaveLength(1));
   });
 
   it("un administrador ve la cola y la pide", async () => {

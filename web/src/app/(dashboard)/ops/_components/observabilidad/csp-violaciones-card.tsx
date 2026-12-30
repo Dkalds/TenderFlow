@@ -27,6 +27,7 @@ export function CspViolacionesCard() {
     <Panel>
       <PanelTitle
         title="Bloqueos de la política CSP"
+        as="h2"
         hint={`Recursos que el navegador bloqueó en los últimos ${dias} días, por directiva y origen`}
       />
       {isLoading ? (
@@ -45,12 +46,12 @@ export function CspViolacionesCard() {
           rotulo="Violaciones de la política CSP, agrupadas"
           columnas={["Directiva", "Origen", "Veces", "Última vez"]}
           derecha={["Veces"]}
-          className="min-w-[560px]"
+          className="min-w-[560px] [&_:is(td,th):first-child]:pl-0"
         >
           {filas.map((fila) => (
             <tr key={`${fila.directiva}|${fila.origen}`} className="border-divider border-b last:border-0">
               <td className="text-tf-meta px-3 py-2 font-mono whitespace-nowrap">{fila.directiva}</td>
-              <td className="max-w-0 px-3 py-2">
+              <td className="w-full max-w-0 px-3 py-2">
                 <Pista contenido={fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined}>
                   <span className="text-tf-meta text-muted-foreground block truncate font-mono">{fila.origen}</span>
                 </Pista>

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { RadarProximas } from "../_components/radar-proximas";
 import type { RadarProxima, RadarProximasConsola } from "../_hooks/use-radar-proximas";
@@ -32,7 +32,9 @@ function pintar(estado: Partial<RadarProximasConsola> = {}) {
     refetch: () => {},
     ...estado,
   };
-  render(<RadarProximas consola={consola} />, { wrapper: conProveedores() });
+  const onVerBandeja = vi.fn();
+  render(<RadarProximas consola={consola} onVerBandeja={onVerBandeja} />, { wrapper: conProveedores() });
+  return onVerBandeja;
 }
 
 describe("RadarProximas", () => {
@@ -71,12 +73,14 @@ describe("RadarProximas", () => {
     expect(screen.getByRole("button", { name: /Qué es Consulta preliminar/ })).toBeInTheDocument();
   });
 
-  it("vacía, que es lo habitual, explica por qué y no pinta una proporción de cero", () => {
-    pintar();
+  it("vacía, que es lo habitual, explica por qué, no pinta una proporción de cero y lleva a las abiertas", () => {
+    const onVerBandeja = pintar();
 
     expect(screen.getByText(/Ninguna compra anunciada por ahora/)).toBeInTheDocument();
     expect(screen.getByText(/es lo habitual, no un fallo de carga/i)).toBeInTheDocument();
     expect(screen.queryByText(/traen fecha prevista publicada/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver las licitaciones abiertas" }));
+    expect(onVerBandeja).toHaveBeenCalledOnce();
   });
 
   it("mientras carga no afirma que no haya nada", () => {

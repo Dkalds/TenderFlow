@@ -85,6 +85,18 @@ describe("InvestigadorResultCard", () => {
     expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
+  it("calla un extracto que solo repite el título, y lo enseña si detrás casa algo", () => {
+    const eco = { texto: "Mantenimiento de licencias SAP", resaltado: false };
+    const { container, rerender } = tarjeta({ extracto: [eco] });
+    const veces = () => container.textContent!.split("Mantenimiento de licencias SAP").length - 1;
+    expect(veces()).toBe(1);
+
+    const casa = { texto: " y su soporte", resaltado: true };
+    rerender(<InvestigadorResultCard result={resultado({ extracto: [eco, casa] })} {...props} />);
+    expect(veces()).toBe(2);
+    expect(screen.getByText("y su soporte")).toBeInTheDocument();
+  });
+
   it("enseña el pasaje del pliego con su documento y su página", () => {
     const documento = { documento_id: 7, tipo: "legal", filename: "PCAP.pdf", page_number: 14 };
     tarjeta({ coincide_en: ["pliego"], extracto: [], pasaje: pasaje("baja temeraria", documento) });

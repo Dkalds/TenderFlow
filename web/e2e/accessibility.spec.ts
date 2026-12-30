@@ -35,6 +35,8 @@ async function expectBasicAccessibility(page: Page): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(page.locator("main#main-content")).toHaveCount(1);
   await expect(page.locator('a[href="#main-content"]')).toHaveCount(1);
+  // Cada pantalla pinta el suyo: ni ninguno, ni otro oculto en el marco.
+  await expect(page.locator("h1")).toHaveCount(1);
 
   const duplicateIds = await page.locator("[id]").evaluateAll((elements) => {
     const counts = new Map<string, number>();

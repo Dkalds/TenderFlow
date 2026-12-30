@@ -17,8 +17,23 @@ export function clasePestana(on: boolean): string {
     "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-tf-meta font-medium transition-colors md:h-7",
     "disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:flex-none",
     on
-      ? "border-divider bg-secondary text-foreground"
+      ? "border-primary-line bg-accent text-accent-foreground"
       : "border-transparent text-muted-foreground hover:text-foreground",
+  );
+}
+
+/**
+ * Pestaña de la cabecera de un espacio (`SpaceShell`): el primer nivel de
+ * navegación dentro de la pantalla. Subrayada y no pastilla, para que no se
+ * confunda con los conmutadores de panel que van debajo. El `-mb-px` monta su
+ * filete sobre el de la fila.
+ */
+export function claseVista(on: boolean): string {
+  return cn(
+    "text-tf-body -mb-px inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 rounded-t-md border-b-2 px-3 font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2",
+    on
+      ? "border-primary text-foreground font-semibold"
+      : "text-muted-foreground hover:border-border hover:text-foreground border-transparent",
   );
 }
 

@@ -1,5 +1,4 @@
 /** `/equipo`: qué pestañas ve cada rol, a cuál se llega con un enlace y que hidrata sin desajustes. */
-import * as React from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,9 +17,6 @@ vi.mock("@/hooks/use-organization", () => ({
     selector({ setActiveOrganizationId: vi.fn() }),
 }));
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-vi.mock("@/components/layout/space-shell", () => ({
-  SpaceShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 vi.mock("../_components/crear-organizacion", () => ({ CrearOrganizacion: () => null }));
 vi.mock("../_components/invitaciones-pendientes", () => ({ InvitacionesPendientes: () => null }));
 vi.mock("../_components/matriz-permisos", () => ({ MatrizPermisos: () => null }));
@@ -51,8 +47,7 @@ function fijarRol(role: string, is_personal = false) {
   organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal }];
 }
 
-/** Radix activa la pestaña en `mousedown`, no en `click`. */
-const abrir = (pestana: string) => fireEvent.mouseDown(screen.getByRole("tab", { name: pestana }));
+const abrir = (pestana: string) => fireEvent.click(screen.getByRole("tab", { name: pestana }));
 
 afterEach(() => {
   organizaciones.data = [];
@@ -98,6 +93,7 @@ describe("EquipoPage — pestañas por rol", () => {
     abrir("Actividad");
     expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Integraciones" })).not.toBeInTheDocument();
+    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });
 
   it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
@@ -107,6 +103,18 @@ describe("EquipoPage — pestañas por rol", () => {
     abrir("Integraciones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
+  });
+
+  it("al perder el permiso de gestión, vuelve a Miembros en vez de quedarse en blanco", async () => {
+    fijarRol("owner");
+    const { rerender } = render(<EquipoPage />);
+    abrir("Integraciones");
+    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+
+    fijarRol("member");
+    rerender(<EquipoPage />);
+    expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });
 });
 

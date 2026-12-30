@@ -12,23 +12,29 @@ import { etiquetaMotivo, repartoPerdidas, repartoRetiradas, type RepartoPerdidas
 import { Th } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
 
+/**
+ * Sin muestra en ninguno de los dos repartos, la frase que lo dice: dos paneles
+ * con el mismo texto son una. `null` en cuanto hay alguno que pintar.
+ */
+export function faltanCierres(metrics: PursuitMetrics): React.ReactNode {
+  const perdidas = repartoPerdidas(metrics);
+  const retiradas = repartoRetiradas(metrics);
+  if (perdidas.estado !== "insuficiente" || retiradas.estado !== "insuficiente") return null;
+  return (
+    <div>
+      <PanelTitle title="Pérdidas y retiradas por motivo" />
+      <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
+        Cada reparto sale a partir de {perdidas.minimo} cierres. Llevas {formatNumber(perdidas.perdidas)}{" "}
+        {perdidas.perdidas === 1 ? "pérdida" : "pérdidas"} y {formatNumber(retiradas.perdidas)}{" "}
+        {retiradas.perdidas === 1 ? "retirada" : "retiradas"}.
+      </p>
+    </div>
+  );
+}
+
 export function CierresPorMotivo({ metrics }: { metrics: PursuitMetrics }) {
   const perdidas = repartoPerdidas(metrics);
   const retiradas = repartoRetiradas(metrics);
-  // Sin muestra en ninguno de los dos, dos paneles con el mismo texto son una
-  // frase.
-  if (perdidas.estado === "insuficiente" && retiradas.estado === "insuficiente") {
-    return (
-      <Panel>
-        <PanelTitle title="Pérdidas y retiradas por motivo" />
-        <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
-          Cada reparto sale a partir de {perdidas.minimo} cierres. Llevas {formatNumber(perdidas.perdidas)}{" "}
-          {perdidas.perdidas === 1 ? "pérdida" : "pérdidas"} y {formatNumber(retiradas.perdidas)}{" "}
-          {retiradas.perdidas === 1 ? "retirada" : "retiradas"}.
-        </p>
-      </Panel>
-    );
-  }
   return (
     <>
       <PorMotivo

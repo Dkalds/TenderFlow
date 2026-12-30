@@ -4,25 +4,27 @@
  * El heatmap anual del Calendario: una columna por semana, siete filas
  * Lun→Dom. Pinta cierres de plazo (vista principal) o publicaciones.
  *
- * La escala de color es por tramos y la leyenda los enumera con su rango
- * («1-2», «3-5»…): sin ella el verde de una celda no significaría nada. Cada
- * celda lleva además su fecha y su conteo exacto —en la `Pista` al pasar el
- * puntero y como nombre accesible—, así que la cifra nunca aparece sin decir
- * de qué día es (ADR-014).
+ * La escala es de un solo tono y sus cortes salen de los propios días: cuatro
+ * tramos que se reparten los días con actividad. Con cortes fijos (hasta «51+»)
+ * un año de uno a siete cierres diarios se pintaba entero en los dos tonos más
+ * claros. La leyenda escribe el rango de cada tramo y cada celda lleva su fecha
+ * y su conteo exacto —en la `Pista` al pasar el puntero y como nombre
+ * accesible—, así que la cifra nunca aparece sin decir de qué día es (ADR-014).
  *
  * En la vista de vencimientos, un día con cierres es un enlace al listado de
  * esas licitaciones (con el ámbito activo). Esos enlaces NO son paradas de
  * tabulación —365 harían la tarjeta intransitable—: el camino de teclado es la
  * lista «Próximos 7 días» y el día pico, que enlazan a lo mismo. Hoy lleva un
- * anillo y los seis días siguientes, uno más tenue.
+ * anillo y los seis días siguientes, uno más fino.
  */
 
+import { Fragment, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { useScopedHref } from "@/lib/filters";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 import {
   DAY_LABELS,
@@ -33,41 +35,37 @@ import {
   type MonthLabel,
 } from "../_hooks/use-calendario-view";
 
-/**
- * Rampa secuencial de una sola serie (`--chart-6`) con opacidad creciente, no
- * la paleta cruda de Tailwind: sigue al tema (claro y oscuro) desde los tokens,
- * y no se confunde con el primario, que en esta tarjeta ya marca «hoy» con su
- * anillo. El cero es el gris de `muted`.
- */
-const COLOR_SCALE = [
-  { bg: "bg-muted", label: "0" },
-  { bg: "bg-[hsl(var(--chart-6)/0.18)]", label: "1-2" },
-  { bg: "bg-[hsl(var(--chart-6)/0.32)]", label: "3-5" },
-  { bg: "bg-[hsl(var(--chart-6)/0.48)]", label: "6-10" },
-  { bg: "bg-[hsl(var(--chart-6)/0.64)]", label: "11-20" },
-  { bg: "bg-[hsl(var(--chart-6)/0.82)]", label: "21-50" },
-  { bg: "bg-[hsl(var(--chart-6))]", label: "51+" },
-];
+const RAMPA = ["bg-primary-ramp-1", "bg-primary-ramp-2", "bg-primary-ramp-3", "bg-primary-ramp-4"] as const;
+const VACIA = "bg-muted";
 
-/** Ancho de una columna de semana: la celda `w-5` (20 px) más su margen de 1 px a cada lado. */
-const ANCHO_SEMANA_PX = 22;
+interface Tramo {
+  desde: number;
+  hasta: number;
+  clase: string;
+}
 
-function getColorClass(count: number): string {
-  if (count === 0) return COLOR_SCALE[0].bg;
-  if (count <= 2) return COLOR_SCALE[1].bg;
-  if (count <= 5) return COLOR_SCALE[2].bg;
-  if (count <= 10) return COLOR_SCALE[3].bg;
-  if (count <= 20) return COLOR_SCALE[4].bg;
-  if (count <= 50) return COLOR_SCALE[5].bg;
-  return COLOR_SCALE[6].bg;
+/** Los cuatro tramos, por cuartiles de los días con actividad; menos si no hay cuatro valores distintos. */
+function tramosDe(weeks: CalendarWeek[]): Tramo[] {
+  const cuentas = weeks
+    .flatMap((w) => w.days.map((d) => d?.count ?? 0))
+    .filter((n) => n > 0)
+    .sort((a, b) => a - b);
+  if (cuentas.length === 0) return [];
+  const topes = [0.25, 0.5, 0.75, 1].map((q) => cuentas[Math.ceil(q * cuentas.length) - 1]);
+  const unicos = [...new Set(topes)];
+  return unicos.map((hasta, i) => ({
+    desde: i === 0 ? 1 : unicos[i - 1] + 1,
+    hasta,
+    // El tramo más alto lleva siempre el tono más oscuro.
+    clase: RAMPA[RAMPA.length - unicos.length + i],
+  }));
 }
 
 const TEXTOS: Record<CalendarioModo, { titulo: string; unidad: string; descripcion: string }> = {
   vencimientos: {
     titulo: "Cierres de plazo",
     unidad: "cierres",
-    descripcion:
-      "Licitaciones cuyo plazo de presentación termina cada día. Pulsa un día para ver cuáles; hoy y los próximos 7 días van resaltados.",
+    descripcion: "Pulsa un día para ver qué cierra. Hoy y los próximos 7 días van con anillo.",
   },
   publicaciones: {
     titulo: "Publicaciones por día",
@@ -78,20 +76,23 @@ const TEXTOS: Record<CalendarioModo, { titulo: string; unidad: string; descripci
 
 function Celda({
   cell,
+  clase,
   modo,
   scopedHref,
 }: {
   cell: DayCell;
+  /** El tono de su tramo. */
+  clase: string;
   modo: CalendarioModo;
   /** Resuelto una vez en la tarjeta: 365 celdas no abren 365 suscripciones a la URL. */
   scopedHref: (path: string) => string;
 }) {
   const etiqueta = `${formatDate(cell.dateStr)}: ${cell.count} ${TEXTOS[modo].unidad}${cell.esHoy ? " (hoy)" : ""}`;
-  const clase = cn(
-    "block w-5 h-5 m-[1px] rounded-sm",
-    getColorClass(cell.count),
-    cell.esHoy && "ring-2 ring-primary ring-offset-1 ring-offset-background",
-    !cell.esHoy && cell.proximos7 && modo === "vencimientos" && "ring-1 ring-primary-line-strong",
+  const clases = cn(
+    "block aspect-square rounded-sm",
+    clase,
+    cell.esHoy && "ring-foreground ring-offset-card ring-2 ring-offset-1",
+    !cell.esHoy && cell.proximos7 && modo === "vencimientos" && "ring-foreground ring-1",
   );
   if (modo === "vencimientos" && cell.count > 0) {
     return (
@@ -100,15 +101,34 @@ function Celda({
           href={scopedHref(diaHref(cell.dateStr))}
           tabIndex={-1}
           aria-label={`${etiqueta}. Ver licitaciones`}
-          className={cn(clase, "cursor-pointer transition-opacity hover:opacity-80")}
+          className={cn(clases, "transition-opacity hover:opacity-75")}
         />
       </Pista>
     );
   }
   return (
     <Pista contenido={etiqueta}>
-      <div role="img" aria-label={etiqueta} className={cn(clase, "cursor-default")} />
+      <div role="img" aria-label={etiqueta} className={clases} />
     </Pista>
+  );
+}
+
+function Leyenda({ tramos, unidad }: { tramos: Tramo[]; unidad: string }) {
+  const rango = (t: Tramo) =>
+    t.desde === t.hasta ? formatNumber(t.hasta) : `${formatNumber(t.desde)}-${formatNumber(t.hasta)}`;
+  return (
+    <ul
+      aria-label={`Escala, en ${unidad} al día`}
+      className="text-tf-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1"
+    >
+      {[{ clase: VACIA, texto: "0" }, ...tramos.map((t) => ({ clase: t.clase, texto: rango(t) }))].map((t) => (
+        <li key={t.texto} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={cn("size-3.5 rounded-sm", t.clase)} />
+          <span className="tf-tnum">{t.texto}</span>
+        </li>
+      ))}
+      <li>{unidad} al día</li>
+    </ul>
   );
 }
 
@@ -118,74 +138,72 @@ export function CalendarioHeatmap({
   selectedYear,
   modo = "publicaciones",
   isLoading,
+  children,
 }: {
   weeks: CalendarWeek[];
   months: MonthLabel[];
   selectedYear: number;
   modo?: CalendarioModo;
   isLoading: boolean;
+  /** Bajo el mapa: la lista de los próximos siete días. */
+  children?: ReactNode;
 }) {
   const textos = TEXTOS[modo];
   const scopedHref = useScopedHref();
+  const tramos = useMemo(() => tramosDe(weeks), [weeks]);
+  const claseDe = (count: number) => (count === 0 ? VACIA : (tramos.find((t) => count <= t.hasta)?.clase ?? VACIA));
+  const mesEn = new Map(months.map((m) => [m.weekIdx, m.label]));
+
   return (
-    <Panel>
-      <PanelTitle title={`${textos.titulo} — ${selectedYear}`} className="mb-1" />
+    <Panel className="min-w-0">
+      <PanelTitle title={`${textos.titulo} en ${selectedYear}`} className="mb-1" />
       <p className="text-tf-meta text-muted-foreground mb-3">{textos.descripcion}</p>
       {isLoading ? (
-        <PanelLoading height={300} />
+        <PanelLoading height={220} />
       ) : weeks.length > 0 ? (
-        <div className="overflow-x-auto">
-          <div className="inline-block min-w-max">
-            {/* Month labels */}
-            <div className="ml-10 flex">
-              {months.map((m, idx) => {
-                const nextIdx = idx + 1 < months.length ? months[idx + 1].weekIdx : weeks.length;
-                const span = nextIdx - m.weekIdx;
-                return (
-                  <div
-                    key={`${m.label}-${idx}`}
-                    className="text-tf-micro text-muted-foreground"
-                    style={{ width: `${span * ANCHO_SEMANA_PX}px` }}
-                  >
-                    {span >= 2 ? m.label : ""}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Grid */}
-            {DAY_LABELS.map((dayLabel, dayIdx) => (
-              <div key={dayLabel} className="flex items-center">
-                <div className="text-tf-micro text-muted-foreground w-10 shrink-0 pr-2 text-right">
-                  {dayIdx % 2 === 0 ? dayLabel : ""}
-                </div>
-                {weeks.map((week, weekIdx) => {
-                  const cell = week.days[dayIdx];
-                  if (!cell) {
-                    return <div key={weekIdx} className="m-[1px] h-5 w-5 rounded-sm" />;
-                  }
-                  return <Celda key={weekIdx} cell={cell} modo={modo} scopedHref={scopedHref} />;
-                })}
-              </div>
-            ))}
-
-            {/* Legend */}
-            <div className="mt-4 ml-10 flex items-center gap-2">
-              <span className="text-tf-micro text-muted-foreground">Menos</span>
-              {COLOR_SCALE.map((c, i) => (
-                <Pista key={i} contenido={c.label}>
-                  <div role="img" aria-label={c.label} className={cn("h-5 w-5 rounded-sm", c.bg)} />
-                </Pista>
+        <>
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <div
+              className="grid min-w-full items-center gap-[3px]"
+              style={{ gridTemplateColumns: `2rem repeat(${weeks.length}, minmax(0.75rem, 1fr))` }}
+            >
+              <span />
+              {weeks.map((_, i) => (
+                // Ancho cero: el rótulo del mes se apoya en su semana sin ensancharla.
+                <span key={i} className="text-tf-micro text-muted-foreground w-0 whitespace-nowrap">
+                  {mesEn.get(i)}
+                </span>
               ))}
-              <span className="text-tf-micro text-muted-foreground">Más</span>
+              {DAY_LABELS.map((dayLabel, dayIdx) => (
+                <Fragment key={dayLabel}>
+                  <span className="text-tf-micro text-muted-foreground leading-none">
+                    {dayIdx % 2 === 0 ? dayLabel : ""}
+                  </span>
+                  {weeks.map((week, weekIdx) => {
+                    const cell = week.days[dayIdx];
+                    if (!cell) return <span key={weekIdx} />;
+                    return (
+                      <Celda
+                        key={weekIdx}
+                        cell={cell}
+                        clase={claseDe(cell.count)}
+                        modo={modo}
+                        scopedHref={scopedHref}
+                      />
+                    );
+                  })}
+                </Fragment>
+              ))}
             </div>
           </div>
-        </div>
+          <Leyenda tramos={tramos} unidad={textos.unidad} />
+          {children}
+        </>
       ) : (
         <PanelEmpty
+          size="sm"
           title={`Sin ${textos.unidad} en ${selectedYear}`}
           hint="Prueba con otro año o amplía el ámbito."
-          height={300}
         />
       )}
     </Panel>

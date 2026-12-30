@@ -11,8 +11,9 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Tooltip, XAxis, YAxis } from "recharts";
 
+import { ROTULO_BARRA } from "@/components/charts/barras-ranking";
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { Panel, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
@@ -25,7 +26,7 @@ import { CuerpoGrafico } from "./cuerpo-grafico";
 
 const WaterfallChart = dynamic(
   () => import("@/components/charts/waterfall-chart").then((m) => ({ default: m.WaterfallChart })),
-  { ssr: false, loading: () => <PanelLoading height={320} /> },
+  { ssr: false, loading: () => <PanelLoading height={260} /> },
 );
 
 const VACIO_SERIE = "Ninguna licitación publicada en el ámbito actual. Amplía las fechas o quita filtros.";
@@ -42,14 +43,14 @@ export function TendenciasVolumen({ series, isLoading }: { series: TrendPoint[];
   };
   const vacio = !series.length;
   return (
-    <Panel>
-      <PanelTitle title="Licitaciones por mes" hint="Pulsa una barra para ver las licitaciones de ese mes" />
-      <CuerpoGrafico alto={350} isLoading={isLoading} vacio={vacio} titulo="Sin licitaciones" hint={VACIO_SERIE}>
-        <LienzoGrafico alto={350}>
-          <BarChart accessibilityLayer data={series}>
-            <CartesianGrid />
+    <Panel className="min-w-0 lg:col-span-2">
+      <PanelTitle title="Licitaciones por mes" hint="Pulsa una barra para ver las de ese mes" />
+      <CuerpoGrafico alto={340} isLoading={isLoading} vacio={vacio} titulo="Sin licitaciones" hint={VACIO_SERIE}>
+        <LienzoGrafico alto={340}>
+          <BarChart accessibilityLayer data={series} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} />
             <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
-            <YAxis tick={{ fontSize: 12 }} />
+            <YAxis width={44} tickFormatter={(v: number) => formatNumber(v)} allowDecimals={false} />
             <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
             <Bar
               dataKey="count"
@@ -69,21 +70,22 @@ export function TendenciasVolumen({ series, isLoading }: { series: TrendPoint[];
 
 export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint[]; isLoading: boolean }) {
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle title="Importe acumulado" />
-      <CuerpoGrafico alto={350} isLoading={isLoading} vacio={!data.length} titulo="Sin importes" hint={VACIO_SERIE}>
-        <LienzoGrafico alto={350}>
-          <AreaChart accessibilityLayer data={data}>
-            <CartesianGrid />
+      <CuerpoGrafico alto={260} isLoading={isLoading} vacio={!data.length} titulo="Sin importes" hint={VACIO_SERIE}>
+        <LienzoGrafico alto={260}>
+          <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} />
             <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
-            <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+            <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
             <Tooltip formatter={(value) => [formatCurrency(value as number), "Acumulado"]} />
             <Area
               type="monotone"
               dataKey="importe_acumulado"
               stroke={SERIE_PRINCIPAL}
+              strokeWidth={2}
               fill={SERIE_PRINCIPAL}
-              fillOpacity={0.15}
+              fillOpacity={0.12}
               name="Importe acumulado"
             />
           </AreaChart>
@@ -96,40 +98,41 @@ export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint
 /** Variación del NÚMERO de licitaciones de un mes al siguiente (no del importe). */
 export function TendenciasWaterfall({ data }: { data: WaterfallPoint[] }) {
   return (
-    <Panel>
-      <PanelTitle title="Variación mensual del número de licitaciones" />
+    <Panel className="min-w-0">
+      <PanelTitle title="Cambio de un mes a otro" className="mb-1" />
+      <p className="text-tf-meta text-muted-foreground mb-3">Licitaciones: en verde sube, en gris baja</p>
       <WaterfallChart data={data} aria-label="Variación mensual del número de licitaciones" />
     </Panel>
   );
 }
 
-export function TendenciasHistograma({
-  bins,
-  /** Rango dinámico > 100×: sin escala log las colas se aplastan contra el eje. */
-  useLogScale,
-}: {
-  bins: HistogramBin[];
-  useLogScale: boolean;
-}) {
+/**
+ * Cuántas licitaciones hay en cada tramo. La cifra va escrita al final de cada
+ * barra, así que un tramo pequeño se lee sin recurrir a una escala logarítmica
+ * (que además no puede dibujar los tramos a cero).
+ */
+export function TendenciasHistograma({ bins }: { bins: HistogramBin[] }) {
+  const mayor = Math.max(...bins.map((b) => b.count));
   return (
-    <Panel>
-      <PanelTitle
-        title="Licitaciones por tramo de importe"
-        hint={useLogScale ? "Escala logarítmica: los tramos pequeños no se aplastan" : undefined}
-      />
-      <LienzoGrafico alto={320}>
-        <BarChart accessibilityLayer data={bins} layout="vertical">
-          <CartesianGrid />
-          <YAxis dataKey="bin_label" type="category" tick={{ fontSize: 12 }} width={120} />
-          <XAxis
-            type="number"
-            tick={{ fontSize: 12 }}
-            scale={useLogScale ? "log" : "auto"}
-            domain={useLogScale ? [1, "auto"] : [0, "auto"]}
-            tickFormatter={(v: number) => formatNumber(v)}
-          />
+    <Panel className="min-w-0">
+      <PanelTitle title="Por tramo de importe" hint="Nº de licitaciones" />
+      <LienzoGrafico alto={340}>
+        <BarChart
+          accessibilityLayer
+          data={bins}
+          layout="vertical"
+          margin={{ top: 0, right: 48, bottom: 0, left: 0 }}
+          barCategoryGap="28%"
+        >
+          <YAxis dataKey="bin_label" type="category" interval={0} width={76} />
+          <XAxis type="number" hide domain={[0, "dataMax"]} />
           <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
-          <Bar dataKey="count" fill={SERIE_PRINCIPAL} maxBarSize={28} radius={[0, 4, 4, 0]} />
+          <Bar dataKey="count" maxBarSize={24} radius={[0, 4, 4, 0]}>
+            {bins.map((bin) => (
+              <Cell key={bin.bin_label} fill={SERIE_PRINCIPAL} fillOpacity={bin.count === mayor ? 1 : 0.55} />
+            ))}
+            <LabelList dataKey="count" position="right" formatter={(v) => formatNumber(Number(v))} {...ROTULO_BARRA} />
+          </Bar>
         </BarChart>
       </LienzoGrafico>
     </Panel>

@@ -52,16 +52,13 @@ const RadarProximas = dynamic(() => import("./radar-proximas").then((m) => m.Rad
  * sin plazo y sin triaje, porque un expediente sin pliego no tiene ninguna de
  * las tres cosas. Ocupa el ancho entero y la pinta `radar-proximas.tsx`.
  *
- * **Por debajo de `lg` esto deja de ser una tabla.** Las siete columnas miden
- * 666 px de ancho mínimo (~766 con huecos y márgenes): a 375 px la acción
- * quedaba a dos pantallazos de scroll horizontal del título, y el caso de uso
- * móvil real —un comercial mirando el Radar en una visita— es justo decidir en
- * cinco segundos. Hasta el 2026-09-27 la tabla empezaba en `md`, y a 768 px,
- * con el rail, desbordaba 133 px: entre `md` y `lg` va ya la ficha, con el
- * inspector en `Sheet`. La conversión no duplica el árbol: los mismos nodos se
- * agrupan en envoltorios que a partir de `lg` se disuelven con
- * `display: contents` y vuelven a caer en sus columnas. Una sola fuente de
- * datos, de lógica y de marcado.
+ * **Por debajo de `lg` esto deja de ser una tabla.** Las columnas fijas piden
+ * ~680 px antes del título (`RADAR_GRID`), y el caso de uso móvil real —un
+ * comercial mirando el Radar en una visita— es justo decidir en cinco segundos.
+ * Entre `md` y `lg` va ya la ficha, con el inspector en `Sheet`. La conversión
+ * no duplica el árbol: los mismos nodos se agrupan en envoltorios que a partir
+ * de `lg` se disuelven con `display: contents` y vuelven a caer en sus columnas.
+ * Una sola fuente de datos, de lógica y de marcado.
  *
  * La pantalla es la composición; el estado y las escrituras viven en
  * `_hooks/use-radar-consola.ts` y cada bloque de UI en `_components/`. La
@@ -119,9 +116,7 @@ export function RadarView() {
   return (
     <div className="flex h-full min-h-0">
       {/* El borde derecho solo separa de algo cuando el inspector existe. */}
-      <section
-        className={cn("@container/radar flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}
-      >
+      <section className={cn("flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}>
         <RadarControles
           segment={consola.segment}
           onSegment={consola.setSegment}
@@ -143,7 +138,7 @@ export function RadarView() {
         {enProximas ? (
           // El aviso de señales habla del score que ordena la bandeja normal.
           // Aquí no hay score del que hablar.
-          <RadarProximas consola={consola.proximas} />
+          <RadarProximas consola={consola.proximas} onVerBandeja={() => consola.setSegment("bandeja")} />
         ) : (
           <>
             {/* Entre los controles y la lista cabe **una** banda, la que matiza la
@@ -159,7 +154,7 @@ export function RadarView() {
               rows={consola.rows}
               activeIndex={consola.activeIndex}
               lastVisit={consola.lastVisit}
-              rowHeight={compact ? 44 : 56}
+              rowHeight={compact ? 44 : 60}
               enTabla={enTabla}
               modo={modo}
               isLoading={consola.isLoading}

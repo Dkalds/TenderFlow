@@ -8,12 +8,11 @@
  * propia tarjeta.
  */
 
-import { Panel, PanelTitle, Segmented } from "@/components/console/panel";
-import { formatCurrency, formatNumber } from "@/lib/utils";
+import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
+import { formatNumber } from "@/lib/utils";
 
 import { modeloLabel, type ForecastResponse, type ForecastRow } from "../_hooks/forecast-series";
 import type { ForecastMetric } from "../_hooks/use-tendencias-view";
-import { CuerpoGrafico } from "./cuerpo-grafico";
 import { GraficoPrevision } from "./grafico-prevision";
 
 const METRICAS: { value: ForecastMetric; label: string }[] = [
@@ -37,7 +36,7 @@ export function TendenciasForecast({
 }) {
   const modelo = modeloLabel(forecast?.modelo);
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle
         title="Previsión a 6 meses"
         className="mb-1"
@@ -52,22 +51,24 @@ export function TendenciasForecast({
         publica el backend — rotularlos aquí evita que el gráfico se lea
         como una incertidumbre estimada que nadie estimó.
       */}
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Estimación.{" "}
+      <p className="text-tf-meta text-muted-foreground mb-4 max-w-[90ch]">
+        En línea continua, lo publicado; discontinua, la estimación.{" "}
         {forecast?.banda_sigmas != null
           ? `La banda sombreada es aproximada (±${formatNumber(forecast.banda_sigmas)}σ de la serie histórica) y no se ensancha con el horizonte: no es un intervalo de confianza.`
           : "La banda sombreada es aproximada y no se ensancha con el horizonte: no es un intervalo de confianza."}
         {modelo ? ` Modelo: ${modelo}.` : ""}
       </p>
-      <CuerpoGrafico
-        alto={350}
-        isLoading={isLoading}
-        vacio={!data.length}
-        titulo="Sin previsión"
-        hint="La serie del ámbito actual es demasiado corta para prever. Amplía las fechas."
-      >
-        <GraficoPrevision data={data} alto={350} formato={metric === "sum" ? formatCurrency : formatNumber} />
-      </CuerpoGrafico>
+      {isLoading ? (
+        <PanelLoading height={300} />
+      ) : data.length > 0 ? (
+        <GraficoPrevision data={data} enEuros={metric === "sum"} />
+      ) : (
+        <PanelEmpty
+          title="Sin previsión"
+          hint="La serie del ámbito actual es demasiado corta para prever. Amplía las fechas."
+          size="sm"
+        />
+      )}
     </Panel>
   );
 }

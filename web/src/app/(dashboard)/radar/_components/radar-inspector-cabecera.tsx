@@ -1,49 +1,66 @@
 "use client";
 
-import { TriangleAlert, X } from "lucide-react";
-import { ChipBanda, esBandaConocida } from "@/components/console/panel";
+import { ExternalLink, TriangleAlert, X } from "lucide-react";
+import { CotaScore, esBandaConocida } from "@/components/console/chip-banda";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { AVISO_PESTANA_NUEVA } from "@/components/ui/aviso-pestana-nueva";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
 import { estadoLabel } from "@/lib/estados";
+import { fuenteLinkLabel } from "@/lib/fuentes";
 import { riesgoLabel } from "@/lib/riesgos";
+import { urlHttp } from "@/lib/url-http";
 import { daysLeft } from "@/lib/utils";
 
 /**
- * Cabecera del inspector: banda, referencia, score, título y la línea que
- * resume por qué mirar esta señal.
+ * Cabecera del inspector: la cota de la señal con su banda dicha al lado, el
+ * expediente con la salida a su anuncio, el título y la línea que resume por
+ * qué mirarla.
  *
- * La banda es el chip único de la consola (`ChipBanda`, sobre `--score-*`), el
- * mismo que el inspector de Detalle: antes cada inspector la pintaba a su
- * manera, y este con un `style` en línea. Sin score se dice «Sin puntuar»; con
- * score y una banda que no es de las cuatro no se pinta chip, en vez de
- * inventar una. El score va a 20 px en sans, como la cifra de un KPI.
+ * Sin score se dice «Sin puntuar»; con score y una banda que no es de las
+ * cuatro no se nombra ninguna, en vez de inventarla.
  *
- * Los avisos de riesgo desplazan a esa línea y no se suman a ella: si el
- * scoring marcó algo (plazo imposible, criterio subjetivo…), eso es lo que hay
- * que leer primero, y repetir debajo el estado y los días lo enterraría.
- * Cuando no hay avisos se dice el estado y el plazo, cada uno declarando su
- * ausencia si la fuente no lo publica.
+ * El enlace a la fuente sólo aparece si la señal trae URL, y su etiqueta la
+ * escribe `fuenteLinkLabel` con el nombre de la fuente: «Ver en PLACSP» dice a
+ * dónde lleva.
+ *
+ * Los avisos de riesgo desplazan a la línea de estado y no se suman a ella: si
+ * el scoring marcó algo (plazo imposible, criterio subjetivo…), eso es lo que
+ * hay que leer primero. Cuando no hay avisos se dice el estado y el plazo, cada
+ * uno declarando su ausencia si la fuente no lo publica.
  *
  * `onClose` sólo llega en el modo Sheet (md–xl): anclado no hay nada que
  * cerrar, así que el botón no existe en vez de existir sin efecto.
  */
 export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; onClose?: () => void }) {
   const days = daysLeft(tender.fecha_limite);
-  const band = tender.band ?? null;
-  const sinPuntuar = tender.score == null;
+  const nombreBanda = tender.score == null ? "Sin puntuar" : esBandaConocida(tender.band) ? tender.band : null;
+  const anuncio = urlHttp(tender.url);
 
   return (
-    <div className="border-divider flex-none border-b px-4.5 pt-4 pb-3.5">
-      <div className="mb-2.5 flex items-center gap-2">
-        {(sinPuntuar || esBandaConocida(band)) && <ChipBanda banda={sinPuntuar ? null : band} size="md" />}
-        <span className="text-tf-micro text-muted-foreground font-mono">{tender.expediente ?? tender.id_externo}</span>
-        <div className="flex-1" />
-        <span className="tf-tnum text-tf-title leading-none font-semibold">
-          {sinPuntuar ? "—" : Math.round(tender.score!)}
-        </span>
+    <div className="border-divider flex-none border-b px-4.5 pt-4 pb-4">
+      <div className="mb-3 flex items-center gap-3">
+        <CotaScore score={tender.score} banda={tender.band} size="lg" />
+        <div className="min-w-0 flex-1">
+          {nombreBanda && <p className="font-display text-tf-lede">{nombreBanda}</p>}
+          <p className="text-tf-micro text-muted-foreground mt-0.5 font-mono break-all">
+            {tender.expediente ?? tender.id_externo}
+          </p>
+          {anuncio && (
+            <a
+              href={anuncio}
+              target="_blank"
+              rel="noreferrer"
+              className="text-tf-meta text-primary inline-flex min-h-6 items-center gap-1 font-medium hover:underline"
+            >
+              {fuenteLinkLabel(tender.fuente, anuncio)}
+              <span className="sr-only">{AVISO_PESTANA_NUEVA}</span>
+              <ExternalLink className="h-3 w-3 flex-none" aria-hidden="true" />
+            </a>
+          )}
+        </div>
         {onClose && (
           <Button
             type="button"
@@ -51,13 +68,13 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
             size="icon-sm"
             onClick={onClose}
             aria-label="Cerrar inspector"
-            className="ml-1"
+            className="self-start"
           >
             <X aria-hidden="true" />
           </Button>
         )}
       </div>
-      <h2 className="font-display text-tf-lede mb-2 font-semibold text-pretty">
+      <h2 className="font-display text-tf-lede mb-2 text-pretty">
         {/* En el Sheet, la ficha se abre en su lugar y no encima. */}
         <EnlaceFicha idExterno={tender.id_externo} onClick={onClose} className="hover:underline">
           {tender.titulo}

@@ -92,7 +92,8 @@ describe("UTE — el contrato de la API llega a pantalla", () => {
     montar({ data: RESPUESTA });
 
     expect(useFilteredQuery).toHaveBeenCalledWith(["analytics", "utes"], "/api/v1/analytics/utes", expect.anything());
-    expect(screen.getByRole("heading", { level: 1, name: "UTE" })).toBeInTheDocument();
+    // El h1 es el del espacio (`SpaceShell`): la vista no pone otro.
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     const [ute, individual] = [formatCompactCurrency(1_900_000), formatCompactCurrency(560_000)];
     expect(titular()).toHaveTextContent(
       plano(`En UTE, el contrato medio es de ${ute}; en solitario, de ${individual}`),
@@ -204,6 +205,8 @@ describe("UTE — la red y su lista", () => {
 // leerían como los de todo el ámbito.
 describe("UTE — socios de una lectura con tope", () => {
   const CORTE = { socios_truncado: true, socios_corte: "2024-03-12" };
+  const SIN_PAREJAS =
+    "Cuentan las UTE adjudicadas después del 12 mar 2024. Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.";
 
   it("la red y la lista dicen desde qué día cuentan, sin llamarlo «del ámbito»", () => {
     montar({ data: { ...RESPUESTA, ...CORTE } });
@@ -213,13 +216,19 @@ describe("UTE — socios de una lectura con tope", () => {
   });
 
   it("sin pares lo dicen los dos vacíos, sin proponer ampliar las fechas", () => {
-    montar({ data: { ...SIN_UTE, ...CORTE } });
-    expect(
-      screen.getByText(
-        "Cuentan las UTE adjudicadas después del 12 mar 2024. Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.",
-      ),
-    ).toBeInTheDocument();
+    montar({ data: { ...RESPUESTA, socios_frecuentes: [], ...CORTE } });
+    expect(screen.getByText("Ningún par de socios")).toBeInTheDocument();
+    expect(screen.getByText("Ninguna alianza que listar")).toBeInTheDocument();
+    expect(screen.getByText(SIN_PAREJAS)).toBeInTheDocument();
     expect(screen.getByText("Cuentan las UTE adjudicadas después del 12 mar 2024.")).toBeInTheDocument();
+    expect(screen.queryByText(/para ver quién se alía con quién/)).not.toBeInTheDocument();
+    // Los demás paneles cuentan todo el ámbito, sin corte, y siguen con su dato.
+    expect(screen.getByText(/^3 de 3 UTE\./)).toBeInTheDocument();
+  });
+
+  it("sin ninguna UTE, el vacío único conserva el alcance", () => {
+    montar({ data: { ...SIN_UTE, ...CORTE } });
+    expect(screen.getByText(SIN_PAREJAS)).toBeInTheDocument();
     expect(screen.queryByText(/para ver quién se alía con quién/)).not.toBeInTheDocument();
   });
 });
@@ -227,18 +236,24 @@ describe("UTE — socios de una lectura con tope", () => {
 describe("UTE — sin dato", () => {
   const PREGUNTA = "Con quién se alía cada competidor para ganar";
 
-  it("sin UTE en el ámbito cada panel lo dice, y el titular no afirma un importe medio de cero", () => {
+  it("sin UTE en el ámbito lo dice una sola vez, y el titular no afirma un importe medio de cero", () => {
     montar({ data: SIN_UTE });
 
     expect(titular()).toHaveTextContent(PREGUNTA);
-    for (const vacio of [
+    expect(screen.getByText("Ninguna UTE ha ganado en este ámbito")).toBeInTheDocument();
+    expect(screen.getByText(/^Ninguna adjudicación del ámbito es de una unión temporal/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver quién gana en solitario" })).toHaveAttribute(
+      "href",
+      "/competencia?vista=competidores",
+    );
+    // Eran cuatro paneles vacíos repitiendo la misma ausencia.
+    for (const repetido of [
       "Ningún par de socios",
-      "Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual.",
       "Ninguna alianza que listar",
       "Ningún mes con UTE",
       "Ninguna UTE",
     ]) {
-      expect(screen.getByText(vacio)).toBeInTheDocument();
+      expect(screen.queryByText(repetido)).not.toBeInTheDocument();
     }
     // En solitario sí hay contratos: su barra y su cifra siguen ahí.
     expect(importeMedio("En UTE")).toHaveTextContent("—");

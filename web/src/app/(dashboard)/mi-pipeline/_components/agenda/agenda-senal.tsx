@@ -32,7 +32,7 @@ export function AgendaSenal({
   return (
     <div>
       <SectionTitle>Por qué está en la bandeja</SectionTitle>
-      <p className="text-tf-meta">
+      <p className="text-tf-body">
         {item.rule_nombre ? (
           <>
             La trajo tu regla <strong className="font-semibold">«{truncate(item.rule_nombre, 48)}»</strong> de Mi
@@ -44,13 +44,7 @@ export function AgendaSenal({
       </p>
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onSeguir}
-          className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary flex-1"
-        >
+        <Button type="button" size="sm" onClick={onSeguir} className="w-full">
           Abrir oportunidad
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onPosponer} className="text-muted-foreground">

@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
  */
 export function EmpresasEsqueleto() {
   return (
-    <div className="flex h-full min-h-0" data-slot="empresas-esqueleto">
-      <div className="border-divider flex w-[560px] flex-none flex-col gap-2 border-r p-4">
+    <div className="flex h-full min-h-0 flex-col xl:flex-row" data-slot="empresas-esqueleto">
+      <div className="border-divider flex w-full flex-none flex-col gap-2 p-4 xl:w-[560px] xl:border-r">
         <Skeleton className="mb-1 h-8 w-full rounded-md" />
         {Array.from({ length: 8 }).map((_, i) => (
           <Skeleton key={i} className="h-8 w-full rounded-md" />

@@ -51,7 +51,7 @@ describe("StatusBadge — banda", () => {
   it("una banda alta va sobre los tokens de puntuación: no es un error", () => {
     render(<StatusBadge value="Caliente" kind="band" />);
     const { className } = screen.getByLabelText("Puntuación: Caliente");
-    expect(className).toContain("--score-hot");
+    expect(className).toContain("bg-cota-hot");
     expect(className).not.toMatch(/destructive/);
   });
 });

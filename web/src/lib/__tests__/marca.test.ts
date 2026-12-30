@@ -20,18 +20,21 @@ function hex(tema: Tema, token: string): string {
   return `#${canales.join("")}`.toUpperCase();
 }
 
-it("el favicon dibuja los tres trazos del monograma, con el mismo grosor y su naranja", () => {
+it("el favicon dibuja los tres trazos del monograma, con el mismo grosor y sus colores", () => {
   const favicon = leer("public/favicon.svg");
   expect(TF_MARK_PATHS).toHaveLength(3);
   for (const d of TF_MARK_PATHS) expect(favicon).toContain(`d="${d}"`);
   expect(favicon).toContain(`stroke-width="${TF_MARK_STROKE}"`);
-  expect(favicon).toContain(`fill="${MARCA_HEX.naranjaFavicon}"`);
+  expect(favicon).toContain(`fill="${MARCA_HEX.brand}"`);
+  expect(favicon).toContain(`stroke="${MARCA_HEX.brandInk}"`);
 });
 
 it("los colores que se pintan fuera del navegador son los de los tokens de la hoja", () => {
   expect(MARCA_HEX).toMatchObject({
-    naranja: hex("oscuro", "primary"),
-    oxido: hex("claro", "primary"),
+    acento: hex("oscuro", "primary"),
+    brand: hex("claro", "primary"),
+    brandInk: hex("claro", "primary-foreground"),
+    gris: hex("oscuro", "muted-foreground"),
     tinta: hex("oscuro", "background"),
     papel: hex("oscuro", "foreground"),
   });
@@ -39,18 +42,18 @@ it("los colores que se pintan fuera del navegador son los de los tokens de la ho
 
 it("la hoja de global-error lleva los colores de la marca en los dos temas", () => {
   const [oscuro, claro] = leer("src/app/global-error.css").split("@media (prefers-color-scheme: light)");
-  const { tinta, papel, gris, naranja, oxido } = MARCA_HEX;
+  const { tinta, papel, gris, acento, brand } = MARCA_HEX;
   const esperado = [
     [oscuro, "--ge-fondo", tinta],
     [oscuro, "--ge-texto", papel],
     [oscuro, "--ge-tenue", gris],
-    [oscuro, "--ge-acento", naranja],
+    [oscuro, "--ge-acento", acento],
     [oscuro, "--ge-sobre-acento", tinta],
     [claro, "--ge-fondo", papel],
     [claro, "--ge-texto", tinta],
     // La tinta al 72 %: el gris sobre papel no llega a AA.
     [claro, "--ge-tenue", `${tinta}B8`],
-    [claro, "--ge-acento", oxido],
+    [claro, "--ge-acento", brand],
     [claro, "--ge-sobre-acento", papel],
   ];
   for (const [bloque, variable, valor] of esperado) expect(bloque).toContain(`${variable}: ${valor};`);

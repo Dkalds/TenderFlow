@@ -1,6 +1,13 @@
 import { Badge } from "@/components/ui/badge";
 import type { PursuitDecision, PursuitOutcome, PursuitStatus } from "@/hooks/use-pursuits";
-import { daysLeft, formatDate as formatDateBase, formatFechaExpediente, formatHoraMinuto, ZONA_ES } from "@/lib/utils";
+import {
+  cn,
+  daysLeft,
+  formatDate as formatDateBase,
+  formatFechaExpediente,
+  formatHoraMinuto,
+  ZONA_ES,
+} from "@/lib/utils";
 
 const statusCopy: Record<PursuitStatus, string> = {
   identified: "Identificada",
@@ -194,6 +201,37 @@ export function plazoVisual(value: string | null | undefined, ahora: number = Da
     texto: textoDePlazo(dias, vencido),
     clases: PLAZO_CLASES[banda],
   };
+}
+
+// En oscuro el rojo sobre su tinte baja de 4,5:1: borde y texto, como el
+// `Badge` destructivo.
+const CHIP_ROJO =
+  "bg-[hsl(var(--urgency-critical)/0.1)] text-[hsl(var(--urgency-critical))] dark:border-[hsl(var(--urgency-critical)/0.4)] dark:bg-transparent";
+const CHIP_NEUTRO = "bg-secondary text-foreground";
+
+/** La misma regla que `CHIP_PLAZO`, para el plazo suelto de la ficha. */
+export function tonoPlazo({ banda, clases }: PlazoVisual): string {
+  return banda === "medio" || banda === "holgado" ? "text-foreground" : clases.texto;
+}
+
+/** Color solo en la última semana: con toda la rampa, el tablero entero iba en ámbar. */
+const CHIP_PLAZO: Record<BandaPlazo, string> = {
+  pasado: CHIP_ROJO,
+  critico: CHIP_ROJO,
+  alto: "bg-warning/10 text-warning",
+  medio: CHIP_NEUTRO,
+  holgado: CHIP_NEUTRO,
+};
+
+/** El plazo en frase dentro de un chip: el tablero y las publicaciones de una cuenta. */
+export function ChipPlazo({ plazo }: { plazo: PlazoVisual }) {
+  return (
+    <Badge size="sm" className={cn("tf-tnum border-transparent font-semibold", CHIP_PLAZO[plazo.banda])}>
+      {plazo.banda === "pasado" && plazo.dias === 0
+        ? `Venció hoy a las ${plazo.hora}`
+        : `${plazoEnFrase(plazo.dias)}${plazo.hora && plazo.banda !== "pasado" ? ` a las ${plazo.hora}` : ""}`}
+    </Badge>
+  );
 }
 
 /**

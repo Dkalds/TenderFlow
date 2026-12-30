@@ -37,7 +37,7 @@ from services.email_html import (
     BLANCO,
     CERRAR_DOCUMENTO,
     ESTILO_PIE,
-    OXIDO,
+    PINO,
     SECUNDARIO,
     abrir_documento,
 )
@@ -67,7 +67,7 @@ def issue_verification_token() -> tuple[str, str, str]:
 def _boton(enlace: str, texto: str) -> str:
     return (
         f'<p style="margin:20px 0"><a href="{html.escape(enlace)}" '
-        f'style="background:{OXIDO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
+        f'style="background:{PINO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
         f'text-decoration:none;display:inline-block">{html.escape(texto)}</a></p>'
     )
 

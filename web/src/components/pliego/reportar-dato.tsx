@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Flag, Loader2 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PanelError } from "@/components/console/panel";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,25 +27,7 @@ import { cn, formatDateTime } from "@/lib/utils";
  */
 const MAX_COMENTARIO = 2000;
 
-export function ReportarDatoBoton({ licitacionId }: { licitacionId: string }) {
-  const [abierto, setAbierto] = React.useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setAbierto(true)}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-        aria-haspopup="dialog"
-      >
-        <Flag className="h-3 w-3" aria-hidden="true" />
-        Reportar dato
-      </button>
-      {abierto && <ReportarDatoDialog licitacionId={licitacionId} onClose={() => setAbierto(false)} />}
-    </>
-  );
-}
-
-function ReportarDatoDialog({ licitacionId, onClose }: { licitacionId: string; onClose: () => void }) {
+export function ReportarDatoDialog({ licitacionId, onClose }: { licitacionId: string; onClose: () => void }) {
   const reportar = useReportarDato(licitacionId);
   const [tipo, setTipo] = React.useState<TipoReporte | null>(null);
   const [comentario, setComentario] = React.useState("");
@@ -61,7 +43,7 @@ function ReportarDatoDialog({ licitacionId, onClose }: { licitacionId: string; o
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="mx-4 w-full max-w-md">
-        <DialogTitle>Reportar un dato incorrecto</DialogTitle>
+        <DialogTitle className="mb-2">Reportar un dato incorrecto</DialogTitle>
         {acuse ? (
           <div role="status" className="text-tf-body space-y-3">
             <p>

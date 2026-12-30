@@ -36,6 +36,35 @@ describe("FichaLicitacion", () => {
     expect(screen.queryByText(/Hasta el/)).not.toBeInTheDocument();
   });
 
+  it("un estado sin traducción no se publica: ni el código ni un rótulo inventado", async () => {
+    render(await ficha.default(conAnuncio({ estado: "ADM" })));
+
+    expect(screen.queryByText("ADM")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["pscp", "Plataforma de Serveis de Contractació Pública"],
+    ["ted", "Diario Oficial de la Unión Europea (TED)"],
+  ])("cita la fuente de verdad (%s), no PLACSP para todas", async (fuente, nombre) => {
+    render(await ficha.default(conAnuncio({ fuente })));
+
+    expect(screen.getAllByText(nombre).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/PLACSP/)).not.toBeInTheDocument();
+  });
+
+  it("el anuncio oficial se enlaza solo si la fuente dio una dirección web", async () => {
+    const { unmount } = render(await ficha.default(conAnuncio({ url: "https://contrataciondelestado.es/anuncio/1" })));
+    expect(screen.getByRole("link", { name: /Ver el anuncio oficial/ })).toHaveAttribute(
+      "href",
+      "https://contrataciondelestado.es/anuncio/1",
+    );
+
+    unmount();
+    render(await ficha.default(conAnuncio({ url: "javascript:alert(1)" })));
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ver el anuncio oficial/ })).not.toBeInTheDocument();
+  });
+
   it("mantiene el rótulo normal mientras el plazo sigue vivo", async () => {
     render(await ficha.default(conAnuncio({ fecha_limite: "2026-12-31" })));
 

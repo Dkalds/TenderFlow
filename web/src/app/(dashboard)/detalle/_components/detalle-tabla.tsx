@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { MergedRow } from "../_hooks/detalle-table-model";
-import { ANCHO_MINIMO_TABLA, COLUMNAS_DE_DATO, COLUMNS } from "./detalle-columnas";
+import { ANCHO_MINIMO_TABLA, columnasDe, type DetalleColumna } from "./detalle-columnas";
 import { DetalleFila } from "./detalle-fila";
 
 /**
@@ -18,11 +18,13 @@ import { DetalleFila } from "./detalle-fila";
  * none` a los botones y no la heredan del `<th>`.
  */
 function DetalleCabecera({
+  columnas,
   sorting,
   allPageSelected,
   onToggleAllPage,
   onToggleSort,
 }: {
+  columnas: DetalleColumna[];
   sorting: SortingState;
   allPageSelected: boolean;
   onToggleAllPage: () => void;
@@ -39,7 +41,7 @@ function DetalleCabecera({
     // conserva la semántica de tabla (WebKit la ha perdido en otras versiones).
     <thead className="bg-card sticky top-0 z-10 max-md:hidden">
       <tr className="border-divider h-[30px] border-b">
-        <th scope="col" className="px-1 pl-3.5">
+        <th scope="col" className="px-1 pl-6 text-left">
           <Checkbox
             className="relative h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']"
             aria-label="Seleccionar todas las filas de la página"
@@ -48,7 +50,8 @@ function DetalleCabecera({
           />
         </th>
         <th scope="col" aria-label="Novedad y favorito" />
-        {COLUMNAS_DE_DATO.map((column, indice) => {
+        {/* Las dos primeras, la casilla y las marcas, no se ordenan. */}
+        {columnas.slice(2).map((column) => {
           const active = sorting[0]?.id === column.key;
           const direction = active ? (sorting[0].desc ? "descending" : "ascending") : "none";
           return (
@@ -57,9 +60,10 @@ function DetalleCabecera({
               scope="col"
               aria-sort={direction}
               className={cn(
-                "px-1",
+                // El rótulo cae sobre el dato: el botón trae 4 px propios.
+                column.key === "tecnologia" || column.key === "estado" ? "px-0" : "px-1",
                 column.align === "right" ? "text-right" : "text-left",
-                indice === COLUMNAS_DE_DATO.length - 1 && "pr-3.5",
+                column.key === "score" && "pr-5",
               )}
             >
               <button
@@ -67,7 +71,9 @@ function DetalleCabecera({
                 onClick={() => onToggleSort(column.key)}
                 className={cn(
                   CABECERA_COLUMNA,
-                  "group hover:text-foreground inline-flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors",
+                  "group hover:text-foreground inline-flex items-center gap-1 rounded-sm px-1 py-0.5 align-middle transition-colors",
+                  // La flecha, hacia dentro: así el rótulo acaba donde acaba la cifra.
+                  column.align === "right" && "flex-row-reverse",
                   active && "text-foreground",
                 )}
               >
@@ -130,6 +136,8 @@ export interface DetalleTablaProps {
   ccaas: string[];
   tecnologias: string[];
   compact: boolean;
+  /** La ficha está al lado y le quita ancho: la tabla se queda en tres columnas de dato. */
+  conFicha?: boolean;
   onOpen: (index: number, id: string) => void;
   onToggleSelect: (id: string) => void;
   onToggleCcaa: (ccaa: string) => void;
@@ -139,32 +147,29 @@ export interface DetalleTablaProps {
 /**
  * La tabla y sus tres estados: carga, fallo y sin resultados.
  *
- * Por debajo de `md` deja de ser una rejilla de 860 px que se desplaza en
- * horizontal: cada fila se pinta como tarjeta (título y contexto arriba; la
- * tecnología, el importe, el plazo, el estado y el score debajo), sin perder
- * la semántica de tabla para el lector de pantalla del escritorio. La fila es
- * un `flex-wrap` con la sangría del título (`pl-19`): la casilla y la estrella
- * cuelgan a su izquierda con margen negativo y las cinco celdas de dato bajan
- * bajo el título, alineadas con él. Sin el alto fijo de la rejilla.
+ * Por debajo de `md` cada fila se pinta como tarjeta (`detalle-fila.tsx`), sin
+ * perder la semántica de tabla para el lector de pantalla.
  */
 export function DetalleTabla(props: DetalleTablaProps) {
-  const { rows, estado } = props;
+  const { rows, estado, conFicha = false } = props;
   const haySeleccion = Object.values(props.rowSelection).some(Boolean);
+  const columnas = columnasDe(conFicha);
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-auto">
+    <div className="bg-card relative min-h-0 flex-1 overflow-auto">
       <div
         // En móvil la barra de selección mide dos líneas y flota sobre las
         // últimas filas: el relleno deja desplazar la última tarjeta por encima.
-        className={cn(ANCHO_MINIMO_TABLA, haySeleccion && "max-md:pb-32")}
+        className={cn(!conFicha && ANCHO_MINIMO_TABLA, haySeleccion && "max-md:pb-32")}
       >
         <table className="w-full table-fixed border-collapse max-md:block">
           <colgroup className="max-md:hidden">
-            {COLUMNS.map((column) => (
+            {columnas.map((column) => (
               <col key={column.key} className={column.ancho} />
             ))}
           </colgroup>
           <DetalleCabecera
+            columnas={columnas}
             sorting={props.sorting}
             allPageSelected={props.allPageSelected}
             onToggleAllPage={props.onToggleAllPage}
@@ -175,7 +180,7 @@ export function DetalleTabla(props: DetalleTablaProps) {
             {estado.tipo === "cargando" &&
               Array.from({ length: 12 }, (_, index) => (
                 <tr key={index} className="border-divider-subtle border-b max-md:block">
-                  <td colSpan={COLUMNS.length} className="px-3.5 py-1.5 max-md:block">
+                  <td colSpan={columnas.length} className="px-4 py-1.5 max-md:block md:px-6">
                     <Skeleton className="h-6 w-full rounded-sm" />
                   </td>
                 </tr>
@@ -192,6 +197,7 @@ export function DetalleTabla(props: DetalleTablaProps) {
                   ccaaOn={row.ccaa ? props.ccaas.includes(row.ccaa) : false}
                   tecOn={row.tecnologia ? props.tecnologias.includes(row.tecnologia) : false}
                   compact={props.compact}
+                  conFicha={conFicha}
                   atenuada={estado.refrescando}
                   onOpen={props.onOpen}
                   onToggleSelect={props.onToggleSelect}

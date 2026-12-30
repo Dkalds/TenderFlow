@@ -54,7 +54,7 @@ export function CrearOrganizacionForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-wrap items-end gap-2">
-      <Field label="Nombre de la organización" htmlFor={CAMPO} className="min-w-56 flex-1">
+      <Field label="Nombre de la organización" htmlFor={CAMPO} className="max-w-sm min-w-56 flex-1">
         <Input
           id={CAMPO}
           placeholder="p. ej. Equipo comercial"

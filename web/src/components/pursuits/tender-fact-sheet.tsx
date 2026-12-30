@@ -208,7 +208,7 @@ export function TenderFactSheetPanel({
   };
 
   const extractButton = (label: string) => (
-    <Button size="sm" onClick={() => void requestExtraction()} disabled={extracting}>
+    <Button variant="outline" size="sm" onClick={() => void requestExtraction()} disabled={extracting}>
       {extracting ? (
         <>
           <Loader2 className="animate-spin" aria-hidden="true" />

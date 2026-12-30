@@ -42,10 +42,15 @@ const SEPARACION = 12;
  * burbuja: a la derecha si cabe, si no a la izquierda, y si tampoco, se calla
  * (sigue en el tooltip). Primero va el punto seleccionado, que solo se calla si
  * taparía otro nombre; luego manda el orden de `puntos`.
+ *
+ * `dominio` es lo que miden los ejes, en las unidades de `posicion`. Sin él se
+ * supone que los puntos llenan el plano, y dos nombres muy juntos en un eje con
+ * mucho aire se dan por separados.
  */
 export function sinChoques<T extends PuntoConEtiqueta>(
   puntos: readonly T[],
   posicion: (punto: T) => { x: number; y: number },
+  dominio?: { x: [number, number]; y: [number, number] },
 ): (T & { aLaIzquierda: boolean })[] {
   const sitios = puntos.map(posicion);
   const escala = (valores: number[], largo: number) => {
@@ -53,14 +58,8 @@ export function sinChoques<T extends PuntoConEtiqueta>(
     const rango = Math.max(...valores) - min || 1;
     return (v: number) => ((v - min) / rango) * largo;
   };
-  const px = escala(
-    sitios.map((s) => s.x),
-    ANCHO,
-  );
-  const py = escala(
-    sitios.map((s) => s.y),
-    ALTO,
-  );
+  const px = escala(dominio?.x ?? sitios.map((s) => s.x), ANCHO);
+  const py = escala(dominio?.y ?? sitios.map((s) => s.y), ALTO);
   const puestas: { desde: number; hasta: number; y: number }[] = [];
   const lado = new Map<number, "derecha" | "izquierda">();
   const turno = puntos.map((_, i) => i).sort((a, b) => Number(puntos[b].seleccionado) - Number(puntos[a].seleccionado));

@@ -10,7 +10,7 @@
  */
 
 import { Copy } from "lucide-react";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { useClientesConectados } from "@/hooks/use-ajustes";
 import type { McpClientsResult } from "@/lib/api-types";
 import { copiarAlPortapapeles } from "@/lib/portapapeles";
 import { AplicacionesCard } from "./aplicaciones-card";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 const MOTIVOS: Record<NonNullable<NonNullable<McpClientsResult["connect"]>["blocked_reason"]>, string> = {
   other_provider:
@@ -32,12 +33,10 @@ export function AsistenteCard() {
 
   return (
     <>
-      <Panel>
-        <PanelTitle title="Conecta tu asistente" as="h2" />
-        <p className="text-tf-meta text-muted-foreground mb-3">
-          Pregunta desde Claude u otro asistente de IA por lo que lleva tu organización: qué vence esta semana, en qué
-          fase está una oportunidad o qué pide un pliego. Solo consulta; no puede cambiar nada.
-        </p>
+      <BloqueAjuste
+        titulo="Conecta tu asistente"
+        explicacion="Pregunta desde Claude u otro asistente de IA por lo que lleva tu organización: qué vence esta semana, en qué fase está una oportunidad o qué pide un pliego. Solo consulta; no puede cambiar nada."
+      >
         {conectar.blocked_reason ? (
           <Aviso tone="warning" title="Tu cuenta no puede conectarlo todavía">
             <p className="text-muted-foreground">{MOTIVOS[conectar.blocked_reason]}</p>
@@ -63,23 +62,23 @@ export function AsistenteCard() {
                 Copiar
               </Button>
             </div>
-            <ol className="text-tf-meta mt-3 list-decimal space-y-1 pl-5">
+            <ol className="text-tf-body mt-4 list-decimal space-y-1.5 pl-5">
               <li>En los ajustes de tu asistente, añade un conector personalizado (MCP) y pega la URL.</li>
               <li>Entra con Google, con el mismo correo que usas en TenderFlow.</li>
               <li>Elige la organización que podrá consultar y autoriza.</li>
             </ol>
-            <p className="text-tf-meta text-muted-foreground mt-3">
+            <p className="text-tf-body text-muted-foreground mt-3 max-w-[70ch]">
               ChatGPT necesita un paso previo: usa una dirección de vuelta distinta en cada conexión y tenemos que darla
               de alta antes.
             </p>
           </>
         )}
-        <p className="text-tf-meta text-muted-foreground mt-3">
+        <p className="text-tf-body text-muted-foreground mt-3 max-w-[70ch]">
           Lo que consultes sale de TenderFlow hacia el proveedor de tu asistente: licitaciones, oportunidades, agenda y
           contratos de la cartera. No salen los precios de tus ofertas, los motivos de las decisiones, los comentarios
           ni los documentos.
         </p>
-      </Panel>
+      </BloqueAjuste>
       <AplicacionesCard />
     </>
   );

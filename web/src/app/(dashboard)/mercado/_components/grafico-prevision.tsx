@@ -1,51 +1,53 @@
 "use client";
 
+/** El gráfico de previsión de Tiempo y de CPV: histórico en continua, estimación en discontinua y su banda. */
+
 import { Area, AreaChart, CartesianGrid, Line, Tooltip, XAxis, YAxis } from "recharts";
 
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
-import { formatMonth } from "@/lib/utils";
+import { formatCompactCurrency, formatCurrency, formatMonth, formatNumber } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
 
-/** Histórico y previsión con su banda; lo comparten Tendencias y Tendencias CPV. */
-export function GraficoPrevision({
-  data,
-  alto,
-  formato,
-}: {
-  data: ForecastRow[];
-  alto: number;
-  formato?: (valor: number) => string;
-}) {
-  const linea = { type: "monotone", stroke: SERIE_PRINCIPAL, strokeWidth: 2, dot: { r: 2 } } as const;
+/** Un área entre los dos bordes, y no dos áreas con la de abajo tapada: así la rejilla se ve entera. */
+const banda = (fila: ForecastRow) => (fila.lower != null && fila.upper != null ? [fila.lower, fila.upper] : undefined);
+
+const LINEA = { type: "monotone", stroke: SERIE_PRINCIPAL, strokeWidth: 2 } as const;
+
+export function GraficoPrevision({ data, enEuros = false }: { data: ForecastRow[]; enEuros?: boolean }) {
+  const formato = enEuros ? formatCurrency : formatNumber;
   return (
-    <LienzoGrafico alto={alto}>
-      <AreaChart accessibilityLayer data={data}>
-        <CartesianGrid />
+    <LienzoGrafico alto={300}>
+      <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} />
         <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-        <YAxis tick={{ fontSize: 12 }} tickFormatter={formato && ((v: number) => formato(v))} />
-        <Tooltip formatter={formato && ((value) => [formato(value as number), ""])} />
-        {/* Banda aproximada */}
+        <YAxis
+          width={enEuros ? 64 : 44}
+          tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
+        />
+        <Tooltip
+          formatter={(value) =>
+            Array.isArray(value) ? value.map((v) => formato(Number(v))).join(" a ") : formato(Number(value))
+          }
+        />
         <Area
           type="monotone"
-          dataKey="upper"
+          dataKey={banda}
           stroke="none"
           fill={SERIE_PRINCIPAL}
-          fillOpacity={0.1}
-          name="Banda (máximo)"
+          fillOpacity={0.12}
+          activeDot={false}
+          name="Banda"
         />
-        {/* "Goma" de la banda: el token de fondo de la card (no blanco) para que sea theme-safe en dark mode. */}
-        <Area
-          type="monotone"
-          dataKey="lower"
-          stroke="none"
-          fill="hsl(var(--card))"
-          fillOpacity={1}
-          name="Banda (mínimo)"
+        <Line {...LINEA} dataKey="historico" dot={{ r: 2 }} name="Histórico" />
+        <Line
+          {...LINEA}
+          dataKey="forecast_val"
+          strokeDasharray="6 3"
+          dot={{ r: 2, strokeDasharray: "none" }}
+          name="Previsión"
         />
-        <Line {...linea} dataKey="historico" name="Histórico" />
-        <Line {...linea} dataKey="forecast_val" strokeDasharray="6 3" name="Previsión" />
       </AreaChart>
     </LienzoGrafico>
   );

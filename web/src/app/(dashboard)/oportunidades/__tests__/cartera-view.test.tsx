@@ -73,7 +73,7 @@ import CarteraView from "../_components/cartera-view";
 
 const pintar = () => render(<CarteraView />, { wrapper: TooltipProvider });
 /** La celda entera de un KPI, para no confundir su cifra con la de la tabla. */
-const kpi = (label: string) => screen.getByText(label).closest<HTMLElement>(".bg-card")!;
+const kpi = (label: string) => screen.getByText(label).closest<HTMLElement>('[data-slot="stat-cell"]')!;
 const inspector = () => within(screen.getByRole("complementary", { name: "Detalle del contrato seleccionado" }));
 const elegir = (titulo: string) => fireEvent.click(screen.getByRole("button", { name: `Ver detalle de ${titulo}` }));
 

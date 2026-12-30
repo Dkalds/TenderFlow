@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Pista } from "@/components/ui/pista";
 import { FechaFinOrigenBadge } from "@/components/pursuits/fecha-fin-origen-badge";
+import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { esMarco } from "@/lib/sistema-contratacion";
 import { urlHttp } from "@/lib/url-http";
 import { formatCurrency, formatDate, formatPercent, truncate } from "@/lib/utils";
@@ -150,7 +151,13 @@ export function CeldasRenovacion({
       <TableCell className="text-right whitespace-nowrap">
         {fila._score > 0 ? (
           <Pista contenido="Riesgo × importe × urgencia, sobre 100 respecto al primero de la lista">
-            <Badge variant={relativo >= 66 ? "default" : relativo >= 33 ? "secondary" : "outline"}>{relativo}</Badge>
+            <span className="inline-flex items-center justify-end gap-2">
+              <svg aria-hidden="true" className="h-1.5 w-12" viewBox="0 0 100 6" preserveAspectRatio="none">
+                <rect width="100" height="6" className="fill-muted" />
+                <rect width={relativo} height="6" fill={SERIE_PRINCIPAL} />
+              </svg>
+              <span className="tf-tnum w-7 font-medium">{relativo}</span>
+            </span>
           </Pista>
         ) : (
           <span className="text-tf-meta text-muted-foreground">—</span>
@@ -172,7 +179,7 @@ export function CeldasRenovacion({
           <Button
             type="button"
             size="xs"
-            variant="tinted"
+            variant="outline"
             // Doscientos botones llamados «Anticipar» son doscientas entradas
             // idénticas en la lista de controles del lector de pantalla; el
             // nombre accesible dice sobre qué contrato actúa cada uno.
