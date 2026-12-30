@@ -31,6 +31,13 @@ paths:
   `python scripts/clasificar_migracion.py` dice cuál es la tuya. Si no lo es, el PR
   lleva una línea «Migración: quién la aplica y cuándo» (`check_pr.py`). Si pasa el filtro
   pero necesita una ventana, declará `ENTREGA_AUTOMATICA = False` en su módulo.
+- **Una no aditiva se parte en dos** ([ADR-047](../../docs/adr/ADR-047-ampliar-contraer-y-ensayar.md)):
+  primero la que amplía, con el código que ya no usa lo viejo; 7 días después, la que
+  contrae, con `PREPARADA_POR = "<la primera>"`. Una restricción nueva declara además en
+  `COMPROBACION_PREVIA` la consulta que cuenta las filas que la incumplen. Lo que cambia
+  filas es una reparación, no una migración. Una tabla o columna se renombra a
+  `retirada_…` y se borra a los 30 días, con el OK del propietario. Lo comprueba el PR
+  (`scripts/contraer_migracion.py`).
 - El MCP y la CLI de Supabase sirven para leer: aquí el esquema cambia solo por
   Alembic.
 

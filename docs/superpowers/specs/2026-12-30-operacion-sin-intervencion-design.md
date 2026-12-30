@@ -249,6 +249,13 @@ se conservan**: así ningún borrado es irreversible. Las borradas con datos per
 
 ### G · Migraciones y dependencias
 
+> **Hecho el 2026-12-30** ([ADR-047](../../adr/ADR-047-ampliar-contraer-y-ensayar.md)), con
+> estas diferencias: el borrado a los 30 días no está construido y espera a que se apruebe
+> su [RFC](../../rfc/2026-12-30-rfc-borrar-lo-retirado.md); la entrega sigue parándose ante
+> una migración no aditiva, aunque esté preparada y ensayada; «puntuar igual» se mide con
+> modelos entrenados con datos sintéticos, no con los que sirven hoy; y Renovate no fusiona
+> nada mientras «Reglas del PR» le pida la sección `## Revisión`.
+
 - **Ampliar y contraer, obligado en CI.** Una migración no aditiva solo entra si
   declara cuál la preparó y esa lleva 7 días en producción. Con eso, el código
   anterior siempre funciona y se puede volver atrás. Lo que cambia datos no va en una

@@ -36,6 +36,11 @@ tags: [adr]
 - **Revisión (2026-12-30, tercera):** una entrega que ya migró despliega aunque
   `master` haya avanzado, y el servidor MCP se comprueba como la API. Cambia «Lo
   que decide una persona manda» y «Cuándo no se vuelve atrás».
+- **Revisión (2026-12-30, cuarta):** «Dependencias» la sustituye
+  [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md): las mayores, lo que carga modelos,
+  credenciales y la capa de BD también se fusionan solos, con más antigüedad. Cada
+  migración se ensaya en una copia antes de aplicarse, y una no aditiva declara cuál
+  la preparó.
 
 ---
 
