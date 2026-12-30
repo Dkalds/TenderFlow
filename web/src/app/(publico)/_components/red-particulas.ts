@@ -50,9 +50,14 @@ const ALCANCE_ENLACE = 150;
 const OPACIDAD_ENLACE = 0.3;
 /** Sitios al azar que se prueban al nacer; se queda el más despejado. */
 const INTENTOS_AL_NACER = 8;
+/** Px que una partícula sale del lienzo antes de entrar por el borde contrario. */
+const MARGEN = 10;
+/** Px, desde ahí hacia dentro, en los que sus enlaces pasan de apagados a enteros. */
+const FUNDIDO_BORDE = 40;
 /**
  * Distancia, en px, por debajo de la cual dos partículas se apartan. Algo más que
- * la distancia media entre ellas (unos 80): así también llenan los huecos.
+ * la distancia media entre ellas (unos 80 hasta llegar a `MAX_PARTICULAS`): así
+ * también llenan los huecos.
  */
 const SEPARACION = 100;
 /** Px por fotograma que se aparta cada una cuando casi se tocan. */
@@ -113,6 +118,9 @@ function envolver(valor: number, limite: number, margen: number): number {
   return valor;
 }
 
+/** La diferencia entre dos posiciones en un eje que se cierra sobre sí mismo. */
+const porElCaminoCorto = (diferencia: number, vuelta: number) => diferencia - Math.round(diferencia / vuelta) * vuelta;
+
 /** Campo de direcciones barato y suave: da trayectorias orgánicas. */
 function rumbo(x: number, y: number, tiempo: number): number {
   return (Math.sin(x * 0.0021 + tiempo) + Math.cos(y * 0.0019 - tiempo * 0.8)) * Math.PI;
@@ -164,8 +172,8 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
   function avanzar(p: Particula, dt: number) {
     switch (p.patron) {
       case "orbita": {
-        p.anclaX = envolver(p.anclaX + p.vx * 0.25 * dt, ancho, p.radio);
-        p.anclaY = envolver(p.anclaY + p.vy * 0.25 * dt, alto, p.radio);
+        p.anclaX = envolver(p.anclaX + p.vx * 0.25 * dt, ancho, p.radio + MARGEN);
+        p.anclaY = envolver(p.anclaY + p.vy * 0.25 * dt, alto, p.radio + MARGEN);
         p.fase += 0.003 * p.brio * dt;
         p.x = p.anclaX + Math.cos(p.fase) * p.radio;
         p.y = p.anclaY + Math.sin(p.fase) * p.radio;
@@ -173,13 +181,13 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
       }
       case "corriente": {
         const a = rumbo(p.x, p.y, t * 0.2);
-        p.x = envolver(p.x + Math.cos(a) * p.brio * 0.5 * dt, ancho, 10);
-        p.y = envolver(p.y + Math.sin(a) * p.brio * 0.5 * dt, alto, 10);
+        p.x = envolver(p.x + Math.cos(a) * p.brio * 0.5 * dt, ancho, MARGEN);
+        p.y = envolver(p.y + Math.sin(a) * p.brio * 0.5 * dt, alto, MARGEN);
         break;
       }
       default: {
-        p.x = envolver(p.x + p.vx * p.brio * dt, ancho, 10);
-        p.y = envolver(p.y + p.vy * p.brio * dt, alto, 10);
+        p.x = envolver(p.x + p.vx * p.brio * dt, ancho, MARGEN);
+        p.y = envolver(p.y + p.vy * p.brio * dt, alto, MARGEN);
       }
     }
   }
@@ -190,8 +198,10 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
       const a = particulas[i];
       for (let j = i + 1; j < particulas.length; j++) {
         const b = particulas[j];
-        const dx = a.x - b.x;
-        const dy = a.y - b.y;
+        // Por el camino corto, que puede cruzar un borde: si no, a las del borde
+        // solo las empujan hacia fuera y rebotan de un lado al otro.
+        const dx = porElCaminoCorto(a.x - b.x, ancho + 2 * MARGEN);
+        const dy = porElCaminoCorto(a.y - b.y, alto + 2 * MARGEN);
         const d2 = dx * dx + dy * dy;
         if (d2 === 0 || d2 >= SEPARACION * SEPARACION) continue;
         const d = Math.sqrt(d2);
@@ -229,6 +239,12 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     }
   }
 
+  /** De 0 a 1: apagada donde se cambia de borde, para que sus enlaces no aparezcan de golpe. */
+  function presencia({ x, y }: Particula): number {
+    const hastaElCambio = MARGEN + Math.min(x, y, ancho - x, alto - y);
+    return Math.min(1, Math.max(0, hastaElCambio / FUNDIDO_BORDE));
+  }
+
   function pintar() {
     ctx.clearRect(0, 0, ancho, alto);
     ctx.fillStyle = color;
@@ -244,7 +260,8 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
         const dy = a.y - b.y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= alcance2) continue;
-        ctx.globalAlpha = (1 - d2 / alcance2) * (OPACIDAD_ENLACE + 0.5 * Math.min(a.brillo, b.brillo));
+        const borde = Math.min(presencia(a), presencia(b));
+        ctx.globalAlpha = borde * (1 - d2 / alcance2) * (OPACIDAD_ENLACE + 0.5 * Math.min(a.brillo, b.brillo));
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);

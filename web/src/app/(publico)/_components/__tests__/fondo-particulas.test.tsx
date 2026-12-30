@@ -68,6 +68,19 @@ function lienzoPequeno() {
   entorno.alto = 200;
 }
 
+/** Un `Math.random` que reparte de verdad y da siempre la misma serie. */
+function azarRepetible() {
+  let semilla = 1;
+  vi.mocked(Math.random).mockImplementation(() => (semilla = (semilla * 16_807) % 2_147_483_647) / 2_147_483_647);
+}
+
+type Sitio = { x: number; y: number };
+
+/** Dónde está cada partícula, en orden: el halo de la onda repite el sitio de la suya. */
+function sitiosPintados(): Sitio[] {
+  return [...new Map(ctx.arc.mock.calls.map(([x, y]) => [`${x},${y}`, { x, y }])).values()];
+}
+
 /** Coordenada x de la última partícula pintada. */
 const ultimaX = () => ctx.arc.mock.calls.at(-1)?.[0] as number;
 
@@ -117,6 +130,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  ctx.stroke.mockReset();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -145,25 +159,28 @@ describe("el lienzo", () => {
 
   it("la onda sale del logo, enciende las partículas al pasar y las deja como estaban", async () => {
     lienzoPequeno();
-    // El logo, centrado donde nacen todas las partículas; el lienzo, en el origen.
-    vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 10, 20, 20));
+    // El logo, a 120 px de donde nacen todas las partículas; el lienzo, en el origen.
+    vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(140, 10, 20, 20));
     await montar(<svg />);
     const radio = () => ctx.arc.mock.calls.at(-1)?.[2] as number;
     const enReposo = radio();
 
-    // Nace a 50 px de encender su origen y crece 1,7 px por fotograma: a los 30
-    // ha llegado a lo que hay junto al logo. Desde la esquina tardaría 50.
+    // Nace a 50 px de encender su origen y crece 1,7 px por fotograma. A los 30
+    // no ha salido del logo: desde una partícula o la esquina ya se vería.
     for (let i = 0; i < 30; i++) fotograma((i * 1000) / 60);
+    expect(radio()).toBe(enReposo);
+
+    for (let i = 30; i < 108; i++) fotograma((i * 1000) / 60);
     expect(radio()).toBeGreaterThan(enReposo + 1);
 
-    for (let i = 30; i < 230; i++) fotograma((i * 1000) / 60);
+    // Apagada la estela, y antes de la onda siguiente, que sale a los 390.
+    for (let i = 108; i < 370; i++) fotograma((i * 1000) / 60);
     expect(radio()).toBe(enReposo);
   });
 
   it("las partículas no se amontonan con el tiempo", async () => {
     lienzoPequeno();
-    let semilla = 1;
-    vi.mocked(Math.random).mockImplementation(() => (semilla = (semilla * 16_807) % 2_147_483_647) / 2_147_483_647);
+    azarRepetible();
     await montar();
 
     for (let i = 0; i < 1800; i++) {
@@ -171,11 +188,54 @@ describe("el lienzo", () => {
       fotograma((i * 1000) / 60);
     }
 
-    // Cada una se pinta una vez, o dos con el halo de la onda en el mismo sitio.
-    const sitios = [...new Map(ctx.arc.mock.calls.map(([x, y]) => [`${x},${y}`, { x, y }])).values()];
+    const sitios = sitiosPintados();
     const cercanas = sitios.filter((a) => sitios.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 15));
     expect(sitios).toHaveLength(16);
     expect(cercanas).toHaveLength(0);
+  });
+
+  it("cruzar de un borde al contrario no se ve: ni salta un punto ni aparece de golpe un enlace", async () => {
+    lienzoPequeno();
+    azarRepetible();
+    let trazos: { desde: string; hasta: string; alfa: number }[] = [];
+    ctx.stroke.mockImplementation(() => {
+      const desde = ctx.moveTo.mock.lastCall?.join() ?? "";
+      const hasta = ctx.lineTo.mock.lastCall?.join() ?? "";
+      trazos.push({ desde, hasta, alfa: ctx.globalAlpha });
+    });
+    await montar();
+
+    const dentro = ({ x, y }: Sitio) => x > 0 && x < entorno.ancho && y > 0 && y < entorno.alto;
+    let antes: { sitios: Sitio[]; enlaces: Map<string, number> } | null = null;
+    let cruces = 0;
+    let crucesALaVista = 0;
+    let mayorCambio = 0;
+    for (let i = 0; i < 1800; i++) {
+      ctx.arc.mockClear();
+      trazos = [];
+      fotograma((i * 1000) / 60);
+
+      const sitios = sitiosPintados();
+      const indice = new Map(sitios.map(({ x, y }, n) => [`${x},${y}`, n]));
+      const enlaces = new Map(trazos.map((t) => [`${indice.get(t.desde)}-${indice.get(t.hasta)}`, t.alfa]));
+      if (antes) {
+        for (const [n, sitio] of sitios.entries()) {
+          const previo = antes.sitios[n];
+          if (Math.hypot(sitio.x - previo.x, sitio.y - previo.y) < 50) continue;
+          cruces += 1;
+          if (dentro(sitio) || dentro(previo)) crucesALaVista += 1;
+        }
+        for (const enlace of new Set([...enlaces.keys(), ...antes.enlaces.keys()])) {
+          const cambio = Math.abs((enlaces.get(enlace) ?? 0) - (antes.enlaces.get(enlace) ?? 0));
+          mayorCambio = Math.max(mayorCambio, cambio);
+        }
+      }
+      antes = { sitios, enlaces };
+    }
+
+    expect(cruces).toBeGreaterThan(0);
+    expect(crucesALaVista).toBe(0);
+    expect(mayorCambio).toBeLessThan(0.05);
   });
 
   it("al desmontarse no deja el bucle vivo", async () => {
