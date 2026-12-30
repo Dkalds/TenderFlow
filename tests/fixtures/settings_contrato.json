@@ -1202,7 +1202,7 @@
     },
     "PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP": {
       "alias": "None",
-      "default": "6",
+      "default": "14",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
