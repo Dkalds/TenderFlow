@@ -88,6 +88,15 @@ def test_una_dependencia_rota_frena_a_quien_depende_con_un_solo_aviso() -> None:
     assert [c.args[0] for c in notificar.call_args_list] == ["watchlist_notify"]
 
 
+def test_sin_despacho_el_resumen_espera_y_la_pasada_no_sale_en_rojo() -> None:
+    """Las coincidencias llegan a ``pending_digests`` por ``event_dispatch``."""
+    with _pasos("event_dispatch"):
+        results = _run_post_ingestion_steps()
+
+    assert results["digests"] == STEP_SKIPPED_DEP
+    assert pasos_bloqueantes_fallidos(results) == []
+
+
 @pytest.mark.parametrize(
     ("rotos", "estado", "advisory", "saltados"),
     [

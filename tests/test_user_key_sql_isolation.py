@@ -358,6 +358,11 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # usuario. Vivían en el job hasta que su SQL bajó a db/ (2026-11-04).
         "db/repositories/watchlist_rules.py::filas_de_reglas_a_evaluar",
         "db/repositories/watchlist_rules.py::marcar_regla_notificada",
+        # El healthcheck cuenta las alertas de toda la instancia que no se
+        # evalúan o no salen. Devuelven un número, sin filas ni identidades, y
+        # su único llamador es scheduler/healthcheck.py (2026-12-30).
+        "db/repositories/watchlist_rules.py::reglas_sin_evaluar",
+        "db/repositories/watchlist.py::WatchlistRepository.digests_sin_enviar",
         # El despachador del outbox (scheduler/jobs/event_dispatch.py) lee el
         # dueño, el correo y la frecuencia de la regla o de la entrada de
         # `watchlist_match` al repartir. El id sale del evento que escribió el

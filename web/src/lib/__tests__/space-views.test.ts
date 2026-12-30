@@ -15,8 +15,7 @@ const allViews = (): [string, SpaceView][] =>
 
 describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista con su recuento", () => {
-    // Los recuentos son el contrato de `docs/archive/redesign/README.md`. Si uno cambia
-    // sin actualizar el doc, la tabla del README miente. `ajustes` entró con
+    // El contrato de qué vistas tiene cada espacio es este test. `ajustes` entró con
     // C7.5; de sus cinco vistas solo `privacidad` absorbe una ruta heredada
     // (`/mi-cuenta`), y `sesiones` es una sección de `seguridad` desde 2026-12.
     //

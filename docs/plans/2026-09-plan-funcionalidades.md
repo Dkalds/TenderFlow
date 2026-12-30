@@ -758,7 +758,7 @@ equipo. **Hoy.** Embudo con tres barras y cuatro cifras (128 líneas).
 ya no absorbe el embudo: su vista `embudo` era un `EmptyState` que devolvía a
 Mi Pipeline y se retiró; el embudo vive en **Oportunidades → Rendimiento**
 (`/oportunidades?vista=rendimiento`). Dirección queda con Resultado y
-Actividad del equipo. Ver `docs/archive/redesign/mi-pipeline-inventario.md`.
+Actividad del equipo.
 
 **Estado (2026-10-09, rediseño de Dirección).** Se cumple la «ventana» de la
 aceptación, que hasta ahora era siempre el histórico:
@@ -848,8 +848,7 @@ Recorrido: CU-08 (`tests/test_escenario_oportunidad.py`).
 Cartera vive en **Oportunidades → Cartera** (`/oportunidades?vista=cartera`,
 `oportunidades/_components/cartera-view.tsx`), intacta; el
 `/mi-pipeline?vista=cartera` viejo reenvía allí con su ámbito. Rendimiento
-(el embudo) la acompaña en el mismo espacio. Ver
-`docs/archive/redesign/mi-pipeline-inventario.md`.
+(el embudo) la acompaña en el mismo espacio.
 
 #### F4.4 Fecha prevista de adjudicación — P1
 

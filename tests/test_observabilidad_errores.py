@@ -187,10 +187,9 @@ _AVISOS = {
 }
 
 
-@pytest.mark.parametrize("paso", ["avisos_competidores", "puntuaciones_acta"])
-def test_un_aviso_secundario_roto_cuenta_y_los_demas_corren(
-    monkeypatch: pytest.MonkeyPatch, paso: str
-) -> None:
+@pytest.mark.parametrize("paso", ["avisos_competidores", "reglas", "puntuaciones_acta"])
+def test_un_aviso_roto_deja_correr_a_los_demas(monkeypatch: pytest.MonkeyPatch, paso: str) -> None:
+    """Los secundarios solo cuentan; las reglas sin evaluar ponen además el paso en error."""
     corridos: list[str] = []
 
     def _anota(nombre: str) -> Callable[[], int]:
@@ -199,8 +198,12 @@ def test_un_aviso_secundario_roto_cuenta_y_los_demas_corren(
     for nombre, destino in _AVISOS.items():
         monkeypatch.setattr(destino, _roto if nombre == paso else _anota(nombre))
 
-    with cuenta("pipeline_runs", paso):
-        pipeline_pasos_impl._run_watchlist_notify()
+    if paso == "reglas":
+        with pytest.raises(RuntimeError, match="reglas de watchlist"):
+            pipeline_pasos_impl._run_watchlist_notify()
+    else:
+        with cuenta("pipeline_runs", paso):
+            pipeline_pasos_impl._run_watchlist_notify()
 
     assert corridos == [nombre for nombre in _AVISOS if nombre != paso]
 

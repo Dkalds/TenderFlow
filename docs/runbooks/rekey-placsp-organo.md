@@ -34,7 +34,7 @@ Gemelo de [rekey-pscp-id-externo.md](rekey-pscp-id-externo.md).
   (`db/repositories/identidad.py::resolver_id_licitacion`): la API con
   `Deprecation` hasta el 2027-04-30 y la ficha pública con 308 sin fecha de fin.
   Ese día se retira la resolución en la API (la 308 se queda) y este registro se
-  mueve a `docs/archive/runbooks/`.
+  borra.
 - **Vigilancia**: `placsp_sin_identificador_de_organo`,
   `placsp_organo_por_respaldo_*` en los `detalles` del run y
   `placsp_colision_expediente_total` tienen que seguir en 0 o casi.

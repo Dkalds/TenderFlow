@@ -6,18 +6,29 @@ vigilancia de empresas (``competitor_alerts``).
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from shared.dates import instante_utc
+from shared.dates import hoy_peninsular, instante_utc
 
-# Intervalo mínimo entre avisos (``immediate`` no espera). Dos horas menos que el
-# periodo, que son menos que el hueco de 4 h entre pasadas: si la de hoy llega unos
-# minutos antes que la de ayer, el aviso no se va a la siguiente.
-_INTERVALO = {"daily": timedelta(hours=22), "weekly": timedelta(days=6, hours=22)}
+# Días de aviso entre dos avisos (``immediate`` no espera).
+_DIAS = {"daily": 1, "weekly": 7}
+
+#: Hora peninsular en que empieza el día de avisos. Una antes de que se abra la
+#: ventana del resumen (``pipeline_pasos_impl._VENTANA_ENTREGA_HORAS``): la
+#: pasada que evalúa a las 5:50 puede enviar pasadas las 6.
+_HORA_DE_CORTE = 5
+
+
+def _dia_de_avisos(instante: datetime) -> date:
+    return hoy_peninsular(instante - timedelta(hours=_HORA_DE_CORTE))
 
 
 def toca_avisar(ultimo_aviso: object, frecuencia: object, ahora: datetime) -> bool:
-    """¿Pasó ya el intervalo de ``frecuencia`` desde ``ultimo_aviso``?
+    """¿Pasaron ya los días de ``frecuencia`` desde ``ultimo_aviso``?
+
+    Cuenta días y no horas, como el turno del resumen. Con 22 h corridas, tras
+    un día que se evaluó por la tarde el resumen de la mañana salía antes de
+    reevaluar, y sus coincidencias llegaban siempre un día tarde.
 
     Sin aviso previo, o con una marca ilegible, toca. Una frecuencia ausente o
     desconocida es ``daily``.
@@ -25,4 +36,5 @@ def toca_avisar(ultimo_aviso: object, frecuencia: object, ahora: datetime) -> bo
     ultimo = instante_utc(ultimo_aviso)
     if ultimo is None or frecuencia == "immediate":
         return True
-    return ahora - ultimo >= _INTERVALO.get(str(frecuencia), _INTERVALO["daily"])
+    dias = (_dia_de_avisos(ahora) - _dia_de_avisos(ultimo)).days
+    return dias >= _DIAS.get(str(frecuencia), 1)

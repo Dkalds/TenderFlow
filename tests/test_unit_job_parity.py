@@ -185,15 +185,15 @@ def test_periodic_quien_perdio_el_lock_no_toca_el_de_la_otra_pasada(tmp_db):
 
 
 @pytest.mark.parametrize(
-    ("por_la_manana", "drenadas"),
+    ("en_ventana", "drenadas"),
     [(True, {"immediate", "daily", "weekly"}), (False, {"immediate"})],
-    ids=["ventana-matinal", "fuera-de-la-ventana"],
+    ids=["ventana-de-entrega", "de-noche"],
 )
-def test_digests_step_drena_las_frecuencias_de_su_hora(tmp_db, por_la_manana, drenadas):
-    """A las tres de la tarde no sale «el correo de la mañana»; las inmediatas, siempre."""
+def test_digests_step_drena_las_frecuencias_de_su_hora(tmp_db, en_ventana, drenadas):
+    """De noche no sale el resumen; las inmediatas, en cada pasada."""
     with (
         patch("scheduler.watchlist_alerts.send_pending_digests", return_value=0) as send,
-        patch("scheduler.pipeline_pasos_impl._es_ventana_matinal", return_value=por_la_manana),
+        patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=en_ventana),
     ):
         resultado = pipeline_pasos_impl._run_digests()
 

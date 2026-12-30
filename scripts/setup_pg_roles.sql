@@ -1,6 +1,5 @@
--- Rol de privilegios mínimos para la app/scheduler/scraper (F3d, roadmap del
--- runbook de migración de persistencia — docs/archive/runbooks/migracion-persistencia.md
--- Paso 9 / "Roadmap F3d+").
+-- Rol de privilegios mínimos para la app/scheduler/scraper (F3d). El
+-- procedimiento completo está en docs/runbooks/persistence-tripwires.md, Parte 1.
 --
 -- Hoy toda la infraestructura (app, scheduler, scraper, alembic) comparte
 -- una única DATABASE_URL con el rol dueño del schema (privilegios altos: DDL,
@@ -28,7 +27,7 @@
 --   5. Actualizar el secret DATABASE_URL (Render + GitHub Actions) con esa URL.
 --      Guardar DATABASE_ADMIN_URL (el rol dueño original) como secret aparte,
 --      SOLO para correr `alembic upgrade head` — nunca en el runtime de la app.
---   6. Verificar (ver checklist psql en el runbook, Paso 9):
+--   6. Verificar (los controles completos, en la Parte 2 del runbook):
 --        psql "$DATABASE_URL" -c "SELECT current_user"          -- tenderflow_app
 --        psql "$DATABASE_URL" -c "CREATE TABLE t(x int)"        -- debe FALLAR (sin DDL)
 --        psql "$DATABASE_URL" -c "SELECT count(*) FROM licitaciones"  -- debe funcionar

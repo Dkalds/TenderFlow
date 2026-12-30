@@ -445,7 +445,7 @@ disco del runner y terminaba en verde. Tampoco había quien leyera ese fichero.
 - Queda sin efecto la regla 4 de
   [ADR-017](ADR-017-camino-lectura-analitico.md), que
   [ADR-023](ADR-023-computo-en-vivo-agregacion-sql.md) mantenía, y el
-  [RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md) pasa a obsoleto. Lo
+  RFC-086 pasa a obsoleto. Lo
   que se aplica es la regla 2 de ADR-017: sin consumidor no se materializa.
 - Son cuatro caminos vivos: 1, 2, 3 y 5.
 

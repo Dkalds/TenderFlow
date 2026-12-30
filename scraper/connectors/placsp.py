@@ -16,8 +16,6 @@ sin órgano se descarta y se cuenta (``placsp_sin_identificador_de_organo``).
 Hasta la fase B la clave era el ``ContractFolderID`` sin prefijo y dos órganos
 con el mismo número se pisaban; ``v164_identidad_placsp_rekey`` llevó las filas
 escritas a la clave nueva.
-
-Ver docs/rfc/2026-06-30-rfc-retrofit-pipeline-placsp-connector.md.
 """
 
 from __future__ import annotations

@@ -36,6 +36,7 @@ from db.repositories.watchlist_rules import (
 )
 from observability import get_logger
 from scheduler.frecuencia_avisos import toca_avisar
+from scheduler.pipeline_pasos import _contar_error
 from services.watchlist_rules import WatchlistRule, matches_since
 from shared.dates import instante_utc
 from shared.types import JsonDict
@@ -104,22 +105,33 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
 
     en_cola = agregados_pendientes(_EVENTO, _AGREGADO)
     alerted = 0
-    for row in rules:
+    tocan = [r for r in rules if toca_avisar(r.get("last_notified_at"), r.get("frequency"), now)]
+    fallos = 0
+    for row in tocan:
         try:
-            alerted += _evaluar_regla(row, now, now_ts, default_since, tamano_pagina, en_cola)
+            alerted += _evaluar_regla(row, now_ts, default_since, tamano_pagina, en_cola)
         except Exception:
             # Una regla que falla no puede bloquear a las demás. Su ventana no
             # avanzó (ver `_evaluar_regla`), así que la siguiente pasada la
             # reintenta.
+            fallos += 1
             log.error("watchlist_rule_fallo", rule_id=row.get("id"), exc_info=True)
 
-    encolar_escalados([int(r["id"]) for r in rules if r.get("visibility") == "organization"])
+    try:
+        encolar_escalados([int(r["id"]) for r in rules if r.get("visibility") == "organization"])
+    except Exception:
+        _contar_error("escalado_reglas_equipo")
+        log.warning("watchlist_rules_escalado_failed", exc_info=True)
+    # Varias y ninguna sale: no es una regla rota, es la evaluación. Con una sola
+    # no se distingue, y no puede dejar sin resumen a los demás: la ve el
+    # healthcheck (`reglas_sin_evaluar`).
+    if fallos > 1 and fallos == len(tocan):
+        raise RuntimeError(f"Fallaron las {fallos} reglas que tocaba evaluar")
     return alerted
 
 
 def _evaluar_regla(
     row: JsonDict,
-    now: datetime,
     now_ts: str,
     default_since: str,
     tamano_pagina: int,
@@ -143,8 +155,6 @@ def _evaluar_regla(
     caído o con la cola por encima del lote. Tampoco avanza su ventana: lo que
     se publique mientras tanto entra en la evaluación siguiente.
     """
-    if not toca_avisar(row.get("last_notified_at"), row.get("frequency"), now):
-        return False
     rule_id = int(row["id"])
     if str(rule_id) in en_cola:
         log.info("watchlist_rule_aviso_en_cola", rule_id=rule_id)

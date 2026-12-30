@@ -220,8 +220,7 @@ class Adjunto:
     Existe desde 2026-09-15 porque los informes programados (T6) lo necesitan:
     hasta entonces el transporte montaba un ``MIMEMultipart("alternative")`` y
     no había forma de adjuntar nada, ni por SMTP ni por los dos ESP. Se dejó
-    sin hacer a propósito mientras no hubo consumidor
-    (`docs/archive/plans/2026-09-ola2-migraciones-propuestas.md` §T6); ahora lo hay.
+    sin hacer a propósito mientras no hubo consumidor; ahora lo hay.
 
     ``contenido`` son bytes y no una ruta: quien genera el PDF lo tiene en
     memoria, y hacerle escribir un fichero temporal sólo para que el mailer lo
