@@ -189,7 +189,7 @@ jobs:
               --latest=false
           fi
           # `--clobber` solo puede reescribir los mismos bytes: el nombre lleva su hash.
-          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          # shellcheck disable=SC2086 # rutas sin espacios, split intencional
           gh release upload "$TAG" $ARTEFACTOS --clobber
 
       # Sombra, medida, activación o retirada, y `ml_proba` al día. También si el
