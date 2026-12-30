@@ -73,6 +73,7 @@ export function RadarFila({
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
+  const quien = [tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ");
   const { accion, generica } = accionRadar(tender, days);
   // A menos de 56 px no caben dos líneas de título y la de datos.
   const compacta = rowHeight < 56;
@@ -175,19 +176,25 @@ export function RadarFila({
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
               contenedor flex y la línea se cortaría a medias. Va de lo que más
               distingue a lo que menos: la acción, solo si es propia de esta señal
-              (plazo, presupuesto, órgano), y los códigos al final, que son lo
-              que puede cortarse porque los repite el inspector. */}
+              (plazo, presupuesto, órgano), y los códigos al final, que en la
+              tabla pueden cortarse porque los repite el inspector. En la ficha
+              no hay inspector al lado: llevan su propia línea. */}
           <div className="text-tf-meta text-muted-foreground mt-0.5 block truncate">
             {!generica && (
               <>
                 <span className="text-foreground font-medium">{accion}</span> ·{" "}
               </>
             )}
-            {tender.organo_contratacion ? <>{tender.organo_contratacion} · </> : null}
-            {tender.ccaa ? <>{tender.ccaa} · </> : null}
+            {quien}
             {/* Entre `lg` y `xl` la tecnología tiene columna (ver `RADAR_GRID`). */}
-            {tech ? <span className="lg:max-xl:hidden">{tech} · </span> : null}
-            <span className="text-tf-micro font-mono">
+            {tech ? (
+              <span className="lg:max-xl:hidden">
+                {quien && " · "}
+                {tech}
+              </span>
+            ) : null}
+            <span className="max-lg:hidden"> · </span>
+            <span className="text-tf-micro font-mono max-lg:block max-lg:truncate">
               {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
                 .filter(Boolean)
                 .join(" · ")}

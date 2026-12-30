@@ -228,8 +228,9 @@ export function DetalleView() {
                 ccaas={ccaas}
                 tecnologias={tecnologias}
                 compact={compact}
-                // Por la fila abierta y no por su dato: al pasar de una a otra las columnas no saltan.
-                conFicha={modo === "anclado" && detailId != null && !queries.detailError}
+                // Por la fila abierta y no solo por su dato: el juego de columnas no cambia mientras carga
+                // la siguiente. Con dato y error a la vez (falló el refresco) el inspector sigue abierto.
+                conFicha={modo === "anclado" && detailId != null && (detailWithScore != null || !queries.detailError)}
                 onOpen={(index, id) => {
                   setCursor(index);
                   openDetail(id);

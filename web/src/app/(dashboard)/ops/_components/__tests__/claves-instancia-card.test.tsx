@@ -1,5 +1,5 @@
 /**
- * Ops › Administración › Claves de API de la instancia (CU-20).
+ * Ops › Accesos y claves › Claves de API de la instancia (CU-20).
  *
  * La tarjeta que había aquí listaba las claves del propio administrador con el
  * rótulo «de la instancia». Lo que fija este suite: que se pide la ruta de

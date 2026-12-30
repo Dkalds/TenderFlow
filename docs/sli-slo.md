@@ -107,7 +107,7 @@ tener SLO.
 | **SLO** | ≥ 95% de runs exitosos |
 | **Medición** | Panel "Calidad de Datos" → KPI "Éxito pipeline 30d" |
 | **Alerta** | Si tasa cae por debajo de 90% en ventana deslizante de 7 días |
-| **Mitigación** | Revisar DLQ en panel de Administración → reintentar fallos |
+| **Mitigación** | Revisar DLQ en Ops › Ejecuciones → reintentar fallos |
 
 ### 5. Cobertura de datos — importe presente
 

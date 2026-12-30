@@ -138,7 +138,8 @@ export function OrganosMapaChart({
               <ReferenceArea
                 {...ladosDe("arribaDerecha", medianaCount, medianaImporte)}
                 fill={CHART_SERIES[0]}
-                fillOpacity={0.1}
+                // La leyenda de `organos-mapa.tsx` lleva este mismo tinte.
+                fillOpacity={0.15}
                 stroke="none"
                 label={{
                   value: "Grandes compradores",

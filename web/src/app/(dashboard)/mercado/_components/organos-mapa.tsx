@@ -43,7 +43,8 @@ export function OrganosMapa({
   isLoading: boolean;
   onOrganoClick: (organo: string) => void;
 }) {
-  const conMedianas = medianas.count != null && medianas.importe != null;
+  // La misma condición con la que el gráfico pinta los cuadrantes.
+  const conMedianas = medianas.count != null && medianas.importe != null && medianas.count > 0 && medianas.importe > 0;
   // Los ejes son logarítmicos y no tienen cero: un órgano sin importe conocido
   // no se puede situar. Se dice cuántos quedan fuera en vez de esconderlos.
   const dibujables = puntos.filter((p) => p.count > 0 && p.importe > 0);
@@ -90,7 +91,7 @@ export function OrganosMapa({
               <>
                 {/* El rótulo del cuadrante no cabe dentro del dibujo por debajo de `lg`: aquí se lee siempre. */}
                 <li className="flex items-center gap-1.5">
-                  <Muestra color="hsl(var(--primary) / 0.2)" />
+                  <Muestra color="hsl(var(--chart-1) / 0.15)" />
                   Grandes compradores: más licitaciones y más importe que la mediana
                 </li>
                 <li className="flex items-center gap-1.5">

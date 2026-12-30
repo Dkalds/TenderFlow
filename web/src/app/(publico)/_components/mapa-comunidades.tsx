@@ -71,8 +71,9 @@ export function MapaComunidades({
               tabIndex={junto ? -1 : undefined}
               aria-label={`${nombre}: ${formatNumber(hub.total)} licitaciones`}
               className={cn(
-                "outline-none [&_path]:transition-[stroke] [&_path]:duration-150",
-                "hover:[&_path]:stroke-foreground focus-visible:[&_path]:stroke-foreground focus-visible:[&_path]:stroke-[4]",
+                // `circle`: Ceuta y Melilla.
+                "outline-none [&_:is(path,circle)]:transition-[stroke] [&_:is(path,circle)]:duration-150",
+                "hover:[&_:is(path,circle)]:stroke-foreground focus-visible:[&_:is(path,circle)]:stroke-foreground focus-visible:[&_:is(path,circle)]:stroke-[4]",
               )}
             >
               {dibujo}

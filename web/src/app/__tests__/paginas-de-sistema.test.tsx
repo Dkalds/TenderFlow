@@ -42,7 +42,7 @@ describe("404 raíz", () => {
 });
 
 describe("404 de la consola", () => {
-  it("es un h2 bajo el h1 del marco y ofrece volver a Resumen", () => {
+  it("es el h1 de la pantalla y ofrece volver a Resumen", () => {
     render(<DashboardNotFound />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Esta pantalla no existe" })).toBeInTheDocument();
