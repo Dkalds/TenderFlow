@@ -65,6 +65,7 @@ HERRAMIENTAS_POR_PERFIL: Mapping[Perfil, frozenset[str]] = {
             "describir_esquema",
             "describir_tabla",
             "consultar_sql",
+            "consultar_sql_clientes",
             "buscar_licitaciones",
             "buscar_en_pliegos",
             "ficha_licitacion",

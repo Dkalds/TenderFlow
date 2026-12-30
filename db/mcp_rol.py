@@ -1,4 +1,7 @@
-"""SQL de los roles del MCP: ``tenderflow_mcp`` (SQL libre) y ``tenderflow_mcp_app`` (el proceso).
+"""SQL de los roles del MCP.
+
+``tenderflow_mcp`` (SQL libre sobre el mercado), ``tenderflow_mcp_clientes`` (el que
+asume para leer datos de cliente) y ``tenderflow_mcp_app`` (el proceso).
 
 Las funciones ``sentencias_*`` solo **generan cadenas**. Las ejecuta el rol dueño
 (``scripts/setup_pg_role_mcp.sql``, generado por ``scripts/gen_mcp_grants.py``) o
@@ -22,12 +25,18 @@ from collections.abc import Mapping, Sequence
 from db.connection import connect_read
 
 __all__ = [
+    "SUFIJO_CLIENTES",
+    "rol_clientes",
     "rol_salta_rls",
     "sentencias_grants",
     "sentencias_grants_servicio",
     "sentencias_rol",
+    "sentencias_rol_clientes",
     "sentencias_rol_servicio",
 ]
+
+#: Lo que se añade al rol del SQL libre para nombrar al que lee datos de cliente.
+SUFIJO_CLIENTES = "_clientes"
 
 _IDENTIFICADOR = re.compile(r"[a-z_][a-z0-9_]*")
 
@@ -66,6 +75,30 @@ def sentencias_rol(rol: str) -> list[str]:
         f"ALTER ROLE {r} SET work_mem = '32MB'",
         f"ALTER ROLE {r} SET search_path = pg_catalog, public",
         f"ALTER ROLE {r} SET extra_float_digits = 3",
+    ]
+
+
+def rol_clientes(rol: str) -> str:
+    """El rol que ``rol`` asume para leer datos de cliente (``db.consulta_libre``)."""
+    return f"{rol}{SUFIJO_CLIENTES}"
+
+
+def sentencias_rol_clientes(rol: str) -> list[str]:
+    """Crea ``<rol>_clientes``, sin login, y deja que ``rol`` lo asuma pero no lo herede.
+
+    ``INHERIT FALSE``: el SQL libre de mercado no ve una tabla de cliente aunque la
+    nombre. Solo la ve la transacción que asume el rol, y el SQL del LLM no puede
+    hacerlo: ``SET ROLE`` no es un ``SELECT`` y ``set_config`` está vetada.
+    """
+    r, c = _ident(rol), _ident(rol_clientes(rol))
+    return [
+        f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{rol_clientes(rol)}') "
+        f"THEN CREATE ROLE {c} NOLOGIN; END IF; END $$",
+        "DO $$ BEGIN IF (SELECT rolsuper FROM pg_roles WHERE rolname = "
+        f"'{rol_clientes(rol)}') THEN RAISE EXCEPTION '{rol_clientes(rol)} no puede ser "
+        "superusuario'; END IF; END $$",
+        f"ALTER ROLE {c} NOLOGIN NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
+        f"GRANT {c} TO {r} WITH INHERIT FALSE, SET TRUE",
     ]
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -15,7 +16,7 @@ from db.consulta_libre import (
     filas_aproximadas,
     inspeccionar_tabla,
 )
-from mcp_server.catalogo import DOMINIOS, Visibilidad, tablas_visibles
+from mcp_server.catalogo import CATALOGO, DOMINIOS, Visibilidad, tablas_visibles
 from mcp_server.tools.consulta import consultar_sql
 from mcp_server.tools.esquema import (
     describir_esquema,
@@ -66,7 +67,8 @@ def test_describir_esquema_forma_y_glosario(rol_mcp: str) -> None:
     for d in dominios:
         for t in _lista(d["tablas"]):
             tabla = _dict(t)
-            assert set(tabla) == {"tabla", "descripcion", "filas_aprox"}
+            assert set(tabla) - {"de_cliente"} == {"tabla", "descripcion", "filas_aprox"}
+            assert ("de_cliente" in tabla) is CATALOGO[str(tabla["tabla"])].de_cliente
             filas = tabla["filas_aprox"]
             assert filas is None or (isinstance(filas, int) and filas >= 0)
     json.dumps(esquema)
@@ -74,8 +76,10 @@ def test_describir_esquema_forma_y_glosario(rol_mcp: str) -> None:
 
 def test_describir_tabla_users_sin_password_hash(rol_mcp: str) -> None:
     d = describir_tabla("users")
+    assert "email" in _nombres_de_columnas(d)
     assert "password_hash" not in _nombres_de_columnas(d)
-    assert "password_hash" not in _lista(_dict(d["ejemplo"])["columnas"])
+    # De una tabla de cliente nunca salen filas por aquí, aunque se pidan.
+    assert "ejemplo" not in d
 
 
 def test_describir_tabla_nunca_muestra_columnas_excluidas(rol_mcp: str) -> None:
@@ -88,8 +92,6 @@ def test_describir_tabla_nunca_muestra_columnas_excluidas(rol_mcp: str) -> None:
         assert nombres, entrada.tabla
         assert nombres <= set(entrada.columnas_permitidas), entrada.tabla
         assert not nombres & set(entrada.columnas_excluidas), entrada.tabla
-        columnas_ejemplo = {str(c) for c in _lista(_dict(d["ejemplo"])["columnas"])}
-        assert columnas_ejemplo == nombres, entrada.tabla
         revisadas += 1
     assert revisadas >= 3
 
@@ -178,7 +180,8 @@ def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
 
 
 def test_inspeccionar_tabla_respeta_los_privilegios_del_rol(rol_mcp: str) -> None:
-    columnas = inspeccionar_tabla("users", incluir_ejemplo=False)[0]
+    assert inspeccionar_tabla("users", incluir_ejemplo=False)[0] == []  # el rol de mercado
+    columnas = inspeccionar_tabla("users", incluir_ejemplo=False, clientes=True)[0]
     nombres = {str(c["nombre"]) for c in columnas}
     assert "id" in nombres
     assert "password_hash" not in nombres
@@ -214,9 +217,10 @@ def test_los_ejemplos_del_glosario_se_ejecutan_con_el_rol_mcp(rol_mcp: str) -> N
     """Cada ejemplo SQL del glosario es válido contra el esquema real y visible."""
     ejemplos = ejemplos_sql_del_glosario()
     assert len(ejemplos) >= 10
+    de_cliente = [e.tabla for e in tablas_visibles() if e.de_cliente]
     for sql in ejemplos:
         try:
-            ejecutar_select(sql)
+            ejecutar_select(sql, clientes=any(re.search(rf"\b{t}\b", sql) for t in de_cliente))
         except ErrorConsulta as exc:
             pytest.fail(f"{exc.sqlstate}: {exc.mensaje}\n{sql}")
 

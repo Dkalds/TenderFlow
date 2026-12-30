@@ -1,8 +1,9 @@
 """Catálogo de visibilidad del MCP interno: qué ve el rol ``tenderflow_mcp``.
 
-El equipo interno consulta **datos de mercado y datos de cliente** (oportunidades,
-comentarios, favoritos, organizaciones, auditoría, usuarios…). Lo único que el
-rol nunca puede leer son credenciales y secretos: claves de API, sesiones,
+El equipo interno consulta **datos de mercado**, con ``consultar_sql``, y **datos de
+cliente** (oportunidades, comentarios, favoritos, organizaciones, auditoría,
+usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee qué lo
+dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
 contraseña o secretos de webhook.
@@ -55,6 +56,7 @@ ROL_MCP = "tenderflow_mcp"
 #: Rol del proceso (su ``DATABASE_URL``): OAuth, auditoría y las tools con SQL fijo.
 ROL_SERVICIO = "tenderflow_mcp_app"
 POLITICA_LECTURA = "tenderflow_mcp_read"
+POLITICA_LECTURA_CLIENTES = "tenderflow_mcp_clientes_read"
 
 
 class Visibilidad(StrEnum):
@@ -71,6 +73,11 @@ class EntradaCatalogo:
     descripcion: str
     columnas_permitidas: tuple[str, ...] = ()
     columnas_excluidas: tuple[str, ...] = ()
+
+    @property
+    def de_cliente(self) -> bool:
+        """Datos de clientes, personas o auditoría: solo los lee ``consultar_sql_clientes``."""
+        return self.dominio in _DOMINIOS_DE_CLIENTE or self.tabla in _TABLAS_DE_CLIENTE
 
 
 #: Encabezados ``##`` de ``docs/database-schema.md`` que agrupan tablas, en el
@@ -90,6 +97,22 @@ DOMINIOS: tuple[str, ...] = (
 )
 
 _LIC, _DOC, _EMP, _ORG, _IDE, _SEG, _ML, _OPS = DOMINIOS
+
+#: Todo lo de estos dominios es dato de cliente: una tabla nueva aquí nace cerrada.
+_DOMINIOS_DE_CLIENTE = frozenset({_ORG, _IDE, _SEG})
+#: Tablas de los demás dominios que identifican a una persona o a una organización.
+#: Un test obliga a apuntar aquí a la que tenga ``user_id``, ``organization_id`` o correos.
+_TABLAS_DE_CLIENTE = frozenset(
+    {
+        "asistente_feedback",
+        "client_errors",
+        "domain_event_dispatches",
+        "domain_events",
+        "feature_flags",
+        "jobs",
+        "ml_feedback",
+    }
+)
 
 _V = Visibilidad.VISIBLE
 _C = Visibilidad.COLUMNAS_EXCLUIDAS
@@ -729,11 +752,23 @@ def sentencias_grants_servicio(rol: str = ROL_SERVICIO, schema: str = "public") 
 
 
 def sentencias_grants(rol: str = ROL_MCP, schema: str = "public") -> list[str]:
-    """``GRANT`` y política RLS de las tablas visibles; ver :func:`db.mcp_rol.sentencias_grants`."""
-    return mcp_rol.sentencias_grants(rol, schema, _lectura_visible(), POLITICA_LECTURA)
+    """Lectura del SQL libre: ``rol``, el mercado; ``<rol>_clientes``, todo lo visible.
+
+    El segundo también lee el mercado porque sus consultas lo cruzan (una
+    oportunidad con su licitación). Ver :func:`db.mcp_rol.sentencias_grants`.
+    """
+    return [
+        *mcp_rol.sentencias_grants(
+            rol, schema, _lectura_visible(solo_mercado=True), POLITICA_LECTURA
+        ),
+        *mcp_rol.sentencias_rol_clientes(rol),
+        *mcp_rol.sentencias_grants(
+            mcp_rol.rol_clientes(rol), schema, _lectura_visible(), POLITICA_LECTURA_CLIENTES
+        ),
+    ]
 
 
-def _lectura_visible() -> list[tuple[str, tuple[str, ...] | None]]:
+def _lectura_visible(*, solo_mercado: bool = False) -> list[tuple[str, tuple[str, ...] | None]]:
     """``(tabla, columnas)`` de las tablas visibles; ``None`` = la tabla entera."""
     return [
         (
@@ -741,4 +776,5 @@ def _lectura_visible() -> list[tuple[str, tuple[str, ...] | None]]:
             e.columnas_permitidas if e.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS else None,
         )
         for e in tablas_visibles()
+        if not (solo_mercado and e.de_cliente)
     ]

@@ -122,7 +122,7 @@ async def test_audita_exito_con_sql_y_filas(
     resultado_db = ResultadoConsulta(
         columnas=["uno"], filas=[[1], [2]], n_filas=2, truncado=False, duracion_ms=3
     )
-    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql: resultado_db)
+    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql, *, clientes: resultado_db)
 
     resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1 AS uno -- ñ"})
 
@@ -145,7 +145,7 @@ async def test_audita_exito_con_sql_y_filas(
 async def test_audita_tambien_el_error(
     monkeypatch: pytest.MonkeyPatch, auditoria: list[Any], servidor: Any
 ) -> None:
-    def falla(sql: str) -> ResultadoConsulta:
+    def falla(sql: str, *, clientes: bool) -> ResultadoConsulta:
         raise ErrorConsulta("42P01", "no existe la relación «nada»", "usa describir_esquema")
 
     monkeypatch.setattr(consulta, "ejecutar_select", falla)
@@ -298,6 +298,7 @@ async def test_solo_describir_esquema_es_de_mundo_cerrado(servidor: Any) -> None
         "describir_esquema",
         "describir_tabla",
         "consultar_sql",
+        "consultar_sql_clientes",
         "buscar_licitaciones",
         "buscar_en_pliegos",
         "ficha_licitacion",
@@ -942,12 +943,16 @@ async def test_consultar_sql_con_solo_plan_llama_a_explicar_select(
         truncado=False,
         duracion_ms=2,
     )
-    recibidos: list[str] = []
-    monkeypatch.setattr(consulta, "explicar_select", lambda sql: recibidos.append(sql) or plan_res)
+    recibidos: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        consulta,
+        "explicar_select",
+        lambda sql, *, clientes: recibidos.append((sql, clientes)) or plan_res,
+    )
 
     resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1", "solo_plan": True})
 
-    assert recibidos == ["SELECT 1"]
+    assert recibidos == [("SELECT 1", False)]
     assert resultado.structured_content is not None
     assert resultado.structured_content["columnas"] == ["plan"]
 

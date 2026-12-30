@@ -40,9 +40,11 @@ _CABECERA = """\
 -- (`--check` falla en CI/tests si este fichero está desfasado).
 --
 -- Rol `tenderflow_mcp` del MCP interno de solo lectura: SELECT sobre las tablas
--- de datos de mercado y de cliente del catálogo, nada sobre credenciales ni
--- secretos (api_keys, sessions, TOTP, tokens, tablas OAuth del MCP, cadena de
--- auditoría), y sin columnas con hashes de contraseña o secretos de webhook.
+-- de mercado del catálogo. Las de clientes, usuarios y auditoría solo las lee
+-- `tenderflow_mcp_clientes`, un rol sin login que el MCP asume, consulta a consulta,
+-- desde `consultar_sql_clientes`. Ninguno ve credenciales ni secretos (api_keys,
+-- sessions, TOTP, tokens, tablas OAuth del MCP, cadena de auditoría), ni columnas
+-- con hashes de contraseña o secretos de webhook.
 -- Transacciones de solo lectura, timeouts y 5 conexiones como máximo.
 --
 -- Cómo ejecutar (acción manual del usuario — gate secrets+ops, AGENTS.md §6):

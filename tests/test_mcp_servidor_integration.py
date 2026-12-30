@@ -34,10 +34,11 @@ from tests.concesiones import conceder
 
 URL_PUBLICA = "http://localhost:8080"
 CLIENTE = "cliente-e2e"
-SEIS_TOOLS = {
+SIETE_TOOLS = {
     "describir_esquema",
     "describir_tabla",
     "consultar_sql",
+    "consultar_sql_clientes",
     "buscar_licitaciones",
     "buscar_en_pliegos",
     "ficha_licitacion",
@@ -199,9 +200,9 @@ def test_initialize_trae_instrucciones_sin_el_glosario(
     assert len(inicial["instructions"]) < 1_000
 
 
-def test_lista_las_seis_tools_de_solo_lectura(app_cliente: TestClient, token_admin: str) -> None:
+def test_lista_las_siete_tools_de_solo_lectura(app_cliente: TestClient, token_admin: str) -> None:
     tools = _tools_list(app_cliente, token_admin)
-    assert {t["name"] for t in tools} == SEIS_TOOLS
+    assert {t["name"] for t in tools} == SIETE_TOOLS
     for t in tools:
         assert t["annotations"]["readOnlyHint"] is True
         assert t["annotations"]["destructiveHint"] is False
@@ -235,6 +236,7 @@ def test_las_salidas_reales_casan_con_su_output_schema(
         "describir_esquema": {},
         "describir_tabla": {"tabla": "licitaciones"},
         "consultar_sql": {"sql": "SELECT 1 AS uno"},
+        "consultar_sql_clientes": {"sql": "SELECT id FROM users", "motivo": "listar usuarios"},
         "buscar_licitaciones": {"texto": "SAP"},
         "buscar_en_pliegos": {"pregunta": "penalidades"},
         "ficha_licitacion": {"id_externo": "EXP-SAL-1"},
@@ -263,6 +265,28 @@ def test_consultar_sql_devuelve_filas_y_audita(
     assert user_id == usuarios["admin"]
     assert detalle["args"] == {"sql": sql, "solo_plan": False}
     assert detalle["n_filas"] == 1 and detalle["error"] is None
+
+
+def test_los_datos_de_cliente_solo_salen_por_su_tool_y_con_motivo(
+    app_cliente: TestClient, token_admin: str, usuarios: dict[str, int]
+) -> None:
+    """Por la de mercado, ``42501``; por la suya salen, y la auditoría guarda el porqué."""
+    sql = "SELECT count(*) AS n FROM users"
+
+    negada = _llamar(app_cliente, token_admin, "consultar_sql", {"sql": sql})
+    assert negada["isError"] is True
+    assert "42501" in negada["content"][0]["text"]
+    assert "consultar_sql_clientes" in negada["content"][0]["text"]
+
+    sin_motivo = _llamar(app_cliente, token_admin, "consultar_sql_clientes", {"sql": sql})
+    assert sin_motivo["isError"] is True and "motivo" in sin_motivo["content"][0]["text"]
+
+    args = {"sql": sql, "motivo": "cuántos usuarios hay"}
+    dada = _llamar(app_cliente, token_admin, "consultar_sql_clientes", args)
+    assert dada["structuredContent"]["filas"] == [[len(usuarios)]]
+    _, (user_id, detalle) = _auditoria("mcp.consultar_sql_clientes")
+    assert user_id == usuarios["admin"]
+    assert detalle["args"] == {**args, "solo_plan": False}
 
 
 def test_consultar_sql_de_escritura_es_error_de_tool(

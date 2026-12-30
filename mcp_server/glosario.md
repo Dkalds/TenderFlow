@@ -127,7 +127,7 @@ LIMIT 10
 
 ## 5. Pursuits (oportunidades en seguimiento)
 
-Un pursuit es una licitación que una organización cliente ha decidido seguir: una fila por (`organization_id`, `licitacion_id`, `lote_numero`). Es dato de cliente; filtra por `organization_id` cuando preguntes por una cuenta.
+Un pursuit es una licitación que una organización cliente ha decidido seguir: una fila por (`organization_id`, `licitacion_id`, `lote_numero`). Es dato de cliente: esta tabla y todas las marcadas `de_cliente` en `describir_esquema` solo se leen con `consultar_sql_clientes`. Filtra por `organization_id` cuando preguntes por una cuenta.
 - `status`, el embudo: `identified` → `qualifying` → `go_no_go` → `preparing` → `submitted` → `won` / `lost` / `withdrawn` (terminales).
 - `decision`: `pending`, `go`, `no_go`. `outcome`: `pending`, `won`, `lost`, `cancelled` (`withdrawn` termina en `cancelled`).
 - `offer_price_eur` es la oferta presentada y `awarded_amount_eur` lo adjudicado, en euros; `score_al_abrir` y `banda_al_abrir` son el score del radar al abrirlo.

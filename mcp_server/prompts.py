@@ -94,6 +94,7 @@ def cartera_cliente(organizacion: str) -> str:
     """Receta para resumir el embudo de oportunidades (pursuits) de una organización."""
     return (
         f"Resume la cartera de oportunidades (`pursuits`) de la organización «{organizacion}».\n\n"
+        "Son datos de cliente: consúltalos con `consultar_sql_clientes`.\n\n"
         "Reglas obligatorias del glosario de TenderFlow:\n"
         "1. Busca el `id` exacto en `organizations` y filtra siempre por `organization_id`.\n"
         "2. Desglosa por `status` (`identified`, `qualifying`, `go_no_go`, `preparing`, `submitted`, "

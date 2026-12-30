@@ -13,7 +13,7 @@ alternativas: [ADR-036](../adr/ADR-036-acceso-interno-por-mcp.md). Diseño:
 | Endpoint de clientes | `https://tenderflow-mcp.onrender.com/equipo/mcp`, solo con `MCP_CLIENTES_ENABLED` (paso 5). **Apagado** |
 | Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
-| Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado) |
+| Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado): solo mercado. Para clientes, usuarios y auditoría, `consultar_sql_clientes` asume `tenderflow_mcp_clientes`, sin login, durante esa consulta |
 | Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL). **Creado sin login: falta activarlo** (paso 6); hoy `DATABASE_URL` es la de la API, con el rol dueño |
 | Quién entra | `users.is_admin = 1`, sin `deactivated_at`, y la allowlist de login (`services.access_grants.acceso_oauth_permitido`: `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** o una concesión en `access_grants`) |
 | Despliegue | `.github/workflows/deploy.yml`, secret opcional `RENDER_MCP_DEPLOY_HOOK_URL` |
@@ -363,7 +363,7 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | `consultar_sql`: «La función X no está permitida en el MCP» | Llamada vetada (cerrojos `pg_advisory_*`, `pg_notify`, `set_config`, señales a otros procesos, las que escriben WAL —`pg_logical_*`, `txid_current`, ranuras de replicación—, funciones que ejecutan SQL en texto); ADR-036 | Reescribir la consulta sin esa función. Si el LLM la escribió sin que nadie se lo pidiera, mirar si venía de un pliego (inyección de instrucciones) |
 | **421 Misdirected Request** en `/mcp` | El `Host` de la petición no coincide con `MCP_PUBLIC_URL`. Típico: `MCP_PUBLIC_URL` escrito con `:443` explícito (`https://host:443`), o llamar por otro dominio | Poner `MCP_PUBLIC_URL=https://host` sin puerto y sin barra final; usar el mismo host en el conector |
 | **403** con `Origin` en `/mcp` | Petición de navegador desde un origen que no es el del propio servicio, claude.ai/claude.com, chatgpt.com o localhost | Si es un cliente legítimo nuevo, requiere un cambio de código en `mcp_server/servidor.py::_ORIGENES_CLIENTES` |
-| `consultar_sql` devuelve **`42501`** inesperado | La tabla/columna no está concedida al rol: o es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla en `mcp_server/catalogo.py` y regenerar | Si es nueva: clasificar, `python scripts/gen_mcp_grants.py` y mergear: la entrega reaplica el SQL (paso 1.3; la contraseña ya existe, el script no la toca) |
+| `consultar_sql` devuelve **`42501`** inesperado | La tabla/columna no está concedida al rol: o es de cliente y se lee con `consultar_sql_clientes`, o es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla en `mcp_server/catalogo.py` y regenerar | Si es nueva: clasificar, `python scripts/gen_mcp_grants.py` y mergear: la entrega reaplica el SQL (paso 1.3; la contraseña ya existe, el script no la toca) |
 | **`57014`** (timeout) | Consulta > `statement_timeout = 15s` del rol | Acotar por fecha o agregar antes; no se sube el límite desde el cliente |
 | Una tool de dominio responde «La consulta tardó más de 15 s y se cortó» | Sus lecturas por el pool de la app llevan el mismo techo de 15 s (`TECHO_SENTENCIA_MS` en `mcp_server/envoltura.py`): con 2 conexiones en el pool, dos llamadas lentas lo dejarían sin servicio | Acotar con filtros o con el `id_externo`; si una consulta concreta lo necesita a menudo, es un índice o un cambio en su repositorio |
 | `25006` (read-only) | Se intentó escribir; está bloqueado a propósito | — |
@@ -426,7 +426,7 @@ SELECT COALESCE(substring(a.detail::json->>'error' FROM 'SQLSTATE ([0-9A-Z]{5})'
        count(*) AS n,
        min(left(a.detail::json->>'error', 160)) AS ejemplo
 FROM mcp_audit_log a
-WHERE a.action = 'mcp.consultar_sql' AND a.detail::json->>'error' IS NOT NULL
+WHERE a.action IN ('mcp.consultar_sql', 'mcp.consultar_sql_clientes') AND a.detail::json->>'error' IS NOT NULL
   AND a.created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
 GROUP BY 1 ORDER BY 2 DESC;
 ```
@@ -448,15 +448,15 @@ WHERE a.detail::json->>'perfil' = 'cliente'
 GROUP BY 1, 2, 3 ORDER BY n DESC;
 ```
 
-**`audit_log` es visible para el MCP.** Por decisión (todo visible salvo
-credenciales y secretos), `tenderflow_mcp` tiene `SELECT` sobre `audit_log`
-(la tabla entera: el catálogo la marca `VISIBLE` y revisó como no secretas `user_key`, `session_hash` y los hashes de la cadena). Eso significa que
-cualquier admin puede, vía `consultar_sql`, leer las filas de auditoría de todos:
-incluido el SQL que otras personas han ejecutado por el MCP (`mcp.consultar_sql`
-con su `detail`) y los correos de los logins denegados. Está aceptado para este
-equipo de tres admins; si el ámbito crece, hay que ocultar la tabla en
-`mcp_server/catalogo.py` y regenerar los grants. Estas mismas consultas pueden
-lanzarse con el rol de la app o el admin, o desde el propio MCP.
+**La auditoría es visible para el MCP.** Por decisión (todo visible salvo
+credenciales y secretos), el catálogo deja leer `mcp_audit_log` y `audit_log`
+enteras (`user_key`, `session_hash` y los hashes de la cadena se revisaron como no
+secretos). Cualquier admin puede, con `consultar_sql_clientes`, leer las filas de
+todos: incluido el SQL que otras personas han ejecutado por el MCP y los correos de
+los logins denegados. Está aceptado para este equipo de tres admins; si el ámbito
+crece, hay que ocultar las tablas en `mcp_server/catalogo.py` y regenerar los grants.
+Las consultas de esta sección se lanzan con el rol de la app, con el admin o, desde el
+propio MCP, con `consultar_sql_clientes`: `consultar_sql` responde `42501`.
 
 ---
 
@@ -484,6 +484,9 @@ Se hace una vez, tras el alta (pasos 1–3). Lo marcado se comprobó el
 - [x] `tools/list` devuelve las seis: `describir_esquema`, `describir_tabla`,
       `consultar_sql`, `buscar_licitaciones`, `buscar_en_pliegos`,
       `ficha_licitacion`.
+- [ ] Desde que hay una séptima, `consultar_sql_clientes`: el conector la lista, y
+      `SELECT count(*) FROM users` da `42501` por `consultar_sql` y un número por ella.
+      No marcar «permitir siempre» en esa: el permiso por llamada es su función.
 - [x] Un `consultar_sql` real devuelve filas: corre como `tenderflow_mcp` con
       `transaction_read_only = on` (~370 ms un `count(*)` de 2026). Un filtro
       con regex sobre todo `licitaciones` cortó en 15 s con `57014` y su pista.
@@ -541,7 +544,7 @@ llamadas al modelo.
 
 Cada llamada queda en `mcp_audit_log` (`action = 'mcp.<tool>'`, `detail` en JSON con
 `args`, `n_filas`, `duracion_ms` y `error`; las anteriores a la migración `v230`, en
-`audit_log` con la misma forma), y la tabla es visible para el propio MCP: estas consultas se lanzan con `consultar_sql`. Las filas OAuth
+`audit_log` con la misma forma), y estas consultas se lanzan con `consultar_sql_clientes`. Las filas OAuth
 (`mcp.login_denegado`…) no llevan `duracion_ms` y quedan fuera.
 
 Llamadas, errores y P95 por tool:
@@ -565,7 +568,7 @@ SELECT substring(detail::jsonb->>'error' FROM 'SQLSTATE ([0-9A-Z]{5})') AS sqlst
        count(*) AS n,
        min(left(detail::jsonb->>'error', 120)) AS ejemplo
 FROM mcp_audit_log
-WHERE action = 'mcp.consultar_sql' AND detail::jsonb->>'error' IS NOT NULL
+WHERE action IN ('mcp.consultar_sql', 'mcp.consultar_sql_clientes') AND detail::jsonb->>'error' IS NOT NULL
 GROUP BY 1
 ORDER BY n DESC
 ```

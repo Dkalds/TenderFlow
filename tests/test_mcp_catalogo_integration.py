@@ -17,12 +17,14 @@ from typing import Any
 
 import pytest
 
+from db.mcp_rol import rol_clientes
 from mcp_server.catalogo import (
     CATALOGO,
     COLUMNAS_REVISADAS,
     Visibilidad,
     sentencias_grants,
     sentencias_rol,
+    tablas_visibles,
 )
 
 _PARECE_SECRETO = re.compile(
@@ -117,8 +119,11 @@ def rol_mcp_efimero(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
         yield rol
     finally:
         with db_mod.connect() as c:
-            c.execute(f'DROP OWNED BY "{rol}"')
-            c.execute(f'DROP ROLE IF EXISTS "{rol}"')
+            for r in (rol_clientes(rol), rol):
+                # El de clientes solo existe si el test llegó a aplicar los grants.
+                if c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone():
+                    c.execute(f'DROP OWNED BY "{r}"')
+                    c.execute(f'DROP ROLE "{r}"')
 
 
 def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efimero: str) -> None:
@@ -149,33 +154,56 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
         # Sin INSERT/UPDATE/DELETE/TRUNCATE sobre ninguna tabla.
         escritura = c.execute(
             "SELECT count(*) FROM information_schema.role_table_grants "
-            "WHERE grantee = %s AND privilege_type <> 'SELECT'",
-            (rol,),
+            "WHERE grantee = ANY (%s) AND privilege_type <> 'SELECT'",
+            ([rol, rol_clientes(rol)],),
         ).fetchone()
         assert escritura is not None and escritura[0] == 0
-        # La política existe en cada tabla visible y no en las ocultas.
-        con_politica = {
-            str(r[0])
-            for r in c.execute(
-                "SELECT tablename FROM pg_policies WHERE schemaname = %s "
-                "AND policyname = 'tenderflow_mcp_read'",
-                (schema,),
-            ).fetchall()
-        }
-        visibles = {e.tabla for e in CATALOGO.values() if e.visibilidad is not Visibilidad.OCULTA}
+        # La política existe en cada tabla que lee cada rol y no en las ocultas.
+        con_politica: dict[str, set[str]] = {}
+        for tabla, politica in c.execute(
+            "SELECT tablename, policyname FROM pg_policies WHERE schemaname = %s "
+            "AND policyname LIKE 'tenderflow_mcp%%_read'",
+            (schema,),
+        ).fetchall():
+            con_politica.setdefault(str(politica), set()).add(str(tabla))
         # Una vista no admite políticas: valen las de sus tablas.
-        assert con_politica == visibles - {"licitaciones_unicas"}
-        # password_hash no es legible, el resto de users sí.
-        puede = c.execute(
-            "SELECT has_column_privilege(%s, %s, 'password_hash', 'SELECT'), "
-            "has_column_privilege(%s, %s, 'email', 'SELECT'), "
-            "has_table_privilege(%s, %s, 'SELECT')",
-            (rol, f"{schema}.users", rol, f"{schema}.users", rol, f"{schema}.api_keys"),
-        ).fetchone()
-        assert puede is not None
-        assert puede[0] is False
-        assert puede[1] is True
-        assert puede[2] is False
+        visibles = [e for e in tablas_visibles() if e.tabla != "licitaciones_unicas"]
+        assert con_politica == {
+            "tenderflow_mcp_read": {e.tabla for e in visibles if not e.de_cliente},
+            "tenderflow_mcp_clientes_read": {e.tabla for e in visibles},
+        }
+
+        def lee(quien: str, tabla: str, columna: str) -> bool:
+            fila = c.execute(
+                "SELECT has_column_privilege(%s, %s, %s, 'SELECT')",
+                (quien, f"{schema}.{tabla}", columna),
+            ).fetchone()
+            return bool(fila[0])
+
+        # El de mercado no ve a ningún cliente, ni heredando del que puede asumir.
+        assert lee(rol, "licitaciones", "titulo")
+        assert not lee(rol, "users", "email")
+        assert not lee(rol, "pursuits", "id")
+        # password_hash no es legible para nadie, el resto de users sí para el de clientes.
+        assert lee(rol_clientes(rol), "users", "email")
+        assert lee(rol_clientes(rol), "licitaciones", "titulo")
+        assert not lee(rol_clientes(rol), "users", "password_hash")
+        assert not lee(rol_clientes(rol), "api_keys", "id")
+
+
+def test_lo_que_identifica_a_un_cliente_no_es_de_mercado(tmp_db: tuple[ModuleType, Path]) -> None:
+    """Una tabla nueva con ``user_id`` u ``organization_id`` no puede colarse en ``consultar_sql``."""
+    db_mod, _ = tmp_db
+    reales = _columnas_por_tabla(db_mod)
+    delatan = re.compile(r"^(user_id|user_key|organization_id|actor_id)$|email")
+    coladas = {
+        (e.tabla, col)
+        for e in tablas_visibles()
+        if not e.de_cliente
+        for col in reales[e.tabla]
+        if delatan.search(col)
+    }
+    assert coladas == set(), "Añádelas a _TABLAS_DE_CLIENTE en mcp_server/catalogo.py"
 
 
 @pytest.mark.schema_propio  # tira `ute_miembros`
