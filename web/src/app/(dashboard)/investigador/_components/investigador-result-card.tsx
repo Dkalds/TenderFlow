@@ -14,23 +14,19 @@
  * fingir una medida.
  */
 
-import { useId } from "react";
-import Link from "next/link";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { ExternalLink } from "lucide-react";
 import { Panel, ROTULO_DATO } from "@/components/console/panel";
-import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
-import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
 import { urlHttp } from "@/lib/url-http";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { TextoResaltado } from "../_lib/highlight";
 import { plazoDe } from "../_lib/plazo";
 import { soloPorSignificado as esSoloPorSignificado } from "../_lib/grupos";
 import type { SearchResult } from "../_lib/types";
+import { AccionesExpediente } from "./acciones-expediente";
 
 /** Nombre legible de la clase de documento de un pasaje. */
 const CLASE_DE_PLIEGO: Record<string, string> = {
@@ -49,43 +45,6 @@ function origenDelPasaje(pasaje: NonNullable<SearchResult["pasaje"]>, soloPorSig
     pasaje.page_number != null ? `p. ${pasaje.page_number}` : null,
   ];
   return partes.filter(Boolean).join(" · ");
-}
-
-const MOTIVO_SIN_HUECO = "El asistente lee como mucho tres expedientes a la vez";
-
-/** «Seguir» con la piel de las demás acciones de la tarjeta. */
-const CLASES_SEGUIR = {
-  base: buttonVariants({ variant: "ghost", size: "sm" }),
-  activo: "text-primary",
-  inactivo: "",
-};
-
-/** Lo que se hace con lo encontrado: llevarlo al equipo, o ir a la oportunidad que ya tiene. */
-function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
-  // Una sola consulta para toda la lista: la clave es la misma en cada tarjeta.
-  const { data: conOportunidad } = useLicitacionesConPursuit();
-  const { abrir, abriendo } = useAbrirOportunidad(licitacionId);
-  const existente = conOportunidad?.get(licitacionId);
-
-  if (existente != null) {
-    return (
-      <Button asChild variant="ghost" size="sm">
-        <Link href={`/oportunidades/${existente}`}>Ver oportunidad</Link>
-      </Button>
-    );
-  }
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      onClick={() => void abrir()}
-      disabled={abriendo}
-      aria-busy={abriendo}
-    >
-      {abriendo ? "Abriendo…" : "Abrir oportunidad"}
-    </Button>
-  );
 }
 
 /**
@@ -128,7 +87,6 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
   const soloEnPliego = result.coincide_en.includes("pliego") && !enAnuncio;
   const porSignificado = result.coincide_en.includes("significado");
   const soloPorSignificado = esSoloPorSignificado(result);
-  const idMotivo = useId();
 
   return (
     <Panel tono={marcado ? "accent" : undefined}>
@@ -192,38 +150,12 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          {/* El mismo control de la ficha y del Radar (ADR-031 §C). */}
-          <SeguirBoton
-            targetType="licitacion"
-            targetId={result.id_externo}
-            nombreAccesible="visible"
-            clases={CLASES_SEGUIR}
+          <AccionesExpediente
+            idExterno={result.id_externo}
+            marcado={marcado}
+            sinHueco={sinHueco}
+            onAlternar={() => onAlternar(result)}
           />
-          <OportunidadAccion licitacionId={result.id_externo} />
-          {/* Sin hueco no se deshabilita con `disabled`: un botón deshabilitado
-              no recibe foco, y con teclado o lector de pantalla no se llegaba
-              al porqué. `aria-disabled` lo deja enfocable y el motivo va
-              asociado como descripción. */}
-          <Button
-            type="button"
-            variant={marcado ? "secondary" : "ghost"}
-            size="sm"
-            aria-pressed={marcado}
-            aria-disabled={sinHueco || undefined}
-            aria-describedby={sinHueco ? idMotivo : undefined}
-            title={sinHueco ? MOTIVO_SIN_HUECO : undefined}
-            className={cn(sinHueco && "cursor-not-allowed opacity-50")}
-            onClick={() => {
-              if (!sinHueco) onAlternar(result);
-            }}
-          >
-            {marcado ? "Quitar del asistente" : "Preguntar por este"}
-          </Button>
-          {sinHueco && (
-            <span id={idMotivo} className="sr-only">
-              {MOTIVO_SIN_HUECO}
-            </span>
-          )}
           {fuente && (
             <Button asChild variant="ghost" size="sm">
               <a href={fuente} target="_blank" rel="noopener noreferrer">

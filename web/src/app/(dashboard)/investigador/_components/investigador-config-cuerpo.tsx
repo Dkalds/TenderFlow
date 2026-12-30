@@ -28,6 +28,8 @@ export interface InvestigadorConfigCuerpoProps {
    * llevaba ahí desde que se construyó.
    */
   fusionDisponible: boolean;
+  /** Responde la ficha de filtros: los ajustes de la búsqueda por palabras no mueven nada. */
+  enPregunta?: boolean;
 }
 
 /**
@@ -55,8 +57,10 @@ export function InvestigadorConfigCuerpo({
   config,
   onChange,
   models,
-  fusionDisponible,
+  fusionDisponible: hayFusion,
+  enPregunta = false,
 }: InvestigadorConfigCuerpoProps) {
+  const fusionDisponible = hayFusion && !enPregunta;
   const [topK, setTopK] = useArrastre(config.topK);
   const [alpha, setAlpha] = useArrastre(Math.round(config.alpha * 100));
   const idResultados = useId();
@@ -64,23 +68,25 @@ export function InvestigadorConfigCuerpo({
 
   return (
     <div className={cn("grid gap-4 sm:grid-cols-2", fusionDisponible && "lg:grid-cols-3")}>
-      <div className="space-y-1.5">
-        {/* El nombre del deslizador es solo «Resultados»: la cifra ya la
-            anuncia su valor, y repetirla en el nombre la leería dos veces. */}
-        <p className={cn(ETIQUETA_CAMPO, "flex items-baseline justify-between gap-2")}>
-          <span id={idResultados}>Resultados</span>
-          <span className="tf-tnum text-muted-foreground">{topK}</span>
-        </p>
-        <Slider
-          value={[topK]}
-          onValueChange={([v]) => setTopK(v)}
-          onValueCommit={([v]) => onChange({ topK: v })}
-          aria-labelledby={idResultados}
-          min={MIN_TOP_K}
-          max={MAX_TOP_K}
-          className="w-full"
-        />
-      </div>
+      {!enPregunta && (
+        <div className="space-y-1.5">
+          {/* El nombre del deslizador es solo «Resultados»: la cifra ya la
+              anuncia su valor, y repetirla en el nombre la leería dos veces. */}
+          <p className={cn(ETIQUETA_CAMPO, "flex items-baseline justify-between gap-2")}>
+            <span id={idResultados}>Resultados</span>
+            <span className="tf-tnum text-muted-foreground">{topK}</span>
+          </p>
+          <Slider
+            value={[topK]}
+            onValueChange={([v]) => setTopK(v)}
+            onValueCommit={([v]) => onChange({ topK: v })}
+            aria-labelledby={idResultados}
+            min={MIN_TOP_K}
+            max={MAX_TOP_K}
+            className="w-full"
+          />
+        </div>
+      )}
       {/* El `alpha` de la fusión. Se llamó «Alpha (FAISS vs FTS5)» citando
           dos motores retirados y luego «Peso semántico» con su cifra:
           nombres del motor, no de quien busca. Aquí es un deslizador entre

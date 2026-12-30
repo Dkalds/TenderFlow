@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-12-30
 - **Estado:** aprobado por el propietario el 2026-12-30. Construidas las
-  entregas 1 y 2 del §9; la 2, tras la flag `investigador_preguntas`, apagada
+  entregas 1, 2 y 3 del §9; la 2 y la 3, tras la flag `investigador_preguntas`, apagada
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -263,7 +263,17 @@ Con la pregunta real del propietario y los datos de hoy:
   palabras».
 - **Se conserva** lo de CU-23. La alerta se ofrece si la regla guarda todos los
   filtros; si no, dice cuáles no. El asistente (`/ask`) y sus cifras reciben la
-  misma ficha, para que no contradigan la lista.
+  misma ficha, para que no contradigan la lista. Las dos cosas llegan con la
+  entrega 4: hasta entonces, una pregunta no ofrece alerta ni la repite el
+  asistente, que sigue disponible sobre lo marcado o sobre todo.
+- **Decidido al construirla:**
+  - La conversación entera (frase, frases anteriores y ficha) va en la dirección:
+    «atrás», recargar y compartir el enlace dan la misma pantalla.
+  - El ámbito de la barra no se aplica a las preguntas, y la caja lo dice.
+  - Una suma, media o ranking sin contratos con los que calcularse no dice que no
+    los haya: lleva a los que cumplen.
+  - Si la IA no responde o el presupuesto se agotó, se busca por palabras y se
+    avisa. Un expediente o una sola palabra van a esa búsqueda sin aviso.
 
 ## 7. Seguridad, privacidad y coste
 

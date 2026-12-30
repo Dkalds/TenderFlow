@@ -16,41 +16,30 @@
  * - **El ámbito** de la barra viaja igual a la lista y al asistente.
  * - Los ajustes se leen de `localStorage` tras el montaje (`use-ajustes.ts`) y
  *   la búsqueda espera a tenerlos.
+ * - **Con las preguntas encendidas** (`use-conversacion.ts`) la frase no se
+ *   busca: se convierte en una ficha de filtros y responde ella. La búsqueda de
+ *   antes queda para «Buscar como palabras» y para cuando la IA no está.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { FiltrosCorpus } from "@/lib/api-types";
 import { useAskModels } from "@/hooks/use-ask";
 import { MAX_RESULTADOS } from "../_lib/paginas";
+import { useParametros } from "../_lib/parametros";
 import { esPregunta } from "../_lib/pregunta";
 import { FUENTE_CON_SIGNIFICADO } from "../_lib/source-label";
-import {
-  FILTROS,
-  ORDENES,
-  type Filtro,
-  type Interpretacion,
-  type InvestigadorConfig,
-  type Orden,
-  type SearchResult,
-} from "../_lib/types";
+import type { Filtro, Interpretacion, InvestigadorConfig, Orden, SearchResult } from "../_lib/types";
 import { useAjustes } from "./use-ajustes";
 import { useAmbitoBusqueda } from "./use-ambito-busqueda";
-import { useAsistenteInvestigador, type ExpedienteMarcado, type LecturaDeFrase } from "./use-asistente";
+import { useAsistenteInvestigador, type ExpedienteMarcado, type LecturaDeFrase, type Marcable } from "./use-asistente";
 import { useBusqueda } from "./use-busqueda";
+import { useConversacion, type PreguntasInvestigador } from "./use-conversacion";
 
 export { MAX_EXPEDIENTES_ASISTENTE, type ExpedienteMarcado } from "./use-asistente";
 
-const PARAMETROS = {
-  consulta: parseAsString.withDefault(""),
-  tal_cual: parseAsString.withDefault(""),
-  /** Filtros de la frase que se quitaron con su «×». */
-  sin: parseAsArrayOf(parseAsStringLiteral(FILTROS)).withDefault([]),
-  /** Orden elegido en la lista; sin él, el que diga la frase. */
-  orden: parseAsStringLiteral(ORDENES.map((o) => o.value)),
-};
-
 export interface UseInvestigadorResult {
+  preguntas: PreguntasInvestigador;
+
   /** Lo que hay escrito en la caja. */
   texto: string;
   setTexto: (texto: string) => void;
@@ -114,7 +103,7 @@ export interface UseInvestigadorResult {
   abrirAsistente: () => void;
   /** Los resultados marcados: sobre ellos responde el asistente. Vacío: sobre todas las licitaciones. */
   seleccion: ExpedienteMarcado[];
-  alternarSeleccion: (resultado: SearchResult) => void;
+  alternarSeleccion: (resultado: Marcable) => void;
   quitarSeleccion: (id: string) => void;
   /** Ya hay tres marcados: no cabe otro. */
   seleccionLlena: boolean;
@@ -127,9 +116,7 @@ export interface UseInvestigadorResult {
 }
 
 export function useInvestigador(): UseInvestigadorResult {
-  // `push`: cada consulta es una entrada del historial, así que «atrás» vuelve
-  // a la búsqueda anterior y no a la pantalla de antes del Investigador.
-  const [parametros, setParametros] = useQueryStates(PARAMETROS, { history: "push", shallow: true });
+  const [parametros, setParametros] = useParametros();
   const consulta = parametros.consulta.trim();
   const talCual = parametros.tal_cual === "1";
   const { sin, orden } = parametros;
@@ -176,16 +163,26 @@ export function useInvestigador(): UseInvestigadorResult {
     [consulta, config.topK, extra, config.alpha, lectura, orden, filtros],
   );
 
-  const busqueda = useBusqueda(peticion, { lista: ajustesListos, primeraTanda: config.topK });
+  const conversacion = useConversacion(texto, setTexto);
+  const { preguntas } = conversacion;
+  const { activas } = preguntas;
+  const porPalabras = preguntas.modo === "palabras";
+  const listo = ajustesListos && conversacion.lista;
+
+  const busqueda = useBusqueda(peticion, { lista: listo && porPalabras, primeraTanda: config.topK });
+  // Parada, la búsqueda conserva la lista de antes: no es la de esta pregunta.
+  const encontrado = porPalabras ? busqueda.data : undefined;
 
   // A «Recientes» va lo que se pudo buscar (también desde la caché, para que
   // volver a una consulta la suba): una que falla no se queda ahí.
-  const buscada = busqueda.isSuccess && !busqueda.isPlaceholderData;
+  const buscada = porPalabras ? busqueda.isSuccess && !busqueda.isPlaceholderData : conversacion.respondida;
+  // «¿y solo en Madrid?» no dice nada sin lo que había antes.
+  const suelta = parametros.antes.length === 0;
   useEffect(() => {
-    if (buscada && consulta) addHistory(consulta);
-  }, [buscada, consulta, addHistory]);
+    if (buscada && suelta && consulta) addHistory(consulta);
+  }, [buscada, suelta, consulta, addHistory]);
 
-  const searchSource = busqueda.data?.source ?? null;
+  const searchSource = encontrado?.source ?? null;
   // «Tipo de coincidencia» solo aparece cuando una respuesta ha combinado de
   // verdad significado y texto. Se queda puesto el resto de la visita: quien
   // lo mueve tiene que poder seguir viéndolo aunque la siguiente no combine.
@@ -209,43 +206,46 @@ export function useInvestigador(): UseInvestigadorResult {
   }, [consulta, haySeleccion, soltarSeleccion]);
 
   const { refetch } = busqueda;
-  const submit = useCallback(
-    (override?: string) => {
-      const q = (override ?? texto).trim();
-      if (!q) return;
-      setTexto(q);
-      if (q === consulta && !talCual && !hayQuitados) {
-        void refetch();
-      } else {
-        // Se vuelve a leer la frase: «tal cual», los filtros quitados y el
-        // orden eran decisiones sobre la consulta anterior.
-        void setParametros({ consulta: q, tal_cual: null, sin: null, ...(q !== consulta && { orden: null }) });
-      }
-      // La pregunta va sobre todas las licitaciones, en una conversación
-      // nueva; las de seguimiento se hacen desde el propio hilo.
-      if (esPregunta(q)) preguntarSobreTodo(q);
-    },
-    [texto, consulta, talCual, hayQuitados, refetch, setParametros, preguntarSobreTodo],
-  );
+  const submit = (override?: string) => {
+    const q = (override ?? texto).trim();
+    if (!q) return;
+    setTexto(q);
+    if (activas) {
+      // La respuesta va en la pantalla: el asistente no se abre solo.
+      conversacion.preguntar(q, override === undefined);
+      return;
+    }
+    if (q === consulta && !talCual && !hayQuitados) {
+      void refetch();
+    } else {
+      // Se vuelve a leer la frase: «tal cual», los filtros quitados y el
+      // orden eran decisiones sobre la consulta anterior.
+      void setParametros({ consulta: q, tal_cual: null, sin: null, ...(q !== consulta && { orden: null }) });
+    }
+    // La pregunta va sobre todas las licitaciones, en una conversación
+    // nueva; las de seguimiento se hacen desde el propio hilo.
+    if (esPregunta(q)) preguntarSobreTodo(q);
+  };
 
-  const hayMas = Boolean(busqueda.data?.hay_mas);
+  const hayMas = Boolean(encontrado?.hay_mas);
   const mostrarMas = useCallback(() => setExtra((previo) => previo + config.topK), [config.topK]);
 
   return {
+    preguntas,
     texto,
     setTexto,
     consulta,
     submit,
     // También mientras se leen los ajustes guardados: con una consulta en la
     // URL, ese instante es «buscando», no «sin nada que enseñar».
-    loading: consulta.length > 0 && (busqueda.isLoading || !ajustesListos),
-    buscando: consulta.length > 0 && (busqueda.isFetching || !ajustesListos),
+    loading: consulta.length > 0 && (busqueda.isLoading || !listo),
+    buscando: consulta.length > 0 && (busqueda.isFetching || !listo || conversacion.ocupada),
     error: busqueda.error,
     reintentar: () => void refetch(),
-    searchResults: busqueda.data?.hits ?? null,
+    searchResults: encontrado?.hits ?? null,
     searchSource,
-    total: busqueda.data?.total ?? null,
-    interpretacion: busqueda.data?.interpretacion ?? null,
+    total: encontrado?.total ?? null,
+    interpretacion: encontrado?.interpretacion ?? null,
     hayMas,
     mostrarMas: hayMas && peticion.top_k < MAX_RESULTADOS ? mostrarMas : null,
     cargandoMas: busqueda.isPlaceholderData && busqueda.isFetching,
@@ -255,7 +255,7 @@ export function useInvestigador(): UseInvestigadorResult {
     hayQuitados,
     quitarFiltro: (filtro) => void setParametros({ sin: [...sin, filtro] }),
     leerFrase: () => void setParametros({ tal_cual: null, sin: null }),
-    orden: orden ?? busqueda.data?.interpretacion?.orden ?? "relevancia",
+    orden: orden ?? encontrado?.interpretacion?.orden ?? "relevancia",
     ordenar: (nuevo) => void setParametros({ orden: nuevo }),
     history,
     config,

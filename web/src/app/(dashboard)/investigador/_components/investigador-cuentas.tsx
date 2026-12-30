@@ -1,0 +1,158 @@
+"use client";
+
+/**
+ * Rankings y cifras. Cada fila, y cada cifra, lleva a los contratos con los que
+ * se calculó: un número que no se puede abrir no se puede comprobar.
+ */
+
+import type { ReactNode } from "react";
+import { Panel, PanelEmpty } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatCurrency, formatNumber } from "@/lib/utils";
+import type { Respuesta } from "../_hooks/use-preguntas";
+import { CIFRA, contratosDetras, tituloListado, tituloRanking, type Ficha } from "../_lib/ficha";
+import { Titular, Vacio } from "./respuesta-comun";
+
+interface Props {
+  ficha: Ficha;
+  corregir: (ficha: Ficha) => void;
+}
+
+function AContratos({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="decoration-divider hover:text-primary hover:decoration-primary focus-visible:ring-ring cursor-pointer rounded-sm text-left font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Sin nada que sumar puede haber contratos que cumplen y no lo publican: no se dice que no hay. */
+function SinCuenta({ ficha, corregir }: Props) {
+  return (
+    <>
+      <Titular>No hay ningún contrato con el que calcularlo</Titular>
+      <PanelEmpty
+        title="Puede que los que cumplen no publiquen el dato"
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={() => corregir(contratosDetras(ficha))}>
+            Ver los contratos
+          </Button>
+        }
+      />
+    </>
+  );
+}
+
+export function Ranking({ ficha, filas, corregir }: Props & { filas: NonNullable<Respuesta["ranking"]> }) {
+  if (filas.length === 0) return <SinCuenta ficha={ficha} corregir={corregir} />;
+  const deEmpresas = ficha.salida === "ranking_empresas";
+  return (
+    <>
+      <Titular>{tituloRanking(ficha)}</Titular>
+      <Panel className="py-2">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{deEmpresas ? "Empresa" : "Organismo"}</TableHead>
+              <TableHead className="text-right">Contratos</TableHead>
+              <TableHead className="text-right">Importe adjudicado</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filas.map(({ clave, nombre, contratos, importe }) => (
+              <TableRow key={clave}>
+                <TableCell>
+                  <AContratos
+                    onClick={() =>
+                      corregir(contratosDetras(ficha, deEmpresas ? { empresa: nombre } : { organo: nombre }))
+                    }
+                  >
+                    {nombre}
+                  </AContratos>
+                </TableCell>
+                <TableCell numeric>{formatNumber(contratos)}</TableCell>
+                <TableCell numeric>{formatCurrency(importe)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Panel>
+    </>
+  );
+}
+
+export function Cifras({
+  ficha,
+  salida,
+  cifras,
+  corregir,
+}: Props & { salida: keyof typeof CIFRA; cifras: NonNullable<Respuesta["cifras"]> }) {
+  const { titulo, dice } = CIFRA[salida];
+  const valor = (n: number | null) => (n == null ? "—" : dice(n));
+  // En un recuento, la cifra ya es el número de contratos.
+  const conBase = salida !== "recuento";
+
+  if (!cifras.some((c) => c.contratos > 0)) {
+    if (conBase) return <SinCuenta ficha={ficha} corregir={corregir} />;
+    return (
+      <>
+        <Titular>{tituloListado(0, 0)}</Titular>
+        <Vacio />
+      </>
+    );
+  }
+
+  if (!ficha.por_anio) {
+    const [unica] = cifras;
+    return (
+      <>
+        <Titular>{titulo}</Titular>
+        <Panel className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="tf-tnum font-display text-tf-hero font-semibold">{valor(unica.valor)}</p>
+            {conBase && (
+              <p className="text-tf-meta text-muted-foreground mt-1">
+                {unica.contratos === 1 ? "De 1 contrato" : `De ${formatNumber(unica.contratos)} contratos`}
+              </p>
+            )}
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => corregir(contratosDetras(ficha))}>
+            Ver los contratos
+          </Button>
+        </Panel>
+      </>
+    );
+  }
+  return (
+    <>
+      <Titular>{titulo} por año</Titular>
+      <Panel className="max-w-2xl py-2">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Año</TableHead>
+              <TableHead className="text-right">{titulo}</TableHead>
+              {conBase && <TableHead className="text-right">Contratos</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {cifras.map(({ anio, valor: n, contratos }) => (
+              <TableRow key={anio}>
+                <TableCell>
+                  <AContratos onClick={() => corregir(contratosDetras(ficha, { anio }))}>{anio}</AContratos>
+                </TableCell>
+                <TableCell numeric>{valor(n)}</TableCell>
+                {conBase && <TableCell numeric>{formatNumber(contratos)}</TableCell>}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Panel>
+    </>
+  );
+}
