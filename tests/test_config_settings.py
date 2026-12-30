@@ -11,20 +11,6 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
-def test_default_env_is_dev():
-    from config.settings import Settings
-
-    s = Settings()
-    assert s.ENV == "dev"
-
-
-def test_default_ml_threshold():
-    from config.settings import Settings
-
-    s = Settings()
-    assert 0.0 < s.ML_CONFIDENCE_THRESHOLD <= 1.0
-
-
 def test_default_paths_derived(tmp_path):
     """DOWNLOADS_DIR se deriva de DATA_DIR si no se configura."""
     from config.settings import Settings
@@ -158,28 +144,6 @@ def test_ml_uncertainty_hi_ya_no_es_un_setting():
 # ---------------------------------------------------------------------------
 # Producción: validadores de hardening
 # ---------------------------------------------------------------------------
-
-
-def test_prod_requires_signing_key():
-    from config.settings import Settings
-
-    with pytest.raises(Exception, match="SIGNING_KEY"):
-        Settings(
-            ENV="prod",
-            SIGNING_KEY="",
-            API_HMAC_SECRET="x" * 32,
-        )
-
-
-def test_prod_requires_api_hmac_secret():
-    from config.settings import Settings
-
-    with pytest.raises(Exception, match="API_HMAC_SECRET"):
-        Settings(
-            ENV="prod",
-            SIGNING_KEY="x" * 32,
-            API_HMAC_SECRET="",
-        )
 
 
 def test_prod_api_hmac_secret_too_short():

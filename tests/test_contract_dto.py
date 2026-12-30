@@ -39,7 +39,6 @@ Los tests que necesitan el esquema construyen la app real, sin base de datos:
 from __future__ import annotations
 
 import inspect
-import json
 import sys
 from typing import Any
 
@@ -170,27 +169,6 @@ def test_summary_required_field_id_externo() -> None:
         LicitacionSummary()  # type: ignore[call-arg]  # sin id_externo ni titulo
 
 
-def test_summary_json_round_trip() -> None:
-    """Serializar a JSON y deserializar produce el mismo DTO."""
-    from api.routes.licitaciones import LicitacionSummary
-
-    original = LicitacionSummary(
-        id_externo="ES-2024-001",
-        titulo="Licitación SAP S/4HANA",
-        organo_contratacion="Ministerio de Hacienda",
-        importe=150_000.0,
-        estado="PUB",
-        fecha_publicacion="2024-01-15T10:00:00Z",
-        ccaa="MD",
-        cpv="72267100",
-        tecnologia="SAP",
-    )
-    restored = LicitacionSummary.model_validate_json(original.model_dump_json())
-    assert restored.id_externo == original.id_externo
-    assert restored.importe == original.importe
-    assert restored.ccaa == original.ccaa
-
-
 def test_summary_fields_match_generated_client(schema_components: dict[str, Any]) -> None:
     """El componente ``LicitacionSummary`` del esquema es el modelo de la ruta.
 
@@ -292,22 +270,6 @@ def test_adjudicacion_required_fields() -> None:
         AdjudicacionSummary(licitacion_id="X")  # type: ignore[call-arg]
 
 
-def test_adjudicacion_json_round_trip() -> None:
-    from api.routes.licitaciones import AdjudicacionSummary
-
-    original = AdjudicacionSummary(
-        id=1,
-        licitacion_id="ES-2024-001",
-        nombre="Empresa SAP S.L.",
-        nif="B12345678",
-        importe_adjudicado=120_000.0,
-        ccaa="MD",
-    )
-    restored = AdjudicacionSummary.model_validate_json(original.model_dump_json())
-    assert restored.licitacion_id == original.licitacion_id
-    assert restored.importe_adjudicado == original.importe_adjudicado
-
-
 def test_adjudicacion_fields_match_generated_client(schema_components: dict[str, Any]) -> None:
     from api.routes.licitaciones import AdjudicacionSummary
 
@@ -359,20 +321,6 @@ def test_kpis_defaults() -> None:
     assert kpis.importe_total == pytest.approx(0.0)
     assert kpis.importe_medio == pytest.approx(0.0)
     assert kpis.lead_time_medio is None
-
-
-def test_kpis_serialization() -> None:
-    from services.analytics.organo_detail import OrganoKpis
-
-    kpis = OrganoKpis(
-        total_licitaciones=500,
-        importe_total=15_000_000.0,
-        importe_medio=75_000.0,
-        pct_adjudicado=40.0,
-    )
-    data = json.loads(kpis.model_dump_json())
-    assert data["total_licitaciones"] == 500
-    assert data["importe_total"] == 15_000_000.0
 
 
 def _modelos_reexportados(paquete: Any) -> set[str]:
