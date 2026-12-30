@@ -113,7 +113,8 @@ describe("RendimientoView · periodo", () => {
 
     expect(backend.rangos.at(-1)).toEqual({ desde: null, hasta: null });
     expect(screen.getByRole("button", { name: "Histórico" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Histórico completo de la organización activa")).toBeInTheDocument();
+    // El selector ya lo dice: no se repite al lado.
+    expect(screen.queryByText(/Histórico completo/)).not.toBeInTheDocument();
   });
 
   it("elegir «Este año» lo escribe en la URL sin navegar ni perder la vista", () => {
@@ -158,7 +159,21 @@ describe("RendimientoView · periodo", () => {
     backend.data = { ...METRICS, period_from: "2026-01-01T00:00:00Z", period_to: null };
     render(<Vista />);
 
-    expect(screen.getByText("Desde el 2026-01-01")).toBeInTheDocument();
+    expect(screen.getByText("Desde el 1 ene 2026")).toBeInTheDocument();
+  });
+
+  it("sin muestra en pérdidas ni en retiradas, una frase y no dos paneles", () => {
+    backend.data = {
+      ...METRICS,
+      perdidas_por_motivo: [],
+      retiradas_por_motivo: [],
+      perdidas_n_minimo: 5,
+    };
+    render(<Vista />);
+
+    expect(screen.getByText("Pérdidas y retiradas por motivo")).toBeInTheDocument();
+    expect(screen.queryByText("Pérdidas por motivo")).not.toBeInTheDocument();
+    expect(screen.getByText(/Cada reparto sale a partir de 5 cierres/)).toBeInTheDocument();
   });
 });
 

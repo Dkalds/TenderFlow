@@ -21,7 +21,7 @@ import { formatCompactCurrency, formatNumber } from "@/lib/utils";
 export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
   return (
     <Panel>
-      <PanelTitle title="Valor ponderado del pipeline" hint="Oportunidades abiertas en la ventana" />
+      <PanelTitle title="Valor ponderado del pipeline" />
       <p className="tf-tnum text-tf-title leading-none font-semibold">
         {formatCompactCurrency(metrics.pipeline_value_eur)}
       </p>

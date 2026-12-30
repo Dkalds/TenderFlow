@@ -174,15 +174,14 @@ describe("CarteraView · inspector", () => {
     };
     render(<CarteraView />);
 
-    // Sin selección, el inspector pide que se elija uno.
-    const inspector = screen.getByRole("complementary", {
-      name: "Detalle del contrato seleccionado",
-    });
-    expect(within(inspector).getByText(/Selecciona un contrato para ver su detalle/)).toBeInTheDocument();
-    // Sin contrato elegido, la cronología ni se monta: no hay petición.
+    // Sin selección no hay inspector: ni panel vacío ni petición de cronología.
+    const nombre = { name: "Detalle del contrato seleccionado" };
+    expect(screen.queryByRole("complementary", nombre)).toBeNull();
     expect(servidor.eventosPedidos).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ver detalle de Mantenimiento SAP" }));
+    const detalle = screen.getByRole("button", { name: "Ver detalle de Mantenimiento SAP" });
+    fireEvent.click(detalle);
+    const inspector = screen.getByRole("complementary", nombre);
 
     // Los eventos se piden del contrato elegido, no de la tabla entera.
     expect(servidor.eventosPedidos.at(-1)).toBe(11);
@@ -195,6 +194,10 @@ describe("CarteraView · inspector", () => {
     expect(within(inspector).getByText("Contrato formalizado")).toBeInTheDocument();
     expect(within(inspector).getByText("Ampliación de alcance")).toBeInTheDocument();
     expect(within(inspector).getByText(/\+12 mil €/)).toBeInTheDocument();
+
+    // El mismo botón lo cierra.
+    fireEvent.click(detalle);
+    expect(screen.queryByRole("complementary", nombre)).toBeNull();
   });
 
   it("dice que la cronología está cargando y que está vacía, en vez de callar", () => {

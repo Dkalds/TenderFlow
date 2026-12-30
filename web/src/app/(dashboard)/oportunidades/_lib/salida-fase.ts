@@ -62,7 +62,7 @@ export interface SalidaFase {
   /** Pasos con dato suficiente para darlos por hechos. */
   hechos: number;
   accion: AccionSalida | null;
-  nota: string;
+  nota: string | null;
 }
 
 /**
@@ -74,7 +74,6 @@ export interface ContextoSalida {
   contraste?: { requisitos_extraidos: number; desconocido_extraidos: number };
 }
 
-const NOTA_EVENTO = "Avanzar de fase escribe un evento en el historial, con quién y cuándo.";
 const NOTA_CERRADA =
   "Una oportunidad cerrada ya no cambia de fase. Lo que falte se completa en «Editar todos los campos».";
 
@@ -285,6 +284,6 @@ export function salidaDeFase(pursuit: Pursuit, contexto: ContextoSalida = {}): S
     pasos,
     hechos: pasos.filter((paso) => paso.hecho === true).length,
     accion: accionDeFase(pursuit),
-    nota: esTerminal(pursuit.status) ? NOTA_CERRADA : NOTA_EVENTO,
+    nota: esTerminal(pursuit.status) ? NOTA_CERRADA : null,
   };
 }
