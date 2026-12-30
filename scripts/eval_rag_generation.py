@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             print("  [citas: sin fragmentos de pliego en el contexto — fuera de la métrica]")
             continue
         con_contexto += 1
-        evento = evento_sources(texto, chunks)
+        evento: dict[str, Any] = {**evento_sources(texto, chunks)}
         inventadas += int(evento["descartadas"])
         if not evento["sin_fuentes"]:
             con_fuente += 1

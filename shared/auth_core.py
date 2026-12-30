@@ -425,8 +425,8 @@ def oauth_email_allowed(email: str) -> bool:
 
     Es solo la mitad **estática** de la decisión: el callback la combina con
     las concesiones de ``access_grants`` (``_oauth_access_allowed``, en
-    ``api/routes/auth.py``). Con las dos listas vacías la aplicación arranca
-    igual en producción —``config/settings.py::_validate_prod_oauth_domains``
+    ``api/routes/auth/comun.py``). Con las dos listas vacías la aplicación arranca
+    igual en producción —``config/settings_auth.py::_validate_prod_oauth_domains``
     dejó de rechazarlo cuando llegó la tabla (RFC 242)— y esta función devuelve
     ``False`` fuera de desarrollo, de modo que solo entra quien tenga una
     concesión activa.

@@ -161,8 +161,8 @@ def _desactivar_rate_limiter() -> None:
         def check(self, key: str, *, max_calls: int = 120, window_seconds: float = 60.0) -> bool:
             return True
 
-    # `get_rate_limiter` entra en api.middleware por import, sin reexportarlo: mypy no ve el atributo.
-    api.middleware.get_rate_limiter = lambda: _SinLimite()  # type: ignore[attr-defined]
+    # setattr: es un doble que solo cumple `check`, no un `RateLimiter` entero.
+    setattr(api.middleware, "get_rate_limiter", _SinLimite)  # noqa: B010
 
 
 def _preparar_entorno() -> None:

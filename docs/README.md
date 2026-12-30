@@ -6,10 +6,7 @@ tags: [indice]
 # Documentación de TenderFlow
 
 Nota de inicio de `docs/`: dónde está cada cosa. Las reglas para trabajar en el
-repo no viven aquí sino en [AGENTS.md](../AGENTS.md), en la raíz. Si abriste
-`docs/` como vault de Obsidian, ese fichero queda fuera del vault; los ajustes
-para que lo que edites en Obsidian se vea igual en GitHub están en
-[runbooks/obsidian.md](runbooks/obsidian.md).
+repo no viven aquí sino en [AGENTS.md](../AGENTS.md), en la raíz.
 
 `tests/test_docs_paths.py` comprueba que esta nota enlaza todos los documentos
 de primer nivel de `docs/` y el índice de cada carpeta: un documento nuevo se
@@ -27,6 +24,8 @@ añade aquí en el mismo cambio.
 
 ## Decisiones
 
+- [codigos-internos.md](codigos-internos.md) — qué significan los códigos (`S2.1`, `D16`) que citan
+  los comentarios.
 - [adr/README.md](adr/README.md) — índice de ADR: decisiones estructurales vigentes (generado).
 - [rfc/README.md](rfc/README.md) — índice de RFC: propuestas y su estado (generado).
 - [plans/README.md](plans/README.md) — planes de trabajo y los diseños escritos
@@ -73,12 +72,10 @@ añade aquí en el mismo cambio.
 - [skills-inventory.md](skills-inventory.md) — skills instalados (generado).
 - [windows-happy-path.md](windows-happy-path.md) y
   [runbooks/entorno-wsl.md](runbooks/entorno-wsl.md) — entorno en Windows.
-- [runbooks/obsidian.md](runbooks/obsidian.md) — leer y editar `docs/` con Obsidian.
 
 ## Fuera de `docs/`
 
-Viven junto al código al que acompañan; con `docs/` como vault de Obsidian estos
-enlaces salen como no resueltos, igual que los del código.
+Viven junto al código al que acompañan.
 
 - [PRODUCT.md](../PRODUCT.md) y [DESIGN.md](../DESIGN.md) — verdad de producto y
   sistema de diseño; los lee el skill `impeccable` al trabajar en `web/`.

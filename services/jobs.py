@@ -24,7 +24,7 @@ La tabla es la misma para los dos; lo que separa los planos es el filtro de
 Qué NO es
 ---------
 No es un sustituto de ``db/job_locks.py``. Aquel es un mutex con nombre y TTL
-que ``scheduler/pipeline_runs.py::_run_periodic`` usa como ventana de cadencia
+que ``scheduler/pipeline_pasos_impl.py::_run_periodic`` usa como ventana de cadencia
 (el lock no se libera al terminar bien, y por eso el digest diario no sale seis
 veces al día). Ver la nota de ``db/alembic/versions/v106_jobs.py``.
 """

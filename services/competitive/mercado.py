@@ -35,7 +35,7 @@ from services.competitive.batallas import (
 )
 from services.precalculo import Precalculo, PrecalculoPorDimension
 from services.puntuaciones_acta import perfil_por_criterio
-from shared.dates import ANIO_MINIMO_PLAUSIBLE
+from shared.dates import ANIO_MINIMO_PLAUSIBLE, a_fecha
 from shared.metric_scope import MetricScope
 
 AnalysisUniverse = mercado_repo.UniversoAnalisis
@@ -160,18 +160,9 @@ def _scope_sql(
     )
 
 
-def _as_date(value: object) -> date | None:
-    if value is None:
-        return None
-    try:
-        return date.fromisoformat(str(value)[:10])
-    except ValueError:
-        return None
-
-
 def _fecha_adjudicacion_plausible(row: mercado_repo.Fila) -> date | None:
     """La fecha de adjudicación, o ``None`` si falta o su año es imposible («0025»)."""
-    fecha = _as_date(row.get("fecha_adjudicacion"))
+    fecha = a_fecha(row.get("fecha_adjudicacion"))
     return fecha if fecha is not None and fecha.year >= ANIO_MINIMO_PLAUSIBLE else None
 
 
@@ -291,7 +282,7 @@ def _comparison_window(
         scoped = [
             row
             for row in rows
-            if (row_date := _as_date(row.get("fecha_adjudicacion"))) is not None
+            if (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
             and start <= row_date <= end
         ]
         # `filas.base` llega agregada por `(fecha_adjudicacion, ccaa)` con
@@ -342,23 +333,23 @@ def _company_movements(
             }
         )
 
-    current_start = _as_date(comparison.get("desde"))
-    current_end = _as_date(comparison.get("hasta"))
-    previous_start = _as_date(comparison.get("anterior_desde"))
-    previous_end = _as_date(comparison.get("anterior_hasta"))
+    current_start = a_fecha(comparison.get("desde"))
+    current_end = a_fecha(comparison.get("hasta"))
+    previous_start = a_fecha(comparison.get("anterior_desde"))
+    previous_end = a_fecha(comparison.get("anterior_hasta"))
     if current_start and current_end and previous_start and previous_end:
         current_regions = {
             str(row["ccaa"])
             for row in baseline_rows
             if row.get("ccaa")
-            and (row_date := _as_date(row.get("fecha_adjudicacion"))) is not None
+            and (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
             and current_start <= row_date <= current_end
         }
         previous_regions = {
             str(row["ccaa"])
             for row in baseline_rows
             if row.get("ccaa")
-            and (row_date := _as_date(row.get("fecha_adjudicacion"))) is not None
+            and (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
             and previous_start <= row_date <= previous_end
         }
         new_regions = sorted(current_regions - previous_regions)

@@ -44,7 +44,7 @@ from html import escape
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
-from shared.dates import hoy_peninsular, plazo_presentacion
+from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 
 if TYPE_CHECKING:
@@ -137,21 +137,6 @@ class InformeSemanal:
         return f"Informe semanal de pipeline · {self.organizacion} · {self.hasta.isoformat()}"
 
 
-def _fecha(valor: object) -> date | None:
-    """Fecha de un valor que puede venir como `date`, `datetime` o texto ISO."""
-    if isinstance(valor, datetime):
-        return valor.date()
-    if isinstance(valor, date):
-        return valor
-    texto = str(valor or "").strip()
-    if len(texto) < 10:
-        return None
-    try:
-        return date.fromisoformat(texto[:10])
-    except ValueError:
-        return None
-
-
 def construir(
     organization_id: int,
     *,
@@ -197,14 +182,14 @@ def construir(
         if estado not in ESTADOS_CERRADOS:
             informe.abiertas_por_estado[estado] = informe.abiertas_por_estado.get(estado, 0) + 1
 
-        identificada = _fecha(fila.get("identified_at"))
+        identificada = a_fecha(fila.get("identified_at"))
         if identificada is not None and desde <= identificada <= hasta:
             informe.nuevas += 1
 
         # El día en que se registró, no el del cierre: una adjudicación de hace un
         # mes apuntada ayer no estaba en el informe de entonces, y por su fecha
         # tampoco entraría en este ni en ninguno.
-        cerrada = _fecha(registros.get(int(fila["pursuit_id"])) or fila.get("closed_at"))
+        cerrada = a_fecha(registros.get(int(fila["pursuit_id"])) or fila.get("closed_at"))
         if cerrada is None or not (desde <= cerrada <= hasta):
             continue
         resultado = str(fila.get("outcome") or "")
@@ -241,7 +226,7 @@ def _vencimientos(repo: Any, organization_id: int, instante: datetime) -> list[V
         # De las dos fechas gana la más próxima: las dos son compromisos, y el
         # informe avisa del primero que llega.
         plazo = plazo_presentacion(fila.get("fecha_limite"), hoy=hoy, ahora=instante)
-        candidatas = (None if plazo.vencido else plazo.fecha, _fecha(fila.get("next_action_due")))
+        candidatas = (None if plazo.vencido else plazo.fecha, a_fecha(fila.get("next_action_due")))
         proximas = [f for f in candidatas if f and hoy <= f <= limite]
         if not proximas:
             continue

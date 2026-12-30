@@ -15,7 +15,7 @@
  *   que «3» no se lea como «3 %».
  * - **Todos a cero no se guarda**: el backend lo trataría en silencio como
  *   «sin configurar» y volvería a los pesos iguales
- *   (`services/go_no_go_template.py::normalizar_pesos`).
+ *   (`shared/go_no_go_template.py::normalizar_pesos`).
  * - **Los criterios, sus etiquetas y el umbral** vienen en la respuesta.
  * - El permiso lo decide el backend (403 si no eres propietario ni
  *   administrador); la pantalla solo evita ofrecer lo que va a fallar.

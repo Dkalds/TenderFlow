@@ -354,7 +354,7 @@ def lotes_de(id_externo: str) -> list[FilaLoteFicha]:
     anónima, pero la ficha autenticada no la usaba: `GET /licitaciones/{id}`
     devolvía el expediente sin sus lotes, y el frontend no tenía de dónde
     sacarlos. Un expediente multi-lote se presentaba como uno solo con el
-    presupuesto total, que es la misma confusión que `EFFECTIVE_BUDGET_SQL`
+    presupuesto total, que es la misma confusión que `BASE_COMPARABLE_SQL`
     resolvió del lado del cálculo.
 
     Orden numérico cuando el número lo permite: `ORDER BY numero` como texto

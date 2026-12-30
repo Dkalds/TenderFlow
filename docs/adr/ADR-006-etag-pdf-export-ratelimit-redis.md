@@ -43,8 +43,7 @@ Consecuencias:
 
 ### 2. Endpoint de exportación PDF asíncrona (F5)
 
-> **Retirado** el 2026-09-18 por el
-> [RFC de retirada de exports asíncronos](../rfc/2026-09-03-rfc-retirada-exports-asincronos.md):
+> **Retirado** el 2026-09-18, porque el job vivía en la memoria de un proceso:
 > `POST /api/v1/exports` y el job en memoria ya no existen; `api/routes/exports.py`
 > solo expone `GET`. Lo que sigue es el diseño original.
 

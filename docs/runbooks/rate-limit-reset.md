@@ -1,82 +1,43 @@
 # Runbook: Rate Limit Reset
 
-**Propósito**: Resetear límites de tasa de un cliente bloqueado (login o API).
+**Propósito**: levantar un límite de tasa del login o de la API antes de que caduque.
+**Cuándo**: alguien recibe 429 sin motivo, o `login_cuenta_en_pausa` en los logs.
 
-**Responsable**: Equipo de Operaciones  
-**Trigger**: Alerta `rate_limit_blocked` o reporte de usuario bloqueado.
+Todos los límites caducan solos: 60 s los de la API, 5 min los de login por IP y
+correo, 1 h los de login por cuenta. Si el 429 afecta a mucha gente a la vez, borrar
+filas no lo arregla: mirá antes [ip-del-cliente.md](ip-del-cliente.md).
 
----
-
-## Ver clientes con rate limit activo
+## Ver los límites activos
 
 ```bash
 python - <<'EOF'
 import time
-from db.database import connect
 
-now = time.time()
-window = 300.0  # 5 minutos (ventana de login)
+from db.database import connect_read
 
-with connect() as c:
-    rows = c.execute(
-        "SELECT key, COUNT(*) as hits, MIN(ts) as oldest, MAX(ts) as newest "
-        "FROM rate_limits "
-        "WHERE ts >= ? "
-        "GROUP BY key "
-        "ORDER BY hits DESC",
-        (now - window,),
-    ).fetchall()
-    if not rows:
-        print("Ningún cliente con rate limit activo.")
-    for r in rows:
-        print(f"  key={r[0]}  hits={r[1]}  oldest={r[2]:.0f}  newest={r[3]:.0f}")
+with connect_read() as c:
+    for key, hits in c.execute(
+        "SELECT key, COUNT(*) FROM rate_limits WHERE ts >= %s GROUP BY key ORDER BY 2 DESC LIMIT 50",
+        (time.time() - 3600,),
+    ).fetchall():
+        print(hits, key)
 EOF
 ```
 
-## Resetear rate limit de un cliente específico
+## Levantar uno
+
+Las claves son `<cubo>:<hash>`. El login usa dos cubos: `login_fail` (IP y correo) y
+`login_fail_cuenta` (solo el correo; pasados 20 fallos exige una pausa de hasta 2 min
+entre intentos, `api/routes/auth/login.py::_pausa_por_cuenta`). El hash del segundo
+son los 32 primeros caracteres del sha256 del correo en minúsculas.
 
 ```bash
-python - <<'EOF'
-import sys
-key = sys.argv[1] if len(sys.argv) > 1 else input("Rate limit key (e.g. login_fail:<hash>): ")
-from db.database import connect
-with connect() as c:
-    c.execute("DELETE FROM rate_limits WHERE key = ?", (key,))
-print(f"Rate limit reseteado para: {key}")
-EOF
+python -c "from db.rate_limits import clear_login_attempts as c; c('<hash>', bucket='login_fail_cuenta')"
 ```
 
-El login tiene además un contador **por cuenta**, sin IP:
-`login_fail_cuenta:<32 primeros caracteres del sha256 del correo en minúsculas>`,
-con ventana de 1 h (`api/routes/auth.py::_pausa_por_cuenta`: pasados 20 fallos exige
-una pausa de hasta 2 min entre intentos). No sale en el listado de arriba (ventana de
-5 min); para levantar la pausa de una cuenta se borra con esa clave.
+No se vacía la tabla entera: quitaría también el freno a un ataque en curso.
 
-## Resetear todos los rate limits
+## Cambiar los límites de la API
 
-> ⚠️ Usar con precaución — puede permitir ataques en curso.
-
-```bash
-python - <<'EOF'
-from db.database import connect
-with connect() as c:
-    c.execute("DELETE FROM rate_limits")
-print("Todos los registros de rate_limits eliminados.")
-EOF
-```
-
-## Ajustar límites en configuración
-
-Variables de entorno (o `.env`):
-
-```bash
-# API rate limiting (api/app.py)
-# API_RATE_LIMIT_MAX_CALLS=120       (default: 120 llamadas)
-# API_RATE_LIMIT_WINDOW_SECONDS=60   (default: ventana de 60s)
-```
-
-Reinicia la API tras el cambio:
-
-```bash
-docker compose restart api
-```
+`API_RATE_LIMIT_MAX_CALLS` (120) y `API_RATE_LIMIT_WINDOW_SECONDS` (60). En producción
+se cambian en Render, y **guardar una variable allí vuelve a desplegar la API**.

@@ -86,8 +86,7 @@ Rate limiting — Postgres       Lo mismo, en la tabla ``rate_limits`` La poda d
 
 Lo que **desapareció** de esta tabla el 2026-09-03: el store en memoria de los
 jobs de export asíncrono (``api/routes/exports.py``), que era un ``dict`` de
-proceso con TTL de 15 minutos. Se retiró con los endpoints que lo usaban (ver
-``docs/rfc/2026-09-03-rfc-retirada-exports-asincronos.md``).
+proceso con TTL de 15 minutos. Se retiró con los endpoints que lo usaban.
 """
 
 from __future__ import annotations
@@ -136,18 +135,16 @@ _BACKEND_INIT_LOCK = threading.Lock()
 #: Prefijo interno en Redis para conjuntos de índices secundarios ``O(K)``.
 _PREFIJO_INDICE = "__idx__:"
 
-#: Namespace de las respuestas de la API REST. Era el ``_NAMESPACE`` privado de
-#: ``api/cache.py``; se conserva con el mismo valor para no invalidar de golpe
-#: las entradas vivas en Redis al retirar aquella fachada.
+#: Namespace de las respuestas de la API REST. Cambiarlo invalida de golpe las
+#: entradas vivas en Redis.
 API_NAMESPACE = "api"
 
 
 def cache_key(*parts: object) -> str:
     """Clave determinista a partir de varios componentes.
 
-    Formato conservado tal cual venía de ``api/cache.py``
-    (``licsap:`` + los 16 primeros hex de un MD5): cambiarlo habría dejado
-    huérfanas las entradas ya escritas en Redis, que es exactamente el efecto
+    Formato heredado (``licsap:`` + los 16 primeros hex de un MD5): cambiarlo
+    habría dejado huérfanas las entradas ya escritas en Redis, que es exactamente el efecto
     que se quería evitar al unificar las dos capas.
 
     MD5 sin ``usedforsecurity``: es un identificador de caché, no un resumen

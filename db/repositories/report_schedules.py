@@ -173,6 +173,45 @@ def guardar(
     return _fila(filas[0])
 
 
+def quitar_destinatario(user_id: int) -> None:
+    """Saca el correo de ``user_id`` de las listas de destinatarios (RGPD Art. 17).
+
+    Se llama antes de anonimizar ``users``, que es de donde sale el correo. Si era el
+    único de la lista, el informe se apaga: dejarla vacía significa «los owner y
+    admin», y nadie eligió mandárselo a ellos.
+    """
+    with connect() as c:
+        usuario = c.execute("SELECT email FROM users WHERE id = %s", (user_id,)).fetchone()
+        if usuario is None or not usuario[0]:
+            return
+        correo = str(usuario[0]).strip().lower()
+        filas = c.execute(
+            "SELECT id, destinatarios_json FROM organization_report_schedules "
+            "WHERE strpos(lower(destinatarios_json), %s) > 0 FOR UPDATE",
+            (correo,),
+        ).fetchall()
+        for schedule_id, crudo in filas:
+            try:
+                lista = json.loads(crudo)
+            except ValueError:
+                lista = None
+            # Un JSON corrupto no se lee al enviar: se vacía, que también borra el correo.
+            quedan = (
+                [x for x in lista if str(x).strip().lower() != correo]
+                if isinstance(lista, list)
+                else []
+            )
+            c.execute(
+                "UPDATE organization_report_schedules SET destinatarios_json = %s, "
+                "activo = activo AND %s, updated_at = now() WHERE id = %s",
+                (
+                    json.dumps(quedan, ensure_ascii=False) if quedan else None,
+                    bool(quedan),
+                    schedule_id,
+                ),
+            )
+
+
 def pendientes(ahora: datetime | None = None) -> list[ProgramacionRow]:
     """Programaciones activas cuya ventana está abierta y sin enviar.
 

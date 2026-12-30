@@ -9,7 +9,6 @@ de git (`git log --diff-filter=D -- .github/workflows/rekey-placsp.yml`).
 
 Decisión: [ADR-038](../adr/ADR-038-clave-de-placsp-acotada-por-organo.md). Diseño
 y cifras: [RFC de identidad PLACSP](../rfc/2026-10-24-rfc-identidad-placsp-organo-expediente.md).
-Gemelo de [rekey-pscp-id-externo.md](rekey-pscp-id-externo.md).
 
 ## Qué se hizo
 

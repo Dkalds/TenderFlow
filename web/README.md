@@ -33,10 +33,8 @@ regenera el cliente en un solo paso).
 ```
 src/
 ├── app/                    # App Router
-│   ├── (dashboard)/        # Rutas autenticadas: resumen, pipeline-alertas,
-│   │                       #   competidores, tendencias, empresas, organos,
-│   │                       #   investigador, geografia, utes,
-│   │                       #   mi-watchlist, administracion, ...
+│   ├── (dashboard)/        # Rutas autenticadas (resumen, radar, detalle, ops…)
+│   ├── (publico)/          # Rutas sin sesión: portada, legales, fichas públicas
 │   └── login/              # Login (password + Google OAuth)
 ├── components/             # Componentes reutilizables
 │   └── ui/                 # Primitivos UI (Radix + shadcn-style)
@@ -102,8 +100,7 @@ animaciones — están enlazados también desde `AGENTS.md` de este directorio:
 - [`../docs/frontend-data-invariants.md`](../docs/frontend-data-invariants.md)
   (ADR-014): el frontend no fabrica datos analíticos — cross-tabs, agregados,
   totales y series temporales se calculan en backend sobre el dataset
-  completo. Verificado por `python scripts/check_frontend_invariants.py`
-  (modo aviso).
+  completo. Lo exige `make check-frontend-invariants`.
 - [`../docs/frontend-motion.md`](../docs/frontend-motion.md): tokens de
   easing/duración, primitivos enter/exit y qué no animar nunca.
 
