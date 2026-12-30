@@ -17,7 +17,7 @@ su plan cuando la anterior esté integrada: dependen de lo que salga de esta.
 
 - Todo el SQL vive en `db/`; typing strict, sin `Any` ni `# type: ignore` sin motivo.
 - Escritura idempotente: repetir la ingesta o el reproceso no cambia nada.
-- Migración aditiva, revisión `v234_organo_adscripcion` sobre `v233_licitaciones_unicas`. Si al integrar ya hay otra v234, se renumera.
+- Migración aditiva, revisión `v235_organo_adscripcion` sobre `v234_diario_reparaciones`. Si al integrar ya hay otra v235, se renumera.
 - Skills antes de editar: `ponytail` (lite) para `.py`; `supabase-postgres-best-practices` para `db/**/*.py`; `sqlalchemy-alembic-expert-best-practices-code-review` para `db/alembic/**`.
 - Los tests se lanzan con `env -i PATH="$PWD/.venv/bin:$PATH" HOME="$HOME" ENV=dev pytest …`. Los de base necesitan el Postgres local (`tmp_db`).
 - Sin `--no-verify`, sin DDL por MCP, sin PR hasta que el propietario lo pida.
@@ -106,7 +106,7 @@ def test_sector(nombre, cadena, actividades, esperado):
 ### Task 2: La tabla y su repositorio
 
 **Files:**
-- Create: `db/alembic/versions/v234_organo_adscripcion.py`, `db/repositories/organo_adscripcion.py`
+- Create: `db/alembic/versions/v235_organo_adscripcion.py`, `db/repositories/organo_adscripcion.py`
 - Modify: `db/sql_fragments.py`, `mcp_server/catalogo.py` (junto a `organos`, visible), y los generados con `python scripts/gen_mcp_grants.py` y `make schema-doc`
 - Test: `tests/test_organo_adscripcion.py`
 
@@ -144,7 +144,7 @@ def test_vincular_toma_el_organo_mas_frecuente_de_la_clave(tmp_db):
 
 - [ ] **Step 2: Ver que fallan.**
 - [ ] **Step 3: Implementar.** `guardar` es un `INSERT … ON CONFLICT (clave) DO UPDATE` con `WHERE excluded.visto_en::timestamptz >= organo_adscripcion.visto_en::timestamptz AND (…) IS DISTINCT FROM (…)` sobre las columnas de contenido. `vincular_organos` solo rellena `organo_id IS NULL`.
-- [ ] **Step 4: Migración arriba y abajo** en el Postgres local, y `python scripts/clasificar_migracion.py v234`. Expected: aditiva.
+- [ ] **Step 4: Migración arriba y abajo** en el Postgres local, y `python scripts/clasificar_migracion.py v235`. Expected: aditiva.
 - [ ] **Step 5: Ver que pasan**, más `make gates` y `pytest tests/test_tablas_citadas_existen.py`.
 - [ ] **Step 6: Commit** — `feat(db): tabla organo_adscripcion con la jerarquía de cada organismo`
 
