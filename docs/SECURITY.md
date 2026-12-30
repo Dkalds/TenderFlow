@@ -31,7 +31,6 @@ se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
 | `DOCUMENT_BLOB_SECRET_ACCESS_KEY` | Escritura en el almacén de pliegos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | GitHub Secrets | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
 | `DOCUMENT_BLOB_SUPABASE_KEY` | Clave de servidor de Supabase, si el almacén de pliegos usa ese backend | Donde se configure el almacén; en Actions hay que añadirla a `secretos.yml` para medirla | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
 | `SMOKE_API_KEY` | Clave de API de solo lectura con la que `smoke.yml` sondea producción | GitHub Secrets | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
-| `TEST_PYPI_TOKEN` | Publicación del SDK en TestPyPI | GitHub Secrets | [TestPyPI](#testpypi-test_pypi_token) |
 | `VIGIA_TURNOS_APP_PRIVATE_KEY` | Clave privada de la GitHub App que relanza turnos: solo Actions en este repositorio. No caduca | Render env (API) | [El vigía de turnos](runbooks/observability-alerts.md#32-el-vigía-de-turnos) |
 | `ROTACION_GITHUB_TOKEN` | Opcional: escribe `SMOKE_API_KEY` al rotarla. **No la mide nadie** (solo la ve el trabajo que rota); caduca sola y GitHub avisa | Entorno `rotacion-secretos` de GitHub | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
 | `MCP_DATABASE_URL` | DSN del rol de solo lectura del MCP. **No la mide nadie**: ese servidor no puede escribir en la BD | Render env (servicio MCP) | [mcp-interno.md](runbooks/mcp-interno.md) |
@@ -163,11 +162,6 @@ rojo con aviso y el lunes siguiente se revoca la que quedó a medias. Todo queda
 
 A mano: crear en Ajustes → API una clave con esos dos scopes, guardarla en el
 secret, lanzar `smoke.yml` y revocar la anterior.
-
-### TestPyPI (`TEST_PYPI_TOKEN`)
-
-Crear un token nuevo en <https://test.pypi.org/manage/account/token/> con alcance
-al proyecto del SDK, guardarlo en GitHub Secrets y borrar el anterior.
 
 ## Edad de los secretos
 
@@ -322,8 +316,8 @@ Límites que conviene tener presentes:
 - **En cada push a `master`**, antes de desplegar, y en los PR que cambian la imagen o sus
   dependencias (`ci.yml`): Trivy sobre la imagen.
 - **Cada lunes** (`security.yml`): Semgrep sobre el repo entero (`p/ci`, `p/python`, `p/security-audit`,
-  `p/owasp-top-ten`), `detect-secrets` contra `.secrets.baseline`, y otra vez bandit,
-  `pip-audit` y Trivy. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
+  `p/owasp-top-ten`), `pip-audit` y Trivy: lo que puede ponerse en rojo sin que cambie el
+  código. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión
   (`renovate.json`, semanal). Hoy las fusiona una persona: «Reglas del PR» exige la sección
   `## Revisión`, que un PR de Renovate no lleva. Lo que `renovate.json` deja fusionar solo

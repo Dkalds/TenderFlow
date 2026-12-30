@@ -345,6 +345,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   presentar la respuesta como verificada.
 - Desde un dato extraído llega a la página del documento con la cita
   resaltada.
+- Lo que no se pudo confirmar no se enseña como dato: su apartado dice «No
+  localizado con certeza en el pliego» y enlaza al documento.
 - Lo que lee es la versión vigente: una que la plataforma de origen retiró o
   sustituyó deja de alimentar la ficha y el asistente, y se enseña aparte,
   plegada y con su fecha de retirada.

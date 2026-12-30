@@ -11,12 +11,14 @@ from typing import Any
 import pytest
 import requests
 
+from db import registros_mantenimiento as registros
 from db.repositories.modelos_llm import Evaluacion, ModeloEvaluado
 from llm.budget import LLMBudgetExceeded
 from llm.providers import LLMAuthError
 from scheduler.jobs import modelos_ia
-from services import modelos_llm
+from services import bateria_modelos, modelos_llm
 from services.bateria_modelos import ModeloMudoError
+from services.rag import fact_sheet
 
 _AHORA = datetime.now(UTC)
 _A, _B, _C = "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen-b", "google/gemma-c"
@@ -298,6 +300,47 @@ def test_el_paso_sale_mal_solo_si_una_tarea_se_queda_sin_modelo(mundo: _Mundo) -
     mundo.filas.clear()
     mundo.medidas = {_A: 0.1, _B: 0.1, _C: 0.1}
     assert modelos_ia.main([]) == 1
+
+
+@pytest.mark.parametrize(("acierto", "entra"), [(0.7, False), (0.9, True), (0.95, True)])
+def test_una_pregunta_nueva_de_fichas_se_examina_una_vez_y_no_entra_si_acierta_menos(
+    mundo: _Mundo, monkeypatch: pytest.MonkeyPatch, acierto: float, entra: bool
+) -> None:
+    mundo.evaluado(_A, titular_desde=_AHORA)
+    # La nota guardada es de otro día y de otros pliegos: no se compara con ella.
+    mundo.evaluado(_A, "fichas", titular_desde=_AHORA, medida=1.0)
+    for tarea in ("etiquetado", "fichas"):
+        mundo.evaluado(_B, tarea)
+        mundo.evaluado(_C, tarea)
+    guardados: dict[str, SimpleNamespace] = {}
+    leidos: list[tuple[str, str, str | None]] = []
+
+    def _extraer(_paginas: Any, *, licitacion_id: str, model: str, pregunta: str | None) -> Any:
+        leidos.append((licitacion_id, model, pregunta))
+        # De los veinte pliegos, la pregunta vigente acierta dieciocho.
+        bien = int(licitacion_id) < 20 * (acierto if pregunta == "Texto" else 0.9)
+        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0)]
+
+    pliegos = [(str(i), [], [60.0]) for i in range(20)]
+    monkeypatch.setattr(fact_sheet, "PREGUNTA_CANDIDATA", fact_sheet.Pregunta("v-nueva", "Texto"))
+    monkeypatch.setattr(bateria_modelos, "_expedientes_fichas", lambda: pliegos)
+    monkeypatch.setattr(fact_sheet, "extraer_criterios", _extraer)
+    monkeypatch.setattr(registros, "leer", lambda _tipo, version: guardados.get(version))
+    monkeypatch.setattr(
+        registros,
+        "registrar",
+        lambda _tipo, version, *, ok, datos: guardados.update(
+            {version: SimpleNamespace(ok=ok, datos=datos)}
+        ),
+    )
+    modelos_ia.run()
+    modelos_ia.run()
+    assert sorted(leidos, key=str) == sorted(
+        ((i, _A, p) for i, *_ in pliegos for p in ("Texto", None)), key=str
+    ), "las dos preguntas, con el titular, los mismos pliegos y una sola vez"
+    assert guardados["v-nueva"].ok is entra
+    assert guardados["v-nueva"].datos["vigente"] == 0.9
+    assert (fact_sheet.pregunta_vigente().version == "v-nueva") is entra
 
 
 def test_sin_tiempo_sigue_otro_dia(mundo: _Mundo) -> None:

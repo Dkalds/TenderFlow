@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 const extract = vi.fn();
 // v148: lo que devuelve cada fuente se cambia por test. Por defecto, la ficha
 // del pliego y ninguna condición oficial: el caso de antes de v148.
-const h = vi.hoisted(() => ({ sinFicha: false, oficiales: undefined as unknown, votar: vi.fn() }));
+const h = vi.hoisted(() => ({
+  sinFicha: false,
+  estado: "extracted",
+  hechos: 1,
+  oficiales: undefined as unknown,
+  votar: vi.fn(),
+}));
 vi.mock("@/hooks/use-condiciones-oficiales", () => ({
   useCondicionesOficiales: () => ({ isLoading: false, error: null, data: h.oficiales }),
 }));
@@ -18,10 +24,10 @@ vi.mock("@/hooks/use-tender-fact-sheet", () => ({
           refetch: vi.fn(),
           data: {
             licitacion_id: "LIC-1",
-            status: "extracted",
+            status: h.estado,
             extraction_version: "facts-v1",
             model: "test",
-            field_count: 1,
+            field_count: h.hechos,
             evidence_count: 1,
             error_detail: null,
             extracted_at: null,
@@ -240,6 +246,8 @@ describe("TenderFactSheetPanel — publicación oficial como fuente primaria (v1
 
   afterEach(() => {
     h.sinFicha = false;
+    h.estado = "extracted";
+    h.hechos = 1;
     h.oficiales = undefined;
   });
 
@@ -253,6 +261,37 @@ describe("TenderFactSheetPanel — publicación oficial como fuente primaria (v1
     // El criterio del LLM sigue ahí, en su sección y con su cita.
     expect(screen.getByText("Oferta económica")).toBeInTheDocument();
     expect(oficial.compareDocumentPosition(pliego) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("lo que no se localizó se dice una vez, con el pliego a mano, y sin contar lo que trae el anuncio", () => {
+    h.oficiales = {
+      ...OFICIALES,
+      ambitos: [{ ...OFICIALES.ambitos[0], garantias: [{ orden: 1, porcentaje: 5 }] }],
+    };
+    // También donde el anuncio se enseña en otra sección.
+    render(<TenderFactSheetPanel licitacionId="LIC-1" conCondiciones={false} />);
+
+    const seccion = screen.getByRole("heading", { name: "No localizado con certeza en el pliego" }).closest("section")!;
+    expect(seccion).toHaveTextContent(/Solvencia técnica · Solvencia económica · Penalizaciones/);
+    expect(seccion).not.toHaveTextContent(/Garantías|Lotes|Criterios/);
+    expect(within(seccion).getByRole("link", { name: /Abrir el pliego administrativo/ })).toHaveAttribute(
+      "href",
+      "https://placsp.example/pcap.pdf",
+    );
+    expect(screen.queryByText("Oferta económica oficial")).not.toBeInTheDocument();
+  });
+
+  it("nunca pide revisar la ficha, tampoco si la API trajera el estado antiguo", () => {
+    h.estado = "needs_review";
+    render(<TenderFactSheetPanel licitacionId="LIC-1" />);
+    expect(screen.getByText("Verificada")).toBeInTheDocument();
+    expect(screen.queryByText(/revisar/i)).not.toBeInTheDocument();
+  });
+
+  it("una ficha sin ningún hecho no se da por verificada", () => {
+    h.hechos = 0;
+    render(<TenderFactSheetPanel licitacionId="LIC-1" />);
+    expect(screen.queryByText("Verificada")).not.toBeInTheDocument();
   });
 
   it("sin ficha del pliego, la publicación oficial se ve igual y la extracción se ofrece aparte", () => {

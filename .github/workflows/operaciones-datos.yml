@@ -1,10 +1,8 @@
 name: Operaciones manuales de datos
 
 # Las operaciones de una vez contra la BD de producción, en un solo workflow:
-# se elige cuál con `operacion` y solo corre su job. Antes eran seis ficheros
-# (`reproceso-ted.yml`, `reproceso-lotes.yml`, `historico-agregadas.yml`,
-# `purga-pscp.yml`, `backfill-empresas.yml` y `rescore-ml-proba.yml`), cada uno
-# con el mismo arranque; el porqué de cada operación sigue encima de su job.
+# se elige cuál con `operacion` y solo corre su job; el porqué de cada una va
+# encima de su job. Una terminada se quita de aquí: su script sigue en `scripts/`.
 #
 # Las que se repetían al mejorar una regla corren solas desde el 2026-12-26 en
 # `reprocesos.yml` (docs/runbooks/reprocesos.md): los dos reprocesos, reetiquetar
@@ -23,23 +21,18 @@ name: Operaciones manuales de datos
 # | reproceso-ted        | desde, hasta, aplicar                      |
 # | reproceso-lotes      | desde, hasta, aplicar                      |
 # | historico-agregadas  | desde, hasta, ted_desde                    |
-# | purga-pscp           | aplicar, reingerir_desde                   |
-# | partir-adjudicatarios-pscp | aplicar                             |
 # | reetiquetar-sap      | aplicar                                    |
 # | reingesta-pscp       | reingerir_desde                            |
 # | backfill-empresas    | scope_fuente, time_budget, restart         |
 # | rescore-ml-proba     | (ninguna)                                  |
 # | activar-predictivo   | modelo_version, aplicar                    |
-# | backfill-adj-normalizado | (ninguna)                              |
 # | backfill-fechas-ts   | (ninguna)                                  |
 # | backfill-universo-negativos | aplicar                             |
 # | backfill-criterio-precio | aplicar                                |
-# | alertas-por-defecto  | aplicar                                    |
 # | reencolar-documentos | aplicar                                    |
 #
-# El tamaño de lote del backfill y el de borrado de la purga ya no son entradas:
-# corren con el default de su script (5000 y 500), que era también el de sus
-# workflows. Para otro valor, el script admite `--batch` / `--lote-borrado`.
+# El tamaño de lote del backfill no es una entrada: corre con el default de su
+# script (5000). Para otro valor, el script admite `--batch`.
 
 on:
   workflow_dispatch:
@@ -52,21 +45,17 @@ on:
           - reproceso-ted
           - reproceso-lotes
           - historico-agregadas
-          - purga-pscp
-          - partir-adjudicatarios-pscp
           - reetiquetar-sap
           - reingesta-pscp
           - backfill-empresas
           - rescore-ml-proba
           - activar-predictivo
-          - backfill-adj-normalizado
           - backfill-fechas-ts
           - backfill-universo-negativos
           - backfill-criterio-precio
-          - alertas-por-defecto
           - reencolar-documentos
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, universo de negativos, criterio de precio, alertas y reencolar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, reetiquetar, activar, universo de negativos, criterio de precio y reencolar"
         type: boolean
         default: false
       desde:
@@ -82,7 +71,7 @@ on:
         required: false
         default: ""
       reingerir_desde:
-        description: "PSCP: reingerir desde AAAA-MM-DD (purga con aplicar, vacío = no; reingesta-pscp, obligatorio)"
+        description: "reingesta-pscp: reingerir desde AAAA-MM-DD (obligatorio)"
         required: false
         default: ""
       scope_fuente:
@@ -108,20 +97,18 @@ permissions:
 # Las que escriben licitaciones comparten el grupo de la ingesta (ADR-012):
 # nunca corren a la vez que un bulk o un tick diario contra la misma BD. El
 # rescore solo se excluye consigo mismo: dos a la vez escribirían las mismas
-# filas dos veces. Las alertas por defecto y el reencolado no tocan
-# licitaciones: tampoco esperan a la ingesta.
+# filas dos veces. El reencolado no toca licitaciones: tampoco espera a la
+# ingesta.
 concurrency:
   group: >-
     ${{ inputs.operacion == 'rescore-ml-proba' && 'rescore-ml-proba'
     || inputs.operacion == 'activar-predictivo' && 'activar-predictivo'
-    || inputs.operacion == 'alertas-por-defecto' && 'alertas-por-defecto'
     || inputs.operacion == 'reencolar-documentos' && 'reencolar-documentos'
     || 'scrape' }}
   cancel-in-progress: false
 
-# Cinco de estas operaciones resuelven empresas (las que ingieren, la de partir
-# adjudicatarios y el backfill), y el mismo interruptor que apaga
-# la ingesta las apaga aquí. La comparación da siempre un booleano: con la variable
+# Algunas de estas operaciones resuelven empresas (las que ingieren y el
+# backfill), y el mismo interruptor que apaga la ingesta las apaga aquí. La comparación da siempre un booleano: con la variable
 # sin definir no llega la cadena vacía, que para un `bool` es un error de arranque.
 env:
   EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}
@@ -311,119 +298,6 @@ jobs:
           fi
           python -m scraper.connectors.ted --desde "$TED_DESDE"
 
-  # ── purga-pscp ─────────────────────────────────────────────
-  # Antes: purga-pscp.yml («Purga de PSCP sin tecnología (manual)»).
-  #
-  # Ejecuta `scripts/purgar_pscp_sin_tecnologia.py` contra la BD de producción.
-  #
-  # **Sin `schedule` a propósito**: es una operación de una vez. Por defecto es un
-  # dry-run —mide, enseña ejemplos y no escribe nada—; el balance queda en el
-  # resumen del run. Con `aplicar` borra, y es reanudable: si el job se corta,
-  # relanzarlo continúa donde quedó.
-  #
-  # `reingerir_desde` encadena, tras el borrado, una reingesta completa de PSCP
-  # (`python -m scraper.connectors.pscp --desde …`). Es lo que refresca las
-  # etiquetas de las filas que la purga conserva pero que se guardaron con un
-  # diccionario viejo: `tecnologia` solo la escribe el upsert de ingesta.
-  #
-  # Comparte `concurrency.group: scrape` con los carriles de ingesta (ADR-012: un
-  # solo plano activo contra la misma BD), así que nunca corre a la vez que
-  # `scrape-daily.yml`.
-  purga_pscp:
-    if: inputs.operacion == 'purga-pscp'
-    runs-on: ubuntu-latest
-    # El borrado recorre ~685k filas y la reingesta completa pagina ~1,9 M de
-    # la API Socrata: holgura hasta el máximo de un runner alojado.
-    timeout-minutes: 350
-
-    env:
-      # Mismo perfil que los carriles de ingesta: escribe en la BD de
-      # producción, con los validators de datos activos.
-      ENV: prod
-      APP_PROFILE: scraper
-      SCHEDULER_PLANE: actions
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
-      LOG_FORMAT: json
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preparar Python
-        uses: ./.github/actions/preparar-python
-
-      - name: Purga (dry-run salvo aplicar)
-        shell: bash
-        env:
-          APLICAR: ${{ inputs.aplicar }}
-        run: |
-          ARGS=()
-          if [ "$APLICAR" = "true" ]; then
-            ARGS+=(--apply)
-          fi
-          echo "Args: ${ARGS[*]}"
-          {
-            echo '```'
-            python -m scripts.purgar_pscp_sin_tecnologia "${ARGS[@]}"
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Reingesta completa de PSCP
-        if: ${{ inputs.aplicar && inputs.reingerir_desde != '' }}
-        env:
-          PSCP_DATASET_ID: ${{ vars.PSCP_DATASET_ID }}
-          PSCP_APP_TOKEN: ${{ secrets.PSCP_APP_TOKEN }}
-          DESDE: ${{ inputs.reingerir_desde }}
-        run: python -m scraper.connectors.pscp --desde "$DESDE"
-
-  # ── partir-adjudicatarios-pscp ─────────────────────────────────────────────
-  # Ejecuta `scripts/partir_adjudicatarios_pscp.py` contra la BD de producción.
-  #
-  # Hasta el 2026-11-06 el conector de PSCP guardaba como un solo adjudicatario
-  # la fila que publica varios («A SL||B SA», NIF «B1||B2») y el maestro creaba
-  # con ella una empresa compuesta. Esto parte las adjudicaciones guardadas así,
-  # borra las empresas compuestas sin uso y enlaza las filas nuevas por NIF.
-  # Sin `aplicar` solo cuenta; con él va en una transacción y es idempotente.
-  #
-  # Comparte `concurrency.group: scrape` con la ingesta: nunca corre a la vez
-  # que un carril de PSCP que podría escribir esas mismas adjudicaciones.
-  partir_adjudicatarios_pscp:
-    if: inputs.operacion == 'partir-adjudicatarios-pscp'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    env:
-      ENV: prod
-      APP_PROFILE: scraper
-      SCHEDULER_PLANE: actions
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
-      LOG_FORMAT: json
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preparar Python
-        uses: ./.github/actions/preparar-python
-
-      - name: Partir adjudicatarios (dry-run salvo aplicar)
-        shell: bash
-        env:
-          APLICAR: ${{ inputs.aplicar }}
-        run: |
-          ARGS=()
-          if [ "$APLICAR" = "true" ]; then
-            ARGS+=(--apply)
-          fi
-          echo "Args: ${ARGS[*]}"
-          {
-            echo '```'
-            python -m scripts.partir_adjudicatarios_pscp "${ARGS[@]}"
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
   # ── reetiquetar-sap ────────────────────────────────────────────────────────
   # Ejecuta `scripts/reetiquetar_sap.py` contra la BD de producción.
   #
@@ -476,9 +350,8 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ── reingesta-pscp ─────────────────────────────────────────────
-  # Reingiere PSCP desde una fecha (`python -m scraper.connectors.pscp --desde`)
-  # sin pasar por la purga: `purga-pscp` solo reingiere tras borrar con
-  # `aplicar`, y ese borrado es otra decisión. El conector reescribe cada
+  # Reingiere PSCP desde una fecha (`python -m scraper.connectors.pscp --desde`).
+  # El conector reescribe cada
   # licitación que admite y sus adjudicaciones (`replace_adjudicaciones`), así
   # que corrige lo que un parser anterior guardó mal; no borra nada más. Escribe al
   # terminar de leer (cortada, no deja nada) y no mueve el cursor de la ingesta.
@@ -707,43 +580,6 @@ jobs:
             python -m scheduler.jobs.ml_predicciones activar "$OBJETIVO"
           fi
 
-  # ── backfill-adj-normalizado ──────────────────────────────────
-  # Rellena `adjudicaciones.nombre_normalizado` y `nif_normalizado` (v191) en
-  # las filas escritas antes de que el upsert las escribiera
-  # (`scripts/backfill_adj_normalizado.py`). Por lotes de id, idempotente: solo
-  # toca filas con `nombre_normalizado IS NULL`, así que repetir no cambia nada
-  # y un corte se retoma lanzándolo otra vez.
-  #
-  # Mientras falten filas, el healthcheck las normaliza en Python: el recuento
-  # de la cobertura de empresas no cambia durante el relleno.
-  backfill_adj_normalizado:
-    if: inputs.operacion == 'backfill-adj-normalizado'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    env:
-      ENV: prod
-      APP_PROFILE: scraper
-      SCHEDULER_PLANE: actions
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
-      LOG_FORMAT: json
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preparar Python
-        uses: ./.github/actions/preparar-python
-
-      # Escribe columnas de v191: contra una BD sin ella fallaría a mitad.
-      - name: Preflight de schema
-        timeout-minutes: 3
-        run: python -m db.schema_revision
-
-      - name: Rellenar
-        run: python -m scripts.backfill_adj_normalizado
-
   # ── backfill-fechas-ts ────────────────────────────────────────
   # Rellena las sombras `<columna>_ts` (v159) de todas las tablas que admiten
   # backfill (`scripts/backfill_fechas_ts.py`, runbook `fechas-ts-ventana.md`)
@@ -878,60 +714,6 @@ jobs:
       - name: Verificar
         if: inputs.aplicar
         run: python -m scripts.backfill_criterio_precio --verificar --detalle
-
-  # ── alertas-por-defecto ───────────────────────────────────────
-  # Crea la alerta diaria de las organizaciones que configuraron su ámbito antes
-  # de que guardarlo la creara (`scripts/crear_alertas_por_defecto.py`, B1 del
-  # plan 2026-10). Idempotente: con alguna regla, o con la alerta ya creada
-  # alguna vez, la organización no se toca.
-  #
-  # El repo es público y su log también: el `grep` solo deja pasar las líneas de
-  # recuento (ni qué vigila cada organización ni los eventos de structlog, que
-  # pueden llevar ajustes), y de un error sale el tipo, no el mensaje, que en
-  # Postgres puede traer la fila con el correo del owner.
-  alertas_por_defecto:
-    if: inputs.operacion == 'alertas-por-defecto'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    env:
-      ENV: prod
-      APP_PROFILE: scraper
-      SCHEDULER_PLANE: actions
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
-      LOG_FORMAT: json
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preparar Python
-        uses: ./.github/actions/preparar-python
-
-      - name: Preflight de schema
-        timeout-minutes: 3
-        run: python -m db.schema_revision
-
-      - name: Alertas por defecto (dry-run salvo aplicar)
-        shell: bash
-        env:
-          APLICAR: ${{ inputs.aplicar }}
-        run: |
-          ARGS=()
-          if [ "$APLICAR" = "true" ]; then
-            ARGS+=(--aplicar)
-          fi
-          echo "Args: ${ARGS[*]}"
-          {
-            echo '```'
-            if ! python -m scripts.crear_alertas_por_defecto "${ARGS[@]}" 2>"$RUNNER_TEMP/error.txt" \
-              | grep -E '^(Organizaciones: [0-9]+$|  [^:]+: +[0-9]+$|Creadas [0-9]+ reglas|Sin escribir nada)'; then
-              echo "::error::Falló: $(grep -oE '^[A-Za-z_.]+(Error|Exception|Violation)' "$RUNNER_TEMP/error.txt" | tail -n 1)"
-              exit 1
-            fi
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ── reencolar-documentos ──────────────────────────────────────
   # Devuelve a la cola los documentos que el extractor no sabía leer y ahora sí:

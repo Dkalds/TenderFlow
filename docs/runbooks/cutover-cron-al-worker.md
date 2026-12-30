@@ -252,7 +252,7 @@ Rellená esta tabla al terminar:
 Poco, de momento. `DATABASE_URL` lo siguen leyendo once workflows (los que no
 son de cron: `healthcheck`, `migrate`, `pliegos`, `ml-entrenar`,
 `scrape-bulk`, `operaciones-datos`…), `PSCP_APP_TOKEN` lo usa también
-`operaciones-datos.yml` (operacion `purga-pscp`) y `NVIDIA_API_KEY` `pliegos.yml` y `scrape-bulk.yml`.
+`operaciones-datos.yml` (operacion `reingesta-pscp`) y `NVIDIA_API_KEY` `pliegos.yml` y `scrape-bulk.yml`.
 Compruébalo antes de borrar nada:
 
 ```bash

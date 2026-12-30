@@ -30,9 +30,7 @@ normal), ``mes`` (la hora de la cola de fallos, ``scheduler/dlq_retry.py``) o ``
 
 **Se quedan a mano** (``operaciones-datos.yml``, ``scrape-bulk.yml``):
 
-- ``purga-pscp`` borra filas.
-- ``partir-adjudicatarios``, ``historico-agregadas`` y ``alertas-por-defecto`` son
-  de una sola vez: lo nuevo ya entra bien.
+- ``historico-agregadas`` es de una sola vez: lo nuevo ya entra bien.
 - Activar y repuntuar modelos es de ``ml-entrenar.yml`` y ``ml-scoring.yml``.
 """
 

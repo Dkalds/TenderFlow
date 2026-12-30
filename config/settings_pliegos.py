@@ -96,6 +96,15 @@ class PliegosSettings(BaseSettings):
     # Tres días y no una semana: el plazo de una abierta no espera, y tras tres
     # vacías seguidas el lote ya cambia de modelo (`llm/disponibilidad.py`).
     PLIEGO_FACTS_REINTENTO_DIAS: int = 3
+    # Fichas «a revisar» o fallidas que se vuelven a leer por noche, aparte de las
+    # nuevas y por fecha de cierre (ADR-046). El 2026-12-30 había en plazo 166 «a
+    # revisar» y 48 fallidas: unas dos semanas. Solo corre si el examen de modelos
+    # ha dado un segundo lector y no se ha gastado medio `LLM_BUDGET_USD_MONTHLY`.
+    # 0 segundos es sin tope; 0 fichas no existe: para apagarla,
+    # `PLIEGO_FACTS_ENABLED`.
+    PLIEGO_RELECTURA_BATCH: int = 20
+    # Con el segundo lector cada ficha son hasta tres llamadas (~1,5-2,5 min).
+    PLIEGO_RELECTURA_MAX_SECONDS: int = 1800
     # La ficha elige páginas por cercanía de sus chunks (pgvector) a consultas
     # fijas por familia, en vez de por los términos de `_TOPIC_TERMS`. Apagado
     # hasta medirlo contra el golden de fichas: cambia qué ve el LLM.

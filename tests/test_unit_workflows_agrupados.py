@@ -14,11 +14,14 @@ que recuerde un comentario.
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+from config.settings import Settings
 
 _WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
@@ -183,6 +186,36 @@ def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
             casan = [n for n in nombres if _glob_de_github(patron).fullmatch(n)]
             assert casan, f"{f.name}: {patron!r} no casa con ningún workflow"
     assert escuchas, "ningún workflow usa workflow_run: sobra este test"
+
+
+def test_los_overrides_se_exportan_solo_si_estan_definidos() -> None:
+    """Una variable vacía exportada pisaría el default del código con un vacío."""
+    pasos = [
+        (f.name, paso)
+        for f in sorted(_WORKFLOWS.glob("*.yml"))
+        for job in _doc(f.name)["jobs"].values()
+        for paso in job.get("steps", [])
+        if str(paso.get("name", "")).startswith("Exportar overrides")
+    ]
+    assert pasos
+    ajustes = set(Settings.model_fields)
+    for nombre, paso in pasos:
+        entradas = sorted(paso["env"])
+        for entrada in entradas:
+            assert entrada.removeprefix("IN_") in ajustes, f"{nombre}: {entrada} no es un ajuste"
+        # Todas definidas y, por turnos, una vacía, como llega una `vars.X` sin crear.
+        for vacia in (None, *entradas):
+            valores = {entrada: "" if entrada == vacia else "a b" for entrada in entradas}
+            salida = subprocess.run(
+                ["bash", "-c", paso["run"]],
+                env={"GITHUB_ENV": "/dev/stdout", **valores},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            assert sorted(salida.stdout.splitlines()) == sorted(
+                f"{entrada.removeprefix('IN_')}=a b" for entrada in entradas if entrada != vacia
+            ), f"{nombre}: con {vacia} vacía"
 
 
 def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:

@@ -35,7 +35,8 @@ def olvidar() -> None:
     _cache = None
 
 
-def _filas(tarea: Tarea) -> list[ModeloEvaluado]:
+def _leidas(tarea: Tarea) -> list[ModeloEvaluado] | None:
+    """Las filas de ``tarea``; ``None`` si la base no contesta."""
     global _cache
     if _cache is None or time.monotonic() - _cache[0] >= _TTL_SEGUNDOS:
         try:
@@ -43,8 +44,12 @@ def _filas(tarea: Tarea) -> list[ModeloEvaluado]:
         except Exception as exc:
             # Elegir modelo no puede tumbar la tarea: vale el configurado.
             log.warning("llm_modelos_sin_leer", error=str(exc)[:200])
-            return []
+            return None
     return [f for f in _cache[1] if f.tarea == tarea]
+
+
+def _filas(tarea: Tarea) -> list[ModeloEvaluado]:
+    return _leidas(tarea) or []
 
 
 def _mejores(filas: Iterable[ModeloEvaluado], *estados: str) -> list[ModeloEvaluado]:
@@ -122,6 +127,44 @@ def lectores() -> tuple[str, str] | None:
         if familia_de(f.modelo) != familia_de(a)
     )
     return None if b is None else (a, b)
+
+
+def segundo_lector(tarea: Tarea, primero: str) -> str | None:
+    """El mejor modelo apto de otra familia que ``primero``; ``None`` si no hay ninguno.
+
+    Sin él, lo que ``primero`` dejó en duda se descarta: uno de su misma familia
+    se equivoca con él, y uno que no ha aprobado no confirma nada (ADR-046).
+    """
+    return disponibilidad.primero_servido(
+        f.modelo
+        for f in _mejores(_filas(tarea), "apto")
+        if familia_de(f.modelo) != familia_de(primero)
+    )
+
+
+def sin_examinar(tarea: Tarea) -> bool:
+    """¿Falta el primer examen de ``tarea``? Entonces no hay lectores que exigir.
+
+    Si la base no contesta no se sabe, y se exigen.
+    """
+    return _leidas(tarea) == []
+
+
+def exige_dos_lectores(tarea: Tarea, modelo: str) -> bool:
+    """¿Acierta ``modelo`` claramente menos que el mejor titular que tuvo ``tarea``?
+
+    Mira el modelo que va a leer, no solo el titular: si este no contesta lee otro
+    apto, que también puede ser peor. Uno sin medir no cuenta: es el configurado, de
+    antes del primer examen.
+    """
+    filas = _filas(tarea)
+    referencia = max((f.referencia or 0.0 for f in filas), default=0.0)
+    return any(
+        f.modelo == modelo
+        and f.estado == "apto"
+        and (f.medida or 0.0) < referencia - _MARGEN_DEGRADADO
+        for f in filas
+    )
 
 
 def aptos(tarea: Tarea) -> list[str]:

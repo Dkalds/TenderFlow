@@ -47,6 +47,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Quitar `ENV` del entorno cloud «Tenderflow» de Claude Code: es la única variable de producción que queda y una sesión no puede tocarla, y ampliar `permissions.allow` de `.claude/settings.json` — [Harness de agentes: entorno cloud sin producción y allow-list (acción del propietario)](#p2-harness-de-agentes-entorno-cloud-sin-producción-y-allow-list-acción-del-propietario)
 - Antes de activar Microsoft (aplazado por el plan 2026-10): anotar con fecha el valor de `OAUTH_MICROSOFT_CLIENT_ID` en Render (vacío = apagado), añadir `email` y `xms_edov` como claims opcionales del ID token en Entra ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3) y probar un login real sin `oidc_id_token_email_not_verified` en el log. Sin el claim, nadie entra con Microsoft.
+- Borrar el secret `TEST_PYPI_TOKEN`, si existe: lo usaba solo `release-sdk.yml`, que ya no está. `gh secret delete TEST_PYPI_TOKEN --repo Dkalds/TenderFlow`, y revocar el token en <https://test.pypi.org/manage/account/>.
 - OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento). Y OK para `.secrets.baseline`, para poner al día `.impeccable/design.json` (paleta anterior a la de `DESIGN.md` del 2026-12-30; solo lo usa el panel en vivo de Impeccable), porque `detect-secrets` toma su huella por secreto: `/impeccable document` y después `detect-secrets scan --baseline .secrets.baseline`.
 
 **Infraestructura y pagos**
@@ -251,7 +252,7 @@ _Sin ítems abiertos._
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
   - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
-  - Si el SDK sale del spec público, y qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
+  - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar `api/model_cache.py` y la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
@@ -340,35 +341,23 @@ _Sin ítems abiertos._
 - **Files de partida:** [scripts/comparar_baja_por_lote.py](../scripts/comparar_baja_por_lote.py), [services/ml/calibration.py](../services/ml/calibration.py), [api/routes/predicciones.py](../api/routes/predicciones.py)
 - **Riesgo:** bajo — lo que queda es medir y encender un flag; el desglose `lotes` de la API es aditivo.
 
-### [P2] Ficha del pliego: que cubra lo abierto y que «a revisar» signifique algo
-- **Estado actual (2026-12-30):** `mixto` — Descarga, troceado y ficha priorizan ofertas en preparación; `pliegos_lote` registra la selección por demanda. Las respuestas vacías del modelo están resueltas: 77 fichas fallaron por eso del 17 al 20 de diciembre y, con el relevo de #874, entre 0 y 1 al día desde el 12-21. En total hay 392 fichas `extracted`, 1.171 `needs_review` y 979 `failed` (MCP, 2026-12-30): «a revisar» sigue siendo lo normal. El propietario decidió no añadir otro proveedor de IA: el relevo cambia de modelo dentro de NVIDIA NIM. Queda confirmar el criterio de `needs_review` (descartar más del 20 % de los hechos o una respuesta cortada) y re-extraer las abiertas que estén en él. Medir: cobertura de lo abierto (191 de 827, el 23 %, el 2026-12-01) y tiempos por grupo.
-- **Área:** db/repositories/tender_fact_sheets.py, services/rag/fact_sheet.py, docs/COSTES.md
-- **Problema:** la mayoría de lo abierto no tiene ficha y casi todas las que hay dicen «a revisar», así que el aviso no distingue nada.
-- **Acceptance criteria:**
-  - Medido, con fecha, el porcentaje de abiertas con ficha y el de `needs_review` entre ellas.
-  - Confirmado el criterio de `needs_review` con los ejemplos de rechazo que registra el log `fact_sheet_items_unverifiable`: si separa «cita no verificable» de «forma inválida».
-  - Re-extraídas a demanda las fichas abiertas en `needs_review` (~50 y ≈3,7 USD en noviembre; subir la versión reencolaría ~700, ≈52 USD): decisión del propietario.
-- **Files de partida:** [db/repositories/tender_fact_sheets.py](../db/repositories/tender_fact_sheets.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py), [docs/COSTES.md](COSTES.md)
-- **Riesgo:** bajo — el lote nocturno no crece; el criterio de `needs_review` cambia lo que la UI avisa, no lo que se guarda.
-
-### [P2] Golden set de extracción de fichas: la calidad de la ficha no se mide
-- **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura diez pliegos con `scripts/capturar_ficha_golden.py`, los revisa con `scripts/revisar_ficha_golden.py` (tres, además, a fondo) y fija la base con `python scripts/eval_ficha.py --fijar-minimos`. El detalle está en el §8 de [su plan](plans/2026-10-eval-ficha-pliego.md).
-- **Área:** tests/eval, services/rag/fact_sheet.py
-- **Problema:** el retrieval tiene eval con ratchet (`tests/eval/test_eval_rag.py`, MRR ≥ 0,65); la extracción de fichas y el resumen IA, ninguno. Las citas se validan contra el texto persistido, pero nadie mide precisión ni recall por familia: un cambio de prompt, de modelo o del selector de páginas puede degradar la extracción sin que nada salte. **Bloquea** la unificación del selector con pgvector (ítem siguiente).
-- **Lo que no se sabe sin estos casos:**
+### [P2] Ficha del pliego: que cubra lo abierto
+- **Estado actual (2026-12-30):** `medir` — «A revisar» ya no existe: lo dudoso lo confirma un segundo modelo o se descarta ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)), y las que ya estaban «a revisar» o fallidas se releen solas, 20 por noche, desde que el examen de modelos dé un segundo lector (el 2026-12-30 aún no había corrido). Medido ese día en plazo: 166 «a revisar», 48 fallidas y 162 `extracted`; vencidas «a revisar», 1.006, que solo se releen si alguien las abre. Medir, dos semanas después de que arranque la relectura: cobertura de lo abierto (191 de 827, el 23 %, el 2026-12-01), cuántas en plazo siguen en `needs_review` o `failed` y la medida semanal contra el anuncio (`calidad_fichas` en `registros_mantenimiento`).
+- **Área:** db/repositories/tender_fact_sheets.py, services/calidad_fichas.py, docs/COSTES.md
+- **Problema:** la mayoría de lo abierto no tiene ficha.
+- **Lo que la medida semanal no contesta**, porque el anuncio no publica la fórmula:
   - Si el modelo clasifica bien la temeridad relativa a la media (art. 85 RGLCAP, `umbral_temeridad_sobre`, desde `tender-facts-v10`).
   - Cuántas fichas anteriores a `tender-facts-v9` con `proporcional_inversa` son en realidad `inversa_precio`: hasta reextraerse pueden ser cualquiera de las dos.
 - **Acceptance criteria:**
-  - Diez pliegos reales revisados como fixture versionado, tres de ellos etiquetados completos.
-  - `minimos.json` con la base medida en tres ejecuciones; `eval_ficha.py --check` falla por debajo.
-- **Files de partida:** [scripts/capturar_ficha_golden.py](../scripts/capturar_ficha_golden.py), [scripts/eval_ficha.py](../scripts/eval_ficha.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py)
-- **Riesgo:** bajo en código; el coste real es el etiquetado manual.
-- **Historial:** qué cambió cada versión `tender-facts` y con qué caso, en `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
+  - Medido, con fecha, el porcentaje de abiertas con ficha.
+  - Ninguna ficha en plazo en `needs_review`.
+- **Files de partida:** [db/repositories/tender_fact_sheets.py](../db/repositories/tender_fact_sheets.py), [services/calidad_fichas.py](../services/calidad_fichas.py), [docs/COSTES.md](COSTES.md)
+- **Riesgo:** bajo — solo queda medir; subir `PLIEGO_FACTS_BATCH` cuesta presupuesto de IA.
 
 ### [P2] Unificar la selección de páginas de la ficha con el retrieval pgvector
-- **Estado actual (2026-11-24):** `mixto` — El camino pgvector está escrito detrás de `PLIEGO_FACTS_PAGINAS_PGVECTOR` (apagado): la pasada general puntúa cada página con la mejor cercanía de sus chunks a ocho consultas fijas por familia (`_CONSULTAS_FAMILIA`) y cae a los términos si no hay embeddings o la consulta falla; el log `fact_sheet_seleccion` dice qué camino usó. Medir: el eval de extracción con el flag encendido frente al baseline, que necesita el golden de fichas (propietario) y una base con embeddings (`extraer_hechos` no lee la BD y sigue por términos). Código, después: retirar `_TOPIC_TERMS`/`_TECH_TERMS` si el eval empata o mejora; `_DOC_TERMS` (pasada de documentos) sigue por términos.
+- **Estado actual (2026-12-30):** `mixto` — El camino pgvector está escrito detrás de `PLIEGO_FACTS_PAGINAS_PGVECTOR` (apagado): la pasada general puntúa cada página con la mejor cercanía de sus chunks a ocho consultas fijas por familia (`_CONSULTAS_FAMILIA`) y cae a los términos si no hay embeddings o la consulta falla; el log `fact_sheet_seleccion` dice qué camino usó. Código: que `extraer_criterios` pueda elegir las páginas por pgvector (hoy va siempre por términos). Medir, después: los pesos oficiales que encuentra con cada camino en los casos de `services/bateria_modelos.py`, sobre una base con embeddings. Código, al final: retirar `_TOPIC_TERMS`/`_TECH_TERMS` si empata o mejora; `_DOC_TERMS` (pasada de documentos) sigue por términos.
 - **Área:** services/rag/fact_sheet.py, services/rag/context.py
-- **Problema:** conviven dos nociones de «texto relevante del pliego»: la ficha puntúa páginas con términos escritos a mano y el chat y el resumen ordenan chunks con pgvector. Son dos selectores que mantener. No se enciende sin el golden (ítem anterior): cambiar qué páginas ve el modelo sin medir la ficha es una regresión silenciosa.
+- **Problema:** conviven dos nociones de «texto relevante del pliego»: la ficha puntúa páginas con términos escritos a mano y el chat y el resumen ordenan chunks con pgvector. Son dos selectores que mantener. No se enciende sin medirlo: cambiar qué páginas ve el modelo sin medir la ficha es una regresión silenciosa.
 - **Acceptance criteria:** un único camino de selección de contexto de pliegos parametrizado por caso de uso; `_TOPIC_TERMS`/`_TECH_TERMS` retirados; el eval de extracción igual o mejor que el baseline medido.
 - **Files de partida:** [services/rag/fact_sheet.py](../services/rag/fact_sheet.py), [services/rag/context.py](../services/rag/context.py), [db/repositories/documentos.py](../db/repositories/documentos.py)
 - **Riesgo:** medio — toca el camino que produce el dato más confiable del producto; por eso va detrás del eval.
@@ -488,7 +477,7 @@ _Sin ítems abiertos._
 ### [P2] Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación
 - **Estado actual (2026-12-30):** `mixto` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está en `draft`. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Propietario: responder las tres preguntas del RFC 2026-11-08. Código después: sobres congelados, catálogo de `type` y tabla de errores generada.
 - **Área:** api/routes/*, api/errors.py, scripts/check_api_convencion.py, docs/api-design.md
-- **Problema:** la API tiene claves para terceros (CU-14) y un SDK Python generado del OpenAPI, así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
+- **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
 - **Lo que propone el RFC 2026-11-08, por decidir:**
   - Los sobres congelados heredan de `Pagina[T]` sin cambiar lo que viaja, y el cursor queda como segunda forma aceptada.
   - Un catálogo cerrado de `type`, empezando por partir el 429 en `rate-limit-exceeded`, `budget-exhausted` y `quota-exceeded`.
@@ -603,7 +592,7 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — es el dato más sensible del producto.
 
 ### [P3] [Rendimiento 2026-09] Flecos de la rama de rendimiento
-- **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. El paso de `ci.yml` y los objetivos del bundle están en el ítem del marco común.
+- **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
   - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
@@ -628,14 +617,14 @@ _Sin ítems abiertos._
 - **Files de partida:** [scripts/run_gates.py](../scripts/run_gates.py), [tests/test_unit_run_gates.py](../tests/test_unit_run_gates.py), [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 - **Riesgo:** bajo — el único riesgo es dejar un gate fuera, y la lista explícita lo evita.
 
-### [P3] El marco común del dashboard pesa ~850 KB y el paso de CI del analizador de bundle no produce nada
-- **Estado actual (2026-12-01):** `propietario` — Las cuatro rutas grandes están en su objetivo. Propietario: fijar los siguientes objetivos, si los quiere, y dar el OK para cambiar en `ci.yml` el analizador a `next analyze --output`.
-- **Área:** web/src/components/layout/*, web/src/components/ui/*, .github/workflows/ci.yml (con OK del propietario)
-- **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React), y el paso «Bundle analyzer report» usa `@next/bundle-analyzer`, que con Turbopack no escribe informe: sube un artefacto vacío sin fallar.
+### [P3] El marco común del dashboard pesa ~850 KB
+- **Estado actual (2026-12-30):** `propietario` — Las cuatro rutas grandes están en su objetivo. Propietario: fijar los siguientes objetivos, si los quiere. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
+- **Área:** web/src/components/layout/*, web/src/components/ui/*
+- **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React).
 - **Medido el 2026-12-01:** /detalle 789.314 bytes, /resumen 824.965, /equipo 849.965 y /oportunidades/[id] 877.718.
 - **Palancas que quedan, medidas:** sonner (34,5 KB; `toast()` se importa en 68 módulos), los menús y popovers de Radix del marco (~25 KB, si se cargan al usarlos), el editor del ámbito de la barra (~8 KB) y, en la ficha, el Select del kit de presentación.
 - **Sin probar:** el tooltip propio que sustituyó al de Radix, con un lector de pantalla.
-- **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales) y el paso de CI cambiado a `next analyze --output`.
+- **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales).
 - **Files de partida:** [web/bundle-budget.json](../web/bundle-budget.json), [web/src/__tests__/first-load-diferido.test.ts](../web/src/__tests__/first-load-diferido.test.ts), [scripts/check_bundle_budget.py](../scripts/check_bundle_budget.py)
 - **Riesgo:** bajo.
 

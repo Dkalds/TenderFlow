@@ -127,8 +127,8 @@ def build_default_registry() -> list[ScheduledJob]:
             default_interval_minutes=1440,  # nocturno
             initial_offset_minutes=300,  # tras la ingesta diaria + scoring
             heavy=True,  # descarga de red + inferencia del modelo de embeddings
-            # El job de pliegos.yml tiene 110 min: los 10 de más son los pasos de schema.
-            timeout_seconds=100 * 60,
+            # El job de pliegos.yml tiene 165 min: los 10 de más son los pasos de schema.
+            timeout_seconds=155 * 60,
         ),
         # ── Light jobs (daemon threads) ───────────────────────────────
         ScheduledJob(

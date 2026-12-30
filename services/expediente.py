@@ -18,17 +18,19 @@ from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.licitaciones import LicitacionRepository, lotes_de
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from services.rag.ficha_vigente import fichas_vigentes
 
 __all__ = ["expediente_completo"]
 
 #: Lo que sale de la ficha del pliego. El modelo de LLM, la versión del extractor
 #: y el texto del último error son del pipeline: se quedan dentro.
-_CAMPOS_FICHA_PLIEGO = ("status", "extracted_at", "updated_at", "facts")
+_CAMPOS_FICHA_PLIEGO = {"status", "extracted_at", "updated_at", "facts"}
 
 
 def _ficha_del_pliego(id_externo: str) -> dict[str, object] | None:
-    ficha = TenderFactSheetsRepository().get(id_externo)
-    return None if ficha is None else {campo: ficha[campo] for campo in _CAMPOS_FICHA_PLIEGO}
+    fila = TenderFactSheetsRepository().get(id_externo)
+    ficha = fichas_vigentes({id_externo: fila}).get(id_externo) if fila else None
+    return ficha.model_dump(mode="json", include=_CAMPOS_FICHA_PLIEGO) if ficha else None
 
 
 def expediente_completo(id_externo: str) -> dict[str, Any] | None:

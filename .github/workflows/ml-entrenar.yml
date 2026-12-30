@@ -184,7 +184,7 @@ jobs:
             echo "::error::El candidato pasó el gate pero no hay artefacto que subir"
             exit 1
           fi
-          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          # shellcheck disable=SC2086 # rutas sin espacios, split intencional
           ls -lh $ARTEFACTOS
           for ruta in $ARTEFACTOS; do
             case "$ruta" in *.sha256) cat "$ruta"; echo ;; esac
@@ -210,9 +210,7 @@ jobs:
           # Actions dentro de `run:` se sustituye antes de que bash lea la línea.
           #
           # Tag fijo y nunca *latest* (`--latest=false`), como en
-          # el job `predictivos`, que normalmente ya la ha creado. La crea
-          # `github.token`, así que su `release: published` no dispara
-          # `release-sdk.yml`.
+          # el job `predictivos`, que normalmente ya la ha creado.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "No existe la Release $TAG; creándola"
             gh release create "$TAG" --title "ML Models" \
@@ -223,7 +221,7 @@ jobs:
           # contenido, así que no hay asset anterior que retirar y el de la
           # versión activa sigue en su sitio. `--clobber` solo puede reescribir
           # los mismos bytes; se conserva para que relanzar no falle.
-          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          # shellcheck disable=SC2086 # rutas sin espacios, split intencional
           gh release upload "$TAG" $ARTEFACTOS --clobber
           echo "Artefactos publicados en $TAG: $ARTEFACTOS"
 
@@ -328,9 +326,8 @@ jobs:
   #     el asset de la vN activa: `ml-scoring` bajaba vN+1 para la fila vN, el
   #     sha256 no cuadraba y `ModelArtifactMismatch` tumbaba el scoring cada día
   #     hasta que alguien activara la nueva;
-  #   - `release.yml` crea una *latest* nueva, sin assets de modelo, con cada
-  #     tag `v*`: publicar una versión de software dejaba al scoring sin
-  #     artefactos.
+  #   - una release de software pasa a ser *latest* sin assets de modelo:
+  #     publicarla dejaba al scoring sin artefactos.
   # Las versiones registradas antes, con nombre fijo, se siguen resolviendo: el
   # resolvedor busca por nombre en `ml-models`, en *latest* y en las Releases
   # más recientes.
@@ -367,28 +364,20 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
-      # Overrides de repositorio → $GITHUB_ENV, y SOLO si están definidos.
-      #
-      # Antes el step de reentrenamiento llevaba
-      # `ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL || 'warn' }}`. Ese literal no
-      # es un default: SUSTITUYE al de `config/settings.py` cuando la variable
-      # no está definida, que es el caso normal. Dos fuentes de verdad para el
-      # mismo valor, y gana la del YAML, que ningún test mira — el patrón ya
-      # costó dos incidentes (ver ml-scoring.yml). Así el default vigente es
-      # siempre el del código y la variable de repo lo pisa solo si alguien la
-      # define de verdad. Verificado por scripts/check_env_parity.py.
+      # Overrides de repositorio → $GITHUB_ENV, y solo los definidos: sin la variable
+      # manda el default de config/settings.py, no un literal del YAML. El porqué,
+      # en scripts/check_env_parity.py, que lo comprueba.
       - name: Exportar overrides de repositorio definidos
         env:
           IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
           IN_ML_PRED_AUTO_ACTIVATE: ${{ vars.ML_PRED_AUTO_ACTIVATE }}
         run: |
           set -u
-          if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
-            echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_ML_PRED_AUTO_ACTIVATE:-}" ]; then
-            echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"
-          fi
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
 
       # Emite `artefactos` (rutas separadas por espacio, ya con el sha256 en el
       # nombre, más su `.sha256`) por $GITHUB_OUTPUT. Sale vacío si ninguno de
@@ -419,9 +408,6 @@ jobs:
           set -euo pipefail
           # Tag fijo y nunca *latest* (`--latest=false`): una release de
           # software no la desplaza, y ella no le quita el puesto a ninguna.
-          # La crea `github.token`, así que su evento `release: published` no
-          # dispara `release-sdk.yml`: GitHub no encadena workflows por
-          # eventos de ese token.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "No existe la Release $TAG; creándola"
             gh release create "$TAG" --title "ML Models" \
@@ -431,7 +417,7 @@ jobs:
           # `--clobber` ya es inocuo: el nombre lleva el hash del contenido,
           # así que solo puede reescribir los mismos bytes. Se conserva para
           # que relanzar el workflow no falle por un asset que ya está.
-          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          # shellcheck disable=SC2086 # rutas sin espacios, split intencional
           gh release upload "$TAG" $ARTEFACTOS --clobber
           echo "Artefactos publicados en $TAG: $ARTEFACTOS"
 
@@ -522,23 +508,19 @@ jobs:
       # Emite `publicable` y `artefactos` (rutas separadas por espacio) en
       # $GITHUB_OUTPUT. Sale en verde con `publicable=false` cuando el gate
       # rechaza: es el mecanismo funcionando, no un fallo.
-      # Override de repositorio → $GITHUB_ENV, y SOLO si está definido.
-      #
-      # Antes esto era `ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL || 'warn' }}`
-      # en el `env:` del step de abajo. Ese literal no es un default: SUSTITUYE
-      # al de `config/settings.py` cuando la variable no está definida, que es
-      # el caso normal. Son dos fuentes de verdad para el mismo valor y gana la
-      # del YAML, que ningún test mira. En este repo ya costó un incidente
-      # documentado (el modelo EOL `deepseek-v4-pro` tumbando el lote entero de
-      # fichas), y `scripts/check_env_parity.py` lo bloquea desde entonces.
-      - name: Exportar overrides definidos
+      # Overrides de repositorio → $GITHUB_ENV, y solo los definidos: sin la variable
+      # manda el default de config/settings.py, no un literal del YAML. El porqué,
+      # en scripts/check_env_parity.py, que lo comprueba.
+      - name: Exportar overrides de repositorio definidos
         env:
-          VAR_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
+          IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
         run: |
           set -u
-          if [ -n "${VAR_ALERT_MIN_LEVEL:-}" ]; then
-            echo "ALERT_MIN_LEVEL=$VAR_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
-          fi
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
 
       - name: Train tech classifier
         id: train
@@ -629,7 +611,7 @@ jobs:
             echo "No hay releases publicadas; creando $TAG"
             gh release create "$TAG" --title "ML Models" --notes "Artefactos de modelo"
           fi
-          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          # shellcheck disable=SC2086 # rutas sin espacios, split intencional
           gh release upload "$TAG" $ARTEFACTOS --clobber
 
           # `gh release upload` sale 0 aunque el asset acabe con otro nombre

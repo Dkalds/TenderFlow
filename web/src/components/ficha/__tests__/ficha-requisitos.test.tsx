@@ -48,9 +48,13 @@ function ficha(status: string, facts: object | null) {
   };
 }
 
-function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; pliego?: unknown }) {
+function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; pliego?: unknown; documentos?: unknown }) {
   fetchWithAuth.mockImplementation((url: string) => {
-    const valor = url.includes("/condiciones-oficiales") ? respuestas.oficiales : respuestas.pliego;
+    const valor = url.includes("/condiciones-oficiales")
+      ? respuestas.oficiales
+      : url.endsWith("/documentos")
+        ? respuestas.documentos
+        : respuestas.pliego;
     if (valor === undefined) return new Promise(() => {});
     return valor instanceof Error ? Promise.reject(valor) : Promise.resolve(valor);
   });
@@ -105,14 +109,39 @@ describe("FichaRequisitos", () => {
     const criterios = await apartado("Criterios de adjudicación");
     expect(await within(criterios).findByText("Memoria técnica")).toBeInTheDocument();
     expect(within(criterios).getByText("45%")).toBeInTheDocument();
-    expect(within(criterios).getByText("Extraído del pliego, por revisar")).toBeInTheDocument();
+    expect(within(criterios).getByText("Extraído del pliego")).toBeInTheDocument();
     const solvencia = await apartado("Solvencia");
     expect(within(solvencia).getByText("Tres servicios similares")).toBeInTheDocument();
     expect(within(solvencia).getByText(/67\.200\s€/)).toBeInTheDocument();
     const garantias = await apartado("Garantías");
-    expect(
-      within(garantias).getByText("Sin datos del anuncio ni del pliego, cuya lectura quedó incompleta."),
-    ).toBeInTheDocument();
+    expect(within(garantias).getByText(/No localizado con certeza en el pliego\./)).toBeInTheDocument();
+  });
+
+  it("lo que no se localizó lleva al pliego vigente, y al técnico si no hay otro", async () => {
+    const doc = (id: number, tipo: string, extra: object = {}) => ({
+      id,
+      tipo,
+      uri: `https://placsp.example/${id}.pdf`,
+      status: "extracted",
+      ...extra,
+    });
+    pintar(<FichaRequisitos licitacion={lic()} />, {
+      oficiales: oficiales([]),
+      pliego: ficha("extracted", { award_criteria: [hecho({ name: "Precio", description: "x" })] }),
+      documentos: {
+        items: [
+          doc(1, "legal", { retirado_at: "2026-12-01" }),
+          doc(2, "legal", { uri: "javascript:alert(1)" }),
+          doc(3, "technical"),
+        ],
+      },
+    });
+    const garantias = await apartado("Garantías");
+    expect(await within(garantias).findByRole("link", { name: /Abrir el pliego técnico/ })).toHaveAttribute(
+      "href",
+      "https://placsp.example/3.pdf",
+    );
+    expect(within(await apartado("Criterios de adjudicación")).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("lo que trae el anuncio manda: del pliego solo sale lo que falta", async () => {
@@ -122,7 +151,9 @@ describe("FichaRequisitos", () => {
       ]),
       pliego: ficha("extracted", { award_criteria: [hecho({ name: "Precio según el pliego", description: "x" })] }),
     });
-    expect(await screen.findAllByText("Sin datos del anuncio ni del pliego.")).toHaveLength(2);
+    expect(await screen.findAllByText("Sin datos del anuncio. No localizado con certeza en el pliego.")).toHaveLength(
+      2,
+    );
     expect(screen.getByText("Oferta económica")).toBeInTheDocument();
     expect(screen.queryByText("Precio según el pliego")).not.toBeInTheDocument();
   });

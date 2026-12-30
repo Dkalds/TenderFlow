@@ -24,10 +24,10 @@ from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from services.go_no_go import evaluate
 from services.organizations import alcance_resuelto
 from services.pursuits_reglas import PursuitNotFoundError
+from services.rag.ficha_vigente import ficha_vigente
 from shared.dates import fecha_de_plazo, hoy_peninsular
 from shared.dto import OrganizationCapabilities
 from shared.tenant_context import tenant_scope
-from shared.tender_facts import TenderFactSheetRecord
 
 _repo = PursuitShareLinksRepository()
 _pursuit_repo = PursuitRepository()
@@ -192,11 +192,10 @@ def leer_dossier_compartido(token: str) -> DossierCompartido | None:
             if fila is None:
                 return None
             lic_id = str(fila["licitacion_id"])
-            raw_sheet = _sheets_repo.get(lic_id)
+            record = ficha_vigente(_sheets_repo.get(lic_id))
             cap_raw = OrganizationCapabilitiesRepository().get(org_id)
             oficiales = condiciones_oficiales(lic_id)
 
-    record = TenderFactSheetRecord.model_validate(raw_sheet) if raw_sheet else None
     capabilities = OrganizationCapabilities.model_validate(cap_raw)
     lote = fila.get("lote_numero")
     checklist = evaluate(

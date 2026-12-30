@@ -2,9 +2,8 @@
 
 Vivía en ``api/errors.py`` como modelo **y** como fábrica de respuestas, y por
 eso nunca llegó al esquema OpenAPI: ninguna ruta lo declaraba, así que el
-cliente generado (``web/src/generated/api.d.ts`` y el SDK de
-``release-sdk.yml``) no tenía un tipo de error que parsear, aunque en tiempo de
-ejecución todos los errores ya salían con esta forma. Aquí queda el dato; la
+cliente generado (``web/src/generated/api.d.ts``) no tenía un tipo de error que
+parsear, aunque en tiempo de ejecución todos los errores ya salían con esta forma. Aquí queda el dato; la
 respuesta HTTP sigue construyéndose en ``api/errors.py``, que es la capa que
 conoce Starlette. La convención entera está en ``docs/api-design.md``.
 
