@@ -81,6 +81,7 @@ from shared.tender_facts import (
     RequiredDocumentFact,
     TenderFactSheet,
     TenderFactSheetRecord,
+    WeightedCriterion,
 )
 
 log = get_logger(__name__)
@@ -922,6 +923,21 @@ def extraer_hechos(
     return _extraer_de_seleccion(pages, selected, licitacion_id=licitacion_id, model=model)
 
 
+def extraer_criterios(
+    pages: list[PaginaConCita], *, licitacion_id: str, model: str
+) -> list[WeightedCriterion]:
+    """Los criterios que ``model`` saca de un pliego, con la pregunta de producción.
+
+    Una sola de las dos llamadas de :func:`extraer_hechos`: la batería de modelos
+    (``services/bateria_modelos.py``) no mira la documentación por sobres.
+    """
+    selected = _select_pages(pages)
+    if not selected:
+        raise ValueError(_SIN_TEXTO)
+    facts, *_ = _extraer_pasada_general(pages, selected, licitacion_id=licitacion_id, model=model)
+    return facts.award_criteria
+
+
 def _persistir_extraccion(
     sheets: TenderFactSheetsRepository,
     licitacion_id: str,
@@ -982,9 +998,9 @@ def extract_fact_sheet(
     get_budget_guard().check()
 
     # Se resuelve aquí para que la fila guarde el modelo que de verdad extrajo.
-    from llm.disponibilidad import modelo_servido
+    from services.modelos_llm import modelo_para
 
-    model = modelo_servido(model)
+    model = modelo_para("fichas", model)
 
     try:
         extraccion = _extraer_de_seleccion(

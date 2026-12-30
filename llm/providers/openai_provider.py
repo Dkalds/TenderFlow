@@ -112,6 +112,8 @@ def stream(
     chat_template_kwargs: dict[str, Any] | None = None,
     stop: threading.Event | None = None,
     reasoning_effort: str | None = None,
+    esfuerzo_nim: str | None = None,
+    timeout: float | None = None,
 ) -> Iterator[str]:
     """Streaming OpenAI (o endpoint compatible) con retry y timeout.
 
@@ -138,6 +140,9 @@ def stream(
             reintenta como siempre.
         reasoning_effort: Solo para los modelos de razonamiento de OpenAI, que
             piden otros parámetros (``OPENAI_REASONING_EFFORT``).
+        esfuerzo_nim: ``reasoning_effort`` de los NIM que no se pueden apagar. Viaja
+            aparte del anterior porque esos conservan ``max_tokens`` y temperatura.
+        timeout: Segundos por petición; ``None`` usa ``_REQUEST_TIMEOUT``.
 
     Yields:
         Fragmentos de texto del modelo.
@@ -185,7 +190,7 @@ def stream(
             # de 30 s más 1 s + 2 s de backoff: ≈ 93 s.
             client = OpenAI(
                 api_key=api_key,
-                timeout=_REQUEST_TIMEOUT,
+                timeout=timeout or _REQUEST_TIMEOUT,
                 base_url=base_url,
                 max_retries=0,
             )
@@ -204,12 +209,17 @@ def stream(
                 stream_kwargs["reasoning_effort"] = reasoning_effort
             if usage_sink is not None:
                 stream_kwargs["stream_options"] = {"include_usage": True}
+            # `extra_body` es la vía del SDK de OpenAI para mandar campos que su
+            # propio esquema no conoce. Solo se añade si quien llama pasó algo: un
+            # `extra_body` vacío también viaja en el JSON y algunos gateways lo
+            # rechazan.
+            extra_body: dict[str, object] = {}
             if chat_template_kwargs:
-                # `extra_body` es la vía del SDK de OpenAI para mandar campos que
-                # su propio esquema no conoce. Solo se añade si quien llama pasó
-                # algo: un `extra_body` vacío también viaja en el JSON y algunos
-                # gateways lo rechazan.
-                stream_kwargs["extra_body"] = {"chat_template_kwargs": chat_template_kwargs}
+                extra_body["chat_template_kwargs"] = chat_template_kwargs
+            if esfuerzo_nim is not None:
+                extra_body["reasoning_effort"] = esfuerzo_nim
+            if extra_body:
+                stream_kwargs["extra_body"] = extra_body
             stream_obj = client.chat.completions.create(**stream_kwargs)
             output_chars = 0
             try:

@@ -196,23 +196,31 @@ def run(
         TecnologiaPliegoRepository,
     )
     from llm.budget import LLMBudgetExceeded, get_budget_guard
-    from llm.disponibilidad import modelo_servido
+    from llm.disponibilidad import anotar_respuesta
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from observability.ops_events import record_event
     from observability.runtime_metrics import pliego_tech_signal_total
-    from services.llm_tech_labeling import METHOD, classify_licitacion, signal_version
+    from services.llm_tech_labeling import (
+        METHOD,
+        PREFIJO_VERSION,
+        RespuestaVaciaError,
+        classify_licitacion,
+        signal_version,
+    )
+    from services.modelos_llm import modelo_para
     from services.tech_signal import merge_doc_signals
 
-    # Antes de listar lo pendiente, y no a mitad de lote: ``version`` lleva el
-    # modelo y decide qué está ya etiquetado.
-    model = modelo_servido(settings.LLM_TECH_LABELING_MODEL)
+    # Solo cambian juntos, tras una respuesta vacía: ``version`` guarda qué modelo respondió.
+    model = modelo_para("etiquetado", settings.LLM_TECH_LABELING_MODEL)
     version = signal_version(model)
     repo = TecnologiaPliegoRepository()
     guard = get_budget_guard()
 
     if muestra is None:
         pendientes = repo.list_metadata_pending_llm_signal(
-            signal_version=version, method=METHOD, limit=settings.LLM_TECH_LABELING_BATCH
+            prefijo_version=PREFIJO_VERSION,
+            method=METHOD,
+            limit=settings.LLM_TECH_LABELING_BATCH,
         )
     else:
         from services.ml.muestra_estratificada import repartir_cuotas
@@ -220,7 +228,7 @@ def run(
         tamanos = repo.tamanos_estratos_muestra()
         cuotas = repartir_cuotas(tamanos, muestra)
         pendientes = repo.list_muestra_pending_llm_signal(
-            cuotas=cuotas, semilla=semilla, signal_version=version, method=METHOD
+            cuotas=cuotas, semilla=semilla, prefijo_version=PREFIJO_VERSION, method=METHOD
         )
         counts["muestra"] = muestra
         counts["muestra_pendientes"] = len(pendientes)
@@ -255,6 +263,7 @@ def run(
         feedback_omitido_item = False
         try:
             clasificacion = classify_licitacion(lic, model=model)
+            anotar_respuesta(model, vacia=False)
             if clasificacion.scores:
                 status = "scored"
             elif clasificacion.sin_evidencia:
@@ -360,6 +369,10 @@ def run(
             counts["error"] += 1
             pliego_tech_signal_total.labels(method=METHOD, status="error").inc()
             log.warning("llm_tech_labeling_failed", licitacion_id=licitacion_id, error=str(exc))
+            if isinstance(exc, RespuestaVaciaError):
+                anotar_respuesta(model, vacia=True)
+                model = modelo_para("etiquetado", settings.LLM_TECH_LABELING_MODEL)
+                version = signal_version(model)
             continue
         procesadas.append(licitacion_id)
         if feedback_escrito_item:

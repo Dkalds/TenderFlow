@@ -44,6 +44,15 @@ def _catalog_url() -> str:
     return f"{base.rstrip('/')}/models"
 
 
+def leer_catalogo() -> set[str]:
+    """Los modelos que lista NVIDIA. Estar aquí no prueba que se sirvan."""
+    import requests
+
+    resp = requests.get(_catalog_url(), timeout=_CATALOG_TIMEOUT_SECONDS)
+    resp.raise_for_status()
+    return {str(item.get("id")) for item in resp.json().get("data", [])}
+
+
 def run() -> dict[str, Any]:
     """Devuelve el resultado del canary como un dict.
 
@@ -63,8 +72,6 @@ def run() -> dict[str, Any]:
     Un fallo de red no es un hallazgo: se reporta como ``error`` y no marca
     modelos como ausentes (fail-open, igual que el resto del scraper).
     """
-    import requests
-
     from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
     from llm.disponibilidad import sondear
 
@@ -82,10 +89,7 @@ def run() -> dict[str, Any]:
         return result
 
     try:
-        resp = requests.get(_catalog_url(), timeout=_CATALOG_TIMEOUT_SECONDS)
-        resp.raise_for_status()
-        payload = resp.json()
-        catalog = {str(item.get("id")) for item in payload.get("data", [])}
+        catalog = leer_catalogo()
     except Exception as exc:
         log.warning("llm_models_canary_fetch_failed", error=str(exc))
         result["error"] = str(exc)

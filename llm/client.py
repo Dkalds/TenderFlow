@@ -24,6 +24,7 @@ import time
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING
 
+from llm.catalogo import MARGEN_RAZONAMIENTO, es_candidato, familia_de
 from llm.prompts import ChatMessage, PromptMode, build_messages
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from observability.errores import ContadorDeErrores
@@ -144,9 +145,9 @@ DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # segundo NIM gratuito primero, después los de pago baratos.
 #
 # Los dos NIM comparten proveedor y key: cubren la retirada de un modelo, no una
-# caída de NVIDIA. Eso solo lo cubre poner OPENAI_API_KEY o ANTHROPIC_API_KEY,
-# y desde `llm/disponibilidad.py` esa clave respalda también la ficha, el
-# etiquetado y el guion (dentro de `LLM_BUDGET_*`).
+# caída de NVIDIA. Eso solo lo cubre poner OPENAI_API_KEY o ANTHROPIC_API_KEY, y
+# solo para el chat y los resúmenes: la ficha, el etiquetado y el guion usan
+# siempre un modelo de NVIDIA (ADR-044).
 FALLBACK_MODELS: list[str] = [
     DEFAULT_MODEL,
     "nvidia/nemotron-3.5-lightning-30b-a3b",
@@ -197,7 +198,14 @@ def chat_template_kwargs_for(model: str) -> dict[str, bool] | None:
     mandársela a OpenAI o a Anthropic es un 400.
     """
     kwargs = REASONING_TEMPLATE_KWARGS.get(model)
+    if kwargs is None and (familia := familia_de(model)):
+        kwargs = familia.kwargs or None
     return dict(kwargs) if kwargs is not None else None
+
+
+#: Lo que se espera a un candidato de ``llm/catalogo.py`` cuando nadie puede
+#: contestar por él (los trabajos por lotes): los hay que tardan 30 s en empezar.
+_ESPERA_CANDIDATO = 90.0
 
 
 # Límites de entrada
@@ -235,6 +243,19 @@ _PRICE_PER_MTOK: dict[str, tuple[float, float]] = {
     "gpt-6-luna": (0.10, 0.50),
     "claude-haiku-5-5": (0.10, 0.50),
 }
+
+
+def _precio_de(model: str) -> tuple[float, float] | None:
+    """Precio de ``model``; un NIM sin declarar cuenta con el más caro de NVIDIA.
+
+    Los estrena ``services/modelos_llm.py`` sin que nadie toque esta tabla, y uno
+    sin precio no alimentaba el presupuesto: gastaba sin que el tope lo viera.
+    """
+    if model in _PRICE_PER_MTOK:
+        return _PRICE_PER_MTOK[model]
+    if provider_for(model) != "nvidia":
+        return None
+    return max(p for m, p in _PRICE_PER_MTOK.items() if provider_for(m) == "nvidia")
 
 
 # ── Prometheus histogram (opcional — no falla si prometheus no está instalado) ─
@@ -324,8 +345,9 @@ def _record_usage(model: str, provider: str, usage: dict[str, int]) -> None:
                 exc_info=True,
             )
 
-    if model in _PRICE_PER_MTOK:
-        price_in, price_out = _PRICE_PER_MTOK[model]
+    precio = _precio_de(model)
+    if precio is not None:
+        price_in, price_out = precio
         cost = (input_tokens * price_in + output_tokens * price_out) / 1_000_000
         if cost_c is not None:
             try:
@@ -387,7 +409,7 @@ def _validate_request(
     Raises:
         ValueError: Si alguno de los parámetros es inválido.
     """
-    if model not in AVAILABLE_MODELS:
+    if model not in AVAILABLE_MODELS and not es_candidato(model):
         raise ValueError(
             f"Modelo '{model}' no disponible. Modelos soportados: {', '.join(AVAILABLE_MODELS)}"
         )
@@ -460,8 +482,12 @@ def _stream_single_model(
     messages: list[ChatMessage],
     max_tokens: int | None,
     stop: threading.Event | None = None,
+    timeout: float | None = None,
 ) -> Iterator[str]:
-    """Stream de UN modelo concreto, con instrumentación de latencia/uso."""
+    """Stream de UN modelo concreto, con instrumentación de latencia/uso.
+
+    ``timeout`` solo llega a los NIM; ``None`` deja el del provider.
+    """
     p = provider_for(model)
     t0 = time.monotonic()
     status = "ok"
@@ -496,8 +522,13 @@ def _stream_single_model(
             )
         elif p == "nvidia":
             # NVIDIA NIM reutiliza el proveedor OpenAI con su base_url propio.
+            from llm.providers.openai_provider import _MAX_TOKENS
             from llm.providers.openai_provider import stream as _stream_nvidia
 
+            familia = familia_de(model)
+            esfuerzo = familia.esfuerzo if familia else None
+            if esfuerzo:
+                max_tokens = (max_tokens or _MAX_TOKENS) + MARGEN_RAZONAMIENTO
             yield from _stream_nvidia(
                 system,
                 messages,
@@ -508,6 +539,8 @@ def _stream_single_model(
                 max_tokens=max_tokens,
                 chat_template_kwargs=chat_template_kwargs_for(model),
                 stop=stop,
+                esfuerzo_nim=esfuerzo,
+                timeout=timeout,
             )
         else:
             raise ValueError(f"Proveedor desconocido para modelo '{model}'")
@@ -551,6 +584,7 @@ def stream_llm_response(
     fallback: bool = True,
     stop: threading.Event | None = None,
     datos_calculados: str = "",
+    reservas: Sequence[str] = (),
 ) -> Iterator[str]:
     """Genera tokens LLM en streaming delegando al proveedor correcto.
 
@@ -559,7 +593,8 @@ def stream_llm_response(
         docs: Lista de dicts con claves ``id_externo``, ``titulo``,
               ``organo_contratacion``, ``importe``, ``estado``, ``descripcion``
               y opcionalmente ``chunks`` (fragmentos de pliego). Máximo 50.
-        model: Nombre del modelo. Debe estar en ``AVAILABLE_MODELS``.
+        model: Nombre del modelo. Debe estar en ``AVAILABLE_MODELS`` o ser de una
+            familia admitida (``llm/catalogo.py``).
         keywords: Palabras clave para el extracto contextual.
         history: Historial previo de la conversación (no incluye ``question``).
             Máximo 20 mensajes de 4000 chars; se sanea y trunca en
@@ -585,12 +620,14 @@ def stream_llm_response(
             timeout) conserva el comportamiento de siempre.
         datos_calculados: Cifras contadas en la base que acompañan a ``docs``
             en modo general (``services.investigador.cifras``).
+        reservas: Modelos que se intentan detrás de ``FALLBACK_MODELS``, con
+            ``fallback=True`` (``services.modelos_llm.aptos``).
 
     Yields:
         Fragmentos de texto del modelo a medida que llegan.
 
     Raises:
-        ValueError: Si ``model`` no está en ``AVAILABLE_MODELS``, o si
+        ValueError: Si ``model`` no es uno de los anteriores, o si
                     ``question``/``docs``/``history`` están fuera de rango.
         LLMBudgetExceeded: Si el presupuesto está agotado y
                     ``LLM_BUDGET_MODE=enforce`` (RFC llm-dependencia-gestionada).
@@ -622,7 +659,8 @@ def stream_llm_response(
 
     candidates = [model]
     if fallback:
-        candidates += [m for m in FALLBACK_MODELS if m != model]
+        candidates = list(dict.fromkeys([model, *FALLBACK_MODELS, *reservas]))
+    timeout = None if fallback or model in AVAILABLE_MODELS else _ESPERA_CANDIDATO
 
     last_error: Exception | None = None
     # Proveedores cuya key ya rechazó un candidato de esta misma petición: la
@@ -639,7 +677,9 @@ def stream_llm_response(
             continue
         emitted = False
         try:
-            for chunk in _stream_single_model(candidate, system, messages, max_tokens, stop):
+            for chunk in _stream_single_model(
+                candidate, system, messages, max_tokens, stop, timeout
+            ):
                 emitted = True
                 yield chunk
         except Exception as exc:

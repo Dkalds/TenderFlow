@@ -502,7 +502,7 @@ class TecnologiaPliegoRepository:
             return [str(row[0]) for row in rows]
 
     def list_metadata_pending_llm_signal(
-        self, *, signal_version: str, method: str = "llm_metadata", limit: int = 200
+        self, *, prefijo_version: str, method: str = "llm_metadata", limit: int = 200
     ) -> list[LicitacionPorEtiquetar]:
         """Licitaciones sin señal ``method`` vigente, con la metadata que basta
         para clasificarlas.
@@ -516,12 +516,12 @@ class TecnologiaPliegoRepository:
         Las más recientes primero: el valor de negocio está en el flujo
         entrante, y el backlog histórico se drena por detrás lote a lote.
 
-        Pendiente = sin fila de esta ``(method, signal_version)``, incluidos los
-        sentinels -- una licitación que el LLM ya declaró "sin tecnología"
+        Pendiente = sin fila de este ``method`` cuya ``signal_version`` empiece por
+        ``prefijo_version`` (la pregunta, sin el modelo que respondió), incluidos
+        los sentinels -- una licitación que el LLM ya declaró "sin tecnología"
         (``NO_SIGNAL_SENTINEL``) o cuyas etiquetas no sostuvieron su cita
         (``SIN_EVIDENCIA_SENTINEL``) cuenta como procesada y no se reintenta
-        hasta que se bumpee la versión (modelo o prompt nuevo): el mismo prompt
-        daría la misma respuesta.
+        hasta que cambie la pregunta.
         """
         with connect_read() as c:
             cur = c.execute(
@@ -531,11 +531,11 @@ class TecnologiaPliegoRepository:
                 "WHERE NOT EXISTS ("
                 "  SELECT 1 FROM licitacion_tecnologia_pliego p "
                 "  WHERE p.licitacion_id = l.id_externo AND p.method = %s "
-                "  AND p.signal_version = %s"
+                "  AND starts_with(p.signal_version, %s)"
                 ") "
                 "ORDER BY l.fecha_publicacion DESC NULLS LAST, l.id_externo "
                 "LIMIT %s",
-                (method, signal_version, max(1, min(int(limit), 5000))),
+                (method, prefijo_version, max(1, min(int(limit), 5000))),
             )
             return typed_rows(LicitacionPorEtiquetar, rows_to_dicts(cur))
 
@@ -556,7 +556,7 @@ class TecnologiaPliegoRepository:
         *,
         cuotas: Mapping[str, int],
         semilla: str,
-        signal_version: str,
+        prefijo_version: str,
         method: str = "llm_metadata",
     ) -> list[LicitacionPorEtiquetar]:
         """La muestra estratificada de F2 (spec §3.2), acotada a lo pendiente.
@@ -619,7 +619,7 @@ class TecnologiaPliegoRepository:
                 "WHERE NOT EXISTS ("
                 "  SELECT 1 FROM licitacion_tecnologia_pliego p "
                 "  WHERE p.licitacion_id = l.id_externo AND p.method = %(method)s "
-                "  AND p.signal_version = %(signal_version)s"
+                "  AND starts_with(p.signal_version, %(prefijo_version)s)"
                 ") "
                 "ORDER BY s.estrato, s.rango",
                 {
@@ -627,7 +627,7 @@ class TecnologiaPliegoRepository:
                     "cuotas": [int(v) for v in cuotas.values()],
                     "semilla": semilla,
                     "method": method,
-                    "signal_version": signal_version,
+                    "prefijo_version": prefijo_version,
                 },
             )
             return typed_rows(LicitacionPorEtiquetar, rows_to_dicts(cur))

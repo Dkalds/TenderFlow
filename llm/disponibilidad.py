@@ -11,6 +11,7 @@ llamada: quien llama pide el modelo servido, lo usa y lo guarda con su nombre.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable
 from typing import Literal
 
 from observability.logging import get_logger
@@ -101,6 +102,9 @@ def modelo_servido(model: str) -> str:
     lo traen los jobs encolados antes de retirarlo y las variables de entorno
     sin actualizar. Si nadie más está disponible devuelve ``model``, y la
     llamada real falla con su error de siempre.
+
+    El relevo es siempre de NVIDIA, aunque haya clave de otro proveedor: es el
+    único que usan los trabajos por lotes (ADR-044).
     """
     from llm.client import (
         AVAILABLE_MODELS,
@@ -112,16 +116,29 @@ def modelo_servido(model: str) -> str:
     ofrecido = model in AVAILABLE_MODELS
     if ofrecido and not provider_key_available(provider_for(model)):
         return model
-    for candidato in [*([model] if ofrecido else []), *(m for m in FALLBACK_MODELS if m != model)]:
+    cadena = [m for m in FALLBACK_MODELS if m != model and provider_for(m) == "nvidia"]
+    servido = primero_servido([model, *cadena] if ofrecido else cadena)
+    if servido is None:
+        return model
+    if servido != model:
+        log.error("llm_modelo_sustituido", pedido=model, usado=servido)
+    return servido
+
+
+def primero_servido(modelos: Iterable[str]) -> str | None:
+    """El primero de ``modelos`` que se puede usar ahora, o ``None``.
+
+    Pregunta a cada uno como mucho una vez por hora y proceso.
+    """
+    from llm.client import provider_for, provider_key_available
+
+    for candidato in modelos:
         if not provider_key_available(provider_for(candidato)):
             continue
         previo = _sondeos.get(candidato)
         if previo is None or time.monotonic() - previo[0] >= _TTL_SEGUNDOS:
             previo = (time.monotonic(), sondear(candidato))
             _sondeos[candidato] = previo
-        if previo[1] in ("unserved", "auth", "saturado"):
-            continue
-        if candidato != model:
-            log.error("llm_modelo_sustituido", pedido=model, usado=candidato)
-        return candidato
-    return model
+        if previo[1] not in ("unserved", "auth", "saturado"):
+            return candidato
+    return None

@@ -21,6 +21,7 @@ on:
       - Apply DB migrations (alembic)
       - Entrenar y publicar modelos ML
       - ML scoring predicciones
+      - Modelos de IA (probar y relevar)
       - Mutation sample
       - Operaciones manuales de datos
       - Pliegos (fetch \+ chunking \+ embeddings \+ fichas)

@@ -1,0 +1,96 @@
+name: Modelos de IA (probar y relevar)
+
+# Cada madrugada pregunta a NVIDIA si los modelos en uso siguen ahí, prueba los que
+# llevan una semana sin probarse y cambia el que haga falta (ADR-044,
+# docs/runbooks/modelos-ia.md). Lo que no cabe en una pasada sigue en la siguiente.
+
+on:
+  schedule:
+    # Entre las pasadas de las 04:23 y las 08:23 de `scrape-daily.yml` y antes de
+    # `pliegos.yml`: los tres gastan la misma cuota de NVIDIA.
+    - cron: "43 5 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modelos-ia
+  cancel-in-progress: false
+
+jobs:
+  probar:
+    name: Probar y relevar
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    # Preparación (~3) + generación (2 + 5) + preflight (3) + pasada (95).
+    timeout-minutes: 110
+    steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      # Los tres pasos que siguen son los de `reprocesos.yml` (ADR-041).
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          LOG_FORMAT: json
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/modelos-ia.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          uv pip install --system --require-hashes -r requirements.txt
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          LOG_FORMAT: json
+        run: python -m db.schema_revision
+
+      # 70 min de trabajo; el resto, para que con NVIDIA colgada dé tiempo a la última
+      # respuesta, a preguntar a otros modelos y a cerrar el relevo.
+      - name: Probar y relevar
+        timeout-minutes: 95
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          SCHEDULER_PLANE: actions
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          # El presupuesto de IA es el acumulado que comparten todos los procesos.
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          LOG_FORMAT: json
+        run: |
+          set -euo pipefail
+          if [ ! -f scheduler/jobs/modelos_ia.py ]; then
+            echo "::notice title=Sin pasada::El commit compatible con la BD aún no la trae: falta migrar."
+            exit 0
+          fi
+          python -m scheduler.jobs.modelos_ia --max-minutos 70

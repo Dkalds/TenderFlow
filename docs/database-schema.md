@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v236_documento_vectores`.
+Revisión Alembic aplicada: `v237_llm_modelos`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 32 | 282 | 48 |
-| **Total** | **124** | **1209** | **266** |
+| Otras | 33 | 292 | 49 |
+| **Total** | **125** | **1219** | **267** |
 
 ## Licitaciones y fuente
 
@@ -2092,6 +2092,25 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `uq_go_no_go_weights` (único)
+
+### `llm_modelos`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `modelo` | `text` | no |
+| `tarea` | `text` | no |
+| `estado` | `text` | no |
+| `medida` | `double precision` | sí |
+| `casos` | `integer` | no |
+| `latencia_s` | `double precision` | sí |
+| `motivo` | `text` | sí |
+| `evaluado_at` | `timestamp with time zone` | no |
+| `titular_desde` | `timestamp with time zone` | sí |
+| `referencia` | `double precision` | sí |
+
+Claves: `PRIMARY KEY (modelo, tarea)`
+
+Índices: `uq_llm_modelos_titular` (único)
 
 ### `mcp_audit_log`
 

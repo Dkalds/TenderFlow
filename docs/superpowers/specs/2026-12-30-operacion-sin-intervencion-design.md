@@ -95,6 +95,11 @@ Un correo de operación **informa**; ninguno pide una acción para que el sistem
 
 ### A · Modelos de IA que se relevan solos
 
+> **Hecho el 2026-12-30** ([ADR-044](../../adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)),
+> con dos cambios: `minimaxai` queda fuera por su licencia, y el examen de etiquetado usa los
+> casos de control de B (CPV oficial con el código borrado del pliego) sin esperar a ese lote.
+> Mientras un relevo acierte menos, A solo lo marca; exigir los dos lectores es de E.
+
 Va primero porque B y E necesitan dos lectores. NVIDIA ha retirado modelos seis veces
 en cinco meses, y cada relevo fue una persona probando candidatos.
 
