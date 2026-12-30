@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import type { LicitacionPublica } from "@/lib/publico-api";
-import { cn } from "@/lib/utils";
 import { plazoPresentacion, type Plazo } from "./plazo";
+
+// Sin `cn`: arrastra tailwind-merge (~30 KB) a las páginas públicas, que no lo llevan.
 
 interface PlazoServido {
   /** El que calculó el servidor: es el HTML que se hidrata y lo que queda sin JavaScript. */
@@ -38,7 +39,7 @@ export function PlazoEnFila({ cerrado, ...datos }: PlazoServido & { cerrado: str
       {plazo.resto && (
         <>
           {" · "}
-          <span className={cn("whitespace-nowrap", plazo.urgente && "text-foreground font-semibold")}>
+          <span className={`whitespace-nowrap ${plazo.urgente ? "text-foreground font-semibold" : ""}`}>
             {plazo.resto}
           </span>
         </>
@@ -56,7 +57,7 @@ export function PlazoEnFicha(datos: PlazoServido) {
       <dt className="text-muted-foreground text-sm">{plazo.vencido ? "Plazo cerrado" : "Fecha límite"}</dt>
       <dd className="tf-tnum mt-0.5 text-lg font-semibold">{plazo.fecha}</dd>
       {resto && (
-        <dd className={cn("text-sm first-letter:uppercase", plazo.urgente ? "font-semibold" : "text-muted-foreground")}>
+        <dd className={`text-sm first-letter:uppercase ${plazo.urgente ? "font-semibold" : "text-muted-foreground"}`}>
           {resto}
         </dd>
       )}

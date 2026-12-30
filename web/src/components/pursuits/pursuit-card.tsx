@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
-import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments";
+import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments-button";
 import {
   ChipPlazo,
   PursuitLoteBadge,

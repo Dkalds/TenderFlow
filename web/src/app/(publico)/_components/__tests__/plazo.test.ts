@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { plazoPresentacion } from "../plazo";
 
@@ -84,6 +84,13 @@ describe("plazoPresentacion", () => {
     expect(de("2026-08-27", madrugada)?.vencido).toBe(true);
     expect(de("2026-08-28", madrugada)).toMatchObject({ vencido: false, resto: "cierra hoy" });
     expect(de("2026-08-28", new Date("2026-08-27T23:59:00+02:00"))?.resto).toBe("cierra mañana");
+  });
+
+  it.each(["Asia/Tokyo", "America/Lima", "UTC"])("una fecha sin hora es el mismo día leída desde %s", (zona) => {
+    vi.stubEnv("TZ", zona);
+    expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe({ "Asia/Tokyo": -540, "America/Lima": 300, UTC: 0 }[zona]);
+    expect(de("2026-08-29T00:00:00")).toMatchObject({ fecha: "29 ago 2026", resto: "cierra mañana" });
+    vi.unstubAllEnvs();
   });
 
   it.each(["ADJ", "ANUL", "RES", "AGR", "EJEC", "ADJ "])(

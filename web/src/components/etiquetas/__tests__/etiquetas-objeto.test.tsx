@@ -20,6 +20,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 3,
 }));
 
+import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferidas";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 
 const Q4 = { id: 7, nombre: "Q4", color: "#2563eb" };
@@ -60,6 +61,17 @@ afterEach(() => {
 });
 
 describe("EtiquetasEditor", () => {
+  it("diferido, el primer clic lo abre aunque su popover aún no haya llegado", async () => {
+    stubApi([Q4]);
+    render(
+      <QueryClientProvider client={crearQueryClientDePrueba()}>
+        <EtiquetasEditorDiferido objetoTipo="cuenta" objetoId="3" aplicadas={[Q4]} descripcion="Soporte SAP" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Etiquetas de Soporte SAP" }));
+    expect(await screen.findByRole("checkbox", { name: "Q4" })).toBeChecked();
+  });
+
   it("marca las aplicadas; pulsar una la quita y pulsar otra la pone", async () => {
     const fetch = stubApi([Q4, URGENTE]);
     abrir([Q4]);

@@ -83,10 +83,14 @@ export function plazoPresentacion(
   lic: Pick<LicitacionPublica, "fecha_limite" | "estado">,
   ahora: Date = new Date(),
 ): Plazo | null {
-  const fecha = formatDate(lic.fecha_limite, "es-ES", ZONA_ES);
-  if (!lic.fecha_limite || fecha === EMPTY) return null;
-  const dias = diasHastaCierre(lic.fecha_limite, ahora);
-  const pasoSuHora = tieneHora(lic.fecha_limite) && Date.parse(lic.fecha_limite) <= ahora.getTime();
+  const conHora = lic.fecha_limite != null && tieneHora(lic.fecha_limite);
+  // Una fecha sola llega como medianoche sin zona, y el navegador la leería en la
+  // suya: al este de Madrid saldría el día anterior.
+  const limite = conHora ? lic.fecha_limite : lic.fecha_limite?.replace(/^(\d{4}-\d{2}-\d{2})T.*$/, "$1");
+  const fecha = formatDate(limite, "es-ES", ZONA_ES);
+  if (!limite || fecha === EMPTY) return null;
+  const dias = diasHastaCierre(limite, ahora);
+  const pasoSuHora = conHora && Date.parse(limite) <= ahora.getTime();
   const vencido = pasoSuHora || (dias !== null && dias < 0);
   const cerradoPorEstado = !vencido && estaCerrada(lic.estado?.trim());
   const cuenta = vencido || cerradoPorEstado ? null : dias;

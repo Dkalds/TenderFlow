@@ -214,7 +214,7 @@ export function ColaCierre({
 
       {/* El recuento puede tener minutos y la lista se filtra con la hora de ahora. */}
       {conLista && cierres.length === 0 && !recortada && (
-        <p className="text-tf-body text-muted-foreground">Las que quedaban acaban de cerrar.</p>
+        <p className="text-tf-body text-muted-foreground">No queda ninguna abierta en la lista.</p>
       )}
 
       {conLista &&

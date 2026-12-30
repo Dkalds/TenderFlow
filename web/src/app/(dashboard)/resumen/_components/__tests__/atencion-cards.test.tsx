@@ -279,7 +279,7 @@ describe("AtencionCards", () => {
         : new Promise(() => {}),
     );
     renderCards({ ...HOY, vencen_48h: 1 });
-    expect(await screen.findByText("Las que quedaban acaban de cerrar.")).toBeInTheDocument();
+    expect(await screen.findByText("No queda ninguna abierta en la lista.")).toBeInTheDocument();
     expect(screen.queryByText("Cerró ahora")).not.toBeInTheDocument();
   });
 

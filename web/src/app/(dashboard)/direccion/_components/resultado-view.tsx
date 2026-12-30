@@ -47,7 +47,6 @@ import { DireccionEsqueleto } from "./direccion-esqueleto";
 import { ObjetivoDireccion } from "./objetivo-direccion";
 import { PendientesResultado, PocosCierresEnVentana, SinBaseDireccion } from "./pendientes-direccion";
 import { PerdidasDireccion } from "./perdidas-direccion";
-import { RadarDireccion } from "./radar-direccion";
 import { SinPermisoDireccion } from "./sin-permiso";
 import { TarjetasDireccion, type EnlaceTarjeta } from "./tarjetas-direccion";
 import { TitularDireccion } from "./titular-direccion";
@@ -55,6 +54,9 @@ import { TitularDireccion } from "./titular-direccion";
 // Solo sale sin base de cierres.
 const HistorialPublico = dynamic(() => import("./historial-publico").then((modulo) => modulo.HistorialPublico), {
   loading: () => <PanelLoading height={160} />,
+});
+const RadarDireccion = dynamic(() => import("./radar-direccion").then((modulo) => modulo.RadarDireccion), {
+  loading: () => <PanelLoading height={260} />,
 });
 const ProbabilidadesDireccion = dynamic(
   () => import("./probabilidades-direccion").then((modulo) => modulo.ProbabilidadesDireccion),
