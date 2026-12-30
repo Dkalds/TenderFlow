@@ -34,6 +34,7 @@ dice a la ficha si un expediente está sin leer, leído y vacío, o roto:
   después de dejar la fila: la cola solo reintenta (con su backoff) lo que lanza,
   y la próxima pasada vuelve a encolar los ``error`` hasta el tope de
   ``expedientes_pendientes`` (``attempts``, v193); después, solo si cambia un acta.
+  Si es la plataforma la que no sirve el acta, el intento no cuenta para ese tope.
 
 El modelo es siempre el que se pasa (``settings.PLIEGO_FACTS_MODEL`` al encolar)
 y sin fallback de proveedor: la fila guarda ``model`` y un cambio silencioso la
@@ -48,7 +49,7 @@ from __future__ import annotations
 import json
 import threading
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from statistics import fmean
 from typing import TYPE_CHECKING, Final
@@ -65,7 +66,7 @@ from db.repositories.puntuaciones_acta import (
 )
 from db.repositories.pursuits import FilaActaEventRow, PursuitRepository
 from observability.logging import get_logger
-from services.jobs import TIPO_PUNTUACIONES_ACTA, enqueue
+from services.jobs import TIPO_PUNTUACIONES_ACTA, JobSinReintento, enqueue
 from services.normalization import fold_text, normalize_company
 from shared.dto import (
     CompetitiveCompanyActaCriterioDTO,
@@ -194,7 +195,9 @@ def extraer_puntuaciones(
     filas, y **relanza** para que la cola reintente. El resultado reemplaza
     siempre al anterior del expediente (``PuntuacionesActaRepository.guardar``).
     El ``error`` solo suma al tope de reencolado si ``ultimo_intento``: los
-    reintentos de la cola dentro de una pasada no lo agotan.
+    reintentos de la cola dentro de una pasada no lo agotan. Tampoco suma que la
+    plataforma no sirva ningún acta (:class:`JobSinReintento`: un intento por pasada):
+    nadie más las descarga, y con el tope agotado no se leerían cuando vuelva.
     """
     from services.modelos_llm import modelo_para
 
@@ -221,7 +224,7 @@ def extraer_puntuaciones(
             documentos_leidos=0,
             error_detail=str(exc)[:500],
             filas=[],
-            cuenta_intento=ultimo_intento,
+            cuenta_intento=ultimo_intento and not isinstance(exc, JobSinReintento),
         )
         raise
     log.info(
@@ -252,9 +255,18 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     )
     paginas = DocumentosRepository().list_pages_by_licitacion(licitacion_id, tipos=solo_actas)
     if not paginas:
-        motivo = _motivo_sin_texto(licitacion_id)
+        actas = [
+            fila
+            for fila in DocumentosRepository().list_by_licitacion(licitacion_id)
+            if fila.get("tipo") == TIPO_ACTA and not fila.get("sin_publicar")
+        ]
+        motivo = _motivo_sin_texto(actas)
         if motivo:
             return _Lectura("sin_tabla", 0, error_detail=motivo)
+        # shortcut: con otra acta ya leída no se llega aquí y el ``sin_tabla`` sí
+        # suma al tope; mirarlo también allí cuando PLACSP sirva algún acta.
+        if descarga.get("skipped") or any(fila.get("rechazado") for fila in actas):
+            raise JobSinReintento(f"La plataforma no deja descargar el acta ({descarga})")
         raise RuntimeError(f"No se pudo descargar ni leer el acta del expediente ({descarga})")
 
     documentos = len({pagina["documento_id"] for pagina in paginas})
@@ -298,21 +310,17 @@ def _leer_acta(licitacion_id: str, model: str) -> _Lectura:
     return _Lectura("sin_tabla", documentos, model, detalle)
 
 
-def _motivo_sin_texto(licitacion_id: str) -> str | None:
-    """Por qué el acta no tiene nada que leer, si ningún reintento lo va a cambiar.
+def _motivo_sin_texto(actas: Sequence[Mapping[str, object]]) -> str | None:
+    """Por qué las actas publicadas no tienen nada que leer, si ningún reintento lo cambia.
 
     Se lee el estado guardado de los documentos y no el recuento de la descarga:
     un acta ya marcada ``sin_texto`` no se vuelve a intentar y su recuento sale a
     cero (también tras subir ``EXTRACTION_VERSION`` o si el worker murió entre
     marcarla y guardar), y ``unsupported`` ni siquiera cuenta como ``sin_texto``.
-    Solo si hay actas publicadas y todas están en un estado terminal; con una
-    pendiente, en error o sin publicar, ``None``: eso sí es un fallo que reintentar.
+    Solo si hay alguna y todas están en un estado terminal; con una pendiente o en
+    error, ``None``: eso sí es un fallo que reintentar.
     """
-    estados = [
-        fila.get("status")
-        for fila in DocumentosRepository().list_by_licitacion(licitacion_id)
-        if fila.get("tipo") == TIPO_ACTA and not fila.get("sin_publicar")
-    ]
+    estados = [fila.get("status") for fila in actas]
     if not estados or any(estado not in _ESTADOS_SIN_TEXTO for estado in estados):
         return None
     return _SIN_TEXTO if "sin_texto" in estados else _NO_SOPORTADO

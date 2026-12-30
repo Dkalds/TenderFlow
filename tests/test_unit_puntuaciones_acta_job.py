@@ -19,7 +19,7 @@ import pytest
 from config.settings import settings
 from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
 from scheduler.worker import ejecutar_puntuaciones_acta
-from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job
+from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
 from services.puntuaciones_acta import (
     _MAX_ACTAS,
     _PREGUNTA_ACTA,
@@ -332,6 +332,31 @@ def test_extraer_sin_texto_todavia_lanza_y_deja_error(
     assert (guardado["status"], guardado["filas"]) == ("error", [])
     assert (guardado["model"], guardado["extraction_version"]) == (_MODELO, EXTRACTION_VERSION)
     assert "descargar" in guardado["error_detail"]
+
+
+@pytest.mark.parametrize(
+    ("recuento", "acta"),
+    [
+        # El circuito estaba abierto: no se llegó a pedir y la fila sigue ``pending``.
+        ({"skipped": 1}, _acta("pending")),
+        # Se pidió y el cortafuegos la rechazó.
+        ({"error": 1}, {**_acta("error"), "rechazado": True}),
+    ],
+    ids=["circuito_abierto", "rechazada"],
+)
+def test_extraer_plataforma_que_no_sirve_el_acta_no_gasta_el_tope_ni_se_repite(
+    entorno: _Entorno, recuento: dict[str, int], acta: dict[str, Any]
+) -> None:
+    """Solo este job baja las actas: si se rindiera, no se leerían cuando PLACSP las sirva."""
+    entorno.ensure.return_value = _NADA | {"attempted": 1} | recuento
+    entorno.docs.list_pages_by_licitacion.return_value = []
+    entorno.docs.list_by_licitacion.return_value = [acta]
+
+    with pytest.raises(JobSinReintento, match="no deja descargar"):
+        extraer_puntuaciones(_LIC, model=_MODELO, ultimo_intento=True)
+
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["cuenta_intento"]) == ("error", False)
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -246,6 +247,30 @@ def test_no_se_migra_si_alguien_desplego_a_mano_durante_la_espera(github, capsys
     github.run("deploy.yml", _COMMIT, [], created_at=_TRAS_EL_PLAN)
     assert esperar_plano_de_datos.main(orden) == 0
     assert capsys.readouterr().out == "superada=true\n"
+
+
+def test_que_ha_servido_produccion_en_los_ultimos_dias(github):
+    """Desde cuándo está algo en producción (ADR-047)."""
+    ahora = datetime(2026, 1, 20, tzinfo=UTC)  # el límite de 7 días es el día 13
+
+    def desplegar(workflow: str, commit: str, dia: int, job: Any, **campos: Any) -> None:
+        hora = f"2026-01-{dia}T10:00:00Z"
+        jobs = [job | {"completed_at": hora}]
+        github.run(workflow, commit, jobs, run_started_at=hora, created_at=hora, **campos)
+
+    def servidos() -> list[str] | None:
+        return entregas.en_produccion_desde("o/r", 7, ahora)
+
+    assert servidos() is None
+    viejo, malo, vuelta = _COMMIT, _SERVIDO, _OTRO
+    desplegar("entrega.yml", viejo, 11, _VERIFICADO[0])
+    desplegar("entrega.yml", malo, 12, _DESHECHO[0], conclusion="failure")
+    assert servidos() == [viejo]
+    # Una entrega de esta semana desciende de lo que servía; una vuelta a mano, no.
+    desplegar("entrega.yml", malo, 15, _VERIFICADO[0])
+    a_mano = f"Deploy de {vuelta} (vuelta atrás)"
+    desplegar("deploy.yml", malo, 16, _VERIFICADO[0], display_title=a_mano)
+    assert servidos() == [viejo, vuelta]
 
 
 # Un correo por motivo.

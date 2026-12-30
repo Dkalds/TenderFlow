@@ -111,6 +111,7 @@ _COLUMNAS_PUNTUACION = (
 # las que ``_PENDIENTES_SQL`` reencola, y vuelve a 0 con ``ok`` o ``sin_acta``.
 # ``suma`` es 0 en un ``error`` al que la cola aún le da otro intento: así cuenta
 # pasadas, no reintentos de la cola (un corte de un minuto no agota el tope).
+# También lo es si la plataforma no sirve el acta: se vuelve a pedir cada pasada.
 _UPSERT_EXTRACCION_SQL = (
     "INSERT INTO acta_extracciones "
     "(licitacion_id, status, extraction_version, model, documentos_leidos, error_detail, "
@@ -297,7 +298,8 @@ class PuntuacionesActaRepository:
         """Deja el expediente con esta lectura y estas puntuaciones, y nada más.
 
         ``cuenta_intento`` en ``False`` deja ``attempts`` como estaba: es el
-        ``error`` de un job al que la cola todavía va a reintentar.
+        ``error`` de un job al que la cola todavía va a reintentar, o el de un
+        acta que la plataforma no sirve.
 
         Una sola transacción: el estado de la extracción se inserta o se
         actualiza, y las puntuaciones del expediente se borran y se vuelven a

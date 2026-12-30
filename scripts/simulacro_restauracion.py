@@ -234,25 +234,35 @@ def comparar(origen: sql.Foto, restaurada: sql.Foto) -> list[str]:
     return fallos
 
 
-def servir_y_probar(destino: str) -> None:
-    """Arranca la API contra lo restaurado y le pasa el smoke de producción.
-
-    Sin credenciales: las rutas privadas se omiten, porque no se copian usuarios.
-    El proceso hereda solo lo que se le da aquí, sin ``DATABASE_URL`` del origen.
-    """
-    base = f"http://127.0.0.1:{_PUERTO_API}"
-    entorno = {
+def entorno_local(destino: str, raiz: Path = _RAIZ) -> dict[str, str]:
+    """Lo único que hereda un proceso que corre contra el destino: nada del origen."""
+    return {
         "PATH": os.environ["PATH"],
         "HOME": os.environ.get("HOME", "/tmp"),  # noqa: S108
-        "PYTHONPATH": str(_RAIZ),
+        "PYTHONPATH": str(raiz),
         "ENV": "dev",
         "APP_PROFILE": "api",
         "DATABASE_URL": destino,
     }
+
+
+def servir_y_probar(
+    destino: str,
+    raiz: Path = _RAIZ,
+    python: str = sys.executable,
+    smoke_env: Mapping[str, str] | None = None,
+) -> None:
+    """Arranca la API contra lo restaurado y le pasa el smoke de producción.
+
+    Sin credenciales las rutas privadas se omiten: el simulacro no copia usuarios.
+    ``raiz`` y ``python`` son el código y el intérprete con los que se sirve.
+    """
+    base = f"http://127.0.0.1:{_PUERTO_API}"
+    entorno = entorno_local(destino, raiz)
     with tempfile.TemporaryDirectory() as vacio:  # sin el `.env` de quien lo lance
         api = subprocess.Popen(
             [
-                sys.executable,
+                python,
                 "-m",
                 "uvicorn",
                 "api.app:app",
@@ -267,8 +277,8 @@ def servir_y_probar(destino: str) -> None:
         try:
             _esperar_api(api, f"{base}/api/v1/health/ready")
             smoke = subprocess.run(
-                [sys.executable, str(_RAIZ / "scripts" / "smoke_prod.py")],
-                env=entorno | {"SMOKE_BASE_URL": base},
+                [python, str(raiz / "scripts" / "smoke_prod.py")],
+                env=entorno | {"SMOKE_BASE_URL": base} | dict(smoke_env or {}),
                 timeout=300,
                 check=False,
             )

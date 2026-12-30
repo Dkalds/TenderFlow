@@ -40,6 +40,12 @@ tags: [adr]
   automerge de GitHub (`.claude/hooks/posttooluse_pr_automerge.py`). El ruleset de
   `master` exige ya todos los checks y estar al día, así que el motivo de descartarlo
   no se aplica a ellos. Renovate sigue fusionando lo suyo con sus reglas.
+- **Revisión (2026-12-30, quinta):** «Dependencias» la sustituye
+  [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md): las mayores, lo que carga modelos,
+  credenciales y la capa de BD también se podrán fusionar solos, con más antigüedad; hoy
+  «Reglas del PR» impide que Renovate fusione nada. Cada
+  migración se ensaya en una copia antes de aplicarse, y una no aditiva declara cuál
+  la preparó.
 
 ---
 

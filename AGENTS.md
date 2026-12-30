@@ -160,9 +160,9 @@ cumple, no se hace: se abre una issue que diga qué falta.
 | Acción | Condición |
 |---|---|
 | Migración aditiva | `python scripts/clasificar_migracion.py` la da por aditiva y `upgrade` + `downgrade` corren en el Postgres local |
-| Migración no aditiva | RFC (§5), aprobado por el propietario si destruye datos; el código desplegado ya no usa lo que se quita; `upgrade` y `downgrade` ensayados con filas; copia de Supabase del mismo día. Solo entonces se lanza `migrate.yml` |
+| Migración no aditiva | RFC (§5), aprobado por el propietario si destruye datos; el código desplegado ya no usa lo que se quita, y la migración que lo preparó (`PREPARADA_POR`) lleva 7 días en producción; `upgrade` y `downgrade` ensayados con filas; copia de Supabase del mismo día. Solo entonces se lanza `migrate.yml`, que la ensaya antes en una copia ([ADR-047](docs/adr/ADR-047-ampliar-contraer-y-ensayar.md)) |
 | Workflows | Los tests `test_unit_workflow*` en verde, permisos mínimos y ningún secreto en un paso que ejecute código de un PR |
-| Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR |
+| Dependencias | Lock regenerado (`make lock`), auditoría de CI en verde y el motivo en el PR. Un PR de Renovate lo fusiona una persona: «Reglas del PR» le exige la revisión escrita |
 | Borrar un test | Se borra con el código que probaba, y el PR lo nombra. Relajar uno para que pase, nunca |
 | Abrir PR e issues, cerrar los propios | Con la plantilla y la revisión de `revisor` escrita. Ni el PR ni sus commits llevan firma de Claude |
 | Fusionar un PR propio | Un hook activa el automerge al abrirlo: GitHub lo fusiona con los checks obligatorios en verde y al día con `master`. Con hallazgos sin resolver, o si el usuario quiere verlo antes, se abre en borrador |
