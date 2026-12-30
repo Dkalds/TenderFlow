@@ -10,14 +10,17 @@ No es otro plano de orquestación (ADR-012): no ejecuta ningún job ni abre la
 ingesta, solo encola en Actions el turno que falta. Quien corre es siempre Actions,
 y un workflow deshabilitado allí no se relanza.
 
-- Lo arranca el lifespan de ``api/app.py`` si hay ``VIGIA_TURNOS_GITHUB_TOKEN``.
-  Sin él deja una línea de log y manda el rescate horario.
+- Lo arranca el lifespan de ``api/app.py`` si hay con qué entrar en GitHub: la App
+  (``VIGIA_TURNOS_APP_ID`` y ``VIGIA_TURNOS_APP_PRIVATE_KEY``) o, sin ella, el token
+  personal. Sin nada deja una línea de log y manda el rescate horario.
+- Con la App cada ronda pide su token, que vale una hora. Si falla no se cae al
+  personal en silencio: la ronda cuenta como fallida y el healthcheck lo dice.
 - Dos procesos a la vez (un despliegue) no encolan dos veces: cada ronda toma el
   lock ``vigia_turnos`` y no lo suelta, así que vale por la ronda entera.
 - Cada ronda deja su marca en ``registros_mantenimiento``, las fallidas aparte. El
-  healthcheck avisa si la última buena se queda vieja (token caducado, GitHub
-  inaccesible, la API parada) o si fallan todas desde el principio (token mal
-  puesto).
+  healthcheck avisa si la última buena se queda vieja (credencial retirada o
+  caducada, GitHub inaccesible, la API parada) o si fallan todas desde el principio
+  (credencial mal puesta).
 """
 
 from __future__ import annotations
@@ -25,13 +28,16 @@ from __future__ import annotations
 import os
 import socket
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from db import registros_mantenimiento
 from db.job_locks import acquire
 from observability.logging import get_logger
 from observability.ops_events import flush_events
 from scheduler.rescate_turnos import rescatar, umbrales_del_vigia
+from shared.github_actions import token_de_instalacion
 
 log = get_logger(__name__)
 
@@ -51,9 +57,9 @@ _ESPERA_AL_PARAR_S = 5.0
 class VigiaTurnos:
     """El bucle. :meth:`detener` lo despierta y espera a que acabe lo que hace."""
 
-    def __init__(self, *, repo: str, token: str, minutos: int) -> None:
+    def __init__(self, *, repo: str, pedir_token: Callable[[], str], minutos: int) -> None:
         self._repo = repo
-        self._token = token
+        self._pedir_token = pedir_token
         self._segundos = minutos * 60
         self._holder = f"{socket.gethostname()}:{os.getpid()}"
         self._parar = threading.Event()
@@ -76,7 +82,7 @@ class VigiaTurnos:
             umbrales_del_vigia(momento),
             repo=self._repo,
             ref=_REF,
-            token=self._token,
+            token=self._pedir_token(),
             ahora=lambda: momento,
         )
         if not ok:
@@ -116,18 +122,28 @@ def arrancar_en_hilo() -> VigiaTurnos | None:
         except Exception as exc:
             log.warning("vigia_turnos_marca_sin_borrar", error=str(exc)[:200])
         return None
+    repo = settings.VIGIA_TURNOS_REPO
+    app_id = settings.VIGIA_TURNOS_APP_ID.strip()
+    clave = settings.VIGIA_TURNOS_APP_PRIVATE_KEY.get_secret_value().strip()
     # Pegado con un salto de línea, `http.client` lo imprimiría entero en su error.
     token = settings.VIGIA_TURNOS_GITHUB_TOKEN.get_secret_value().strip()
-    if not token:
+    pedir_token: Callable[[], str]
+    if app_id and clave:
+        credencial = "app"
+        pedir_token = partial(token_de_instalacion, repo, app_id=app_id, clave_pem=clave)
+    elif token:
+        credencial = "token"
+        pedir_token = lambda: token  # noqa: E731 -- el mismo hueco que la App
+    else:
         log.warning(
             "vigia_turnos_sin_token",
-            falta="VIGIA_TURNOS_GITHUB_TOKEN",
+            falta="VIGIA_TURNOS_APP_ID y VIGIA_TURNOS_APP_PRIVATE_KEY",
             respaldo="rescate-turnos.yml",
         )
         return None
-    vigia = VigiaTurnos(
-        repo=settings.VIGIA_TURNOS_REPO, token=token, minutos=settings.VIGIA_TURNOS_MINUTOS
-    )
+    vigia = VigiaTurnos(repo=repo, pedir_token=pedir_token, minutos=settings.VIGIA_TURNOS_MINUTOS)
     vigia.arrancar()
-    log.info("vigia_turnos_arrancado", cada_minutos=settings.VIGIA_TURNOS_MINUTOS)
+    log.info(
+        "vigia_turnos_arrancado", cada_minutos=settings.VIGIA_TURNOS_MINUTOS, credencial=credencial
+    )
     return vigia

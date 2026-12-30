@@ -13,8 +13,8 @@ import type { RadarProxima, RadarProximasConsola } from "@/app/(dashboard)/radar
  * prevista cuando existe** y que dice **«sin fecha» cuando no**.
  *
  * La cuarta cosa que se fija —y que no está en el criterio pero sí en la
- * realidad del dato— es el estado vacío: esta bandeja va a estar vacía casi
- * siempre, así que tiene que explicar por qué en vez de parecer una avería.
+ * realidad del dato— es el estado vacío: esta bandeja puede estar vacía sin que
+ * nada falle, así que tiene que explicar por qué en vez de parecer una avería.
  */
 
 function proxima(overrides: Partial<RadarProxima> = {}): RadarProxima {
@@ -119,7 +119,7 @@ describe("RadarProximas", () => {
     renderBandeja({ items: [], total: 0, conFechaPrevista: 0 }, verBandeja);
 
     expect(screen.getByText(/Ninguna compra anunciada por ahora/)).toBeInTheDocument();
-    expect(screen.getByText(/es lo habitual, no un fallo de carga/i)).toBeInTheDocument();
+    expect(screen.getByText(/es voluntario para el órgano.*No es un fallo de carga/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver las licitaciones abiertas" }));
     expect(verBandeja).toHaveBeenCalledOnce();
   });

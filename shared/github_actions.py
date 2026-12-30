@@ -11,7 +11,8 @@ relanza los turnos programados que GitHub descarta.
 
 Requiere un token con ``actions: write``. El de ``github.token`` vale: los
 eventos que provoca ese token no encadenan workflows, con dos excepciones
-documentadas, y ``workflow_dispatch`` es una de ellas.
+documentadas, y ``workflow_dispatch`` es una de ellas. Fuera de Actions lo da
+:func:`token_de_instalacion`, a nombre de una GitHub App.
 
 El transporte es el de ``shared.outbound_http`` —HTTPS con DNS pinning y
 allowlist de host—, el mismo que usa ``shared.release_assets``.
@@ -19,6 +20,7 @@ allowlist de host—, el mismo que usa ``shared.release_assets``.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from collections.abc import Mapping
@@ -72,6 +74,61 @@ def _leer(ruta: str, token: str) -> bytes:
     with _pedir("GET", ruta, headers=_headers(token)) as response:
         response.raise_for_status()
         return b"".join(response.iter_content())
+
+
+def _b64url(datos: bytes) -> str:
+    return base64.urlsafe_b64encode(datos).rstrip(b"=").decode()
+
+
+def _jwt_de_app(app_id: str, clave_pem: str) -> str:
+    """El JWT RS256 con el que una GitHub App se identifica: vale nueve minutos."""
+    # Import perezoso: solo la API con la App instalada firma aquí.
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    clave = serialization.load_pem_private_key(clave_pem.encode(), password=None)
+    if not isinstance(clave, rsa.RSAPrivateKey):
+        raise ValueError("la clave de la App no es RSA")
+    ahora = int(datetime.now(UTC).timestamp())
+    # Un minuto atrás por si el reloj va adelantado, como recomienda GitHub.
+    cuerpo = {"iat": ahora - 60, "exp": ahora + 480, "iss": app_id}
+    firmado = ".".join(
+        _b64url(json.dumps(parte).encode()) for parte in ({"alg": "RS256", "typ": "JWT"}, cuerpo)
+    )
+    firma = clave.sign(firmado.encode(), padding.PKCS1v15(), hashes.SHA256())
+    return f"{firmado}.{_b64url(firma)}"
+
+
+def token_de_instalacion(repo: str, *, app_id: str, clave_pem: str) -> str:
+    """Token de una hora de la GitHub App instalada en ``repo``.
+
+    Se pide solo para ese repositorio y solo con ``actions: write``, aunque la
+    instalación tuviera más. **Nunca lanza**: devuelve ``""`` y deja el motivo en
+    el log, sin la clave.
+    """
+    if not _REPO_RE.fullmatch(repo) or not app_id or not clave_pem:
+        log.warning("github_app_token_sin_datos")
+        return ""
+    paso = "firma"
+    try:
+        # Una variable de entorno de una sola línea trae el PEM con `\n` literales.
+        jwt = _jwt_de_app(app_id.strip(), clave_pem.replace("\\n", "\n").strip())
+        paso = "instalacion"
+        instalacion = int(json.loads(_leer(f"repos/{repo}/installation", jwt))["id"])
+        paso = "token"
+        cuerpo = {"repositories": [repo.split("/")[1]], "permissions": {"actions": "write"}}
+        with _pedir(
+            "POST",
+            f"app/installations/{instalacion}/access_tokens",
+            headers={**_headers(jwt), "Content-Type": "application/json"},
+            body=json.dumps(cuerpo).encode(),
+        ) as response:
+            response.raise_for_status()
+            return str(json.loads(b"".join(response.iter_content()))["token"])
+    except Exception as exc:
+        # Solo la clase: el mensaje de un parser puede citar lo que leía.
+        log.warning("github_app_token_fallido", paso=paso, error=type(exc).__name__)
+        return ""
 
 
 #: Runs que mira :func:`ultimo_run` al buscar por job. Cada uno cuesta una

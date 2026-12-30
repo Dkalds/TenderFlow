@@ -25,6 +25,7 @@ on:
       - Mutation sample
       - Operaciones manuales de datos
       - Pliegos (fetch \+ chunking \+ embeddings \+ fichas)
+      - Recuperar contraseña (prueba semanal)
       - Reprocesos nocturnos (reglas nuevas sobre datos guardados)
       - Rescate de turnos programados
       - Scrape PLACSP bulk (refresh de N meses — manual)
