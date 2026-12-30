@@ -85,6 +85,17 @@ otro worker lo vuelve a tomar. La consecuencia es **at-least-once**: un job
 puede ejecutarse dos veces, así que todo handler es idempotente o declara por
 qué no puede serlo. No se promete exactly-once.
 
+**Revisión 2026-12-30: la parada ordenada no espera al TTL.** Al parar, uvicorn
+da 8 s a las peticiones abiertas; después el consumidor deja de reclamar, da
+12 s al job en curso y, si no acaba, lo suelta (`Worker.esperar`): lo toma la
+instancia nueva, que en Render ya está viva. Antes se quedaba `running` hasta
+los 15 minutos del TTL, que sigue siendo la red para un proceso que muere sin
+avisar. El intento cortado cuenta, y si era el último el job queda `failed`:
+`solicitud_acceso` lo mira para saber si es un reintento, y sin él un job que no
+acaba nunca volvería a la cola sin fin. Un
+`despacho_eventos` cortado a mitad de un canal no lo entrega al retomarse, porque
+la reserva del canal dura 5 minutos: sale en el despacho siguiente.
+
 ### D. `BackgroundTasks` queda para efectos triviales
 
 Sellar `last_used`, mandar un email suelto. Nada cuya pérdida el usuario note.

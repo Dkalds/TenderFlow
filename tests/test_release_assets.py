@@ -186,8 +186,8 @@ def test_download_checksum_sidecar_usa_el_nombre_co_ubicado(tmp_path) -> None:
 
 # ── Localizar el asset entre Releases (2026-09) ─────────────────────────────
 #
-# Solo se miraba *latest*, y `release.yml` crea una *latest* nueva —sin assets
-# de modelo— con cada tag `v*`: publicar software dejaba al scoring sin
+# Solo se miraba *latest*, y una release de software pasa a serlo sin assets
+# de modelo: publicar software dejaba al scoring sin
 # artefactos. Orden vigente: tag fijo `ml-models` → *latest* → recientes.
 
 _API = "https://api.github.com/repos/Dkalds/TenderFlow/releases"
@@ -269,7 +269,7 @@ def test_sin_release_fija_todavia_cae_a_latest() -> None:
 
 
 def test_un_asset_viejo_se_encuentra_aunque_su_release_ya_no_sea_latest() -> None:
-    """El caso de `release.yml`: una release de software pasa a *latest*.
+    """Una release de software pasa a *latest*.
 
     Es también la compatibilidad con las filas de nombre fijo: su
     ``baja_model.pkl`` se subió a lo que entonces era *latest* y se sigue

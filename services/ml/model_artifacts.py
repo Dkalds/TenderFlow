@@ -138,9 +138,9 @@ def _download_release_asset(asset_name: str, dest: Path) -> bool:
     Se busca por nombre exacto en la Release de tag fijo ``ml-models``, luego
     en *latest* y luego en las más recientes
     (``shared.release_assets.locate_release_asset``). Hasta 2026-09 solo se
-    miraba *latest*, y ``release.yml`` crea una *latest* nueva, sin assets de
-    modelo, con cada tag ``v*``: publicar una versión de software dejaba al
-    scoring sin artefactos hasta el siguiente reentrenamiento.
+    miraba *latest*, y una Release de software pasa a ser *latest* sin assets de
+    modelo: publicarla dejaba al scoring sin artefactos hasta el siguiente
+    reentrenamiento.
 
     El transporte es el de ``shared.release_assets`` —HTTPS con DNS pinning,
     allowlist por salto y sin reenviar el ``Authorization`` al CDN—, el mismo

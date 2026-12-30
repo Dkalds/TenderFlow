@@ -426,7 +426,9 @@ class _ColaCaducada:
         self.filas = filas
         self.jobs = jobs
 
-    def reclamar_caducados(self, *, ttl_segundos: int, max_intentos: int) -> list[Any]:
+    def reclamar_caducados(
+        self, *, ttl_segundos: int, max_intentos: int, worker_ids: list[str] | None = None
+    ) -> list[Any]:
         return self.filas
 
     def obtener(self, job_id: int) -> dict[str, Any] | None:

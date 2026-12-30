@@ -157,12 +157,7 @@ correo se repite, el error va en el correo y necesita código.
 
 ## Lo que sigue a mano, y por qué
 
-En `operaciones-datos.yml`:
+En `operaciones-datos.yml`, `historico-agregadas`, que es de una sola vez.
 
-- `purga-pscp` borra filas.
-- `partir-adjudicatarios-pscp`, `historico-agregadas` y `alertas-por-defecto` son de
-  una sola vez.
-
-`backfill-fechas-ts`, `backfill-adj-normalizado`, `reingesta-pscp` y `scrape-bulk.yml`
-hacen a mano lo que ya hacen solos los reprocesos. Quedan para no esperar a la noche o
-para acotar los meses.
+`backfill-fechas-ts`, `reingesta-pscp` y `scrape-bulk.yml` hacen a mano lo que ya hacen
+solos los reprocesos. Quedan para no esperar a la noche o para acotar los meses.

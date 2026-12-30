@@ -47,6 +47,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Quitar `ENV` del entorno cloud «Tenderflow» de Claude Code: es la única variable de producción que queda y una sesión no puede tocarla, y ampliar `permissions.allow` de `.claude/settings.json` — [Harness de agentes: entorno cloud sin producción y allow-list (acción del propietario)](#p2-harness-de-agentes-entorno-cloud-sin-producción-y-allow-list-acción-del-propietario)
 - Antes de activar Microsoft (aplazado por el plan 2026-10): anotar con fecha el valor de `OAUTH_MICROSOFT_CLIENT_ID` en Render (vacío = apagado), añadir `email` y `xms_edov` como claims opcionales del ID token en Entra ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3) y probar un login real sin `oidc_id_token_email_not_verified` en el log. Sin el claim, nadie entra con Microsoft.
+- Borrar el secret `TEST_PYPI_TOKEN`, si existe: lo usaba solo `release-sdk.yml`, que ya no está. `gh secret delete TEST_PYPI_TOKEN --repo Dkalds/TenderFlow`, y revocar el token en <https://test.pypi.org/manage/account/>.
 - OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento). Y OK para `.secrets.baseline`, para poner al día `.impeccable/design.json` (paleta anterior a la de `DESIGN.md` del 2026-12-30; solo lo usa el panel en vivo de Impeccable), porque `detect-secrets` toma su huella por secreto: `/impeccable document` y después `detect-secrets scan --baseline .secrets.baseline`.
 
 **Infraestructura y pagos**
@@ -249,7 +250,7 @@ _Sin ítems abiertos._
   - **Alertas de competidores anteriores a v129** (sin `user_id`): siguen yendo al correo guardado.
   - **Punto 14:** los recordatorios de plazo saltan en cada ventana cruzada. **Punto 26:** el bulk recorre de lo más nuevo a lo más antiguo.
   - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
-  - Si el SDK sale del spec público, y qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
+  - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar `api/model_cache.py` y la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
@@ -474,7 +475,7 @@ _Sin ítems abiertos._
 ### [P2] Fijar la convención de la API pública antes de más consumidores: idioma, errores y una sola paginación
 - **Estado actual (2026-12-30):** `mixto` — Parte compatible hecha; el [RFC 2026-11-08](rfc/2026-11-08-rfc-convencion-api-lo-incompatible.md) está en `draft`. Código desde el **2027-01-15**: borrar las cuatro operaciones que retira el [RFC 2026-09-06](rfc/2026-09-06-rfc-retirada-endpoints-analitica.md) (`/analytics/compare-periods`, `/analytics/resumen/sankey`, `/analytics/resumen/top` y el listado por offset de `/licitaciones`); antes, `scripts/smoke_prod.py` tiene que dejar de usar la última. Propietario: responder las tres preguntas del RFC 2026-11-08. Código después: sobres congelados, catálogo de `type` y tabla de errores generada.
 - **Área:** api/routes/*, api/errors.py, scripts/check_api_convencion.py, docs/api-design.md
-- **Problema:** la API tiene claves para terceros (CU-14) y un SDK Python generado del OpenAPI, así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
+- **Problema:** la API tiene claves para terceros (CU-14), así que la superficie es contrato: cada consumidor externo nuevo hace más caro cambiarla. La convención está escrita en [api-design.md](api-design.md) y el ratchet `make check-api-convencion` impide salidas nuevas; lo heredado que la incumple es incompatible y espera al RFC.
 - **Lo que propone el RFC 2026-11-08, por decidir:**
   - Los sobres congelados heredan de `Pagina[T]` sin cambiar lo que viaja, y el cursor queda como segunda forma aceptada.
   - Un catálogo cerrado de `type`, empezando por partir el 429 en `rate-limit-exceeded`, `budget-exhausted` y `quota-exceeded`.
@@ -589,7 +590,7 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — es el dato más sensible del producto.
 
 ### [P3] [Rendimiento 2026-09] Flecos de la rama de rendimiento
-- **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. El paso de `ci.yml` y los objetivos del bundle están en el ítem del marco común.
+- **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
   - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
@@ -614,14 +615,14 @@ _Sin ítems abiertos._
 - **Files de partida:** [scripts/run_gates.py](../scripts/run_gates.py), [tests/test_unit_run_gates.py](../tests/test_unit_run_gates.py), [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 - **Riesgo:** bajo — el único riesgo es dejar un gate fuera, y la lista explícita lo evita.
 
-### [P3] El marco común del dashboard pesa ~850 KB y el paso de CI del analizador de bundle no produce nada
-- **Estado actual (2026-12-01):** `propietario` — Las cuatro rutas grandes están en su objetivo. Propietario: fijar los siguientes objetivos, si los quiere, y dar el OK para cambiar en `ci.yml` el analizador a `next analyze --output`.
-- **Área:** web/src/components/layout/*, web/src/components/ui/*, .github/workflows/ci.yml (con OK del propietario)
-- **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React), y el paso «Bundle analyzer report» usa `@next/bundle-analyzer`, que con Turbopack no escribe informe: sube un artefacto vacío sin fallar.
+### [P3] El marco común del dashboard pesa ~850 KB
+- **Estado actual (2026-12-30):** `propietario` — Las cuatro rutas grandes están en su objetivo. Propietario: fijar los siguientes objetivos, si los quiere. El analizador ya no corre en CI (con Turbopack subía un artefacto vacío): para mirar qué pesa, `next analyze --output` en local.
+- **Área:** web/src/components/layout/*, web/src/components/ui/*
+- **Problema:** casi todo lo que carga una ruta es el marco común (453 KB son Next y React).
 - **Medido el 2026-12-01:** /detalle 789.314 bytes, /resumen 824.965, /equipo 849.965 y /oportunidades/[id] 877.718.
 - **Palancas que quedan, medidas:** sonner (34,5 KB; `toast()` se importa en 68 módulos), los menús y popovers de Radix del marco (~25 KB, si se cargan al usarlos), el editor del ámbito de la barra (~8 KB) y, en la ficha, el Select del kit de presentación.
 - **Sin probar:** el tooltip propio que sustituyó al de Radix, con un lector de pantalla.
-- **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales) y el paso de CI cambiado a `next analyze --output`.
+- **Acceptance criteria:** objetivos nuevos en `web/bundle-budget.json` (o escrito que basta con los actuales).
 - **Files de partida:** [web/bundle-budget.json](../web/bundle-budget.json), [web/src/__tests__/first-load-diferido.test.ts](../web/src/__tests__/first-load-diferido.test.ts), [scripts/check_bundle_budget.py](../scripts/check_bundle_budget.py)
 - **Riesgo:** bajo.
 
