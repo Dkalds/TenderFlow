@@ -21,8 +21,8 @@ Por NIF que identifica se entiende el de ``shared.normalization.nif_identificado
 Un ``ORG0002`` o un ``US`` cuentan como si no trajera NIF.
 
 Una candidata cuya ficha ya mezcla nombres bajo un NIF enmascarado o de relleno no
-sirve para comparar: la decisión espera a que ``scripts/separar_empresas_mezcladas``
-la separe.
+sirve para comparar: la decisión espera a que ``services.empresas_mezcladas`` la
+separe.
 
 La decisión se toma al entrar (``services.entity_resolution``) y, para lo que
 quedó en la cola, en cada cierre (:func:`resolver_cola`). Queda registrada como
@@ -313,7 +313,7 @@ class ResumenCola:
     pendientes: int = 0
     unidas: int = 0
     separadas: int = 0
-    #: Su candidata mezcla empresas y espera a ``separar_empresas_mezcladas``.
+    #: Su candidata mezcla empresas y espera a que se separe.
     en_espera: int = 0
     agotado_por_tiempo: bool = False
 
