@@ -11,7 +11,7 @@ import { comprobar, textoUnicode } from "@/test/propiedades";
  */
 
 /** Los orígenes desde los que el navegador resolvería el destino. */
-const ORIGENES = ["https://tenderflow.example", "http://localhost:3000"] as const;
+const ORIGENES = ["https://outvey.example", "http://localhost:3000"] as const;
 
 /**
  * Trozos con los que se fabrica un redirect hostil: separadores repetidos,

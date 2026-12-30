@@ -251,7 +251,7 @@ def filtrar_publico(schema: dict[str, Any]) -> dict[str, Any]:
             publico["tags"] = conservadas
 
     info = publico["info"]
-    info["title"] = f"{info.get('title', 'TenderFlow API')} — superficie pública"
+    info["title"] = f"{info.get('title', 'Outvey API')} — superficie pública"
     info["description"] = (
         "Las operaciones con soporte y contrato de compatibilidad. El resto de "
         "la API existe y funciona, pero es interna: cambia sin aviso y no debe "

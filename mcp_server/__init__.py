@@ -1,4 +1,4 @@
-"""Servidor MCP interno de TenderFlow: consulta de solo lectura para administradores.
+"""Servidor MCP interno de Outvey: consulta de solo lectura para administradores.
 
 Proceso aparte de la API. Expone tools de lectura sobre la base de datos con un
 rol propio (``tenderflow_mcp``: solo ``SELECT``, transacciones de solo lectura,

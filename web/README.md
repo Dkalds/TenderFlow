@@ -1,6 +1,6 @@
-# TenderFlow — Web frontend
+# Outvey — Web frontend
 
-Frontend Next.js 16 (App Router) de TenderFlow: dashboard analítico, búsqueda,
+Frontend Next.js 16 (App Router) de Outvey: dashboard analítico, búsqueda,
 watchlist, competidores y administración. Consume exclusivamente la API REST
 en `api/` — no accede a `db.*` ni a la capa Python de servicios directamente
 (invariante, ver [`AGENTS.md`](AGENTS.md) §3.8 en la raíz del repo).

@@ -1291,7 +1291,7 @@ def alertar(result: dict[str, Any]) -> None:
         clave = f"{clave}:{','.join(result['errors'])}" if rotura and result["errors"] else None
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,
-        _titulo_critico(result["errors"]) if critico else "Healthcheck tenderflow",
+        _titulo_critico(result["errors"]) if critico else "Healthcheck Outvey",
         body=f"Estado: {result['status']}" + (f"\n\n{accion}" if accion else ""),
         dedup_key=clave,
         cooldown_s=COOLDOWN_RECORDATORIO_DIARIO_S if clave else None,

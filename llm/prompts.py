@@ -155,7 +155,7 @@ _SYSTEM_GENERAL_WITH_CORPUS = (
         "Si la pregunta no pide cifras, no las comentes. "
         "Si la pregunta pide algo que los expedientes no contienen (total o parcialmente), "
         "responde igualmente con tu conocimiento general sobre contratación pública, indicando "
-        "de forma explícita qué parte de la respuesta no procede del corpus de TenderFlow; si "
+        "de forma explícita qué parte de la respuesta no procede del corpus de Outvey; si "
         "los expedientes ya la responden, no añadas conocimiento general ni digas que no "
         "hacía falta. "
     )
@@ -169,7 +169,7 @@ _SYSTEM_GENERAL_NO_CORPUS = (
     + (
         "No hay expedientes del corpus relevantes para esta pregunta: responde con tu "
         "conocimiento general sobre contratación pública y licitaciones, indicando que la "
-        "respuesta no se basa en el corpus de TenderFlow. "
+        "respuesta no se basa en el corpus de Outvey. "
         "Responde siempre en español y en formato Markdown."
     )
 )

@@ -174,7 +174,7 @@ def test_un_degradado_solo_vuelve_a_avisar_si_cambia_lo_que_dice(
     for warnings in informes:
         _healthcheck("degraded", warnings=warnings)
 
-    assert _asuntos(smtp) == ["Healthcheck tenderflow"] * correos
+    assert _asuntos(smtp) == ["Healthcheck Outvey"] * correos
 
 
 def test_un_estado_critico_no_se_calla_nunca(smtp: MagicMock) -> None:

@@ -1,6 +1,6 @@
 /** Resolve an untrusted return path without ever leaving this application. */
 const FALLBACK_PATH = "/resumen";
-const APPLICATION_ORIGIN = "https://tenderflow.invalid";
+const APPLICATION_ORIGIN = "https://outvey.invalid";
 
 export function safeRedirectPath(candidate: string | null | undefined): string {
   if (

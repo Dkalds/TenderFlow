@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tenderflow"
+name = "outvey"
 version = "1.0.0"
 description = "Inteligencia de licitaciones del Sector Público español"
 requires-python = ">=3.14"
@@ -15,7 +15,7 @@ dynamic = ["dependencies"]
 
 [project.optional-dependencies]
 # Deps opcionales para el endpoint RAG /api/v1/ask (LLM).
-# Instalar con: pip install tenderflow[llm]
+# Instalar con: pip install outvey[llm]
 # El SDK de OpenAI cubre OpenAI y NVIDIA NIM (API compatible, base_url propio).
 # Sin este extra, llm/providers/*.py operan en modo NoOp (log warning + sin respuesta).
 llm = [
@@ -23,7 +23,7 @@ llm = [
     "anthropic>=0.40.0,<2",
 ]
 # Deps opcionales para búsqueda semántica y vectorización.
-# Instalar con: pip install tenderflow[ml]
+# Instalar con: pip install outvey[ml]
 # NOTA: sentence-transformers arrastra PyTorch (~2 GB). No instalar en entornos sin GPU si no se usa.
 # Lo usan el clasificador y el embebido masivo de pliegos.
 # Suelo en 6: ningún lockfile fija este extra, y con uno más bajo un `tokenizers` que

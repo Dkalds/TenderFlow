@@ -10,8 +10,8 @@ import {
 } from "../segundo-factor";
 
 it.each([
-  ["otpauth://totp/TenderFlow:ana%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=TenderFlow", "JBSWY3DPEHPK3PXP"],
-  ["otpauth://totp/TenderFlow:ana?issuer=TenderFlow", null],
+  ["otpauth://totp/Outvey:ana%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Outvey", "JBSWY3DPEHPK3PXP"],
+  ["otpauth://totp/Outvey:ana?issuer=Outvey", null],
   ["no es un uri", null],
 ])("la clave de %s es %s", (uri, clave) => {
   expect(secretoDeUri(uri)).toBe(clave);

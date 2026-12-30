@@ -741,7 +741,7 @@ def _cuerpo_slack(tipo: str, payload: Mapping[str, object], timestamp: str) -> d
     bloques.append(
         {
             "type": "context",
-            "elements": [{"type": "mrkdwn", "text": f"TenderFlow · {tipo} · {timestamp}"}],
+            "elements": [{"type": "mrkdwn", "text": f"Outvey · {tipo} · {timestamp}"}],
         }
     )
     return {"text": _mrkdwn_slack(_resumen(tipo, payload)), "blocks": bloques}
@@ -770,7 +770,7 @@ def _cuerpo_teams(tipo: str, payload: Mapping[str, object], timestamp: str) -> d
             },
             {
                 "type": "TextBlock",
-                "text": f"TenderFlow · {tipo} · {timestamp}",
+                "text": f"Outvey · {tipo} · {timestamp}",
                 "isSubtle": True,
                 "spacing": "Small",
                 "wrap": True,

@@ -31,7 +31,7 @@ log = get_logger(__name__)
 
 _TIMEOUT_SEGUNDOS = 10.0
 _INTENTOS = 2
-_USER_AGENT = "tenderflow-healthcheck"
+_USER_AGENT = "outvey-healthcheck"
 
 
 def enviar_latido(result: Mapping[str, object]) -> bool:

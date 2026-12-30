@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ThemeProvider } from "next-themes";
-import { TenderFlowLogo } from "@/components/layout/tenderflow-logo";
+import { OutveyLogo } from "@/components/layout/outvey-logo";
 import { CONTACT_EMAIL, solicitarAccesoHref } from "@/lib/contacto";
 import { CONTENIDO } from "./_content/landing";
 import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
@@ -11,7 +11,7 @@ import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
  *
  * Su única responsabilidad de SEO es **revertir el `noindex` heredado**:
  * `app/layout.tsx` marca toda la aplicación como no indexable porque
- * TenderFlow nació siendo un dashboard privado entero, y ese sigue siendo el
+ * Outvey nació siendo un dashboard privado entero, y ese sigue siendo el
  * default correcto. Lo que se indexa es la excepción, y la excepción se declara
  * aquí, en el grupo de rutas que de verdad es público.
  *
@@ -85,8 +85,8 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
               aria-label="Outvey — inicio"
               className="focus-visible:ring-ring rounded-sm focus-visible:ring-2 focus-visible:outline-none"
             >
-              <TenderFlowLogo boxSize={30} sobreMarco showText={false} className="sm:hidden" />
-              <TenderFlowLogo boxSize={30} sobreMarco className="hidden sm:flex" />
+              <OutveyLogo boxSize={30} sobreMarco showText={false} className="sm:hidden" />
+              <OutveyLogo boxSize={30} sobreMarco className="hidden sm:flex" />
             </Link>
             {/* Estos dos enlaces son la vía por la que la superficie de datos
               recibe autoridad interna. Sin ellos los hubs solo existen en el
@@ -138,7 +138,7 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
           <div className="mx-auto w-full max-w-6xl px-6 py-12">
             <div className="flex flex-wrap items-start justify-between gap-x-14 gap-y-8">
               <div className="max-w-[38ch]">
-                <TenderFlowLogo boxSize={30} sobreMarco />
+                <OutveyLogo boxSize={30} sobreMarco />
                 <p className="text-rail-muted text-tf-body mt-4 leading-relaxed">
                   Inteligencia de licitaciones públicas de tecnología enterprise en España, sobre fuentes oficiales.
                 </p>

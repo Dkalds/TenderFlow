@@ -54,7 +54,7 @@ const PUBLICAS = PAGINAS_EN_DISCO.filter((p) => p.fichero.includes("(publico)"))
 const SERVIDAS = PUBLICAS.filter((p) => !esRutaPaginacionInterna(p.ruta)).map((p) => p.ruta);
 const INTERNAS = PUBLICAS.filter((p) => esRutaPaginacionInterna(p.ruta)).map((p) => p.ruta);
 
-const responder = (ruta: string) => proxy(new NextRequest(new URL(`https://tenderflow.es${ruta}`)));
+const responder = (ruta: string) => proxy(new NextRequest(new URL(`https://outvey.example${ruta}`)));
 
 describe("el grupo (publico) es público de verdad", () => {
   it("encuentra las páginas en disco (sin ellas, los `it.each` pasarían vacíos)", () => {

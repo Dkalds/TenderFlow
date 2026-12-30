@@ -11,7 +11,7 @@ import { RUTA_TUNEL_SENTRY } from "@/lib/sentry-opciones";
  */
 
 function pedir(ruta: string, { conSesion = false } = {}): Response {
-  const req = new NextRequest(new URL(`https://tenderflow.es${ruta}`));
+  const req = new NextRequest(new URL(`https://outvey.example${ruta}`));
   if (conSesion) req.cookies.set("session", "token-de-prueba");
   return proxy(req);
 }
@@ -128,7 +128,7 @@ describe("paginación de los hubs", () => {
   ])("%s se sirve desde la página interna, con o sin sesión", (ruta, interna) => {
     const res = pedir(ruta);
     // La URL entera: el rewrite no arrastra la query, que entraría en la clave de caché.
-    expect(res.headers.get("x-middleware-rewrite")).toBe(`https://tenderflow.es${interna}`);
+    expect(res.headers.get("x-middleware-rewrite")).toBe(`https://outvey.example${interna}`);
     // Rewrite y no redirect: la URL del navegador, la indexada, no cambia.
     expect(destino(res)).toBeNull();
     expect(res.status).toBe(200);

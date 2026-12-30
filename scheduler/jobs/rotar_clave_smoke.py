@@ -1,6 +1,6 @@
 """Rotación de ``SMOKE_API_KEY`` sin manos (``secretos.yml``, cada lunes).
 
-Es la única credencial que TenderFlow emite y a la vez consume. Apagada hasta que
+Es la única credencial que Outvey emite y a la vez consume. Apagada hasta que
 exista ``ROTACION_GITHUB_TOKEN`` (escritura de secrets de este repositorio): sin
 él no hace nada y lo dice.
 
@@ -101,7 +101,7 @@ def _probar(base_url: str, token: str) -> None:
     with pinned_https_request(
         "GET",
         base_url.rstrip("/") + _RUTA_PRUEBA,
-        headers={"X-API-Key": token, "User-Agent": "tenderflow"},
+        headers={"X-API-Key": token, "User-Agent": "outvey"},
         timeout_seconds=60,
     ) as respuesta:
         respuesta.raise_for_status()

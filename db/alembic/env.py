@@ -1,4 +1,4 @@
-"""Alembic environment — configurado para TenderFlow.
+"""Alembic environment — configurado para Outvey.
 
 Migra la base de ``DATABASE_URL`` (Postgres/Supabase, ADR-016): la del entorno
 o, si no está, la que resuelve ``config.settings`` desde ``.env``. SQLite se

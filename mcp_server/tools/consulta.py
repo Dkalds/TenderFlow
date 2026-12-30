@@ -69,7 +69,7 @@ def consultar_sql(
         ),
     ] = False,
 ) -> dict[str, JSONValue]:
-    """Ejecuta una consulta SQL de solo lectura sobre la base de datos de TenderFlow.
+    """Ejecuta una consulta SQL de solo lectura sobre la base de datos de Outvey.
 
     Para agregar, contar, cruzar tablas o recorrer el corpus completo. Antes de
     escribir SQL mira el mapa con ``describir_esquema`` (tablas y glosario: qué

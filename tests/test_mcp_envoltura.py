@@ -47,7 +47,7 @@ from mcp_server.auth.proveedor import (
     COOKIE_CONSENTIMIENTO,
     COOKIE_LOGIN,
     ConsentimientoPendiente,
-    ProveedorTenderFlow,
+    ProveedorOutvey,
     ligadura_de_consentimiento,
     ligadura_de_login,
 )
@@ -104,11 +104,11 @@ def servidor(monkeypatch: pytest.MonkeyPatch) -> Any:
     return crear_servidor(_proveedor())
 
 
-def _proveedor(clase: type[ProveedorTenderFlow] = ProveedorTenderFlow, **extra: Any) -> Any:
+def _proveedor(clase: type[ProveedorOutvey] = ProveedorOutvey, **extra: Any) -> Any:
     return clase(almacen=None, google=None, **extra)  # type: ignore[arg-type]  # no se usan
 
 
-def _app(falso: ProveedorTenderFlow) -> Starlette:
+def _app(falso: ProveedorOutvey) -> Starlette:
     return crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
 
 
@@ -561,7 +561,7 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
 ) -> None:
     recibido: list[tuple[Any, ...]] = []
 
-    class ProveedorFalso(ProveedorTenderFlow):
+    class ProveedorFalso(ProveedorOutvey):
         async def iniciar_consentimiento(
             self, state: str, code: str | None, error: str | None
         ) -> ConsentimientoPendiente | str:
@@ -722,7 +722,7 @@ async def test_un_cuerpo_sin_content_length_se_cuenta_y_se_reensambla_por_trozos
 
 
 def test_metrics_y_readyz_en_servidor(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _ProveedorSinTokens(ProveedorTenderFlow):
+    class _ProveedorSinTokens(ProveedorOutvey):
         async def load_access_token(self, token: str) -> None:
             return None
 

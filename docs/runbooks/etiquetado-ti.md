@@ -159,7 +159,7 @@ Con una API key con scope `feedback:write` (`api/scopes.py`) **de una cuenta
 administradora** (con otra, `POST /api/v1/feedback` responde 403):
 
 ```bash
-TENDERFLOW_API_KEY=... python scripts/muestra_etiquetado_ti.py importar \
+OUTVEY_API_KEY=... python scripts/muestra_etiquetado_ti.py importar \
     --entrada data/etiquetado/muestra_ti.jsonl \
     --api-url https://tenderflow-jrtr.onrender.com
 ```

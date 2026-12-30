@@ -10,15 +10,15 @@ import { MedicionVercel } from "@/components/medicion-vercel";
 
 it.each(["visitas", "rendimiento"])("a Vercel no le llega lo escrito en el Investigador (%s)", (medidor) => {
   render(<MedicionVercel />);
-  const evento = { type: "pageview", url: "https://tenderflow.es/investigador?consulta=SAP+en+defensa#x" };
+  const evento = { type: "pageview", url: "https://outvey.example/investigador?consulta=SAP+en+defensa#x" };
   expect(montados[medidor].beforeSend(evento)).toEqual({
     type: "pageview",
-    url: "https://tenderflow.es/investigador",
+    url: "https://outvey.example/investigador",
   });
   // De qué enlace público se llega a /login sí se mide.
-  const campana = { type: "pageview", url: "https://tenderflow.es/login?utm_content=ficha&redirect=%2Fradar" };
+  const campana = { type: "pageview", url: "https://outvey.example/login?utm_content=ficha&redirect=%2Fradar" };
   expect(montados[medidor].beforeSend(campana)).toEqual({
     type: "pageview",
-    url: "https://tenderflow.es/login?utm_content=ficha",
+    url: "https://outvey.example/login?utm_content=ficha",
   });
 });

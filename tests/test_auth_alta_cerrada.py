@@ -384,6 +384,6 @@ def test_credenciales_que_faltan_por_backend(valores: dict[str, Any], faltan: li
         "ALERT_SMTP_PASSWORD": SecretStr(""),
         "EMAIL_API_KEY": SecretStr(""),
         "EMAIL_FROM": "",
-        "EMAIL_FROM_NAME": "TenderFlow",
+        "EMAIL_FROM_NAME": "Outvey",
     }
     assert credenciales_que_faltan(MagicMock(**(base | valores))) == faltan

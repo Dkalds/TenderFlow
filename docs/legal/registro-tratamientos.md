@@ -12,7 +12,7 @@ del propietario, hasta que los datos reales estén en Vercel (`shortcut:` en
 **Última revisión: 2026-09-06.**
 
 Artículo 30 del RGPD. Este documento no es la política de privacidad —esa es
-[`/aviso-legal`](https://tenderflow.app/aviso-legal), escrita para el
+[`/aviso-legal`](https://outvey.vercel.app/aviso-legal), escrita para el
 visitante— sino el registro interno que hay que poder enseñar.
 
 ---

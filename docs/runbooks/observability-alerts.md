@@ -39,7 +39,7 @@ Los avisos que se reevalúan en cada pasada salen una vez y luego una al día:
 | Aviso | Clave | Cuándo vuelve a salir antes de un día |
 |---|---|---|
 | `[pipeline] paso <paso> falló` | `pipeline_step:<paso>` | Si el paso termina `ok` y se rompe otra vez |
-| `Healthcheck tenderflow` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57`) y conserva los nombres (`fuente_atrasada:ted`) |
+| `Healthcheck Outvey` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57`) y conserva los nombres (`fuente_atrasada:ted`) |
 | `Ingesta: N fuente(s) sin datos frescos` | `ingesta_fuentes:<atrasadas>\|<sin registro>\|<sin datos nuevos>` | Si cambia qué fuentes están en cada lista |
 
 - **Para que vuelva a avisar ya**: borra el lock con
@@ -205,7 +205,7 @@ Mientras no esté la App usa, como hasta ahora, un token personal
 **Puesta en marcha (una vez, el propietario).**
 
 1. Abrir <https://github.com/settings/apps/new> con la cuenta dueña del repositorio.
-2. Rellenar: *GitHub App name*, uno libre (p. ej. `tenderflow-turnos`); *Homepage URL*, la
+2. Rellenar: *GitHub App name*, uno libre (p. ej. `outvey-turnos`); *Homepage URL*, la
    del repositorio; en *Webhook*, desmarcar **Active**.
 3. En *Permissions → Repository permissions*, **Actions: Read and write**. Nada más:
    *Metadata: Read-only* se marca solo y es obligatorio.

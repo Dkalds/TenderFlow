@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * ruta pública no puede importar sin cargar su grafo (ver `piel-publica.ts`).
  *
  * `ArrowRight` y no `ArrowUpRight`: la flecha diagonal dice «sales de
- * TenderFlow», y estos enlaces llevan a otra página del propio sitio.
+ * Outvey», y estos enlaces llevan a otra página del propio sitio.
  *
  * El relleno vertical con su margen negativo da 32 px de diana sin mover el texto.
  */

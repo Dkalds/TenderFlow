@@ -331,7 +331,7 @@ def copias_del_proveedor(origen: str, token: str, ahora: datetime) -> dict[str, 
         with pinned_https_request(
             "GET",
             f"https://api.supabase.com/v1/projects/{ref}/database/backups",
-            headers={"Authorization": f"Bearer {token}", "User-Agent": "tenderflow"},
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "outvey"},
             timeout_seconds=20,
             allowed_hosts=frozenset({"api.supabase.com"}),
         ) as respuesta:

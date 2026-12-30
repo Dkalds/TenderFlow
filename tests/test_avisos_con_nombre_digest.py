@@ -250,7 +250,7 @@ def test_un_documento_que_caduca_no_se_pinta_como_tarjeta_de_licitacion() -> Non
     )
     bloques = bloques_de_avisos([{**fila, "titulo": None}])
 
-    texto, html = _render(bloques, "https://tenderflow.example")
+    texto, html = _render(bloques, "https://outvey.example")
 
     assert "* ISO 27001" in texto
     assert "Caduca en 30 días — x" in texto

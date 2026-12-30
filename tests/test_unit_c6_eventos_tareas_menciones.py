@@ -416,7 +416,7 @@ def webhook_org(despacho: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> di
     """
     suscriptor = {
         "id": 31,
-        "url": "https://hooks.example.test/tenderflow",
+        "url": "https://hooks.example.test/outvey",
         "secret": "secreto",  # pragma: allowlist secret
         "event_types": ["pursuit.*"],
         "formato": "json",

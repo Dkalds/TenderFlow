@@ -23,8 +23,8 @@ describe("esValorLegalPlaceholder", () => {
   });
 
   it.each([
-    ["Tenderflow Analytics, S.L.", "una razón social"],
-    ["  Tenderflow Analytics, S.L.  ", "con espacios alrededor"],
+    ["Outvey Analytics, S.L.", "una razón social"],
+    ["  Outvey Analytics, S.L.  ", "con espacios alrededor"],
     ["R9800000J", "un NIF real"],
     ["Paseo de la Castellana 100, 28046 Madrid", "un domicilio real"],
     ["S.L.", "una forma societaria suelta"],

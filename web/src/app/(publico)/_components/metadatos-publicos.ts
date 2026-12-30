@@ -6,7 +6,7 @@ import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
  * Open Graph y Twitter card, a partir de una sola ruta.
  *
  * Una página que no declara `openGraph` hereda el de la raíz —`og:title`
- * «TenderFlow», la descripción genérica y ningún `og:url`—, así que al
+ * «Outvey», la descripción genérica y ningún `og:url`—, así que al
  * compartirla se presenta como la portada. Y declarar `openGraph` a mano obliga
  * a acordarse de esparcir `OG_IMAGE_COMPARTIDA` y `TWITTER_COMPARTIDO` (ver
  * `lib/site.ts`). Aquí canonical y `og:url` salen del mismo valor: en los hubs
@@ -32,7 +32,7 @@ export function metadatosPublicos({
   };
 }
 
-/** Longitud por defecto: el layout raíz añade « | TenderFlow» detrás. */
+/** Longitud por defecto: el layout raíz añade « | Outvey» detrás. */
 const MAX_TITULO = 58;
 
 /**

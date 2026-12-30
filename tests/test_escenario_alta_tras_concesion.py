@@ -29,7 +29,7 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
     from db.users import set_admin
 
     # La administradora entra antes de cerrar el alta: es la cuenta del panel.
-    admin = abrir_sesion("operadora@tenderflow.example", client)
+    admin = abrir_sesion("operadora@outvey.example", client)
     set_admin(admin.user_id, True)
 
     buzon = Buzon()

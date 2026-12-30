@@ -23,7 +23,7 @@ from mcp_server.auth import proveedor as modulo_proveedor
 from mcp_server.auth.proveedor import (
     ConsentimientoPendiente,
     ErrorConsentimiento,
-    ProveedorTenderFlow,
+    ProveedorOutvey,
 )
 from mcp_server.perfiles import (
     HERRAMIENTAS_POR_PERFIL,
@@ -51,7 +51,7 @@ URL_CLIENTE = "https://mcp.example/equipo/mcp"
 
 @dataclass
 class Escena:
-    """Un proveedor con dos personas: Ana, administradora de TenderFlow, y Luis, que no."""
+    """Un proveedor con dos personas: Ana, administradora de Outvey, y Luis, que no."""
 
     flujo: Flujo
     mundo: Mundo
@@ -60,7 +60,7 @@ class Escena:
     conexiones: list[tuple[int, int, str | None]]
 
     @property
-    def proveedor(self) -> ProveedorTenderFlow:
+    def proveedor(self) -> ProveedorOutvey:
         return self.flujo.proveedor
 
     async def autorizar(
@@ -599,4 +599,4 @@ def test_el_consentimiento_de_una_aplicacion_local_lo_dice() -> None:
 
 def test_el_consentimiento_de_administracion_no_cambia() -> None:
     texto = _pantalla(perfil="admin", organizaciones=())
-    assert "Autorizar acceso a TenderFlow MCP" in texto and "type='radio'" not in texto
+    assert "Autorizar acceso a Outvey MCP" in texto and "type='radio'" not in texto

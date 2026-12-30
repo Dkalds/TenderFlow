@@ -17,7 +17,7 @@ from db.access_grants import revoke_access
 from db.connection import connect_read
 from db.mcp_oauth import hash_token
 from db.users import deactivate_user, set_admin
-from mcp_server.auth.proveedor import AlmacenOAuthPostgres, ProveedorTenderFlow
+from mcp_server.auth.proveedor import AlmacenOAuthPostgres, ProveedorOutvey
 from tests.concesiones import conceder
 from tests.mcp_comun import ESTADO, Flujo, GoogleFalso, registrar
 from tests.usuarios import crear_usuario
@@ -36,9 +36,9 @@ def admin(tmp_db: object) -> Iterator[int]:
         yield user_id
 
 
-def _proveedor() -> ProveedorTenderFlow:
+def _proveedor() -> ProveedorOutvey:
     google = GoogleFalso(ana="Ana@Empresa.example", luis="luis@empresa.example")
-    return ProveedorTenderFlow(AlmacenOAuthPostgres(), google)
+    return ProveedorOutvey(AlmacenOAuthPostgres(), google)
 
 
 @pytest.fixture()

@@ -2,7 +2,7 @@
  * La marca de Outvey en un solo sitio: el dibujo del símbolo y los colores que
  * hoy lleva fuera del navegador.
  *
- * Aquí vive la única copia que puede importar código: `TenderFlowLogo` en la
+ * Aquí vive la única copia que puede importar código: `OutveyLogo` en la
  * consola, y las imágenes OG y `global-error`, que se pintan fuera del árbol de
  * estilos y no pueden leer variables CSS.
  *

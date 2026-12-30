@@ -28,7 +28,7 @@ def _enviar(client, campos: dict[str, str], cabeceras: dict[str, str] | None = N
 
 @pytest.fixture()
 def origen_propio(monkeypatch) -> None:
-    monkeypatch.setattr(modulo, "_origenes_validos", lambda: {"https://tenderflow.example"})
+    monkeypatch.setattr(modulo, "_origenes_validos", lambda: {"https://outvey.example"})
 
 
 @pytest.mark.parametrize(
@@ -36,7 +36,7 @@ def origen_propio(monkeypatch) -> None:
     [
         pytest.param({"empresa": "Empresa", "origen": "landing"}, {}, id="completa"),
         pytest.param({"empresa": "Uno\0", "mensaje": "Hola\0"}, {}, id="caracter_nulo"),
-        pytest.param({}, {"Origin": "https://tenderflow.example"}, id="origen_propio"),
+        pytest.param({}, {"Origin": "https://outvey.example"}, id="origen_propio"),
         # Una cabecera malformada no es prueba de origen ajeno.
         pytest.param({}, {"Referer": "no-es-una-url"}, id="referer_ilegible"),
     ],

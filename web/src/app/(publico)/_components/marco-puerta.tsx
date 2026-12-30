@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TenderFlowLogo } from "@/components/layout/tenderflow-logo";
+import { OutveyLogo } from "@/components/layout/outvey-logo";
 
 /**
  * La pantalla partida de la puerta: a la izquierda el marco pino con la marca
@@ -22,7 +22,7 @@ export function MarcoPuerta({ fondo, children }: { fondo: React.ReactNode; child
           aria-label="Outvey — inicio"
           className="focus-visible:ring-ring w-fit rounded-sm focus-visible:ring-2 focus-visible:outline-none"
         >
-          <TenderFlowLogo boxSize={30} sobreMarco />
+          <OutveyLogo boxSize={30} sobreMarco />
         </Link>
         <p className="font-display mt-5 max-w-[18ch] text-xl leading-[1.1] font-semibold tracking-[-0.025em] text-balance max-lg:max-w-none lg:mt-16 lg:text-4xl xl:text-5xl">
           El radar de licitaciones TI del sector público español.

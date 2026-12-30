@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Cuenta — quién eres para TenderFlow y con qué entras.
+ * Cuenta — quién eres para Outvey y con qué entras.
  *
  * El nombre es el que ven los compañeros en oportunidades, menciones y
  * auditoría; se fijaba en el registro y después no había dónde corregirlo. El

@@ -10,12 +10,12 @@ niveles: Contexto, Contenedores y Componentes.
 ```mermaid
 %%{init: {'theme': 'neutral'}}%%
 C4Context
-    title TenderFlow — Contexto
+    title Outvey — Contexto
 
     Person(user, "Analista comercial", "Equipo SAP que busca licitaciones del sector público")
     Person(admin, "Administrador", "Gestiona usuarios, modelos y configuración; consulta la base desde un cliente MCP")
 
-    System(licitaciones, "TenderFlow", "Detecta, analiza y alerta sobre licitaciones del sector público")
+    System(licitaciones, "Outvey", "Detecta, analiza y alerta sobre licitaciones del sector público")
 
     System_Ext(fuentes, "Fuentes de contratación (PLACSP, TED y portales autonómicos)", "CODICE/UBL + Atom, vía scraper/connectors (ADR-009)")
     System_Ext(oauth, "Google OAuth", "Identidad federada")
@@ -38,12 +38,12 @@ C4Context
 ```mermaid
 %%{init: {'theme': 'neutral'}}%%
 C4Container
-    title TenderFlow — Contenedores
+    title Outvey — Contenedores
 
     Person(user, "Analista comercial")
     Person(admin, "Administrador")
 
-    System_Boundary(s1, "TenderFlow") {
+    System_Boundary(s1, "Outvey") {
         Container(web, "Web frontend", "Next.js 16", "UI analítica y exploración")
         Container(api, "API REST", "FastAPI", "API pública v1 con auth por API-Key, incl. /ask (RAG)")
         Container(mcp, "MCP interno", "Python, SDK mcp (Streamable HTTP sin estado)", "Servicio aparte en Render (tenderflow-mcp): siete tools de solo lectura, OAuth 2.1 propio solo para admins (ADR-036)")

@@ -76,7 +76,7 @@ def test_quien_conserva_otra_via_de_entrada_conserva_su_clave(
 
 def test_la_clave_de_un_administrador_no_depende_de_la_lista() -> None:
     """Igual que en el login: es la salida de emergencia."""
-    admin = crear_usuario("operadora@tenderflow.example")
+    admin = crear_usuario("operadora@outvey.example")
     set_admin(admin, True)
 
     assert _estado(clave_de_prueba("panel", user_id=admin)) == 200

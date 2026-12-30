@@ -736,7 +736,7 @@ def _conn_kwargs(url: str) -> dict[str, object]:
 
 #: Atributo en cada conexión del pool con el ``statement_timeout`` (ms) del rol,
 #: leído una vez al abrirla para evitar una consulta a ``pg_settings`` por query.
-_ATRIBUTO_TIMEOUT_MS = "_tenderflow_mcp_timeout_ms"
+_ATRIBUTO_TIMEOUT_MS = "_outvey_mcp_timeout_ms"
 
 
 def _reiniciar_sesion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
@@ -816,7 +816,7 @@ def _get_pool(url: str) -> ConnectionPool:
                 reconnect_timeout=_POOL_TIMEOUT,
                 check=ConnectionPool.check_connection,
                 open=True,
-                name="tenderflow-mcp",
+                name="outvey-mcp",
             )
         except Exception as exc:
             from observability.logging import redact_dsn

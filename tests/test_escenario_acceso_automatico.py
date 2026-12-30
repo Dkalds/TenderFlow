@@ -20,7 +20,7 @@ from tests.recorridos import Buzon, crear_equipo, exigir, navegador
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _ANA = "ana@cliente.example"
-_OPERADORA = "operadora@tenderflow.example"
+_OPERADORA = "operadora@outvey.example"
 _DE_ANA = "-".join(("La", "de", "Ana", "2026"))
 _DEL_INTRUSO = "-".join(("La", "del", "Intruso", "2026"))
 

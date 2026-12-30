@@ -46,7 +46,7 @@ def _headers(token: str) -> dict[str, str]:
         "Accept": "application/vnd.github+json",
         # Un token pegado con un salto de línea sale entero en el error de la cabecera.
         "Authorization": f"Bearer {token.strip()}",
-        "User-Agent": "tenderflow",
+        "User-Agent": "outvey",
     }
 
 

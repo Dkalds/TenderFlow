@@ -2,7 +2,7 @@
  * Una cuenta recién creada por test, para los recorridos que escriben.
  *
  * Todos los specs comparten la BD sembrada, y varios miran las pantallas de
- * `demo@tenderflow.dev` tal y como las deja el seed (`visual.spec.ts` las
+ * `demo@outvey.dev` tal y como las deja el seed (`visual.spec.ts` las
  * compara con una captura). Un recorrido que abre una oportunidad, crea una
  * regla o descarta una señal con ese usuario le cambia el tablero, la campana
  * y el Radar al resto de la suite. Aquí cada test trabaja con una cuenta que

@@ -42,7 +42,7 @@ def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db, 
     # Un alta a medias no bloquea: el segundo intento empieza de cero.
     exigir(sesion.post("/auth/totp/setup"))
     uri = exigir(sesion.post("/auth/totp/setup"))["otpauth_uri"]
-    assert "issuer=TenderFlow" in uri
+    assert "issuer=Outvey" in uri
 
     primero = codigo_totp(uri)
     confirmada = exigir(sesion.post("/auth/totp/confirm", json={"code": primero}))

@@ -68,7 +68,7 @@ export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
           <MessageSquareText aria-hidden="true" />
           Preguntar a la IA
         </Button>
-        {/* Destino de TenderFlow: sin icono de «salir». */}
+        {/* Destino de Outvey: sin icono de «salir». */}
         <Link href={hrefLicitacion} className={buttonVariants({ variant: "outline", size: "sm" })}>
           Ver la licitación
         </Link>

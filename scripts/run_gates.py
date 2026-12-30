@@ -120,7 +120,7 @@ def correr(gates: tuple[Gate, ...]) -> list[tuple[Gate, int, float]]:
     # del .venv compartido apunta al checkout principal, y un gate de DEPS
     # importaría su `services/` en vez del que se está comprobando.
     pythonpath = os.pathsep.join(filter(None, (str(_ROOT), os.environ.get("PYTHONPATH"))))
-    with tempfile.TemporaryDirectory(prefix="tenderflow-gates-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="outvey-gates-") as tmp:
         openapi = Path(tmp) / "openapi.json"
         for gate in gates:
             print(f"\n── {gate.nombre}", flush=True)

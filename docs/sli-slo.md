@@ -1,4 +1,4 @@
-# SLI/SLO — TenderFlow
+# SLI/SLO — Outvey
 
 Definición de los indicadores de nivel de servicio (SLI) y objetivos (SLO) del sistema.
 

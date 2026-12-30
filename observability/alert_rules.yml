@@ -248,7 +248,7 @@ groups:
           severity: critical
           adr: "016"
         annotations:
-          summary: "API Tenderflow no disponible (posible fallo de pool Postgres)"
+          summary: "API Outvey no disponible (posible fallo de pool Postgres)"
           description: >
             El scrape de Prometheus a tenderflow-api devuelve 0 durante 2 minutos.
             Verificar DATABASE_URL, pool psycopg y Supabase status.

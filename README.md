@@ -1,8 +1,8 @@
-# TenderFlow
+# Outvey
 
 Inteligencia de licitaciones del Sector Público español.
 
-TenderFlow reúne en una sola base los anuncios de PLACSP, TED y las plataformas
+Outvey reúne en una sola base los anuncios de PLACSP, TED y las plataformas
 autonómicas, detecta los que son de tecnología, y da a un equipo comercial lo que
 necesita para decidir a cuáles presentarse y prepararlos: búsqueda, alertas,
 análisis de competencia y de mercado, un pipeline de oportunidades con matriz
@@ -292,7 +292,7 @@ Procedimientos de operación e incidentes en [docs/runbooks/](docs/runbooks/READ
 ## Estructura del proyecto
 
 ```
-tenderflow/
+TenderFlow/
 ├── config/              Settings (pydantic-settings), semilla de keywords, constantes PLACSP
 ├── observability/       Structlog, métricas Prometheus, alertas, Sentry, dashboards Grafana
 ├── shared/              Utilidades sin lógica de negocio: auth_core, dto (contrato API↔web), csrf,
@@ -470,7 +470,7 @@ Fuentes oficiales: Plataforma de Contratación del Sector Público
 Esta aplicación **no suplanta** a la fuente oficial: para preparar o presentar
 una oferta, los documentos válidos son los del perfil del contratante.
 
-**Reutilización pública.** Además del uso analítico interno, TenderFlow publica
+**Reutilización pública.** Además del uso analítico interno, Outvey publica
 una superficie indexable con el **anuncio** de licitación (objeto, órgano,
 presupuesto, CPV, plazos y lotes). La Ley 37/2007 lo permite condicionado a
 citar la fuente, indicar la fecha de la última actualización y no desnaturalizar

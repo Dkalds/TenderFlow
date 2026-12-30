@@ -383,7 +383,7 @@ def arrancar_en_hilo() -> Worker:
         hilo = threading.Thread(
             target=worker.run_forever,
             kwargs={"worker_id": worker_id},
-            name=f"tenderflow-worker-{n}",
+            name=f"outvey-worker-{n}",
             daemon=True,
         )
         worker.hilos[worker_id] = hilo

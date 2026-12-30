@@ -43,7 +43,7 @@ el cuerpo.
 
 <!-- BEGIN indice-adr (generado por scripts/gen_adr_index.py — no editar a mano) -->
 
-**47 ADR**, de los cuales **44** están vigentes. `accepted` 44 · `rejected` 1 · `superseded` 2.
+**48 ADR**, de los cuales **44** están vigentes. `accepted` 44 · `rejected` 1 · `superseded` 3.
 
 Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmatter de cada ADR; CI la verifica con `--check`, igual que `make check-agent-docs` y la suite (`tests/test_unit_ratchet_indice_adr.py`). Un ADR sin `id` o `status` —o con un estado fuera del vocabulario— la hace fallar.
 
@@ -69,7 +69,7 @@ Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmat
 | [ADR-012](ADR-012-plano-unico-orquestacion.md) | Plano único de orquestación por entorno + convergencia de entrypoints | `accepted` | 2026-06-10 | [ADR-028](ADR-028-cola-de-trabajo-y-worker.md) (en parte) |
 | [ADR-013](ADR-013-jerarquia-materializaciones-analiticas.md) | Jerarquía de materializaciones analíticas | `superseded` | 2026-06-10 | [ADR-017](ADR-017-camino-lectura-analitico.md) |
 | [ADR-014](ADR-014-integridad-analitica-frontend.md) | Integridad analítica del frontend | `accepted` | 2026-06-22 | — |
-| [ADR-015](ADR-015-identidad-tenderflow.md) | Identidad del producto — Tenderflow (plataforma genérica de licitaciones) | `accepted` | 2026-07-04 | — |
+| [ADR-015](ADR-015-identidad-tenderflow.md) | Identidad del producto — Tenderflow (plataforma genérica de licitaciones) | `superseded` | 2026-07-04 | [ADR-050](ADR-050-identidad-outvey.md) |
 | [ADR-016](ADR-016-destino-persistencia-supabase.md) | Destino de persistencia: Supabase + psycopg3 | `accepted` | 2026-07-05 | — |
 | [ADR-017](ADR-017-camino-lectura-analitico.md) | Camino de lectura analítico tras el cutover a Postgres | `accepted` | 2026-07-26 | [ADR-023](ADR-023-computo-en-vivo-agregacion-sql.md) (en parte) |
 | [ADR-018](ADR-018-paridad-motor-tests-produccion.md) | Paridad de motor entre la suite de tests y producción | `accepted` | 2026-07-26 | [ADR-021](ADR-021-retirada-sqlite.md) (en parte) |
@@ -103,5 +103,6 @@ Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmat
 | [ADR-046](ADR-046-ficha-del-pliego-sin-a-revisar.md) | La ficha del pliego enseña lo confirmado y calla lo dudoso; el anuncio manda | `accepted` | 2026-12-30 | — |
 | [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md) | Una migración se prepara en otra, se ensaya en una copia y las dependencias mayores entran solas | `accepted` | 2026-12-30 | — |
 | [ADR-049](ADR-049-cada-umbral-tiene-consecuencia.md) | Cada umbral de verdad del dato tiene una consecuencia, y solo se afloja solo si cambió el corpus | `accepted` | 2026-12-30 | — |
+| [ADR-050](ADR-050-identidad-outvey.md) | El producto se llama Outvey; lo que ya está conectado conserva el nombre anterior | `accepted` | 2026-12-30 | — |
 
 <!-- END indice-adr -->

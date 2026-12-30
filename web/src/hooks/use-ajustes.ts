@@ -110,7 +110,7 @@ export function useCerrarOtrasSesiones() {
   });
 }
 
-/** Los clientes MCP (Claude, un IDE…) que consultan TenderFlow en tu nombre. */
+/** Los clientes MCP (Claude, un IDE…) que consultan Outvey en tu nombre. */
 export function useClientesConectados() {
   return useQuery({
     queryKey: ajustesKeys.clientes,

@@ -37,10 +37,10 @@ servicio desplegado: son workflows de GitHub Actions
 > "Estado actual del schema"; qué hacer, en
 > [disaster-recovery.md §5](disaster-recovery.md).
 
-**Desarrollo local.** `docker-compose.yml` levanta `tenderflow-api`,
-`tenderflow-web` y `tenderflow-postgres`; el resto va por perfiles: `redis`
-(`tenderflow-redis`), `monitoring` (`tenderflow-prometheus` y
-`tenderflow-grafana`) y `scheduler` (`docker compose --profile scheduler up`,
+**Desarrollo local.** `docker-compose.yml` levanta `outvey-api`,
+`outvey-web` y `outvey-postgres`; el resto va por perfiles: `redis`
+(`outvey-redis`), `monitoring` (`outvey-prometheus` y
+`outvey-grafana`) y `scheduler` (`docker compose --profile scheduler up`,
 declara `SCHEDULER_PLANE=docker`).
 
 ## Playbooks (orden recomendado de consulta)

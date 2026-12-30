@@ -26,7 +26,7 @@ from observability.mailer import Mensaje, ResultadoEnvio, enviar, texto_desde_ht
 _HTML = (
     "<!DOCTYPE html><html><head><style>p{color:red}</style></head><body>"
     "<p>Hola <strong>Ana</strong>:</p>"
-    '<p><a href="https://app.example/entrar?x=1">Entrar en TenderFlow</a></p>'
+    '<p><a href="https://app.example/entrar?x=1">Entrar en Outvey</a></p>'
     "<script>alert(1)</script>"
     "<p>Hasta pronto &amp; gracias.</p></body></html>"
 )
@@ -45,16 +45,16 @@ def ajustes(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         base: dict[str, object] = {
             "EMAIL_BACKEND": backend,
             "EMAIL_FROM": "",
-            "EMAIL_FROM_NAME": "TenderFlow",
+            "EMAIL_FROM_NAME": "Outvey",
             "EMAIL_REPLY_TO": "",
             "EMAIL_API_KEY": SecretStr(""),
-            "ALERT_SMTP_USER": "bot@tenderflow.example",
+            "ALERT_SMTP_USER": "bot@outvey.example",
             "ALERT_SMTP_PASSWORD": SecretStr("clave-de-app"),
             "ALERT_SMTP_HOST": "smtp.example",
             "ALERT_SMTP_PORT": 587,
         }
         if backend in ("resend", "postmark"):
-            base |= {"EMAIL_FROM": "no-reply@tenderflow.es", "EMAIL_API_KEY": SecretStr("k-esp")}
+            base |= {"EMAIL_FROM": "no-reply@outvey.example", "EMAIL_API_KEY": SecretStr("k-esp")}
         monkeypatch.setattr("config.settings", SimpleNamespace(**{**base, **overrides}))
 
     return _aplicar
@@ -94,7 +94,7 @@ def _enviado(smtp: MagicMock) -> tuple[str, list[str], email.message.Message]:
 def test_texto_desde_html_conserva_enlaces_y_separa_bloques() -> None:
     texto = texto_desde_html(_HTML)
     assert "Hola Ana:" in texto
-    assert "Entrar en TenderFlow (https://app.example/entrar?x=1)" in texto
+    assert "Entrar en Outvey (https://app.example/entrar?x=1)" in texto
     assert "Hasta pronto & gracias." in texto
     assert texto.count("\n") >= 3
     assert "color:red" not in texto
@@ -118,21 +118,21 @@ def test_sin_destinatario_o_sin_cuerpo_es_invalid(ajustes, smtp, campos) -> None
 
 
 def test_smtp_envia_texto_y_html_con_message_id_y_date(ajustes, smtp) -> None:
-    ajustes(EMAIL_REPLY_TO="soporte@tenderflow.example")
+    ajustes(EMAIL_REPLY_TO="soporte@outvey.example")
     resultado = enviar(_a_ana(html=_HTML))
 
     assert resultado.ok and resultado.backend == "smtp"
     smtp.assert_called_once_with("smtp.example", 587, timeout=15)
     smtp.servidor.starttls.assert_called_once()
-    smtp.servidor.login.assert_called_once_with("bot@tenderflow.example", "clave-de-app")
+    smtp.servidor.login.assert_called_once_with("bot@outvey.example", "clave-de-app")
 
     remitente, destinatarios, msg = _enviado(smtp)
-    assert remitente == "bot@tenderflow.example"  # sin EMAIL_FROM, el remitente es la cuenta
+    assert remitente == "bot@outvey.example"  # sin EMAIL_FROM, el remitente es la cuenta
     assert destinatarios == ["ana@example.com"]
-    assert msg["From"] == "TenderFlow <bot@tenderflow.example>"
+    assert msg["From"] == "Outvey <bot@outvey.example>"
     assert msg["To"] == "ana@example.com"
-    assert msg["Reply-To"] == "soporte@tenderflow.example"
-    assert msg["Message-ID"].endswith("@tenderflow.example>")
+    assert msg["Reply-To"] == "soporte@outvey.example"
+    assert msg["Message-ID"].endswith("@outvey.example>")
     assert resultado.provider_id == msg["Message-ID"]
     assert msg["Date"]
     assert msg["List-Unsubscribe"] is None
@@ -144,16 +144,16 @@ def test_smtp_deriva_el_texto_si_solo_llega_html(ajustes, smtp) -> None:
     assert enviar(_a_ana(text="", html=_HTML)).ok
     texto = _enviado(smtp)[2].get_payload()[0]
     assert texto.get_content_type() == "text/plain"
-    assert "Entrar en TenderFlow (https://app.example/entrar?x=1)" in texto.get_payload(
+    assert "Entrar en Outvey (https://app.example/entrar?x=1)" in texto.get_payload(
         decode=True
     ).decode("utf-8")
 
 
 def test_smtp_usa_email_from_como_remitente_y_sobre(ajustes, smtp) -> None:
-    ajustes(EMAIL_FROM="no-reply@tenderflow.es", EMAIL_FROM_NAME="")
+    ajustes(EMAIL_FROM="no-reply@outvey.example", EMAIL_FROM_NAME="")
     enviar(_a_ana())
     remitente, _, msg = _enviado(smtp)
-    assert remitente == msg["From"] == "no-reply@tenderflow.es"
+    assert remitente == msg["From"] == "no-reply@outvey.example"
 
 
 def test_list_unsubscribe_cuando_hay_url_de_baja(ajustes, smtp) -> None:
@@ -191,7 +191,7 @@ def test_smtp_errores_devuelven_resultado_y_no_lanzan(ajustes, smtp) -> None:
 
 
 def test_resend_construye_la_peticion(ajustes, transporte) -> None:
-    ajustes("resend", EMAIL_REPLY_TO="soporte@tenderflow.es")
+    ajustes("resend", EMAIL_REPLY_TO="soporte@outvey.example")
     transporte.responder(200, {"id": "49a3999c"})
 
     resultado = enviar(
@@ -212,7 +212,7 @@ def test_resend_construye_la_peticion(ajustes, transporte) -> None:
     assert llamada.kwargs["headers"]["Authorization"] == "Bearer k-esp"
     assert llamada.kwargs["headers"]["Content-Type"] == "application/json"
     assert json.loads(llamada.kwargs["body"]) == {
-        "from": "TenderFlow <no-reply@tenderflow.es>",
+        "from": "Outvey <no-reply@outvey.example>",
         "to": ["ana@example.com"],
         "subject": "Hola",
         "text": "hola",
@@ -222,7 +222,7 @@ def test_resend_construye_la_peticion(ajustes, transporte) -> None:
             "List-Unsubscribe": f"<{_BAJA}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
-        "reply_to": "soporte@tenderflow.es",
+        "reply_to": "soporte@outvey.example",
         # Resend solo admite [A-Za-z0-9_-] en las etiquetas.
         "tags": [
             {"name": "category", "value": "watchlist-digest"},
@@ -232,7 +232,7 @@ def test_resend_construye_la_peticion(ajustes, transporte) -> None:
 
 
 def test_postmark_construye_la_peticion(ajustes, transporte) -> None:
-    ajustes("postmark", EMAIL_REPLY_TO="soporte@tenderflow.es")
+    ajustes("postmark", EMAIL_REPLY_TO="soporte@outvey.example")
     transporte.responder(200, {"MessageID": "b7bc2f4a-e38e", "ErrorCode": 0, "Message": "OK"})
     html = "<p>hola <a href='https://x.example'>x</a></p>"
 
@@ -241,7 +241,7 @@ def test_postmark_construye_la_peticion(ajustes, transporte) -> None:
             text="",
             html=html,
             tags=["watchlist-digest", "daily"],
-            reply_to="ana-responde@tenderflow.es",
+            reply_to="ana-responde@outvey.example",
             unsubscribe_url=_BAJA,
         )
     )
@@ -254,12 +254,12 @@ def test_postmark_construye_la_peticion(ajustes, transporte) -> None:
     assert llamada.kwargs["headers"]["X-Postmark-Server-Token"] == "k-esp"
     assert "Authorization" not in llamada.kwargs["headers"]
     cuerpo = json.loads(llamada.kwargs["body"])
-    assert cuerpo["From"] == "TenderFlow <no-reply@tenderflow.es>"
+    assert cuerpo["From"] == "Outvey <no-reply@outvey.example>"
     assert cuerpo["To"] == "ana@example.com"
     assert cuerpo["Subject"] == "Hola"
     assert cuerpo["HtmlBody"] == html
     assert cuerpo["TextBody"].strip() == "hola x (https://x.example)"  # derivado del HTML
-    assert cuerpo["ReplyTo"] == "ana-responde@tenderflow.es"  # el del mensaje gana al global
+    assert cuerpo["ReplyTo"] == "ana-responde@outvey.example"  # el del mensaje gana al global
     assert cuerpo["Tag"] == "watchlist-digest"  # Postmark admite una sola
     assert cuerpo["Headers"] == [
         {"Name": "List-Unsubscribe", "Value": f"<{_BAJA}>"},
@@ -386,7 +386,7 @@ def _settings_prod(**kwargs: object) -> Settings:
     [
         ("", "", "EMAIL_API_KEY y EMAIL_FROM"),
         ("k", "", "EMAIL_FROM: obligatorio"),
-        ("", "x@tenderflow.es", "EMAIL_API_KEY: obligatorio"),
+        ("", "x@outvey.example", "EMAIL_API_KEY: obligatorio"),
     ],
 )
 @pytest.mark.parametrize("backend", ["resend", "postmark"])
@@ -398,8 +398,8 @@ def test_prod_con_esp_exige_clave_y_remitente(backend, clave, remitente, error) 
 @pytest.mark.parametrize(
     ("env", "backend", "clave", "remitente"),
     [
-        ("prod", "resend", "k", "x@tenderflow.es"),
-        ("prod", "postmark", "k", "x@tenderflow.es"),
+        ("prod", "resend", "k", "x@outvey.example"),
+        ("prod", "postmark", "k", "x@outvey.example"),
         ("prod", "smtp", "", ""),
         ("dev", "console", "", ""),
         ("dev", "resend", "", ""),

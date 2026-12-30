@@ -19,7 +19,7 @@ describe("safeRedirectPath", () => {
     // Se resolvería a una ruta interna, pero no la que nadie escribió.
     ["una ruta relativa, sin la barra inicial", "detalle?lic=1"],
     // Pasaría la comprobación de origen: es el host ficticio contra el que se resuelve.
-    ["una doble barra hacia el host de referencia", "//tenderflow.invalid/detalle"],
+    ["una doble barra hacia el host de referencia", "//outvey.invalid/detalle"],
     // El parser de URLs descarta estos tres caracteres y deja la doble barra.
     ["un tabulador entre las dos barras", "/\t/evil.example"],
     ["un salto de línea entre las dos barras", "/\n/evil.example"],

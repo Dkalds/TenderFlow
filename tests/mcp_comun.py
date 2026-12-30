@@ -21,10 +21,10 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from db.mcp_oauth import TokenNuevo, hash_token
 from mcp_server.auth.google import IdentidadGoogle
-from mcp_server.auth.proveedor import ConsentimientoPendiente, ProveedorTenderFlow
+from mcp_server.auth.proveedor import ConsentimientoPendiente, ProveedorOutvey
 
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
-RESOURCE = "https://mcp.tenderflow.example/mcp"
+RESOURCE = "https://mcp.outvey.example/mcp"
 ESTADO = "estado-del-cliente"
 
 
@@ -175,8 +175,8 @@ class Mundo:
     def __post_init__(self) -> None:
         self.almacen = AlmacenEnMemoria(self.reloj)
 
-    def proveedor(self, **extra: Any) -> ProveedorTenderFlow:
-        return ProveedorTenderFlow(
+    def proveedor(self, **extra: Any) -> ProveedorOutvey:
+        return ProveedorOutvey(
             self.almacen,
             self.google,
             usuarios=self.por_email,
@@ -267,7 +267,7 @@ def cliente_nuevo(
 
 
 async def registrar(
-    proveedor: ProveedorTenderFlow, client_id: str = "cliente-1", **campos: Any
+    proveedor: ProveedorOutvey, client_id: str = "cliente-1", **campos: Any
 ) -> OAuthClientInformationFull:
     await proveedor.register_client(cliente_nuevo(client_id=client_id, **campos))
     cliente = await proveedor.get_client(client_id)
@@ -279,7 +279,7 @@ async def registrar(
 class Flujo:
     """Un cliente ya registrado recorriendo el login contra ``proveedor``."""
 
-    proveedor: ProveedorTenderFlow
+    proveedor: ProveedorOutvey
     cliente: OAuthClientInformationFull
 
     async def ir_a_google(self, **campos: Any) -> str:

@@ -586,7 +586,7 @@ def _vercel(cierre: datetime) -> list[Metrica]:
         "GET",
         "https://api.vercel.com/v1/billing/charges"
         f"?teamId={equipo}&from={desde:%Y-%m-%dT%H:%M:%SZ}&to={hasta:%Y-%m-%dT%H:%M:%SZ}",
-        headers={"Authorization": f"Bearer {token}", "User-Agent": "tenderflow"},
+        headers={"Authorization": f"Bearer {token}", "User-Agent": "outvey"},
         timeout_seconds=60,
         allowed_hosts=frozenset({"api.vercel.com"}),
     ) as respuesta:

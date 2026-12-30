@@ -17,7 +17,7 @@ import type { Metadata } from "next";
  * El orden de resolución importa:
  *
  * 1. `NEXT_PUBLIC_SITE_URL` — la única que sobrevive a un dominio propio. Es la
- *    que hay que definir en el proyecto de Vercel cuando TenderFlow deje de
+ *    que hay que definir en el proyecto de Vercel cuando Outvey deje de
  *    servirse desde `*.vercel.app`.
  * 2. `VERCEL_PROJECT_PRODUCTION_URL` — Vercel la inyecta sola y apunta al
  *    dominio de **producción** del proyecto, no al de la preview. Eso es

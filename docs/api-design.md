@@ -1,6 +1,6 @@
 # Diseño de la API REST
 
-Convenciones y contratos de la API REST de TenderFlow. Nota: los identificadores
+Convenciones y contratos de la API REST de Outvey. Nota: los identificadores
 `type` de RFC 7807 usan el namespace histórico `licitaciones-sap` (ver ejemplo
 más abajo) — es un URI opaco, no una URL real, y no se ha renombrado porque
 requeriría coordinar a los consumidores de la API (ver

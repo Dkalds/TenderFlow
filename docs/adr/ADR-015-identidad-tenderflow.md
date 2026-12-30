@@ -2,7 +2,8 @@
 id: ADR-015
 title: Identidad del producto — Tenderflow (plataforma genérica de licitaciones)
 date: 2026-07-04
-status: accepted
+status: superseded
+superseded_by: "[[ADR-050-identidad-outvey]]"
 tags: [adr]
 ---
 

@@ -198,8 +198,8 @@ _MENSAJE = mailer.Mensaje(to="ana@example.com", subject="s", text="t")
 def resend(monkeypatch) -> None:
     ns = SimpleNamespace(
         EMAIL_BACKEND="resend",
-        EMAIL_FROM="no-reply@tenderflow.es",
-        EMAIL_FROM_NAME="TenderFlow",
+        EMAIL_FROM="no-reply@outvey.example",
+        EMAIL_FROM_NAME="Outvey",
         EMAIL_REPLY_TO="",
         EMAIL_API_KEY=SecretStr("re_test"),
         ALERT_SMTP_USER="",

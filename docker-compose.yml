@@ -5,8 +5,8 @@ services:
       # raíz excluye `web/` para que no entre en la imagen de la API.
       context: web
       dockerfile: ../docker/Dockerfile.web
-    image: tenderflow-web:latest
-    container_name: tenderflow-web
+    image: outvey-web:latest
+    container_name: outvey-web
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -37,8 +37,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.api
-    image: tenderflow-api:latest
-    container_name: tenderflow-api
+    image: outvey-api:latest
+    container_name: outvey-api
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
@@ -78,8 +78,8 @@ services:
       # la imagen ligera de la API.
       args:
         REQUIREMENTS_FILE: requirements-pipeline.txt
-    image: tenderflow-scheduler:latest
-    container_name: tenderflow-scheduler
+    image: outvey-scheduler:latest
+    container_name: outvey-scheduler
     restart: unless-stopped
     # ADR-012: el plano de orquestación por defecto es GitHub Actions. Este
     # servicio solo se levanta con el profile explícito
@@ -144,7 +144,7 @@ services:
   # contra cualquier host remoto, independientemente de ENV.
   postgres:
     image: pgvector/pgvector:0.8.2-pg17
-    container_name: tenderflow-postgres
+    container_name: outvey-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tenderflow}
@@ -173,7 +173,7 @@ services:
   # En producción se usa Upstash (configurar REDIS_URL en .env).
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    container_name: tenderflow-redis
+    container_name: outvey-redis
     profiles: ["redis"]
     restart: unless-stopped
     volumes:
@@ -195,7 +195,7 @@ services:
   # de producción se realiza via scheduler/healthcheck.py + ops_events en BD.
   prometheus:
     image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
-    container_name: tenderflow-prometheus
+    container_name: outvey-prometheus
     profiles: ["monitoring"]
     restart: unless-stopped
     security_opt:
@@ -219,7 +219,7 @@ services:
   grafana:
     # `grafana/grafana`, no `grafana/grafana-oss`: el segundo ya no recibe versiones.
     image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
-    container_name: tenderflow-grafana
+    container_name: outvey-grafana
     profiles: ["monitoring"]
     restart: unless-stopped
     security_opt:
