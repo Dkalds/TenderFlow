@@ -144,6 +144,81 @@ def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_d
     assert _bandeja(bea, oid)["total"] == 0
 
 
+def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
+    """CU-10 y CU-29 — un disparo es un aviso, y sus licitaciones se deciden en el Radar."""
+    from scheduler.jobs.event_dispatch import dispatch_pending
+    from scheduler.watchlist_rules_alerts import check_rules_and_notify
+
+    ahora = datetime.now(UTC)
+    campos = {
+        "fecha_publicacion": ahora.date().isoformat(),
+        "fecha_extraccion": ahora.isoformat(),
+        "fecha_limite": (ahora + timedelta(days=30)).date().isoformat(),
+    }
+    for n in (1, 2, 3):
+        sembrar_licitacion(f"EXP-BANDEJA-{n}", f"Soporte SAP del lote {n}", **campos)
+    sembrar_licitacion("EXP-BANDEJA-PAPEL", "Suministro de papel", **campos)
+    ana = abrir_sesion("bandeja-ana@example.com", client, nombre="Ana")
+    oid = ana.post("/organizations", json={"name": "Consultora Bandeja"}).json()["id"]
+
+    def _radar(**params) -> dict:
+        respuesta = ana.get(
+            "/analytics/scoring",
+            params={
+                "organization_id": oid,
+                "exclude_dismissed": True,
+                "de_mis_alertas": True,
+                **params,
+            },
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        return respuesta.json()
+
+    def _ids(cuerpo: dict) -> set[str]:
+        return {o["id_externo"] for o in cuerpo["opportunities"]}
+
+    # Sin reglas no hay alertas, que no es lo mismo que tenerlo todo revisado.
+    assert _radar()["reglas_activas"] == 0
+    assert "EXP-BANDEJA-PAPEL" in _ids(_radar(de_mis_alertas=False))
+
+    regla = {"nombre": "SAP", "keyword": "SAP", "organization_id": oid}
+    creada = ana.post("/watchlist/rules", json=regla)
+    assert creada.status_code == 201, creada.text
+    assert check_rules_and_notify() == 1
+    dispatch_pending()
+
+    # Un disparo, un aviso, con las tres licitaciones dentro.
+    (aviso,) = _bandeja(ana, oid, agrupadas=True)["items"]
+    assert aviso["title"] == "3 licitaciones nuevas para «SAP»"
+    assert len(aviso["ids"]) == 3
+    leido = ana.post(
+        "/notifications/alerts/read", json={"ids": aviso["ids"], "organization_id": oid}
+    )
+    assert leido.status_code == 200, leido.text
+    assert _bandeja(ana, oid)["sin_leer"] == 0
+
+    # La regla recién creada ya cuenta, y solo entra lo suyo.
+    bandeja = _radar()
+    assert bandeja["reglas_activas"] == 1
+    assert _ids(bandeja) == {"EXP-BANDEJA-1", "EXP-BANDEJA-2", "EXP-BANDEJA-3"}
+
+    # Lo descartado y lo que ya tiene oportunidad salen de la bandeja.
+    ana.post("/radar/dismissals", json={"id_externo": "EXP-BANDEJA-1", "organization_id": oid})
+    abierta = ana.post("/pursuits", json={"licitacion_id": "EXP-BANDEJA-2", "organization_id": oid})
+    assert abierta.status_code == 201, abierta.text
+    assert _ids(_radar()) == {"EXP-BANDEJA-3"}
+
+    # Con la regla en pausa la bandeja se vacía sin esperar a que caduque la caché.
+    pausada = ana.put(f"/watchlist/rules/{creada.json()['id']}", json={**regla, "active": False})
+    assert pausada.status_code == 200, pausada.text
+    assert _radar() == {
+        "opportunities": [],
+        "total_scored": 0,
+        "signals": None,
+        "reglas_activas": 0,
+    }
+
+
 def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     """CU-04 y CU-29 — compartir no suscribe; la baja manda incluso con el aviso en cola."""
     from db.database import connect

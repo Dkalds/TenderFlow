@@ -229,3 +229,52 @@ def test_varias_alertas_en_una_conexion_son_idempotentes(organizaciones):
     assert insert_user_notifications(filas=[*filas, ("EXP-3", "tres")], **comunes) == 1
     assert insert_user_notifications(filas=[], **comunes) == 0
     assert listar_alertas(una, user_id=uid)["total"] == 3
+
+
+def test_agrupadas_un_disparo_de_regla_es_una_entrada(organizaciones):
+    """Cada disparo se lee, cuenta y pagina como uno; lo que no es de regla no se junta."""
+    from db.notifications import insert_user_notifications, listar_alertas, marcar_alertas_leidas
+
+    org, _ = organizaciones
+    ana = _persona("ana")
+
+    def _disparo(titulo: str, dia: int, *expedientes: str) -> None:
+        insert_user_notifications(
+            type_="rule_match",
+            title=titulo,
+            filas=[(e, f"Título {e}") for e in expedientes],
+            organization_id=org,
+            user_id=ana,
+            created_at=f"2026-11-{dia:02d}T09:00:00+00:00",
+        )
+
+    _disparo("2 para «SAP»", 1, "A", "B")
+    _disparo("2 para «SAP»", 2, "C", "D")  # mismo título, otro día
+    _disparo("1 para «ERP»", 2, "E")  # misma hora, otra regla
+    for n in (3, 4):
+        _aviso(ana, org, n)
+
+    pagina = listar_alertas(org, user_id=ana, agrupadas=True)
+    assert pagina["total"] == pagina["sin_leer"] == 5
+    assert sorted(len(a["ids"]) for a in pagina["items"]) == [1, 1, 1, 2, 2]
+    grupo = next(a for a in pagina["items"] if a["created_at"].startswith("2026-11-01"))
+    assert grupo["id"] == max(grupo["ids"])
+
+    # A medio leer sigue sin leer, y la segunda página no repite ni salta.
+    marcar_alertas_leidas(grupo["ids"][:1], org, user_id=ana)
+    assert listar_alertas(org, user_id=ana, agrupadas=True)["sin_leer"] == 5
+    marcar_alertas_leidas(grupo["ids"], org, user_id=ana)
+    leidas = listar_alertas(org, user_id=ana, estado="leidas", agrupadas=True)
+    assert [a["id"] for a in leidas["items"]] == [grupo["id"]]
+    assert (leidas["total"], leidas["sin_leer"]) == (1, 4)
+    vistos = [
+        a["id"]
+        for desde in range(0, 6, 2)
+        for a in listar_alertas(org, user_id=ana, limit=2, offset=desde, agrupadas=True)["items"]
+    ]
+    assert vistos == [a["id"] for a in pagina["items"]]
+
+    # Sin pedirlo, la bandeja sigue siendo una fila por licitación.
+    sueltas = listar_alertas(org, user_id=ana)
+    assert sueltas["total"] == 7
+    assert all(a["ids"] == [a["id"]] for a in sueltas["items"])

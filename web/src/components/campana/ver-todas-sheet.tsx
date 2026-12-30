@@ -25,7 +25,9 @@ import {
   type Aviso,
   AVISOS_POR_PAGINA,
   destinoDeAviso,
+  detalleDeAviso,
   type EstadoLectura,
+  idsDeAviso,
   useAvisos,
   useMarcarLeidos,
 } from "@/hooks/use-avisos";
@@ -117,7 +119,7 @@ export function VerTodasSheet({
                   key={aviso.id}
                   aviso={aviso}
                   onAbrir={() => {
-                    if (!aviso.read) marcar.mutate({ ids: [aviso.id] });
+                    if (!aviso.read) marcar.mutate({ ids: idsDeAviso(aviso) });
                   }}
                   onNavegar={() => onOpenChange(false)}
                   onSilenciarRegla={onSilenciarRegla}
@@ -171,6 +173,7 @@ function FilaAviso({
 }) {
   const destino = destinoDeAviso(aviso);
   const titulo = aviso.title ?? aviso.type;
+  const detalle = detalleDeAviso(aviso);
   return (
     <li className="space-y-1 py-2.5">
       <div className="flex items-start gap-2">
@@ -194,7 +197,7 @@ function FilaAviso({
             <p className="text-tf-body text-foreground font-medium">{titulo}</p>
           )}
           {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
-          {aviso.body && <p className="text-tf-meta text-muted-foreground line-clamp-2">{aviso.body}</p>}
+          {detalle && <p className="text-tf-meta text-muted-foreground line-clamp-2">{detalle}</p>}
           <p className="text-tf-micro text-muted-foreground">{formatRelativeTime(aviso.created_at)}</p>
         </div>
       </div>

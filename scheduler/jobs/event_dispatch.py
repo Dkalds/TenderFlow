@@ -897,7 +897,8 @@ def _titulo_de_regla(regla: JsonDict, n: int) -> str:
         or (f"CPV {regla['cpv']}" if regla.get("cpv") else None)
         or "tu regla"
     )
-    return f"{n} licitacion(es) nueva(s) para «{nombre}»"
+    cuantas = "1 licitación nueva" if n == 1 else f"{n} licitaciones nuevas"
+    return f"{cuantas} para «{nombre}»"
 
 
 def _campana_de_regla(

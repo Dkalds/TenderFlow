@@ -25,7 +25,8 @@ import { apiGet, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { ANCLA_CAMBIOS } from "@/lib/documento-nuevo";
 import { organizacionResuelta, type OrganizacionActiva } from "@/hooks/use-organization";
-import { avisosKeys, watchlistKeys } from "@/lib/query-keys";
+import { avisosKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
+import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 
 export type Aviso = Schemas["AlertItem"];
 export type PaginaAvisos = Schemas["AlertasPagina"];
@@ -58,7 +59,8 @@ export function useAvisos(
     queryFn: ({ signal }) =>
       apiGet("/api/v1/notifications/alerts", {
         params: {
-          query: { organization_id: organizationId ?? undefined, estado, limit, offset },
+          // Un disparo de regla es un aviso, no uno por licitación.
+          query: { organization_id: organizationId ?? undefined, estado, limit, offset, agrupadas: true },
         },
         signal,
       }),
@@ -72,6 +74,22 @@ export function useAvisos(
   });
 }
 
+/** Las alertas que resume un aviso: son las que se marcan al abrirlo. */
+export function idsDeAviso(aviso: Aviso): number[] {
+  return aviso.ids?.length ? aviso.ids : [aviso.id];
+}
+
+/** Si el aviso habla de varias licitaciones, las que encontró una regla a la vez. */
+export function esDeVarias(aviso: Aviso): boolean {
+  return idsDeAviso(aviso).length > 1;
+}
+
+/** La segunda línea de un aviso; en uno de varias licitaciones, la primera y cuántas más. */
+export function detalleDeAviso(aviso: Aviso): string | null {
+  if (!aviso.body || !esDeVarias(aviso)) return aviso.body ?? null;
+  return `${aviso.body} · y ${idsDeAviso(aviso).length - 1} más`;
+}
+
 /**
  * Pinta como leídos los avisos de todas las páginas en caché, antes de que
  * conteste el servidor: el punto azul y el número tienen que reaccionar al clic,
@@ -82,7 +100,7 @@ function marcarEnCache(queryClient: QueryClient, ids: ReadonlySet<number> | "tod
     if (!pagina) return pagina;
     let recienLeidos = 0;
     const items = pagina.items.map((aviso) => {
-      if (aviso.read || (ids !== "todos" && !ids.has(aviso.id))) return aviso;
+      if (aviso.read || (ids !== "todos" && !idsDeAviso(aviso).every((id) => ids.has(id)))) return aviso;
       recienLeidos += 1;
       return { ...aviso, read: true };
     });
@@ -132,8 +150,10 @@ const TIPO_DOCUMENTO_NUEVO = "licitacion_documento_nuevo";
  * tu segmento): es el listado ya filtrado con el que se escribió.
  * Un documento nuevo es la excepción: lo que se quiere ver es qué cambió, y eso
  * tiene su bloque en la ficha completa de la licitación.
+ * Lo que una regla encontró de golpe se revisa en el Radar, no de una en una.
  */
 export function destinoDeAviso(aviso: Aviso): string | null {
+  if (esDeVarias(aviso)) return RUTA_RADAR_ALERTAS;
   if (aviso.type === "rule_sin_revision") return "/mi-watchlist";
   if (aviso.licitacion_id && aviso.type.startsWith(TIPO_DOCUMENTO_NUEVO)) {
     return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}&ficha=completa#${ANCLA_CAMBIOS}`;
@@ -208,8 +228,9 @@ export async function cambiarActivaRegla(
   return "hecho";
 }
 
-/** Tras pausar o reactivar: Mi Watchlist y el onboarding leen el mismo listado. */
+/** Tras pausar o reactivar: Mi Watchlist y el onboarding leen el mismo listado, y el Radar filtra con él. */
 export function refrescarReglas(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
   return queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
 }
 
@@ -234,6 +255,15 @@ export function aplazarExpediente(
     accion,
     dias,
   });
+}
+
+/** Tras aplazar o deshacerlo: el Radar y la Agenda dejan de tener, o recuperan, la señal. */
+export function refrescarTriaje(queryClient: QueryClient) {
+  return Promise.all(
+    [radarKeys.dismissals, radarKeys.scoring, pursuitKeys.agenda].map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey }),
+    ),
+  );
 }
 
 /** «Deshacer» de `aplazarExpediente` (`DELETE /radar/dismissals/{id}`). */

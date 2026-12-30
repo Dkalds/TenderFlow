@@ -47,6 +47,12 @@ describe("destinoDeAviso", () => {
     expect(destinoDeAviso({ ...BASE, type: "renovacion_segmento:9", rule_id: 3, destino })).toBe(destino);
   });
 
+  it("varias licitaciones de un mismo disparo se revisan en el Radar; una sola, en su ficha", () => {
+    const aviso = { ...BASE, licitacion_id: "A/1", rule_id: 3 };
+    expect(destinoDeAviso({ ...aviso, ids: [1, 2] })).toBe("/radar?alertas=1");
+    expect(destinoDeAviso({ ...aviso, ids: [1] })).toBe("/detalle?lic=A%2F1");
+  });
+
   it("un aviso sin expediente ni tipo conocido no inventa destino", () => {
     expect(destinoDeAviso(BASE)).toBeNull();
   });

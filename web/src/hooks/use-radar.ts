@@ -21,6 +21,9 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
  */
 export type RadarTender = ScoredOpportunity;
 
+/** Cuántas señales de tus alertas trae el Radar de una vez. */
+const LIMITE_ALERTAS = 100;
+
 /** De qué señales está hecho el score que se está mostrando. */
 export type ScoringSignals = ScoringSignalsHealth;
 
@@ -61,18 +64,22 @@ function refrescarTriaje(qc: QueryClient) {
  * la bandeja vacía a quien triaba las 24, porque seguían ocupando su plaza en
  * el corte. El backend los excluye antes de ordenar y el hueco lo ocupa la
  * señal siguiente.
+ *
+ * Con `deMisAlertas` no es una selección del mercado sino una lista que hay que
+ * acabar: por eso pide más filas, y `total` dice si aun así se queda corta.
  */
-export function useRadar(tecnologia: string | null = null, soloElegibles = false) {
+export function useRadar(tecnologia: string | null = null, soloElegibles = false, deMisAlertas = false) {
   const organizationId = useActiveOrganizationId();
   const scoring = useQuery({
-    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles),
+    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas),
     queryFn: ({ signal }) =>
       apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
-            limit: 24,
+            limit: deMisAlertas ? LIMITE_ALERTAS : 24,
             exclude_dismissed: true,
             solo_elegibles: soloElegibles || undefined,
+            de_mis_alertas: deMisAlertas || undefined,
             // `null`/`""` no llegan a la URL: sin tecnología seleccionada el
             // ranking es el global, no el de la tecnología vacía.
             tecnologia: tecnologia || undefined,
@@ -93,8 +100,12 @@ export function useRadar(tecnologia: string | null = null, soloElegibles = false
     // éste es el parpadeo que `OrganizacionActiva` existe para evitar. Pasa al
     // cambiar de organización y cuando `/organizations` corrige la que
     // `useActiveOrganizationId` había adelantado.
+    // Tampoco vale el de antes al poner o quitar «De mis alertas»: enseñaría como
+    // tuyo lo que no ha encontrado ninguna regla.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
+      previousQuery?.queryKey[2] === organizationId && previousQuery?.queryKey.includes("alertas", 4) === deMisAlertas
+        ? previous
+        : undefined,
     meta: META_ERROR_EN_LINEA,
   });
 
@@ -102,7 +113,9 @@ export function useRadar(tecnologia: string | null = null, soloElegibles = false
   const signals = scoring.data?.signals ?? null;
 
   return {
-    data: scoring.data ? { items, signals } : undefined,
+    data: scoring.data
+      ? { items, signals, total: scoring.data.total_scored, reglasActivas: scoring.data.reglas_activas }
+      : undefined,
     isLoading: scoring.isPending,
     error: scoring.error,
     refetch: scoring.refetch,

@@ -96,6 +96,14 @@ class AlertItem(BaseModel):
         ),
     )
     read: bool = False
+    ids: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Las alertas que resume esta entrada, la más reciente primero: una por "
+            "licitación con `agrupadas=true`, solo la suya sin él. Son las que se marcan "
+            "como leídas al abrirla. Vacía en GET /notifications."
+        ),
+    )
 
 
 class HoyCounters(BaseModel):
@@ -169,6 +177,7 @@ def _alerta(fila: dict[str, Any]) -> AlertItem:
         pursuit_id=fila.get("pursuit_id"),
         destino=fila.get("destino"),
         read=fila.get("read_at") is not None,
+        ids=fila.get("ids") or [],
     )
 
 
@@ -177,7 +186,9 @@ class MarkReadRequest(BaseModel):
 
 
 class MarkAlertsReadRequest(BaseModel):
-    ids: list[int] = Field(default_factory=list, max_length=200)
+    # 500: lo que resume como mucho una entrada agrupada, que es lo que reparte
+    # un evento de regla (`_TAMANO_PAGINA` en `scheduler/watchlist_rules_alerts.py`).
+    ids: list[int] = Field(default_factory=list, max_length=500)
     all: bool = False
     organization_id: int | None = Field(default=None, ge=1)
 
@@ -224,6 +235,13 @@ async def get_alertas(
     estado: EstadoLectura = Query(default="todas", description="`todas`, `sin_leer` o `leidas`."),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10_000),
+    agrupadas: bool = Query(
+        default=False,
+        description=(
+            "Junta en una entrada las licitaciones que una regla encontró a la vez; "
+            "`total` y `sin_leer` cuentan entonces entradas."
+        ),
+    ),
     ctx: Principal = Depends(require_organization()),
 ) -> AlertasPagina:
     """Lo que te concierne en la organización activa, lo más reciente arriba.
@@ -240,6 +258,7 @@ async def get_alertas(
         estado=estado,
         limit=limit,
         offset=offset,
+        agrupadas=agrupadas,
     )
     return AlertasPagina(
         items=[_alerta(fila) for fila in pagina["items"]],
