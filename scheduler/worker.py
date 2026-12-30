@@ -89,14 +89,24 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     este módulo la lógica de persistencia del servicio. Si la extracción dice
     que repetir no cambiaría nada (sin pliegos, modelo retirado), se lanza
     :class:`~services.jobs.JobSinReintento` y el job queda ``failed`` ya.
+
+    La que se pide por adelantado para el Radar (``services/fichas_del_radar.py``) se
+    deja si otro la hizo mientras esperaba o si el mes ya gastó la mitad. Se mira aquí
+    porque la pasada que la encola corre sin Redis y no conoce el gasto.
     """
     from config.settings import jobs_max_intentos
+    from llm.budget import medio_mes_gastado
     from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
 
     registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
     antes = get_fact_sheet(licitacion_id)
+    # Una `failed` es la de su propio intento anterior: el reintento sigue.
+    ya_hecha = antes is not None and antes.status != "failed"
+    if job.payload.get("anticipada") and (ya_hecha or medio_mes_gastado()):
+        log.info("ficha_anticipada_omitida", licitacion_id=licitacion_id, ya_hecha=ya_hecha)
+        return {"licitacion_id": licitacion_id, "omitida": True}
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),

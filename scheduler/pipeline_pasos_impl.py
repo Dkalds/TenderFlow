@@ -498,6 +498,17 @@ def _pedir_fichas_del_resumen() -> list[int]:
         return []
 
 
+def _pedir_fichas_del_radar(ya_pedidas: int) -> None:
+    """Las que caben después de las del resumen. Nadie las espera."""
+    from services.fichas_del_radar import pedir_fichas_del_radar
+
+    try:
+        pedir_fichas_del_radar(ya_pedidas=ya_pedidas)
+    except Exception as e:
+        _contar_error("fichas_radar")
+        log.warning("radar_fichas_failed", error=str(e), exc_info=True)
+
+
 def _esperar_fichas_del_resumen(fichas: list[int]) -> None:
     from services.digest_pliego import esperar_fichas
 
@@ -526,7 +537,8 @@ def _run_digests() -> dict[str, str]:
     que no es el plano activo (ADR-012).
 
     La ficha del pliego de lo que saldrá en el diario se pide en cada pasada, y
-    solo el envío la espera: casi siempre la dejó hecha una pasada anterior.
+    solo el envío la espera: casi siempre la dejó hecha una pasada anterior. Los
+    huecos que deja en el cupo son para lo primero del Radar de cada persona.
     """
     from scheduler.watchlist_alerts import send_pending_digests
 
@@ -534,6 +546,7 @@ def _run_digests() -> dict[str, str]:
     send_pending_digests("immediate")
     resultado["immediate"] = "ok"
     fichas = _pedir_fichas_del_resumen()
+    _pedir_fichas_del_radar(len(fichas))
     if not _es_ventana_de_entrega():
         log.debug("pipeline_digests_fuera_de_ventana")
         resultado["daily"] = "skipped"

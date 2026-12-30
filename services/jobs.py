@@ -635,14 +635,17 @@ def obtener(job_id: int) -> Job | None:
     return _a_job(fila) if fila else None
 
 
-def job_activo(tipo: str, *, campo: str, valor: str) -> Job | None:
+def job_activo(tipo: str, *, campo: str, valor: str, anticipadas: bool = True) -> Job | None:
     """Job ``pending``/``running`` de ese tipo para ``campo=valor``, si lo hay.
 
     Es lo que lee ``GET …/ficha-pliego/estado``: el estado de la extracción es
     ahora una consulta a la cola y no una bandera en la caché del proceso, que
     era invisible desde cualquier otra instancia.
+
+    Una ficha pedida por adelantado puede esperar un cuarto de hora y acabar omitida:
+    con ``anticipadas=False`` solo cuenta cuando ya se está leyendo.
     """
-    fila = _repo.buscar_activo(tipo=tipo, campo=campo, valor=valor)
+    fila = _repo.buscar_activo(tipo=tipo, campo=campo, valor=valor, anticipadas=anticipadas)
     return _a_job(fila) if fila else None
 
 
