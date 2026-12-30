@@ -44,7 +44,7 @@ export function useFichaDeLaFila(consola: RadarConsola): { consola: RadarConsola
     if (cargada.current || !rows.length) return;
     cargada.current = true;
     const index = rows.findIndex((fila) => fila.id_externo === ver);
-    if (index > 0) setSelected(index);
+    if (index >= 0) setSelected(index);
   }, [rows, setSelected, ver]);
 
   // Al cerrarla, el teclado vuelve a la fila activa, que tras J/K ya no es

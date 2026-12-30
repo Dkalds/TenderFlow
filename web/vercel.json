@@ -4,6 +4,13 @@
   "buildCommand": "npm run build",
   "installCommand": "npm run instalar",
   "regions": ["fra1"],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "master": true,
+      "preview/**": true
+    }
+  },
   "routes": [
     {
       "src": "^/api/(.*)$",

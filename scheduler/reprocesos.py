@@ -79,6 +79,8 @@ _CADA_CUANTO_MIRA_S = 60.0
 
 #: Primer mes con adjudicaciones multilote guardadas sin lote.
 _PRIMER_MES_LOTES = "2025-01"
+#: Primer mes de PLACSP que hay en el corpus: antes no hay organismos que buscar.
+_PRIMER_MES_ADSCRIPCION = "2025-01"
 #: Meses de ZIP hacia atrás en los que se busca el expediente de un aviso TED
 #: vigente: PLACSP lo publica antes que TED, pero no medio año antes.
 _MESES_TED = 6
@@ -267,6 +269,25 @@ def _rectificaciones_ted(cursor: str) -> Avance:
     return Avance(ids[-1], False, {"evaluadas": len(ids), "escondidas": resumen.confirmados})
 
 
+def _adscripcion(cursor: str) -> Avance:
+    """Primero lo que no pide ZIP; después, un mes por trozo del más nuevo al más viejo."""
+    from scraper.reproceso_adscripcion import completar_mes, completar_pscp, recalcular
+
+    if not cursor:
+        return Avance(
+            _mes_mas(_mes_actual(), 1),
+            False,
+            {"recalculadas": recalcular(), "pscp": completar_pscp()},
+        )
+    mes = _mes_mas(cursor, -1)
+    resumen = completar_mes(mes)
+    return Avance(
+        mes,
+        resumen.pendientes == 0 or mes <= _PRIMER_MES_ADSCRIPCION,
+        {"organismos": resumen.escritas},
+    )
+
+
 def _hay_ted_sin_expediente() -> bool:
     """El aviso del healthcheck: convocatorias TED vigentes cuyo expediente no llegó."""
     from db.repositories.dedupe import ted_esperando_placsp
@@ -381,6 +402,17 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_rectificaciones_ted,
         regla=("services.dedupe:emparejar_rectificaciones_ted",),
         huella="a7b309f184c7c238",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="adscripcion-organos",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_adscripcion,
+        regla=(
+            "services.organos_adscripcion:ministerio_de",
+            "services.organos_adscripcion:sector_de",
+        ),
+        huella="e3e25111e92e71ce",  # pragma: allowlist secret
     ),
 )
 

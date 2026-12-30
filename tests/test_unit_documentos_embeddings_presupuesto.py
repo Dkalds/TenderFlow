@@ -258,7 +258,9 @@ def repo_embed() -> Iterator[MagicMock]:
     repo.inicios_de_pagina.return_value = []
     repo.get.return_value = {"texto": "palabra " * 500}
     repo.documentos_con_embedding_obsoleto.return_value = []
-    repo.replace_chunks.side_effect = lambda _id, chunks, *_a, **_k: len(chunks)
+    repo.replace_chunks.side_effect = lambda _id, chunks, **_k: len(chunks)
+    repo.textos_de_chunks.return_value = ["palabra"]
+    repo.guardar_vectores.side_effect = lambda _id, embeddings, **_k: len(embeddings)
     with (
         patch("db.repositories.documentos.DocumentosRepository", return_value=repo),
         patch("services.embeddings.embeddings_available", return_value=True),
@@ -281,7 +283,7 @@ class TestEmbedConTope:
 
         assert counts["documentos_procesados"] == 1
         assert counts["aplazados"] == 2
-        assert repo_embed.replace_chunks.call_count == 1
+        assert repo_embed.guardar_vectores.call_count == 1
 
     def test_el_reembedding_solo_usa_lo_que_sobra(
         self, repo_embed: MagicMock, monkeypatch: pytest.MonkeyPatch

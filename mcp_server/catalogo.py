@@ -230,7 +230,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "documento_chunks",
         _V,
         _DOC,
-        "Fragmentos de texto de los documentos con su embedding para búsqueda.",
+        "Fragmentos de texto de los documentos. Su embedding ya no se escribe.",
+    ),
+    (
+        "documento_vectores",
+        _V,
+        _DOC,
+        "Embedding de cada fragmento de los pliegos en juego, para buscar por significado.",
     ),
     ("documento_pages", _V, _DOC, "Texto de cada página de un documento, con marca de OCR."),
     ("tender_fact_sheets", _V, _DOC, "Ficha estructurada extraída del pliego de cada licitación."),
@@ -258,6 +264,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _V,
         _EMP,
         "Alias de nombre que resuelven a un órgano de contratación canónico.",
+    ),
+    (
+        "organo_adscripcion",
+        _V,
+        _EMP,
+        "De quién depende cada organismo comprador: cadena jerárquica, ministerio y sector.",
     ),
     ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
@@ -669,6 +681,8 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("watchlist_cpv", "keyword"),
         ("watchlist_rules", "keyword"),
         ("tecnologias_keywords", "keyword"),
+        # Identificador público del organismo en su fuente.
+        ("organo_adscripcion", "clave"),
         # Clave de deduplicación entre fuentes (texto normalizado del expediente).
         ("licitaciones_duplicados", "clave_match"),
         # Identificador de la modificación en su fuente (árbitro del ON CONFLICT).

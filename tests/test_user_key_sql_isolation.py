@@ -342,6 +342,9 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         "db/repositories/documentos.py::DocumentosRepository.list_pendientes",
         # El mismo orden (`_DEMANDA_SQL`) para la cola de trocear y embeber.
         "db/repositories/documentos.py::DocumentosRepository._por_trocear",
+        # Y para decidir a qué pliego ya no le importa a nadie tener vector: borra
+        # vectores de documentos públicos y devuelve cuántos. Solo la llama el job.
+        "db/repositories/documentos.py::DocumentosRepository.retirar_vectores_fuera_de_juego",
         "db/repositories/tender_fact_sheets.py::"
         "TenderFactSheetsRepository.list_pending_licitaciones",
         # La misma pregunta para el tercer nivel de ese orden (D52 del plan

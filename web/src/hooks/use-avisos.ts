@@ -171,8 +171,11 @@ export function destinoDeAviso(aviso: Aviso): string | null {
 }
 
 type Regla = Schemas["WatchlistRuleOut"];
-/** Al pausar no se cambia quién ve la regla. */
-type CuerpoRegla = Omit<Schemas["WatchlistRuleBody"], "visibility">;
+/**
+ * Al pausar no se cambia quién ve la regla. El resto es obligatorio: el PUT borra
+ * lo que no llega, y un criterio nuevo de la API no compila hasta que se mande.
+ */
+type CuerpoRegla = Required<Omit<Schemas["WatchlistRuleBody"], "visibility">>;
 
 /** Lo que `PUT /watchlist/rules/{id}` necesita para no tocar los criterios. */
 function cuerpoDe(regla: Regla, activa: boolean, organizationId: OrganizacionActiva): CuerpoRegla {
@@ -193,6 +196,14 @@ function cuerpoDe(regla: Regla, activa: boolean, organizationId: OrganizacionAct
     provincia: regla.provincia ?? null,
     cierre_desde: regla.cierre_desde ?? null,
     cierre_hasta: regla.cierre_hasta ?? null,
+    ccaas: regla.ccaas ?? [],
+    provincias: regla.provincias ?? [],
+    cpvs: regla.cpvs ?? [],
+    tecnologias: regla.tecnologias ?? [],
+    excluir_organos: regla.excluir_organos ?? [],
+    excluir_cpvs: regla.excluir_cpvs ?? [],
+    // Una regla que dejó de ser del equipo conserva su webhook, y con él el PUT la rechaza.
+    webhook_id: regla.visibility === "organization" ? (regla.webhook_id ?? null) : null,
     active: activa,
     organization_id: organizationId ?? null,
   };

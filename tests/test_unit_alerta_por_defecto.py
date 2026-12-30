@@ -46,6 +46,19 @@ def test_cpv_y_ccaa_conservan_uno_o_varios() -> None:
     assert varios[0].ccaas_efectivas == ("Madrid", "Galicia")
 
 
+def test_con_el_ambito_al_maximo_se_puede_pausar_y_editar() -> None:
+    """El PUT manda la regla entera: con un tope menor que el del ámbito daba 422."""
+    from api.routes.watchlist_rules import WatchlistRuleBody
+
+    cpvs = [str(n) for n in range(10, 60)]
+    ccaas = [f"Comunidad {n}" for n in range(25)]
+    (regla,) = mod.reglas_por_defecto(
+        OrganizationSettings(tecnologias=["SAP"], cpvs=cpvs, ccaas=ccaas)
+    )
+    cuerpo = WatchlistRuleBody(**regla.model_dump(include=set(WatchlistRuleBody.model_fields)))
+    assert (cuerpo.cpvs, cuerpo.ccaas) == (cpvs, ccaas)
+
+
 def test_el_importe_minimo_se_copia() -> None:
     (regla,) = mod.reglas_por_defecto(
         OrganizationSettings(tecnologias=["SAP"], importe_min=100_000)

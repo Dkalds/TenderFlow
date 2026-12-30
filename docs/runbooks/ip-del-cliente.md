@@ -52,7 +52,8 @@ El orden da igual: hasta que los dos lados coinciden, todo sigue como antes.
 rewrite que genera `next.config.ts`. Hay que confirmar que conviven:
 
 1. Poner temporalmente `API_ORIGIN_SECRET` también en *Preview* (puede ser otro
-   valor) y abrir el preview del PR.
+   valor), subir la rama como `preview/<nombre>` y abrir su preview: las demás ramas
+   no lo tienen.
 2. La app carga y las llamadas a `/api/*` responden (si el preview no tiene
    `API_BASE_URL`, el rewrite apunta a localhost y esto no se puede ver; usar
    un preview con la variable).

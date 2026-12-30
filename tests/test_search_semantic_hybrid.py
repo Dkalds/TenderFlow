@@ -93,8 +93,14 @@ def _seed_chunk(licitacion_id: str, embedding: list[float]) -> None:
         ).fetchone()
         documento_id = int(row[0])
         c.execute(
-            "INSERT INTO documento_chunks (documento_id, chunk_index, texto, embedding) "
-            "VALUES (%s, 0, 'fragmento del pliego', %s::vector)",
+            "INSERT INTO documento_chunks (documento_id, chunk_index, texto) "
+            "VALUES (%s, 0, 'fragmento del pliego')",
+            (documento_id,),
+        )
+        c.execute(
+            "INSERT INTO documento_vectores "
+            "(documento_id, chunk_index, embedding, embedding_version) "
+            "VALUES (%s, 0, %s::halfvec, 'v-test')",
             (documento_id, "[" + ",".join(repr(x) for x in embedding) + "]"),
         )
 
@@ -108,7 +114,7 @@ def _buscar(client: TestClient, **body: Any) -> dict[str, Any]:
 
 class TestFuenteDerivadaDelCaminoEjecutado:
     def test_sin_chunks_responde_fts_sin_error(self, search_client, embeddings_simulados):
-        """Criterio 4 de O0.6a: ``documento_chunks`` vacío → ``source=fts``.
+        """Criterio 4 de O0.6a: ``documento_vectores`` vacío → ``source=fts``.
 
         Con modelo de embeddings disponible pero sin nada que fusionar, llamar
         a esto «híbrido» sería declarar la fuente por configuración.

@@ -226,7 +226,7 @@ def test_avisa_de_la_revision_visual_si_hay_web_src(
     contexto = json.loads(salida)["hookSpecificOutput"]["additionalContext"]
     assert "web/src/a.tsx" in contexto
     assert "api/x.py" not in contexto
-    assert "Vercel" in contexto
+    assert "pantallas renderizadas en local" in contexto
 
 
 def test_sin_web_src_no_avisa(monkeypatch: pytest.MonkeyPatch) -> None:
