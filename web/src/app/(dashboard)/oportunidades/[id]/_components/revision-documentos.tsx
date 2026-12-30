@@ -4,9 +4,27 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { OrganizationMember } from "@/hooks/use-organization";
 import type { Schemas } from "@/lib/api-types";
-import { formatCurrency, formatDateTime, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatDateTime, formatNumber } from "@/lib/utils";
 
 type Control = Schemas["ControlOferta"];
+
+export const ETIQUETA = "text-tf-meta block min-w-0 space-y-1 font-medium";
+// Casillas nativas y no el `Checkbox` de la casa: el formulario se lee con `FormData`.
+export const CASILLA = "accent-primary h-4 w-4 flex-none";
+
+export function ListaRevision({ titulo, items, bloquea }: { titulo: string; items: string[]; bloquea?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h4 className={cn("font-medium", bloquea && "text-destructive")}>{titulo}</h4>
+      <ul className={cn("list-disc pl-5", !bloquea && "text-muted-foreground")}>
+        {items.map((item, i) => (
+          <li key={`${i}-${item}`}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function vigencia(a: Schemas["AdjuntoRevision"]) {
   if (a.caducado) return `Caducado el ${a.vigente_hasta}`;
@@ -27,10 +45,10 @@ export function Documento({
   const ultima = control.historial[0];
   const elegido = nombre ? ultima?.[nombre] : clave && ultima?.evidencias?.[clave];
   return (
-    <label className="block min-w-0">
+    <label className={ETIQUETA}>
       {titulo}
       <select
-        className="border-input bg-background mt-1 h-10 w-full rounded-md border px-2"
+        className="border-input bg-card text-tf-body h-9 w-full rounded-md border px-2 font-normal max-md:h-11"
         name={nombre ?? `evidencia:${clave}`}
         defaultValue={elegido ?? ""}
       >
@@ -189,15 +207,16 @@ export function SupuestoComite({ supuesto }: { supuesto?: Schemas["SupuestoComit
         <input
           type="checkbox"
           aria-label="Simular y guardar un escenario de comité"
+          className={CASILLA}
           checked={activo}
           onChange={(e) => setActivo(e.target.checked)}
         />
         Simular y guardar un escenario de comité
       </label>
       {activo && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {campos.map(([campo, titulo]) => (
-            <label key={campo} htmlFor={`comite-${campo}`}>
+            <label key={campo} htmlFor={`comite-${campo}`} className={ETIQUETA}>
               {titulo}
               <Input
                 id={`comite-${campo}`}

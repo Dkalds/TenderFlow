@@ -5,7 +5,7 @@
  *
  * El reparto por CCAA y por provincia lo agrega el backend sobre el dataset
  * completo y respetando los filtros globales (vía `useFilteredQuery`); aquí
- * sólo se ordena, se recorta el bucket «Otros» del donut y se calcula la
+ * sólo se ordena, se recorta el bucket «Otros» del reparto y se calcula la
  * concentración del top 3 sobre el total de la misma respuesta (ADR-014: el
  * denominador es el universo que devolvió el endpoint, no una muestra).
  *
@@ -67,9 +67,9 @@ export function useGeografiaView() {
 
   const mapData = useMemo(() => items.map((i) => ({ ccaa: i.ccaa, value: i[mapMetric] })), [items, mapMetric]);
 
-  const barData = useMemo(() => [...items].sort((a, b) => b.count - a.count), [items]);
+  const barData = useMemo(() => [...items].sort((a, b) => b[mapMetric] - a[mapMetric]), [items, mapMetric]);
 
-  const pieData = useMemo(() => {
+  const repartoData = useMemo(() => {
     const sorted = [...items].sort((a, b) => b.importe - a.importe);
     if (sorted.length <= 10) return sorted;
     const top = sorted.slice(0, 9);
@@ -134,7 +134,7 @@ export function useGeografiaView() {
     mapMetric,
     setMapMetric,
     barData,
-    pieData,
+    repartoData,
     sortedItems,
     sortKey,
     sortDir,

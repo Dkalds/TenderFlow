@@ -11,7 +11,7 @@
  */
 
 import type { FormEvent, ReactNode } from "react";
-import { X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { ROTULO_DATO, Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,19 +83,25 @@ export function InvestigadorSearchBar({
   const enPlazo = entendido.some((f) => f.filtro === "en_plazo");
 
   return (
-    <Panel className="py-4">
+    <Panel>
       <form role="search" onSubmit={enviar} className="flex gap-2">
-        {/* El tope es el de la API: pasarlo era un 422 genérico. */}
-        <Input
-          data-search-input
-          aria-label="Busca o pregunta"
-          placeholder="Busca o pregunta: mantenimiento SAP abiertas en Andalucía…"
-          value={texto}
-          maxLength={MAX_CONSULTA}
-          onChange={(e) => onTextoChange(e.target.value)}
-          className="flex-1"
-        />
-        <Button type="submit" disabled={busy || !texto.trim()} aria-busy={busy}>
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          {/* El tope es el de la API: pasarlo era un 422 genérico. */}
+          <Input
+            data-search-input
+            aria-label="Busca o pregunta"
+            placeholder="Busca o pregunta: mantenimiento SAP abiertas en Andalucía…"
+            value={texto}
+            maxLength={MAX_CONSULTA}
+            onChange={(e) => onTextoChange(e.target.value)}
+            className="h-12 pl-10"
+          />
+        </div>
+        <Button type="submit" size="lg" className="h-12 px-5 sm:px-8" disabled={busy || !texto.trim()} aria-busy={busy}>
           {busy ? "Buscando…" : "Buscar"}
         </Button>
       </form>

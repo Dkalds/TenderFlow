@@ -132,20 +132,13 @@ export function useTendenciasView() {
   // Heatmap — cruce REAL (mes, estado) del backend, no un producto de marginales.
   const heatmapData = useMemo(() => heatmapFromCells(trends?.heatmap), [trends]);
 
-  // Histogram: detect if log scale needed
-  const histBins = trends?.histogram_bins ?? [];
-  const histMax = Math.max(...histBins.map((b) => b.count), 1);
-  const histMin = Math.min(...histBins.filter((b) => b.count > 0).map((b) => b.count), histMax);
-  const useLogScale = histMax / histMin > 100;
-
   const forecastData = useMemo<ForecastRow[]>(() => splitForecastSeries(forecast?.series), [forecast]);
 
   return {
     series,
     mesPico: trends?.mes_pico ?? undefined,
     waterfall: trends?.waterfall ?? [],
-    histBins,
-    useLogScale,
+    histBins: trends?.histogram_bins ?? [],
     cumulativeData,
     heatmapData,
     totalCount,

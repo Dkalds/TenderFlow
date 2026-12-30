@@ -28,17 +28,15 @@ function PuntoNueva({ nueva }: { nueva: boolean }) {
  * Barra del importe. SVG con atributos y no un ancho en un estilo en línea: el
  * ancho cambia por fila, y `style-src` no lleva `'unsafe-inline'`: un estilo en
  * línea pintado en servidor se bloquearía (C2.8, scripts/check_inline_styles.py).
- * La usa también la cola de cierre (`cola-cierre.tsx`): el mismo importe se
- * lee con la misma barra en toda la pantalla.
  */
-export function BarraImporte({ importe, className }: { importe: number | null; className?: string }) {
+function BarraImporte({ importe }: { importe: number | null }) {
   const ancho = anchoImporte(importe);
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 100 4"
       preserveAspectRatio="none"
-      className={cn("h-1 w-12 flex-none overflow-hidden rounded-full", className)}
+      className="h-1 w-12 flex-none overflow-hidden rounded-full"
     >
       <rect width="100" height="4" className="fill-divider-subtle" />
       {ancho > 0 && <rect width={ancho} height="4" fill={CHART_SERIES[0]} />}
@@ -92,7 +90,7 @@ export function TablaPublicaciones({
                   key={columna.key}
                   scope="col"
                   aria-sort={activa ? (direccion === "asc" ? "ascending" : "descending") : "none"}
-                  className={cn("pb-2", columna.align === "right" ? "text-right" : "text-left")}
+                  className={cn("pb-2", columna.align === "right" ? "pr-4 text-right" : "text-left")}
                 >
                   <button
                     type="button"
@@ -125,29 +123,29 @@ export function TablaPublicaciones({
                   key={item.id_externo}
                   className="border-divider-subtle hover:bg-primary-hover border-b transition-colors"
                 >
-                  <td className="px-1 py-1.5">
+                  <td className="px-1 py-2">
                     <EnlaceFicha
                       idExterno={item.id_externo}
-                      className="text-tf-meta flex min-w-0 items-center gap-2 font-medium hover:underline"
+                      className="text-tf-body flex min-w-0 items-center gap-2 font-medium hover:underline"
                     >
                       <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
                       <span className="min-w-0 truncate">{item.titulo}</span>
                     </EnlaceFicha>
                   </td>
-                  <td className="text-tf-micro text-muted-foreground truncate px-1">
+                  <td className="text-tf-meta text-muted-foreground truncate px-1">
                     {item.organo_contratacion ?? EMPTY}
                   </td>
-                  <td className="text-tf-micro text-muted-foreground truncate px-1">{item.ccaa ?? EMPTY}</td>
-                  <td className="text-tf-micro text-muted-foreground truncate px-1">{item.tipo_contrato ?? EMPTY}</td>
-                  <td className="px-1">
+                  <td className="text-tf-meta text-muted-foreground truncate px-1">{item.ccaa ?? EMPTY}</td>
+                  <td className="text-tf-meta text-muted-foreground truncate px-1">{item.tipo_contrato ?? EMPTY}</td>
+                  <td className="pr-5 pl-1">
                     <span className="flex items-center justify-end gap-2">
                       <BarraImporte importe={item.importe} />
-                      <span className="tf-tnum text-tf-micro font-semibold whitespace-nowrap">
+                      <span className="tf-tnum text-tf-meta font-semibold whitespace-nowrap">
                         {formatCurrency(item.importe)}
                       </span>
                     </span>
                   </td>
-                  <td className="tf-tnum text-tf-micro text-muted-foreground px-1 whitespace-nowrap">
+                  <td className="tf-tnum text-tf-meta text-muted-foreground px-1 whitespace-nowrap">
                     {fechaPublicacionCorta(item.fecha_publicacion, ahora)}
                   </td>
                   <td className="px-1">
@@ -189,8 +187,8 @@ export function ListaPublicacionesMovil({
             >
               <span className="flex items-center gap-2">
                 <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
-                <span className="text-tf-meta min-w-0 flex-1 truncate font-medium">{item.titulo}</span>
-                <span className="tf-tnum text-tf-meta flex-none font-semibold">
+                <span className="text-tf-body min-w-0 flex-1 truncate font-medium">{item.titulo}</span>
+                <span className="tf-tnum text-tf-body flex-none font-semibold">
                   {formatCompactCurrency(item.importe)}
                 </span>
               </span>

@@ -39,7 +39,9 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera }) {
     >
       <div className="space-y-4">
         <div>
-          <h3 className="text-tf-body font-semibold">{contrato.titulo ?? contrato.licitacion_id}</h3>
+          <h3 className="font-display text-tf-lede font-semibold text-pretty">
+            {contrato.titulo ?? contrato.licitacion_id}
+          </h3>
           <p className="text-tf-micro text-muted-foreground mt-1 truncate">
             {contrato.organo_contratacion ?? "Órgano sin publicar"}
             {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}

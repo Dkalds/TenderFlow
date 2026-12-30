@@ -476,7 +476,11 @@ describe("Dirección › otras vistas", () => {
       nombre: "Ana",
       horas_semanales: 30,
       ausencias: [],
-      semanas: [{ lunes: "2026-10-05", disponibles: 6, comprometidas: 4, adicionales: 0 }],
+      semanas: [
+        { lunes: "2026-10-05", disponibles: 6, comprometidas: 4, adicionales: 0, sin_cabida: 0 },
+        // Nada reservado y aun así 7 h sin sitio: es la semana que más avisa.
+        { lunes: "2026-10-12", disponibles: 30, comprometidas: 0, adicionales: 0, sin_cabida: 7 },
+      ],
     };
     const tarea = { tarea_id: 4, pursuit_id: 6, titulo: "Redactar memoria", oportunidad: "Soporte SAP", user_id: 1 };
     const plan = { hasta: "2026-12-27", personas: [persona], tareas: [tarea], simulacion: null };
@@ -495,6 +499,7 @@ describe("Dirección › otras vistas", () => {
       "/oportunidades/6#tareas-oferta",
     );
     expect(screen.getByRole("table", { name: "Horas planificadas y disponibles por semana" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: /7 h sin encajar/ }).className).toContain("bg-warning/15");
     fireEvent.click(await screen.findByText("Editar disponibilidad y ausencias"));
     fireEvent.change(screen.getByLabelText("Día de ausencia"), { target: { value: "2026-10-14" } });
     const datos = { user_id: 1, horas_semanales: 30, ausencias: ["2026-10-14"] };

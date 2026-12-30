@@ -1,15 +1,14 @@
 /**
- * Las familias que enumera la landing (`CONTENIDO.familias`), en su propio
- * módulo para que `landing.ts` quepa en las 300 líneas de `src/app/**`: las
- * tres familias de D2 (2026-09-27) lo pasaron de largo.
+ * Las familias que enumeran la portada y /cobertura (`MuroFamilias`), en su
+ * propio módulo para que `landing.ts` quepa en las 300 líneas de `src/app/**`.
  *
- * Es la única enumeración de las familias en toda la página. El canon es
+ * Es la única enumeración de las familias en la superficie pública. El canon es
  * `config/keywords.py` (`TECH_CATEGORIAS`): trece fabricantes y doce
  * categorías, con su etiqueta legible. Si cambia allí, cambia aquí y el conteo
  * de `familiasTitulo` en `landing.ts`.
  */
 
-export const FAMILIAS_LANDING: string[] = [
+export const FABRICANTES_LANDING: string[] = [
   "SAP",
   "Salesforce",
   "Oracle",
@@ -23,6 +22,9 @@ export const FAMILIAS_LANDING: string[] = [
   "Sopra",
   "Sage",
   "Infor",
+];
+
+export const CATEGORIAS_LANDING: string[] = [
   "ERP",
   "CRM",
   "Infraestructura, cloud y redes",

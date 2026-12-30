@@ -1,30 +1,25 @@
 "use client";
 
-/** Una tarjeta de la cola: qué es el expediente, qué cree el modelo y qué decide la persona. */
+/**
+ * El expediente abierto de la cola: qué es, qué cree el modelo y qué decide la
+ * persona. Sin superficie propia: la hoja es la de la cola (`LabelingQueue`).
+ */
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { Panel } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatPercent } from "@/lib/utils";
-import type { EtiquetaTaxonomia, LlmProposal, ModelVersionInfo, QueueItem } from "../../_lib/active-learning";
+import {
+  motivoLegible,
+  type EtiquetaTaxonomia,
+  type LlmProposal,
+  type ModelVersionInfo,
+  type QueueItem,
+} from "../../_lib/active-learning";
 import { ModelPrediction } from "./model-prediction";
 import { QueueItemHeader } from "./queue-item-header";
 import { SelectorTaxonomia } from "./selector-taxonomia";
-
-/** Por qué está un expediente en la cola por desacuerdo (`db/repositories/revision_ti.py`). */
-const MOTIVO_LEGIBLE: Record<string, string> = {
-  muestra_evaluacion: "Muestra al azar: tu respuesta dice cuánto acierta el LLM",
-  lecturas_en_desacuerdo: "Dos lecturas del LLM no coinciden",
-  llm_no_reglas_si: "El LLM dice que no es TI; las reglas, que sí",
-  llm_si_reglas_no: "El LLM dice que es TI; ni las reglas ni el CPV lo ven",
-  llm_no_cpv_si: "El CPV es de informática; el LLM dice que no es TI",
-  familias_distintas: "El LLM y las reglas ven familias distintas",
-  legado: "Etiqueta heredada: decía «es SAP», hay que revisarla como «es TI»",
-  modelo_dudoso: "El clasificador le dio una puntuación intermedia",
-};
 
 function PropuestaLlm({
   llm,
@@ -47,7 +42,7 @@ function PropuestaLlm({
     : "no es TI";
 
   return (
-    <div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
+    <div className="bg-primary-soft flex flex-wrap items-center gap-2 rounded-md px-3 py-2">
       <p className="text-tf-body">
         <span className="font-medium">{`Propuesta del LLM: ${propuesta}`}</span>
         {llm.confianza_es_ti != null && (
@@ -121,13 +116,14 @@ export function QueueItemCard({
   const idNota = `nota-${item.id_externo}`;
 
   return (
-    <Panel className="space-y-3">
+    <div className="space-y-4 px-4 py-5 md:px-6">
       <QueueItemHeader item={item} descExpanded={descExpanded} onToggleDesc={onToggleDesc} />
 
       {item.motivo && (
-        <div>
-          <Badge variant="warning">{MOTIVO_LEGIBLE[item.motivo] ?? item.motivo}</Badge>
-        </div>
+        <p className="text-tf-body">
+          <span className="text-muted-foreground">Por qué está aquí: </span>
+          <span className="font-medium">{motivoLegible(item.motivo)}</span>
+        </p>
       )}
 
       {item.llm && <PropuestaLlm llm={item.llm} isSubmitting={isSubmitting} onAccept={onAcceptLlm} />}
@@ -143,7 +139,7 @@ export function QueueItemCard({
       <SelectorTaxonomia taxonomia={taxonomia} seleccion={seleccion} onToggle={onToggleTech} />
 
       {/* Acciones */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2 pt-2">
         <Tooltip>
           {/* El botón se deshabilita sin selección, y deshabilitado
               no emite eventos de puntero: el disparador tiene que
@@ -151,7 +147,7 @@ export function QueueItemCard({
               por qué no se puede pulsar. */}
           <TooltipTrigger asChild>
             <span className="inline-flex">
-              <Button size="sm" onClick={onConfirm} disabled={isSubmitting || !hasSelection}>
+              <Button onClick={onConfirm} disabled={isSubmitting || !hasSelection}>
                 {hasSelection ? `Es TI: ${nombre(principal)}` : "Es TI: elige familia"}
               </Button>
             </span>
@@ -165,48 +161,47 @@ export function QueueItemCard({
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex">
-              <Button size="sm" variant="outline" onClick={onTiWithoutFamily} disabled={isSubmitting}>
+              <Button variant="outline" onClick={onTiWithoutFamily} disabled={isSubmitting}>
                 Es TI, sin familia
               </Button>
             </span>
           </TooltipTrigger>
           <TooltipContent>Es un contrato de TI, pero de ninguna familia de la lista</TooltipContent>
         </Tooltip>
-        <Button size="sm" variant="outline" onClick={onNotRelevant} disabled={isSubmitting}>
+        <Button variant="outline" onClick={onNotRelevant} disabled={isSubmitting}>
           No es TI
         </Button>
-        <Button size="sm" variant="ghost" onClick={onSkip}>
+        <Button variant="ghost" onClick={onSkip}>
           Saltar
         </Button>
         {hasSelection && (
-          <Button size="sm" variant="ghost" onClick={onClearSelection}>
+          <Button variant="ghost" onClick={onClearSelection}>
             Limpiar selección
           </Button>
         )}
+        <Button
+          variant="ghost"
+          className="ml-auto"
+          onClick={onToggleNote}
+          aria-expanded={noteExpanded}
+          aria-controls={noteExpanded ? idNota : undefined}
+        >
+          Nota
+          {noteExpanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+        </Button>
       </div>
 
-      {/* Nota */}
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={onToggleNote}
-        aria-expanded={noteExpanded}
-        aria-controls={noteExpanded ? idNota : undefined}
-      >
-        Nota
-        {noteExpanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-      </Button>
       {noteExpanded && (
         <Textarea
           id={idNota}
           aria-label="Nota sobre esta licitación"
-          className="mt-2 w-full"
+          className="w-full"
           placeholder="Nota opcional…"
           rows={2}
           value={note}
           onChange={(e) => onNoteChange(e.target.value)}
         />
       )}
-    </Panel>
+    </div>
   );
 }

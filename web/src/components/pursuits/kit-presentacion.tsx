@@ -20,7 +20,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Panel, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { KitDocumento } from "@/components/pursuits/kit-documento";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import { SugerenciaBiblioteca } from "@/components/pursuits/sugerencia-biblioteca";
@@ -78,7 +78,7 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
   if (error || !kit) {
     return (
       <Panel id="ficha-kit">
-        <SectionTitle>Kit de presentación</SectionTitle>
+        <PanelTitle title="Kit de presentación" />
         <PanelError
           variant="inline"
           title="No se pudo cargar el kit de presentación"
@@ -93,12 +93,14 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
   const { listos, total } = resumenKit(kit);
 
   return (
-    // El mismo rótulo que el resto de paneles de la ficha; el panel se nombra
-    // por él y es el destino del paso «Documentación del kit lista».
+    // El panel se nombra por su título y es el destino del paso «Documentación
+    // del kit lista».
     <Panel id="ficha-kit" tabIndex={-1} className="outline-none" aria-labelledby={`kit-${pursuitId}`}>
-      <SectionTitle hint={total ? `${listos} de ${total} documentos listos` : "Documentos que exige el pliego"}>
-        <span id={`kit-${pursuitId}`}>Kit de presentación</span>
-      </SectionTitle>
+      <PanelTitle
+        id={`kit-${pursuitId}`}
+        title="Kit de presentación"
+        hint={total ? `${listos} de ${total} documentos listos` : "Documentos que exige el pliego"}
+      />
       {kit.sin_extraccion || total === 0 ? (
         <KitSinDocumentos licitacionId={kit.licitacion_id} estadoFicha={kit.estado_ficha} />
       ) : (
@@ -108,7 +110,7 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
             if (items.length === 0) return null;
             return (
               <section key={sobre.key} aria-label={sobre.titulo}>
-                <h5 className={cn("mb-1.5", ROTULO_DATO)}>{sobre.titulo}</h5>
+                <h4 className={cn("mb-1.5", ROTULO_DATO)}>{sobre.titulo}</h4>
                 <ul className="divide-divider divide-y">
                   {items.map((item) => {
                     const checkId = `kit-${pursuitId}-${item.clave}`;
@@ -230,7 +232,7 @@ function KitSinDocumentos({
   if (estadoFicha === "extraida") {
     return (
       <PanelEmpty
-        size="sm"
+        size="linea"
         title="La ficha del pliego no recoge documentos exigidos"
         hint="El kit no propone una lista genérica: revisa el pliego en la pestaña «Pliego» antes de dar la oferta por completa."
       />
@@ -247,36 +249,38 @@ function KitSinDocumentos({
   };
 
   return (
-    <PanelEmpty
-      size="sm"
-      title={
-        extrayendo
-          ? "Extrayendo la ficha del pliego…"
-          : estadoFicha === "fallida"
-            ? "La última extracción de la ficha falló"
-            : "Aún no hay ficha del pliego"
-      }
-      hint={
-        extrayendo
-          ? "Puedes seguir trabajando: el kit aparecerá aquí al terminar."
-          : estadoFicha === "fallida"
-            ? "El motivo está en la pestaña «Pliego». Puedes volver a intentarlo."
-            : "Los documentos del kit salen de la ficha del pliego. Extráela para ver qué pide y en qué sobre."
-      }
-      action={
-        <Button size="sm" onClick={() => void lanzar()} disabled={extrayendo}>
-          {extrayendo ? (
-            <>
-              <Loader2 className="animate-spin" aria-hidden="true" />
-              Extrayendo…
-            </>
-          ) : estadoFicha === "fallida" ? (
-            "Reintentar"
-          ) : (
-            "Extraer ficha"
-          )}
-        </Button>
-      }
-    />
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <PanelEmpty
+        size="linea"
+        className="min-w-0 flex-1 basis-72"
+        title={
+          extrayendo
+            ? "Extrayendo la ficha del pliego…"
+            : estadoFicha === "fallida"
+              ? "La última extracción de la ficha falló"
+              : "Aún no hay ficha del pliego"
+        }
+        hint={
+          extrayendo
+            ? "Puedes seguir trabajando: el kit aparecerá aquí al terminar."
+            : estadoFicha === "fallida"
+              ? "El motivo está en la pestaña «Pliego». Puedes volver a intentarlo."
+              : "Los documentos del kit salen de la ficha del pliego. Extráela para ver qué pide y en qué sobre."
+        }
+      />
+      {/* `outline`: el botón macizo de la ficha es el que mueve la fase. */}
+      <Button variant="outline" size="sm" onClick={() => void lanzar()} disabled={extrayendo}>
+        {extrayendo ? (
+          <>
+            <Loader2 className="animate-spin" aria-hidden="true" />
+            Extrayendo…
+          </>
+        ) : estadoFicha === "fallida" ? (
+          "Reintentar"
+        ) : (
+          "Extraer ficha"
+        )}
+      </Button>
+    </div>
   );
 }

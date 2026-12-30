@@ -125,7 +125,7 @@ function valorLegible(campo: string, valor: unknown, miembros: readonly ActorCon
   if (campo === "responsible_user_id" && typeof valor === "number") {
     return nombreDe(valor, miembros);
   }
-  if ((campo === "submitted_at" || campo === "closed_at") && typeof valor === "string") {
+  if (["submitted_at", "closed_at", "next_action_due"].includes(campo) && typeof valor === "string") {
     return formatDate(valor);
   }
   if (typeof valor === "number" || typeof valor === "string") return String(valor);

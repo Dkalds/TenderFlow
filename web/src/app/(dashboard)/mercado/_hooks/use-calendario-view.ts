@@ -30,7 +30,7 @@ export type VencimientosResponse = Schemas["VencimientosResult"];
 
 export type CalendarioModo = "vencimientos" | "publicaciones";
 
-export const DAY_LABELS = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"];
+export const DAY_LABELS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 /**
@@ -185,7 +185,8 @@ export function dowFromDays(days: Map<string, DayValue>, year: number): DowPoint
   }
   return DAY_LABELS.map((label, i) => ({
     dia: label,
-    promedio: counts[i] > 0 ? Math.round(totals[i] / counts[i]) : 0,
+    // Un decimal: con medias de dos o tres al día, redondear a enteros las igualaba todas.
+    promedio: counts[i] > 0 ? Math.round((totals[i] / counts[i]) * 10) / 10 : 0,
   }));
 }
 

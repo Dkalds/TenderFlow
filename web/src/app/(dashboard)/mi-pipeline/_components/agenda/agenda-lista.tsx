@@ -97,20 +97,16 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             ]}
           />
         )}
-        <button
+        <Button
           type="button"
+          variant={agenda.soloMios ? "tinted" : "quiet"}
+          size="sm"
           aria-pressed={agenda.soloMios}
           onClick={agenda.alternarSoloMios}
-          className={cn(
-            // 32 px de alto en móvil: el filtro se pulsa con el pulgar.
-            "tf-pressable text-tf-meta h-8 flex-none rounded-md border px-2.5 font-medium md:h-7",
-            agenda.soloMios
-              ? "border-primary-line bg-primary-selected text-primary"
-              : "border-divider text-muted-foreground hover:text-foreground",
-          )}
+          className="flex-none"
         >
           Solo míos
-        </button>
+        </Button>
         <span className="text-tf-micro text-muted-foreground truncate">
           {isLoading
             ? "Cargando agenda…"

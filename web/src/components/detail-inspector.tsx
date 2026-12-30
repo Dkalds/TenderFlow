@@ -12,7 +12,7 @@ import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { useResoluciones } from "@/hooks/use-resoluciones";
 import { PanelTabs, SectionTitle, panelDePestana } from "@/components/console/panel";
-import { FichaAcciones, FichaAvisos, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
+import { FichaAcciones, FichaAvisos, FichaCota, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaCampos } from "@/components/ficha/ficha-campos";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
@@ -37,10 +37,8 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * Inspector de la licitación — la ficha en el mismo plano que la tabla.
  *
  * Lo que decide si mirar una licitación va arriba y sin pestañas: estado,
- * título, órgano y lugar, las cifras (importe, fecha límite, puntuación y baja
- * esperada) y los avisos del score. Antes la cabecera solo enseñaba el importe
- * y la fecha límite vivía en la rejilla de campos, por debajo de cinco bloques
- * de la pestaña Resumen.
+ * título, órgano y lugar con la puntuación al lado, las acciones, las cifras
+ * (importe, fecha límite, baja y ofertas esperadas) y los avisos del score.
  *
  * Bajo las cifras, «Cómo se adjudica»: el reparto de los criterios que publica
  * el anuncio o, sin sus pesos, por qué no lo hay.
@@ -160,15 +158,18 @@ export function DetailInspector({
           absolutos de dentro no tomen el viewport como bloque contenedor
           (docs/UX_AUDIT.md, «scroll fantasma»). Las pestañas van `sticky`. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-3 px-4 pt-3.5 pb-3">
-          <div className="flex flex-col gap-1.5">
-            <h2 className="font-display text-tf-lede font-semibold text-pretty">{l.titulo ?? l.id_externo}</h2>
-            <FichaOrgano licitacion={l} />
+        <div className="flex flex-col gap-4 px-4 pt-4 pb-4">
+          <div className="flex items-start gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <h2 className="font-display text-tf-title font-semibold text-pretty">{l.titulo ?? l.id_externo}</h2>
+              <FichaOrgano licitacion={l} />
+            </div>
+            <FichaCota licitacion={l} />
           </div>
+          <FichaAcciones licitacion={l} />
           <FichaCifras licitacion={l} columnas={2} />
           <FichaAvisos flags={l.risk_flags} />
           <FichaComoSeAdjudica licitacionId={l.id_externo} />
-          <FichaAcciones licitacion={l} />
         </div>
 
         <div className="border-divider bg-card sticky top-0 z-10 border-b px-4 pt-2">

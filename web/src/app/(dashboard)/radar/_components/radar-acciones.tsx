@@ -57,8 +57,7 @@ export function RadarAcciones({
         // (ver `radar-fila.tsx`). Sin esto, la capa se comería los clics de
         // «Seguir» y «Descartar», que es el mismo síntoma que tenía el
         // `nested-interactive` de antes por otro motivo.
-        "border-divider-subtle relative z-10 flex items-center justify-end gap-2 border-t pt-2.5",
-        "lg:gap-1.5 lg:border-t-0 lg:pt-0",
+        "relative z-10 flex flex-1 items-center justify-end gap-2 lg:gap-1.5",
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >

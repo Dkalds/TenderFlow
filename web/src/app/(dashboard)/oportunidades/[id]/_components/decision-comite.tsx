@@ -5,7 +5,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { SUPERFICIE_PANEL, SectionTitle } from "@/components/console/panel";
+import { PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { cambioDeDecision, type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import { decisionLabel } from "@/components/pursuits/pursuit-presenters";
 import { useUpdatePursuit, type Pursuit, type PursuitDecision } from "@/hooks/use-pursuits";
@@ -82,9 +82,9 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
         id="ficha-decision"
         tabIndex={-1}
         aria-label="Decisión del comité"
-        className={cn(SUPERFICIE_PANEL, "flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-2.5 outline-none")}
+        className={cn(SUPERFICIE_PANEL, "flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 outline-none md:px-5")}
       >
-        <SectionTitle className="mb-0">Decisión del comité</SectionTitle>
+        <PanelTitle title="Decisión del comité" className="mb-0" />
         {/* `basis-48`: si no le quedan 12 rem junto al rótulo, baja a su línea
             en vez de partirse en una columna de dos palabras (móvil). */}
         <p className="text-muted-foreground text-tf-meta flex-1 basis-48">
@@ -100,9 +100,9 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
       id="ficha-decision"
       tabIndex={-1}
       aria-label="Decisión del comité"
-      className={cn(SUPERFICIE_PANEL, "px-4 py-3.5 outline-none")}
+      className={cn(SUPERFICIE_PANEL, "px-4 py-4 outline-none md:px-5")}
     >
-      <SectionTitle hint={estado}>Decisión del comité</SectionTitle>
+      <PanelTitle title="Decisión del comité" hint={estado} />
 
       {editable ? (
         <>

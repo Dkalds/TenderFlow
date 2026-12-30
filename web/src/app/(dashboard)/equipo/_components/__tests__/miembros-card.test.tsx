@@ -147,6 +147,45 @@ describe("MiembrosCard — cambios", () => {
   });
 });
 
+describe("MiembrosCard — sin saber qué organización es", () => {
+  const pintarSinActiva = (estado: "cargando" | "error" | "listo") =>
+    render(
+      <QueryClientProvider client={crearQueryClientDePrueba()}>
+        <MiembrosCard
+          organizations={[]}
+          estadoOrganizaciones={estado}
+          activeOrganization={undefined}
+          activeOrganizationId={undefined}
+          onSelectOrganization={vi.fn()}
+          canManage={false}
+        />
+      </QueryClientProvider>,
+    );
+
+  it("mientras carga no dice que no haya miembros", () => {
+    stubApi();
+    pintarSinActiva("cargando");
+    expect(screen.getByRole("combobox", { name: "Organización activa" })).toHaveTextContent("Cargando…");
+    expect(screen.queryByText(/Todavía no hay miembros/)).toBeNull();
+    expect(screen.queryByText(/Elige una organización/)).toBeNull();
+  });
+
+  it("si el listado falla lo dice y deja reintentar", () => {
+    stubApi();
+    pintarSinActiva("error");
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar tu organización");
+    expect(screen.getByRole("button", { name: /Reintentar/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Todavía no hay miembros/)).toBeNull();
+  });
+
+  it("con el listado y sin ninguna elegida, pide elegir", () => {
+    stubApi();
+    pintarSinActiva("listo");
+    expect(screen.getByText("Elige una organización para ver su equipo")).toBeInTheDocument();
+    expect(screen.queryByText(/Todavía no hay miembros/)).toBeNull();
+  });
+});
+
 describe("MiembrosCard — estados", () => {
   it("un fallo al cargar no se lee como «no hay miembros», y se puede reintentar", async () => {
     const fetch = stubApi({ estadoGet: 500 });

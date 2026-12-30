@@ -27,9 +27,10 @@ import { useUiStore } from "@/lib/ui-store";
 const IconoCuenta = ICONO_ENTIDAD.persona;
 
 /**
- * El botón del menú de cuenta. Neutro: el naranja es de la acción y del
- * destino activo, no de un avatar que está siempre ahí. Acepta `ref` y el resto
- * de props: el real lo envuelve en un `DropdownMenuTrigger asChild`.
+ * El botón del menú de cuenta. Va siempre sobre el marco (rail o barra
+ * superior de móvil) y es neutro: el color es del destino activo, no de un
+ * avatar que está siempre ahí. Acepta `ref` y el resto de props: el real lo
+ * envuelve en un `DropdownMenuTrigger asChild`.
  */
 export function DisparadorCuenta(props: React.ComponentProps<"button">) {
   return (
@@ -38,7 +39,7 @@ export function DisparadorCuenta(props: React.ComponentProps<"button">) {
       aria-label="Menú de cuenta"
       aria-haspopup="menu"
       aria-expanded={false}
-      className="tf-pressable border-divider bg-secondary text-muted-foreground hover:text-foreground grid h-8 w-8 place-items-center rounded-full border"
+      className="tf-pressable border-rail-line bg-rail-hover text-rail-foreground grid h-8 w-8 place-items-center rounded-full border"
       {...props}
     >
       <IconoCuenta className="h-4 w-4" aria-hidden="true" />
@@ -80,11 +81,11 @@ export function ExportarDiferido({
           aria-haspopup="menu"
           aria-expanded={false}
           data-state="closed"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
           {...eventos}
         >
           <Download aria-hidden="true" />
-          {label}
+          <span>{label}</span>
         </button>
       )}
     />
@@ -140,7 +141,7 @@ export function VistasDiferidas() {
       montarYa={abiertas}
       disparador={(eventos) => (
         <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-expanded={false} data-state="closed" {...eventos}>
-          <Bookmark className="text-primary" aria-hidden="true" />
+          <Bookmark aria-hidden="true" />
           Vistas
         </Button>
       )}

@@ -15,7 +15,7 @@
  */
 
 import * as React from "react";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { pideReautenticacion } from "@/lib/reautenticacion";
 import { useIniciarAlta } from "../_hooks/use-segundo-factor";
 import { mensajeDelSegundoFactor } from "../_lib/segundo-factor";
 import { AplicacionesCard } from "./aplicaciones-card";
+import { BloqueAjuste } from "./bloque-ajuste";
 import { CambioContrasena } from "./cambio-contrasena";
 import { PrimeraContrasena } from "./primera-contrasena";
 import { SegundoFactorAlta } from "./segundo-factor-alta";
@@ -43,12 +44,11 @@ function SinSegundoFactor({ onAlta }: { onAlta: (uri: string) => void }) {
   const error = iniciar.error;
 
   return (
-    <Panel>
-      <PanelTitle title={TITULO} />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Tu cuenta no tiene la verificación en dos pasos. Con ella, entrar pide además un código de seis cifras de una
-        app de autenticación del móvil, y una contraseña filtrada ya no basta para abrir tu cuenta.
-      </p>
+    <BloqueAjuste
+      titulo={TITULO}
+      explicacion="Al entrar se pide además un código de seis cifras de una app de autenticación del móvil: una contraseña filtrada ya no basta para abrir tu cuenta."
+    >
+      <p className="text-tf-body mb-3 font-medium">Tu cuenta no tiene la verificación en dos pasos.</p>
       <Button
         size="sm"
         disabled={iniciar.isPending}
@@ -74,7 +74,7 @@ function SinSegundoFactor({ onAlta }: { onAlta: (uri: string) => void }) {
               : mensajeDelSegundoFactor(error)}
           </Aviso>
         ))}
-    </Panel>
+    </BloqueAjuste>
   );
 }
 
@@ -118,20 +118,19 @@ export default function SeguridadView({ ancla }: { ancla?: string }) {
         />
       ) : activa ? (
         <>
-          <Panel>
-            <PanelTitle
-              title={TITULO}
-              actions={
-                <Badge variant="success" size="sm">
-                  Activa
-                </Badge>
-              }
-            />
-            <p className="text-tf-meta text-muted-foreground">
+          <BloqueAjuste
+            titulo={TITULO}
+            lateral={
+              <Badge variant="success" size="sm">
+                Activa
+              </Badge>
+            }
+          >
+            <p className="text-tf-body max-w-[62ch]">
               La verificación en dos pasos está activa: al entrar, además de la contraseña, se pide el código de tu app
               de autenticación.
             </p>
-          </Panel>
+          </BloqueAjuste>
           {!codigos && (
             <>
               <SegundoFactorRegenerar

@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { CHART_SERIES, SERIE_RESTO, SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { repartoPorSubtipo } from "../novedades-subtipos";
 
 describe("repartoPorSubtipo", () => {
-  it("nombra cada subtipo y le da un color fijo, venga en el orden que venga", () => {
+  it("solo las dos clases con más cambios llevan color, vengan en el orden que vengan", () => {
+    const reparto = repartoPorSubtipo({ cambio: 9, recurso: 1, pursuit: 4, adjudicado: 1, documento_nuevo: 3 });
+    expect(reparto.map((r) => [r.clave, r.color])).toEqual([
+      ["pursuit", SERIES_SOBRIAS[0]],
+      ["documento_nuevo", SERIES_SOBRIAS[1]],
+      ["adjudicado", SERIE_RESTO],
+      ["recurso", SERIE_RESTO],
+      ["cambio", SERIE_RESTO],
+    ]);
+  });
+
+  it("nombra cada subtipo y encadena los tramos, venga en el orden que venga", () => {
     const reparto = repartoPorSubtipo({ pursuit: 2, documento_nuevo: 3 });
     expect(reparto.map((r) => [r.clave, r.etiqueta, r.n])).toEqual([
       ["documento_nuevo", "Documentos nuevos", 3],

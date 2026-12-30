@@ -1,11 +1,8 @@
 "use client";
 
-import * as React from "react";
-import { ChevronRight } from "lucide-react";
-import { SUPERFICIE_PANEL } from "@/components/console/panel";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
-import { cn } from "@/lib/utils";
 import { decisionesPermitidas } from "../../_lib/flujo";
+import { FilaPlegable } from "./fila-plegable";
 import { EditorCompleto } from "./secciones-diferidas";
 
 /** Ancla y foco de la ficha: los pasos del cierre llevan aquí. */
@@ -30,42 +27,15 @@ export function CamposCompletos({
   abierto: boolean;
   onAlternar: (abierto: boolean) => void;
 }) {
-  const cuerpoId = React.useId();
-
   return (
-    <section
+    <FilaPlegable
       id={ANCLA_CAMPOS}
-      tabIndex={-1}
-      aria-label="Editar todos los campos"
-      className={cn(SUPERFICIE_PANEL, "outline-none")}
+      titulo="Editar todos los campos"
+      pista={esTerminal(pursuit.status) ? "Responsable, decisión, oferta y cierre" : "Responsable, decisión y oferta"}
+      abierta={abierto}
+      onAlternar={onAlternar}
     >
-      <button
-        type="button"
-        aria-expanded={abierto}
-        // Solo con el cuerpo montado: plegado no existe el id al que apuntar.
-        aria-controls={abierto ? cuerpoId : undefined}
-        onClick={() => onAlternar(!abierto)}
-        className="tf-pressable flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left max-md:flex-wrap max-md:gap-y-0.5"
-      >
-        <ChevronRight
-          aria-hidden="true"
-          className={cn(
-            // `rotate-90` escribe `rotate`, no `transform`: la transición nombra esa.
-            "text-muted-foreground h-3.5 w-3.5 flex-none transition-[rotate]",
-            abierto && "rotate-90",
-          )}
-        />
-        <span className="text-tf-body flex-none font-semibold">Editar todos los campos</span>
-        {/* Como en la matriz plegada: en móvil, debajo del título y entera. */}
-        <span className="text-muted-foreground text-tf-micro min-w-0 truncate max-md:basis-full max-md:pl-5.5 max-md:whitespace-normal">
-          {esTerminal(pursuit.status) ? "Responsable, decisión, oferta y cierre" : "Responsable, decisión y oferta"}
-        </span>
-      </button>
-      {abierto ? (
-        <div id={cuerpoId} className="border-divider border-t px-4 pt-3.5 pb-4">
-          <EditorCompleto pursuit={pursuit} decisiones={decisionesPermitidas(pursuit)} />
-        </div>
-      ) : null}
-    </section>
+      <EditorCompleto pursuit={pursuit} decisiones={decisionesPermitidas(pursuit)} />
+    </FilaPlegable>
   );
 }

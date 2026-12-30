@@ -218,7 +218,7 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   `DATABASE_SSL_ROOT_CERT` (la CA de Supabase).
 - **Redis**: con un host público, `rediss://`; con `redis://` avisa al arrancar.
 - **Claves de API**: producción y staging rechazan las que no tienen `user_id`; se ven y
-  se revocan en Ops › Administración (`GET`/`DELETE /api/v1/admin/api-keys`). Ninguna
+  se revocan en Ops › Accesos y claves (`GET`/`DELETE /api/v1/admin/api-keys`). Ninguna
   nace sin dueño ni sin caducidad: 90 días por defecto, 365 como máximo.
 - **Modelos `.pkl`** (`joblib.load` ejecuta código): el fichero y su `.sha256` salen de
   la misma Release, así que solo un pin **fuera de ella** protege si alguien la controla.
@@ -525,7 +525,7 @@ Reglas del rastro:
 eventos de `user.*`, acceso, `email.*`, configuración y operación, más las claves revocadas
 desde administración (`EVENTOS_ADMINISTRACION`, `db/repositories/audit.py`). El actor sale con
 su nombre vigente: `null` si la cuenta está anonimizada, `script:<nombre>` o `auto:<regla>` si
-no fue una persona. Lo enseña `/ops` › Administración, junto a la verificación de la cadena.
+no fue una persona. Lo enseña `/ops` › Accesos y claves, junto a la verificación de la cadena.
 
 ### Export por organización
 

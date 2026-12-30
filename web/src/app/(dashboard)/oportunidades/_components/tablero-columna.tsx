@@ -5,12 +5,12 @@ import { BarraPct } from "@/components/console/dibujos";
 import { PanelEmpty } from "@/components/console/panel";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
 import { Pista } from "@/components/ui/pista";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import { agruparPorExpediente, type Fase, type FaseKey, type ImporteFase } from "../_lib/fases";
 import { MoverMenu } from "./mover-menu";
+import { TarjetaEsqueleto } from "./tablero-esqueleto";
 
 /**
  * Una columna del tablero: su cabecera y su zona de soltado.
@@ -130,7 +130,8 @@ export function TableroColumna({
 
   const superficie = cn(
     "transition-[background-color,opacity] duration-150 ease-out",
-    activa ? "bg-primary-hover" : "bg-background",
+    // En móvil no hay columnas que separar: se ve una fase cada vez.
+    activa ? "bg-primary-hover" : "md:bg-muted/50",
     arrastrandoAjena && "opacity-55",
   );
 
@@ -138,18 +139,20 @@ export function TableroColumna({
     <section
       aria-label={fase.titulo}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col md:min-w-52",
+        "flex min-h-0 min-w-0 flex-1 flex-col md:min-w-56 md:rounded-xl",
         superficie,
         !elegidaEnMovil && "max-md:hidden",
         plegada && "md:hidden",
       )}
     >
-      <div className="flex-none px-3 pt-2.5 pb-2">
+      <div className="flex-none px-4 pt-3 pb-1 md:px-3 md:pb-2">
         <div className="text-tf-meta flex items-baseline gap-1.5">
           <Pista contenido={fase.descripcion}>
-            <h2 className="min-w-0 truncate font-semibold max-md:sr-only">{fase.titulo}</h2>
+            <h2 className="text-tf-body min-w-0 truncate font-semibold max-md:sr-only">{fase.titulo}</h2>
           </Pista>
-          <span className="text-muted-foreground tf-tnum max-md:hidden">{cargando ? null : items.length}</span>
+          <span className="text-muted-foreground tf-tnum text-tf-body max-md:hidden">
+            {cargando ? null : items.length}
+          </span>
           <p className="text-muted-foreground md:sr-only">{fase.descripcion}</p>
           <div className="flex-1" />
           {importe && importe.valor > 0 ? (
@@ -185,14 +188,14 @@ export function TableroColumna({
       <div
         {...zona}
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col gap-2 border-t px-2.5 py-2.5 md:overflow-y-auto",
-          activa ? "border-primary-line-strong" : "border-divider-subtle",
+          "relative flex min-h-0 flex-1 flex-col gap-2 px-4 pt-2 pb-4 md:overflow-y-auto md:px-2 md:pt-1 md:pb-2",
+          activa && "ring-primary-line-strong rounded-xl ring-1 ring-inset",
         )}
       >
         {cargando ? (
           <>
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-32 rounded-xl" />
+            <TarjetaEsqueleto />
+            <TarjetaEsqueleto />
           </>
         ) : items.length ? (
           agruparPorExpediente(items).map((grupo) =>
@@ -202,9 +205,9 @@ export function TableroColumna({
               <section
                 key={grupo.licitacionId}
                 aria-label={grupo.titulo}
-                className="border-divider bg-muted/20 rounded-xl border p-1.5"
+                className="border-divider rounded-xl border border-dashed p-1.5"
               >
-                <div className="px-1.5 pt-1 pb-1.5">
+                <div className="px-1.5 pt-1 pb-2">
                   <p className="text-tf-micro truncate leading-snug font-semibold">{grupo.titulo}</p>
                   <p className="text-muted-foreground text-tf-micro mt-0.5">
                     {grupo.items.length} oportunidades de este expediente
@@ -233,7 +236,7 @@ export function TableroColumna({
         {...zona}
         className={cn(
           superficie,
-          "text-tf-meta text-muted-foreground hover:text-foreground flex w-11 flex-none flex-col items-center gap-2 py-2.5 font-semibold max-md:hidden",
+          "text-tf-meta text-muted-foreground hover:text-foreground flex w-11 flex-none flex-col items-center gap-2 rounded-xl py-3 font-semibold max-md:hidden",
         )}
       >
         <span className="tf-tnum">{cargando ? null : items.length}</span>

@@ -9,9 +9,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { Star } from "lucide-react";
+import { ChipBanda } from "@/components/console/chip-banda";
 import {
   Aviso,
-  ChipBanda,
   EnlaceIr,
   Fact,
   Panel,
@@ -463,7 +463,7 @@ describe("ChipBanda", () => {
   it("pinta la banda sobre los tokens de puntuación, sin estilo inline", () => {
     render(<ChipBanda banda="Caliente" />);
     const chip = screen.getByText("Caliente");
-    expect(chip.className).toContain("--score-hot");
+    expect(chip.className).toContain("bg-cota-hot");
     expect(chip).not.toHaveAttribute("style");
   });
 

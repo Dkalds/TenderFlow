@@ -41,7 +41,10 @@ export function BandejaComparacion() {
   const preguntar = () => {
     setAbierta(false);
     abrirAsistente({
-      contexto: { expedientes: items.map((i) => ({ id: i.id, titulo: i.titulo ?? i.id })), origen: "comparacion" },
+      contexto: {
+        expedientes: items.map((i) => ({ id: i.id, titulo: i.titulo ?? i.id })),
+        origen: "comparacion",
+      },
     });
   };
 
@@ -84,7 +87,7 @@ export function BandejaComparacion() {
       <Dialog open={abierta} onOpenChange={setAbierta}>
         <DialogContent className="mx-4 max-h-[90vh] w-full max-w-6xl overflow-auto">
           <DialogTitle>Comparar fichas del pliego</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="mt-1 mb-4">
             Lo que cada pliego dice de cada familia, tal como se extrajo, sin resumir: la comparación la haces tú. Para
             preguntar sobre los expedientes a la vez, el asistente.
           </DialogDescription>

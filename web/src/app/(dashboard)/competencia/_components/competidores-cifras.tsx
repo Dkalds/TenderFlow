@@ -50,10 +50,9 @@ const MESES_LARGOS = [
 function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoading: boolean }) {
   const pico = mesPico(meses);
   return (
-    <div data-slot="stat-cell" className="bg-card min-w-0 px-3.5 py-2.5">
+    <div data-slot="stat-cell" className="bg-card min-w-0 px-4 py-3">
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className={ROTULO_DATO}>Cuándo se adjudica</span>
-        {pico && <span className={ROTULO_DATO}>más en {MESES_LARGOS[pico.indice]}</span>}
       </div>
       {isLoading ? (
         <Skeleton className="h-12 w-full rounded-sm" />
@@ -88,6 +87,7 @@ function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoad
               <span key={mes.mes}>{mes.mes.charAt(0)}</span>
             ))}
           </div>
+          <p className="text-tf-meta text-muted-foreground mt-1">Más en {MESES_LARGOS[pico.indice]}</p>
         </>
       )}
     </div>
@@ -117,8 +117,12 @@ export function CompetidoresCifras({
   // tira que se consulta a diario, y escalonarla animaba justo el dato que se
   // vino a leer.
   return (
-    <StatStrip columns={5}>
+    // El destacado ocupa dos columnas y deja pares las demás: en móvil la última
+    // no tiene que estirarse, que es lo que hace la tira con cinco celdas.
+    <StatStrip columns={6} className="max-md:[&>*:last-child:nth-child(odd)]:col-span-1">
       <StatCell
+        destacado
+        className="col-span-2"
         label="Importe adjudicado"
         value={vacio ? EMPTY : formatCurrency(data.importe_total)}
         hint={
@@ -155,8 +159,6 @@ export function CompetidoresCifras({
         grafico={vacio ? undefined : <BarraPct pct={data.pct_pyme} />}
         hint={vacio ? undefined : `de las ${formatNumber(data.total_adjudicaciones)} del ámbito`}
         loading={isLoading}
-        // Cinco celdas en dos columnas dejan un hueco: la última ocupa la fila.
-        className="col-span-2 lg:col-span-1"
       />
     </StatStrip>
   );

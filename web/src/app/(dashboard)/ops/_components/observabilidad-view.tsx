@@ -19,41 +19,53 @@
 
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { useObservabilidad } from "../_hooks/use-observabilidad";
 import { ComponentesGrid } from "./observabilidad/componentes-grid";
 import { CspViolacionesCard } from "./observabilidad/csp-violaciones-card";
 import { ErroresNavegadorCard } from "./observabilidad/errores-navegador-card";
 import { EstadoSistemaCard } from "./observabilidad/estado-sistema-card";
 import { GrafanaCard } from "./observabilidad/grafana-card";
-import { SaludKpis } from "./observabilidad/salud-kpis";
+import { VeredictoSalud } from "./observabilidad/veredicto-salud";
 
 export default function ObservabilidadView() {
   const { isAdmin } = useSession();
   const { health, isLoading, isError, isFetching, refetch, lastCheck, estado, componentes } = useObservabilidad();
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="sr-only">Estado</h1>
-        <SaludKpis estado={estado} componentes={componentes} commit={health?.commit} />
-        <div className="text-tf-meta text-muted-foreground flex flex-wrap items-center justify-end gap-3">
-          {lastCheck && <span className="tf-tnum">Comprobado el {formatDateTime(lastCheck)}</span>}
-          <Button variant="outline" size="sm" onClick={refetch} disabled={isFetching}>
-            {isFetching ? "Refrescando…" : "Refrescar"}
-          </Button>
+    <div className="space-y-5">
+      <h2 className="sr-only">Estado</h2>
+      <VeredictoSalud
+        estado={estado}
+        componentes={componentes}
+        commit={health?.commit}
+        acciones={
+          <>
+            {lastCheck && (
+              <p className="tf-tnum text-tf-meta text-muted-foreground">Comprobado el {formatDateTime(lastCheck)}</p>
+            )}
+            <Button variant="outline" size="sm" onClick={refetch} disabled={isFetching}>
+              {isFetching ? "Refrescando…" : "Refrescar"}
+            </Button>
+          </>
+        }
+      >
+        <ComponentesGrid componentes={componentes} />
+      </VeredictoSalud>
+
+      {/* Lo que se mira a diario, ancho; a lo que se baja a depurar, al lado. */}
+      <div className={cn("grid items-start gap-5", isAdmin && "xl:grid-cols-[minmax(0,1fr)_22rem]")}>
+        {isAdmin && (
+          <div className="min-w-0 space-y-5">
+            <ErroresNavegadorCard />
+            <CspViolacionesCard />
+          </div>
+        )}
+        <div className={cn("grid min-w-0 items-start gap-5 md:grid-cols-2", isAdmin && "xl:grid-cols-1")}>
+          <EstadoSistemaCard health={health} isLoading={isLoading} isError={isError} />
+          <GrafanaCard />
         </div>
       </div>
-
-      <ComponentesGrid componentes={componentes} />
-
-      {isAdmin && <ErroresNavegadorCard />}
-
-      {isAdmin && <CspViolacionesCard />}
-
-      <EstadoSistemaCard health={health} isLoading={isLoading} isError={isError} />
-
-      <GrafanaCard />
     </div>
   );
 }

@@ -3,7 +3,10 @@
  * no enseña su confianza (la API manda `sin_confianza`) y explica por qué.
  */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { respuestaDeContrato } from "@/test/contrato";
 import type { ActiveLearning } from "../../../_hooks/use-active-learning";
 import type { SenalClasificador, Strategy } from "../../../_lib/active-learning";
 import { LabelingQueue } from "../labeling-queue";
@@ -24,6 +27,73 @@ function estado(strategy: Strategy, senalClasificador: SenalClasificador | null)
     senalClasificador,
   } as unknown as ActiveLearning;
 }
+
+/** La cola con tres expedientes; `revisados` son los que la persona ya decidió. */
+function ColaDePrueba() {
+  const [revisados, setRevisados] = useState<string[]>([]);
+  const items = ["Primera", "Segunda", "Tercera"].map((titulo, i) => ({
+    ...respuestaDeContrato("/api/v1/feedback/queue").items[0],
+    id_externo: `EXP-${i + 1}`,
+    titulo,
+    url_origen: null,
+    motivo: "familias_distintas",
+  }));
+  return (
+    <TooltipProvider>
+      <LabelingQueue
+        estado={
+          {
+            ...estado("desacuerdo", null),
+            items,
+            pendingItems: items.filter((it) => !revisados.includes(it.id_externo)),
+            dismissedCount: revisados.length,
+            activeModel: null,
+            taxonomia: [],
+            notes: {},
+            expandedNotes: new Set(),
+            expandedDesc: new Set(),
+            seleccionDe: () => [],
+            skip: (id: string) => setRevisados((previos) => [...previos, id]),
+          } as unknown as ActiveLearning
+        }
+      />
+    </TooltipProvider>
+  );
+}
+
+describe("LabelingQueue — una ficha abierta", () => {
+  it("abre la primera y deja las demás en una línea que la abre al pulsarla", () => {
+    render(<ColaDePrueba />);
+    expect(screen.getByRole("group", { name: "Etiquetar: Primera" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Saltar" })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Tercera/ }));
+
+    expect(screen.getByRole("group", { name: "Etiquetar: Tercera" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Primera/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("al decidir una abre la siguiente, con el foco, y no vuelve a la primera", () => {
+    render(<ColaDePrueba />);
+    const segunda = screen.getByRole("button", { name: /Segunda/ });
+    segunda.focus();
+    fireEvent.click(segunda);
+
+    const saltar = screen.getByRole("button", { name: "Saltar" });
+    saltar.focus();
+    fireEvent.click(saltar);
+
+    expect(screen.getByRole("group", { name: "Etiquetar: Tercera" })).toHaveFocus();
+    expect(screen.getByText("1 de 3 revisadas en esta sesión")).toBeInTheDocument();
+  });
+
+  it("tras la última vuelve a las que quedaron atrás", () => {
+    render(<ColaDePrueba />);
+    fireEvent.click(screen.getByRole("button", { name: /Tercera/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Saltar" }));
+    expect(screen.getByRole("group", { name: "Etiquetar: Primera" })).toBeInTheDocument();
+  });
+});
 
 const NO_VALIDADA: SenalClasificador = { validada: false, motivo: "sin_version_activa", version: null };
 

@@ -66,7 +66,7 @@ export function DetallePie({
   return (
     // Mismo criterio que la barra de arriba: con cinco páginas en la ventana
     // la paginación no cabe a 375 px y se desplaza el pie, no el documento.
-    <div className="border-divider bg-card flex h-11 flex-none [scrollbar-width:none] items-center gap-3 overflow-x-auto border-t px-3.5 [&::-webkit-scrollbar]:hidden">
+    <div className="border-divider bg-card flex h-11 flex-none [scrollbar-width:none] items-center gap-3 overflow-x-auto border-t px-4 md:px-6 [&::-webkit-scrollbar]:hidden">
       <span className="tf-tnum text-tf-micro text-muted-foreground">{showingLine}</span>
       {/* La explicación va también en `sr-only`: con el `title` de antes solo
           la veía quien pasaba el ratón, y es justo la advertencia que dice que

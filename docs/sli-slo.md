@@ -107,7 +107,7 @@ tener SLO.
 | **SLO** | ≥ 95% de runs exitosos |
 | **Medición** | Panel "Calidad de Datos" → KPI "Éxito pipeline 30d" |
 | **Alerta** | Si tasa cae por debajo de 90% en ventana deslizante de 7 días |
-| **Mitigación** | Revisar DLQ en panel de Administración → reintentar fallos |
+| **Mitigación** | Revisar DLQ en Ops › Ejecuciones → reintentar fallos |
 
 ### 5. Cobertura de datos — importe presente
 
@@ -158,7 +158,7 @@ pasa por OCR, así que el coste solo lo pagan los escaneados.
 ### 8. Búsqueda por significado (`POST /search/semantic` con la flag `busqueda_semantica`)
 
 La fusión vectorial del Investigador se sirve detrás de la flag
-`busqueda_semantica` (Administración → Feature flags), **apagada por defecto**
+`busqueda_semantica` (Ops › Accesos y claves → Feature flags), **apagada por defecto**
 en el código. En producción está al 100 % desde el 2026-12-26, sin medir contra
 este presupuesto.
 Con la flag encendida, cada búsqueda con texto suma al motor de texto dos pasos:

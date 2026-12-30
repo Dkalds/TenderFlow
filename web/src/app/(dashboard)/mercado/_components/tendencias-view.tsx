@@ -32,7 +32,6 @@ export default function TendenciasView() {
     mesPico,
     waterfall,
     histBins,
-    useLogScale,
     cumulativeData,
     heatmapData,
     totalCount,
@@ -57,7 +56,6 @@ export default function TendenciasView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Tendencias"
         titular={isLoading ? null : titularTiempo(yoyCount)}
         pregunta="Cuándo se licita en el ámbito actual"
         detalle={isLoading || yoyCount == null ? undefined : detalleTiempo(fuentesComparadas)}
@@ -71,15 +69,17 @@ export default function TendenciasView() {
         isLoading={isLoading}
       />
 
-      <TendenciasVolumen series={series} isLoading={isLoading} />
-
-      <TendenciasAcumulado data={cumulativeData} isLoading={isLoading} />
-
-      {waterfall.length > 0 && <TendenciasWaterfall data={waterfall} />}
-
-      {histBins.length > 0 && <TendenciasHistograma bins={histBins} useLogScale={useLogScale} />}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <TendenciasVolumen series={series} isLoading={isLoading} />
+        {histBins.length > 0 && <TendenciasHistograma bins={histBins} />}
+      </div>
 
       <TendenciasHeatmap heatmapData={heatmapData} isLoading={isLoading} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TendenciasAcumulado data={cumulativeData} isLoading={isLoading} />
+        {waterfall.length > 0 && <TendenciasWaterfall data={waterfall} />}
+      </div>
 
       <TendenciasForecast
         forecast={forecast}

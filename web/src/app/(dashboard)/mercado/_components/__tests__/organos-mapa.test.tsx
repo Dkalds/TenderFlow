@@ -35,6 +35,8 @@ describe("OrganosMapa", () => {
     );
     expect(dibujados.at(-1)).toEqual(["Correos"]);
     expect(screen.getByText("2 órganos sin importe conocido no aparecen en el mapa")).toBeInTheDocument();
+    // Con la mediana de importe a 0 el gráfico no pinta cuadrantes: la leyenda tampoco los explica.
+    expect(screen.queryByText(/Grandes compradores/)).not.toBeInTheDocument();
   });
 
   it("sin órganos fuera, no hay aviso", () => {
@@ -48,5 +50,6 @@ describe("OrganosMapa", () => {
       />,
     );
     expect(screen.queryByText(/no aparece/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Grandes compradores/)).toBeInTheDocument();
   });
 });

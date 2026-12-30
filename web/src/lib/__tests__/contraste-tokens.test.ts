@@ -127,6 +127,7 @@ const TEXTO_SOBRE_TARJETA = [
   "success",
   "warning",
   "info",
+  "destructive",
   "urgency-critical",
   "urgency-high",
   "urgency-medium",
@@ -142,13 +143,27 @@ const PARES_PROPIOS = [
   ["popover-foreground", "popover"],
   ["secondary-foreground", "secondary"],
   ["accent-foreground", "accent"],
+  ["primary-foreground", "primary"],
 ] as const;
 
 /**
- * La rampa cálida del tema claro se comprueba además contra el fondo de
- * página, que es `40 22% 96%` y no blanco puro: es ~0,4 puntos de ratio más
- * exigente que la tarjeta, y es el margen que justifica que estos tokens estén
- * 1-3 puntos de luminosidad por debajo del mínimo teórico.
+ * El marco (rail, cabecera de la portada): va igual en los dos temas, así que
+ * sus tokens solo están en `:root`. El par `sol`/`rail` es el anillo de foco.
+ */
+const PARES_DEL_MARCO = [
+  ["rail-foreground", "rail"],
+  ["rail-muted", "rail"],
+  ["sol", "rail"],
+  ["sol-foreground", "sol"],
+] as const;
+
+/** Las cuatro cotas de la puntuación. En oscuro solo se redefinen las dos bajas. */
+const COTAS = ["cota-hot", "cota-warm", "cota-cold", "cota-skip"] as const;
+
+/**
+ * La rampa del tema claro se comprueba además contra el fondo de página, que
+ * no es blanco puro: es más exigente que la tarjeta, y es el margen que
+ * justifica que estos tokens estén por debajo del mínimo teórico.
  */
 const RAMPA_CLARA_SOBRE_FONDO = [
   "success",
@@ -162,16 +177,6 @@ const RAMPA_CLARA_SOBRE_FONDO = [
   "score-cold",
   "score-skip",
 ] as const;
-
-/**
- * Deudas conocidas, ajenas a esta corrección (que es del tema claro). Se fija
- * el ratio actual como suelo en vez de excluirlas: no cumplen AA, pero al
- * menos no pueden empeorar sin que el test lo diga.
- *
- * - `oscuro/destructive` sobre `--card`: 4,21:1. Tocarlo significa mover el
- *   rojo del tema oscuro, que está fuera del alcance de este cambio.
- */
-const DEUDAS: readonly (readonly [Tema, string, string, number])[] = [["oscuro", "destructive", "card", 4.2]];
 
 describe("calculadora de contraste", () => {
   it("da 21:1 entre negro y blanco y 1:1 contra sí mismo", () => {
@@ -386,9 +391,16 @@ describe("tema claro: el plazo sobre las filas tintadas de /detalle", () => {
   );
 });
 
-describe("deudas de contraste conocidas", () => {
-  it.each(DEUDAS)("%s/--%s sobre --%s no empeora de %s:1", (tema, token, superficie, suelo) => {
-    const medido = ratio(tema, token, superficie);
-    expect(medido, `--${token} bajó a ${medido.toFixed(2)}:1 en el tema ${tema}`).toBeGreaterThanOrEqual(suelo);
+describe("el marco y las cotas", () => {
+  it.each(PARES_DEL_MARCO)("--%s pasa 4,5:1 sobre --%s", (token, superficie) => {
+    expect(ratio("claro", token, superficie)).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
+
+  it.each(COTAS)("--%s-foreground pasa 4,5:1 sobre su cota en los dos temas", (cota) => {
+    const de = (tema: Tema, token: string) => TEMAS[tema].get(token) ?? color("claro", token);
+    for (const tema of ["claro", "oscuro"] as const) {
+      const medido = ratioContraste(de(tema, `${cota}-foreground`), de(tema, cota));
+      expect(medido, `--${cota} da ${medido.toFixed(2)}:1 en el tema ${tema}`).toBeGreaterThanOrEqual(AA_TEXTO);
+    }
   });
 });

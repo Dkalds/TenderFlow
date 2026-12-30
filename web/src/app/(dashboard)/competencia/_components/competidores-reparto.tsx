@@ -16,7 +16,6 @@
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSerieSobria, SERIE_RESTO } from "@/lib/chart-colors";
 import { cn, formatPercent } from "@/lib/utils";
 
 import type { TramoReparto } from "../_hooks/competidores-series";
@@ -24,17 +23,25 @@ import type { Metrica } from "../_hooks/competidores-types";
 import { Muestra } from "@/components/console/dibujos";
 
 /**
- * La primera empresa en naranja y las demás en tinta y gris alternos: el
- * reparto se lee como «quién manda y cuánto deja», no como una paleta. El
- * nombre y la cuota van escritos en la leyenda, así que el color no carga solo.
+ * Los pasos de `primary-ramp`, del más oscuro al más claro: la primera destaca
+ * y las demás se aclaran con el puesto. El reparto se lee como «quién manda y
+ * cuánto deja», no como una paleta; el nombre y la cuota van escritos. El
+ * segundo es 0.5 y no el 0.55 de la rampa: con ese, el texto de dentro baja de
+ * 4,5:1 en oscuro.
  */
-function colorDe(tramo: TramoReparto, indice: number): string {
-  if (tramo.esOtros) return SERIE_RESTO;
-  return getSerieSobria(indice);
+const PASOS = [0.9, 0.5, 0.5, 0.35, 0.35, 0.2];
+
+export function colorDePuesto(indice: number): string {
+  return `hsl(var(--primary) / ${PASOS[Math.min(indice, PASOS.length - 1)]})`;
 }
 
-/** Hueco entre tramos, en unidades del viewBox (de 100). */
-const HUECO = 0.25;
+/** El gris de «el resto», aclarado: macizo pesaba más que la segunda empresa. */
+export const COLOR_RESTO = "hsl(var(--chart-8) / 0.4)";
+
+const colorDe = (tramo: TramoReparto, indice: number) => (tramo.esOtros ? COLOR_RESTO : colorDePuesto(indice));
+
+/** Alto de la barra; debajo queda sitio para la marca de la abierta. */
+const ALTO = 60;
 
 export function CompetidoresReparto({
   tramos,
@@ -57,7 +64,7 @@ export function CompetidoresReparto({
         hint={`cuota ${medida} · las primeras y el resto · pulsa una para abrir su perfil`}
       />
       {isLoading ? (
-        <Skeleton className="h-[4.25rem] w-full" />
+        <Skeleton className="h-36 w-full" />
       ) : tramos.length === 0 ? (
         <PanelEmpty
           size="sm"
@@ -66,35 +73,60 @@ export function CompetidoresReparto({
         />
       ) : (
         <>
-          <svg aria-hidden="true" className="h-9 w-full rounded-md" viewBox="0 0 100 12" preserveAspectRatio="none">
+          {/* Sin `viewBox`: los anchos van en %, así que el texto no se deforma
+              y la barra no necesita `style`. */}
+          <svg aria-hidden="true" className="h-[4.25rem] w-full overflow-hidden rounded-md">
             {tramos.map((tramo, i) => {
-              const inicio = inicios[i];
-              const ancho = Math.max(0, tramo.pct - HUECO);
+              const x = `${inicios[i]}%`;
+              const width = `${tramo.pct}%`;
               return (
-                <g key={tramo.nombre}>
+                <g
+                  key={tramo.nombre}
+                  className={tramo.esOtros ? undefined : "cursor-pointer"}
+                  onClick={tramo.esOtros ? undefined : () => onEmpresaClick(tramo.nombre)}
+                >
+                  {/* El filete del color de la tarjeta es el hueco entre tramos. */}
                   <rect
-                    x={inicio}
+                    x={x}
                     y="0"
-                    width={ancho}
-                    height="9.5"
+                    width={width}
+                    height={ALTO}
                     fill={colorDe(tramo, i)}
-                    className={tramo.esOtros ? undefined : "cursor-pointer"}
-                    onClick={tramo.esOtros ? undefined : () => onEmpresaClick(tramo.nombre)}
+                    stroke="hsl(var(--card))"
+                    strokeWidth="2"
                   />
-                  {/* La abierta se subraya: el color ya lo usa la serie. */}
+                  <foreignObject x={x} y="0" width={width} height={ALTO}>
+                    <div className="@container h-full">
+                      <div
+                        className={cn(
+                          "flex h-full flex-col justify-center px-2.5 @max-[4.25rem]:hidden",
+                          i === 0 ? "text-primary-foreground" : "text-foreground",
+                        )}
+                      >
+                        <span className="text-tf-meta truncate font-medium">{tramo.nombre}</span>
+                        <span className="font-display tf-tnum text-tf-lede font-semibold">
+                          {formatPercent(tramo.pct)}
+                        </span>
+                      </div>
+                    </div>
+                  </foreignObject>
+                  {/* La abierta se subraya: el color ya lo usa el puesto. */}
                   {tramo.seleccionado && (
-                    <rect x={inicio} y="10.5" width={ancho} height="1.5" fill="hsl(var(--foreground))" />
+                    <rect x={x} y={ALTO + 4} width={width} height="3" fill="hsl(var(--foreground))" />
                   )}
                 </g>
               );
             })}
           </svg>
-          <ul aria-label="Reparto del mercado" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
+          <ul
+            aria-label="Reparto del mercado"
+            className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
+          >
             {tramos.map((tramo, i) => (
-              <li key={tramo.nombre} className="text-tf-meta flex max-w-full min-w-0 items-center gap-1.5">
+              <li key={tramo.nombre} className="text-tf-body flex min-w-0 items-center gap-2">
                 <Muestra color={colorDe(tramo, i)} />
                 {tramo.esOtros ? (
-                  <span className="text-muted-foreground truncate">{tramo.nombre}</span>
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate py-1">{tramo.nombre}</span>
                 ) : (
                   <Pista contenido={tramo.nombre}>
                     <button
@@ -102,7 +134,7 @@ export function CompetidoresReparto({
                       aria-pressed={tramo.seleccionado}
                       onClick={() => onEmpresaClick(tramo.nombre)}
                       className={cn(
-                        "hover:text-primary max-w-[11rem] cursor-pointer truncate text-left transition-colors",
+                        "hover:text-primary min-w-0 flex-1 cursor-pointer truncate py-1 text-left transition-colors max-md:py-1.5",
                         tramo.seleccionado ? "text-primary font-semibold" : "font-medium",
                       )}
                     >

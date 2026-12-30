@@ -15,7 +15,7 @@
 import * as React from "react";
 import { Copy } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -30,6 +30,7 @@ import {
   mensajeDelSegundoFactor,
   secretoDeUri,
 } from "../_lib/segundo-factor";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 export function SegundoFactorAlta({
   uri,
@@ -53,12 +54,14 @@ export function SegundoFactorAlta({
   };
 
   return (
-    <Panel>
-      <PanelTitle title="Activar la verificación en dos pasos" />
-      <ol className="text-tf-body space-y-4">
+    <BloqueAjuste
+      titulo="Activar la verificación en dos pasos"
+      explicacion="Dos pasos: añadir la cuenta a la app del móvil y confirmar con el primer código que te dé."
+    >
+      <ol className="text-tf-body space-y-5">
         <li>
           <p className="font-medium">1. Añade TenderFlow a tu app de autenticación</p>
-          <p className="text-tf-meta text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 max-w-[62ch]">
             <span className="max-md:hidden">Escanea este código con la app. Si no puedes, elige</span>
             <span className="md:hidden">Abre la app con el botón de abajo, o elige en ella</span> añadir una cuenta con
             clave de configuración y escribe la clave. Es basada en tiempo y de seis cifras.
@@ -129,6 +132,6 @@ export function SegundoFactorAlta({
             ))}
         </li>
       </ol>
-    </Panel>
+    </BloqueAjuste>
   );
 }

@@ -22,7 +22,6 @@
 
 import { PanelError } from "@/components/console/panel";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
-import { CalendarioSuscripcion } from "@/components/pursuits/calendario-suscripcion";
 import { useAgenda } from "../_hooks/use-agenda";
 import { AgendaContadores } from "./agenda/agenda-contadores";
 import { AgendaInspector } from "./agenda/agenda-inspector";
@@ -48,13 +47,8 @@ export default function AgendaView() {
     // se queda con el alto que sobra; en móvil va en flujo y se desplaza la
     // página. Sin esto la lista necesitaba un `calc(100vh - N)` que había que
     // reajustar cada vez que cambiaba lo que tenía encima.
-    <div className="flex flex-col gap-3 md:h-full md:min-h-0">
-      {/* La agenda es la pantalla de los plazos, así que es donde se ofrece
-          llevárselos al calendario propio. El ICS existía y no lo enlazaba
-          nadie: era el único sitio del producto que sabía qué vence y cuándo. */}
-      <AgendaContadores agenda={agenda}>
-        <CalendarioSuscripcion />
-      </AgendaContadores>
+    <div className="flex flex-col gap-4 md:h-full md:min-h-0">
+      <AgendaContadores agenda={agenda} />
 
       <div className="grid grid-cols-1 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px]">
         <AgendaLista agenda={agenda} />

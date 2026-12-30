@@ -23,18 +23,20 @@ export function CarteraKpis({ resumen, cargando }: { resumen: CarteraResumen | u
   const sinRenovacion = resumen?.sin_renovacion_preparada ?? 0;
 
   return (
-    <StatStrip columns={4}>
+    <StatStrip columns={5}>
+      <StatCell
+        label="Importe en ejecución"
+        destacado
+        className="col-span-2"
+        loading={cargando}
+        value={resumen ? formatCompactCurrency(resumen.importe_en_ejecucion_eur) : EMPTY}
+        hint="Adjudicado de los contratos vivos"
+      />
       <StatCell
         label="Contratos vivos"
         loading={cargando}
         value={resumen ? formatNumber(resumen.contratos_vivos) : EMPTY}
         hint="Sin fecha de fin o con el fin por delante"
-      />
-      <StatCell
-        label="Importe en ejecución"
-        loading={cargando}
-        value={resumen ? formatCompactCurrency(resumen.importe_en_ejecucion_eur) : EMPTY}
-        hint="Adjudicado de los contratos vivos"
       />
       <StatCell
         label="Vencen en 6 meses"
@@ -44,6 +46,8 @@ export function CarteraKpis({ resumen, cargando }: { resumen: CarteraResumen | u
       />
       <StatCell
         label="Sin renovación preparada"
+        // Tras la destacada quedan tres: a dos columnas, esta cierra la fila.
+        className="max-lg:col-span-2"
         loading={cargando}
         value={resumen ? formatNumber(sinRenovacion) : EMPTY}
         // Ámbar sólo cuando hay alguno: es lo único de la franja sobre lo que

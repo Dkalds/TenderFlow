@@ -29,10 +29,10 @@ export const contentType = "image/png";
 
 /* Bandas reales del scoring (Radar), en el hex de la paleta oscura. */
 const BANDAS = [
-  { nombre: "Caliente", color: "#F39349" },
-  { nombre: "Atractiva", color: "#EFEEEB" },
-  { nombre: "Tibia", color: "#ADA79F" },
-  { nombre: "Descarte", color: "#A6A096" },
+  { nombre: "Caliente", color: "#F87E59" },
+  { nombre: "Atractiva", color: "#F7BF3B" },
+  { nombre: "Tibia", color: "#A7CD70" },
+  { nombre: "Descarte", color: "#9CABAA" },
 ];
 
 export default function Image() {
@@ -91,8 +91,7 @@ export default function Image() {
         </div>
       </div>
 
-      {/* Posicionamiento: el rótulo y el titular del hero, de su fuente. El
-          rótulo en versal gris, como el KICKER de la superficie pública. */}
+      {/* Posicionamiento: el rótulo y el titular del hero, de su fuente. */}
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div
           style={{

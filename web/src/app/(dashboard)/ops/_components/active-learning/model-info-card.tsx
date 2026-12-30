@@ -42,9 +42,9 @@ export function ModelInfoCard({
 }) {
   return (
     <Panel>
-      <PanelTitle title="Modelo de clasificación" />
+      <PanelTitle title="Modelo de clasificación" as="h2" />
       {activeModel ? (
-        <div className={cn(REJILLA, "sm:grid-cols-4")}>
+        <div className={cn(REJILLA, "grid-cols-2")}>
           <Fact label="Modelo activo" value={`v${activeModel.version}`} variant="codigo" />
           <Fact label="Reentrenado" value={activeModel.trained_at ? formatDate(activeModel.trained_at) : null} />
           <Fact
@@ -73,7 +73,7 @@ export function ModelInfoCard({
           una, el clasificador no puntúa licitaciones nuevas.
         </Aviso>
       ) : (
-        <p className="text-tf-meta text-muted-foreground">
+        <p className="text-tf-body text-muted-foreground">
           Aún no hay un modelo registrado: etiqueta para habilitar el primer entrenamiento.
         </p>
       )}

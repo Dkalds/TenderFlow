@@ -86,9 +86,9 @@ export function RadarDecision({ tender }: { tender: RadarTender }) {
     return () => window.clearTimeout(timer);
   }, [cierre]);
   return (
-    <div className="text-tf-meta space-y-2">
-      <p>
-        <strong>{accion}.</strong> {motivo}
+    <div className="text-tf-meta space-y-3">
+      <p className="text-tf-body text-pretty">
+        <strong className="font-semibold">{accion}.</strong> {motivo}
       </p>
       {!cerrada && (
         <Button size="sm" variant="outline" aria-expanded={contrastar} onClick={() => setContrastar(!contrastar)}>

@@ -17,12 +17,12 @@
 import { useState } from "react";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { cn, formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 
 import type { ColumnaEvolucion, SerieEvolucion } from "../_hooks/utes-series";
 
-/** Alto del contenido, para que la carga y el vacío ocupen lo mismo. */
+/** Alto del contenido, para que la carga ocupe lo mismo. */
 const ALTO = 164;
 
 /** Lo mínimo que levanta una columna con dato, para que un mes flojo no desaparezca. */
@@ -98,7 +98,7 @@ function Grafico({ serie }: { serie: SerieEvolucion }) {
             : `máximo ${formatNumber(serie.maxContratos)} en un mes`
         }
       />
-      <Columnas serie={serie} medida="contratos" color={CHART_SERIES[0]} activo={activo} onActivo={setActivo} />
+      <Columnas serie={serie} medida="contratos" color={SERIES_SOBRIAS[0]} activo={activo} onActivo={setActivo} />
       <div className="mt-2.5">
         <Rotulo
           nombre="Importe"
@@ -109,7 +109,7 @@ function Grafico({ serie }: { serie: SerieEvolucion }) {
           }
         />
       </div>
-      <Columnas serie={serie} medida="importe" color={CHART_SERIES[1]} activo={activo} onActivo={setActivo} />
+      <Columnas serie={serie} medida="importe" color={SERIES_SOBRIAS[2]} activo={activo} onActivo={setActivo} />
       <div className="text-tf-micro text-muted-foreground mt-1 flex gap-px">
         {serie.columnas.map((columna) => (
           <span key={columna.period} className="relative h-3.5 min-w-0 flex-1">
@@ -131,11 +131,7 @@ export function UtesEvolucion({ serie, isLoading }: { serie: SerieEvolucion; isL
       {isLoading ? (
         <PanelLoading height={ALTO} />
       ) : serie.columnas.length === 0 ? (
-        <PanelEmpty
-          title="Ningún mes con UTE"
-          hint="No hay UTE adjudicatarias en el ámbito actual. Amplía las fechas o quita filtros."
-          height={ALTO}
-        />
+        <PanelEmpty size="sm" title="Ningún mes con UTE" hint="Ninguna UTE del ámbito trae fecha de adjudicación." />
       ) : (
         <>
           <Grafico serie={serie} />

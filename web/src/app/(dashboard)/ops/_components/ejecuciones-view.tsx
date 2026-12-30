@@ -33,7 +33,7 @@ function EjecucionesContent() {
 
   return (
     <div className="space-y-6">
-      <h1 className="sr-only">Ejecuciones</h1>
+      <h2 className="sr-only">Ejecuciones</h2>
 
       {/* Con la consulta caída no se pinta ninguna tabla: una tabla vacía
           afirmaría que no hay pasos, que es otra cosa. */}

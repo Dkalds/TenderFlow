@@ -54,7 +54,6 @@ export default function CalendarioView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        nombre="Calendario"
         titular={esVencimientos && !isLoading ? titularVencimientos(vencimientos?.kpis.vencen_7d) : null}
         pregunta={
           esVencimientos ? "Qué licitaciones cierran su plazo, y cuándo" : "Cuántas licitaciones se publican cada día"
@@ -97,18 +96,19 @@ export default function CalendarioView() {
 
       {esVencimientos && <CalendarioVencimientosKpis data={vencimientos} isLoading={isLoading} />}
 
-      {esVencimientos && !isLoading && <ProximosSieteDias weeks={weeks} />}
+      <CalendarioHeatmap weeks={weeks} months={months} selectedYear={selectedYear} modo={modo} isLoading={isLoading}>
+        {esVencimientos && <ProximosSieteDias weeks={weeks} />}
+      </CalendarioHeatmap>
 
-      <CalendarioHeatmap weeks={weeks} months={months} selectedYear={selectedYear} modo={modo} isLoading={isLoading} />
-
-      <CalendarioMensual
-        data={monthlyData}
-        selectedYear={selectedYear}
-        etiqueta={esVencimientos ? "Cierres" : "Publicaciones"}
-        isLoading={isLoading}
-      />
-
-      <CalendarioDiaSemana data={dowData} selectedYear={selectedYear} isLoading={isLoading} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <CalendarioMensual
+          data={monthlyData}
+          selectedYear={selectedYear}
+          etiqueta={esVencimientos ? "Cierres" : "Publicaciones"}
+          isLoading={isLoading}
+        />
+        <CalendarioDiaSemana data={dowData} selectedYear={selectedYear} isLoading={isLoading} />
+      </div>
     </div>
   );
 }

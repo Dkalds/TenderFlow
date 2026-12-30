@@ -22,7 +22,7 @@ export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
   return (
     <Panel>
       <PanelTitle title="Valor ponderado del pipeline" />
-      <p className="tf-tnum text-tf-title leading-none font-semibold">
+      <p className="tf-tnum font-display text-tf-display font-semibold">
         {formatCompactCurrency(metrics.pipeline_value_eur)}
       </p>
       <p className="text-tf-micro text-muted-foreground mt-1.5 leading-normal">

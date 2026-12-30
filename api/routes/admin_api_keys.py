@@ -34,7 +34,7 @@ from shared.identity import Principal
 log = get_logger(__name__)
 
 
-# ── Claves de API de la instancia (Ops > Administración) ───────────────────────
+# ── Claves de API de la instancia (Ops > Accesos y claves) ─────────────────────
 #
 # Viven junto a su ruta porque solo las usa este router (el criterio de
 # `shared/dto`). Ningún campo lleva el hash ni el token; `prefix` son los ocho

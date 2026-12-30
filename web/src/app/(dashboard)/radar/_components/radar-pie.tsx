@@ -49,12 +49,14 @@ export function RadarPie({
         </>
       )}
       <div className="flex-1" />
-      {SHORTCUTS.map((shortcut) => (
-        <span key={shortcut.key} className="hidden flex-none items-center gap-1.5 whitespace-nowrap md:inline-flex">
-          <Kbd>{shortcut.key}</Kbd>
-          {shortcut.label}
-        </span>
-      ))}
+      {/* En Próximas no hay fila seleccionada: ninguna de estas teclas hace nada. */}
+      {ranking &&
+        SHORTCUTS.map((shortcut) => (
+          <span key={shortcut.key} className="hidden flex-none items-center gap-1.5 whitespace-nowrap md:inline-flex">
+            <Kbd>{shortcut.key}</Kbd>
+            {shortcut.label}
+          </span>
+        ))}
     </div>
   );
 }

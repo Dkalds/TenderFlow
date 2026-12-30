@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
+import { CotaScore } from "@/components/console/chip-banda";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,19 +10,19 @@ import { useRadar } from "@/hooks/use-radar";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useFilters } from "@/lib/filters";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
-import { claseTextoBanda } from "@/app/(dashboard)/radar/_components/radar-shared";
+import { daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 
-/** Filas que caben junto a «Tus oportunidades» sin estirar la fila. */
-export const VISIBLES_PARA_TI = 5;
+/** Filas que llenan el alto de «Tus oportunidades», al lado. */
+export const VISIBLES_PARA_TI = 7;
 
 /**
  * Para ti — lo primero de la bandeja del Radar, en la pantalla de entrada.
  *
  * El Resumen decía qué vence y qué cambió, pero no qué conviene mirar: eso
  * estaba un clic más allá, en el Radar. Aquí van las primeras señales de la
- * bandeja con su score y su banda, sin triaje: descartar, seguir o abrir la
- * oportunidad siguen siendo del Radar, que es donde está el desglose.
+ * bandeja con su puntuación en su cota (`CotaScore`), sin triaje: descartar,
+ * seguir o abrir la oportunidad siguen siendo del Radar, que es donde está el
+ * desglose.
  *
  * Es la misma bandeja que la del Radar, no otra: el mismo ranking
  * (`useRadar`, con la primera tecnología del ámbito, como `useRadarConsola`),
@@ -65,7 +66,7 @@ export function ParaTi() {
           />
         ) : radar.isLoading ? (
           Array.from({ length: VISIBLES_PARA_TI }, (_, indice) => (
-            <Skeleton key={indice} className="border-divider-subtle h-12 w-full rounded-none border-t" />
+            <Skeleton key={indice} className="border-divider-subtle h-14 w-full rounded-none border-t" />
           ))
         ) : filas.length === 0 ? (
           <PanelEmpty
@@ -77,36 +78,30 @@ export function ParaTi() {
             {filas.map((tender) => {
               const dias = daysLeft(tender.fecha_limite);
               return (
-                <li key={tender.id_externo}>
+                <li key={tender.id_externo} className="border-divider-subtle border-t">
                   <EnlaceFicha
                     idExterno={tender.id_externo}
-                    className="border-divider-subtle hover:bg-primary-hover active:bg-primary-selected -mx-1.5 grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md border-t px-1.5 py-2 transition-colors active:duration-0 sm:grid-cols-[48px_minmax(0,1fr)_auto_80px_44px]"
+                    className="hover:bg-primary-hover active:bg-primary-selected -mx-2 grid min-h-14 grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-2 transition-colors active:duration-0 sm:grid-cols-[48px_minmax(0,1fr)_auto_72px_40px]"
                   >
-                    <span className="flex flex-col gap-0.5">
-                      <span
-                        className={cn("tf-tnum text-tf-lede leading-none font-semibold", claseTextoBanda(tender.band))}
-                      >
-                        {Math.round(tender.score)}
-                      </span>
-                      <span className="text-tf-micro text-muted-foreground leading-none font-medium">
-                        {tender.band}
-                      </span>
+                    <span>
+                      <CotaScore score={tender.score} banda={tender.band} size="md" />
+                      <span className="sr-only"> {tender.band}. </span>
                     </span>
                     <span className="min-w-0">
-                      <span className="text-tf-meta block truncate font-medium">
+                      <span className="text-tf-body block truncate font-medium">
                         {tender.titulo ?? tender.id_externo}
                       </span>
-                      <span className="text-tf-micro text-muted-foreground block truncate">
+                      <span className="text-tf-meta text-muted-foreground block truncate">
                         {[tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className="bg-muted text-tf-micro text-muted-foreground hidden max-w-32 truncate rounded-md px-1.5 font-medium sm:inline">
+                    <span className="bg-muted text-tf-micro text-muted-foreground hidden max-w-32 truncate rounded-md px-1.5 py-0.5 font-medium sm:inline">
                       {nombreTecnologia(tender.tecnologia)}
                     </span>
-                    <span className="tf-tnum text-tf-meta text-right font-medium">
+                    <span className="tf-tnum text-tf-body text-right font-medium">
                       {tender.importe != null ? formatCompactCurrency(tender.importe) : EMPTY}
                     </span>
-                    <span className="tf-tnum text-tf-meta text-muted-foreground hidden text-right sm:block">
+                    <span className="tf-tnum text-tf-body text-muted-foreground hidden text-right sm:block">
                       {dias != null && dias >= 0 ? `${dias} d` : EMPTY}
                       <span className="sr-only"> para presentar</span>
                     </span>
@@ -115,10 +110,6 @@ export function ParaTi() {
               );
             })}
           </ul>
-        )}
-
-        {filas.length > 0 && (
-          <p className="text-tf-micro text-muted-foreground mt-auto pt-2">Descartar o seguir, en el Radar.</p>
         )}
       </section>
     </Panel>

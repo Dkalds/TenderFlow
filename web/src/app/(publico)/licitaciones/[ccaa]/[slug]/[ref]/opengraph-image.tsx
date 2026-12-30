@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { CONTENIDO } from "@/app/(publico)/_content/landing";
+import { fuenteOrigen } from "@/lib/fuentes";
 import { MARCA_HEX, TF_MARK_PATHS, TF_MARK_STROKE, TF_MARK_VIEWBOX } from "@/lib/marca";
 import { obtenerLicitacion } from "@/lib/publico-api";
 import { SITE_NAME } from "@/lib/site";
@@ -20,7 +21,7 @@ export const revalidate = 3600;
  *
  * La marca —trazo del monograma y hex— sale de `lib/marca.ts`, como en
  * `app/opengraph-image.tsx`: Satori renderiza fuera del navegador, sin
- * variables CSS ni Tailwind, y dos copias a mano del mismo naranja ya habían
+ * variables CSS ni Tailwind, y dos copias a mano del color de marca ya habían
  * divergido. Mismas reglas de Satori: flexbox sí, grid no, `display: "flex"`
  * explícito en todo contenedor con más de un hijo.
  *
@@ -75,7 +76,7 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
         lic.importe ? formatCurrency(lic.importe) : null,
         lic.cpv ? `CPV ${lic.cpv}` : null,
         lic.ccaa ?? null,
-        lic.fuente === "ted" ? "TED" : "PLACSP",
+        fuenteOrigen(lic.fuente)?.corta,
       ].filter((chip): chip is string => Boolean(chip))
     : [];
 
@@ -126,7 +127,7 @@ export default async function Image({ params }: { params: Promise<{ ref: string 
             {SITE_NAME}
           </div>
         </div>
-        {/* Rótulo en versal gris, como el KICKER de la superficie pública. */}
+        {/* Rótulo en versal gris: la tarjeta se ve fuera del sitio y tiene que decir de qué es. */}
         <div
           style={{
             display: "flex",

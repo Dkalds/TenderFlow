@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({ vista: {} as Record<string, unknown> }));
 
 vi.mock("../../_hooks/use-geografia-view", () => ({ useGeografiaView: () => h.vista }));
 vi.mock("@/components/export-popover", () => ({ ExportPopover: () => null }));
-vi.mock("../geografia-graficos", () => ({ GeografiaGraficos: () => null }));
+vi.mock("../geografia-graficos", () => ({ GeografiaRanking: () => null, GeografiaReparto: () => null }));
 vi.mock("../geografia-mapa", () => ({ GeografiaMapa: () => null }));
 vi.mock("../geografia-tablas", () => ({
   GeografiaTablaCcaa: () => null,

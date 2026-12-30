@@ -127,7 +127,7 @@ export function PesosPropuestosCard({ bloqueada = false }: { bloqueada?: boolean
   return (
     <Panel>
       <PanelTitle title="Pesos que sugieren tus decisiones" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
+      <p className="text-tf-body text-muted-foreground mb-3">
         Comparación entre el desglose del score de lo que tu organización ganó y el de lo que perdió o, mientras haya
         pocos cierres, de lo que abrió y lo que descartó. Es una propuesta: no se aplica sola.
       </p>

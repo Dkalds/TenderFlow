@@ -6,10 +6,10 @@
  * es el movimiento del equipo (`services/novedades.py`). Los recuentos llegan
  * hechos en `por_subtipo`; aquí no se cuenta nada.
  *
- * El color sale de la posición en el catálogo, no del recuento: «Documentos
- * nuevos» es del mismo color hoy y mañana aunque cambie cuál pesa más. El cajón
- * `cambio` y cualquier subtipo que el frontend aún no sepa nombrar van en el
- * gris de «Otros» (`chart-8`), como en todos los gráficos de la consola.
+ * Solo las dos clases con más cambios llevan color, de la serie sobria; las
+ * demás, el cajón `cambio` y lo que el frontend aún no sepa nombrar van en el
+ * gris de «Otros». Con un tono por clase, una lista de avisos parecía un
+ * semáforo de diez luces.
  */
 
 import {
@@ -24,17 +24,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ICONO_ENTIDAD } from "@/lib/iconos";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { getSerieSobria, SERIE_RESTO } from "@/lib/chart-colors";
 
 interface SubtipoNovedad {
   etiqueta: string;
   icono: LucideIcon;
 }
 
-/** Índice de `chart-8`, el gris que la consola reserva a «Otros». */
-const INDICE_OTROS = 7;
+/** Cuántas clases llevan color propio en la barra. */
+const CON_COLOR = 2;
 
-/** En el orden en que reparten los colores de la serie. `cambio` cae en «Otros». */
+/** En el orden en que se desempatan dos clases con los mismos cambios. */
 const CATALOGO: [string, SubtipoNovedad][] = [
   ["documento_nuevo", { etiqueta: "Documentos nuevos", icono: FilePlus }],
   ["plazo_ampliado", { etiqueta: "Plazos ampliados", icono: CalendarClock }],
@@ -51,35 +51,39 @@ const CATALOGO: [string, SubtipoNovedad][] = [
 const POSICION = new Map(CATALOGO.map(([clave], indice) => [clave, indice]));
 const DESCONOCIDO: SubtipoNovedad = { etiqueta: "Otro aviso", icono: ArrowRightLeft };
 
-export interface EstiloSubtipo extends SubtipoNovedad {
-  color: string;
-}
-
-/** Nombre, icono y color de una clase de cambio. */
-export function estiloSubtipo(clave: string): EstiloSubtipo {
+/** Nombre e icono de una clase de cambio. */
+export function estiloSubtipo(clave: string): SubtipoNovedad {
   const indice = POSICION.get(clave);
-  if (indice === undefined) return { ...DESCONOCIDO, color: getSeriesColor(INDICE_OTROS) };
-  return { ...CATALOGO[indice][1], color: getSeriesColor(indice) };
+  return indice === undefined ? DESCONOCIDO : CATALOGO[indice][1];
 }
 
-export interface TramoReparto extends EstiloSubtipo {
+export interface TramoReparto extends SubtipoNovedad {
   clave: string;
   n: number;
   /** Cambios de los tramos anteriores: dónde empieza este en la barra. */
   inicio: number;
+  color: string;
 }
 
-/**
- * Los tramos de la barra, en el orden del catálogo (los desconocidos al final)
- * y solo los que tienen algún cambio.
- */
+/** ¿Tiene nombre propio? `cambio` y lo desconocido van siempre detrás y en gris. */
+function esPropia(clave: string): boolean {
+  return clave !== "cambio" && POSICION.has(clave);
+}
+
+/** Los tramos de la barra, de más a menos cambios y solo los que tienen alguno. */
 export function repartoPorSubtipo(porSubtipo: Record<string, number> | undefined): TramoReparto[] {
   return Object.entries(porSubtipo ?? {})
     .filter(([, n]) => n > 0)
-    .sort(([a], [b]) => (POSICION.get(a) ?? CATALOGO.length) - (POSICION.get(b) ?? CATALOGO.length))
-    .reduce<TramoReparto[]>((tramos, [clave, n]) => {
+    .sort(
+      ([a, nA], [b, nB]) =>
+        Number(esPropia(b)) - Number(esPropia(a)) ||
+        (esPropia(a) ? nB - nA : 0) ||
+        (POSICION.get(a) ?? CATALOGO.length) - (POSICION.get(b) ?? CATALOGO.length),
+    )
+    .reduce<TramoReparto[]>((tramos, [clave, n], indice) => {
       const previo = tramos.at(-1);
       const inicio = previo ? previo.inicio + previo.n : 0;
-      return [...tramos, { clave, n, inicio, ...estiloSubtipo(clave) }];
+      const color = indice < CON_COLOR && esPropia(clave) ? getSerieSobria(indice) : SERIE_RESTO;
+      return [...tramos, { clave, n, inicio, color, ...estiloSubtipo(clave) }];
     }, []);
 }

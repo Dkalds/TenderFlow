@@ -40,7 +40,7 @@ from services.email_html import (
     BLANCO,
     CERRAR_DOCUMENTO,
     ESTILO_PIE,
-    OXIDO,
+    PINO,
     SECUNDARIO,
     abrir_documento,
     contar,
@@ -127,9 +127,9 @@ def _cuerpo_acceso(empresa: str | None, enlace: str | None, email: str) -> tuple
     saludo_html = html.escape(saludo)
     botones = (
         f'<p style="margin:20px 0"><a href="{html.escape(enlace_alta)}" '
-        f'style="background:{OXIDO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
+        f'style="background:{PINO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
         'text-decoration:none;display:inline-block">Crear mi cuenta</a></p>'
-        f'<p><a href="{html.escape(enlace)}" style="color:{OXIDO}">'
+        f'<p><a href="{html.escape(enlace)}" style="color:{PINO}">'
         "O entra con Google</a></p>"
         if enlace_alta and enlace
         else ""

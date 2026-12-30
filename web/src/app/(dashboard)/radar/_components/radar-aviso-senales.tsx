@@ -4,6 +4,7 @@ import * as React from "react";
 import { AvisoSinPerfil, faltaPerfil } from "@/components/aviso-sin-perfil";
 import { Aviso, EnlaceIr } from "@/components/console/panel";
 import type { ScoringSignals } from "@/hooks/use-radar";
+import { cn } from "@/lib/utils";
 
 /**
  * Qué se le dice al usuario cuando el ranking avisa de que el score va cojo.
@@ -70,7 +71,13 @@ export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null 
     <Aviso
       tone="warning"
       variant="banda"
-      className="flex-none md:px-3.5"
+      className={cn(
+        "flex-none px-4 md:px-3.5",
+        // En móvil, plegado, una sola línea con su «Ver detalle» al lado: lo demás está al desplegarlo.
+        varios &&
+          !entero &&
+          "max-md:flex-nowrap max-md:items-center max-md:py-1.5 max-md:[&>div:last-child]:basis-auto max-md:[&>div:last-child]:pl-0",
+      )}
       action={
         varios && (
           <div className="flex items-center gap-4 md:-my-1">
@@ -83,13 +90,19 @@ export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null 
             >
               {entero ? "Ocultar detalle" : "Ver detalle"}
             </button>
-            {avisos.includes("encaje") && <EnlaceIr href="/mi-perfil">Completar mi perfil</EnlaceIr>}
+            {avisos.includes("encaje") && (
+              <EnlaceIr href="/mi-perfil" className={cn(!entero && "max-md:hidden")}>
+                Completar mi perfil
+              </EnlaceIr>
+            )}
           </div>
         )
       }
     >
-      <span className="font-semibold">Score incompleto:</span>{" "}
-      {varios ? avisos.map((clave) => AVISOS[clave].corto).join(" · ") : AVISOS[avisos[0]].detalle}.
+      <p className={cn(varios && !entero && "max-md:truncate")}>
+        <span className="font-semibold">Score incompleto:</span>{" "}
+        {varios ? avisos.map((clave) => AVISOS[clave].corto).join(" · ") : AVISOS[avisos[0]].detalle}.
+      </p>
       {varios && (
         <ul id={listaId} hidden={!entero} className="text-muted-foreground mt-1.5 list-disc space-y-0.5 pl-4">
           {avisos.map((clave) => (

@@ -96,12 +96,13 @@ _RENDER_A_IMAGEN = re.compile(r"""from\s+["']next/og["']""")
 #: después (41), con el rail y el logo. El 2026-12-02 (36), con los esqueletos
 #: y `--hitos`, y (34) al retirar dos `style` en componentes del dashboard. El
 #: 2026-12-21 (32), con el mapa por comunidades en SVG propio, y (28) con las
-#: barras de la puntuación y de la baja esperada en SVG.
+#: barras de la puntuación y de la baja esperada en SVG. El 2026-12-30 (25), con
+#: el rediseño de las pantallas.
 #: **Solo puede bajar.**
 #:
 #: Subirlo es añadir un atributo `style` que, si alguna vez se pinta en
 #: servidor, la CSP de producción no aplicará; eso no se hace de pasada.
-MAX_ESTILOS_INLINE = 28
+MAX_ESTILOS_INLINE = 25
 
 
 def contar() -> dict[str, int]:

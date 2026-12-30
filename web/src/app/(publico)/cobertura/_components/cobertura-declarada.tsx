@@ -1,4 +1,6 @@
-import { formatDate, ZONA_ES } from "@/lib/utils";
+import type { ReactNode } from "react";
+import { slugificar } from "@/lib/slug";
+import { cn, formatDate, ZONA_ES } from "@/lib/utils";
 import { TITULO_SECCION } from "../../_components/piel-publica";
 import { obtenerCobertura, type EstadoCobertura } from "../_lib/cobertura-api";
 import { ESTADOS, EXCLUSIONES, FUENTES, SIN_INVENTARIO } from "../_lib/copy";
@@ -32,6 +34,33 @@ function EstadoFuente({ estado }: { estado: EstadoCobertura }) {
   );
 }
 
+/** Titular y explicación a la izquierda, la lista a la derecha. */
+export function SeccionPartida({
+  titulo,
+  entrada,
+  children,
+}: {
+  titulo: string;
+  entrada?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = slugificar(titulo);
+  return (
+    <section
+      aria-labelledby={id}
+      className="border-divider grid gap-x-16 gap-y-8 border-t py-12 md:py-16 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+    >
+      <div>
+        <h2 id={id} className={cn(TITULO_SECCION, "scroll-mt-20")}>
+          {titulo}
+        </h2>
+        {entrada && <div className="text-muted-foreground mt-5 max-w-[60ch] text-base leading-relaxed">{entrada}</div>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
 export async function CoberturaDeclarada() {
   const cobertura = await obtenerCobertura();
 
@@ -40,12 +69,9 @@ export async function CoberturaDeclarada() {
   // página declara el hueco y la primera revalidación con backend lo rellena.
   if (!cobertura) {
     return (
-      <section className="border-divider bg-card border-t">
-        <div className="mx-auto w-full max-w-4xl px-6 py-12">
-          <h2 className={TITULO_SECCION}>{FUENTES.titulo}</h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{SIN_INVENTARIO}</p>
-        </div>
-      </section>
+      <SeccionPartida titulo={FUENTES.titulo}>
+        <p className="max-w-[60ch] text-base leading-relaxed">{SIN_INVENTARIO}</p>
+      </SeccionPartida>
     );
   }
 
@@ -55,72 +81,76 @@ export async function CoberturaDeclarada() {
 
   return (
     <>
-      <section aria-labelledby="fuentes-declaradas" className="border-divider bg-card border-t">
-        <div className="mx-auto w-full max-w-4xl px-6 py-12">
-          <h2 id="fuentes-declaradas" className={TITULO_SECCION}>
-            {FUENTES.titulo}
-          </h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{FUENTES.introduccion}</p>
-
-          <ul className="mt-8">
-            {cobertura.fuentes.map((fuente) => (
-              <li key={fuente.source_id} className="border-divider border-t py-5 first:border-t-0 first:pt-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h3 className="font-display text-base font-semibold tracking-normal">{fuente.nombre}</h3>
-                  <EstadoFuente estado={fuente.estado} />
+      <SeccionPartida
+        titulo={FUENTES.titulo}
+        entrada={
+          <>
+            <p>{FUENTES.introduccion}</p>
+            <dl className="mt-6 space-y-3 text-sm">
+              {estadosPresentes.map((estado) => (
+                <div key={estado}>
+                  <dt className="text-foreground font-medium">{ESTADOS[estado].etiqueta}</dt>
+                  <dd className="mt-0.5 leading-relaxed">{ESTADOS[estado].glosa}</dd>
                 </div>
-                <p className="text-muted-foreground mt-2 max-w-[68ch] text-sm leading-relaxed">{fuente.alcance}</p>
-                <p className="text-muted-foreground mt-2 text-xs">
+              ))}
+            </dl>
+            <p className="mt-6 text-sm leading-relaxed">{FUENTES.sinCuota}</p>
+          </>
+        }
+      >
+        <ul className="divide-divider divide-y">
+          {cobertura.fuentes.map((fuente) => (
+            <li key={fuente.source_id} className="py-6 first:pt-0">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 className="font-display text-lg leading-snug font-semibold">{fuente.nombre}</h3>
+                <EstadoFuente estado={fuente.estado} />
+              </div>
+              <p className="text-muted-foreground mt-2 max-w-[68ch] text-base leading-relaxed">{fuente.alcance}</p>
+              <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 text-sm">
+                <span>
                   <span className="sr-only">{FUENTES.identificador}: </span>
                   <code className="font-mono">{fuente.source_id}</code>
-                  <span aria-hidden="true"> · </span>
+                </span>
+                <span>
                   {FUENTES.frescuraPrefijo} {fuente.max_lag_hours} {FUENTES.frescuraSufijo}
-                </p>
-              </li>
-            ))}
-          </ul>
+                </span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </SeccionPartida>
 
-          <dl className="border-divider mt-8 grid gap-2 border-t pt-6 text-xs sm:grid-cols-3">
-            {estadosPresentes.map((estado) => (
-              <div key={estado}>
-                <dt className="font-medium">{ESTADOS[estado].etiqueta}</dt>
-                <dd className="text-muted-foreground mt-1 leading-relaxed">{ESTADOS[estado].glosa}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <p className="text-muted-foreground mt-6 max-w-[68ch] text-xs leading-relaxed">{FUENTES.sinCuota}</p>
-        </div>
-      </section>
-
-      <section aria-labelledby="fuera-de-alcance" className="border-divider border-t">
-        <div className="mx-auto w-full max-w-4xl px-6 py-12">
-          <h2 id="fuera-de-alcance" className={TITULO_SECCION}>
-            {EXCLUSIONES.titulo}
-          </h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{EXCLUSIONES.introduccion}</p>
-          {/* La vía de entrada la declara el backend junto a las exclusiones:
-              es parte de la decisión, no del envoltorio de esta página. */}
-          <p className="mt-3 max-w-[68ch] text-sm leading-relaxed font-medium">{cobertura.via_de_entrada}</p>
-
-          <ul className="mt-8">
-            {cobertura.fuera_de_alcance.map((excluido) => (
-              <li key={excluido.ambito} className="border-divider border-t py-5 first:border-t-0 first:pt-0">
-                <h3 className="font-display text-base font-semibold tracking-normal">{excluido.ambito}</h3>
-                <p className="text-muted-foreground mt-2 max-w-[68ch] text-sm leading-relaxed">{excluido.motivo}</p>
-                <p className="text-muted-foreground mt-2 text-xs">
+      <SeccionPartida
+        titulo={EXCLUSIONES.titulo}
+        entrada={
+          <>
+            <p>{EXCLUSIONES.introduccion}</p>
+            {/* La vía de entrada la declara el backend junto a las exclusiones:
+                es parte de la decisión, no del envoltorio de esta página. */}
+            <p className="text-foreground mt-4 font-medium">{cobertura.via_de_entrada}</p>
+          </>
+        }
+      >
+        <ul className="divide-divider divide-y">
+          {cobertura.fuera_de_alcance.map((excluido) => (
+            <li key={excluido.ambito} className="py-6 first:pt-0">
+              <h3 className="font-display text-lg leading-snug font-semibold">{excluido.ambito}</h3>
+              <p className="text-muted-foreground mt-2 max-w-[68ch] text-base leading-relaxed">{excluido.motivo}</p>
+              <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 text-sm">
+                <span>
                   {EXCLUSIONES.decision} {excluido.decision}
-                  <span aria-hidden="true"> · </span>
+                </span>
+                <span>
                   {EXCLUSIONES.desde}{" "}
                   <time dateTime={excluido.desde} className="text-foreground font-medium">
                     {formatDate(excluido.desde, "es-ES", ZONA_ES)}
                   </time>
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+                </span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </SeccionPartida>
     </>
   );
 }

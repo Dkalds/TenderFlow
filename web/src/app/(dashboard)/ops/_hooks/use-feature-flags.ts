@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Feature flags desde Administración: la lista y el guardado de lo que cambió.
+ * Feature flags desde Ops › Accesos y claves: la lista y el guardado de lo que cambió.
  * Ninguna pantalla lee hoy una flag; las consulta el backend.
  */
 

@@ -90,7 +90,7 @@ describe("OpsPage", () => {
       "Ejecuciones",
       "Datos",
       "Etiquetado",
-      "Administración",
+      "Accesos y claves",
     ]);
   });
 
@@ -119,7 +119,7 @@ describe("OpsPage", () => {
     montar({ vista });
 
     expect(await screen.findByText(`vista administración en ${ancla}`)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Administración/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Accesos y claves/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("las pestañas con trabajo esperando llevan su recuento", async () => {
@@ -128,7 +128,7 @@ describe("OpsPage", () => {
     expect(await screen.findByRole("tab", { name: "Ejecuciones 2" })).toBeInTheDocument();
     // Duplicados y órganos por decidir; una cola sin medir no suma ni rompe la otra.
     expect(await screen.findByRole("tab", { name: "Datos 4" })).toBeInTheDocument();
-    expect(await screen.findByRole("tab", { name: "Administración 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Accesos y claves 3" })).toBeInTheDocument();
     // Sin nada esperando, la pestaña va sin número.
     expect(screen.getByRole("tab", { name: "Estado" })).toBeInTheDocument();
   });

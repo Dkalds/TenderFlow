@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { useAdmin } from "@/hooks/use-admin";
+import { useSession } from "@/lib/auth";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useEmpresasStats } from "@/hooks/use-empresas-stats";
 import { useSortToggle } from "@/hooks/use-sort-toggle";
-import { PanelEmpty } from "@/components/console/panel";
+import { PanelEmpty, PanelLoading } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/utils";
 import { EmpresaPerfil } from "./empresa-perfil";
 import { MaestroList } from "./maestro-list";
@@ -44,7 +46,7 @@ import { UNDO_MS, useReviewQueue, type ConfidenceFilter, type EstadoRevision } f
 const SENTIDO_INICIAL = (key: EmpresaSortKey): "asc" | "desc" => (key === "nombre" || key === "nif" ? "asc" : "desc");
 
 export default function EmpresasVista({ vista }: { vista: string }) {
-  const isAdmin = useAdmin();
+  const { isAdmin, isLoading: sesionCargando } = useSession();
 
   // Deep-link: `?q=` desde la ficha de un competidor sin identidad en el
   // maestro (`competidor-perfil.tsx`) y desde el NIF o el nombre de cada
@@ -68,6 +70,7 @@ export default function EmpresasVista({ vista }: { vista: string }) {
   }
 
   const debouncedSearch = useDebounce(search, 300);
+  const ficha = useRef<HTMLDivElement>(null);
 
   const { sortKey, sortDir, toggleSort } = useSortToggle<EmpresaSortKey>("importe", "desc", SENTIDO_INICIAL);
   const [filtroConfianza, setFiltroConfianza] = useState<ConfidenceFilter>("all");
@@ -141,6 +144,9 @@ export default function EmpresasVista({ vista }: { vista: string }) {
   );
 
   if (vista === "revision") {
+    // Hasta saber quién eres no se sabe si la cola es tuya: a quien sí administra
+    // se le pintaba primero el «reservada». Si la sesión falla, `isLoading` acaba.
+    if (sesionCargando) return <PanelLoading height={260} className="m-5 w-auto" />;
     return isAdmin ? (
       <ReviewQueue
         items={revisiones.items}
@@ -161,15 +167,21 @@ export default function EmpresasVista({ vista }: { vista: string }) {
       // API la reserva a administradores. Se dice, en lugar de dejar que el
       // 403 se pinte como un fallo de carga.
       <PanelEmpty
-        className="py-20"
+        size="pagina"
         title="Cola reservada a administradores"
         hint={`Resolver una coincidencia dudosa reescribe el maestro canónico y recalcula las cuotas de Competencia para todos. Hay ${formatNumber(stats.data?.revisiones_pendientes ?? 0)} pendientes.`}
+        action={
+          <Button asChild variant="outline">
+            <Link href="/competencia?vista=empresas">Ver el maestro de empresas</Link>
+          </Button>
+        }
       />
     );
   }
 
   return (
-    <div className="flex h-full min-h-0">
+    // Hasta 1280 la ficha va debajo de la lista: al lado le quedaban 240 px.
+    <div className="flex h-full min-h-0 flex-col max-xl:overflow-y-auto xl:flex-row">
       <MaestroList
         search={search}
         onSearchChange={onSearchChange}
@@ -182,23 +194,18 @@ export default function EmpresasVista({ vista }: { vista: string }) {
         sortDir={sortDir}
         onSort={onSort}
         selectedId={activeId}
-        onSelect={setSelectedId}
+        onSelect={(id) => {
+          setSelectedId(id);
+          ficha.current?.scrollIntoView?.({ block: "nearest" });
+        }}
         onWatchToggled={avisarVigilancia}
         loading={lista.isLoading}
         error={lista.error}
         onRetry={() => void lista.refetch()}
       />
-      <div className="bg-card flex min-w-0 flex-1 flex-col">
-        {lista.isError ? null : activeId == null && !lista.isLoading ? (
-          // Con la lista en error, el maestro ya lo dice a la izquierda: aquí
-          // no se pinta un «ninguna coincide» que no es verdad.
-          <div className="grid flex-1 place-items-center p-10">
-            <PanelEmpty
-              title="Ninguna empresa coincide con la búsqueda"
-              hint="Prueba con otro nombre, un alias o el NIF."
-            />
-          </div>
-        ) : (
+      {/* Sin filas o con la lista en error, el maestro ya lo dice, a lo ancho. */}
+      {!lista.isError && (activeId != null || lista.isLoading) && (
+        <div ref={ficha} className="bg-card flex min-w-0 flex-none flex-col xl:flex-1">
           <EmpresaPerfil
             detail={detail.data}
             perfil={perfil.data}
@@ -210,8 +217,8 @@ export default function EmpresasVista({ vista }: { vista: string }) {
             onOpenGrupo={onSearchChange}
             onOpenEmpresa={setSelectedId}
           />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

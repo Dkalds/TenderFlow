@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import { SuperficiePrivada } from "@/components/layout/superficie-privada";
 
 export const metadata: Metadata = {
@@ -13,5 +14,9 @@ export const metadata: Metadata = {
  * la declara no prerenderizada).
  */
 export default function VerificarCorreoLayout({ children }: { children: React.ReactNode }) {
-  return <SuperficiePrivada>{children}</SuperficiePrivada>;
+  return (
+    <SuperficiePrivada>
+      <MarcoPuerta>{children}</MarcoPuerta>
+    </SuperficiePrivada>
+  );
 }

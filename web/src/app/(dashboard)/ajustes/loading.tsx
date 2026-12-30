@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function AjustesLoading() {
   return (
     <SpaceShellEsqueleto spaceKey="ajustes">
-      <Skeleton className="h-[320px] w-full rounded-xl" />
+      <Skeleton className="h-[320px] w-full max-w-5xl rounded-xl" />
     </SpaceShellEsqueleto>
   );
 }

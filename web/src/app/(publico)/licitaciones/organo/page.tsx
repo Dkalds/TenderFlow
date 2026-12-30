@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
 import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaHubOrgano } from "@/lib/slug";
-import { cn, formatNumber } from "@/lib/utils";
-import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../../_components/piel-publica";
+import { cn } from "@/lib/utils";
+import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../../_components/banda-pagina";
+import { CierrePublico } from "../../_components/cierre-publico";
+import { RankingHubs } from "../../_components/ranking-hubs";
 
 /**
  * Índice de hubs por órgano de contratación (F6.5).
@@ -48,30 +49,26 @@ export default async function IndiceOrganos() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd(TITULO, entradas)]) }}
+        dangerouslySetInnerHTML={{
+          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd(TITULO, entradas)]),
+        }}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 py-12">
-        <p className={KICKER}>Por órgano de contratación</p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>{TITULO}</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">{DESCRIPCION}</p>
+      <BandaPagina titulo={TITULO}>
+        <EntradaBanda>{DESCRIPCION}</EntradaBanda>
+      </BandaPagina>
 
-        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {organos.map((hub) => (
-            <li key={hub.slug}>
-              <Link href={rutaHubOrgano(hub.slug)} className={TARJETA_INDICE}>
-                <span className="block min-w-0">
-                  <span className="group-hover:text-primary line-clamp-2 block text-sm font-semibold transition-colors">
-                    {hub.nombre}
-                  </span>
-                  <span className="text-muted-foreground tf-tnum text-tf-meta mt-0.5 block">
-                    {formatNumber(hub.total)} licitaciones
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
+        <RankingHubs
+          filas={organos.map((hub) => ({
+            href: rutaHubOrgano(hub.slug),
+            nombre: hub.nombre,
+            total: hub.total,
+          }))}
+          className={cn(HOJA_BANDA, "gap-x-16 md:columns-2")}
+        />
+
+        <CierrePublico ubicacion="indice-organo" />
       </div>
     </>
   );

@@ -33,8 +33,12 @@ const variantesBoton = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-solid-hover",
-        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        // Los dos macizos pierden el color al deshabilitarse en vez de lavarse al
+        // 50 %: el color aparece cuando la acción se puede hacer.
+        default:
+          "bg-primary text-primary-foreground hover:bg-primary-solid-hover disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
+        destructive:
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
         outline: "border border-input bg-card hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",

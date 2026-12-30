@@ -3,6 +3,7 @@
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { PanelEmpty, PanelError, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { estadoLabel } from "@/lib/estados";
 import { formatCompactCurrency, formatFechaExpediente, cn } from "@/lib/utils";
@@ -52,7 +53,7 @@ function ProximaFila({ item }: { item: RadarProxima }) {
   return (
     <div
       className={cn(
-        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 transition-colors md:px-3.5",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-4 py-3 transition-colors md:px-3.5",
         "hover:bg-primary-hover has-[a:focus-visible]:bg-primary-hover has-[a:active]:bg-primary-selected has-[a:active]:duration-0",
         "lg:grid lg:grid-cols-[132px_1fr_176px_108px_120px] lg:items-center lg:gap-3 lg:px-3.5 lg:py-2.5",
       )}
@@ -107,7 +108,7 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
   const { total, conFechaPrevista, truncadas, estados } = consola;
 
   return (
-    <div className="border-divider bg-card flex-none border-b px-3 py-2 md:px-3.5">
+    <div className="border-divider flex-none border-b px-4 py-2.5 md:px-3.5">
       <p className="text-tf-meta text-muted-foreground">
         Compras que el órgano ya ha anunciado y que{" "}
         <strong className="font-semibold">todavía no han salido a licitación</strong>: aún no hay plazo al que
@@ -149,23 +150,29 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
  * hardcodear analítica que el backend no ha dado (invariante 3 de
  * `web/AGENTS.md`).
  */
-function ProximasVacia() {
+function ProximasVacia({ onVerBandeja }: { onVerBandeja: () => void }) {
   return (
     <PanelEmpty
-      className="py-16"
+      size="pagina"
+      className="md:px-3.5"
       title="Ninguna compra anunciada por ahora"
       hint="Anunciar una compra antes del pliego es voluntario para el órgano, y las consultas preliminares llegan sobre todo de las plataformas autonómicas. Que esta bandeja esté vacía es lo habitual, no un fallo de carga."
+      action={
+        <Button type="button" variant="outline" size="sm" onClick={onVerBandeja}>
+          Ver las licitaciones abiertas
+        </Button>
+      }
     />
   );
 }
 
-export function RadarProximas({ consola }: { consola: RadarProximasConsola }) {
+export function RadarProximas({ consola, onVerBandeja }: { consola: RadarProximasConsola; onVerBandeja: () => void }) {
   const { items, isLoading, error, refetch } = consola;
 
   return (
     <>
       <ProximasCabecera consola={consola} />
-      <div data-slot="radar-proximas" className="relative min-h-0 flex-1 overflow-y-auto">
+      <div data-slot="radar-proximas" className="bg-card relative min-h-0 flex-1 overflow-y-auto">
         {error ? (
           <PanelError
             title="No se pudieron cargar las próximas"
@@ -176,7 +183,7 @@ export function RadarProximas({ consola }: { consola: RadarProximasConsola }) {
         ) : isLoading ? (
           <RadarEsqueleto barras={5} />
         ) : items.length === 0 ? (
-          <ProximasVacia />
+          <ProximasVacia onVerBandeja={onVerBandeja} />
         ) : (
           items.map((item) => <ProximaFila key={item.id_externo} item={item} />)
         )}

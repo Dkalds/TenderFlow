@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * La tira de cabecera del etiquetado: totales y cola.
+ * Las cifras del etiquetado, al lado de la cola: cuánto queda y cuánto hay hecho.
  *
  * El total y la fecha de la última etiqueta se dicen aquí y solo aquí: la ficha
  * del modelo los repetía justo debajo.
@@ -29,14 +29,15 @@ export function LabelingStats({
   queueLoading: boolean;
 }) {
   return (
-    <StatStrip columns={3}>
+    <StatStrip columns={2}>
+      <StatCell label="En cola" value={formatNumber(queueSize)} loading={queueLoading} />
       <StatCell label="Etiquetas totales" value={formatNumber(stats?.total)} loading={statsLoading} />
       <StatCell
         label="Última etiqueta"
         value={stats?.last_feedback_at ? formatDate(stats.last_feedback_at) : "—"}
         loading={statsLoading}
+        className="col-span-2"
       />
-      <StatCell label="En cola" value={formatNumber(queueSize)} loading={queueLoading} />
     </StatStrip>
   );
 }

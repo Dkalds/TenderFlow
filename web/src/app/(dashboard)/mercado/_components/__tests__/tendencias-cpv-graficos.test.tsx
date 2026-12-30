@@ -1,6 +1,6 @@
 /**
- * Los tres gráficos de Tendencias CPV, con Recharts de verdad: qué series se
- * dibujan, con qué ámbito se rotula la previsión y qué se dice sin datos.
+ * Los gráficos y la tabla de Tendencias CPV, con Recharts de verdad: qué series
+ * se dibujan, con qué ámbito se rotula la previsión y qué se dice sin datos.
  */
 import * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -13,7 +13,8 @@ vi.mock("recharts", async (importOriginal) => ({
     React.cloneElement(children, { width: 600, height: 300 }),
 }));
 
-import { TendenciasCpvForecast, TendenciasCpvSeries, TendenciasCpvTop } from "../tendencias-cpv-graficos";
+import { TendenciasCpvForecast, TendenciasCpvSeries } from "../tendencias-cpv-graficos";
+import { TendenciasCpvTabla } from "../tendencias-cpv-tabla";
 
 const CPVS = [
   { cpv: "72000000", label: "Servicios TI" },
@@ -96,7 +97,7 @@ describe("TendenciasCpvForecast", () => {
     const { container } = render(<TendenciasCpvForecast {...base} cpv={null} cpvRespuesta={null} />);
     // Recharts pinta el grupo aunque la serie no tenga datos: lo que falta entonces es la `d`.
     const trazados = [...container.querySelectorAll(".recharts-area-area, .recharts-line-curve")];
-    expect(trazados).toHaveLength(4);
+    expect(trazados).toHaveLength(3);
     for (const trazado of trazados) expect(trazado.getAttribute("d")).toBeTruthy();
   });
 
@@ -115,12 +116,38 @@ describe("TendenciasCpvForecast", () => {
   });
 });
 
-describe("TendenciasCpvTop", () => {
+describe("TendenciasCpvTabla", () => {
+  const filas = CPVS.map((c, i) => ({
+    rank: i + 1,
+    ...c,
+    count: 3,
+    importe: 1000 * (2 - i),
+    indice: i,
+  }));
+
   it("pinta una barra por CPV, y sin ninguno lo dice", () => {
-    const top = CPVS.map((c, i) => ({ cpv: c.cpv, count: 3, importe_total: 1000 * (i + 1) }));
-    const { container, rerender } = render(<TendenciasCpvTop topCpvs={top} isLoading={false} />);
-    expect(container.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(2);
-    rerender(<TendenciasCpvTop topCpvs={[]} isLoading={false} />);
+    const base = { effectiveCpvs: new Set<string>(), onToggle: () => {}, isLoading: false };
+    const { container, rerender } = render(<TendenciasCpvTabla {...base} filas={filas} />);
+    const barras = [...container.querySelectorAll<HTMLElement>("[data-slot=barra-importe]")];
+    expect(barras.map((b) => b.style.width)).toEqual(["100%", "50%"]);
+    rerender(<TendenciasCpvTabla {...base} filas={[]} />);
     expect(screen.getByText("Ningún CPV")).toBeInTheDocument();
+  });
+
+  it("el botón de la fila dice si está en el gráfico y lo cambia una sola vez", () => {
+    const onToggle = vi.fn();
+    render(
+      <TendenciasCpvTabla
+        filas={[...filas, { rank: 3, cpv: "50000000", label: "", count: 1, importe: 1, indice: -1 }]}
+        effectiveCpvs={new Set(["72000000"])}
+        onToggle={onToggle}
+        isLoading={false}
+      />,
+    );
+    // El que no tiene serie no ofrece ponerse en el gráfico.
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(screen.getByRole("button", { pressed: true })).toHaveTextContent("72000000");
+    fireEvent.click(screen.getByRole("button", { pressed: false }));
+    expect(onToggle.mock.calls).toEqual([["48000000"]]);
   });
 });

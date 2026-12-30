@@ -78,9 +78,10 @@ export function EmpresaPerfil({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-divider flex-none border-b px-5 py-4">
-        <div className="mb-1.5 flex items-center gap-2">
-          <h2 className="font-display text-tf-title font-semibold">{detail.nombre_canonico}</h2>
-          <div className="flex-1" />
+        <div className="mb-1.5 flex items-start justify-between gap-3">
+          <h2 className="font-display text-tf-title md:text-tf-display min-w-0 font-semibold text-balance">
+            {detail.nombre_canonico}
+          </h2>
           {/* El control único de ADR-031 §C, el mismo de la fila del maestro
               y del dossier de Competencia, con la piel de esta cabecera. */}
           <SeguirBoton
@@ -90,7 +91,7 @@ export function EmpresaPerfil({
             nombreAccesible="visible"
             textos={{ seguir: "Vigilar", siguiendo: "En vigilancia" }}
             clases={{
-              base: "tf-pressable text-tf-meta inline-flex h-8 flex-none items-center gap-1.5 rounded-md border px-2.5 font-medium md:h-7",
+              base: "tf-pressable text-tf-meta inline-flex h-8 flex-none items-center gap-1.5 rounded-md border px-3 font-medium",
               activo: "border-primary-line bg-primary-selected text-primary",
               inactivo: "border-divider text-foreground hover:border-primary-line-strong",
               icono: "h-3 w-3",
@@ -128,7 +129,7 @@ export function EmpresaPerfil({
       <div className="relative min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6">
         <Actividad empresaId={detail.empresa_id} perfil={perfil} cargando={perfilCargando} />
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
           {detail.ute_miembros.length > 0 && (
             <Relacionadas title="Miembros de la UTE" items={detail.ute_miembros} onOpen={onOpenEmpresa} />
           )}
@@ -136,7 +137,7 @@ export function EmpresaPerfil({
             <Relacionadas title="Participa en UTEs" items={detail.participa_en_utes} onOpen={onOpenEmpresa} />
           )}
           {detail.aliases.length > 1 && (
-            <div className="col-span-2 min-w-0">
+            <div className="min-w-0 sm:col-span-2">
               <SectionTitle as="h3">Alias vistos en fuente ({detail.aliases.length})</SectionTitle>
               <div className="flex flex-wrap items-center gap-1.5">
                 {detail.aliases.slice(0, 12).map((alias, i) => (
@@ -176,8 +177,8 @@ function Actividad({
 }) {
   const totales = perfil?.totales;
   return (
-    <div className="border-divider mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-3.5 py-3">
-      <div className="min-w-0 flex-1">
+    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1 basis-64">
         <SectionTitle as="h3">Actividad en todo el histórico</SectionTitle>
         {cargando ? (
           <Skeleton className="h-5 w-64 max-w-full" />
@@ -201,7 +202,7 @@ function Actividad({
       </div>
       <Link
         href={`/competencia/empresa/${empresaId}?alcance=historico`}
-        className={buttonVariants({ variant: "outline", size: "sm", className: "flex-none" })}
+        className={buttonVariants({ className: "flex-none" })}
       >
         Abrir ficha
         <ArrowRight aria-hidden="true" />

@@ -30,9 +30,9 @@ export function ColumnaDatos({
   return (
     <aside
       aria-label="Datos y próxima acción"
-      // `top-4`: el mismo aire que el relleno del contenedor con scroll, así
-      // que al fijarse no se mueve.
-      className="flex flex-col gap-3 xl:sticky xl:top-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
+      // `top-0`: el desplazamiento de un `sticky` se cuenta desde dentro del
+      // relleno del contenedor; con más, la columna empezaba por debajo de la otra.
+      className="flex flex-col gap-3 xl:sticky xl:top-0 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
     >
       <FichaDatos pursuit={pursuit} editando={editando === "proxima" ? null : editando} onEditar={onEditar} />
       <ProximaAccion

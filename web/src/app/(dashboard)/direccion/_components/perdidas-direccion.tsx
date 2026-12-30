@@ -33,7 +33,7 @@ function RepartoMotivos({
 }) {
   if (filas.length === 0) {
     return (
-      <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
+      <p role="status" className="text-tf-body text-muted-foreground">
         El reparto se publica a partir de {minimo} {unidad}; en este periodo hay {formatNumber(total)}. Con menos, el
         porcentaje diría más del azar que del motivo.
       </p>
@@ -43,7 +43,7 @@ function RepartoMotivos({
     <ul className="space-y-1.5" aria-label={unidad === "pérdidas" ? "Pérdidas por motivo" : "Retiradas por motivo"}>
       {filas.map((fila) => (
         <li key={fila.motivo} className="grid grid-cols-[minmax(0,9rem)_1fr_80px] items-center gap-3">
-          <span className="text-tf-meta truncate">{etiquetaMotivo(fila.motivo)}</span>
+          <span className="text-tf-body truncate">{etiquetaMotivo(fila.motivo)}</span>
           <svg className="h-3 w-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
             <rect className="fill-secondary/60" width="100" height="1" />
             <rect
@@ -71,7 +71,7 @@ function SinMotivo({ cuadro }: { cuadro: Cuadro }) {
       <SectionTitle hint={`${formatNumber(sinMotivo)} de ${formatNumber(cuadro.perdidas ?? 0)}`}>
         Pérdidas sin motivo codificado
       </SectionTitle>
-      <ul className="text-tf-meta space-y-1">
+      <ul className="text-tf-body space-y-1.5">
         {muestra.map((oportunidad) => (
           <li key={oportunidad.pursuit_id} className="flex items-baseline justify-between gap-3">
             <Link href={`/oportunidades/${oportunidad.pursuit_id}`} className="min-w-0 truncate hover:underline">
