@@ -163,7 +163,7 @@ def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar(
     assert paso_entrega["run"] == paso_deploy["run"]
     assert "context=API lista para la web" in paso_entrega["run"]
     assert paso_entrega["env"]["COMMIT_SHA"] == _HEAD_SHA
-    assert paso_deploy["env"]["COMMIT_SHA"] == DEPLOY["jobs"]["deploy"]["env"]["COMMIT_SHA"]
+    assert "COMMIT_SHA" not in paso_deploy["env"]  # el del workflow, el mismo que se despliega
 
 
 # ── La vuelta atrás ──────────────────────────────────────────────────────────
@@ -231,8 +231,7 @@ def test_la_vuelta_atras_no_toca_la_bd() -> None:
 
 
 def test_deploy_despliega_el_commit_pedido_y_solo_si_esta_en_master() -> None:
-    job = DEPLOY["jobs"]["deploy"]
-    assert job["env"]["COMMIT_SHA"] == "${{ inputs.commit || github.sha }}"
+    assert DEPLOY["env"] == {"COMMIT_SHA": "${{ inputs.commit || github.sha }}"}
     comprobacion = _paso(DEPLOY, "deploy", "Verificar configuración")["run"]
     assert 'git merge-base --is-ancestor "$COMMIT_SHA" origin/master' in comprobacion
     for nombre in ("Disparar deploy en Render", "Disparar deploy del MCP"):

@@ -86,22 +86,27 @@ def migraciones_nuevas(root: Path, base: str) -> list[str]:
     return (salida or "").split()
 
 
-def migraciones_a_mano(nuevas: Sequence[str]) -> list[str]:
-    """Las que la entrega no aplicará sola, con el porqué. El mismo juicio que ella."""
+def migraciones_a_mano(root: Path, nuevas: Sequence[str]) -> list[str]:
+    """Las que la entrega no aplicará sola, según el mismo clasificador que usa ella."""
     if not nuevas:
         return []
-    if str(_ROOT) not in sys.path:
-        sys.path.insert(0, str(_ROOT))
-    from scheduler.generacion_compatible import grafo_del_repo
-    from scripts.clasificar_migracion import clasificar_revisiones
-
-    grafo, rutas = grafo_del_repo()
-    revisiones = [r for r in grafo if rutas[r] in nuevas]
-    return [
-        f"`{v.revision}` ({v.motivos[0]})"
-        for v in clasificar_revisiones(revisiones, grafo, rutas)
-        if not v.aditiva
-    ]
+    # En otro proceso: importa la app, y ``make gates`` corre este fichero sin ``.venv``.
+    proceso = subprocess.run(  # nosec B603 -- argv fijo, los ids salen de git
+        [
+            sys.executable, "scripts/clasificar_migracion.py",
+            *(Path(n).stem.split("_")[0] for n in nuevas),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )  # fmt: skip
+    if proceso.returncode == 0:
+        return []
+    a_mano = re.findall(r"^A MANO +(\S+)", proceso.stdout, re.M)
+    # Sin veredicto no se da por aditiva.
+    return a_mano or [f"{', '.join(nuevas)}, sin clasificar: {proceso.stderr.strip()[-300:]}"]
 
 
 def codigo_tocado(numstat: str) -> tuple[int, bool]:
@@ -169,7 +174,7 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
         fallos += fallos_de_la_descripcion(
             os.environ.get("PR_BODY", ""),
             *codigo_tocado(numstat),
-            migraciones_a_mano(migraciones_nuevas(root, args.base)),
+            migraciones_a_mano(root, migraciones_nuevas(root, args.base)),
         )
     for fallo in fallos:
         print(fallo)

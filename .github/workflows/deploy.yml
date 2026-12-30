@@ -126,6 +126,9 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  COMMIT_SHA: ${{ inputs.commit || github.sha }}
+
 jobs:
   deploy:
     name: Disparar deploy y verificar
@@ -139,7 +142,6 @@ jobs:
       servida: ${{ steps.espera.outcome == 'success' }}
       api_verificada: ${{ steps.smoke.outputs.verificada }}
     env:
-      COMMIT_SHA: ${{ inputs.commit || github.sha }}
       VUELTA_ATRAS: ${{ inputs.vuelta_atras }}
     steps:
       # En una vuelta atrás los scripts son los de ahora: los del commit viejo
@@ -421,7 +423,6 @@ jobs:
       - name: Marcar el commit
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT_SHA: ${{ inputs.commit || github.sha }}
         run: |
           gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
             -f state=success -f "context=API lista para la web" \

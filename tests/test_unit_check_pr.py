@@ -51,9 +51,12 @@ def test_el_pr_avisa_de_la_migracion_que_parara_la_entrega() -> None:
     v229, v230 = (next(versiones.glob(f"{v}_*.py")) for v in ("v229", "v230"))
     rutas = [f"{gate._VERSIONES}{r.name}" for r in (v229, v230)]
 
-    (a_mano,) = gate.migraciones_a_mano(rutas)
+    (a_mano,) = gate.migraciones_a_mano(gate._ROOT, rutas)
     assert "v230" in a_mano
-    assert gate.migraciones_a_mano([]) == []
+    assert gate.migraciones_a_mano(gate._ROOT, []) == []
+    # Lo que no se puede clasificar no pasa por aditivo.
+    (sin_veredicto,) = gate.migraciones_a_mano(gate._ROOT, [f"{gate._VERSIONES}v99999_x.py"])
+    assert "sin clasificar" in sin_veredicto
 
     (fallo,) = gate.fallos_de_la_descripcion("", 0, False, [a_mano])
     assert "v230" in fallo
