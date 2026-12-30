@@ -24,6 +24,8 @@ from services import jobs
 from services.analytics.scoring import ScoringFilters, get_scoring
 from services.digest_pliego import MAX_FICHAS_POR_PASADA, encolar_fichas
 from services.fichas_del_radar import PRIMERAS_POR_PERSONA, pedir_fichas_del_radar
+from services.pursuits import create_pursuit
+from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import sembrar_documento, sembrar_ficha
 from tests.usuarios import crear_usuario_con_organizacion
@@ -68,18 +70,28 @@ def test_el_cierre_pide_las_primeras_del_radar_de_la_persona(tmp_db: object) -> 
         _abierta(f"RAD-{i:02d}")
     radar_dismissals.add("RAD-00", user_id=user, organization_id=org)
     sembrar_ficha("RAD-01")
+    alta = PursuitCreate(licitacion_id="RAD-02", organization_id=org)
+    pursuit, _creada = create_pursuit(user, alta)
+    # Por ids sigue saliendo, con su oportunidad; del ranking desaparece.
+    (anotada,) = get_scoring(
+        ScoringFilters(ids=["RAD-02"]), organization_id=org, user_id=user
+    ).opportunities
+    assert (anotada.pursuit_id, anotada.pursuit_status) == (pursuit.id, "identified")
     ranking = get_scoring(
-        ScoringFilters(limit=PRIMERAS_POR_PERSONA, exclude_dismissed=True),
+        ScoringFilters(
+            limit=PRIMERAS_POR_PERSONA, exclude_dismissed=True, exclude_con_oportunidad=True
+        ),
         organization_id=org,
         user_id=user,
     )
     primeras = [o.id_externo for o in ranking.opportunities]
+    _en_cola()  # fuera el aviso que encola abrir la oportunidad
 
     with patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=False):
         pipeline_pasos_impl._run_digests()
 
     trabajos = _en_cola()
-    assert "RAD-00" not in primeras
+    assert not {"RAD-00", "RAD-02"} & set(primeras)
     assert "RAD-01" in primeras
     # Solo las que ve primero: la que ya tiene ficha no deja su sitio a la undécima.
     assert _licitaciones(trabajos) == [lic for lic in primeras if lic != "RAD-01"]

@@ -61,6 +61,22 @@ def _tareas_en_agenda(sesion: Sesion) -> list[tuple[str, str | None]]:
     return [(i["tarea_texto"], i["due_date"]) for i in items if i["kind"] == "tarea"]
 
 
+def test_fechar_una_obligacion_conserva_la_accion_escrita_a_mano(client, api_db):
+    """La tarea de la revisión también deriva ``next_action`` y la habría sustituido."""
+    sesion, pursuit_id, base = _contrato(client, con_ficha=False)
+    PursuitRepository().set_next_action_derivada(
+        sesion.organization_id, pursuit_id, titulo="Llamar al órgano", vence=_dia(2)
+    )
+
+    exigir(sesion.post(base, json={"titulo": "Informe", "proxima_revision": _dia(3)}))
+
+    tareas = exigir(sesion.get(f"/pursuits/{pursuit_id}/tasks"))
+    assert [(t["titulo"], t["vence"]) for t in tareas] == [
+        ("Llamar al órgano", _dia(2)),
+        ("Revisar: Informe", _dia(3)),
+    ]
+
+
 def test_cu49_del_pliego_a_la_revision_con_penalizacion(client, api_db):
     """CU-49 — proponer con cita, aceptar, descartar, añadir, revisar y corregir."""
     sesion, pursuit_id, base = _contrato(client)

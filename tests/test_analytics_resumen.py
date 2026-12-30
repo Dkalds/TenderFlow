@@ -120,7 +120,14 @@ def test_timeline_expone_los_campos_de_cada_licitacion():
     (item,) = get_timeline_scatter(TimelineScatterFilters()).items
 
     assert item.fecha_publicacion is not None
-    for campo in ("id_externo", "organo_contratacion", "importe", "ccaa", "tipo_contrato"):
+    for campo in (
+        "id_externo",
+        "organo_contratacion",
+        "importe",
+        "ccaa",
+        "tipo_contrato",
+        "fecha_limite",
+    ):
         assert getattr(item, campo) == fila[campo]
     assert item.estado == "PUB"
     assert item.fuente == "ted"

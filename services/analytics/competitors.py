@@ -108,6 +108,24 @@ class CompetitorResult(BaseModel):
     scatter_data: list[ScatterPoint] = Field(default_factory=list)
     heatmap_ccaa: list[HeatmapCcaaCell] = Field(default_factory=list)
     pct_pyme: float = 0.0
+    """Sobre todas las adjudicaciones: lo no declarado cuenta como «no es pyme».
+
+    Se conserva para quien ya la lee. Para enseñarla, ``pct_pyme_declaradas``.
+    """
+
+    pct_pyme_declaradas: float | None = None
+    """Sobre las adjudicaciones que declaran si el adjudicatario es pyme.
+
+    ``None`` si ninguna lo declara.
+    """
+
+    cobertura_pyme_pct: float | None = None
+    """Qué parte de las adjudicaciones declara si es pyme: la base de ``pct_pyme_declaradas``.
+
+    ``None`` y ``0.0`` significan lo mismo que en ``cobertura_ofertas_pct``. Se mide en
+    filas de adjudicación porque así se cuenta el porcentaje al que acompaña.
+    """
+
     estacionalidad: list[EstacionalidadEntry] = Field(default_factory=list)
     truncado: bool = False
     """El corte de filas mordió: esto describe una muestra, no el universo.
@@ -491,6 +509,7 @@ def _calcular_competidores(
     df["_ofertas_licitacion"] = df.groupby("licitacion_id")["_ofertas"].transform("max")
     df["_baja"] = _baja(df)
     con_ofertas = _con_ofertas(df)
+    es_pyme = pd.to_numeric(df["es_pyme"], errors="coerce").dropna()
 
     ranking = (
         df.groupby(_GROUP_KEY, sort=False, observed=True)
@@ -512,9 +531,9 @@ def _calcular_competidores(
         total_adjudicaciones=len(df),
         total_empresas=len(ranking),
         importe_total=importe_total,
-        pct_pyme=float(
-            pd.to_numeric(df["es_pyme"], errors="coerce").fillna(0).astype(bool).mean() * 100
-        ),
+        pct_pyme=float(es_pyme.astype(bool).sum() / len(df) * 100),
+        pct_pyme_declaradas=float(es_pyme.astype(bool).mean() * 100) if len(es_pyme) else None,
+        cobertura_pyme_pct=len(es_pyme) / len(df) * 100,
         truncado=truncado,
     )
     if incluir_graficos:
@@ -527,7 +546,7 @@ def _calcular_competidores(
 _FILTROS_DE_ENTRADA = CompetitorFilters(limit=100)
 
 COMPETIDORES = Precalculo(
-    "cm_competidores_v2",
+    "cm_competidores_v3",
     TypeAdapter(CompetitorResult),
     lambda: _calcular_competidores(_FILTROS_DE_ENTRADA),
 )

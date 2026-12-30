@@ -59,7 +59,7 @@ from shared.estados import abierta_sql
 
 __all__ = [
     "EVENTO_REFRESCO_CANONICAS",
-    "EnPlazoCcaaRow",
+    "EnPlazoRow",
     "EntradaSitemapRow",
     "EstadoRefrescoCanonicas",
     "FilaLicitacionPublica",
@@ -112,6 +112,15 @@ _COLS_PUBLICAS: tuple[str, ...] = (
 )
 
 
+#: Admite ofertas ahora, sobre ``l``: el mismo juicio que «admite ofertas» en el
+#: Investigador, estado abierto y plazo vivo. La primera condición es una cota para el
+#: índice de ``fecha_limite``, con holgura de zona; decide :func:`plazo_vivo_sql`.
+_EN_PLAZO_SQL = (
+    "(l.fecha_limite >= to_char(now() - interval '2 days', 'YYYY-MM-DD') "
+    f"AND {plazo_vivo_sql('l.fecha_limite')} AND {abierta_sql('l.estado')})"
+)
+
+
 def _select_publico() -> str:
     """:data:`_COLS_PUBLICAS` sobre ``l``, con el importe del núcleo tipado vigente (T2).
 
@@ -120,7 +129,7 @@ def _select_publico() -> str:
     ``v133`` (casteada a ``double precision`` y con ``AS importe``, para que el
     tipo de :class:`FilaLicitacionPublica` siga diciendo la verdad) en vez del
     ``real`` heredado. Con el flag apagado son las columnas tal cual, seguidas
-    de la única derivada, ``organo_slug``.
+    de las dos derivadas, ``organo_slug`` y ``en_plazo``.
 
     Lo que **no** se mueve, y es a propósito: el umbral de sustancia
     (``_sustancia_sql``) ni el orden del listado. El primero es la definición
@@ -134,7 +143,10 @@ def _select_publico() -> str:
     # El slug que la ficha enlaza sale de la misma expresión que filtra la
     # página del órgano: calculado en el frontend divergiría en el plegado
     # (NFD frente a `translate`) y en el recorte, y enlazaría a un 404.
-    return f"{columnas}, nullif({_organo_slug_sql('l')}, '') AS organo_slug"
+    return (
+        f"{columnas}, nullif({_organo_slug_sql('l')}, '') AS organo_slug, "
+        f"coalesce({_EN_PLAZO_SQL}, false) AS en_plazo"
+    )
 
 
 class FilaLicitacionPublica(TypedDict):
@@ -194,6 +206,8 @@ class FilaLicitacionPublica(TypedDict):
     #: Derivada, no columna: el slug de ``organo_contratacion`` que da página
     #: al órgano (``_organo_slug_sql``), o ``None`` sin órgano.
     organo_slug: str | None
+    #: Derivada: admite ofertas ahora (:data:`_EN_PLAZO_SQL`).
+    en_plazo: bool
 
 
 class FilaLotePublico(TypedDict):
@@ -224,12 +238,14 @@ class HubCcaaRow(TypedDict):
     total: int
 
 
-class EnPlazoCcaaRow(TypedDict):
-    """Una fila de :meth:`PublicoRepository.en_plazo_por_ccaa`."""
+class EnPlazoRow(TypedDict):
+    """Una fila de :meth:`PublicoRepository.en_plazo`: un expediente y sus tres hubs."""
 
     #: Vacío en los expedientes sin comunidad: cuentan para el total.
-    slug: str
-    total: int
+    ccaa_slug: str
+    #: Las ocho cifras, como en :meth:`PublicoRepository.hubs_cpv`.
+    cpv: str | None
+    organo_slug: str
 
 
 class HubCpvRow(TypedDict):
@@ -634,30 +650,73 @@ class PublicoRepository:
         limite: int = 50,
         desplazamiento: int = 0,
     ) -> list[FilaLicitacionPublica]:
-        """Listado público para los hubs, del más reciente al más antiguo.
+        """Listado público, del más reciente al más antiguo.
+
+        Con algún filtro —la página de un hub— van primero los que están en
+        plazo y después los cerrados, cada grupo del más reciente al más
+        antiguo. Sin filtros, que es «lo último publicado», manda la fecha.
 
         Una fila por contrato: el filtro de canónica impide que el mismo
         anuncio reemitido aparezca dos veces en la misma página, que es lo que
         hacía el hub de Cataluña.
         """
         condiciones, params = self._filtros(ccaa_slug, cpv_prefijo, organo_slug)
+        orden = "c.fecha_publicacion DESC NULLS LAST, c.id_externo"
 
         # La vista decide QUÉ filas se publican y `licitaciones` aporta el resto
         # de columnas. Los filtros y el orden van sobre `c` —no sobre `l`— para
         # que el listado y `contar` vean literalmente el mismo conjunto: si uno
         # filtrara por la tabla y el otro por la vista, un refresco a medias los
         # haría discrepar y el hub paginaría hacia páginas vacías.
-        where = f" WHERE {' AND '.join(condiciones)}" if condiciones else ""
-        sql = (
-            f"SELECT {_select_publico()} FROM {VISTA_CANONICAS} c "
-            f"JOIN licitaciones l ON l.id_externo = c.id_externo{where} "
-            "ORDER BY c.fecha_publicacion DESC NULLS LAST, c.id_externo "
-            "LIMIT %s OFFSET %s"
-        )
-        params.extend([max(1, min(limite, 200)), max(0, desplazamiento)])
+        where = " AND ".join(condiciones)
+        desde = f"FROM {VISTA_CANONICAS} c JOIN licitaciones l ON l.id_externo = c.id_externo"
+        limite, desplazamiento = max(1, min(limite, 200)), max(0, desplazamiento)
 
         with connect_read() as c:
-            return _filas_tipadas(c.execute(sql, tuple(params)), FilaLicitacionPublica)
+            if not condiciones:
+                sql = f"SELECT {_select_publico()} {desde} ORDER BY {orden} LIMIT %s OFFSET %s"
+                return _filas_tipadas(
+                    c.execute(sql, (limite, desplazamiento)), FilaLicitacionPublica
+                )
+
+            # En dos tramos y no con un `ORDER BY` por «en plazo»: ese orden no está
+            # en ningún índice y obligaría a ordenar el hub entero para dar una
+            # página. Lo que está en plazo son pocas filas y sale por su índice; lo
+            # cerrado sigue leyéndose ya ordenado y cortando en `LIMIT`.
+            vivas = [
+                str(fila[0])
+                for fila in c.execute(
+                    f"SELECT c.id_externo {desde} WHERE {where} AND {_EN_PLAZO_SQL} "
+                    f"ORDER BY {orden}",
+                    tuple(params),
+                ).fetchall()
+            ]
+            filas: list[FilaLicitacionPublica] = []
+            if tramo := vivas[desplazamiento : desplazamiento + limite]:
+                filas = _filas_tipadas(
+                    c.execute(
+                        f"SELECT {_select_publico()} {desde} "
+                        f"WHERE c.id_externo = ANY(%s) ORDER BY {orden}",
+                        (tramo,),
+                    ),
+                    FilaLicitacionPublica,
+                )
+            if len(tramo) < limite:
+                filas += _filas_tipadas(
+                    c.execute(
+                        f"SELECT {_select_publico()} {desde} "
+                        f"WHERE {where} AND c.id_externo <> ALL(%s) "
+                        f"ORDER BY {orden} LIMIT %s OFFSET %s",
+                        (
+                            *params,
+                            vivas,
+                            limite - len(tramo),
+                            max(0, desplazamiento - len(vivas)),
+                        ),
+                    ),
+                    FilaLicitacionPublica,
+                )
+            return filas
 
     def contar(
         self,
@@ -740,25 +799,23 @@ class PublicoRepository:
         with connect_read() as c:
             return typed_rows(HubCcaaRow, rows_to_dicts(c.execute(sql)))
 
-    def en_plazo_por_ccaa(self) -> list[EnPlazoCcaaRow]:
-        """Expedientes publicables que admiten ofertas ahora, por comunidad.
+    def en_plazo(self) -> list[EnPlazoRow]:
+        """Los expedientes publicables que admiten ofertas ahora, con sus tres hubs.
 
-        El mismo juicio que «admite ofertas» en el Investigador: estado abierto y
-        plazo vivo. Se cruza con ``licitaciones`` porque la vista no lleva ni el
-        estado ni la fecha límite, y se empieza por la fecha: con el índice de
-        ``fecha_limite`` son unas mil filas, no el corpus.
+        Uno por fila y sin agrupar: la misma lectura da el recuento de cada
+        comunidad, de cada código y de cada órgano. Se cruza con
+        ``licitaciones`` porque la vista no lleva ni el estado ni la fecha
+        límite, y se empieza por la fecha: con el índice de ``fecha_limite`` son
+        unas mil filas, no el corpus.
         """
         sql = (
-            f"SELECT {_ccaa_slug_sql('c')} AS slug, COUNT(*) AS total "
+            f"SELECT {_ccaa_slug_sql('c')} AS ccaa_slug, left(c.cpv, 8) AS cpv, c.organo_slug "
             f"FROM licitaciones l JOIN {VISTA_CANONICAS} c ON c.id_externo = l.id_externo "
-            # Cota para el índice, con holgura de zona; decide `plazo_vivo_sql`.
-            "WHERE l.fecha_limite >= to_char(now() - interval '2 days', 'YYYY-MM-DD') "
-            f"AND {plazo_vivo_sql('l.fecha_limite')} AND {abierta_sql('l.estado')} "
-            "GROUP BY slug"
+            f"WHERE {_EN_PLAZO_SQL}"
         )
 
         with connect_read() as c:
-            return typed_rows(EnPlazoCcaaRow, rows_to_dicts(c.execute(sql)))
+            return typed_rows(EnPlazoRow, rows_to_dicts(c.execute(sql)))
 
     def slugs_ccaa(self) -> list[str]:
         """Slug de cada comunidad que aparece en el corpus, **sin umbral de volumen**.

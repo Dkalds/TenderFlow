@@ -97,7 +97,9 @@ class TopAdjudicatario(BaseModel):
 
 class Estacionalidad(BaseModel):
     mes_numero: int
-    count: int
+    count: float = Field(
+        description="Media de licitaciones publicadas ese mes del año, con un decimal."
+    )
 
 
 class TopScored(BaseModel):
@@ -198,6 +200,9 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
     Un mes de calendario que no cae en el tramo no sale (no hay denominador);
     uno que cae y no tiene publicaciones tampoco, igual que antes: la serie
     lista los meses con actividad.
+
+    Va con un decimal: a entero, 1,4 y 0,6 pintaban la misma barra y un órgano
+    pequeño se quedaba en cero.
     """
     if not fechas:
         return []
@@ -205,7 +210,7 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
     denominadores = Counter(o % 12 + 1 for o in range(min(ordinales), max(ordinales) + 1))
     numeradores = Counter(o % 12 + 1 for o in ordinales)
     return [
-        Estacionalidad(mes_numero=mes, count=round(numeradores[mes] / denominadores[mes]))
+        Estacionalidad(mes_numero=mes, count=round(numeradores[mes] / denominadores[mes], 1))
         for mes in sorted(numeradores)
     ]
 

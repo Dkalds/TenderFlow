@@ -37,7 +37,9 @@ def pedir_fichas_del_radar(*, ya_pedidas: int) -> int:
     if cupo <= 0:
         return 0
     limite = time.monotonic() + _TIEMPO_MAXIMO_SEGUNDOS
-    filtros = ScoringFilters(limit=PRIMERAS_POR_PERSONA, exclude_dismissed=True)
+    filtros = ScoringFilters(
+        limit=PRIMERAS_POR_PERSONA, exclude_dismissed=True, exclude_con_oportunidad=True
+    )
     cuentas = OrganizationRepository().membresias_con_cuenta_activa()
     radares: list[list[str]] = []
     for organization_id, user_id in cuentas:

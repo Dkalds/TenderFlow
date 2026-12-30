@@ -318,6 +318,13 @@ def scoring(
             "este o no en su ambito de mercado. Se ignora en modo ids."
         ),
     ),
+    exclude_con_oportunidad: bool = Query(
+        default=False,
+        description=(
+            "Excluye del ranking las licitaciones que ya tienen oportunidad en la "
+            "organizacion, en cualquier estado, antes de ordenar y cortar. Se ignora en modo ids."
+        ),
+    ),
     _user: Principal = Depends(require_organization()),
 ) -> ScoringResult:
     """Opportunity scoring — ranked by commercial potential, or page-aligned by ids.
@@ -339,6 +346,7 @@ def scoring(
         exclude_dismissed=exclude_dismissed,
         solo_elegibles=solo_elegibles,
         de_mis_alertas=de_mis_alertas,
+        exclude_con_oportunidad=exclude_con_oportunidad,
     )
     # Hasta 16 lecturas seguidas: en una conexión son un viaje cada una y no tres.
     with lecturas_agrupadas():

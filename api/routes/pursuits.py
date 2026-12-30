@@ -556,7 +556,7 @@ async def patch_pursuit(
     evento `fila_acta_confirmada` con la fila del acta de la mesa que la
     persona confirma como la de su empresa.
     """
-    return await run_db(
+    pursuit = await run_db(
         update_pursuit,
         int(ctx["user_id"]),
         pursuit_id,
@@ -564,6 +564,10 @@ async def patch_pursuit(
         organization_id=organization_id,
         idempotency_key=idempotency_key,
     )
+    if body.status is not None:
+        # El Radar enseña la fase de lo que ya tiene oportunidad.
+        await ainvalidate_organization_scoped("analytics", "scoring", pursuit.organization_id)
+    return pursuit
 
 
 # ── Hilo de comentarios ─────────────────────────────────────────────────────

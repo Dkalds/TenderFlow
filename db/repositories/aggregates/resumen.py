@@ -25,6 +25,7 @@ class TimelineItemFila(TypedDict):
     tipo_contrato: str | None
     ccaa: str | None
     fuente: str
+    fecha_limite: str | None
 
 
 class NovedadFila(TypedDict):
@@ -56,7 +57,7 @@ class ResumenMixin:
 
     _RESUMEN_ITEM_COLS = (
         "id_externo, titulo, importe, fecha_publicacion, estado, "
-        "organo_contratacion, tipo_contrato, ccaa, fuente"
+        "organo_contratacion, tipo_contrato, ccaa, fuente, fecha_limite"
     )
 
     def resumen_timeline_items(

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from services.analytics._scoring_core import _Puntuaciones, _ScoringContext
 from services.analytics.scoring_signals import ORIGEN_DESCONOCIDO, SIGNAL_ERROR
+from shared.dto.pursuits import PursuitStatus
 from shared.identidad_placsp import expediente_natural
 
 
@@ -37,6 +38,10 @@ class ScoringFilters(BaseModel):
     # oportunidad: el carril «Por triar» de la Agenda, puntuado. Necesita
     # usuario y organización; se ignora en modo ids.
     de_mis_alertas: bool = False
+    # Saca del ranking lo que ya tiene oportunidad en la organización, en
+    # cualquier estado, ANTES de ordenar y cortar. Se ignora sin organización y
+    # en modo ids.
+    exclude_con_oportunidad: bool = False
 
 
 class ScoredOpportunity(BaseModel):
@@ -77,6 +82,11 @@ class ScoredOpportunity(BaseModel):
     elegibilidad: Literal["sin_impedimentos", "revisar", "no_elegible", "desconocido"] | None = None
     motivos_inelegibilidad: list[str] = Field(default_factory=list)
     expediente: str | None = None
+    #: Oportunidad que la organización activa ya tiene sobre la licitación, y su
+    #: fase; null si no tiene. Con varias (una por lote), la última actualizada,
+    #: que es la que abre el botón de la ficha.
+    pursuit_id: int | None = None
+    pursuit_status: PursuitStatus | None = None
 
     @model_validator(mode="after")
     def _expediente_desde_id(self) -> ScoredOpportunity:

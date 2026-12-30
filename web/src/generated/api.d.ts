@@ -4820,6 +4820,10 @@ export interface paths {
          * Listado público de licitaciones
          * @description Anuncios publicables, del más reciente al más antiguo.
          *
+         *     Con ``ccaa``, ``cpv`` u ``organo`` van primero los que admiten ofertas
+         *     (``en_plazo``) y después los cerrados, también entre páginas; dentro de
+         *     cada grupo, del más reciente al más antiguo.
+         *
          *     ``total`` es el recuento real con los filtros aplicados, no el tamaño de la
          *     página. Lo necesita la paginación del hub: sin él no se puede saber si hay
          *     página siguiente ni enlazar a la última, y un hub sin paginación deja
@@ -7620,7 +7624,10 @@ export interface components {
          * @description Publicaciones recientes de la cuenta.
          */
         BloquePublicacionesCuenta: {
+            /** Abiertas */
+            abiertas?: number | null;
             ambito: components["schemas"]["AmbitoCifra"];
+            ambito_abiertas?: components["schemas"]["AmbitoCifra"] | null;
             /** Items */
             items?: components["schemas"]["PublicacionCuenta"][];
             /** Total */
@@ -8950,6 +8957,8 @@ export interface components {
         CompetitorResult: {
             /** Cobertura Ofertas Pct */
             cobertura_ofertas_pct?: number | null;
+            /** Cobertura Pyme Pct */
+            cobertura_pyme_pct?: number | null;
             /** Competitors */
             competitors?: components["schemas"]["CompetitorEntry"][];
             /** Estacionalidad */
@@ -8981,6 +8990,8 @@ export interface components {
              * @default 0
              */
             pct_pyme: number;
+            /** Pct Pyme Declaradas */
+            pct_pyme_declaradas?: number | null;
             /** Scatter Data */
             scatter_data?: components["schemas"]["ScatterPoint"][];
             /**
@@ -10790,7 +10801,10 @@ export interface components {
         };
         /** Estacionalidad */
         Estacionalidad: {
-            /** Count */
+            /**
+             * Count
+             * @description Media de licitaciones publicadas ese mes del año, con un decimal.
+             */
             count: number;
             /** Mes Numero */
             mes_numero: number;
@@ -12118,6 +12132,8 @@ export interface components {
         HubCpv: {
             /** Codigo */
             codigo: string;
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Nombre */
             nombre?: string | null;
             /** Total */
@@ -12128,6 +12144,8 @@ export interface components {
          * @description Un órgano de contratación con página de índice propia (F6.5).
          */
         HubOrgano: {
+            /** En Plazo */
+            en_plazo?: number | null;
             /** Nombre */
             nombre: string;
             /** Slug */
@@ -12615,6 +12633,8 @@ export interface components {
             duracion_unidad?: string | null;
             /** Duracion Valor */
             duracion_valor?: number | null;
+            /** En Plazo */
+            en_plazo?: boolean | null;
             /** Estado */
             estado?: string | null;
             /** Expediente */
@@ -17389,13 +17409,19 @@ export interface components {
          * @description Un resultado, con lo justo para pintar una fila de la paleta.
          */
         ResultadoBusqueda: {
+            /** Estado */
+            estado?: string | null;
             /**
              * Exacto
              * @default false
              */
             exacto: boolean;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
             /** Id */
             id: string;
+            /** Importe */
+            importe?: number | null;
             /** Subtitulo */
             subtitulo?: string | null;
             /**
@@ -17922,6 +17948,10 @@ export interface components {
             };
             /** Procedimiento */
             procedimiento?: string | null;
+            /** Pursuit Id */
+            pursuit_id?: number | null;
+            /** Pursuit Status */
+            pursuit_status?: ("identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn") | null;
             /** Risk Flags */
             risk_flags?: string[];
             /** Score */
@@ -19132,6 +19162,8 @@ export interface components {
             ccaa?: string | null;
             /** Estado */
             estado?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
             /** Fuente */
@@ -22592,6 +22624,8 @@ export interface operations {
                 solo_elegibles?: boolean;
                 /** @description Solo lo abierto y en plazo que casa con las reglas de alerta activas del usuario o compartidas con su organizacion y aun no tiene oportunidad en ella, este o no en su ambito de mercado. Se ignora en modo ids. */
                 de_mis_alertas?: boolean;
+                /** @description Excluye del ranking las licitaciones que ya tienen oportunidad en la organizacion, en cualquier estado, antes de ordenar y cortar. Se ignora en modo ids. */
+                exclude_con_oportunidad?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
             };

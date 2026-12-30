@@ -97,4 +97,7 @@ class LicitacionPublica(BaseModel):
     fuente: str
     #: Fecha de la última actualización del dato, exigida por la Ley 37/2007.
     actualizado: PgDateTime | None = None
+    #: Admite ofertas ahora: estado abierto y plazo sin vencer, el mismo juicio que
+    #: cuenta `en_plazo` en `/publico/hubs` y ordena la página de un hub.
+    en_plazo: bool | None = None
     lotes: list[LotePublico] = Field(default_factory=list)

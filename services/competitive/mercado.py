@@ -116,8 +116,8 @@ def metric_scope(
         window_to=date.today().isoformat(),
         computed_at=datetime.now(UTC).isoformat(),
         caveat=(
-            "El denominador depende de la cobertura de fuentes y de las reglas de inclusión "
-            "vigentes. Versiones vacías corresponden a filas históricas anteriores al linaje."
+            "Solo cuenta las adjudicaciones de las fuentes que seguimos, "
+            "no todo el mercado español."
         ),
     )
 

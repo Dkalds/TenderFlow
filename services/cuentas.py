@@ -413,6 +413,7 @@ def ficha_cuenta(
         n_publicaciones, publicaciones = _cuentas.publicaciones_de_cuenta(
             resuelta, cuenta_id, dias=DIAS_PUBLICACIONES, limit=FILAS_POR_BLOQUE
         )
+        abiertas = _cuentas.abiertas_de_cuenta(resuelta, cuenta_id)
         n_contratos, vencimientos = _cuentas.vencimientos_de_cuenta(
             resuelta, cuenta_id, meses=MESES_VENCIMIENTO, limit=FILAS_POR_BLOQUE
         )
@@ -426,6 +427,8 @@ def ficha_cuenta(
             ambito=AMBITO_PUBLICACIONES,
             total=n_publicaciones,
             items=[PublicacionCuenta.model_validate(p) for p in publicaciones],
+            abiertas=abiertas,
+            ambito_abiertas=AMBITO_ABIERTAS,
         ),
         vencimientos=BloqueVencimientosCuenta(
             ambito=AMBITO_VENCEN,

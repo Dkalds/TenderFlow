@@ -14,7 +14,7 @@ from contextlib import contextmanager
 
 from db.connection import _PgConnAdapter
 from db.database import connect, now_utc_iso
-from db.repositories.pursuit_tasks import MAX_TITULO
+from db.repositories.pursuit_tasks import MAX_TITULO, adoptar_accion_manual
 from db.repositories.pursuits import ObligacionEventRow, PursuitRepository
 
 
@@ -57,6 +57,9 @@ class CambioObligaciones:
         )
 
     def crear_tarea(self, titulo: str, *, vence: str, responsable_user_id: int | None) -> int:
+        adoptar_accion_manual(
+            self._conn, self._organization_id, self._pursuit_id, titulo_nuevo=titulo
+        )
         ahora = now_utc_iso()
         fila = self._conn.execute(
             "INSERT INTO pursuit_tasks "
