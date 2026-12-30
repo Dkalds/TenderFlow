@@ -15,12 +15,6 @@ name: PR title
 # habría matado la ejecución en curso para empezarla de cero. Aquí el coste de
 # repetir es un `npm install`.
 #
-# Historia previa: el job vivía en release.yml bajo un
-# `if: github.event_name == 'pull_request'` que allí nunca podía ser cierto
-# (release.yml solo escucha tags y workflow_dispatch), así que no se ejecutó
-# una sola vez; se movió a ci.yml en #159. Esta es la segunda arista del mismo
-# movimiento.
-#
 # El nombre del job —`Commitlint (PR titles)`— es el contexto que ve la
 # protección de rama: no lo renombres al mover el job de fichero.
 
@@ -53,11 +47,10 @@ jobs:
 
       - name: Install commitlint
         run: |
-          npm install --save-dev @commitlint/cli @commitlint/config-conventional
+          npm install --save-dev @commitlint/cli@21.3.0 @commitlint/config-conventional@21.3.0
 
       # El repo mergea con squash y GitHub usa el título del PR como subject del
-      # commit resultante: validar el título es validar lo que acabará en
-      # master, que es de donde cliff.toml genera el changelog.
+      # commit resultante: validar el título es validar lo que acabará en master.
       - name: Validate PR title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}

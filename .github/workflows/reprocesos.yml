@@ -3,7 +3,9 @@ name: Reprocesos nocturnos (reglas nuevas sobre datos guardados)
 # Cuando una regla o un lector mejora, su versión sube en
 # `scheduler/reprocesos.py` y este workflow la aplica a lo ya guardado, por
 # trozos, hasta terminar (docs/runbooks/reprocesos.md). Después relee un mes de
-# los que la cola de fallos tiene pendientes (docs/runbooks/dlq-replay.md).
+# los que la cola de fallos tiene pendientes (docs/runbooks/dlq-replay.md) o, si no
+# hay ninguno, el siguiente de `relectura-placsp`. PSCP entera va en
+# `relectura-pscp.yml`; `rehacer: relectura-pscp` solo la deja pedida para el sábado.
 #
 # Se apaga con la variable de repo `REPROCESOS_ENABLED=false`; `deshacer` sigue
 # funcionando apagado.
@@ -36,6 +38,15 @@ on:
           - reproceso-ted
           - rectificaciones-ted
           - adscripcion-organos
+          - fechas-ts
+          - nombres-normalizados
+          - historial-importe
+          - eventos-plazo
+          - pscp-huerfanas
+          - relectura-ted
+          - avisos-modificacion
+          - relectura-placsp
+          - relectura-pscp
       deshacer:
         description: "Revertir lo que hizo una reparación en los últimos 30 días (vacío = nada)"
         type: choice
@@ -43,6 +54,10 @@ on:
         options:
           - ""
           - separar-empresas
+          - historial-importe
+          - eventos-plazo
+          - pscp-huerfanas
+          - avisos-modificacion
 
 permissions:
   contents: read
@@ -68,7 +83,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml; do
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml relectura-pscp.yml; do
             n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20" \
               --jq '[.workflow_runs[] | select(.status != "completed")] | length')
             if [ "$n" != "0" ]; then

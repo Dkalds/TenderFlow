@@ -42,8 +42,6 @@ docs(api): documentar endpoint de webhooks
 refactor(services): simplificar capa de dominio
 ```
 
-El changelog se genera automáticamente con `git-cliff` a partir de estos commits (ver `cliff.toml`).
-
 En CI, el check `Commitlint (PR titles)` (`.github/workflows/pr-title.yml`)
 valida el **título del PR** con estas mismas reglas: al mergear con squash, ese
 título es el subject del commit que llega a `master`. Si el check sale en rojo,

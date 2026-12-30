@@ -22,19 +22,15 @@ Una vez terminada, ``--rehacer <nombre>`` la vuelve a pasar sin subir versión.
 
 Las que reparten o borran filas guardadas van por ``scheduler.reparacion_protegida``
 (:func:`protegidas`): ensayan, comprueban cada lote y ``--deshacer <nombre>`` las
-revierte.
+revierte. Las que vuelven a leer la fuente, por ``scheduler.relecturas``.
+
+No caben todas en la misma hora, así que cada una va en un ``carril``: ``noche`` (lo
+normal), ``mes`` (la hora de la cola de fallos, ``scheduler/dlq_retry.py``) o ``sabado``
+(``.github/workflows/relectura-pscp.yml``).
 
 **Se quedan a mano** (``operaciones-datos.yml``, ``scrape-bulk.yml``):
 
-- ``purga-pscp`` borra filas.
-- ``partir-adjudicatarios``, ``backfill-fechas-ts``, ``backfill-adj-normalizado``,
-  ``historico-agregadas`` y ``alertas-por-defecto`` son de una sola vez: lo nuevo
-  ya entra bien.
-- ``reingesta-pscp`` relee la fuente entera, no lo guardado. El dataset trae una
-  fila por fase y cortarla a mitad deja fases viejas y el cursor de la fuente
-  atrás; entera tarda más de dos horas.
-- El bulk de PLACSP relee meses enteros, no lo guardado: de 20 min a dos horas
-  por mes.
+- ``historico-agregadas`` es de una sola vez: lo nuevo ya entra bien.
 - Activar y repuntuar modelos es de ``ml-entrenar.yml`` y ``ml-scoring.yml``.
 """
 
@@ -53,7 +49,8 @@ import time
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Literal, get_args
 
 from db.database import get_cursor, set_cursor
 from observability.alerts import AlertLevel, notify
@@ -76,6 +73,7 @@ WORKFLOWS_DE_INGESTA = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
     "operaciones-datos.yml",
+    "relectura-pscp.yml",
 )
 _CADA_CUANTO_MIRA_S = 60.0
 
@@ -104,6 +102,9 @@ class Avance:
     pausa: bool = False
 
 
+Carril = Literal["noche", "mes", "sabado"]
+
+
 @dataclass(frozen=True)
 class Reproceso:
     nombre: str
@@ -123,6 +124,8 @@ class Reproceso:
     repetir_si: Callable[[], bool] | None = None
     #: No corre mientras el que nombra siga pendiente. Va después en la lista.
     despues_de: str = ""
+    #: Qué pasada lo corre.
+    carril: Carril = "noche"
 
 
 # ── Un trozo de cada reproceso ───────────────────────────────────────────────
@@ -185,24 +188,103 @@ def _importe_tipo_pscp(cursor: str) -> Avance:
     return Avance(cursor, corregidas == 0, {"licitaciones": corregidas})
 
 
-def protegidas() -> dict[str, Protegida]:
+def protegidas() -> dict[str, Protegida[int] | Protegida[str]]:
     """Las reparaciones con ensayo y diario, con la versión de su reproceso."""
+    from db.reparaciones_datos import eventos_de_primer_plazo, por_retirar
+    from db.sql_fragments import UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA
     from scheduler.reparacion_protegida import Protegida
-    from services import empresas_mezcladas
+    from services import empresas_mezcladas, reparaciones_datos
 
     versiones = {r.nombre: r.version for r in REPROCESOS}
-    separar = Protegida(
-        nombre="separar-empresas",
-        version=versiones["separar-empresas"],
-        pendientes=empresas_mezcladas.pendientes,
-        aplicar=empresas_mezcladas.separar_lote,
-        comprobar=empresas_mezcladas.comprobar_lote,
+
+    def fuera_del_radar(nombre: str, universo: str) -> Protegida[str]:
+        return Protegida(
+            nombre=nombre,
+            version=versiones[nombre],
+            pendientes=partial(por_retirar, universo),
+            aplicar=partial(reparaciones_datos.sacar_del_radar, universo=universo),
+            comprobar=reparaciones_datos.comprobar_fuera_del_radar,
+        )
+
+    todas: tuple[Protegida[int] | Protegida[str], ...] = (
+        Protegida(
+            nombre="separar-empresas",
+            version=versiones["separar-empresas"],
+            pendientes=empresas_mezcladas.pendientes,
+            aplicar=empresas_mezcladas.separar_lote,
+            comprobar=empresas_mezcladas.comprobar_lote,
+        ),
+        Protegida(
+            nombre="historial-importe",
+            version=versiones["historial-importe"],
+            pendientes=reparaciones_datos.historial_de_ruido,
+            aplicar=reparaciones_datos.borrar_historial,
+            comprobar=reparaciones_datos.comprobar_historial,
+            # Buscar las pendientes recorre el historial entero en cada lote.
+            lote=500,
+        ),
+        Protegida(
+            nombre="eventos-plazo",
+            version=versiones["eventos-plazo"],
+            pendientes=eventos_de_primer_plazo,
+            aplicar=reparaciones_datos.borrar_eventos_de_plazo,
+            comprobar=reparaciones_datos.comprobar_eventos_de_plazo,
+        ),
+        fuera_del_radar("pscp-huerfanas", UNIVERSO_FICHA_RETIRADA),
+        fuera_del_radar("avisos-modificacion", UNIVERSO_AVISO_MODIFICACION),
     )
-    return {separar.nombre: separar}
+    return {p.nombre: p for p in todas}
 
 
-def _separar_empresas(cursor: str) -> Avance:
-    return protegidas()["separar-empresas"].trozo(cursor)
+def _protegida(nombre: str) -> Callable[[str], Avance]:
+    return lambda cursor: protegidas()[nombre].trozo(cursor)
+
+
+def _fechas_ts(cursor: str) -> Avance:
+    """5.000 filas de una tabla por trozo; el cursor es ``tabla:última clave``."""
+    from db.fechas_ts import TABLAS, cursor_de_texto, rellenar_lote
+
+    tablas = [t for t in TABLAS if t.backfill]
+    nombre, _, clave = cursor.partition(":")
+    i = next((n for n, t in enumerate(tablas) if t.nombre == nombre), 0)
+    lote = rellenar_lote(tablas[i].nombre, cursor_de_texto(tablas[i], clave), 5000)
+    if lote.hasta is not None:
+        return Avance(f"{tablas[i].nombre}:{lote.hasta}", False, {"filas": lote.afectadas})
+    if i + 1 == len(tablas):
+        return Avance(cursor, True)
+    return Avance(f"{tablas[i + 1].nombre}:", False)
+
+
+def _fechas_no_coinciden() -> bool:
+    from scheduler.jobs.cambios_solos import EVENTO_FECHAS
+
+    return _midio_diferencias(EVENTO_FECHAS)
+
+
+def _nombres_normalizados(cursor: str) -> Avance:
+    from db.empresas import normalizar_lote
+
+    escritas, ultimo = normalizar_lote(desde_id=int(cursor or 0), lote=5000, solo_vacias=False)
+    hasta = cursor if ultimo is None else str(ultimo)
+    return Avance(hasta, ultimo is None, {"adjudicaciones": escritas})
+
+
+def _relectura_placsp(cursor: str) -> Avance:
+    from scheduler.relecturas import releer_placsp
+
+    return releer_placsp(cursor)
+
+
+def _relectura_ted(cursor: str) -> Avance:
+    from scheduler.relecturas import releer_ted
+
+    return releer_ted(cursor)
+
+
+def _relectura_pscp(cursor: str) -> Avance:
+    from scheduler.relecturas import releer_pscp
+
+    return releer_pscp(cursor)
 
 
 def _etiquetas_galicia(cursor: str) -> Avance:
@@ -225,12 +307,12 @@ def _empresas(cursor: str) -> Avance:
     return Avance("rebobinado", stats.fetched == 0, stats.as_dict())
 
 
-def _mes_mas(mes: str, n: int) -> str:
+def mes_mas(mes: str, n: int) -> str:
     total = int(mes[:4]) * 12 + int(mes[5:7]) - 1 + n
     return f"{total // 12}-{total % 12 + 1:02d}"
 
 
-def _mes_actual() -> str:
+def mes_actual() -> str:
     return datetime.now(UTC).strftime("%Y-%m")
 
 
@@ -238,13 +320,13 @@ def _lotes(cursor: str) -> Avance:
     """Un ZIP mensual por trozo, del más viejo al más nuevo."""
     from scraper.reproceso_lotes import reprocesar
 
-    mes = _mes_mas(cursor, 1) if cursor else _PRIMER_MES_LOTES
-    if mes > _mes_actual():
+    mes = mes_mas(cursor, 1) if cursor else _PRIMER_MES_LOTES
+    if mes > mes_actual():
         return Avance(cursor, True)
     resumen = reprocesar(mes, mes, aplicar=True)
     return Avance(
         mes,
-        resumen.objetivo == 0 or mes == _mes_actual(),
+        resumen.objetivo == 0 or mes == mes_actual(),
         {"meses": resumen.meses, "adjudicaciones": resumen.filas_actualizadas},
     )
 
@@ -253,11 +335,11 @@ def _ted(cursor: str) -> Avance:
     """Un ZIP mensual por trozo, del más nuevo al más viejo: así pide el módulo."""
     from scraper.reproceso_ted import reprocesar
 
-    mes = _mes_mas(cursor, -1) if cursor else _mes_actual()
+    mes = mes_mas(cursor, -1) if cursor else mes_actual()
     resumen = reprocesar(mes, mes, aplicar=True)
     return Avance(
         mes,
-        resumen.objetivo == 0 or mes <= _mes_mas(_mes_actual(), -_MESES_TED),
+        resumen.objetivo == 0 or mes <= mes_mas(mes_actual(), -_MESES_TED),
         {"meses": resumen.meses, "nuevas": resumen.nuevas, "emparejadas": resumen.emparejadas},
     )
 
@@ -282,12 +364,17 @@ def _nucleo_tipado(cursor: str) -> Avance:
     return Avance(lote.hasta or cursor, lote.hasta is None, {"licitaciones": lote.afectadas})
 
 
-def _nucleo_no_coincide() -> bool:
+def _midio_diferencias(evento: str) -> bool:
     from db.cambios_solos import serie_diaria
+
+    serie = serie_diaria(evento)
+    return bool(serie) and serie[0][1] > 0
+
+
+def _nucleo_no_coincide() -> bool:
     from scheduler.jobs.cambios_solos import EVENTO_NUCLEO
 
-    serie = serie_diaria(EVENTO_NUCLEO)
-    return bool(serie) and serie[0][1] > 0
+    return _midio_diferencias(EVENTO_NUCLEO)
 
 
 def _adscripcion(cursor: str) -> Avance:
@@ -296,11 +383,11 @@ def _adscripcion(cursor: str) -> Avance:
 
     if not cursor:
         return Avance(
-            _mes_mas(_mes_actual(), 1),
+            mes_mas(mes_actual(), 1),
             False,
             {"recalculadas": recalcular(), "pscp": completar_pscp()},
         )
-    mes = _mes_mas(cursor, -1)
+    mes = mes_mas(cursor, -1)
     resumen = completar_mes(mes)
     return Avance(
         mes,
@@ -317,6 +404,9 @@ def _hay_ted_sin_expediente() -> bool:
     antes_de = datetime.now(UTC) - timedelta(hours=TED_ESPERA_PLACSP_HORAS)
     return any(not fila["en_bd"] for fila in ted_esperando_placsp(antes_de.isoformat()))
 
+
+#: :func:`huella_de` una regla vacía.
+_SIN_REGLA = "e3b0c44298fc1c14"  # pragma: allowlist secret
 
 REPROCESOS: tuple[Reproceso, ...] = (
     Reproceso(
@@ -373,7 +463,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         nombre="separar-empresas",
         version=1,
         hecha_al_estrenar=0,
-        trozo=_separar_empresas,
+        trozo=_protegida("separar-empresas"),
         regla=("services.empresas_mezcladas:separar_lote",),
         huella="94b61955ce9789b8",  # pragma: allowlist secret
     ),
@@ -448,6 +538,88 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "services.organos_adscripcion:sector_de",
         ),
         huella="e3e25111e92e71ce",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="fechas-ts",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_fechas_ts,
+        regla=("db.fechas_ts:TABLAS", "db.fechas_ts:sql_rellenar", "db.nucleo_tipado:ts_sql"),
+        huella="12824d273cc6a684",  # pragma: allowlist secret
+        repetir_si=_fechas_no_coinciden,
+    ),
+    Reproceso(
+        nombre="nombres-normalizados",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_nombres_normalizados,
+        regla=(
+            "shared.normalization:normalize_company",
+            "shared.normalization:normalize_nif",
+        ),
+        huella="38690fa97eb8a649",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="historial-importe",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_protegida("historial-importe"),
+        regla=("services.reparaciones_datos:es_ruido", "db.historial_ruido:_CANDIDATOS_SQL"),
+        huella="229e702ffd1d226f",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="eventos-plazo",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_protegida("eventos-plazo"),
+        regla=("db.reparaciones_datos:_EVENTO_DE_PRIMER_PLAZO",),
+        huella="4dcae48f91aac068",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="pscp-huerfanas",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_protegida("pscp-huerfanas"),
+        regla=("db.reparaciones_datos:_FICHA_SIN_FUENTE",),
+        huella="ff47161aaa94e26b",  # pragma: allowlist secret
+    ),
+    # Las relecturas no tienen regla que vigilar: qué cambio del lector merece volver a
+    # leer años de anuncios lo decide quien lo hace, y entonces sube la versión.
+    Reproceso(
+        nombre="relectura-ted",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_relectura_ted,
+        regla=(),
+        huella=_SIN_REGLA,
+    ),
+    Reproceso(
+        nombre="avisos-modificacion",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_protegida("avisos-modificacion"),
+        regla=("db.reparaciones_datos:_AVISO_DE_MODIFICACION",),
+        huella="41e0b9c23eb46094",  # pragma: allowlist secret
+        # Qué filas son avisos de modificación lo dice la tabla que llena esa relectura.
+        despues_de="relectura-ted",
+    ),
+    Reproceso(
+        nombre="relectura-placsp",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_relectura_placsp,
+        regla=(),
+        huella=_SIN_REGLA,
+        carril="mes",
+    ),
+    Reproceso(
+        nombre="relectura-pscp",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_relectura_pscp,
+        regla=(),
+        huella=_SIN_REGLA,
+        carril="sabado",
     ),
 )
 
@@ -620,7 +792,13 @@ def terminado(nombre: str, registro: tuple[Reproceso, ...] = REPROCESOS) -> bool
 def ingesta_a_la_espera() -> bool:
     """¿Hay otro workflow del grupo ``scrape`` en curso o en cola? Sin saberlo, sí."""
     repo, token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_TOKEN", "")
-    return any(runs_sin_terminar(repo, wf, token=token) != 0 for wf in WORKFLOWS_DE_INGESTA)
+    # `relectura-pscp.yml` está en la lista y corre esto mismo: no se cede a sí mismo.
+    este = os.environ.get("GITHUB_WORKFLOW_REF", "")
+    return any(
+        runs_sin_terminar(repo, wf, token=token) != 0
+        for wf in WORKFLOWS_DE_INGESTA
+        if f"/{wf}@" not in este
+    )
 
 
 def correr(
@@ -629,9 +807,12 @@ def correr(
     rehacer: str = "",
     ceder: Callable[[], bool] = ingesta_a_la_espera,
     registro: tuple[Reproceso, ...] = REPROCESOS,
+    carril: Carril = "noche",
     reloj: Callable[[], float] = time.monotonic,
 ) -> bool:
     """Avanza los reprocesos pendientes hasta terminar, agotar el tiempo o ceder el turno.
+
+    Solo los de ``carril``; ``rehacer`` marca el que nombre, sea del que sea.
 
     Devuelve ``False`` si alguno lanzó. Ese se queda donde estaba, no frena a
     los demás y la noche siguiente se vuelve a intentar.
@@ -647,6 +828,8 @@ def correr(
         return True
     ok = True
     for reproceso in registro:
+        if reproceso.carril != carril:
+            continue
         cursor = _pendiente(reproceso)
         if cursor is None:
             continue
@@ -723,6 +906,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=["", *protegidas()],
         help="revierte lo que hizo esta reparación en los últimos 30 días, y sale",
     )
+    parser.add_argument("--carril", default="noche", choices=get_args(Carril))
     parser.add_argument("--huellas", action="store_true", help="imprime las huellas y sale")
     args = parser.parse_args(argv)
     if args.huellas:
@@ -731,7 +915,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     configure_logging()
     if args.deshacer:
-        hecho = protegidas()[args.deshacer].deshacer()
+        from scheduler.reparacion_protegida import DiarioCaducado
+
+        try:
+            hecho = protegidas()[args.deshacer].deshacer()
+        except DiarioCaducado as exc:
+            log.error("reparacion_caducada", reparacion=args.deshacer, motivo=str(exc))
+            return 1
         if not hecho.revertidas and not hecho.conservadas:
             log.error("reparacion_nada_que_deshacer", reparacion=args.deshacer)
             return 1
@@ -742,7 +932,8 @@ def main(argv: list[str] | None = None) -> int:
             conservadas=hecho.conservadas,
         )
         return 0
-    return 0 if correr(presupuesto_s=args.presupuesto, rehacer=args.rehacer) else 1
+    ok = correr(presupuesto_s=args.presupuesto, rehacer=args.rehacer, carril=args.carril)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

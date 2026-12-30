@@ -77,6 +77,19 @@ def test_entrypoint_expands_forwarded_allow_ips() -> None:
     assert "FORWARDED_ALLOW_IPS" in content, "entrypoint must reference FORWARDED_ALLOW_IPS env var"
 
 
+def test_la_parada_cabe_en_el_plazo_de_render() -> None:
+    """Peticiones, vigía y cola van en fila; a los 30 s del SIGTERM llega el SIGKILL."""
+    import re
+
+    from api.app import _ESPERA_A_LA_COLA_S
+    from scheduler.vigia_turnos import _ESPERA_AL_PARAR_S
+
+    content = (ROOT / "docker" / "docker-entrypoint-api.sh").read_text()
+    peticiones = re.search(r"^ +--timeout-graceful-shutdown (\d+)", content, re.MULTILINE)
+    assert peticiones, "sin límite, una petición abierta impide que corra el resto de la parada"
+    assert int(peticiones[1]) + _ESPERA_AL_PARAR_S + _ESPERA_A_LA_COLA_S <= 25
+
+
 # ── C3.1: la imagen de la API no carga el plano de ingesta/ML ────────────────
 # Que `api.app` arranque sin esos paquetes lo prueba test_unit_api_imagen_slim.py.
 

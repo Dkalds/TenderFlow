@@ -30,8 +30,8 @@ tags: [adr]
   automática no cambia: sigue parándose ante ella. El PR que trae una lo dice antes
   de integrarse (`Migración: …` en la descripción, `scripts/check_pr.py`).
 - **Revisión (2026-12-30):** la web espera a la API. La entrega marca cada commit con
-  el estado «API lista para la web» y Vercel no publica hasta verlo, cuando el
-  propietario lo elige en *Deployment Checks*. Antes se aceptaba que la web fuera por
+  el estado «API lista para la web» y Vercel no publica hasta verlo: está
+  elegido en *Deployment Checks* desde ese día. Antes se aceptaba que la web fuera por
   delante; ese día una pantalla estuvo 26 minutos en producción sin su ruta.
 - **Revisión (2026-12-30, tercera):** una entrega que ya migró despliega aunque
   `master` haya avanzado, y el servidor MCP se comprueba como la API. Cambia «Lo
@@ -46,6 +46,12 @@ tags: [adr]
   «Reglas del PR» impide que Renovate fusione nada. Cada
   migración se ensaya en una copia antes de aplicarse, y una no aditiva declara cuál
   la preparó.
+- **Revisión (2026-12-30, sexta):** el ruleset deja de exigir que el PR esté al día
+  con `master`: cada merge obligaba a repetir la CI de los demás PR abiertos, y la
+  cuenta corre 20 jobs a la vez. Dos PR que fallan solo juntos se ven ahora en la CI de
+  `master`, antes de desplegar. Esa CI no repite lo que un PR ya pasó sobre el mismo
+  árbol y corre lo que ese PR se saltó (`scripts/alcance_ci.py`): todo commit que
+  se despliega sigue probado entero.
 
 ---
 
@@ -175,8 +181,9 @@ se aplica solo. Con una lista de admitidas, lo olvidado espera a una persona.
 **Deshacer también la migración**. Descartado: un *downgrade* borra lo que el
 código nuevo haya escrito. Con migraciones aditivas no hace falta.
 
-**Automerge de la plataforma de GitHub para Renovate**. Descartado: el ruleset de
-`master` exige dos checks; fusionaría con lint, tipos o Trivy en rojo.
+**Automerge de la plataforma de GitHub para Renovate**. Descartado: solo espera a los
+checks obligatorios de `master`, y esa lista (`.github/ruleset-master.json`) se mantiene a
+mano: uno nuevo no cuenta hasta añadirlo. Renovate los espera a todos.
 
 ## Consecuencias
 
@@ -191,8 +198,8 @@ código nuevo haya escrito. Con migraciones aditivas no hace falta.
   «API lista para la web». Lo escribe `deploy.yml` tras verificar la API, o el plan si
   no había nada que desplegar en ella. Con CI en rojo, la entrega parada, apagada o
   sin configurar, un deploy con `skip_smoke` o tras una vuelta atrás, la web nueva
-  espera; para publicarla igual, *Force Promote* en Vercel. Mientras el estado no esté elegido en *Deployment Checks*, Vercel
-  publica al mergear, antes que la API.
+  espera; para publicarla igual, *Force Promote* en Vercel. Si el estado se quita de
+  *Deployment Checks*, Vercel vuelve a publicar al mergear, antes que la API.
 - Si CI del commit más nuevo sale en rojo, el anterior, ya superado y sin migrar, tampoco se
   entrega: producción espera al arreglo.
 - Mientras una migración no aditiva siga sin aplicar, cada push a `master` deja un

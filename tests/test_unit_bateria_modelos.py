@@ -255,5 +255,26 @@ def test_solo_sirve_el_pliego_que_escribe_sus_pesos() -> None:
     assert not bateria.escribe_los_pesos([_pagina("Precio: 160 puntos. Plazo: 12,5")], pesos)  # type: ignore[list-item]
 
 
+def test_un_pliego_que_una_de_las_dos_preguntas_no_contesto_no_cuenta(monkeypatch) -> None:
+    """Contarlo solo para la otra compararía notas de pliegos distintos."""
+
+    def _extraer(_paginas, *, licitacion_id: str, model: str, pregunta: str | None):
+        # La vigente falla el pliego 0, justo el que la candidata deja sin contestar.
+        if licitacion_id == "0" and pregunta == "Texto":
+            raise fact_sheet.RespuestaVaciaError("vacía")
+        bien = licitacion_id != ("1" if pregunta == "Texto" else "0")
+        return [SimpleNamespace(weight_pct=60.0 if bien else 1.0)]
+
+    guardado: dict[str, object] = {}
+    monkeypatch.setattr(
+        bateria, "_expedientes_fichas", lambda: [(str(i), [], [60.0]) for i in range(8)]
+    )
+    monkeypatch.setattr(fact_sheet, "extraer_criterios", _extraer)
+    monkeypatch.setattr(bateria.registros, "registrar", lambda *_a, **k: guardado.update(k))
+    pregunta = fact_sheet.Pregunta("v-nueva", "Texto")
+    assert bateria.examinar_pregunta(pregunta, _MODELO, seguir=_siempre) is False
+    assert guardado["datos"] == {"modelo": _MODELO, "medida": 0.8571, "vigente": 1.0}
+
+
 def test_cada_tarea_tiene_su_vara() -> None:
     assert set(BATERIAS) == {"etiquetado", "fichas"}

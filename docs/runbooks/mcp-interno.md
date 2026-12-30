@@ -14,7 +14,7 @@ de datos desde Claude u otro cliente MCP. Decisión y riesgos aceptados:
 | Health / Ready / Metrics | `GET /healthz` → `{"ok": true, "commit": "…"}`, con el commit que sirve · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
 | Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado): solo mercado. Para clientes, usuarios y auditoría, `consultar_sql_clientes` asume `tenderflow_mcp_clientes`, sin login, durante esa consulta |
-| Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL). **Creado sin login: falta activarlo** (paso 6); hoy `DATABASE_URL` es la de la API, con el rol dueño |
+| Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL), activo desde el 2026-12-30 (paso 6). No es dueño del schema y la RLS le afecta |
 | Quién entra | `users.is_admin = 1`, sin `deactivated_at`, y en la allowlist de login: `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** o una concesión en `access_grants` |
 | Despliegue | `.github/workflows/deploy.yml`, secret opcional `RENDER_MCP_DEPLOY_HOOK_URL` |
 
@@ -121,7 +121,7 @@ Si no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI`, Google responde
    | `REQUIREMENTS_FILE` | `requirements-mcp.txt`. Render la pasa como **build arg**: instala el SDK `mcp`; sin ella el arranque falla con `ModuleNotFoundError: mcp` |
    | `HEALTHCHECK_PATH` | `/healthz` |
    | `DB_POOL_SIZE`, `DB_READ_POOL_SIZE` | `2` y `2` |
-   | `DATABASE_URL` | Tablas OAuth, `users`, auditoría y las tools con SQL fijo. Debe ser la de `tenderflow_mcp_app` (paso 6); hoy, la misma que `tenderflow-api` |
+   | `DATABASE_URL` | Tablas OAuth, `users`, auditoría y las tools con SQL fijo. La de `tenderflow_mcp_app` (paso 6), no la de `tenderflow-api` |
    | `DATABASE_SSL_ROOT_CERT` | La misma que la API |
    | `MCP_DATABASE_URL` | El DSN del paso 1 |
    | `MCP_PUBLIC_URL` | `https://<host>`, **sin barra final y sin `:443`** (al crear: provisional) |
@@ -186,7 +186,7 @@ El mismo servicio atiende un segundo servidor MCP para clientes en
 `https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
 organización, sin SQL ni esquema. Caso de uso: CU-50.
 
-0. **Hacer antes el paso 6.** En prod, con un rol que se salta la RLS, el servicio no
+0. **El paso 6, hecho** (lo está desde el 2026-12-30). En prod, con un rol que se salta la RLS, el servicio no
    arranca con `MCP_CLIENTES_ENABLED` encendido.
 1. En `tenderflow-mcp`: `MCP_CLIENTES_ENABLED=true` y redesplegar. Comprobar:
    `curl -i https://<host>/equipo/mcp` → `401` cuyo `WWW-Authenticate` apunta a
@@ -211,8 +211,9 @@ vuelve a encender antes de 30 días, las conexiones no revocadas reviven.
 
 ### Paso 6 — Rol propio para `DATABASE_URL`
 
-El proceso del MCP usa hoy la `DATABASE_URL` de la API, cuyo rol es dueño del schema y
-se salta la RLS. `tenderflow_mcp_app` lee las tablas del catálogo, las de OAuth, el 2FA y
+Hecho en producción el 2026-12-30; se repite para recrear el servicio. La `DATABASE_URL`
+de la API no sirve aquí: su rol es dueño del schema y se salta la RLS.
+`tenderflow_mcp_app` lee las tablas del catálogo, las de OAuth, el 2FA y
 la cuota, y solo escribe en OAuth, auditoría, cuota, 2FA y `ops_events`
 (`ESCRITURA_SERVICIO` en `mcp_server/catalogo.py`). La RLS por organización sí le afecta.
 
@@ -232,7 +233,7 @@ Activarlo es cosa del propietario:
 3. Comprobar que una tool responde, que `GET /metrics` contesta y que la conexión es la
    nueva: `SELECT usename, count(*) FROM pg_stat_activity GROUP BY 1`.
 
-**Vuelta atrás:** la `DATABASE_URL` anterior. El rol puede quedarse creado.
+**Vuelta atrás:** la `DATABASE_URL` de `tenderflow-api`. El rol puede quedarse creado.
 Un `42501` en los logs del MCP es un permiso que falta en `LECTURA_SERVICIO` o
 `ESCRITURA_SERVICIO`: se añade ahí y se regenera el SQL, no se concede a mano.
 

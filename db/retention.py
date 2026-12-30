@@ -21,7 +21,7 @@ from functools import partial
 
 from db.audit import CADENAS, purgar_extremo_antiguo
 from db.database import connect
-from db.diario_reparaciones import TABLAS_PERSONALES
+from db.diario_reparaciones import TABLAS_QUE_CADUCAN
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -40,13 +40,13 @@ def _cutoff_iso(days: int) -> str:
 #: solo se purga una vez despachado: un evento pendiente es trabajo por hacer, y
 #: caduque cuando caduque su fecha, no se puede perder antes de entregarse. De
 #: la cola de trabajo, igual: solo lo terminado, nunca lo que espera o corre. Del
-#: diario de reparaciones se queda la única copia de lo que se borró, salvo que
-#: lleve datos personales.
+#: diario de reparaciones se queda la única copia de lo que se borró, salvo de las
+#: tablas que caducan enteras.
 _SOLO_SI: dict[str, str] = {
     "domain_events": "dispatched_at IS NOT NULL",
     "jobs": "estado IN ('done', 'failed')",
     "diario_reparaciones": (
-        f"(op <> 'D' OR deshecho_at IS NOT NULL OR tabla IN {TABLAS_PERSONALES!r})"
+        f"(op <> 'D' OR deshecho_at IS NOT NULL OR tabla IN {TABLAS_QUE_CADUCAN!r})"
     ),
     "pending_digests": "sent = 1",
 }

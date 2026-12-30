@@ -121,13 +121,13 @@ bcrypt==5.1.0 \
     --hash=sha256:fccf7eba8e03af36a77895b9e321aaadac745b5b265fd1a6c571ab1c584819fe \
     --hash=sha256:ffa870f2f875386728501e8d3d3202c47bc99b8e6ce40f37adcb0e480db1cd37
     # via -r requirements.in
-boto3==1.45.5 \
-    --hash=sha256:2c409a88c1da3402fbd6d0db87dc4bd77d0815b4ae95f9dc8a79cd7164900b82 \
-    --hash=sha256:f1f254d8a83fcc177244188361172ebfc33a6de4b033523b9a233f8f73a722b8
+boto3==1.45.7 \
+    --hash=sha256:b9d0a13ee218f57a56d29d179af3d1f32b44ee60780cab62594648bb99a881eb \
+    --hash=sha256:dca529420c690925ab33b4ff2e1e73902800ffd2dc97a2306f9c00685d14b2cd
     # via -r requirements.in
-botocore==1.45.5 \
-    --hash=sha256:61c8dfd2c779b772305c3abb41f070424215eec602fb6ef2449ae5843982c3e4 \
-    --hash=sha256:7f9ce313e76d13cd78b6f32ad4de12e8e4e9d025f31c29df97dfd12ee688bda9
+botocore==1.45.7 \
+    --hash=sha256:792a8b1e0bb8b8468be4f75520410ab484f39d17a735eff4ea3a1c84388da3e6 \
+    --hash=sha256:dd1e5b2b43fa5025d6e6ad326cec4abe18b5513e34716a41ae540597afaf6d75
     # via
     #   boto3
     #   s3transfer
@@ -1299,9 +1299,9 @@ onnxruntime==1.32.0 \
     --hash=sha256:e36c187006e7a7c8b8d6d57f1a209dd63f52430dca6c282b177718ad6b841054 \
     --hash=sha256:efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40
     # via -r requirements.in
-openai==3.74.1 \
-    --hash=sha256:9ec74ea45877387c6eb84c18eeedf2b7ca1327cd164d1a3abe1cb0d36cd28c6a \
-    --hash=sha256:d929e767ec9f855e329778ec1d2b10e6620808d7abe2665a70612ce3c33f63ba
+openai==3.75.0 \
+    --hash=sha256:22f2ba6f6796d271c46354776e5e044b76b69cac5795724a9d5c4e2604cb9ea7 \
+    --hash=sha256:9d2a0b6f23b3cd28a0f37b4e4c3423c329d4b503eeb6d753bd37fbdcbfaa2ad4
     # via -r requirements.in
 openpyxl==3.1.5 \
     --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2 \
@@ -2035,9 +2035,9 @@ rpds-py==2026.9.1 \
     # via
     #   jsonschema
     #   referencing
-s3transfer==0.19.4 \
-    --hash=sha256:5a95b3b2406d40a141aaecc970015a4121fa7a34f6645284066cae069d1fa0e3 \
-    --hash=sha256:9c2dbe1969cf080cbe1da01a99e96875c790dd4c98cfcc87b6f78a88b7b1d34b
+s3transfer==0.19.5 \
+    --hash=sha256:0b4f8516a5dda809eba31d0838da0222a267363f9d7666fb7f8e03aeed69790f \
+    --hash=sha256:7678443a7355e24cf8ccd23626211aa95080518465c5a89e8b2e74e3989e40bb
     # via boto3
 scikit-learn==1.10.0 \
     --hash=sha256:0311f893b52a4938d38ee9767c0ccd64ccd853a22aae1fae7f18fec3885fce7a \

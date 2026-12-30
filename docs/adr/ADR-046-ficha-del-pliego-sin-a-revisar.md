@@ -1,0 +1,97 @@
+---
+id: ADR-046
+title: "La ficha del pliego enseña lo confirmado y calla lo dudoso; el anuncio manda"
+status: accepted
+date: 2026-12-30
+deciders: "Daniel Kalitovics"
+related:
+  - "[[ADR-044-modelos-de-ia-que-se-relevan-solos]]"
+tags: [adr]
+---
+
+# ADR-046 — La ficha del pliego, sin «a revisar»
+
+- **Estado:** aceptado
+- **Fecha:** 2026-12-30
+- **Implementa:** `services/rag/segundo_lector.py`, `services/rag/contraste_oficial.py`,
+  `services/rag/ficha_vigente.py`, `services/calidad_fichas.py`,
+  `services/rag/fact_sheet.py` y la migración `v240_fichas_relectura`.
+
+---
+
+## Contexto
+
+De las 1.563 fichas con hechos, 1.171 decían «a revisar» el 2026-12-30. Nadie las revisaba,
+y un aviso que sale en tres de cada cuatro no distingue nada. Para saber si la extracción
+acertaba hacía falta que una persona leyera diez pliegos, y no se hizo.
+
+## Decisión
+
+1. **Lo dudoso lo lee otro modelo.** Es dudoso un hecho cuya cita no aparece en el pliego, y
+   todos los de una respuesta cortada. Un modelo apto para fichas y de otra familia lee las
+   páginas citadas y las de al lado, sin saber qué dijo el primero. Entra lo que los dos
+   leen igual, con la cita del segundo: las mismas cifras y la misma negación. Donde solo
+   difieren en cómo lo clasifican, el campo queda sin decir. Lo demás se descarta.
+2. **Sin segundo lector no se da nada por cerrado.** Lo dudoso no se enseña y la ficha queda
+   en la lista de relectura; una respuesta cortada es un fallo del proveedor y se reintenta.
+   Mientras `llm_modelos` esté vacía, antes del primer examen, entra lo que tiene la cita
+   comprobada, también de una respuesta cortada, y esa ficha se relee después.
+3. **Con el titular degradado, todo es dudoso.** Cierra lo que dejó pendiente
+   [ADR-044](ADR-044-modelos-de-ia-que-se-relevan-solos.md). Si entonces no hay segundo
+   lector, la ficha no se hace: espera, y la anterior sigue como estaba.
+4. **Una lectura nueva no pierde lo que ya se sabía.** Con la misma pregunta, los criterios,
+   garantías y solvencias guardados que siguen citados en el pliego de hoy y que la nueva no
+   repite ni corrige se añaden a ella; de las demás familias, solo si la nueva las deja
+   vacías. Con una pregunta nueva no: pudo venir a quitarlos. Salvo en lo que dejó
+   incompleto: lo que quedó en duda sin confirmar, o todo si la respuesta se cortó. Es un
+   fallo, y sigue la guardada, si no deja ningún hecho que enseñar o si trae menos criterios
+   y con otro reparto, que juntos pasarían de 100.
+5. **El anuncio manda, al leer.** El peso del precio o el porcentaje de una garantía que
+   contradice al anuncio no se enseña: el dato oficial ya está encima, con su fuente. Se
+   quita en `services/rag/ficha_vigente.py`, por donde pasan todos los que leen la ficha, y
+   no de la tabla: si el órgano rectifica, el hecho vuelve. Ante la duda, se queda.
+   Excepción: las consultas SQL del MCP interno leen la tabla, sin contrastar. Lo dice la
+   descripción de `tender_fact_sheets` en su catálogo, que remite a `ficha_licitacion`.
+6. **Lo que falta se dice.** El apartado vacío pone «No localizado con certeza en el pliego»
+   y enlaza al documento. La etiqueta «Revisar» desaparece.
+7. **`needs_review` sigue en el contrato y no se emite.** En la tabla marca las que toca
+   releer; la API las da como `extracted`, porque sus hechos ya pasaron la comprobación de
+   la cita.
+8. **Las fichas «a revisar» y las fallidas se releen solas**, 20 por noche y por fecha de
+   cierre. Las vencidas, solo si alguien las abre, y una vez cada vez que se abren. Entre
+   dos lecturas de la misma pasan tres días y a la tercera que falla se deja; los fallos del
+   proveedor no cuentan. Las que rehace una pregunta nueva esperan siete tras un fallo. La relectura no empieza sin segundo lector y para al gastar la mitad del
+   presupuesto de IA del mes: la otra mitad es del asistente.
+9. **La calidad se mide cada semana contra el anuncio**: qué parte de los pesos oficiales
+   trae la ficha, en total y por pregunta y modelo, y qué hechos lo contradicen. Solo mide:
+   no toca ninguna ficha. El modelo entra por su examen (ADR-044).
+   Una pregunta nueva se deja en `PREGUNTA_CANDIDATA`. El titular contesta el mismo día, y
+   sobre los mismos pliegos, con ella y con la vigente; solo entra si acierta al menos lo
+   mismo.
+
+## Alternativas
+
+**Volver a preguntar al mismo modelo.** Descartado: se equivoca dos veces igual.
+
+**Enseñar lo dudoso con otra etiqueta.** Descartado: es lo que había.
+
+**Los diez pliegos leídos a mano.** Descartado como requisito: depende de una persona. Las
+herramientas siguen en `scripts/` para quien quiera mirar algo que el anuncio no publica.
+
+## Consecuencias
+
+- Salen menos hechos que antes y hay más apartados vacíos. Se prefiere a enseñar uno falso.
+- El segundo lector hace una sola llamada. Lo que cita páginas que no caben se descarta.
+- El contraste es estrecho a propósito: expedientes sin lotes, y un único precio o garantía
+  en el pliego frente a uno solo en el anuncio, con textos que no hablen de otra cosa. Un
+  «criterios mediante fórmulas, 75» no contradice a un precio de 60. La solvencia no se
+  contrasta.
+- Leer una ficha con un precio o una garantía contrastables lee también el anuncio: 6
+  consultas por lote de fichas, hasta 11 si hay un aviso de TED.
+- La medida ve los pesos de los criterios, no toda la ficha: que baje avisa, que no baje no
+  prueba que lo demás esté bien. El examen de la pregunta tampoco mira la de documentación
+  por sobres, así que cambiar esa sigue siendo un cambio de código sin examen.
+- Si de un pliego no se confirma nada, la ficha queda fallida, no vacía: vacía diría que el
+  pliego no pide nada.
+- Cada ficha puede costar una llamada más ([COSTES](../COSTES.md) §5.1), y `pliegos.yml`
+  puede durar hasta 165 minutos. La relectura es su última fase: si algo se corta, es ella.

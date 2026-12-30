@@ -76,7 +76,7 @@ def licitacion_con_lote_y_adjudicacion(tmp_db: tuple[ModuleType, Path]) -> str:
         status="extracted",
         extraction_version="t",
         model=None,
-        facts={"plazo": "24 meses"},
+        facts={"extensions": [{"description": "Prórroga de 24 meses", "confidence": 0.9}]},
         field_count=1,
         evidence_count=0,
     )
@@ -128,7 +128,8 @@ def test_expediente_completo_trae_lotes_y_adjudicaciones(
     assert len(exp["garantias"]) == 1
     # Ni el modelo de LLM, ni la versión del extractor, ni el error: son del pipeline.
     assert set(exp["ficha_pliego"]) == {"status", "extracted_at", "updated_at", "facts"}
-    assert exp["ficha_pliego"]["facts"] == {"plazo": "24 meses"}
+    (prorroga,) = exp["ficha_pliego"]["facts"]["extensions"]
+    assert prorroga["description"] == "Prórroga de 24 meses"
 
 
 def test_expediente_sin_extras_devuelve_vacios_no_claves_ausentes(

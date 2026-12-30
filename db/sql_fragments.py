@@ -23,10 +23,47 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 
 from db import lecturas
+from shared.dates import hoy_peninsular
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import FUENTE_CONSULTAS
+
+#: Días que algo sigue siendo noticia aunque la base lo vea por primera vez hoy. Más
+#: allá es una carga de histórico, y avisar de ello sería avisar de contratos de hace
+#: años. Un mes para una publicación, porque PLACSP publica a rachas; cuatro para una
+#: adjudicación, porque los contratos menores se publican por trimestres (LCSP, art. 63.4).
+_DIAS_NOTICIA_PUBLICACION = 30
+_DIAS_NOTICIA_ADJUDICACION = 120
+
+
+def _dias_antes(desde_iso: str, dias: int) -> str:
+    return (datetime.fromisoformat(desde_iso) - timedelta(days=dias)).date().isoformat()
+
+
+def cortes_publicacion_noticia(desde_iso: str) -> tuple[str, str]:
+    """``(fecha_limite, fecha_publicacion)``: un aviso de publicación pide llegar a una.
+
+    Sin plazo ni fecha de publicación no se avisa: nada dice que sea reciente, y la ficha
+    y el buscador lo enseñan igual.
+    """
+    # Un día antes de hoy: el cierre de madrugada puede caer ayer en UTC.
+    plazo = (hoy_peninsular() - timedelta(days=1)).isoformat()
+    return plazo, _dias_antes(desde_iso, _DIAS_NOTICIA_PUBLICACION)
+
+
+def cortes_adjudicacion_noticia(desde_iso: str) -> tuple[str, str]:
+    """``(marca_pscp, fecha_adjudicacion)``: desde cuándo una recién vista es nueva.
+
+    PSCP publica adjudicaciones de hace medio año: allí cuenta la marca de la fuente, que
+    dice cuándo salieron y en una carga de histórico es antigua. En las demás, la fecha.
+    """
+    return (
+        _dias_antes(desde_iso, _DIAS_NOTICIA_PUBLICACION),
+        _dias_antes(desde_iso, _DIAS_NOTICIA_ADJUDICACION),
+    )
+
 
 # Universo por defecto de los agregados del radar. Las filas anteriores al
 # linaje se consideran legado del radar porque el único pipeline histórico
@@ -91,6 +128,14 @@ UNIVERSOS_TECNOLOGICOS: tuple[str, ...] = (
 #: ``db.repositories.ml_dataset.poblacion_clasificador_sql``. Una etiqueta
 #: ``ml_tecnologias`` sí mete la fila en :func:`universo_tecnologico_sql`.
 UNIVERSO_NEGATIVOS_SEMBRADOS = "sap_training_negatives"
+
+#: Filas que ``db.reparaciones_datos.retirar`` sacó del radar sin borrarlas: avisos de
+#: modificación de TED guardados como licitación, y fichas que PSCP ya no publica.
+UNIVERSO_AVISO_MODIFICACION = "ted_contract_modification"
+UNIVERSO_FICHA_RETIRADA = "pscp_ficha_retirada"
+#: Ningún paso que etiqueta tecnología las puntúa: una etiqueta las devolvería al
+#: radar por :func:`universo_tecnologico_sql`.
+UNIVERSOS_RETIRADOS: tuple[str, ...] = (UNIVERSO_AVISO_MODIFICACION, UNIVERSO_FICHA_RETIRADA)
 
 
 def universo_tecnologico_sql(alias: str = "l") -> str:

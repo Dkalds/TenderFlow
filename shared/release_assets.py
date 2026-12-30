@@ -25,9 +25,8 @@ está en disco.
 En qué Release buscar (2026-09)
 -------------------------------
 Hasta 2026-09 solo se miraba la Release *latest*, y *latest* no es un sitio
-estable: ``release.yml`` crea una Release nueva —que pasa a ser *latest*, sin
-un solo asset de modelo— con cada tag ``v*``, así que publicar una versión de
-software dejaba a ``ml-scoring`` sin artefactos. :func:`locate_release_asset`
+estable: una Release de software pasa a ser *latest* sin un solo asset de
+modelo, y publicarla dejaba a ``ml-scoring`` sin artefactos. :func:`locate_release_asset`
 busca por nombre exacto en la Release de tag fijo :data:`ML_MODELS_RELEASE_TAG`,
 después en *latest* y por último en las más recientes. Todas esas lecturas van
 a ``api.github.com`` con su allowlist; el único salto al CDN sigue siendo el de

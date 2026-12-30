@@ -78,6 +78,6 @@ paso manual que se quería quitar.
   el día lleva gastado medio presupuesto, para no dejar sin él al asistente.
 - MiniMax queda fuera: su licencia obliga a mostrar «Built with MiniMax» y a notificarles
   el uso comercial.
-- La marca de degradado se ve en el registro y en el informe mensual. Que un dato solo se
-  enseñe si lo confirman los dos lectores mientras dure llega con el lote E del
-  [diseño](../superpowers/specs/2026-12-30-operacion-sin-intervencion-design.md).
+- La marca de degradado se ve en el registro y en el informe mensual. Mientras dura, un
+  dato de la ficha solo se enseña si lo confirman los dos lectores
+  ([ADR-046](ADR-046-ficha-del-pliego-sin-a-revisar.md)).

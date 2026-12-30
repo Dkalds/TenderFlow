@@ -32,11 +32,15 @@ resto del scraper):
    tienen entrada vigente (solo con ``RESUMEN_PREGEN_ENABLED=True`` y caché
    compartida). Mismo corte por credencial rechazada que la fase 3, más el
    del presupuesto LLM.
+6. **Calidad**: una vez por semana mide las fichas guardadas contra el anuncio
+   oficial (``services.calidad_fichas``).
+7. **Relectura**: las fichas «a revisar» y las fallidas, si hay un segundo lector
+   examinado y queda medio presupuesto LLM del mes.
 
 Si el extra ``[ml]`` no está instalado, la fase de embeddings se salta con un
 warning (no rompe las de fetch y chunk, que no lo necesitan).
 
-Las fases 1-4 tienen además un tope de reloj (``PLIEGO_*_MAX_SECONDS``): lo
+Las fases 1-4 y la 7 tienen además un tope de reloj (``PLIEGO_*_MAX_SECONDS``): lo
 que no cabe se cuenta como ``aplazados`` y queda para el lote siguiente, de
 modo que una fase lenta no deja sin turno a las que van detrás.
 """
@@ -527,15 +531,21 @@ def _run_facts_phase(
     max_seconds: float | None = None,
     *,
     casan_regla: Sequence[str] | None = None,
+    relectura: bool = False,
 ) -> dict[str, Any]:
     """Extrae fichas tipadas; fail-open por licitación y con gate de gasto.
 
-    Las excepciones son los dos fallos que se repetirían idénticos en todo lo
-    que queda del lote: una credencial rechazada (``LLMAuthError``) y un
-    modelo que el proveedor ya no sirve (``LLMModelUnavailableError``). Cortan
+    Las excepciones son los fallos que se repetirían idénticos en todo lo
+    que queda del lote: una credencial rechazada (``LLMAuthError``), un
+    modelo que el proveedor ya no sirve (``LLMModelUnavailableError``) o uno
+    degradado sin otro que lo confirme (``SinSegundoLectorError``). Cortan
     el lote en el primero y dejan la causa en ``counts["credencial_rechazada"]``
     o ``counts["modelo_no_disponible"]`` para que ``run_cli`` la nombre en la
     alerta.
+
+    Con ``relectura`` el lote son las fichas «a revisar» y las fallidas que nadie
+    más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
+    presupuesto del mes.
 
     ``max_seconds`` acota la fase por reloj (``_presupuesto_agotado``): las
     licitaciones que no caben se cuentan en ``aplazados`` y siguen pendientes.
@@ -545,7 +555,6 @@ def _run_facts_phase(
     # Any: contadores enteros más la causa textual del corte, si lo hubo.
     counts: dict[str, Any] = {
         "procesadas": 0,
-        "needs_review": 0,
         "error": 0,
         "disabled": 0,
         "aplazados": 0,
@@ -558,28 +567,34 @@ def _run_facts_phase(
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
-        EXTRACTION_VERSION,
         RespuestaVaciaError,
+        SinSegundoLectorError,
         extract_fact_sheet,
+        pregunta_vigente,
     )
     from services.tech_signal import ingest_llm_technologies
 
     repo = TenderFactSheetsRepository()
-    if casan_regla is None:
-        casan_regla = _abiertas_que_casan_reglas()
-    counts["casan_regla"] = len(casan_regla)
-    pendientes = repo.list_pending_licitaciones(
-        extraction_version=EXTRACTION_VERSION,
-        limit=limit,
-        casan_regla=casan_regla,
-        reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
-    )
+    if relectura:
+        pendientes = repo.list_relecturas(
+            limit=limit, reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS
+        )
+    else:
+        if casan_regla is None:
+            casan_regla = _abiertas_que_casan_reglas()
+        counts["casan_regla"] = len(casan_regla)
+        pendientes = repo.list_pending_licitaciones(
+            extraction_version=pregunta_vigente().version,
+            limit=limit,
+            casan_regla=casan_regla,
+            reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
+        )
     del_lote = len(pendientes)
     de_partida = modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) if pendientes else None
     sin_respuesta: list[str] = []
     inicio = time.monotonic()
     for posicion, licitacion_id in enumerate(pendientes):
-        if _presupuesto_agotado(inicio, max_seconds):
+        if _presupuesto_agotado(inicio, max_seconds) or (relectura and _medio_mes_gastado()):
             counts["aplazados"] = len(pendientes) - posicion
             log.info(
                 "documentos_facts_budget_exhausted",
@@ -606,7 +621,7 @@ def _run_facts_phase(
                 error=str(exc),
             )
             break
-        except LLMModelUnavailableError as exc:
+        except (LLMModelUnavailableError, SinSegundoLectorError) as exc:
             # El run #72 (2026-09-22) pidió las 25 fichas del lote a un modelo
             # que NVIDIA había retirado el día antes, y las 25 acabaron en
             # `failed` con «El extractor no devolvió un objeto JSON». Mismo
@@ -638,8 +653,6 @@ def _run_facts_phase(
                     sin_respuesta.clear()
             continue
         counts["procesadas"] += 1
-        if record.status == "needs_review":
-            counts["needs_review"] += 1
         try:
             ingest_llm_technologies(record)
         except Exception as exc:
@@ -880,9 +893,10 @@ def run() -> dict[str, Any]:
     Los límites por fase vienen de ``config.settings`` (PLIEGO_FETCH_BATCH /
     PLIEGO_CHUNK_BATCH / PLIEGO_EMBED_BATCH / PLIEGO_FACTS_BATCH /
     PLIEGO_TECH_SIGNAL_BATCH / RESUMEN_PREGEN_BATCH), igual que los topes de
-    reloj de todas menos la última (PLIEGO_FETCH_MAX_SECONDS /
+    reloj de todas menos la del resumen (PLIEGO_FETCH_MAX_SECONDS /
     PLIEGO_CHUNK_MAX_SECONDS / PLIEGO_EMBED_MAX_SECONDS /
-    PLIEGO_FACTS_MAX_SECONDS / PLIEGO_TECH_SIGNAL_MAX_SECONDS); las
+    PLIEGO_FACTS_MAX_SECONDS / PLIEGO_TECH_SIGNAL_MAX_SECONDS /
+    PLIEGO_RELECTURA_MAX_SECONDS); las
     constantes de módulo ``_FETCH_BATCH_SIZE`` etc. quedan como default de
     cada función para quien las invoque directamente (tests, backfills
     manuales) sin pasar por aquí, y sin tope de reloj.
@@ -914,25 +928,81 @@ def run() -> dict[str, Any]:
     )
     resumen_result = _run_resumen_pregen_phase(limit=settings.RESUMEN_PREGEN_BATCH)
     memoria_result = _run_memoria_organizacion_phase()
+    calidad_result = _run_calidad_phase()
+    # La última: una ficha puede tardar 14 min más que el tope, y así no le quita el
+    # turno a nadie.
+    relectura_result = _run_relectura_phase(facts_result)
     log.info(
         "documentos_embeddings_job_done",
         fetch=fetch_result,
         chunk=chunk_result,
         embed=embed_result,
         facts=facts_result,
+        relectura=relectura_result,
         tech_signal=tech_signal_result,
         resumen_pregen=resumen_result,
         memoria_organizacion=memoria_result,
+        calidad_fichas=calidad_result,
     )
     return {
         "fetch": fetch_result,
         "chunk": chunk_result,
         "embed": embed_result,
         "facts": facts_result,
+        "relectura": relectura_result,
         "tech_signal": tech_signal_result,
         "resumen_pregen": resumen_result,
         "memoria_organizacion": memoria_result,
+        "calidad_fichas": calidad_result,
     }
+
+
+def _medio_mes_gastado() -> bool:
+    """¿Se ha ido ya la mitad del presupuesto LLM del mes? El resto es del asistente."""
+    from config import settings
+    from llm.budget import get_budget_guard
+
+    tope = settings.LLM_BUDGET_USD_MONTHLY / 2
+    return tope > 0 and get_budget_guard().spent("monthly") >= tope
+
+
+def _run_relectura_phase(facts: Mapping[str, object]) -> dict[str, Any]:
+    """Las fichas «a revisar» y fallidas, con su propio tope diario (ADR-046).
+
+    No puede poner en rojo a las nuevas. Si aquellas se cortaron porque el proveedor
+    no sirve, esta fallaría igual; y sin un segundo lector examinado descartaría en
+    masa lo dudoso, que es justo lo que tienen estas fichas.
+    """
+    from config import settings
+    from services.modelos_llm import modelo_para, segundo_lector
+
+    if facts.get("disabled") or facts_failed_systemically(facts):
+        return {"omitida": 1}
+    try:
+        if segundo_lector("fichas", modelo_para("fichas", settings.PLIEGO_FACTS_MODEL)) is None:
+            log.info("documentos_relectura_sin_segundo_lector")
+            return {"omitida": 1}
+        return _run_facts_phase(
+            limit=settings.PLIEGO_RELECTURA_BATCH,
+            max_seconds=settings.PLIEGO_RELECTURA_MAX_SECONDS,
+            relectura=True,
+        )
+    except Exception:
+        _contar_error("relectura")
+        log.warning("documentos_relectura_failed", exc_info=True)
+        return {"error": 1}
+
+
+def _run_calidad_phase() -> dict[str, object] | None:
+    """La medida semanal de las fichas contra el anuncio; ``None`` si hoy no toca."""
+    from services.calidad_fichas import revisar
+
+    try:
+        return revisar()
+    except Exception:
+        _contar_error("calidad_fichas")
+        log.warning("documentos_calidad_fichas_failed", exc_info=True)
+        return None
 
 
 def _run_memoria_organizacion_phase() -> dict[str, int]:

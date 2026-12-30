@@ -65,7 +65,6 @@ VIGILADOS: Mapping[str, str] = {
     "DOCUMENT_BLOB_SECRET_ACCESS_KEY": f"{_SECURITY}almacén-de-objetos-document_blob_",
     "DOCUMENT_BLOB_SUPABASE_KEY": f"{_SECURITY}almacén-de-objetos-document_blob_",
     "SMOKE_API_KEY": f"{_SECURITY}clave-del-smoke-smoke_api_key",
-    "TEST_PYPI_TOKEN": f"{_SECURITY}testpypi-test_pypi_token",
     # pragma: allowlist nextline secret -- enlace al procedimiento
     "VIGIA_TURNOS_APP_PRIVATE_KEY": "runbooks/observability-alerts.md#32-el-vigía-de-turnos",
 }

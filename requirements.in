@@ -119,7 +119,7 @@ pydantic>=2,<3
 # Analítica y modelos (`services/analytics/`, `services/ml/`); llegaba vía pandas.
 numpy>=2,<3
 # Almacén de objetos S3-compatible (shared/object_store.py, ADR-029).
-boto3>=1.45.5,<1.46
+boto3>=1.45.5,<2
 # Extracción de texto de PDFs de pliegos. Vivía solo en el extra [pliegos]
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda

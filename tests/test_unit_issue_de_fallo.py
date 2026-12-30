@@ -11,8 +11,8 @@ import yaml
 from scripts import issue_de_fallo as gate
 
 _WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-#: No corren sobre `master`: una etiqueta, un PR, o este mismo.
-_SIN_ISSUE = {"fallos.yml", "pr-title.yml", "release.yml", "release-sdk.yml"}
+#: No corren sobre `master`: un PR, o este mismo.
+_SIN_ISSUE = {"fallos.yml", "pr-title.yml"}
 
 
 class _GitHub:

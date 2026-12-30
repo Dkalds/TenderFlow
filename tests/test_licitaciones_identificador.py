@@ -19,7 +19,7 @@ Hasta esta tanda el árbol tenía **tres** formas de nombrar lo mismo:
 
 La tercera **sigue viva a propósito**, y esa es la parte que esta tanda
 aprendió por las malas. Renombrar su parámetro de ruta no cambia ninguna URL,
-pero sí el OpenAPI, y de ahí sale el SDK de Python (``release-sdk.yml``): el
+pero sí el OpenAPI, y en un cliente generado de él el
 argumento pasa a llamarse distinto y rompe a quien llame por keyword.
 ``scripts/check_api_breaking.py`` lo ve como «la ruta desaparece» y tiene
 razón. Unificarlas exige el ciclo de ``docs/api-design.md`` §«Qué exige retirar

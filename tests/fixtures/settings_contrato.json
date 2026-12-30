@@ -1352,6 +1352,22 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "PLIEGO_RELECTURA_BATCH": {
+      "alias": "None",
+      "default": "20",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_RELECTURA_MAX_SECONDS": {
+      "alias": "None",
+      "default": "1800",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "PLIEGO_TECH_MIN_SCORE": {
       "alias": "None",
       "default": "0.5",

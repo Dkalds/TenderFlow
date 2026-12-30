@@ -123,7 +123,8 @@ La fase de fichas de `pliegos.yml` (`scheduler/jobs/documentos_embeddings.py`,
 `_run_facts_phase`) hace dos llamadas al LLM por expediente: la ficha general y,
 desde `tender-facts-v7`, una más corta solo para los documentos a presentar
 (`_extraer_documentos`; no se hace si ninguna página habla de sobres ni de
-DEUC). Su gasto mensual es
+DEUC). Desde el 2026-12-30 hay una tercera si algo quedó en duda, a otro modelo
+(más abajo). Su gasto mensual es
 
 > **gasto mensual ≈ fichas por noche × noches al mes × coste por ficha**
 
@@ -151,6 +152,16 @@ Desde el 2026-12-30 el modelo lo elige el examen semanal
 cambiar con él: el vigente está en `llm_modelos`. El examen también cuenta contra el
 presupuesto: se estima en 0,10-0,20 USD nocionales por modelo y semana, sin medir aún, y se
 para cuando el día lleva gastada la mitad de `LLM_BUDGET_USD_DAILY`.
+
+El segundo lector ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)) lee como
+mucho lo mismo que la pasada general: ≤ 0,011 USD más por ficha al precio de arriba, **≤
+0,027 en total**; con otro modelo cambia. Y cada noche se releen, además del lote, hasta
+`PLIEGO_RELECTURA_BATCH` (20) fichas «a revisar» o fallidas en
+`PLIEGO_RELECTURA_MAX_SECONDS` (1800 s): las 214 en plazo del 2026-12-30 (166 «a revisar» y
+48 fallidas) son ≤ 6 USD nocionales por pasada. Con los dos lotes llenos todo el mes la cota
+sería de 36 USD (45 × 30 × 0,027), pero la relectura para cuando el mes lleva gastada la
+mitad de `LLM_BUDGET_USD_MONTHLY` (25 USD), y no arranca sin un segundo lector examinado. El
+log `fact_sheet_segundo_lector` dice cuántas fichas lo necesitan; sin medir aún.
 
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni

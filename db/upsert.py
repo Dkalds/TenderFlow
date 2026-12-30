@@ -1009,6 +1009,7 @@ def replace_adjudicaciones_batch(
     *,
     run_id: str | None = None,
     fuente: str = "unknown",
+    a_la_cola: bool = True,
 ) -> tuple[int, int, int]:
     """Reemplaza adjudicaciones para múltiples licitaciones en una sola transacción.
 
@@ -1021,7 +1022,8 @@ def replace_adjudicaciones_batch(
     licitación a licitación (y dentro de cada una, fila a fila) para aislar la
     culpable: sólo se paga el coste del camino lento cuando hay algo que
     aislar. Los duplicados intra-lote se deduplican antes de escribir; las
-    violaciones reales se enrutan a la DLQ con scope="adjudicacion".
+    violaciones reales se enrutan a la DLQ con scope="adjudicacion", salvo con
+    ``a_la_cola=False``: quien llama las cuenta.
 
     Returns:
         Tuple of (persisted, dropped, failed) — inserciones reales,
@@ -1092,7 +1094,7 @@ def replace_adjudicaciones_batch(
                 dropped += d
     upsert_rows_dropped_total.labels(table="adjudicaciones").inc(dropped)
     # Persistir failures fuera de la transacción del upsert (best-effort).
-    for caught_exc, payload_ref in failures:
+    for caught_exc, payload_ref in failures if a_la_cola else ():
         record_failure(run_id, fuente, caught_exc, scope="adjudicacion", payload_ref=payload_ref)
     return persisted, dropped, failed
 
@@ -1441,6 +1443,17 @@ def versiones_guardadas(ids: Iterable[str]) -> dict[str, str]:
             (list(ids),),
         ).fetchall()
     return {str(i): str(f) for i, f in filas}
+
+
+def campos_con_historial(ids: Iterable[str]) -> dict[str, dict[str, object]]:
+    """Los campos cuyo cambio deja historial, de las licitaciones que están en la base."""
+    with connect_read() as c:
+        filas = c.execute(
+            f"SELECT id_externo, {', '.join(HISTORY_TRACKED_FIELDS)} FROM licitaciones "
+            "WHERE id_externo = ANY(%s)",
+            (list(ids),),
+        ).fetchall()
+    return {str(f[0]): dict(zip(HISTORY_TRACKED_FIELDS, f[1:], strict=True)) for f in filas}
 
 
 def upsert_licitaciones_with_history(

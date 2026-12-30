@@ -185,8 +185,9 @@ ejecución que ya está corriendo; si hay una, esperar a que termine.
    - `Scrape PLACSP diario (ATOM live feed + conectores)` (`scrape-daily.yml`)
    - `ML scoring predicciones` (`ml-scoring.yml`)
 
-   Definir además la variable de repo `REPROCESOS_ENABLED=false`: `reprocesos.yml`
-   cede el turno mirando los runs de Actions y no ve la ingesta del worker.
+   Definir además la variable de repo `REPROCESOS_ENABLED=false`, que apaga
+   `reprocesos.yml` y `relectura-pscp.yml`: ceden el turno mirando los runs de Actions y
+   no ven la ingesta del worker.
 
    No tocar `pliegos.yml`, `ml-entrenar.yml` (modelo `predictivos`) ni `healthcheck.yml`.
    Tampoco `rescate-turnos.yml`: no relanza un workflow deshabilitado, y sigue
@@ -251,7 +252,7 @@ Rellená esta tabla al terminar:
 Poco, de momento. `DATABASE_URL` lo siguen leyendo once workflows (los que no
 son de cron: `healthcheck`, `migrate`, `pliegos`, `ml-entrenar`,
 `scrape-bulk`, `operaciones-datos`…), `PSCP_APP_TOKEN` lo usa también
-`operaciones-datos.yml` (operacion `purga-pscp`) y `NVIDIA_API_KEY` `pliegos.yml` y `scrape-bulk.yml`.
+`operaciones-datos.yml` (operacion `reingesta-pscp`) y `NVIDIA_API_KEY` `pliegos.yml` y `scrape-bulk.yml`.
 Compruébalo antes de borrar nada:
 
 ```bash

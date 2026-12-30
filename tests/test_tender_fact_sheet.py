@@ -13,6 +13,7 @@ from services.rag.fact_sheet import (
     EXTRACTION_VERSION,
     extract_fact_sheet,
     extract_fact_sheet_on_demand,
+    get_fact_sheet,
 )
 
 
@@ -107,21 +108,23 @@ def test_la_ficha_guarda_el_modelo_de_relevo_que_la_extrajo(tmp_db):
     assert record.model == "gpt-4o"
 
 
-def test_unverifiable_llm_fact_is_removed_and_flagged(tmp_db):
+def test_un_hecho_sin_cita_y_sin_segundo_lector_no_se_ensena(tmp_db):
+    """No sale una ficha vacía, que diría que el pliego no pide nada: queda fallida."""
     _db_mod, _ = tmp_db
     doc_id, _page_text = _seed_pages("FACT-2")
 
-    with patch(
-        "services.rag.fact_sheet.stream_llm_response",
-        return_value=iter([_payload(doc_id, "Esta cita no aparece en el pliego")]),
+    with (
+        patch(
+            "services.rag.fact_sheet.stream_llm_response",
+            return_value=iter([_payload(doc_id, "Esta cita no aparece en el pliego")]),
+        ),
+        pytest.raises(ValueError, match="se pudo confirmar"),
     ):
-        record = extract_fact_sheet("FACT-2", model="gpt-6-luna")
+        extract_fact_sheet("FACT-2", model="gpt-6-luna")
 
-    assert record.status == "needs_review"
-    assert record.field_count == 0
-    assert record.evidence_count == 0
-    assert record.facts is not None
-    assert record.facts.award_criteria == []
+    record = get_fact_sheet("FACT-2")
+    assert record is not None
+    assert (record.status, record.facts, record.field_count) == ("failed", None, 0)
 
 
 def test_document_pages_are_replaced_idempotently(tmp_db):
@@ -247,20 +250,20 @@ def test_technology_mention_without_valid_evidence_is_dropped(tmp_db):
     _db_mod, _ = tmp_db
     doc_id, _ = _seed_pages("FACT-TECH-2")
 
+    payload = json.loads(_payload(doc_id, "criterio precio tendrá una ponderación"))
+    payload["technologies"] = json.loads(
+        _payload_with_technology(
+            doc_id, "esta cita no aparece en la página", name="Oracle", confidence=0.8
+        )
+    )["technologies"]
     with patch(
-        "services.rag.fact_sheet.stream_llm_response",
-        return_value=iter(
-            [
-                _payload_with_technology(
-                    doc_id, "esta cita no aparece en la página", name="Oracle", confidence=0.8
-                )
-            ]
-        ),
+        "services.rag.fact_sheet.stream_llm_response", return_value=iter([json.dumps(payload)])
     ):
         record = extract_fact_sheet("FACT-TECH-2", model="gpt-6-luna")
 
-    assert record.status == "needs_review"
+    assert record.status == "extracted"
     assert record.facts is not None
+    assert len(record.facts.award_criteria) == 1
     assert record.facts.technologies == []
 
 
@@ -447,7 +450,7 @@ class TestPartialPayloadSurvives:
         ):
             record = extract_fact_sheet("FACT-PARTIAL", model="gpt-6-luna")
 
-        assert record.status == "needs_review"
+        assert record.status == "extracted"
         assert record.facts is not None
         assert [c.name for c in record.facts.award_criteria] == ["Precio"]
         assert record.facts.critical_deadlines == []
@@ -485,8 +488,7 @@ class TestPartialPayloadSurvives:
 
         assert record.facts is not None
         assert len(record.facts.guarantees) == 30
-        # Los 10 sobrantes cuentan como descarte, no desaparecen en silencio.
-        assert record.status == "needs_review"
+        assert record.status == "extracted"
 
     def test_llm_payload_that_is_not_a_list_per_family_does_not_break(self, tmp_db):
         _db_mod, _ = tmp_db
@@ -512,7 +514,7 @@ class TestPartialPayloadSurvives:
         ):
             record = extract_fact_sheet("FACT-SHAPE", model="gpt-6-luna")
 
-        assert record.status == "needs_review"
+        assert record.status == "extracted"
         assert record.facts is not None
         assert [c.name for c in record.facts.award_criteria] == ["Precio"]
         assert record.facts.guarantees == []

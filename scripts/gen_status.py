@@ -165,9 +165,9 @@ def _test_engine_status() -> str:
     if "TEST_DATABASE_URL" not in ci:
         return "❌ la suite solo corre sobre SQLite; producción es Postgres"
     # El job existe; ¿es bloqueante?
-    block = ci.split("test-postgres:", 1)[-1]
-    if "continue-on-error: true" in block.split("Security audit")[0]:
-        return "⚠️ job `test-postgres` presente pero **no bloqueante** (ADR-018)"
+    block = ci.split("\n  test-partes:", 1)[1].split("\n  api-fuzz:", 1)[0]
+    if "continue-on-error: true" in block:
+        return "⚠️ la suite corre contra Postgres pero **no bloquea** (ADR-018)"
     return "✅ la suite corre contra Postgres y el job es bloqueante"
 
 

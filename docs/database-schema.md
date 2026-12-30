@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v237_llm_modelos`.
+Revisión Alembic aplicada: `v240_fichas_relectura`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -25,7 +25,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 210 | 69 |
-| Documentos y pliegos | 7 | 76 | 12 |
+| Documentos y pliegos | 7 | 78 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 212 | 38 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 33 | 292 | 49 |
-| **Total** | **125** | **1219** | **267** |
+| **Total** | **125** | **1221** | **267** |
 
 ## Licitaciones y fuente
 
@@ -508,6 +508,8 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 | `extracted_at` | `text` | sí |
 | `updated_at` | `text` | no |
 | `attempts` | `integer` | no |
+| `relectura_pedida_at` | `timestamp with time zone` | sí |
+| `relectura_intentada_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (licitacion_id)`
 
