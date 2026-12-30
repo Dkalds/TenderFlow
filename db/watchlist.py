@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from db.database import connect
+from db.repositories.base import rows_to_dicts
 from shared.types import JsonDict
 
 #: Columnas que ``list_entries_por_clave`` devuelve.
@@ -37,8 +38,7 @@ def list_entries_por_clave(user_key: str) -> list[JsonDict]:
             "ORDER BY created_at DESC",
             (user_key,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def entradas_por_id(ids: Sequence[int]) -> list[JsonDict]:
@@ -56,8 +56,7 @@ def entradas_por_id(ids: Sequence[int]) -> list[JsonDict]:
             "FROM watchlist_cpv WHERE id = ANY(%s) ORDER BY id",
             (list(ids),),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def update_last_notified(entry_id: int, ts: str) -> None:

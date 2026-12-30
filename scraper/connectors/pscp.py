@@ -1035,19 +1035,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     solo_cpv = tuple(c.strip() for c in args.solo_cpv.split(",") if c.strip())
 
-    from db.database import close_pool, init_db
+    from scraper.connectors.base import correr_cli
 
-    init_db()
-    try:
-        result = ejecutar(dataset_id=args.dataset, desde=args.desde, solo_cpv=solo_cpv)
-    finally:
-        close_pool()
-    if result is None:
-        # Sin PSCP_DATASET_ID: `record_source_disabled` ya lo dejó en el log.
-        return 0
-    # El resumen de la pasada ya lo deja `run_connector` en el log
-    # (`connector_run_done`, con las mismas cifras).
-    return 0 if result.errores == 0 else 1
+    return correr_cli(
+        lambda: ejecutar(dataset_id=args.dataset, desde=args.desde, solo_cpv=solo_cpv)
+    )
 
 
 if __name__ == "__main__":

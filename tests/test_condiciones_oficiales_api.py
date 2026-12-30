@@ -1,10 +1,6 @@
 """``GET /licitaciones/{id}/condiciones-oficiales`` contra Postgres (v148).
 
-La ruta sirve lo que el parser leyó de la publicación oficial, separado de la
-ficha LLM del pliego: un expediente con condiciones las devuelve agrupadas por
-ámbito; uno sin ellas responde 200 con la lista vacía —«no publicadas» es un
-estado, no un error—; uno que no existe, 404. Se usa un id con barra y
-espacio, como los de PLACSP, porque la ruta cuelga de ``{id_externo:path}``.
+El id lleva barra y espacio, como los de PLACSP: la ruta cuelga de ``{id_externo:path}``.
 """
 
 from __future__ import annotations
@@ -21,25 +17,17 @@ from db.upsert import (
     Lote,
     RequisitoSolvencia,
     replace_lotes,
-    upsert_licitaciones_with_history,
+    upsert_licitaciones,
 )
 
 ID = "PA-S 2026/000149"
 URL = f"/api/v1/licitaciones/{quote(ID)}/condiciones-oficiales"
+ANUNCIO = "https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=149"
 
 
-def _sembrar(condiciones: CondicionesCodice | None) -> None:
-    upsert_licitaciones_with_history(
-        [
-            Licitacion(
-                id_externo=ID,
-                titulo="Soporte SAP S/4HANA",
-                url="https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=149",
-                condiciones=condiciones,
-            )
-        ],
-        source="placsp",
-    )
+def _sembrar(condiciones: CondicionesCodice | None = None) -> None:
+    lic = Licitacion(id_externo=ID, titulo="Soporte SAP", url=ANUNCIO, condiciones=condiciones)
+    upsert_licitaciones([lic])
 
 
 def test_devuelve_las_condiciones_agrupadas_por_ambito(
@@ -85,7 +73,8 @@ def test_devuelve_las_condiciones_agrupadas_por_ambito(
 def test_sin_condiciones_responde_200_con_la_lista_vacia(
     client: TestClient, auth: dict[str, str]
 ) -> None:
-    _sembrar(None)
+    """«No publicadas» es un estado, no un error."""
+    _sembrar()
 
     resp = client.get(URL, headers=auth)
 
@@ -94,12 +83,10 @@ def test_sin_condiciones_responde_200_con_la_lista_vacia(
 
 
 def test_un_expediente_que_no_existe_es_404(client: TestClient, auth: dict[str, str]) -> None:
-    resp = client.get("/api/v1/licitaciones/NO-EXISTE/condiciones-oficiales", headers=auth)
-
-    assert resp.status_code == 404
+    assert client.get(URL, headers=auth).status_code == 404
 
 
 def test_sin_credenciales_es_401(client: TestClient) -> None:
-    _sembrar(None)
+    _sembrar()
 
     assert client.get(URL).status_code == 401

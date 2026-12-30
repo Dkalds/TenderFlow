@@ -111,15 +111,7 @@ function CifraOfertas({ licitacionId }: { licitacionId: string }) {
  * - `columnas={2}`: el inspector, dos por fila.
  * - `columnas={4}`: la ficha completa, todas en una fila desde `lg`.
  */
-export function FichaCifras({
-  licitacion: l,
-  columnas,
-  className,
-}: {
-  licitacion: LicitacionDetail;
-  columnas: 2 | 4;
-  className?: string;
-}) {
+export function FichaCifras({ licitacion: l, columnas }: { licitacion: LicitacionDetail; columnas: 2 | 4 }) {
   const plazo = plazoVisual(l.fecha_limite);
 
   const celdas = [
@@ -140,9 +132,5 @@ export function FichaCifras({
     <CifraOfertas key="ofertas" licitacionId={l.id_externo} />,
   ];
 
-  return (
-    <StatStrip columns={columnas} className={className}>
-      {celdas}
-    </StatStrip>
-  );
+  return <StatStrip columns={columnas}>{celdas}</StatStrip>;
 }

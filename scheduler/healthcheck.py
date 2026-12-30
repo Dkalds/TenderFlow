@@ -39,6 +39,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -75,7 +76,9 @@ log = get_logger(__name__)
 #: La conexión que abre ``db.healthcheck.en_transaccion``, que no está tipada
 #: (``Iterator[Any]``). Un alias para no repetir el ``Any`` en cada bloque.
 _Conexion = Any
-
+#: Las partes del informe que va llenando cada bloque.
+_Checks = list[dict[str, object]]
+_Info = dict[str, object]
 
 #: Caída relativa del corpus publicable que se considera anómala entre dos
 #: refrescos consecutivos. El corpus solo crece salvo purga deliberada, así que
@@ -85,11 +88,7 @@ _CAIDA_CANONICAS_MAX = 0.10
 
 
 def _comprobar_vista_canonicas(
-    c: _Conexion,
-    stale_hours: int,
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
+    c: _Conexion, stale_hours: int, checks: _Checks, warnings: list[str], info: _Info
 ) -> bool:
     """Antigüedad y tamaño del último refresco de la vista pública.
 
@@ -201,12 +200,8 @@ def _lag_horas(last_success_at: Any, momento: datetime) -> float | None:
     propósito: las dos significan «no puedo afirmar que esta fuente haya
     ingerido», y tratar la segunda como fresca sería inventarse un verde.
     """
-    if not last_success_at:
-        return None
-    ultimo = instante_utc(last_success_at)
-    if ultimo is None:
-        return None
-    return (momento - ultimo).total_seconds() / 3600
+    ultimo = instante_utc(last_success_at) if last_success_at else None
+    return (momento - ultimo).total_seconds() / 3600 if ultimo else None
 
 
 def comprobar_frescura_fuentes(
@@ -393,11 +388,7 @@ def comprobar_frescura_fuentes(
     }
 
 
-def _incorporar_frescura_fuentes(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_frescura_fuentes(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Ejecuta el chequeo de frescura por fuente y lo vuelca en el informe.
 
     En su propio ``try`` por el mismo motivo que sus vecinos: un check
@@ -459,12 +450,7 @@ def _incorporar_frescura_fuentes(
 
 
 def _incorporar_errores_de_frontend(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-    *,
-    horas: int,
-    min_ocurrencias: int,
+    checks: _Checks, warnings: list[str], info: _Info, *, horas: int, min_ocurrencias: int
 ) -> None:
     """Vuelca en el informe los errores de JavaScript que siguen ocurriendo.
 
@@ -506,11 +492,7 @@ def _incorporar_errores_de_frontend(
 JOBS_ATASCO_MINUTOS = 30
 
 
-def _incorporar_cola_jobs(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_cola_jobs(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa de la cola a demanda (ADR-028) que nadie está moviendo.
 
     Del 14 de septiembre al 1 de octubre de 2026 los ``ficha_pliego`` se
@@ -561,11 +543,7 @@ CORREO_TASA_MAX = 0.02
 CORREO_MIN_INCIDENCIAS = 3
 
 
-def _incorporar_rebotes_de_correo(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_rebotes_de_correo(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa si rebota o se queja demasiada gente (``email_eventos``, v215).
 
     Se mide en la base y no con ``email_bounces_total``: los resúmenes salen de
@@ -599,10 +577,7 @@ AUDITORIA_SIN_VERIFICAR_DIAS = 3
 
 
 def _incorporar_auditoria(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    errors: list[str],
-    info: dict[str, object],
+    checks: _Checks, warnings: list[str], errors: list[str], info: _Info
 ) -> None:
     """Enseña la última verificación de la cadena de auditoría (job ``custodia``).
 
@@ -686,11 +661,7 @@ def _incorporar_secretos_de_actions(warnings: list[str], info: dict[str, object]
 TED_ESPERA_PLACSP_HORAS = 72
 
 
-def _incorporar_ted_esperando_placsp(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_ted_esperando_placsp(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa de las convocatorias TED que siguen sin su expediente de PLACSP.
 
     Sin él la ficha no tiene lotes ni criterios, y desde 2026-11-04 tampoco
@@ -740,11 +711,7 @@ def _incorporar_ted_esperando_placsp(
 PLIEGOS_SIN_TROCEAR_HORAS = 48
 
 
-def _incorporar_pliegos_sin_trocear(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_pliegos_sin_trocear(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa de los pliegos de expedientes abiertos que el buscador no ve.
 
     Del 28 de septiembre al 25 de diciembre de 2026 nada de lo descargado llegó
@@ -772,11 +739,7 @@ def _incorporar_pliegos_sin_trocear(
 AVISOS_ATRASADOS_HORAS = {"inmediatas": 24, "diarias": 40, "semanales": 8 * 24}
 
 
-def _incorporar_avisos_atrasados(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-) -> None:
+def _incorporar_avisos_atrasados(checks: _Checks, warnings: list[str], info: _Info) -> None:
     """Avisa si las alertas no se evalúan o sus correos no salen, sea cual sea la causa.
 
     Mide el resultado y no los errores: el 2026-12-29 no falló nada, solo que
@@ -806,11 +769,7 @@ def _incorporar_avisos_atrasados(
     checks.append({"name": "avisos_entregados", "ok": not (reglas or resumenes)})
 
 
-def _incorporar_infraestructura(
-    c: _Conexion,
-    checks: list[dict[str, object]],
-    info: dict[str, object],
-) -> None:
+def _incorporar_infraestructura(c: _Conexion, checks: _Checks, info: _Info) -> None:
     """Tamaño de la BD y recuento de licitaciones: la BD se puede leer."""
     # Tamaño real de la BD. Antes se leía el tamaño del fichero SQLite
     # local, que con Postgres en producción era siempre 0 (ADR-021).
@@ -835,9 +794,9 @@ def _incorporar_infraestructura(
 
 def _incorporar_ultima_ingesta(
     c: _Conexion,
-    checks: list[dict[str, object]],
+    checks: _Checks,
     warnings: list[str],
-    info: dict[str, object],
+    info: _Info,
     errors: list[str],
     *,
     freshness_hours: int,
@@ -889,10 +848,7 @@ SOMBRA_FECHA_DIAS = 7
 
 
 def _incorporar_sombra_fecha(
-    c: _Conexion,
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
+    c: _Conexion, checks: _Checks, warnings: list[str], info: _Info
 ) -> None:
     """Avisa de licitaciones recientes escritas sin ``fecha_extraccion_ts``.
 
@@ -920,10 +876,7 @@ def _incorporar_sombra_fecha(
 
 
 def _incorporar_resolucion_empresas(
-    c: _Conexion,
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
+    c: _Conexion, checks: _Checks, warnings: list[str], info: _Info
 ) -> None:
     """Cobertura de la resolución de empresas sobre ``adjudicaciones``."""
     # Cobertura de resolución de empresas. Va en su propio try/except (mismo
@@ -976,27 +929,16 @@ def _incorporar_resolucion_empresas(
         checks.append({"name": "empresa_resolution_coverage", "ok": True})
 
 
-def _incorporar_plano(
-    c: _Conexion,
-    info: dict[str, object],
-) -> None:
+def _incorporar_plano(c: _Conexion, info: _Info) -> None:
     """Plano de orquestación activo y última pipeline canónica (ADR-012)."""
-    # ── Plano de orquestación activo (ADR-012) ────────────────────
-    import os
-
-    active_plane = os.environ.get("SCHEDULER_PLANE", "unknown")
-    info["active_plane"] = active_plane
+    info["active_plane"] = os.environ.get("SCHEDULER_PLANE", "unknown")
 
     # Última pipeline canónica: timestamp del último KPI snapshot
     info["last_pipeline_run"] = sql.ultimo_kpi_snapshot(c)
 
 
-def _incorporar_locks(
-    c: _Conexion,
-    info: dict[str, object],
-) -> None:
+def _incorporar_locks(c: _Conexion, info: _Info) -> None:
     """Locks de ``job_locks`` vigentes (ADR-012)."""
-    # Locks activos (ADR-012)
     try:
         info["active_locks"] = sql.locks_vigentes(c, datetime.now(UTC).isoformat())
     except Exception:
@@ -1009,15 +951,9 @@ def _incorporar_locks(
 
 
 def _incorporar_ops_events(
-    c: _Conexion,
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-    *,
-    hay_corpus: bool,
+    c: _Conexion, checks: _Checks, warnings: list[str], info: _Info, *, hay_corpus: bool
 ) -> None:
-    """Tripwires de persistencia leídos de ``ops_events`` y su retención."""
-    # ── Tripwires de persistencia (ops_events, ADR-004) ───────────
+    """Tripwires de persistencia leídos de ``ops_events`` (ADR-004) y su retención."""
     # Los counters Prometheus mueren con el proceso efimero del scheduler
     # (GH Actions). ops_events persiste en BD para que este healthcheck,
     # que SI corre en prod cada 6h, pueda leerlos.
@@ -1090,10 +1026,8 @@ def _incorporar_ops_events(
         )
         if tabla_ausente:
             info["ops_events_missing"] = True
-            checks.append({"name": "ops_events_write_slow", "ok": True})
-            checks.append({"name": "ops_events_writers_high", "ok": True})
-            checks.append({"name": "ops_events_errores_capturados", "ok": True})
-            checks.append({"name": "ops_events_recientes", "ok": True})
+            for check in ("write_slow", "writers_high", "errores_capturados", "recientes"):
+                checks.append({"name": f"ops_events_{check}", "ok": True})
         else:
             info["ops_events_error"] = str(exc)[:200]
 
@@ -1116,10 +1050,7 @@ _ACCION_SCHEMA = {
 
 
 def _incorporar_schema(
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    errors: list[str],
-    info: dict[str, object],
+    checks: _Checks, warnings: list[str], errors: list[str], info: _Info
 ) -> None:
     """Revisión aplicada frente a la del código, con el sondeo de ``/health`` y del preflight.
 
@@ -1149,12 +1080,7 @@ def _incorporar_schema(
 
 
 def _incorporar_mantenimiento(
-    c: _Conexion,
-    checks: list[dict[str, object]],
-    warnings: list[str],
-    info: dict[str, object],
-    *,
-    hay_corpus: bool,
+    c: _Conexion, checks: _Checks, warnings: list[str], info: _Info, *, hay_corpus: bool
 ) -> None:
     """Simulacro de restauración y vigía de turnos (``registros_mantenimiento``).
 
@@ -1223,11 +1149,10 @@ def run_check(
     client_errors_min_ocurrencias: int = 2,
 ) -> dict[str, Any]:
     init_db()
-    status = "healthy"
-    checks: list[dict[str, object]] = []
+    checks: _Checks = []
     warnings: list[str] = []
     errors: list[str] = []
-    info: dict[str, object] = {}
+    info: _Info = {}
 
     # --- Métricas de infraestructura ---
     from config import settings
@@ -1300,13 +1225,8 @@ def run_check(
             raise
         info["medicion_error"] = redact_dsn(f"{type(exc).__name__}: {exc}")[:200]
 
-    if errors:
-        status = "critical"
-    elif warnings:
-        status = "degraded"
-
     return {
-        "status": status,
+        "status": "critical" if errors else "degraded" if warnings else "healthy",
         "checked_at": datetime.now(UTC).isoformat(),
         "checks": checks,
         "warnings": warnings,

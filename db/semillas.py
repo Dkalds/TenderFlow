@@ -9,13 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from db.connection import now_utc_iso
-from db.database import connect, connect_read, get_table_columns
-from db.fechas_ts import LIC_COLUMNAS_UPSERT, sombra, sombras_presentes, valores_lic
-from db.nucleo_tipado import COLUMNAS_SOMBRA, sombras_disponibles, valores_sombra
+from db.database import connect, connect_read
+from db.fechas_ts import LIC_COLUMNAS_UPSERT, sombra, valores_lic
+from db.nucleo_tipado import COLUMNAS_SOMBRA, valores_sombra
 from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 #: Orden de cada fila de ``scraper.seed_negatives._collect_negatives_from_month``.
 _CAMPOS_NEGATIVO = (
@@ -43,36 +40,19 @@ _CAMPOS_NEGATIVO = (
 )
 
 
-def _columnas_de_licitaciones() -> set[str]:
-    try:
-        with connect() as conn:
-            return set(get_table_columns(conn, "licitaciones"))
-    except Exception:
-        log.warning("semillas_columnas_por_cursor", exc_info=True)
-        with connect() as c:
-            cur = c.execute("SELECT * FROM licitaciones LIMIT 0")
-            return {d[0] for d in (cur.description or [])}
-
-
 def insertar_negativos(filas: Sequence[Sequence[object]]) -> tuple[int, int]:
     """Inserta los negativos que aún no están; devuelve ``(insertados, ya_existían)``.
 
     Cada fila tiene la forma de :data:`_CAMPOS_NEGATIVO`. ``fecha_extraccion`` y
     ``primera_extraccion`` son ``now_utc_iso()`` y, como en ``db/upsert.py``,
-    se escriben las sombras de ``v133`` y ``v159`` si existen: en
+    se escriben las sombras de ``v133`` y ``v159``: en
     ``licitaciones`` no las mantiene un trigger, y sin ellas la fila salta en el
     healthcheck (``licitaciones_sin_sombra_fecha``). ``raw_keywords`` y
-    ``tecnologia`` van a ``NULL``: un negativo no tiene tecnología. El universo
+    ``tecnologia`` se quedan a ``NULL``: un negativo no tiene tecnología. El universo
     se declara: con ``NULL`` la fila contaría como licitación del radar
     (``TECHNOLOGY_OBSERVED_SQL``). Si la ingesta la admite después, el upsert le
     pone el suyo. Una conexión por fila: un fallo no deshace las anteriores.
     """
-    if not filas:
-        return 0, 0
-    columnas = _columnas_de_licitaciones()
-    with connect() as c:
-        con_sombras = sombras_disponibles(c)
-        con_fechas_ts = sombras_presentes(c, "licitaciones", LIC_COLUMNAS_UPSERT)
     ahora = now_utc_iso()
     insertados = existentes = 0
     for fila in filas:
@@ -80,17 +60,14 @@ def insertar_negativos(filas: Sequence[Sequence[object]]) -> tuple[int, int]:
         data.update(
             fecha_extraccion=ahora,
             primera_extraccion=ahora,
-            raw_keywords=None,
             analysis_universe=UNIVERSO_NEGATIVOS_SEMBRADOS,
         )
-        if "tecnologia" in columnas:
-            data["tecnologia"] = None
-        valores = {k: v for k, v in data.items() if k in columnas}
-        if con_sombras:
-            valores.update(zip((s for s, _ in COLUMNAS_SOMBRA), valores_sombra(data), strict=True))
-        if con_fechas_ts:
-            fechas = {k: v if isinstance(v, str) else None for k, v in data.items()}
-            valores.update(zip(map(sombra, LIC_COLUMNAS_UPSERT), valores_lic(fechas), strict=True))
+        fechas = {k: v if isinstance(v, str) else None for k, v in data.items()}
+        valores = {
+            **data,
+            **dict(zip((s for s, _ in COLUMNAS_SOMBRA), valores_sombra(data), strict=True)),
+            **dict(zip(map(sombra, LIC_COLUMNAS_UPSERT), valores_lic(fechas), strict=True)),
+        }
         # Nombres de columna de este módulo o del catálogo; los valores van como parámetros.
         sql = (
             f"INSERT INTO licitaciones ({', '.join(valores)}) "

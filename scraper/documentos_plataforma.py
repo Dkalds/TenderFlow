@@ -426,16 +426,19 @@ def _obtener(
 _TOPE_MINIMO_S = 1.0
 
 
-def _obtener_pscp_con_tope(restante_s: Callable[[], float]) -> Callable[[str], bytes]:
-    """Descarga de la ficha con un timeout que no pasa de lo que queda de presupuesto.
+def _obtener_con_tope(restante_s: Callable[[], float]) -> Callable[..., bytes]:
+    """Petición a un portal con un timeout que no pasa de lo que queda de presupuesto.
 
-    *restante_s* se consulta en cada petición: un expediente cerrado pide dos
-    (su fase y la del anuncio), y la segunda solo tiene lo que dejó la primera.
+    *restante_s* se consulta en cada petición: un expediente cerrado de la PSCP
+    pide dos (su fase y la del anuncio), y la segunda solo tiene lo que dejó la
+    primera. El host sale de la URL, que siempre compone este módulo; cualquier
+    otro lo rechaza :func:`_obtener`.
     """
 
-    def obtener(url: str) -> bytes:
+    def obtener(url: str, cuerpo: bytes | None = None) -> bytes:
+        propios = (h for h in (_HOST_PSCP, _HOST_NAVARRA) if url.startswith(f"https://{h}/"))
         tope = max(_TOPE_MINIMO_S, min(float(settings.REQUEST_TIMEOUT), restante_s()))
-        return _obtener(url, host=_HOST_PSCP, timeout_s=tope)
+        return _obtener(url, host=next(propios, _HOST_ANDALUCIA), timeout_s=tope, cuerpo=cuerpo)
 
     return obtener
 
@@ -550,16 +553,6 @@ def _referencia_andalucia(doc: Any) -> DocumentoReferencia | None:
         filename=(nombre.strip() or None) if isinstance(nombre, str) else None,
         source_hash=huella,
     )
-
-
-def _obtener_andalucia_con_tope(restante_s: Callable[[], float]) -> Callable[[str, bytes], bytes]:
-    """La consulta al buscador con un timeout que no pasa de lo que queda de presupuesto."""
-
-    def obtener(url: str, cuerpo: bytes) -> bytes:
-        tope = max(_TOPE_MINIMO_S, min(float(settings.REQUEST_TIMEOUT), restante_s()))
-        return _obtener(url, host=_HOST_ANDALUCIA, timeout_s=tope, cuerpo=cuerpo)
-
-    return obtener
 
 
 def documentos_de_andalucia(
@@ -793,21 +786,6 @@ def _con_esquema(url: str) -> str:
     return url if "://" in url else f"https://{url}"
 
 
-def _obtener_origen_con_tope(restante_s: Callable[[], float]) -> PedirAlOrigen:
-    """Petición al portal de origen con un timeout que no pasa de lo que queda de presupuesto.
-
-    El host sale de la URL, que siempre compone este módulo sobre el de la
-    Junta o el de Navarra; cualquier otro lo rechaza :func:`_obtener`.
-    """
-
-    def obtener(url: str, cuerpo: bytes | None) -> bytes:
-        host = _HOST_NAVARRA if url.startswith(f"{_SICP_NAVARRA}/") else _HOST_ANDALUCIA
-        tope = max(_TOPE_MINIMO_S, min(float(settings.REQUEST_TIMEOUT), restante_s()))
-        return _obtener(url, host=host, timeout_s=tope, cuerpo=cuerpo)
-
-    return obtener
-
-
 # ── Pasos tras la ingesta ────────────────────────────────────────────────────
 
 
@@ -873,14 +851,10 @@ def _volcar_lote_documentos(
     repo: DocumentosRepository,
     lote: dict[str, list[DocumentoReferencia]],
     resumen: ResumenDocumentos,
-    *,
-    origen: Origen | None = None,
-    etiquetas_error: Mapping[str, str] | None = None,
-    registrar_escritas: bool = False,
+    origen: Origen,
+    etiquetas_error: Mapping[str, str],
 ) -> None:
     """Persiste *lote* con ``upsert_meta_batch`` conservando ``origen``, aislamiento y contadores."""
-    if not lote:
-        return
     try:
         # La búsqueda andaluza por expediente no garantiza una lista completa.
         fallos = repo.upsert_meta_batch(lote, origen=origen, lista_completa=origen == "navarra")
@@ -888,14 +862,12 @@ def _volcar_lote_documentos(
         fallos = dict.fromkeys(lote, e)
     for licitacion_id, docs in lote.items():
         if licitacion_id in fallos:
-            etiqueta = (etiquetas_error or {}).get(licitacion_id, licitacion_id)
             resumen.fallidas += 1
-            resumen.errores.append(f"{etiqueta}: {fallos[licitacion_id]}")
+            resumen.errores.append(f"{etiquetas_error[licitacion_id]}: {fallos[licitacion_id]}")
         else:
             resumen.con_documentos += 1
             resumen.referencias += len(docs)
-            if registrar_escritas:
-                resumen.escritas.append(licitacion_id)
+            resumen.escritas.append(licitacion_id)
     lote.clear()
 
 
@@ -934,12 +906,12 @@ def completar_pliegos_ted_en_origen(
     repo = DocumentosRepository()
     resumen = ResumenDocumentos()
     inicio = reloj()
-    pedir = obtener or _obtener_origen_con_tope(lambda: presupuesto_s - (reloj() - inicio))
+    pedir = obtener or _obtener_con_tope(lambda: presupuesto_s - (reloj() - inicio))
     fallos_seguidos: Counter[str] = Counter()
-    # Un anuncio y su corrección comparten canónica: se pide una vez.
-    pedidos: set[str] = set()
+    # Un anuncio y su corrección comparten canónica: se pide una vez. El valor
+    # es el anuncio por el que se pidió, que es el que se nombra si falla.
+    pedidos: dict[str, str] = {}
     lotes: dict[Origen, dict[str, list[DocumentoReferencia]]] = {}
-    etiquetas: dict[Origen, dict[str, str]] = {}
     for fila in filas:
         id_externo = fila["id_externo"]
         origen = origenes.get(id_externo, OrigenTed())
@@ -947,7 +919,7 @@ def completar_pliegos_ted_en_origen(
         encontrado = _buscar_en_origen(urls, origen.expediente)
         if encontrado is None or fila["destino"] in pedidos:
             continue
-        pedidos.add(fila["destino"])
+        pedidos[fila["destino"]] = id_externo
         portal, buscar = encontrado
         if fallos_seguidos[portal] >= _FALLOS_SEGUIDOS_MAX:
             continue
@@ -969,28 +941,12 @@ def completar_pliegos_ted_en_origen(
         if not documentos:
             continue
         lote_portal = lotes.setdefault(portal, {})
-        etiquetas_portal = etiquetas.setdefault(portal, {})
         lote_portal[fila["destino"]] = documentos
-        etiquetas_portal[fila["destino"]] = id_externo
         if len(lote_portal) >= _LOTE_UPSERT_DOCS:
-            _volcar_lote_documentos(
-                repo,
-                lote_portal,
-                resumen,
-                origen=portal,
-                etiquetas_error=etiquetas_portal,
-                registrar_escritas=True,
-            )
-            etiquetas_portal.clear()
+            _volcar_lote_documentos(repo, lote_portal, resumen, portal, pedidos)
     for portal, lote_portal in lotes.items():
-        _volcar_lote_documentos(
-            repo,
-            lote_portal,
-            resumen,
-            origen=portal,
-            etiquetas_error=etiquetas.get(portal),
-            registrar_escritas=True,
-        )
+        if lote_portal:
+            _volcar_lote_documentos(repo, lote_portal, resumen, portal, pedidos)
     return resumen
 
 
@@ -1152,7 +1108,7 @@ def completar_documentos_pscp(
     resumen = ResumenDocumentos()
     leidas: list[CondicionesDeAviso] = []
     inicio = reloj()
-    pedir = obtener or _obtener_pscp_con_tope(lambda: presupuesto_s - (reloj() - inicio))
+    pedir = obtener or _obtener_con_tope(lambda: presupuesto_s - (reloj() - inicio))
     fallos_seguidos = 0
     for fila in repo.pscp_para_documentos(limit=limite, dias_cambio=dias_cambio):
         if presupuesto_s - (reloj() - inicio) <= 0:
@@ -1238,7 +1194,7 @@ def completar_documentos_andalucia(
     repo = DocumentosRepository()
     resumen = ResumenDocumentos()
     inicio = reloj()
-    pedir = obtener or _obtener_andalucia_con_tope(lambda: presupuesto_s - (reloj() - inicio))
+    pedir = obtener or _obtener_con_tope(lambda: presupuesto_s - (reloj() - inicio))
     fallos_seguidos = 0
     for fila in repo.andalucia_para_documentos(limit=limite):
         if presupuesto_s - (reloj() - inicio) <= 0:

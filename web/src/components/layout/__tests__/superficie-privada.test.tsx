@@ -2,18 +2,11 @@ import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-/**
- * `SuperficiePrivada` es la pila común de los tres layouts con sesión. Lo que
- * fija este test es el invariante que motivó unificarla: el `Toaster` y la
- * región viva existen en cualquier superficie que la use (un `toast()` en
- * `/login` llegó a perderse porque el `Toaster` sólo estaba en el dashboard), y
- * los providers reciben el nonce de la CSP.
- */
-
-const cabeceras = vi.hoisted(() => ({ actual: new Headers() }));
+const { cabeceras, nonces } = vi.hoisted(() => ({
+  cabeceras: { actual: new Headers() },
+  nonces: [] as Array<string | undefined>,
+}));
 vi.mock("next/headers", () => ({ headers: async () => cabeceras.actual }));
-
-const nonces: Array<string | undefined> = [];
 vi.mock("@/components/providers", () => ({
   Providers: ({ children, nonce }: { children: React.ReactNode; nonce?: string }) => {
     nonces.push(nonce);
@@ -25,11 +18,15 @@ vi.mock("@/components/live-region", () => ({ LiveRegion: () => <span>region-viva
 
 import { SuperficiePrivada } from "@/components/layout/superficie-privada";
 
-describe("SuperficiePrivada", () => {
-  it("monta providers, Toaster y región viva alrededor del contenido", async () => {
-    cabeceras.actual = new Headers({ "x-nonce": "n0nce" });
+const montar = async (peticion: HeadersInit = { "x-nonce": "n0nce" }) => {
+  cabeceras.actual = new Headers(peticion);
+  return render(await SuperficiePrivada({ children: <p>contenido</p> }));
+};
 
-    render(await SuperficiePrivada({ children: <p>contenido</p> }));
+describe("SuperficiePrivada", () => {
+  // Un `toast()` en `/login` se perdía cuando el `Toaster` solo estaba en el dashboard.
+  it("monta providers con el nonce de la CSP, Toaster y región viva alrededor del contenido", async () => {
+    await montar();
 
     const providers = screen.getByTestId("providers");
     for (const texto of ["contenido", "toaster", "region-viva"]) {
@@ -39,42 +36,17 @@ describe("SuperficiePrivada", () => {
   });
 
   it("sin nonce en la request los providers reciben undefined, no una cadena vacía", async () => {
-    cabeceras.actual = new Headers();
-
-    render(await SuperficiePrivada({ children: null }));
-
+    await montar({});
     expect(nonces.at(-1)).toBeUndefined();
   });
 
-  describe("cargador del modo live de impeccable", () => {
-    function cargador(container: HTMLElement): HTMLScriptElement | null {
-      return container.querySelector("script");
-    }
+  it("el cargador del modo live de impeccable, con el nonce, se monta en desarrollo y nunca fuera", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const script = (await montar()).container.querySelector("script");
+    expect(script?.getAttribute("nonce")).toBe("n0nce");
+    expect(script?.innerHTML).toContain("localhost:8400/live.js");
 
-    it("en desarrollo y con nonce monta un script con ese nonce", async () => {
-      vi.stubEnv("NODE_ENV", "development");
-      cabeceras.actual = new Headers({ "x-nonce": "n0nce" });
-      try {
-        const { container } = render(await SuperficiePrivada({ children: null }));
-
-        const script = cargador(container);
-        expect(script?.getAttribute("nonce")).toBe("n0nce");
-        expect(script?.innerHTML).toContain("localhost:8400/live.js");
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    });
-
-    it("fuera de desarrollo no se monta", async () => {
-      vi.stubEnv("NODE_ENV", "production");
-      cabeceras.actual = new Headers({ "x-nonce": "n0nce" });
-      try {
-        const { container } = render(await SuperficiePrivada({ children: null }));
-
-        expect(cargador(container)).toBeNull();
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    });
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await montar()).container.querySelector("script")).toBeNull();
   });
 });

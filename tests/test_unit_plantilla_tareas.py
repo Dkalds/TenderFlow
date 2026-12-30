@@ -1,266 +1,136 @@
-"""F4.6 — plantilla de tareas por etapa, ejecutada con dobles.
+"""Plantilla de tareas por etapa, con dobles.
 
-Lo que se fija es el comportamiento que el plan pide:
-
-- hasta veinte tareas, con plazo relativo a la fecha límite;
-- solo owner y admin la editan; cualquier miembro la lee;
-- pasar a ``preparing`` crea las tareas **una sola vez** (la segunda
-  reserva del evento no es nueva y no crea nada);
-- sin plantilla no se reserva el evento;
-- un fallo al instanciar no tumba la transición de la oportunidad.
-
-El índice único de ``pursuit_events`` que hace real la idempotencia se prueba
-contra Postgres en ``tests/test_plantilla_tareas_integracion.py``.
+Quién la lee y la edita, la sustitución y la idempotencia real van contra Postgres en
+``tests/test_plantilla_tareas_integracion.py``.
 """
 
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from pydantic import ValidationError
 
-from tests.dobles_tenencia import alcance_fijo
+import services.plantilla_tareas as mod
+from db.repositories.cartera import PlantillasRepository
+from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuits import PursuitRepository
+from services.pursuits import _instanciar_plantilla_tareas
+
+_METODO = [
+    {"titulo": "Revisión legal", "dias_antes_limite": 10},
+    {"titulo": "Solvencia", "dias_antes_limite": 7},
+    {"titulo": "Precio", "dias_antes_limite": None},
+]
 
 
-class _PlantillasDoble:
-    def __init__(self, contenido: dict[str, Any] | None = None) -> None:
-        self.filas: list[dict[str, Any]] = (
-            [{"id": 1, "tipo": "tareas", "contenido": contenido}] if contenido is not None else []
-        )
-        self.reemplazos: list[dict[str, Any]] = []
-
-    def list_for_organization(self, organization_id: int, tipo: str | None = None) -> Any:
-        assert tipo == "tareas"
-        return list(self.filas)
-
-    def reemplazar(self, **k: Any) -> None:
-        self.reemplazos.append(k)
-        self.filas = [{"id": 2, "tipo": k["tipo"], "contenido": k["contenido"]}]
+@pytest.fixture(autouse=True)
+def dobles(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Los tres repositorios y ``sincronizar``; la plantilla guardada es ``_METODO``."""
+    d = MagicMock()
+    d.plantillas = create_autospec(PlantillasRepository, instance=True)
+    d.tareas = create_autospec(PursuitTasksRepository, instance=True)
+    d.pursuits = create_autospec(PursuitRepository, instance=True)
+    for nombre in ("plantillas", "tareas", "pursuits"):
+        monkeypatch.setattr(mod, f"_{nombre}", getattr(d, nombre))
+    monkeypatch.setattr("services.pursuit_tasks.sincronizar_next_action", d.sincronizar)
+    _guardada(d, _METODO)
+    return d
 
 
-class _TareasDoble:
-    def __init__(self, falla_en: str | None = None) -> None:
-        self.creadas: list[dict[str, Any]] = []
-        self.falla_en = falla_en
-
-    def create(self, **k: Any) -> dict[str, Any]:
-        if k["titulo"] == self.falla_en:
-            raise RuntimeError("BD caída")
-        self.creadas.append(k)
-        return {"id": len(self.creadas), **k}
+def _guardada(dobles: MagicMock, tareas: list[Any]) -> None:
+    dobles.plantillas.list_for_organization.return_value = [{"contenido": {"tareas": tareas}}]
 
 
-class _PursuitsDoble:
-    def __init__(self) -> None:
-        self.claves: set[tuple[int, str]] = set()
-        self.eventos: list[dict[str, Any]] = []
-
-    def reservar_evento_unico(self, **k: Any) -> bool:
-        """Mismo contrato que el índice parcial de v61: una vez por clave."""
-        clave = (k["pursuit_id"], k["idempotency_key"])
-        if clave in self.claves:
-            return False
-        self.claves.add(clave)
-        self.eventos.append(k)
-        return True
-
-
-@pytest.fixture
-def mod(monkeypatch: pytest.MonkeyPatch) -> Any:
-    import services.plantilla_tareas as modulo
-    import services.pursuit_tasks as tareas_mod
-
-    sincronizadas: list[tuple[int, int]] = []
-    monkeypatch.setattr(
-        tareas_mod, "sincronizar_next_action", lambda org, pid: sincronizadas.append((org, pid))
+def _instanciar() -> int:
+    return mod.instanciar_en_pursuit(
+        organization_id=7, pursuit_id=3, actor_user_id=1, fecha_limite="2026-10-20"
     )
-    monkeypatch.setattr(modulo, "_tareas", _TareasDoble())
-    monkeypatch.setattr(modulo, "_pursuits", _PursuitsDoble())
-    monkeypatch.setattr(modulo, "_plantillas", _PlantillasDoble())
-    modulo.sincronizadas = sincronizadas  # type: ignore[attr-defined]
-    return modulo
 
 
-_METODO = {
-    "etapa": "preparing",
-    "tareas": [
-        {"titulo": "Revisión legal", "dias_antes_limite": 10},
-        {"titulo": "Solvencia", "dias_antes_limite": 7},
-        {"titulo": "Precio", "dias_antes_limite": None},
+@pytest.mark.parametrize(
+    "tareas",
+    [
+        [{"titulo": f"T{i}"} for i in range(mod.MAX_TAREAS + 1)],
+        [{"titulo": "   "}],
+        [{"titulo": "Precio", "dias_antes_limite": -1}],
     ],
-}
+    ids=["mas_de_veinte", "titulo_en_blanco", "plazo_negativo"],
+)
+def test_una_plantilla_invalida_se_rechaza(tareas: list[dict[str, Any]]) -> None:
+    with pytest.raises(ValidationError):
+        mod.PlantillaTareas.model_validate({"tareas": tareas})
 
 
-class TestContrato:
-    def test_mas_de_veinte_tareas_se_rechaza(self) -> None:
-        from services.plantilla_tareas import MAX_TAREAS, PlantillaTareas
-
-        with pytest.raises(ValidationError):
-            PlantillaTareas(tareas=[{"titulo": f"T{i}"} for i in range(MAX_TAREAS + 1)])  # type: ignore[misc]
-
-    def test_un_titulo_en_blanco_se_rechaza(self) -> None:
-        from services.plantilla_tareas import TareaPlantilla
-
-        with pytest.raises(ValidationError):
-            TareaPlantilla(titulo="   ")
-
-    def test_el_plazo_no_puede_ser_negativo(self) -> None:
-        from services.plantilla_tareas import TareaPlantilla
-
-        with pytest.raises(ValidationError):
-            TareaPlantilla(titulo="Precio", dias_antes_limite=-1)
+@pytest.mark.parametrize(
+    ("limite", "dias", "vence"),
+    [
+        ("2026-10-20T13:00:00", 10, "2026-10-10"),
+        # Sin fecha límite no se inventa plazo.
+        (None, 5, None),
+        ("2026-10-20", None, None),
+    ],
+)
+def test_el_plazo_es_relativo_a_la_fecha_limite(
+    limite: str | None, dias: int | None, vence: str | None
+) -> None:
+    assert mod.vence_relativo(limite, dias) == vence
 
 
-class TestPlazoRelativo:
-    def test_resta_los_dias_a_la_fecha_limite(self) -> None:
-        from services.plantilla_tareas import vence_relativo
-
-        assert vence_relativo("2026-10-20T13:00:00", 10) == "2026-10-10"
-
-    def test_sin_fecha_limite_no_se_inventa_plazo(self) -> None:
-        from services.plantilla_tareas import vence_relativo
-
-        assert vence_relativo(None, 5) is None
-
-    def test_sin_dias_la_tarea_nace_sin_plazo(self) -> None:
-        from services.plantilla_tareas import vence_relativo
-
-        assert vence_relativo("2026-10-20", None) is None
+def test_una_entrada_corrupta_no_tumba_la_plantilla(dobles: MagicMock) -> None:
+    _guardada(dobles, [{"titulo": "Buena"}, {"titulo": ""}, "basura"])
+    assert [t.titulo for t in mod._tareas_guardadas(7)] == ["Buena"]
 
 
-class TestLecturaYEdicion:
-    def test_un_member_la_lee_pero_no_la_edita(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(mod, "alcance_resuelto", alcance_fijo(7, "member"))
-        monkeypatch.setattr(mod, "_plantillas", _PlantillasDoble(_METODO))
+def test_instanciar_reserva_el_evento_y_crea_las_tareas_con_su_plazo(dobles: MagicMock) -> None:
+    assert _instanciar() == 3
 
-        leida = mod.leer_plantilla(1, None)
-        assert [t.titulo for t in leida.tareas] == ["Revisión legal", "Solvencia", "Precio"]
-        assert leida.puede_editar is False
-
-        from services.organizations import OrganizationPermissionError
-
-        with pytest.raises(OrganizationPermissionError):
-            mod.guardar_plantilla(1, None, mod.PlantillaTareas(tareas=[]))
-
-    @pytest.mark.parametrize("rol", ["owner", "admin"])
-    def test_owner_y_admin_la_sustituyen_entera(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch, rol: str
-    ) -> None:
-        plantillas = _PlantillasDoble(_METODO)
-        monkeypatch.setattr(mod, "alcance_resuelto", alcance_fijo(7, rol))
-        monkeypatch.setattr(mod, "_plantillas", plantillas)
-
-        guardada = mod.guardar_plantilla(
-            1, 7, mod.PlantillaTareas(tareas=[mod.TareaPlantilla(titulo="Entrega")])
-        )
-
-        assert [t.titulo for t in guardada.tareas] == ["Entrega"]
-        assert guardada.puede_editar is True
-        assert plantillas.reemplazos[0]["tipo"] == "tareas"
-        assert plantillas.reemplazos[0]["organization_id"] == 7
-
-    def test_una_entrada_corrupta_no_tumba_la_plantilla(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(mod, "alcance_resuelto", alcance_fijo(7, "member"))
-        monkeypatch.setattr(
-            mod,
-            "_plantillas",
-            _PlantillasDoble({"tareas": [{"titulo": "Buena"}, {"titulo": ""}, "basura"]}),
-        )
-
-        assert [t.titulo for t in mod.leer_plantilla(1, None).tareas] == ["Buena"]
-
-
-class TestInstanciar:
-    def _instanciar(self, mod: Any, pursuit_id: int = 3) -> int:
-        return int(
-            mod.instanciar_en_pursuit(
-                organization_id=7,
-                pursuit_id=pursuit_id,
-                actor_user_id=1,
-                fecha_limite="2026-10-20",
-            )
-        )
-
-    def test_crea_las_tareas_con_su_plazo(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(mod, "_plantillas", _PlantillasDoble(_METODO))
-
-        assert self._instanciar(mod) == 3
-        creadas = mod._tareas.creadas
-        assert [(t["titulo"], t["vence"]) for t in creadas] == [
+    dobles.plantillas.list_for_organization.assert_called_once_with(7, "tareas")
+    dobles.pursuits.reservar_evento_unico.assert_called_once_with(
+        organization_id=7,
+        pursuit_id=3,
+        actor_user_id=1,
+        event_type="plantilla_tareas_aplicada",
+        idempotency_key="plantilla_tareas:preparing",
+        payload={"origen": "plantilla", "etapa": "preparing", "tareas": 3},
+    )
+    assert [c.kwargs for c in dobles.tareas.create.call_args_list] == [
+        {"organization_id": 7, "pursuit_id": 3, "titulo": titulo, "vence": vence}
+        for titulo, vence in [
             ("Revisión legal", "2026-10-10"),
             ("Solvencia", "2026-10-13"),
             ("Precio", None),
         ]
-        assert all(t["organization_id"] == 7 and t["pursuit_id"] == 3 for t in creadas)
-        assert mod.sincronizadas == [(7, 3)]
-
-    def test_la_segunda_vez_no_crea_nada(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Idempotente por `pursuit_events`: la clave ya está reservada."""
-        monkeypatch.setattr(mod, "_plantillas", _PlantillasDoble(_METODO))
-
-        assert self._instanciar(mod) == 3
-        assert self._instanciar(mod) == 0
-        assert len(mod._tareas.creadas) == 3
-        evento = mod._pursuits.eventos[0]
-        assert evento["event_type"] == "plantilla_tareas_aplicada"
-        assert evento["payload"]["origen"] == "plantilla"
-
-    def test_otra_oportunidad_si_la_recibe(self, mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(mod, "_plantillas", _PlantillasDoble(_METODO))
-
-        assert self._instanciar(mod, pursuit_id=3) == 3
-        assert self._instanciar(mod, pursuit_id=4) == 3
-
-    def test_sin_plantilla_no_se_reserva_el_evento(self, mod: Any) -> None:
-        """Aplicar una lista vacía no es aplicarla."""
-        assert self._instanciar(mod) == 0
-        assert mod._pursuits.eventos == []
-
-    def test_una_tarea_que_falla_no_impide_las_demas(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(mod, "_plantillas", _PlantillasDoble(_METODO))
-        monkeypatch.setattr(mod, "_tareas", _TareasDoble(falla_en="Solvencia"))
-
-        assert self._instanciar(mod) == 2
+    ]
+    dobles.sincronizar.assert_called_once_with(7, 3)
 
 
-class TestTransicion:
-    """El gancho en `update_pursuit`: sólo al entrar en `preparing`, y fail-open."""
+def test_con_el_evento_ya_reservado_no_crea_nada(dobles: MagicMock) -> None:
+    dobles.pursuits.reservar_evento_unico.return_value = False
+    assert _instanciar() == 0
+    dobles.tareas.create.assert_not_called()
 
-    def test_un_fallo_de_la_plantilla_no_tumba_la_transicion(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.plantilla_tareas as plantilla_mod
-        import services.pursuits as mod
 
-        def _revienta(**_k: object) -> int:
-            raise RuntimeError("plantillas_organizacion no responde")
+def test_sin_plantilla_no_se_reserva_el_evento(dobles: MagicMock) -> None:
+    """Aplicar una lista vacía no es aplicarla."""
+    dobles.plantillas.list_for_organization.return_value = []
+    assert _instanciar() == 0
+    dobles.pursuits.reservar_evento_unico.assert_not_called()
 
-        monkeypatch.setattr(plantilla_mod, "instanciar_en_pursuit", _revienta)
-        # No lanza: la oportunidad ya avanzó y eso es lo que el usuario ve.
-        mod._instanciar_plantilla_tareas({"tender_deadline": None}, 7, 3, 1)
 
-    def test_pasa_la_fecha_limite_de_la_oportunidad(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import services.plantilla_tareas as plantilla_mod
-        import services.pursuits as mod
+def test_una_tarea_que_falla_no_impide_las_demas(dobles: MagicMock) -> None:
+    dobles.tareas.create.side_effect = [{"id": 1}, RuntimeError("BD caída"), {"id": 2}]
+    assert _instanciar() == 2
 
-        recibido: list[dict[str, Any]] = []
-        monkeypatch.setattr(
-            plantilla_mod, "instanciar_en_pursuit", lambda **k: recibido.append(k) or 0
-        )
-        mod._instanciar_plantilla_tareas({"tender_deadline": "2026-10-20"}, 7, 3, 1)
 
-        assert recibido == [
-            {
-                "organization_id": 7,
-                "pursuit_id": 3,
-                "actor_user_id": 1,
-                "fecha_limite": "2026-10-20",
-            }
-        ]
+def test_un_fallo_de_la_plantilla_no_tumba_la_transicion(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La oportunidad ya avanzó, y eso es lo que el usuario ve."""
+    revienta = MagicMock(side_effect=RuntimeError("plantillas_organizacion no responde"))
+    monkeypatch.setattr(mod, "instanciar_en_pursuit", revienta)
+
+    _instanciar_plantilla_tareas({"tender_deadline": "2026-10-20"}, 7, 3, 1)
+
+    revienta.assert_called_once_with(
+        organization_id=7, pursuit_id=3, actor_user_id=1, fecha_limite="2026-10-20"
+    )

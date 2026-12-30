@@ -1,19 +1,9 @@
-"""Composición del SQL de ``db/repositories/mercado.py``: placeholders y dedupe.
+"""Composición del SQL de ``db/repositories/mercado.py``: placeholders y dedupe, sin BD.
 
 ``alcance_sql`` arma el ``WHERE`` del dossier y del listado filtro a filtro, y las
-funciones que lo consumen le añaden sus propios ``%s`` (ids del grupo, búsqueda,
-órgano, ``LIMIT``/``OFFSET``). El modo de fallo es el mismo que fija
-``tests/test_adjudicaciones_dedupe_sql.py``: un ``%s`` de más, de menos o en otra
-posición desplaza los valores siguientes, y contra una BD real la query devuelve
-otra cosa sin dar error.
-
-``tests/test_mercado_filtros_sql.py`` ya cuenta placeholders de cada filtro por
-separado y de todos a la vez sobre ``_scope_sql``. Aquí se recorren las 256
-combinaciones de filtros de ``alcance_sql`` comprobando además *dónde* cae cada
-valor, y se captura lo que ejecutan las funciones del repositorio.
-
-No necesitan Postgres: sustituyen ``connect_read`` por una conexión que anota el
-``(sql, params)`` de cada ``execute`` sin ejecutarlo.
+funciones que lo consumen le añaden sus propios ``%s``. Uno en otra posición desplaza
+los valores siguientes, y contra una BD real la query devuelve otra cosa sin dar error.
+Por eso se recorren las 256 combinaciones de filtros mirando *dónde* cae cada valor.
 """
 
 from __future__ import annotations
@@ -34,8 +24,7 @@ from db.sql_fragments import NO_ES_PARCIAL_SQL, exclude_duplicados_sql
 
 _DEDUPE_TABLE = "licitaciones_duplicados"
 
-#: Un valor de filtro o de parámetro SQL. ``Any`` porque mezcla ids, listas de ids,
-#: fechas, textos e importes, igual que ``repo.ParamsSql``.
+#: Un valor de filtro o de parámetro SQL.
 Valor = Any
 _FROM_ADJUDICACIONES = re.compile(r"\bFROM\s+adjudicaciones\b")
 
@@ -99,8 +88,8 @@ def _assert_placeholders_cuadran(sql: str, params: list[Valor], contexto: str) -
     assert sql.count("%s") == len(params), (
         f"{contexto}: {sql.count('%s')} placeholders y {len(params)} parámetros\n{sql}"
     )
-    # Con parámetros, psycopg rechaza cualquier `%` que no sea `%s` o `%%`: un
-    # «29,5 %» en un comentario SQL tumbó el listado de adjudicaciones en #740.
+    # Con parámetros, psycopg rechaza cualquier `%` que no sea `%s` o `%%`,
+    # también el de un comentario SQL.
     suelto = re.search(r"%(?![s%])", sql.replace("%%", ""))
     assert suelto is None, f"{contexto}: `%` suelto\n{sql}"
     normalizado = " ".join(sql.split())
@@ -190,6 +179,10 @@ def test_alcance_sql_pone_cada_valor_en_su_placeholder(universo: repo.UniversoAn
             assert _FRAGMENTO_RENDERIZADO[nombre] in renderizado, (
                 f"{filtros}: falta {_FRAGMENTO_RENDERIZADO[nombre]!r}\n{renderizado}"
             )
+
+
+def test_importe_min_negativo_se_normaliza_a_cero() -> None:
+    assert repo.alcance_sql(universo="technology_observed", importe_min=-5.0).params == [0.0]
 
 
 def test_el_dossier_compone_bien_todas_sus_consultas() -> None:

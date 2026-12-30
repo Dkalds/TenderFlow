@@ -1,15 +1,6 @@
-/**
- * F5.6 — silenciar y posponer desde el inspector del Radar.
- *
- * Fija que «Silenciar» pide 30 días, que «Posponer» manda el plazo elegido y
- * que ninguno de los dos se confunde con «Descartar», que no caduca.
- */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-// «Seguir» es `SeguirBoton` (ADR-031 §C), que lee su estado de
-// `useSeguimiento`. Aquí se prueba el aplazamiento, no el seguimiento: basta
-// con un estado fijo y sin red.
 const { alternar } = vi.hoisted(() => ({ alternar: vi.fn(() => true) }));
 vi.mock("@/hooks/use-seguimiento", () => ({
   useSeguimiento: () => ({
@@ -29,47 +20,47 @@ import type { RadarTender } from "@/hooks/use-radar";
 
 const TENDER = { id_externo: "ES-1", titulo: "Soporte SAP", url: null } as unknown as RadarTender;
 
-function renderAcciones(decisiones?: Descarte["decisiones"]) {
-  const handlers = { onDismiss: vi.fn(), onAplazar: vi.fn(), onFollowed: vi.fn(), onOpenPursuit: vi.fn() };
+function pintar(decisiones?: Descarte["decisiones"]) {
+  const h = { onDismiss: vi.fn(), onAplazar: vi.fn(), onFollowed: vi.fn(), onOpenPursuit: vi.fn() };
   const dismiss = vi.fn();
-  render(<InspectorAcciones tender={TENDER} opening={false} descarte={{ decisiones, dismiss }} {...handlers} />);
-  return { ...handlers, dismiss };
+  render(<InspectorAcciones tender={TENDER} opening={false} descarte={{ decisiones, dismiss }} {...h} />);
+  return { ...h, dismiss };
 }
 
-afterEach(cleanup);
+function pulsar(name: string | RegExp, recordarEn?: string) {
+  const h = pintar();
+  if (recordarEn) fireEvent.change(screen.getByLabelText("Recordar en"), { target: { value: recordarEn } });
+  fireEvent.click(screen.getByRole("button", { name }));
+  return h;
+}
 
-describe("InspectorAcciones — Más tarde", () => {
+// Silenciar y posponer caducan: ninguno se confunde con «Descartar».
+describe("InspectorAcciones", () => {
   it("silenciar pide 30 días y no descarta", () => {
-    const h = renderAcciones();
-    fireEvent.click(screen.getByRole("button", { name: /Silenciar 30 días/ }));
+    const h = pulsar(/Silenciar 30 días/);
     expect(h.onAplazar).toHaveBeenCalledWith("silenciar", 30);
     expect(h.onDismiss).not.toHaveBeenCalled();
   });
 
   it("posponer manda el plazo elegido", () => {
-    const h = renderAcciones();
-    fireEvent.change(screen.getByLabelText("Recordar en"), { target: { value: "14" } });
-    fireEvent.click(screen.getByRole("button", { name: /Posponer/ }));
-    expect(h.onAplazar).toHaveBeenCalledWith("posponer", 14);
+    expect(pulsar(/Posponer/, "14").onAplazar).toHaveBeenCalledWith("posponer", 14);
   });
 
   it("seguir pasa por el control único y avisa con el estado nuevo", () => {
-    const h = renderAcciones();
-    fireEvent.click(screen.getByRole("button", { name: "Seguir" }));
+    const h = pulsar("Seguir");
     expect(alternar).toHaveBeenCalledWith(["ES-1"]);
     expect(h.onFollowed).toHaveBeenCalledWith(true);
     expect(h.onAplazar).not.toHaveBeenCalled();
   });
 
   it("descartar sigue siendo su propio botón", () => {
-    const h = renderAcciones();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    const h = pulsar("Descartar");
     expect(h.onDismiss).toHaveBeenCalledTimes(1);
     expect(h.onAplazar).not.toHaveBeenCalled();
   });
 
   it("descartar con motivo va aparte del descarte simple y no lo dispara", () => {
-    const h = renderAcciones({ ids: [], puede_decidir_equipo: false, historial: [] });
+    const h = pintar({ ids: [], puede_decidir_equipo: false, historial: [] });
     fireEvent.click(screen.getByRole("button", { name: "Descartar con motivo" }));
     // Sin permiso para decidir por el equipo no se ofrece.
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -83,7 +74,7 @@ describe("InspectorAcciones — Más tarde", () => {
     ["sin las decisiones cargadas", undefined],
     ["con la señal ya descartada", { ids: ["ES-1"], puede_decidir_equipo: true, historial: [] }],
   ])("%s no ofrece el descarte con motivo", (_caso, decisiones) => {
-    renderAcciones(decisiones);
+    pintar(decisiones);
     expect(screen.queryByRole("button", { name: "Descartar con motivo" })).toBeNull();
   });
 });

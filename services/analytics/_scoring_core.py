@@ -302,9 +302,9 @@ def _dias_hasta_limite(df: pd.DataFrame, ahora: pd.Timestamp) -> tuple[_Floats, 
 
     ``Series.dt.days`` y ``Timedelta.days`` salen de la misma rutina de pandas
     (redondeo hacia abajo: a -1 h quedan -1 días), así que la columna ya
-    convertida se resta de una vez. Una columna de objetos —la fila suelta de
-    ``_score_row`` o un llamante que no la convirtió— se resta valor a valor,
-    con la misma expresión y los mismos errores que el bucle por filas.
+    convertida se resta de una vez. Una columna de objetos —un llamante que no
+    la convirtió— se resta valor a valor, con la misma expresión y los mismos
+    errores que el bucle por filas.
     """
     n = len(df)
     if "fecha_limite_dt" not in df.columns:
@@ -410,28 +410,24 @@ class _Puntuaciones:
     #: Puntos máximos de cada dimensión del desglose (el riesgo no tiene: resta).
     pesos: dict[str, int]
 
-    def fila(self, i: int, *, con_explicacion: bool = True) -> FilaPuntuada:
+    def fila(self, i: int) -> FilaPuntuada:
         """La fila ``i`` (posición en el lote) como la devolvía el bucle por filas."""
         score = int(self.score[i])
         flags = [nombre for nombre, marca in self.flags.items() if marca[i]]
         desglose = {dimension: float(puntos[i]) for dimension, puntos in self.desglose.items()}
-        explicacion = (
-            explicar(
-                HechosDeFila(
-                    score=score,
-                    fraccion={
-                        dimension: float(valores[i]) if hay[i] else None
-                        for dimension, (valores, hay) in self.fraccion.items()
-                    },
-                    media_ofertas=self.media_ofertas[i],
-                    baja_esperada=self.baja_esperada[i],
-                    margen_origen=self.margen_origen,
-                    afinidad_metodo=self.afinidad_metodo,
-                    risk_flags=tuple(flags),
-                )
+        explicacion = explicar(
+            HechosDeFila(
+                score=score,
+                fraccion={
+                    dimension: float(valores[i]) if hay[i] else None
+                    for dimension, (valores, hay) in self.fraccion.items()
+                },
+                media_ofertas=self.media_ofertas[i],
+                baja_esperada=self.baja_esperada[i],
+                margen_origen=self.margen_origen,
+                afinidad_metodo=self.afinidad_metodo,
+                risk_flags=tuple(flags),
             )
-            if con_explicacion
-            else []
         )
         return FilaPuntuada(score, self.bandas[i], flags, desglose, explicacion)
 
@@ -640,19 +636,3 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
         afinidad_metodo=ctx.affinity_method,
         pesos={dimension: w.get(dimension, 0) for dimension in fraccion},
     )
-
-
-def _score_row(
-    row: pd.Series,
-    ctx: _ScoringContext,
-    *,
-    con_explicacion: bool = True,
-) -> FilaPuntuada:
-    """Devuelve (score 0-100, band, risk_flags, desglose, explicacion) para una fila.
-
-    Es el mismo motor que el lote, sobre un lote de una fila: no hay una
-    segunda implementación de la fórmula que mantener en paralelo, y los tests
-    que fijan cada dimensión a través de esta función fijan la que corre en
-    producción.
-    """
-    return _puntuar(row.to_frame().T, ctx).fila(0, con_explicacion=con_explicacion)

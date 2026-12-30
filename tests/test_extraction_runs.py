@@ -1,147 +1,59 @@
-"""Contrato de ``db/repositories/extraction_runs.py``.
+"""``services/extraction_runs.py``: el historial de runs de `/ops`.
 
-El repositorio alimenta dos cosas que no pueden mentir: el historial de runs de
-`/ops` y la pantalla de calidad de datos. Hasta ahora solo lo
-rozaban los tests de pipeline (backlog P3 «Suites propias para
-`services/investigador/` y `extraction_runs`»).
-
-Los tests `*_bd` usan Postgres (`tmp_db`) y el conftest los marca
-`integration`; el resto sustituye la conexión por un doble y fija la forma de
-la consulta y el contrato defensivo: `persist_run` no propaga un
-fallo de BD.
+Lo que persiste ``persist_run`` es lo que lee ``load_runs``, y un fallo de BD al
+escribir las métricas no tumba el run que ya terminó.
 """
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from pathlib import Path
-from types import ModuleType
 from typing import Any
+from unittest.mock import patch
 
-import pytest
-
-import db.repositories.extraction_runs as mod
 from db.repositories.extraction_runs import ExtractionRunRepository
+from services.extraction_runs import load_runs
 
-# ── Doble de conexión ────────────────────────────────────────────────────────
-
-
-class _Cursor:
-    def __init__(self, filas: list[tuple[Any, ...]], columnas: list[str]) -> None:
-        self._filas = filas
-        self.description = [(c,) for c in columnas]
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return list(self._filas)
-
-
-class _Conexion:
-    def __init__(self, estado: dict[str, Any]) -> None:
-        self._estado = estado
-
-    def execute(self, sql: str, params: Any = None) -> _Cursor:
-        if self._estado.get("error") is not None:
-            raise self._estado["error"]
-        self._estado["sentencias"].append((sql, params))
-        return _Cursor(self._estado["filas"], self._estado["columnas"])
-
-
-@pytest.fixture
-def bd(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    estado: dict[str, Any] = {
-        "sentencias": [],
-        "filas": [],
-        "columnas": [],
-        "error": None,
-        "init_db": 0,
-    }
-
-    @contextmanager
-    def _connect() -> Any:
-        yield _Conexion(estado)
-
-    def _init_db() -> None:
-        estado["init_db"] += 1
-
-    monkeypatch.setattr(mod, "connect", _connect)
-    monkeypatch.setattr(mod, "connect_read", _connect)
-    monkeypatch.setattr(mod, "init_db", _init_db)
-    return estado
+persist_run = ExtractionRunRepository().persist_run
 
 
 def _run(**cambios: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
+    return {
         "run_id": "run-1",
         "started_at": "2026-09-18T06:00:00+00:00",
         "ended_at": "2026-09-18T06:05:00+00:00",
         "duration_ms": 300_000,
-        "status": "ok",
-        "months_attempted": 2,
+        "status": "error",
+        # Un valor distinto por contador: dos columnas cruzadas se ven.
+        "months_attempted": 3,
         "months_ok": 2,
-        "months_failed": 0,
+        "months_failed": 1,
         "licitaciones_nuevas": 10,
-        "licitaciones_actualizadas": 5,
-        "adjudicaciones": 3,
-        "errores_parseo": 0,
-        "errores_descarga": 1,
+        "licitaciones_actualizadas": 4,
+        "adjudicaciones": 6,
+        "errores_parseo": 7,
+        "errores_descarga": 8,
         "notas": "daily|placsp",
+        **cambios,
     }
-    base.update(cambios)
-    return base
 
 
-# ── Lecturas ─────────────────────────────────────────────────────────────────
+def test_lo_que_se_persiste_vuelve_entero_del_mas_reciente_atras(tmp_db: object) -> None:
+    viejo = _run(run_id="viejo", started_at="2026-09-16T06:00:00+00:00")
+    medio = _run(run_id="medio", started_at="2026-09-17T06:00:00+00:00")
+    sin_terminar = _run(ended_at=None, duration_ms=None)
+    for run in (medio, sin_terminar, viejo):
+        persist_run(**run)
+
+    assert load_runs(limit=2) == [sin_terminar, medio]
 
 
-def test_load_runs_devuelve_dicts_del_mas_reciente_atras(bd: dict[str, Any]) -> None:
-    bd["columnas"] = ["run_id", "status"]
-    bd["filas"] = [("run-2", "ok"), ("run-1", "error")]
+def test_persist_run_no_propaga_un_fallo_de_bd() -> None:
+    with (
+        patch("db.repositories.extraction_runs.init_db") as init_db,
+        patch(
+            "db.repositories.extraction_runs.connect", side_effect=RuntimeError("BD caída")
+        ) as connect,
+    ):
+        persist_run(**_run())  # no lanza
 
-    filas = ExtractionRunRepository().load_runs(limit=7)
-
-    assert filas == [{"run_id": "run-2", "status": "ok"}, {"run_id": "run-1", "status": "error"}]
-    ((sql, params),) = bd["sentencias"]
-    assert "ORDER BY started_at DESC" in sql
-    assert params == (7,)
-
-
-# ── Escritura ────────────────────────────────────────────────────────────────
-
-
-def test_persist_run_inserta_las_catorce_columnas_en_orden(bd: dict[str, Any]) -> None:
-    run = _run()
-
-    ExtractionRunRepository().persist_run(**run)
-
-    assert bd["init_db"] == 1
-    ((sql, params),) = bd["sentencias"]
-    assert sql.startswith("INSERT INTO extraction_runs")
-    assert params == tuple(run.values())
-
-
-def test_persist_run_no_propaga_un_fallo_de_bd(bd: dict[str, Any]) -> None:
-    """Las métricas del run no pueden tumbar el run que ya terminó."""
-    bd["error"] = RuntimeError("BD caída")
-
-    ExtractionRunRepository().persist_run(**_run())  # no lanza
-
-
-def test_persist_run_acepta_run_sin_terminar(bd: dict[str, Any]) -> None:
-    ExtractionRunRepository().persist_run(**_run(ended_at=None, duration_ms=None))
-
-    ((_, params),) = bd["sentencias"]
-    assert params[2] is None and params[3] is None
-
-
-# ── Contra Postgres ──────────────────────────────────────────────────────────
-
-
-def test_ida_y_vuelta_bd(tmp_db: tuple[ModuleType, Path]) -> None:
-    repo = ExtractionRunRepository()
-    repo.persist_run(**_run(run_id="viejo", started_at="2026-09-17T06:00:00+00:00"))
-    repo.persist_run(**_run(run_id="nuevo", status="error"))
-    repo.persist_run(
-        **_run(run_id="bulk", started_at="2026-09-18T07:00:00+00:00", notas="bulk|2026-08")
-    )
-
-    assert [r["run_id"] for r in repo.load_runs(limit=10)] == ["bulk", "nuevo", "viejo"]
+    init_db.assert_called_once_with()
+    connect.assert_called_once_with()

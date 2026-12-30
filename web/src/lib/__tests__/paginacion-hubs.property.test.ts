@@ -27,18 +27,17 @@ const HUB = fc.oneof(
 );
 const PAGINA = fc.integer({ min: 2, max: Number.MAX_SAFE_INTEGER });
 
-/** Parte una URL relativa en lo que recibe el proxy: pathname y query. */
-function comoLaRecibeElProxy(url: string): [string, URLSearchParams] {
-  const [pathname, query = ""] = url.split("?");
-  return [pathname, new URLSearchParams(query)];
+/** El destino que decide el proxy para una URL pública relativa. */
+function destinoDe(url: string): string | null {
+  const [pathname, query] = url.split("?");
+  return destinoPaginaInterna(pathname, new URLSearchParams(query));
 }
 
 describe("paginación de hubs · el circuito entero", () => {
   it("la página que se enlaza es la que acaba leyendo la página interna", async () => {
     await comprobar(
       fc.property(HUB, PAGINA, (hub, pagina) => {
-        const publica = rutaPublicaDePagina(hub, pagina);
-        const destino = destinoPaginaInterna(...comoLaRecibeElProxy(publica));
+        const destino = destinoDe(rutaPublicaDePagina(hub, pagina));
 
         expect(destino).toBe(`${PREFIJO_PAGINACION_INTERNA}${hub}/${pagina}`);
         expect(paginaDeSegmento(destino!.split("/").at(-1)!)).toBe(pagina);
@@ -51,10 +50,8 @@ describe("paginación de hubs · el circuito entero", () => {
   it("la página 1 (o menos) no lleva query ni se reescribe", async () => {
     await comprobar(
       fc.property(HUB, fc.integer({ min: -1000, max: 1 }), (hub, pagina) => {
-        const publica = rutaPublicaDePagina(hub, pagina);
-
-        expect(publica).toBe(hub);
-        expect(destinoPaginaInterna(...comoLaRecibeElProxy(publica))).toBeNull();
+        expect(rutaPublicaDePagina(hub, pagina)).toBe(hub);
+        expect(destinoDe(hub)).toBeNull();
       }),
     );
   });
@@ -108,14 +105,8 @@ describe("paginaDeQuery · con cualquier valor de `p`", () => {
         const pedida = paginaDeQuery([valor]);
         const leida = paginaDeSegmento(String(pedida));
 
-        if (pedida === 1) {
-          // La 1 nunca llega al árbol interno, y si llegara sería un 404.
-          expect(leida).toBeNull();
-        } else if (Number.isSafeInteger(pedida)) {
-          expect(leida).toBe(pedida);
-        } else {
-          expect(leida).toBeNull();
-        }
+        // La 1 nunca llega al árbol interno, y si llegara sería un 404.
+        expect(leida).toBe(pedida > 1 && Number.isSafeInteger(pedida) ? pedida : null);
       }),
     );
   });
@@ -151,29 +142,15 @@ describe("esRutaPaginacionInterna · todas las grafías que el router acepta", (
   /** Reescribe cada carácter como está, en mayúscula o codificado con `%`. */
   const disfrazada = (ruta: string) =>
     fc
-      .array(fc.constantFrom("igual", "mayuscula", "codificado", "codificado-minuscula"), {
-        minLength: ruta.length,
-        maxLength: ruta.length,
-      })
-      .map((formas) =>
-        [...ruta]
-          .map((letra, indice) => {
-            // La barra no se disfraza: `%2F` no separa segmentos para el router.
-            if (letra === "/") return letra;
-            const hex = letra.charCodeAt(0).toString(16).padStart(2, "0");
-            switch (formas[indice]) {
-              case "mayuscula":
-                return letra.toUpperCase();
-              case "codificado":
-                return `%${hex.toUpperCase()}`;
-              case "codificado-minuscula":
-                return `%${hex}`;
-              default:
-                return letra;
-            }
-          })
-          .join(""),
-      );
+      .tuple(
+        ...[...ruta].map((letra) => {
+          // La barra no se disfraza: `%2F` no separa segmentos para el router.
+          if (letra === "/") return fc.constant(letra);
+          const hex = letra.charCodeAt(0).toString(16).padStart(2, "0");
+          return fc.constantFrom(letra, letra.toUpperCase(), `%${hex.toUpperCase()}`, `%${hex}`);
+        }),
+      )
+      .map((letras) => letras.join(""));
 
   it("el prefijo se reconoce aunque venga en mayúsculas o codificado", async () => {
     // Es una lista de denegación: sólo vale si cubre todas las formas de
@@ -201,9 +178,7 @@ describe("esRutaPaginacionInterna · todas las grafías que el router acepta", (
 });
 
 describe("destinoPaginaInterna · sólo un hub exacto se reescribe", () => {
-  // Los dos tests de abajo salen del informe de mutación (Stryker, 2026-10-11):
-  // a las tres expresiones de `HUBS_PAGINADOS` se les podía quitar el `^` o el
-  // `$` sin que fallara nada. Sin anclas, el proxy reescribiría a una página
+  // Sin las anclas de `HUBS_PAGINADOS`, el proxy reescribiría a una página
   // interna inexistente cualquier ruta que *contuviera* un hub.
   it("ni con algo delante ni con un segmento detrás", async () => {
     await comprobar(

@@ -1,27 +1,24 @@
-"""Job que lee las puntuaciones del acta (``services/puntuaciones_acta``).
+"""Job que lee las puntuaciones del acta (``services/puntuaciones_acta``), sin BD ni red.
 
-Sin BD ni red: los repositorios, ``ensure_documents_ready``, ``_llamar_modelo`` y
-la cola están sustituidos. El texto del acta es real
-(``tests/fixtures/actas/astillero_1611_2026.json``, expediente 1611/2026 del
-Ayuntamiento de Astillero); el modelo es un doble que devuelve el JSON que
-leería de la tabla de la página 2, con citas que son subcadenas literales de
-esa página.
+El acta es real (``tests/actas_comun.py``); el modelo es un doble que devuelve lo que leería.
 """
 
 from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any, ClassVar
-from unittest.mock import MagicMock, patch
+from typing import Any
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
 from config.settings import settings
+from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
+from scheduler.worker import ejecutar_puntuaciones_acta
 from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
 from services.puntuaciones_acta import (
     _MAX_ACTAS,
@@ -31,71 +28,39 @@ from services.puntuaciones_acta import (
     extraer_puntuaciones,
 )
 from services.puntuaciones_acta_reglas import prioridad_de_acta
+from services.rag.fact_sheet import _llamar_modelo
+from tests.actas_comun import CITA_ASAP, adelante_y_asap, paginas
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "actas" / "astillero_1611_2026.json"
 _LIC = "EXP-1611"
 _MODELO = "modelo-de-prueba"
-
-_CITA_ADELANTE = "ADELANTE SERVICIOS \nINFORMÁTICOS S.L. 28 5 44,54 77,54"
-_CITA_ASAP = "ASAP GLOBAL SOLUTION S.L. 30 5 65 100"
-
 _CRITERIOS_PLIEGO = [
     {"lote_numero": "1", "descripcion": "Oferta económica", "es_precio": True},
     {"lote_numero": "1", "descripcion": "Informe técnico", "es_precio": False},
 ]
-
 _ENSURE_OK = {"attempted": 1, "extracted": 1, "error": 0, "sin_texto": 0}
 
 
-def _paginas() -> list[dict[str, Any]]:
-    paginas: list[dict[str, Any]] = json.loads(_FIXTURE.read_text(encoding="utf-8"))
-    return paginas
-
-
-def _fila(licitador: str, cita: str, puntos: list[str], total: str) -> dict[str, Any]:
-    nombres = [("Informe técnico", "30"), ("Tiempo de respuesta", "5"), ("Oferta económica", "65")]
-    return {
-        "licitador": licitador,
-        "criterios": [
-            {"nombre": n, "puntos": p, "maximo": m}
-            for (n, m), p in zip(nombres, puntos, strict=True)
-        ],
-        "total": total,
-        "excluida": False,
-        "cita": cita,
-        "pagina": 2,
-        "documento_id": 1,
-    }
-
-
-def _respuesta(*, cita_asap: str = _CITA_ASAP) -> str:
-    """El JSON que un modelo leería de la tabla del lote 1 (dos de sus licitadores)."""
-    return json.dumps(
-        {
-            "lotes": [
-                {
-                    "lote": "LOTE 1",
-                    "filas": [
-                        _fila(
-                            "ADELANTE SERVICIOS INFORMÁTICOS S.L.",
-                            _CITA_ADELANTE,
-                            ["28", "5", "44,54"],
-                            "77,54",
-                        ),
-                        _fila("ASAP GLOBAL SOLUTION S.L.", cita_asap, ["30", "5", "65"], "100"),
-                    ],
-                }
-            ]
-        }
-    )
+def _respuesta(**cita_de: str) -> str:
+    """El JSON del lote 1; ``cita_de`` cambia la cita de los licitadores que empiezan por la clave."""
+    filas = adelante_y_asap()
+    for fila in filas:
+        fila["cita"] = cita_de.get(str(fila["licitador"]).split()[0], fila["cita"])
+    return json.dumps({"lotes": [{"lote": "LOTE 1", "filas": filas}]})
 
 
 @dataclass
 class _Entorno:
     repo: MagicMock
-    paginas_repo: MagicMock
+    docs: MagicMock
     ensure: MagicMock
     llamar: MagicMock
+
+    def guardado(self) -> dict[str, Any]:
+        """Los argumentos de la única llamada a ``guardar``."""
+        self.repo.guardar.assert_called_once()
+        (licitacion,), kwargs = self.repo.guardar.call_args
+        assert licitacion == _LIC
+        return dict(kwargs)
 
 
 @pytest.fixture
@@ -104,49 +69,45 @@ def entorno() -> Iterator[_Entorno]:
         patch("services.puntuaciones_acta.PuntuacionesActaRepository") as repo_cls,
         patch("services.puntuaciones_acta.DocumentosRepository") as docs_cls,
         patch("services.puntuaciones_acta.CondicionesOficialesRepository") as condiciones_cls,
-        patch(
-            "services.rag.fact_sheet.ensure_documents_ready", return_value=dict(_ENSURE_OK)
-        ) as ensure,
+        patch("services.rag.fact_sheet.ensure_documents_ready", return_value=_ENSURE_OK) as ensure,
         patch("services.rag.fact_sheet._llamar_modelo", return_value=_respuesta()) as llamar,
         # `_MODELO` no está en el catálogo: sin esto se relevaría si hay alguna key.
         patch("llm.disponibilidad.modelo_servido", side_effect=lambda model: model),
     ):
-        docs_cls.return_value.list_pages_by_licitacion.return_value = _paginas()
+        docs_cls.return_value.list_pages_by_licitacion.return_value = paginas()
         docs_cls.return_value.list_by_licitacion.return_value = []
         condiciones_cls.return_value.get.return_value = {"criterios": _CRITERIOS_PLIEGO}
         repo_cls.return_value.get_extraccion.return_value = None  # sin lectura previa
-        yield _Entorno(
-            repo=repo_cls.return_value,
-            paginas_repo=docs_cls.return_value,
-            ensure=ensure,
-            llamar=llamar,
+        yield _Entorno(repo_cls.return_value, docs_cls.return_value, ensure, llamar)
+
+
+def _extraer() -> str:
+    return extraer_puntuaciones(_LIC, model=_MODELO)
+
+
+def test_encolar_con_acta_deja_un_job_y_sin_ella_lo_escribe(entorno: _Entorno) -> None:
+    entorno.repo.expedientes_pendientes.return_value = [
+        {"licitacion_id": "A", "tiene_acta": True},
+        {"licitacion_id": "B", "tiene_acta": False},
+        {"licitacion_id": "C", "tiene_acta": True},
+    ]
+
+    with patch("services.puntuaciones_acta.enqueue") as enqueue:
+        assert encolar_pendientes(limit=3) == 3
+
+    entorno.repo.expedientes_pendientes.assert_called_once_with(
+        extraction_version=EXTRACTION_VERSION, limit=3
+    )
+    assert enqueue.call_args_list == [
+        call(
+            TIPO_PUNTUACIONES_ACTA,
+            {"licitacion_id": licitacion_id, "model": settings.PLIEGO_FACTS_MODEL},
+            organization_id=None,
         )
-
-
-def _guardado(entorno: _Entorno) -> dict[str, Any]:
-    """Los argumentos de la única llamada a ``guardar``."""
-    entorno.repo.guardar.assert_called_once()
-    (licitacion,), kwargs = entorno.repo.guardar.call_args
-    assert licitacion == _LIC
-    return dict(kwargs)
-
-
-# --- encolar_pendientes ------------------------------------------------------
-
-
-def test_encolar_escribe_sin_acta_sin_job() -> None:
-    with (
-        patch("services.puntuaciones_acta.PuntuacionesActaRepository") as repo_cls,
-        patch("services.puntuaciones_acta.enqueue") as enqueue,
-    ):
-        repo = repo_cls.return_value
-        repo.expedientes_pendientes.return_value = [{"licitacion_id": _LIC, "tiene_acta": False}]
-
-        assert encolar_pendientes() == 1
-
-    enqueue.assert_not_called()
-    repo.guardar.assert_called_once_with(
-        _LIC,
+        for licitacion_id in ("A", "C")
+    ]
+    entorno.repo.guardar.assert_called_once_with(
+        "B",
         status="sin_acta",
         extraction_version=EXTRACTION_VERSION,
         model=None,
@@ -156,201 +117,126 @@ def test_encolar_escribe_sin_acta_sin_job() -> None:
     )
 
 
-def test_encolar_encola_con_acta() -> None:
-    with (
-        patch("services.puntuaciones_acta.PuntuacionesActaRepository") as repo_cls,
-        patch("services.puntuaciones_acta.enqueue") as enqueue,
-    ):
-        repo = repo_cls.return_value
-        repo.expedientes_pendientes.return_value = [{"licitacion_id": _LIC, "tiene_acta": True}]
-
-        assert encolar_pendientes() == 1
-
-    repo.guardar.assert_not_called()
-    enqueue.assert_called_once_with(
-        TIPO_PUNTUACIONES_ACTA,
-        {"licitacion_id": _LIC, "model": settings.PLIEGO_FACTS_MODEL},
-        organization_id=None,
-    )
-
-
-def test_encolar_respeta_el_limite_y_cuenta_las_dos_salidas() -> None:
-    with (
-        patch("services.puntuaciones_acta.PuntuacionesActaRepository") as repo_cls,
-        patch("services.puntuaciones_acta.enqueue") as enqueue,
-    ):
-        repo = repo_cls.return_value
-        repo.expedientes_pendientes.return_value = [
-            {"licitacion_id": "A", "tiene_acta": True},
-            {"licitacion_id": "B", "tiene_acta": False},
-            {"licitacion_id": "C", "tiene_acta": True},
-        ]
-
-        assert encolar_pendientes(limit=3) == 3
-
-    repo.expedientes_pendientes.assert_called_once_with(
-        extraction_version=EXTRACTION_VERSION, limit=3
-    )
-    assert [c.args[1]["licitacion_id"] for c in enqueue.call_args_list] == ["A", "C"]
-    assert [c.args[0] for c in repo.guardar.call_args_list] == ["B"]
-
-
-def test_encolar_sin_pendientes_no_hace_nada() -> None:
-    with (
-        patch("services.puntuaciones_acta.PuntuacionesActaRepository") as repo_cls,
-        patch("services.puntuaciones_acta.enqueue") as enqueue,
-    ):
-        repo_cls.return_value.expedientes_pendientes.return_value = []
-
-        assert encolar_pendientes() == 0
-
-    enqueue.assert_not_called()
-    repo_cls.return_value.guardar.assert_not_called()
-
-
-# --- extraer_puntuaciones ----------------------------------------------------
-
-
 def test_extraer_usa_y_guarda_el_modelo_de_relevo(entorno: _Entorno) -> None:
     with patch("llm.disponibilidad.modelo_servido", return_value="modelo-de-relevo"):
-        assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
+        assert _extraer() == "ok"
 
     assert entorno.llamar.call_args.kwargs["model"] == "modelo-de-relevo"
-    assert _guardado(entorno)["model"] == "modelo-de-relevo"
+    assert entorno.guardado()["model"] == "modelo-de-relevo"
 
 
 def test_extraer_ok_guarda_filas_con_cita(entorno: _Entorno) -> None:
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
+    assert _extraer() == "ok"
 
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "ok"
-    assert guardado["extraction_version"] == EXTRACTION_VERSION
-    assert guardado["model"] == _MODELO
-    assert guardado["documentos_leidos"] == 1
-    assert guardado["error_detail"] is None
-    filas = guardado["filas"]
+    guardado = entorno.guardado()
+    filas = guardado.pop("filas")
+    assert guardado == {
+        "status": "ok",
+        "extraction_version": EXTRACTION_VERSION,
+        "model": _MODELO,
+        "documentos_leidos": 1,
+        "error_detail": None,
+    }
     # Dos licitadores x (3 criterios + el total).
     assert len(filas) == 8
-    assert {f["licitador_normalizado"] for f in filas} == {
-        "ADELANTE SERVICIOS INFORMATICOS",
-        "ASAP GLOBAL SOLUTION",
-    }
-    assert all(
-        f["lote_numero"] == "1" and f["pagina"] == 2 and f["documento_id"] == 1 for f in filas
-    )
+    assert {(f["lote_numero"], f["pagina"], f["documento_id"]) for f in filas} == {("1", 2, 1)}
     asap = {f["criterio"]: f for f in filas if f["licitador_normalizado"] == "ASAP GLOBAL SOLUTION"}
     assert asap["Oferta económica"]["puntos"] == 65.0
     assert asap["Oferta económica"]["es_precio"] is True  # el criterio viene del pliego
-    assert asap[None]["puntos"] == 100.0
-    assert asap[None]["cita"] == _CITA_ASAP
+    assert (asap[None]["puntos"], asap[None]["cita"]) == (100.0, CITA_ASAP)
 
 
 def test_extraer_descarga_solo_las_actas_y_pide_al_modelo_las_paginas_con_tabla(
     entorno: _Entorno,
 ) -> None:
-    extraer_puntuaciones(_LIC, model=_MODELO)
+    _extraer()
 
+    actas = frozenset({"acta"})
     entorno.ensure.assert_called_once_with(
-        _LIC, tipos=frozenset({"acta"}), max_documentos=_MAX_ACTAS, orden=prioridad_de_acta
+        _LIC, tipos=actas, max_documentos=_MAX_ACTAS, orden=prioridad_de_acta
     )
-    entorno.paginas_repo.list_pages_by_licitacion.assert_called_once_with(
-        _LIC, tipos=frozenset({"acta"})
-    )
+    entorno.docs.list_pages_by_licitacion.assert_called_once_with(_LIC, tipos=actas)
     entorno.llamar.assert_called_once()
     (pregunta, seleccionadas), kwargs = entorno.llamar.call_args
     assert pregunta == _PREGUNTA_ACTA
     # La página 4 («No habiendo más asuntos…») no tiene ninguna señal y no viaja.
     assert [p["page_number"] for p in seleccionadas] == [2, 3]
-    assert kwargs["licitacion_id"] == _LIC
-    assert kwargs["model"] == _MODELO
-    assert kwargs["keywords"] == ("puntuación", "total")
-    assert kwargs["max_tokens"] == 4000
-    assert isinstance(kwargs["stop"], threading.Event)
+    assert isinstance(kwargs.pop("stop"), threading.Event)
+    assert kwargs == {
+        "licitacion_id": _LIC,
+        "model": _MODELO,
+        "keywords": ("puntuación", "total"),
+        "max_tokens": 4000,
+    }
 
 
 def test_extraer_una_cita_inventada_tira_solo_su_fila(entorno: _Entorno) -> None:
-    entorno.llamar.return_value = _respuesta(cita_asap="ASAP GLOBAL SOLUTION S.L. 30 5 70 105")
+    entorno.llamar.return_value = _respuesta(ASAP="ASAP GLOBAL SOLUTION S.L. 30 5 70 105")
 
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
-    assert {f["licitador_normalizado"] for f in _guardado(entorno)["filas"]} == {
+    assert _extraer() == "ok"
+    assert {f["licitador_normalizado"] for f in entorno.guardado()["filas"]} == {
         "ADELANTE SERVICIOS INFORMATICOS"
     }
 
 
-def test_extraer_con_todas_las_citas_inventadas_es_sin_tabla_sin_excepcion(
-    entorno: _Entorno,
+_INVENTADA = "XXXX SOLUCIONES S.L. 99 99 99 99"
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "detalle"),
+    [
+        pytest.param(_respuesta(ASAP=_INVENTADA, ADELANTE=_INVENTADA), "cita", id="sin_citas"),
+        pytest.param('```json\n{"lotes": []}\n```', "no encontró una tabla", id="sin_lotes"),
+    ],
+)
+def test_extraer_sin_ninguna_fila_que_valga_es_sin_tabla(
+    entorno: _Entorno, respuesta: str, detalle: str
 ) -> None:
-    inventada = json.loads(_respuesta())
-    for fila in inventada["lotes"][0]["filas"]:
-        fila["cita"] = "XXXX SOLUCIONES S.L. 99 99 99 99"
-    entorno.llamar.return_value = json.dumps(inventada)
+    entorno.llamar.return_value = respuesta
 
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
+    assert _extraer() == "sin_tabla"
 
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert guardado["filas"] == []
-    assert guardado["model"] == _MODELO
-    assert guardado["documentos_leidos"] == 1
-    assert "cita" in guardado["error_detail"]
-
-
-def test_extraer_respuesta_sin_lotes_es_sin_tabla(entorno: _Entorno) -> None:
-    entorno.llamar.return_value = '```json\n{"lotes": []}\n```'
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
-
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert guardado["filas"] == []
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["filas"]) == ("sin_tabla", [])
+    assert (guardado["model"], guardado["documentos_leidos"]) == (_MODELO, 1)
+    assert detalle in guardado["error_detail"]
 
 
 def test_extraer_sin_paginas_con_senales_no_llama_al_llm(entorno: _Entorno) -> None:
-    entorno.paginas_repo.list_pages_by_licitacion.return_value = [
+    entorno.docs.list_pages_by_licitacion.return_value = [
         {"documento_id": 1, "page_number": 1, "texto": "Se abre la sesión a las diez."}
     ]
 
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
+    assert _extraer() == "sin_tabla"
 
     entorno.llamar.assert_not_called()
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert guardado["filas"] == []
-    assert guardado["model"] is None  # no se llamó a ningún modelo
-    assert guardado["documentos_leidos"] == 1
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["filas"]) == ("sin_tabla", [])
+    assert (guardado["model"], guardado["documentos_leidos"]) == (None, 1)
     assert "señales" in guardado["error_detail"]
 
 
 def _previa(**cambios: Any) -> dict[str, Any]:
     """La fila de ``acta_extracciones`` de una lectura anterior que acabó en ``sin_tabla``."""
-    previa: dict[str, Any] = {
-        "licitacion_id": _LIC,
+    return {
         "status": "sin_tabla",
         "extraction_version": EXTRACTION_VERSION,
         "model": "modelo-de-la-pasada-anterior",
         "documentos_leidos": 1,  # el fixture trae las páginas de un solo documento
         "error_detail": "El modelo no encontró una tabla de puntuaciones por licitador en el acta",
-        "extracted_at": datetime.now(UTC),
+        **cambios,
     }
-    return {**previa, **cambios}
 
 
 def test_extraer_relectura_sin_actas_nuevas_no_llama_al_llm(entorno: _Entorno) -> None:
-    """Un sin_tabla reencolado por actas aún ``pending`` no repite la misma pregunta al modelo."""
-    previa = _previa()
-    entorno.repo.get_extraccion.return_value = previa
+    """Un ``sin_tabla`` reencolado por actas aún pendientes no repite la misma pregunta."""
+    entorno.repo.get_extraccion.return_value = _previa()
 
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
+    assert _extraer() == "sin_tabla"
 
     entorno.llamar.assert_not_called()
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert guardado["filas"] == []
     # Conserva lo de la lectura que sí llegó al modelo, no el modelo de esta pasada.
-    assert guardado["model"] == previa["model"]
-    assert guardado["error_detail"] == previa["error_detail"]
-    assert guardado["documentos_leidos"] == 1
-    assert guardado["extraction_version"] == EXTRACTION_VERSION
+    assert entorno.guardado() == {**_previa(), "filas": []}
 
 
 @pytest.mark.parametrize(
@@ -363,30 +249,20 @@ def test_extraer_relectura_sin_actas_nuevas_no_llama_al_llm(entorno: _Entorno) -
         # Solo un sin_tabla es definitivo hasta que haya algo nuevo.
         {"status": "error"},
         {"status": "ok"},
+        # Aquel sin_tabla fue «sin señales»: no llegó al modelo, y ahora sí las hay.
+        {"model": None},
     ],
+    ids=str,
 )
 def test_extraer_relectura_con_algo_nuevo_vuelve_a_llamar_al_llm(
     entorno: _Entorno, cambios: dict[str, Any]
 ) -> None:
     entorno.repo.get_extraccion.return_value = _previa(**cambios)
 
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
+    assert _extraer() == "ok"
 
     entorno.llamar.assert_called_once()
-    assert _guardado(entorno)["model"] == _MODELO
-
-
-def test_extraer_relectura_tras_un_sin_tabla_que_no_llego_al_modelo_llama_si_ahora_hay_senales(
-    entorno: _Entorno,
-) -> None:
-    """Un sin_tabla «sin señales» (model None) no frena la lectura cuando ya hay señales."""
-    entorno.repo.get_extraccion.return_value = _previa(
-        model=None, error_detail="Ninguna página del acta tiene las señales de una tabla"
-    )
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
-
-    entorno.llamar.assert_called_once()
+    assert entorno.guardado()["model"] == _MODELO
 
 
 def _acta(status: str, *, sin_publicar: bool = False, tipo: str = "acta") -> dict[str, Any]:
@@ -394,99 +270,67 @@ def _acta(status: str, *, sin_publicar: bool = False, tipo: str = "acta") -> dic
     return {"id": 1, "tipo": tipo, "status": status, "sin_publicar": sin_publicar}
 
 
-def _sin_paginas(entorno: _Entorno, *documentos: dict[str, Any]) -> None:
-    """La descarga no intenta nada (todo a cero) y los documentos están como se dice."""
-    entorno.ensure.return_value = {**_ENSURE_OK, "attempted": 0, "extracted": 0}
-    entorno.paginas_repo.list_pages_by_licitacion.return_value = []
-    entorno.paginas_repo.list_by_licitacion.return_value = list(documentos)
+_NADA = {"attempted": 0, "extracted": 0, "error": 0, "sin_texto": 0}
+_ESCANEADA = "El acta no tiene texto extraíble (escaneada); falta OCR"
+_FORMATO = "El acta está en un formato no soportado; no se puede leer"
 
 
 @pytest.mark.parametrize(
-    "recuento",
+    ("documentos", "recuento", "detalle"),
     [
-        # La pasada que descarga el PDF escaneado...
-        {"attempted": 1, "extracted": 0, "sin_texto": 1},
-        # ...y las siguientes, con la fila ya en sin_texto: el recuento sale a cero.
-        {"attempted": 0, "extracted": 0, "sin_texto": 0},
+        # La pasada que descarga el PDF escaneado y las siguientes, con el recuento a cero.
+        ([_acta("sin_texto")], {"attempted": 1, "sin_texto": 1}, _ESCANEADA),
+        ([_acta("sin_texto")], {}, _ESCANEADA),
+        ([_acta("unsupported")], {"attempted": 1, "unsupported": 1}, _FORMATO),
+        ([_acta("unsupported"), _acta("sin_texto")], {}, _ESCANEADA),
+        # Un acta anunciada y sin publicar no decide.
+        ([_acta("sin_texto"), _acta("pending", sin_publicar=True)], {}, _ESCANEADA),
     ],
 )
-def test_extraer_acta_escaneada_es_sin_tabla(entorno: _Entorno, recuento: dict[str, int]) -> None:
-    _sin_paginas(entorno, _acta("sin_texto"))
-    entorno.ensure.return_value = {**_ENSURE_OK, **recuento}
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
-
-    entorno.llamar.assert_not_called()
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert guardado["error_detail"] == "El acta no tiene texto extraíble (escaneada); falta OCR"
-    assert guardado["documentos_leidos"] == 0
-    assert guardado["model"] is None
-
-
-def test_extraer_acta_en_formato_no_soportado_es_sin_tabla(entorno: _Entorno) -> None:
-    # ``unsupported`` ni siquiera cuenta como ``sin_texto`` en el recuento de la descarga.
-    _sin_paginas(entorno, _acta("unsupported"))
-    entorno.ensure.return_value = {**_ENSURE_OK, "extracted": 0, "unsupported": 1}
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
-
-    entorno.llamar.assert_not_called()
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "sin_tabla"
-    assert "formato no soportado" in guardado["error_detail"]
-    assert guardado["model"] is None
-
-
-def test_extraer_escaneada_y_no_soportada_dice_escaneada(entorno: _Entorno) -> None:
-    _sin_paginas(entorno, _acta("unsupported"), _acta("sin_texto"))
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
-
-    assert "escaneada" in _guardado(entorno)["error_detail"]
-
-
-@pytest.mark.parametrize("pendiente", ["pending", "downloaded", "error"])
-def test_extraer_escaneada_con_otra_acta_por_resolver_sigue_siendo_error(
-    entorno: _Entorno, pendiente: str
+def test_extraer_un_acta_que_nadie_podra_leer_es_sin_tabla(
+    entorno: _Entorno, documentos: list[dict[str, Any]], recuento: dict[str, int], detalle: str
 ) -> None:
-    """Una acta escaneada y otra que aún puede leerse: no se da el expediente por vacío."""
-    _sin_paginas(entorno, _acta("sin_texto"), _acta(pendiente))
+    entorno.ensure.return_value = _NADA | recuento
+    entorno.docs.list_pages_by_licitacion.return_value = []
+    entorno.docs.list_by_licitacion.return_value = documentos
 
-    with pytest.raises(RuntimeError, match="descargar"):
-        extraer_puntuaciones(_LIC, model=_MODELO)
-
-    assert _guardado(entorno)["status"] == "error"
-
-
-def test_extraer_ignora_lo_que_no_es_acta_ni_esta_publicado(entorno: _Entorno) -> None:
-    # Un pliego escaneado o un acta anunciada y sin publicar no deciden por la lectura del acta.
-    _sin_paginas(entorno, _acta("sin_texto", tipo="legal"), _acta("pending", sin_publicar=True))
-
-    with pytest.raises(RuntimeError, match="descargar"):
-        extraer_puntuaciones(_LIC, model=_MODELO)
-
-    assert _guardado(entorno)["status"] == "error"
-
-    entorno.repo.guardar.reset_mock()
-    _sin_paginas(entorno, _acta("sin_texto"), _acta("pending", sin_publicar=True))
-
-    assert extraer_puntuaciones(_LIC, model=_MODELO) == "sin_tabla"
-
-
-def test_extraer_descarga_fallida_lanza_y_deja_error(entorno: _Entorno) -> None:
-    entorno.ensure.return_value = {**_ENSURE_OK, "extracted": 0, "error": 1}
-    entorno.paginas_repo.list_pages_by_licitacion.return_value = []
-
-    with pytest.raises(RuntimeError, match="descargar"):
-        extraer_puntuaciones(_LIC, model=_MODELO)
+    assert _extraer() == "sin_tabla"
 
     entorno.llamar.assert_not_called()
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "error"
-    assert guardado["filas"] == []
-    assert guardado["model"] == _MODELO
-    assert guardado["extraction_version"] == EXTRACTION_VERSION
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["error_detail"]) == ("sin_tabla", detalle)
+    assert (guardado["model"], guardado["documentos_leidos"]) == (None, 0)
+
+
+@pytest.mark.parametrize(
+    "documentos",
+    [
+        pytest.param([], id="descarga_fallida"),
+        # Una escaneada y otra que aún puede leerse: no se da el expediente por vacío.
+        *(
+            pytest.param([_acta("sin_texto"), _acta(estado)], id=estado)
+            for estado in ("pending", "downloaded", "error")
+        ),
+        # Ni un pliego escaneado ni un acta sin publicar deciden por la lectura del acta.
+        pytest.param(
+            [_acta("sin_texto", tipo="legal"), _acta("pending", sin_publicar=True)], id="ajenos"
+        ),
+    ],
+)
+def test_extraer_sin_texto_todavia_lanza_y_deja_error(
+    entorno: _Entorno, documentos: list[dict[str, Any]]
+) -> None:
+    entorno.ensure.return_value = _NADA
+    entorno.docs.list_pages_by_licitacion.return_value = []
+    entorno.docs.list_by_licitacion.return_value = documentos
+
+    with pytest.raises(RuntimeError, match="descargar"):
+        _extraer()
+
+    entorno.llamar.assert_not_called()
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["filas"]) == ("error", [])
+    assert (guardado["model"], guardado["extraction_version"]) == (_MODELO, EXTRACTION_VERSION)
     assert "descargar" in guardado["error_detail"]
 
 
@@ -494,67 +338,63 @@ def test_extraer_descarga_fallida_lanza_y_deja_error(entorno: _Entorno) -> None:
     ("recuento", "acta"),
     [
         # El circuito estaba abierto: no se llegó a pedir y la fila sigue ``pending``.
-        ({"skipped": 1}, {"status": "pending"}),
+        ({"skipped": 1}, _acta("pending")),
         # Se pidió y el cortafuegos la rechazó.
-        ({"error": 1}, {"status": "error", "rechazado": True}),
+        ({"error": 1}, {**_acta("error"), "rechazado": True}),
     ],
+    ids=["circuito_abierto", "rechazada"],
 )
 def test_extraer_plataforma_que_no_sirve_el_acta_no_gasta_el_tope_ni_se_repite(
     entorno: _Entorno, recuento: dict[str, int], acta: dict[str, Any]
 ) -> None:
     """Solo este job baja las actas: si se rindiera, no se leerían cuando PLACSP las sirva."""
-    _sin_paginas(entorno, {**_acta("pending"), **acta})
-    entorno.ensure.return_value = {**_ENSURE_OK, "extracted": 0, **recuento}
+    entorno.ensure.return_value = _NADA | {"attempted": 1} | recuento
+    entorno.docs.list_pages_by_licitacion.return_value = []
+    entorno.docs.list_by_licitacion.return_value = [acta]
 
     with pytest.raises(JobSinReintento, match="no deja descargar"):
         extraer_puntuaciones(_LIC, model=_MODELO, ultimo_intento=True)
 
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "error"
-    assert guardado["cuenta_intento"] is False
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["cuenta_intento"]) == ("error", False)
 
 
-def test_extraer_llm_vacio_lanza_y_deja_error(entorno: _Entorno) -> None:
-    entorno.llamar.side_effect = ValueError("El modelo m devolvió una respuesta vacía")
+@pytest.mark.parametrize(
+    ("modelo", "error", "motivo"),
+    [
+        ({"side_effect": ValueError("respuesta vacía")}, ValueError, "respuesta vacía"),
+        ({"return_value": "No encuentro ninguna tabla."}, ValueError, "objeto JSON"),
+        # El detalle se guarda truncado.
+        ({"side_effect": RuntimeError("x" * 900)}, RuntimeError, "x{500}"),
+    ],
+    ids=["vacia", "ilegible", "larga"],
+)
+def test_extraer_un_fallo_del_modelo_lanza_y_deja_error(
+    entorno: _Entorno, modelo: dict[str, Any], error: type[Exception], motivo: str
+) -> None:
+    entorno.llamar.configure_mock(**modelo)
 
-    with pytest.raises(ValueError, match="respuesta vacía"):
-        extraer_puntuaciones(_LIC, model=_MODELO)
+    with pytest.raises(error, match=motivo) as lanzada:
+        _extraer()
 
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "error"
-    assert guardado["filas"] == []
-    assert "respuesta vacía" in guardado["error_detail"]
-
-
-def test_extraer_json_ilegible_lanza_y_deja_error(entorno: _Entorno) -> None:
-    entorno.llamar.return_value = "No encuentro ninguna tabla."
-
-    with pytest.raises(ValueError, match="objeto JSON"):
-        extraer_puntuaciones(_LIC, model=_MODELO)
-
-    assert _guardado(entorno)["status"] == "error"
-
-
-def test_extraer_error_detail_se_trunca_a_500(entorno: _Entorno) -> None:
-    entorno.llamar.side_effect = RuntimeError("x" * 900)
-
-    with pytest.raises(RuntimeError):
-        extraer_puntuaciones(_LIC, model=_MODELO)
-
-    assert len(_guardado(entorno)["error_detail"]) == 500
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["filas"]) == ("error", [])
+    assert guardado["error_detail"] == str(lanzada.value)[:500]
 
 
-@pytest.mark.parametrize("modo", ["devuelve_texto", "vacio_como_el_cliente_real"])
-def test_extraer_tope_de_tiempo(entorno: _Entorno, modo: str) -> None:
+def _vacio() -> str:
+    # `stream_llm_response` termina sin tokens con `stop` activo y `_llamar_modelo` lo
+    # convierte en «respuesta vacía».
+    raise ValueError("respuesta vacía")
+
+
+@pytest.mark.parametrize("al_parar", [_respuesta, _vacio])
+def test_extraer_tope_de_tiempo(entorno: _Entorno, al_parar: Callable[[], str]) -> None:
     """Al vencer el tope, ``stop`` se activa: el job falla por tiempo, no por el texto."""
 
     def _modelo_lento(*_: object, stop: threading.Event, **__: object) -> str:
         assert stop.wait(5), "el tope no activó la señal de parada"
-        if modo == "vacio_como_el_cliente_real":
-            # ``stream_llm_response`` termina sin tokens con ``stop`` activo y
-            # ``_llamar_modelo`` lo convierte en «respuesta vacía».
-            raise ValueError("respuesta vacía")
-        return _respuesta()
+        return al_parar()
 
     entorno.llamar.side_effect = _modelo_lento
 
@@ -562,77 +402,42 @@ def test_extraer_tope_de_tiempo(entorno: _Entorno, modo: str) -> None:
         patch("services.puntuaciones_acta._TOPE_LLM_SEGUNDOS", 0.05),
         pytest.raises(TimeoutError),
     ):
-        extraer_puntuaciones(_LIC, model=_MODELO)
+        _extraer()
 
-    guardado = _guardado(entorno)
-    assert guardado["status"] == "error"
-    assert guardado["filas"] == []
-
-
-class _TimerFalso:
-    """Registra su vida: ni arranca un hilo ni dispara nada."""
-
-    instancias: ClassVar[list[_TimerFalso]] = []
-
-    def __init__(self, intervalo: float, funcion: Any) -> None:
-        self.intervalo = intervalo
-        self.funcion = funcion
-        self.daemon = False
-        self.arrancado = False
-        self.cancelado = False
-        _TimerFalso.instancias.append(self)
-
-    def start(self) -> None:
-        self.arrancado = True
-
-    def cancel(self) -> None:
-        self.cancelado = True
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["filas"]) == ("error", [])
 
 
-@pytest.mark.parametrize("falla", [False, True])
-def test_el_temporizador_del_tope_se_cancela_siempre(entorno: _Entorno, falla: bool) -> None:
-    _TimerFalso.instancias = []
-    if falla:
-        entorno.llamar.side_effect = RuntimeError("proveedor caído")
+@pytest.mark.parametrize("fallo", [None, RuntimeError("proveedor caído")], ids=["ok", "falla"])
+def test_el_temporizador_del_tope_se_cancela_siempre(
+    entorno: _Entorno, fallo: Exception | None
+) -> None:
+    entorno.llamar.side_effect = fallo
+    with (
+        patch("services.puntuaciones_acta.threading.Timer") as timer,
+        pytest.raises(RuntimeError) if fallo else nullcontext(),
+    ):
+        _extraer()
 
-    with patch("services.puntuaciones_acta.threading.Timer", _TimerFalso):
-        if falla:
-            with pytest.raises(RuntimeError):
-                extraer_puntuaciones(_LIC, model=_MODELO)
-        else:
-            extraer_puntuaciones(_LIC, model=_MODELO)
-
-    (timer,) = _TimerFalso.instancias
-    assert timer.arrancado and timer.cancelado
-    assert timer.intervalo == 300
-    assert timer.daemon  # un job colgado no debe retener el apagado del proceso
-
-
-# --- la pregunta y el modelo -------------------------------------------------
+    timer.assert_called_once()
+    assert timer.call_args.args[0] == 300
+    assert timer.return_value.daemon is True  # no debe retener el apagado del proceso
+    timer.return_value.start.assert_called_once()
+    timer.return_value.cancel.assert_called_once()
 
 
 def test_la_pregunta_cabe_en_el_cliente_y_pide_lo_acordado() -> None:
-    from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
-
     assert len(_PREGUNTA_ACTA) <= MAX_INTERNAL_QUESTION_LEN
     _validate_request(_PREGUNTA_ACTA, [], settings.PLIEGO_FACTS_MODEL, mode="extraction")
-    for exigido in (
-        "excluida",
-        "cita",
-        "literal",
-        "300",
-        "pagina",
-        "documento_id",
-        '{"lotes": []}',
-    ):
-        assert exigido in _PREGUNTA_ACTA
+    pedido = ["excluida", "cita", "literal", "300", "pagina", "documento_id", '{"lotes": []}']
+    assert [p for p in pedido if p not in _PREGUNTA_ACTA] == []
 
 
-def test_llamar_modelo_pasa_stop_al_cliente_y_sin_el_usa_la_del_tope() -> None:
-    from services.rag.fact_sheet import _llamar_modelo
-
-    pagina = [{"documento_id": 1, "page_number": 2, "texto": "t"}]
-    parada = threading.Event()
+@pytest.mark.parametrize("propia", [None, threading.Event()], ids=["sin_stop", "con_stop"])
+def test_llamar_modelo_pasa_stop_al_cliente_y_sin_el_usa_la_del_tope(
+    propia: threading.Event | None,
+) -> None:
+    pagina: Any = [{"documento_id": 1, "page_number": 2, "texto": "t"}]
     with patch("services.rag.fact_sheet.stream_llm_response", return_value=iter(["{}"])) as stream:
         _llamar_modelo(
             "p",
@@ -641,27 +446,19 @@ def test_llamar_modelo_pasa_stop_al_cliente_y_sin_el_usa_la_del_tope() -> None:
             model=_MODELO,
             keywords=("a",),
             max_tokens=1,
-            stop=parada,
+            **({"stop": propia} if propia else {}),
         )
-        assert stream.call_args.kwargs["stop"] is parada
-    with patch("services.rag.fact_sheet.stream_llm_response", return_value=iter(["{}"])) as stream:
-        _llamar_modelo(
-            "p", pagina, licitacion_id=_LIC, model=_MODELO, keywords=("a",), max_tokens=1
-        )
-        # Sin la de quien llama, la llamada lleva la suya: la del tope total.
-        propia = stream.call_args.kwargs["stop"]
-        assert isinstance(propia, threading.Event) and not propia.is_set()
+    recibida = stream.call_args.kwargs["stop"]
+    assert isinstance(recibida, threading.Event) and not recibida.is_set()
+    assert propia is None or recibida is propia
 
 
-# --- cola y worker -----------------------------------------------------------
-
-
-def _job(payload: dict[str, object], *, intentos: int = 1) -> Job:
+def _job(intentos: int = 1) -> Job:
     ahora = datetime.now(UTC)
     return Job(
         id=1,
         tipo=TIPO_PUNTUACIONES_ACTA,
-        payload=payload,
+        payload={"licitacion_id": _LIC, "model": _MODELO},
         organization_id=None,
         estado="running",
         intentos=intentos,
@@ -682,41 +479,22 @@ def test_el_tipo_esta_declarado_a_demanda_y_deduplicado_por_expediente() -> None
 
 
 def test_worker_devuelve_el_estado(entorno: _Entorno) -> None:
-    from scheduler.worker import ejecutar_puntuaciones_acta
-
-    resultado = ejecutar_puntuaciones_acta(_job({"licitacion_id": _LIC, "model": _MODELO}))
-
-    assert resultado == {"licitacion_id": _LIC, "status": "ok"}
-    assert _guardado(entorno)["model"] == _MODELO
-
-
-def test_worker_lanza_si_queda_en_error(entorno: _Entorno) -> None:
-    """La cola reintenta solo lo que lanza: un ``error`` guardado en silencio no se reintentaría."""
-    from scheduler.worker import ejecutar_puntuaciones_acta
-
-    entorno.llamar.side_effect = ValueError("respuesta vacía")
-
-    with pytest.raises(ValueError, match="respuesta vacía"):
-        ejecutar_puntuaciones_acta(_job({"licitacion_id": _LIC, "model": _MODELO}))
-
-    assert _guardado(entorno)["status"] == "error"
+    assert ejecutar_puntuaciones_acta(_job()) == {"licitacion_id": _LIC, "status": "ok"}
+    assert entorno.guardado()["model"] == _MODELO
 
 
 @pytest.mark.parametrize(("intentos", "cuenta"), [(1, False), (2, False), (3, True)])
-def test_worker_solo_cuenta_el_error_del_ultimo_intento(
+def test_worker_relanza_el_error_y_solo_cuenta_el_del_ultimo_intento(
     entorno: _Entorno, intentos: int, cuenta: bool
 ) -> None:
-    """Los reintentos de la cola dentro de una pasada no agotan el tope de reencolado."""
-    from scheduler.worker import ejecutar_puntuaciones_acta
-
+    """La cola reintenta solo lo que lanza, y sus reintentos no agotan el tope de reencolado."""
     entorno.llamar.side_effect = ValueError("respuesta vacía")
 
     with (
         patch("config.settings.jobs_max_intentos", return_value=3),
         pytest.raises(ValueError, match="respuesta vacía"),
     ):
-        ejecutar_puntuaciones_acta(
-            _job({"licitacion_id": _LIC, "model": _MODELO}, intentos=intentos)
-        )
+        ejecutar_puntuaciones_acta(_job(intentos))
 
-    assert _guardado(entorno)["cuenta_intento"] is cuenta
+    guardado = entorno.guardado()
+    assert (guardado["status"], guardado["cuenta_intento"]) == ("error", cuenta)

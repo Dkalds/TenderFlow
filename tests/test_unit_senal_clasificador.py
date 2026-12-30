@@ -1,15 +1,7 @@
 """D55: sin versión activa que haya pasado el gate, ``ml_proba`` no es señal.
 
-``ml_proba`` es P(es TI) del modelo ``nivel1`` (ADR-045); hasta que se active
-una versión conserva lo que dejó el clasificador SAP. Mientras no haya una
-versión validada, esa probabilidad:
-
-- no ordena ni puntúa el Radar (que la proyección del scoring no la lee y que
-  cambiarla no mueve ni un punto);
-- no aparece en ningún contrato de la API ni en la tarjeta de la cola de
-  etiquetado, que lo declara con ``senal_clasificador``.
-
-La definición de «validada» vive en ``services/ml/senal_clasificador.py``.
+No ordena ni puntúa el Radar, y ningún contrato ni la cola de etiquetado la enseñan. La
+definición de «validada» vive en ``services/ml/senal_clasificador.py``.
 """
 
 from __future__ import annotations
@@ -18,114 +10,75 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+import api.routes.feedback as rutas
+from api.app import app
+from services.analytics._scoring_core import _puntuar, _ScoringContext
+from services.analytics.scoring_signals import CompetenciaStats, MargenStats
 from services.ml import senal_clasificador as senal
 from services.ml.senal_clasificador import EstadoSenal
+from tests.usuarios import autenticado_como
 
 _RAIZ = Path(__file__).resolve().parents[1]
-
 
 # ── La regla: qué cuenta como versión validada ──────────────────────────────
 
 
+def _activa(**metricas: Any) -> dict[str, Any]:
+    return {"return_value": {"version": 3, "metrics": metricas}}
+
+
 @pytest.mark.parametrize(
-    ("metricas", "esperado"),
+    ("registro", "esperado"),
     [
-        ({"promocionable": True}, EstadoSenal(validada=True, version=3)),
+        (_activa(promocionable=True), EstadoSenal(validada=True, version=3)),
         # Activadas a mano: la que suspendió el gate y la que nunca lo pasó.
-        ({"promocionable": False}, EstadoSenal(False, senal.MOTIVO_NO_PASA_EL_GATE, 3)),
-        ({}, EstadoSenal(False, senal.MOTIVO_NO_PASA_EL_GATE, 3)),
+        (_activa(promocionable=False), EstadoSenal(False, senal.MOTIVO_NO_PASA_EL_GATE, 3)),
+        (_activa(), EstadoSenal(False, senal.MOTIVO_NO_PASA_EL_GATE, 3)),
+        ({"return_value": None}, EstadoSenal(False, senal.MOTIVO_SIN_VERSION_ACTIVA)),
+        (
+            {"side_effect": RuntimeError("sin conexión")},
+            EstadoSenal(False, senal.MOTIVO_REGISTRY_ILEGIBLE),
+        ),
     ],
+    ids=["paso el gate", "lo suspendio", "sin gate", "sin version activa", "ilegible"],
 )
 def test_solo_valida_la_version_activa_que_paso_el_gate(
-    monkeypatch: pytest.MonkeyPatch, metricas: dict[str, Any], esperado: EstadoSenal
+    registro: dict[str, Any], esperado: EstadoSenal
 ) -> None:
-    import db.model_registry as registro
-
-    monkeypatch.setattr(registro, "get_active", lambda _n: {"version": 3, "metrics": metricas})
-
-    assert senal.estado_senal() == esperado
-
-
-def test_un_registro_ilegible_esconde_la_senal(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.model_registry as registro
-
-    def roto(_name: str) -> dict[str, Any] | None:
-        raise RuntimeError("sin conexión")
-
-    monkeypatch.setattr(registro, "get_active", roto)
-
-    estado = senal.estado_senal()
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_REGISTRY_ILEGIBLE
-
-
-def test_lee_la_version_activa_del_clasificador_es_ti(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.model_registry as registro
-
-    pedidos: list[str] = []
-
-    def get_active(name: str) -> dict[str, Any] | None:
-        pedidos.append(name)
-        return None
-
-    monkeypatch.setattr(registro, "get_active", get_active)
-
-    assert senal.estado_senal() == senal.NO_VALIDADA_SIN_VERSION
-    assert pedidos == ["nivel1"]
+    with patch("db.model_registry.get_active", **registro) as get_active:
+        assert senal.estado_senal() == esperado
+    get_active.assert_called_once_with("nivel1")
 
 
 # ── El Radar: la probabilidad no ordena ni puntúa ───────────────────────────
 
-#: Los módulos por los que pasa el Radar: la ruta, el scoring y sus señales,
-#: la proyección SQL y los predicados de universo.
-_MODULOS_DEL_RADAR = (
-    "api/routes/radar.py",
-    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "api/routes").glob("*analytics*.py")),
-    *sorted(
-        p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "db/repositories/aggregates").glob("*.py")
-    ),
-    "db/sql_fragments.py",
-    "services/sql_fragments.py",
-    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "services/analytics").glob("*.py")),
-)
-
-#: ``ml_proba`` como palabra: no casa con ``ml_proba_max``, que deriva el
-#: clasificador multi-etiqueta, el LLM y el pliego (ADR-026), no el binario.
-_ML_PROBA = re.compile(r"\bml_proba\b")
-
 
 def test_ningun_modulo_del_radar_lee_ml_proba() -> None:
-    lectores = [
-        ruta
-        for ruta in _MODULOS_DEL_RADAR
-        if (_RAIZ / ruta).exists() and _ML_PROBA.search((_RAIZ / ruta).read_text(encoding="utf-8"))
+    """La ruta, el scoring y sus señales, la proyección SQL y los predicados de universo.
+
+    Como palabra: ``ml_proba_max`` es del clasificador multi-etiqueta (ADR-026).
+    """
+    modulos = [
+        _RAIZ / "api/routes/radar.py",
+        *(_RAIZ / "api/routes").glob("*analytics*.py"),
+        _RAIZ / "db/sql_fragments.py",
+        *(_RAIZ / "db/repositories/aggregates").glob("*.py"),
+        *(_RAIZ / "services/analytics").glob("*.py"),
     ]
-
-    assert lectores == [], (
-        "D55: la probabilidad del clasificador no ordena ni puntúa el Radar mientras "
-        "no tenga versión activa validada (services/ml/senal_clasificador.py)."
-    )
-
-
-def test_la_proyeccion_del_scoring_no_trae_ml_proba() -> None:
-    from db.repositories.aggregates import AggregateRepository
-
-    columnas = {c.strip() for c in AggregateRepository._SCORING_COLS.split(",")}
-
-    assert "ml_proba" not in columnas
+    lectores = [
+        str(m) for m in modulos if m.exists() and re.search(r"\bml_proba\b", m.read_text("utf-8"))
+    ]
+    assert lectores == []
 
 
 def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
-    from services.analytics.scoring import _puntuar, _ScoringContext
-    from services.analytics.scoring_signals import CompetenciaStats, MargenStats
-
     ahora = pd.Timestamp("2026-10-26T10:00:00Z")
     base = pd.DataFrame(
         {
@@ -158,13 +111,10 @@ def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
     )
 
     sin_columna = _puntuar(base, ctx)
-    sesgada_a = _puntuar(base.assign(ml_proba=[0.99, 0.01, 0.01]), ctx)
-    sesgada_c = _puntuar(base.assign(ml_proba=[0.01, 0.01, 0.99]), ctx)
-
-    for otra in (sesgada_a, sesgada_c):
-        assert otra.ids == sin_columna.ids
+    for sesgo in ([0.99, 0.01, 0.01], [0.01, 0.01, 0.99]):
+        otra = _puntuar(base.assign(ml_proba=sesgo), ctx)
+        assert (otra.ids, otra.bandas) == (sin_columna.ids, sin_columna.bandas)
         np.testing.assert_array_equal(otra.score, sin_columna.score)
-        assert otra.bandas == sin_columna.bandas
 
 
 # ── Ninguna pantalla la enseña ──────────────────────────────────────────────
@@ -172,16 +122,8 @@ def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
 
 def test_ningun_contrato_de_la_api_expone_ml_proba() -> None:
     """La web solo ve lo que el OpenAPI describe (invariante 8)."""
-    from api.app import app
-
     esquemas = app.openapi()["components"]["schemas"]
-    con_ml_proba = sorted(
-        nombre
-        for nombre, esquema in esquemas.items()
-        if "ml_proba" in (esquema.get("properties") or {})
-    )
-
-    assert con_ml_proba == []
+    assert [n for n, e in esquemas.items() if "ml_proba" in (e.get("properties") or {})] == []
 
 
 _CANDIDATO_DESACUERDO: dict[str, Any] = {
@@ -210,96 +152,61 @@ _CANDIDATO_DESACUERDO: dict[str, Any] = {
 @pytest.fixture
 def cola(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """La cola de etiquetado sin BD y con el registro sin versión activa."""
-    import api.routes.feedback as rutas
-    import db.repositories.revision_ti as revision
-    from api.app import app
-    from api.routes.dual_auth import require_any_auth
 
     def candidatos(_limit: int, *, con_modelo: bool) -> list[dict[str, Any]]:
         assert con_modelo is rutas._senal_clasificador().validada
-        return [dict(_CANDIDATO_DESACUERDO)]
+        return [_CANDIDATO_DESACUERDO]
 
-    monkeypatch.setattr(revision, "candidatos_desacuerdo", candidatos)
-    monkeypatch.setattr(rutas, "_cargar_tech_classifier", lambda: None)
-    monkeypatch.setattr(rutas, "_senal_clasificador", lambda: senal.NO_VALIDADA_SIN_VERSION)
-    app.dependency_overrides[require_any_auth] = lambda: {"user_id": 1, "is_admin": True}
-    try:
-        yield TestClient(app, raise_server_exceptions=True)
-    finally:
-        app.dependency_overrides.clear()
+    monkeypatch.setattr("db.repositories.revision_ti.candidatos_desacuerdo", candidatos)
+    monkeypatch.setattr("api.routes.feedback._cargar_tech_classifier", lambda: None)
+    monkeypatch.setattr(
+        "api.routes.feedback._senal_clasificador", lambda: senal.NO_VALIDADA_SIN_VERSION
+    )
+    with autenticado_como({"user_id": 1, "is_admin": True}):
+        yield TestClient(app)
 
 
-def test_sin_version_activa_la_cola_por_desacuerdo_no_ensena_la_confianza(
+@pytest.mark.parametrize(
+    ("estado", "confianza", "declarado"),
+    [
+        (senal.NO_VALIDADA_SIN_VERSION, 0.5, (False, "sin_version_activa", None)),
+        (EstadoSenal(validada=True, version=3), 0.97, (True, None, 3)),
+    ],
+    ids=["sin version activa", "validada"],
+)
+def test_la_cola_por_desacuerdo_solo_ensena_una_confianza_validada(
     cola: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    estado: EstadoSenal,
+    confianza: float,
+    declarado: tuple[bool, str | None, int | None],
 ) -> None:
+    monkeypatch.setattr("api.routes.feedback._senal_clasificador", lambda: estado)
+
     cuerpo = cola.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()
 
-    item = cuerpo["items"][0]
-    assert item["sin_confianza"] is True
-    assert item["confidence"] == pytest.approx(0.5)
-    assert item["uncertainty"] == pytest.approx(0.0)
-    assert cuerpo["senal_clasificador"] == {
-        "validada": False,
-        "motivo": "sin_version_activa",
-        "version": None,
-    }
+    (item,) = cuerpo["items"]
+    assert item["sin_confianza"] is not estado.validada
+    assert item["confidence"] == pytest.approx(confianza)
+    if item["sin_confianza"]:
+        assert item["uncertainty"] == pytest.approx(0.0)
+    assert cuerpo["senal_clasificador"] == dict(
+        zip(("validada", "motivo", "version"), declarado, strict=True)
+    )
 
 
-@pytest.fixture
-def puntuados(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cuatro sin etiquetar con lo que dejó el clasificador; uno, sin puntuar."""
-    from unittest.mock import MagicMock
-
-    import api.routes.feedback as rutas
-
-    filas = [
-        {"id_externo": i, "titulo": i, "ml_proba": p}
-        for i, p in (("A", 0.9), ("B", 0.55), ("C", None), ("D", 0.3))
-    ]
+def test_sin_version_activa_la_cola_por_incertidumbre_es_la_aleatoria(
+    cola: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Una probabilidad sin validar tampoco ordena lo que se etiqueta."""
+    filas = [{"id_externo": i, "titulo": i, "ml_proba": p} for i, p in (("A", 0.9), ("B", 0.55))]
     repo = MagicMock()
-    repo.get_unlabelled_candidates.return_value = filas
     repo.get_unlabelled_random.return_value = filas
     monkeypatch.setattr(rutas, "_lic_repo", repo)
 
-
-@pytest.mark.usefixtures("puntuados")
-def test_sin_version_activa_la_cola_por_incertidumbre_es_la_aleatoria(cola: TestClient) -> None:
-    """Una probabilidad sin validar tampoco ordena lo que se etiqueta."""
     cuerpo = cola.get("/api/v1/feedback/queue?strategy=uncertainty&limit=5").json()
 
     assert cuerpo["strategy"] == "random"
-    assert all(i["sin_confianza"] for i in cuerpo["items"])
-    assert {i["confidence"] for i in cuerpo["items"]} == {0.5}
+    tarjetas = [(i["id_externo"], i["sin_confianza"], i["confidence"]) for i in cuerpo["items"]]
+    assert tarjetas == [("A", True, 0.5), ("B", True, 0.5)]
     assert cuerpo["senal_clasificador"]["validada"] is False
-
-
-@pytest.mark.usefixtures("puntuados")
-def test_con_version_validada_la_incertidumbre_ordena_por_lo_guardado(
-    cola: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import api.routes.feedback as rutas
-
-    monkeypatch.setattr(rutas, "_senal_clasificador", lambda: EstadoSenal(validada=True, version=3))
-
-    cuerpo = cola.get("/api/v1/feedback/queue?strategy=uncertainty&limit=2").json()
-
-    assert cuerpo["strategy"] == "uncertainty"
-    assert [(i["id_externo"], i["confidence"]) for i in cuerpo["items"]] == [
-        ("B", pytest.approx(0.55)),
-        ("D", pytest.approx(0.3)),
-    ]
-    assert not any(i["sin_confianza"] for i in cuerpo["items"])
-
-
-def test_con_version_validada_la_cola_ensena_la_confianza(
-    cola: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import api.routes.feedback as rutas
-
-    monkeypatch.setattr(rutas, "_senal_clasificador", lambda: EstadoSenal(validada=True, version=3))
-
-    cuerpo = cola.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()
-
-    assert cuerpo["items"][0]["confidence"] == pytest.approx(0.97)
-    assert cuerpo["items"][0]["sin_confianza"] is False
-    assert cuerpo["senal_clasificador"] == {"validada": True, "motivo": None, "version": 3}

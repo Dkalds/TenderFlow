@@ -3,12 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
 import { rutaHubCpv } from "@/lib/slug";
 import { descripcionDivision } from "../_components/hub-cpv";
 import { cn } from "@/lib/utils";
 import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../_components/banda-pagina";
 import { CierrePublico } from "../_components/cierre-publico";
+import { JsonLd } from "../_components/json-ld";
 import { RankingHubs } from "../_components/ranking-hubs";
 
 /**
@@ -70,12 +71,7 @@ export default async function IndiceCpv() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd("Licitaciones por código CPV", entradas)]),
-        }}
-      />
+      <JsonLd datos={[migasJsonLd(migas), listaJsonLd("Licitaciones por código CPV", entradas)]} />
 
       <BandaPagina titulo="Licitaciones por código CPV">
         <EntradaBanda>

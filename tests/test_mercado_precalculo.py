@@ -13,7 +13,8 @@ from typing import Any
 
 import pytest
 
-from db.database import connect, now_utc_iso
+from db.database import connect
+from db.kpi_precompute import compute_and_persist_snapshots
 from services.analytics import (
     forecast_svc,
     geography,
@@ -27,6 +28,8 @@ from services.licitaciones import TOTAL_LISTADO, total_del_listado
 from services.ml import pricing_scenarios
 from services.precalculo import Precalculo, filas_precalculadas
 from shared.dto import FiltrosLicitacion
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar
 
 PIEZAS = (
     geography.GEOGRAFIA,
@@ -63,31 +66,34 @@ def _insertar(id_externo: str, i: int, *, ccaa: str) -> None:
     # Meses cerrados y seguidos: la previsión necesita una serie, no un punto.
     publicada = (ahora.replace(day=15) - timedelta(days=30 * (i % 12 + 1))).date().isoformat()
     vence = (ahora + timedelta(days=30 + i)).date().isoformat()
-    cpv = ("72000000", "48000000", "72220000")[i % 3]
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fuente, organo_contratacion, cpv, "
-            "ccaa, provincia, tecnologia, tipo_contrato, importe, importe_tipo, "
-            "importe_base_sin_iva, estado, fecha_publicacion, fecha_fin, fecha_extraccion) VALUES (%s, 'Soporte SAP FI', "
-            "'placsp', %s, %s, %s, %s, 'SAP', '2', %s, 'sin_iva', 100000, 'ADJ', %s, %s, %s)",
-            (
-                id_externo,
-                f"Órgano {i % 4}",
-                cpv,
-                ccaa,
-                ccaa,
-                100_000.55 + i,
-                publicada,
-                vence,
-                now_utc_iso(),
-            ),
-        )
-        c.execute(
-            "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, importe_adjudicado, "
-            "fecha_adjudicacion, n_ofertas_recibidas, fecha_extraccion) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (id_externo, "Alfa SA", "A58818501", 70_000.25 + i, publicada, 3, now_utc_iso()),
-        )
+    sembrar_licitacion(
+        id_externo,
+        "Soporte SAP FI",
+        organo_contratacion=f"Órgano {i % 4}",
+        cpv=("72000000", "48000000", "72220000")[i % 3],
+        ccaa=ccaa,
+        provincia=ccaa,
+        tecnologia="SAP",
+        tipo_contrato="2",
+        importe=100_000.55 + i,
+        importe_tipo="sin_iva",
+        importe_base_sin_iva=100_000,
+        estado="ADJ",
+        fecha_publicacion=publicada,
+        fecha_limite=None,
+        fecha_fin=vence,
+        fecha_extraccion=ahora.isoformat(),
+    )
+    insertar(
+        "adjudicaciones",
+        licitacion_id=id_externo,
+        nombre="Alfa SA",
+        nif="A58818501",
+        importe_adjudicado=70_000.25 + i,
+        fecha_adjudicacion=publicada,
+        n_ofertas_recibidas=3,
+        fecha_extraccion=ahora.isoformat(),
+    )
 
 
 @pytest.fixture
@@ -97,14 +103,7 @@ def corpus(tmp_db):
 
 
 def _precalcular() -> None:
-    from db.kpi_precompute import compute_and_persist_snapshots
-
     compute_and_persist_snapshots(filas_precalculadas((*PIEZAS, trends.TENDENCIAS)))
-
-
-def _fechar(computed_at: datetime) -> None:
-    with connect() as c:
-        c.execute("UPDATE kpi_snapshots SET computed_at = %s", (computed_at.isoformat(),))
 
 
 @pytest.mark.parametrize("pieza", PIEZAS, ids=lambda p: p.metrica)
@@ -175,7 +174,9 @@ def test_la_prevision_de_otro_mes_no_vale(corpus, monkeypatch) -> None:
 
 def test_un_snapshot_caducado_se_calcula(corpus) -> None:
     _precalcular()
-    _fechar(datetime.now(UTC) - timedelta(hours=13))
+    hace_13_horas = (datetime.now(UTC) - timedelta(hours=13)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE kpi_snapshots SET computed_at = %s", (hace_13_horas,))
     _insertar("NUEVA", 0, ccaa="Madrid")
 
     assert VISTAS["total"]() == 25
@@ -189,7 +190,7 @@ def test_los_escenarios_de_precio_leen_el_historico_una_vez(corpus, monkeypatch)
     _precalcular()
 
     def _no(*_a: Any, **_kw: Any) -> Any:
-        raise AssertionError("se volvió a leer el histórico")
+        pytest.fail("se volvió a leer el histórico")
 
     monkeypatch.setattr(pricing_scenarios.PricingRepository, "load_history", _no)
     assert pricing_scenarios.get_price_scenarios("MP-0") == en_vivo

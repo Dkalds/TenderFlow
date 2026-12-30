@@ -14,8 +14,9 @@ from datetime import date
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from services.normalization import fold_text
 from services.precalculo import Precalculo
 
@@ -85,19 +86,6 @@ class OrganosResult(BaseModel):
     treemap_breakdown: list[TreemapItem] = Field(default_factory=list)
 
 
-def _to_repo_filters(filters: OrganosFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        estado=filters.estado,
-        importe_min=filters.importe_min,
-        solo_abiertas=filters.solo_abiertas,
-        q=filters.q,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -112,7 +100,7 @@ def get_organos(filters: OrganosFilters) -> OrganosResult:
 
 def _calcular_organos(filters: OrganosFilters) -> OrganosResult:
     log.info("analytics_organos_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
     q_folded = fold_text(filters.organo_q) if filters.organo_q else None
 
     total, total_organos, importe_total = _repo.organos_totales(repo_filters, q_folded=q_folded)
@@ -124,28 +112,24 @@ def _calcular_organos(filters: OrganosFilters) -> OrganosResult:
     # calcula sobre él aunque el caller pida un limit menor.
     ranking = _repo.organos_ranking(repo_filters, q_folded=q_folded, limit=max(filters.limit, 10))
 
-    concentracion_top10 = sum(int(r["count"]) for r in ranking[:10]) / total * 100 if total else 0.0
+    concentracion_top10 = sum(r["count"] for r in ranking[:10]) / total * 100
 
     organos = [
         OrganoEntry(
-            organo_contratacion=str(r["organo_contratacion"]),
-            count=int(r["count"]),
-            importe=float(r["importe"] or 0),
-            pct=round(int(r["count"]) / total * 100, 2),
-            ccaa=r.get("ccaa_mode"),
-            organo_id=r.get("organo_id"),
-            dir3=r.get("dir3"),
-            url_perfil=r.get("url_perfil"),
+            organo_contratacion=r["organo_contratacion"],
+            count=r["count"],
+            importe=r["importe"],
+            pct=round(r["count"] / total * 100, 2),
+            ccaa=r["ccaa_mode"],
+            organo_id=r["organo_id"],
+            dir3=r["dir3"],
+            url_perfil=r["url_perfil"],
         )
         for r in ranking[: filters.limit]
     ]
 
     treemap_breakdown = [
-        TreemapItem(
-            organo=str(r["organo"]),
-            tipo_contrato=str(r["tipo_contrato"]),
-            importe=float(r["importe"]),
-        )
+        TreemapItem(**r)
         for r in _repo.organos_treemap(repo_filters, q_folded=q_folded, top_organos=30)
     ]
 

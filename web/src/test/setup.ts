@@ -1,4 +1,16 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach, vi } from "vitest";
+
+// Ningún test hereda del anterior el `fetch`, el entorno o el reloj doblados, los `spyOn` ni las
+// llamadas de los `vi.fn` (lo que devuelven sí se conserva). Este gancho se registra el primero y
+// por eso corre el último: lo montado se desmonta todavía con sus dobles puestos.
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 // Node 22+ ships a native `globalThis.localStorage` (Web Storage API) that,
 // without `--localstorage-file <path>`, exposes getItem/setItem but not

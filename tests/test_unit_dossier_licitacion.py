@@ -97,18 +97,14 @@ def test_bloque_checklist_nombra_la_plataforma_de_las_condiciones():
     assert "condiciones oficiales (PSCP)" in bloque.procedencia
 
 
-def test_bloque_checklist_sin_requisitos_se_omite_con_nota():
-    bloque = _bloque_checklist(_checklist(total_requisitos=0, familias=[]))
+def test_un_bloque_sin_datos_se_omite_con_nota():
+    checklist = _bloque_checklist(_checklist(total_requisitos=0, familias=[]))
+    historial = _bloque_historial(HistorialPropio(licitacion_id="EXP-1", identidad_conocida=False))
 
-    assert not bloque.filas
-    assert "requisitos" in bloque.nota_vacio
-
-
-def test_bloque_historial_sin_nif_lo_dice():
-    bloque = _bloque_historial(HistorialPropio(licitacion_id="EXP-1", identidad_conocida=False))
-
-    assert not bloque.filas
-    assert "NIF" in bloque.nota_vacio
+    assert not checklist.filas
+    assert "requisitos" in checklist.nota_vacio
+    assert not historial.filas
+    assert "NIF" in historial.nota_vacio
 
 
 def test_bloque_historial_con_lo_ganado():

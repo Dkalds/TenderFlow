@@ -26,12 +26,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
+
+from prometheus_client import Counter
 
 from observability.ops_events import record_event
-
-if TYPE_CHECKING:
-    from observability.runtime_metrics import _CounterMetric
 
 #: Prefijo del ``event_type`` en ``ops_events``. Lleva módulo y paso en el
 #: propio tipo para que el ``GROUP BY event_type`` que el healthcheck ya hace
@@ -69,7 +67,7 @@ class ContadorDeErrores:
     cardinalidad tiene que estar acotada por el código, no por los datos.
     """
 
-    def __init__(self, modulo: str, contador: _CounterMetric) -> None:
+    def __init__(self, modulo: str, contador: Counter) -> None:
         self.modulo = modulo
         self._contador = contador
 

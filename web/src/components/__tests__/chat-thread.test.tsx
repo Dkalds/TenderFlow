@@ -2,26 +2,14 @@
  * El hilo mientras una respuesta se emite (`chat-thread.tsx`,
  * `markdown-answer.tsx`) y los pulgares que cuelgan de cada turno.
  *
- * Se fija el coste por frame del streaming: solo se vuelve a parsear el
- * Markdown del turno que cambió, y el hilo pide como mucho un scroll por frame.
- * `react-markdown` se dobla por un componente que anota qué texto le llega:
- * cada anotación es un parseo.
+ * `react-markdown` se dobla por un componente que anota qué texto le llega: cada
+ * anotación es un parseo, que es el coste por frame del streaming.
  */
-import type * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render as renderRTL, screen, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps, ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ChatTurn } from "@/hooks/use-ask";
-import { crearQueryClientDePrueba } from "@/test/query-client";
-
-// Los pulgares votan con una mutación: todo el hilo se monta con su cliente.
-// `rerender` conserva el `wrapper`.
-function render(ui: React.ReactElement) {
-  const client = crearQueryClientDePrueba();
-  return renderRTL(ui, {
-    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
-  });
-}
+import { conProveedores } from "@/test/proveedores";
 
 const { parseados, apiMutate, registrarEvento } = vi.hoisted(() => ({
   parseados: [] as string[],
@@ -48,247 +36,220 @@ import { FeedbackButtons } from "@/components/feedback-buttons";
 import { ApiError, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 
-const pregunta1: ChatTurn = { role: "user", content: "¿Qué plazo tiene?" };
-const respuesta1: ChatTurn = { role: "assistant", content: "Tres meses." };
-const pregunta2: ChatTurn = { role: "user", content: "¿Y la garantía?" };
+const yo = (content: string): ChatTurn => ({ role: "user", content });
+const asistente = (content: string, extra: Partial<ChatTurn> = {}): ChatTurn => ({
+  role: "assistant",
+  content,
+  ...extra,
+});
+const pregunta1 = yo("¿Qué plazo tiene?");
+const respuesta1 = asistente("Tres meses.");
+const pregunta2 = yo("¿Y la garantía?");
 
-function hilo(messages: ChatTurn[], streaming = true) {
-  return <ChatThread messages={messages} streaming={streaming} loading={streaming} error={null} />;
-}
+const hilo = (messages: ChatTurn[], streaming = true, props: Partial<ComponentProps<typeof ChatThread>> = {}) => (
+  <ChatThread messages={messages} streaming={streaming} loading={streaming} error={null} {...props} />
+);
+const pintar = (ui: ReactElement) => render(ui, { wrapper: conProveedores() });
+const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
   parseados.length = 0;
   apiMutate.mockReset().mockResolvedValue({});
-  registrarEvento.mockReset();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe("ChatThread mientras se emite una respuesta", () => {
-  it("distingue los fragmentos incluidos de lo pendiente y de las citas", () => {
-    const documento = { id_externo: "A", tipo: "legal", status: "extracted", fragmentos: 4, vectores: 2, incluidos: 1 };
-    const respuesta: ChatTurn = {
-      ...respuesta1,
-      askMeta: {
-        contexto: "licitacion",
-        cobertura: [
-          { ...documento, documento_id: 1, filename: "PCAP.pdf" },
-          { ...documento, documento_id: 2, filename: "PPT.pdf", vectores: 0 },
-          {
-            ...documento,
-            documento_id: 3,
-            filename: "Anexo.pdf",
-            status: "pending",
-            fragmentos: 0,
-            vectores: 0,
-            incluidos: 0,
-          },
-        ],
-      },
-    };
-    render(hilo([pregunta1, respuesta], false));
-    fireEvent.click(screen.getByText("Cobertura parcial de los pliegos"));
-    expect(screen.getByText(/A · PCAP.pdf/).closest("li")).toHaveTextContent("búsqueda por significado en 2 de 4");
-    expect(screen.getByText(/A · PPT.pdf/).closest("li")).toHaveTextContent(
-      "1 fragmento incluido · solo búsqueda por texto",
-    );
-    expect(screen.getByText(/A · Anexo.pdf/).closest("li")).toHaveTextContent("pendiente");
-    expect(screen.queryByText(/Citado del pliego/)).not.toBeInTheDocument();
-  });
-
   it("solo vuelve a parsear el turno cuyo texto cambió", () => {
-    const { rerender } = render(hilo([pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un" }]));
+    const { rerender } = pintar(hilo([pregunta1, respuesta1, pregunta2, asistente("Un")]));
     expect(parseados).toEqual(["Tres meses.", "Un"]);
 
-    // Lo que hace `useChat` con cada token: un objeto nuevo solo para el último
-    // turno; los anteriores son los mismos.
-    rerender(hilo([pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un 5 %" }]));
-    rerender(hilo([pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un 5 % del importe" }]));
+    // Lo que hace `useChat` con cada token: un objeto nuevo solo para el último turno.
+    rerender(hilo([pregunta1, respuesta1, pregunta2, asistente("Un 5 %")]));
+    rerender(hilo([pregunta1, respuesta1, pregunta2, asistente("Un 5 % del importe")]));
 
     expect(parseados).toEqual(["Tres meses.", "Un", "Un 5 %", "Un 5 % del importe"]);
     expect(screen.getByText("Un 5 % del importe")).toBeInTheDocument();
   });
 
-  it("al cerrar el stream el último turno gana sus pulgares sin reparsear el texto", () => {
-    const turnos = [pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un 5 %" } as ChatTurn];
-    const { rerender } = render(hilo(turnos));
-    // Solo el turno ya cerrado se puede votar.
+  it("al cerrar el stream el último turno gana sus pulgares y el aviso de generado, sin reparsear", () => {
+    // F07 (ADR-014): lo que escribe el modelo no es un dato del expediente.
+    const turnos = [pregunta1, respuesta1, pregunta2, asistente("Un 5 %")];
+    const { rerender } = pintar(hilo(turnos));
     expect(screen.getAllByRole("group", { name: "¿Te ha servido?" })).toHaveLength(1);
+    expect(screen.getAllByText(/^Generado automáticamente/)).toHaveLength(1);
     parseados.length = 0;
 
     rerender(hilo(turnos, false));
 
     expect(screen.getAllByRole("group", { name: "¿Te ha servido?" })).toHaveLength(2);
+    expect(screen.getAllByText("Generado automáticamente · revisa los pliegos citados")).toHaveLength(2);
     expect(parseados).toEqual([]);
   });
 
-  it("cada respuesta cerrada dice que es generada; la que se emite, todavía no", () => {
-    // F07 (ADR-014): lo que escribe el modelo no es un dato del expediente.
-    const turnos = [pregunta1, respuesta1, pregunta2, { role: "assistant", content: "Un 5 %" } as ChatTurn];
-    const { rerender } = render(hilo(turnos));
-    expect(screen.getAllByText(/^Generado automáticamente/)).toHaveLength(1);
+  describe("scroll", () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let scroll: ReturnType<typeof vi.spyOn>;
+    const pintarFrames = () => {
+      for (const cb of frames.values()) cb(performance.now());
+      frames.clear();
+    };
 
-    rerender(hilo(turnos, false));
-    expect(screen.getAllByText("Generado automáticamente · revisa los pliegos citados")).toHaveLength(2);
+    beforeEach(() => {
+      let siguiente = 1;
+      frames.clear();
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+        frames.set(siguiente, cb);
+        return siguiente++;
+      });
+      vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+      scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    });
 
-    // Pedidos sobre un expediente hay un pliego concreto al que remitir.
-    rerender(
-      hilo(
-        turnos.map((t) => ({ ...t, expedientesPedidos: ["EXP-1"] })),
-        false,
-      ),
-    );
-    expect(screen.getAllByText("Generado automáticamente · revisa el pliego")).toHaveLength(2);
+    it("pide como mucho uno por frame", () => {
+      const { rerender } = pintar(hilo([pregunta1, asistente("Tr")]));
+      rerender(hilo([pregunta1, asistente("Tres")]));
+      rerender(hilo([pregunta1, asistente("Tres me")]));
+      // Tres cambios antes de pintar: queda un único scroll programado.
+      expect(scroll).not.toHaveBeenCalled();
+      expect(frames.size).toBe(1);
+
+      pintarFrames();
+      expect(scroll).toHaveBeenCalledTimes(1);
+    });
+
+    it("no arrastra hacia abajo a quien subió más de 120 px, pero sí al enviar un turno nuevo", () => {
+      const enCaja = (messages: ChatTurn[]) => <div data-testid="caja">{hilo(messages)}</div>;
+      const { rerender } = pintar(enCaja([pregunta1, asistente("Inicio")]));
+      const caja = screen.getByTestId("caja");
+      caja.style.overflowY = "auto";
+      // A 500 px del final.
+      for (const [medida, value] of Object.entries({ scrollHeight: 1000, clientHeight: 400, scrollTop: 100 })) {
+        Object.defineProperty(caja, medida, { value, writable: true, configurable: true });
+      }
+      frames.clear();
+
+      rerender(enCaja([pregunta1, asistente("Inicio y continuación")]));
+      pintarFrames();
+      expect(scroll).not.toHaveBeenCalled();
+
+      rerender(enCaja([pregunta1, asistente("Inicio y continuación"), pregunta2, asistente("")]));
+      pintarFrames();
+      expect(scroll).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe("de dónde salió cada respuesta", () => {
+  it("distingue los fragmentos incluidos de lo pendiente y de las citas", () => {
+    const documento = { id_externo: "A", tipo: "legal", status: "extracted", fragmentos: 4, vectores: 2, incluidos: 1 };
+    const vacio = { status: "pending", fragmentos: 0, vectores: 0, incluidos: 0 };
+    const cobertura = [
+      { ...documento, documento_id: 1, filename: "PCAP.pdf" },
+      { ...documento, documento_id: 2, filename: "PPT.pdf", vectores: 0 },
+      { ...documento, ...vacio, documento_id: 3, filename: "Anexo.pdf" },
+    ];
+    pintar(hilo([pregunta1, asistente("Tres meses.", { askMeta: { contexto: "licitacion", cobertura } })], false));
+    fireEvent.click(screen.getByText("Cobertura parcial de los pliegos"));
+
+    const fila = (nombre: RegExp) => screen.getByText(nombre).closest("li");
+    expect(fila(/A · PCAP.pdf/)).toHaveTextContent("búsqueda por significado en 2 de 4");
+    expect(fila(/A · PPT.pdf/)).toHaveTextContent("1 fragmento incluido · solo búsqueda por texto");
+    expect(fila(/A · Anexo.pdf/)).toHaveTextContent("pendiente");
+    expect(screen.queryByText(/Citado del pliego/)).not.toBeInTheDocument();
   });
 
-  it("un turno pedido sobre un expediente avisa si la respuesta salió de otro sitio", () => {
-    // En el Investigador el alcance cambia de un turno a otro: lo que se
-    // esperaba va en cada turno, no en el hilo. Sin eso, una pregunta sobre un
-    // expediente marcado que no se pudo cargar se leía como si saliera de él.
-    const sobreTodo: ChatTurn = {
-      role: "assistant",
-      content: "Hay doce.",
-      askMeta: { contexto: "general", id_externo: null },
-    };
-    const sobreUno: ChatTurn = {
-      role: "assistant",
-      content: "No lo sé.",
+  it("solo avisa el turno pedido sobre un expediente que no se pudo cargar, y cada uno remite a lo suyo", () => {
+    // El alcance cambia de un turno a otro: lo que se esperaba va en cada turno, no en el hilo.
+    const expedientesPedidos = ["EXP-1"];
+    const sobreTodo = asistente("Hay doce.", { askMeta: { contexto: "general", id_externo: null } });
+    const sinCargar = asistente("No lo sé.", {
       askMeta: { contexto: "general", id_externo: "EXP-1" },
-      expedientesPedidos: ["EXP-1"],
-    };
-    render(hilo([pregunta1, sobreTodo, pregunta2, sobreUno], false));
+      expedientesPedidos,
+    });
+    const cargado = asistente("Tres meses.", {
+      askMeta: { contexto: "licitacion", id_externo: "EXP-1" },
+      expedientesPedidos,
+    });
+    const { rerender } = pintar(hilo([pregunta1, sobreTodo, pregunta2, sinCargar], false));
 
     expect(screen.getAllByText("Respuesta sin el contexto de este expediente")).toHaveLength(1);
-    // Y cada turno remite a lo suyo: los pliegos citados, o el pliego.
     expect(screen.getByText("Generado automáticamente · revisa los pliegos citados")).toBeInTheDocument();
     expect(screen.getByText("Generado automáticamente · revisa el pliego")).toBeInTheDocument();
-  });
 
-  it("si buscar en las licitaciones falló, lo dice: no es que no cubran la pregunta", () => {
-    const sinContexto: ChatTurn = {
-      role: "assistant",
-      content: "En general, un PCAP recoge…",
-      askMeta: { contexto: "general", id_externo: null, recuperacion_fallida: true },
-    };
-    const normal: ChatTurn = {
-      role: "assistant",
-      content: "Hay doce.",
-      askMeta: { contexto: "general", id_externo: null },
-    };
-    render(hilo([pregunta1, sinContexto, pregunta2, normal], false));
-
-    expect(screen.getAllByText("No se pudo buscar en las licitaciones")).toHaveLength(1);
-  });
-
-  it("un turno pedido sobre un expediente que sí se cargó no avisa de nada", () => {
-    const sobreUno: ChatTurn = {
-      role: "assistant",
-      content: "Tres meses.",
-      askMeta: { contexto: "licitacion", id_externo: "EXP-1" },
-      expedientesPedidos: ["EXP-1"],
-    };
-    render(hilo([pregunta1, sobreUno], false));
-
+    rerender(hilo([pregunta1, cargado], false));
     expect(screen.queryByText("Respuesta sin el contexto de este expediente")).toBeNull();
   });
 
-  it("pide como mucho un scroll por frame", () => {
-    const frames = new Map<number, FrameRequestCallback>();
-    let siguiente = 1;
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      frames.set(siguiente, cb);
-      return siguiente++;
-    });
-    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  it("si buscar en las licitaciones falló, lo dice: no es que no cubran la pregunta", () => {
+    const general = { contexto: "general", id_externo: null } as const;
+    const sinContexto = asistente("En general…", { askMeta: { ...general, recuperacion_fallida: true } });
+    pintar(hilo([pregunta1, sinContexto, pregunta2, asistente("Hay doce.", { askMeta: general })], false));
 
-    const { rerender } = render(hilo([pregunta1, { role: "assistant", content: "Tr" }]));
-    rerender(hilo([pregunta1, { role: "assistant", content: "Tres" }]));
-    rerender(hilo([pregunta1, { role: "assistant", content: "Tres me" }]));
-    // Tres cambios antes de pintar: queda un único scroll programado.
-    expect(scroll).not.toHaveBeenCalled();
-    expect(frames.size).toBe(1);
-
-    for (const cb of frames.values()) cb(performance.now());
-    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("No se pudo buscar en las licitaciones")).toHaveLength(1);
   });
 });
 
 describe("fallo de una llamada del asistente", () => {
-  const csrf = () =>
-    new ApiError(403, "CSRF token mismatch", "https://licitaciones-sap/errors/forbidden", "POST /api/v1/ask");
-  const presupuesto = () =>
-    new ApiError(
-      429,
-      "Presupuesto LLM daily global agotado (1.0000 USD >= 1.0000 USD).",
-      "https://licitaciones-sap/errors/too-many-requests",
-      "POST /api/v1/ask",
-    );
+  const deApi = (status: number, detail: string) => new ApiError(status, detail, undefined, "POST /api/v1/ask");
+  const csrf = deApi(403, "CSRF token mismatch");
+  const presupuesto = deApi(429, "Presupuesto LLM daily global agotado (1.0000 USD >= 1.0000 USD).");
+  const sinRed = new TypeError("Failed to fetch");
 
   it("el mensaje es el humano del estado, nunca el `detail` crudo de la API", () => {
-    expect(mensajeDeFalloIA(csrf())).toBe(mensajePorEstado(403));
-    expect(mensajeDeFalloIA(presupuesto())).toBe(mensajePorEstado(429));
-  });
-
-  it("un fallo de red es «Sin conexión»; lo demás, que el asistente no pudo responder", () => {
-    expect(mensajeDeFalloIA(new TypeError("Failed to fetch"))).toBe(MENSAJE_SIN_CONEXION);
+    expect(mensajeDeFalloIA(csrf)).toBe(mensajePorEstado(403));
+    expect(mensajeDeFalloIA(presupuesto)).toBe(mensajePorEstado(429));
+    expect(mensajeDeFalloIA(sinRed)).toBe(MENSAJE_SIN_CONEXION);
     expect(mensajeDeFalloIA(new Error("boom"))).toBe(
       "El asistente no pudo responder. Vuelve a intentarlo en unos segundos.",
     );
   });
 
   it("el detalle técnico lleva estado, ruta y el `detail` que mandó la API", () => {
-    expect(detalleDeFalloIA(csrf())).toBe("403 · POST /api/v1/ask — CSRF token mismatch");
-    expect(detalleDeFalloIA(presupuesto())).toBe(
+    expect(detalleDeFalloIA(csrf)).toBe("403 · POST /api/v1/ask — CSRF token mismatch");
+    expect(detalleDeFalloIA(presupuesto)).toBe(
       "429 · POST /api/v1/ask — Presupuesto LLM daily global agotado (1.0000 USD >= 1.0000 USD).",
     );
     // Sin `detail` de la API el mensaje del error ya es el que se enseña: no se repite.
-    expect(detalleDeFalloIA(new ApiError(503, mensajePorEstado(503), undefined, "POST /api/v1/ask"))).toBe(
-      "503 · POST /api/v1/ask",
-    );
-    expect(detalleDeFalloIA(new TypeError("Failed to fetch"))).toBe("Failed to fetch");
+    expect(detalleDeFalloIA(deApi(503, mensajePorEstado(503)))).toBe("503 · POST /api/v1/ask");
+    expect(detalleDeFalloIA(sinRed)).toBe("Failed to fetch");
   });
 
   it("el hilo enseña el mensaje humano y deja el motivo de la API plegado", () => {
-    render(<ChatThread messages={[pregunta1]} streaming={false} loading={false} error={csrf()} />);
+    pintar(hilo([pregunta1], false, { error: csrf }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("No tienes permiso para ver esto.");
     const plegado = screen.getByText("Detalle técnico").closest("details");
     expect(plegado).not.toHaveAttribute("open");
-    expect(plegado).toHaveTextContent("403 · POST /api/v1/ask — CSRF token mismatch");
-    // El motivo crudo no sale del plegado.
-    expect(screen.getByText(/CSRF token mismatch/).closest("details")).toBe(plegado);
+    // El motivo crudo sale una sola vez, y dentro del plegado.
+    expect(screen.getByText(/403 · POST \/api\/v1\/ask — CSRF token mismatch/).closest("details")).toBe(plegado);
   });
 });
 
-describe("FeedbackButtons", () => {
-  it("vota una sola vez y manda el voto con la pregunta", async () => {
-    render(<FeedbackButtons modo="pregunta" pregunta=" ¿Qué plazo tiene? " />);
+describe("pulgares", () => {
+  const RUTA = "/api/v1/feedback/asistente";
 
-    fireEvent.click(screen.getByRole("button", { name: "Respuesta útil" }));
+  it("vota una sola vez y manda el voto con la pregunta", async () => {
+    pintar(<FeedbackButtons modo="pregunta" pregunta=" ¿Qué plazo tiene? " />);
+    pulsar("Respuesta útil");
 
     expect(screen.getByText("Gracias por tu valoración.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Respuesta no útil" })).toBeNull();
     expect(registrarEvento).toHaveBeenCalledWith("asistente_feedback", { modo: "pregunta", util: "si" });
-    await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
-    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/feedback/asistente", {
-      pregunta: "¿Qué plazo tiene?",
-      modo: "pregunta",
-      voto: "si",
-      licitacion_id: undefined,
-    });
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledExactlyOnceWith("POST", RUTA, {
+        pregunta: "¿Qué plazo tiene?",
+        modo: "pregunta",
+        voto: "si",
+        licitacion_id: undefined,
+      }),
+    );
   });
 
   it("sin pregunta (resumen, ficha) manda la etiqueta del modo", async () => {
-    render(<FeedbackButtons modo="ficha" licitacionId="EXP-1" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Respuesta no útil" }));
+    pintar(<FeedbackButtons modo="ficha" licitacionId="EXP-1" />);
+    pulsar("Respuesta no útil");
 
     await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/feedback/asistente", {
+      expect(apiMutate).toHaveBeenCalledWith("POST", RUTA, {
         pregunta: "[ficha]",
         modo: "ficha",
         voto: "no",
@@ -297,66 +258,62 @@ describe("FeedbackButtons", () => {
     );
   });
 
-  it("un fallo al guardar el voto no sale en pantalla", async () => {
+  it("un fallo al guardar el voto no sale en pantalla, ni por el aviso global de mutaciones", async () => {
     apiMutate.mockRejectedValue(new Error("tabla caída"));
     const avisoDeError = vi.spyOn(toast, "error");
-    render(<FeedbackButtons modo="pregunta" pregunta="¿Plazo?" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Respuesta útil" }));
+    pintar(<FeedbackButtons modo="pregunta" pregunta="¿Plazo?" />);
+    pulsar("Respuesta útil");
 
     await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
-    // El cliente de prueba lleva el aviso global de mutaciones: ni ese toast.
     await new Promise((resolver) => setTimeout(resolver, 0));
     expect(avisoDeError).not.toHaveBeenCalled();
     expect(screen.getByText("Gracias por tu valoración.")).toBeInTheDocument();
   });
+
+  it("una comparación no se atribuye a uno solo de sus expedientes", async () => {
+    pintar(hilo([pregunta1, { ...respuesta1, expedientesPedidos: ["EXP-1", "EXP-2"] }], false));
+    pulsar("Respuesta no útil");
+
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith(
+        "POST",
+        RUTA,
+        expect.objectContaining({ modo: "pregunta", licitacion_id: undefined }),
+      ),
+    );
+  });
 });
 
-// El resumen del expediente es un turno más del hilo desde 2026-10 (era la
-// pestaña «Resumen» de la ficha, `licitacion-ai.tsx`). Conserva lo que aquella
-// enseñaba: el aviso cuando no hay pliego, el estado de cada documento, que vino
-// guardado de una generación anterior, «Regenerar» y sus pulgares.
-describe("ChatThread — un turno de resumen", () => {
-  const resumen = (extra: Partial<ChatTurn> = {}): ChatTurn => ({
-    role: "assistant",
-    content: "Objeto: soporte SAP.",
-    modo: "resumen",
-    expedientesPedidos: ["EXP-1"],
-    resumenMeta: {
-      has_pliego_text: false,
-      truncated: false,
-      cached: true,
-      documentos: [{ tipo: "PCAP", filename: "pcap.pdf", status: "pending" }],
-    },
-    ...extra,
-  });
-  const pedido: ChatTurn = { role: "user", content: "Resume el expediente «Soporte»" };
+describe("un turno de resumen", () => {
+  const onRegenerarResumen = vi.fn();
+  function pintarResumen(streaming: boolean) {
+    const resumen = asistente("Objeto: soporte SAP.", {
+      modo: "resumen",
+      expedientesPedidos: ["EXP-1"],
+      resumenMeta: {
+        has_pliego_text: false,
+        truncated: false,
+        cached: true,
+        documentos: [{ tipo: "PCAP", filename: "pcap.pdf", status: "pending" }],
+      },
+    });
+    pintar(hilo([yo("Resume el expediente «Soporte»"), resumen], streaming, { onRegenerarResumen }));
+  }
 
-  it("sin pliego lo dice y enseña el estado de cada documento", () => {
-    render(<ChatThread messages={[pedido, resumen()]} streaming={false} loading={false} error={null} />);
+  it("dice que no hubo pliego, el estado de cada documento y que viene guardado, y se puede regenerar", () => {
+    pintarResumen(false);
+
     expect(screen.getByText(/Resumen basado solo en los datos del anuncio/)).toBeInTheDocument();
     expect(screen.getByText("pcap.pdf · pendiente")).toBeInTheDocument();
-  });
-
-  it("dice que viene guardado y «Regenerar» rehace ese turno", () => {
-    const regenerar = vi.fn();
-    render(
-      <ChatThread
-        messages={[pedido, resumen()]}
-        streaming={false}
-        loading={false}
-        error={null}
-        onRegenerarResumen={regenerar}
-      />,
-    );
     expect(screen.getByText("Resumen guardado de una generación anterior.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Regenerar" }));
-    expect(regenerar).toHaveBeenCalledWith(1);
+    pulsar("Regenerar");
+    expect(onRegenerarResumen).toHaveBeenCalledWith(1);
   });
 
   it("vota como resumen, no como pregunta, y dice de qué expediente", async () => {
-    render(<ChatThread messages={[pedido, resumen()]} streaming={false} loading={false} error={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Respuesta útil" }));
+    pintarResumen(false);
+    pulsar("Respuesta útil");
+
     expect(registrarEvento).toHaveBeenCalledWith("asistente_feedback", expect.objectContaining({ modo: "resumen" }));
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith(
@@ -367,29 +324,8 @@ describe("ChatThread — un turno de resumen", () => {
     );
   });
 
-  it("una comparación no se atribuye a uno solo de sus expedientes", async () => {
-    const comparacion: ChatTurn = { ...respuesta1, expedientesPedidos: ["EXP-1", "EXP-2"] };
-    render(<ChatThread messages={[pregunta1, comparacion]} streaming={false} loading={false} error={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Respuesta no útil" }));
-    await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith(
-        "POST",
-        "/api/v1/feedback/asistente",
-        expect.objectContaining({ modo: "pregunta", licitacion_id: undefined }),
-      ),
-    );
-  });
-
   it("mientras se emite no hay ni Regenerar ni pulgares", () => {
-    render(
-      <ChatThread
-        messages={[pedido, resumen({ content: "Objeto" })]}
-        streaming
-        loading
-        error={null}
-        onRegenerarResumen={vi.fn()}
-      />,
-    );
+    pintarResumen(true);
     expect(screen.queryByRole("button", { name: "Regenerar" })).toBeNull();
     expect(screen.queryAllByRole("button", { name: /útil/ })).toHaveLength(0);
   });

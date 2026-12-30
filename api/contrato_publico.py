@@ -71,6 +71,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from api.errors import referencias
+
 #: Extensión OpenAPI que marca una operación como contrato público.
 EXTENSION = "x-public"
 
@@ -171,21 +173,6 @@ def marcar_publicas(schema: dict[str, Any]) -> int:
     return marcadas
 
 
-def _refs(nodo: object) -> set[str]:
-    """Nombres de ``#/components/schemas/X`` alcanzables desde ``nodo``."""
-    encontrados: set[str] = set()
-    if isinstance(nodo, dict):
-        ref = nodo.get("$ref")
-        if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
-            encontrados.add(ref.rsplit("/", 1)[-1])
-        for valor in nodo.values():
-            encontrados |= _refs(valor)
-    elif isinstance(nodo, list):
-        for valor in nodo:
-            encontrados |= _refs(valor)
-    return encontrados
-
-
 def filtrar_publico(schema: dict[str, Any]) -> dict[str, Any]:
     """Devuelve el spec reducido al contrato, con sus esquemas y nada más.
 
@@ -221,14 +208,14 @@ def filtrar_publico(schema: dict[str, Any]) -> dict[str, Any]:
             esquemas_origen = crudos
 
     # Cierre transitivo sobre los `$ref` alcanzables desde las rutas elegidas.
-    pendientes = _refs(rutas)
+    pendientes = referencias(rutas)
     alcanzados: set[str] = set()
     while pendientes:
         nombre = pendientes.pop()
         if nombre in alcanzados or nombre not in esquemas_origen:
             continue
         alcanzados.add(nombre)
-        pendientes |= _refs(esquemas_origen[nombre]) - alcanzados
+        pendientes |= referencias(esquemas_origen[nombre]) - alcanzados
 
     componentes: dict[str, Any] = {
         "schemas": {n: esquemas_origen[n] for n in sorted(alcanzados)},

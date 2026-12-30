@@ -67,8 +67,6 @@ ML_MODELS_RELEASE_TAG = "ml-models"
 # nombre fijo, anteriores al tag fijo—; más atrás no compensa paginar en cada
 # resolución.
 _RELEASES_RECIENTES = 30
-# Máximo de ``per_page`` que acepta la API de GitHub.
-_MAX_POR_PAGINA = 100
 
 _API_HOSTS = frozenset({"api.github.com"})
 # Hosts a los que GitHub redirige la descarga de un asset. El primero es el
@@ -105,18 +103,12 @@ def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, object] | N
     *latest* después del tag fijo. Para los artefactos de ``model_versions``
     tampoco es el primer sitio.
     """
-    if not REPO_RE.fullmatch(repo):
-        log.warning("release_assets.invalid_repository", repository=repo)
-        return None
     datos = _get_api_json(f"https://api.github.com/repos/{repo}/releases/latest", repo, token=token)
     return _como_release(datos, repo)
 
 
 def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, object] | None:
     """Metadata de la Release del tag ``tag``, o ``None`` si no existe o no se pudo."""
-    if not REPO_RE.fullmatch(repo):
-        log.warning("release_assets.invalid_repository", repository=repo)
-        return None
     if not _TAG_RE.fullmatch(tag):
         log.warning("release_assets.invalid_tag", tag=tag)
         return None
@@ -129,21 +121,14 @@ def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, o
     return _como_release(datos, repo)
 
 
-def fetch_recent_releases(
-    repo: str, *, token: str = "", limit: int = _RELEASES_RECIENTES
-) -> list[dict[str, object]]:
-    """Las ``limit`` Releases más recientes por fecha de creación, o ``[]``.
+def fetch_recent_releases(repo: str, *, token: str = "") -> list[dict[str, object]]:
+    """Las :data:`_RELEASES_RECIENTES` Releases más recientes por fecha de creación, o ``[]``.
 
     Una sola página, sin seguir la paginación: es el último recurso de
     :func:`locate_release_asset`, no un inventario del repositorio.
     """
-    if not REPO_RE.fullmatch(repo):
-        log.warning("release_assets.invalid_repository", repository=repo)
-        return []
-    por_pagina = max(1, min(limit, _MAX_POR_PAGINA))
-    datos = _get_api_json(
-        f"https://api.github.com/repos/{repo}/releases?per_page={por_pagina}", repo, token=token
-    )
+    url = f"https://api.github.com/repos/{repo}/releases?per_page={_RELEASES_RECIENTES}"
+    datos = _get_api_json(url, repo, token=token)
     if datos is None:
         return []
     if not isinstance(datos, list):
@@ -182,7 +167,6 @@ def locate_release_asset(
     *,
     token: str = "",
     tag_fijo: str | None = ML_MODELS_RELEASE_TAG,
-    recientes: int = _RELEASES_RECIENTES,
 ) -> AssetLocalizado | None:
     """Primera Release que publica un asset llamado exactamente ``asset_name``.
 
@@ -190,7 +174,7 @@ def locate_release_asset(
     modelos ``predictivos`` y ``nivel1.yml`` el suyo), *latest* (donde sigue subiendo el modelo
     ``tecnologias``: ``TechnologyClassifier.ensure_downloaded`` lo encuentra en
     este segundo paso) y
-    las ``recientes`` más recientes, que es donde quedaron los assets subidos a
+    las más recientes, que es donde quedaron los assets subidos a
     una *latest* que dejó de serlo: las filas de ``model_versions`` con nombre
     fijo (``baja_model.pkl``), anteriores al tag fijo, se resuelven por aquí.
     Gana la primera que lo tenga. Las lecturas se piden bajo demanda: si el
@@ -200,44 +184,23 @@ def locate_release_asset(
     ``model_versions`` (``services.ml.model_artifacts``), venga de la Release que
     venga. Los borradores se saltan: un draft no está publicado.
     """
-    if not REPO_RE.fullmatch(repo):
-        log.warning("release_assets.invalid_repository", repository=repo)
-        return None
-    revisadas = 0
-
-    def _contadas() -> Iterator[dict[str, object]]:
-        nonlocal revisadas
-        for release in iter_candidate_releases(
-            repo, token=token, tag_fijo=tag_fijo, recientes=recientes
-        ):
-            revisadas += 1
-            yield release
-
-    localizado = find_asset_in_releases(_contadas(), asset_name)
-    if localizado is not None:
-        log.info(
-            "release_assets.asset_located",
-            asset=asset_name,
-            release=localizado.release.get("tag_name"),
-            releases_revisadas=revisadas,
-        )
-        return localizado
-    # Un solo aviso por búsqueda, no uno por Release revisada.
-    log.warning(
-        "release_assets.asset_not_found",
-        asset=asset_name,
-        repo=repo,
-        releases_revisadas=revisadas,
+    localizado = find_asset_in_releases(
+        iter_candidate_releases(repo, token=token, tag_fijo=tag_fijo), asset_name
     )
-    return None
+    if localizado is None:
+        # Un solo aviso por búsqueda, no uno por Release revisada.
+        log.warning("release_assets.asset_not_found", asset=asset_name, repo=repo)
+        return None
+    log.info(
+        "release_assets.asset_located",
+        asset=asset_name,
+        release=localizado.release.get("tag_name"),
+    )
+    return localizado
 
 
 def iter_candidate_releases(
-    repo: str,
-    *,
-    token: str = "",
-    tag_fijo: str | None = ML_MODELS_RELEASE_TAG,
-    recientes: int = _RELEASES_RECIENTES,
+    repo: str, *, token: str = "", tag_fijo: str | None = ML_MODELS_RELEASE_TAG
 ) -> Iterator[dict[str, object]]:
     """Releases **publicadas** donde se busca un asset, en orden y sin repetir.
 
@@ -255,7 +218,7 @@ def iter_candidate_releases(
         log.warning("release_assets.invalid_repository", repository=repo)
         return
     vistas: set[int] = set()
-    for release in _releases_candidatas(repo, token=token, tag_fijo=tag_fijo, recientes=recientes):
+    for release in _releases_candidatas(repo, token=token, tag_fijo=tag_fijo):
         release_id = release.get("id")
         if isinstance(release_id, int):
             if release_id in vistas:
@@ -385,7 +348,7 @@ def _descargar_desde_cdn(location: str, dest: Path) -> None:
 
 
 def _releases_candidatas(
-    repo: str, *, token: str, tag_fijo: str | None, recientes: int
+    repo: str, *, token: str, tag_fijo: str | None
 ) -> Iterator[dict[str, object]]:
     """Releases en el orden de :func:`locate_release_asset`, pedidas bajo demanda."""
     if tag_fijo:
@@ -395,8 +358,7 @@ def _releases_candidatas(
     latest = fetch_latest_release(repo, token=token)
     if latest is not None:
         yield latest
-    if recientes > 0:
-        yield from fetch_recent_releases(repo, token=token, limit=recientes)
+    yield from fetch_recent_releases(repo, token=token)
 
 
 def _get_api_json(url: str, repo: str, *, token: str, esperar_dns: bool = False) -> object | None:
@@ -410,6 +372,9 @@ def _get_api_json(url: str, repo: str, *, token: str, esperar_dns: bool = False)
     búsqueda sigue con la siguiente candidata. Va a ``info`` para que el camino
     normal de :func:`locate_release_asset` no llene el log de avisos.
     """
+    if not REPO_RE.fullmatch(repo):
+        log.warning("release_assets.invalid_repository", repository=repo)
+        return None
     pedir = _pedir if esperar_dns else _pedir_una_vez
     try:
         with pedir(

@@ -18,8 +18,8 @@ from scraper.connectors.base import ConnectorRunResult, run_connector
 from scraper.connectors.placsp import PlacspBulkConnector
 from scraper.connectors.pscp import PscpConnector
 from scraper.connectors.ted import TedConnector
-from tests.test_connectors import _ted_notice_cn
-from tests.test_connectors_pscp import _pscp_record, _SesionConGuion
+from tests.conectores_comun import AVISO_TED, REGISTRO_PSCP
+from tests.test_connectors_pscp import _SesionConGuion
 from tests.test_escenario_modificaciones import _aviso_modificacion
 from tests.test_identidad_placsp_fase_b import _xml
 
@@ -147,7 +147,7 @@ class _SesionTed:
     """Contesta la consulta de avisos con uno de licitación y uno de modificación."""
 
     def post(self, _url: str, *, json: dict[str, Any], timeout: float) -> Any:
-        avisos = [_ted_notice_cn(), _aviso_modificacion("800001-2026")]
+        avisos = [AVISO_TED, _aviso_modificacion("800001-2026")]
         if "publication-date" not in json["query"]:
             avisos = []
         cuerpo = {"notices": avisos, "totalNoticeCount": len(avisos)}
@@ -166,7 +166,7 @@ def _placsp(*, relee: bool) -> PlacspBulkConnector:
 def _pscp(*, relee: bool) -> PscpConnector:
     return PscpConnector(
         dataset_id="abcd-1234",
-        session=cast(Any, _SesionConGuion([_pscp_record()])),
+        session=cast(Any, _SesionConGuion([REGISTRO_PSCP])),
         desde="2000-01-01" if relee else None,
         solo_existentes=relee,
     )

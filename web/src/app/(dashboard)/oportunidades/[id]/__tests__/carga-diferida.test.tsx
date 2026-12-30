@@ -2,24 +2,27 @@
  * Ficha de la oportunidad: lo que no se ve al entrar llega bajo demanda, y lo
  * que solo depende del id de la URL no espera al pursuit.
  *
- * Las piezas de la ficha se doblan: aquí no interesa lo que pinta cada una,
- * sino cuándo se descarga (la factoría de `vi.mock` corre la primera vez que
- * algo importa el módulo) y con qué se piden sus datos.
+ * Las piezas se doblan: aquí importa cuándo se descarga cada una (la factoría
+ * de `vi.mock` corre la primera vez que algo importa el módulo) y con qué se
+ * piden sus datos, no lo que pinta.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const h = vi.hoisted(() => ({
-  descargados: new Set<string>(),
-  params: { id: "9" } as { id: string },
-  checklist: undefined as { requisitos_extraidos: number } | undefined,
-  pursuit: {
-    isPending: false,
-    error: null as Error | null,
-    data: undefined as unknown,
-    refetch: () => undefined,
-  },
-}));
+const h = vi.hoisted(() => {
+  const descargados = new Set<string>();
+  return {
+    descargados,
+    params: { id: "9" },
+    checklist: undefined as { requisitos_extraidos: number } | undefined,
+    pursuit: { isPending: false, error: null, data: undefined as unknown, refetch: () => undefined },
+    /** Doble de un módulo diferido: anota su descarga y pinta su nombre. */
+    diferido(nombre: string, componente: string) {
+      descargados.add(nombre);
+      return { [componente]: () => <p>{nombre}</p> };
+    },
+  };
+});
 
 vi.mock("next/navigation", () => ({ useParams: () => h.params }));
 // El resto del módulo (reglas como `esTerminal`) es el real: lo usan el
@@ -65,111 +68,62 @@ vi.mock("../_components/path-fases", () => ({ PathFases: () => null }));
 vi.mock("../_components/proxima-accion", () => ({ ProximaAccion: () => null }));
 vi.mock("../_components/salida-fase", () => ({ SalidaDeFase: () => <p>salida de fase</p> }));
 
-// Lo diferido: cada factoría anota su descarga.
-vi.mock("../_components/matriz-go-no-go", () => {
-  h.descargados.add("matriz");
-  return { MatrizGoNoGo: () => <p>criterios de la matriz</p> };
-});
-vi.mock("@/components/pursuits/pursuit-editor", () => {
-  h.descargados.add("editor");
-  return { PursuitEditor: () => <p>todos los campos</p> };
-});
 vi.mock("@/components/pursuits/coste-margen", () => ({ CosteMargenPanel: () => null }));
 vi.mock("@/components/pursuits/preguntas-organo", () => ({ PreguntasOrganoPanel: () => null }));
 vi.mock("@/components/pursuits/adjuntos-panel", () => ({ AdjuntosPanel: () => null }));
-vi.mock("@/components/pursuits/expediente-panel", () => {
-  h.descargados.add("expediente");
-  return { ExpedientePanel: () => <p>panel del expediente</p> };
-});
-vi.mock("@/components/pursuits/tender-fact-sheet", () => {
-  h.descargados.add("ficha");
-  return { TenderFactSheetPanel: () => <p>ficha del pliego</p> };
-});
-vi.mock("@/components/pliego/guion-oferta", () => {
-  h.descargados.add("guion");
-  return { GuionOfertaPanel: () => <p>guion de la oferta</p> };
-});
-vi.mock("@/components/competencia-esperada", () => {
-  h.descargados.add("competencia");
-  return { CompetenciaEsperadaBlock: () => <p>competencia esperada</p> };
-});
-vi.mock("@/components/pursuits/price-scenarios", () => {
-  h.descargados.add("escenarios");
-  return { PriceScenariosPanel: () => <p>escenarios de precio</p> };
-});
-vi.mock("@/components/pursuits/mi-baja", () => {
-  h.descargados.add("mi-baja");
-  return { MiBajaPanel: () => <p>tu baja frente al mercado</p> };
-});
-vi.mock("@/components/pliego/simulador-puntuacion", () => {
-  h.descargados.add("simulador");
-  return { SimuladorPuntuacion: () => <p>simulador de puntuación</p> };
-});
-vi.mock("@/components/pursuits/pursuit-comments", () => {
-  h.descargados.add("conversacion");
-  return { PursuitCommentsThread: () => <p>hilo de la oportunidad</p> };
-});
+vi.mock("../_components/matriz-go-no-go", () => h.diferido("matriz", "MatrizGoNoGo"));
+vi.mock("@/components/pursuits/pursuit-editor", () => h.diferido("editor", "PursuitEditor"));
+vi.mock("@/components/pursuits/expediente-panel", () => h.diferido("expediente", "ExpedientePanel"));
+vi.mock("@/components/pursuits/tender-fact-sheet", () => h.diferido("ficha", "TenderFactSheetPanel"));
+vi.mock("@/components/pliego/guion-oferta", () => h.diferido("guion", "GuionOfertaPanel"));
+vi.mock("@/components/competencia-esperada", () => h.diferido("competencia", "CompetenciaEsperadaBlock"));
+vi.mock("@/components/pursuits/price-scenarios", () => h.diferido("escenarios", "PriceScenariosPanel"));
+vi.mock("@/components/pursuits/mi-baja", () => h.diferido("mi-baja", "MiBajaPanel"));
+vi.mock("@/components/pliego/simulador-puntuacion", () => h.diferido("simulador", "SimuladorPuntuacion"));
+vi.mock("@/components/pursuits/pursuit-comments", () => h.diferido("conversacion", "PursuitCommentsThread"));
 
 import { useEtiquetas, useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { usePursuitKit } from "@/hooks/use-pursuit-kit";
-import { FichaOportunidad as OpportunityDetailPage } from "../_components/ficha-view";
-
-const PURSUIT = {
-  id: 9,
-  organization_id: 7,
-  licitacion_id: "2026/0410",
-  tender_title: "Plataforma de gestión documental",
-  tender_organo: "Ayuntamiento",
-  responsible_name: null,
-  comments_count: 0,
-  events: [],
-  status: "identified",
-  decision: "pending",
-  version: 4,
-};
+import { FichaOportunidad } from "../_components/ficha-view";
+import { oportunidad } from "../../__tests__/oportunidad";
 
 // El primer import dinámico transforma el módulo: con la máquina cargada pasa
 // de los 5 s por defecto, así que la espera y el test tienen margen propio.
 const DESCARGA = { timeout: 15_000 };
 const TEST_LENTO = { timeout: 30_000 };
 
-function cargado() {
-  h.pursuit.isPending = false;
-  h.pursuit.error = null;
-  h.pursuit.data = PURSUIT;
-}
-
 beforeEach(() => {
   h.params.id = "9";
   h.checklist = undefined;
-  cargado();
-  vi.mocked(usePursuitChecklist).mockClear();
-  vi.mocked(usePursuitKit).mockClear();
-  vi.mocked(useEtiquetas).mockClear();
-  vi.mocked(useEtiquetasDe).mockClear();
-  vi.mocked(useOrganizationMembers).mockClear();
+  h.pursuit.isPending = false;
+  h.pursuit.data = oportunidad();
 });
 
 describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () => {
-  it("Resumen se pinta al entrar; el editor completo, plegado, llega al desplegarlo", async () => {
-    render(<OpportunityDetailPage />);
+  // Cada pieza se abre solo en su caso, así que «no descargado antes del clic»
+  // no depende del orden. Un test nuevo que abra una rompe eso: va aquí dentro.
+  it.each([
+    ["el editor completo", /Editar todos los campos/, "editor"],
+    ["la matriz ponderada", /Matriz ponderada/, "matriz"],
+  ])("%s va plegado y no se descarga hasta desplegarlo", async (_pieza, nombre, modulo) => {
+    render(<FichaOportunidad />);
 
     expect(screen.getByText("contraste")).toBeInTheDocument();
-    const desplegar = screen.getByRole("button", { name: /Editar todos los campos/ });
+    const desplegar = screen.getByRole("button", { name: nombre });
     expect(desplegar).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("todos los campos")).toBeNull();
+    expect(screen.queryByText(modulo)).toBeNull();
+    expect(h.descargados.has(modulo)).toBe(false);
 
     fireEvent.click(desplegar);
 
     expect(desplegar).toHaveAttribute("aria-expanded", "true");
-    expect(await screen.findByText("todos los campos", {}, DESCARGA)).toBeInTheDocument();
-    expect(h.descargados.has("editor")).toBe(true);
+    expect(await screen.findByText(modulo, {}, DESCARGA)).toBeInTheDocument();
   });
 
   it("abre en el checklist: va antes que la decisión (D54)", () => {
-    render(<OpportunityDetailPage />);
+    render(<FichaOportunidad />);
 
     const checklist = screen.getByText("contraste");
     const decision = screen.getByText("decisión del comité");
@@ -181,30 +135,15 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     ["sin ninguno, abre lo que falta para salir de la fase", 0, false],
   ])("%s", (_caso, requisitos_extraidos, checklistPrimero) => {
     h.checklist = { requisitos_extraidos };
-    render(<OpportunityDetailPage />);
+    render(<FichaOportunidad />);
 
     const salida = screen.getByText("salida de fase");
     const detras = screen.getByText("contraste").compareDocumentPosition(salida) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(Boolean(detras)).toBe(checklistPrimero);
   });
 
-  it("la matriz ponderada va plegada y no se descarga hasta abrirla", async () => {
-    render(<OpportunityDetailPage />);
-
-    const abrir = screen.getByRole("button", { name: /Matriz ponderada/ });
-    expect(abrir).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("criterios de la matriz")).toBeNull();
-    expect(h.descargados.has("matriz")).toBe(false);
-
-    fireEvent.click(abrir);
-
-    expect(abrir).toHaveAttribute("aria-expanded", "true");
-    expect(await screen.findByText("criterios de la matriz", {}, DESCARGA)).toBeInTheDocument();
-    expect(h.descargados.has("matriz")).toBe(true);
-  });
-
   it("el contenido es el panel de su pestaña, y la pestaña apunta a él", () => {
-    render(<OpportunityDetailPage />);
+    render(<FichaOportunidad />);
 
     const pestana = screen.getByRole("tab", { name: "Resumen" });
     const panel = screen.getByRole("tabpanel", { name: "Resumen" });
@@ -214,28 +153,20 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     expect(screen.getByRole("tab", { name: "Pliego" })).toHaveAttribute("tabindex", "-1");
   });
 
-  // Cada pestaña es la única que importa sus módulos y solo se abre aquí, así
-  // que «no descargado antes del clic» no depende del orden de los tests. Un
-  // test nuevo que abra una pestaña rompe eso: va dentro de este.
   it.each([
-    ["Expediente", ["panel del expediente"], ["expediente"]],
-    ["Pliego", ["ficha del pliego", "guion de la oferta"], ["ficha", "guion"]],
-    [
-      "Precio",
-      ["competencia esperada", "escenarios de precio", "tu baja frente al mercado", "simulador de puntuación"],
-      ["competencia", "escenarios", "mi-baja", "simulador"],
-    ],
-    ["Conversación", ["hilo de la oportunidad"], ["conversacion"]],
-  ])("la pestaña %s no se descarga hasta abrirla", async (nombre, textos, modulos) => {
-    render(<OpportunityDetailPage />);
+    ["Expediente", ["expediente"]],
+    ["Pliego", ["ficha", "guion"]],
+    ["Precio", ["competencia", "escenarios", "mi-baja", "simulador"]],
+    ["Conversación", ["conversacion"]],
+  ])("la pestaña %s no se descarga hasta abrirla", async (nombre, modulos) => {
+    render(<FichaOportunidad />);
     for (const modulo of modulos) expect(h.descargados.has(modulo)).toBe(false);
     expect(usePursuitChecklist).toHaveBeenCalledWith(9);
 
     vi.mocked(usePursuitChecklist).mockClear();
     fireEvent.click(screen.getByRole("tab", { name: nombre }));
 
-    for (const texto of textos) expect(await screen.findByText(texto, {}, DESCARGA)).toBeInTheDocument();
-    for (const modulo of modulos) expect(h.descargados.has(modulo)).toBe(true);
+    for (const modulo of modulos) expect(await screen.findByText(modulo, {}, DESCARGA)).toBeInTheDocument();
     // Resumen ya no está montado, ni se observa lo que solo pinta él.
     expect(screen.queryByText("contraste")).toBeNull();
     expect(usePursuitChecklist).not.toHaveBeenCalled();
@@ -243,11 +174,13 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
 });
 
 describe("ficha de la oportunidad — sin cascada", () => {
-  it("mientras llega el pursuit ya se piden contraste, kit, etiquetas y miembros con el id de la URL", () => {
+  beforeEach(() => {
     h.pursuit.isPending = true;
     h.pursuit.data = undefined;
+  });
 
-    render(<OpportunityDetailPage />);
+  it("mientras llega el pursuit ya se piden contraste, kit, etiquetas y miembros con el id de la URL", () => {
+    render(<FichaOportunidad />);
 
     expect(usePursuitChecklist).toHaveBeenCalledWith(9);
     expect(usePursuitKit).toHaveBeenCalledWith(9);
@@ -259,10 +192,7 @@ describe("ficha de la oportunidad — sin cascada", () => {
 
   it("un id que no es de oportunidad no adelanta nada", () => {
     h.params.id = "no-es-un-id";
-    h.pursuit.isPending = true;
-    h.pursuit.data = undefined;
-
-    render(<OpportunityDetailPage />);
+    render(<FichaOportunidad />);
 
     expect(usePursuitChecklist).not.toHaveBeenCalled();
     expect(usePursuitKit).not.toHaveBeenCalled();

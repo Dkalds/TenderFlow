@@ -3,52 +3,28 @@ import { describe, expect, it } from "vitest";
 import { opportunityScore, urgency } from "../opportunity-score";
 
 describe("urgency", () => {
-  it("is 1 when the contract is expiring now or has expired", () => {
-    expect(urgency(0, 180)).toBe(1);
-    expect(urgency(-10, 180)).toBe(1);
-  });
-
-  it("decays towards 0 at the end of the horizon", () => {
-    expect(urgency(180, 180)).toBe(0);
-    expect(urgency(90, 180)).toBeCloseTo(0.5, 5);
-  });
-
-  it("returns 0 when days are unknown", () => {
-    expect(urgency(null, 180)).toBe(0);
+  it.each([
+    ["vence hoy", 0, 1],
+    ["ya venció", -10, 1],
+    ["en el límite del horizonte", 180, 0],
+    ["a medio horizonte", 90, 0.5],
+    ["sin fecha", null, 0],
+  ])("%s", (_caso, dias, esperada) => {
+    expect(urgency(dias, 180)).toBeCloseTo(esperada, 5);
   });
 });
 
 describe("opportunityScore", () => {
-  const horizonteDias = 180;
+  const puntuar = (riesgoCambio: number | null, importe: number | null, diasRestantes: number) =>
+    opportunityScore({ riesgoCambio, importe, diasRestantes, horizonteDias: 180 });
 
-  it("is 0 when risk or importe is missing (no blind prioritisation)", () => {
-    expect(opportunityScore({ riesgoCambio: null, importe: 1_000_000, diasRestantes: 10, horizonteDias })).toBe(0);
-    expect(opportunityScore({ riesgoCambio: 0.9, importe: null, diasRestantes: 10, horizonteDias })).toBe(0);
+  it("sin riesgo o sin importe es 0: no prioriza a ciegas", () => {
+    expect(puntuar(null, 1_000_000, 10)).toBe(0);
+    expect(puntuar(0.9, null, 10)).toBe(0);
   });
 
-  it("ranks a high-risk, imminent contract above a larger but safe one", () => {
-    const hotSmall = opportunityScore({
-      riesgoCambio: 0.8,
-      importe: 500_000,
-      diasRestantes: 10,
-      horizonteDias,
-    });
-    const bigSafeFar = opportunityScore({
-      riesgoCambio: 0.1,
-      importe: 5_000_000,
-      diasRestantes: 170,
-      horizonteDias,
-    });
-    expect(hotSmall).toBeGreaterThan(bigSafeFar);
-  });
-
-  it("equals risk × importe × urgency", () => {
-    const score = opportunityScore({
-      riesgoCambio: 0.5,
-      importe: 1_000_000,
-      diasRestantes: 90,
-      horizonteDias,
-    });
-    expect(score).toBeCloseTo(0.5 * 1_000_000 * 0.5, 5);
+  it("es riesgo × importe × urgencia: gana el inminente de riesgo al grande y seguro", () => {
+    expect(puntuar(0.5, 1_000_000, 90)).toBeCloseTo(0.5 * 1_000_000 * 0.5, 5);
+    expect(puntuar(0.8, 500_000, 10)).toBeGreaterThan(puntuar(0.1, 5_000_000, 170));
   });
 });

@@ -78,10 +78,10 @@ export function FichaOrgano({ licitacion: l, className }: { licitacion: Licitaci
  * riesgo es algo que leer antes de decidir, no un fallo (el mismo tono que en
  * el desglose del Radar).
  */
-export function FichaAvisos({ flags, className }: { flags: string[] | undefined; className?: string }) {
+export function FichaAvisos({ flags }: { flags: string[] | undefined }) {
   if (!flags || flags.length === 0) return null;
   return (
-    <ul aria-label="Avisos de la puntuación" className={cn("flex flex-wrap gap-1.5", className)}>
+    <ul aria-label="Avisos de la puntuación" className="flex flex-wrap gap-1.5">
       {flags.map((flag) => (
         <li key={flag}>
           <Badge variant="warning" size="sm">

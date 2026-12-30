@@ -48,8 +48,6 @@ from services.email_html import (
 
 log = get_logger(__name__)
 
-__all__ = ["avisar_operador_de_solicitud", "notificar_acceso_concedido", "url_de_login"]
-
 _ASUNTO_ACCESO = "Tu acceso a TenderFlow ya está activo"
 
 #: Ventana de agrupación del aviso al operador. Un correo cada 15 minutos como

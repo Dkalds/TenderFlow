@@ -46,7 +46,7 @@ _FRACCION_POBRE = 0.30
 
 @dataclass(frozen=True, slots=True)
 class HechosDeFila:
-    """Lo que ``_score_row`` supo de una fila, sin pandas de por medio.
+    """Lo que ``_puntuar`` supo de una fila, sin pandas de por medio.
 
     Se pasa como estructura y no como el ``dict`` del desglose porque las
     frases necesitan el **hecho** (dos ofertas de media) y no solo su

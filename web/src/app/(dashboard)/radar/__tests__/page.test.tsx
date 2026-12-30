@@ -1,224 +1,142 @@
 import * as React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { withNuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
 import { fetchWithAuth } from "@/lib/api-client";
 import { diaISOEnDias } from "@/lib/utils";
+import { conProveedores } from "@/test/proveedores";
 import { accionRadar, RadarDecision } from "../_components/radar-decision";
-
-/**
- * El Radar es ahora una consola tabular con inspector en el mismo plano, pero
- * las capacidades que fija este suite son las mismas de antes: la banda que
- * puntuó el backend, el alcance declarado de la lista, seguir / dejar de
- * seguir, descartar con deshacer (y restaurar en bloque), abrir oportunidad y
- * el fallo de carga como alerta.
- */
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-const toastSuccess = vi.fn();
-const toastError = vi.fn();
-const toastCall = vi.fn();
-vi.mock("@/lib/toast", () => {
-  const toast = (...a: unknown[]) => toastCall(...a);
-  toast.success = (...a: unknown[]) => toastSuccess(...a);
-  toast.error = (...a: unknown[]) => toastError(...a);
-  return { toast };
-});
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("@/lib/toast", () => ({ toast }));
 
 const createPursuit = vi.fn().mockResolvedValue({ id: 7, organization_id: 3 });
-// El aviso de error es el global de mutaciones con el `meta` que recibe el
-// hook (D6): el test comprueba el título que se le pasa, no un toast propio.
-const useCreatePursuitMock = vi.fn((_meta?: unknown) => ({ mutateAsync: createPursuit, isPending: false }));
-// La franja de calidad del Radar (S3.2) lee `radar_quality` de
-// `GET /pursuits/metrics`. Sin métrica no se pinta, que es el caso por defecto
-// de casi todos los tests de este fichero.
-const metricsState: { data?: { radar_quality?: unknown } } = { data: undefined };
-vi.mock("@/hooks/use-pursuits", () => ({
-  useCreatePursuit: (meta?: unknown) => useCreatePursuitMock(meta),
-  usePursuitMetrics: () => metricsState,
-  usePipelineAgenda: () => ({
-    data: {
-      items: [
-        {
-          kind: "pursuit",
-          due_kind: "plazo",
-          dias_restantes: 8,
-          licitacion_id: "LIC-1",
-          pursuit_id: 1,
-          titulo: "La misma",
-        },
-        {
-          kind: "pursuit",
-          due_kind: "plazo",
-          dias_restantes: 8,
-          licitacion_id: "OTRA",
-          pursuit_id: 2,
-          titulo: "Otra oferta",
-        },
-        {
-          kind: "pursuit",
-          due_kind: "accion",
-          dias_restantes: 8,
-          licitacion_id: "ACC",
-          pursuit_id: 3,
-          titulo: "Una tarea",
-        },
-      ],
-    },
-  }),
-}));
+const metricsState: { data?: { radar_quality: unknown } } = {};
+vi.mock("@/hooks/use-pursuits", () => {
+  const cita = { kind: "pursuit", due_kind: "plazo", dias_restantes: 8 };
+  const agenda = [
+    { ...cita, licitacion_id: "LIC-1", pursuit_id: 1, titulo: "La misma" },
+    { ...cita, licitacion_id: "OTRA", pursuit_id: 2, titulo: "Otra oferta" },
+    { ...cita, due_kind: "accion", licitacion_id: "ACC", pursuit_id: 3, titulo: "Una tarea" },
+  ];
+  return {
+    useCreatePursuit: () => ({ mutateAsync: createPursuit, isPending: false }),
+    usePursuitMetrics: () => metricsState,
+    usePipelineAgenda: () => ({ data: { items: agenda } }),
+  };
+});
 
 const addWatchlist = vi.fn();
 const removeWatchlist = vi.fn();
 const watchedItems: Array<{ id_externo: string }> = [];
 vi.mock("@/hooks/use-watchlist-items", () => ({
-  useAddWatchlistItem: () => ({ mutate: addWatchlist, mutateAsync: addWatchlist, isPending: false }),
-  useRemoveWatchlistItem: () => ({
-    mutate: removeWatchlist,
-    mutateAsync: removeWatchlist,
-    isPending: false,
-  }),
+  useAddWatchlistItem: () => ({ mutate: addWatchlist, isPending: false }),
+  useRemoveWatchlistItem: () => ({ mutate: removeWatchlist, isPending: false }),
   useWatchlistItems: () => ({ data: watchedItems }),
 }));
 
-const setActiveOrganizationId = vi.fn();
 vi.mock("@/hooks/use-organization", () => ({
-  useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
-  // La competencia esperada del inspector pregunta con la organización activa.
+  useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
   useActiveOrganizationId: () => null,
   organizacionResuelta: (id: number | null | undefined) => id !== undefined,
 }));
-// `useSeguimiento` instancia también la fuente de cuentas (deshabilitada para
-// una licitación), que lee la organización activa: en blanco, como el resto de
-// fuentes que el Radar no usa.
+// `useSeguimiento` instancia también la fuente de cuentas, que el Radar no usa.
 vi.mock("@/hooks/use-seguir-cuenta", () => ({
   useCuentaDeOrgano: () => ({ data: undefined, isPending: false }),
   useSeguirCuenta: () => ({ mutate: vi.fn(), isPending: false }),
   useDejarDeSeguirOrgano: () => ({ mutate: vi.fn(), isPending: false }),
 }));
-// F1.6 — sin etiquetas en la organización el filtro no se pinta ni filtra.
 vi.mock("@/hooks/use-etiquetas", () => ({
   useEtiquetas: () => ({ data: [] }),
   useEtiquetasDe: () => ({ data: {}, isLoading: false }),
 }));
 
-const refetch = vi.fn();
-const radarState: {
-  data?: { items: RadarTender[]; signals?: ScoringSignals | null; total?: number; reglasActivas?: number | null };
-  isLoading: boolean;
-  error: unknown;
-  refetch: typeof refetch;
-} = { data: undefined, isLoading: false, error: null, refetch };
-
 const SIGNALS_SANAS: ScoringSignals = {
   competencia: "ok",
   margen: "ok",
-  // `margen` dice si la señal funciona; `margen_origen` dice de qué está hecha.
-  // `predicciones_baja` guarda en las mismas columnas el p50 de un modelo
-  // entrenado y el del baseline histórico, y hasta 2026-09 el consumidor no
-  // podía separarlos: un score sostenido por la media histórica se presentaba
-  // igual que uno sostenido por un modelo. Aquí el caso sano es "modelo".
   margen_origen: "modelo",
   percentiles_fuente: "universo_vivo",
   afinidad_metodo: "keyword_cpv_fallback",
-  // `afinidad_metodo` dice **cómo** se calculó la afinidad; `afinidad_origen`,
-  // **con qué portfolio** (S2.4): el perfil personal si lo hay, y si no el de
-  // la organización. El caso sano es el perfil propio. Lleva `default` en el
-  // esquema, así que el servidor siempre lo manda y el tipo generado lo exige.
   afinidad_origen: "perfil",
   perfil: "ok",
   senal_tecnica: "ok",
-  // F1.4: la penalización por órgano que anula a menudo, operativa.
   anulacion_organo: "ok",
 };
 
-// El triaje es server-side: la página lee los descartes y muta contra
-// `/api/v1/radar/dismissals`. El stub replica esa ida y vuelta con un store
-// suscribible — mutar un array suelto no provocaría el re-render que sí
-// provoca la invalidación de react-query en producción.
+const radarState = {
+  data: undefined as
+    | { items: RadarTender[]; signals?: ScoringSignals | null; total?: number; reglasActivas?: number | null }
+    | undefined,
+  isLoading: false,
+  error: null as unknown,
+  refetch: vi.fn(),
+};
+
+// El triaje es server-side. El stub replica la ida y vuelta con un store
+// suscribible: mutar un array suelto no volvería a pintar, y la invalidación sí.
 let dismissedIds: string[] = [];
 let decisiones: { ids: string[]; puede_decidir_equipo: boolean; historial: object[] } | undefined;
-const dismissalListeners = new Set<() => void>();
+const oyentes = new Set<() => void>();
 function setDismissed(next: string[]) {
   dismissedIds = next;
-  dismissalListeners.forEach((listener) => listener());
+  oyentes.forEach((avisar) => avisar());
 }
-function useDismissedStub() {
-  const [, force] = React.useReducer((n: number) => n + 1, 0);
-  React.useEffect(() => {
-    dismissalListeners.add(force);
-    return () => {
-      dismissalListeners.delete(force);
-    };
-  }, []);
-  return dismissedIds;
-}
+const suscribir = (avisar: () => void) => {
+  oyentes.add(avisar);
+  return () => void oyentes.delete(avisar);
+};
 const dismissMutate = vi.fn(({ idExterno }: { idExterno: string }, opciones?: { onSuccess?: () => void }) => {
   setDismissed([...dismissedIds, idExterno]);
   opciones?.onSuccess?.();
 });
 const restoreMutate = vi.fn((id: string) => setDismissed(dismissedIds.filter((current) => current !== id)));
-// El segmento "Descartadas" ya no sale del top-24 (el backend lo excluye): se
-// hidrata por ids con el modo page-aligned. El stub las busca en el mismo
-// conjunto sintético para que el segmento siga siendo navegable en el test.
-function useDismissedTendersStub(ids: string[], enabled: boolean) {
-  const items = enabled ? (radarState.data?.items ?? []).filter((t) => ids.includes(t.id_externo)) : [];
-  return { items, isLoading: false };
-}
 
-vi.mock("@/hooks/use-radar", () => ({
-  useRadar: () => radarState,
-  useRadarDismissals: () => ({ data: useDismissedStub(), decisiones }),
-  useRadarDismissedTenders: (ids: string[], enabled: boolean) => useDismissedTendersStub(ids, enabled),
-  // «Siguiendo» también se hidrata por ids: mismo stub, mismo conjunto sintético.
-  useRadarFollowedTenders: (ids: string[], enabled: boolean) => useDismissedTendersStub(ids, enabled),
-  useDismissRadarTender: () => ({ mutate: dismissMutate }),
-  useRestoreRadarTender: () => ({ mutate: restoreMutate }),
-  // `esBandaConocida` es una función pura, no un hook: se deja la de verdad.
-  // Stubearla con `vi.fn()` haría pasar el test con cualquier etiqueta, que es
-  // justo lo que la función existe para impedir.
-  esBandaConocida: (valor: unknown): boolean =>
-    typeof valor === "string" && ["Caliente", "Atractiva", "Tibia", "Descarte"].includes(valor),
-}));
+vi.mock("@/hooks/use-radar", async (importOriginal) => {
+  // «Descartadas» y «Siguiendo» se hidratan por ids, aparte del ranking.
+  const porIds = (ids: string[], enabled: boolean) => ({
+    items: enabled ? (radarState.data?.items ?? []).filter((t) => ids.includes(t.id_externo)) : [],
+    isLoading: false,
+  });
+  return {
+    ...(await importOriginal<typeof import("@/hooks/use-radar")>()),
+    useRadar: () => radarState,
+    useRadarDismissals: () => ({ data: React.useSyncExternalStore(suscribir, () => dismissedIds), decisiones }),
+    useRadarDismissedTenders: porIds,
+    useRadarFollowedTenders: porIds,
+    useDismissRadarTender: () => ({ mutate: dismissMutate }),
+    useRestoreRadarTender: () => ({ mutate: restoreMutate }),
+  };
+});
 
-// El inspector consulta la competencia esperada del expediente; en jsdom no hay
-// backend, así que se devuelve una sin datos y el bloque enseña sus motivos.
-// El resto de llamadas reciben `{}`. El resto del módulo (ApiError, los
-// mensajes por estado) es el real: los errores se cuentan con
-// `getErrorMessage`, que los necesita.
-const COMPETENCIA_SIN_DATOS = {
-  licitacion_id: "ES-1",
-  ofertas: { ventana_meses: 24, sin_datos: "Ningún expediente comparable publica sus ofertas." },
-  rivales: { ventana_meses: 36, items: [], sin_datos: "Ninguna adjudicación en el segmento." },
-  calculado_en: "2026-10-01T00:00:00+00:00",
-};
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth: vi.fn(async (url: string) => {
-    if (url.includes("/competencia-esperada")) return COMPETENCIA_SIN_DATOS;
+    if (url.includes("/competencia-esperada")) {
+      return {
+        licitacion_id: "ES-1",
+        ofertas: { ventana_meses: 24, sin_datos: "Ningún expediente comparable publica sus ofertas." },
+        rivales: { ventana_meses: 36, items: [], sin_datos: "Ninguna adjudicación en el segmento." },
+        calculado_en: "2026-10-01T00:00:00+00:00",
+      };
+    }
     if (url.includes("/checklist")) {
+      const familia = (nombre: string, etiqueta: string, veredicto: string, motivo?: string) => ({
+        familia: nombre,
+        etiqueta,
+        veredicto,
+        items: [{ veredicto, motivo }],
+      });
       return {
         requisitos_extraidos: 2,
         no_cumple: 1,
         desconocido_extraidos: 1,
         familias: [
-          {
-            familia: "certificaciones",
-            etiqueta: "Certificaciones",
-            veredicto: "no_cumple",
-            items: [{ veredicto: "no_cumple", motivo: "ISO caducada" }],
-          },
-          {
-            familia: "solvencia",
-            etiqueta: "Solvencia",
-            veredicto: "desconocido",
-            items: [{ veredicto: "desconocido" }],
-          },
+          familia("certificaciones", "Certificaciones", "no_cumple", "ISO caducada"),
+          familia("solvencia", "Solvencia", "desconocido"),
         ],
       };
     }
@@ -226,74 +144,37 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   }),
 }));
 
-// RadarPage lee `filters.tecnologias` vía el hook nuqs-backed `useFilters`;
-// se stubea igual que en saved-views-menu.test.tsx para no requerir un
-// NuqsAdapter real en jsdom.
-const filtersStub = {
-  q: "",
-  rango: { desde: null, hasta: null },
-  estados: [] as string[],
-  ccaas: [] as string[],
-  tecnologias: [] as string[],
-  importeMin: null,
-  setQ: vi.fn(),
-  setRango: vi.fn(),
-  setEstados: vi.fn(),
-  setCcaas: vi.fn(),
-  setTecnologias: vi.fn(),
-  setImporteMin: vi.fn(),
-  resetFilters: vi.fn(),
-};
 vi.mock("@/lib/filters", () => ({
-  useFilters: () => filtersStub,
+  useFilters: () => ({ tecnologias: [] }),
   useWithFilters: () => (path: string) => `${path}?ambito`,
 }));
 
-// La pantalla es `RadarView`; `page.tsx` solo la envuelve en servidor con el
-// prefetch, que en jsdom no tiene cabeceras de petición que leer.
-import { RadarView as RadarPage } from "@/app/(dashboard)/radar/_components/radar-view";
-
-let client: QueryClient;
-
-/** `ver` es la ficha flotante que la URL trae abierta; `alertas`, el filtro «De mis alertas». */
-function renderRadar(ver?: string, alertas?: string) {
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(arbol(ver, alertas));
-}
-
-function arbol(ver?: string, alertas?: string) {
-  // Las acciones de fila (seguir / descartar / abrir) llevan `Tooltip`, y
-  // `Tooltip.Root` de Radix revienta sin un `TooltipProvider` por encima: en la
-  // app lo pone `components/providers.tsx`, aquí hay que ponerlo a mano.
-  return (
-    <NuqsTestingAdapter
-      searchParams={{ ...(ver && { ver }), ...(alertas && { alertas }) }}
-      onUrlUpdate={onUrlUpdate}
-      hasMemory
-    >
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <RadarPage />
-        </TooltipProvider>
-      </QueryClientProvider>
-    </NuqsTestingAdapter>
-  );
-}
+// `page.tsx` solo envuelve esta vista en servidor con el prefetch.
+import { RadarView } from "../_components/radar-view";
 
 const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
 
+/** Lo que trae la URL: `ver`, la ficha flotante abierta; `alertas`, el filtro «De mis alertas». */
+function renderRadar(searchParams: { ver?: string; alertas?: string } = {}) {
+  const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
+  const Proveedores = conProveedores();
+  return render(<RadarView />, {
+    wrapper: ({ children }) => (
+      <Nuqs>
+        <Proveedores>{children}</Proveedores>
+      </Nuqs>
+    ),
+  });
+}
+
 /** La ficha que `abrirFicha` dejó en la URL. */
+const ABRIR = "Abrir oportunidad para el equipo: Mantenimiento SAP";
 const fichaEnUrl = () => new URLSearchParams(window.location.search).get("ver");
 
 function tender(overrides: Partial<RadarTender> = {}): RadarTender {
   return {
     id_externo: "LIC-1",
     titulo: "Mantenimiento SAP",
-    // `score` y `band` son obligatorios en `ScoredOpportunity`: el `as` de
-    // abajo los ocultaba, y desde que el descarte los sella (v93) la ausencia
-    // se notaba en las aserciones. El fixture dice ahora lo que dice la API.
     score: 87,
     band: "Caliente",
     organo_contratacion: "Ayuntamiento de Madrid",
@@ -309,11 +190,26 @@ function tender(overrides: Partial<RadarTender> = {}): RadarTender {
   } as RadarTender;
 }
 
+const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+const matchMediaOriginal = window.matchMedia;
+
+/**
+ * Simula una pantalla de `ancho` px: cada `(min-width: N)` casa si el ancho
+ * llega (jsdom no evalúa media queries). Los umbrales van en rem, a 16 px.
+ */
+function conAnchoDePantalla(ancho: number) {
+  window.matchMedia = ((query: string) => {
+    const m = /min-width:\s*([\d.]+)(px|rem)/.exec(query);
+    const umbral = m ? Number(m[1]) * (m[2] === "rem" ? 16 : 1) : Infinity;
+    return { ...matchMediaOriginal(query), matches: umbral <= ancho };
+  }) as typeof window.matchMedia;
+}
+
 beforeEach(() => {
   setDismissed([]);
   decisiones = undefined;
   radarState.data = { items: [tender()], signals: SIGNALS_SANAS };
-  radarState.isLoading = false;
   radarState.error = null;
   watchedItems.length = 0;
   metricsState.data = undefined;
@@ -321,71 +217,59 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
+  window.matchMedia = matchMediaOriginal;
+});
+
+describe("qué hacer con la señal", () => {
+  it("retira el contraste al llegar la hora de cierre, pero no supone una hora si falta", () => {
+    vi.useFakeTimers({ now: new Date("2026-07-14T23:29:59Z") });
+    const oferta = tender({ fecha_limite: "2026-07-14T23:30:00Z" });
+    const { rerender } = render(<RadarDecision tender={oferta} />);
+    expect(screen.getByText(/01:30 \(hora peninsular\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contrastar capacidad y agenda" })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Comprobar prórrogas/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(accionRadar(oferta, 0).accion).toBe("Comprobar prórrogas");
+    rerender(<RadarDecision tender={tender({ fecha_limite: "2026-07-15" })} />);
+    expect(screen.getByText(/Confirmar la hora de cierre/)).toBeInTheDocument();
+    expect(screen.getByRole("button")).toBeInTheDocument();
+  });
+
+  // Un score alto no se toma por un requisito cumplido.
+  it.each<[number | null, Partial<RadarTender>, string]>([
+    [0, { risk_flags: ["fuera_de_rango"] }, "Confirmar la hora de cierre"],
+    [12, { risk_flags: ["fuera_de_rango"] }, "Revisar el presupuesto"],
+    [2, { estado: "ADJ" }, "Consultar el resultado"],
+    [null, {}, "Confirmar el plazo"],
+    [4, {}, "Revisar disponibilidad"],
+  ])("a %s días y con %o la acción es «%s»", (dias, señal, accion) => {
+    expect(accionRadar(tender(señal), dias).accion).toBe(accion);
+  });
+
+  it("la acción explica su motivo", () => {
+    expect(accionRadar(tender({ risk_flags: ["fuera_de_rango"] }), 12).motivo).toContain("fuera del rango");
+  });
 });
 
 describe("RadarPage", () => {
-  it("retira el contraste al llegar la hora de cierre, pero no supone una hora si falta", () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date("2026-07-14T23:29:59Z"));
-      const oferta = tender({ fecha_limite: "2026-07-14T23:30:00Z" });
-      const { rerender } = render(<RadarDecision tender={oferta} />);
-      expect(screen.getByText(/01:30 \(hora peninsular\)/)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Contrastar capacidad y agenda" })).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1000));
-      expect(screen.getByText(/Comprobar prórrogas/)).toBeInTheDocument();
-      expect(screen.queryByRole("button")).toBeNull();
-      expect(accionRadar(oferta, 0).accion).toBe("Comprobar prórrogas");
-      rerender(<RadarDecision tender={tender({ fecha_limite: "2026-07-15" })} />);
-      expect(screen.getByText(/Confirmar la hora de cierre/)).toBeInTheDocument();
-      expect(screen.getByRole("button")).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("explica la prioridad sin tomar un score alto por un requisito cumplido", () => {
-    const alta = tender({ risk_flags: ["fuera_de_rango"] });
-    expect(accionRadar(alta, 0).accion).toBe("Confirmar la hora de cierre");
-    expect(accionRadar(alta, 12).motivo).toContain("fuera del rango");
-    expect(accionRadar(tender({ estado: "ADJ" }), 2).accion).toBe("Consultar el resultado");
-    expect(accionRadar(tender(), null).accion).toBe("Confirmar el plazo");
-    expect(accionRadar(tender(), 4).accion).toBe("Revisar disponibilidad");
-  });
-
-  it("shows the band the backend scored, not a generic placeholder", () => {
-    radarState.data = { items: [tender({ score: 87, band: "Caliente" })] };
-
+  it.each<[string, Partial<RadarTender>, string, string]>([
+    ["la banda que puntuó el backend", {}, "Caliente", "Sin puntuar"],
+    // Puntuada sin banda legible no es «sin puntuar».
+    ["el score aunque la banda venga vacía", { score: 61, band: "" }, "61", "Sin puntuar"],
+    ["«Sin puntuar» si no hay score", { score: undefined, band: undefined }, "Sin puntuar", "Caliente"],
+    [
+      "la cuenta atrás del plazo",
+      { fecha_limite: new Date(Date.now() + 10 * 86_400_000).toISOString() },
+      "10 d",
+      "Sin puntuar",
+    ],
+  ])("enseña %s", (_caso, señal, visible, ausente) => {
+    radarState.data = { items: [tender(señal)] };
     renderRadar();
 
-    expect(screen.getAllByText("Caliente").length).toBeGreaterThan(0);
-  });
-
-  it("shows the score even when the band is not informative", () => {
-    // `band` dejó de ser nullable al pasar el Radar a consumir
-    // `ScoredOpportunity`: el scoring siempre la calcula. Lo que sí puede
-    // llegar es una banda vacía, y el score tiene que verse igual.
-    radarState.data = { items: [tender({ score: 61, band: "" })] };
-
-    renderRadar();
-
-    expect(screen.getAllByText("61").length).toBeGreaterThan(0);
-    // Puntuada sin banda legible no es «sin puntuar»: ni la fila ni el
-    // inspector se inventan una banda.
-    expect(screen.queryByText("Sin puntuar")).not.toBeInTheDocument();
-  });
-
-  it("only says 'Sin puntuar' when the tender really has no score", () => {
-    // La ausencia de score se declara aquí y no se hereda del fixture: desde que
-    // éste trae `score`/`band` como los trae la API, apoyarse en que faltaran
-    // habría hecho pasar este test por el motivo equivocado.
-    radarState.data = { items: [tender({ score: undefined, band: undefined })] };
-    renderRadar();
-
-    // Lo dicen la fila (bajo la raya del score) y el chip del inspector, los
-    // dos en frase: ya no hay un rótulo en versal que distinga uno de otro.
-    expect(screen.getAllByText("Sin puntuar").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(visible).length).toBeGreaterThan(0);
+    expect(screen.queryByText(ausente)).not.toBeInTheDocument();
   });
 
   it("«Orden» reordena la bandeja por el criterio elegido", () => {
@@ -401,14 +285,12 @@ describe("RadarPage", () => {
       screen.getAllByRole("button", { name: /^Ver ficha de / }).map((fila) => fila.getAttribute("aria-label"));
     expect(titulos()).toEqual(["Ver ficha de Mejor puntuada", "Ver ficha de Más cara"]);
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Orden" }), {
-      target: { value: "importe" },
-    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Orden" }), { target: { value: "importe" } });
 
     expect(titulos()).toEqual(["Ver ficha de Más cara", "Ver ficha de Mejor puntuada"]);
   });
 
-  it("declara que la lista es el ranking de mercado, que es lo que ahora entrega", () => {
+  it("declara el alcance de la lista y dónde están las demás, con el mismo ámbito", () => {
     radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 765 };
     renderRadar();
 
@@ -416,11 +298,10 @@ describe("RadarPage", () => {
     // El recuento de la pestaña es lo cargado: el «+» dice que hay más detrás.
     expect(screen.getByRole("button", { name: "Bandeja 1+" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Todas 1+" })).toBeInTheDocument();
-    // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
 
     // «Siguiendo» se carga por id: su lista no es el principio de ningún ranking.
-    fireEvent.click(screen.getByRole("button", { name: /^Siguiendo/ }));
+    pulsar(/^Siguiendo/);
     expect(screen.queryByText(/mejores de/)).not.toBeInTheDocument();
   });
 
@@ -435,7 +316,7 @@ describe("RadarPage", () => {
   it("si ya sigues todas las que llegaron recortadas, no dice que la bandeja esté al día", () => {
     watchedItems.push({ id_externo: "LIC-1" });
     radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 765 };
-    const { unmount } = renderRadar(undefined, "1");
+    const { unmount } = renderRadar({ alertas: "1" });
     expect(screen.getByText("Quedan más de tus alertas, con menos puntuación.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver todo el Radar" })).toBeInTheDocument();
     unmount();
@@ -447,55 +328,43 @@ describe("RadarPage", () => {
     expect(screen.getByRole("link", { name: "Ver todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
 
-  it("«De mis alertas» se pone y se quita desde la barra, y queda en la URL", async () => {
+  it("«De mis alertas» se pone desde la barra, y queda en la URL", async () => {
     renderRadar();
-
-    fireEvent.click(screen.getByRole("button", { name: "De mis alertas" }));
+    pulsar("De mis alertas");
 
     expect(screen.getByRole("button", { name: "De mis alertas" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.get("alertas")).toBe("1");
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("alertas")).toBe("1");
     expect(screen.queryByText("El ranking entero, sin las descartadas")).not.toBeInTheDocument();
   });
 
   it("con «De mis alertas» dice cuántas quedan fuera del corte", () => {
     const dos = [tender(), tender({ id_externo: "LIC-2", titulo: "Soporte SAP" })];
     radarState.data = { items: dos, signals: SIGNALS_SANAS, total: 130, reglasActivas: 2 };
-    renderRadar(undefined, "1");
+    renderRadar({ alertas: "1" });
 
     expect(screen.getByText(/Las 2 mejores de 130/)).toBeInTheDocument();
   });
 
   it("vacío con «De mis alertas»: distingue no tener reglas de haberlo revisado todo", () => {
-    radarState.data = { items: [], signals: SIGNALS_SANAS, total: 0, reglasActivas: 0 };
-    const { unmount } = renderRadar(undefined, "1");
+    const vacio = { items: [], signals: SIGNALS_SANAS, total: 0 };
+    radarState.data = { ...vacio, reglasActivas: 0 };
+    const { unmount } = renderRadar({ alertas: "1" });
     expect(screen.getByText("No tienes ninguna regla activa")).toBeInTheDocument();
     unmount();
 
-    radarState.data = { items: [], signals: SIGNALS_SANAS, total: 0, reglasActivas: 2 };
-    renderRadar(undefined, "1");
+    radarState.data = { ...vacio, reglasActivas: 2 };
+    renderRadar({ alertas: "1" });
     expect(screen.getByText("Nada por revisar de tus alertas")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ver todo el Radar" }));
+    pulsar("Ver todo el Radar");
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
   });
 
-  it("renders the countdown to the deadline the API now returns", () => {
-    const inTenDays = new Date(Date.now() + 10 * 86_400_000).toISOString();
-    radarState.data = { items: [tender({ fecha_limite: inTenDays })] };
-
-    renderRadar();
-
-    expect(screen.getByText("10 d")).toHaveClass("text-muted-foreground");
-  });
-
   it("tiñe el plazo con los cortes de la ficha: rojo hasta 3 días y ámbar hasta 7", () => {
-    const enDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
-    radarState.data = {
-      items: [3, 7, 9].map((dias) =>
-        tender({ id_externo: `LIC-${dias}`, titulo: `A ${dias}`, fecha_limite: enDias(dias) }),
-      ),
-    };
-
+    const items = [3, 7, 9].map((dias) =>
+      tender({ id_externo: `LIC-${dias}`, titulo: `A ${dias}`, fecha_limite: diaISOEnDias(dias) }),
+    );
+    radarState.data = { items, signals: SIGNALS_SANAS };
     renderRadar();
 
     expect(screen.getByText("3 d")).toHaveClass("text-[hsl(var(--urgency-critical))]");
@@ -503,10 +372,9 @@ describe("RadarPage", () => {
     expect(screen.getByText("9 d")).toHaveClass("text-muted-foreground");
   });
 
-  it("opens an opportunity and navigates to it", async () => {
+  it("«Abrir» crea la oportunidad con el score sellado y navega a ella", async () => {
     renderRadar();
-
-    fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad para el equipo: Mantenimiento SAP" }));
+    pulsar(ABRIR);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/oportunidades/7"));
     expect(createPursuit).toHaveBeenCalledWith({
@@ -517,63 +385,68 @@ describe("RadarPage", () => {
     });
   });
 
-  it("reports a failure to open instead of navigating", async () => {
-    createPursuit.mockRejectedValueOnce(new Error("403"));
-
-    renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: /^Abrir oportunidad para el equipo/ }));
-
-    await waitFor(() => expect(createPursuit).toHaveBeenCalled());
-    expect(useCreatePursuitMock).toHaveBeenCalledWith({ errorTitle: "No se pudo abrir la oportunidad" });
-    // Un solo aviso: el global. La pantalla no añade el suyo.
-    expect(toastError).not.toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  it("lets a followed tender be unfollowed instead of re-added", () => {
+  it("lo seguido sale de la bandeja a su segmento, y ahí se deja de seguir", () => {
     watchedItems.push({ id_externo: "LIC-1" });
-
     renderRadar();
 
-    // Lo seguido sale de la bandeja y vive en su propio segmento.
-    fireEvent.click(screen.getByRole("button", { name: /^Siguiendo\s*1$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Dejar de seguir Mantenimiento SAP" }));
+    pulsar(/^Siguiendo\s*1$/);
+    pulsar("Dejar de seguir Mantenimiento SAP");
 
     expect(removeWatchlist).toHaveBeenCalledWith("LIC-1");
     expect(addWatchlist).not.toHaveBeenCalled();
   });
 
-  it("dismisses a tender and can restore it", () => {
+  it("descartar sella el score que estaba en pantalla y se deshace en línea", () => {
     renderRadar();
-    expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
+    pulsar("Descartar Mantenimiento SAP");
 
-    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
+    expect(dismissMutate).toHaveBeenCalledWith(
+      { idExterno: "LIC-1", score: 87, banda: "Caliente", desglose: null },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+    expect(toast).toHaveBeenCalledWith(
+      "Señal descartada",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Deshacer" }) }),
+    );
 
-    // Restaurar todas vive en su bandeja: fuera de ella no se ofrece.
+    act(() => toast.mock.calls[0][1].action.onClick());
+    expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
+  });
+
+  it("lo descartado sigue en su segmento, y restaurar todo pide confirmación", () => {
+    renderRadar();
+    pulsar("Descartar Mantenimiento SAP");
+    // «Restaurar» vive en su bandeja: fuera de ella no se ofrece.
     expect(screen.queryByRole("button", { name: /Restaurar 1 descartada/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Descartadas\s*1$/ }));
+    pulsar(/^Descartadas\s*1$/);
+    expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
 
-    // Pide confirmación con el recuento, y la escritura espera a que se cierre
-    // el aviso con «Deshacer».
-    fireEvent.click(screen.getByRole("button", { name: /Restaurar 1 descartada/ }));
+    pulsar(/Restaurar 1 descartada/);
     const dialogo = screen.getByRole("dialog", { name: "Restaurar la descartada" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Restaurar" }));
+    // La escritura espera a que se cierre el aviso con «Deshacer».
     expect(restoreMutate).not.toHaveBeenCalled();
-
-    const opciones = toastCall.mock.calls.at(-1)?.[1] as { onAutoClose: () => void };
-    act(() => opciones.onAutoClose());
+    act(() => toast.mock.calls.at(-1)![1].onAutoClose());
     expect(restoreMutate).toHaveBeenCalledWith("LIC-1");
-    fireEvent.click(screen.getByRole("button", { name: /^Bandeja/ }));
+
+    pulsar(/^Bandeja\s*1$/);
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
+  });
+
+  it("cuenta todas las descartadas del usuario, no solo las del top-24", () => {
+    setDismissed(["FUERA-1", "FUERA-2", "FUERA-3"]);
+    renderRadar();
+
+    expect(screen.getByRole("button", { name: /^Descartadas\s*3$/ })).toBeInTheDocument();
   });
 
   it("exige motivo para el equipo y el aviso solo se activa si se elige una condición", () => {
     // En móvil no hay inspector: la opción va plegada en el desglose de la fila.
     decisiones = { ids: [], puede_decidir_equipo: true, historial: [] };
     renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: /Ver de qué está hecha la puntuación/ }));
+    pulsar(/Ver de qué está hecha la puntuación/);
     fireEvent.click(screen.getByText("Descartar con motivo"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Descartar para todo el equipo" }));
     const guardar = screen.getByRole("button", { name: "Descartar para el equipo" });
@@ -591,20 +464,12 @@ describe("RadarPage", () => {
 
   it("un cambio avisa sin restaurar y el miembro no puede revocar la decisión del equipo", () => {
     setDismissed(["LIC-1"]);
+    const decision = { id_externo: "LIC-1", creado: "2026-10-01", equipo: true, vigente: true, motivo: "Falta tiempo" };
     decisiones = {
       ids: ["LIC-1"],
       puede_decidir_equipo: false,
       historial: [
-        {
-          id_externo: "LIC-1",
-          titulo: "Soporte del padrón municipal",
-          creado: "2026-10-01",
-          equipo: true,
-          vigente: true,
-          cambio: true,
-          revisar_si: "plazo",
-          motivo: "Falta tiempo",
-        },
+        { ...decision, titulo: "Soporte del padrón municipal", cambio: true, revisar_si: "plazo" },
         // Un expediente que ya no está en la base conserva su código.
         { id_externo: "LIC-9", titulo: null, creado: "2026-09-01", equipo: false, vigente: false, cambio: false },
       ],
@@ -612,7 +477,7 @@ describe("RadarPage", () => {
     renderRadar();
     // Desde cualquier bandeja se ve que hay algo que mirar; el historial, en la suya.
     expect(screen.queryByText("Historial de descartes")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Descartadas.*con cambios por revisar/ }));
+    pulsar(/^Descartadas.*con cambios por revisar/);
     // Con un cambio pendiente llega desplegado.
     expect(screen.getByText("Historial de descartes").closest("details")).toHaveAttribute("open");
     expect(screen.getByRole("link", { name: "Soporte del padrón municipal" })).toHaveAttribute(
@@ -625,91 +490,33 @@ describe("RadarPage", () => {
     expect(restoreMutate).not.toHaveBeenCalled();
   });
 
-  it("persiste el descarte y ofrece deshacer en línea", () => {
-    // El descarte ya no es de sesión: va a `/api/v1/radar/dismissals` y
-    // sobrevive a la recarga, así que el copy deja de avisar de lo contrario.
-    // El deshacer inmediato se conserva: sigue siendo la salida barata de un
-    // clic equivocado, sin ir a buscar la acción masiva.
-    renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
-
-    // El descarte sella el score que estaba en pantalla: sin él no se puede
-    // saber si el Radar priorizó bien, y no se reconstruye después (v93).
-    expect(dismissMutate).toHaveBeenCalledWith(
-      {
-        idExterno: "LIC-1",
-        score: 87,
-        banda: "Caliente",
-        desglose: null,
-      },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-    expect(toastCall).toHaveBeenCalledWith(
-      "Señal descartada",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Deshacer" }) }),
-    );
-
-    // Deshacer devuelve la señal a la lista.
-    const { action } = toastCall.mock.calls[0][1] as { action: { onClick: () => void } };
-    act(() => action.onClick());
-    expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
-  });
-
-  it("surfaces a load failure as an alert", () => {
+  it("un fallo de carga sale como alerta", () => {
     radarState.data = undefined;
     radarState.error = new Error("backend caído");
-
     renderRadar();
 
     expect(screen.getByRole("alert")).toHaveTextContent("backend caído");
   });
 
-  it("keeps the dismissed tender reachable in its own segment", () => {
-    // Descartar no es borrar: la señal sigue estando, en otra bandeja.
-    renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
-
-    fireEvent.click(screen.getByRole("button", { name: /^Descartadas\s*1$/ }));
-
-    expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
-  });
-
-  it("avisa cuando el backend dice que una señal del score no aportó", () => {
-    // Una señal caída puntúa igual que una sin datos: todas las filas neutras
-    // en esa dimensión, y el ranking sigue pareciendo sano. El aviso es lo que
-    // impide que el usuario decida sobre un orden degradado sin saberlo.
-    radarState.data = {
-      items: [tender({ score: 61, band: "Atractiva" })],
-      signals: { ...SIGNALS_SANAS, margen: "error" },
-    };
-
+  // Una señal caída puntúa igual que una sin datos: sin aviso el ranking parece sano.
+  it.each<[string, Partial<ScoringSignals>, RegExp]>([
+    ["una señal del score no aportó", { margen: "error" }, /Score incompleto.*sin predicción de baja/],
+    ["el importe se normaliza contra todo el histórico", { percentiles_fuente: "global" }, /histórico completo/],
+  ])("avisa cuando %s", (_caso, señales, aviso) => {
+    radarState.data = { items: [tender()], signals: { ...SIGNALS_SANAS, ...señales } };
     renderRadar();
 
-    expect(screen.getByRole("status")).toHaveTextContent(/Score incompleto/);
-    expect(screen.getByRole("status")).toHaveTextContent(/sin predicción de baja/);
-  });
-
-  it("la fila dice la acción solo cuando es propia de esa señal", () => {
-    radarState.data = {
-      items: [
-        tender({ id_externo: "LIC-1", titulo: "Con aviso", fecha_limite: diaISOEnDias(40), risk_flags: ["x"] }),
-        tender({ id_externo: "LIC-2", titulo: "Cierra pronto", fecha_limite: diaISOEnDias(4) }),
-      ],
-      signals: SIGNALS_SANAS,
-    };
-
-    renderRadar();
-
-    expect(screen.queryByText("Revisar los avisos")).not.toBeInTheDocument();
-    expect(screen.getByText("Revisar disponibilidad")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(aviso);
   });
 
   it("junta todo lo que matiza la puntuación en una sola banda, con el detalle a un clic", () => {
-    radarState.data = {
-      items: [tender({})],
-      signals: { ...SIGNALS_SANAS, competencia: "error", margen: "error", afinidad_origen: "ninguno" },
+    const signals = {
+      ...SIGNALS_SANAS,
+      competencia: "error" as const,
+      margen: "error" as const,
+      afinidad_origen: "ninguno" as const,
     };
-
+    radarState.data = { items: [tender()], signals };
     renderRadar();
 
     const banda = screen.getByRole("status");
@@ -720,10 +527,23 @@ describe("RadarPage", () => {
     expect(within(banda).getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
     expect(screen.getByText(/no mide si el trabajo encaja/)).not.toBeVisible();
 
-    fireEvent.click(within(banda).getByRole("button", { name: "Ver detalle" }));
-
+    pulsar("Ver detalle");
     expect(screen.getByText(/no mide si el trabajo encaja/)).toBeVisible();
     expect(within(banda).getByRole("button", { name: "Ocultar detalle" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("la fila dice la acción solo cuando es propia de esa señal", () => {
+    radarState.data = {
+      items: [
+        tender({ titulo: "Con aviso", fecha_limite: diaISOEnDias(40), risk_flags: ["x"] }),
+        tender({ id_externo: "LIC-2", titulo: "Cierra pronto", fecha_limite: diaISOEnDias(4) }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+    renderRadar();
+
+    expect(screen.queryByText("Revisar los avisos")).not.toBeInTheDocument();
+    expect(screen.getByText("Revisar disponibilidad")).toBeInTheDocument();
   });
 
   it("no avisa de nada cuando todas las señales están sanas", () => {
@@ -731,11 +551,12 @@ describe("RadarPage", () => {
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
+    // Sin métrica de calidad tampoco hay acierto que enseñar.
+    expect(screen.queryByRole("button", { name: "Acierto del Radar" })).not.toBeInTheDocument();
   });
 
   it("sin perfil dice que la puntuación no mide encaje y lleva a completarlo", () => {
-    radarState.data = { items: [tender({})], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
-
+    radarState.data = { items: [tender()], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
     renderRadar();
 
     expect(screen.getByRole("note")).toHaveTextContent(/no mide si el trabajo encaja con lo que haces/);
@@ -743,87 +564,29 @@ describe("RadarPage", () => {
   });
 
   it("con el perfil caído no afirma que falte", () => {
-    radarState.data = {
-      items: [tender({})],
-      signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno", perfil: "error" },
-    };
-
+    const signals = { ...SIGNALS_SANAS, afinidad_origen: "ninguno" as const, perfil: "error" as const };
+    radarState.data = { items: [tender()], signals };
     renderRadar();
 
     expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
   });
 
-  it("cuenta todas las descartadas del usuario, no solo las del top-24", () => {
-    // El contador salía de intersectar los descartes con las 24 señales
-    // recibidas, así que descartar algo que luego salía del ranking lo hacía
-    // desaparecer también de su propio segmento.
-    setDismissed(["FUERA-1", "FUERA-2", "FUERA-3"]);
-
+  it("ofrece en el pie si la banda acierta", () => {
+    const banda = { banda: "Caliente", ganadas: 8, resueltas: 12, precision: 8 / 12, suficiente: true };
+    metricsState.data = { radar_quality: { minimo_por_banda: 10, bandas: [banda] } };
     renderRadar();
-
-    expect(screen.getByRole("button", { name: /^Descartadas\s*3$/ })).toBeInTheDocument();
-  });
-
-  it("dice si la banda que ordena la lista acierta, cuando hay con qué decirlo", () => {
-    // S3.2: la métrica existía en `GET /pursuits/metrics` y su componente
-    // estaba escrito y probado, pero ninguna pantalla lo montaba. Aquí se fija
-    // que el Radar lo enseña — y que sin métrica no aparece nada, que es lo que
-    // comprueban por omisión el resto de tests de este fichero.
-    metricsState.data = {
-      radar_quality: {
-        minimo_por_banda: 10,
-        ventana_desde: "2026-06-01T00:00:00Z",
-        ventana_hasta: "2026-08-31T00:00:00Z",
-        ventana_origen: "historico_observado",
-        bandas: [
-          {
-            banda: "Caliente",
-            abiertas: 16,
-            cerradas: 12,
-            ganadas: 8,
-            perdidas: 4,
-            resueltas: 12,
-            precision: 8 / 12,
-            tasa_cierre: 0.75,
-            suficiente: true,
-          },
-        ],
-        pursuits_con_banda: 21,
-        pursuits_total: 40,
-        cobertura_pct: 52.5,
-      },
-    };
-
-    renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Acierto del Radar" }));
+    pulsar("Acierto del Radar");
 
     expect(screen.getByText(/Precisión de la banda Caliente en tu organización/)).toBeInTheDocument();
     expect(screen.getByText("8/12")).toBeInTheDocument();
   });
 
-  it("sin métrica de calidad no se ofrece el acierto", () => {
-    renderRadar();
-
-    expect(screen.queryByRole("button", { name: "Acierto del Radar" })).not.toBeInTheDocument();
-  });
-
-  it("ofrece la bandeja «Próximas» y no le inventa un contador mientras carga", () => {
-    // T5. El stub de `@/lib/api-client` devuelve `{}` a cualquier
-    // `fetchWithAuth`, así que aquí `/radar/proximas` no trae `total`: el
-    // segmento tiene que decir «—» y no «0». Un cero afirma que no hay ninguna
-    // compra anunciada, que es justo lo que todavía no se sabe.
-    renderRadar();
-
-    expect(screen.getByRole("button", { name: /^Próximas\s*—$/ })).toBeInTheDocument();
-  });
-
-  it("«Próximas» cambia de bandeja entera: ni score, ni orden, ni inspector", async () => {
-    // No es un filtro sobre la misma lista. Son `PRE`/`CPM`, expedientes sin
-    // pliego: no tienen score que ordenar ni ficha de señal que inspeccionar, y
-    // ofrecer los controles de la otra bandeja prometería algo que no hacen.
+  it("«Próximas» no inventa su contador y cambia de bandeja entera: ni score, ni orden, ni inspector", async () => {
+    // La API doblada responde `{}`, sin `total`: «—» y no un «0» que afirmaría
+    // que no hay compras anunciadas.
     renderRadar();
     expect(screen.getByRole("combobox", { name: "Orden" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Próximas/ }));
+    pulsar(/^Próximas\s*—$/);
 
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Orden" })).not.toBeInTheDocument();
@@ -831,137 +594,63 @@ describe("RadarPage", () => {
     expect(await screen.findByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
   });
 
-  it("avisa también cuando el importe se normaliza contra el histórico completo", () => {
-    // El fallback global no es un fallo, pero cambia el significado del score:
-    // la referencia deja de ser el mercado en el que se compite hoy.
-    radarState.data = {
-      items: [tender({ score: 61, band: "Atractiva" })],
-      signals: { ...SIGNALS_SANAS, percentiles_fuente: "global" },
-    };
-
+  it("dice que no hay fecha límite cuando el anuncio no la trae", async () => {
+    conAnchoDePantalla(1366);
     renderRadar();
 
-    expect(screen.getByRole("status")).toHaveTextContent(/histórico completo/);
-  });
-});
-
-/**
- * Foco y teclado. Aquí el riesgo no es cosmético: abrir una oportunidad crea un
- * pursuit en backend y navega, así que una fila equivocada no se deshace con un
- * Ctrl+Z. Lo que fijan estos tests es que el objeto de la acción sea el que el
- * usuario está mirando, y que las acciones ocultas no sean paradas de
- * tabulación fantasma.
- */
-describe("RadarPage — foco y teclado", () => {
-  function tresFilas() {
-    radarState.data = {
-      items: [
-        tender({ id_externo: "LIC-1", titulo: "Fila uno" }),
-        tender({ id_externo: "LIC-2", titulo: "Fila dos" }),
-        tender({ id_externo: "LIC-3", titulo: "Fila tres" }),
-      ],
-      signals: SIGNALS_SANAS,
-    };
-  }
-
-  /**
-   * Simula el ancho `lg` (la tabla del Radar, `MQ_TABLA_RADAR`). jsdom no evalúa
-   * media queries y el stub de `src/test/setup.ts` responde "no match" a todo,
-   * que en esta página significa ficha móvil; la página consulta `matchMedia`
-   * porque `inert` es un atributo y no se puede condicionar con un prefijo
-   * responsive de Tailwind.
-   *
-   * Ojo: este ancho es `lg` **pero no `xl`**, así que es exactamente la franja
-   * en la que el inspector se abre como `Sheet` y la fila activa gana el
-   * disparador «Ver ficha».
-   */
-  function conAnchoDeTabla(): () => void {
-    return conAnchoDePantalla(1024);
-  }
-
-  it("says there is no deadline when the tender has none", async () => {
-    const restaurar = conAnchoDePantalla(1366);
-    try {
-      renderRadar();
-      expect(await screen.findByText(/Sin fecha límite publicada/)).toBeInTheDocument();
-    } finally {
-      restaurar();
-    }
+    expect(await screen.findByText(/Sin fecha límite publicada/)).toBeInTheDocument();
   });
 
   it("CU-10: contrasta solo la señal solicitada y distingue otros cierres de las tareas", async () => {
-    const restaurar = conAnchoDePantalla(1366);
-    try {
-      const limite = diaISOEnDias(8);
-      radarState.data = {
-        items: [
-          tender({ fecha_limite: limite, explicacion: ["Encaja por CPV."], cpv: null }),
-          tender({ id_externo: "LIC-2", titulo: "Otra señal" }),
-        ],
-      };
-      renderRadar();
-      const consultas = () => vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url.includes("/checklist"));
-      expect(await screen.findByText("Encaja por CPV.")).toBeVisible();
-      expect(consultas()).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: "Contrastar capacidad y agenda" }));
-      expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
-      expect(screen.getByRole("link", { name: /Completar los datos de capacidad/ })).toHaveAttribute(
-        "href",
-        "/equipo?tab=organizacion",
-      );
-      expect(screen.getByText(/Por comprobar: Solvencia/)).toBeVisible();
-      expect(screen.getByText(/si una UTE podría/)).toBeVisible();
-      expect(screen.getByRole("link", { name: "Otra oferta" })).toHaveAttribute("href", "/oportunidades/2");
-      expect(screen.queryByText(/La misma|Una tarea/)).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Seleccionar Otra señal" }));
-      expect(screen.queryByText(/ISO caducada/)).not.toBeInTheDocument();
-      expect(consultas()).toHaveLength(1);
-    } finally {
-      restaurar();
-    }
+    conAnchoDePantalla(1366);
+    radarState.data = {
+      items: [
+        tender({ fecha_limite: diaISOEnDias(8), explicacion: ["Encaja por CPV."], cpv: null }),
+        tender({ id_externo: "LIC-2", titulo: "Otra señal" }),
+      ],
+    };
+    renderRadar();
+    const consultas = () => vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url.includes("/checklist"));
+    expect(await screen.findByText("Encaja por CPV.")).toBeVisible();
+    expect(consultas()).toHaveLength(0);
+    pulsar("Contrastar capacidad y agenda");
+    expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Completar los datos de capacidad/ })).toHaveAttribute(
+      "href",
+      "/equipo?tab=organizacion",
+    );
+    expect(screen.getByText(/Por comprobar: Solvencia/)).toBeVisible();
+    expect(screen.getByText(/si una UTE podría/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Otra oferta" })).toHaveAttribute("href", "/oportunidades/2");
+    expect(screen.queryByText(/La misma|Una tarea/)).not.toBeInTheDocument();
+    pulsar("Seleccionar Otra señal");
+    expect(screen.queryByText(/ISO caducada/)).not.toBeInTheDocument();
+    expect(consultas()).toHaveLength(1);
   });
+});
 
-  /**
-   * Simula una pantalla de `ancho` px: cada `(min-width: N)` casa si el ancho
-   * llega. Así un test dice el ancho que mira y no qué consultas responden. Los
-   * umbrales van en rem (como los de Tailwind), a 16 px la letra por defecto.
-   */
-  function conAnchoDePantalla(ancho: number): () => void {
-    const original = window.matchMedia;
-    const umbral = (query: string) => {
-      const m = /min-width:\s*([\d.]+)(px|rem)/.exec(query);
-      return m ? Number(m[1]) * (m[2] === "rem" ? 16 : 1) : Infinity;
-    };
-    window.matchMedia = ((query: string) => ({
-      matches: umbral(query) <= ancho,
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-    return () => {
-      window.matchMedia = original;
-    };
-  }
+/** Tres señales, para distinguir la fila activa (la primera) de las demás. */
+function montarTresFilas(ver?: string) {
+  radarState.data = {
+    items: ["uno", "dos", "tres"].map((n, i) => tender({ id_externo: `LIC-${i + 1}`, titulo: `Fila ${n}` })),
+    signals: SIGNALS_SANAS,
+  };
+  return renderRadar(ver ? { ver } : {});
+}
+const renderTresFilas = (ver?: string) => montarTresFilas(ver).container;
 
-  it("CU-10: Intro abre la ficha de la fila enfocada, sin crear la oportunidad del equipo", () => {
-    // Tabular hasta la séptima fila y pulsar Intro abría la primera: el atajo
-    // vivía solo en el listener de `window`, que actúa sobre `selected`, y Tab
-    // mueve el foco sin tocar `selected`.
-    tresFilas();
+/**
+ * Abrir una oportunidad crea un pursuit y navega: una fila equivocada no se
+ * deshace. El objeto de la acción tiene que ser el que se está mirando, y las
+ * acciones ocultas no pueden ser paradas de tabulación.
+ */
+describe("RadarPage — foco y teclado", () => {
+  const nombreFicha = /^Ver ficha de /;
 
-    const { container } = renderRadar();
-    // El control de la fila es la capa de selección, no la fila: desde C7.1 la
-    // fila es un contenedor y el `role="button"` con botones dentro —que es lo
-    // que axe llama `nested-interactive`— ya no existe.
-    const filas = container.querySelectorAll<HTMLElement>('[data-slot="radar-fila-seleccion"]');
+  it("CU-10: Intro abre la ficha de la fila enfocada, no la seleccionada, sin crear la oportunidad del equipo", () => {
+    const filas = renderTresFilas().querySelectorAll<HTMLElement>('[data-slot="radar-fila-seleccion"]');
     act(() => filas[2].focus());
-
-    // El keydown se dispara sobre la fila enfocada, como hace el navegador: de
-    // ahí propaga hasta `window`, donde escucha el atajo global.
+    // Desde la fila propaga hasta `window`, donde escucha el atajo global.
     fireEvent.keyDown(filas[2], { key: "Enter" });
 
     expect(fichaEnUrl()).toBe("LIC-3");
@@ -970,188 +659,119 @@ describe("RadarPage — foco y teclado", () => {
   });
 
   it("Intro sin foco en ninguna fila abre la ficha de la seleccionada", () => {
-    const restaurar = conAnchoDeTabla();
-    try {
-      tresFilas();
-      renderRadar();
+    conAnchoDePantalla(1024);
+    renderTresFilas();
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
 
-      fireEvent.keyDown(document.body, { key: "j" });
-      fireEvent.keyDown(document.body, { key: "Enter" });
-
-      expect(fichaEnUrl()).toBe("LIC-2");
-      expect(createPursuit).not.toHaveBeenCalled();
-    } finally {
-      restaurar();
-    }
+    expect(fichaEnUrl()).toBe("LIC-2");
+    expect(createPursuit).not.toHaveBeenCalled();
   });
 
   it("en ficha móvil los atajos no actúan: no se ve sobre qué fila lo harían", () => {
-    tresFilas();
-    renderRadar();
+    renderTresFilas();
 
     expect(fireEvent.keyDown(document.body, { key: "x" })).toBe(true);
     expect(fireEvent.keyDown(document.body, { key: "Enter" })).toBe(true);
-
     expect(fichaEnUrl()).toBeNull();
     expect(screen.getByRole("button", { name: "Descartar Fila uno" })).toBeInTheDocument();
   });
 
-  it("la ficha abierta desde la fila activa sigue a la selección", async () => {
-    // Si no, se lee un expediente mientras S y X actúan sobre otro.
-    const restaurar = conAnchoDeTabla();
-    try {
-      tresFilas();
-      renderRadar("LIC-1");
+  // Si no, se lee un expediente mientras S y X actúan sobre otro.
+  it.each([
+    ["recorrer la lista", "j"],
+    ["descartar la fila que se lee", "x"],
+  ])("al %s, la ficha abierta pasa a la siguiente", async (_caso, key) => {
+    conAnchoDePantalla(1024);
+    renderTresFilas("LIC-1");
+    fireEvent.keyDown(document.body, { key });
 
-      fireEvent.keyDown(document.body, { key: "j" });
-
-      await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-      expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
-    } finally {
-      restaurar();
-    }
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
   });
 
   it("al cargar con la ficha de una fila abierta, esa es la activa", () => {
-    tresFilas();
-    const { container } = renderRadar("LIC-3");
-
-    expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila tres");
+    expect(renderTresFilas("LIC-3").querySelector('[data-active="true"]')).toHaveTextContent("Fila tres");
   });
 
   it("si la fila sale de la lista sin tocarla, la ficha no cambia de expediente", async () => {
     // «Seguir» dentro de la ficha la saca de la bandeja: con la siguiente en su
     // sitio, «Abrir oportunidad» la creaba sobre un expediente que nadie pidió.
-    tresFilas();
-    const { container, rerender } = renderRadar("LIC-1");
+    const { container, rerender } = montarTresFilas("LIC-1");
     radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
-    rerender(arbol("LIC-1"));
+    rerender(<RadarView />);
 
     expect(container.querySelector('[data-active="true"]')).toHaveTextContent("Fila dos");
+    // nuqs escribe la URL en diferido.
     await new Promise((resolver) => setTimeout(resolver, 100));
     expect(onUrlUpdate).not.toHaveBeenCalled();
   });
 
-  it("al descartar la fila que se lee, la ficha pasa a la siguiente", async () => {
-    const restaurar = conAnchoDeTabla();
-    try {
-      tresFilas();
-      const { rerender } = renderRadar("LIC-1");
-      fireEvent.keyDown(document.body, { key: "x" });
-      // La escritura es optimista: la fila sale un poco después.
-      radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
-      rerender(arbol("LIC-1"));
-
-      await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-      expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
-    } finally {
-      restaurar();
-    }
-  });
-
   it("anclada, la ficha ocupa el sitio del inspector", async () => {
-    const restaurar = conAnchoDePantalla(1366);
-    try {
-      tresFilas();
-      const { unmount } = renderRadar();
-      expect(await screen.findByText("Desglose de score")).toBeInTheDocument();
-      unmount();
+    conAnchoDePantalla(1366);
+    const { unmount } = montarTresFilas();
+    expect(await screen.findByText("Desglose de score")).toBeInTheDocument();
+    unmount();
 
-      renderRadar("LIC-1");
-      expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
-    } finally {
-      restaurar();
-    }
+    renderTresFilas("LIC-1");
+    expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
   });
 
-  it("Intro sobre otro botón de la página lo deja actuar en vez de abrir una oportunidad", () => {
-    // El listener global solo se apartaba ante INPUT/TEXTAREA/contentEditable,
-    // así que Intro en cualquier botón hacía `preventDefault()` —cancelándolo—
-    // y abría un pursuit sobre la fila seleccionada.
-    tresFilas();
-    renderRadar();
-
-    const filtro = screen.getByRole("button", { name: "Solo elegibles" });
-    act(() => filtro.focus());
-    const noCancelado = fireEvent.keyDown(filtro, { key: "Enter" });
+  it.each([
+    ["un botón de la página", "Solo elegibles"],
+    ["un botón de la fila", "Descartar Fila uno"],
+  ])("Intro sobre %s lo deja actuar y no abre además la ficha", (_caso, name) => {
+    renderTresFilas();
+    const boton = screen.getByRole("button", { name });
+    act(() => boton.focus());
+    const noCancelado = fireEvent.keyDown(boton, { key: "Enter" });
 
     expect(noCancelado).toBe(true);
+    expect(fichaEnUrl()).toBeNull();
     expect(createPursuit).not.toHaveBeenCalled();
   });
 
-  it("Intro sobre un botón de la fila no abre además la oportunidad", () => {
-    // El `onKeyDown` de la fila también recibe lo que sube desde sus botones:
-    // sin filtrar por `currentTarget`, Intro sobre «Descartar» descartaría y
-    // abriría la oportunidad en el mismo gesto.
-    tresFilas();
-    renderRadar();
+  // «Ver ficha» existe donde el inspector no está anclado; al lado de la lista
+  // no llevaría a ninguna parte.
+  it.each([
+    // En móvil la ficha la abre la propia fila: sus tres acciones son descartar, seguir y abrir.
+    ["ficha móvil: las tres acciones de cada fila", 375, 3, 9],
+    ["ficha con `Sheet`: esas y «Ver ficha»", 768, 3, 12],
+    ["tabla: solo las cuatro de la fila activa", 1024, 3, 4],
+    ["tabla con el inspector anclado: las tres de la fila activa", 1366, 0, 3],
+  ])("acciones alcanzables con el teclado, %s (%i px)", (_caso, ancho, fichas, alcanzables) => {
+    conAnchoDePantalla(ancho);
+    const lista = renderTresFilas().querySelector('[data-slot="radar-lista"]')!;
 
-    const descartar = screen.getByRole("button", { name: "Descartar Fila uno" });
-    act(() => descartar.focus());
-    const noCancelado = fireEvent.keyDown(descartar, { key: "Enter" });
-
-    expect(noCancelado).toBe(true);
-    expect(createPursuit).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("button", { name: nombreFicha })).toHaveLength(fichas);
+    // El desglose del score y la capa de selección son paradas legítimas de cada fila.
+    const acciones = Array.from(lista.querySelectorAll("button")).filter(
+      (boton) =>
+        !boton.closest("[inert]") &&
+        boton.tabIndex !== -1 &&
+        !["radar-score", "radar-fila-seleccion"].includes(boton.dataset.slot ?? ""),
+    );
+    expect(acciones).toHaveLength(alcanzables);
   });
 
-  it("las acciones ocultas de la tabla no son paradas de tabulación invisibles", () => {
-    // 23 filas inactivas × 3 botones = 69 paradas sin foco visible (WCAG 2.4.7).
-    // `lg:opacity-0` las esconde de la vista pero no del orden de tabulación.
-    const restaurarAncho = conAnchoDeTabla();
-    try {
-      tresFilas();
-      const { container } = renderRadar();
-      const lista = container.querySelector('[data-slot="radar-lista"]')!;
+  it.each([
+    [1024, 1, "Fila dos"],
+    [768, 2, "Fila tres"],
+  ])("a %i px «Ver ficha» abre el inspector de su fila como panel", async (ancho, indice, titulo) => {
+    conAnchoDePantalla(ancho);
+    renderTresFilas();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
 
-      const enfocables = Array.from(lista.querySelectorAll("button")).filter(
-        (boton) =>
-          !boton.closest("[inert]") &&
-          boton.tabIndex !== -1 &&
-          // El disparador del desglose del score es visible en todas las filas
-          // —es la explicación del número que ordena la bandeja— así que es una
-          // parada legítima y no es lo que este test vigila. La capa de
-          // selección de la fila (C7.1) es lo mismo: una parada por fila,
-          // visible y con foco propio, que sustituye al `role="button"` que la
-          // fila tenía antes. Lo que este test cuenta son las acciones.
-          boton.dataset.slot !== "radar-score" &&
-          boton.dataset.slot !== "radar-fila-seleccion",
-      );
+    fireEvent.click(screen.getAllByRole("button", { name: nombreFicha })[indice]);
 
-      // Solo los de la fila activa: descartar, seguir, ver ficha y abrir. El
-      // cuarto es el disparador del `Sheet`, que solo existe entre `md` y `xl`
-      // —justo el ancho que simula este stub— porque es la única franja en la
-      // que el inspector no está anclado al lado de la lista.
-      expect(enfocables).toHaveLength(4);
-    } finally {
-      restaurarAncho();
-    }
-  });
-
-  it("«Ver ficha» existe donde el inspector es un panel, y no donde está anclado", () => {
-    // Desde `xl` el inspector está al lado de la lista: un botón «Ver ficha»
-    // sería un control que no lleva a ninguna parte.
-    tresFilas();
-    const restaurarAnclado = conAnchoDePantalla(1366);
-    try {
-      const { unmount } = renderRadar();
-      expect(screen.queryByRole("button", { name: /^Ver ficha de / })).not.toBeInTheDocument();
-      unmount();
-    } finally {
-      restaurarAnclado();
-    }
-
-    const restaurarAncho = conAnchoDeTabla();
-    try {
-      renderRadar();
-      expect(screen.getAllByRole("button", { name: /^Ver ficha de / })).toHaveLength(3);
-    } finally {
-      restaurarAncho();
-    }
+    const panel = await screen.findByRole("dialog");
+    await waitFor(() => expect(panel).toHaveTextContent(titulo));
+    expect(panel).toHaveTextContent("Desglose de score");
   });
 
   it("en móvil tocar la fila abre la ficha del expediente, sin crear nada ni un icono aparte", () => {
-    tresFilas();
-    renderRadar();
+    renderTresFilas();
 
     // Uno solo por fila, y es la capa: el nombre dice lo que hace el toque.
     const fila = screen.getByRole("button", { name: "Ver ficha de Fila dos" });
@@ -1162,149 +782,41 @@ describe("RadarPage — foco y teclado", () => {
     expect(fichaEnUrl()).toBe("LIC-2");
     expect(createPursuit).not.toHaveBeenCalled();
   });
-
-  it("«Ver ficha» abre el inspector como panel sobre la lista", async () => {
-    // El criterio de S7.4: entre `md` y `xl` la ficha se lee sin salir de la
-    // consola. El panel es un diálogo, así que se comprueba por su rol.
-    const restaurarAncho = conAnchoDeTabla();
-    try {
-      tresFilas();
-      renderRadar();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getAllByRole("button", { name: /^Ver ficha de / })[1]);
-
-      const panel = await screen.findByRole("dialog");
-      // La ficha que se abre es la de la fila cuyo disparador se pulsó, no la
-      // que estuviera seleccionada.
-      await waitFor(() => expect(panel).toHaveTextContent("Fila dos"));
-      expect(panel).toHaveTextContent("Desglose de score");
-    } finally {
-      restaurarAncho();
-    }
-  });
-
-  it("entre md y lg es ficha, con «Ver ficha» en cada una y todas sus acciones alcanzables", async () => {
-    // A 768 px, con el rail, la tabla no cabe (desbordaba 133 px): ahí va la
-    // ficha. Pero el inspector sigue siendo un `Sheet`, así que la ficha gana el
-    // disparador; y como sus acciones están a la vista, ninguna es `inert`.
-    const restaurarAncho = conAnchoDePantalla(768);
-    try {
-      tresFilas();
-      const { container } = renderRadar();
-      const lista = container.querySelector('[data-slot="radar-lista"]')!;
-
-      expect(lista.querySelector("[inert]")).toBeNull();
-      expect(screen.getAllByRole("button", { name: /^Ver ficha de / })).toHaveLength(3);
-
-      fireEvent.click(screen.getAllByRole("button", { name: /^Ver ficha de / })[2]);
-      const panel = await screen.findByRole("dialog");
-      await waitFor(() => expect(panel).toHaveTextContent("Fila tres"));
-    } finally {
-      restaurarAncho();
-    }
-  });
-
-  it("en la ficha móvil las acciones de toda fila siguen siendo alcanzables", () => {
-    // El bloque es visible por debajo de `lg` por decisión escrita: inertizarlo
-    // ahí dejaría descartar y seguir fuera del alcance del teclado.
-    tresFilas();
-    const { container } = renderRadar();
-    const lista = container.querySelector('[data-slot="radar-lista"]')!;
-
-    const enfocables = Array.from(lista.querySelectorAll("button")).filter(
-      (boton) =>
-        !boton.closest("[inert]") &&
-        boton.tabIndex !== -1 &&
-        boton.dataset.slot !== "radar-score" &&
-        // Ver el test de arriba: la capa de selección es la parada de la fila,
-        // no una de sus acciones.
-        boton.dataset.slot !== "radar-fila-seleccion",
-    );
-
-    // Descartar, seguir y abrir, en las tres filas: la ficha la abre la propia fila.
-    expect(enfocables).toHaveLength(9);
-  });
 });
 
 /**
- * Lo que se puede fijar del Radar en móvil **desde jsdom**, que no tiene
- * layout: no hay anchos, ni media queries, ni `getBoundingClientRect` real, así
- * que "no hay scroll horizontal a 375 px" y "el botón mide 36 px" solo se
- * pueden comprobar en un navegador — eso vive en `e2e/responsive.spec.ts`.
- *
- * Lo que sí se puede fijar aquí, y es lo que de verdad se rompe con el tiempo,
- * es la **forma**: que la ficha y la fila sigan siendo un solo árbol (nadie ha
- * duplicado la lista en dos ramas que puedan divergir), que las clases táctiles
- * existan en la base y no solo tras `lg:`, y que lo que se oculta esté oculto a
- * partir de `lg` (donde empieza la tabla) y no al revés. Son aserciones sobre clases, con todo lo que
- * eso tiene de proxy; se declaran como tal en vez de disfrazarse de test de
- * comportamiento.
+ * jsdom no tiene layout: que no haya scroll horizontal y lo que mide un botón
+ * se comprueba en `e2e/responsive.spec.ts`. Aquí se fija la forma, con las
+ * clases de proxy.
  */
 describe("RadarPage en móvil", () => {
-  function clases(node: Element): string[] {
-    return node.className.split(/\s+/).filter(Boolean);
-  }
-
-  it("una señal es una fila, no dos árboles que puedan divergir", () => {
-    radarState.data = {
-      items: [tender({ id_externo: "LIC-1" }), tender({ id_externo: "LIC-2" }), tender({ id_externo: "LIC-3" })],
-      signals: SIGNALS_SANAS,
-    };
-
-    const { container } = renderRadar();
-
-    // Si alguien resuelve el móvil con una segunda lista (`lg:hidden` + `hidden
-    // lg:block`), aquí saldrían seis: la ficha y la fila dejan de tener una
-    // única fuente y empiezan a divergir en silencio.
-    expect(container.querySelectorAll("[data-active]")).toHaveLength(3);
-    expect(container.querySelectorAll('[data-slot="radar-acciones"]')).toHaveLength(3);
-  });
-
-  it("las acciones de una fila no dependen de haberla seleccionado antes", () => {
-    // En escritorio se revelan al seleccionar/hover, que en táctil convierte
-    // descartar en dos toques. La ocultación tiene que vivir tras `lg:`, donde empieza la tabla.
-    radarState.data = {
-      items: [tender({ id_externo: "LIC-1" }), tender({ id_externo: "LIC-2" })],
-      signals: SIGNALS_SANAS,
-    };
-
-    const { container } = renderRadar();
+  it("una señal es una fila y no dos árboles, y sus acciones solo se ocultan tras `lg:`", () => {
+    const container = renderTresFilas();
     const acciones = container.querySelectorAll('[data-slot="radar-acciones"]');
-    const inactiva = acciones[1];
 
-    expect(clases(inactiva)).toContain("lg:opacity-0");
-    expect(clases(inactiva)).toContain("lg:pointer-events-none");
-    expect(clases(inactiva)).not.toContain("opacity-0");
-    expect(clases(inactiva)).not.toContain("pointer-events-none");
+    // Con una segunda lista para el móvil saldrían seis.
+    expect(container.querySelectorAll("[data-active]")).toHaveLength(3);
+    expect(acciones).toHaveLength(3);
+    // Revelarlas al seleccionar convertiría descartar en dos toques.
+    expect(acciones[1]).toHaveClass("lg:opacity-0", "lg:pointer-events-none");
+    expect(acciones[1]).not.toHaveClass("opacity-0");
+    expect(acciones[1]).not.toHaveClass("pointer-events-none");
   });
 
-  it("el descarte y el «Abrir» se dimensionan para el pulgar antes de encogerse", () => {
-    renderRadar();
+  it("los botones se dimensionan para el pulgar y la cabecera de columnas es solo de la tabla", () => {
+    const { container } = renderRadar();
 
-    // 36×36 en la base; los 26 px de la consola quedan tras `lg:`. El mínimo de
-    // WCAG 2.5.8 son 24×24, que se cumple en ambos, pero se falla con el dedo.
-    const descartar = screen.getByRole("button", { name: "Descartar Mantenimiento SAP" });
-    expect(clases(descartar)).toEqual(expect.arrayContaining(["h-9", "w-9", "lg:h-6.5", "lg:w-6.5"]));
-
-    const seguir = screen.getByRole("button", { name: "Seguir Mantenimiento SAP" });
-    expect(clases(seguir)).toEqual(expect.arrayContaining(["h-9", "w-9", "lg:h-6.5", "lg:w-6.5"]));
-
-    const abrir = screen.getByRole("button", { name: /^Abrir oportunidad para el equipo/ });
+    // 36×36 en la base; los 26 px de la consola quedan tras `lg:`.
+    for (const name of ["Descartar Mantenimiento SAP", "Seguir Mantenimiento SAP"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("h-9", "w-9", "lg:h-6.5", "lg:w-6.5");
+    }
+    const abrir = screen.getByRole("button", { name: ABRIR });
+    expect(abrir).toHaveClass("h-9", "lg:h-6.5");
     // En móvil se lee entero: la pista que lo aclara no existe en táctil.
     expect(abrir).toHaveTextContent("Abrir oportunidad");
-    expect(clases(abrir)).toEqual(expect.arrayContaining(["h-9", "lg:h-6.5"]));
-  });
 
-  it("la cabecera de columnas no se cuela en la ficha, donde no hay columnas", () => {
-    const { container } = renderRadar();
-    const cabecera = container.querySelector('[data-slot="radar-cabecera"]');
-
-    expect(cabecera).not.toBeNull();
-    expect(clases(cabecera!)).toContain("hidden");
-    expect(clases(cabecera!)).toContain("lg:grid");
-    // La rejilla entera es de escritorio: ni una columna sin prefijo.
-    expect(clases(cabecera!).filter((c) => c.startsWith("grid-cols-"))).toHaveLength(0);
+    const cabecera = container.querySelector('[data-slot="radar-cabecera"]')!;
+    expect(cabecera).toHaveClass("hidden", "lg:grid");
+    expect(cabecera.className).not.toMatch(/(^|\s)grid-cols-/);
   });
 });

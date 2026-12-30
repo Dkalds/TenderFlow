@@ -101,33 +101,21 @@ def send_password_reset_email(
 ) -> bool:
     """Envía el token sin escribirlo en logs ni persistencia."""
     login_url = url_de_login()
-    reset_url = None
-    if login_url:
-        base = login_url.removesuffix("/login")
-        reset_url = f"{base}/restablecer-contrasena#token={quote(token)}"
-    if reset_url is None:
+    if not login_url:
         log.error("password_reset_frontend_url_unavailable")
         return False
+    reset_url = f"{login_url.removesuffix('/login')}/restablecer-contrasena#token={quote(token)}"
 
-    text_lines = [
-        motivo,
-        "",
-        "El enlace caduca en 30 minutos y sólo puede usarse una vez.",
-    ]
-    if reset_url:
-        text_lines += ["", reset_url]
-    text_lines += ["", "Si no lo solicitaste, ignora este correo."]
-    text = "\n".join(text_lines)
-    link = (
-        f'<p><a href="{html.escape(reset_url)}" style="{ESTILO_ENLACE}">'
-        f"{html.escape(accion)}</a></p>"
-        if reset_url
-        else ""
+    text = (
+        f"{motivo}\n\nEl enlace caduca en 30 minutos y sólo puede usarse una vez.\n\n"
+        f"{reset_url}\n\nSi no lo solicitaste, ignora este correo."
     )
     html_body = (
         abrir_documento(max_ancho=600) + f"<p>{html.escape(motivo)}</p>"
         "<p>El enlace caduca en 30 minutos y sólo puede usarse una vez.</p>"
-        f"{link}<p>Si no lo solicitaste, ignora este correo.</p>" + CERRAR_DOCUMENTO
+        f'<p><a href="{html.escape(reset_url)}" style="{ESTILO_ENLACE}">'
+        f"{html.escape(accion)}</a></p>"
+        "<p>Si no lo solicitaste, ignora este correo.</p>" + CERRAR_DOCUMENTO
     )
     sent = enviar_email_transaccional(
         to_addr=email,

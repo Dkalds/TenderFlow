@@ -43,15 +43,12 @@ from datetime import UTC, date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from observability.logging import get_logger
 from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 
 if TYPE_CHECKING:
     # Solo para las anotaciones: el módulo importa `db/` dentro de cada función.
     from db.repositories.report_schedules import ProgramacionInforme, ProgramacionRow
-
-log = get_logger(__name__)
 
 #: Ventana del informe. Siete días: es un informe **semanal**, y una ventana
 #: más larga escondería que una semana fue mala detrás de la anterior.

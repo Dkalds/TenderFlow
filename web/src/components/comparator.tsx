@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ComparacionFichasTabla } from "@/components/pliego/comparar-fichas";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { MAX_COMPARAR } from "@/hooks/use-comparar-fichas";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { cn, EMPTY, formatCurrency, formatDate } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
@@ -21,7 +21,6 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
 interface ComparatorProps {
   items: LicitacionDetail[];
   onClose: () => void;
-  className?: string;
   /**
    * Catálogo CODICE de `/meta/filters`, para rotular el tipo de contrato
    * («Servicios» y no «2»). Opcional: sin él sale el código, que es el dato.
@@ -60,7 +59,7 @@ function formatValue(key: string, value: unknown, catalogo: ComparatorProps["cat
   return String(value);
 }
 
-export function Comparator({ items, onClose, className, catalogo, aviso }: ComparatorProps) {
+export function Comparator({ items, onClose, catalogo, aviso }: ComparatorProps) {
   // F2.8 — las fichas del pliego se comparan a petición: la tabla de arriba
   // es lo que ya se ve en el listado, y la de fichas es la que decide entre
   // dos pliegos (solvencia, criterios, garantías). Montada sólo al pedirla.
@@ -71,7 +70,7 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
     // center rather than the trigger-anchored origin used by Sheet/DropdownMenu/
     // Popover (apple-design §7 / emil-design-eng: modals are exempt).
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn("max-h-[90vh] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto", className)}>
+      <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto">
         <DialogTitle>Comparar licitaciones</DialogTitle>
         {items.length > 1 && <DialogDescription className="mt-1">En gris, lo que coincide en todas.</DialogDescription>}
         <div className="mt-4 overflow-x-auto">
@@ -83,9 +82,7 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
               <caption className="sr-only">Comparación de licitaciones</caption>
               <thead>
                 <tr className="border-border border-b align-bottom">
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "w-40 py-2 pr-4 text-left")}>
-                    Campo
-                  </th>
+                  <Th className="w-40 py-2 pr-4 text-left">Campo</Th>
                   {items.map((item) => (
                     <th key={item.id_externo} scope="col" className="min-w-44 px-3 py-2 text-left font-normal">
                       {item.score != null && <CotaScore score={item.score} banda={item.band} className="mb-2" />}

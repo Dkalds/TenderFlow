@@ -305,26 +305,19 @@ def _load_importe_percentiles_raw() -> ImportePercentiles:
             p10, p90, n = _repo.importe_percentiles_universo(hoy_iso=hoy_iso)
         else:
             p10, p90, n = _percentiles_de(vivos, hoy_iso)
-        if n >= _MIN_IMPORTES_UNIVERSO:
-            log.info(
-                "scoring_signals_percentiles_cargada",
-                importes_universo=n,
-                fuente="universo_vivo",
-                ms=round((time.perf_counter() - inicio) * 1000, 1),
-            )
-            return ImportePercentiles(p10=p10, p90=p90, fuente="universo_vivo")
-        log.info("scoring_percentiles_fallback_global", importes_universo=n)
-        g10, g90 = _repo.importe_percentiles()
-        fuente = "global" if g90 > g10 else "sin_datos"
+        fuente = "universo_vivo"
+        if n < _MIN_IMPORTES_UNIVERSO:
+            p10, p90 = _repo.importe_percentiles()
+            fuente = "global" if p90 > p10 else "sin_datos"
         log.info(
             "scoring_signals_percentiles_cargada",
             importes_universo=n,
             fuente=fuente,
             ms=round((time.perf_counter() - inicio) * 1000, 1),
         )
-        if g90 > g10:
-            return ImportePercentiles(p10=g10, p90=g90, fuente="global")
-        return ImportePercentiles()
+        if fuente == "sin_datos":
+            return ImportePercentiles()
+        return ImportePercentiles(p10=p10, p90=p90, fuente=fuente)
     except Exception as exc:
         log.warning(
             "scoring_signals_percentiles_error",

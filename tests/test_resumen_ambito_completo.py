@@ -1,164 +1,109 @@
 """El Resumen aplica el ámbito entero: ``/resumen/hoy``, ``/resumen/timeline``,
 ``/trends`` y ``solo_abiertas`` en ``/overview``.
 
-FastAPI descarta sin decir nada los query params que una ruta no declara. Las
-tres primeras solo declaraban fecha, CCAA y tecnología, y el cliente les manda
-la barra de filtros entera: con un chip de estado o una búsqueda, «Mercado
-abierto» y las publicaciones contaban otro universo que la tira de contexto de
-al lado, y la pantalla tenía que avisarlo panel por panel. Por eso estos tests
-van por HTTP y no contra el servicio: lo que fallaba era la declaración de la
-ruta.
-
-También fija las dos reglas que vinieron con ello en ``/resumen/hoy``:
-``vencen_48h`` cuenta solo abiertas, e ``importe_p75`` es el umbral del ámbito
-con el que se contó ``calientes`` —antes, con filtros, llegaba ``None``.
+FastAPI descarta sin decir nada los query params que una ruta no declara, y las
+tres primeras solo declaraban fecha, CCAA y tecnología: con un chip de estado
+contaban otro universo que la tira de al lado. Por eso va por HTTP y no contra
+el servicio: lo que fallaba era la declaración de la ruta.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
-from db.database import connect
 from db.repositories.aggregates import AggregateRepository
-
-_HOY = "/api/v1/analytics/resumen/hoy"
-_TIMELINE = "/api/v1/analytics/resumen/timeline"
-_TRENDS = "/api/v1/analytics/trends"
-_OVERVIEW = "/api/v1/analytics/overview"
+from tests.analitica_comun import iso
+from tests.escenarios import sembrar_licitacion
 
 
-def _iso(**delta: float) -> str:
-    return (datetime.now(UTC) + timedelta(**delta)).isoformat()
-
-
-def _licitacion(
-    id_externo: str,
-    *,
-    titulo: str,
-    estado: str,
-    importe: float,
-    ccaa: str = "Madrid",
-    limite_en_horas: float = 24,
-) -> None:
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
-            "fecha_limite, fecha_extraccion, importe, ccaa, tecnologia) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'SAP')",
-            (
-                id_externo,
-                titulo,
-                estado,
-                _iso(hours=-6),
-                _iso(hours=limite_en_horas),
-                _iso(hours=-6),
-                importe,
-                ccaa,
-            ),
-        )
+def _licitacion(id_externo: str, titulo: str, limite_en_dias: float = 1, **campos: Any) -> None:
+    hace_seis_horas = iso(-0.25)
+    base = {
+        "estado": "PUB",
+        "ccaa": "Madrid",
+        "tecnologia": "SAP",
+        "fecha_publicacion": hace_seis_horas,
+        "fecha_extraccion": hace_seis_horas,
+        "fecha_limite": iso(limite_en_dias),
+    }
+    sembrar_licitacion(id_externo, titulo, **{**base, **campos})
 
 
 @pytest.fixture()
-def corpus(client) -> Iterator[None]:
-    """Tres expedientes que vencen en 24 h y dos que no; todos de hoy.
+def pedir(client, auth):
+    """Tres expedientes que vencen en 24 h y dos que no; todos de hoy."""
+    _licitacion("AMB-SAP", "Mantenimiento SAP", importe=100_000)
+    _licitacion("AMB-ORACLE", "Licencias Oracle", importe=300_000, estado="EV")
+    _licitacion("AMB-ANULADA", "Soporte anulado", importe=50_000, estado="ANUL")
+    _licitacion("AMB-LEJOS-1", "Consultoría", 30, importe=200_000)
+    _licitacion("AMB-LEJOS-2", "Formación", 30, importe=400_000, ccaa="Cataluña")
 
-    La caché de respuestas de analítica es de proceso y no conoce el schema de
-    cada test: se vacía antes y después para que una respuesta de otro test con
-    los mismos parámetros no se cuele.
-    """
-    from shared.cache import get_cache
+    def _pedir(ruta: str, **ambito: Any) -> dict[str, Any]:
+        respuesta = client.get(f"/api/v1/analytics/{ruta}", params=ambito, headers=auth)
+        assert respuesta.status_code == 200, respuesta.text
+        return respuesta.json()
 
-    get_cache("analytics").clear()
-    _licitacion("AMB-SAP", titulo="Mantenimiento SAP", estado="PUB", importe=100_000)
-    _licitacion("AMB-ORACLE", titulo="Licencias Oracle", estado="EV", importe=300_000)
-    _licitacion("AMB-ANULADA", titulo="Soporte anulado", estado="ANUL", importe=50_000)
-    _licitacion(
-        "AMB-LEJOS-1", titulo="Consultoría", estado="PUB", importe=200_000, limite_en_horas=24 * 30
-    )
-    _licitacion(
-        "AMB-LEJOS-2",
-        titulo="Formación",
-        estado="PUB",
-        importe=400_000,
-        ccaa="Cataluña",
-        limite_en_horas=24 * 30,
-    )
-    yield
-    get_cache("analytics").clear()
-
-
-def test_hoy_vencen_48h_solo_cuenta_abiertas(client, auth, corpus):
-    cuerpo = client.get(_HOY, headers=auth).json()
-    # AMB-SAP y AMB-ORACLE; la anulada tiene el plazo en la ventana y no cuenta.
-    assert cuerpo["vencen_48h"] == 2
+    return _pedir
 
 
 @pytest.mark.parametrize(
-    ("query", "esperado"),
+    ("ambito", "esperado"),
     [
-        ("estado=PUB", 1),
-        ("q=Oracle", 1),
-        ("importe_min=200000", 1),
-        ("importe_max=200000", 1),
-        ("solo_abiertas=true", 2),
+        # AMB-SAP y AMB-ORACLE; la anulada tiene el plazo en la ventana y no cuenta.
+        ({}, 2),
+        ({"estado": "PUB"}, 1),
+        ({"q": "Oracle"}, 1),
+        ({"importe_min": 200_000}, 1),
+        ({"importe_max": 200_000}, 1),
+        ({"solo_abiertas": "true"}, 2),
     ],
 )
-def test_hoy_aplica_el_resto_del_ambito(client, auth, corpus, query, esperado):
-    cuerpo = client.get(f"{_HOY}?{query}", headers=auth).json()
-    assert cuerpo["vencen_48h"] == esperado
+def test_hoy_cuenta_solo_las_abiertas_del_ambito_que_vencen_en_48h(pedir, ambito, esperado):
+    assert pedir("resumen/hoy", **ambito)["vencen_48h"] == esperado
 
 
-def test_hoy_publica_el_p75_del_ambito(client, auth, corpus):
-    """Con un filtro el P75 sale igual, y es el del subconjunto.
+@pytest.mark.parametrize("a_cero", [0, 3], ids=["todos_informados", "con_importes_a_cero"])
+def test_hoy_publica_el_p75_del_ambito(pedir, a_cero):
+    """Con un filtro el P75 es el del subconjunto, que es con el que contó ``calientes``.
 
     Madrid: 50k, 100k, 200k, 300k → ``percentile_cont(0.75)`` = 225k. El global
-    (con los 400k de Cataluña) sería 300k: si la ruta publicara ese, el enlace
-    de la tarjeta cortaría por un umbral que no produjo su cifra.
+    (con los 400k de Cataluña) sería 300k. Un 0 es «no informado»: no baja el
+    umbral ni con filtro ni sin él.
     """
-    cuerpo = client.get(f"{_HOY}?ccaa=Madrid", headers=auth).json()
-    assert cuerpo["importe_p75"] == pytest.approx(225_000)
-    # El umbral que publica es el que contó: abiertas, en plazo y ≥ 225k → Oracle.
-    assert cuerpo["calientes"] == 1
+    for i in range(a_cero):
+        _licitacion(f"AMB-CERO-{i}", "Sin importe", importe=0)
 
+    madrid = pedir("resumen/hoy", ccaa="Madrid")
 
-def test_hoy_el_p75_no_cuenta_los_importes_a_cero(client, auth, corpus):
-    """Un 0 es «no informado»: no baja el umbral ni con filtro ni sin él."""
-    for i in range(3):
-        _licitacion(f"AMB-CERO-{i}", titulo="Sin importe", estado="PUB", importe=0)
-    con_filtro = client.get(f"{_HOY}?ccaa=Madrid", headers=auth).json()
-    assert con_filtro["importe_p75"] == pytest.approx(225_000)
-    assert con_filtro["calientes"] == 1
-    assert client.get(_HOY, headers=auth).json()["importe_p75"] == pytest.approx(300_000)
+    assert madrid["importe_p75"] == pytest.approx(225_000)
+    assert madrid["calientes"] == 1  # abiertas, en plazo y ≥ 225k → Oracle
+    assert pedir("resumen/hoy")["importe_p75"] == pytest.approx(300_000)
     assert AggregateRepository().importe_p75() == pytest.approx(300_000)
 
 
-def test_timeline_aplica_el_resto_del_ambito(client, auth, corpus):
-    todas = client.get(_TIMELINE, headers=auth).json()
-    assert todas["total"] == 5
+def test_timeline_aplica_el_resto_del_ambito(pedir):
+    def publicadas(**ambito: Any) -> set[str]:
+        cuerpo = pedir("resumen/timeline", **ambito)
+        ids = {fila["id_externo"] for fila in cuerpo["items"]}
+        assert cuerpo["total"] == len(ids)
+        return ids
 
-    por_estado = client.get(f"{_TIMELINE}?estado=EV", headers=auth).json()
-    assert [fila["id_externo"] for fila in por_estado["items"]] == ["AMB-ORACLE"]
-
-    abiertas = client.get(f"{_TIMELINE}?solo_abiertas=true", headers=auth).json()
-    assert "AMB-ANULADA" not in {fila["id_externo"] for fila in abiertas["items"]}
-    assert abiertas["total"] == 4
-
-
-def test_trends_aplica_el_resto_del_ambito(client, auth, corpus):
-    def publicadas(query: str = "") -> int:
-        cuerpo = client.get(f"{_TRENDS}?group_by=day{query}", headers=auth).json()
-        return sum(punto["count"] for punto in cuerpo["series"])
-
-    assert publicadas() == 5
-    assert publicadas("&q=Oracle") == 1
-    assert publicadas("&solo_abiertas=true") == 4
+    todas = publicadas()
+    assert len(todas) == 5
+    assert publicadas(estado="EV") == {"AMB-ORACLE"}
+    assert publicadas(solo_abiertas="true") == todas - {"AMB-ANULADA"}
 
 
-def test_overview_aplica_solo_abiertas(client, auth, corpus):
-    todas = client.get(_OVERVIEW, headers=auth).json()
-    abiertas = client.get(f"{_OVERVIEW}?solo_abiertas=true", headers=auth).json()
-    assert todas["total_licitaciones"] == 5
-    assert abiertas["total_licitaciones"] == 4
+@pytest.mark.parametrize(
+    ("ambito", "esperado"), [({}, 5), ({"q": "Oracle"}, 1), ({"solo_abiertas": "true"}, 4)]
+)
+def test_trends_aplica_el_resto_del_ambito(pedir, ambito, esperado):
+    serie = pedir("trends", group_by="day", **ambito)["series"]
+    assert sum(punto["count"] for punto in serie) == esperado
+
+
+def test_overview_aplica_solo_abiertas(pedir):
+    assert pedir("overview")["total_licitaciones"] == 5
+    assert pedir("overview", solo_abiertas="true")["total_licitaciones"] == 4

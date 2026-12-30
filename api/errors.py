@@ -8,14 +8,53 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from email.utils import format_datetime
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
+from observability.logging import get_logger
+from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
+from services.go_no_go import ChecklistNotFoundError
+from services.jobs import CuotaDeJobsExcedida
+from services.pursuit_comments import PursuitCommentNotFoundError
+from services.pursuit_tasks import PursuitTaskNotFoundError
 from shared.dto import ErrorDeValidacion, ProblemDetail
+
+log = get_logger(__name__)
+
+#: Rechazos de dominio que ninguna ruta tiene que capturar: el estado sale de
+#: aquí y el ``detail`` es el mensaje de la excepción, escrito para quien la lee.
+#: Una subclase con estado propio (``PursuitTransitionError``) gana a su base.
+_ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
+    organizations.OrganizationAccessError: 403,
+    organizations.OrganizationPermissionError: 403,
+    organizations.OrganizationMemberNotFoundError: 404,
+    organizations.OrganizationInvitationNotFoundError: 404,
+    organizations.OrganizationLifecycleError: 409,
+    organizations.OrganizationQuotaError: 429,
+    pursuits.PursuitNotFoundError: 404,
+    pursuits.PursuitConflictError: 409,
+    pursuits.PursuitTransitionError: 409,
+    pursuits.PursuitValidationError: 422,
+    PursuitCommentNotFoundError: 404,
+    PursuitTaskNotFoundError: 404,
+    ChecklistNotFoundError: 404,
+    cartera.CarteraNoEncontradaError: 404,
+    cartera.FechaFinInvalidaError: 422,
+    cartera.RenovacionInvalidaError: 422,
+    obligaciones_contrato.ObligacionNoEncontradaError: 404,
+    obligaciones_contrato.ObligacionInvalidaError: 422,
+    cuentas.OrganoEnOtraCuentaError: 409,
+    cuentas.CuentaNombreOcupadoError: 409,
+    cuentas.UltimoOrganoError: 409,
+    cuentas.EtiquetaLimiteError: 409,
+    CuotaDeJobsExcedida: 429,
+}
 
 #: Media type de todo error de la API (RFC 9457).
 MEDIA_TYPE_PROBLEMA = "application/problem+json"
@@ -56,49 +95,29 @@ def respuesta_problema(problem: ProblemDetail, **extra_headers: str) -> JSONResp
 _ERRORES_DE_CAMPO = TypeAdapter(list[ErrorDeValidacion])
 
 
-def problem_400(detail: str, instance: str | None = None) -> ProblemDetail:
+#: Final del ``type`` y ``title`` de los códigos con tipo propio.
+_TIPOS: dict[int, tuple[str, str]] = {
+    400: ("bad-request", "Bad Request"),
+    401: ("unauthorized", "Unauthorized"),
+    403: ("forbidden", "Forbidden"),
+    404: ("not-found", "Not Found"),
+    409: ("conflict", "Conflict"),
+    # Preserva el detail del route handler (e.g. presupuesto LLM agotado). El
+    # rate limit no pasa por aquí: usa `problem_429`, con límite y ventana.
+    429: ("too-many-requests", "Too Many Requests"),
+    500: ("internal-server-error", "Internal Server Error"),
+    503: ("service-unavailable", "Service Unavailable"),
+}
+
+
+def _problema(status: int, detail: str, instance: str | None = None) -> ProblemDetail:
+    slug, title = _TIPOS[status]
     return ProblemDetail(
-        type="https://licitaciones-sap/errors/bad-request",
-        title="Bad Request",
-        status=400,
+        type=f"https://licitaciones-sap/errors/{slug}",
+        title=title,
+        status=status,
         detail=detail,
         instance=instance,
-    )
-
-
-def problem_401(detail: str = "API key ausente o inválida.") -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/unauthorized",
-        title="Unauthorized",
-        status=401,
-        detail=detail,
-    )
-
-
-def problem_403(detail: str = "Acceso denegado. Scope insuficiente.") -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/forbidden",
-        title="Forbidden",
-        status=403,
-        detail=detail,
-    )
-
-
-def problem_404(detail: str = "Recurso no encontrado.") -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/not-found",
-        title="Not Found",
-        status=404,
-        detail=detail,
-    )
-
-
-def problem_409(detail: str) -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/conflict",
-        title="Conflict",
-        status=409,
-        detail=detail,
     )
 
 
@@ -122,25 +141,8 @@ def problem_429(limit: int, window: int) -> ProblemDetail:
     )
 
 
-def problem_500(
-    detail: str = "Error interno del servidor.", instance: str | None = None
-) -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/internal-server-error",
-        title="Internal Server Error",
-        status=500,
-        detail=detail,
-        instance=instance,
-    )
-
-
-def problem_503(detail: str = "Servicio temporalmente no disponible.") -> ProblemDetail:
-    return ProblemDetail(
-        type="https://licitaciones-sap/errors/service-unavailable",
-        title="Service Unavailable",
-        status=503,
-        detail=detail,
-    )
+def problem_500(instance: str | None = None) -> ProblemDetail:
+    return _problema(500, "Error interno del servidor.", instance)
 
 
 #: Tipo del 503 de una consulta que Postgres canceló por ``statement_timeout``.
@@ -284,7 +286,8 @@ def _es_422_de_fastapi(respuesta: dict[str, Any]) -> bool:
     return bool(esquema.get("$ref") == "#/components/schemas/HTTPValidationError")
 
 
-def _referencias(nodo: object) -> set[str]:
+def referencias(nodo: object) -> set[str]:
+    """Nombres de ``#/components/schemas/X`` que ``nodo`` cita con ``$ref``."""
     vistos: set[str] = set()
     pendientes: list[object] = [nodo]
     while pendientes:
@@ -355,7 +358,7 @@ def documentar_errores(schema: dict[str, Any]) -> dict[str, Any]:
                 },
             )
 
-    usados = _referencias(schema.get("paths", {})) | _referencias(componentes)
+    usados = referencias(schema.get("paths", {})) | referencias(componentes)
     for nombre in _ESQUEMAS_422_DE_FASTAPI:
         if nombre not in usados - {nombre}:
             componentes.pop(nombre, None)
@@ -401,31 +404,13 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
         status_code = exc.status_code
-        constructors = {
-            400: lambda: problem_400(str(exc.detail), _instance(request)),
-            401: lambda: problem_401(str(exc.detail)),
-            403: lambda: problem_403(str(exc.detail)),
-            404: lambda: problem_404(str(exc.detail)),
-            409: lambda: problem_409(str(exc.detail)),
-            # Preserva el detail del route handler (e.g. presupuesto LLM agotado).
-            # El rate-limit middleware no pasa por aquí: construye su JSONResponse
-            # propia con límite/ventana reales.
-            429: lambda: ProblemDetail(
-                type="https://licitaciones-sap/errors/too-many-requests",
-                title="Too Many Requests",
-                status=429,
-                detail=str(exc.detail),
-            ),
-            500: lambda: problem_500(str(exc.detail)),
-            503: lambda: problem_503(str(exc.detail)),
-        }
-        builder = constructors.get(status_code)
         if isinstance(exc, ReautenticacionRequerida):
             problem = ProblemDetail(
                 type=exc.tipo, title="Forbidden", status=403, detail=str(exc.detail)
             )
-        elif builder:
-            problem = builder()
+        elif status_code in _TIPOS:
+            instance = _instance(request) if status_code == 400 else None
+            problem = _problema(status_code, str(exc.detail), instance)
         else:
             problem = ProblemDetail(
                 title=f"HTTP {status_code}",
@@ -439,6 +424,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         if exc.headers:
             extra.update(exc.headers)
         return respuesta_problema(problem, **extra)
+
+    async def rechazo_handler(status_code: int, request: Request, exc: Exception) -> JSONResponse:
+        return await http_exception_handler(request, HTTPException(status_code, str(exc)))
+
+    for tipo, status_code in _ESTADO_DEL_RECHAZO.items():
+        app.add_exception_handler(tipo, partial(rechazo_handler, status_code))
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
@@ -468,9 +459,6 @@ def register_exception_handlers(app: FastAPI) -> None:
         ``HTTPException(status_code=400, detail=...)`` explícitamente: así el
         detalle se publica por decisión deliberada y no por descarte.
         """
-        from observability.logging import get_logger
-
-        log = get_logger(__name__)
         log.warning(
             "value_error_masked",
             path=str(request.url.path),
@@ -478,10 +466,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             error=str(exc),
         )
         return respuesta_problema(
-            problem_400("La solicitud contiene un valor inválido.", _instance(request))
+            _problema(400, "La solicitud contiene un valor inválido.", _instance(request))
         )
-
-    from psycopg.errors import QueryCanceled
 
     @app.exception_handler(QueryCanceled)
     async def query_canceled_handler(request: Request, exc: QueryCanceled) -> JSONResponse:
@@ -495,9 +481,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         qué hacer. No es un bug del servidor, así que tampoco va como
         ``unhandled_exception`` al log de errores.
         """
-        from observability.logging import get_logger
-
-        get_logger(__name__).warning(
+        log.warning(
             "consulta_cancelada_por_timeout",
             path=str(request.url.path),
             error=str(exc),
@@ -506,9 +490,6 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        from observability.logging import get_logger
-
-        log = get_logger(__name__)
         log.error(
             "unhandled_exception",
             path=str(request.url.path),

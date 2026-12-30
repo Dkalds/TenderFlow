@@ -28,14 +28,9 @@ export class Grupo {
   private cerrarAbierto: (() => void) | null = null;
 
   constructor(
-    public delayDuration: number,
-    public skipDelayDuration: number,
+    readonly delayDuration: number,
+    readonly skipDelayDuration: number,
   ) {}
-
-  configura(delayDuration: number, skipDelayDuration: number) {
-    this.delayDuration = delayDuration;
-    this.skipDelayDuration = skipDelayDuration;
-  }
 
   /** Solo hay uno abierto: el que abre cierra al anterior. */
   abre(cerrar: () => void) {
@@ -130,23 +125,24 @@ export type Lado = "top" | "right" | "bottom" | "left";
 const OPUESTO: Record<Lado, Lado> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 /** Distancia mínima al borde de la ventana. */
 const MARGEN = 4;
+/** Hueco entre el disparador y el contenido. */
+const SEPARACION = 4;
 
 export function colocar(
   ancla: DOMRect,
   contenido: { ancho: number; alto: number },
   ventana: { ancho: number; alto: number },
   lado: Lado,
-  separacion: number,
 ): { lado: Lado; x: number; y: number; origen: string } {
   const { ancho, alto } = contenido;
   const cabe = (l: Lado) =>
     l === "top"
-      ? ancla.top - separacion - alto >= MARGEN
+      ? ancla.top - SEPARACION - alto >= MARGEN
       : l === "bottom"
-        ? ancla.bottom + separacion + alto <= ventana.alto - MARGEN
+        ? ancla.bottom + SEPARACION + alto <= ventana.alto - MARGEN
         : l === "left"
-          ? ancla.left - separacion - ancho >= MARGEN
-          : ancla.right + separacion + ancho <= ventana.ancho - MARGEN;
+          ? ancla.left - SEPARACION - ancho >= MARGEN
+          : ancla.right + SEPARACION + ancho <= ventana.ancho - MARGEN;
   const final = cabe(lado) || !cabe(OPUESTO[lado]) ? lado : OPUESTO[lado];
   const limitar = (v: number, max: number) => Math.min(Math.max(v, MARGEN), Math.max(MARGEN, max - MARGEN));
   const centroX = ancla.left + ancla.width / 2;
@@ -155,10 +151,10 @@ export function colocar(
   // `origen` es el `transform-origin`: la escala sale del disparador (apple-design §7).
   if (final === "top" || final === "bottom") {
     const x = limitar(centroX - ancho / 2, ventana.ancho - ancho);
-    const y = final === "top" ? ancla.top - separacion - alto : ancla.bottom + separacion;
+    const y = final === "top" ? ancla.top - SEPARACION - alto : ancla.bottom + SEPARACION;
     return { lado: final, x, y, origen: `${centroX - x}px ${final === "top" ? alto : 0}px` };
   }
   const y = limitar(centroY - alto / 2, ventana.alto - alto);
-  const x = final === "left" ? ancla.left - separacion - ancho : ancla.right + separacion;
+  const x = final === "left" ? ancla.left - SEPARACION - ancho : ancla.right + SEPARACION;
   return { lado: final, x, y, origen: `${final === "left" ? ancho : 0}px ${centroY - y}px` };
 }

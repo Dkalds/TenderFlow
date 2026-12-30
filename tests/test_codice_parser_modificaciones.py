@@ -1,30 +1,22 @@
-"""``cac:ContractModification`` → ``contrato_modificaciones`` (v180).
+"""``cac:ContractModification`` → ``contrato_modificaciones``.
 
-Sobre expedientes reales del corpus (``tests/fixtures/placsp``): el 25 (ZIP
-2026-06) y los 26 a 28, entries del ZIP 2026-10 elegidas en la medición del
-2026-11-10 por lo que tienen de raro.
+Sobre expedientes reales del corpus (``tests/fixtures/placsp``), elegidos por lo que
+tienen de raro, y entries mínimas para el reparto de fechas.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from lxml import etree
+import pytest
 
 from scraper.codice_parser import parse_modificaciones
-
-_FIXTURES = Path(__file__).parent / "fixtures" / "placsp"
-_ATOM = "{http://www.w3.org/2005/Atom}entry"
-
-
-def _entry(nombre: str) -> etree._Element:
-    raiz = etree.parse(str(_FIXTURES / nombre)).getroot()
-    return raiz if raiz.tag == _ATOM else next(raiz.iter(_ATOM))
+from tests.codice_comun import entry, entry_real
 
 
 def test_dos_prorrogas_del_lote_1_con_sus_importes_sin_iva() -> None:
     # B070005/2022-0071: dos prórrogas de un año del lote 1, un solo anuncio DOC_MOD.
-    primera, segunda = parse_modificaciones(_entry("25_multilote_real_por_lote.xml"), "placsp:O:E")
+    primera, segunda = parse_modificaciones(
+        entry_real("25_multilote_real_por_lote.xml"), "placsp:O:E"
+    )
 
     assert primera.clave == "placsp:O:E#B070005/2022-0071 L1#1"
     assert (primera.fuente, primera.licitacion_id, primera.enlace) == (
@@ -45,25 +37,19 @@ def test_dos_prorrogas_del_lote_1_con_sus_importes_sin_iva() -> None:
         "ANN",
     )
     # La segunda no trae `cbc:Note`: sin motivo, no uno inventado.
-    assert segunda.numero == "2"
-    assert segunda.motivo is None
-    assert segunda.importe_final == 566402.68
-
-
-def test_un_anuncio_para_dos_modificaciones_no_reparte_fechas() -> None:
-    modificaciones = parse_modificaciones(_entry("25_multilote_real_por_lote.xml"), "placsp:O:E")
-
-    assert [m.fecha_publicacion for m in modificaciones] == [None, None]
+    assert (segunda.numero, segunda.motivo, segunda.importe_final) == ("2", None, 566402.68)
+    # Un anuncio para dos modificaciones no reparte fechas.
+    assert primera.fecha_publicacion is None and segunda.fecha_publicacion is None
 
 
 def test_un_expediente_sin_modificaciones_no_devuelve_ninguna() -> None:
-    assert parse_modificaciones(_entry("24_documentos_real.xml"), "placsp:O:E") == []
+    assert parse_modificaciones(entry_real("24_documentos_real.xml"), "placsp:O:E") == []
 
 
 def test_cada_lote_su_contrato_y_las_fechas_del_perfil_por_orden() -> None:
     # S-03913-2023: dos prórrogas por lote, con `ContractID` distinto por lote y
     # cuatro fechas del `DOC_MOD` del perfil para cuatro modificaciones.
-    modificaciones = parse_modificaciones(_entry("26_modificaciones_por_lote_real.xml"), "X")
+    modificaciones = parse_modificaciones(entry_real("26_modificaciones_por_lote_real.xml"), "X")
 
     assert [
         (m.contrato_ref, m.numero, m.lote_numero, m.fecha_publicacion) for m in modificaciones
@@ -82,12 +68,11 @@ def test_dos_lotes_con_el_mismo_contrato_no_inventan_lote_ni_pisan_claves() -> N
     # modificación 1 y 2; el lote solo lo dice el `Note`. El `DOC_MOD` del perfil
     # trae cinco fechas para cuatro modificaciones: sin fecha.
     modificaciones = parse_modificaciones(
-        _entry("27_modificaciones_contrato_compartido_real.xml"), "X"
+        entry_real("27_modificaciones_contrato_compartido_real.xml"), "X"
     )
 
     assert len({m.clave for m in modificaciones}) == 4
-    assert {m.lote_numero for m in modificaciones} == {None}
-    assert {m.fecha_publicacion for m in modificaciones} == {None}
+    assert {(m.lote_numero, m.fecha_publicacion) for m in modificaciones} == {(None, None)}
     # `ANN` para el plazo añadido y `MON` para el final: ninguna unidad vale para los dos.
     segunda = next(m for m in modificaciones if m.importe_final == 1182444.96)
     assert (segunda.plazo_modificacion, segunda.plazo_final, segunda.plazo_unidad) == (
@@ -100,7 +85,7 @@ def test_dos_lotes_con_el_mismo_contrato_no_inventan_lote_ni_pisan_claves() -> N
 def test_una_resolucion_con_final_a_cero_no_es_un_contrato_gratis() -> None:
     # AGP-165/2025: una suspensión sin importes y una resolución que publica el final a 0.
     suspension, resolucion = parse_modificaciones(
-        _entry("28_modificaciones_sin_importes_real.xml"), "X"
+        entry_real("28_modificaciones_sin_importes_real.xml"), "X"
     )
 
     assert suspension.importe_modificacion is None and suspension.importe_final is None
@@ -109,53 +94,43 @@ def test_una_resolucion_con_final_a_cero_no_es_un_contrato_gratis() -> None:
     assert (resolucion.importe_final, resolucion.importe_final_base) == (None, None)
 
 
-_ENTRY_DOS_CONTRATOS = """<entry xmlns="http://www.w3.org/2005/Atom"
-  xmlns:cbc="urn:dgpe:names:draft:codice:schema:xsd:CommonBasicComponents-2"
-  xmlns:cac="urn:dgpe:names:draft:codice:schema:xsd:CommonAggregateComponents-2"
-  xmlns:cacext="urn:dgpe:names:draft:codice-place-ext:schema:xsd:CommonAggregateComponents-2"
-  xmlns:cbcext="urn:dgpe:names:draft:codice-place-ext:schema:xsd:CommonBasicComponents-2">
-  <cacext:ContractFolderStatus>
-    <cacext:ValidNoticeInfo>
-      <cbcext:NoticeTypeCode>DOC_MOD</cbcext:NoticeTypeCode>
-      <cacext:AdditionalPublicationStatus>
-        <cbcext:PublicationMediaName>Perfil del contratante</cbcext:PublicationMediaName>
-        {fechas}
-      </cacext:AdditionalPublicationStatus>
-    </cacext:ValidNoticeInfo>
-    {bloques}
-  </cacext:ContractFolderStatus>
-</entry>"""
-
-
-def _entry_sintetica(orden: list[tuple[str, str]]) -> etree._Element:
+@pytest.mark.parametrize(
+    ("publicadas", "con_fecha"),
+    [
+        pytest.param(
+            [("A", "1"), ("B", "1"), ("A", "2")],
+            [("A", "1", "2024-01-01"), ("B", "1", "2024-02-01"), ("A", "2", "2024-03-01")],
+            id="en-orden-de-numero-van-por-posicion",
+        ),
+        # Por número saldría A1, B1, A2, A3, y B1 se quedaría con la fecha de A2.
+        pytest.param(
+            [("A", "1"), ("A", "2"), ("A", "3"), ("B", "1")],
+            [("A", "1", None), ("B", "1", None), ("A", "2", None), ("A", "3", None)],
+            id="a-ritmos-distintos-no-se-cruzan",
+        ),
+    ],
+)
+def test_reparto_de_las_fechas_del_perfil(
+    publicadas: list[tuple[str, str]], con_fecha: list[tuple[str, str, str | None]]
+) -> None:
     fechas = "".join(
-        f"<cacext:AdditionalPublicationDocumentReference><cbc:IssueDate>2024-0{i + 1}-01"
+        f"<cacext:AdditionalPublicationDocumentReference><cbc:IssueDate>2024-0{mes}-01"
         "</cbc:IssueDate></cacext:AdditionalPublicationDocumentReference>"
-        for i in range(len(orden))
+        for mes in range(1, len(publicadas) + 1)
     )
     bloques = "".join(
-        f"<cac:ContractModification><cbc:ID>{n}</cbc:ID><cbc:ContractID>{c}</cbc:ContractID>"
-        "</cac:ContractModification>"
-        for c, n in orden
+        f"<cac:ContractModification><cbc:ID>{numero}</cbc:ID><cbc:ContractID>{contrato}"
+        "</cbc:ContractID></cac:ContractModification>"
+        for contrato, numero in publicadas
     )
-    return etree.fromstring(_ENTRY_DOS_CONTRATOS.format(fechas=fechas, bloques=bloques).encode())
+    modificaciones = parse_modificaciones(
+        entry(
+            "<cacext:ValidNoticeInfo><cbcext:NoticeTypeCode>DOC_MOD</cbcext:NoticeTypeCode>"
+            "<cacext:AdditionalPublicationStatus><cbcext:PublicationMediaName>"
+            f"Perfil del contratante</cbcext:PublicationMediaName>{fechas}"
+            f"</cacext:AdditionalPublicationStatus></cacext:ValidNoticeInfo>{bloques}"
+        ),
+        "X",
+    )
 
-
-def test_contratos_a_ritmos_distintos_no_cruzan_fechas() -> None:
-    # A1, A2, A3 y luego B1: por número saldría A1, B1, A2, A3, y B1 se quedaría
-    # con la fecha de A2. Sin cronología fiable, sin fecha.
-    entry = _entry_sintetica([("A", "1"), ("A", "2"), ("A", "3"), ("B", "1")])
-
-    assert {m.fecha_publicacion for m in parse_modificaciones(entry, "X")} == {None}
-
-
-def test_en_orden_de_numero_las_fechas_van_por_posicion() -> None:
-    entry = _entry_sintetica([("A", "1"), ("B", "1"), ("A", "2")])
-
-    assert [
-        (m.contrato_ref, m.numero, m.fecha_publicacion) for m in parse_modificaciones(entry, "X")
-    ] == [
-        ("A", "1", "2024-01-01"),
-        ("B", "1", "2024-02-01"),
-        ("A", "2", "2024-03-01"),
-    ]
+    assert [(m.contrato_ref, m.numero, m.fecha_publicacion) for m in modificaciones] == con_fecha

@@ -1,133 +1,103 @@
-"""Tests para observability.alerts (envío SMTP directo)."""
+"""``observability.alerts``: qué se avisa, a quién y cada cuánto.
+
+El transporte (SMTP, sus errores y los proveedores HTTP) está en ``test_mailer.py``.
+"""
 
 from __future__ import annotations
 
+import smtplib
 from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import SecretStr
 
+import db.job_locks as job_locks
+from config import settings
+from observability import alerts
 from observability.alerts import AlertLevel, _build_html, notify
 
 
-def _patch_settings(monkeypatch, **kwargs):
-    """Parchea atributos del singleton ``config.settings`` directamente.
-
-    Reemplaza el patrón previo (``monkeypatch.setenv`` + ``importlib.reload``
-    de ``config``/``config.settings``): recargar esos módulos reemplaza su
-    instancia de ``Settings`` por una nueva, pero cualquier módulo que ya
-    hizo ``from config import settings`` antes del reload (p. ej.
-    ``db/connection.py``) sigue apuntando al objeto viejo -- desincronización
-    detectada en la auditoría de migración F3b (2026-07-05): un test de este
-    archivo dejaba ``db.connection`` con un ``settings`` obsoleto que
-    contenía el ``DATABASE_URL`` real leído de ``.env``, contaminando tests
-    posteriores en la misma sesión de pytest. ``observability/alerts.py`` lee
-    ``settings`` con ``from config import settings`` dentro de cada función
-    (no al nivel de módulo), así que mutar el atributo del singleton ya
-    compartido -- sin reload, mismo patrón que ``tmp_db``/``monkeypatch`` --
-    alcanza y no desincroniza nada.
-    """
-    from config import settings
-
-    for key, value in kwargs.items():
-        monkeypatch.setattr(settings, key, value)
+@pytest.fixture()
+def smtp(monkeypatch) -> MagicMock:
+    """``_send_smtp`` entrega; el nivel mínimo es ``warn``."""
+    doble = MagicMock(return_value=True)
+    monkeypatch.setattr(alerts, "_send_smtp", doble)
+    monkeypatch.setattr(settings, "ALERT_MIN_LEVEL", "warn")
+    return doble
 
 
-def test_notify_below_min_level_is_noop(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="error")
-    with patch("observability.alerts._send_smtp") as smtp:
-        notify(AlertLevel.WARN, "t", "b")
-    smtp.assert_not_called()
+@pytest.fixture()
+def ventanas(monkeypatch) -> MagicMock:
+    """``acquire``/``release`` de ``db.job_locks``: su SQL lo cubre ``test_job_locks.py``."""
+    doble = MagicMock()
+    doble.acquire.return_value = True
+    monkeypatch.setattr(job_locks, "acquire", doble.acquire)
+    monkeypatch.setattr(job_locks, "release", doble.release)
+    return doble
 
 
-def test_notify_above_min_level_calls_smtp(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    with patch("observability.alerts._send_smtp") as smtp:
-        notify(AlertLevel.WARN, "título", "cuerpo", count=3)
-    smtp.assert_called_once()
-    args = smtp.call_args[0]
-    assert args[0] == AlertLevel.WARN
-    assert args[1] == "título"
+# ── Nivel mínimo ────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
-    ("nivel", "esperado"),
+    ("minimo", "nivel", "enviado"),
     [
-        ("error", AlertLevel.ERROR),
+        ("error", AlertLevel.WARN, None),
+        ("warn", AlertLevel.INFO, None),
+        ("warn", AlertLevel.WARN, AlertLevel.WARN),
+        ("warn", AlertLevel.CRITICAL, AlertLevel.CRITICAL),
+        ("warn", "error", AlertLevel.ERROR),
         # Lo emite el monitor de deriva: sin su entrada salía como aviso.
-        ("crit", AlertLevel.CRITICAL),
-        ("critical", AlertLevel.CRITICAL),
-        ("unknown_level", AlertLevel.WARN),
-        (AlertLevel.CRITICAL, AlertLevel.CRITICAL),
+        ("warn", "crit", AlertLevel.CRITICAL),
+        ("warn", "critical", AlertLevel.CRITICAL),
+        ("warn", "desconocido", AlertLevel.WARN),
     ],
-    ids=["error", "crit", "critical", "desconocido", "enum"],
 )
-def test_notify_envia_con_el_nivel_traducido(monkeypatch, nivel, esperado):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    with patch("observability.alerts._send_smtp") as smtp:
-        notify(nivel, "title", "body", foo="bar")
-    smtp.assert_called_once()
-    assert smtp.call_args[0][0] is esperado
+def test_se_envia_desde_el_nivel_minimo(monkeypatch, smtp, minimo, nivel, enviado):
+    monkeypatch.setattr(settings, "ALERT_MIN_LEVEL", minimo)
+    notify(nivel, "título", "cuerpo", count=3)
+    assert [c.args[:2] for c in smtp.call_args_list] == ([(enviado, "título")] if enviado else [])
 
 
-def test_alert_level_ordering():
-    assert AlertLevel.INFO < AlertLevel.WARN < AlertLevel.ERROR < AlertLevel.CRITICAL
+# ── El correo ───────────────────────────────────────────────────────────────
 
 
-def test_send_smtp_skips_when_not_configured(monkeypatch):
-    """Sin variables de entorno SMTP no intenta conectar."""
-    _patch_settings(
-        monkeypatch,
-        ALERT_EMAIL_TO="",
-        ALERT_SMTP_USER="",
-        ALERT_SMTP_PASSWORD=SecretStr(""),
-    )
-    with patch("smtplib.SMTP") as mock_smtp:
-        from observability.alerts import _send_smtp
-
-        _send_smtp(AlertLevel.WARN, "t", "b", {})
-    mock_smtp.assert_not_called()
+def _configurar_correo(monkeypatch, configurado: bool) -> None:
+    monkeypatch.setattr(settings, "ALERT_EMAIL_TO", "dest@example.com" if configurado else "")
+    monkeypatch.setattr(settings, "ALERT_SMTP_USER", "sender@example.com" if configurado else "")
+    clave = "-".join(("clave", "de", "app")) if configurado else ""
+    monkeypatch.setattr(settings, "ALERT_SMTP_PASSWORD", SecretStr(clave))
 
 
-def test_send_smtp_connects_and_sends(monkeypatch):
-    """Con credenciales configuradas se conecta al servidor SMTP."""
-    _patch_settings(
-        monkeypatch,
-        ALERT_EMAIL_TO="dest@example.com",
-        ALERT_SMTP_USER="sender@gmail.com",
-        ALERT_SMTP_PASSWORD=SecretStr("app-password-16ch"),
-        ALERT_SMTP_HOST="smtp.gmail.com",
-        ALERT_SMTP_PORT=587,
-    )
-
-    mock_server = MagicMock()
-    mock_server.__enter__ = lambda s: s
-    mock_server.__exit__ = MagicMock(return_value=False)
-
-    with patch("smtplib.SMTP", return_value=mock_server):
-        from observability.alerts import _send_smtp
-
-        _send_smtp(AlertLevel.ERROR, "Test error", "algo falló", {"run_id": "abc"})
-
-    mock_server.starttls.assert_called_once()
-    mock_server.login.assert_called_once_with("sender@gmail.com", "app-password-16ch")
-    mock_server.sendmail.assert_called_once()
-    # Verifica que el destinatario es el correcto
-    _, call_args, _ = mock_server.sendmail.mock_calls[0]
-    assert "dest@example.com" in call_args[1]
+@pytest.mark.parametrize("fallo", [OSError("sin red"), smtplib.SMTPAuthenticationError(535, b"")])
+def test_un_fallo_del_correo_no_lanza_y_dice_que_no_salio(monkeypatch, fallo):
+    _configurar_correo(monkeypatch, True)
+    with patch("smtplib.SMTP", side_effect=fallo):
+        assert alerts._send_smtp(AlertLevel.ERROR, "t", "b", {}) is False
 
 
-def test_build_html_contains_title_and_body():
-    html = _build_html(AlertLevel.ERROR, "Mi título", "Descripción del error", {"run": "r1"})
-    assert "Mi título" in html
-    assert "Descripción del error" in html
-    assert "run" in html
-    assert "r1" in html
+@pytest.mark.parametrize("configurado", [True, False])
+def test_el_aviso_sale_a_la_direccion_de_operacion(monkeypatch, configurado):
+    _configurar_correo(monkeypatch, configurado)
+    with patch("smtplib.SMTP") as conexion:
+        salio = alerts._send_smtp(AlertLevel.ERROR, "Test error", "algo falló", {"run_id": "abc"})
+    assert salio is configurado
+    servidor = conexion.return_value.__enter__.return_value
+    destinatarios = [c.args[1] for c in servidor.sendmail.call_args_list]
+    assert destinatarios == ([["dest@example.com"]] if configurado else [])
+    assert conexion.called is configurado
+
+
+def test_el_html_lleva_titulo_cuerpo_contexto_y_el_color_del_nivel():
+    html = _build_html(AlertLevel.WARN, "Mi título", "Descripción del error", {"run": "r1"})
+    for texto in ("Mi título", "Descripción del error", "run", "r1", "#e6a817"):
+        assert texto in html
+    assert "#8b0000" in _build_html(AlertLevel.CRITICAL, "t", "b", {})
 
 
 def test_build_html_escapa_el_texto_de_terceros():
     """Título, cuerpo y contexto llevan texto del formulario público o del feed:
-    un `<a href>` inyectado saldría con el remitente legítimo (auditoría 2026-11)."""
+    un `<a href>` inyectado saldría con el remitente legítimo."""
     enlace = '<a href="https://evil.example/login">Revisar solicitud</a>'
     html = _build_html(
         AlertLevel.INFO,
@@ -137,161 +107,60 @@ def test_build_html_escapa_el_texto_de_terceros():
     )
     assert "<a href" not in html
     assert "<img" not in html
-    assert "evil.example" in html  # el texto sigue ahí, inerte
     assert "&lt;a href=&quot;https://evil.example/login&quot;&gt;" in html
 
 
-def test_build_html_uses_level_color():
-    html_warn = _build_html(AlertLevel.WARN, "t", "b", {})
-    html_crit = _build_html(AlertLevel.CRITICAL, "t", "b", {})
-    assert "#e6a817" in html_warn  # color WARN
-    assert "#8b0000" in html_crit  # color CRITICAL
+# ── Deduplicación con ventana de cooldown ───────────────────────────────────
 
 
-def test_send_smtp_logs_on_smtp_exception(monkeypatch):
-    """SMTPException no se relanza y devuelve ``False``: con ``True``, ``notify`` no
-    soltaría la ventana de cooldown y callaría la alerta siguiente."""
-    import smtplib
-
-    _patch_settings(
-        monkeypatch,
-        ALERT_EMAIL_TO="dest@example.com",
-        ALERT_SMTP_USER="sender@gmail.com",
-        ALERT_SMTP_PASSWORD=SecretStr("app-password-16ch"),
-        ALERT_SMTP_HOST="smtp.gmail.com",
-        ALERT_SMTP_PORT=587,
-    )
-
-    mock_server = MagicMock()
-    mock_server.__enter__ = lambda s: s
-    mock_server.__exit__ = MagicMock(return_value=False)
-    mock_server.login.side_effect = smtplib.SMTPAuthenticationError(535, b"auth failed")
-
-    with patch("smtplib.SMTP", return_value=mock_server):
-        from observability.alerts import _send_smtp
-
-        assert _send_smtp(AlertLevel.ERROR, "t", "b", {}) is False
+def _avisar(nivel: str = "error") -> str:
+    return notify(nivel, "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
 
 
-def test_send_smtp_logs_on_os_error(monkeypatch):
-    """OSError (fallo de red) no se relanza y devuelve ``False``."""
-    _patch_settings(
-        monkeypatch,
-        ALERT_EMAIL_TO="dest@example.com",
-        ALERT_SMTP_USER="sender@gmail.com",
-        ALERT_SMTP_PASSWORD=SecretStr("pass"),
-        ALERT_SMTP_HOST="badhost",
-        ALERT_SMTP_PORT=587,
-    )
-
-    with patch("smtplib.SMTP", side_effect=OSError("connection refused")):
-        from observability.alerts import _send_smtp
-
-        assert _send_smtp(AlertLevel.WARN, "t", "b", {}) is False
-
-
-# ---------------------------------------------------------------------------
-# Deduplicación con ventana de cooldown (dedup_key + cooldown_s)
-# ---------------------------------------------------------------------------
-#
-# La ventana es un lock de `db.job_locks` que no se libera, el truco de
-# `_run_periodic`. Aquí se sustituyen `acquire`/`release` por un doble: lo que
-# se fija es qué hace `notify` con su respuesta, no el SQL del lock (ese lo
-# cubre `tests/test_job_locks.py` contra Postgres).
-
-
-class _Ventanas:
-    """``acquire``/``release`` de ``db.job_locks`` sin Postgres, con registro."""
-
-    def __init__(self, adquirido: bool | Exception) -> None:
-        self.adquirido = adquirido
-        self.abiertas: list[tuple[str, int, str]] = []
-        self.soltadas: list[tuple[str, str]] = []
-
-    def acquire(self, name: str, ttl_seconds: int = 600, holder: str = "") -> bool:
-        self.abiertas.append((name, ttl_seconds, holder))
-        if isinstance(self.adquirido, Exception):
-            raise self.adquirido
-        return self.adquirido
-
-    def release(self, name: str, holder: str = "") -> bool:
-        self.soltadas.append((name, holder))
-        return True
-
-
-def _ventanas(monkeypatch, adquirido: bool | Exception = True) -> _Ventanas:
-    import db.job_locks as job_locks
-
-    doble = _Ventanas(adquirido)
-    monkeypatch.setattr(job_locks, "acquire", doble.acquire)
-    monkeypatch.setattr(job_locks, "release", doble.release)
-    return doble
-
-
-def test_notify_con_dedup_abre_la_ventana_y_envia(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    ventanas = _ventanas(monkeypatch, adquirido=True)
-    with patch("observability.alerts._send_smtp", return_value=True) as smtp:
-        resultado = notify("error", "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
+def test_notify_con_dedup_abre_la_ventana_y_envia(smtp, ventanas):
+    assert _avisar() == "enviada"
     smtp.assert_called_once()
-    assert resultado == "enviada"
-    assert ventanas.abiertas == [("alert:monitor:crit", 3600, "observability.alerts")]
-    assert ventanas.soltadas == []  # el correo salió: la ventana se queda
+    ventanas.acquire.assert_called_once_with(
+        "alert:monitor:crit", ttl_seconds=3600, holder="observability.alerts"
+    )
+    ventanas.release.assert_not_called()  # el correo salió: la ventana se queda
 
 
-def test_notify_dentro_de_la_ventana_no_envia(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    _ventanas(monkeypatch, adquirido=False)
-    with (
-        patch("observability.alerts._send_smtp") as smtp,
-        patch("observability.alerts.log") as log,
-    ):
-        resultado = notify("error", "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
+def test_notify_dentro_de_la_ventana_no_envia(monkeypatch, smtp, ventanas):
+    ventanas.acquire.return_value = False
+    log = MagicMock()
+    monkeypatch.setattr(alerts, "log", log)
+    assert _avisar() == "suprimida_cooldown"
     smtp.assert_not_called()
-    assert resultado == "suprimida_cooldown"
     assert log.info.call_args.args[0] == "alert_suppressed_cooldown"
     log.log.assert_not_called()  # tampoco la línea "alert": suprimida en los dos canales
 
 
-def test_notify_si_la_tabla_de_locks_falla_envia_igual(monkeypatch):
+def test_notify_si_la_tabla_de_locks_falla_envia_igual(monkeypatch, smtp, ventanas):
     """Fail-open: un aviso repetido es un fastidio, uno perdido es el fallo."""
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    _ventanas(monkeypatch, adquirido=RuntimeError("db caída"))
-    with (
-        patch("observability.alerts._send_smtp", return_value=True) as smtp,
-        patch("observability.alerts.log") as log,
-    ):
-        resultado = notify("error", "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
+    ventanas.acquire.side_effect = RuntimeError("db caída")
+    log = MagicMock()
+    monkeypatch.setattr(alerts, "log", log)
+    assert _avisar() == "enviada"
     smtp.assert_called_once()
-    assert resultado == "enviada"
     assert log.warning.call_args.args[0] == "alert_cooldown_unavailable"
 
 
-def test_notify_bajo_el_nivel_minimo_no_gasta_la_ventana(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="error")
-    ventanas = _ventanas(monkeypatch)
-    with patch("observability.alerts._send_smtp") as smtp:
-        resultado = notify("warn", "t", "b", dedup_key="monitor:warn", cooldown_s=3600)
+def test_notify_bajo_el_nivel_minimo_no_gasta_la_ventana(smtp, ventanas):
+    assert _avisar("info") == "suprimida_nivel"
     smtp.assert_not_called()
-    assert resultado == "suprimida_nivel"
-    assert ventanas.abiertas == []
+    ventanas.acquire.assert_not_called()
 
 
-def test_notify_sin_los_dos_parametros_no_deduplica(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    ventanas = _ventanas(monkeypatch)
-    with patch("observability.alerts._send_smtp", return_value=True) as smtp:
-        assert notify("error", "t", "b") == "enviada"
-        assert notify("error", "t", "b", dedup_key="monitor:crit") == "enviada"
+def test_notify_sin_los_dos_parametros_no_deduplica(smtp, ventanas):
+    assert notify("error", "t", "b") == "enviada"
+    assert notify("error", "t", "b", dedup_key="monitor:crit") == "enviada"
     assert smtp.call_count == 2
-    assert ventanas.abiertas == []
+    ventanas.acquire.assert_not_called()
 
 
-def test_notify_suelta_la_ventana_si_el_correo_no_sale(monkeypatch):
+def test_notify_suelta_la_ventana_si_el_correo_no_sale(smtp, ventanas):
     """Un SMTP caído un día no puede callar la alerta el resto de la semana."""
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    ventanas = _ventanas(monkeypatch)
-    with patch("observability.alerts._send_smtp", return_value=False):
-        resultado = notify("error", "t", "b", dedup_key="monitor:crit", cooldown_s=3600)
-    assert resultado == "fallida"
-    assert ventanas.soltadas == [("alert:monitor:crit", "observability.alerts")]
+    smtp.return_value = False
+    assert _avisar() == "fallida"
+    ventanas.release.assert_called_once_with("alert:monitor:crit", holder="observability.alerts")

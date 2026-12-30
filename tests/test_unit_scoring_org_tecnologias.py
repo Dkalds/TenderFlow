@@ -1,87 +1,68 @@
-"""El ámbito de la organización acota el Radar sólo cuando nadie filtra a mano."""
+"""El ámbito de la organización acota el Radar sólo cuando nadie filtra a mano.
+
+El resto de dimensiones del ámbito está en ``test_radar_ambito_f61.py``.
+"""
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import patch
 
+import pytest
+
+from db.repositories.aggregates import LicitacionesFilters
 from services.analytics.scoring import _ambito_como_filtros
+
+_SAP = LicitacionesFilters(tecnologia="SAP")
+
+
+@pytest.mark.parametrize(
+    ("ambito", "tecnologia", "filtros"),
+    [
+        pytest.param(
+            {"tecnologias": [" sap", "Microsoft", ""]},
+            None,
+            LicitacionesFilters(tecnologia="SAP,MICROSOFT"),
+            id="csv_normalizado",
+        ),
+        pytest.param(
+            {"tecnologias": ["SAP"], "ccaas": ["Madrid"]},
+            "ORACLE",
+            LicitacionesFilters(tecnologia="ORACLE"),
+            id="el_filtro_manual_manda",
+        ),
+        pytest.param(
+            {
+                "tecnologias": ["SAP"],
+                "cpvs": ["72", "48"],
+                "ccaas": ["Madrid", "Cataluña"],
+                "importe_min": 100_000,
+            },
+            None,
+            LicitacionesFilters(
+                tecnologia="SAP",
+                cpv_prefijos="72,48",
+                ccaa="Madrid,Cataluña",
+                importe_min=100_000,
+            ),
+            id="no_se_queda_en_las_tecnologias",
+        ),
+        pytest.param({"tecnologias": []}, None, LicitacionesFilters(), id="vacia"),
+        pytest.param({"tecnologias": "SAP"}, None, LicitacionesFilters(), id="corrupta"),
+        # El modelo declara `extra="forbid"`: una clave desconocida no tira el ámbito entero.
+        pytest.param(
+            {"tecnologias": ["SAP"], "clave_de_otra_version": 1}, None, _SAP, id="clave_futura"
+        ),
+        pytest.param(RuntimeError("sin base de datos"), None, LicitacionesFilters(), id="fallo"),
+    ],
+)
+def test_del_ambito_a_los_filtros(
+    ambito: Any, tecnologia: str | None, filtros: LicitacionesFilters
+) -> None:
+    settings = "db.repositories.organizations.OrganizationRepository.get_settings"
+    with patch(settings, side_effect=[ambito]):
+        assert _ambito_como_filtros(7, tecnologia) == filtros
 
 
 def test_sin_organizacion_no_acota() -> None:
-    assert _ambito_como_filtros(None, None).tecnologia is None
-
-
-def test_devuelve_csv_normalizado() -> None:
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={"tecnologias": [" sap", "Microsoft", ""]},
-    ):
-        assert _ambito_como_filtros(7, None).tecnologia == "SAP,MICROSOFT"
-
-
-def test_el_filtro_manual_manda_sobre_el_ambito() -> None:
-    """Quien filtra a mano ha dicho qué quiere ver; el ámbito es el defecto."""
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={"tecnologias": ["SAP"], "ccaas": ["Madrid"]},
-    ):
-        filtros = _ambito_como_filtros(7, "ORACLE")
-    assert filtros.tecnologia == "ORACLE"
-    assert filtros.ccaa is None
-
-
-def test_el_ambito_no_se_queda_en_las_tecnologias() -> None:
-    """CCAA, CPV e importe mínimo se resolvían y se tiraban.
-
-    El admin acotaba su mercado, la respuesta lo aceptaba y el Radar seguía
-    puntuando el corpus entero sin decir nada.
-    """
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={
-            "tecnologias": ["SAP"],
-            "cpvs": ["72", "48"],
-            "ccaas": ["Madrid", "Cataluña"],
-            "importe_min": 100_000,
-        },
-    ):
-        filtros = _ambito_como_filtros(7, None)
-    assert filtros.tecnologia == "SAP"
-    # Por prefijo, no en `cpv` (igualdad exacta contra "72,48" no casaba con
-    # ninguna fila: ver `test_radar_ambito_f61.py`).
-    assert filtros.cpv_prefijos == "72,48"
-    assert filtros.cpv is None
-    assert filtros.ccaa == "Madrid,Cataluña"
-    assert filtros.importe_min == 100_000
-
-
-def test_configuracion_vacia_o_corrupta_degrada_al_universo_entero() -> None:
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={"tecnologias": []},
-    ):
-        assert _ambito_como_filtros(7, None).tecnologia is None
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={"tecnologias": "SAP"},
-    ):
-        assert _ambito_como_filtros(7, None).tecnologia is None
-
-
-def test_una_clave_de_otra_version_no_tira_el_ambito_entero() -> None:
-    """``settings_json`` admite claves nuevas y el modelo declara
-    ``extra="forbid"``: validar el blob entero dejaba sin Radar acotado a quien
-    tuviera guardada una clave que este build ya no conoce."""
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        return_value={"tecnologias": ["SAP"], "clave_de_otra_version": 1},
-    ):
-        assert _ambito_como_filtros(7, None).tecnologia == "SAP"
-
-
-def test_un_fallo_de_lectura_no_vacia_la_bandeja() -> None:
-    with patch(
-        "db.repositories.organizations.OrganizationRepository.get_settings",
-        side_effect=RuntimeError("sin base de datos"),
-    ):
-        assert _ambito_como_filtros(7, None).tecnologia is None
+    assert _ambito_como_filtros(None, None) == LicitacionesFilters()

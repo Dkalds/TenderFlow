@@ -1,51 +1,43 @@
-"""v180: ``contrato_modificaciones``.
-
-Lo que se fija sin base de datos: que la escritura del repositorio casa con sus
-columnas. El esquema aplicado lo recorren el escenario CU-38 y la suite con BD.
-"""
+"""v180: ``contrato_modificaciones`` casa con lo que escribe el repositorio (CU-38)."""
 
 from __future__ import annotations
 
-import importlib.util
-import re
-from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
+import psycopg
+import pytest
+
+from db.database import connect
 from db.repositories.modificaciones import ModificacionContrato
-
-_RUTA = (
-    Path(__file__).resolve().parents[1]
-    / "db"
-    / "alembic"
-    / "versions"
-    / "v180_contrato_modificaciones.py"
-)
+from tests.escenarios import sembrar_licitacion
 
 
-def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v180_contrato_modificaciones", _RUTA)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def _sql_emitido(funcion: str) -> list[str]:
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = "postgresql"
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
-
-
-def test_las_columnas_son_las_que_escribe_el_repositorio() -> None:
-    (create,) = [s for s in _sql_emitido("upgrade") if "CREATE TABLE" in s]
-    columnas = set(re.findall(r"^\s+([a-z_]+) (?:text|double precision|bigint)", create, re.M))
-
+def test_las_columnas_son_las_que_escribe_el_repositorio(tmp_db: Any) -> None:
+    with connect() as c:
+        columnas = {
+            str(f[0])
+            for f in c.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = 'contrato_modificaciones'"
+            ).fetchall()
+        }
     assert columnas - {"id"} == set(ModificacionContrato.__dataclass_fields__)
-    assert "clave text NOT NULL UNIQUE" in create
-    # Borrar el expediente deja la modificación sin enlazar; una re-key la arrastra.
-    assert "ON DELETE SET NULL ON UPDATE CASCADE" in create
+
+
+def test_la_clave_es_unica_y_la_fila_sigue_a_su_expediente(tmp_db: Any) -> None:
+    """Una re-key la arrastra; borrar el expediente la deja sin enlazar."""
+    sembrar_licitacion("EXP-1", "t")
+    insertar = (
+        "INSERT INTO contrato_modificaciones (clave, fuente, licitacion_id, fecha_extraccion) "
+        "VALUES ('k', 'placsp', 'EXP-1', '2026-12-26')"
+    )
+    with connect() as c:
+        c.execute(insertar)
+    with pytest.raises(psycopg.errors.UniqueViolation), connect() as c:
+        c.execute(insertar)
+    with connect() as c:
+        enlazado = "SELECT licitacion_id FROM contrato_modificaciones"
+        c.execute("UPDATE licitaciones SET id_externo = 'EXP-2'")
+        assert c.execute(enlazado).fetchone()[0] == "EXP-2"
+        c.execute("DELETE FROM licitaciones")
+        assert c.execute(enlazado).fetchone()[0] is None

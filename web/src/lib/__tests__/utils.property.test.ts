@@ -17,16 +17,13 @@ import {
   formatPercent,
   formatRelativeHours,
   formatRelativeTime,
-  formatTime,
   truncate,
 } from "@/lib/utils";
 import { comprobar, textoUnicode } from "@/test/propiedades";
 
 /**
- * Los formateadores pintan lo que venga de la API en todas las pantallas. Sus
- * tests de ejemplo fijan el formato («12,5%», «1,2 M €»); lo que no dicen es
- * que **ningún** valor los hace lanzar ni deja en pantalla un `NaN`, un
- * `undefined` o un `Invalid Date`. Eso es lo que se comprueba aquí.
+ * `utils.test.ts` fija el formato («12,5%», «1,2 M €»); aquí, que **ningún** valor
+ * de la API hace lanzar a un formateador ni deja un `NaN` o un `Invalid Date`.
  */
 
 /** Lo que nunca debe leerse en una celda. */
@@ -80,13 +77,7 @@ describe("formateadores numéricos · con cualquier número finito", () => {
       fc.property(fc.double({ min: 1e9, max: 1e15, noNaN: true }), fc.boolean(), (valor, negativo) => {
         expect(formatCompactCurrency(negativo ? -valor : valor)).toMatch(/ mil M €$/);
       }),
-      // Con `>` en vez de `>=`, 1e9 justo salía «1000 M €».
-      {
-        examples: [
-          [1e9, false],
-          [1e9, true],
-        ],
-      },
+      { examples: [false, true].map((negativo) => [1e9, negativo]) },
     );
   });
 
@@ -146,47 +137,27 @@ describe("formateadores numéricos · con cualquier número finito", () => {
 });
 
 describe("formateadores numéricos · sin dato", () => {
-  it("null y undefined dan siempre la raya, en todos", () => {
-    for (const ausente of [null, undefined]) {
-      expect(formatCurrency(ausente)).toBe(EMPTY);
-      expect(formatCompactCurrency(ausente)).toBe(EMPTY);
-      expect(formatNumber(ausente)).toBe(EMPTY);
-      expect(formatPercent(ausente)).toBe(EMPTY);
-      expect(formatRelativeHours(ausente)).toBe(EMPTY);
-    }
-  });
-
-  it("formatRelativeHours trata como «sin dato» lo que no es un número finito", async () => {
-    await comprobar(
-      fc.property(fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY), (valor) => {
-        expect(formatRelativeHours(valor)).toBe(EMPTY);
-      }),
-    );
-  });
-
-  /**
-   * Lo mismo sin el «finito» del enunciado. La API no puede mandar un `NaN`
-   * (JSON no lo tiene), pero una división en el cliente sí lo fabrica:
-   * `formatPercent((tramo.n / total) * 100)` con el total a cero es `0 / 0`.
-   * Pintaban «NaN%», «NaN €» y «∞ €»; ahora es «sin dato», con la misma guarda
-   * que ya tenía `formatRelativeHours`.
-   */
-  it("un NaN o un infinito se pinta como «sin dato», no como «NaN %»", () => {
-    for (const valor of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      expect(formatPercent(valor)).toBe(EMPTY);
-      expect(formatCurrency(valor)).toBe(EMPTY);
-      expect(formatCompactCurrency(valor)).toBe(EMPTY);
-      expect(formatNumber(valor)).toBe(EMPTY);
-    }
-  });
+  // El `NaN` no llega de la API: lo fabrica un porcentaje con el total a cero.
+  it.each([null, undefined, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "%s se pinta como la raya, en todos",
+    (valor) => {
+      for (const formatear of [
+        formatCurrency,
+        formatCompactCurrency,
+        formatNumber,
+        formatPercent,
+        formatRelativeHours,
+      ]) {
+        expect(formatear(valor), formatear.name).toBe(EMPTY);
+      }
+    },
+  );
 });
 
 describe("diaISO · con cualquier instante", () => {
   it("cuenta en la zona que se le pide, no en la del proceso", async () => {
-    // En la zona de Madrid del entorno local, ignorar `timeZone` no rompía
-    // ningún test. Las `Etc/GMT±N` tienen desfase fijo (y el signo al revés:
-    // `Etc/GMT-14` es UTC+14), así que el día esperado es el UTC del instante
-    // desplazado.
+    // Las `Etc/GMT±N` tienen desfase fijo (y el signo al revés: `Etc/GMT-14` es
+    // UTC+14): el día esperado es el UTC del instante desplazado.
     await comprobar(
       fc.property(
         fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2099, 11, 31) }),
@@ -212,7 +183,6 @@ describe("formateadores de fecha", () => {
           formatDateTime(fecha),
           formatDateTime(fecha.toISOString()),
           formatDiaYHora(fecha),
-          formatTime(fecha),
           formatHoraMinuto(fecha),
           formatDiaSemana(fecha),
           formatDiaCorto(fecha),
@@ -224,9 +194,7 @@ describe("formateadores de fecha", () => {
           expect(texto).not.toMatch(BASURA);
         }
       }),
-      // Once formateos de fecha por caso, cada uno con su `Intl` nuevo: con 200
-      // casos este test solo pasaba de medio segundo, y en la suite completa
-      // un caso cuesta varias veces lo que aislado.
+      // Diez formateos de fecha por caso, cada uno con su `Intl` nuevo.
       { numRuns: 40 },
     );
   });
@@ -241,7 +209,6 @@ describe("formateadores de fecha", () => {
           formatDate(texto),
           formatDateTime(texto),
           formatDiaYHora(texto),
-          formatTime(texto),
           formatHoraMinuto(texto),
           formatRelativeTime(texto),
           formatMonth(texto),
@@ -266,25 +233,19 @@ describe("formateadores de fecha", () => {
     );
   });
 
-  it("con un Date inválido, los que reciben fecha y hora devuelven la raya", () => {
-    const invalida = new Date(Number.NaN);
-    for (const formatear of [formatDateTime, formatDiaYHora, formatTime, formatHoraMinuto, formatRelativeTime]) {
-      expect(formatear(invalida)).toBe(EMPTY);
-    }
-    expect(formatDiaSemana(invalida)).toBe(EMPTY);
-    expect(formatDiaCorto(invalida)).toBe(EMPTY);
+  it.each([
+    formatDate,
+    formatDateTime,
+    formatDiaYHora,
+    formatHoraMinuto,
+    formatRelativeTime,
+    formatDiaSemana,
+    formatDiaCorto,
+  ])("$name con un Date inválido devuelve la raya", (formatear) => {
+    expect(formatear(new Date(Number.NaN))).toBe(EMPTY);
   });
 
-  /**
-   * Era el único de la familia que no cumplía lo de arriba. Un texto que no es
-   * fecha lo devuelve tal cual (bien: se ve el dato crudo), pero un objeto
-   * `Date` inválido caía en la misma rama y salía su `toString()`, que es
-   * literalmente «Invalid Date». Lo encontró `fc.date()`, que genera también
-   * fechas inválidas.
-   */
-  it("formatDate con un Date inválido devuelve la raya, como los demás", () => {
-    expect(formatDate(new Date(Number.NaN))).toBe(EMPTY);
-    // El texto que no es fecha sigue saliendo crudo.
+  it("formatDate deja crudo el texto que no es una fecha", () => {
     expect(formatDate("pendiente de fecha")).toBe("pendiente de fecha");
   });
 });
@@ -349,14 +310,7 @@ describe("truncate", () => {
     );
   });
 
-  /**
-   * `slice` corta por unidades UTF-16 y un emoji ocupa dos: si el corte caía en
-   * medio quedaba media pareja suelta, que el navegador pinta «�…». Lo encontró
-   * el generador de texto Unicode. Los títulos de la contratación pública no
-   * llevan emoji, pero `truncate` también recorta nombres de vistas, de reglas
-   * y comentarios, que escribe el usuario.
-   */
-  it("no parte un carácter por la mitad", async () => {
+  it("no parte un carácter por la mitad: un emoji ocupa dos unidades UTF-16", async () => {
     expect(truncate("😀😀", 1)).toBe("…");
     expect(truncate("😀😀", 3)).toBe("😀…");
     await comprobar(

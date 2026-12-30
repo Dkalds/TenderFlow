@@ -1,18 +1,17 @@
 /**
- * Los hooks a los que bajaron las peticiones de las tarjetas de Ops (DLQ,
- * colas de revisión, feature flags): qué piden, qué avisan y qué refrescan.
- * Antes vivían dentro de cada tarjeta y solo se probaban montándola.
+ * Los hooks de las tarjetas de Ops (cola de errores, revisión, feature flags):
+ * qué piden, qué avisan y qué refrescan.
  */
-import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { adminKeys, analyticsKeys, featureFlagKeys } from "@/lib/query-keys";
+import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
 const { apiGet, apiMutate, toast } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiMutate: vi.fn(),
-  toast: { success: vi.fn(), info: vi.fn() },
+  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -26,71 +25,52 @@ import { useGuardarFeatureFlags } from "../use-feature-flags";
 import { useResolverDuplicado } from "../use-revision";
 
 function montar<T>(hook: () => T) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const client = crearQueryClientDePrueba();
   const invalidar = vi.spyOn(client, "invalidateQueries");
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
   const clavesInvalidadas = () => invalidar.mock.calls.map(([filtro]) => filtro?.queryKey);
-  return { client, clavesInvalidadas, ...renderHook(hook, { wrapper }) };
+  return { client, clavesInvalidadas, ...renderHook(hook, { wrapper: conProveedores(client) }) };
 }
 
-afterEach(() => {
-  vi.clearAllMocks();
+it("useDlq pide el estado elegido con su tope", async () => {
+  apiGet.mockResolvedValue({ items: [], resumen: [], resumen_errores: [] });
+  const { result } = montar(() => useDlq("agotadas"));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(apiGet).toHaveBeenCalledWith("/api/v1/admin/dlq", { params: { query: { estado: "agotadas", limit: 50 } } });
 });
 
-describe("useDlq", () => {
-  it("pide el estado elegido con su tope", async () => {
-    apiGet.mockResolvedValue({ items: [], resumen: [], resumen_errores: [] });
-    const { result } = montar(() => useDlq("agotadas"));
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiGet).toHaveBeenCalledWith("/api/v1/admin/dlq", { params: { query: { estado: "agotadas", limit: 50 } } });
-  });
+it("useReencolarDlq: si no reencoló avisa en informativo, y refresca la cola y la calidad", async () => {
+  apiMutate.mockResolvedValue({ reencolada: false, detalle: "Ya no estaba en la cola" });
+  const { result, clavesInvalidadas } = montar(() => useReencolarDlq());
+  await act(() => result.current.mutateAsync(7));
+  expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/admin/dlq/7/reintentar");
+  expect(toast.info).toHaveBeenCalledWith("Ya no estaba en la cola");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(clavesInvalidadas()).toEqual([adminKeys.dlq.all, analyticsKeys.quality]);
 });
 
-describe("useReencolarDlq", () => {
-  it("si no reencoló avisa en informativo, y refresca la cola y la calidad", async () => {
-    apiMutate.mockResolvedValue({ reencolada: false, detalle: "Ya no estaba en la cola" });
-    const { result, clavesInvalidadas } = montar(() => useReencolarDlq());
-    await act(() => result.current.mutateAsync(7));
-    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/admin/dlq/7/reintentar");
-    expect(toast.info).toHaveBeenCalledWith("Ya no estaba en la cola");
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(clavesInvalidadas()).toEqual([adminKeys.dlq.all, analyticsKeys.quality]);
+it("useResolverDuplicado manda la decisión como `aceptar` y, si falla, refresca la cola (otra persona ya decidió)", async () => {
+  apiMutate.mockRejectedValue(new Error("404"));
+  const { result, clavesInvalidadas } = montar(() => useResolverDuplicado());
+  await act(async () => {
+    await result.current.mutateAsync({ id: "placsp:1/2", aceptar: true }).catch(() => undefined);
   });
+  expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/admin/revision/duplicados/placsp%3A1%2F2/resolver", {
+    aceptar: true,
+  });
+  expect(clavesInvalidadas()).toEqual([adminKeys.revision.duplicados]);
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
-describe("useResolverDuplicado", () => {
-  it("manda la decisión como `aceptar` y, si falla, refresca la cola (otra persona ya decidió)", async () => {
-    apiMutate.mockRejectedValue(new Error("404"));
-    const { result, clavesInvalidadas } = montar(() => useResolverDuplicado());
-    await act(async () => {
-      await result.current.mutateAsync({ id: "placsp:1/2", aceptar: true }).catch(() => undefined);
-    });
-    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/admin/revision/duplicados/placsp%3A1%2F2/resolver", {
-      aceptar: true,
-    });
-    expect(clavesInvalidadas()).toEqual([adminKeys.revision.duplicados]);
-    expect(toast.success).not.toHaveBeenCalled();
+it("useGuardarFeatureFlags: lo guardado pasa a la caché antes de la relectura", async () => {
+  apiMutate.mockResolvedValue(undefined);
+  const { result, client } = montar(() => useGuardarFeatureFlags());
+  const flag = { flag: "a", enabled: false, rollout_pct: 0, description: null, updated_at: null };
+  const otro = { ...flag, flag: "b", enabled: true, rollout_pct: 100 };
+  client.setQueryData(featureFlagKeys.list, [flag, otro]);
+  await act(() => result.current.mutateAsync([{ flag: "a", enabled: true, rollout_pct: 40 }]));
+  expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/feature-flags", {
+    flags: [{ flag: "a", enabled: true, rollout_pct: 40 }],
   });
-});
-
-describe("useGuardarFeatureFlags", () => {
-  it("lo guardado pasa a la caché antes de la relectura", async () => {
-    apiMutate.mockResolvedValue(undefined);
-    const { result, client } = montar(() => useGuardarFeatureFlags());
-    client.setQueryData(featureFlagKeys.list, [
-      { flag: "a", enabled: false, rollout_pct: 0, description: null, updated_at: null },
-      { flag: "b", enabled: true, rollout_pct: 100, description: null, updated_at: null },
-    ]);
-    await act(() => result.current.mutateAsync([{ flag: "a", enabled: true, rollout_pct: 40 }]));
-    expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/feature-flags", {
-      flags: [{ flag: "a", enabled: true, rollout_pct: 40 }],
-    });
-    expect(client.getQueryData(featureFlagKeys.list)).toEqual([
-      { flag: "a", enabled: true, rollout_pct: 40, description: null, updated_at: null },
-      { flag: "b", enabled: true, rollout_pct: 100, description: null, updated_at: null },
-    ]);
-    expect(toast.success).toHaveBeenCalledWith("Cambios guardados");
-  });
+  expect(client.getQueryData(featureFlagKeys.list)).toEqual([{ ...flag, enabled: true, rollout_pct: 40 }, otro]);
+  expect(toast.success).toHaveBeenCalledWith("Cambios guardados");
 });

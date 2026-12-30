@@ -1,39 +1,29 @@
+import type { ComponentProps } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Switch } from "@/components/ui/switch";
 
+function interruptor(props: ComponentProps<typeof Switch>) {
+  render(<Switch aria-label="modo oscuro" {...props} />);
+  return screen.getByRole("switch", { name: "modo oscuro" });
+}
+
 describe("Switch", () => {
-  it("is unchecked by default", () => {
-    render(<Switch aria-label="s" />);
-    expect(screen.getByRole("switch")).toHaveAttribute("data-state", "unchecked");
+  it("apagado por defecto, un clic lo enciende", () => {
+    const onCheckedChange = vi.fn();
+    const control = interruptor({ onCheckedChange, className: "propia" });
+    expect(control).toHaveAttribute("data-state", "unchecked");
+    expect(control).toHaveClass("propia");
+    fireEvent.click(control);
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
 
-  it("renders checked when defaultChecked is set", () => {
-    render(<Switch aria-label="s" defaultChecked />);
-    expect(screen.getByRole("switch")).toHaveAttribute("data-state", "checked");
-  });
-
-  it("fires onCheckedChange when toggled", () => {
-    const handler = vi.fn();
-    render(<Switch aria-label="s" onCheckedChange={handler} />);
-    fireEvent.click(screen.getByRole("switch"));
-    expect(handler).toHaveBeenCalledWith(true);
-  });
-
-  it("can be disabled", () => {
-    render(<Switch aria-label="s" disabled />);
-    expect(screen.getByRole("switch")).toBeDisabled();
-  });
-
-  it("does not fire onCheckedChange when disabled", () => {
-    const handler = vi.fn();
-    render(<Switch aria-label="s" disabled onCheckedChange={handler} />);
-    fireEvent.click(screen.getByRole("switch"));
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it("applies a custom className", () => {
-    render(<Switch aria-label="s" className="my-switch" />);
-    expect(screen.getByRole("switch")).toHaveClass("my-switch");
+  it("desactivado conserva su estado y no cambia", () => {
+    const onCheckedChange = vi.fn();
+    const control = interruptor({ onCheckedChange, disabled: true, defaultChecked: true });
+    expect(control).toBeDisabled();
+    fireEvent.click(control);
+    expect(onCheckedChange).not.toHaveBeenCalled();
+    expect(control).toHaveAttribute("data-state", "checked");
   });
 });

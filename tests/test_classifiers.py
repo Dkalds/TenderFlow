@@ -1,4 +1,4 @@
-"""Tests para services/classification — clasificadores de datos."""
+"""Etiquetas y tipo de proyecto de ``services.classification``."""
 
 from __future__ import annotations
 
@@ -10,93 +10,58 @@ from services.classification import (
     estado_label,
     tipo_contrato_label,
 )
-from shared.geo import nuts_to_ccaa
 
 
 @pytest.mark.parametrize(
-    ("codigo", "ccaa"),
+    ("titulo", "tipo"),
     [
-        pytest.param("ES300", "Madrid", id="nuts3"),
-        pytest.param("ES211", "País Vasco", id="nuts3-pais-vasco"),
-        pytest.param("ES611", "Andalucía", id="nuts3-andalucia"),
-        pytest.param("ES30", "Madrid", id="nuts2-por-prefijo"),
-        pytest.param("es300", "Madrid", id="minusculas"),
-        pytest.param(" ES300 ", "Madrid", id="espacios"),
-        pytest.param("XX999", None, id="inexistente"),
-        pytest.param("", None, id="vacio"),
-        pytest.param(None, None, id="none"),
+        ("Servicio de mantenimiento SAP", "Mantenimiento"),
+        ("Servicio de soporte técnico SAP", "Mantenimiento"),
+        ("Implantación SAP S/4HANA", "Implantación"),
+        ("Migración a SAP S/4HANA", "Implantación"),
+        ("Suministro de licencias SAP", "Licencias"),
+        ("Consultoría SAP especializada", "Consultoría"),
+        ("Desarrollo de programación ABAP", "Desarrollo"),
+        ("Formación en SAP para empleados", "Formación"),
+        ("Proyecto SAP genérico sin más", "Sin clasificar"),
+        (None, "Sin clasificar"),
+        ("", "Sin clasificar"),
     ],
 )
-def test_nuts_to_ccaa(codigo, ccaa):
-    assert nuts_to_ccaa(codigo) == ccaa
+def test_detect_project_type(titulo: str | None, tipo: str) -> None:
+    assert detect_project_type(titulo) == tipo
 
 
 @pytest.mark.parametrize(
-    ("texto", "tipo"),
+    ("codigo", "etiqueta"),
     [
-        pytest.param("Servicio de mantenimiento SAP", "Mantenimiento", id="mantenimiento"),
-        pytest.param("Servicio de soporte técnico SAP", "Mantenimiento", id="soporte"),
-        pytest.param("Implantación SAP S/4HANA", "Implantación", id="implantacion"),
-        pytest.param("Migración a SAP S/4HANA", "Implantación", id="migracion"),
-        pytest.param("Suministro de licencias SAP", "Licencias", id="licencias"),
-        pytest.param("Consultoría SAP especializada", "Consultoría", id="consultoria"),
-        pytest.param("Desarrollo de programación ABAP", "Desarrollo", id="desarrollo"),
-        pytest.param("Formación en SAP para empleados", "Formación", id="formacion"),
-        pytest.param("Proyecto SAP genérico sin más", "Sin clasificar", id="sin-tipo"),
-        pytest.param("", "Sin clasificar", id="vacio"),
-        pytest.param(None, "Sin clasificar", id="none"),
+        ("PUB", "Publicada"),
+        (" PUB ", "Publicada"),
+        ("RES", "Resuelta"),
+        ("ADJ", "Adjudicada"),
+        ("XYZ", "XYZ"),
+        (None, "Desconocido"),
     ],
 )
-def test_detect_project_type(texto, tipo):
-    assert detect_project_type(texto) == tipo
+def test_estado_label(codigo: str | None, etiqueta: str) -> None:
+    assert estado_label(codigo) == etiqueta
 
 
-class TestEstadoLabel:
-    def test_pub(self):
-        assert estado_label("PUB") == "Publicada"
-
-    def test_res(self):
-        assert estado_label("RES") == "Resuelta"
-
-    def test_adj(self):
-        assert estado_label("ADJ") == "Adjudicada"
-
-    def test_codigo_desconocido_devuelve_codigo(self):
-        assert estado_label("XYZ") == "XYZ"
-
-    def test_none_devuelve_desconocido(self):
-        assert estado_label(None) == "Desconocido"
-
-    def test_con_espacios(self):
-        assert estado_label(" PUB ") == "Publicada"
+@pytest.mark.parametrize(
+    ("codigo", "etiqueta"),
+    [
+        ("72000000", "72000000 · Servicios TI: consultoría, desarrollo, internet"),
+        (None, "—"),
+        ("", "—"),
+        ("99999999", "99999999"),
+    ],
+)
+def test_cpv_label(codigo: str | None, etiqueta: str) -> None:
+    assert cpv_label(codigo) == etiqueta
 
 
-class TestCpvLabel:
-    def test_codigo_exacto(self):
-        label = cpv_label("72000000")
-        assert "72000000" in label
-        assert "TI" in label or "consultoría" in label.lower() or "Servicios" in label
-
-    def test_codigo_none_devuelve_dash(self):
-        assert cpv_label(None) == "—"
-
-    def test_codigo_vacio_devuelve_dash(self):
-        assert cpv_label("") == "—"
-
-    def test_codigo_desconocido_devuelve_codigo(self):
-        assert cpv_label("99999999") == "99999999"
-
-
-class TestTipoContratoLabel:
-    def test_servicios(self):
-        assert tipo_contrato_label("2") == "Servicios"
-
-    def test_obras(self):
-        assert tipo_contrato_label("3") == "Obras"
-
-    def test_none_devuelve_dash(self):
-        assert tipo_contrato_label(None) == "—"
-
-    def test_codigo_desconocido(self):
-        result = tipo_contrato_label("99")
-        assert "99" in result
+@pytest.mark.parametrize(
+    ("codigo", "etiqueta"), [("2", "Servicios"), ("3", "Obras"), (None, "—"), ("99", "99")]
+)
+def test_tipo_contrato_label(codigo: str | None, etiqueta: str) -> None:
+    assert tipo_contrato_label(codigo) == etiqueta

@@ -9,7 +9,6 @@ Contiene:
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -20,8 +19,6 @@ from observability.logging import get_logger
 from shared.texto import sin_tildes
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable
-
     import pandas as pd
 
 log = get_logger(__name__)
@@ -59,14 +56,16 @@ class SentenceEmbeddingTransformer(BaseEstimator, TransformerMixin):  # type: ig
         return self._model.encode(texts, batch_size=self.batch_size, show_progress_bar=False)
 
 
-def _make_pipeline(*, calibrate: bool = True) -> Any:
+def _make_pipeline(*, calibrate: bool = True, embeddings: bool = False) -> Any:
     """Construye el pipeline sklearn con FeatureUnion + LogReg.
 
     Args:
         calibrate: Si True (default), envuelve el clasificador en
             ``CalibratedClassifierCV`` para obtener probabilidades calibradas.
-            Si False, usa LogisticRegression directamente (más rápido, útil para
-            CV y scoring donde la calibración no es necesaria).
+            Si False, usa LogisticRegression directamente: más rápido para CV, y
+            obligatorio cuando la calibración la aplica una capa externa (la
+            doble calibración degrada las probabilidades).
+        embeddings: Suma ``SentenceEmbeddingTransformer`` al TF-IDF word + char.
     """
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.linear_model import LogisticRegression
@@ -96,6 +95,7 @@ def _make_pipeline(*, calibrate: bool = True) -> Any:
                     min_df=2,
                 ),
             ),
+            *([("embeddings", SentenceEmbeddingTransformer())] if embeddings else []),
         ]
     )
     base_lr = LogisticRegression(
@@ -122,84 +122,13 @@ def _make_pipeline(*, calibrate: bool = True) -> Any:
     )
 
 
-def _make_pipeline_with_embeddings(*, calibrate: bool = True) -> Any:
-    """Construye el pipeline sklearn con FeatureUnion(TF-IDF word + char + embeddings).
-
-    Args:
-        calibrate: Si True (default), envuelve LogReg en ``CalibratedClassifierCV``.
-            Poner a False cuando la calibración la aplica una capa externa
-            (evita la doble calibración que degrada las probabilidades).
-    """
-    from sklearn.feature_extraction.text import TfidfVectorizer
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import FeatureUnion, Pipeline
-    from sklearn.preprocessing import MaxAbsScaler
-
-    feature_union = FeatureUnion(
-        [
-            (
-                "word",
-                TfidfVectorizer(
-                    analyzer="word",
-                    ngram_range=(1, 2),
-                    max_features=20_000,
-                    sublinear_tf=True,
-                    min_df=2,
-                    strip_accents="unicode",
-                ),
-            ),
-            (
-                "char",
-                TfidfVectorizer(
-                    analyzer="char_wb",
-                    ngram_range=(2, 4),
-                    max_features=15_000,
-                    sublinear_tf=True,
-                    min_df=2,
-                ),
-            ),
-            (
-                "embeddings",
-                SentenceEmbeddingTransformer(),
-            ),
-        ]
-    )
-    base_lr = LogisticRegression(
-        C=1.0,
-        max_iter=500,
-        class_weight="balanced",
-        solver="lbfgs",
-        random_state=42,
-    )
-    clf_step: Any
-    if calibrate:
-        from sklearn.calibration import CalibratedClassifierCV
-
-        clf_step = CalibratedClassifierCV(base_lr, cv=5, method="sigmoid")
-    else:
-        clf_step = base_lr
-    return Pipeline(
-        [
-            ("features", feature_union),
-            ("scaler", MaxAbsScaler()),
-            ("clf", clf_step),
-        ]
-    )
-
-
-def _tune_pipeline(
-    X: list[str],
-    y: list[int],
-    cv: int = 3,
-    n_iter: int = 20,
-) -> tuple[Any, dict[str, Any]]:
+def _tune_pipeline(X: list[str], y: list[int]) -> tuple[Any, dict[str, Any]]:
     """Run RandomizedSearchCV to find best hyperparameters.
 
     Returns (best_pipeline, best_params).
     """
     from sklearn.model_selection import RandomizedSearchCV
 
-    pipe = _make_pipeline()
     param_distributions = {
         "clf__estimator__C": [0.01, 0.1, 0.5, 1.0, 5.0, 10.0],
         "features__word__max_features": [10000, 15000, 20000, 30000],
@@ -208,11 +137,11 @@ def _tune_pipeline(
         "features__word__min_df": [1, 2, 3],
     }
     search = RandomizedSearchCV(
-        pipe,
+        _make_pipeline(),
         param_distributions=param_distributions,
         scoring="f1",
-        n_iter=n_iter,
-        cv=cv,
+        n_iter=20,
+        cv=3,
         random_state=42,
         n_jobs=-1,
     )
@@ -288,28 +217,17 @@ def _augment_text(
     return " ".join(parts)
 
 
-def validate_training_data(
-    df: pd.DataFrame,
-    min_text_len: int = 10,
-    min_minority_pct: float = 0.05,
-    *,
-    label_columns: list[str] | None = None,
-) -> pd.DataFrame:
+#: Longitud a partir de la que ``titulo + descripcion`` deja de contar como corto.
+_MIN_TEXT_LEN = 10
+#: Fracción mínima de la clase minoritaria para entrenar.
+_MIN_MINORITY_PCT = 0.05
+
+
+def validate_training_data(df: pd.DataFrame) -> None:
     """Valida calidad del DataFrame antes del entrenamiento.
 
-    Args:
-        df: DataFrame con columnas titulo, descripcion y etiquetas.
-        min_text_len: Longitud mínima del texto concatenado (titulo + descripcion).
-        min_minority_pct: Fracción mínima de la clase minoritaria (binario) o
-            tasa mínima de positivos por columna (multi-label).
-        label_columns: Si se pasa, valida en modo multi-label comprobando que
-            cada columna tiene >= min_minority_pct de positivos.
-
-    Returns:
-        El mismo DataFrame sin modificaciones.
-
     Raises:
-        ValueError: Si la distribución de labels viola min_minority_pct.
+        ValueError: Si la clase minoritaria no llega a ``_MIN_MINORITY_PCT``.
     """
     import pandas as pd  # runtime: las ramas de abajo construyen Series
 
@@ -326,14 +244,13 @@ def validate_training_data(
     combined = (titulo + " " + desc).str.strip() if n_rows > 0 else pd.Series(dtype=str)
     if n_rows > 0:
         lengths = combined.str.len()
-        short_mask = lengths <= min_text_len
-        n_short = int(short_mask.sum())
+        n_short = int((lengths <= _MIN_TEXT_LEN).sum())
         if n_short > 0:
             log.warning(
                 "validate_training_data.short_texts",
                 n_short=n_short,
                 pct=round(n_short / n_rows * 100, 1),
-                min_text_len=min_text_len,
+                min_text_len=_MIN_TEXT_LEN,
             )
         mean_len = float(lengths.mean())
     else:
@@ -356,39 +273,19 @@ def validate_training_data(
     )
 
     # ── Label distribution ─────────────────────────────────────────────
-    if label_columns:
-        # Multi-label mode
-        for col in label_columns:
-            if col not in df.columns:
-                continue
-            pos_rate = float(df[col].sum()) / n_rows if n_rows > 0 else 0.0
-            log.info(
-                "validate_training_data.label_dist",
-                label=col,
-                positive_rate=round(pos_rate, 4),
-                n_positive=int(df[col].sum()),
+    if "es_relevante" in df.columns:
+        vals = df["es_relevante"].value_counts(normalize=True)
+        minority_pct = float(vals.min()) if len(vals) >= 2 else 0.0
+        log.info(
+            "validate_training_data.label_dist",
+            distribution=vals.to_dict(),
+            minority_pct=round(minority_pct, 4),
+        )
+        if len(vals) >= 2 and minority_pct < _MIN_MINORITY_PCT:
+            raise ValueError(
+                f"Minority class is only {minority_pct:.1%} of data "
+                f"(minimum {_MIN_MINORITY_PCT:.1%}). Dataset too imbalanced."
             )
-            if pos_rate < min_minority_pct:
-                raise ValueError(
-                    f"Label '{col}' has only {pos_rate:.1%} positives "
-                    f"(minimum {min_minority_pct:.1%}). Not enough signal to train."
-                )
-    else:
-        # Binary mode — check via es_relevante / raw_keywords proxies
-        # Log overall distribution info
-        if "es_relevante" in df.columns:
-            vals = df["es_relevante"].value_counts(normalize=True)
-            minority_pct = float(vals.min()) if len(vals) >= 2 else 0.0
-            log.info(
-                "validate_training_data.label_dist",
-                distribution=vals.to_dict(),
-                minority_pct=round(minority_pct, 4),
-            )
-            if len(vals) >= 2 and minority_pct < min_minority_pct:
-                raise ValueError(
-                    f"Minority class is only {minority_pct:.1%} of data "
-                    f"(minimum {min_minority_pct:.1%}). Dataset too imbalanced."
-                )
 
     log.info(
         "validate_training_data.summary",
@@ -396,7 +293,6 @@ def validate_training_data(
         mean_text_len=round(mean_len, 1),
         pct_nulls=round(pct_nulls, 1),
     )
-    return df
 
 
 @dataclass(frozen=True)
@@ -495,48 +391,18 @@ def build_dataset_rows(df: pd.DataFrame) -> list[DatasetRow]:
     import numpy as np
     import pandas as pd
 
-    has_cpv = "cpv" in df.columns
-    has_importe = "importe" in df.columns
-    has_keywords = "raw_keywords" in df.columns
-    has_relevante = "es_relevante" in df.columns
-    has_organo = "organo_contratacion" in df.columns
-    has_fecha = "fecha_publicacion" in df.columns
-
     from config import settings
-
-    use_organo = has_organo and bool(getattr(settings, "ML_USE_ORGANO_FEATURE", False))
 
     validate_training_data(df)
 
-    # Claves ``Hashable`` y no ``str``: es lo que declara pandas-stubs para
-    # ``to_dict("records")``, porque una etiqueta de columna no tiene por qué ser str.
-    def _text_for_row(row: dict[Hashable, Any]) -> str:
-        titulo = str(row.get("titulo", "") or "")
-        desc = str(row.get("descripcion", "") or "")
-        text = (titulo + " " + desc).strip()
-        cpv = str(row.get("cpv", "") or "") if has_cpv else None
-        importe = row.get("importe") if has_importe else None
-        organo = str(row.get("organo_contratacion", "") or "") if use_organo else None
-        return _augment_text(
-            text,
-            cpv=cpv or None,
-            importe=float(importe) if importe else None,
-            organo=organo or None,
-        )
-
-    # PU learning: un negativo con CPV TI (48/72) y sin keywords podría ser una
-    # licitación SAP no detectada por el filtro → "unlabeled", no negativo de
-    # confianza plena. Se marca como ambiguo para asignarle menor peso.
-    def _is_ambiguous_neg(row: dict[Hashable, Any]) -> bool:
-        if not has_cpv:
-            return False
-        cpv_val = str(row.get("cpv", "") or "").strip()
-        return cpv_val.startswith(("48", "72"))
-
     # ── Máscara de positivos ───────────────────────────────────────────────
-    mask_kw = df["raw_keywords"].notna() & (df["raw_keywords"] != "") if has_keywords else None
+    mask_kw = (
+        df["raw_keywords"].notna() & (df["raw_keywords"] != "")
+        if "raw_keywords" in df.columns
+        else None
+    )
 
-    if has_relevante:
+    if "es_relevante" in df.columns:
         relevante = df["es_relevante"]
         explicita = relevante.notna()
         # ``to_numeric`` antes de ``fillna``: sobre una columna object,
@@ -575,38 +441,37 @@ def build_dataset_rows(df: pd.DataFrame) -> list[DatasetRow]:
     if not selected_positions:
         return []
 
-    columnas_necesarias = [
-        col
-        for col, usar in (
-            ("titulo", "titulo" in df.columns),
-            ("descripcion", "descripcion" in df.columns),
-            ("cpv", has_cpv),
-            ("importe", has_importe),
-            ("organo_contratacion", use_organo),
-            ("fecha_publicacion", has_fecha),
-        )
-        if usar
-    ]
-    records = df.iloc[selected_positions][columnas_necesarias].to_dict("records")
-    unlabeled_w = float(getattr(settings, "ML_PU_UNLABELED_WEIGHT", 0.5))
+    columnas = ["titulo", "descripcion", "cpv", "importe", "fecha_publicacion"]
+    if settings.ML_USE_ORGANO_FEATURE:
+        columnas.append("organo_contratacion")
+    records = df.iloc[selected_positions][[c for c in columnas if c in df.columns]].to_dict(
+        "records"
+    )
 
     filas: list[DatasetRow] = []
     for i, row in zip(selected_positions, records, strict=True):
         es_pos = pos_flags[i]
-        peso = 1.0
-        if not es_pos and _is_ambiguous_neg(row):
-            peso = unlabeled_w
+        titulo = str(row.get("titulo") or "")
+        desc = str(row.get("descripcion") or "")
+        cpv = str(row.get("cpv") or "")
+        importe = row.get("importe")
+        cpv_ti = cpv.strip().startswith(("48", "72"))
         filas.append(
             DatasetRow(
-                text=_text_for_row(row),
-                label=1 if es_pos else 0,
-                weight=peso,
-                fecha=_fecha_clave(row.get("fecha_publicacion")) if has_fecha else None,
-                grupo=_clave_grupo(
-                    str(row.get("titulo", "") or ""),
-                    str(row.get("descripcion", "") or ""),
+                text=_augment_text(
+                    f"{titulo} {desc}".strip(),
+                    cpv=cpv,
+                    importe=float(importe) if importe else None,
+                    organo=str(row.get("organo_contratacion") or ""),
                 ),
-                cpv_ti=str(row.get("cpv", "") or "").strip().startswith(("48", "72")),
+                label=int(es_pos),
+                # PU learning: un negativo con CPV TI y sin keywords podría ser una
+                # licitación SAP no detectada por el filtro → "unlabeled", no
+                # negativo de confianza plena.
+                weight=settings.ML_PU_UNLABELED_WEIGHT if cpv_ti and not es_pos else 1.0,
+                fecha=_fecha_clave(row.get("fecha_publicacion")),
+                grupo=_clave_grupo(titulo, desc),
+                cpv_ti=cpv_ti,
             )
         )
     return filas
@@ -699,11 +564,10 @@ def split_dataset_rows(filas: list[DatasetRow], *, seed: int = 42) -> DatasetSpl
         return DatasetSplit([], [], "grouped_random", None, 0)
 
     grupos = _grupos_efectivos(filas)
-    fechas = [f.fecha for f in filas]
-    con_fecha = [f for f in fechas if f is not None]
+    datadas = [(i, f.fecha) for i, f in enumerate(filas) if f.fecha is not None]
 
     # ── Sin ninguna fecha: split agrupado aleatorio ───────────────────────
-    if not con_fecha:
+    if not datadas:
         from sklearn.model_selection import GroupShuffleSplit
 
         etiquetas = [f.label for f in filas]
@@ -722,50 +586,26 @@ def split_dataset_rows(filas: list[DatasetRow], *, seed: int = 42) -> DatasetSpl
     # ── Con fechas: corte temporal por fecha, no por posición ─────────────
     # Las filas sin fecha no pueden situarse a un lado del corte: se descartan
     # del split temporal en vez de asumir que son antiguas.
-    idx_datados = [i for i, f in enumerate(fechas) if f is not None]
-    candidatas = sorted(set(con_fecha))
+    n_datadas = len(datadas)
 
-    # Primer grupo (por fecha mínima) de cada clave, para la regla de grupo.
+    # Fecha mínima de cada grupo, para la regla de grupo.
     primera_fecha_grupo: dict[str, str] = {}
-    for i in idx_datados:
-        g = grupos[i]
-        fecha_i = fechas[i]
-        assert fecha_i is not None  # garantizado por idx_datados
-        anterior = primera_fecha_grupo.get(g)
-        if anterior is None or fecha_i < anterior:
-            primera_fecha_grupo[g] = fecha_i
-
-    def _particion(corte: str) -> tuple[list[int], list[int], int]:
-        train: list[int] = []
-        test: list[int] = []
-        descartadas = 0
-        for i in idx_datados:
-            fecha_i = fechas[i]
-            assert fecha_i is not None
-            if fecha_i <= corte:
-                train.append(i)
-            elif primera_fecha_grupo[grupos[i]] > corte:
-                test.append(i)
-            else:
-                descartadas += 1
-        return train, test, descartadas
+    for i, fecha in datadas:
+        primera_fecha_grupo[grupos[i]] = min(fecha, primera_fecha_grupo.get(grupos[i], fecha))
 
     # Se prueban los cortes por cercanía al 20% objetivo hasta dar con uno
     # válido: el más cercano puede dejar una sola clase en test.
-    n_datadas = len(idx_datados)
     por_cercania = sorted(
-        candidatas,
-        key=lambda c: abs(
-            sum(1 for i in idx_datados if (fechas[i] or "") > c) / n_datadas - _TEST_SHARE
-        ),
+        sorted({fecha for _, fecha in datadas}),
+        key=lambda c: abs(sum(fecha > c for _, fecha in datadas) / n_datadas - _TEST_SHARE),
     )
     for corte in por_cercania:
-        train, test, descartadas = _particion(corte)
-        if len(test) < _MIN_TEST_ROWS or not train:
-            continue
-        if len({filas[i].label for i in train}) < 2:
-            continue
-        if len({filas[i].label for i in test}) < 2:
+        train = [i for i, fecha in datadas if fecha <= corte]
+        test = [i for i, _ in datadas if primera_fecha_grupo[grupos[i]] > corte]
+        descartadas = n_datadas - len(train) - len(test)
+        if len(test) < _MIN_TEST_ROWS or any(
+            len({filas[i].label for i in lado}) < 2 for lado in (train, test)
+        ):
             continue
         log.info(
             "split_dataset.temporal",
@@ -883,19 +723,13 @@ SPANISH_PROCUREMENT_STOPWORDS: list[str] = [
 ]
 
 
-def _make_tech_pipeline(
-    *,
-    fragile: bool = False,
-    fragile_c: float = 0.3,
-    use_domain_stopwords: bool = True,
-) -> Any:
+def _make_tech_pipeline(*, fragile: bool = False, fragile_c: float = 0.3) -> Any:
     """Pipeline para una sola tecnología (binario, OneVsRest-friendly).
 
     Args:
         fragile: Si True usa regularización más fuerte (C bajo) para tier
             con pocos positivos (20-49 ejemplos).
         fragile_c: Valor de C para tier frágil.
-        use_domain_stopwords: Añade el set de boilerplate de licitaciones.
 
     Returns:
         sklearn Pipeline calibrado (TF-IDF word + MaxAbsScaler + CalibratedLR).
@@ -905,8 +739,6 @@ def _make_tech_pipeline(
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import MaxAbsScaler
-
-    stop_words = SPANISH_PROCUREMENT_STOPWORDS if use_domain_stopwords else None
 
     # Para reconocimiento de proveedores (SAP, Oracle, Salesforce…) los word
     # n-grams son suficientes: son nombres propios que aparecen como tokens
@@ -919,11 +751,10 @@ def _make_tech_pipeline(
         sublinear_tf=True,
         min_df=2,
         strip_accents="unicode",
-        stop_words=stop_words,
+        stop_words=SPANISH_PROCUREMENT_STOPWORDS,
     )
-    c_value = fragile_c if fragile else 1.0
     base_lr = LogisticRegression(
-        C=c_value,
+        C=fragile_c if fragile else 1.0,
         max_iter=300,
         class_weight="balanced",
         solver="lbfgs",
@@ -941,27 +772,11 @@ def _make_tech_pipeline(
 def _parse_tecnologia_csv(value: Any) -> list[str]:
     """Normaliza el valor CSV de la columna ``tecnologia`` a una lista de labels.
 
-    Tolera None, NaN, strings vacíos, espacios y mayúsculas inconsistentes.
+    Tolera None, NaN, strings vacíos, espacios y mayúsculas inconsistentes:
+    lo que no es una etiqueta conocida se descarta.
     """
-    if value is None:
-        return []
-    if isinstance(value, float):  # NaN
-        import math
-
-        if math.isnan(value):
-            return []
-    s = str(value).strip()
-    if not s:
-        return []
-    parts = [p.strip().upper() for p in s.split(",") if p.strip()]
-    # Filtrar etiquetas desconocidas y deduplicar preservando orden
-    seen: set[str] = set()
-    out: list[str] = []
-    for p in parts:
-        if p not in seen and p in _VALID_LABELS:
-            seen.add(p)
-            out.append(p)
-    return out
+    partes = (p.strip().upper() for p in str(value).split(","))
+    return list(dict.fromkeys(p for p in partes if p in _VALID_LABELS))
 
 
 #: Longitud máxima del texto base para el clasificador multi-tecnología.
@@ -1007,66 +822,32 @@ def _build_multilabel_dataset(
     """
     import numpy as np
 
-    has_cpv = "cpv" in df.columns
-    has_importe = "importe" in df.columns
-    has_tecnologia = label_column in df.columns
-
-    validate_training_data(df, label_columns=labels)
+    validate_training_data(df)
 
     label_to_idx = {lbl: i for i, lbl in enumerate(labels)}
-    n_rows = len(df)
-    Y = np.zeros((n_rows, len(labels)), dtype=np.int8)
+    Y = np.zeros((len(df), len(labels)), dtype=np.int8)
     texts: list[str] = []
 
-    columnas_necesarias = [
-        col
-        for col, usar in (
-            ("titulo", "titulo" in df.columns),
-            ("descripcion", "descripcion" in df.columns),
-            ("cpv", has_cpv),
-            ("importe", has_importe),
-            (label_column, has_tecnologia),
-        )
-        if usar
-    ]
-    rows = df[columnas_necesarias].to_dict("records")
+    columnas = ("titulo", "descripcion", "cpv", "importe", label_column)
+    rows = df[[c for c in columnas if c in df.columns]].to_dict("records")
     for i, row in enumerate(rows):
-        titulo = str(row.get("titulo", "") or "")
-        desc = str(row.get("descripcion", "") or "")
-        base = preparar_texto_tecnologia(f"{titulo} {desc}")
-        cpv = str(row.get("cpv", "") or "") if has_cpv else None
-        importe_val = row.get("importe") if has_importe else None
+        base = preparar_texto_tecnologia(
+            f"{row.get('titulo') or ''} {row.get('descripcion') or ''}"
+        )
+        importe_val = row.get("importe")
         try:
             importe_f = float(importe_val) if importe_val else None
         except (TypeError, ValueError):
             importe_f = None
-        texts.append(_augment_text(base, cpv=cpv or None, importe=importe_f))
+        texts.append(_augment_text(base, cpv=str(row.get("cpv") or ""), importe=importe_f))
 
-        if has_tecnologia:
-            for tag in _parse_tecnologia_csv(row.get(label_column)):
-                idx = label_to_idx.get(tag)
-                if idx is not None:
-                    Y[i, idx] = 1
+        for tag in _parse_tecnologia_csv(row.get(label_column)):
+            idx = label_to_idx.get(tag)
+            if idx is not None:
+                Y[i, idx] = 1
 
     positives = [int(Y[:, j].sum()) for j in range(len(labels))]
     return texts, Y, positives
-
-
-def _keyword_pattern(keyword: str) -> re.Pattern[str]:
-    """Regex de una keyword con límites de palabra, memoizada por keyword.
-
-    Mismo criterio que ``services.tecnologias_diccionario.patrones``, que es lo
-    que ``matches_technology`` aplica en la ingesta: sin ``\\b``, «erp» casa
-    dentro de «interpretación», «gis» dentro de «registro» y «api» dentro de
-    «capital». Antes era un ``in`` sobre el texto en minúsculas, y con la
-    taxonomía por categorías (2026-09-14) el tier ``rules`` pasa a estar hecho
-    en buena parte de acrónimos cortos así.
-
-    Compila por ``config.keywords.patron_de_keyword`` y no con un
-    ``\\b…\\b`` propio: con ese, `.net` no casaba nunca, y el tier no veía lo
-    que sí ve la ingesta (títulos sin tildes, plurales).
-    """
-    return patron_de_keyword(keyword)
 
 
 def _keyword_fallback_score(text: str, keywords: list[str]) -> float:
@@ -1084,7 +865,8 @@ def _keyword_fallback_score(text: str, keywords: list[str]) -> float:
     """
     if not keywords:
         return 0.0
-    presentes = [kw for kw in keywords if _keyword_pattern(kw).search(text)]
+    # El mismo patrón que la ingesta: con un ``in``, «erp» casa en «interpretación».
+    presentes = [kw for kw in keywords if patron_de_keyword(kw).search(text)]
     if presentes and all(es_ambigua(kw) for kw in presentes) and _MARCA_CPV_TI not in text.split():
         return 0.0
     return len(presentes) / len(keywords)

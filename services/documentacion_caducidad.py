@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from typing import Final
 
 from observability.logging import get_logger
@@ -191,8 +191,6 @@ def emitir_avisos_de_caducidad(hoy: date | None = None) -> int:
     activos) no escribe evento: no habría destinatario y la fila solo
     engordaría la cola.
     """
-    from datetime import timedelta
-
     from db.events import append_domain_event, get_events
     from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 

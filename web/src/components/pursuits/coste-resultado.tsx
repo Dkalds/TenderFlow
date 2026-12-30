@@ -3,7 +3,7 @@
 /** Lo que sale del coste guardado: totales, equilibrio y margen por precio (CU-44). */
 
 import { Aviso, StatCell, StatStrip } from "@/components/console/panel";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import type { CosteOferta } from "@/hooks/use-pursuit-costes";
 import type { Schemas } from "@/lib/api-types";
 import { EMPTY, cn, formatCurrency, formatPercent } from "@/lib/utils";
@@ -100,21 +100,13 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
               <caption className="sr-only">Margen a cada precio, sin IVA</caption>
               <thead>
                 <tr className="border-divider border-b">
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-left")}>
-                    Precio
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-1.5 text-right max-md:hidden")}>
-                    Baja
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-1.5 py-1.5 text-right md:px-3")}>
-                    Importe sin IVA
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-1.5 py-1.5 text-right md:px-3")}>
-                    Margen
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pl-1.5 text-right md:pl-3")}>
+                  <Th className="py-1.5 pr-3 text-left">Precio</Th>
+                  <Th className="px-3 py-1.5 text-right max-md:hidden">Baja</Th>
+                  <Th className="px-1.5 py-1.5 text-right md:px-3">Importe sin IVA</Th>
+                  <Th className="px-1.5 py-1.5 text-right md:px-3">Margen</Th>
+                  <Th className="py-1.5 pl-1.5 text-right md:pl-3">
                     <span className="sr-only">Margen en </span>%
-                  </th>
+                  </Th>
                 </tr>
               </thead>
               <tbody>

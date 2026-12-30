@@ -7,10 +7,10 @@
  */
 
 import type { ReactNode } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 
-import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
+import { Panel, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getSeriesColor } from "@/lib/chart-colors";
@@ -18,6 +18,7 @@ import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from
 
 import type { ForecastRow } from "../_hooks/forecast-series";
 import type { CpvChartRow, CpvSeries } from "../_hooks/use-tendencias-cpv-view";
+import { CuerpoGrafico } from "./cuerpo-grafico";
 import { GraficoPrevision } from "./grafico-prevision";
 
 const VACIO_CPV = "Ningún CPV con licitaciones en el ámbito actual. Amplía las fechas o quita filtros.";
@@ -57,36 +58,30 @@ export function TendenciasCpvSeries({
         }
       />
       {children}
-      {isLoading ? (
-        <PanelLoading height={350} />
-      ) : data.length > 0 ? (
-        <ChartErrorBoundary>
-          <ResponsiveContainer width="100%" height={350}>
-            <LineChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-              <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-              <Tooltip formatter={(value) => formatCurrency(value as number)} />
-              {allCpvs
-                .filter((c) => effectiveCpvs.has(c.cpv))
-                .map((c) => (
-                  <Line
-                    key={c.cpv}
-                    type="monotone"
-                    dataKey={c.cpv}
-                    stroke={getSeriesColor(allCpvs.indexOf(c))}
-                    strokeWidth={2}
-                    dot={{ r: 2 }}
-                    activeDot={{ r: 4 }}
-                    name={c.label || c.cpv}
-                  />
-                ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartErrorBoundary>
-      ) : (
-        <PanelEmpty title="Sin serie" hint={VACIO_CPV} height={350} />
-      )}
+      <CuerpoGrafico alto={350} isLoading={isLoading} vacio={!data.length} titulo="Sin serie" hint={VACIO_CPV}>
+        <LienzoGrafico alto={350}>
+          <LineChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
+            <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+            <Tooltip formatter={(value) => formatCurrency(value as number)} />
+            {allCpvs
+              .filter((c) => effectiveCpvs.has(c.cpv))
+              .map((c) => (
+                <Line
+                  key={c.cpv}
+                  type="monotone"
+                  dataKey={c.cpv}
+                  stroke={getSeriesColor(allCpvs.indexOf(c))}
+                  strokeWidth={2}
+                  dot={{ r: 2 }}
+                  activeDot={{ r: 4 }}
+                  name={c.label || c.cpv}
+                />
+              ))}
+          </LineChart>
+        </LienzoGrafico>
+      </CuerpoGrafico>
     </Panel>
   );
 }
@@ -152,17 +147,15 @@ export function TendenciasCpvForecast({
           </>
         )}
       </p>
-      {isLoading ? (
-        <PanelLoading height={300} />
-      ) : data.length > 0 ? (
+      <CuerpoGrafico
+        alto={300}
+        isLoading={isLoading}
+        vacio={!data.length}
+        titulo="Sin previsión"
+        hint="La serie de este CPV es demasiado corta para prever. Prueba con otro o con el mercado entero."
+      >
         <GraficoPrevision data={data} />
-      ) : (
-        <PanelEmpty
-          title="Sin previsión"
-          hint="La serie de este CPV es demasiado corta para prever. Prueba con otro o con el mercado entero."
-          height={300}
-        />
-      )}
+      </CuerpoGrafico>
     </Panel>
   );
 }

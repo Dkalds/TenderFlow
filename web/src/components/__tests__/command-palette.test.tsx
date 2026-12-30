@@ -1,14 +1,18 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUiStore } from "@/lib/ui-store";
+import { conProveedores } from "@/test/proveedores";
 
-const { apiGet, registrarEvento, acceso } = vi.hoisted(() => ({
+const { apiGet, registrarEvento, acceso, push, setTheme, writeText, filtros } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   registrarEvento: vi.fn(),
-  // Quién mira: administrador de la plataforma y rol en la organización
-  // activa (la 7), que juntos deciden qué espacios ofrece la paleta.
+  // Administrador de la plataforma y rol en la organización activa (la 7):
+  // juntos deciden qué espacios ofrece la paleta.
   acceso: { admin: true, rol: "member" },
+  push: vi.fn(),
+  setTheme: vi.fn(),
+  writeText: vi.fn(),
+  filtros: { activos: {} as Record<string, string> },
 }));
 vi.mock("@/lib/api-client", () => ({ apiGet }));
 vi.mock("@/lib/analytics", async (importOriginal) => ({
@@ -16,8 +20,7 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
   registrarEvento,
 }));
 vi.mock("@/hooks/use-organization", () => ({
-  // Réplica de la real: `undefined` es «todavía no se sabe»; `null`, «no hay
-  // ninguna», que sí es una respuesta y deja pasar la consulta.
+  // Réplica de la real: `undefined` es «todavía no se sabe»; `null`, «no hay ninguna».
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 7,
   useOrganizations: () => ({
@@ -25,334 +28,253 @@ vi.mock("@/hooks/use-organization", () => ({
     data: [{ id: 7, name: "Acme", role: acceso.rol, is_personal: false }],
   }),
 }));
-
-const push = vi.fn();
-const setTheme = vi.fn();
-const writeText = vi.fn();
-let filterParamsStub: Record<string, string> = {};
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light", setTheme }) }));
 vi.mock("@/hooks/use-admin", () => ({ useAdmin: () => acceso.admin }));
-vi.mock("@/lib/filters", () => ({
-  useWithFilters: () => (p: string) => p,
-  useFilterParams: () => filterParamsStub,
-}));
+vi.mock("@/lib/filters", () => ({ useWithFilters: () => (p: string) => p, useFilterParams: () => filtros.activos }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { CommandPalette } from "@/components/command-palette";
 import { toast } from "@/lib/toast";
 
-function renderPalette() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <CommandPalette />
-    </QueryClientProvider>,
-  );
-}
-
-// `triggerDownload` arma el fichero desde un blob, así que jsdom necesita las
-// dos mitades que no implementa: la respuesta y el object URL.
-const fetchSpy = vi.fn();
-
 beforeEach(() => {
+  vi.resetAllMocks();
   useUiStore.setState({ commandOpen: false, savedViewsOpen: false });
-  fetchSpy.mockReset();
-  fetchSpy.mockResolvedValue(new Response("id;titulo", { status: 200, headers: { "Content-Type": "text/csv" } }));
-  vi.stubGlobal("fetch", fetchSpy);
-  URL.createObjectURL = vi.fn(() => "blob:stub");
-  URL.revokeObjectURL = vi.fn();
-  push.mockClear();
-  apiGet.mockReset();
-  registrarEvento.mockReset();
-  setTheme.mockClear();
-  writeText.mockClear();
-  vi.mocked(toast.success).mockClear();
-  filterParamsStub = {};
-  acceso.admin = true;
-  acceso.rol = "member";
+  filtros.activos = {};
+  Object.assign(acceso, { admin: true, rol: "member" });
   Object.assign(navigator, { clipboard: { writeText } });
 });
-afterEach(() => {
-  vi.useRealTimers();
-  useUiStore.setState({ commandOpen: false, savedViewsOpen: false });
-});
+
+const pintar = (extra?: React.ReactNode) =>
+  render(
+    <>
+      {extra}
+      <CommandPalette />
+    </>,
+    { wrapper: conProveedores() },
+  );
+
+/** La paleta abierta, con estos filtros activos en la pantalla. */
+function abrir(activos: Record<string, string> = {}) {
+  filtros.activos = activos;
+  useUiStore.setState({ commandOpen: true });
+  pintar();
+}
+
+const buscador = () => screen.getByPlaceholderText(/Buscar páginas/);
+const teclear = (value: string) => fireEvent.change(buscador(), { target: { value } });
+const pulsar = (texto: string | RegExp) => fireEvent.click(screen.getByText(texto));
+const abierta = () => useUiStore.getState().commandOpen;
 
 describe("CommandPalette", () => {
-  it("renders nothing while the store flag is closed", () => {
-    const { container } = renderPalette();
-    expect(container.firstChild).toBeNull();
+  it("cerrada no pinta nada", () => {
+    const { container } = pintar();
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it("renders the palette dialog with action items when open", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    expect(screen.getByRole("dialog", { name: /Paleta de comandos/ })).toBeInTheDocument();
-    expect(screen.getByText("Abrir asistente")).toBeInTheDocument();
-    expect(screen.getByText(/Cambiar tema/)).toBeInTheDocument();
-  });
-
-  it("es una capa modal opaca, con la lupa del buscador y sin destellos", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
+  it("es una capa modal opaca, con acciones y con la lupa del buscador, sin destellos", () => {
+    abrir();
     const dialogo = screen.getByRole("dialog", { name: "Paleta de comandos" });
+    expect(screen.getByText("Abrir asistente")).toBeInTheDocument();
     // El campo de ⌘K es un buscador: Search, no Sparkles (que decía «IA»).
     expect(dialogo.querySelector(".lucide-sparkles")).toBeNull();
     expect(dialogo.querySelector(".lucide-search")).not.toBeNull();
-    // Superficie opaca con la sombra de lo modal, como el diálogo; sin vidrio.
     expect(dialogo.innerHTML).not.toMatch(/tf-glass|shadow-2xl|backdrop-blur/);
     expect(dialogo.querySelector(".bg-popover")).toHaveClass("shadow-lg");
+    // Sin filtros no hay nada que hacer con ellos.
+    expect(screen.queryByText("Acciones con filtros")).not.toBeInTheDocument();
+  });
+
+  it("cierra con Escape a nivel de documento y restaura el foco al disparador", () => {
+    pintar(
+      <button type="button" onClick={() => useUiStore.setState({ commandOpen: true })}>
+        Abrir paleta
+      </button>,
+    );
+    const disparador = screen.getByRole("button", { name: "Abrir paleta" });
+    disparador.focus();
+    fireEvent.click(disparador);
+    expect(buscador()).toHaveFocus();
+
+    // El botón del velo queda fuera de `<Command>`.
+    screen.getByRole("button", { name: "Cerrar paleta de comandos" }).focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(abierta()).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(disparador).toHaveFocus();
+  });
+
+  it("atrapa Tab y Shift+Tab dentro del diálogo mientras está abierto", () => {
+    abrir();
+    expect(buscador()).toHaveFocus();
+
+    // Desde el último elemento enfocable, Tab vuelve al primero; desde ahí, Shift+Tab al último.
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Cerrar paleta de comandos" })).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(buscador()).toHaveFocus();
   });
 
   it("encuentra un espacio por sus términos de oficio aunque la descripción no los nombre", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar páginas/), { target: { value: "scoring" } });
+    abrir();
+    teclear("scoring");
     expect(screen.getByText("Mi perfil")).toBeInTheDocument();
   });
 
-  it("ofrece Dirección a la propietaria del equipo, y Ops no", () => {
-    // Mismo criterio que el rail: la paleta es la otra puerta a los espacios, y
-    // si una de las dos escondiera Dirección, la propietaria seguiría sin saber
-    // que existe.
-    acceso.admin = false;
-    acceso.rol = "owner";
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
+  // Mismo criterio que el rail: la paleta es la otra puerta a los espacios.
+  it.each([
+    ["owner", true],
+    ["member", false],
+  ])("a un rol «%s» sin ser administrador, ¿le ofrece Dirección? %s; Administración, nunca", (rol, conDireccion) => {
+    Object.assign(acceso, { admin: false, rol });
+    abrir();
     // El espacio y, como pista, cada una de sus vistas.
-    expect(screen.getAllByText("Dirección").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("Dirección").length > 0).toBe(conDireccion);
     expect(screen.queryByText("Administración")).not.toBeInTheDocument();
   });
 
-  it("no ofrece Dirección a un miembro del equipo", () => {
-    acceso.admin = false;
-    acceso.rol = "member";
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    expect(screen.queryAllByText("Dirección")).toHaveLength(0);
-  });
-
-  it("navigates when a section page item is selected", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    // "Resumen" is a dashboard page item; selecting it routes and closes.
-    fireEvent.click(screen.getByText("Resumen"));
+  it("elegir una pantalla navega y cierra", () => {
+    abrir();
+    pulsar("Resumen");
     expect(push).toHaveBeenCalledWith("/resumen");
-    expect(useUiStore.getState().commandOpen).toBe(false);
+    expect(abierta()).toBe(false);
   });
 
-  it("toggles the theme from the palette", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText(/Cambiar tema/));
+  it("cambia el tema", () => {
+    abrir();
+    pulsar(/Cambiar tema/);
     expect(setTheme).toHaveBeenCalledWith("dark");
   });
 
-  it("shows a 'jump to licitación' item for id-like queries", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.change(screen.getByPlaceholderText(/Buscar páginas/), {
-      target: { value: "ES-2024-12345" },
-    });
+  it("ofrece saltar a la licitación si lo escrito parece un expediente", () => {
+    abrir();
+    teclear("ES-2024-12345");
     expect(screen.getByText("Saltar a")).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Ir a licitación/));
+    pulsar(/Ir a licitación/);
     expect(push).toHaveBeenCalledWith("/detalle?lic=ES-2024-12345");
   });
 });
 
 describe("CommandPalette — Acciones con filtros", () => {
-  it("does not render the group when there are no active filters", () => {
-    filterParamsStub = {};
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    expect(screen.queryByText("Acciones con filtros")).not.toBeInTheDocument();
-  });
-
-  it("renders the group when at least one filter is active", () => {
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
+  it("«Guardar vista actual» abre las vistas guardadas y cierra la paleta", () => {
+    abrir({ q: "obras" });
     expect(screen.getByText("Acciones con filtros")).toBeInTheDocument();
-    expect(screen.getByText("Guardar vista actual")).toBeInTheDocument();
-    expect(screen.getByText("Crear regla de watchlist con estos filtros")).toBeInTheDocument();
-    expect(screen.getByText("Exportar CSV (vista actual)")).toBeInTheDocument();
-    expect(screen.getByText("Exportar Excel (vista actual)")).toBeInTheDocument();
-    expect(screen.getByText("Copiar enlace con filtros")).toBeInTheDocument();
-  });
-
-  it("'Guardar vista actual' opens the saved views popover and closes the palette", () => {
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Guardar vista actual"));
+    pulsar("Guardar vista actual");
     expect(useUiStore.getState().savedViewsOpen).toBe(true);
-    expect(useUiStore.getState().commandOpen).toBe(false);
+    expect(abierta()).toBe(false);
   });
 
-  it("'Crear regla de watchlist' navigates to mi-watchlist with an encoded prefill param", () => {
-    filterParamsStub = { q: "obras", estado: "PUB" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Crear regla de watchlist con estos filtros"));
-    expect(push).toHaveBeenCalledWith(`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(filterParamsStub))}`);
+  it("«Crear regla de watchlist» lleva los filtros a la pantalla de reglas", () => {
+    const activos = { q: "obras", estado: "PUB" };
+    abrir(activos);
+    pulsar("Crear regla de watchlist con estos filtros");
+    expect(push).toHaveBeenCalledWith(`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(activos))}`);
   });
 
-  // La descarga dejó de ser un `<a download>` a ciegas: ahora pasa por `fetch`,
-  // comprueba `res.ok` y sólo entonces arma el ancla. Estos dos tests afirman
-  // sobre la URL pedida y no sobre el click, que es lo que de verdad importa —
-  // el bug que motivó el cambio era mandar `format=xlsx`, un valor que la API
-  // rechaza con 422, y espiar el click no lo habría detectado nunca.
-  it("'Exportar CSV (vista actual)' pide el CSV con los filtros activos", async () => {
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Exportar CSV (vista actual)"));
+  // Excel se pide como `excel`: con `xlsx` la API responde 422.
+  it.each([
+    ["CSV", "csv"],
+    ["Excel", "excel"],
+  ])("«Exportar %s» pide format=%s con los filtros activos y descarga el fichero", async (nombre, formato) => {
+    // jsdom no implementa ni la respuesta ni el object URL de la descarga.
+    const fetchMock = vi.fn(async (_url: string) => new Response("id;titulo", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:stub");
+    URL.revokeObjectURL = vi.fn();
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    abrir({ q: "obras" });
+    pulsar(`Exportar ${nombre} (vista actual)`);
 
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
-    const url = new URL(fetchSpy.mock.calls[0][0] as string, "http://localhost");
-    expect(url.searchParams.get("format")).toBe("csv");
-    expect(url.searchParams.get("q")).toBe("obras");
-    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
-    clickSpy.mockRestore();
+    await waitFor(() => expect(clic).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const { searchParams } = new URL(fetchMock.mock.calls[0][0], "http://localhost");
+    expect(searchParams.get("format")).toBe(formato);
+    expect(searchParams.get("q")).toBe("obras");
   });
 
-  it("'Exportar Excel (vista actual)' lo pide como `excel`, no como `xlsx`", async () => {
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Exportar Excel (vista actual)"));
-
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
-    const url = new URL(fetchSpy.mock.calls[0][0] as string, "http://localhost");
-    expect(url.searchParams.get("format")).toBe("excel");
-    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
-    clickSpy.mockRestore();
-  });
-
-  it("'Copiar enlace con filtros' copies the current URL and shows a toast", async () => {
+  it("«Copiar enlace con filtros» copia la URL y lo dice", async () => {
     writeText.mockResolvedValueOnce(undefined);
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Copiar enlace con filtros"));
+    abrir({ q: "obras" });
+    pulsar("Copiar enlace con filtros");
     expect(writeText).toHaveBeenCalledWith(window.location.href);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Enlace copiado"));
   });
 
   it("si el portapapeles rechaza la copia, no dice «Enlace copiado»", async () => {
     writeText.mockRejectedValueOnce(new Error("NotAllowedError"));
-    filterParamsStub = { q: "obras" };
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    fireEvent.click(screen.getByText("Copiar enlace con filtros"));
+    abrir({ q: "obras" });
+    pulsar("Copiar enlace con filtros");
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No se pudo copiar el enlace"));
     expect(toast.success).not.toHaveBeenCalled();
   });
 });
 
-describe("CommandPalette — búsqueda global (F1.2)", () => {
-  function teclear(valor: string) {
-    fireEvent.change(screen.getByPlaceholderText(/Buscar páginas/), { target: { value: valor } });
+describe("CommandPalette — búsqueda global", () => {
+  const INDRA = { tipo: "empresa", id: "42", titulo: "Indra Soluciones", subtitulo: "A28599033", exacto: false };
+  const MADRID = { tipo: "organo", id: "ayto", titulo: "Ayuntamiento de Madrid", subtitulo: "12", exacto: false };
+
+  function buscar(q: string, resultados: object[], tipos = ["expediente", "empresa", "organo", "oportunidad"]) {
+    apiGet.mockResolvedValue({ q, resultados, tipos_buscados: tipos });
+    abrir();
+    teclear(q);
   }
 
-  it("pide /search/global con la organización activa y agrupa por tipo", async () => {
-    apiGet.mockResolvedValue({
-      q: "indra",
-      resultados: [
-        { tipo: "empresa", id: "42", titulo: "Indra Soluciones", subtitulo: "A28599033", exacto: false },
-        { tipo: "organo", id: "ayto madrid", titulo: "Ayuntamiento de Madrid", subtitulo: "12", exacto: false },
-        { tipo: "oportunidad", id: "9", titulo: "Soporte SAP Indra", subtitulo: "qualifying", exacto: false },
-      ],
-      por_tipo: { empresa: 1, organo: 1, oportunidad: 1 },
-      tipos_buscados: ["expediente", "empresa", "organo", "oportunidad"],
-    });
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    teclear("indra");
+  it("pide /search/global con la organización activa, agrupa por tipo y abre lo elegido", async () => {
+    buscar("indra", [
+      INDRA,
+      MADRID,
+      { tipo: "oportunidad", id: "9", titulo: "Soporte SAP Indra", subtitulo: "qualifying", exacto: false },
+    ]);
 
-    await waitFor(() => expect(screen.getByText("Indra Soluciones")).toBeInTheDocument());
+    expect(await screen.findByText("Indra Soluciones")).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(
       "/api/v1/search/global",
-      expect.objectContaining({
-        params: { query: { q: "indra", limit: 5, organization_id: 7 } },
-      }),
+      expect.objectContaining({ params: { query: { q: "indra", limit: 5, organization_id: 7 } } }),
     );
-    expect(screen.getByText("Empresas")).toBeInTheDocument();
-    expect(screen.getByText("Órganos")).toBeInTheDocument();
-    expect(screen.getByText("12 expedientes")).toBeInTheDocument();
-    expect(screen.getByText("Oportunidades de tu equipo")).toBeInTheDocument();
+    for (const texto of ["Empresas", "Órganos", "12 expedientes", "Oportunidades de tu equipo"]) {
+      expect(screen.getByText(texto)).toBeInTheDocument();
+    }
 
-    fireEvent.click(screen.getByText("Indra Soluciones"));
+    pulsar("Indra Soluciones");
     expect(push).toHaveBeenCalledWith("/competencia/empresa/42");
     expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", {
       superficie: "paleta",
       con_resultados: "si",
       tipo_resultado: "empresa",
     });
-    expect(useUiStore.getState().commandOpen).toBe(false);
+    expect(abierta()).toBe(false);
   });
 
   it("un órgano abre el ranking de órganos con el filtro sembrado", async () => {
-    apiGet.mockResolvedValue({
-      q: "madrid",
-      resultados: [{ tipo: "organo", id: "ayto madrid", titulo: "Ayuntamiento de Madrid", exacto: false }],
-      por_tipo: { organo: 1 },
-      tipos_buscados: ["expediente", "empresa", "organo", "oportunidad"],
-    });
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    teclear("madrid");
+    buscar("madrid", [MADRID]);
 
-    fireEvent.click(await screen.findByText("Ayuntamiento de Madrid"));
-    expect(push).toHaveBeenCalledWith(
-      `/mercado?vista=organos&organo_q=${encodeURIComponent("Ayuntamiento de Madrid")}`,
-    );
+    fireEvent.click(await screen.findByText(MADRID.titulo));
+    expect(push).toHaveBeenCalledWith(`/mercado?vista=organos&organo_q=${encodeURIComponent(MADRID.titulo)}`);
   });
 
   it("un NIF exacto abre el perfil sin pasar por la lista", async () => {
-    apiGet.mockResolvedValue({
-      q: "A28599033",
-      resultados: [{ tipo: "empresa", id: "42", titulo: "Indra", subtitulo: "A28599033", exacto: true }],
-      por_tipo: { empresa: 1 },
-      tipos_buscados: ["expediente", "empresa", "organo", "oportunidad"],
-    });
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    teclear("A28599033");
+    buscar("A28599033", [{ ...INDRA, exacto: true }]);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/competencia/empresa/42"));
-    expect(useUiStore.getState().commandOpen).toBe(false);
+    expect(abierta()).toBe(false);
   });
 
   it("sin coincidencias dice qué buscó y ofrece buscar en licitaciones", async () => {
-    apiGet.mockResolvedValue({
-      q: "zzzz",
-      resultados: [],
-      por_tipo: {},
-      tipos_buscados: ["expediente", "empresa", "organo"],
-    });
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
-    teclear("zzzz");
+    buscar("zzzz", [], ["expediente", "empresa", "organo"]);
 
     const aviso = await screen.findByText(/Sin coincidencias para «zzzz»/);
     expect(aviso).toHaveTextContent("en expedientes, empresas y órganos.");
     // Sin `oportunidad` en lo buscado, la paleta no deja creer que el equipo no tiene ninguna.
     expect(aviso).toHaveTextContent("Sin organización activa no se buscan oportunidades.");
 
-    fireEvent.click(screen.getByText(/en licitaciones/));
+    pulsar(/en licitaciones/);
     expect(push).toHaveBeenCalledWith("/detalle?q=zzzz");
-    expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", {
-      superficie: "paleta",
-      con_resultados: "no",
-    });
+    expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", { superficie: "paleta", con_resultados: "no" });
   });
 
   it("no consulta con menos de tres caracteres", () => {
-    useUiStore.setState({ commandOpen: true });
-    renderPalette();
+    abrir();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     teclear("in");
     act(() => vi.advanceTimersByTime(350));

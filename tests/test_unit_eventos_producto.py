@@ -15,6 +15,7 @@ import pytest
 from fastapi import HTTPException
 
 import shared.eventos_producto as ep
+from api.routes import telemetria
 from shared.dto import EventoProductoIn
 
 _ANALYTICS_TS = Path(__file__).resolve().parents[1] / "web" / "src" / "lib" / "analytics.ts"
@@ -39,16 +40,13 @@ def _series_limpias() -> None:
 
 
 def test_solo_cuenta_propiedades_del_catalogo_con_forma_de_categoria() -> None:
-    dims = ep.dimensiones(
-        "espacio_abierto",
-        {
-            "espacio": "radar",
-            "vista": "con espacios",  # texto, no categoría
-            "email": "ana@example.com",  # fuera del catálogo
-            "origen": "x" * 49,  # demasiado largo
-        },
-    )
-    assert dims == [("espacio", "radar")]
+    propiedades = {
+        "espacio": "radar",
+        "vista": "con espacios",  # texto, no categoría
+        "email": "ana@example.com",  # fuera del catálogo
+        "origen": "x" * 49,  # demasiado largo
+    }
+    assert ep.dimensiones("espacio_abierto", propiedades) == [("espacio", "radar")]
 
 
 def test_pasado_el_techo_un_valor_nuevo_cuenta_como_otro() -> None:
@@ -62,37 +60,30 @@ def test_pasado_el_techo_un_valor_nuevo_cuenta_como_otro() -> None:
         assert ep.dimensiones("export_lanzado", {"formato": "csv"}) == [("formato", "csv")]
 
 
-def _llamar(body: EventoProductoIn) -> tuple[MagicMock, MagicMock]:
-    from api.routes import telemetria
-
+@pytest.fixture()
+def contadores(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
     total, dimension = MagicMock(), MagicMock()
-    with (
-        patch.object(telemetria, "producto_eventos_total", total),
-        patch.object(telemetria, "producto_eventos_dimension_total", dimension),
-    ):
-        respuesta = asyncio.run(telemetria.post_evento_producto(body, _ctx={}))
-    assert respuesta.status_code == 204
+    monkeypatch.setattr(telemetria, "producto_eventos_total", total)
+    monkeypatch.setattr(telemetria, "producto_eventos_dimension_total", dimension)
     return total, dimension
 
 
-def test_la_ruta_incrementa_evento_y_dimensiones() -> None:
-    total, dimension = _llamar(
-        EventoProductoIn(evento="espacio_abierto", propiedades={"espacio": "competencia"})
-    )
+def test_la_ruta_incrementa_evento_y_dimensiones(contadores: tuple[MagicMock, MagicMock]) -> None:
+    total, dimension = contadores
+    body = EventoProductoIn(evento="espacio_abierto", propiedades={"espacio": "competencia"})
+
+    assert asyncio.run(telemetria.post_evento_producto(body, _ctx={})).status_code == 204
+
     total.labels.assert_called_once_with(evento="espacio_abierto")
     dimension.labels.assert_called_once_with(
         evento="espacio_abierto", propiedad="espacio", valor="competencia"
     )
 
 
-def test_un_evento_fuera_del_catalogo_es_422_y_no_cuenta() -> None:
-    from api.routes import telemetria
-
-    total = MagicMock()
-    with (
-        patch.object(telemetria, "producto_eventos_total", total),
-        pytest.raises(HTTPException) as error,
-    ):
+def test_un_evento_fuera_del_catalogo_es_422_y_no_cuenta(
+    contadores: tuple[MagicMock, MagicMock],
+) -> None:
+    with pytest.raises(HTTPException) as error:
         asyncio.run(telemetria.post_evento_producto(EventoProductoIn(evento="inventado"), _ctx={}))
     assert error.value.status_code == 422
-    total.labels.assert_not_called()
+    contadores[0].labels.assert_not_called()

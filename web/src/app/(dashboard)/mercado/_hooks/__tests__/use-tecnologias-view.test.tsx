@@ -1,23 +1,17 @@
-import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
+import { act, waitFor } from "@testing-library/react";
 import { filteredQueryKey } from "@/lib/filtered-query";
 import { respuestaDeContrato } from "@/test/contrato";
 
 /**
- * `useTecnologiasView` con el ámbito **real**: nuqs leyendo la URL de la
- * página y `useFilteredQuery` sin dobles. Es el flujo que el P1 de cobertura
- * daba por descubierto —filtros nuqs usados desde una pantalla, no sólo
- * `lib/filters.ts` en abstracto—, y a la vez fija las transformaciones de la
- * vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014).
+ * `useTecnologiasView` con el ámbito real de la URL, y las transformaciones de
+ * la vista: todas pivotan u ordenan lo que el backend ya calculó (ADR-014).
  */
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import { useTecnologiasView } from "../use-tecnologias-view";
+import { montarConAmbito } from "./montar-con-ambito";
 
 const tech = (tecnologia: string, count: number, importe: number) => ({
   tecnologia,
@@ -56,128 +50,78 @@ const AGREGADO = {
     { mes: "2026-01", tecnologia: "Oracle", count: 4, importe: 50 },
   ],
 };
-
 const DETALLE = { tecnologia: "SAP", n: 1, importe_total: 10, importe_medio: 10, items: [] };
-// El cuerpo validado contra el OpenAPI: la API manda `id_externo` y `band`, no `id`.
 const SCORING = respuestaDeContrato("/api/v1/analytics/scoring");
 
-function cuerpo(url: string): unknown {
-  if (url.includes("/tecnologias/detail")) return DETALLE;
-  if (url.includes("/analytics/scoring")) return SCORING;
-  return AGREGADO;
-}
+const RUTA_AGREGADO = "/api/v1/analytics/tecnologias";
+const RUTA_DETALLE = "/api/v1/analytics/tecnologias/detail";
+const RUTA_SCORING = "/api/v1/analytics/scoring";
 
-function montar(search: string) {
-  const fetchMock = vi
-    .fn()
-    .mockImplementation((...call: unknown[]) => Promise.resolve(jsonResponse(cuerpo(callUrl(call)))));
-  vi.stubGlobal("fetch", fetchMock);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const Nuqs = withNuqsTestingAdapter({ searchParams: search });
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <Nuqs>
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    </Nuqs>
-  );
-  const hook = renderHook(() => useTecnologiasView(), { wrapper });
-  const urls = () => fetchMock.mock.calls.map((call) => callUrl(call));
-  return { ...hook, urls, client };
+/** Monta la vista y espera al agregado. `pedida` es la petición a una ruta exacta. */
+async function montar(search = "", agregado: unknown = AGREGADO) {
+  const vista = montarConAmbito(useTecnologiasView, search, (ruta) => {
+    if (ruta.startsWith(RUTA_DETALLE)) return DETALLE;
+    return ruta.startsWith(RUTA_SCORING) ? SCORING : agregado;
+  });
+  await waitFor(() => expect(vista.result.current.data).toBeDefined());
+  return { ...vista, pedida: (ruta: string) => vista.urls().find((u) => u.pathname === ruta) };
 }
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
 
 describe("useTecnologiasView", () => {
   it("el ámbito de la URL de la página viaja en las dos peticiones iniciales", async () => {
-    const { result, urls } = montar("?tecnologia=SAP&ccaa=MD&solo_abiertas=true&vista=tecnologias");
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    const { pedida } = await montar("?tecnologia=SAP&ccaa=MD&solo_abiertas=true&vista=tecnologias");
 
-    const agregado = urls().find((u) => u.startsWith("/api/v1/analytics/tecnologias"))!;
-    const scoring = urls().find((u) => u.startsWith("/api/v1/analytics/scoring"))!;
-    for (const url of [agregado, scoring]) {
-      const params = new URL(url, "http://x").searchParams;
-      expect(params.get("tecnologia")).toBe("SAP");
-      expect(params.get("ccaa")).toBe("MD");
-      expect(params.get("solo_abiertas")).toBe("true");
+    for (const ruta of [RUTA_AGREGADO, RUTA_SCORING]) {
+      const params = Object.fromEntries(pedida(ruta)!.searchParams);
+      expect(params).toMatchObject({ tecnologia: "SAP", ccaa: "MD", solo_abiertas: "true" });
       // `vista` es de la página, no del ámbito: no llega a la API.
-      expect(params.has("vista")).toBe(false);
+      expect(params).not.toHaveProperty("vista");
     }
-    expect(new URL(scoring, "http://x").searchParams.get("limit")).toBe("20");
+    expect(pedida(RUTA_SCORING)!.searchParams.get("limit")).toBe("20");
     // Sin tecnología elegida en la vista, el detalle no se pide.
-    expect(urls().some((u) => u.includes("/tecnologias/detail"))).toBe(false);
-  });
-
-  it("el detalle se pide al elegir tecnología, con el resto del ámbito", async () => {
-    const { result, urls } = montar("?ccaa=MD");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    act(() => result.current.setSelectedTech("SAP"));
-    await waitFor(() => expect(result.current.detalle).toEqual(DETALLE));
-
-    const detalle = new URL(
-      urls().find((u) => u.includes("/tecnologias/detail"))!,
-      "http://x",
-    );
-    expect(detalle.searchParams.get("tecnologia")).toBe("SAP");
-    expect(detalle.searchParams.get("ccaa")).toBe("MD");
-  });
-
-  it("con la URL filtrando por tecnología, el detalle pide la elegida en la vista", async () => {
-    // Regresión 2026-09-18: el ámbito gana a los params explícitos en
-    // `mergeFilteredParams`, así que `?tecnologia=SAP` pisaba la elección y el
-    // panel de «Oracle» enseñaba el detalle de SAP.
-    const { result, urls, client } = montar("?tecnologia=SAP&ccaa=MD");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    act(() => result.current.setSelectedTech("Oracle"));
-    await waitFor(() => expect(result.current.detalle).toBeDefined());
-
-    const detalle = new URL(
-      urls().find((u) => u.includes("/tecnologias/detail"))!,
-      "http://x",
-    );
-    expect(detalle.searchParams.get("tecnologia")).toBe("Oracle");
-    // El resto del ámbito sigue aplicando al detalle…
-    expect(detalle.searchParams.get("ccaa")).toBe("MD");
-    // …y el agregado sigue filtrado por la tecnología de la URL.
-    const agregado = new URL(
-      urls().find((u) => u.startsWith("/api/v1/analytics/tecnologias?"))!,
-      "http://x",
-    );
-    expect(agregado.searchParams.get("tecnologia")).toBe("SAP");
-
-    // La caché guarda el detalle bajo la clave de `lib/filtered-query.ts` con la
-    // tecnología elegida: una clave con la de la URL colisionaría con su detalle.
-    const key = filteredQueryKey(
-      ["analytics", "tecnologias", "detail", "Oracle"],
-      "/api/v1/analytics/tecnologias/detail",
-      { tecnologia: "Oracle", ccaa: "MD" },
-    );
-    expect(client.getQueryData(key)).toEqual(DETALLE);
+    expect(pedida(RUTA_DETALLE)).toBeUndefined();
   });
 
   it("sin ámbito la petición sale sin query", async () => {
-    const { result, urls } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-    expect(urls()).toContain("/api/v1/analytics/tecnologias");
+    const { pedida } = await montar();
+    expect(pedida(RUTA_AGREGADO)!.search).toBe("");
+  });
+
+  it.each([
+    ["", "SAP"],
+    // El ámbito gana a los params explícitos en `mergeFilteredParams`: sin
+    // cuidado, el panel de «Oracle» enseñaría el detalle de SAP.
+    ["&tecnologia=SAP", "Oracle"],
+  ])("con «?ccaa=MD%s», el detalle pide la tecnología elegida en la vista (%s)", async (filtro, elegida) => {
+    const { result, pedida, client } = await montar(`?ccaa=MD${filtro}`);
+
+    act(() => result.current.setSelectedTech(elegida));
+    await waitFor(() => expect(result.current.detalle).toEqual(DETALLE));
+
+    const params = pedida(RUTA_DETALLE)!.searchParams;
+    expect(params.get("tecnologia")).toBe(elegida);
+    // El resto del ámbito sigue aplicando al detalle, y el agregado conserva el suyo.
+    expect(params.get("ccaa")).toBe("MD");
+    expect(pedida(RUTA_AGREGADO)!.search).toContain(filtro);
+
+    // Una clave con la tecnología de la URL colisionaría con su detalle.
+    const clave = filteredQueryKey(["analytics", "tecnologias", "detail", elegida], RUTA_DETALLE, {
+      tecnologia: elegida,
+      ccaa: "MD",
+    });
+    expect(client.getQueryData(clave)).toEqual(DETALLE);
   });
 
   it("las barras recortan a quince, excluyen importe cero y van de mayor a menor", async () => {
-    const { result } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    const { volumeBar, importeBar } = result.current;
+    const { volumeBar, importeBar } = (await montar()).result.current;
     expect(volumeBar.length).toBeLessThanOrEqual(15);
     expect(volumeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "Oracle"]);
     expect(importeBar.some((b) => b.tecnologia === "Oracle")).toBe(false);
     expect(importeBar.slice(0, 2).map((b) => b.tecnologia)).toEqual(["SAP", "T9"]);
   });
 
-  it("gira la evolución mensual y cambia de métrica sin volver a pedir", async () => {
-    const { result, urls } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
+  it("la métrica de la evolución y el filtro local no vuelven a pedir nada", async () => {
+    const { result, urls } = await montar();
     const pedidas = urls().length;
 
     expect(result.current.evolTechs).toEqual(["Oracle", "SAP"]);
@@ -186,61 +130,27 @@ describe("useTecnologiasView", () => {
       // Sin fila del `GROUP BY` no hubo ninguna: es un cero, no un hueco.
       { mes: "2026-02", SAP: 2, Oracle: 0 },
     ]);
-
     act(() => result.current.setTrendMetric("importe"));
     expect(result.current.evolData[0]).toEqual({ mes: "2026-01", SAP: 100, Oracle: 50 });
+
+    // Por subcadena y sin mayúsculas.
+    act(() => result.current.setFilter("orac"));
+    expect(result.current.filteredItems.map((i) => i.tecnologia)).toEqual(["Oracle"]);
+    expect(result.current.scoredItems).toEqual(SCORING.opportunities);
     expect(urls()).toHaveLength(pedidas);
   });
 
   it("los cruces con órgano y con comunidad ordenan por totales del backend", async () => {
-    const { result } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    const organos = result.current.heatmapOrganos!;
-    expect(organos.techs).toEqual(["Oracle", "SAP"]);
-    expect(organos.columnas).toEqual(["Org B", "Org A"]);
-    expect(organos.cell.get("SAP||Org A")).toBe(5);
-    expect(organos.maxVal).toBe(9);
-
-    const ccaa = result.current.heatmapCcaa!;
-    expect(ccaa.techs).toEqual(["Oracle", "SAP"]);
-    expect(ccaa.columnas).toEqual(["Cataluña", "Madrid"]);
-    expect(ccaa.cell.get("Oracle||Cataluña")).toBe(6);
-    expect(ccaa.maxVal).toBe(6);
-  });
-
-  it("el filtro local es por subcadena sin mayúsculas y no pide nada", async () => {
-    const { result, urls } = montar("");
-    await waitFor(() => expect(result.current.data).toBeDefined());
-    const pedidas = urls().length;
-
-    act(() => result.current.setFilter("orac"));
-    expect(result.current.filteredItems.map((i) => i.tecnologia)).toEqual(["Oracle"]);
-    expect(urls()).toHaveLength(pedidas);
-    expect(result.current.scoredItems).toEqual(SCORING.opportunities);
+    const { heatmapOrganos, heatmapCcaa } = (await montar()).result.current;
+    const techs = ["Oracle", "SAP"];
+    expect(heatmapOrganos).toMatchObject({ techs, columnas: ["Org B", "Org A"], maxVal: 9 });
+    expect(heatmapOrganos!.cell.get("SAP||Org A")).toBe(5);
+    expect(heatmapCcaa).toMatchObject({ techs, columnas: ["Cataluña", "Madrid"], maxVal: 6 });
+    expect(heatmapCcaa!.cell.get("Oracle||Cataluña")).toBe(6);
   });
 
   it("sin cruces no hay heatmap: no se fabrica una matriz vacía", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockImplementation((...call: unknown[]) =>
-        Promise.resolve(
-          jsonResponse(
-            callUrl(call).includes("scoring") ? SCORING : { ...AGREGADO, cross_organo: [], tecnologias: [] },
-          ),
-        ),
-      );
-    vi.stubGlobal("fetch", fetchMock);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const Nuqs = withNuqsTestingAdapter({ searchParams: "" });
-    const { result } = renderHook(() => useTecnologiasView(), {
-      wrapper: ({ children }) => (
-        <Nuqs>
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
-        </Nuqs>
-      ),
-    });
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    const { result } = await montar("", { ...AGREGADO, cross_organo: [], tecnologias: [] });
     expect(result.current.heatmapOrganos).toBeNull();
     expect(result.current.heatmapCcaa).not.toBeNull();
   });

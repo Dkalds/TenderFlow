@@ -148,6 +148,25 @@ def _filtro_abiertas_vivas(desde: str | None) -> tuple[str, list[Any]]:
     return f" AND ({referencia} IS NULL OR {referencia} >= %s)", [desde]
 
 
+def _poblacion_abierta(
+    estados_cerrados: tuple[str, ...], limit: int, desde: str | None
+) -> tuple[str, list[Any]]:
+    """``FROM … LIMIT`` de los expedientes abiertos que puntúa el batch, y sus parámetros."""
+    vivas, params_vivas = _filtro_abiertas_vivas(desde)
+    sql = f"""
+            FROM licitaciones l
+            WHERE l.importe > 0
+              AND {_UNIVERSO}
+              AND COALESCE(l.estado, '') NOT IN ({", ".join(["%s"] * len(estados_cerrados))})
+              AND NOT EXISTS (
+                  SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo
+              )
+              AND {exclude_duplicados_sql("l.id_externo")}{vivas}
+            ORDER BY l.fecha_publicacion DESC
+            LIMIT %s"""  # Marcadores y fragmentos se generan aquí; los valores van con %s.
+    return sql, [*estados_cerrados, *params_vivas, max(1, min(int(limit), 50_000))]
+
+
 def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
     """SQL de una fila por expediente adjudicado, con su presupuesto efectivo.
 
@@ -527,8 +546,7 @@ class MlDatasetRepository:
         menos el 5% de las 4.414 «abiertas» era de 2019 o antes. Sin ``desde``,
         la población de siempre.
         """
-        marcadores = ", ".join(["%s"] * len(estados_cerrados))
-        vivas, params_vivas = _filtro_abiertas_vivas(desde)
+        poblacion, params = _poblacion_abierta(estados_cerrados, limit, desde)
         sql = f"""
             SELECT l.id_externo, l.organo_contratacion AS organo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
@@ -541,24 +559,10 @@ class MlDatasetRepository:
                    -- indexadas en vez de agregar la tabla entera.
                    (SELECT COUNT(*) FROM lotes lo WHERE lo.licitacion_id = l.id_externo)
                        AS n_lotes
-            FROM licitaciones l
-            WHERE l.importe > 0
-              AND {_UNIVERSO}
-              AND COALESCE(l.estado, '') NOT IN ({marcadores})
-              AND NOT EXISTS (
-                  SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo
-              )
-              AND {exclude_duplicados_sql("l.id_externo")}{vivas}
-            ORDER BY l.fecha_publicacion DESC
-            LIMIT %s
-        """  # Marcadores y fragmentos se generan aquí; los valores van con %s.
+            {poblacion}
+        """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    sql,
-                    (*estados_cerrados, *params_vivas, max(1, min(int(limit), 50_000))),
-                )
-            )
+            return rows_to_dicts(c.execute(sql, params))
 
     def licitaciones_abiertas_por_lote(
         self,
@@ -580,24 +584,9 @@ class MlDatasetRepository:
         entra en el dataset de entrenamiento por lote (sin presupuesto propio no
         hay denominador), y puntuar lo que el modelo nunca vio sería extrapolar.
         """
-        marcadores = ", ".join(["%s"] * len(estados_cerrados))
-        # Dentro de la CTE, antes de su LIMIT: fuera de ella el corte no
-        # cambiaría qué expedientes entran, solo cuántos lotes quedan de ellos.
-        vivas, params_vivas = _filtro_abiertas_vivas(desde)
+        poblacion, params = _poblacion_abierta(estados_cerrados, limit, desde)
         sql = f"""
-            WITH abiertas AS (
-                SELECT l.id_externo
-                FROM licitaciones l
-                WHERE l.importe > 0
-                  AND {_UNIVERSO}
-                  AND COALESCE(l.estado, '') NOT IN ({marcadores})
-                  AND NOT EXISTS (
-                      SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo
-                  )
-                  AND {exclude_duplicados_sql("l.id_externo")}{vivas}
-                ORDER BY l.fecha_publicacion DESC
-                LIMIT %s
-            )
+            WITH abiertas AS (SELECT l.id_externo {poblacion})
             SELECT l.id_externo, l.organo_contratacion AS organo,
                    COALESCE(lo.cpv, l.cpv) AS cpv,
                    l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
@@ -613,14 +602,9 @@ class MlDatasetRepository:
             JOIN lotes lo ON lo.licitacion_id = l.id_externo
             WHERE lo.importe_tipo = 'sin_iva' AND lo.importe > 0
             ORDER BY l.fecha_publicacion DESC, l.id_externo, lo.numero
-        """  # Marcadores y fragmentos se generan aquí; los valores van con %s.
+        """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    sql,
-                    (*estados_cerrados, *params_vivas, max(1, min(int(limit), 50_000))),
-                )
-            )
+            return rows_to_dicts(c.execute(sql, params))
 
     def media_global_baja(self, defecto: float = 0.12, *, por_lote: bool = False) -> float:
         """Baja media del histórico, baseline sin modelo activo.
@@ -875,63 +859,6 @@ class MlDatasetRepository:
         if not row:
             return None
         return "baseline" if row[0] else "modelo"
-
-    def cobertura_features_pendientes(self) -> list[dict[str, Any]]:
-        """Filas no nulas de ``procedimiento``, ``tramitacion`` y ``peso_precio_pct``.
-
-        Se creó para decidir si esas tres columnas de v85 entraban en
-        ``FEATURE_COLUMNS`` (umbral 50 %; ya superado el 2026-11-19 y cableadas
-        en el modelo) y se conserva para vigilar regresiones de cobertura en
-        dos poblaciones, porque la del feed y la del dataset no tienen por qué
-        coincidir:
-
-        - ``dataset_baja``: las filas de :func:`_sql_agregado`, o sea
-          exactamente lo que entrena el modelo. Es la que decide.
-        - ``universo_abierto``: expedientes del universo tecnológico **sin**
-          adjudicación, los que puntúa el batch. Una feature cubierta en train
-          y vacía en scoring no sirve de nada.
-
-        Cada población sale con su total y partida por ``fuente`` y por año de
-        ``fecha_publicacion`` (``GROUPING SETS``): el parser solo lee los tres
-        campos desde v85 (2026-08-18) y solo del CODICE de PLACSP, así que un
-        total bajo puede ser histórico sin reprocesar y no ausencia en la fuente.
-        Devuelve conteos crudos; el porcentaje lo calcula quien presenta.
-        """
-        sql_dataset, params = _sql_agregado(None)
-        sql = f"""
-            WITH poblaciones AS (
-                SELECT 'dataset_baja' AS poblacion, l.fuente,
-                       substr(l.fecha_publicacion, 1, 4) AS anio,
-                       l.procedimiento, l.tramitacion, l.peso_precio_pct
-                FROM ({sql_dataset}) t
-                JOIN licitaciones l ON l.id_externo = t.id_externo
-                UNION ALL
-                SELECT 'universo_abierto', l.fuente,
-                       substr(l.fecha_publicacion, 1, 4),
-                       l.procedimiento, l.tramitacion, l.peso_precio_pct
-                FROM licitaciones l
-                WHERE l.importe > 0 AND {_UNIVERSO}
-                  AND NOT EXISTS (
-                      SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo
-                  )
-                  -- Misma exclusión que `licitaciones_abiertas`: la población
-                  -- que de verdad puntúa el batch.
-                  AND {exclude_duplicados_sql("l.id_externo")}
-            )
-            SELECT poblacion,
-                   GROUPING(fuente) = 0 AS por_fuente,
-                   GROUPING(anio) = 0 AS por_anio,
-                   fuente, anio,
-                   COUNT(*) AS n,
-                   COUNT(procedimiento) AS procedimiento,
-                   COUNT(tramitacion) AS tramitacion,
-                   COUNT(peso_precio_pct) AS peso_precio_pct
-            FROM poblaciones
-            GROUP BY GROUPING SETS ((poblacion), (poblacion, fuente), (poblacion, anio))
-            ORDER BY poblacion, por_fuente, por_anio, fuente NULLS FIRST, anio NULLS FIRST
-        """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
-        with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, params))
 
 
 # ── Población de los clasificadores de texto (S6.1) ───────────────────────

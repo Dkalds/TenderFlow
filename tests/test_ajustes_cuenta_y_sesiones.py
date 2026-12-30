@@ -4,21 +4,23 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+
+from api.app import app
+from db.database import connect
+from db.mcp_oauth import guardar_cliente, guardar_token, obtener_token
+from tests.concesiones import conceder
 from tests.escenarios import PASSWORD, abrir_sesion
 
 
-def _otra_sesion_de(email: str):
-    from fastapi.testclient import TestClient
-
-    from api.app import app
-
-    otro = TestClient(app, raise_server_exceptions=True)
+def _otra_sesion_de(email: str) -> TestClient:
+    otro = TestClient(app)
     entra = otro.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert entra.status_code == 200, entra.text
     return otro
 
 
-def test_cerrar_las_demas_deja_abierta_la_propia(client, api_db):
+def test_cerrar_las_demas_deja_abierta_la_propia(client):
     sesion = abrir_sesion("demas-sesiones@example.com", client)
     ajena = abrir_sesion("no-es-suya@example.com")
     movil, portatil = _otra_sesion_de(sesion.email), _otra_sesion_de(sesion.email)
@@ -37,12 +39,11 @@ def test_cerrar_las_demas_deja_abierta_la_propia(client, api_db):
     assert ajena.get("/me/sessions").status_code == 200
 
 
-def test_cerrar_una_sesion_solo_cierra_esa_y_solo_la_cierra_su_duena(client, api_db):
+def test_cerrar_una_sesion_solo_cierra_esa_y_solo_la_cierra_su_duena(client):
     """Los ids públicos se pueden enumerar: el de otra persona es un 404 que no cierra nada."""
     sesion = abrir_sesion("una-sesion@example.com", client)
     ajena = abrir_sesion("otra-persona@example.com")
-    movil = _otra_sesion_de(sesion.email)
-    portatil = _otra_sesion_de(sesion.email)
+    movil, portatil = _otra_sesion_de(sesion.email), _otra_sesion_de(sesion.email)
     (id_movil,) = [s["id"] for s in movil.get("/api/v1/me/sessions").json()["items"] if s["actual"]]
 
     assert ajena.delete(f"/me/sessions/{id_movil}").status_code == 404
@@ -54,7 +55,7 @@ def test_cerrar_una_sesion_solo_cierra_esa_y_solo_la_cierra_su_duena(client, api
     assert sesion.get("/me/sessions").status_code == 200
 
 
-def test_cambiar_el_nombre(client, api_db):
+def test_cambiar_el_nombre(client):
     sesion = abrir_sesion("mi-nombre@example.com", client)
 
     cambiada = sesion.patch("/me/account", json={"display_name": "  Ana   Pérez "})
@@ -72,11 +73,8 @@ def test_cambiar_el_nombre(client, api_db):
 
 
 def _conectar_cliente(user_id: int, familia: str, nombre: str) -> str:
-    from db.mcp_oauth import guardar_cliente, guardar_token
-
-    cliente = f"cliente-{familia}"
+    cliente, token = f"cliente-{familia}", f"refresh-{familia}"
     guardar_cliente(cliente, nombre, ["https://cliente.example/cb"], {})
-    token = f"refresh-{familia}"
     guardar_token(
         token,
         kind="refresh",
@@ -90,9 +88,7 @@ def _conectar_cliente(user_id: int, familia: str, nombre: str) -> str:
     return token
 
 
-def test_ver_y_desconectar_un_cliente_mcp(client, api_db):
-    from db.mcp_oauth import obtener_token
-
+def test_ver_y_desconectar_un_cliente_mcp(client):
     duena = abrir_sesion("mcp-duena@example.com", client)
     otra = abrir_sesion("mcp-otra@example.com")
     uno = _conectar_cliente(duena.user_id, "familia-uno", "Claude")
@@ -114,12 +110,7 @@ def test_ver_y_desconectar_un_cliente_mcp(client, api_db):
     assert queda["id"] == "familia-dos"
 
 
-def test_conectar_un_asistente_solo_se_ofrece_encendido_y_dice_que_lo_impide(
-    client, api_db, monkeypatch
-):
-    from db.database import connect
-    from tests.concesiones import conceder
-
+def test_conectar_un_asistente_solo_se_ofrece_encendido_y_dice_que_lo_impide(client, monkeypatch):
     sesion = abrir_sesion("mcp-conectar@example.com", client)
     monkeypatch.setattr("services.access_grants.oauth_email_allowed", lambda _email: False)
 
@@ -142,10 +133,7 @@ def test_conectar_un_asistente_solo_se_ofrece_encendido_y_dice_que_lo_impide(
     assert conectar() is None
 
 
-def test_rotar_conserva_el_limite_de_la_clave(client, api_db):
-    """Rotar una clave `pro` la dejaba en el límite de serie sin avisar."""
-    from db.database import connect
-
+def test_rotar_conserva_el_limite_de_la_clave(client):
     sesion = abrir_sesion("tier-rotado@example.com", client)
     key_id = sesion.post("/me/keys", json={"name": "Volcado"}).json()["id"]
     with connect() as c:

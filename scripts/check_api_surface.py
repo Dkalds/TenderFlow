@@ -524,37 +524,26 @@ def main(argv: list[str]) -> int:
             "(api/superficie_congelada.txt) no admite líneas nuevas.",
             file=sys.stderr,
         )
-    if fosiles_base:
-        print(
-            f"\n{len(fosiles_base)} línea(s) de api/superficie_congelada.txt ya no "
+    for ops, que in (
+        (
+            fosiles_base,
+            "línea(s) de api/superficie_congelada.txt ya no "
             "existen en la app: bórralas, la base solo puede encoger.",
-            file=sys.stderr,
-        )
-        for op in fosiles_base:
-            print(f"  - {op}", file=sys.stderr)
-    if fosiles_nuevas:
-        print(
-            f"\n{len(fosiles_nuevas)} entrada(s) de NUEVAS ya no existen en la app: bórralas.",
-            file=sys.stderr,
-        )
-        for op in fosiles_nuevas:
-            print(f"  - {op}", file=sys.stderr)
-    if duplicadas:
-        print(
-            f"\n{len(duplicadas)} entrada(s) de NUEVAS ya están en la línea base: "
+        ),
+        (fosiles_nuevas, "entrada(s) de NUEVAS ya no existen en la app: bórralas."),
+        (
+            duplicadas,
+            "entrada(s) de NUEVAS ya están en la línea base: "
             "una operación heredada no necesita motivo, quitalas de NUEVAS.",
-            file=sys.stderr,
-        )
-        for op in duplicadas:
-            print(f"  - {op}", file=sys.stderr)
-    if motivos_cortos:
-        print(
-            f"\n{len(motivos_cortos)} motivo(s) de NUEVAS no dicen qué superficie "
+        ),
+        (
+            motivos_cortos,
+            "motivo(s) de NUEVAS no dicen qué superficie "
             f"existente se miró (menos de {MOTIVO_MINIMO} caracteres):",
-            file=sys.stderr,
-        )
-        for op in motivos_cortos:
-            print(f"  - {op}", file=sys.stderr)
+        ),
+    ):
+        if ops:
+            print(f"\n{len(ops)} {que}", *(f"  - {op}" for op in ops), sep="\n", file=sys.stderr)
 
     if sin_justificar or fosiles_base or fosiles_nuevas or duplicadas or motivos_cortos:
         return 1

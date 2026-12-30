@@ -25,6 +25,7 @@ matemática split-conformal que usa el modelo.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
@@ -135,11 +136,7 @@ def _score_baja(
 ) -> dict[str, Any]:
     """Cuerpo común de los dos batches de baja; ver sus docstrings."""
     if filas is None:
-        filas = (
-            features_licitaciones_abiertas(limit=limit, por_lote=True)
-            if por_lote
-            else features_licitaciones_abiertas(limit=limit)
-        )
+        filas = features_licitaciones_abiertas(limit=limit, por_lote=por_lote)
     granularidad = "lote" if por_lote else "expediente"
     if not filas:
         log.info("baja_scoring_skip", reason="sin_licitaciones_abiertas", granularidad=granularidad)
@@ -169,10 +166,7 @@ def _score_baja(
     offset_baseline: float | None = None
     if activa and artefacto is not None:
         try:
-            modelo = (
-                BajaModel.load(artefacto, por_lote=True) if por_lote else BajaModel.load(artefacto)
-            )
-            preds = modelo.predict(filas)
+            preds = BajaModel.load(artefacto, por_lote=por_lote).predict(filas)
             version = int(activa["version"])
         except FeatureSchemaMismatch as exc:
             # El artefacto activo se entrenó con otro layout de columnas: sus
@@ -195,14 +189,8 @@ def _score_baja(
         if activa and artefacto is None:
             log.warning("baja_model_artifact_unresolvable_fallback_baseline")
             degradado = "artefacto_irresoluble"
-        if por_lote:
-            offset_baseline = _offset_baseline(por_lote=True)
-            media = _media_global_baja(por_lote=True)
-        else:
-            offset_baseline = _offset_baseline()
-            media = _media_global_baja()
-        preds = predecir_baseline(filas, media, offset_baseline)
-        version = None
+        offset_baseline = _offset_baseline(por_lote=por_lote)
+        preds = predecir_baseline(filas, _media_global_baja(por_lote=por_lote), offset_baseline)
 
     computed_at = now_utc_iso()
     PrediccionesRepository().guardar_baja(
@@ -229,26 +217,16 @@ def _score_baja(
             filas, int(activa["version"]) if activa else 0, computed_at, servida=version is not None
         )
     )
-    log.info(
-        "baja_scoring_done",
-        granularidad=granularidad,
-        filas=len(preds),
-        model_version=version,
-        serving="modelo" if version else "baseline",
-        degradado=degradado,
-        conformal_offset_baseline=offset_baseline,
-    )
-    return {
-        "status": "ok",
+    resumen: dict[str, Any] = {
         "granularidad": granularidad,
         "filas": len(preds),
         "model_version": version,
         "serving": "modelo" if version else "baseline",
         "degradado": degradado,
         "conformal_offset_baseline": offset_baseline,
-        "computed_at": computed_at,
-        "sombra": sombra,
     }
+    log.info("baja_scoring_done", **resumen)
+    return {"status": "ok", **resumen, "computed_at": computed_at, "sombra": sombra}
 
 
 def _score_baja_sombra(
@@ -709,14 +687,27 @@ def _baja_real(repo: PrediccionesRepository, licitacion_id: str) -> tuple[float,
     fila = repo.baja_real_de_expediente(licitacion_id)
     if fila is None:
         return None
-    presupuesto = fila.get("presupuesto_efectivo")
-    adjudicado = fila.get("total_adjudicado")
-    if presupuesto is None or adjudicado is None:
+    return _baja_sobre(fila.get("presupuesto_efectivo"), fila.get("total_adjudicado"))
+
+
+def _baja_sobre(presupuesto: float | None, adjudicado: float | None) -> tuple[float, float] | None:
+    """``(baja_pct, importe_adjudicado)``, o ``None`` sin denominador o sin adjudicación."""
+    if presupuesto is None or adjudicado is None or float(presupuesto) <= 0:
         return None
-    presupuesto_efectivo, total_adjudicado = float(presupuesto), float(adjudicado)
-    if presupuesto_efectivo <= 0:
-        return None
-    return (presupuesto_efectivo - total_adjudicado) / presupuesto_efectivo, total_adjudicado
+    return (float(presupuesto) - float(adjudicado)) / float(presupuesto), float(adjudicado)
+
+
+def _campos_prediccion(fila: Mapping[str, Any]) -> dict[str, Any]:  # Any: fila de la BD
+    """Lo común a la predicción del expediente, a la de un lote y a cada una del desglose."""
+    campos = {
+        **{clave: fila[clave] for clave in ("p10", "p50", "p90", "model_version", "computed_at")},
+        "serving": "modelo" if fila["model_version"] else "baseline",
+    }
+    # Aditivo (v173): solo si el modelo la dio, para que una respuesta sin
+    # ella siga siendo la de siempre (la ruta serializa con exclude_unset).
+    if fila.get("prob_sin_baja") is not None:
+        campos["prob_sin_baja"] = fila["prob_sin_baja"]
+    return campos
 
 
 class LoteDesconocidoError(ValueError):
@@ -763,23 +754,9 @@ def prediccion_baja(licitacion_id: str, lote_id: int | None = None) -> dict[str,
 
     data: dict[str, Any] = {"licitacion_id": licitacion_id}
     if pred is not None:
-        model_version = pred["model_version"]
-        data.update(
-            p10=pred["p10"],
-            p50=pred["p50"],
-            p90=pred["p90"],
-            model_version=model_version,
-            computed_at=pred["computed_at"],
-            serving="modelo" if model_version else "baseline",
-        )
-        # Aditivo (v173): solo si el modelo la dio, para que una respuesta sin
-        # ella siga siendo la de siempre (la ruta serializa con exclude_unset).
-        if pred.get("prob_sin_baja") is not None:
-            data["prob_sin_baja"] = pred["prob_sin_baja"]
+        data.update(_campos_prediccion(pred))
     if real is not None:
-        baja_real, importe_adjudicado = real
-        data["baja_real"] = baja_real
-        data["importe_adjudicado"] = importe_adjudicado
+        data["baja_real"], data["importe_adjudicado"] = real
     # Aditivo: solo aparece si el batch por lote materializó algo. Sin él la
     # respuesta es byte a byte la de siempre (la ruta serializa con
     # `exclude_unset`).
@@ -788,17 +765,7 @@ def prediccion_baja(licitacion_id: str, lote_id: int | None = None) -> dict[str,
             {
                 "lote_id": fila["lote_id"],
                 "lote_numero": str(fila["lote_numero"]),
-                "p10": fila["p10"],
-                "p50": fila["p50"],
-                "p90": fila["p90"],
-                "model_version": fila["model_version"],
-                "computed_at": fila["computed_at"],
-                "serving": "modelo" if fila["model_version"] else "baseline",
-                **(
-                    {"prob_sin_baja": fila["prob_sin_baja"]}
-                    if fila.get("prob_sin_baja") is not None
-                    else {}
-                ),
+                **_campos_prediccion(fila),
             }
             for fila in desglose
         ]
@@ -858,18 +825,7 @@ def _prediccion_baja_lote(licitacion_id: str, lote_id: int) -> dict[str, Any] | 
         "lote_numero": None if numero is None else str(numero),
     }
     if pred is not None:
-        model_version = pred["model_version"]
-        data.update(
-            p10=pred["p10"],
-            p50=pred["p50"],
-            p90=pred["p90"],
-            model_version=model_version,
-            computed_at=pred["computed_at"],
-            serving="modelo" if model_version else "baseline",
-            prediccion_ambito=ambito,
-        )
-        if pred.get("prob_sin_baja") is not None:
-            data["prob_sin_baja"] = pred["prob_sin_baja"]
+        data.update(_campos_prediccion(pred), prediccion_ambito=ambito)
     if real is not None:
         data["baja_real"], data["importe_adjudicado"] = real
     return data
@@ -887,11 +843,5 @@ def _baja_real_lote(
     fila = repo.baja_real_de_lote(licitacion_id, lote_id)
     if fila is None:
         return None
-    presupuesto = fila.get("presupuesto")
-    adjudicado = fila.get("total_adjudicado")
-    if presupuesto is None or adjudicado is None:
-        return None
-    presupuesto, adjudicado = float(presupuesto), float(adjudicado)
-    if presupuesto <= 0 or adjudicado <= 0:
-        return None
-    return (presupuesto - adjudicado) / presupuesto, adjudicado
+    real = _baja_sobre(fila.get("presupuesto"), fila.get("total_adjudicado"))
+    return real if real is not None and real[1] > 0 else None

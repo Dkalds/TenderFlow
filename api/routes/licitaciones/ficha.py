@@ -56,7 +56,6 @@ from services.go_no_go import GoNoGoChecklist, checklist_de_licitacion
 from services.marcos import marco_de_licitacion
 from services.modificaciones import modificaciones_de_licitacion
 from services.novedades import NovedadesDeFicha, visita_a_ficha
-from services.organizations import OrganizationAccessError
 from shared.dto import (
     MarcoDeLicitacion,
     ModificacionesDeLicitacion,
@@ -313,15 +312,12 @@ async def get_checklist_licitacion(
     """
     if not await run_db(_lic_repo.exists, id_externo):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")
-    try:
-        return await run_db(
-            checklist_de_licitacion,
-            int(_ctx["user_id"]),
-            id_externo,
-            organization_id=int(_ctx["organization_id"]),
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return await run_db(
+        checklist_de_licitacion,
+        int(_ctx["user_id"]),
+        id_externo,
+        organization_id=int(_ctx["organization_id"]),
+    )
 
 
 # ── /licitaciones/{id_externo}/historial-propio ──────────────────────────
@@ -406,15 +402,12 @@ async def get_dossier_pdf(
 
     Ver `services/dossier_licitacion.py`.
     """
-    try:
-        pdf = await run_db(
-            dossier_pdf,
-            int(_ctx["user_id"]),
-            id_externo,
-            organization_id=int(_ctx["organization_id"]),
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    pdf = await run_db(
+        dossier_pdf,
+        int(_ctx["user_id"]),
+        id_externo,
+        organization_id=int(_ctx["organization_id"]),
+    )
     if pdf is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")
     return Response(

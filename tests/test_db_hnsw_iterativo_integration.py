@@ -15,7 +15,7 @@ from typing import Any
 import psycopg
 
 from db.connection import _make_pg_configure
-from db.search_backend import PgTsBackend
+from db.search_backend import hybrid_search_docs
 from tests.conftest import _pg_test_url
 
 _DIM = 384
@@ -63,7 +63,7 @@ def _sembrar() -> str:
 
 def _fragmentos_de_galicia(conn: Any) -> int:
     consulta = [1.0] + [0.0] * (_DIM - 1)
-    hits = PgTsBackend().hybrid_search_docs(conn, "sinresultados", consulta, ccaa="Galicia")
+    hits = hybrid_search_docs("sinresultados", consulta, ccaa="Galicia", conn=conn)
     return sum(len(h["chunks"]) for h in hits)
 
 

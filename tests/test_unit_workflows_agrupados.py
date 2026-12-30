@@ -1,42 +1,27 @@
 """Los workflows agrupados encienden un solo job por opción, y cada opción tiene el suyo.
 
-``operaciones-datos.yml`` y ``ml-entrenar.yml`` juntan cada uno varios workflows
-de antes y eligen el job con un ``if:`` por entrada (``operacion``, ``modelo``) o
-por el ``cron`` que disparó. Ese ``if:`` repite literales de ``on:``: una opción
-nueva sin job, un job sin opción o un ``cron`` cambiado en un solo sitio dejan
-una operación que no corre nunca, en verde.
-
-Y los ``cron`` de ML se fijan contra la ventana del carril de ingesta: se
-comprueba con el ``timeout-minutes`` real de ``scrape-daily.yml``, no con el
-que recuerde un comentario.
+``operaciones-datos.yml`` y ``ml-entrenar.yml`` eligen el job con un ``if:`` por
+entrada o por el ``cron`` que disparó, que repite literales de ``on:``: si dejan
+de casar, una operación no corre nunca, en verde.
 """
 
 from __future__ import annotations
 
 import re
 import subprocess
-from pathlib import Path
+from itertools import chain
 from typing import Any
 
 import pytest
-import yaml
 
 from config.settings import Settings
-
-_WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-
-
-def _doc(nombre: str) -> dict[Any, Any]:
-    doc = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
-    assert isinstance(doc, dict)
-    return doc
+from tests.workflows_comun import leer, pasos, todos
 
 
-def _disparadores(doc: dict[Any, Any]) -> dict[str, Any]:
-    """El bloque ``on:``. PyYAML lee esa clave como el booleano ``True``."""
-    disparadores = doc.get("on", doc.get(True))
-    assert isinstance(disparadores, dict)
-    return disparadores
+def _literales_por_job(doc: dict[Any, Any], expresion: str) -> dict[str, list[str]]:
+    """Los valores con los que el ``if:`` de cada job compara ``expresion``."""
+    patron = re.compile(rf"{re.escape(expresion)} == '([^']+)'")
+    return {job_id: patron.findall(str(job.get("if", ""))) for job_id, job in doc["jobs"].items()}
 
 
 @pytest.mark.parametrize(
@@ -44,30 +29,18 @@ def _disparadores(doc: dict[Any, Any]) -> dict[str, Any]:
     [("operaciones-datos.yml", "operacion"), ("ml-entrenar.yml", "modelo")],
 )
 def test_cada_opcion_enciende_exactamente_un_job(nombre: str, entrada: str) -> None:
-    doc = _doc(nombre)
-    opciones = _disparadores(doc)["workflow_dispatch"]["inputs"][entrada]["options"]
-    condiciones = {job_id: str(job.get("if", "")) for job_id, job in doc["jobs"].items()}
-
-    for opcion in opciones:
-        jobs = [
-            job_id for job_id, c in condiciones.items() if f"inputs.{entrada} == '{opcion}'" in c
-        ]
-        assert len(jobs) == 1, f"{opcion}: {jobs}"
-    # Y ningún job queda fuera: todos dependen de una opción.
-    assert all(f"inputs.{entrada} == '" in c for c in condiciones.values())
+    doc = leer(nombre)
+    por_job = _literales_por_job(doc, f"inputs.{entrada}")
+    assert all(por_job.values()), "hay un job que no depende de ninguna opción"
+    opciones = doc[True]["workflow_dispatch"]["inputs"][entrada]["options"]
+    assert sorted(chain(*por_job.values())) == sorted(opciones)
 
 
 def test_cada_cron_de_ml_entrenar_enciende_exactamente_un_job() -> None:
-    doc = _doc("ml-entrenar.yml")
-    crons = [entrada["cron"] for entrada in _disparadores(doc)["schedule"]]
-
-    for cron in crons:
-        jobs = [
-            job_id
-            for job_id, job in doc["jobs"].items()
-            if f"github.event.schedule == '{cron}'" in str(job.get("if", ""))
-        ]
-        assert len(jobs) == 1, f"{cron}: {jobs}"
+    doc = leer("ml-entrenar.yml")
+    crons = [entrada["cron"] for entrada in doc[True]["schedule"]]
+    por_job = _literales_por_job(doc, "github.event.schedule")
+    assert sorted(chain(*por_job.values())) == sorted(crons)
     # El grupo de concurrencia también elige el modelo por el literal del cron.
     assert f"github.event.schedule == '{crons[0]}'" in doc["concurrency"]["group"]
 
@@ -79,78 +52,57 @@ def _minutos_del_dia(cron: str) -> list[int]:
     return [h * 60 + int(minuto) for h in horas]
 
 
-def test_los_cron_de_ml_no_caen_dentro_de_una_pasada_de_scrape() -> None:
+@pytest.mark.parametrize("nombre", ["ml-scoring.yml", "ml-entrenar.yml"])
+def test_los_cron_de_ml_no_caen_dentro_de_una_pasada_de_scrape(nombre: str) -> None:
     """Cada cron de ML, con el techo de su job, cabe en un hueco entre pasadas de ingesta.
 
-    El hueco se calcula con el ``timeout-minutes`` real de ``scrape-daily``: los
-    comentarios que fijaban estos horarios contaban 120 min cuando ya eran 155,
-    y el cron de las 06:47 caía dentro de la pasada de las 04:23.
+    Se mide con los ``timeout-minutes`` reales, no con los que recuerde un comentario.
     """
-    scrape = _doc("scrape-daily.yml")
+    scrape = leer("scrape-daily.yml")
     duracion_scrape = scrape["jobs"]["scrape"]["timeout-minutes"]
-    pasadas = [m for e in _disparadores(scrape)["schedule"] for m in _minutos_del_dia(e["cron"])]
+    pasadas = [m for e in scrape[True]["schedule"] for m in _minutos_del_dia(e["cron"])]
 
-    programados: list[tuple[str, str, int]] = []
-    for nombre in ("ml-scoring.yml", "ml-entrenar.yml"):
-        doc = _doc(nombre)
-        # Si algún job elige por el cron, solo corre el suyo; si no, corren todos.
-        por_cron = any(
-            "github.event.schedule" in str(j.get("if", "")) for j in doc["jobs"].values()
-        )
-        for entrada in _disparadores(doc)["schedule"]:
-            cron = entrada["cron"]
-            jobs = [
-                job
-                for job in doc["jobs"].values()
-                if not por_cron or f"github.event.schedule == '{cron}'" in str(job.get("if", ""))
-            ]
-            programados += [(nombre, cron, job["timeout-minutes"]) for job in jobs]
+    doc = leer(nombre)
+    por_job = _literales_por_job(doc, "github.event.schedule")
+    # Si algún job elige por el cron, solo corre el suyo; si no, corren todos.
+    programados = [
+        (entrada["cron"], doc["jobs"][job_id]["timeout-minutes"])
+        for entrada in doc[True]["schedule"]
+        for job_id, crons in por_job.items()
+        if entrada["cron"] in crons or not any(por_job.values())
+    ]
     assert programados
 
-    for nombre, cron, duracion in programados:
-        for inicio in _minutos_del_dia(cron):
-            for pasada in pasadas:
-                # Dos intervalos en un día circular: uno arranca dentro del otro.
-                solapa = (inicio - pasada) % 1440 < duracion_scrape or (
-                    pasada - inicio
-                ) % 1440 < duracion
-                assert not solapa, (
-                    f"{nombre} '{cron}' pisa la pasada de las {pasada // 60}:{pasada % 60:02d}"
-                )
+    # Dos intervalos en un día circular se pisan si uno arranca dentro del otro.
+    choques = [
+        f"'{cron}' pisa la pasada de las {pasada // 60}:{pasada % 60:02d}"
+        for cron, duracion in programados
+        for inicio in _minutos_del_dia(cron)
+        for pasada in pasadas
+        if (inicio - pasada) % 1440 < duracion_scrape or (pasada - inicio) % 1440 < duracion
+    ]
+    assert not choques
 
 
 def _glob_de_github(patron: str) -> re.Pattern[str]:
     """El patrón de ``on.workflow_run.workflows`` como lo lee GitHub.
 
-    Es un glob, no un literal: ``*``, ``**``, ``?``, ``+`` y ``[...]`` son
-    especiales y ``\\`` escapa el carácter siguiente (cheat sheet de «Workflow
-    syntax for GitHub Actions»). ``?`` y ``+`` cuantifican el carácter anterior.
+    Es un glob, no un literal (cheat sheet de «Workflow syntax for GitHub
+    Actions»): ``\\`` escapa el carácter siguiente y ``?`` y ``+`` cuantifican el
+    anterior.
     """
-    partes: list[str] = []
-    i = 0
-    while i < len(patron):
-        c = patron[i]
-        if c == "\\" and i + 1 < len(patron):
-            partes.append(re.escape(patron[i + 1]))
-            i += 2
-            continue
-        if patron.startswith("**", i):
-            partes.append(".*")
-            i += 2
-            continue
-        if c == "*":
-            partes.append("[^/]*")
-        elif c in "?+":
-            partes.append(c)
-        elif c == "[":
-            fin = patron.index("]", i)
-            partes.append(patron[i : fin + 1])
-            i = fin + 1
-            continue
-        else:
-            partes.append(re.escape(c))
-        i += 1
-    return re.compile("".join(partes))
+
+    def a_regex(m: re.Match[str]) -> str:
+        pieza = m[0]
+        if pieza == "**":
+            return ".*"
+        if pieza == "*":
+            return "[^/]*"
+        if pieza in "?+" or pieza.startswith("["):
+            return pieza
+        return re.escape(pieza[-1])
+
+    return re.compile(re.sub(r"\\.|\*\*|\[[^]]*\]|.", a_regex, patron))
 
 
 @pytest.mark.parametrize(
@@ -168,39 +120,36 @@ def test_glob_de_github_casa_como_la_documentacion(patron: str, nombre: str, cas
 
 
 def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
-    """Un patrón que no casa con ningún ``name:`` no dispara nunca, y en silencio.
-
-    Le pasó a ``ml-scoring.yml`` del 2026-09-25 al 2026-12-01: el ``+`` de
-    «ATOM live feed + conectores» sin escapar, y el scoring solo corrió por cron.
-    """
-    nombres = {str(_doc(f.name)["name"]) for f in _WORKFLOWS.glob("*.yml")}
-    escuchas = 0
-    for f in sorted(_WORKFLOWS.glob("*.yml")):
-        workflow_run = _disparadores(_doc(f.name)).get("workflow_run")
-        if not workflow_run:
-            continue
-        for patron in workflow_run["workflows"]:
-            escuchas += 1
-            casan = [n for n in nombres if _glob_de_github(patron).fullmatch(n)]
-            assert casan, f"{f.name}: {patron!r} no casa con ningún workflow"
+    """Un patrón que no casa con ningún ``name:`` no dispara nunca, y en silencio."""
+    docs = todos()
+    escuchas = [
+        (fichero, patron)
+        for fichero, doc in docs.items()
+        for patron in doc[True].get("workflow_run", {"workflows": []})["workflows"]
+    ]
     assert escuchas, "ningún workflow usa workflow_run: sobra este test"
+    nombres = [doc["name"] for doc in docs.values()]
+    sin_origen = [
+        (fichero, patron)
+        for fichero, patron in escuchas
+        if not any(map(_glob_de_github(patron).fullmatch, nombres))
+    ]
+    assert not sin_origen
 
 
 def test_los_overrides_se_exportan_solo_si_estan_definidos() -> None:
     """Una variable vacía exportada pisaría el default del código con un vacío."""
-    pasos = [
-        (f.name, paso)
-        for f in sorted(_WORKFLOWS.glob("*.yml"))
-        for job in _doc(f.name)["jobs"].values()
-        for paso in job.get("steps", [])
+    overrides = [
+        (nombre, paso)
+        for nombre, doc in todos().items()
+        for paso in pasos(doc)
         if str(paso.get("name", "")).startswith("Exportar overrides")
     ]
-    assert pasos
-    ajustes = set(Settings.model_fields)
-    for nombre, paso in pasos:
+    assert overrides
+    for nombre, paso in overrides:
         entradas = sorted(paso["env"])
-        for entrada in entradas:
-            assert entrada.removeprefix("IN_") in ajustes, f"{nombre}: {entrada} no es un ajuste"
+        ajenas = {e.removeprefix("IN_") for e in entradas} - set(Settings.model_fields)
+        assert not ajenas, f"{nombre}: no son ajustes"
         # Todas definidas y, por turnos, una vacía, como llega una `vars.X` sin crear.
         for vacia in (None, *entradas):
             valores = {entrada: "" if entrada == vacia else "a b" for entrada in entradas}
@@ -218,7 +167,7 @@ def test_los_overrides_se_exportan_solo_si_estan_definidos() -> None:
 
 def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:
     def motor_y_reglas(nombre: str) -> tuple[str, set[str]]:
-        job = _doc(nombre)["jobs"]["semgrep"]
+        job = leer(nombre)["jobs"]["semgrep"]
         ordenes = " ".join(paso.get("run", "") for paso in job["steps"])
         return job["container"]["image"], set(re.findall(r"--config=\S+", ordenes))
 

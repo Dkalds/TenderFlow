@@ -97,7 +97,7 @@ Cada casilla marcada lleva el test que la prueba. Los de
   - `tests/test_config_settings.py::test_prod_oauth_without_static_allowlists_uses_dynamic_fail_closed_path`
     (producción arranca con las dos listas vacías).
 - [x] Una caída de BD no abre acceso.
-  - `tests/test_acceso_oauth_permitido.py::test_acceso_oauth_permitido_fail_closed`
+  - `tests/test_services_access_grants.py::test_acceso_oauth_permitido`
   - `tests/test_auth_oauth_callback.py::test_callback_con_la_tabla_de_concesiones_caida_no_deja_entrar`
 - [x] Concesión/revocación quedan auditadas.
   - `tests/test_access_grants_integration.py::test_si_no_se_puede_auditar_no_se_concede`

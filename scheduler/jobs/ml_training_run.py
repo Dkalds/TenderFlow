@@ -15,12 +15,12 @@ El clasificador SAP binario se entrenaba aquí hasta 2026-12-30 (ADR-045).
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
+from scheduler.jobs.ml_predicciones import escribir_resumen
 
 if TYPE_CHECKING:
     from db.model_registry import VersionModelo
@@ -86,23 +86,14 @@ def rescore() -> dict[str, Any]:
     return dict(resultado)
 
 
-def _resumir(lineas: list[str]) -> None:
-    """Añade ``lineas`` al resumen del run. No-op fuera de GitHub Actions."""
-    destino = os.environ.get("GITHUB_STEP_SUMMARY")
-    if not destino:
-        return
-    with open(destino, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lineas) + "\n")
-
-
 def _rescore_cli() -> int:
     try:
         resultado = rescore()
     except RuntimeError as exc:
         log.error("ml_rescore_fallido", error=str(exc))
-        _resumir(["## Rescore fallido", "", str(exc)])
+        escribir_resumen(["## Rescore fallido", "", str(exc)])
         return 1
-    _resumir(
+    escribir_resumen(
         [
             "## `ml_proba` recalculado",
             "",

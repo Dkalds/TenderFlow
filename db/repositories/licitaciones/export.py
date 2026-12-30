@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
+from sqlalchemy import and_, select
+
 from db.database import connect_read
-from db.repositories.base import ambito_busqueda_sql, csv_values, rows_to_dicts, typed_rows
+from db.models import compile_query, licitaciones
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import ExportPdfRow, RecienteRow
-from db.repositories.licitaciones.filtros import _normaliza_codigo
+from db.repositories.licitaciones.filtros import FiltrosMixin
 from db.sql_fragments import (
-    codigo_normalizado_sql,
     exclude_duplicados_presentacion_sql,
-    importe_hasta_sql,
     instante_sql,
     param_instante_sql,
-    tecnologia_en_csv_sql,
 )
-from db.terminos_busqueda import texto_libre_sql
+from shared.dto import FiltrosLicitacion
 
 
-class ExportMixin:
+class ExportMixin(FiltrosMixin):
     """Lecturas para exportar: PDF y novedades recientes."""
 
     def fetch_recent(
@@ -71,83 +71,48 @@ class ExportMixin:
     ) -> list[ExportPdfRow]:
         """Carga licitaciones para exportación PDF.
 
-        ``tecnologia``/``fecha_desde``/``fecha_hasta`` se filtran aquí y no en
-        el llamador: la ruta de descarga los aplicaba en Python **después** de
-        traer hasta 50 000 filas, así que el LIMIT se consumía con filas que
-        luego se descartaban (una exportación filtrada podía salir corta).
-
-        ``importe_min``/``importe_max``/``provincia``/``procedimiento`` (F1.1)
-        con la semántica de ``_base_filters``: cotas inclusivas que dejan fuera
-        el importe NULL, provincia multi-valor y procedimiento por código
-        normalizado. Sin ellos el export bajaba el corpus entero mientras el
-        listado de la misma pantalla estaba acotado.
-
-        ``q`` busca como ``_base_filters``, con la misma función
-        (``db.terminos_busqueda.texto_libre_sql``). Buscaba en crudo y solo en título y descripción:
-        quien filtraba por un órgano o un expediente veía filas y descargaba
-        otras, o ninguna.
-
-        Nace con la exclusión de presentación de duplicados (ADR-026 D23), la
-        misma de ``_base_filters``: el export baja lo que el listado enseña, no
-        las republicaciones ``pending`` y ``confirmed`` que la lista esconde.
+        Los filtros son los del listado (:meth:`_base_filters`), para bajar lo
+        que la pantalla enseña, con dos diferencias: no recorta al universo del
+        producto, y las fechas de publicación se comparan tal como llegan. El
+        listado responde 422 a una fecha mal escrita; aquí nadie la valida, y
+        descartarla bajaría el corpus sin esa cota y sin avisar. Las de cierre
+        mal escritas sí se descartan, como en la búsqueda.
         """
-        conditions: list[str] = [exclude_duplicados_presentacion_sql("id_externo")]
-        params: list[object] = []
-        if ccaa:
-            conditions.append("ccaa = %s")
-            params.append(ccaa)
-        if estado:
-            conditions.append("estado = %s")
-            params.append(estado)
-        if tecnologias := csv_values(tecnologia):
-            # Contención en el CSV, no igualdad: `tecnologia` guarda
-            # "SAP,SALESFORCE", así que `= 'SAP'` escondía justo los
-            # expedientes multi-tecnología. Es el mismo arreglo que ya llevan
-            # el listado, el cursor y la rama FTS; estas dos superficies se
-            # quedaron atrás.
-            conditions.append(tecnologia_en_csv_sql("tecnologia", n=len(tecnologias)))
-            params.extend(tecnologias)
-        if fecha_desde:
-            conditions.append("fecha_publicacion >= %s")
-            params.append(fecha_desde)
-        if fecha_hasta:
-            conditions.append("fecha_publicacion <= %s")
-            params.append(fecha_hasta)
-        if importe_min is not None:
-            conditions.append("importe >= %s")
-            params.append(float(importe_min))
-        if importe_max is not None:
-            conditions.append(importe_hasta_sql("importe"))
-            params.append(float(importe_max))
-        if provincias := csv_values(provincia):
-            conditions.append(f"provincia IN ({','.join('%s' for _ in provincias)})")
-            params.extend(provincias)
-        if codigos := sorted({_normaliza_codigo(c) for c in csv_values(procedimiento)}):
-            conditions.append(
-                f"{codigo_normalizado_sql('procedimiento')} IN ({','.join('%s' for _ in codigos)})"
-            )
-            params.extend(codigos)
-        if q and q.strip():
-            condicion, valores = texto_libre_sql("", q)
-            conditions.append(condicion)
-            params.extend(valores)
-        # «Solo abiertas» y la ventana de cierre de /detalle («Cierran en 48 h»),
-        # con los mismos predicados que el listado: sin ellos la tabla tenía 12
-        # filas y el fichero miles, cerradas incluidas.
-        recorte, recorte_params = ambito_busqueda_sql(
-            "licitaciones",
+        filtros = FiltrosLicitacion(
+            ccaa=ccaa,
+            estado=estado,
+            q=q,
+            tecnologia=tecnologia,
+            importe_min=importe_min,
+            importe_max=importe_max,
+            provincia=provincia,
+            procedimiento=procedimiento,
             solo_abiertas=solo_abiertas,
             cierre_desde=cierre_desde,
             cierre_hasta=cierre_hasta,
         )
-        conditions.extend(recorte)
-        params.extend(recorte_params)
-        where = " WHERE " + " AND ".join(conditions) if conditions else ""
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT id_externo, titulo, organo_contratacion, importe, estado, "
-                "fecha_publicacion, ccaa, cpv, url, tecnologia "
-                "FROM licitaciones" + where + " ORDER BY fecha_publicacion DESC LIMIT %s",
-                [*params, limit],
+        lic = licitaciones.c
+        condiciones = self._base_filters(filtros, solo_universo=False)
+        if fecha_desde:
+            condiciones.append(lic.fecha_publicacion >= fecha_desde)
+        if fecha_hasta:
+            condiciones.append(lic.fecha_publicacion <= fecha_hasta)
+        stmt = (
+            select(
+                lic.id_externo,
+                lic.titulo,
+                lic.organo_contratacion,
+                lic.importe,
+                lic.estado,
+                lic.fecha_publicacion,
+                lic.ccaa,
+                lic.cpv,
+                lic.url,
+                lic.tecnologia,
             )
-            return typed_rows(ExportPdfRow, rows_to_dicts(cur))
+            .where(and_(*condiciones))
+            .order_by(lic.fecha_publicacion.desc())
+            .limit(limit)
+        )
+        with connect_read() as c:
+            return typed_rows(ExportPdfRow, rows_to_dicts(c.execute(*compile_query(stmt))))

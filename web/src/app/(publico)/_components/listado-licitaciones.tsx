@@ -1,10 +1,11 @@
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { LicitacionPublica } from "@/lib/publico-api";
 import { ESTADO_LABELS, estaCerrada } from "@/lib/estados";
-import { listaJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd } from "@/lib/jsonld";
 import { rutaLicitacion } from "@/lib/slug";
 import { cn, formatCurrency } from "@/lib/utils";
 import { EnlacePrecargaIntencion } from "./enlace-precarga-intencion";
+import { JsonLd } from "./json-ld";
 import { plazoPresentacion } from "./plazo";
 import { PlazoEnFila } from "./plazo-en-visita";
 
@@ -61,10 +62,7 @@ export function ListadoLicitaciones({
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializarJsonLd(listaJsonLd(jsonLdNombre, entradas)) }}
-      />
+      <JsonLd datos={listaJsonLd(jsonLdNombre, entradas)} />
 
       <ul className={cn("divide-divider divide-y", className)}>
         {licitaciones.map((lic, indice) => {

@@ -60,7 +60,7 @@
       "alias": "None",
       "default": "587",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1), Le(le=65535)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -116,7 +116,7 @@
       "alias": "None",
       "default": "0",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=0)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -204,7 +204,7 @@
       "alias": "None",
       "default": "24",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -332,7 +332,7 @@
       "alias": "None",
       "default": "2",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -340,7 +340,7 @@
       "alias": "None",
       "default": "5",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -356,7 +356,7 @@
       "alias": "None",
       "default": "4",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -908,7 +908,7 @@
       "alias": "None",
       "default": "0.7",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=0), Le(le=1)]",
       "tipo": "<class 'float'>",
       "validation_alias": "None"
     },
@@ -996,7 +996,7 @@
       "alias": "None",
       "default": "0.5",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=0), Le(le=1)]",
       "tipo": "<class 'float'>",
       "validation_alias": "None"
     },
@@ -1444,7 +1444,7 @@
       "alias": "None",
       "default": "30",
       "default_factory": "None",
-      "metadata": "[]",
+      "metadata": "[Ge(ge=1)]",
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
@@ -1802,58 +1802,9 @@
     }
   },
   "field_validators": {
-    "_validate_analytics_statement_timeout": {
-      "campos": [
-        "API_ANALYTICS_STATEMENT_TIMEOUT_MS"
-      ],
-      "mode": "before"
-    },
     "_validate_database_url_scheme": {
       "campos": [
         "DATABASE_URL"
-      ],
-      "mode": "before"
-    },
-    "_validate_ml_tech_default_threshold": {
-      "campos": [
-        "ML_TECH_DEFAULT_THRESHOLD"
-      ],
-      "mode": "before"
-    },
-    "_validate_ml_threshold": {
-      "campos": [
-        "ML_CONFIDENCE_THRESHOLD"
-      ],
-      "mode": "before"
-    },
-    "_validate_pool_min_size": {
-      "campos": [
-        "DB_POOL_MIN_SIZE",
-        "DB_READ_POOL_MIN_SIZE"
-      ],
-      "mode": "before"
-    },
-    "_validate_pool_size": {
-      "campos": [
-        "DB_POOL_SIZE"
-      ],
-      "mode": "before"
-    },
-    "_validate_request_timeout": {
-      "campos": [
-        "REQUEST_TIMEOUT"
-      ],
-      "mode": "before"
-    },
-    "_validate_smtp_port": {
-      "campos": [
-        "ALERT_SMTP_PORT"
-      ],
-      "mode": "before"
-    },
-    "_validate_threadpool_tokens": {
-      "campos": [
-        "API_THREADPOOL_TOKENS"
       ],
       "mode": "before"
     }
@@ -1879,11 +1830,9 @@
     "_validate_prod_egress_allowlists": "after",
     "_validate_prod_email_backend": "after",
     "_validate_prod_forwarded_allow_ips": "after",
-    "_validate_prod_oauth_domains": "after",
     "_validate_prod_password_not_weak": "after",
     "_validate_prod_redis": "after",
     "_validate_prod_signing_key": "after",
-    "_validate_prod_signing_key_strength": "after",
     "_validate_prod_smtp_password": "after",
     "_validate_prod_webhook_signing_key": "after",
     "_validate_retention_days": "after",

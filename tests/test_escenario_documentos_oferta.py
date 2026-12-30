@@ -1,8 +1,4 @@
-"""Escenario del DEUC y los anexos prerrellenados (CU-46).
-
-Recorrido por la API con sesión real y contra Postgres. Ver
-``tests/escenarios.py`` y ``docs/casos-de-uso.md``.
-"""
+"""Escenario del DEUC y los anexos prerrellenados (CU-46)."""
 
 from __future__ import annotations
 
@@ -13,9 +9,21 @@ import pytest
 from scraper._document_extractors import _extract_docx_paginas
 from services.docx_minimo import CONTENT_TYPE_DOCX
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
-from tests.test_escenario_adjuntos import _PDF, _subir, almacen  # noqa: F401 -- fixture
-from tests.test_escenario_biblioteca import _dia
-from tests.test_escenario_biblioteca import _subir as _subir_a_biblioteca
+from tests.recorridos import (
+    abrir_oportunidad,
+    almacen,  # noqa: F401 -- fixture
+    crear_equipo,
+    declarar_nif,
+    exigir,
+    hecho,
+    insertar,
+    mover,
+    sembrar_documento,
+    sembrar_ficha,
+    sembrar_lote,
+    subir_adjunto,
+)
+from tests.test_escenario_biblioteca import _PDF, _dia, _subir
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -39,70 +47,38 @@ _PAGINAS = [
 
 def _sembrar_pliego(licitacion_id: str) -> int:
     """El pliego extraído y su ficha, como los deja la ingesta."""
-    from db.database import connect
-    from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
-    from services.rag.fact_sheet import EXTRACTION_VERSION
-    from shared.tender_facts import TenderFactSheet
-
-    with connect() as c:
-        documento_id = int(
-            c.execute(
-                "INSERT INTO documentos (licitacion_id, tipo, uri, filename, status, created_at, "
-                "updated_at) VALUES (%s, 'legal', 'https://example.com/pcap.pdf', 'PCAP.pdf', "
-                "'extracted', '2026-09-02', '2026-09-02') RETURNING id",
-                (licitacion_id,),
-            ).fetchone()[0]
+    documento_id = sembrar_documento(licitacion_id, status="extracted")
+    inicio = 0
+    for numero, texto in enumerate(_PAGINAS, start=1):
+        insertar(
+            "documento_pages",
+            documento_id=documento_id,
+            page_number=numero,
+            texto=texto,
+            start_offset=inicio,
+            end_offset=inicio + len(texto),
+            ocr=False,
         )
-        inicio = 0
-        for numero, texto in enumerate(_PAGINAS, start=1):
-            c.execute(
-                "INSERT INTO documento_pages (documento_id, page_number, texto, start_offset, "
-                "end_offset, ocr) VALUES (%s, %s, %s, %s, %s, FALSE)",
-                (documento_id, numero, texto, inicio, inicio + len(texto)),
-            )
-            inicio += len(texto) + 1
+        inicio += len(texto) + 1
 
-    def hecho(descripcion: str, pagina: int, **extra: Any) -> dict[str, Any]:
-        cita = {
-            "documento_id": documento_id,
-            "page_number": pagina,
-            "quote": _PAGINAS[pagina - 1],
-        }
-        return {"description": descripcion, "confidence": 0.9, "evidence": [cita], **extra}
+    def pide(texto: str, pagina: int, **campos: Any) -> dict[str, Any]:
+        return hecho(documento_id, texto, pagina, _PAGINAS[pagina - 1], **campos)
 
-    facts = TenderFactSheet.model_validate(
-        {
-            "economic_solvency": [hecho("Resumen redactado por el modelo", 2)],
-            "required_documents": [
-                hecho("DEUC", 2, name="DEUC", scope="sobre_a"),
-                hecho("Anexo II", 3, name="Declaración responsable", scope="sobre_a"),
-                hecho("Precio", 3, name="Oferta económica", scope="sobre_c"),
-                hecho("Memoria", 3, name="Memoria técnica", scope="sobre_b"),
-            ],
-        }
-    )
-    TenderFactSheetsRepository().upsert(
-        licitacion_id=licitacion_id,
-        status="extracted",
-        extraction_version=EXTRACTION_VERSION,
-        model="prueba",
-        facts=facts.model_dump(mode="json"),
-        field_count=5,
-        evidence_count=5,
+    sembrar_ficha(
+        licitacion_id,
+        economic_solvency=[pide("Resumen redactado por el modelo", 2)],
+        required_documents=[
+            pide("DEUC", 2, name="DEUC", scope="sobre_a"),
+            pide("Anexo II", 3, name="Declaración responsable", scope="sobre_a"),
+            pide("Precio", 3, name="Oferta económica", scope="sobre_c"),
+            pide("Memoria", 3, name="Memoria técnica", scope="sobre_b"),
+        ],
     )
     return documento_id
 
 
-def _oportunidad(sesion: Sesion, licitacion_id: str, organization_id: int) -> dict[str, Any]:
-    creada = sesion.post(
-        "/pursuits", json={"licitacion_id": licitacion_id, "organization_id": organization_id}
-    )
-    assert creada.status_code == 201, creada.text
-    return creada.json()
-
-
-def _ajustar(sesion: Sesion, organization_id: int, **cambios: Any) -> Any:
-    return sesion.put(f"/organizations/{organization_id}/settings", json=cambios)
+def _ajustar(sesion: Sesion, oid: int, codigo: int = 200, **cambios: Any) -> None:
+    exigir(sesion.put(f"/organizations/{oid}/settings", json=cambios), codigo)
 
 
 def _word(sesion: Sesion, pid: int, plantilla: str, **params: Any) -> str:
@@ -118,35 +94,34 @@ def test_cu46_control_de_entrega_y_esfuerzo(client, api_db, rol_runtime):  # noq
     sembrar_licitacion("EXP-ENTREGA", "Soporte")
     _sembrar_pliego("EXP-ENTREGA")
     sesion = abrir_sesion("entrega@example.com", client)
-    pid = _oportunidad(sesion, "EXP-ENTREGA", sesion.organization_id)["id"]
+    pid = abrir_oportunidad(sesion, "EXP-ENTREGA")["id"]
     url = f"/pursuits/{pid}/kit/control"
+
+    def guardar(cuerpo: dict[str, Any], codigo: int = 200, **cambios: Any) -> Any:
+        return exigir(sesion.put(url, json={**cuerpo, **cambios}), codigo)
+
     control = sesion.get(url).json()
     assert control["bloqueos"]
     datos = {"revision": 0, "huella": control["huella"], "horas": 2.5, "coste_eur": 100}
-    assert sesion.put(url, json={**datos, "confirmar": True}).status_code == 422
-    guardado = sesion.put(url, json=datos)
-    assert guardado.status_code == 200, guardado.text
-    assert guardado.json()["horas"] == 2.5
-    assert sesion.put(url, json=datos).status_code == 409
+    guardar(datos, 422, confirmar=True)
+    assert guardar(datos)["horas"] == 2.5
+    guardar(datos, 409)
     item = sesion.get(f"/pursuits/{pid}/kit").json()["items"][0]
     marca = {"clave": item["clave"], "listo": True, "huella": item["huella"]}
-    assert sesion.post(f"/pursuits/{pid}/kit", json=marca).status_code == 200
-    assert sesion.put(url, json={**datos, "revision": 1}).status_code == 409
+    exigir(sesion.post(f"/pursuits/{pid}/kit", json=marca))
+    guardar(datos, 409, revision=1)
     actual = sesion.get(url).json()
     assert actual["revisar"] and not actual["vigente"]
     revision = {**datos, "revision": 1, "huella": actual["huella"], "confirmar": True}
-    assert sesion.put(url, json={**revision, "excepcion": "   "}).status_code == 422
-    assert (
-        sesion.put(url, json={**revision, "excepcion": "En papel", "oferta_id": 99999}).status_code
-        == 409
-    )
-    respuesta = sesion.put(url, json={**revision, "excepcion": "Revisado en papel"})
-    assert respuesta.json()["vigente"]
-    assert respuesta.json()["historial"][0]["excepcion"] == "Revisado en papel"
+    guardar(revision, 422, excepcion="   ")
+    guardar(revision, 409, excepcion="En papel", oferta_id=99999)
+    revisada = guardar(revision, excepcion="Revisado en papel")
+    assert revisada["vigente"]
+    assert revisada["historial"][0]["excepcion"] == "Revisado en papel"
     preventa = sesion.get("/pursuits/direccion").json()["preventa"]
     assert preventa["coste_eur"] == 100 and preventa["horas"] == 2.5
     otra = abrir_sesion("otra-entrega@example.com", client)
-    assert otra.get(url).status_code == 404
+    exigir(otra.get(url), 404)
 
 
 def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noqa: F811
@@ -154,19 +129,10 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
     documento = _sembrar_pliego("EXP-DOBLE")
     primera = abrir_sesion("primera@example.com", client)
     segunda = abrir_sesion("segunda@example.com")
-    oid = primera.post("/organizations", json={"name": "Comité"}).json()["id"]
-    assert (
-        primera.post(
-            f"/organizations/{oid}/members", json={"email": segunda.email, "role": "member"}
-        ).status_code
-        == 201
-    )
-    pid = _oportunidad(primera, "EXP-DOBLE", oid)["id"]
-    original = _subir_a_biblioteca(
-        primera, oid, nombre="DEUC.pdf", datos=_PDF, vigente_hasta=_dia(7)
-    )
-    assert original.status_code == 201, original.text
-    adjunto = _subir(primera, pid, oid, nombre="DEUC.pdf", tipo="application/pdf", datos=_PDF)
+    oid = crear_equipo(primera, "Comité", member=segunda)
+    pid = abrir_oportunidad(primera, "EXP-DOBLE", oid)["id"]
+    original = exigir(_subir(primera, oid, "DEUC.pdf", vigente_hasta=_dia(7)), 201)
+    adjunto = exigir(subir_adjunto(primera, pid, "DEUC.pdf", _PDF, "application/pdf", oid=oid), 201)
     url = f"/pursuits/{pid}/kit/control?organization_id={oid}"
     control = primera.get(url).json()
     requisito = control["requisitos"][0]
@@ -176,44 +142,38 @@ def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noq
         "huella": control["huella"],
         "doble": True,
         "confirmar": True,
-        "evidencias": {requisito["clave"]: adjunto.json()["id"]},
+        "evidencias": {requisito["clave"]: adjunto["id"]},
         "excepcion": "Resto en papel",
     }
-    assert primera.put(url, json={**datos, "evidencias": {"inexistente": 1}}).status_code == 422
-    guardada = primera.put(url, json=datos).json()
+    exigir(primera.put(url, json={**datos, "evidencias": {"inexistente": 1}}), 422)
+    guardada = exigir(primera.put(url, json=datos))
     assert guardada["pendiente_segunda"] and not guardada["vigente"]
     validar = {**datos, "segunda": True, "revision": 1}
-    assert primera.put(url, json=validar).status_code == 422
-    assert segunda.put(url, json={**validar, "evidencias": {}}).status_code == 409
-    assert segunda.put(url, json={**validar, "doble": False}).status_code == 422
-    # Aquí la primera persona no comprobó la firma: el aviso habla de la casilla,
-    # no de un cambio de versión que no ha ocurrido.
-    solo_firma = segunda.put(url, json={**validar, "firma": True})
-    assert solo_firma.status_code == 422
-    assert "desmarca la casilla" in solo_firma.json()["detail"]
-    final = segunda.put(url, json=validar)
-    assert final.status_code == 200, final.text
-    assert final.json()["vigente"] and not final.json()["pendiente_segunda"]
-    assert final.json()["historial"][0]["evidencias"] == datos["evidencias"]
+    exigir(primera.put(url, json=validar), 422)
+    exigir(segunda.put(url, json={**validar, "evidencias": {}}), 409)
+    exigir(segunda.put(url, json={**validar, "doble": False}), 422)
+    # La primera persona no comprobó la firma: el aviso habla de la casilla, no de
+    # un cambio de versión que no ha ocurrido.
+    solo_firma = exigir(segunda.put(url, json={**validar, "firma": True}), 422)
+    assert "desmarca la casilla" in solo_firma["detail"]
+    final = exigir(segunda.put(url, json=validar))
+    assert final["vigente"] and not final["pendiente_segunda"]
+    assert final["historial"][0]["evidencias"] == datos["evidencias"]
 
-    cambio = primera.patch(
-        f"/organizations/{oid}/documentos/{original.json()['id']}",
-        json={"titulo": "DEUC", "tipo": "certificado", "vigente_hasta": _dia(-1)},
-    )
-    assert cambio.status_code == 200, cambio.text
+    vencido = {"titulo": "DEUC", "tipo": "certificado", "vigente_hasta": _dia(-1)}
+    exigir(primera.patch(f"/organizations/{oid}/documentos/{original['id']}", json=vencido))
     caducada = segunda.get(url).json()
     assert caducada["revisar"] and not caducada["vigente"]
     assert any("Evidencia caducada: DEUC.pdf" in aviso for aviso in caducada["avisos"])
 
     # Con la firma ya comprobada, a la segunda persona solo le falta marcarla.
     nueva = {**datos, "revision": 2, "huella": caducada["huella"], "firma": True}
-    assert primera.put(url, json=nueva).status_code == 200
-    sin_marcar = segunda.put(url, json={**nueva, "segunda": True, "revision": 3, "firma": False})
-    assert sin_marcar.status_code == 422
-    assert "Comprueba la firma y marca su casilla" in sin_marcar.json()["detail"]
+    exigir(primera.put(url, json=nueva))
+    sin_firma = {**nueva, "segunda": True, "revision": 3, "firma": False}
+    sin_marcar = exigir(segunda.put(url, json=sin_firma), 422)
+    assert "Comprueba la firma y marca su casilla" in sin_marcar["detail"]
     # Un cambio de verdad sigue pidiendo otra primera revisión.
-    otro_vinculo = {**nueva, "segunda": True, "revision": 3, "firma": False, "evidencias": {}}
-    assert segunda.put(url, json=otro_vinculo).status_code == 409
+    exigir(segunda.put(url, json={**sin_firma, "evidencias": {}}), 409)
 
 
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
@@ -221,9 +181,9 @@ def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
     sembrar_licitacion("EXP-DOCS", "Soporte SAP")
     documento_id = _sembrar_pliego("EXP-DOCS")
     sesion = abrir_sesion("documentos@example.com", client)
-    oid = sesion.organization_id
-    oportunidad = _oportunidad(sesion, "EXP-DOCS", oid)
+    oportunidad = abrir_oportunidad(sesion, "EXP-DOCS")
     pid = oportunidad["id"]
+    documentos = f"/pursuits/{pid}/kit/documentos"
 
     kit = sesion.get(f"/pursuits/{pid}/kit").json()
     assert {i["nombre"]: i["plantilla"] for i in kit["items"]} == {
@@ -234,10 +194,9 @@ def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
     }
 
     # Antes de guardar nada, la pantalla ya dice qué falta y dónde.
-    antes = sesion.get(f"/pursuits/{pid}/kit/documentos/declaracion_responsable").json()
+    antes = sesion.get(f"{documentos}/declaracion_responsable").json()
     faltan = {h["campo"]: h["donde"] for h in antes["faltan"]}
-    assert faltan["NIF"] == "identidad_fiscal"
-    assert faltan["domicilio"] == "organizacion"
+    assert (faltan["NIF"], faltan["domicilio"]) == ("identidad_fiscal", "organizacion")
     assert antes["identidad_restringida"] is False
     [modelo] = antes["modelos_pliego"]
     assert modelo["titulo"] == "ANEXO II MODELO DE DECLARACIÓN RESPONSABLE"
@@ -248,24 +207,14 @@ def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
         f"/licitaciones/EXP-DOCS/documentos/{documento_id}/paginas/3",
         params={"inicio": cita["start_offset"], "fin": cita["end_offset"]},
     )
-    assert pagina.status_code == 200, pagina.text
-    pagina = pagina.json()
-    assert pagina["resaltado_omitido"] is None, pagina
+    assert exigir(pagina)["resaltado_omitido"] is None
 
     # Se guardan una vez los datos de la empresa.
-    assert _ajustar(sesion, oid, datos_licitador=_LICITADOR).status_code == 200
-    nifs = sesion.put(
-        f"/organizations/{oid}/nifs",
-        json={"nifs": [{"nif": _NIF, "razon_social": "Consultora Zeta, S. L.", "principal": True}]},
-    )
-    assert nifs.status_code == 200, nifs.text
-    precio = sesion.patch(
-        f"/pursuits/{pid}",
-        json={"offer_price_eur": 95_000.5, "expected_version": oportunidad["version"]},
-    )
-    assert precio.status_code == 200, precio.text
+    _ajustar(sesion, sesion.organization_id, datos_licitador=_LICITADOR)
+    declarar_nif(sesion, _NIF, razon_social="Consultora Zeta, S. L.")
+    mover(sesion, pid, offer_price_eur=95_000.5, expected_version=oportunidad["version"])
 
-    despues = sesion.get(f"/pursuits/{pid}/kit/documentos/declaracion_responsable").json()
+    despues = sesion.get(f"{documentos}/declaracion_responsable").json()
     assert {h["donde"] for h in despues["faltan"]} == {"documento"}
     declaracion = _word(sesion, pid, "declaracion_responsable")
     for dato in ("Consultora Zeta, S. L.", _NIF, "Persona Firmante", "Calle Mayor, 1"):
@@ -282,35 +231,18 @@ def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
         assert importe in oferta, importe
     assert "[Completar: tipo de IVA]" in _word(sesion, pid, "oferta_economica")
 
-    fuera_de_rango = sesion.get(
-        f"/pursuits/{pid}/kit/documentos/oferta_economica", params={"iva_pct": 101}
-    )
-    assert fuera_de_rango.status_code == 422
-    assert sesion.get(f"/pursuits/{pid}/kit/documentos/otro").status_code == 422
+    exigir(sesion.get(f"{documentos}/oferta_economica", params={"iva_pct": 101}), 422)
+    exigir(sesion.get(f"{documentos}/otro"), 422)
 
 
 def test_cu46_una_oportunidad_de_un_lote_lo_dice_en_el_documento(client, api_db):
     """CU-46 — el DEUC nombra el lote; sin él, lo deja por completar."""
-    from db.database import connect
-
     sembrar_licitacion("EXP-LOTES", "Suministro por lotes")
-    with connect() as c:
-        lote_id = c.execute(
-            "INSERT INTO lotes (licitacion_id, numero, titulo, fecha_extraccion) "
-            "VALUES ('EXP-LOTES', '2', 'Licencias', '2026-09-01T08:00:00+00:00') RETURNING id"
-        ).fetchone()[0]
+    lote_id = sembrar_lote("EXP-LOTES", "2", "Licencias")
     sesion = abrir_sesion("lotes-docs@example.com", client)
-    creada = sesion.post(
-        "/pursuits",
-        json={
-            "licitacion_id": "EXP-LOTES",
-            "organization_id": sesion.organization_id,
-            "lote_id": lote_id,
-        },
-    )
-    assert creada.status_code == 201, creada.text
-    assert "Lote 2 — Licencias" in _word(sesion, creada.json()["id"], "deuc")
-    entera = _oportunidad(sesion, "EXP-LOTES", sesion.organization_id)["id"]
+    del_lote = abrir_oportunidad(sesion, "EXP-LOTES", lote_id=lote_id)["id"]
+    assert "Lote 2 — Licencias" in _word(sesion, del_lote, "deuc")
+    entera = abrir_oportunidad(sesion, "EXP-LOTES")["id"]
     assert "[Completar: lotes a los que te presentas" in _word(sesion, entera, "deuc")
 
 
@@ -318,16 +250,14 @@ def test_cu46_sin_texto_del_pliego_no_dice_que_no_haya_modelo(client, api_db):
     """CU-46 — «no lo hemos podido mirar» no es «el pliego no trae modelo»."""
     sembrar_licitacion("EXP-SIN-TEXTO", "Sin pliegos")
     sesion = abrir_sesion("sintexto@example.com", client)
-    pid = _oportunidad(sesion, "EXP-SIN-TEXTO", sesion.organization_id)["id"]
+    pid = abrir_oportunidad(sesion, "EXP-SIN-TEXTO")["id"]
     vista = sesion.get(f"/pursuits/{pid}/kit/documentos/deuc").json()
-    assert vista["modelos_pliego"] == []
-    assert vista["modelos_sin_comprobar"] is True
+    assert (vista["modelos_pliego"], vista["modelos_sin_comprobar"]) == ([], True)
 
 
 def test_cu46_quien_ve_y_quien_edita_los_datos_de_la_empresa(
     client,
     api_db,
-    tmp_db,
     rol_runtime,  # noqa: F811 -- la RLS solo se ejerce con un rol sin BYPASSRLS
 ):
     """CU-46 — edita quien administra; el DNI no se admite; otra organización no llega."""
@@ -335,33 +265,26 @@ def test_cu46_quien_ve_y_quien_edita_los_datos_de_la_empresa(
     duena = abrir_sesion("duena-docs@example.com", client)
     lectora = abrir_sesion("lectora-docs@example.com")
     ajena = abrir_sesion("ajena-docs@example.com")
-    oid = duena.post("/organizations", json={"name": "Consultora"}).json()["id"]
-    alta = duena.post(
-        f"/organizations/{oid}/members", json={"email": lectora.email, "role": "viewer"}
-    )
-    assert alta.status_code == 201, alta.text
-    pid = _oportunidad(duena, "EXP-PERMISOS", oid)["id"]
+    oid = crear_equipo(duena, "Consultora", viewer=lectora)
+    pid = abrir_oportunidad(duena, "EXP-PERMISOS", oid)["id"]
     suyo = {"organization_id": oid}
     ruta = f"/pursuits/{pid}/kit/documentos/declaracion_responsable"
 
-    assert _ajustar(duena, oid, datos_licitador=_LICITADOR).status_code == 200
-    con_dni = _ajustar(duena, oid, datos_licitador={**_LICITADOR, "firmante_dni": "00000000T"})
-    assert con_dni.status_code == 422
-    assert _ajustar(lectora, oid, datos_licitador=_LICITADOR).status_code == 403
-    # Quien guarda otra cosa sin conocer estos datos no los borra.
-    assert _ajustar(duena, oid, objetivo_anual_eur=500_000).status_code == 200
-    guardado = duena.get(f"/organizations/{oid}/settings").json()
-    assert guardado["datos_licitador"]["firmante_nombre"] == "Persona Firmante"
-    # Vaciarlos es explícito.
-    assert _ajustar(duena, oid, datos_licitador=None).status_code == 200
-    assert duena.get(f"/organizations/{oid}/settings").json()["datos_licitador"] is None
-    assert _ajustar(duena, oid, datos_licitador=_LICITADOR).status_code == 200
+    def guardado() -> Any:
+        return duena.get(f"/organizations/{oid}/settings").json()["datos_licitador"]
 
-    nifs = duena.put(
-        f"/organizations/{oid}/nifs",
-        json={"nifs": [{"nif": _NIF, "razon_social": "Consultora Zeta", "principal": True}]},
-    )
-    assert nifs.status_code == 200, nifs.text
+    _ajustar(duena, oid, datos_licitador=_LICITADOR)
+    _ajustar(duena, oid, 422, datos_licitador={**_LICITADOR, "firmante_dni": "00000000T"})
+    _ajustar(lectora, oid, 403, datos_licitador=_LICITADOR)
+    # Quien guarda otra cosa sin conocer estos datos no los borra.
+    _ajustar(duena, oid, objetivo_anual_eur=500_000)
+    assert guardado()["firmante_nombre"] == "Persona Firmante"
+    # Vaciarlos es explícito.
+    _ajustar(duena, oid, datos_licitador=None)
+    assert guardado() is None
+    _ajustar(duena, oid, datos_licitador=_LICITADOR)
+
+    declarar_nif(duena, _NIF, oid, razon_social="Consultora Zeta")
     assert _NIF in _word(duena, pid, "declaracion_responsable", **suyo)
 
     # El NIF con el que concurre la casa solo lo lee quien la administra.
@@ -372,6 +295,6 @@ def test_cu46_quien_ve_y_quien_edita_los_datos_de_la_empresa(
     assert _NIF not in de_lectora
     assert "Persona Firmante" in de_lectora
 
-    for sufijo in ("", ".docx"):
-        assert ajena.get(ruta + sufijo).status_code == 404
-        assert ajena.get(ruta + sufijo, params=suyo).status_code == 403
+    for documento in (ruta, f"{ruta}.docx"):
+        exigir(ajena.get(documento), 404)
+        exigir(ajena.get(documento, params=suyo), 403)

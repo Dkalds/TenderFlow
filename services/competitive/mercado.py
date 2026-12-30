@@ -126,40 +126,6 @@ def metric_scope(
 SCOPE_GLOBAL = Precalculo("cm_scope", TypeAdapter(MetricScope), metric_scope)
 
 
-def _scope_sql(
-    *,
-    empresa_id: int | None = None,
-    empresa_ids: list[int] | None = None,
-    fecha_desde: date | None = None,
-    fecha_hasta: date | None = None,
-    cpv_prefix: str | None = None,
-    ccaas: list[str] | None = None,
-    tecnologias: list[str] | None = None,
-    importe_min: float | None = None,
-    analysis_universe: AnalysisUniverse = "technology_observed",
-) -> mercado_repo.Alcance:
-    """Build the shared award scope with parameterised values only.
-
-    ``empresa_ids`` agrupa varias identidades del maestro (mismo competidor
-    analítico sin fusionar aún) bajo un único dossier — tiene prioridad sobre
-    ``empresa_id`` cuando se informan ambos.
-
-    Delega el SQL en ``mercado_repo.alcance_sql``, que traduce el universo de
-    análisis a su predicado y siembra ``exclude_duplicados_sql()``.
-    """
-    return mercado_repo.alcance_sql(
-        universo=analysis_universe,
-        empresa_id=empresa_id,
-        empresa_ids=empresa_ids,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        cpv_prefix=cpv_prefix,
-        ccaas=ccaas,
-        tecnologias=tecnologias,
-        importe_min=importe_min,
-    )
-
-
 def _fecha_adjudicacion_plausible(row: mercado_repo.Fila) -> date | None:
     """La fecha de adjudicación, o ``None`` si falta o su año es imposible («0025»)."""
     fecha = a_fecha(row.get("fecha_adjudicacion"))
@@ -338,20 +304,16 @@ def _company_movements(
     previous_start = a_fecha(comparison.get("anterior_desde"))
     previous_end = a_fecha(comparison.get("anterior_hasta"))
     if current_start and current_end and previous_start and previous_end:
-        current_regions = {
-            str(row["ccaa"])
-            for row in baseline_rows
-            if row.get("ccaa")
-            and (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
-            and current_start <= row_date <= current_end
-        }
-        previous_regions = {
-            str(row["ccaa"])
-            for row in baseline_rows
-            if row.get("ccaa")
-            and (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
-            and previous_start <= row_date <= previous_end
-        }
+        current_regions, previous_regions = (
+            {
+                str(row["ccaa"])
+                for row in baseline_rows
+                if row.get("ccaa")
+                and (row_date := a_fecha(row.get("fecha_adjudicacion"))) is not None
+                and start <= row_date <= end
+            }
+            for start, end in ((current_start, current_end), (previous_start, previous_end))
+        )
         new_regions = sorted(current_regions - previous_regions)
         if new_regions:
             movements.append(
@@ -430,7 +392,9 @@ class _MetricasPerfil:
 IMPORTE_POR_EMPRESA = Precalculo(
     "cm_importe_empresas",
     TypeAdapter(dict[int, float]),
-    lambda: mercado_repo.importe_por_empresa(_scope_sql()),
+    lambda: mercado_repo.importe_por_empresa(
+        mercado_repo.alcance_sql(universo="technology_observed")
+    ),
 )
 
 
@@ -476,7 +440,7 @@ def _resolver_alcances_perfil(
 ) -> _AlcancesPerfil:
     """Construye los cuatro alcances coherentes del dossier del competidor."""
     ids_grupo = group_ids if is_group else None
-    actividad = _scope_sql(
+    actividad = mercado_repo.alcance_sql(
         empresa_id=empresa_id,
         empresa_ids=ids_grupo,
         fecha_desde=fecha_desde,
@@ -485,36 +449,34 @@ def _resolver_alcances_perfil(
         ccaas=ccaas,
         tecnologias=tecnologias,
         importe_min=importe_min,
-        analysis_universe=analysis_universe,
+        universo=analysis_universe,
     )
     # Sin ventana de fechas la base es la misma actividad: el repositorio
     # reutiliza esas filas en vez de repetir la consulta.
     base = (
         None
         if fecha_desde is None and fecha_hasta is None
-        else _scope_sql(
+        else mercado_repo.alcance_sql(
             empresa_id=empresa_id,
             empresa_ids=ids_grupo,
             cpv_prefix=cpv_prefix,
             ccaas=ccaas,
             tecnologias=tecnologias,
             importe_min=importe_min,
-            analysis_universe=analysis_universe,
+            universo=analysis_universe,
         )
     )
-    mercado = _scope_sql(
+    mercado = mercado_repo.alcance_sql(
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
         cpv_prefix=cpv_prefix,
         ccaas=ccaas,
         tecnologias=tecnologias,
         importe_min=importe_min,
-        analysis_universe=analysis_universe,
+        universo=analysis_universe,
     )
-    historia = _scope_sql(
-        empresa_id=empresa_id,
-        empresa_ids=ids_grupo,
-        analysis_universe=analysis_universe,
+    historia = mercado_repo.alcance_sql(
+        empresa_id=empresa_id, empresa_ids=ids_grupo, universo=analysis_universe
     )
     return _AlcancesPerfil(actividad=actividad, base=base, mercado=mercado, historia=historia)
 
@@ -801,7 +763,7 @@ def perfil_empresa(
     (mismo nombre/NIF conectado pero sin fusionar) — el usuario nunca elige
     cuál abrir, el dossier suma la actividad de todas.
 
-    Todas las queries sobre licitaciones/adjudicaciones usan `_scope_sql()`,
+    Todas las queries sobre licitaciones/adjudicaciones usan `alcance_sql()`,
     que aplica `exclude_duplicados_sql()` para excluir duplicados cross-fuente.
     """
     group_ids: list[int] = sorted({empresa_id, *(empresa_ids or [])})
@@ -818,7 +780,7 @@ def perfil_empresa(
         importe_min=importe_min,
         analysis_universe=analysis_universe,
     )
-    mercado_entero = alcances.mercado == _scope_sql()
+    mercado_entero = alcances.mercado == mercado_repo.alcance_sql(universo="technology_observed")
     importes = IMPORTE_POR_EMPRESA.leer() if mercado_entero else None
     filas = mercado_repo.filas_perfil_empresa(
         group_ids,
@@ -900,14 +862,14 @@ def listar_adjudicaciones_empresa(
     ``empresa_ids`` agrega las adjudicaciones de varias identidades del
     maestro que representan al mismo competidor analítico (ver `perfil_empresa`).
 
-    Usa `_scope_sql()`, que aplica `exclude_duplicados_sql()` para excluir
+    Usa `alcance_sql()`, que aplica `exclude_duplicados_sql()` para excluir
     duplicados cross-fuente de las tablas licitaciones/adjudicaciones.
 
     ``limit`` y ``offset`` los acota el repositorio junto a la consulta; la
     respuesta devuelve los efectivos, no los pedidos.
     """
     group_ids = sorted({empresa_id, *(empresa_ids or [])})
-    scope_alcance = _scope_sql(
+    scope_alcance = mercado_repo.alcance_sql(
         empresa_id=empresa_id,
         empresa_ids=group_ids if len(group_ids) > 1 else None,
         fecha_desde=fecha_desde,
@@ -916,7 +878,7 @@ def listar_adjudicaciones_empresa(
         ccaas=ccaas,
         tecnologias=tecnologias,
         importe_min=importe_min,
-        analysis_universe=analysis_universe,
+        universo=analysis_universe,
     )
     pagina = mercado_repo.adjudicaciones_empresa(
         scope_alcance,

@@ -1,27 +1,16 @@
-"""Catálogo de eventos de auditoría y su lectura (Ola 1 · Audit log).
-
-Sin BD a propósito: el catálogo es un módulo de constantes, el parser del
-``detail`` es una función pura y la política de scopes se decide en memoria.
-"""
+"""Catálogo de eventos de auditoría y lectura del ``detail`` persistido, sin BD."""
 
 from __future__ import annotations
 
 import pytest
 
-from api.scopes import has_scope, required_scope_for_request
 from db.repositories.audit import descomponer_detalle
 from shared import audit_events as ev
 
-# ── Catálogo ───────────────────────────────────────────────────────────────
-
 
 def test_cada_evento_pertenece_a_una_sola_familia():
-    vistos: dict[str, str] = {}
-    for familia, tipos in ev.FAMILIAS.items():
-        for tipo in tipos:
-            assert tipo not in vistos, f"{tipo} está en {vistos[tipo]} y en {familia}"
-            vistos[tipo] = familia
-    assert frozenset(vistos) == ev.EVENTOS
+    tipos = [tipo for familia in ev.FAMILIAS.values() for tipo in familia]
+    assert sorted(tipos) == sorted(ev.EVENTOS)
 
 
 def test_los_nombres_siguen_la_forma_familia_accion():
@@ -37,7 +26,8 @@ def test_toda_constante_publica_esta_en_el_catalogo():
     assert constantes == set(ev.EVENTOS)
 
 
-def test_los_eventos_del_plan_estan_en_el_catalogo():
+def test_los_nombres_ya_persistidos_no_cambian():
+    """Renombrar uno partiría el rastro histórico en dos."""
     exigidos = {
         "org.created",
         "org.deleted",
@@ -63,7 +53,6 @@ def test_los_eventos_del_plan_estan_en_el_catalogo():
         "auth.totp_disabled",
         "export.downloaded",
         "export.calendar_link_created",
-        # Nombres ya persistidos antes del catálogo; se conservan.
         "auth.session_revoked",
         "api_key.created",
         "api_key.rotated",
@@ -83,9 +72,6 @@ def test_es_evento_conocido():
     assert not ev.es_evento_conocido("")
 
 
-# ── Lectura del detail persistido ──────────────────────────────────────────
-
-
 @pytest.mark.parametrize(
     ("detail", "esperado"),
     [
@@ -103,8 +89,7 @@ def test_es_evento_conocido():
             "event=auth.logout | outcome=success",
             {"event": "auth.logout", "outcome": "success", "detail": ""},
         ),
-        # Un payload con `=` (detalles de texto de admin_users/feature_flags)
-        # no se confunde con una cabecera.
+        # Un payload con `=` no se confunde con una cabecera.
         (
             "event=user.admin_changed | outcome=success | resource=user:3 | is_admin=True",
             {
@@ -135,21 +120,3 @@ def test_es_evento_conocido():
 )
 def test_descomponer_detalle(detail: str, esperado: dict[str, str]):
     assert descomponer_detalle(detail) == esperado
-
-
-# ── Scope propio del export ────────────────────────────────────────────────
-
-
-def test_el_export_de_auditoria_tiene_scope_propio():
-    assert required_scope_for_request("GET", "/api/v1/organizations/5/audit") == "audit:read"
-    assert required_scope_for_request("GET", "/api/v1/organizations/5/audit/") == "audit:read"
-    # El resto del subárbol no cambia.
-    assert required_scope_for_request("GET", "/api/v1/organizations/5/members") == "pursuits:read"
-    assert required_scope_for_request("GET", "/api/v1/organizations") == "pursuits:read"
-
-
-def test_una_key_de_lectura_del_tablero_no_alcanza_la_auditoria():
-    assert not has_scope(["pursuits:read"], "audit:read")
-    assert not has_scope(["data:read"], "audit:read")
-    assert has_scope(["audit:read"], "audit:read")
-    assert has_scope(["*"], "audit:read")

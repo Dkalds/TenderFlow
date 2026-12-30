@@ -14,6 +14,7 @@ from db.repositories.pursuits import PursuitRepository
 from observability.logging import get_logger
 from services.organizations import alcance_resuelto, require_active_member
 from services.pursuits import PursuitNotFoundError
+from shared.dates import hoy_peninsular
 
 log = get_logger(__name__)
 
@@ -71,7 +72,7 @@ def create_task(
         )
         if fila is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")
-        _sincronizar_next_action(resolved_id, pursuit_id)
+        sincronizar_next_action(resolved_id, pursuit_id)
         return fila
 
 
@@ -94,7 +95,7 @@ def update_task(
         fila = _repo.update(resolved_id, task_id, pursuit_id=pursuit_id, **cambios)
         if fila is None:
             raise PursuitTaskNotFoundError("Tarea no encontrada.")
-        _sincronizar_next_action(resolved_id, pursuit_id)
+        sincronizar_next_action(resolved_id, pursuit_id)
         return fila
 
 
@@ -105,7 +106,7 @@ def delete_task(
         _require_pursuit(resolved_id, pursuit_id)
         if not _repo.delete(resolved_id, task_id, pursuit_id=pursuit_id):
             raise PursuitTaskNotFoundError("Tarea no encontrada.")
-        _sincronizar_next_action(resolved_id, pursuit_id)
+        sincronizar_next_action(resolved_id, pursuit_id)
 
 
 def agenda(user_id: int, *, organization_id: int | None = None, limit: int = 100) -> list[TareaRow]:
@@ -118,14 +119,6 @@ def agenda(user_id: int, *, organization_id: int | None = None, limit: int = 100
 #: esta tarea para esta fecha?» con el índice por agregado de `domain_events`.
 EVENTO_TAREA_VENCE = "pursuit.task_due"
 _AGREGADO_TAREA = "pursuit_task"
-
-
-def _hoy_madrid() -> str:
-    """Fecha de hoy en España. `vence` es una fecha de calendario local."""
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
-    return datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
 
 
 def emitir_tareas_que_vencen(fecha: str | None = None) -> int:
@@ -143,7 +136,7 @@ def emitir_tareas_que_vencen(fecha: str | None = None) -> int:
     """
     from db.events import append_domain_event, get_events
 
-    dia = fecha or _hoy_madrid()
+    dia = fecha or hoy_peninsular().isoformat()
     emitidos = 0
     for tarea in _repo.vencen_en(fecha=dia):
         task_id = int(tarea["id"])
@@ -172,12 +165,6 @@ def emitir_tareas_que_vencen(fecha: str | None = None) -> int:
 
 
 def sincronizar_next_action(organization_id: int, pursuit_id: int) -> None:
-    """Punto de entrada público de la derivación, para quien crea tareas por
-    su cuenta (F4.6: la plantilla por etapa). Mismo fail-open."""
-    _sincronizar_next_action(organization_id, pursuit_id)
-
-
-def _sincronizar_next_action(organization_id: int, pursuit_id: int) -> None:
     """Deja `next_action` reflejando la tarea abierta más urgente.
 
     `next_action` **no se retira** (el tablero, la agenda y el ICS lo leen): se

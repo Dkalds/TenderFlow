@@ -1,9 +1,7 @@
 """Acuerdos marco y sistemas dinámicos en los conectores de TED y PSCP (v178).
 
-Los avisos de TED son respuestas reales de la API de búsqueda, guardadas el
-2026-11-10 en ``tests/fixtures/ted/marcos_reales.json``; los valores de PSCP
-son los cuatro que la columna ``racionalitzacio_contractacio`` tiene en el
-dataset vivo. El parser de PLACSP está en
+Los avisos de ``tests/fixtures/ted/marcos_reales.json`` son respuestas reales de
+la API de búsqueda. El parser de PLACSP está en
 ``tests/test_codice_parser_sistema_contratacion.py``.
 """
 
@@ -16,10 +14,12 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import requests
 
+from db.upsert import upsert_licitaciones
 from scraper.connectors.base import RawNotice
-from scraper.connectors.pscp import PscpConnector
 from scraper.connectors.ted import _FIELDS, TedConnector, _adjudicatarios, _sistema_y_marco
+from tests.conectores_comun import parsear_pscp, respuesta
 
 _AVISOS: dict[str, dict[str, Any]] = {
     aviso["publication-number"]: aviso
@@ -57,17 +57,14 @@ def _parsear(numero: str) -> Any:
 def test_avisos_reales(numero: str, sistema: str | None, marco_ref: str | None) -> None:
     lic = _parsear(numero).licitacion
 
-    assert lic.sistema_contratacion == sistema
-    assert lic.marco_ref == marco_ref
+    assert (lic.sistema_contratacion, lic.marco_ref) == (sistema, marco_ref)
 
 
 def test_la_adjudicacion_de_un_marco_guarda_a_todos_sus_admitidos() -> None:
-    """Hasta 2026-11-10 solo se guardaba el primero de los diecinueve."""
     parsed = _parsear("649072-2024")
 
     nombres = [a.nombre for a in parsed.adjudicaciones]
-    assert len(nombres) == 19
-    assert len(set(nombres)) == len(nombres)
+    assert len(nombres) == len(set(nombres)) == 19
     assert "EVOLUTIO CLOUD ENABLER, SAU" in nombres
     # El importe del aviso es de todos los contratos: no se reparte ni se repite.
     assert {a.importe_adjudicado for a in parsed.adjudicaciones} == {None}
@@ -86,126 +83,110 @@ def test_identificadores_sin_alinear_no_se_cruzan_con_otra_empresa() -> None:
     assert _adjudicatarios(aviso) == [("A SL", None), ("B SA", None)]
 
 
-def test_la_vigencia_del_marco_llega_a_las_columnas_de_renovaciones() -> None:
-    marco = _parsear("686159-2026").licitacion
-    assert (marco.duracion_valor, marco.duracion_unidad) == (4.0, "ANN")
-
-    sda = _parsear("724362-2025").licitacion
-    assert (sda.fecha_inicio, sda.fecha_fin) == ("2025-11-28", "2027-11-29")
-
-
 @pytest.mark.parametrize(
     ("numero", "vigencia"),
     [
-        # Basado en un marco: su propia duración y su inicio.
-        ("684052-2026", (12.0, "MON", "2026-10-01", None)),
-        # Adjudicación fuera de cualquier marco (BT-765 «none»).
-        ("48014-2026", (3.0, "ANN", None, None)),
+        pytest.param("686159-2026", (4.0, "ANN", None, None), id="marco"),
+        pytest.param("724362-2025", (None, None, "2025-11-28", "2027-11-29"), id="sda"),
+        # Su propia duración y su inicio, no los del marco.
+        pytest.param("684052-2026", (12.0, "MON", "2026-10-01", None), id="basado-en-un-marco"),
+        # BT-765 «none».
+        pytest.param("48014-2026", (3.0, "ANN", None, None), id="sin-marco"),
     ],
 )
-def test_la_vigencia_se_guarda_fuera_de_un_marco(
-    numero: str, vigencia: tuple[float, str, str | None, str | None]
+def test_la_vigencia_llega_a_las_columnas_de_renovaciones(
+    numero: str, vigencia: tuple[float | None, str | None, str | None, str | None]
 ) -> None:
-    """Desde el 2026-12-01: Renovaciones lee la canónica, así que el duplicado no se repite."""
     lic = _parsear(numero).licitacion
 
     assert (lic.duracion_valor, lic.duracion_unidad, lic.fecha_inicio, lic.fecha_fin) == vigencia
 
 
-def test_integration_releer_el_aviso_deja_una_fila_con_su_vigencia(
-    tmp_db: tuple[ModuleType, Path],
-) -> None:
-    """Parser, upsert y columna de punta a punta; cada aviso TED tiene su id y no cambia."""
-    from db.database import connect_read
-    from db.upsert import upsert_licitaciones
+def test_integration_releer_el_aviso_deja_una_fila_con_su_vigencia(db: ModuleType) -> None:
+    """Parser, upsert y columna de punta a punta."""
+    for _ in range(2):
+        upsert_licitaciones([_parsear("48014-2026").licitacion])
 
-    upsert_licitaciones([_parsear("48014-2026").licitacion])
-    upsert_licitaciones([_parsear("48014-2026").licitacion])
-
-    with connect_read() as c:
+    with db.connect_read() as c:
         filas = c.execute(
-            "SELECT duracion_valor, duracion_unidad FROM licitaciones WHERE id_externo = %s",
-            ("ted:48014-2026",),
+            "SELECT duracion_valor, duracion_unidad FROM licitaciones "
+            "WHERE id_externo = 'ted:48014-2026'"
         ).fetchall()
     assert [tuple(f) for f in filas] == [(3.0, "ANN")]
-
-
-@pytest.mark.parametrize(
-    ("aviso", "esperado"),
-    [
-        ({"framework-agreement-lot": ["none"], "dps-usage-lot": ["none"]}, "ninguno"),
-        # Sin los campos, la fuente no dice nada: no es «ninguno».
-        ({}, None),
-        ({"framework-agreement-lot": ["none"]}, None),
-        ({"contract-framework-agreement": [True]}, "basado_marco"),
-    ],
-)
-def test_ninguno_solo_si_la_fuente_lo_dice(aviso: dict[str, Any], esperado: str | None) -> None:
-    assert _sistema_y_marco(aviso, "cn-standard") == (esperado, None)
-
-
-def test_el_numero_del_marco_con_ceros_a_la_izquierda_casa_con_su_id() -> None:
-    """El XML de eForms lo rellena a ocho cifras; ``id_externo`` no."""
-    aviso = {"framework-notice-id": ["00649072-2024"]}
-
-    assert _sistema_y_marco(aviso, "can-standard") == ("basado_marco", "ted:649072-2024")
-
-
-def test_dos_marcos_distintos_en_un_aviso_no_dan_enlace() -> None:
-    aviso = {"framework-notice-id": ["649072-2024", "175163-2024"]}
-
-    assert _sistema_y_marco(aviso, "can-standard") == ("basado_marco", None)
 
 
 #: El UUID con el que 689453-2026 cita a su marco, y un número de publicación
 #: ficticio para él: lo que contesta la API falsa de abajo.
 _UUID_MARCO = "9ddd55cd-9841-43b8-9e66-1def6be7b930"
 _NUMERO_MARCO = "1-2024"
+_CITA_POR_UUID = _AVISOS["689453-2026"]
 
 
-def test_el_marco_citado_por_uuid_se_enlaza_con_su_numero_resuelto() -> None:
-    aviso = _AVISOS["689453-2026"]
-
-    assert _sistema_y_marco(aviso, "can-standard", {_UUID_MARCO: _NUMERO_MARCO}) == (
-        "basado_marco",
-        f"ted:{_NUMERO_MARCO}",
-    )
-
-
-def test_el_marco_citado_por_uuid_sin_resolver_queda_sin_enlace() -> None:
-    aviso = _AVISOS["689453-2026"]
-
-    assert _sistema_y_marco(aviso, "can-standard", {"otro": "2-2024"}) == ("basado_marco", None)
-
-
-class _Respuesta:
-    def __init__(self, cuerpo: dict[str, Any]) -> None:
-        self._cuerpo = cuerpo
-
-    def raise_for_status(self) -> None:
-        return None
-
-    def json(self) -> dict[str, Any]:
-        return self._cuerpo
+@pytest.mark.parametrize("tipo", ["cn-standard", "can-standard"])
+@pytest.mark.parametrize(
+    ("aviso", "resueltos", "esperado"),
+    [
+        pytest.param(
+            {"framework-agreement-lot": ["none"], "dps-usage-lot": ["none"]},
+            None,
+            ("ninguno", None),
+            id="la-fuente-dice-ninguno",
+        ),
+        # Sin los campos, la fuente no dice nada: no es «ninguno».
+        pytest.param({}, None, (None, None), id="sin-campos"),
+        pytest.param({"framework-agreement-lot": ["none"]}, None, (None, None), id="solo-uno"),
+        pytest.param(
+            {"contract-framework-agreement": [True]}, None, ("basado_marco", None), id="basado"
+        ),
+        # El XML de eForms rellena el número a ocho cifras; ``id_externo`` no.
+        pytest.param(
+            {"framework-notice-id": ["00649072-2024"]},
+            None,
+            ("basado_marco", "ted:649072-2024"),
+            id="ceros-a-la-izquierda",
+        ),
+        pytest.param(
+            {"framework-notice-id": ["649072-2024", "175163-2024"]},
+            None,
+            ("basado_marco", None),
+            id="dos-marcos-distintos",
+        ),
+        pytest.param(
+            _CITA_POR_UUID,
+            {_UUID_MARCO: _NUMERO_MARCO},
+            ("basado_marco", f"ted:{_NUMERO_MARCO}"),
+            id="uuid-resuelto",
+        ),
+        pytest.param(
+            _CITA_POR_UUID, {"otro": "2-2024"}, ("basado_marco", None), id="uuid-sin-resolver"
+        ),
+    ],
+)
+def test_sistema_y_marco(
+    aviso: dict[str, Any],
+    resueltos: dict[str, str] | None,
+    esperado: tuple[str | None, str | None],
+    tipo: str,
+) -> None:
+    assert _sistema_y_marco(aviso, tipo, resueltos) == esperado
 
 
 class _SesionTed:
     """Sirve *paginas* a la búsqueda y resuelve ``notice-identifier IN (…)`` con *numeros*."""
 
     def __init__(
-        self, paginas: list[list[dict[str, Any]]], numeros: dict[str, str], *, falla: bool = False
+        self, *paginas: list[dict[str, Any]], numeros: dict[str, str], falla: bool = False
     ) -> None:
         self.paginas = paginas
         self.numeros = numeros
         self.falla = falla
         self.resoluciones: list[list[str]] = []
 
-    def post(self, _url: str, *, json: dict[str, Any], timeout: float) -> _Respuesta:
-        del timeout
+    def post(self, _url: str, *, json: dict[str, Any], timeout: float) -> requests.Response:
         if not json["query"].startswith("notice-identifier IN"):
             total = sum(len(p) for p in self.paginas)
             notices = self.paginas[json["page"] - 1]
-            return _Respuesta({"notices": notices, "totalNoticeCount": total})
+            return respuesta({"notices": notices, "totalNoticeCount": total})
         uuids = re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", json["query"])
         self.resoluciones.append(uuids)
         if self.falla:
@@ -215,7 +196,7 @@ class _SesionTed:
             for u in uuids
             if u in self.numeros
         ]
-        return _Respuesta({"notices": avisos})
+        return respuesta({"notices": avisos})
 
 
 def _ingerir(sesion: _SesionTed) -> dict[str, Any]:
@@ -231,28 +212,20 @@ def _ingerir(sesion: _SesionTed) -> dict[str, Any]:
 
 def _basado_con_uuid(numero: str, uuid: str) -> dict[str, Any]:
     """Una copia de 689453-2026 con otro número y otro marco citado por UUID."""
-    return {
-        **_AVISOS["689453-2026"],
-        "publication-number": numero,
-        "framework-notice-id": [f"{uuid}-01"],
-    }
+    return {**_CITA_POR_UUID, "publication-number": numero, "framework-notice-id": [f"{uuid}-01"]}
 
 
-@pytest.fixture(autouse=True)
-def _sin_pausa(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fetch_resuelve_los_uuid_de_marco_una_vez_por_pagina(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr("scraper.connectors.ted._PAGE_PAUSE_S", 0)
-
-
-def test_fetch_resuelve_los_uuid_de_marco_una_vez_por_pagina() -> None:
     otro_uuid = "0a0a0a0a-1b1b-2c2c-3d3d-4e4e4e4e4e4e"
     sesion = _SesionTed(
-        [
-            [_AVISOS["689453-2026"], _AVISOS["684052-2026"]],
-            [_basado_con_uuid("900001-2026", otro_uuid)],
-            # El mismo marco que en la primera página: ya resuelto, no se pide otra vez.
-            [_basado_con_uuid("900002-2026", _UUID_MARCO)],
-        ],
-        {_UUID_MARCO: _NUMERO_MARCO, otro_uuid: "3-2024"},
+        [_CITA_POR_UUID, _AVISOS["684052-2026"]],
+        [_basado_con_uuid("900001-2026", otro_uuid)],
+        # El mismo marco que en la primera página: ya resuelto, no se pide otra vez.
+        [_basado_con_uuid("900002-2026", _UUID_MARCO)],
+        numeros={_UUID_MARCO: _NUMERO_MARCO, otro_uuid: "3-2024"},
     )
 
     marcos = _ingerir(sesion)
@@ -267,7 +240,7 @@ def test_fetch_resuelve_los_uuid_de_marco_una_vez_por_pagina() -> None:
 
 
 def test_fetch_no_pide_nada_si_ningun_marco_va_por_uuid() -> None:
-    sesion = _SesionTed([[_AVISOS["684052-2026"], _AVISOS["686159-2026"]]], {})
+    sesion = _SesionTed([_AVISOS["684052-2026"], _AVISOS["686159-2026"]], numeros={})
 
     marcos = _ingerir(sesion)
 
@@ -276,7 +249,7 @@ def test_fetch_no_pide_nada_si_ningun_marco_va_por_uuid() -> None:
 
 
 def test_fetch_sigue_si_la_api_no_resuelve_los_uuid() -> None:
-    sesion = _SesionTed([[_AVISOS["689453-2026"]]], {}, falla=True)
+    sesion = _SesionTed([_CITA_POR_UUID], numeros={}, falla=True)
 
     marcos = _ingerir(sesion)
 
@@ -299,11 +272,6 @@ def test_el_conector_pide_los_campos_a_la_api() -> None:
     } <= set(_FIELDS)
 
 
-# ── PSCP ─────────────────────────────────────────────────────────────────────
-
-_FICHA = "https://contractaciopublica.cat/ca/detall-publicacio/6f1c2a3b-0d4e-4f5a-9b8c-7d6e5f4a3b2c/300000001"
-
-
 @pytest.mark.parametrize(
     ("valor", "esperado"),
     [
@@ -313,24 +281,12 @@ _FICHA = "https://contractaciopublica.cat/ca/detall-publicacio/6f1c2a3b-0d4e-4f5
         ("Específic de Sistema Dinàmic d'adquisició", "basado_sda"),
         # Tres de cada cuatro filas no traen la columna: sin dato, no «ninguno».
         (None, None),
-        ("Un valor que el dataset no tenía el 2026-11-10", None),
+        ("Un valor que el dataset no tenía", None),
     ],
 )
 def test_pscp_lee_la_racionalizacion(valor: str | None, esperado: str | None) -> None:
-    registro = {
-        "codi_expedient": "CTTI-2026-00123",
-        "objecte_contracte": "Implantació i suport de SAP S/4HANA al CTTI",
-        "codi_cpv": "72000000",
-        "fase_publicacio": "Anunci de licitació",
-        "enllac_publicacio": {"url": _FICHA},
-        "racionalitzacio_contractacio": valor,
-    }
+    lic = parsear_pscp(racionalitzacio_contractacio=valor).licitacion
 
-    parsed = PscpConnector(dataset_id="test-test").parse(
-        RawNotice(natural_id="CTTI-2026-00123", payload=registro)
-    )
-
-    assert parsed is not None
-    assert parsed.licitacion.sistema_contratacion == esperado
+    assert lic.sistema_contratacion == esperado
     # El enlace al marco va en el JSON de cada fase, que el conector no lee.
-    assert parsed.licitacion.marco_ref is None
+    assert lic.marco_ref is None

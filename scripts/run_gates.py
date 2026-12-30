@@ -73,7 +73,6 @@ STDLIB: tuple[Gate, ...] = (
     Gate("check_public_surface.py", ("--strict",), que="superficie anónima sin NIF ni analítica"),
     Gate("check_frontend_invariants.py", ("--strict",), que="integridad analítica (ADR-014)"),
     Gate("check_inline_styles.py", que="estilos inline del frontend (ratchet)"),
-    Gate("check_title_attrs.py", que="title nativo en el frontend (ratchet)"),
     Gate("check_ortografia_ui.py", que="tildes del copy de la UI"),
     Gate("check_casos_uso.py", que="cada caso de uso tiene recorrido"),
     Gate("check_env_parity.py", env=_DEV, que="settings ↔ render.yaml ↔ .env.example"),

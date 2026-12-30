@@ -23,50 +23,22 @@ from db.empresas import (
     enqueue_review,
     list_reviews,
 )
-from db.upsert import Adjudicacion, Licitacion, replace_adjudicaciones_batch, upsert_licitaciones
 from scheduler import reparacion_protegida
 from scheduler.reprocesos import REPROCESOS, correr, main, terminado
 from services.empresas_dudosas import resolver_cola
 from services.empresas_mezcladas import comprobar_lote, pendientes, separar_lote
 from services.entity_resolution import resolve_unlinked_adjudicaciones
+from tests.empresas_comun import OTRA_SL, SL, adjudicar, filas
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
-SL = "B12345674"
-OTRA_SL = "B11111119"
 DNI = "12345678Z"
 LUCIA = "Lucía Ejemplo Prueba"
 MARCOS = "Marcos Muestra García"
 
 
-def adjudicar(lic: str, *adjudicatarios: tuple[str, str | None]) -> None:
-    upsert_licitaciones(
-        [Licitacion(id_externo=lic, titulo="Soporte SAP", fecha_publicacion="2026-01-15")]
-    )
-    _, _, fallidas = replace_adjudicaciones_batch(
-        {
-            lic: [
-                Adjudicacion(licitacion_id=lic, nombre=n, nif=nif, importe_adjudicado=1000.0)
-                for n, nif in adjudicatarios
-            ]
-        }
-    )
-    assert fallidas == 0
-
-
-def filas(sql: str, *parametros: object) -> list[tuple[Any, ...]]:
-    with connect() as c:
-        return [tuple(f) for f in c.execute(sql, parametros).fetchall()]
-
-
-def empresa_de(lic: str, nombre: str | None = None) -> int | None:
-    [(empresa_id,)] = filas(
-        "SELECT empresa_id FROM adjudicaciones "
-        "WHERE licitacion_id = %s AND (%s::text IS NULL OR nombre = %s)",
-        lic,
-        nombre,
-        nombre,
-    )
+def empresa_de(lic: str) -> int | None:
+    [(empresa_id,)] = filas("SELECT empresa_id FROM adjudicaciones WHERE licitacion_id = %s", lic)
     return empresa_id
 
 
@@ -257,9 +229,6 @@ def test_confirmar_lo_que_hizo_la_regla_no_mueve_nada() -> None:
     assert apply_review(revision["id"], accept=False, resolved_by="alguien") == antes[1]
     assert (empresa_de("L1"), empresa_de("L2")) == antes
     assert decisiones() == [("rejected", "alguien")]
-
-
-# ── Fichas mezcladas ──────────────────────────────────────────────────────────
 
 
 def separar() -> dict[str, int]:
@@ -642,9 +611,6 @@ def test_una_ute_ajena_sigue_a_su_socio_cuando_sale_de_la_ficha_mezclada() -> No
     assert miembros_de(ute) == {MARCOS, "BETA"}
 
 
-# ── Códigos que no son un NIF ─────────────────────────────────────────────────
-
-
 def test_un_codigo_que_no_es_un_nif_no_junta_a_dos_empresas() -> None:
     """TED numera a los licitadores: ``ORG0002`` llega con cualquiera."""
     acme = ficha("Acme Soluciones SL", "ACME SOLUCIONES", SL)
@@ -685,9 +651,6 @@ def test_las_fichas_juntadas_por_un_codigo_se_separan() -> None:
     assert nif_canonico(mezclada) is None
 
 
-# ── Lo que ya decidió una persona ─────────────────────────────────────────────
-
-
 def test_un_nif_que_alguien_unio_a_una_ficha_no_se_le_quita() -> None:
     """Es una variante de Beta: la regla no da de alta otra ficha con él."""
     beta = ficha("Beta SL", "BETA", SL)
@@ -717,9 +680,6 @@ def test_una_persona_con_nif_no_hereda_la_ficha_sin_nif_de_su_homonima() -> None
     assert empresa_de("L2") == empresa_de("L3") != empresa_de("L1")
     assert nif_canonico(empresa_de("L1")) is None
     assert decisiones() == [("rejected", "auto:sin_nif")]
-
-
-# ── Consultar la cola entera ──────────────────────────────────────────────────
 
 
 def test_la_cola_se_recorre_por_paginas_y_por_lo_que_se_hizo() -> None:

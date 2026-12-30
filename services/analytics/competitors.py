@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 from datetime import date
 
 import pandas as pd
@@ -99,9 +97,9 @@ class CompetitorResult(BaseModel):
     licitaciones y no en filas de adjudicación porque así se cuenta el
     porcentaje al que acompaña.
 
-    ``None`` es «sin medir» —no hay adjudicaciones en el ámbito, o la carga no
-    trae la columna— y ``0.0`` es «medido, y ninguna lo trae». El consumidor se
-    abstiene en los dos casos, pero solo en el segundo tiene algo que contar.
+    ``None`` es «sin medir» —no hay adjudicaciones en el ámbito— y ``0.0`` es
+    «medido, y ninguna lo trae». El consumidor se abstiene en los dos casos,
+    pero solo en el segundo tiene algo que contar.
     """
 
     total_adjudicaciones: int = 0
@@ -138,6 +136,14 @@ class CompetitorResult(BaseModel):
 
 
 _GROUP_KEY = "_competitor_key"
+
+#: Lo que se usa de cada adjudicación; una columna que la carga no traiga queda vacía.
+_COLUMNAS = (
+    *("licitacion_id", "nombre", "nif", "empresa_id", "es_pyme", "importe_adjudicado"),
+    *("fecha_adjudicacion", "ccaa", "n_ofertas_recibidas", "organo_contratacion", "tecnologia"),
+    *("estado", "importe_licitacion", "cpv", "titulo", "presupuesto_efectivo"),
+    *("empresa_nombre_master", "empresa_nif_master", "empresa_grupo_id", "empresa_grupo_master"),
+)
 _INVALID_NIF_KEYS = NIF_TEXTOS_DE_RELLENO | {"000000000"}
 
 # Curated fallback while the ``grupos_empresariales`` master is populated.
@@ -156,12 +162,6 @@ def _clean_text(values: pd.Series) -> pd.Series:
     return cleaned.mask(cleaned.eq(""))
 
 
-def _optional_text_column(df: pd.DataFrame, column: str) -> pd.Series:
-    if column not in df.columns:
-        return pd.Series(pd.NA, index=df.index, dtype="string")
-    return _clean_text(df[column])
-
-
 def _normalise_nif_keys(values: pd.Series) -> pd.Series:
     normalised = values.map(
         lambda value: normalize_nif(str(value)) if pd.notna(value) else None,
@@ -175,14 +175,9 @@ def _corporate_group_name(df: pd.DataFrame) -> pd.Series:
     The company master is authoritative. The small tax-ID map above only fills
     gaps while those same relationships are absent from the master.
     """
-    master_names = _optional_text_column(df, "empresa_grupo_master")
-    curated_names = (
-        df["_nif_key"]
-        .map(_CURATED_GROUPS_BY_NIF)
-        .map(lambda value: value[1] if isinstance(value, tuple) else None)
-        .astype("string")
-    )
-    return master_names.combine_first(curated_names)
+    curated = {nif: nombre for nif, (_key, nombre) in _CURATED_GROUPS_BY_NIF.items()}
+    curated_names = df["_nif_key"].map(curated).astype("string")
+    return _clean_text(df["empresa_grupo_master"]).combine_first(curated_names)
 
 
 def _optional_ints(values: pd.Series) -> list[int | None]:
@@ -209,15 +204,11 @@ def _sql_identity_keys(
     """
     from db.repositories.competitor_identity import resolve_identity_for_rows
 
-    master_ids = pd.to_numeric(
-        df.get("empresa_grupo_id", pd.Series(pd.NA, index=df.index, dtype="Int64")),
-        errors="coerce",
-    )
     return resolve_identity_for_rows(
         nombres=[str(v) if pd.notna(v) else None for v in effective_name],
         nifs=[str(v) if pd.notna(v) else None for v in effective_nif],
         empresa_ids=_optional_ints(df["_empresa_id_key"]),
-        grupo_ids=_optional_ints(master_ids),
+        grupo_ids=_optional_ints(pd.to_numeric(df["empresa_grupo_id"], errors="coerce")),
         placeholder_nifs=sorted(_INVALID_NIF_KEYS),
         curated_groups={nif: key for nif, (key, _nombre) in _CURATED_GROUPS_BY_NIF.items()},
     )
@@ -227,15 +218,10 @@ def _preferred_names(df: pd.DataFrame) -> dict[str, str]:
     """Choose a stable display name, preferring master names over raw aliases."""
     candidates = pd.concat(
         [
-            df[[_GROUP_KEY, "_corporate_group_name"]]
-            .rename(columns={"_corporate_group_name": "candidate"})
-            .assign(priority=0),
-            df[[_GROUP_KEY, "_master_name"]]
-            .rename(columns={"_master_name": "candidate"})
-            .assign(priority=1),
-            df[[_GROUP_KEY, "_raw_name"]]
-            .rename(columns={"_raw_name": "candidate"})
-            .assign(priority=2),
+            df[[_GROUP_KEY, column]].rename(columns={column: "candidate"}).assign(priority=priority)
+            for priority, column in enumerate(
+                ("_corporate_group_name", "_master_name", "_raw_name")
+            )
         ],
         ignore_index=True,
     ).dropna(subset=["candidate"])
@@ -272,14 +258,12 @@ def _prepare_company_identity(df: pd.DataFrame) -> pd.DataFrame:
     company master or pretending that an ambiguous group has one profile id.
     """
     prepared = df.copy()
-    raw_column = "adjudicatario" if "adjudicatario" in prepared.columns else "nombre"
-    prepared["_raw_name"] = _optional_text_column(prepared, raw_column)
-    prepared["_master_name"] = _optional_text_column(prepared, "empresa_nombre_master")
+    prepared["_raw_name"] = _clean_text(df["nombre"])
+    prepared["_master_name"] = _clean_text(df["empresa_nombre_master"])
     effective_name = prepared["_master_name"].combine_first(prepared["_raw_name"])
 
-    prepared["_raw_nif"] = _optional_text_column(prepared, "nif")
-    prepared["_master_nif"] = _optional_text_column(prepared, "empresa_nif_master")
-    effective_nif = prepared["_master_nif"].combine_first(prepared["_raw_nif"])
+    prepared["_master_nif"] = _clean_text(df["empresa_nif_master"])
+    effective_nif = prepared["_master_nif"].combine_first(_clean_text(df["nif"]))
     # `0` o `*****0413**` no identifican a nadie: como clave juntaban licitadores
     # distintos en un competidor. Fuera antes de la clave y del SQL de identidad,
     # cuya lista de placeholders es literal y no ve el enmascarado.
@@ -288,15 +272,7 @@ def _prepare_company_identity(df: pd.DataFrame) -> pd.DataFrame:
     prepared["_nif_key"] = _normalise_nif_keys(effective_nif)
     prepared["_corporate_group_name"] = _corporate_group_name(prepared)
 
-    empresa_id_values = (
-        prepared["empresa_id"]
-        if "empresa_id" in prepared.columns
-        else pd.Series(pd.NA, index=prepared.index, dtype="Int64")
-    )
-    prepared["_empresa_id_key"] = pd.to_numeric(
-        empresa_id_values,
-        errors="coerce",
-    ).astype("Int64")
+    prepared["_empresa_id_key"] = pd.to_numeric(df["empresa_id"], errors="coerce").astype("Int64")
     prepared[_GROUP_KEY] = pd.Categorical(
         _sql_identity_keys(prepared, effective_name, effective_nif)
     )
@@ -305,45 +281,11 @@ def _prepare_company_identity(df: pd.DataFrame) -> pd.DataFrame:
     prepared["empresa"] = (
         prepared[_GROUP_KEY].astype("string").map(name_map).fillna("Empresa sin identificar")
     )
-    return prepared.drop(
-        columns=[
-            "_master_name",
-            "_raw_nif",
-            "_corporate_group_name",
-        ]
-    )
-
-
-def _identity_summary(df: pd.DataFrame) -> pd.DataFrame:
-    """Return traceability metadata once per analytical competitor group."""
-    summary = (
-        df.groupby(_GROUP_KEY, sort=False, observed=True)
-        .agg(
-            empresa_ids=("_empresa_id_key", _unique_ints),
-            nifs=("_nif_key", _unique_strings),
-            nombres_variantes=("_raw_name", _unique_strings),
-            master_nifs=("_master_nif", _unique_strings),
-        )
-        .reset_index()
-    )
-    summary["empresa_id"] = summary["empresa_ids"].map(
-        lambda values: values[0] if len(values) == 1 else None
-    )
-    single_nif = summary["nifs"].str.len().eq(1)
-    # combine_first y no fillna: sin ningún maestro la columna sale float64 y
-    # pandas 4 dejará de aceptar rellenarla con texto.
-    preferred_nif = summary["master_nifs"].str[0].combine_first(summary["nifs"].str[0])
-    summary["nif"] = preferred_nif.where(single_nif)
-    summary["es_agrupacion"] = (
-        summary["empresa_ids"].str.len().gt(1)
-        | summary["nifs"].str.len().gt(1)
-        | summary["nombres_variantes"].str.len().gt(1)
-    )
-    return summary.drop(columns=["master_nifs"])
+    return prepared.drop(columns=["_master_name", "_corporate_group_name"])
 
 
 def cargar_adjudicaciones_resueltas(
-    *, ccaa: str | None = None, tecnologia: str | None = None, cpv: str | None = None
+    *, ccaa: str | None = None, cpv: str | None = None
 ) -> tuple[pd.DataFrame, bool]:
     """Adjudicaciones del segmento **con la identidad de empresa resuelta**, y si se truncó.
 
@@ -355,7 +297,7 @@ def cargar_adjudicaciones_resueltas(
     ``cpv`` es un prefijo y se aplica en SQL, antes del tope de filas. El
     segundo elemento es la misma señal de truncado que ``CompetitorResult``.
     """
-    df, truncado = _load_df(CompetitorFilters(ccaa=ccaa, tecnologia=tecnologia), cpv_prefijo=cpv)
+    df, truncado = _load_df(CompetitorFilters(ccaa=ccaa), cpv_prefijo=cpv)
     if df.empty:
         return df, truncado
 
@@ -365,16 +307,15 @@ def cargar_adjudicaciones_resueltas(
     # e `id` mientras la identidad resuelta se llama `_competitor_key` y el
     # nombre preferido `empresa`. Traducir aquí, en el borde, evita que dos
     # módulos discutan sobre cómo se llama la misma columna.
-    adaptado = df.copy()
-    adaptado["empresa_key"] = adaptado[_GROUP_KEY].astype("string")
-    adaptado["nombre_canonico"] = adaptado["empresa"]
-    # `id` sólo se usa para contar filas; la clave del expediente sirve y no
-    # obliga a proyectar la primaria de `adjudicaciones`.
-    adaptado["id"] = adaptado["licitacion_id"]
-    # `es_ute` no es una columna de la tabla: se deduce del nombre del
-    # adjudicatario, que es de donde `build_partnership_graph` ya la saca.
-    adaptado["es_ute"] = _optional_text_column(adaptado, "nombre").apply(
-        lambda n: len(parse_ute_members(n)) >= 2
+    adaptado = df.assign(
+        empresa_key=df[_GROUP_KEY].astype("string"),
+        nombre_canonico=df["empresa"],
+        # `id` sólo se usa para contar filas; la clave del expediente sirve y no
+        # obliga a proyectar la primaria de `adjudicaciones`.
+        id=df["licitacion_id"],
+        # `es_ute` no es una columna de la tabla: se deduce del nombre del
+        # adjudicatario, que es de donde `build_partnership_graph` ya la saca.
+        es_ute=_clean_text(df["nombre"]).apply(lambda n: len(parse_ute_members(n)) >= 2),
     )
     return adaptado, truncado
 
@@ -406,135 +347,17 @@ def _load_df(
         cpv_prefijo=cpv_prefijo,
     )
     truncado = len(rows) >= LIMITE_COMPETIDORES
-    df = pd.DataFrame(rows)
-    if not df.empty:
-        if "fecha_adjudicacion" in df.columns:
-            df["fecha_adjudicacion"] = pd.to_datetime(
-                df["fecha_adjudicacion"],
-                errors="coerce",
-                utc=True,
-            )
-        df["importe"] = pd.to_numeric(
-            df.get(
-                "importe_adjudicado",
-                df.get("importe_adjudicacion", df.get("importe", pd.Series(dtype=float))),
-            ),
-            errors="coerce",
-        )
-        # Una sola clave analítica combina maestro, CIF y nombre normalizados.
-        df = _prepare_company_identity(df)
-    return df, truncado
+    if not rows:
+        return pd.DataFrame(), truncado
+    df = pd.DataFrame(rows, columns=_COLUMNAS)
+    df["fecha_adjudicacion"] = pd.to_datetime(df["fecha_adjudicacion"], errors="coerce", utc=True)
+    df["importe"] = pd.to_numeric(df["importe_adjudicado"], errors="coerce")
+    # Una sola clave analítica combina maestro, CIF y nombre normalizados.
+    return _prepare_company_identity(df), truncado
 
 
-def _compute_hhi(shares: pd.Series) -> float:
-    """Herfindahl-Hirschman Index from market share percentages (0-10000)."""
-    return float((shares**2).sum())
-
-
-@dataclass(frozen=True, slots=True)
-class _ResumenIdentidad:
-    """Trazabilidad resuelta para un grupo analítico de competidor."""
-
-    empresa_id: int | None
-    nif: str | None
-    empresa_ids: list[int]
-    nifs: list[str]
-    nombres_variantes: list[str]
-    es_agrupacion: bool
-
-
-@dataclass(frozen=True, slots=True)
-class _MetricasEmpresas:
-    """Métricas agregadas por empresa y cobertura de ofertas del ámbito."""
-
-    active_years: dict[str, int]
-    baja_media: dict[str, float]
-    n_organos: dict[str, int]
-    ofertas_medias: dict[str, float]
-    pct_monopolio: dict[str, float]
-    pct_top_organo: dict[str, float]
-    ultima: dict[str, str]
-    pct_oferta_unica: float
-    cobertura_ofertas_pct: float | None
-
-
-@dataclass(frozen=True, slots=True)
-class _VisualizacionesCompetidores:
-    """Series exclusivas de gráficos (scatter, heatmap CCAA y estacionalidad)."""
-
-    scatter_data: list[ScatterPoint] = field(default_factory=list)
-    heatmap_ccaa: list[HeatmapCcaaCell] = field(default_factory=list)
-    estacionalidad: list[EstacionalidadEntry] = field(default_factory=list)
-
-
-def _mapa_identidad(df: pd.DataFrame) -> dict[str, _ResumenIdentidad]:
-    """Construye el mapa de trazabilidad por ``_GROUP_KEY``."""
-    summary = _identity_summary(df)
-    cols = summary[
-        [
-            _GROUP_KEY,
-            "empresa_id",
-            "nif",
-            "empresa_ids",
-            "nifs",
-            "nombres_variantes",
-            "es_agrupacion",
-        ]
-    ]
-    mapa: dict[str, _ResumenIdentidad] = {}
-    for group_key, rep_id, rep_nif, emp_ids, nifs, variantes, es_agrup in cols.itertuples(
-        index=False, name=None
-    ):
-        mapa[str(group_key)] = _ResumenIdentidad(
-            empresa_id=int(rep_id) if pd.notna(rep_id) else None,
-            nif=str(rep_nif) if pd.notna(rep_nif) else None,
-            empresa_ids=[int(v) for v in emp_ids],
-            nifs=[str(v) for v in nifs],
-            nombres_variantes=[str(v) for v in variantes],
-            es_agrupacion=bool(es_agrup),
-        )
-    return mapa
-
-
-def _agregar_competidores(df: pd.DataFrame) -> tuple[pd.DataFrame, float]:
-    """Agrupa adjudicaciones por competidor, ordena y calcula cuotas."""
-    g = (
-        df.groupby(_GROUP_KEY, sort=False, observed=True)
-        .agg(
-            empresa=("empresa", "first"),
-            count=(_GROUP_KEY, "count"),
-            importe=("importe", "sum"),
-        )
-        .sort_values(["count", "importe"], ascending=False)
-        .reset_index()
-    )
-    total_importe = float(g["importe"].sum(skipna=True))
-    # El `or 1.0` solo protege la división: devolverlo decía «1 €» de mercado.
-    g["cuota"] = g["importe"] / (total_importe or 1.0) * 100
-    return g, total_importe
-
-
-def _calcular_actividad_temporal(df: pd.DataFrame) -> tuple[dict[str, int], dict[str, str]]:
-    """Años distintos con actividad y última fecha de adjudicación por empresa."""
-    if "fecha_adjudicacion" not in df.columns:
-        return {}, {}
-    active_years: dict[str, int] = {}
-    dated = df.dropna(subset=["fecha_adjudicacion"]).copy()
-    if not dated.empty:
-        dated["_activity_year"] = dated["fecha_adjudicacion"].dt.year
-        active_years = {
-            str(key): max(int(value), 1)
-            for key, value in dated.groupby(_GROUP_KEY, observed=True)["_activity_year"]
-            .nunique()
-            .items()
-        }
-    last_dates = df.groupby(_GROUP_KEY, observed=True)["fecha_adjudicacion"].max().dropna()
-    ultima_map = {str(key): str(value.strftime("%Y-%m-%d")) for key, value in last_dates.items()}
-    return active_years, ultima_map
-
-
-def _calcular_baja_por_empresa(df: pd.DataFrame) -> dict[str, float]:
-    """Baja media por empresa sobre el presupuesto efectivo (``VALID_PAIR_LOTE``).
+def _baja(df: pd.DataFrame) -> pd.Series:
+    """Baja de cada fila (%) sobre el presupuesto efectivo (``VALID_PAIR_LOTE``).
 
     Denominador = presupuesto REAL de cada fila (el del lote si lo tiene,
     v65_lotes) vía ``presupuesto_efectivo``, no ``l.importe`` del expediente
@@ -547,222 +370,77 @@ def _calcular_baja_por_empresa(df: pd.DataFrame) -> dict[str, float]:
     (87.095 € sobre un lote de 100 €) hundía la media de una empresa con 1.600
     adjudicaciones a -1.692 %.
     """
-    if "importe_adjudicado" not in df.columns or "presupuesto_efectivo" not in df.columns:
-        return {}
-    adj_col = df.get("importe_adjudicado")
-    lic_col = df.get("presupuesto_efectivo")
-    if adj_col is None or lic_col is None:
-        return {}
-    imp_adj = pd.to_numeric(adj_col, errors="coerce")
-    imp_lic = pd.to_numeric(lic_col, errors="coerce")
-    df_baja = df.copy()
-    df_baja["_baja"] = ((1 - imp_adj / imp_lic) * 100).where(
+    imp_adj = df["importe"]
+    imp_lic = pd.to_numeric(df["presupuesto_efectivo"], errors="coerce")
+    return ((1 - imp_adj / imp_lic) * 100).where(
         (imp_lic > 0) & (imp_adj > 0) & (imp_adj <= imp_lic * TOLERANCIA_SOBRECOSTE)
     )
-    baja_means = df_baja.groupby(_GROUP_KEY, observed=True)["_baja"].mean()
-    return {str(k): float(v) for k, v in baja_means.items() if pd.notna(v)}
 
 
-def _calcular_organos_por_empresa(df: pd.DataFrame) -> tuple[dict[str, int], dict[str, float]]:
-    """Nº de órganos distintos y concentración en el primer órgano por empresa."""
-    if "organo_contratacion" not in df.columns:
-        return {}, {}
-    n_organos_map = {
-        str(k): int(v)
-        for k, v in df.groupby(_GROUP_KEY, observed=True)["organo_contratacion"].nunique().items()
-    }
-    pct_top_organo_map: dict[str, float] = {}
-    organ_rows = df.dropna(subset=["organo_contratacion"])
-    organ_counts = organ_rows.groupby([_GROUP_KEY, "organo_contratacion"], observed=True).size()
-    if not organ_counts.empty:
-        top_organ = organ_counts.groupby(level=0, observed=True).max()
-        group_sizes = df.groupby(_GROUP_KEY, observed=True).size()
-        pct_top_organo_map = {
-            str(key): float(value)
-            for key, value in (top_organ / group_sizes * 100).dropna().items()
-        }
-    return n_organos_map, pct_top_organo_map
+def _con_ofertas(df: pd.DataFrame) -> pd.Series:
+    """Ofertas de cada licitación distinta de ``df`` que reporta el dato."""
+    return df.drop_duplicates("licitacion_id")["_ofertas_licitacion"].dropna()
 
 
-def _calcular_ofertas_y_monopolio(
-    df: pd.DataFrame,
-) -> tuple[dict[str, float], dict[str, float], float, float | None]:
-    """Ofertas medias, % monopolio por empresa, % oferta única global y cobertura.
-
-    Señal de "oferta única" basada en el número REAL de ofertantes
-    (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
-    ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
-    distintos por licitación da ~1 siempre y no mide competencia. Solo se
-    consideran licitaciones que reportan el dato (cobertura parcial según fuente).
-    """
-    if "n_ofertas_recibidas" not in df.columns:
-        return {}, {}, 0.0, None
-    ofertas_num = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
-    df_of = df.assign(_ofertas=ofertas_num)
-    ofertas_map = {
-        str(k): float(v)
-        for k, v in df_of.groupby(_GROUP_KEY, observed=True)["_ofertas"].mean().items()
-        if pd.notna(v)
-    }
-
-    lic_id_col = "id_externo" if "id_externo" in df.columns else "licitacion_id"
-    if lic_id_col not in df.columns:
-        return ofertas_map, {}, 0.0, None
-
-    per_lic = df_of.dropna(subset=["_ofertas"])
-    ofertas_por_lic = per_lic.groupby(lic_id_col)["_ofertas"].max()
-    lics_con_ofertas = set(ofertas_por_lic.index)
-    single_bid_lics = set(ofertas_por_lic[ofertas_por_lic <= 1].index)
-    # Misma base que el porcentaje: licitaciones distintas, no filas.
-    lics_ambito = int(df[lic_id_col].nunique())
-    cobertura_ofertas = (len(lics_con_ofertas) / lics_ambito * 100) if lics_ambito else None
-
-    pct_monopolio_map: dict[str, float] = {}
-    if lics_con_ofertas:
-        covered = df[df[lic_id_col].isin(lics_con_ofertas)]
-        covered_counts = covered.groupby(_GROUP_KEY, observed=True)[lic_id_col].nunique()
-        single_counts = (
-            covered[covered[lic_id_col].isin(single_bid_lics)]
-            .groupby(_GROUP_KEY, observed=True)[lic_id_col]
-            .nunique()
-            .reindex(covered_counts.index, fill_value=0)
-        )
-        pct_monopolio_map = {
-            str(key): float(value) for key, value in (single_counts / covered_counts * 100).items()
-        }
-
-    total_lics = len(lics_con_ofertas)
-    pct_unica = (len(single_bid_lics) / total_lics * 100) if total_lics else 0.0
-    return ofertas_map, pct_monopolio_map, pct_unica, cobertura_ofertas
-
-
-def _calcular_metricas_empresas(df: pd.DataFrame) -> _MetricasEmpresas:
-    """Agrupa las métricas por empresa y la cobertura de ofertas del ámbito."""
-    active_years, ultima_map = _calcular_actividad_temporal(df)
-    baja_by_empresa = _calcular_baja_por_empresa(df)
-    n_organos_map, pct_top_organo_map = _calcular_organos_por_empresa(df)
-    ofertas_map, pct_monopolio_map, pct_unica, cobertura_ofertas = _calcular_ofertas_y_monopolio(df)
-    return _MetricasEmpresas(
-        active_years=active_years,
-        baja_media=baja_by_empresa,
-        n_organos=n_organos_map,
-        ofertas_medias=ofertas_map,
-        pct_monopolio=pct_monopolio_map,
-        pct_top_organo=pct_top_organo_map,
-        ultima=ultima_map,
-        pct_oferta_unica=pct_unica,
-        cobertura_ofertas_pct=cobertura_ofertas,
+def _entrada(grupo: pd.DataFrame, cuota: float) -> CompetitorEntry:
+    """Fila del ranking de un competidor, a partir de sus adjudicaciones."""
+    count, importe = len(grupo), float(grupo["importe"].sum())
+    empresa_ids = _unique_ints(grupo["_empresa_id_key"])
+    nifs = _unique_strings(grupo["_nif_key"])
+    variantes = _unique_strings(grupo["_raw_name"])
+    fechas = grupo["fecha_adjudicacion"].dropna()
+    por_organo = grupo["organo_contratacion"].value_counts()
+    baja_media, ofertas_medias = grupo["_baja"].mean(), grupo["_ofertas"].mean()
+    con_ofertas = _con_ofertas(grupo)
+    return CompetitorEntry(
+        nombre=str(grupo["empresa"].iloc[0]),
+        count=count,
+        importe=importe,
+        cuota=cuota,
+        empresa_id=empresa_ids[0] if len(empresa_ids) == 1 else None,
+        nif=[*_unique_strings(grupo["_master_nif"]), *nifs][0] if len(nifs) == 1 else None,
+        empresa_ids=empresa_ids,
+        nifs=nifs,
+        nombres_variantes=variantes,
+        es_agrupacion=max(len(empresa_ids), len(nifs), len(variantes)) > 1,
+        contratos_por_anio=count / max(fechas.dt.year.nunique(), 1),
+        importe_medio=importe / count,
+        baja_media=float(baja_media) if pd.notna(baja_media) else None,
+        n_organos=len(por_organo),
+        ofertas_medias=float(ofertas_medias) if pd.notna(ofertas_medias) else None,
+        pct_monopolio=float((con_ofertas <= 1).mean() * 100) if len(con_ofertas) else None,
+        pct_top_organo=float(por_organo.max() / count * 100) if len(por_organo) else 0.0,
+        ultima=fechas.max().strftime("%Y-%m-%d") if len(fechas) else None,
     )
 
 
-def _construir_entradas(
-    top_df: pd.DataFrame,
-    identity_by_group: Mapping[str, _ResumenIdentidad],
-    metricas: _MetricasEmpresas,
-) -> list[CompetitorEntry]:
-    """Ensambla las filas tabulares del ranking de competidores."""
-    entries: list[CompetitorEntry] = []
-    entry_columns = top_df[[_GROUP_KEY, "empresa", "count", "importe", "cuota"]]
-    for group_key, empresa, count, importe, cuota in entry_columns.itertuples(
-        index=False, name=None
-    ):
-        key = str(group_key)
-        identity = identity_by_group.get(key)
-        entries.append(
-            CompetitorEntry(
-                nombre=str(empresa),
-                count=int(count),
-                importe=float(importe or 0),
-                cuota=float(cuota),
-                empresa_id=identity.empresa_id if identity else None,
-                nif=identity.nif if identity else None,
-                empresa_ids=list(identity.empresa_ids) if identity else [],
-                nifs=list(identity.nifs) if identity else [],
-                nombres_variantes=list(identity.nombres_variantes) if identity else [],
-                es_agrupacion=identity.es_agrupacion if identity else False,
-                contratos_por_anio=float(count) / metricas.active_years.get(key, 1),
-                importe_medio=float(importe or 0) / max(int(count), 1),
-                baja_media=metricas.baja_media.get(key),
-                n_organos=int(metricas.n_organos.get(key, 0)),
-                ofertas_medias=metricas.ofertas_medias.get(key),
-                pct_monopolio=metricas.pct_monopolio.get(key),
-                pct_top_organo=metricas.pct_top_organo.get(key, 0.0),
-                ultima=metricas.ultima.get(key),
-            )
-        )
-    return entries
-
-
-def _calcular_pct_pyme(df: pd.DataFrame) -> float:
-    """Porcentaje de adjudicaciones a PYMEs en el ámbito."""
-    if "es_pyme" not in df.columns or df.empty:
-        return 0.0
-    pyme_vals = pd.to_numeric(df["es_pyme"], errors="coerce").fillna(0)
-    return float(pyme_vals.astype(bool).sum() / len(df) * 100)
-
-
-def _calcular_visualizaciones(
-    df: pd.DataFrame,
-    top_df: pd.DataFrame,
-    n_organos_map: Mapping[str, int],
-) -> _VisualizacionesCompetidores:
-    """Calcula scatter, heatmap CCAA x empresa y estacionalidad mensual."""
-    scatter_data = [
-        ScatterPoint(
-            nombre=str(empresa),
-            ticket_medio=float(importe or 0) / max(int(count), 1),
-            n_organos=int(n_organos_map.get(str(group_key), 1)),
-        )
-        for group_key, empresa, count, importe in top_df[
-            [_GROUP_KEY, "empresa", "count", "importe"]
-        ].itertuples(index=False, name=None)
+def _calcular_visualizaciones(result: CompetitorResult, df: pd.DataFrame, top: pd.Index) -> None:
+    """Rellena scatter, heatmap CCAA x empresa y estacionalidad mensual."""
+    result.scatter_data = [
+        ScatterPoint(nombre=e.nombre, ticket_medio=e.importe_medio, n_organos=e.n_organos)
+        for e in result.competitors
     ]
-
     # Desglose CCAA x empresa para las empresas listadas (``filters.limit``).
     # El heatmap del front muestra su propio top 10, pero el drill-down de
     # cualquier competidor de la tabla necesita su desglose: limitar a 10 aquí
     # dejaba vacío el panel de detalle para las posiciones 11..N.
-    heatmap_ccaa: list[HeatmapCcaaCell] = []
-    if "ccaa" in df.columns:
-        hm_df = df[df[_GROUP_KEY].isin(top_df[_GROUP_KEY])]
-        hm_counts = (
-            hm_df.groupby(["ccaa", _GROUP_KEY], observed=True)
-            .agg(empresa=("empresa", "first"), count=(_GROUP_KEY, "count"))
-            .reset_index()
-        )
-        heatmap_ccaa = [
-            HeatmapCcaaCell(ccaa=str(ccaa), empresa=str(empresa), count=int(count))
-            for ccaa, empresa, count in hm_counts[["ccaa", "empresa", "count"]].itertuples(
-                index=False, name=None
-            )
-        ]
-
-    estacionalidad: list[EstacionalidadEntry] = []
-    if "fecha_adjudicacion" in df.columns:
-        monthly = df.dropna(subset=["fecha_adjudicacion"]).copy()
-        if not monthly.empty:
-            monthly["_mes"] = monthly["fecha_adjudicacion"].dt.month
-            agg_m = (
-                monthly.groupby("_mes")
-                .agg(_count=(_GROUP_KEY, "count"), _importe=("importe", "sum"))
-                .reset_index()
-            )
-            estacionalidad = [
-                EstacionalidadEntry(
-                    mes=int(month),
-                    count=int(count),
-                    importe=float(importe or 0),
-                )
-                for month, count, importe in agg_m[["_mes", "_count", "_importe"]].itertuples(
-                    index=False, name=None
-                )
-            ]
-
-    return _VisualizacionesCompetidores(
-        scatter_data=scatter_data,
-        heatmap_ccaa=heatmap_ccaa,
-        estacionalidad=estacionalidad,
+    por_ccaa = (
+        df[df[_GROUP_KEY].isin(top)]
+        .groupby(["ccaa", _GROUP_KEY], observed=True)
+        .agg(empresa=("empresa", "first"), count=(_GROUP_KEY, "count"))
+        .reset_index("ccaa")
     )
+    result.heatmap_ccaa = [
+        HeatmapCcaaCell.model_validate(celda) for celda in por_ccaa.to_dict("records")
+    ]
+    por_mes = (
+        df.groupby(df["fecha_adjudicacion"].dt.month.rename("mes"))
+        .agg(count=(_GROUP_KEY, "count"), importe=("importe", "sum"))
+        .reset_index()
+    )
+    result.estacionalidad = [
+        EstacionalidadEntry.model_validate(mes) for mes in por_mes.to_dict("records")
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -800,39 +478,48 @@ def _calcular_competidores(
     log.info("analytics_competitors_start", filters=filters.model_dump(exclude_none=True))
     df, truncado = _load_df(filters)
 
-    if df.empty or "empresa" not in df.columns:
+    if df.empty:
         log.info("analytics_competitors_done", total=0, truncado=truncado)
         return CompetitorResult(truncado=truncado)
 
-    total = len(df)
-    identity_by_group = _mapa_identidad(df)
-    g, total_importe = _agregar_competidores(df)
-    top_df = g.head(filters.limit)
-    metricas = _calcular_metricas_empresas(df)
-    entries = _construir_entradas(top_df, identity_by_group, metricas)
-    hhi = _compute_hhi(g["cuota"])
-    pct_pyme = _calcular_pct_pyme(df)
-    visualizaciones = (
-        _calcular_visualizaciones(df, top_df, metricas.n_organos)
-        if incluir_graficos
-        else _VisualizacionesCompetidores()
+    # Señal de "oferta única" basada en el número REAL de ofertantes
+    # (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
+    # ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
+    # distintos por licitación da ~1 siempre y no mide competencia. Solo se
+    # consideran licitaciones que reportan el dato (cobertura parcial según fuente).
+    df["_ofertas"] = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
+    df["_ofertas_licitacion"] = df.groupby("licitacion_id")["_ofertas"].transform("max")
+    df["_baja"] = _baja(df)
+    con_ofertas = _con_ofertas(df)
+
+    ranking = (
+        df.groupby(_GROUP_KEY, sort=False, observed=True)
+        .agg(count=(_GROUP_KEY, "count"), importe=("importe", "sum"))
+        .sort_values(["count", "importe"], ascending=False)
     )
+    importe_total = float(ranking["importe"].sum())
+    # El `or 1.0` solo protege la división: devolverlo decía «1 €» de mercado.
+    cuotas = ranking["importe"] / (importe_total or 1.0) * 100
+    top = ranking.index[: filters.limit]
+    grupos = df[df[_GROUP_KEY].isin(top)].groupby(_GROUP_KEY, observed=True)
 
     result = CompetitorResult(
-        competitors=entries,
-        hhi=hhi,
-        pct_oferta_unica=metricas.pct_oferta_unica,
-        cobertura_ofertas_pct=metricas.cobertura_ofertas_pct,
-        total_adjudicaciones=total,
-        total_empresas=len(g),
-        importe_total=total_importe,
-        scatter_data=visualizaciones.scatter_data,
-        heatmap_ccaa=visualizaciones.heatmap_ccaa,
-        pct_pyme=pct_pyme,
-        estacionalidad=visualizaciones.estacionalidad,
+        competitors=[_entrada(grupos.get_group(key), float(cuotas[key])) for key in top],
+        hhi=float((cuotas**2).sum()),
+        pct_oferta_unica=float((con_ofertas <= 1).mean() * 100) if len(con_ofertas) else 0.0,
+        # Misma base que el porcentaje: licitaciones distintas, no filas.
+        cobertura_ofertas_pct=len(con_ofertas) / df["licitacion_id"].nunique() * 100,
+        total_adjudicaciones=len(df),
+        total_empresas=len(ranking),
+        importe_total=importe_total,
+        pct_pyme=float(
+            pd.to_numeric(df["es_pyme"], errors="coerce").fillna(0).astype(bool).mean() * 100
+        ),
         truncado=truncado,
     )
-    log.info("analytics_competitors_done", total=total, hhi=hhi, truncado=truncado)
+    if incluir_graficos:
+        _calcular_visualizaciones(result, df, top)
+    log.info("analytics_competitors_done", total=len(df), hhi=result.hhi, truncado=truncado)
     return result
 
 

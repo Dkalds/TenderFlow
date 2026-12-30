@@ -28,10 +28,15 @@ import { CosteMargenPanel } from "@/components/pursuits/coste-margen";
 const CON_COSTE = respuestaDeContrato("/api/v1/pursuits/{pursuit_id}/costes");
 const VACIO: CosteOferta = { ...CON_COSTE, lineas: [], resumen: null, margenes: [] };
 
-const montar = () => render(<CosteMargenPanel pursuitId={4} licitacionId="LIC-1" />);
+const montar = (coste: CosteOferta | null = CON_COSTE) => {
+  h.coste = coste;
+  return render(<CosteMargenPanel pursuitId={4} licitacionId="LIC-1" />);
+};
+const escribir = (campo: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(campo), { target: { value } });
+const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
-  h.coste = VACIO;
   h.error = null;
   h.escribe = true;
   h.guardar.mockReset();
@@ -39,25 +44,21 @@ beforeEach(() => {
 });
 
 describe("CosteMargenPanel", () => {
-  it("sin líneas dice que falta el coste y no enseña margen", () => {
-    montar();
+  it("sin líneas pide el coste: un perfil del pliego entra con sus horas y no se guarda hasta ponérselo", () => {
+    montar(VACIO);
     expect(screen.getByText("Falta el coste de la oferta")).toBeInTheDocument();
     expect(screen.queryByText("Margen de tu oferta prevista")).not.toBeInTheDocument();
-  });
-
-  it("un perfil del pliego entra con sus horas y sin coste, y no se guarda hasta ponerlo", () => {
-    montar();
     expect(screen.getByText(/tarifa máxima 62,5 €\/h/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Añadir Consultor SAP al coste" }));
+    pulsar("Añadir Consultor SAP al coste");
     expect(screen.getByLabelText("Cantidad")).toHaveValue("1500");
     expect(screen.getByLabelText("Coste unitario (€)")).toHaveValue("");
 
-    fireEvent.click(screen.getByRole("button", { name: "Guardar coste" }));
+    pulsar("Guardar coste");
     expect(h.guardar).not.toHaveBeenCalled();
     expect(screen.getByText("Falta el coste.")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Coste unitario (€)"), { target: { value: "37,13" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar coste" }));
+    escribir("Coste unitario (€)", "37,13");
+    pulsar("Guardar coste");
     expect(h.guardar.mock.calls[0][0]).toEqual({
       expected_version: 3,
       lineas: [{ categoria: "personal", concepto: "Consultor SAP (horas)", cantidad: 1500, coste_unitario_eur: 37.13 }],
@@ -65,17 +66,16 @@ describe("CosteMargenPanel", () => {
   });
 
   it("la cita del perfil abre su página", () => {
-    montar();
-    fireEvent.click(screen.getByRole("button", { name: /Ver la cita de Consultor SAP/ }));
+    montar(VACIO);
+    pulsar(/Ver la cita de Consultor SAP/);
     expect(screen.getByText("página abierta 12")).toBeInTheDocument();
   });
 
   it("los indirectos se mandan como porcentaje", () => {
-    h.coste = CON_COSTE;
     montar();
-    fireEvent.click(screen.getByRole("button", { name: "Añadir indirectos en %" }));
-    fireEvent.change(screen.getByLabelText("% sobre el coste directo"), { target: { value: "13,5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar coste" }));
+    pulsar("Añadir indirectos en %");
+    escribir("% sobre el coste directo", "13,5");
+    pulsar("Guardar coste");
     expect(h.guardar.mock.calls[0][0].lineas[1]).toEqual({
       categoria: "indirectos",
       concepto: "Gastos generales",
@@ -83,37 +83,24 @@ describe("CosteMargenPanel", () => {
     });
   });
 
-  it("enseña el margen de cada precio, con las pérdidas en negativo", () => {
-    h.coste = CON_COSTE;
+  it("enseña el margen de cada precio, sin IVA y con las pérdidas en negativo", () => {
     montar();
     const fila = within(screen.getByRole("table")).getByRole("row", { name: /Escenario competitivo/ });
     expect(fila).toHaveTextContent("-10.000 €");
     expect(fila).toHaveTextContent("-12,5%");
     expect(screen.getByText("Baja máxima sin perder: 10,0%")).toBeInTheDocument();
-  });
-
-  it("la baja máxima sin perder nunca se redondea hacia arriba", () => {
-    h.coste = { ...CON_COSTE, resumen: { ...CON_COSTE.resumen!, baja_equilibrio: 0.1286 } };
-    montar();
-    expect(screen.getByText("Baja máxima sin perder: 12,8%")).toBeInTheDocument();
-  });
-
-  it("dice que el precio del que sale el margen va sin IVA", () => {
-    h.coste = CON_COSTE;
-    montar();
     expect(screen.getByText(/ de 95\.000 € sin IVA$/)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Importe sin IVA" })).toBeInTheDocument();
   });
 
+  it("la baja máxima sin perder nunca se redondea hacia arriba", () => {
+    montar({ ...CON_COSTE, resumen: { ...CON_COSTE.resumen!, baja_equilibrio: 0.1286 } });
+    expect(screen.getByText("Baja máxima sin perder: 12,8%")).toBeInTheDocument();
+  });
+
   it.each([true, false])("con líneas pero sin coste directo dice que falta (escribe: %s)", (escribe) => {
-    h.coste = {
-      ...CON_COSTE,
-      lineas: [{ categoria: "indirectos", concepto: "Estructura", porcentaje: 13, importe_eur: 0 }],
-      resumen: null,
-      margenes: [],
-    };
     h.escribe = escribe;
-    montar();
+    montar({ ...VACIO, lineas: [{ categoria: "indirectos", concepto: "Estructura", porcentaje: 13, importe_eur: 0 }] });
     expect(screen.getByText("Falta el coste directo")).toBeInTheDocument();
     expect(screen.queryByText("Falta el coste de la oferta")).not.toBeInTheDocument();
     expect(screen.queryByText("Margen de tu oferta prevista")).not.toBeInTheDocument();
@@ -122,23 +109,21 @@ describe("CosteMargenPanel", () => {
   });
 
   it("al editar avisa de que las cifras son del último coste guardado", () => {
-    h.coste = CON_COSTE;
     montar();
     expect(screen.queryByText(/cambios sin guardar/)).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "1600" } });
+    escribir("Cantidad", "1600");
     expect(screen.getByText(/cambios sin guardar/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    pulsar("Descartar");
     expect(screen.getByLabelText("Cantidad")).toHaveValue("1500");
   });
 
   it("si otra persona guarda mientras editas, conserva lo tuyo y lo dice", () => {
-    h.coste = CON_COSTE;
     const { rerender } = montar();
-    fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "1600" } });
+    escribir("Cantidad", "1600");
     h.coste = { ...CON_COSTE, version: 4, lineas: [{ ...CON_COSTE.lineas![0], cantidad: 1700 }] };
     rerender(<CosteMargenPanel pursuitId={4} licitacionId="LIC-1" />);
     expect(screen.getByLabelText("Cantidad")).toHaveValue("1600");
-    fireEvent.click(screen.getByRole("button", { name: "Ver las suyas" }));
+    pulsar("Ver las suyas");
     expect(screen.getByLabelText("Cantidad")).toHaveValue("1700");
   });
 
@@ -147,17 +132,12 @@ describe("CosteMargenPanel", () => {
     ["desconocido", /no dice si el presupuesto/],
     ["sin_dato", /No consta el presupuesto/],
   ] as const)("con el presupuesto %s explica por qué no hay escenarios", (base, texto) => {
-    h.coste = {
-      ...CON_COSTE,
-      margenes: [],
-      presupuesto: { importe_eur: base === "sin_dato" ? null : 121_000, base, ambito: "expediente" },
-    };
-    montar();
+    const importe_eur = base === "sin_dato" ? null : 121_000;
+    montar({ ...CON_COSTE, margenes: [], presupuesto: { importe_eur, base, ambito: "expediente" } });
     expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
   it("el rol de solo lectura ve las líneas sin controles", () => {
-    h.coste = CON_COSTE;
     h.escribe = false;
     montar();
     expect(screen.getByText("Consultor SAP (horas)")).toBeInTheDocument();
@@ -165,32 +145,27 @@ describe("CosteMargenPanel", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("un fallo de carga se puede reintentar", () => {
-    h.coste = undefined;
+  it("un fallo de carga lo dice", () => {
     h.error = new Error("sin red");
-    montar();
+    montar(null);
     expect(screen.getByText("No se pudo cargar el coste de la oferta")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(h.refetch).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("cifra", () => {
-  it.each([
-    ["1500", 1500],
-    ["37,13", 37.13],
-    ["37.13", 37.13],
-    [" 8 ", 8],
-    ["1.500", null],
-    ["1.500,20", null],
-    ["-3", null],
-    ["", null],
-  ])("lee %j como %j", (texto, valor) => {
-    expect(cifra(texto, 2)).toBe(valor);
-  });
-
-  it("con tres decimales, «1.500» sigue siendo ambiguo y se rechaza", () => {
-    expect(cifra("1.500", 3)).toBeNull();
-    expect(cifra("13,125", 3)).toBe(13.125);
-  });
+it.each([
+  ["1500", 2, 1500],
+  ["37,13", 2, 37.13],
+  ["37.13", 2, 37.13],
+  [" 8 ", 2, 8],
+  ["1.500", 2, null],
+  ["1.500,20", 2, null],
+  ["-3", 2, null],
+  ["", 2, null],
+  // Con tres decimales, «1.500» sigue siendo ambiguo y se rechaza.
+  ["1.500", 3, null],
+  ["13,125", 3, 13.125],
+])("cifra lee %j con %i decimales como %j", (texto, decimales, valor) => {
+  expect(cifra(texto, decimales)).toBe(valor);
 });

@@ -31,27 +31,9 @@ def run_daily_pipeline(*, con_cierre: bool = True) -> dict[str, Any]:
             que el cierre ocurra tras los seis conectores. El default es
             ``True`` para que ningún caller pierda el cierre por omisión.
 
-    Ingiere con ``PlacspAtomConnector`` a través de ``run_connector``. El
-    flag ``PLACSP_CONNECTOR_ENABLED`` y el camino legacy (``update_daily``) se
-    retiraron el 2026-09-28, tras más de dos meses con el connector en
-    producción.
-
-    Returns:
-        Dict con ``ingestion_result``, ``steps`` y ``status``.
-
-    Raises:
-        RuntimeError: Solo si la ingesta falla con un status inesperado.
-            Los errores ya manejados en la ingesta (``error_fetch``,
-            ``error_persistencia``) no relanzarán excepción para evitar
-            doble-alerta — las notificaciones ya se enviaron dentro del pipeline.
-    """
-    return _run_daily_pipeline_connector(con_cierre=con_cierre)
-
-
-def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
-    """Implementación del carril diario usando PlacspAtomConnector (F2).
-
-    Mantiene el contrato que tenía el camino legacy (``update_daily``, retirado):
+    Ingiere con ``PlacspAtomConnector`` a través de ``run_connector`` y devuelve
+    ``ingestion_result``, ``steps`` y ``status``, con el contrato que tenía el
+    camino legacy (``update_daily``, retirado el 2026-09-28):
 
     - ``ingestion_result`` expone ``inserted``/``modified`` como **listas de
       id_externo** (el contrato que tenía ``process_daily``; ``_log_daily_summary``

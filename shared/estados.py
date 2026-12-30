@@ -135,12 +135,3 @@ def _forma_canonica(col: str, cerrados: str) -> str:
     ``NULL NOT IN (...)`` es ``NULL``, no ``TRUE``).
     """
     return f"({col} IS NULL OR {col} NOT IN ({cerrados}))"
-
-
-__all__ = [
-    "ESTADOS_CERRADOS",
-    "ESTADOS_PRE_LICITACION",
-    "abierta_core",
-    "abierta_sql",
-    "abierta_sql_marcadores",
-]

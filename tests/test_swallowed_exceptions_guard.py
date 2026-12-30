@@ -1,227 +1,81 @@
-"""Guardarraíl: ningún ``except`` amplio nuevo puede tragar el error en silencio.
+"""Guardarraíl: ningún ``except`` amplio de ``db/`` ni ``services/`` traga el error en silencio.
 
-Motivación
-----------
-El export GDPR de ``/me/data`` devolvía una lista vacía durante meses porque
-``WatchlistRepository.export_by_user_key`` consultaba una tabla inexistente y el
-``except Exception: return []`` que la envolvía convertía el fallo en un
-resultado indistinguible de "este usuario no tiene datos". Ningún log, ninguna
-métrica, ningún test lo señalaron: el bug se encontró leyendo el código.
+El export GDPR devolvía una lista vacía durante meses porque un ``except Exception:
+return []`` envolvía una consulta a una tabla inexistente. Tragar una excepción puede ser
+correcto; hacerlo sin dejar constancia, no. Ruff (``S110``) y bandit (``B110``) lo ignoran.
 
-Esa forma -- capturar ``Exception`` y devolver un valor de "no hay nada" sin
-dejar rastro -- es la que este test congela. No prohíbe tragar excepciones
-(hay sitios donde es correcto: persistencia best-effort, telemetría que nunca
-debe romper el camino principal); prohíbe hacerlo **sin dejar constancia**, que
-es lo que impide diagnosticar el fallo después.
-
-Ninguna herramienta del repo ve hoy esta clase: ``pyproject.toml`` ignora
-``S110`` (try-except-pass) y ``SIM105`` en ruff, y ``[tool.bandit] skips``
-incluye ``B110`` y ``B112``. Todas esas exenciones son deliberadas -- silenciar
-el ruido de los best-effort legítimos -- pero dejan el hueco sin cubrir.
-
-Heurística
-----------
-1. Se recorren ``db/**/*.py`` y ``services/**/*.py`` con ``ast``.
-2. De cada ``try`` se examina cada handler. Se considera **amplio** el que
-   captura ``Exception``/``BaseException`` o no declara tipo (``except:``).
-   Los handlers específicos (``except KeyError``) quedan fuera: capturar lo que
-   se espera es justamente el patrón correcto.
-3. Un handler amplio **deja constancia** si su cuerpo re-lanza (``raise``),
-   registra (``log``/``logger``/``logging``.*, ``print``, ``warnings.warn``),
-   alerta (``notify``) o reporta a Sentry (``capture_exception``). Si no hace
-   ninguna de esas cosas, es una violación.
-4. El identificador es ``ruta::qualname`` de la función contenedora (o
-   ``ruta::<module>`` para los ``try`` de nivel de módulo), igual que
-   ``tests/test_user_key_sql_isolation.py``. Una función con varios handlers
-   silenciosos aparece una sola vez.
-
-Como el resto de ratchets del repo (TID251, ``scripts/check_openapi_contract.py``),
-la allowlist **solo puede encoger**: el test falla tanto por violaciones nuevas
-sin listar como por entradas que ya no corresponden a nada.
-
-Limitaciones conocidas
-----------------------
-- Es un análisis estático de una sola función: si el handler llama a un helper
-  propio que sí loguea (``_report(exc)``), el test lo cuenta como silencioso.
-  Cuando pase, la entrada va a ``_LEGITIMATE_SILENT`` con esa explicación.
-- Un ``log.debug`` cuenta como constancia aunque en producción no se emita. Es
-  deliberado: el objetivo es que exista el punto de observación, y subir el
-  nivel es un cambio de una línea que este test no debe forzar.
-- ``db/alembic/`` queda fuera. Las migraciones son append-only (AGENTS.md §3.3):
-  congelar su forma no aporta -- no se pueden modificar -- y ensuciaría la
-  allowlist con entradas inmutables.
-- Granularidad por función, no por handler: si una función tiene cinco handlers
-  silenciosos y se arreglan cuatro, la entrada sigue siendo legítima. El ratchet
-  no lo detecta hasta que se arregla el último.
+Deja constancia el handler que relanza, registra (aunque sea ``debug``), alerta o reporta a
+Sentry **en su propio cuerpo**: un helper que loguee por él cuenta como silencio.
+``db/alembic/`` queda fuera porque las migraciones no se modifican.
 """
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-
-# Directorios escaneados. `db/alembic/` se excluye (ver "Limitaciones").
-_TARGET_DIRS: tuple[str, ...] = ("db", "services")
-_EXCLUDED_PARTS: frozenset[str] = frozenset({"alembic", "__pycache__"})
-
-# Nombres cuya invocación dentro del handler cuenta como "dejar constancia".
-_LOGGING_ATTRS: frozenset[str] = frozenset(
+_REPORTAN = frozenset({"print", "notify", "capture_exception", "capture"})
+#: Solo como método: una función suelta ``error()`` no registra nada.
+_REGISTRAN = frozenset(
     {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
 )
-_LOGGER_OBJECTS: frozenset[str] = frozenset({"log", "logger", "logging", "_log", "_logger"})
-_REPORTING_FUNCS: frozenset[str] = frozenset({"print", "notify", "capture_exception", "capture"})
+_LOGGERS = frozenset({"log", "logger", "logging", "_log", "_logger"})
 
 
-def _is_broad_handler(handler: ast.ExceptHandler) -> bool:
-    """``True`` si el handler captura Exception/BaseException o no declara tipo."""
+def _es_amplio(handler: ast.ExceptHandler) -> bool:
+    """Captura ``Exception``/``BaseException``, sueltas o en una tupla, o no declara tipo."""
     if handler.type is None:
         return True
-
-    def _names(node: ast.expr) -> Iterator[str]:
-        if isinstance(node, ast.Name):
-            yield node.id
-        elif isinstance(node, ast.Attribute):
-            yield node.attr
-        elif isinstance(node, ast.Tuple):
-            for elt in node.elts:
-                yield from _names(elt)
-
-    return any(name in {"Exception", "BaseException"} for name in _names(handler.type))
+    tipos = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return any(ast.unparse(t).split(".")[-1] in {"Exception", "BaseException"} for t in tipos)
 
 
-def _leaves_trace(handler: ast.ExceptHandler) -> bool:
-    """``True`` si el cuerpo del handler re-lanza, loguea, alerta o reporta."""
-    for node in ast.walk(ast.Module(body=handler.body, type_ignores=[])):
-        if isinstance(node, ast.Raise):
-            return True
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        if isinstance(func, ast.Attribute):
-            if func.attr in _LOGGING_ATTRS:
+def _deja_constancia(handler: ast.ExceptHandler) -> bool:
+    for sentencia in handler.body:
+        for nodo in ast.walk(sentencia):
+            if isinstance(nodo, ast.Raise):
                 return True
-            # `observability.notify(...)`, `sentry_sdk.capture_exception(...)`
-            if func.attr in _REPORTING_FUNCS:
-                return True
-            if isinstance(func.value, ast.Name) and func.value.id in _LOGGER_OBJECTS:
-                return True
-        elif isinstance(func, ast.Name) and func.id in _REPORTING_FUNCS:
-            return True
+            if isinstance(nodo, ast.Call):
+                *objeto, funcion = ast.unparse(nodo.func).split(".")
+                if funcion in _REPORTAN or (objeto and funcion in _REGISTRAN):
+                    return True
+                if len(objeto) == 1 and objeto[0] in _LOGGERS:
+                    return True
     return False
-
-
-def _own_nodes(node: ast.AST) -> Iterator[ast.AST]:
-    """Nodos del cuerpo propio de ``node``, sin descender a funciones ni clases
-    anidadas (esas se escanean aparte, con su propio qualname)."""
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            continue
-        yield child
-        yield from _own_nodes(child)
-
-
-def _iter_scopes(node: ast.AST, prefix: str = "") -> Iterator[tuple[str, ast.AST]]:
-    """Produce ``(qualname, nodo)`` de cada función o método, incluyendo
-    anidadas, con el qualname punteado."""
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.ClassDef):
-            yield from _iter_scopes(child, prefix=f"{prefix}{child.name}.")
-        elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-            qualname = f"{prefix}{child.name}"
-            yield qualname, child
-            yield from _iter_scopes(child, prefix=f"{qualname}.")
-
-
-def _has_silent_handler(scope: ast.AST) -> bool:
-    for node in _own_nodes(scope):
-        if not isinstance(node, ast.Try):
-            continue
-        for handler in node.handlers:
-            if _is_broad_handler(handler) and not _leaves_trace(handler):
-                return True
-    return False
-
-
-def _scan_file(path: Path) -> set[str]:
-    """Identificadores ``ruta::qualname`` con al menos un handler amplio mudo."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    rel = path.relative_to(_REPO_ROOT).as_posix()
-
-    violations: set[str] = set()
-    if _has_silent_handler(tree):
-        violations.add(f"{rel}::<module>")
-    for qualname, scope in _iter_scopes(tree):
-        if _has_silent_handler(scope):
-            violations.add(f"{rel}::{qualname}")
-    return violations
-
-
-def _target_files() -> list[Path]:
-    files: list[Path] = []
-    for directory in _TARGET_DIRS:
-        for path in sorted((_REPO_ROOT / directory).rglob("*.py")):
-            if _EXCLUDED_PARTS & set(path.parts):
-                continue
-            files.append(path)
-    return files
-
-
-def _scan_files(paths: list[Path]) -> set[str]:
-    found: set[str] = set()
-    for path in paths:
-        found |= _scan_file(path)
-    return found
-
-
-# ── Allowlist: SOLO puede encoger ───────────────────────────────────────────
-#
-#   _LEGITIMATE_SILENT: sitios donde tragar sin log es la decisión correcta y
-#   se espera que permanezcan. Cada entrada explica por qué.
-#
-#   _GRANDFATHERED_PENDING_FIX: el censo de lo que ya existía cuando se
-#   introdujo este test. No son decisiones de diseño: son puntos ciegos que
-#   deberían ganar un `log.warning(..., exc_info=True)` cuando se toque el
-#   módulo. Arreglarlos en bloque sería un cambio de runtime enorme y sin
-#   revisar; el ratchet garantiza que el grupo solo mengüe.
-
-_LEGITIMATE_SILENT: frozenset[str] = frozenset(
-    {
-        # Las cuatro de `db/connection.py` (`_close_pg_pool`,
-        # `_PgConnAdapter.close`, `_return_pg_connection`, `get_table_columns`)
-        # salieron el 2026-10-25: se estrecharon a `psycopg.Error` o cuentan en
-        # `db_connection_errores_total`.
-    }
-)
-
-# **Vaciado del todo el 2026-08-07.** Las 32 funciones que este ratchet
-# congelaba ya dejan constancia antes de su fallback: autenticación,
-# auditoría y export GDPR primero (commit `ad2574e`), y después búsqueda,
-# webhooks e ingesta. El frozenset se conserva vacío a propósito: si aparece
-# un handler silencioso nuevo, el test falla y hay que instrumentarlo, no
-# añadirlo aquí.
-_GRANDFATHERED_PENDING_FIX: frozenset[str] = frozenset()
-
-_ALLOWLIST: frozenset[str] = _LEGITIMATE_SILENT | _GRANDFATHERED_PENDING_FIX
 
 
 def test_broad_handlers_leave_a_trace() -> None:
-    """Todo ``except Exception`` en ``db/`` y ``services/`` deja constancia --
-    salvo la allowlist documentada arriba, que solo puede encoger."""
-    found = _scan_files(_target_files())
-
-    nuevas = sorted(found - _ALLOWLIST)
-    assert not nuevas, (
-        "Handler(s) `except` amplio(s) que tragan el error sin log ni re-raise. "
-        'Añadí `log.warning("<evento>", exc_info=True)` antes de devolver el '
-        "valor de fallback -- un fallo indistinguible de 'no hay datos' es el "
-        f"bug que este test existe para prevenir: {nuevas}"
+    mudos = [
+        f"{path.relative_to(_REPO_ROOT).as_posix()}:{nodo.lineno}"
+        for directorio in ("db", "services")
+        for path in sorted((_REPO_ROOT / directorio).rglob("*.py"))
+        if "alembic" not in path.parts
+        for nodo in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(nodo, ast.ExceptHandler) and _es_amplio(nodo) and not _deja_constancia(nodo)
+    ]
+    assert not mudos, (
+        'Añadí `log.warning("<evento>", exc_info=True)` antes del valor de fallback: un '
+        f"fallo indistinguible de «no hay datos» es el bug que este test previene: {mudos}"
     )
 
-    obsoletas = sorted(_ALLOWLIST - found)
-    assert not obsoletas, (
-        "Entrada(s) en la allowlist que ya no corresponden a ningún handler "
-        f"silencioso -- el ratchet solo puede encoger, bórralas: {obsoletas}"
-    )
+
+@pytest.mark.parametrize(
+    ("tipo", "cuerpo", "mudo"),
+    [
+        ("Exception", "vacio()", True),
+        ("Exception", "error('x')", True),
+        ("(KeyError, builtins.BaseException)", "pass", True),
+        ("KeyError", "pass", False),
+        ("Exception", "raise", False),
+        ("Exception", "log.warning('x')", False),
+    ],
+)
+def test_el_guard_distingue_el_silencio_de_la_constancia(tipo: str, cuerpo: str, mudo: bool):
+    """Sin esto, una heurística rota daría cero violaciones y pasaría en verde."""
+    (intento,) = ast.parse(f"try:\n    f()\nexcept {tipo}:\n    {cuerpo}\n").body
+    assert isinstance(intento, ast.Try)
+    (handler,) = intento.handlers
+    assert (_es_amplio(handler) and not _deja_constancia(handler)) is mudo

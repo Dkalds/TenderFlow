@@ -1,7 +1,4 @@
-/**
- * Lógica de presentación de F3.1, F4.1, F4.3 y F4.4: lo que se decide antes
- * de pintar. Todo es función pura, así que se prueba sin montar componentes.
- */
+/** Lo que se decide antes de pintar motivos de pérdida, previsión, adjudicación y cartera: funciones puras. */
 import { describe, expect, it } from "vitest";
 import type { PursuitMetrics, Schemas } from "@/lib/api-types";
 import {
@@ -32,7 +29,7 @@ const METRICS: PursuitMetrics = {
   unidad_de_conteo: "oportunidad",
 };
 
-describe("F3.1 — motivos de pérdida", () => {
+describe("motivos de pérdida", () => {
   it("ofrece los siete códigos de D37 y no `sin_codificar`", () => {
     expect(MOTIVOS_PERDIDA.map((m) => m.codigo)).toEqual([
       "precio",
@@ -44,22 +41,25 @@ describe("F3.1 — motivos de pérdida", () => {
       "otro",
     ]);
     expect(esMotivoPerdida("sin_codificar")).toBe(false);
-    expect(etiquetaMotivo("sin_codificar")).toBe("Sin codificar");
-    expect(etiquetaMotivo("precio")).toBe("Precio");
   });
 
-  it("cerrar como perdida sin código es un error; otros resultados no lo piden", () => {
+  it.each([
+    ["sin_codificar", "Sin codificar"],
+    ["precio", "Precio"],
+    ["sin_capacidad", "Sin capacidad"],
+  ])("etiqueta %s", (codigo, etiqueta) => {
+    expect(etiquetaMotivo(codigo)).toBe(etiqueta);
+  });
+
+  it("cerrar como perdida exige código, y «otro», además texto", () => {
     expect(errorDeCierre("lost", "", "")).toMatch(/obligatorio/);
     expect(errorDeCierre("won", "", "")).toBeNull();
     expect(errorDeCierre("lost", "precio", "")).toBeNull();
-  });
-
-  it("«otro» exige texto: sin él es un cierre sin motivo con otra etiqueta", () => {
     expect(errorDeCierre("lost", "otro", "  ")).toMatch(/Otro/);
     expect(errorDeCierre("lost", "otro", "Cambio de alcance")).toBeNull();
   });
 
-  it("ofrece completar los cierres perdidos sin código (backfill)", () => {
+  it("ofrece completar los cierres perdidos sin código", () => {
     expect(pideCodificar({ outcome: "lost", outcome_reason_code: null })).toBe(true);
     expect(pideCodificar({ outcome: "lost", outcome_reason_code: "precio" })).toBe(false);
     expect(pideCodificar({ outcome: "won" })).toBe(false);
@@ -73,28 +73,23 @@ describe("F3.1 — motivos de pérdida", () => {
       { motivo: "precio", n: 4, pct: 0.8 },
       { motivo: "sin_codificar", n: 1, pct: 0.2 },
     ];
-    expect(repartoPerdidas({ ...METRICS, perdidas_por_motivo: filas })).toEqual({
-      estado: "publicable",
-      filas,
-    });
+    expect(repartoPerdidas({ ...METRICS, perdidas_por_motivo: filas })).toEqual({ estado: "publicable", filas });
   });
 
   it("las retiradas cuentan aparte, con su propio total", () => {
-    const metrics: PursuitMetrics = {
-      ...METRICS,
-      oportunidades_por_estado: [{ estado: "withdrawn", n: 2, importe_eur: 0, sin_importe: 0 }],
-    };
-    expect(repartoRetiradas(metrics)).toEqual({ estado: "insuficiente", perdidas: 2, minimo: 5 });
-    expect(etiquetaMotivo("sin_capacidad")).toBe("Sin capacidad");
+    const oportunidades_por_estado = [{ estado: "withdrawn" as const, n: 2, importe_eur: 0, sin_importe: 0 }];
+    expect(repartoRetiradas({ ...METRICS, oportunidades_por_estado })).toEqual({
+      estado: "insuficiente",
+      perdidas: 2,
+      minimo: 5,
+    });
   });
 });
 
-describe("F4.1 — valor ponderado", () => {
+describe("valor ponderado", () => {
   it("ordena los supuestos por etapa del workflow", () => {
-    const supuestos = supuestosEtapas({
-      ...METRICS,
-      probabilidades_etapa_usadas: { submitted: 60, identified: 10, preparing: 50 },
-    });
+    const probabilidades_etapa_usadas = { submitted: 60, identified: 10, preparing: 50 };
+    const supuestos = supuestosEtapas({ ...METRICS, probabilidades_etapa_usadas });
     expect(supuestos.map((s) => [s.etapa, s.probabilidad])).toEqual([
       ["identified", 10],
       ["preparing", 50],
@@ -103,49 +98,36 @@ describe("F4.1 — valor ponderado", () => {
   });
 
   it("ordena la previsión cronológicamente y etiqueta los trimestres", () => {
-    const prevision = previsionOrdenada({
-      ...METRICS,
-      prevision_trimestral: { "2027-Q1": 5, "2026-Q4": 10 },
-    });
+    const prevision = previsionOrdenada({ ...METRICS, prevision_trimestral: { "2027-Q1": 5, "2026-Q4": 10 } });
     expect(prevision.map((t) => t.etiqueta)).toEqual(["T4 2026", "T1 2027"]);
     expect(etiquetaTrimestre("raro")).toBe("raro");
   });
 });
 
-describe("F4.4 — fecha prevista de adjudicación", () => {
+describe("fecha prevista de adjudicación", () => {
+  const prevista = { fecha: "2026-11-15", p25: "2026-11-01", p75: "2026-12-01", n: 12 };
+
   it("sin estimación lo dice, sin fecha inventada", () => {
-    const texto = textoAdjudicacion(null);
-    expect(texto.valor).toBe("Sin estimación");
-    expect(texto.metodo).toBeNull();
+    expect(textoAdjudicacion(null)).toMatchObject({ valor: "Sin estimación", metodo: null });
   });
 
   it("una estimación se presenta como intervalo con su base", () => {
-    const texto = textoAdjudicacion({
-      fecha: "2026-11-15",
-      p25: "2026-11-01",
-      p75: "2026-12-01",
-      n: 12,
+    expect(textoAdjudicacion({ ...prevista, metodo: "estimacion" })).toEqual({
+      valor: `${fechaCorta("2026-11-01")} – ${fechaCorta("2026-12-01")}`,
+      base: expect.stringContaining("12 adjudicaciones"),
       metodo: "estimacion",
     });
-    expect(texto.valor).toBe(`${fechaCorta("2026-11-01")} – ${fechaCorta("2026-12-01")}`);
-    expect(texto.base).toContain("12 adjudicaciones");
-    expect(texto.metodo).toBe("estimacion");
   });
 
   it("un hito publicado se presenta como fecha", () => {
-    const texto = textoAdjudicacion({
-      fecha: "2026-11-15",
-      p25: "2026-11-15",
-      p75: "2026-11-15",
-      n: 0,
+    expect(textoAdjudicacion({ ...prevista, metodo: "hito" })).toMatchObject({
+      valor: fechaCorta("2026-11-15"),
       metodo: "hito",
     });
-    expect(texto.valor).toBe(fechaCorta("2026-11-15"));
-    expect(texto.metodo).toBe("hito");
   });
 });
 
-describe("F4.3 — cartera", () => {
+describe("cartera", () => {
   const base: Schemas["ContratoCartera"] = {
     id: 1,
     organization_id: 1,
@@ -154,9 +136,9 @@ describe("F4.3 — cartera", () => {
     prorrogas_aplicadas: 0,
   };
   const contratos = [
-    { ...base, id: 1, tecnologia: "SAP,Oracle", organo_contratacion: "Ayto. B", meses_restantes: 4 },
-    { ...base, id: 2, tecnologia: "SAP", organo_contratacion: "Ayto. A", meses_restantes: 12 },
-    { ...base, id: 3, tecnologia: null, organo_contratacion: null, meses_restantes: null },
+    { ...base, id: 1, tecnologia: "SAP,Oracle", organo_contratacion: "Ayto. B" },
+    { ...base, id: 2, tecnologia: "SAP", organo_contratacion: "Ayto. A" },
+    { ...base, id: 3, tecnologia: null, organo_contratacion: null },
   ];
 
   it("saca las opciones de filtro del CSV de tecnologías, ordenadas", () => {
@@ -173,10 +155,10 @@ describe("F4.3 — cartera", () => {
   });
 
   it("sin fecha de fin lo dice, sin inventar plazo", () => {
-    expect(plazoRestante(contratos[2])).toBe("Sin fecha de fin");
-    expect(urgenciaCartera(contratos[2])).toBe("sin_fecha");
-    expect(plazoRestante(contratos[0])).toBe("Vence en 4 meses");
-    expect(urgenciaCartera(contratos[0])).toBe("pronto");
+    expect(plazoRestante({ ...base, meses_restantes: null })).toBe("Sin fecha de fin");
+    expect(urgenciaCartera({ ...base, meses_restantes: null })).toBe("sin_fecha");
+    expect(plazoRestante({ ...base, meses_restantes: 4 })).toBe("Vence en 4 meses");
+    expect(urgenciaCartera({ ...base, meses_restantes: 4 })).toBe("pronto");
     expect(urgenciaCartera({ ...base, meses_restantes: -1 })).toBe("vencido");
   });
 

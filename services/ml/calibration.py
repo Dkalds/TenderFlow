@@ -332,13 +332,9 @@ def comparar_mae_p50() -> dict[str, Any]:
     )
     comparable = delta is not None
     mejora = delta < 0 if delta is not None else None
-
+    recomendacion = "candidato_a_sustituir" if mejora else "mantener_agregado"
     if not comparable:
         recomendacion = "sin_datos_suficientes"
-    elif mejora:
-        recomendacion = "candidato_a_sustituir"
-    else:
-        recomendacion = "mantener_agregado"
 
     resultado = {
         "expediente": expediente,
@@ -544,7 +540,7 @@ class CalibracionRegimenDTO(BaseModel):
     n_evaluadas: int = 0
 
 
-class CalibracionPorLoteDTO(BaseModel):
+class CalibracionPorLoteDTO(CalibracionRegimenDTO):
     """Calibración medida sobre lotes en vez de sobre expedientes.
 
     Bloque **de diagnóstico**, no la cifra que se sirve: mientras el batch no
@@ -556,11 +552,6 @@ class CalibracionPorLoteDTO(BaseModel):
     no hay modelo por lote".
     """
 
-    estado: _EstadoPublico
-    cobertura: float | None = None
-    mae_p50: float | None = None
-    sesgo_p50: float | None = None
-    n_evaluadas: int = 0
     n_prediccion_por_lote: int = 0
 
 
@@ -607,15 +598,8 @@ def _regimen_dto(bloque: dict[str, Any] | None) -> CalibracionRegimenDTO | None:
         return None
     n_evaluadas = int(bloque.get("n") or 0)
     cobertura = bloque.get("cobertura")
-    estado: _EstadoPublico
-    if n_evaluadas < _MIN_EVALUADAS or cobertura is None:
-        estado = "insuficiente"
-    elif cobertura < _COBERTURA_WARN:
-        estado = "degradado"
-    else:
-        estado = "ok"
     return CalibracionRegimenDTO(
-        estado=estado,
+        estado=_estado_publico(cobertura if n_evaluadas >= _MIN_EVALUADAS else None),
         cobertura=cobertura,
         mae_p50=bloque.get("mae"),
         sesgo_p50=bloque.get("sesgo"),

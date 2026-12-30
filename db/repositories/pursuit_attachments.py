@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from db.audit import registrar_evento
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
-from db.repositories.documentos import _texto_para_postgres, _to_pg_vector_literal
+from db.repositories.base import pg_vector_literal, rows_to_dicts, typed_rows
+from db.repositories.documentos import _texto_para_postgres
 from shared.audit_events import PURSUIT_ATTACHMENT_INDEXING_CHANGED
 from shared.types import JsonDict
 
@@ -455,7 +455,7 @@ class PursuitAttachmentsRepository:
                 i,
                 paginas[i],
                 _texto_para_postgres(texto),
-                None if embeddings is None else _to_pg_vector_literal(embeddings[i]),
+                None if embeddings is None else pg_vector_literal(embeddings[i]),
                 None if embeddings is None else embedding_model,
                 None if embeddings is None else embedding_version,
             )
@@ -577,7 +577,7 @@ class PursuitAttachmentsRepository:
                     "WHERE attachment_id = %s AND organization_id = %s AND chunk_index = %s",
                     [
                         (
-                            _to_pg_vector_literal(embeddings[n]),
+                            pg_vector_literal(embeddings[n]),
                             embedding_model,
                             embedding_version,
                             attachment_id,
@@ -594,10 +594,18 @@ class PursuitAttachmentsRepository:
             )
         return True
 
-    def buscar_por_palabras(
-        self, organization_id: int, terminos: Sequence[str], *, limit: int = 12
-    ) -> list[FragmentoEncontrado]:
-        """Fragmentos de la organización que casan con alguno de ``terminos``.
+    def buscar_por_palabras_lote(
+        self,
+        organization_id: int,
+        terminos_por_consulta: Sequence[Sequence[str]],
+        *,
+        limit: int = 12,
+    ) -> list[list[FragmentoEncontrado]]:
+        """Por consulta, los fragmentos que casan con alguno de sus términos.
+
+        Una sola consulta SQL (``UNNEST`` + ``LATERAL``) que materializa los
+        fragmentos indexables de la organización una vez; los resultados van 1:1
+        con ``terminos_por_consulta``.
 
         Cada término pasa por el diccionario español en la consulta
         (``plainto_tsquery``, la misma construcción que
@@ -606,83 +614,6 @@ class PursuitAttachmentsRepository:
         en el fragmento; quién es relevante lo decide el servicio.
         ``extracto`` es un trozo **literal** del fragmento alrededor de lo que
         casa (``ts_headline`` sin marcas), calculado solo para lo que se devuelve.
-        """
-        if not terminos:
-            return []
-        sql = (
-            "WITH terminos AS MATERIALIZED ("
-            "  SELECT DISTINCT plainto_tsquery('spanish', u.t)::text AS lex "
-            "  FROM unnest(%s::text[]) AS u(t) "
-            "  WHERE numnode(plainto_tsquery('spanish', u.t)) > 0"
-            "), consulta AS MATERIALIZED ("
-            "  SELECT string_agg('(' || lex || ')', ' | ')::tsquery AS q, count(*) AS n "
-            "  FROM terminos"
-            "), casan AS ("
-            f"  SELECT {_COLUMNAS_DE_CITA}, k.q, k.n AS n_terminos, "
-            "         (SELECT count(*) FROM terminos t "
-            "          WHERE c.search_vector @@ t.lex::tsquery) AS cobertura, "
-            "         ts_rank_cd(c.search_vector, k.q) AS score "
-            f"  {_DESDE_FRAGMENTOS} CROSS JOIN consulta k {_SOLO_INDEXABLES}"
-            "  AND a.deleted_at IS NULL AND c.search_vector @@ k.q "
-            "  ORDER BY cobertura DESC, score DESC, c.attachment_id, c.chunk_index "
-            "  LIMIT %s"
-            ") "
-            "SELECT attachment_id, chunk_index, page_number, texto, filename, pursuit_id, "
-            "       licitacion_id, licitacion_titulo, n_terminos, cobertura, score, "
-            "       ts_headline('spanish', texto, q, %s) AS extracto "
-            "FROM casan ORDER BY cobertura DESC, score DESC, attachment_id, chunk_index"
-        )
-        with connect_read() as c:
-            filas = rows_to_dicts(
-                c.execute(
-                    sql,
-                    (list(terminos), organization_id, organization_id, limit, _OPCIONES_EXTRACTO),
-                )
-            )
-        return _a_fragmentos(typed_rows(_FilaDeFragmento, filas))
-
-    def buscar_por_significado(
-        self,
-        organization_id: int,
-        embedding: Sequence[float],
-        *,
-        embedding_version: str,
-        limit: int = 12,
-    ) -> list[FragmentoEncontrado]:
-        """Fragmentos de la organización por cercanía coseno a ``embedding``.
-
-        Orden exacto, sin índice aproximado: la búsqueda va acotada a una
-        organización y un HNSW global filtraría después de elegir vecinos entre
-        todas (ver la cabecera de ``v179``). Solo compara vectores de
-        ``embedding_version``: dos modelos no comparten geometría.
-        """
-        vec = _to_pg_vector_literal(embedding)
-        with connect_read() as c:
-            filas = rows_to_dicts(
-                c.execute(
-                    f"SELECT {_COLUMNAS_DE_CITA}, 1 - (c.embedding <=> %s::vector) AS score "
-                    f"{_DESDE_FRAGMENTOS}{_SOLO_INDEXABLES}"
-                    "AND a.deleted_at IS NULL "
-                    "AND c.embedding IS NOT NULL AND c.embedding_version = %s "
-                    "ORDER BY c.embedding <=> %s::vector LIMIT %s",
-                    (vec, organization_id, organization_id, embedding_version, vec, limit),
-                )
-            )
-        return _a_fragmentos(typed_rows(_FilaDeFragmento, filas))
-
-    def buscar_por_palabras_lote(
-        self,
-        organization_id: int,
-        terminos_por_consulta: Sequence[Sequence[str]],
-        *,
-        limit: int = 12,
-    ) -> list[list[FragmentoEncontrado]]:
-        """Varias búsquedas por palabras en una sola consulta SQL (``UNNEST`` + ``LATERAL``).
-
-        Materializa los fragmentos indexables de la organización una sola vez y
-        aplica el mismo ranking, cobertura y ``ts_headline`` que
-        :meth:`buscar_por_palabras`, preservando resultados y orden 1:1 con
-        ``terminos_por_consulta``.
         """
         n_consultas = len(terminos_por_consulta)
         if n_consultas == 0:
@@ -752,11 +683,16 @@ class PursuitAttachmentsRepository:
         Materializa los fragmentos vectorizados de la organización una sola vez
         y evalúa cada vector vía ``UNNEST ... WITH ORDINALITY`` + ``LATERAL``,
         preservando resultados y orden 1:1 con ``embeddings``.
+
+        Orden exacto, sin índice aproximado: la búsqueda va acotada a una
+        organización y un HNSW global filtraría después de elegir vecinos entre
+        todas (ver la cabecera de ``v179``). Solo compara vectores de
+        ``embedding_version``: dos modelos no comparten geometría.
         """
         n_consultas = len(embeddings)
         if n_consultas == 0:
             return []
-        vecs = [_to_pg_vector_literal(embedding) for embedding in embeddings]
+        vecs = [pg_vector_literal(embedding) for embedding in embeddings]
         with connect_read() as c:
             filas = rows_to_dicts(
                 c.execute(

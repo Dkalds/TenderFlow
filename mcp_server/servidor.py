@@ -57,6 +57,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from config import settings
 from config.settings import (
     LONGITUD_MINIMA_CLAVE,
+    RUTA_MCP_CLIENTE,
     mcp_cimd_hosts,
     mcp_clientes_enabled,
     mcp_database_ssl_problema,
@@ -93,7 +94,6 @@ from mcp_server.envoltura import (
 from mcp_server.perfiles import (
     HERRAMIENTAS_POR_PERFIL,
     RUTA_MCP,
-    RUTA_MCP_CLIENTE,
     SCOPE,
     SCOPE_CLIENTE,
     AccesoMcp,
@@ -122,18 +122,6 @@ from mcp_server.tools.organizacion import TOOLS_CLIENTE
 from observability.logging import get_logger
 from observability.runtime_metrics import refresh_db_pool_metrics, refresh_pool_metric_snapshot
 from services.auth import validar_api_key_metricas
-
-__all__ = [
-    "MAX_BYTES_CUERPO_MCP",
-    "RUTA_CALLBACK_GOOGLE",
-    "RUTA_CONSENTIMIENTO",
-    "SCOPE",
-    "URI_GLOSARIO",
-    "crear_app",
-    "crear_servidor",
-    "crear_servidor_cliente",
-    "validar_configuracion",
-]
 
 #: Vuelta del login de Google (``MCP_GOOGLE_REDIRECT_URI`` = ``MCP_PUBLIC_URL`` + esto).
 RUTA_CALLBACK_GOOGLE = "/oauth/google/callback"

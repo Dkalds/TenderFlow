@@ -40,8 +40,6 @@ from services.pursuits import PursuitNotFoundError, get_pursuit, list_pursuits
 from services.pursuits_agenda_montaje import get_agenda
 from shared.dto import PursuitStatus, PursuitSummary
 
-__all__ = ["TOOLS_CLIENTE"]
-
 P = ParamSpec("P")
 _Fila = dict[str, JsonValue]
 

@@ -1,7 +1,6 @@
 """Carga del equipo: quién tiene qué abierto y qué de eso pide atención.
 
-Lo que fijan estos tests es qué cuenta como «pide atención»: una oferta
-presentada espera un resultado, no trabajo de oferta, y contarla como «sin
+Una oferta presentada espera un resultado, no trabajo de oferta: contarla como «sin
 próxima acción» acusaría a quien ya hizo su parte.
 """
 
@@ -10,101 +9,97 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from services.carga_equipo import HORIZONTE_CARGA_DIAS, construir_carga
+from services.carga_equipo import CargaEquipo, CargaResponsable, construir_carga
 from services.plan_capacidad import TramoOferta, planificar
 
 HOY = date(2026, 10, 9)
 
 
-def _abierta(
-    responsable: int | None,
-    *,
-    status: str = "preparing",
-    plazo: str | None = None,
-    accion: str | None = "Llamar al órgano",
-    vence: str | None = None,
-    nombre: str | None = None,
-) -> dict[str, Any]:
+def _abierta(responsable: int | None = 1, **campos: Any) -> dict[str, Any]:
     return {
         "responsible_user_id": responsable,
-        "responsible_name": nombre,
-        "status": status,
-        "tender_deadline": plazo,
-        "next_action": accion,
-        "next_action_due": vence,
+        "status": "preparing",
+        "next_action": "Llamar al órgano",
+        **campos,
     }
 
 
 def _miembro(user_id: int, nombre: str, status: str = "active") -> dict[str, Any]:
-    return {
-        "user_id": user_id,
-        "display_name": nombre,
-        "email": f"u{user_id}@x.test",
-        "status": status,
-    }
+    return {"user_id": user_id, "display_name": nombre, "email": "u@x.test", "status": status}
 
 
-def _carga(filas: list[dict[str, Any]], miembros: list[dict[str, Any]] | None = None) -> Any:
-    return construir_carga(7, filas, miembros or [], hoy=HOY)
+_ANA = _miembro(1, "Ana")
 
 
-class TestCarga:
-    def test_un_miembro_sin_nada_abierto_tambien_sale(self) -> None:
-        """Que alguien esté libre es parte de la respuesta."""
-        carga = _carga([_abierta(1)], [_miembro(1, "Ana"), _miembro(2, "Luis")])
-        assert [(r.nombre, r.abiertas) for r in carga.responsables] == [("Ana", 1), ("Luis", 0)]
+def _carga(*filas: dict[str, Any], miembros: tuple[dict[str, Any], ...] = (_ANA,)) -> CargaEquipo:
+    return construir_carga(7, filas, miembros, hoy=HOY)
 
-    def test_los_inactivos_no_salen_si_no_tienen_nada(self) -> None:
-        carga = _carga([], [_miembro(1, "Ana"), _miembro(2, "Luis", status="revoked")])
-        assert [r.nombre for r in carga.responsables] == ["Ana"]
 
-    def test_sin_responsable_va_al_final(self) -> None:
-        carga = _carga([_abierta(None), _abierta(None), _abierta(1)], [_miembro(1, "Ana")])
-        assert [(r.user_id, r.abiertas) for r in carga.responsables] == [(1, 1), (None, 2)]
+def _de_ana(*filas: dict[str, Any]) -> CargaResponsable:
+    [ana] = _carga(*filas).responsables
+    return ana
 
-    def test_plazos_proximos_y_vencidos(self) -> None:
-        filas = [
-            _abierta(1, plazo="2026-10-15"),  # dentro del horizonte
-            _abierta(1, plazo="2026-10-01"),  # ya pasado, sin presentar
-            _abierta(1, plazo="2026-12-31"),  # fuera del horizonte
-        ]
-        carga = _carga(filas, [_miembro(1, "Ana")]).responsables[0]
-        assert (carga.plazos_proximos, carga.plazos_vencidos) == (1, 1)
-        assert HORIZONTE_CARGA_DIAS == 14
 
-    def test_las_presentadas_no_piden_trabajo_de_oferta(self) -> None:
-        filas = [
-            _abierta(1, status="submitted", plazo="2026-10-01", accion=None, vence="2026-09-01")
-        ]
-        carga = _carga(filas, [_miembro(1, "Ana")]).responsables[0]
-        assert (carga.abiertas, carga.presentadas) == (1, 1)
-        assert carga.plazos_vencidos == 0
-        assert carga.sin_proxima_accion == 0
-        assert carga.acciones_vencidas == 0
+def test_un_miembro_sin_nada_abierto_tambien_sale() -> None:
+    """Que alguien esté libre es parte de la respuesta."""
+    carga = _carga(_abierta(), miembros=(_ANA, _miembro(2, "Luis")))
+    assert [(r.nombre, r.abiertas) for r in carga.responsables] == [("Ana", 1), ("Luis", 0)]
 
-    def test_importe_de_lo_que_esta_sin_presentar(self) -> None:
-        filas = [
-            {**_abierta(1), "importe_eur": 1_000_000},
-            {**_abierta(1), "importe_eur": None},
-            {**_abierta(1, status="submitted"), "importe_eur": 500_000},
-        ]
-        carga = _carga(filas, [_miembro(1, "Ana")]).responsables[0]
-        assert (carga.importe_en_preparacion_eur, carga.sin_importe) == (1_000_000, 1)
 
-    def test_sin_accion_y_accion_vencida(self) -> None:
-        filas = [
-            _abierta(1, accion="  "),
-            _abierta(1, vence="2026-10-08"),
-            _abierta(1, vence="2026-10-09"),
-        ]
-        carga = _carga(filas, [_miembro(1, "Ana")]).responsables[0]
-        assert carga.sin_proxima_accion == 1
-        assert carga.acciones_vencidas == 1
+def test_los_inactivos_no_salen_si_no_tienen_nada() -> None:
+    carga = _carga(miembros=(_ANA, _miembro(2, "Luis", status="revoked")))
+    assert [r.nombre for r in carga.responsables] == ["Ana"]
 
-    def test_un_responsable_que_ya_no_es_miembro_conserva_sus_oportunidades(self) -> None:
-        carga = _carga([_abierta(9, nombre="Antigua")], [_miembro(1, "Ana")])
-        assert ("Antigua", 1) in [(r.nombre, r.abiertas) for r in carga.responsables]
-        assert carga.total_abiertas == 1
+
+def test_sin_responsable_va_al_final() -> None:
+    carga = _carga(_abierta(None), _abierta(None), _abierta())
+    assert [(r.user_id, r.abiertas) for r in carga.responsables] == [(1, 1), (None, 2)]
+
+
+def test_un_responsable_que_ya_no_es_miembro_conserva_sus_oportunidades() -> None:
+    carga = _carga(_abierta(9, responsible_name="Antigua"))
+    assert ("Antigua", 1) in [(r.nombre, r.abiertas) for r in carga.responsables]
+    assert carga.total_abiertas == 1
+
+
+def test_plazos_proximos_y_vencidos() -> None:
+    ana = _de_ana(
+        _abierta(tender_deadline="2026-10-23"),  # último día del horizonte de 14
+        _abierta(tender_deadline="2026-10-24"),  # fuera del horizonte
+        _abierta(tender_deadline="2026-10-01"),  # ya pasado, sin presentar
+    )
+    assert (ana.plazos_proximos, ana.plazos_vencidos) == (1, 1)
+
+
+def test_las_presentadas_no_piden_trabajo_de_oferta() -> None:
+    ana = _de_ana(
+        _abierta(
+            status="submitted",
+            tender_deadline="2026-10-01",
+            next_action=None,
+            next_action_due="2026-09-01",
+        )
+    )
+    assert (ana.abiertas, ana.presentadas) == (1, 1)
+    assert (ana.plazos_vencidos, ana.sin_proxima_accion, ana.acciones_vencidas) == (0, 0, 0)
+
+
+def test_importe_de_lo_que_esta_sin_presentar() -> None:
+    ana = _de_ana(
+        _abierta(importe_eur=1_000_000),
+        _abierta(importe_eur=None),
+        _abierta(status="submitted", importe_eur=500_000),
+    )
+    assert (ana.importe_en_preparacion_eur, ana.sin_importe) == (1_000_000, 1)
+
+
+def test_sin_accion_y_accion_vencida() -> None:
+    ana = _de_ana(
+        _abierta(next_action="  "),
+        _abierta(next_action_due="2026-10-08"),
+        _abierta(next_action_due="2026-10-09"),
+    )
+    assert (ana.sin_proxima_accion, ana.acciones_vencidas) == (1, 1)
 
 
 def _tarea(tid, horas, previas=(), vence=None, usuario=1):

@@ -17,9 +17,10 @@ import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import date
 from difflib import SequenceMatcher
+from operator import add
 from typing import TYPE_CHECKING, Any, Literal
 
 from services.rag._fact_sheet_parsing import _MIN_FRAGMENTO_CHARS, _normalize_quote
@@ -367,16 +368,7 @@ class MetricasFamilia:
     duplicados: int = 0
 
     def __add__(self, otra: MetricasFamilia) -> MetricasFamilia:
-        return MetricasFamilia(
-            extraidos=self.extraidos + otra.extraidos,
-            positivos=self.positivos + otra.positivos,
-            aciertos=self.aciertos + otra.aciertos,
-            valor_distinto=self.valor_distinto + otra.valor_distinto,
-            errores_confirmados=self.errores_confirmados + otra.errores_confirmados,
-            sin_juzgar=self.sin_juzgar + otra.sin_juzgar,
-            falsos_positivos=self.falsos_positivos + otra.falsos_positivos,
-            duplicados=self.duplicados + otra.duplicados,
-        )
+        return MetricasFamilia(*map(add, astuple(self), astuple(otra)))
 
     @property
     def precision(self) -> float | None:
@@ -479,21 +471,14 @@ def _sumar(resultados: Sequence[ResultadoCaso]) -> dict[str, MetricasFamilia]:
     return suma
 
 
-def _total(por_familia: Mapping[str, MetricasFamilia]) -> MetricasFamilia:
-    total = MetricasFamilia()
-    for metricas in por_familia.values():
-        total = total + metricas
-    return total
-
-
 def agregar(resultados: Sequence[ResultadoCaso]) -> Informe:
     """Suma los casos, separando completos de parciales: no miden lo mismo."""
     de_completos = [r for r in resultados if r.completo]
     de_parciales = [r for r in resultados if not r.completo]
     completos = _sumar(de_completos)
     parciales = _sumar(de_parciales)
-    total_completos = _total(completos)
-    total_parciales = _total(parciales)
+    total_completos = sum(completos.values(), MetricasFamilia())
+    total_parciales = sum(parciales.values(), MetricasFamilia())
     return Informe(
         completos=completos,
         parciales=parciales,

@@ -335,7 +335,7 @@ global de peticiones con sesión como siguiente paso.
 4. `config/settings.py`, `api/middleware.py::_trusted_client_ip`,
    `web/src/lib/server-prefetch.ts`, `observability/sentry.py`,
    `api/routes/auth.py::_set_session_cookie`, y tests en
-   `tests/test_unit_ip_spoofing.py`.
+   `tests/test_unit_ip_cliente_origen.py`.
 5. Retirar `api/diagnostico_proxy.py` y su test.
 6. Actualizar los comentarios de `render.yaml` y `docker-entrypoint-api.sh`
    sobre `FORWARDED_ALLOW_IPS`, que hoy presentan la variable como la solución.

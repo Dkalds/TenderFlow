@@ -1,23 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
+import { renderConQuery } from "@/components/pliego/__tests__/pliego-render";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
-import { jsonResponse } from "@/hooks/__tests__/fetch-call";
 import escrita from "@/test/fixtures/pursuit-pregunta.json";
 import preguntas from "@/test/fixtures/pursuit-preguntas.json";
+import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 /** CU-48 — preguntas al órgano: propuestas con sus dos partes, estados y plazo. */
-const rol = vi.hoisted(() => ({ puedeEscribir: true }));
-vi.mock("@/hooks/use-organization", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-organization")>();
-  return { ...actual, useActiveOrganizationId: () => 21, usePuedeEscribir: () => rol.puedeEscribir };
-});
-const copiar = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-vi.mock("@/lib/portapapeles", () => ({ copiarAlPortapapeles: copiar }));
-const guardar = vi.hoisted(() => vi.fn());
+const h = vi.hoisted(() => ({ puedeEscribir: true, copiar: vi.fn(() => Promise.resolve()), guardar: vi.fn() }));
+vi.mock("@/hooks/use-organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  useActiveOrganizationId: () => 21,
+  usePuedeEscribir: () => h.puedeEscribir,
+}));
+vi.mock("@/lib/portapapeles", () => ({ copiarAlPortapapeles: h.copiar }));
 vi.mock("@/lib/export", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/export")>()),
-  guardarFichero: guardar,
+  guardarFichero: h.guardar,
 }));
 
 import { PreguntasOrganoPanel } from "@/components/pursuits/preguntas-organo";
@@ -29,76 +28,57 @@ import {
 } from "@/hooks/use-preguntas-organo";
 
 const DATOS = preguntas as unknown as PreguntasOrgano;
-const DOCUMENTOS = {
-  id_externo: "EXP-1",
-  items: [
-    {
-      id: 11,
-      tipo: "legal",
-      filename: "PCAP.pdf",
-      uri: "https://ejemplo.test/11",
-      status: "extracted",
-      created_at: "2027-01-01T00:00:00Z",
-    },
-    {
-      id: 12,
-      tipo: "additional",
-      filename: "Nota.pdf",
-      uri: "https://ejemplo.test/12",
-      status: "extracted",
-      created_at: "2027-01-06T00:00:00Z",
-    },
-  ],
-};
+const [BORRADOR, ENVIADA] = DATOS.preguntas as PreguntaOrgano[];
+const documento = (id: number, filename: string) => ({
+  id,
+  tipo: "legal",
+  filename,
+  uri: `https://ejemplo.test/${id}`,
+  status: "extracted",
+  created_at: "2027-01-01T00:00:00Z",
+});
+const DOCUMENTOS = { id_externo: "EXP-1", items: [documento(11, "PCAP.pdf"), documento(12, "Nota.pdf")] };
 
 function montar(cambios: Partial<PreguntasOrgano> = {}, status?: number) {
-  const fetch = fetchPorRuta(
-    [/\/preguntas/, status ? { detail: "Fallo" } : { ...DATOS, ...cambios }, status],
-    [/\/documentos$/, DOCUMENTOS],
-  );
-  // Una escritura devuelve su pregunta con lo que se le pidió, no la lista.
-  const leer = fetch.getMockImplementation()!;
-  fetch.mockImplementation((input: string, init?: RequestInit) => {
-    if (init?.method !== "POST" && init?.method !== "PATCH") return leer(input, init);
-    const { texto, estado } = JSON.parse(String(init.body)) as CambiosPregunta;
-    const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(input)?.[1] ?? "");
+  const fetch = servir((url, metodo, init) => {
+    if (url.endsWith("/documentos")) return DOCUMENTOS;
+    if (!url.includes("/preguntas")) return respuesta(404, { detail: `sin doble para ${url}` });
+    if (metodo === "GET") return status ? respuesta(status, { detail: "Fallo" }) : { ...DATOS, ...cambios };
+    // Una escritura devuelve su pregunta con lo que se le pidió, no la lista.
+    const { texto, estado } = JSON.parse(String(init?.body)) as CambiosPregunta;
+    const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(url)?.[1] ?? "");
     const previa = DATOS.preguntas?.find((pregunta) => pregunta.clave === clave) ?? escrita;
-    return Promise.resolve(jsonResponse({ ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) }));
+    return { ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) };
   });
   renderConQuery(<PreguntasOrganoPanel pursuitId={7} licitacionId="EXP-1" />);
   return fetch;
 }
 
-/** La escritura que salió por `fetch`: método, ruta y cuerpo. */
-async function escritura(fetch: ReturnType<typeof fetchPorRuta>, metodo: string) {
-  let hallada: { url: string; cuerpo: unknown } | undefined;
-  await waitFor(() => {
-    const llamada = fetch.mock.calls.find(([, init]) => init?.method === metodo);
-    expect(llamada).toBeDefined();
-    hallada = { url: String(llamada![0]), cuerpo: JSON.parse(String(llamada![1].body)) };
-  });
-  return hallada!;
+/** La primera escritura que salió por `fetch` con ese método: ruta y cuerpo. */
+async function escritura(fetch: ReturnType<typeof servir>, metodo: string) {
+  const buscar = () => escrituras(fetch).find(([m]) => m === metodo);
+  await waitFor(() => expect(buscar()).toBeDefined());
+  const [, url, cuerpo] = buscar()!;
+  return { url, cuerpo };
 }
 
-const filaDe = (texto: string) => screen.getByText(texto).closest("li")!;
+const filaDe = (texto: string) => within(screen.getByText(texto).closest("li")!);
+const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const escribir = (campo: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(campo), { target: { value } });
 
 beforeEach(() => {
-  rol.puedeEscribir = true;
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  copiar.mockClear();
-  guardar.mockClear();
+  h.puedeEscribir = true;
 });
 
 describe("PreguntasOrganoPanel", () => {
   it("enseña el plazo y las dos partes de lo que no cuadra", async () => {
     montar();
     expect(await screen.findByText(/Puedes preguntar hasta el/)).toBeInTheDocument();
-    const propuestas = screen.getByRole("region", { name: "Lo que no cuadra en el pliego" });
-    expect(within(propuestas).getByText("PCAP.pdf")).toBeInTheDocument();
-    expect(within(propuestas).getByRole("button", { name: "página 9" })).toBeInTheDocument();
-    expect(within(propuestas).getByText("Fecha límite: 25/01/2027")).toBeInTheDocument();
+    const propuestas = within(screen.getByRole("region", { name: "Lo que no cuadra en el pliego" }));
+    expect(propuestas.getByText("PCAP.pdf")).toBeInTheDocument();
+    expect(propuestas.getByRole("button", { name: "página 9" })).toBeInTheDocument();
+    expect(propuestas.getByText("Fecha límite: 25/01/2027")).toBeInTheDocument();
   });
 
   it("descarta una propuesta sin añadirla a las preguntas", async () => {
@@ -119,20 +99,18 @@ describe("PreguntasOrganoPanel", () => {
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Lo que no cuadra en el pliego" })).not.toBeInTheDocument(),
     );
-    const equipo = screen.getByRole("region", { name: "Preguntas del equipo" });
-    expect(within(equipo).getByText("¿Cuál de las dos fechas es la válida?")).toBeInTheDocument();
-    expect(within(equipo).getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
-    expect(
-      fetch.mock.calls.filter(([url, init]) => /\/preguntas/.test(String(url)) && init?.method !== "POST"),
-    ).toHaveLength(1);
+    const equipo = within(screen.getByRole("region", { name: "Preguntas del equipo" }));
+    expect(equipo.getByText("¿Cuál de las dos fechas es la válida?")).toBeInTheDocument();
+    expect(equipo.getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
+    expect(pedidas(fetch, "/preguntas").filter((p) => !p.startsWith("POST"))).toHaveLength(1);
   });
 
   it("anota una duda propia y vacía el campo", async () => {
     const fetch = montar();
     const campo = await screen.findByLabelText("Anotar una duda");
     expect(screen.getByRole("button", { name: "Anotar" })).toBeDisabled();
-    fireEvent.change(campo, { target: { value: "¿Hay visita?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Anotar" }));
+    escribir("Anotar una duda", "¿Hay visita?");
+    pulsar("Anotar");
     expect((await escritura(fetch, "POST")).cuerpo).toEqual({ texto: "¿Hay visita?" });
     await waitFor(() => expect(campo).toHaveValue(""));
   });
@@ -140,13 +118,12 @@ describe("PreguntasOrganoPanel", () => {
   it("registra el envío con su fecha, que no puede ser futura", async () => {
     const fetch = montar();
     fireEvent.click(await screen.findByRole("button", { name: "Ya la he enviado" }));
-    const dia = screen.getByLabelText("Enviada el");
-    expect(dia).toHaveFocus();
+    expect(screen.getByLabelText("Enviada el")).toHaveFocus();
     expect(screen.getByText(/Desde aquí no se envía nada/)).toBeInTheDocument();
-    fireEvent.change(dia, { target: { value: diaISOEnDias(1) } });
+    escribir("Enviada el", diaISOEnDias(1));
     expect(screen.getByRole("button", { name: "Guardar envío" })).toBeDisabled();
-    fireEvent.change(dia, { target: { value: diaISO() } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar envío" }));
+    escribir("Enviada el", diaISO());
+    pulsar("Guardar envío");
     const { url, cuerpo } = await escritura(fetch, "PATCH");
     expect(url).toContain("/preguntas/m%3A1?");
     expect(cuerpo).toEqual({ estado: "enviada", enviada_el: diaISO() });
@@ -154,19 +131,15 @@ describe("PreguntasOrganoPanel", () => {
     await waitFor(() => expect(screen.queryByLabelText("Enviada el")).not.toBeInTheDocument());
   });
 
-  it("no guarda una respuesta vacía", async () => {
-    const enviada = { ...DATOS.preguntas![1], enviada_el: diaISOEnDias(-2) } as PreguntaOrgano;
-    const fetch = montar({ preguntas: [enviada] });
+  it("no guarda una respuesta vacía ni anterior al envío", async () => {
+    const fetch = montar({ preguntas: [{ ...ENVIADA, enviada_el: diaISOEnDias(-2) }] });
     fireEvent.click(await screen.findByRole("button", { name: "Registrar respuesta" }));
-    const guardarRespuesta = screen.getByRole("button", { name: "Guardar respuesta" });
-    expect(guardarRespuesta).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Qué ha contestado el órgano"), {
-      target: { value: "120.000 €" },
-    });
-    fireEvent.change(screen.getByLabelText("Respondida el"), { target: { value: diaISOEnDias(-3) } });
+    expect(screen.getByRole("button", { name: "Guardar respuesta" })).toBeDisabled();
+    escribir("Qué ha contestado el órgano", "120.000 €");
+    escribir("Respondida el", diaISOEnDias(-3));
     expect(screen.getByText("La respuesta no puede ser anterior al envío.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Respondida el"), { target: { value: diaISO() } });
-    fireEvent.click(guardarRespuesta);
+    escribir("Respondida el", diaISO());
+    pulsar("Guardar respuesta");
     expect((await escritura(fetch, "PATCH")).cuerpo).toEqual({
       estado: "respondida",
       respuesta: "120.000 €",
@@ -176,20 +149,14 @@ describe("PreguntasOrganoPanel", () => {
   });
 
   it("enlaza el documento en el que contestó el órgano", async () => {
-    const respondida: PreguntaOrgano = {
-      ...(DATOS.preguntas![1] as PreguntaOrgano),
-      estado: "respondida",
-      respondida_el: "2027-01-06",
-      documento_id: 12,
-    };
-    montar({ preguntas: [respondida] });
+    montar({ preguntas: [{ ...ENVIADA, estado: "respondida", respondida_el: "2027-01-06", documento_id: 12 }] });
     expect(await screen.findByRole("link", { name: /Nota\.pdf/ })).toHaveAttribute("href", "https://ejemplo.test/12");
   });
 
   it("guarda el texto editado de un borrador", async () => {
     const fetch = montar();
     await screen.findByText("¿Se puede visitar la sede?");
-    const fila = within(filaDe("¿Se puede visitar la sede?"));
+    const fila = filaDe("¿Se puede visitar la sede?");
     fireEvent.click(fila.getByRole("button", { name: "Editar" }));
     fireEvent.change(fila.getByLabelText("Pregunta"), { target: { value: "¿Cuándo es la visita?" } });
     fireEvent.click(fila.getByRole("button", { name: "Guardar" }));
@@ -204,21 +171,21 @@ describe("PreguntasOrganoPanel", () => {
   it("descarta un borrador", async () => {
     const fetch = montar();
     await screen.findByText("¿Se puede visitar la sede?");
-    fireEvent.click(within(filaDe("¿Se puede visitar la sede?")).getByRole("button", { name: "Descartar" }));
+    fireEvent.click(filaDe("¿Se puede visitar la sede?").getByRole("button", { name: "Descartar" }));
     const { url, cuerpo } = await escritura(fetch, "PATCH");
     expect(url).toContain("/preguntas/m%3A1?");
     expect(cuerpo).toEqual({ estado: "descartada" });
   });
 
-  it("cancelar la edición no cambia el borrador, y una descartada se recupera", async () => {
+  it("cancelar la edición conserva el borrador, y una descartada se recupera", async () => {
     const fetch = montar();
     await screen.findByText("¿Se puede visitar la sede?");
-    const fila = within(filaDe("¿Se puede visitar la sede?"));
+    const fila = filaDe("¿Se puede visitar la sede?");
     fireEvent.click(fila.getByRole("button", { name: "Editar" }));
     fireEvent.change(fila.getByLabelText("Pregunta"), { target: { value: "¿Cuándo es la visita?" } });
     fireEvent.click(fila.getByRole("button", { name: "Cancelar" }));
     expect(screen.getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
-    fireEvent.click(within(filaDe("Esta ya no interesa")).getByRole("button", { name: "Volver a borrador" }));
+    fireEvent.click(filaDe("Esta ya no interesa").getByRole("button", { name: "Volver a borrador" }));
     const { url, cuerpo } = await escritura(fetch, "PATCH");
     expect(url).toContain("/preguntas/m%3A2?");
     expect(cuerpo).toEqual({ estado: "borrador" });
@@ -230,9 +197,9 @@ describe("PreguntasOrganoPanel", () => {
   it("copia y descarga solo los borradores, y enlaza el expediente publicado", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Copiar los borradores" }));
-    expect(copiar).toHaveBeenCalledWith("¿Se puede visitar la sede?", "Borradores copiados");
-    fireEvent.click(screen.getByRole("button", { name: "Descargar en texto" }));
-    expect(guardar).toHaveBeenCalledWith("preguntas-al-organo.txt", expect.any(Blob));
+    expect(h.copiar).toHaveBeenCalledWith("¿Se puede visitar la sede?", "Borradores copiados");
+    pulsar("Descargar en texto");
+    expect(h.guardar).toHaveBeenCalledWith("preguntas-al-organo.txt", expect.any(Blob));
     expect(screen.getByRole("link", { name: /Abrir el expediente publicado/ })).toHaveAttribute(
       "href",
       "https://contrataciondelestado.es/expediente/1",
@@ -240,7 +207,7 @@ describe("PreguntasOrganoPanel", () => {
   });
 
   it("con permiso de lectura no ofrece escribir", async () => {
-    rol.puedeEscribir = false;
+    h.puedeEscribir = false;
     montar();
     await screen.findByText("¿Se puede visitar la sede?");
     for (const name of [/^Añadir/, /^Descartar/, "Anotar", "Editar", "Ya la he enviado", "Registrar respuesta"]) {
@@ -270,28 +237,24 @@ describe("PreguntasOrganoPanel", () => {
     expect(screen.queryByRole("button", { name: "Copiar los borradores" })).not.toBeInTheDocument();
   });
 
-  it("un plazo vencido se avisa, y uno relativo enseña el texto del pliego", async () => {
-    montar({ plazo_vencido: true });
-    expect(await screen.findByText(/El plazo para preguntar acabó el/)).toBeInTheDocument();
-  });
-
-  it("un plazo sin fecha concreta no inventa una", async () => {
-    montar({ plazo: { fecha: null, texto: "Hasta seis días antes del fin del plazo.", cita: null } });
-    expect(await screen.findByText(/sin una fecha concreta/)).toBeInTheDocument();
-    expect(screen.getByText("«Hasta seis días antes del fin del plazo.»")).toBeInTheDocument();
-  });
-
-  it("una fecha calculada dice de qué sale", async () => {
-    montar({
-      plazo: {
-        fecha: "2027-01-14",
-        explicacion: "Calculada: 6 días naturales antes del fin del plazo de presentación (20/01/2027).",
-        texto: "Hasta seis días naturales antes del fin del plazo.",
-        cita: null,
+  it.each<[string, Partial<PreguntasOrgano>, RegExp[]]>([
+    ["vencido se avisa", { plazo_vencido: true }, [/El plazo para preguntar acabó el/]],
+    [
+      "sin fecha concreta no inventa una y da el texto del pliego",
+      { plazo: { fecha: null, texto: "Hasta seis días antes del fin del plazo.", cita: null } },
+      [/sin una fecha concreta/, /^«Hasta seis días antes del fin del plazo\.»$/],
+    ],
+    [
+      "calculado dice de qué sale",
+      {
+        plazo: { fecha: "2027-01-14", explicacion: "Calculada: 6 días naturales antes.", texto: "Hasta…", cita: null },
       },
-    });
-    expect(await screen.findByText(/Puedes preguntar hasta el/)).toBeInTheDocument();
-    expect(screen.getByText(/Calculada: 6 días naturales antes/)).toBeInTheDocument();
+      [/Puedes preguntar hasta el/, /Calculada: 6 días naturales antes/],
+    ],
+  ])("un plazo %s", async (_caso, cambios, textos) => {
+    montar(cambios);
+    await screen.findByRole("region", { name: "Preguntas del equipo" });
+    for (const texto of textos) expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
   it("si la lista no carga lo dice y deja reintentar", async () => {
@@ -301,12 +264,9 @@ describe("PreguntasOrganoPanel", () => {
   });
 });
 
-describe("textoDeBorradores", () => {
-  it("numera si hay varios y no incluye los enviados", () => {
-    const [borrador, enviada] = DATOS.preguntas as PreguntaOrgano[];
-    expect(textoDeBorradores([enviada])).toBe("");
-    expect(textoDeBorradores([borrador, enviada, { ...borrador, texto: "¿Otra?" }])).toBe(
-      "1. ¿Se puede visitar la sede?\n\n2. ¿Otra?",
-    );
-  });
+it("textoDeBorradores numera si hay varios y no incluye los enviados", () => {
+  expect(textoDeBorradores([ENVIADA])).toBe("");
+  expect(textoDeBorradores([BORRADOR, ENVIADA, { ...BORRADOR, texto: "¿Otra?" }])).toBe(
+    "1. ¿Se puede visitar la sede?\n\n2. ¿Otra?",
+  );
 });

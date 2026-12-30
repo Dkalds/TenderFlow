@@ -1,38 +1,26 @@
 /**
- * `useInvestigador` sin árbol de render: qué se pide, cuándo y con qué.
- *
- * La URL es la real (nuqs con su adaptador de pruebas) y la caché de React
- * Query también, y el almacén del asistente único también: es el contrato
- * entre el Investigador y el panel. Se doblan la red y el ámbito. Lo que se
- * fija aquí es lo que la pantalla no deja ver fácil:
- *
- * - la consulta vive en la URL y la petición entera entra en la clave de caché;
- * - una pregunta abre el asistente y unas palabras sueltas no;
- * - el alcance del asistente —los marcados o todas— viaja con cada pregunta;
- * - «Resultados» no se manda al asistente por encima de lo que admite.
- *
- * Hasta 2026-10 el Investigador tenía su propio chat al lado de la lista; hoy
- * abre el asistente de toda la consola con su contexto y sus ajustes.
+ * `useInvestigador`: qué se pide, cuándo y con qué. La URL (nuqs), la caché de
+ * consultas y el almacén del asistente son los de verdad; se doblan la red y el ámbito.
  */
-
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing";
 import type { SearchResult, SemanticSearchResponse } from "../_lib/types";
+import { conProveedores } from "@/test/proveedores";
+import { interpretacion, resultado } from "./datos";
 
 const fetchWithAuth = vi.hoisted(() => vi.fn());
-// Las consultas recientes de la cuenta: un servidor en memoria que se vacía en
-// cada test (`beforeEach`).
+// Las consultas recientes de la cuenta: un servidor en memoria.
 const cuenta = vi.hoisted(() => ({ consultas: [] as string[] }));
-vi.mock("@/lib/api-client", () => ({
+vi.mock("@/lib/api-client", async (original) => ({
+  ...(await original<typeof import("@/lib/api-client")>()),
   fetchWithAuth,
-  apiGet: vi.fn(() => Promise.resolve({ consultas: [...cuenta.consultas] })),
-  apiMutate: vi.fn((_metodo: string, _ruta: string, cuerpo: { consulta: string }) => {
-    cuenta.consultas = [cuerpo.consulta, ...cuenta.consultas.filter((c) => c !== cuerpo.consulta)].slice(0, 10);
-    return Promise.resolve({ consultas: [...cuenta.consultas] });
-  }),
+  apiGet: async () => ({ consultas: [...cuenta.consultas] }),
+  apiMutate: async (_metodo: string, _ruta: string, { consulta }: { consulta: string }) => {
+    cuenta.consultas = [consulta, ...cuenta.consultas.filter((c) => c !== consulta)].slice(0, 10);
+    return { consultas: [...cuenta.consultas] };
+  },
 }));
 
 const registrarEvento = vi.hoisted(() => vi.fn());
@@ -44,52 +32,15 @@ const ambito = vi.hoisted(() => ({
   rango: { desde: null as string | null, hasta: null as string | null },
 }));
 vi.mock("@/lib/filters", () => ({ useFilters: () => ambito }));
-
-vi.mock("@/hooks/use-ask", () => ({
-  useAskModels: () => ({ data: ["modelo-a"] }),
-}));
-
-vi.mock("@/lib/auth", () => ({
-  useSession: () => ({
-    user: { user_id: 1, email: "ana@example.com", is_admin: false, mfa_required: false },
-    isLoading: false,
-    isAuthenticated: true,
-    isAdmin: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
-}));
+vi.mock("@/hooks/use-ask", () => ({ useAskModels: () => ({ data: ["modelo-a"] }) }));
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: { user_id: 1, email: "ana@example.com" } }) }));
 
 import { MAX_EXPEDIENTES_ASISTENTE, useInvestigador } from "../_hooks/use-investigador";
 import { useAsistente } from "@/lib/asistente-store";
 
-/** Lo último que el Investigador le pidió al asistente. */
-function pedido() {
-  return useAsistente.getState().pedido;
-}
-
-function hit(id: string, extra: Partial<SearchResult> = {}): SearchResult {
-  return {
-    id_externo: id,
-    titulo: `Título ${id}`,
-    organo_contratacion: "Órgano",
-    importe: 1000,
-    descripcion: null,
-    url: null,
-    fecha_publicacion: "2026-01-01",
-    fecha_limite: null,
-    ccaa: "Madrid",
-    estado: "PUB",
-    tecnologia: null,
-    score: 1,
-    coincide_en: ["anuncio"],
-    terminos_ausentes: [],
-    titulo_tramos: [],
-    extracto: [],
-    pasaje: null,
-    ...extra,
-  };
-}
+const asistente = () => useAsistente.getState();
+const hit = (id: string, extra: Partial<SearchResult> = {}) =>
+  resultado({ id_externo: id, titulo: `Título ${id}`, ...extra });
 
 function respuesta(extra: Partial<SemanticSearchResponse> = {}): SemanticSearchResponse {
   return {
@@ -99,54 +50,57 @@ function respuesta(extra: Partial<SemanticSearchResponse> = {}): SemanticSearchR
     hits: [hit("A"), hit("B")],
     hay_mas: false,
     elapsed_ms: 12,
-    interpretacion: {
-      texto: "sap",
-      terminos: ["sap"],
-      ccaa: [],
-      importe_min: null,
-      importe_max: null,
-      en_plazo: false,
-      solo_abiertas: false,
-      fecha_desde: null,
-      fecha_hasta: null,
-      orden: "relevancia",
-    },
+    interpretacion: interpretacion({ texto: "sap", terminos: ["sap"] }),
     ...extra,
   };
 }
 
-/** El cuerpo de la n-ésima petición de búsqueda. */
-function cuerpo(n = -1): Record<string, unknown> {
-  const llamada = fetchWithAuth.mock.calls.at(n);
+/** Deja la siguiente búsqueda en el aire; lo que devuelve la contesta. */
+function respuestaPendiente() {
+  let responder: (r: SemanticSearchResponse) => void = () => {};
+  fetchWithAuth.mockReturnValueOnce(new Promise((r) => (responder = r)));
+  return (extra?: Partial<SemanticSearchResponse>) => act(() => responder(respuesta(extra)));
+}
+
+/** El cuerpo de la última petición de búsqueda. */
+function cuerpo(): Record<string, unknown> {
+  const llamada = fetchWithAuth.mock.calls.at(-1);
   expect(llamada?.[0]).toBe("/api/v1/search/semantic");
   return JSON.parse((llamada?.[1] as { body: string }).body) as Record<string, unknown>;
 }
 
+const pedidas = (veces: number) => waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(veces));
+
 function montar(searchParams = "") {
   const urls: UrlUpdateEvent[] = [];
-  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const Proveedores = conProveedores();
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={cliente}>
+    <Proveedores>
       <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={(e) => urls.push(e)} hasMemory>
         {children}
       </NuqsTestingAdapter>
-    </QueryClientProvider>
+    </Proveedores>
   );
-  return { ...renderHook(() => useInvestigador(), { wrapper }), urls };
+  const { result } = renderHook(() => useInvestigador(), { wrapper });
+  return { result, enUrl: (parametro: string) => urls.at(-1)?.searchParams.get(parametro), urls };
+}
+
+/** Montado con `?consulta=sap` y su lista ya en pantalla. */
+async function montarConLista() {
+  const montado = montar("?consulta=sap");
+  await waitFor(() => expect(montado.result.current.searchResults).toHaveLength(2));
+  return montado;
 }
 
 beforeEach(() => {
   window.localStorage.clear();
   cuenta.consultas = [];
-  fetchWithAuth.mockReset().mockResolvedValue(respuesta());
-  registrarEvento.mockReset();
-  useAsistente.getState().reiniciar();
+  fetchWithAuth.mockReset().mockImplementation(async () => respuesta());
+  asistente().reiniciar();
   ambito.ccaas = [];
   ambito.tecnologias = [];
   ambito.rango = { desde: null, hasta: null };
 });
-
-afterEach(cleanup);
 
 describe("la consulta vive en la URL", () => {
   it("en blanco no pide nada y enseña el vacío", async () => {
@@ -158,18 +112,22 @@ describe("la consulta vive en la URL", () => {
     expect(fetchWithAuth).not.toHaveBeenCalled();
   });
 
-  it("buscar la escribe en la URL, como una entrada del historial", async () => {
-    const { result, urls } = montar();
+  it("buscar unas palabras la escribe en la URL, como entrada del historial, y no abre el asistente", async () => {
+    const { result, urls, enUrl } = montar();
 
     act(() => result.current.setTexto("  licencias sap  "));
     act(() => result.current.submit());
 
     await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
-    expect(urls.at(-1)?.searchParams.get("consulta")).toBe("licencias sap");
+    expect(enUrl("consulta")).toBe("licencias sap");
     expect(urls.at(-1)?.options.history).toBe("push");
     expect(result.current.consulta).toBe("licencias sap");
     expect(result.current.texto).toBe("licencias sap");
     expect(result.current.showEmpty).toBe(false);
+    expect(fetchWithAuth).toHaveBeenCalledTimes(1);
+    expect(cuerpo()).toEqual({ q: "licencias sap", top_k: 10, alpha: 0.7, interpretar: true });
+    expect(fetchWithAuth.mock.calls[0][1].method).toBe("POST");
+    expect(asistente()).toMatchObject({ pedido: null, abierto: false });
   });
 
   it("con la consulta ya en la URL busca al montar, y rellena la caja", async () => {
@@ -180,27 +138,23 @@ describe("la consulta vive en la URL", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(cuerpo().q).toBe("baja temeraria");
     // Recargar o volver no despierta al asistente: no hay gesto que lo pida.
-    expect(pedido()).toBeNull();
-    expect(useAsistente.getState().abierto).toBe(false);
+    expect(asistente()).toMatchObject({ pedido: null, abierto: false });
   });
 
-  it("la petición lleva lo que la búsqueda necesita", async () => {
-    const { result } = montar();
-
-    act(() => result.current.submit("licencias sap"));
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-    expect(cuerpo()).toEqual({ q: "licencias sap", top_k: 10, alpha: 0.7, interpretar: true });
-    expect(fetchWithAuth.mock.calls[0][1].method).toBe("POST");
-  });
-
-  it("repetir la misma consulta vuelve a pedirla", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+  it("repetir la consulta la vuelve a pedir y lo dice, sin soltar la lista ni lo marcado", async () => {
+    const { result } = await montarConLista();
+    act(() => result.current.alternarSeleccion(hit("A")));
+    const responder = respuestaPendiente();
 
     act(() => result.current.submit("sap"));
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.buscando).toBe(true));
+    // La lista sigue: no es un esqueleto, es «Buscando…» en el botón.
+    expect(result.current.loading).toBe(false);
+    responder();
+    await waitFor(() => expect(result.current.buscando).toBe(false));
+    expect(fetchWithAuth).toHaveBeenCalledTimes(2);
+    expect(result.current.seleccion.map((s) => s.id)).toEqual(["A"]);
   });
 
   it("el evento de búsqueda se emite al pedir, sin el término", async () => {
@@ -209,36 +163,21 @@ describe("la consulta vive en la URL", () => {
 
     act(() => result.current.submit("algo que no existe"));
 
-    await waitFor(() => expect(registrarEvento).toHaveBeenCalledTimes(1));
-    expect(registrarEvento).toHaveBeenCalledWith("busqueda_realizada", {
-      superficie: "investigador",
-      con_resultados: "no",
-    });
-    expect(JSON.stringify(registrarEvento.mock.calls)).not.toContain("algo que no existe");
+    await waitFor(() =>
+      expect(registrarEvento.mock.calls).toEqual([
+        ["busqueda_realizada", { superficie: "investigador", con_resultados: "no" }],
+      ]),
+    );
   });
 
-  it("repetir la consulta dice que está buscando aunque ya haya lista", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
-    let responder: (r: SemanticSearchResponse) => void = () => {};
-    fetchWithAuth.mockReturnValueOnce(new Promise((r) => (responder = r)));
-
-    act(() => result.current.submit("sap"));
-
-    await waitFor(() => expect(result.current.buscando).toBe(true));
-    // La lista sigue: no es un esqueleto, es «Buscando…» en el botón.
-    expect(result.current.loading).toBe(false);
-    act(() => responder(respuesta()));
-    await waitFor(() => expect(result.current.buscando).toBe(false));
-  });
-
-  it("un fallo se enseña y se puede reintentar", async () => {
+  it("un fallo se enseña, no entra en «Recientes» y se puede reintentar", async () => {
     fetchWithAuth.mockRejectedValueOnce(new Error("503"));
     const { result } = montar();
 
     act(() => result.current.submit("sap"));
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect(result.current.searchResults).toBeNull();
+    expect(result.current.history).toEqual([]);
 
     act(() => result.current.reintentar());
     await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
@@ -263,103 +202,76 @@ describe("historial y ajustes", () => {
     await waitFor(() => expect(otra.result.current.history).toEqual(["uno", "dos"]));
   });
 
-  it("una consulta que falla no entra en «Recientes»", async () => {
-    fetchWithAuth.mockRejectedValueOnce(new Error("422"));
-    const { result } = montar();
-
-    act(() => result.current.submit("una consulta rota"));
-    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
-
-    expect(result.current.history).toEqual([]);
-  });
-
   it("«Resultados» cambia la petición", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-
+    const { result } = await montarConLista();
     act(() => result.current.updateConfig({ topK: 25 }));
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    await pedidas(2);
     expect(cuerpo().top_k).toBe(25);
   });
 
   it("con ajustes guardados, una recarga pide una sola vez y con ellos", async () => {
     window.localStorage.setItem("lsap:v1:investigador_config", JSON.stringify({ topK: 30 }));
-
     montar("?consulta=sap");
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    await pedidas(1);
     expect(cuerpo().top_k).toBe(30);
     await new Promise((r) => setTimeout(r, 20));
     expect(fetchWithAuth).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("el ámbito", () => {
-  beforeEach(() => {
-    ambito.ccaas = ["Madrid", "Cataluña"];
-    ambito.tecnologias = ["SAP"];
-    ambito.rango = { desde: "2026-01-01", hasta: null };
-  });
+it("el ámbito se aplica de serie; sin aplicarlo no viaja, pero se sigue sabiendo que está puesto", async () => {
+  ambito.ccaas = ["Madrid", "Cataluña"];
+  ambito.tecnologias = ["SAP"];
+  ambito.rango = { desde: "2026-01-01", hasta: null };
+  const { result } = montar("?consulta=sap");
 
-  it("se aplica de serie: viajan todos los valores y se ven como chips", async () => {
-    const { result } = montar("?consulta=sap");
+  await pedidas(1);
+  expect(cuerpo()).toMatchObject({ ccaa: ["Madrid", "Cataluña"], tecnologia: ["SAP"], fecha_desde: "2026-01-01" });
+  expect(cuerpo()).not.toHaveProperty("fecha_hasta");
+  expect(result.current.ambito).toEqual(["Madrid", "Cataluña", "SAP", "1 ene 2026 → …"]);
+  expect(result.current.filtros.ccaa).toEqual(["Madrid", "Cataluña"]);
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-    expect(cuerpo()).toMatchObject({
-      ccaa: ["Madrid", "Cataluña"],
-      tecnologia: ["SAP"],
-      fecha_desde: "2026-01-01",
-    });
-    expect(cuerpo()).not.toHaveProperty("fecha_hasta");
-    expect(result.current.ambito).toEqual(["Madrid", "Cataluña", "SAP", "1 ene 2026 → …"]);
-    expect(result.current.filtros.ccaa).toEqual(["Madrid", "Cataluña"]);
-  });
+  act(() => result.current.updateConfig({ aplicarAmbito: false }));
 
-  it("sin aplicarlo no viaja, pero se sigue sabiendo que la barra lo tiene puesto", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-
-    act(() => result.current.updateConfig({ aplicarAmbito: false }));
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
-    expect(cuerpo()).not.toHaveProperty("ccaa");
-    expect(cuerpo()).not.toHaveProperty("fecha_desde");
-    expect(result.current.filtros).toEqual({});
-    expect(result.current.ambito).toContain("Madrid");
-  });
+  await pedidas(2);
+  expect(cuerpo()).not.toHaveProperty("ccaa");
+  expect(cuerpo()).not.toHaveProperty("fecha_desde");
+  expect(result.current.filtros).toEqual({});
+  expect(result.current.ambito).toContain("Madrid");
 });
 
 describe("lo entendido de la frase", () => {
-  it("llega de la respuesta", async () => {
-    fetchWithAuth.mockResolvedValue(
-      respuesta({ interpretacion: { ...respuesta().interpretacion, ccaa: ["Andalucía"] } }),
-    );
-    const { result } = montar("?consulta=sap+en+Andalucía");
+  it("llega de la respuesta, también el orden si nadie elige otro", async () => {
+    const leida = interpretacion({ ccaa: ["Andalucía"], orden: "recientes" });
+    fetchWithAuth.mockResolvedValue(respuesta({ interpretacion: leida }));
+    const { result } = montar("?consulta=últimas+de+sap+en+Andalucía");
 
     await waitFor(() => expect(result.current.interpretacion?.ccaa).toEqual(["Andalucía"]));
     expect(result.current.talCual).toBe(false);
+    expect(result.current.orden).toBe("recientes");
+    expect(cuerpo()).not.toHaveProperty("orden");
   });
 
   it("«tal cual» vuelve a buscar sin interpretar, y queda en la URL", async () => {
-    const { result, urls } = montar("?consulta=sap+en+Andalucía");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    const { result, enUrl } = montar("?consulta=sap+en+Andalucía");
+    await pedidas(1);
 
     act(() => result.current.buscarTalCual());
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    await pedidas(2);
     expect(cuerpo().interpretar).toBe(false);
-    expect(urls.at(-1)?.searchParams.get("tal_cual")).toBe("1");
+    expect(enUrl("tal_cual")).toBe("1");
     expect(result.current.talCual).toBe(true);
 
     act(() => result.current.leerFrase());
     await waitFor(() => expect(result.current.talCual).toBe(false));
-    expect(urls.at(-1)?.searchParams.has("tal_cual")).toBe(false);
+    expect(enUrl("tal_cual")).toBeNull();
   });
 
   it("cada filtro se quita por separado, se acumula en la URL y se recupera", async () => {
-    const { result, urls } = montar("?consulta=sap+en+Andalucía+en+plazo");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    const { result, enUrl } = montar("?consulta=sap+en+Andalucía+en+plazo");
+    await pedidas(1);
     expect(cuerpo()).not.toHaveProperty("omitir");
 
     act(() => result.current.quitarFiltro("lugar"));
@@ -368,7 +280,7 @@ describe("lo entendido de la frase", () => {
     await waitFor(() => expect(cuerpo().omitir).toEqual(["lugar", "en_plazo"]));
 
     expect(cuerpo().interpretar).toBe(true);
-    expect(urls.at(-1)?.searchParams.get("sin")).toBe("lugar,en_plazo");
+    expect(enUrl("sin")).toBe("lugar,en_plazo");
     expect(result.current.hayQuitados).toBe(true);
 
     act(() => result.current.leerFrase());
@@ -377,32 +289,31 @@ describe("lo entendido de la frase", () => {
 
   it("un filtro inventado en la URL no llega a la API", async () => {
     montar("?consulta=sap&sin=lugar,loquesea&orden=azar");
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    await pedidas(1);
     expect(cuerpo().omitir).toEqual(["lugar"]);
     expect(cuerpo()).not.toHaveProperty("orden");
   });
 
   it("una consulta nueva vuelve a leer la frase", async () => {
-    const { result, urls } = montar("?consulta=sap&tal_cual=1&sin=lugar&orden=plazo");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    const { result, enUrl } = montar("?consulta=sap&tal_cual=1&sin=lugar&orden=plazo");
+    await pedidas(1);
     expect(cuerpo().interpretar).toBe(false);
 
     act(() => result.current.submit("oracle en Madrid"));
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    await pedidas(2);
     expect(cuerpo().interpretar).toBe(true);
     expect(cuerpo()).not.toHaveProperty("omitir");
     expect(cuerpo()).not.toHaveProperty("orden");
-    for (const p of ["tal_cual", "sin", "orden"]) expect(urls.at(-1)?.searchParams.has(p)).toBe(false);
+    for (const parametro of ["tal_cual", "sin", "orden"]) expect(enUrl(parametro)).toBeNull();
   });
 });
 
-describe("el orden y el total", () => {
+describe("lo que dice la respuesta", () => {
   it("reordenar pide la búsqueda entera, con la lista a la vista y sin contar como otra", async () => {
     fetchWithAuth.mockResolvedValue(respuesta({ total: 522 }));
-    const { result, urls } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.total).toBe(522));
+    const { result, enUrl } = await montarConLista();
+    expect(result.current.total).toBe(522);
     expect(result.current.orden).toBe("relevancia");
 
     act(() => result.current.ordenar("plazo"));
@@ -410,37 +321,18 @@ describe("el orden y el total", () => {
     await waitFor(() => expect(cuerpo().orden).toBe("plazo"));
     expect(result.current.searchResults).toHaveLength(2);
     expect(result.current.orden).toBe("plazo");
-    expect(urls.at(-1)?.searchParams.get("orden")).toBe("plazo");
+    expect(enUrl("orden")).toBe("plazo");
     expect(registrarEvento).toHaveBeenCalledTimes(1);
   });
 
-  it("sin elegir, el orden es el que decía la frase", async () => {
-    fetchWithAuth.mockResolvedValue(
-      respuesta({ interpretacion: { ...respuesta().interpretacion, orden: "recientes" } }),
-    );
-    const { result } = montar("?consulta=últimas+de+sap");
-
-    await waitFor(() => expect(result.current.orden).toBe("recientes"));
-    expect(cuerpo()).not.toHaveProperty("orden");
-  });
-
-  it("si la API no contó, no hay total que enseñar", async () => {
-    const { result } = montar("?consulta=sap");
-
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
+  it("si la API no contó no hay total, y por texto no se ofrece «Tipo de coincidencia»", async () => {
+    const { result } = await montarConLista();
     expect(result.current.total).toBeNull();
-  });
-});
-
-describe("«Tipo de coincidencia»", () => {
-  it("no se ofrece mientras ninguna respuesta combine significado y texto", async () => {
-    const { result } = montar("?consulta=sap");
-
-    await waitFor(() => expect(result.current.searchSource).toBe("fts"));
+    expect(result.current.searchSource).toBe("fts");
     expect(result.current.fusionDisponible).toBe(false);
   });
 
-  it("aparece con la primera respuesta que sí combina, y se queda", async () => {
+  it("«Tipo de coincidencia» aparece con la primera respuesta que combina, y se queda", async () => {
     fetchWithAuth.mockResolvedValueOnce(respuesta({ source: "rrf" }));
     const { result } = montar("?consulta=sap");
     await waitFor(() => expect(result.current.fusionDisponible).toBe(true));
@@ -458,104 +350,73 @@ describe("el asistente", () => {
 
     act(() => result.current.submit("¿Qué es un PCAP?"));
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-    const estado = useAsistente.getState();
-    expect(estado.abierto).toBe(true);
-    expect(pedido()).toMatchObject({ texto: "¿Qué es un PCAP?", nueva: true });
-    expect(estado.contexto).toEqual({ expedientes: [], origen: "investigador" });
-    expect(estado.opciones).toEqual({ model: undefined, topK: 10, extras: {} });
+    await pedidas(1);
+    expect(asistente().abierto).toBe(true);
+    expect(asistente().pedido).toMatchObject({ texto: "¿Qué es un PCAP?", nueva: true });
+    expect(asistente().contexto).toEqual({ expedientes: [], origen: "investigador" });
+    expect(asistente().opciones).toEqual({ model: undefined, topK: 10, extras: {} });
   });
 
-  it("unas palabras sueltas solo se buscan", async () => {
-    const { result } = montar();
-
-    act(() => result.current.submit("licencias sap"));
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-    expect(pedido()).toBeNull();
-    expect(useAsistente.getState().abierto).toBe(false);
-  });
-
-  it("«Resultados» no se manda al asistente por encima de lo que admite", async () => {
+  it("«Resultados» no se manda al asistente por encima de lo que admite", () => {
     const { result } = montar();
     act(() => result.current.updateConfig({ topK: 50, model: "modelo-a" }));
 
     act(() => result.current.preguntar("¿y el plazo?"));
 
-    expect(useAsistente.getState().opciones).toMatchObject({ topK: 20, model: "modelo-a" });
+    expect(asistente().opciones).toMatchObject({ topK: 20, model: "modelo-a" });
     // Una pregunta de seguimiento continúa la conversación.
-    expect(pedido()).toMatchObject({ texto: "¿y el plazo?", nueva: false });
+    expect(asistente().pedido).toMatchObject({ texto: "¿y el plazo?", nueva: false });
   });
 
-  it("el ámbito y «tal cual» viajan también al asistente", async () => {
-    ambito.ccaas = ["Madrid"];
-    const { result } = montar("?consulta=sap&tal_cual=1");
-
+  it.each([
+    ["el ámbito y «tal cual»", "&tal_cual=1", ["Madrid"], { ccaa: ["Madrid"], interpretar: false }],
+    ["los filtros quitados", "&sin=lugar", [], { omitir: ["lugar"] }],
+  ])("%s viajan también al asistente", (_caso, search, ccaas, extras) => {
+    ambito.ccaas = ccaas;
+    const { result } = montar(`?consulta=sap+en+Madrid${search}`);
     act(() => result.current.preguntar("¿cuál es la mayor?"));
-
-    expect(useAsistente.getState().opciones).toMatchObject({ extras: { ccaa: ["Madrid"], interpretar: false } });
-  });
-
-  it("los filtros quitados tampoco se le aplican al asistente", async () => {
-    const { result } = montar("?consulta=sap+en+Madrid&sin=lugar");
-
-    act(() => result.current.preguntar("¿cuál es la mayor?"));
-
-    expect(useAsistente.getState().opciones).toMatchObject({ extras: { omitir: ["lugar"] } });
+    expect(asistente().opciones).toMatchObject({ extras });
   });
 
   it("una pregunta nueva desde la caja no hereda el «tal cual» de la consulta anterior", async () => {
-    // Visto en el navegador: la lista de la consulta nueva se buscaba leyendo
-    // los filtros de la frase y su respuesta, sin leerlos.
     const { result } = montar("?consulta=sap+en+Madrid&tal_cual=1");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    await pedidas(1);
 
     act(() => result.current.submit("¿Qué hay abierto en Galicia?"));
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    await pedidas(2);
     expect(cuerpo().interpretar).toBe(true);
-    expect(useAsistente.getState().opciones).toMatchObject({ extras: {} });
-    expect(useAsistente.getState().contexto.expedientes).toEqual([]);
+    expect(asistente().opciones).toMatchObject({ extras: {} });
+    expect(asistente().contexto.expedientes).toEqual([]);
   });
 
   it("una pregunta vacía no se manda", () => {
     const { result } = montar();
-
     act(() => result.current.preguntar("   "));
-
-    expect(pedido()).toBeNull();
+    expect(asistente().pedido).toBeNull();
   });
 
   it("los resultados marcados son el alcance de la siguiente pregunta", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
+    const { result } = await montarConLista();
 
     act(() => result.current.alternarSeleccion(hit("A")));
     act(() => result.current.alternarSeleccion(hit("B", { titulo: null })));
-    expect(result.current.seleccion).toEqual([
+    const expedientes = [
       { id: "A", titulo: "Título A" },
       { id: "B", titulo: "B" },
-    ]);
+    ];
+    expect(result.current.seleccion).toEqual(expedientes);
     // Marcar ya es el contexto del asistente, con los ajustes del Investigador.
-    expect(useAsistente.getState().contexto).toEqual({ expedientes: result.current.seleccion, origen: "investigador" });
-    expect(useAsistente.getState().opciones).toMatchObject({ topK: 10 });
+    expect(asistente().contexto).toEqual({ expedientes, origen: "investigador" });
+    expect(asistente().opciones).toMatchObject({ topK: 10 });
+
+    // «Preguntar por lo marcado» abre sobre ellos, sin preguntar nada aún.
+    act(() => result.current.abrirAsistente());
+    expect(asistente()).toMatchObject({ abierto: true, pedido: null, contexto: { expedientes } });
 
     act(() => result.current.preguntar("compara los plazos", { nueva: true }));
-
-    expect(pedido()).toMatchObject({ texto: "compara los plazos", nueva: true });
-    expect(useAsistente.getState().contexto.expedientes.map((e) => e.id)).toEqual(["A", "B"]);
-  });
-
-  it("«Preguntar por lo marcado» abre el asistente sobre ellos, sin preguntar nada aún", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
-    act(() => result.current.alternarSeleccion(hit("A")));
-
-    act(() => result.current.abrirAsistente());
-
-    expect(useAsistente.getState().abierto).toBe(true);
-    expect(pedido()).toBeNull();
-    expect(useAsistente.getState().contexto.expedientes.map((e) => e.id)).toEqual(["A"]);
+    expect(asistente().pedido).toMatchObject({ texto: "compara los plazos", nueva: true });
+    expect(asistente().contexto.expedientes).toEqual(expedientes);
   });
 
   it("marcar dos veces desmarca, y no caben más de tres", () => {
@@ -575,17 +436,8 @@ describe("el asistente", () => {
     expect(result.current.seleccionLlena).toBe(false);
   });
 
-  it("lo marcado en una ficha no cuenta como selección del Investigador", () => {
-    useAsistente.getState().abrir({ contexto: { expedientes: [{ id: "Z", titulo: "Otra" }], origen: "ficha" } });
-
-    const { result } = montar();
-
-    expect(result.current.seleccion).toEqual([]);
-  });
-
   it("una consulta nueva suelta lo marcado: era de la lista anterior", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
+    const { result } = await montarConLista();
     act(() => result.current.alternarSeleccion(hit("A")));
 
     act(() => result.current.submit("oracle"));
@@ -593,89 +445,58 @@ describe("el asistente", () => {
     await waitFor(() => expect(result.current.seleccion).toEqual([]));
   });
 
-  it("repetir la misma consulta no suelta lo marcado: la lista es la misma", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
-    act(() => result.current.alternarSeleccion(hit("A")));
-
-    act(() => result.current.submit("sap"));
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
-
-    expect(result.current.seleccion.map((s) => s.id)).toEqual(["A"]);
-  });
-
   it("cambiar los ajustes con el asistente abierto los lleva a la siguiente pregunta", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
+    const { result } = await montarConLista();
     act(() => result.current.alternarSeleccion(hit("A")));
-    expect(useAsistente.getState().opciones).toMatchObject({ model: undefined });
+    expect(asistente().opciones).toMatchObject({ model: undefined });
 
     act(() => result.current.updateConfig({ model: "modelo-a" }));
     act(() => result.current.buscarTalCual());
 
     await waitFor(() =>
-      expect(useAsistente.getState().opciones).toMatchObject({
-        model: "modelo-a",
-        extras: { interpretar: false },
-      }),
+      expect(asistente().opciones).toMatchObject({ model: "modelo-a", extras: { interpretar: false } }),
     );
   });
 
-  it("los ajustes no pisan el contexto que puso otra pantalla", async () => {
-    useAsistente.getState().abrir({
+  it("lo que puso otra pantalla ni cuenta como selección ni lo pisan los ajustes", async () => {
+    asistente().abrir({
       contexto: { expedientes: [{ id: "Z", titulo: "Otra" }], origen: "ficha" },
       opciones: { model: "de-la-ficha" },
     });
     const { result } = montar();
+    expect(result.current.seleccion).toEqual([]);
 
     act(() => result.current.updateConfig({ model: "modelo-a" }));
 
     await waitFor(() => expect(result.current.config.model).toBe("modelo-a"));
-    expect(useAsistente.getState().opciones).toMatchObject({ model: "de-la-ficha" });
+    expect(asistente().opciones).toMatchObject({ model: "de-la-ficha" });
   });
 
-  it("sin consulta la pantalla está vacía aunque haya conversación: la conversación vive en el asistente", () => {
-    useAsistente.getState().abrir({ pregunta: "hola" });
-
-    const { result } = montar();
-
-    expect(result.current.showEmpty).toBe(true);
+  it("sin consulta la pantalla está vacía aunque haya conversación: vive en el asistente", () => {
+    asistente().abrir({ pregunta: "hola" });
+    expect(montar().result.current.showEmpty).toBe(true);
   });
 });
 
-describe("«Mostrar más»", () => {
-  it("pide la misma búsqueda con la tanda siguiente, sin perder la lista mientras llega", async () => {
-    fetchWithAuth.mockResolvedValueOnce(respuesta({ hay_mas: true }));
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.mostrarMas).not.toBeNull());
-    let responder: (r: SemanticSearchResponse) => void = () => {};
-    fetchWithAuth.mockReturnValueOnce(new Promise((r) => (responder = r)));
+it("«Mostrar más» pide la tanda siguiente sin perder la lista; otra consulta vuelve a la primera", async () => {
+  fetchWithAuth.mockResolvedValueOnce(respuesta({ hay_mas: true }));
+  const { result } = await montarConLista();
+  const responder = respuestaPendiente();
 
-    act(() => result.current.mostrarMas?.());
+  act(() => result.current.mostrarMas?.());
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
-    expect(cuerpo().top_k).toBe(20);
-    expect(result.current.searchResults).toHaveLength(2);
-    expect(result.current.cargandoMas).toBe(true);
-    expect(result.current.loading).toBe(false);
+  await pedidas(2);
+  expect(cuerpo().top_k).toBe(20);
+  expect(result.current.searchResults).toHaveLength(2);
+  expect(result.current.cargandoMas).toBe(true);
+  expect(result.current.loading).toBe(false);
 
-    act(() => responder(respuesta({ hits: [hit("A"), hit("B"), hit("C")] })));
-    await waitFor(() => expect(result.current.searchResults).toHaveLength(3));
-    expect(result.current.mostrarMas).toBeNull();
-    // No es otra búsqueda: el embudo la cuenta una vez.
-    expect(registrarEvento).toHaveBeenCalledTimes(1);
-  });
+  responder({ hits: [hit("A"), hit("B"), hit("C")] });
+  await waitFor(() => expect(result.current.searchResults).toHaveLength(3));
+  expect(result.current.mostrarMas).toBeNull();
+  // No es otra búsqueda: el embudo la cuenta una vez.
+  expect(registrarEvento).toHaveBeenCalledTimes(1);
 
-  it("una consulta nueva vuelve a la primera tanda", async () => {
-    fetchWithAuth.mockResolvedValue(respuesta({ hay_mas: true }));
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(result.current.mostrarMas).not.toBeNull());
-    act(() => result.current.mostrarMas?.());
-    await waitFor(() => expect(cuerpo().top_k).toBe(20));
-
-    act(() => result.current.submit("oracle"));
-
-    await waitFor(() => expect(cuerpo().q).toBe("oracle"));
-    expect(cuerpo().top_k).toBe(10);
-  });
+  act(() => result.current.submit("oracle"));
+  await waitFor(() => expect(cuerpo()).toMatchObject({ q: "oracle", top_k: 10 }));
 });
