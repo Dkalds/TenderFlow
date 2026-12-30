@@ -58,6 +58,7 @@ function respuesta(extra: Partial<Respuesta> = {}): Respuesta {
     salida: "resultado",
     motivo: null,
     asunto: null,
+    otra_pregunta: false,
     total: 0,
     total_dudosos: 0,
     contratos: [],
@@ -161,6 +162,11 @@ describe("la caja", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nueva pregunta" }));
     expect(p.nueva).toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Busca o pregunta" })).toHaveFocus();
+  });
+
+  it("mientras lee no dice a qué sigue: aún no se sabe si es otra pregunta", () => {
+    verCaja(preguntas({ anteriores: ["SAP en defensa"], leyendo: true }));
+    expect(screen.queryByText("Sigue a")).toBeNull();
   });
 
   it("avisa de que el ámbito de la barra no acota las preguntas", () => {

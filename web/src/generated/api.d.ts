@@ -17364,6 +17364,11 @@ export interface components {
             motivo?: string | null;
             /** Organismos */
             organismos?: string[];
+            /**
+             * Otra Pregunta
+             * @default false
+             */
+            otra_pregunta: boolean;
             /** Ranking */
             ranking?: components["schemas"]["FilaRanking"][];
             /**
