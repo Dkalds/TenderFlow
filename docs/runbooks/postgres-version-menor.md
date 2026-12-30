@@ -5,11 +5,8 @@ tags: [runbook, operacion, postgres]
 # Runbook — subir la versión menor de Postgres en Supabase
 
 **Cuándo:** cada vez que Supabase ofrezca una 17.x con arreglos de seguridad.
-**Pendiente ahora:** 17.6 → 17.12. Producción sigue en la imagen `17.6.1.141`
-(leído el 2026-12-30) y entre las dos hay 88 CVE corregidos en la serie 17; 47
-llegan en la 17.12 y varios dejan ejecutar código a quien ya puede lanzar una
-consulta. El MCP ejecuta SQL escrito por un LLM: su rol de solo lectura no protege
-de un fallo del propio servidor.
+Importa más que en otros proyectos: el MCP ejecuta SQL escrito por un LLM, y su rol
+de solo lectura no protege de un fallo del propio servidor.
 
 **Quién lo ejecuta:** el propietario, desde el panel de Supabase. La base queda
 **fuera de línea** mientras dura; el panel estima cuánto antes de confirmar. Una
@@ -18,31 +15,32 @@ subida menor no cambia el esquema ni el código: no lleva migración ni desplieg
 ## 1. Antes, sin prisa
 
 1. Supabase → Project Settings → [Service Versions](https://supabase.com/dashboard/project/_/settings/service-versions): qué versión ofrece y
-   qué avisa. Si solo está la 17.11, subí igual y repetí con la 17.12: no se
-   espera. Si avisa de un cambio de **colación** o de algo que haya que quitar antes,
+   qué avisa. Si avisa de un cambio de **colación** o de algo que haya que quitar antes,
    parar y mirarlo.
 2. Leer las notas de cada versión intermedia, en
    [postgresql.org](https://www.postgresql.org/docs/release/) y en el
    [changelog de Supabase](https://supabase.com/changelog), buscando `REINDEX` y los
-   cambios de comportamiento. Para 17.7–17.12 está hecho: §5.
+   cambios de comportamiento.
 3. Database → Backups: que haya copia **de ese día**.
 4. Elegir una hora de poco uso y sin PR por fusionar.
 
 ## 2. Parar lo que usa la base
 
 **Primero la entrega.** Una que espere hueco para migrar lo encuentra en cuanto se
-paran las demás pasadas, justo cuando se pulsa el botón.
+paran las demás pasadas, justo cuando se pulsa el botón. Se para deshabilitando el
+workflow: el 2026-12-30 la variable `ENTREGA_AUTOMATICA` se dio por puesta y la entrega
+siguió saliendo.
 
 ```bash
-gh variable set ENTREGA_AUTOMATICA --body off
+gh workflow disable entrega.yml
 ```
 
 ```bash
 gh run list --workflow entrega.yml --limit 5
 ```
 
-Apagarla no para la que ya corre: si hay una sin terminar, `gh run cancel <id>`. Si su
-job «Migrar» está en `alembic upgrade`, esperar a que acabe.
+Deshabilitarla no para la que ya corre: si hay una sin terminar, `gh run cancel <id>`. Si
+su job «Migrar» está en `alembic upgrade`, esperar a que acabe.
 
 **Después, lo programado:**
 
@@ -105,35 +103,24 @@ curl -s https://tenderflow-jrtr.onrender.com/api/v1/health/ready | python -m jso
 5 minutos sigue en error, reiniciar el servicio en Render. Después, entrar en la web,
 buscar una licitación y hacerle una pregunta al MCP.
 
-**4.3 Rehacer los índices GIN, solo al llegar a la 17.12.** Corrige dos fallos que
-podían dejar un índice GIN devolviendo filas ajenas o perdiendo alguna, y no arregla
-los ya construidos. Son doce (los de la búsqueda por texto, unos 935 MB el
-2026-12-30). No bloquea lecturas ni escrituras, y necesita
-libre lo que ocupa el mayor (645 MB). Con `psql`, de menor a mayor, en una
-conexión de sesión (puerto 5432):
+**4.3 Rehacer los índices GIN, solo si las notas de la versión lo piden.** La 17.12 lo
+pide: corrige dos fallos que podían dejar un índice GIN devolviendo filas ajenas o
+perdiendo alguna, y no arregla los ya construidos. Son doce (los de la búsqueda por
+texto, 943 MB el 2026-12-30). No bloquea lecturas ni escrituras, y necesita libre lo que
+ocupa el mayor (647 MB). No hace falta que los procesos sigan parados:
 
 ```bash
-psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL'
-SET statement_timeout = 0;
-SELECT format('REINDEX INDEX CONCURRENTLY %s;', c.oid::regclass)
-  FROM pg_class c JOIN pg_am a ON a.oid = c.relam
- WHERE a.amname = 'gin' AND c.relnamespace = 'public'::regnamespace
- ORDER BY pg_relation_size(c.oid) \gexec
-SQL
+gh workflow run migrate.yml -f mode=reindex-gin
 ```
 
-Si se corta, la consulta de 4.1 cuenta un índice inválido. Se borra con
-`DROP INDEX CONCURRENTLY`; si acaba en `_ccnew`, además se relanza (en `_ccold`, el
-nuevo ya estaba terminado).
+Si se corta, la consulta de 4.1 cuenta un índice inválido: se relanza igual, y empieza
+borrando lo que quedó a medias. A mano, el comando está en
+[`scripts/reindexar_gin.sql`](../../scripts/reindexar_gin.sql).
 
 **4.4 Reactivar.**
 
 ```bash
-for w in scrape-daily reprocesos pliegos ml-scoring ml-entrenar mantenimiento-mensual healthcheck secretos domain-truth smoke rescate-turnos; do gh workflow enable "$w.yml"; done
-```
-
-```bash
-gh variable delete ENTREGA_AUTOMATICA
+for w in scrape-daily reprocesos pliegos ml-scoring ml-entrenar mantenimiento-mensual healthcheck secretos domain-truth smoke entrega rescate-turnos; do gh workflow enable "$w.yml"; done
 ```
 
 ```bash
@@ -148,30 +135,12 @@ Si se fusionó algo entre medias, `migrate.yml` si traía migración y luego `de
 
 **4.5 Paridad.** Si cambió la versión de `vector` (`SELECT extversion FROM
 pg_extension WHERE extname = 'vector'`), subir la constante de
-`tests/test_unit_version_postgres.py` y las imágenes que ese test recorre. Y borrar el
-párrafo «Pendiente ahora» de aquí, el «pendiente la 17.12» del
-[índice](README.md) y su línea en «Acciones del propietario» del backlog.
+`tests/test_unit_version_postgres.py` y las imágenes que ese test recorre.
 
-## 5. Qué se comprobó para 17.6 → 17.12
+## 5. La última: 17.6 → 17.12, el 2026-12-30
 
-El 2026-12-30, con las imágenes públicas de Supabase `17.6.1.141` (la de producción)
-y `17.12.0.013`, en local:
-
-- **La subida**: `pg_upgrade` de una base con las extensiones de producción y el esquema
-  de `v233`, con 81.200 filas entre licitaciones, fragmentos y empresas. Mismos datos,
-  permisos, políticas RLS y resultados de búsqueda antes y después; el rol del MCP sigue
-  entrando y sin poder escribir.
-- **La aplicación**: los 4.547 tests de integración contra esa 17.12. Pasan 4.546; el
-  otro falla igual en la 17.6 (dependía de la hora; arreglado en `master` ese día).
-- **El corte**: con la base parada la API responde error, y vuelve sola a los 4–8 s de
-  tenerla otra vez.
-- **Los cambios incompatibles**: ninguno afecta. No hay `ltree`, `btree_gist`, cifrado PGP
-  de `pgcrypto`, operadores propios, columnas `bpchar`, índices `gist_trgm_ops` ni
-  ranuras de replicación. `vector` sigue en 0.8.2 y la colación en ICU 153.121.
-- **Se actualizan cuatro extensiones**: `wrappers`, `pg_net`, `supabase_vault` e
-  `index_advisor`.
-
-CI se queda en `pgvector/pgvector:0.8.2-pg17`, que lleva Postgres 17.10: el proyecto no
-publica la 17.12 con `pgvector` 0.8.2, y la búsqueda depende más de esa versión.
-
-No cubre la duración ni el proceso del panel, que son de Supabase.
+- **Corte**: 5 minutos (16:58:55–17:03:57 UTC) con 15 GB. La API se reconectó sola.
+- **Después**: mismos recuentos, permisos y políticas RLS. Extensiones, estadísticas y
+  colación al día sin tocar nada: las cuatro comprobaciones de 4.1 dieron `0`.
+- **CI** se quedó en `pgvector/pgvector:0.8.2-pg17`, que lleva Postgres 17.10: el proyecto
+  no publica la 17.12 con `pgvector` 0.8.2, y la búsqueda depende más de esa versión.
