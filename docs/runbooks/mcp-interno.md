@@ -150,7 +150,10 @@ Si no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI`, Google responde
    copiar la URL a un secret del repo con nombre `RENDER_MCP_DEPLOY_HOOK_URL`.
    Mientras no exista, `deploy.yml` omite el MCP con un aviso y no falla. Con él,
    espera hasta 15 min a que `/healthz` diga que sirve el commit desplegado, y falla
-   si no llega. El host está escrito en ese paso: si cambia, se cambia ahí.
+   si no llega; entonces, tras mirar Render → *Events*, se relanza con `gh workflow
+   run deploy.yml` («Re-run failed jobs» se retira, porque la API ya cambió). No
+   espera en una vuelta atrás ni con `skip_smoke`. El host está escrito en ese paso:
+   si cambia, se cambia ahí.
 
 ### Paso 4 — Cada persona añade el conector
 

@@ -20,12 +20,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from api.concurrency import run_probe
+from config.settings_entorno import commit_desplegado
 from db.schema_revision import database_url as _database_url
 from db.schema_revision import diagnosticar
 from db.schema_revision import revisiones_aplicadas as _applied_revisions
 from db.schema_revision import revisiones_repo as _repo_revisions
 from observability.logging import get_logger
-from services.health import check_db, commit_desplegado
+from services.health import check_db
 from shared.outbound_http import pinned_https_request
 
 log = get_logger(__name__)
@@ -80,8 +81,8 @@ _schema_cache: tuple[float, str] | None = None
 # la nueva está viva. Sin saber qué commit da el 200, `deploy.yml` verificaba
 # casi siempre la instancia vieja (run 38766484577, 2026-10-15), y con
 # `autoDeploy` apagado un deploy que no arranca habría salido verde. Con este
-# campo (`services.health.commit_desplegado`), `scripts/esperar_deploy.py` sondea
-# hasta que responde el commit desplegado.
+# campo (`config.settings_entorno.commit_desplegado`), `scripts/esperar_deploy.py`
+# sondea hasta que responde el commit desplegado.
 
 
 def _min_free_disk_bytes() -> int:

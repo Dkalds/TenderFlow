@@ -195,10 +195,10 @@ jobs:
 
       # Solo desde `entrega.yml`. Entre su plan y este paso puede haber horas (la
       # espera de un hueco para migrar) o días («Re-run failed jobs» usa el plan
-      # viejo). Si master avanzó, la API ya sirve otra cosa o alguien desplegó a
-      # mano, no se despliega nada y el run acaba en verde con un aviso. Si ya se
-      # migró, que master avance no cuenta: retirarse dejaría la BD por delante del
-      # código hasta la entrega siguiente, que puede fallar o no llegar. Una vuelta
+      # viejo). Si master avanzó y no se ha migrado, la API ya sirve otra cosa o alguien desplegó a
+      # mano, no se despliega nada y el run acaba en verde con un aviso. Retirarse
+      # después de migrar dejaría la BD por delante del código hasta la entrega
+      # siguiente, que puede fallar o no llegar. Una vuelta
       # atrás solo cede ante un deploy a mano.
       - name: Comprobar que lo planeado sigue valiendo
         id: vigente
@@ -359,9 +359,9 @@ jobs:
 
       # Si falla, el run queda en rojo y sale el correo, pero no se vuelve atrás: la
       # API ya pasó su verificación (`api_verificada`). En una vuelta atrás no se
-      # espera: la automática deja el MCP como estaba, porque el fallo de la API llegó
-      # antes de desplegarlo, y a mano el commit puede ser anterior a que `/healthz`
-      # publicara el suyo.
+      # espera: la automática pide el commit que el MCP ya servía, porque el fallo de la
+      # API llegó antes de desplegarlo, y a mano el commit puede ser anterior a que
+      # `/healthz` publicara el suyo.
       - name: Esperar a que el MCP sirva el commit desplegado
         id: espera_mcp
         if: ${{ !inputs.skip_smoke && !inputs.vuelta_atras && steps.vigente.outputs.retirada != 'true' && steps.mcp.outputs.omitido != 'true' }}

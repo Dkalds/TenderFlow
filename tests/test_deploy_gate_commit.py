@@ -36,8 +36,8 @@ import pytest
 import yaml
 
 from api.routes import health
+from config.settings_entorno import VARIABLES_DE_COMMIT, commit_desplegado
 from scripts import esperar_deploy
-from services.health import VARIABLES_DE_COMMIT, commit_desplegado
 
 # SHAs de commits reales del repo (#471 y #465), no credenciales.
 _SHA = "e8889a0c6eed6f6cbf721aa964a0aa3ef7fb18e5"  # pragma: allowlist secret

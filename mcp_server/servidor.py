@@ -64,6 +64,7 @@ from config.settings import (
     mcp_google_redirect_uri,
     mcp_public_url,
 )
+from config.settings_entorno import commit_desplegado
 from db.consulta_libre import JSONValue, cerrar_pool_mcp, comprobar_pool_mcp, pool_stats_mcp
 from db.mcp_oauth import purgar as purgar_oauth
 from mcp_server.auth.cimd import es_url
@@ -121,7 +122,6 @@ from mcp_server.tools.organizacion import TOOLS_CLIENTE
 from observability.logging import get_logger
 from observability.runtime_metrics import refresh_db_pool_metrics, refresh_pool_metric_snapshot
 from services.auth import validar_api_key_metricas
-from services.health import commit_desplegado
 
 __all__ = [
     "MAX_BYTES_CUERPO_MCP",

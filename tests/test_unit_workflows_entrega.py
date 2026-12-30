@@ -125,8 +125,16 @@ def test_no_se_despliega_si_la_migracion_no_quedo_aplicada() -> None:
     condicion = JOBS["desplegar"]["if"]
     assert JOBS["desplegar"]["needs"] == ["plan", "migrar"]
     assert "needs.plan.result == 'success'" in condicion
-    assert "(needs.migrar.result == 'success' || needs.migrar.result == 'skipped')" in condicion
+    # `migrada`: el upgrade terminó aunque después fallasen los permisos del MCP.
+    assert (
+        "(needs.migrar.result == 'success' || needs.migrar.result == 'skipped' "
+        "|| needs.migrar.outputs.migrada == 'true')"
+    ) in " ".join(condicion.split())
     assert "needs.migrar.outputs.superada != 'true'" in condicion
+    assert MIGRATE["jobs"]["migrate"]["outputs"]["migrada"] == (
+        "${{ steps.upgrade.outcome == 'success' }}"
+    )
+    assert _paso(MIGRATE, "migrate", "Apply — alembic upgrade")["id"] == "upgrade"
 
 
 def test_nunca_dos_entregas_a_la_vez_y_no_se_corta_ninguna() -> None:
@@ -182,9 +190,7 @@ def test_se_comprueba_que_el_plan_sigue_valiendo_antes_de_desplegar() -> None:
         "commit": _HEAD_SHA,
         "planificada": "${{ needs.plan.outputs.hora }}",
         "servido": "${{ needs.plan.outputs.servido }}",
-        "migrada": (
-            "${{ needs.migrar.result == 'success' && needs.plan.outputs.modo_bd == 'apply' }}"
-        ),
+        "migrada": "${{ needs.migrar.outputs.migrada == 'true' }}",
     }
     assert JOBS["migrar"]["with"]["planificada"] == "${{ needs.plan.outputs.hora }}"
     # Obligatorio al llamarlo: sin él la comprobación se saltaría en silencio.
