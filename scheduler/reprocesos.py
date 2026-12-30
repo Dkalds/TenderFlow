@@ -201,8 +201,7 @@ def _separar_empresas(cursor: str) -> Avance:
 def _etiquetas_galicia(cursor: str) -> Avance:
     from db.etiquetas_galicia import corregir
 
-    licitaciones, organos = corregir()
-    return Avance(cursor, True, {"licitaciones": licitaciones, "organos_retirados": organos})
+    return Avance(cursor, True, {"licitaciones": corregir()})
 
 
 def _empresas(cursor: str) -> Avance:

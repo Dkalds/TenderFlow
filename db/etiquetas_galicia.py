@@ -23,17 +23,8 @@ _SQL_CORREGIR = (
     "  AND strpos(organo_contratacion, 'Sistema de contratación:') > 0"
 )
 
-_SQL_BORRAR_ORGANOS = (
-    "DELETE FROM organos o WHERE strpos(o.nombre_canonico, 'Sistema de contratación:') > 0 "
-    "AND NOT EXISTS (SELECT 1 FROM licitaciones l WHERE l.organo_id = o.organo_id) "
-    "AND NOT EXISTS (SELECT 1 FROM cuenta_organos c WHERE c.organo_id = o.organo_id) "
-    "AND NOT EXISTS (SELECT 1 FROM cuentas_objetivo c WHERE c.organo_id = o.organo_id)"
-)
 
-
-def corregir() -> tuple[int, int]:
-    """Deja solo el órgano y el estado. Devuelve (licitaciones, órganos retirados)."""
+def corregir() -> int:
+    """Deja solo el órgano y el estado. Devuelve las licitaciones corregidas."""
     with connect() as c:
-        licitaciones = c.execute(_SQL_CORREGIR).rowcount
-        organos = c.execute(_SQL_BORRAR_ORGANOS).rowcount
-        return int(licitaciones), int(organos)
+        return int(c.execute(_SQL_CORREGIR).rowcount)

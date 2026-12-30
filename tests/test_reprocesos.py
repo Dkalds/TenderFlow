@@ -272,14 +272,12 @@ def test_las_etiquetas_de_galicia_se_corrigen_al_estrenarse(bd) -> None:
         filas = c.execute(
             "SELECT id_externo, estado, organo_contratacion, organo_id FROM licitaciones ORDER BY 1"
         ).fetchall()
-        organos = c.execute("SELECT organo_id FROM organos").fetchall()
     assert [tuple(f) for f in filas] == [
         ("galicia_rss:1", "PUB", "Consello de Contas de Galicia", None),
         ("galicia_rss:2", None, "Consello de Contas de Galicia", None),
         ("galicia_rss:3", "PUB", "Consello de Contas", 2),
         ("placsp:1", "PUB", mezcla, 2),
     ]
-    assert [tuple(o) for o in organos] == [(2,)]
 
 
 def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(bd) -> None:

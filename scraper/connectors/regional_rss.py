@@ -162,7 +162,9 @@ def _tipo_de_importe(description: str, importe: float | None) -> str | None:
 _ETIQUETA_SIGUIENTE = (
     r"\b(?:Estado|[ÓO]rgano(?: de contrataci[óo]n)?|Sistema(?: de contrataci[óo]n)?"
     r"|Compra p[úu]blica estrat[ée](?:x|g)ica|Tipo(?: de \w+)?|Importe|Selo"
-    r"|(?:Data|Fecha)(?: (?:de|e|y|l[íi]mite)\b[^:]*)?|Lugar(?: de [^:]*)?)\s*:"
+    r"|(?:Data|Fecha)(?: de publicaci[óo]n(?: (?:na|en la) plataforma)?"
+    r"|(?: (?:e|y) hora)? l[íi]mite(?: de presentaci[óo]n(?: de ofertas)?)?)?"
+    r"|Lugar(?: de presentaci[óo]n(?: de ofertas)?)?)\s*:"
 )
 
 
