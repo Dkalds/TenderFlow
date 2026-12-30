@@ -44,7 +44,9 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
         ({"pendientes": {"v2_columna"}, "veredictos": [_BUENA]}, "apply", _SERVIDO),
         # La no aditiva ya se aplicó a mano: el código viejo no aguanta el esquema.
         ({"veredictos": [_MALA]}, "", ""),
-        ({"servido": None, "cambiados": None}, "", ""),
+        # Los permisos pueden haber cambiado: reaplicarlos de más no hace nada.
+        ({"servido": None, "cambiados": None}, "grants-mcp", ""),
+        ({"cambiados": None}, "grants-mcp", ""),
         ({"cambiados": [plan_entrega.GRANTS_MCP]}, "grants-mcp", _SERVIDO),
         # Ante la duda de si llega a la imagen, se despliega.
         ({"cambiados": ["docs/a.md", "requirements-api.txt"]}, "", _SERVIDO),
@@ -55,7 +57,8 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
         "solo_codigo",
         "migracion_aditiva",
         "sin_vuelta_atras",
-        "no_se_sabe_que_cambio",
+        "la_api_no_contesta",
+        "servido_fuera_del_checkout",
         "permisos_del_mcp",
         "requirements",
         "readme_de_un_paquete",

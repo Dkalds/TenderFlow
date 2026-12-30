@@ -193,6 +193,55 @@ def test_export_lleva_el_motivo_de_los_descartes_que_firmo_la_persona(db):
     }
 
 
+def test_export_lleva_el_desglose_y_lo_que_restauro_sin_el_motivo_ajeno(db):
+    repo = OrganizationRepository()
+    yo, otra = crear_usuario("restaura@example.test"), crear_usuario("restaura-otra@example.test")
+    org = int(repo.create_organization("Consultoría", yo)["id"])
+    repo.add_membership(org, otra, "admin")
+    for lic in ("LIC-MIA", "LIC-EQUIPO", "LIC-AJENA"):
+        sembrar_licitacion(lic, "Servicio SAP")
+    radar.add("LIC-MIA", user_id=yo, organization_id=org, desglose={"cpv": 1.0})
+    for lic, autor in (("LIC-EQUIPO", yo), ("LIC-AJENA", otra)):
+        radar.add(
+            lic,
+            user_id=autor,
+            organization_id=org,
+            equipo=True,
+            motivo=f"Motivo de {autor}",
+            revisar_si="plazo",
+            score=70,
+            banda="alta",
+            desglose={"cpv": 2.0},
+        )
+    # Cada una restaura la decisión de la otra.
+    radar.remove("LIC-EQUIPO", user_id=otra, organization_id=org, equipo=True)
+    radar.remove("LIC-AJENA", user_id=yo, organization_id=org, equipo=True)
+
+    filas = {f["id_externo"]: f for f in export_account_data(yo)["descartes_radar"]}
+
+    quien = {
+        lic: (f["decidido_por_mi"], f["restaurado_por_mi"], f["desglose"])
+        for lic, f in filas.items()
+    }
+    assert quien == {
+        "LIC-MIA": (True, False, '{"cpv": 1.0}'),
+        "LIC-EQUIPO": (True, False, '{"cpv": 2.0}'),
+        "LIC-AJENA": (False, True, None),
+    }
+    # La compañera sigue en el equipo: aun así, lo que escribió es dato suyo.
+    contenido = ("motivo", "revisar_si", "score", "banda", "desglose")
+    assert [filas["LIC-AJENA"][c] for c in contenido] == [None] * 5
+    assert filas["LIC-AJENA"]["restaurado_at"]
+
+    # Al salir del equipo, el desglose corporativo se queda en él, como el motivo.
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s", (yo,)
+        )
+    saliente = {f["id_externo"]: f["desglose"] for f in export_account_data(yo)["descartes_radar"]}
+    assert saliente == {"LIC-MIA": '{"cpv": 1.0}', "LIC-EQUIPO": None, "LIC-AJENA": None}
+
+
 def test_export_borrado_y_retencion_alcanzan_los_avisos_por_correo(db):
     """`pending_digests` lleva la dirección del destinatario."""
     from scheduler.retention import run_retention
