@@ -16,12 +16,17 @@ from anyio import CapacityLimiter
 _ML_LIMITER: CapacityLimiter | None = None
 _CPU_LIMITER: CapacityLimiter | None = None
 _KDF_LIMITER: CapacityLimiter | None = None
+_LLM_LIMITER: CapacityLimiter | None = None
 
 #: Contraseñas que se pueden estar hasheando o verificando a la vez. Argon2id con
 #: los parámetros por defecto reserva 64 MiB por operación y mantiene 4 carriles
 #: de CPU: con los 24 hilos del pool general serían 1,5 GiB sobre una instancia
 #: de 2 GB. Tres bastan para cualquier login legítimo (~100 ms cada uno).
 KDF_TOKENS = 3
+
+#: Preguntas a la IA a la vez. Cada una retiene un hilo hasta 20 s si el proveedor se
+#: cuelga: en el pool general (24), dos docenas dejarían a la API sin hilos.
+LLM_TOKENS = 8
 
 
 def _limiter_tokens(setting_name: str, default: int) -> int:
@@ -59,9 +64,18 @@ def kdf_limiter() -> CapacityLimiter:
     return _KDF_LIMITER
 
 
+def llm_limiter() -> CapacityLimiter:
+    """Bulkhead de las llamadas síncronas a la IA (:data:`LLM_TOKENS`)."""
+    global _LLM_LIMITER
+    if _LLM_LIMITER is None:
+        _LLM_LIMITER = CapacityLimiter(LLM_TOKENS)
+    return _LLM_LIMITER
+
+
 def reset_limiters() -> None:
     """Descarta los limiters cacheados (tests que cambian settings)."""
-    global _ML_LIMITER, _CPU_LIMITER, _KDF_LIMITER
+    global _ML_LIMITER, _CPU_LIMITER, _KDF_LIMITER, _LLM_LIMITER
     _ML_LIMITER = None
     _CPU_LIMITER = None
     _KDF_LIMITER = None
+    _LLM_LIMITER = None

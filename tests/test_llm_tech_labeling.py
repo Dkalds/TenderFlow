@@ -27,6 +27,7 @@ from db.repositories.tecnologia_pliego import (
     TechSignal,
     TecnologiaPliegoRepository,
 )
+from llm import disponibilidad
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs.llm_tech_labeling import (
     FEEDBACK_SOURCE,
@@ -37,6 +38,7 @@ from scheduler.jobs.llm_tech_labeling import (
 )
 from services.llm_tech_labeling import (
     METHOD,
+    PREFIJO_VERSION,
     Clasificacion,
     build_docs,
     build_question,
@@ -322,9 +324,10 @@ def test_la_cita_se_verifica_contra_el_anuncio(tecnologia: str, cita: str, vale:
     assert resultado.sin_evidencia == (() if vale else (tecnologia,))
 
 
-def test_la_version_de_la_senal_lleva_prompt_y_modelo() -> None:
-    """Cambiar cualquiera de los dos deja pendiente al universo entero."""
-    assert signal_version("nvidia/modelo") == "llm-meta-v4/nvidia/modelo"
+def test_la_version_guarda_el_modelo_y_empieza_por_la_pregunta() -> None:
+    """Lo pendiente se mira por la pregunta: cambiar de modelo no reetiqueta."""
+    assert PREFIJO_VERSION == "llm-meta-v4/"
+    assert signal_version("nvidia/modelo") == PREFIJO_VERSION + "nvidia/modelo"
 
 
 # ── El job, sin BD ────────────────────────────────────────────────────────
@@ -469,7 +472,7 @@ def test_con_muestra_se_procesa_la_muestra_entera_y_no_el_backlog(job, monkeypat
     job.repo.list_muestra_pending_llm_signal.assert_called_once_with(
         cuotas=repartir_cuotas(tamanos, 50),
         semilla="sem-x",
-        signal_version=_VERSION,
+        prefijo_version=PREFIJO_VERSION,
         method=METHOD,
     )
     assert counts["muestra"] == 50
@@ -521,6 +524,26 @@ def test_key_rechazada_o_modelo_retirado_cortan_el_lote_y_dicen_por_que(
     assert ausente not in counts
     job.repo.upsert_signals.assert_not_called()
     assert batch_failed_systemically(counts) is True
+
+
+def test_un_modelo_que_contesta_vacio_se_releva_a_mitad_del_lote(job, monkeypatch) -> None:
+    """Lo que queda del lote lo etiqueta otro, y la versión dice cuál."""
+    monkeypatch.setattr(disponibilidad, "_sondeos", {})
+    monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
+    monkeypatch.setattr(
+        "services.modelos_llm.modelo_para",
+        lambda _tarea, _conf: "z-ai/b" if "nvidia/a" in disponibilidad._sondeos else "nvidia/a",
+    )
+    job.repo.list_metadata_pending_llm_signal.return_value = [
+        {"id_externo": f"EXP-V{i}", "titulo": "t", "descripcion": "d"} for i in range(5)
+    ]
+    job.llm.side_effect = lambda **k: iter(["" if k["model"] == "nvidia/a" else _VACIA])
+
+    counts = run()
+
+    assert counts["error"] == 3
+    versiones = [c.kwargs["signal_version"] for c in job.repo.upsert_signals.call_args_list]
+    assert versiones == [signal_version("z-ai/b")] * 2
 
 
 @pytest.mark.parametrize(
@@ -654,7 +677,7 @@ class TestListMetadataPendingLlmSignal:
         _sembrar("EXP-OLD", fecha="2020-01-01")
         _sembrar("EXP-NEW", fecha="2026-08-01")
 
-        pendientes = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        pendientes = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
 
         assert _ids(pendientes) == ["EXP-NEW", "EXP-OLD"]
         assert pendientes[0]["descripcion"] == _CITA
@@ -673,10 +696,11 @@ class TestListMetadataPendingLlmSignal:
         self, repo, senal: dict[str, Any], pendientes_v1: list[str]
     ) -> None:
         _sembrar("EXP-P")
-        repo.upsert_signals("EXP-P", signal_version="v1", **senal)
+        # Con el nombre del modelo detrás: que lo respondiera otro no lo reabre.
+        repo.upsert_signals("EXP-P", signal_version="v1/nvidia/retirado", **senal)
 
-        assert _ids(repo.list_metadata_pending_llm_signal(signal_version="v1")) == pendientes_v1
-        assert _ids(repo.list_metadata_pending_llm_signal(signal_version="v2")) == ["EXP-P"]
+        assert _ids(repo.list_metadata_pending_llm_signal(prefijo_version="v1/")) == pendientes_v1
+        assert _ids(repo.list_metadata_pending_llm_signal(prefijo_version="v2/")) == ["EXP-P"]
 
 
 class TestMuestraEstratificada:
@@ -689,7 +713,7 @@ class TestMuestraEstratificada:
 
     def _muestra(self, repo, cuota: int, semilla: str) -> list[dict[str, Any]]:
         return repo.list_muestra_pending_llm_signal(
-            cuotas={self._CLAVE: cuota}, semilla=semilla, signal_version="v1"
+            cuotas={self._CLAVE: cuota}, semilla=semilla, prefijo_version="v1"
         )
 
     def test_sizes_per_stratum_cover_each_dimension(self, repo) -> None:
@@ -743,7 +767,7 @@ class TestMuestraEstratificada:
         self._sembrar_estrato("EST-SHAPE")
 
         [de_la_muestra] = self._muestra(repo, 1, "shape-seed")
-        [normal] = repo.list_metadata_pending_llm_signal(signal_version="v1")
+        [normal] = repo.list_metadata_pending_llm_signal(prefijo_version="v1")
         assert de_la_muestra == normal
 
 
@@ -776,7 +800,7 @@ class TestRunJob:
 
     @staticmethod
     def _pendientes(repo) -> list[str]:
-        return _ids(repo.list_metadata_pending_llm_signal(signal_version=_VERSION))
+        return _ids(repo.list_metadata_pending_llm_signal(prefijo_version=PREFIJO_VERSION))
 
     def test_disabled_flag_is_a_noop(self, repo, monkeypatch) -> None:
         monkeypatch.setattr(settings, "LLM_TECH_LABELING_ENABLED", False)

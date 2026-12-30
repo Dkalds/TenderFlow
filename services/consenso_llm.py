@@ -2,7 +2,7 @@
 
 Sin al menos 60 ejemplos en el holdout, ningún clasificador se promociona, y las
 etiquetas humanas no llegan solas. Aquí dos lecturas independientes —preguntas
-distintas y, si hay más de uno servido, modelos distintos— contestan si un
+distintas y modelos de familias distintas— contestan si un
 anuncio «es TI» y si «es SAP». Donde coinciden queda una etiqueta de origen
 ``llm_consenso`` (``etiquetas_consenso``, v211), nunca una humana; donde no, la
 fila no cuenta y el expediente entra en la cola de revisión, que nadie está
@@ -49,6 +49,7 @@ from services.llm_tech_labeling import PROMPT_VERSION as PROMPT_VERSION_A
 from services.llm_tech_labeling import RespuestaVaciaError, build_docs, classify_licitacion
 from services.ml.golden_ti import EjemploGoldenTi
 from services.ml_eval import GoldenExample
+from services.modelos_llm import lectores
 
 log = get_logger(__name__)
 
@@ -131,28 +132,6 @@ def lectura_b(lic: Mapping[str, object], *, model: str) -> Lectura:
     if r.sap and r.es_ti is False:
         return Lectura(es_ti=None, sap=None)
     return Lectura(es_ti=r.es_ti, sap=r.sap)
-
-
-def elegir_modelos() -> tuple[str, str] | None:
-    """``(modelo A, modelo B)``, o ``None`` si no hay ninguna credencial.
-
-    B es el primer modelo servido distinto de A, antes el de otro proveedor. Si
-    solo hay uno, las dos lecturas lo comparten y la independencia es la de la
-    pregunta: queda dicho en ``modelo_a``/``modelo_b`` de cada fila.
-    """
-    from config import settings
-    from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
-    from llm.disponibilidad import modelo_servido
-
-    a = modelo_servido(settings.LLM_TECH_LABELING_MODEL)
-    if not provider_key_available(provider_for(a)):
-        return None
-    otros = [m for m in AVAILABLE_MODELS if m != a and provider_key_available(provider_for(m))]
-    for candidato in sorted(otros, key=lambda m: provider_for(m) == provider_for(a)):
-        servido = modelo_servido(candidato)
-        if servido != a:
-            return a, servido
-    return a, a
 
 
 # ── Calibración ─────────────────────────────────────────────────────────────
@@ -417,7 +396,7 @@ def _leer_lote(counts: ResumenPasada, modelos: tuple[str, str], presupuesto_s: f
             vacias.append(ejemplo_id)
             if len(vacias) < VACIAS_SEGUIDAS:
                 continue
-            relevo = elegir_modelos()
+            relevo = lectores()
             if relevo is not None and relevo != modelos:
                 modelos = relevo
                 counts["modelos"] = list(modelos)
@@ -449,10 +428,11 @@ def ejecutar(*, presupuesto_s: float) -> ResumenPasada:
 
     counts: ResumenPasada = {"leidos": 0, "desacuerdos": 0, "errores": 0}
     _preparar_cola()
-    modelos = elegir_modelos()
+    modelos = lectores()
     if modelos is None:
-        counts["corte"] = "sin credencial de ningún proveedor LLM"
-        log.warning("consenso_llm_sin_credencial")
+        # Dos modelos de la misma familia se equivocan juntos: mejor sin etiquetas.
+        counts["corte"] = "sin dos modelos de familias distintas"
+        log.warning("consenso_llm_sin_lectores")
     else:
         _leer_lote(counts, modelos, presupuesto_s)
 

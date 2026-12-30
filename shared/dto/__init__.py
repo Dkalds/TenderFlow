@@ -44,6 +44,7 @@ parche para eso; el paquete las sustituye:
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
 - ``agenda``: la agenda de Mi Pipeline.
+- ``investigador``: la ficha de filtros de una pregunta y su respuesta.
 - ``jobs``: estado de la cola de trabajo.
 - ``condiciones``: condiciones oficiales de PLACSP.
 - ``filtros``: los filtros del listado de licitaciones (``FiltrosLicitacion``).
@@ -72,6 +73,7 @@ from shared.dto.cuentas import *  # noqa: F403
 from shared.dto.errores import *  # noqa: F403
 from shared.dto.filtros import *  # noqa: F403
 from shared.dto.genericos import *  # noqa: F403
+from shared.dto.investigador import *  # noqa: F403
 from shared.dto.jobs import *  # noqa: F403
 from shared.dto.marcos import *  # noqa: F403
 from shared.dto.modificaciones import *  # noqa: F403

@@ -346,9 +346,9 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
     from db.repositories.documentos import DocumentosRepository
     from llm.budget import LLMBudgetExceeded
     from llm.client import DEFAULT_MODEL, stream_llm_response
-    from llm.disponibilidad import modelo_servido
     from llm.json_utils import extract_json_object
     from services.dedupe import expediente_del_pliego
+    from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import _construir_docs_extraccion, get_fact_sheet
 
     record = get_fact_sheet(licitacion_id)
@@ -382,7 +382,7 @@ def generar_guion(licitacion_id: str) -> GuionOferta:
     if cacheado is not None:
         # Mismo pliego, mismo guion: pedirlo otra vez no gasta presupuesto.
         return cacheado
-    modelo_efectivo = modelo_servido(DEFAULT_MODEL)
+    modelo_efectivo = modelo_para("fichas", DEFAULT_MODEL)
     firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=_MAX_CRITERIOS)
 
     try:
@@ -508,12 +508,13 @@ def _guion_en_cache(
 ) -> GuionOferta | None:
     """El guion vigente del pliego, lo generara el modelo por defecto o un relevo.
 
-    La firma lleva el modelo, así que se prueba con cada uno de la cadena
-    (``modelo_servido`` pudo elegir cualquiera). No llama al LLM.
+    La firma lleva el modelo, así que se prueba con todos los que ``modelo_para``
+    pudo elegir. No llama al LLM.
     """
     from llm.client import DEFAULT_MODEL, FALLBACK_MODELS
+    from services.modelos_llm import aptos
 
-    for candidato in dict.fromkeys([DEFAULT_MODEL, *FALLBACK_MODELS]):
+    for candidato in dict.fromkeys([*aptos("fichas"), DEFAULT_MODEL, *FALLBACK_MODELS]):
         firma = firma_de(facts, paginas, model=candidato, max_criterios=_MAX_CRITERIOS)
         cacheado = _leer_cache(licitacion_id, firma)
         if cacheado is not None:

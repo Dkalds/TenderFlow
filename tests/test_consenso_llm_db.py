@@ -140,7 +140,7 @@ def test_el_refuerzo_sap_no_cuenta_para_es_ti() -> None:
 class TestPasada:
     @pytest.fixture(autouse=True)
     def _modelos(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(mod, "elegir_modelos", lambda: ("a", "b"))
+        monkeypatch.setattr(mod, "lectores", lambda: ("a", "b"))
 
     @staticmethod
     def _llm(
@@ -282,11 +282,22 @@ class TestPasada:
             _licitacion(f"L{i}")
         self._llm(monkeypatch, vacio=lambda modelo, _t: modelo == "b")
         pares = iter([("a", "b"), ("a", "c")])
-        monkeypatch.setattr(mod, "elegir_modelos", lambda: next(pares))
+        monkeypatch.setattr(mod, "lectores", lambda: next(pares))
         counts = mod.ejecutar(presupuesto_s=60)
         assert (counts["leidos"], counts["errores"]) == (3, 3)
         assert counts["modelos"] == ["a", "c"]
         assert sum(_fila(f"L{i}")[4] for i in range(6)) == 0
+
+    def test_sin_dos_familias_no_hay_etiquetas_nuevas_y_se_dice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _licitacion("L1")
+        llamadas = self._llm(monkeypatch)
+        monkeypatch.setattr(mod, "lectores", lambda: None)
+        counts = mod.ejecutar(presupuesto_s=60)
+        assert (counts["leidos"], llamadas) == (0, [])
+        assert "familias distintas" in counts["corte"]
+        assert "calibracion" in counts, "lo ya leído se sigue midiendo"
 
     def test_un_desacuerdo_entra_en_la_cola_y_no_cuenta(
         self, monkeypatch: pytest.MonkeyPatch

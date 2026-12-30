@@ -196,9 +196,9 @@ def extraer_puntuaciones(
     El ``error`` solo suma al tope de reencolado si ``ultimo_intento``: los
     reintentos de la cola dentro de una pasada no lo agotan.
     """
-    from llm.disponibilidad import modelo_servido
+    from services.modelos_llm import modelo_para
 
-    model = modelo_servido(model)
+    model = modelo_para("fichas", model)
     repo = PuntuacionesActaRepository()
     try:
         lectura = _leer_acta(licitacion_id, model)

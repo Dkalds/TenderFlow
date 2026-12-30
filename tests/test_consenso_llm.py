@@ -222,30 +222,6 @@ class TestLecturas:
             mod.lectura_b(self._LIC, model="m")
 
 
-class TestModelos:
-    def _con_claves(self, monkeypatch: pytest.MonkeyPatch, *proveedores: str) -> None:
-        monkeypatch.setattr("llm.client.provider_key_available", lambda p: p in proveedores)
-        monkeypatch.setattr("llm.disponibilidad.modelo_servido", lambda m: m)
-
-    def test_con_un_proveedor_usa_dos_modelos_suyos(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._con_claves(monkeypatch, "nvidia")
-        modelos = mod.elegir_modelos()
-        assert modelos is not None
-        assert modelos[0] != modelos[1]
-
-    def test_prefiere_otro_proveedor(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from llm.client import provider_for
-
-        self._con_claves(monkeypatch, "nvidia", "openai")
-        modelos = mod.elegir_modelos()
-        assert modelos is not None
-        assert provider_for(modelos[0]) != provider_for(modelos[1])
-
-    def test_sin_credencial_no_hay_modelos(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self._con_claves(monkeypatch)
-        assert mod.elegir_modelos() is None
-
-
 class TestGateConConsenso:
     """El holdout humano de producción tiene 17 ejemplos: por eso no pasaba nadie."""
 

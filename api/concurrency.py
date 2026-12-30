@@ -27,7 +27,7 @@ from fastapi import HTTPException, status
 # Los presupuestos viven en ``shared`` para que ``shared.cache`` pueda usarlos
 # sin importar ``api`` (inversión de capas) y para que ambos caminos compartan
 # el mismo limiter.
-from shared.concurrency import cpu_limiter, kdf_limiter, ml_limiter
+from shared.concurrency import cpu_limiter, kdf_limiter, llm_limiter, ml_limiter
 
 # Los bulkheads de ML y CPU viven en ``shared.concurrency`` porque los comparte
 # ``shared.cache``. El de sondeos se queda aquí: solo lo usa ``/health``, su
@@ -91,6 +91,11 @@ async def run_io[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) 
     lo tienen ``run_ml`` y ``run_cpu``.
     """
     return await to_thread.run_sync(lambda: fn(*args, **kwargs))
+
+
+async def run_llm[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Ejecuta una llamada **síncrona** a la IA en su propio threadpool (bulkhead)."""
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=llm_limiter())
 
 
 async def run_ml[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:

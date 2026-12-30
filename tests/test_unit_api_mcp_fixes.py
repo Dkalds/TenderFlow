@@ -213,6 +213,7 @@ def test_el_feed_reutiliza_el_dueno_ya_resuelto(monkeypatch: pytest.MonkeyPatch)
         ("POST", "/api/v1/security/client-error", "admin"),
         ("GET", "/api/v1/webhooks", "admin"),
         ("POST", "/api/v1/ask", "ask:read"),
+        ("POST", "/api/v1/investigador/preguntar", "ask:read"),
         ("GET", "/api/v1/licitaciones/EXP-1/competencia-esperada", "pursuits:read"),
         ("POST", "/api/v1/licitaciones/EXP-1/checklist", "licitaciones:write"),
         ("POST", "/api/v1/models/activate", "models:read"),

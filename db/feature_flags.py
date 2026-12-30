@@ -27,6 +27,10 @@ log = get_logger(__name__)
 #: lee ``services.investigador.busqueda.semantica_activa``.
 FLAG_BUSQUEDA_SEMANTICA = "busqueda_semantica"
 
+#: El Investigador entiende la pregunta y responde con filtros
+#: (``services.investigador.preguntas``).
+FLAG_PREGUNTAS_INVESTIGADOR = "investigador_preguntas"
+
 #: Flags que el código consulta, con la descripción que ve Administración.
 #: Una flag sin fila está apagada (``is_enabled`` → False), pero sin fila
 #: tampoco aparecía en la lista de Administración, así que no había forma de
@@ -38,6 +42,11 @@ FLAGS_DECLARADAS: dict[str, str] = {
         "significado en los pliegos en plazo, con oportunidad o favoritos. Necesita el "
         "modelo de embeddings en la API; sin él responde por texto. Se mide cada semana y se apaga sola si "
         "empeora la lista."
+    ),
+    FLAG_PREGUNTAS_INVESTIGADOR: (
+        "Investigador: la IA convierte la pregunta en filtros y la respuesta sale de la base "
+        "(contratos, rankings o cifras). Apagada, busca por palabras. No encender hasta que "
+        "se cumplan las condiciones de «Acciones del propietario» del backlog."
     ),
     "follows_lectura": (
         "Seguimiento: favoritos, empresas vigiladas y descartes del Radar se leen de "

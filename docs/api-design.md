@@ -84,7 +84,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `analytics:read` | GET/POST | `/analytics/calendario`, `/analytics/compare-periods`, `/analytics/competitors`, `/analytics/forecast`, `/analytics/geography`, `/analytics/organos`, `/analytics/overview`, `/analytics/quality`, `/analytics/resumen`, `/analytics/scoring`, `/analytics/source-freshness`, `/analytics/tecnologias`, `/analytics/trends`, `/analytics/trends-cpv`, `/analytics/utes` |
 | `api_keys:read` | GET/POST/DELETE | `/me/keys` |
 | `api_keys:rotate` | POST | `/me/keys` |
-| `ask:read` | GET/POST | `/ask`, `/ask/models` |
+| `ask:read` | GET/POST | `/ask`, `/ask/models`, `/investigador/preguntar` |
 | `audit:read` | GET | `/organizations` |
 | `competitive:read` | GET | `/competitive/bajas`, `/competitive/cuota`, `/competitive/empresas`, `/competitive/hhi`, `/competitive/partners`, `/competitive/renovaciones`, `/competitive/watchlist` |
 | `competitive:write` | POST/DELETE | `/competitive/watchlist` |

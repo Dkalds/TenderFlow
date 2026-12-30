@@ -194,7 +194,7 @@ class TestUpsertSignals:
         assert _senales({}, method="llm_metadata", sin_evidencia=True) == 0
 
         assert repo.list_for_licitacion("L1") == []
-        assert repo.list_metadata_pending_llm_signal(signal_version="v1") == []
+        assert repo.list_metadata_pending_llm_signal(prefijo_version="v1") == []
         sql = "SELECT tecnologia, score, signal_version FROM licitacion_tecnologia_pliego"
         assert _consulta(sql) == [(SIN_EVIDENCIA_SENTINEL, 0.0, "v1")]
 

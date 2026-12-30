@@ -25,12 +25,24 @@ Hardening (B11):
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator, MutableMapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from llm.prompts import ChatMessage
-from llm.providers import backoff_wait, raise_if_permanent, stop_requested
+from llm.providers import (
+    AUTH_HTTP_CODES,
+    MODEL_UNAVAILABLE_HTTP_CODES,
+    LLMAuthError,
+    LLMModelUnavailableError,
+    backoff_wait,
+    raise_if_permanent,
+    stop_requested,
+)
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
 log = get_logger(__name__)
 
@@ -104,6 +116,8 @@ def stream(
     chat_template_kwargs: dict[str, Any] | None = None,
     stop: threading.Event | None = None,
     reasoning_effort: str | None = None,
+    esfuerzo_nim: str | None = None,
+    timeout: float | None = None,
 ) -> Iterator[str]:
     """Streaming OpenAI (o endpoint compatible) con retry y timeout.
 
@@ -130,6 +144,9 @@ def stream(
             reintenta como siempre.
         reasoning_effort: Solo para los modelos de razonamiento de OpenAI, que
             piden otros parámetros (``OPENAI_REASONING_EFFORT``).
+        esfuerzo_nim: ``reasoning_effort`` de los NIM que no se pueden apagar. Viaja
+            aparte del anterior porque esos conservan ``max_tokens`` y temperatura.
+        timeout: Segundos por petición; ``None`` usa ``_REQUEST_TIMEOUT``.
 
     Yields:
         Fragmentos de texto del modelo.
@@ -177,7 +194,7 @@ def stream(
             # de 30 s más 1 s + 2 s de backoff: ≈ 93 s.
             client = OpenAI(
                 api_key=api_key,
-                timeout=_REQUEST_TIMEOUT,
+                timeout=timeout or _REQUEST_TIMEOUT,
                 base_url=base_url,
                 max_retries=0,
             )
@@ -196,12 +213,17 @@ def stream(
                 stream_kwargs["reasoning_effort"] = reasoning_effort
             if usage_sink is not None:
                 stream_kwargs["stream_options"] = {"include_usage": True}
+            # `extra_body` es la vía del SDK de OpenAI para mandar campos que su
+            # propio esquema no conoce. Solo se añade si quien llama pasó algo: un
+            # `extra_body` vacío también viaja en el JSON y algunos gateways lo
+            # rechazan.
+            extra_body: dict[str, object] = {}
             if chat_template_kwargs:
-                # `extra_body` es la vía del SDK de OpenAI para mandar campos que
-                # su propio esquema no conoce. Solo se añade si quien llama pasó
-                # algo: un `extra_body` vacío también viaja en el JSON y algunos
-                # gateways lo rechazan.
-                stream_kwargs["extra_body"] = {"chat_template_kwargs": chat_template_kwargs}
+                extra_body["chat_template_kwargs"] = chat_template_kwargs
+            if esfuerzo_nim is not None:
+                extra_body["reasoning_effort"] = esfuerzo_nim
+            if extra_body:
+                stream_kwargs["extra_body"] = extra_body
             stream_obj = client.chat.completions.create(**stream_kwargs)
             output_chars = 0
             try:
@@ -255,3 +277,100 @@ def stream(
         attempts=max_attempts,
         error=str(last_exc),
     )
+
+
+def elegir(
+    system: str,
+    messages: list[ChatMessage],
+    model: str,
+    api_key: str,
+    herramientas: list[ChatCompletionFunctionToolParam],
+    *,
+    limite: float,
+    max_tokens: int,
+    base_url: str | None = None,
+    chat_template_kwargs: dict[str, bool] | None = None,
+    usage_sink: MutableMapping[str, int] | None = None,
+) -> tuple[str, str] | None:
+    """La herramienta que elige el modelo y sus argumentos en JSON, o ``None`` si no elige.
+
+    Sin streaming. ``limite`` (``time.monotonic``) acota todos los intentos juntos.
+
+    Raises:
+        LLMAuthError, LLMModelUnavailableError: como :func:`stream`.
+        TimeoutError: venció ``limite``.
+        ConnectionError: cualquier otro fallo del proveedor.
+
+    El mensaje del proveedor puede repetir lo que se le mandó, así que ni se registra ni
+    viaja en la excepción.
+    """
+    from openai import OpenAI
+
+    chat: list[ChatCompletionMessageParam] = [{"role": "system", "content": system}]
+    for m in messages:
+        if m["role"] == "user":
+            chat.append({"role": "user", "content": m["content"]})
+        else:
+            chat.append({"role": "assistant", "content": m["content"]})
+
+    intento = 0
+    while (queda := limite - time.monotonic()) > 0:
+        intento += 1
+        fallo: Exception | None = None
+        try:
+            # shortcut: el SDK aplica el plazo a cada lectura y no al total, así que un
+            # proveedor que conteste a trozos lo alarga; cortar por reloj si se ve en ``ms_ia``.
+            respuesta = OpenAI(
+                api_key=api_key, timeout=queda, base_url=base_url, max_retries=0
+            ).chat.completions.create(
+                model=model,
+                messages=chat,
+                tools=herramientas,
+                tool_choice="auto",
+                temperature=0,
+                max_tokens=max_tokens,
+                extra_body=(
+                    {"chat_template_kwargs": chat_template_kwargs} if chat_template_kwargs else None
+                ),
+            )
+        except Exception as exc:
+            fallo = exc
+        # Fuera del ``except``: si el log falla, ``logging`` vuelca la excepción en curso.
+        if fallo is not None:
+            codigo = getattr(fallo, "status_code", None)
+            error = type(fallo).__name__
+            if codigo in AUTH_HTTP_CODES:
+                log.error("llm_openai.auth_rejected", model=model, status_code=codigo)
+                raise LLMAuthError(model=model, status_code=int(codigo))
+            if codigo in MODEL_UNAVAILABLE_HTTP_CODES:
+                log.error("llm_openai.model_unavailable", model=model, status_code=codigo)
+                raise LLMModelUnavailableError(model=model, status_code=int(codigo))
+            log.warning(
+                "llm_openai.eleccion_fallida",
+                model=model,
+                intento=intento,
+                error=error,
+                status_code=codigo,
+            )
+            if not _is_retryable(fallo):
+                raise ConnectionError(error)
+            espera = 2 ** (intento - 1)
+            if time.monotonic() + espera >= limite:
+                break
+            backoff_wait(espera, None)
+            continue
+        try:
+            if usage_sink is not None and respuesta.usage:
+                usage_sink["input_tokens"] = respuesta.usage.prompt_tokens
+                usage_sink["output_tokens"] = respuesta.usage.completion_tokens
+                usage_sink["source"] = 0
+            llamadas = respuesta.choices[0].message.tool_calls if respuesta.choices else None
+            for llamada in llamadas or ():
+                if llamada.type == "function":
+                    return llamada.function.name, llamada.function.arguments
+        except (AttributeError, TypeError):
+            # El SDK no valida: un 200 con la página de una pasarela llega como texto.
+            log.warning("llm_openai.respuesta_ilegible", model=model)
+            raise ConnectionError("respuesta ilegible") from None
+        return None
+    raise TimeoutError

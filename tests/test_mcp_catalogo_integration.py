@@ -157,8 +157,13 @@ def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
         assert not lee(rol_clientes(rol), "users", "password_hash")
         assert not lee(rol_clientes(rol), "api_keys", "id")
         # Lo que la pantalla llama privado no se lee; el resto de la fila, sí.
-        for tabla, privada in (("watchlist_items", "nota"), ("radar_dismissals", "motivo")):
-            assert lee(rol_clientes(rol), tabla, "id_externo")
+        for tabla, privada in (
+            ("watchlist_items", "nota"),
+            ("radar_dismissals", "motivo"),
+            ("pursuit_attachments", "filename"),
+            ("pursuit_attachments", "index_error"),
+        ):
+            assert lee(rol_clientes(rol), tabla, "id")
             assert not lee(rol_clientes(rol), tabla, privada), tabla
 
 
