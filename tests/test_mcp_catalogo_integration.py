@@ -136,7 +136,8 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
         # Todas las tablas visibles existen; las OCULTAS futuras no se mencionan.
         for sentencia in sentencias_grants(rol, schema):
             c.execute(sentencia)
-        # Re-ejecutar es idempotente.
+        # Re-ejecutar es idempotente, y retira la tabla entera a quien ya la leía.
+        c.execute(f'GRANT SELECT ON "{schema}"."watchlist_items" TO "{rol_clientes(rol)}"')
         for sentencia in sentencias_grants(rol, schema):
             c.execute(sentencia)
         limites = c.execute(
@@ -189,6 +190,9 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
         assert lee(rol_clientes(rol), "licitaciones", "titulo")
         assert not lee(rol_clientes(rol), "users", "password_hash")
         assert not lee(rol_clientes(rol), "api_keys", "id")
+        # La nota de un favorito solo la ve quien la escribe; el resto de la fila, sí.
+        assert lee(rol_clientes(rol), "watchlist_items", "id_externo")
+        assert not lee(rol_clientes(rol), "watchlist_items", "nota")
 
 
 def test_lo_que_identifica_a_un_cliente_no_es_de_mercado(tmp_db: tuple[ModuleType, Path]) -> None:

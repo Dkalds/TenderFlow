@@ -196,7 +196,7 @@ ORDER BY mes
 - Criterios de adjudicación (`licitacion_criterios_adjudicacion`): `es_precio` y `licitaciones.peso_precio_pct` se deducen del texto del criterio y fallan con las etiquetas genéricas de PLACSP. «…mera aplicación de fórmulas, diferentes al precio» sale como `es_precio = true` y el criterio de precio real, no. El criterio de precio es el de `subtipo_codigo = '1'`; el nombre concreto del criterio suele estar en `nota`, no en `descripcion`. Ante la duda, lee los tres campos antes de dar el peso del precio.
 - `round(x, n)` solo existe para `numeric`: los importes son `double precision`, así que `round(x::numeric, 2)` (como en los ejemplos).
 - Antes de unir tablas desconocidas, llama a `describir_tabla`: muestra columnas, claves foráneas y 3 filas de ejemplo.
-- Las tablas de credenciales, sesiones y tokens no son visibles; `users` y `webhooks` solo muestran sus columnas no sensibles, y `SELECT *` sobre ellas falla: pide columnas concretas.
+- Las tablas de credenciales, sesiones y tokens no son visibles; algunas tablas, como `users`, `webhooks` o `watchlist_items` (sin la nota personal), solo muestran sus columnas no sensibles, y `SELECT *` sobre ellas falla: pide columnas concretas.
 
 ```sql
 SELECT id_externo, titulo, fecha_publicacion
