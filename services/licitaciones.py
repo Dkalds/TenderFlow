@@ -19,8 +19,8 @@ from pydantic import TypeAdapter
 from db.repositories.licitaciones import (
     DriftRow,
     ExportPdfRow,
+    LicitacionBusquedaRow,
     LicitacionRepository,
-    LicitacionResumenRow,
     RecienteRow,
 )
 from observability.histograms import timed_query
@@ -69,7 +69,12 @@ def search_advanced(
     excluir_duplicados: bool = False,
     excluir_agregadas: bool = False,
     usar_fts: bool = False,
-) -> tuple[list[LicitacionResumenRow], int]:
+    solo_abiertas: bool = False,
+    cierre_desde: str | None = None,
+    cierre_hasta: str | None = None,
+    organo: str | None = None,
+    cpv: list[str] | None = None,
+) -> tuple[list[LicitacionBusquedaRow], int]:
     """Búsqueda avanzada con criterios complejos (multi-CCAA, rangos de importe...).
 
     Usada por el endpoint POST ``/licitaciones/search`` y la tool MCP
@@ -95,6 +100,11 @@ def search_advanced(
             excluir_duplicados=excluir_duplicados,
             excluir_agregadas=excluir_agregadas,
             usar_fts=usar_fts,
+            solo_abiertas=solo_abiertas,
+            cierre_desde=cierre_desde,
+            cierre_hasta=cierre_hasta,
+            organo=organo,
+            cpv=cpv,
         )
 
 

@@ -1000,7 +1000,7 @@ def ejecutar_select(sql: str, *, max_filas: int = MAX_FILAS) -> ResultadoConsult
         with pool.connection() as conn:
             return _ejecutar_en_conexion(conn, limpio, max_filas)
     except psycopg.Error as exc:
-        raise _traducir(exc) from None
+        raise _con_columnas_reales(_traducir(exc), limpio) from None
 
 
 def explicar_select(sql: str) -> ResultadoConsulta:
@@ -1029,7 +1029,7 @@ def explicar_select(sql: str) -> ResultadoConsulta:
                 except psycopg.Error:
                     log.debug("mcp_explain_rollback_failed", exc_info=True)
     except psycopg.Error as exc:
-        raise _traducir(exc) from None
+        raise _con_columnas_reales(_traducir(exc), limpio) from None
     duracion_ms = int((time.perf_counter() - inicio) * 1000)
     filas: list[list[JSONValue]] = [[serializar_valor(f[0])] for f in crudas[:MAX_FILAS]]
     return _acotar_respuesta(["plan"], filas, len(crudas) > MAX_FILAS, duracion_ms)
@@ -1078,9 +1078,24 @@ SELECT o.attname::text, d.relname::text, r.attname::text
 """
 
 _SQL_FILAS_APROXIMADAS = """
-SELECT t.nombre, COALESCE(c.reltuples, 0)::bigint
+SELECT t.nombre,
+       CASE WHEN c.relkind <> 'v' AND c.reltuples >= 0 THEN c.reltuples::bigint END
   FROM unnest(%s::text[]) AS t(nombre)
   LEFT JOIN pg_catalog.pg_class c ON c.oid = to_regclass(quote_ident(t.nombre))
+"""
+
+_SQL_COLUMNAS_POR_TABLA = """
+SELECT t.nombre, string_agg(a.attname::text, ', ' ORDER BY a.attnum)
+  FROM unnest(%s::text[]) AS t(nombre)
+  JOIN pg_catalog.pg_class c ON c.oid = to_regclass(quote_ident(t.nombre))
+  JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+ WHERE c.relkind IN ('r', 'p', 'v', 'm')
+   AND c.relnamespace <> 'pg_catalog'::regnamespace
+   AND a.attnum > 0
+   AND NOT a.attisdropped
+   AND has_column_privilege(a.attrelid, a.attnum, 'SELECT')
+ GROUP BY t.nombre
+ ORDER BY t.nombre
 """
 
 _SQL_INDICES = """
@@ -1148,12 +1163,36 @@ def _leer(sql: str, params: Sequence[object]) -> list[tuple[object, ...]]:
         raise _traducir(exc) from None
 
 
-def filas_aproximadas(tablas: Sequence[str]) -> dict[str, int]:
-    """Filas estimadas (``pg_class.reltuples``); ``-1`` (sin ``ANALYZE``) o ausente → ``0``."""
+def _con_columnas_reales(error: ErrorConsulta, sql: str) -> ErrorConsulta:
+    """A un ``42703`` le añade las columnas legibles de las tablas que nombra el SQL.
+
+    Sin ellas, el LLM prueba otro nombre a ciegas o gasta una llamada más en
+    ``describir_tabla``: era la mitad de los errores de ``consultar_sql``.
+    """
+    if error.sqlstate != "42703":
+        return error
+    try:
+        filas = _leer(_SQL_COLUMNAS_POR_TABLA, (sorted(set(_analizar(sql).nombres)),))
+    except ErrorConsulta:
+        return error  # el error original vale más que el de la ayuda
+    if not filas:
+        return error
+    columnas = " ".join(f"{tabla}: {nombres}." for tabla, nombres in filas)
+    return ErrorConsulta(
+        error.sqlstate, error.mensaje, f"La columna no existe. Columnas reales → {columnas}"
+    )
+
+
+def filas_aproximadas(tablas: Sequence[str]) -> dict[str, int | None]:
+    """Filas estimadas (``pg_class.reltuples``); ``None`` si no se saben.
+
+    No se saben en una vista, en una tabla sin ``ANALYZE`` (``-1``) o ausente. Un
+    ``0`` ahí diría que la tabla está vacía.
+    """
     if not tablas:
         return {}
     filas = _leer(_SQL_FILAS_APROXIMADAS, (list(tablas),))
-    return {str(n): max(int(str(v)), 0) for n, v in filas}
+    return {str(n): None if v is None else int(str(v)) for n, v in filas}
 
 
 def ejemplo_de(tabla: str, columnas: Sequence[str], *, n: int = 3) -> ResultadoConsulta:

@@ -35,6 +35,12 @@ class LicitacionResumenRow(TypedDict):
     tramitacion: str | None
 
 
+class LicitacionBusquedaRow(LicitacionResumenRow):
+    """Una fila de ``search_advanced``: el resumen y qué base lleva su ``importe`` (ADR-032)."""
+
+    importe_tipo: str | None
+
+
 class ProximaRow(TypedDict):
     """Una fila de la bandeja «Próximas» (``_PROXIMAS_COLS``)."""
 

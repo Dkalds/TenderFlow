@@ -49,7 +49,7 @@ __all__ = [
 #: TTL (segundos) de la caché en memoria para metadatos del esquema y ``reltuples``.
 TTL_CACHE_ESQUEMA_S = 300.0
 _cache_lock = threading.Lock()
-_cache_filas: dict[str, tuple[float, dict[str, int]]] = {}
+_cache_filas: dict[str, tuple[float, dict[str, int | None]]] = {}
 _cache_tabla: dict[
     tuple[str, str],
     tuple[float, list[dict[str, str | bool]], list[dict[str, str]], list[dict[str, object]]],
@@ -66,7 +66,7 @@ def limpiar_cache_esquema() -> None:
 class _Tabla(TypedDict):
     tabla: str
     descripcion: str
-    filas_aprox: int
+    filas_aprox: int | None
 
 
 class _Dominio(TypedDict):
@@ -134,7 +134,8 @@ def describir_esquema(
     """Mapa de la base de datos: tablas visibles por dominio, más el glosario de negocio.
 
     Llámala antes de escribir SQL. Cada tabla trae una línea de descripción y
-    sus filas aproximadas (``filas_aprox``, de las estadísticas de Postgres).
+    sus filas aproximadas (``filas_aprox``, de las estadísticas de Postgres;
+    ``null`` = no se sabe, no que esté vacía: cuéntalas con SQL).
     El ``glosario`` explica las trampas del dominio: qué fila contar cuando una
     licitación llega por varias fuentes, qué base lleva cada importe, los
     valores de ``estado``, las claves de unión y ejemplos de SQL válidos. Si
@@ -147,7 +148,7 @@ def describir_esquema(
     visibles = tablas_visibles()
     clave_bd = mcp_database_url()
     ahora = time.monotonic()
-    filas: dict[str, int] | None = None
+    filas: dict[str, int | None] | None = None
     with _cache_lock:
         cacheado = _cache_filas.get(clave_bd)
         if cacheado is not None and cacheado[0] > ahora:
@@ -159,7 +160,7 @@ def describir_esquema(
     dominios: list[JSONValue] = []
     for dominio in DOMINIOS:
         tablas: list[JSONValue] = [
-            {"tabla": e.tabla, "descripcion": e.descripcion, "filas_aprox": filas.get(e.tabla, 0)}
+            {"tabla": e.tabla, "descripcion": e.descripcion, "filas_aprox": filas.get(e.tabla)}
             for e in visibles
             if e.dominio == dominio
         ]

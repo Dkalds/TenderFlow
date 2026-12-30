@@ -67,7 +67,7 @@ def test_describir_esquema_forma_y_glosario(rol_mcp: str) -> None:
             tabla = _dict(t)
             assert set(tabla) == {"tabla", "descripcion", "filas_aprox"}
             filas = tabla["filas_aprox"]
-            assert isinstance(filas, int) and filas >= 0
+            assert filas is None or (isinstance(filas, int) and filas >= 0)
     json.dumps(esquema)
 
 
@@ -140,7 +140,7 @@ def test_las_fk_hacia_tablas_ocultas_no_se_muestran(rol_mcp: str) -> None:
 def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
     hostil = 'users"; DROP TABLE users; --'
     assert inspeccionar_tabla(hostil, incluir_ejemplo=False) == ([], [], [], None)
-    assert filas_aproximadas([hostil]) == {hostil: 0}
+    assert filas_aproximadas([hostil]) == {hostil: None}
     with pytest.raises(ErrorConsulta):
         ejemplo_de(hostil, ["id"])
     with pytest.raises(ErrorConsulta):
@@ -154,10 +154,18 @@ def test_inspeccionar_tabla_respeta_los_privilegios_del_rol(rol_mcp: str) -> Non
     assert "password_hash" not in nombres
 
 
-def test_filas_aproximadas_nunca_negativas(rol_mcp: str) -> None:
-    r = filas_aproximadas(["licitaciones", "adjudicaciones"])
-    assert set(r) == {"licitaciones", "adjudicaciones"}
-    assert all(v >= 0 for v in r.values())
+@pytest.mark.schema_propio  # crea una tabla
+def test_filas_aproximadas_sin_estadisticas_no_dice_cero(rol_mcp: str, tmp_db: Any) -> None:
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+            "VALUES ('LIC-F', 't', '2026-09-01')"
+        )
+        c.execute("CREATE TABLE sin_analizar AS SELECT 1 AS a")
+        c.execute("ANALYZE licitaciones")
+    r = filas_aproximadas(["licitaciones", "sin_analizar"])
+    assert r == {"licitaciones": 1, "sin_analizar": None}
 
 
 def test_ejemplo_de_acota_a_tres_filas(rol_mcp: str, tmp_db: Any) -> None:

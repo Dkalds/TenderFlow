@@ -22,6 +22,7 @@ from db.consulta_libre import (
     MAX_CHARS_RESPUESTA,
     ErrorConsulta,
     ejecutar_select,
+    explicar_select,
 )
 from tests.test_rls_tenant_scope_integration import _sembrar
 
@@ -44,6 +45,22 @@ def test_select_devuelve_filas(rol_mcp: str) -> None:
     assert r.filas == [[1]]
     assert r.n_filas == 1
     assert not r.truncado
+
+
+def test_columna_inexistente_dice_las_columnas_legibles_de_la_tabla(rol_mcp: str) -> None:
+    e = _err("SELECT u.correo FROM users u JOIN licitaciones l ON true")
+    assert e.sqlstate == "42703"
+    pista = e.pista or ""
+    assert "users: id" in pista
+    assert "licitaciones: " in pista and "organo_contratacion" in pista
+    # Lo que el rol no puede leer no se nombra, ni en la ayuda.
+    assert "password_hash" not in pista
+
+
+def test_explain_tambien_dice_las_columnas(rol_mcp: str) -> None:
+    with pytest.raises(ErrorConsulta) as exc:
+        explicar_select("SELECT plazo FROM licitaciones")
+    assert "fecha_limite" in (exc.value.pista or "")
 
 
 def test_tope_de_filas(rol_mcp: str) -> None:
