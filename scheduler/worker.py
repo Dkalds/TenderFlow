@@ -94,6 +94,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     que repetir no cambiaría nada (sin pliegos, modelo retirado), se lanza
     :class:`~services.jobs.JobSinReintento` y el job queda ``failed`` ya.
     """
+    from config.settings import jobs_max_intentos
     from services.jobs import JobSinReintento, reportar_progreso
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
 
@@ -107,6 +108,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         on_etapa=lambda etapa, detalle: reportar_progreso(
             job.id, etapa, detalle=detalle, locked_by=job.locked_by
         ),
+        ultimo_intento=job.intentos >= jobs_max_intentos(),
     )
     ficha = get_fact_sheet(licitacion_id)
     if ficha is None:
