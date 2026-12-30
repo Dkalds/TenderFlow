@@ -179,6 +179,21 @@ llamar a Render y no despliega si la BD va por detrás (o por delante) del commi
 elegido; un rollback consciente a código más viejo que el schema pasa con
 `vuelta_atras`.
 
+**Todo `apply` se ensaya antes en una copia** (job «Ensayar en una copia»,
+[ADR-047](../adr/ADR-047-ampliar-contraer-y-ensayar.md)) y solo se lanza desde `master`.
+Si sale en rojo, producción no cambió. Lo que dice y qué hacer:
+
+- «filas incumplen …»: la restricción espera a la reparación de esas filas.
+- «no funciona con el esquema nuevo»: el código que sirve hoy se rompería. Falta la
+  migración que lo prepara, o desplegar antes.
+- «antes de migrar ya falla»: el fallo no es de la migración. Mirá el smoke de producción.
+- «no se sabe qué commit sirve la API»: `/api/v1/health/ready` no contesta o no trae
+  `commit`, o falta la variable `SMOKE_BASE_URL`. Cuando conteste, relanzá.
+- «Plano de datos en curso»: hay una pasada escribiendo. Relanzá cuando termine.
+- En una urgencia, si el fallo es ajeno a la migración:
+  `gh variable set ENSAYO_MIGRACIONES --body off`, relanzar, y después
+  `gh variable delete ENSAYO_MIGRACIONES`.
+
 **Qué pasa mientras no se migra** (desde el 2026-12-01, [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
 La ingesta y el scoring **no se paran**: `scrape-daily.yml` y `ml-scoring.yml`
 corren el último commit de `master` cuyas migraciones casan con la BD

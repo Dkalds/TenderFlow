@@ -12,13 +12,14 @@ import json
 import os
 import re
 import subprocess
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from scripts import entregas
+from scripts import alcance_ci, comparar_puntuacion, ensayo_migracion, entregas
 
 _REPO = Path(__file__).resolve().parents[1]
 _WORKFLOWS = _REPO / ".github" / "workflows"
@@ -326,8 +327,63 @@ def test_migrate_aplica_solo_con_el_plano_de_datos_parado() -> None:
 
 
 def test_un_push_no_migra() -> None:
-    assert MIGRATE["jobs"]["migrate"]["if"] == "github.event_name != 'push'"
+    for job in ("ensayo", "migrate"):
+        assert MIGRATE["jobs"][job]["if"].startswith("github.event_name != 'push' && ")
     assert MIGRATE["jobs"]["drift"]["if"] == "github.event_name == 'push'"
+
+
+def test_un_apply_no_migra_sin_pasar_el_ensayo() -> None:
+    assert MIGRATE["jobs"]["migrate"]["needs"] == "ensayo"
+    # Lo único que lo salta: no ser un apply, o el interruptor puesto a mano.
+    assert MIGRATE["jobs"]["migrate"]["if"].endswith(
+        "&& needs.ensayo.outputs.superada != 'true' "
+        "&& (inputs.mode != 'apply' || vars.ENSAYO_MIGRACIONES == 'off' "
+        "|| needs.ensayo.result == 'success')"
+    )
+
+
+def test_una_entrega_superada_ni_se_ensaya_ni_se_migra() -> None:
+    pasos = MIGRATE["jobs"]["ensayo"]["steps"]
+    hueco = [p.get("id") for p in pasos].index("hueco")
+    # Con lo mismo que mira `migrate`: el plano de datos y la punta de master.
+    en_migrate = _paso(MIGRATE, "migrate", "Apply — sin pasadas del plano de datos en curso")
+    assert (pasos[hueco]["run"], pasos[hueco]["env"]) == (en_migrate["run"], en_migrate["env"])
+    for paso in pasos[hueco + 1 :]:
+        assert paso["if"] in (
+            "steps.hueco.outputs.superada != 'true'",
+            "steps.copia.outputs.pendientes != ''",
+        ), paso["name"]
+    # `entrega.yml` lo tiene que saber: si no, desplegaría sin migrar.
+    assert MIGRATE["jobs"]["ensayo"]["outputs"]["superada"] == "${{ steps.hueco.outputs.superada }}"
+    assert MIGRATE[True]["workflow_call"]["outputs"]["superada"]["value"] == (
+        "${{ jobs.ensayo.outputs.superada || jobs.migrate.outputs.superada }}"
+    )
+
+
+@pytest.mark.parametrize("job", ["ensayo", "migrate"])
+def test_un_apply_solo_sale_de_master(job: str) -> None:
+    paso = MIGRATE["jobs"][job]["steps"][0]  # antes de leer código o producción
+    assert paso.get("if", "inputs.mode == 'apply'") == "inputs.mode == 'apply'"
+    for ref, codigo in (("refs/heads/master", 0), ("refs/heads/otra", 1)):
+        r = subprocess.run(["bash", "-c", paso["run"]], env={"REF": ref}, capture_output=True)
+        assert r.returncode == codigo
+
+
+def test_el_ensayo_lee_produccion_sin_dar_secretos_a_lo_que_migra() -> None:
+    ensayo = MIGRATE["jobs"]["ensayo"]
+    assert ensayo["permissions"] == {"contents": "read", "actions": "read"}
+    con_secretos = [p["name"] for p in ensayo["steps"] if "secrets." in str(p)]
+    assert con_secretos == ["Comprobar producción y copiar el esquema"]
+    assert _paso(MIGRATE, "ensayo", "Checkout")["with"]["persist-credentials"] is False
+    assert "github.token" not in str(ensayo["steps"][-1])
+    # Lo que un COPY fallido escribiría en un log público.
+    servicio = ensayo["services"]["postgres"]["env"]
+    assert "log_min_messages=fatal" in servicio["POSTGRES_INITDB_ARGS"]
+
+
+def test_el_ensayo_usa_los_topes_con_los_que_se_aplica() -> None:
+    upgrade = _paso(MIGRATE, "migrate", "Apply — alembic upgrade")
+    assert upgrade["env"]["PGOPTIONS"] == ensayo_migracion.PGOPTIONS
 
 
 def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
@@ -354,25 +410,129 @@ def test_renovate_espera_a_todos_los_checks() -> None:
     assert "automerge" not in RENOVATE["vulnerabilityAlerts"]
 
 
-def test_renovate_no_fusiona_solo_una_mayor() -> None:
+def test_toda_fusion_sola_dice_de_que_tipo_y_las_mayores_solo_de_python_y_la_web() -> None:
+    """Sin ``matchUpdateTypes``, una regla para parches se llevaría también las mayores."""
+    solas = [r for r in RENOVATE["packageRules"] if r.get("automerge")]
+    assert solas
+    for regla in solas:
+        assert regla.get("matchUpdateTypes"), regla
+        if "major" in regla["matchUpdateTypes"]:
+            assert set(regla.get("matchManagers", ["*"])) <= {"pip-compile", "npm"}, regla
+
+
+def _renovate(
+    paquete: str,
+    tipo: str,
+    gestor: str = "pip-compile",
+    version: str = "1.2.3",
+    *,
+    de_seguridad: bool = False,
+) -> tuple[bool, str, str | None]:
+    """``(se fusiona solo, antigüedad, grupo)``: la última regla que casa gana."""
+    efectiva = {k: RENOVATE[k] for k in ("automerge", "minimumReleaseAge")}
     for regla in RENOVATE["packageRules"]:
-        if regla.get("automerge"):
-            assert set(regla["matchUpdateTypes"]) <= {"minor", "patch", "digest"}, regla
+        patron = regla.get("matchCurrentVersion", "//").strip("/")
+        nombres = regla.get("matchPackageNames") or regla.get("matchDepNames") or ["*"]
+        # La única expresión que se usa; otra necesitaría evaluarse aquí.
+        solo_seguridad = regla.get("matchJsonata") == ["isVulnerabilityAlert = true"]
+        assert solo_seguridad or "matchJsonata" not in regla
+        if solo_seguridad and not de_seguridad:
+            continue
+        if (
+            gestor in regla.get("matchManagers", [gestor])
+            and tipo in regla.get("matchUpdateTypes", [tipo])
+            and any(fnmatch(paquete, nombre) for nombre in nombres)
+            and re.search(patron, version)
+        ):
+            efectiva |= regla
+    return efectiva["automerge"], efectiva["minimumReleaseAge"], efectiva.get("groupName")
 
 
-def test_renovate_deja_a_mano_modelos_credenciales_y_bd() -> None:
-    reglas = RENOVATE["packageRules"]
-    (indice,) = [
-        i
-        for i, r in enumerate(reglas)
-        if "scikit-learn" in r.get("matchPackageNames", []) and r.get("automerge") is False
-    ]
-    a_mano = set(reglas[indice]["matchPackageNames"])
-    assert {"numpy", "scipy", "pandas", "joblib", "lightgbm"} <= a_mano
-    assert {"cryptography", "argon2-cffi", "bcrypt", "psycopg", "sqlalchemy", "alembic"} <= a_mano
-    # Grupo propio: dentro del general, el PR entero dejaría de fusionarse solo.
-    assert reglas[indice]["groupName"] not in {
-        r.get("groupName") for i, r in enumerate(reglas) if i != indice
+_CREDENCIALES_Y_BD = [
+    *("argon2-cffi", "bcrypt", "cryptography", "pyjwt", "httpx2", "mcp"),
+    *("psycopg", "psycopg-binary", "psycopg-pool", "sqlalchemy", "alembic"),
+]
+
+
+@pytest.mark.parametrize("gestor", ["pip-compile", "npm"])
+def test_renovate_fusiona_las_mayores_de_una_en_una_a_los_14_dias(gestor: str) -> None:
+    assert _renovate("cualquiera", "major", gestor) == (True, "14 days", None)
+
+
+def test_renovate_exige_puntuar_igual_a_lo_que_carga_modelos() -> None:
+    (regla,) = [r for r in RENOVATE["packageRules"] if r.get("groupName") == "python modelos"]
+    # La misma lista: un paquete de menos aquí se fusionaría sin pasar la comparación.
+    assert set(regla["matchPackageNames"]) == comparar_puntuacion.PAQUETES
+    for paquete in comparar_puntuacion.PAQUETES:
+        assert _renovate(paquete, "minor") == (True, "14 days", "python modelos")
+        assert _renovate(paquete, "major") == (True, "14 days", None)
+
+
+@pytest.mark.parametrize("paquete", _CREDENCIALES_Y_BD)
+def test_renovate_espera_30_dias_a_credenciales_y_bd(paquete: str) -> None:
+    assert _renovate(paquete, "patch") == (True, "30 days", "python credenciales y BD")
+    assert _renovate(paquete, "major") == (True, "30 days", None)
+    # Un parche de seguridad no espera la antigüedad: su mayor no puede entrar sola.
+    assert _renovate(paquete, "major", de_seguridad=True)[0] is False
+    assert _renovate(paquete, "patch", de_seguridad=True)[0] is True
+
+
+def test_el_e2e_de_acceso_corre_en_todos_los_pr() -> None:
+    """Lo que se exige a credenciales y BD además de los 30 días."""
+    assert (_REPO / "web" / "e2e" / "login.spec.ts").exists()
+    e2e = _leer("ci.yml")["jobs"]["frontend-e2e-partes"]
+    # Su única condición es `base`, que un PR nunca apaga, toque lo que toque.
+    assert e2e["if"] == "${{ !cancelled() && needs.cambios.outputs.base != 'false' }}"
+    for rutas in ([], ["docs/x.md"], ["shared/auth_core.py"], ["requirements-api.txt"]):
+        assert alcance_ci.alcance_pr(rutas)["base"] is True
+    # Todas las specs, sin filtro por fichero.
+    assert any(
+        p.get("run", "").startswith("npx playwright test --project=chromium --shard=")
+        and "if" not in p
+        for p in e2e["steps"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("paquete", "tipo", "gestor", "version"),
+    [
+        ("cualquiera", "minor", "pip-compile", "0.4.0"),
+        ("tokenizers", "minor", "pip-compile", "0.23.3"),
+        ("cualquiera", "minor", "npm", "0.4.0"),
+        ("ruff", "major", "pip-compile", "1.0.0"),
+        ("mypy", "patch", "pip-compile", "1.0.0"),
+        ("actions/checkout", "major", "github-actions", "7.0.1"),
+        ("otro/accion", "patch", "github-actions", "1.0.0"),
+        ("python", "major", "dockerfile", "3.14"),
+    ],
+)
+def test_renovate_deja_a_mano_lo_demas(paquete: str, tipo: str, gestor: str, version: str) -> None:
+    assert _renovate(paquete, tipo, gestor, version)[0] is False
+
+
+def test_los_vetos_con_motivo_siguen() -> None:
+    vetos = {
+        nombre
+        for r in RENOVATE["packageRules"]
+        if r.get("enabled") is False or "allowedVersions" in r
+        for nombre in r.get("matchPackageNames") or r["matchDepNames"]
+        if r["description"]
     }
-    # Gana la última regla que casa: ninguna posterior lo vuelve a encender.
-    assert not any(r.get("automerge") for r in reglas[indice + 1 :])
+    assert {"codespell", "scikit-learn", "typescript-5", "js-yaml", "python"} <= vetos
+    assert {"pgvector/pgvector", "prom/prometheus"} <= vetos
+
+
+# ── Que los modelos puntúen igual ────────────────────────────────────────────
+
+
+def test_el_job_de_puntuacion_corre_sin_secretos_y_abre_con_lo_del_pr() -> None:
+    job = _leer("ci.yml")["jobs"]["puntuacion"]
+    assert "secrets." not in str(job)
+    comparar = job["steps"][-1]["run"]
+    assert "base/bin/python" in comparar.split("guardar")[0]
+    assert "pr/bin/python" in comparar.split("guardar")[1]
+    # El mismo modelo de embeddings que mide y sirve el resto.
+    huellas = re.findall(r"[0-9a-f]{40,64}", str(job["steps"][-2]["run"]))
+    medir = _leer("busqueda-semantica.yml")["jobs"]["medir"]["steps"]
+    (otro,) = [p["run"] for p in medir if "descargar_modelo" in p.get("run", "")]
+    assert huellas == re.findall(r"[0-9a-f]{40,64}", otro)

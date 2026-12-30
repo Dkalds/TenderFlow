@@ -35,7 +35,7 @@ const TEXTO_ESTADO: Record<Exclude<Puntuaciones["estado"], "ok">, string> = {
   pendiente: "Leyendo el acta de la mesa",
   sin_acta: "PLACSP no publicó acta de mesa para este expediente",
   sin_tabla: "El acta no trae puntuaciones por licitador",
-  error: "No se pudo leer el acta; se reintenta en la próxima pasada",
+  error: "No se pudo leer el acta de la mesa; puedes consultarla en PLACSP",
 };
 
 /**

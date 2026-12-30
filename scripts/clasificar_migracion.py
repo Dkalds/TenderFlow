@@ -583,18 +583,23 @@ def _fue_unico(indice: str, texto_anterior: str) -> bool:
     return re.search(patron, texto_anterior, re.I) is not None
 
 
-def clasificar_sql(sql: str, texto_anterior: str = "") -> list[str]:
-    """Motivos por los que ese SQL no puede aplicarse solo; vacío si puede.
+def tablas_nuevas(sentencias: Sequence[str], texto_anterior: str) -> set[str]:
+    """Las que crean estas sentencias y ninguna migración previa nombra."""
+    creadas = {
+        m[1] for s in sentencias if (m := _CREA_TABLA.fullmatch(s) or _CREA_VISTA.fullmatch(s))
+    }
+    return {n for n in creadas if not re.search(rf"\b{n}\b", texto_anterior, re.I)}
+
+
+def sentencias_con_reparo(sql: str, texto_anterior: str = "") -> list[tuple[str, str]]:
+    """``(motivo, sentencia)`` de lo que no puede aplicarse solo; vacío si todo puede.
 
     ``texto_anterior`` es el fuente de las migraciones previas: una tabla que
     nombran no se da por nueva aunque se cree con ``IF NOT EXISTS``.
     """
     sentencias = partir(sql)
-    creadas = {
-        m[1] for s in sentencias if (m := _CREA_TABLA.fullmatch(s) or _CREA_VISTA.fullmatch(s))
-    }
-    nuevas = {n for n in creadas if not re.search(rf"\b{n}\b", texto_anterior, re.I)}
-    motivos = []
+    nuevas = tablas_nuevas(sentencias, texto_anterior)
+    con_reparo = []
     for i, s in enumerate(sentencias):
         # Reparar un índice a medias: se tira y se vuelve a crear con el mismo nombre.
         # No vale si fue único: un ON CONFLICT del código en servicio puede apoyarse en él.
@@ -607,8 +612,26 @@ def clasificar_sql(sql: str, texto_anterior: str = "") -> list[str]:
             and not _fue_unico(m[3], texto_anterior)
         }
         if reparo := _reparo(s, nuevas, recreados):
-            motivos.append(f"{reparo}: {s[:120]}")
-    return motivos
+            con_reparo.append((reparo, s))
+    return con_reparo
+
+
+def clasificar_sql(sql: str, texto_anterior: str = "") -> list[str]:
+    """Motivos por los que ese SQL no puede aplicarse solo; vacío si puede."""
+    return [f"{reparo}: {s[:120]}" for reparo, s in sentencias_con_reparo(sql, texto_anterior)]
+
+
+def consulta_de_recuento(sql: str) -> bool:
+    """Si es un único ``SELECT COUNT(…)`` que no puede escribir nada."""
+    sentencias = partir(sql)
+    return (
+        len(sentencias) == 1
+        and re.match(r"select count ?\(", sentencias[0]) is not None
+        and not re.search(r"\b(?:into|for (?:no key )?(?:update|share))\b", sentencias[0])
+        and not re.search(r"['\"]|/\*", sentencias[0])
+        and not _OTRA_ESCRITURA.search(sentencias[0])
+        and _llamadas(sentencias[0]) <= _LLAMADAS_DE_CONSULTA
+    )
 
 
 # ── 3. Una revisión del repo ─────────────────────────────────────────────────
@@ -638,19 +661,21 @@ def clasificar_revisiones(
     raiz: Path = _REPO_ROOT,
 ) -> list[Veredicto]:
     """Veredictos en el orden dado, cada uno contra sus antecesoras."""
-    veredictos = []
-    for revision in revisiones:
-        antecesoras: set[str] = set()
-        pila = list(grafo[revision])
-        while pila:
-            rev = pila.pop()
-            if rev not in antecesoras:
-                antecesoras.add(rev)
-                pila.extend(grafo[rev])
-        veredictos.append(
-            clasificar(revision, raiz / rutas[revision], [raiz / rutas[r] for r in antecesoras])
-        )
-    return veredictos
+    return [
+        clasificar(r, raiz / rutas[r], [raiz / rutas[a] for a in antecesoras(r, grafo)])
+        for r in revisiones
+    ]
+
+
+def antecesoras(revision: str, grafo: Mapping[str, tuple[str, ...]]) -> set[str]:
+    vistas: set[str] = set()
+    pila = list(grafo[revision])
+    while pila:
+        rev = pila.pop()
+        if rev not in vistas:
+            vistas.add(rev)
+            pila.extend(grafo[rev])
+    return vistas
 
 
 def main(argv: list[str] | None = None) -> int:
