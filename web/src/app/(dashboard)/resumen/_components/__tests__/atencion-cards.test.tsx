@@ -149,6 +149,17 @@ describe("AtencionCards", () => {
     expect(screen.getByText(/^de [\d.]+ activas$/)).toBeInTheDocument();
   });
 
+  it("de madrugada, la cola empieza en el día UTC, que es como se guarda la fecha", () => {
+    // 00:30 del 15 en Madrid: lo que cierra a las 01:59 se guarda con fecha del 14.
+    const reloj = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-14T22:30:00Z"));
+    try {
+      renderCards();
+      expect(hrefDe("Ver la cola de cierre")).toContain("cierre_desde=2026-07-14&cierre_hasta=2026-07-17");
+    } finally {
+      reloj.mockRestore();
+    }
+  });
+
   it("«Grandes en plazo» corta por el P75 que publica el endpoint, y en plazo", () => {
     renderCards();
     expect(hrefDe("Grandes en plazo")).toContain("importe_min=250000");

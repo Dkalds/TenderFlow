@@ -970,25 +970,46 @@ describe("RadarPage — foco y teclado", () => {
   });
 
   it("Intro sin foco en ninguna fila abre la ficha de la seleccionada", () => {
+    const restaurar = conAnchoDeTabla();
+    try {
+      tresFilas();
+      renderRadar();
+
+      fireEvent.keyDown(document.body, { key: "j" });
+      fireEvent.keyDown(document.body, { key: "Enter" });
+
+      expect(fichaEnUrl()).toBe("LIC-2");
+      expect(createPursuit).not.toHaveBeenCalled();
+    } finally {
+      restaurar();
+    }
+  });
+
+  it("en ficha móvil los atajos no actúan: no se ve sobre qué fila lo harían", () => {
     tresFilas();
     renderRadar();
 
-    fireEvent.keyDown(document.body, { key: "j" });
-    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(fireEvent.keyDown(document.body, { key: "x" })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "Enter" })).toBe(true);
 
-    expect(fichaEnUrl()).toBe("LIC-2");
-    expect(createPursuit).not.toHaveBeenCalled();
+    expect(fichaEnUrl()).toBeNull();
+    expect(screen.getByRole("button", { name: "Descartar Fila uno" })).toBeInTheDocument();
   });
 
   it("la ficha abierta desde la fila activa sigue a la selección", async () => {
     // Si no, se lee un expediente mientras S y X actúan sobre otro.
-    tresFilas();
-    renderRadar("LIC-1");
+    const restaurar = conAnchoDeTabla();
+    try {
+      tresFilas();
+      renderRadar("LIC-1");
 
-    fireEvent.keyDown(document.body, { key: "j" });
+      fireEvent.keyDown(document.body, { key: "j" });
 
-    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
+      await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+      expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
+    } finally {
+      restaurar();
+    }
   });
 
   it("al cargar con la ficha de una fila abierta, esa es la activa", () => {
@@ -1012,15 +1033,20 @@ describe("RadarPage — foco y teclado", () => {
   });
 
   it("al descartar la fila que se lee, la ficha pasa a la siguiente", async () => {
-    tresFilas();
-    const { rerender } = renderRadar("LIC-1");
-    fireEvent.keyDown(document.body, { key: "x" });
-    // La escritura es optimista: la fila sale un poco después.
-    radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
-    rerender(arbol("LIC-1"));
+    const restaurar = conAnchoDeTabla();
+    try {
+      tresFilas();
+      const { rerender } = renderRadar("LIC-1");
+      fireEvent.keyDown(document.body, { key: "x" });
+      // La escritura es optimista: la fila sale un poco después.
+      radarState.data = { ...radarState.data!, items: radarState.data!.items.slice(1) };
+      rerender(arbol("LIC-1"));
 
-    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
-    expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
+      await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+      expect(onUrlUpdate.mock.lastCall?.[0].searchParams.get("ver")).toBe("LIC-2");
+    } finally {
+      restaurar();
+    }
   });
 
   it("anclada, la ficha ocupa el sitio del inspector", async () => {

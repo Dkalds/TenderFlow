@@ -72,7 +72,7 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
   // acción principal ya abre el diálogo, ese diálogo lo ofrece.
   const retirarAparte = accion?.tipo === "avanzar" && resultadosPermitidos(pursuit).length > 0;
   const preparando = pursuit.status === "preparing";
-  const pendientes = salida.pasos.some((paso) => paso.hecho === false);
+  const pendientes = salida.pasos.some((paso) => paso.hecho !== true);
   // Sólido solo si consta que está todo: mientras se comprueba, o si no se pudo, no.
   const conDudas = preparando && (pendientes || bloqueos.length > 0 || comprobando || incompleta);
 

@@ -64,7 +64,11 @@ export function CompetidorNombre({
             "hover:text-primary min-w-0 cursor-pointer truncate text-left font-medium transition-colors",
             abierta && "text-primary",
           )}
-          onClick={() => onAbrir(c.nombre)}
+          onClick={(e) => {
+            // Safari no enfoca el botón que se pulsa, y es adonde vuelve el foco al cerrar el perfil.
+            e.currentTarget.focus({ preventScroll: true });
+            onAbrir(c.nombre);
+          }}
         >
           {c.nombre}
         </button>

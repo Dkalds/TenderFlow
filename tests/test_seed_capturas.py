@@ -16,6 +16,7 @@ from scripts import seed_capturas, seed_dev
         ("dev", "postgresql://u@localhost:5432/tf?host=db.example.com"),
         ("dev", "postgresql://u@localhost:5432/tf?hostaddr=203.0.113.7"),
         ("dev", "postgresql://u@localhost,db.example.com/tf"),
+        ("dev", "postgresql://u@localhost:5432/tf?service=otra"),
     ],
 )
 def test_se_niega_fuera_del_postgres_local_de_desarrollo(entorno, dsn):
@@ -23,7 +24,14 @@ def test_se_niega_fuera_del_postgres_local_de_desarrollo(entorno, dsn):
         seed_capturas.comprobar_base_local(entorno, dsn)
 
 
-def test_admite_el_postgres_local():
+def test_se_niega_si_el_entorno_desvia_la_conexion(monkeypatch):
+    monkeypatch.setenv("PGHOSTADDR", "203.0.113.7")
+    with pytest.raises(SystemExit, match="solo se siembra"):
+        seed_capturas.comprobar_base_local("dev", "postgresql://u@localhost:5432/tf")
+
+
+def test_admite_el_postgres_local(monkeypatch):
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
     seed_capturas.comprobar_base_local("dev", "postgresql://u@localhost:5432/tf")
 
 

@@ -7,13 +7,15 @@
  * qué tipo de compra es y se quedan siempre en la segunda parte.
  */
 
-// Hasta 60 caracteres entre «objeto» y su verbo: «del presente contrato», «de
-// esta licitación», «principal del contrato»…
+// Lo que puede ir entre «objeto» y su verbo: «del presente contrato», «de esta
+// licitación», «principal del contrato»… Lista cerrada, para no tragarse lo que
+// se compra en «El objeto del suministro de licencias Oracle es la renovación».
+const PAPEL = String.raw`(?:principal|del?|la|el|est[ea]|presente|contrato|contrataci[oó]n|licitaci[oó]n|expediente|procedimiento|pliego|documento|concurso|concurrencia|acuerdo|marco|mixto|administrativo|negociado|basado|aquest|aquesta|present|contract(?:e|ació)|licitació|expedient|procediment|plec)`;
 const OBJETO = [
-  String.raw`(?:el\s+)?objeto\s(?:[^.:;]{0,60}?\s)?(?:es|ser[aá]|consiste\s+en|lo\s+constituye)`,
-  String.raw`(?:es|constituye)\s+(?:el\s+)?objeto\s+(?:del|de\s+(?:este|esta|la))\s+(?:presente\s+)?\p{L}+`,
+  String.raw`(?:el\s+)?objeto\s+(?:${PAPEL}\s+)*(?:es|ser[aá]|consiste\s+en|lo\s+constituye)`,
+  String.raw`(?:es|constituye)\s+(?:el\s+)?objeto(?:\s+${PAPEL})+`,
   String.raw`(?:el|la)\s+presente\s+\p{L}+\s+tiene\s+por\s+objeto`,
-  String.raw`l['’]objecte\s(?:[^.:;]{0,60}?\s)?(?:és|serà|consisteix\s+en)`,
+  String.raw`l['’]objecte\s+(?:${PAPEL}\s+)*(?:és|serà|consisteix\s+en)`,
   String.raw`(?:el|la)\s+present\s+\p{L}+\s+té\s+per\s+objecte`,
 ].join("|");
 const ARTICULO = String.raw`(?:(?:el|la|los|las|els|les)\s+|l['’])?`;
@@ -25,7 +27,8 @@ const FORMULA = new RegExp(String.raw`^\s*(?:(?:${OBJETO})\s+)?(?:${ARTICULO}${T
 const MINIMO_RESTO = 8;
 
 export function separarFormula(titulo: string): { formula: string; resto: string } {
-  const formula = FORMULA.exec(titulo)?.[0] ?? "";
+  // Con mayúscula a mitad de frase, el artículo es parte de un nombre: «La Caixa».
+  const formula = (FORMULA.exec(titulo)?.[0] ?? "").replace(/(?<=\s)(?:El|La|Los|Las|Els|Les)\s+$/, "");
   // Un artículo suelto («La Rioja…», «El Puig…») no es una fórmula.
   const soloArticulo = /^\s*(?:\p{L}{1,3}\s+|l['’])?$/iu.test(formula);
   if (soloArticulo || titulo.length - formula.length < MINIMO_RESTO) return { formula: "", resto: titulo };

@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
+import { invalidatePursuits, useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { descripcionDeConflicto, detalleTecnico, getErrorMessage, META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { cn, diaISO } from "@/lib/utils";
 import { useSalidaFase } from "../_hooks/use-salida-fase";
@@ -37,7 +39,13 @@ function disparador(): HTMLElement | null {
  * con lo escrito si falla. Hasta que la API responde no se mueve nada.
  */
 export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
-  const { salida, bloqueos, comprobando, incompleta } = useSalidaFase(pursuit);
+  const cliente = useQueryClient();
+  const { salida, bloqueos, refrescando: comprobando, incompleta } = useSalidaFase(pursuit);
+  // Lo que haya en caché puede tener minutos, y esto no tiene vuelta atrás: el
+  // detalle, el kit, el contraste y el control se vuelven a pedir al abrir.
+  React.useEffect(() => {
+    void cliente.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuit.id)) });
+  }, [cliente, pursuit.id]);
   const actualizar = useUpdatePursuit(pursuit.id, META_ERROR_EN_LINEA);
   const hoy = diaISO();
   const [fecha, setFecha] = React.useState(hoy);
@@ -52,7 +60,9 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
     { rotulo: "Bloqueos del control de entrega", textos: bloqueos, bloquea: true },
     { rotulo: "Sin datos para comprobarlo", textos: salida.pasos.filter((paso) => paso.hecho === null).map(enTexto) },
   ].filter((lista) => lista.textos.length > 0);
-  const mensajeError = descripcionDeConflicto(actualizar.error) ?? getErrorMessage(actualizar.error, "accion");
+  const mensajeError = descripcionDeConflicto(actualizar.error)
+    ? "Alguien del equipo la cambió mientras la tenías abierta. Ya ves lo último: repásalo y vuelve a marcarla."
+    : getErrorMessage(actualizar.error, "accion");
 
   const confirmar = async () => {
     try {
@@ -61,8 +71,11 @@ export function DialogoPresentada({ pursuit, onCerrar }: { pursuit: Pursuit; onC
         fecha_presentacion: fecha,
         expected_version: pursuit.version,
       });
-    } catch {
-      return; // Se pinta abajo, con el diálogo abierto.
+    } catch (error) {
+      // Se pinta abajo, con el diálogo abierto. Tras un conflicto hace falta la
+      // versión nueva: sin ella, cada reintento volvería a chocar.
+      if (descripcionDeConflicto(error)) void invalidatePursuits(cliente, String(pursuit.id));
+      return;
     }
     toast.success(`«${titulo}» pasa a Presentada`);
     onCerrar();

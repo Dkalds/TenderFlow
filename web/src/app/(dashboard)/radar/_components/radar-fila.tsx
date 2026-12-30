@@ -108,7 +108,7 @@ export function RadarFila({
       <button
         type="button"
         data-slot="radar-fila-seleccion"
-        aria-label={`${enMovil ? "Ver ficha de" : "Seleccionar"} ${tender.titulo}`}
+        aria-label={`${enMovil ? "Ver ficha de" : "Seleccionar"} ${tender.titulo ?? tender.id_externo}`}
         onClick={() => (enMovil ? onOpenFicha(index) : onSelect(index))}
         onFocus={() => onSelect(index)}
         onKeyDown={(event) => {
@@ -158,7 +158,8 @@ export function RadarFila({
                 <Badge
                   variant={tender.elegibilidad === "no_elegible" ? "destructive" : "warning"}
                   size="sm"
-                  className="relative z-10 flex-none"
+                  // En el móvil no hay pista que enseñar: el toque es de la fila.
+                  className="relative z-10 flex-none max-md:pointer-events-none"
                 >
                   {tender.elegibilidad === "no_elegible" ? "No elegible" : "Revisar acceso"}
                 </Badge>

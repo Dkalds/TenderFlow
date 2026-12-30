@@ -50,9 +50,11 @@ const KIT = { items: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo
 interface Servidor {
   control?: () => Promise<Response>;
   patch?: () => Promise<Response>;
+  /** La que lleva la oportunidad en cada lectura del listado. */
+  version?: () => number;
 }
 
-function montar({ control, patch }: Servidor = {}) {
+function montar({ control, patch, version = () => OFERTA.version }: Servidor = {}) {
   const fetchMock = vi.fn((...call: unknown[]) => {
     const url = callUrl(call);
     if (callMethod(call) === "PATCH") {
@@ -66,8 +68,9 @@ function montar({ control, patch }: Servidor = {}) {
     if (url.startsWith("/api/v1/pursuits/metrics")) return Promise.resolve(jsonResponse({ prevision_trimestral: {} }));
     if (url.startsWith("/api/v1/etiquetas/por-objeto")) return Promise.resolve(jsonResponse({ por_objeto: {} }));
     if (/^\/api\/v1\/pursuits(\?|$)/.test(url)) {
+      const items = [{ ...OFERTA, version: version() }];
       return Promise.resolve(
-        jsonResponse({ organization_id: 7, items: [OFERTA], total: 1, limit: 200, offset: 0, has_more: false }),
+        jsonResponse({ organization_id: 7, items, total: 1, limit: 200, offset: 0, has_more: false }),
       );
     }
     return Promise.resolve(jsonResponse([]));
@@ -207,8 +210,34 @@ describe("DialogoPresentada en el tablero", () => {
     await act(async () => responder(jsonResponse({ detail: "version conflict" }, 409)));
     expect(await dialogo.findByRole("alert")).toHaveTextContent(/Alguien del equipo la cambió/);
     expect(enFase("Preparando oferta").getByText("Soporte SAP")).toBeInTheDocument();
-    expect(confirmar).toBeEnabled();
+    await waitFor(() => expect(confirmar).toBeEnabled());
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("tras un conflicto, reintentar manda la versión nueva y no pierde la fecha", async () => {
+    let version = 3;
+    const enviadas = montar({
+      version: () => version,
+      patch: () => {
+        if (version === 4) return Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 5 }));
+        version = 4; // Otra persona guardó entretanto.
+        return Promise.resolve(jsonResponse({ detail: "version conflict" }, 409));
+      },
+    });
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    const ayer = diaISOEnDias(-1);
+    fireEvent.change(dialogo.getByLabelText("Presentada el"), { target: { value: ayer } });
+    fireEvent.click(confirmar);
+    await dialogo.findByRole("alert");
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(enviadas()).toHaveLength(2));
+    expect(enviadas()).toEqual([
+      { status: "submitted", fecha_presentacion: ayer, expected_version: 3 },
+      { status: "submitted", fecha_presentacion: ayer, expected_version: 4 },
+    ]);
   });
 });

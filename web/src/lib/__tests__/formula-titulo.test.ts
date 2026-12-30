@@ -15,6 +15,9 @@ describe("separarFormula", () => {
     ["CONTRATACIÓN DE LOS ", "SERVICIOS EXTERNOS DE VALIDACIÓN"],
     ["L’objecte del contracte és la contractació d'", "una plataforma de software de comptabilitat"],
     ["El present contracte té per objecte el ", "subministrament conjunt integrat de dues càmeres"],
+    ["El objeto consiste en el ", "suministro de 4 licencias para la suite de Adobe"],
+    ["El objeto del presente procedimiento de licitación es el ", "suministro e instalación de un repositorio"],
+    ["El objeto del contrato es ", "Las Rozas Smart City y su plataforma de datos"],
   ])("aparta «%s»", (formula, resto) => {
     expect(separarFormula(formula + resto)).toEqual({ formula, resto });
   });
@@ -27,6 +30,8 @@ describe("separarFormula", () => {
     "Objetos perdidos: aplicación de gestión",
     "El Contrato de servicios para el diseño del Hub tiene por objeto la asistencia técnica",
     "Contratación de obras",
+    "El objeto del suministro de licencias Oracle para la Universidad es la renovación de soporte",
+    "Objeto del lote 2, renovación Oracle, es el soporte de la base de datos",
     "",
   ])("deja entero «%s»", (titulo) => {
     expect(separarFormula(titulo)).toEqual({ formula: "", resto: titulo });

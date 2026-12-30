@@ -20,6 +20,7 @@ demostración se queda.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -162,10 +163,12 @@ def comprobar_base_local(entorno: str, dsn: str) -> None:
 
     from config.settings_bd import _LOCAL_DB_HOSTS
 
-    # `hostaddr` manda sobre `host` al conectar, y los dos admiten una lista.
+    # `hostaddr` manda sobre `host` al conectar, y los dos admiten una lista. libpq
+    # también lo toma del entorno, y un `service` puede traer cualquier destino.
     partes = conninfo_to_dict(dsn)
-    destinos = f"{partes.get('host') or ''},{partes.get('hostaddr') or partes.get('host') or ''}"
-    if entorno != "dev" or not set(destinos.split(",")) <= _LOCAL_DB_HOSTS:
+    host = partes.get("host") or ""
+    destinos = f"{host},{partes.get('hostaddr') or os.environ.get('PGHOSTADDR') or host}"
+    if entorno != "dev" or partes.get("service") or not set(destinos.split(",")) <= _LOCAL_DB_HOSTS:
         raise SystemExit("La escena de las capturas solo se siembra con ENV=dev y una base local.")
 
 

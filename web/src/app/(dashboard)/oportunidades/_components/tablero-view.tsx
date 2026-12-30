@@ -220,7 +220,9 @@ export default function TableroView({
       {tablero.presentando ? (
         <DialogoPresentada
           key={tablero.presentando.id}
-          pursuit={tablero.presentando}
+          // La de la lista y no la del momento de soltarla: tras un conflicto
+          // trae la versión con la que reintentar.
+          pursuit={items.find((item) => item.id === tablero.presentando?.id) ?? tablero.presentando}
           onCerrar={tablero.terminarPresentada}
         />
       ) : null}

@@ -312,6 +312,9 @@ def test_cada_hueco_dice_donde_se_arregla() -> None:
     assert donde["domicilio"] == "organizacion"
     assert donde["precio de la oferta, sin IVA"] == "oportunidad"
     assert donde["DNI de quien firma"] == "documento"
+    deuc = {h.campo: h.donde for h in redactar("deuc", _VACIO).huecos}
+    assert deuc["volumen de negocios por ejercicio"] == "capacidad"
+    assert deuc["principales servicios o suministros realizados"] == "capacidad"
     # Con el tipo de IVA puesto, el total solo espera al precio.
     con_tipo = redactar("oferta_economica", replace(_VACIO, iva_pct=Decimal("21"))).huecos
     assert {h.campo: h.donde for h in con_tipo}["precio total, IVA incluido"] == "oportunidad"

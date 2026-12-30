@@ -12,6 +12,8 @@ export interface SalidaConControl {
   bloqueos: string[];
   /** Todavía no se sabe todo lo que falta: no se puede decir que no falta nada. */
   comprobando: boolean;
+  /** Se está leyendo algo, aunque haya una copia anterior que enseñar. */
+  refrescando: boolean;
   /** Alguna de las comprobaciones no se pudo leer. */
   incompleta: boolean;
 }
@@ -38,8 +40,13 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
           }
         : undefined,
     }),
-    bloqueos: preparando && control.data ? bloqueosAparte(control.data, pursuit) : [],
+    // Sin el kit no hay paso que cuente sus documentos: los dice el control.
+    bloqueos:
+      preparando && control.data
+        ? bloqueosAparte(kit.data ? control.data : { ...control.data, requisitos: [] }, pursuit)
+        : [],
     comprobando: consultas.some((consulta) => consulta.isPending),
+    refrescando: consultas.some((consulta) => consulta.isPending || consulta.isFetching),
     incompleta: consultas.some((consulta) => consulta.error != null && !consulta.data),
   };
 }

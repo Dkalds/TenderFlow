@@ -524,9 +524,10 @@ class FiltrosMixin:
         # Ventana de cierre. El guard ISO va una sola vez aunque haya dos cotas
         # —son rangos sobre la misma columna y Postgres los funde en un único
         # recorrido del índice—, y hace falta aunque el ``>=`` ya ponga suelo:
-        # el techo ``< '3000'`` no lo implica. Mismo par de predicados que
-        # cuenta ``aggregates.overview_para_hoy`` para ``vencen_48h``, de modo
-        # que la tarjeta y el listado que abre midan lo mismo.
+        # el techo ``< '3000'`` no lo implica. El recorte es por día y
+        # ``aggregates.overview_para_hoy`` cuenta ``vencen_48h`` por instante
+        # cuando hay hora: el listado que abre la tarjeta trae además lo que ya
+        # cerró hoy.
         cierre_desde, hasta_exclusivo = _ventana_cierre(filtros)
         if cierre_desde or hasta_exclusivo:
             clauses.append(_fecha_valida("fecha_limite"))

@@ -138,8 +138,10 @@ export function OrganosMariposa({
                         className="hover:text-primary block max-w-full min-w-0 cursor-pointer truncate text-left transition-colors max-md:text-balance max-md:whitespace-normal"
                         onClick={(e) => {
                           // Sin esto el clic sube al `<tr>` y el handler corre
-                          // dos veces por pulsación.
+                          // dos veces por pulsación. Safari no enfoca el botón
+                          // que se pulsa, así que se le da el foco aquí.
                           e.stopPropagation();
+                          e.currentTarget.focus({ preventScroll: true });
                           onOrganoClick(fila.organo);
                         }}
                       >

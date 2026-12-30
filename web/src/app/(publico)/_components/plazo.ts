@@ -1,3 +1,4 @@
+import { tieneHora } from "@/components/pursuits/pursuit-presenters";
 import { estaCerrada } from "@/lib/estados";
 import type { LicitacionPublica } from "@/lib/publico-api";
 import { daysLeft, EMPTY, formatDate, ZONA_ES } from "@/lib/utils";
@@ -23,7 +24,8 @@ export type Plazo = {
   /** La fecha límite ya formateada, en la zona horaria del corpus. */
   fecha: string;
   /**
-   * El día del render en España es **posterior** al día de cierre.
+   * El plazo ya pasó al generar la página: por su hora si se publicó con ella y,
+   * si no, porque el día en España es **posterior** al de cierre.
    *
    * Es `false` ante la duda: un valor que no se pudo interpretar como fecha se
    * presenta como abierto, porque anunciar un cierre que no consta es una
@@ -68,14 +70,12 @@ function textoResto(dias: number): string {
  *
  * `ahora` se inyecta para los tests; en producción es el instante en el que
  * Next genera la página. Que sea el instante de **generación** y no el de la
- * visita es una consecuencia asumida del ISR: las páginas públicas revalidan
- * cada hora (`revalidate = 3600`), así que el veredicto puede llegar hasta una
- * hora tarde. Por eso la cuenta es por día y no por instante — con
- * granularidad de hora, un plazo que cierra hoy se anunciaría como cerrado
- * durante la hora en que todavía se puede presentar oferta. Un día de margen
- * mantiene el error del lado seguro: nunca se declara muerto lo que sigue vivo.
- * Por lo mismo, los días van siempre junto a la fecha y nunca en su lugar: si
- * la copia es vieja, la fecha sigue siendo cierta.
+ * visita es una consecuencia asumida del ISR: la copia se rehace al pedirla
+ * pasada una hora (`revalidate = 3600`), y quien la pide recibe aún la vieja. En
+ * una página con pocas visitas puede tener días. El error cae del lado seguro
+ * para el cierre —lo que ya había pasado sigue pasado, así que nunca se declara
+ * muerto lo que sigue vivo—, pero la cuenta de días puede quedarse larga: por eso
+ * va siempre junto a la fecha, que sigue siendo cierta, y nunca en su lugar.
  *
  * La zona es la del corpus, no la del runtime. El servidor de Next corre en
  * UTC: sin fijarla, entre medianoche y las dos de la mañana en Madrid tanto la
@@ -89,7 +89,8 @@ export function plazoPresentacion(
   const fecha = formatDate(lic.fecha_limite, "es-ES", ZONA_ES);
   if (!lic.fecha_limite || fecha === EMPTY) return null;
   const dias = diasHastaCierre(lic.fecha_limite, ahora);
-  const vencido = dias !== null && dias < 0;
+  const pasoSuHora = tieneHora(lic.fecha_limite) && Date.parse(lic.fecha_limite) <= ahora.getTime();
+  const vencido = pasoSuHora || (dias !== null && dias < 0);
   const cerradoPorEstado = !vencido && estaCerrada(lic.estado?.trim());
   const cuenta = vencido || cerradoPorEstado ? null : dias;
   return {

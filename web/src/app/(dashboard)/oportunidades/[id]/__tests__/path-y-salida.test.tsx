@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
 import { diaISO } from "@/lib/utils";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
@@ -294,7 +296,11 @@ describe("SalidaDeFase", () => {
 
   it("marcar presentada pregunta antes de mandar nada, y manda la fecha con la fase", async () => {
     mutate.mockClear();
-    render(<SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />);
+    render(
+      <QueryClientProvider client={crearQueryClientDePrueba()}>
+        <SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />
+      </QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
 
     const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));

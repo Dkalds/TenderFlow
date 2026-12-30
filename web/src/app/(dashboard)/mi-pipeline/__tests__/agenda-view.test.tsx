@@ -939,6 +939,15 @@ describe("AgendaView — teclado", () => {
     expect(actualizarTarea).not.toHaveBeenCalled();
   });
 
+  it("en ficha móvil los atajos no actúan: no se ve qué fila está seleccionada", () => {
+    conPantalla("movil");
+    render(<AgendaView />);
+
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "c" });
+    expect(actualizarTarea).not.toHaveBeenCalled();
+  });
+
   it("el atajo está anunciado en la barra de ayuda", () => {
     render(<AgendaView />);
     expect(screen.getByText("completar tarea")).toBeInTheDocument();

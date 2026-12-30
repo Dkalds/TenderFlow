@@ -48,6 +48,11 @@ describe("plazoPresentacion", () => {
     expect(de("2026-08-28")).toMatchObject({ fecha: "28 ago 2026", vencido: false });
   });
 
+  it("con hora publicada, lo que cerró esta mañana ya no «cierra hoy»", () => {
+    expect(de("2026-08-28T09:00:00+02:00")).toMatchObject({ vencido: true, resto: null });
+    expect(de("2026-08-28T14:00:00+02:00")).toMatchObject({ vencido: false, resto: "cierra hoy" });
+  });
+
   it.each([
     ["2026-08-28", "cierra hoy", true],
     ["2026-08-29", "cierra mañana", true],

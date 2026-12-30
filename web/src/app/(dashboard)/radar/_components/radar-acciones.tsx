@@ -42,6 +42,7 @@ export function RadarAcciones({
   onOpenPursuit: () => void;
   onOpenFicha: () => void;
 }) {
+  const titulo = tender.titulo ?? tender.id_externo;
   return (
     <div
       data-slot="radar-acciones"
@@ -65,7 +66,7 @@ export function RadarAcciones({
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`Descartar ${tender.titulo}`}
+            aria-label={`Descartar ${titulo}`}
             onClick={(event) => {
               event.stopPropagation();
               onDismiss();
@@ -87,7 +88,7 @@ export function RadarAcciones({
           <SeguirBoton
             targetType="licitacion"
             targetId={tender.id_externo}
-            etiqueta={tender.titulo ?? tender.id_externo}
+            etiqueta={titulo}
             variante="icono"
             icono="estrella"
             clases={{
@@ -106,7 +107,7 @@ export function RadarAcciones({
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label={`Ver ficha de ${tender.titulo}`}
+              aria-label={`Ver ficha de ${titulo}`}
               onClick={(event) => {
                 event.stopPropagation();
                 onOpenFicha();
@@ -123,7 +124,7 @@ export function RadarAcciones({
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`Abrir oportunidad para el equipo: ${tender.titulo}`}
+            aria-label={`Abrir oportunidad para el equipo: ${titulo}`}
             onClick={(event) => {
               event.stopPropagation();
               onOpenPursuit();
