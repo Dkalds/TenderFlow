@@ -33,9 +33,11 @@ from db.database import (
     RequisitoSolvencia,
 )
 from db.repositories.modificaciones import ModificacionContrato
+from db.repositories.organo_adscripcion import FilaAdscripcion
 from observability.logging import get_logger
 from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
+from services.organos_adscripcion import ministerio_de, sector_de
 from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
@@ -745,6 +747,44 @@ def identificador_organo(
     """
     organo = organo_de_entry(entry, cfs, esquemas=esquemas)
     return organo.valor if organo is not None else None
+
+
+def adscripcion_de_entry(
+    entry: etree._Element,
+    clave: str,
+    *,
+    esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
+) -> FilaAdscripcion | None:
+    """De quién depende el órgano de la entry, o ``None`` si no lo publica.
+
+    ``ParentLocatedParty`` viene anidado: en PLACSP, de abajo arriba; en las
+    plataformas agregadas, al revés. Siempre se devuelve de abajo arriba.
+    """
+    base = "./cacext:ContractFolderStatus/cacext:LocatedContractingParty"
+
+    def textos(ruta: str) -> tuple[str, ...]:
+        valores = (" ".join((n.text or "").split()) for n in entry.xpath(ruta, namespaces=NS))
+        return tuple(v for v in valores if v)
+
+    nombre = textos(f"{base}/cac:Party/cac:PartyName/cbc:Name")
+    cadena = textos(f"{base}//cacext:ParentLocatedParty/cac:PartyName/cbc:Name")
+    if esquemas == ESQUEMAS_ORGANO_AGREGADAS:
+        cadena = cadena[::-1]
+    actividades = tuple(
+        dict.fromkeys(int(a) for a in textos(f"{base}/cbc:ActivityCode") if a.isdecimal())
+    )
+    visto_en = textos("./atom:updated")
+    if not nombre or not visto_en or not (cadena or actividades):
+        return None
+    return FilaAdscripcion(
+        clave=clave,
+        nombre=nombre[0],
+        cadena=cadena,
+        actividades=actividades,
+        ministerio=ministerio_de(cadena),
+        sector=sector_de(nombre[0], cadena, actividades),
+        visto_en=visto_en[0],
+    )
 
 
 def acotar_por_organo(

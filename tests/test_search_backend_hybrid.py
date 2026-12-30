@@ -82,7 +82,7 @@ class TestHybridSearchDocsQueryConstruction:
         assert "fts_ranked" in conn.last_sql
         assert "vec_ranked" in conn.last_sql
         assert "UNION ALL" in conn.last_sql
-        assert "<=> %s::vector" in conn.last_sql
+        assert "<=> %s::halfvec" in conn.last_sql
 
     def test_param_order_without_filters(self):
         conn = _FakeConn(rows=[])

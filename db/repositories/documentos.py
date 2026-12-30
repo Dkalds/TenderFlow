@@ -162,6 +162,20 @@ _DEMANDA_SQL: Final = (
     "AND l.fecha_limite >= to_char(current_date, 'YYYY-MM-DD'))) THEN 4 ELSE 5 END"
 )
 
+#: Nivel de :data:`_DEMANDA_SQL` de lo que ya no está en juego. Sin vector: el
+#: índice tiene que caber en memoria (v236) y ese pliego se encuentra por texto.
+_FUERA_DE_JUEGO: Final = 5
+
+#: El vector de un fragmento ``dc``. El de ``documento_chunks`` ya no se escribe:
+#: vale para el asistente de los expedientes que lo tenían antes de v236.
+#: shortcut: ese vector ya no se recalcula, quitar el COALESCE al cambiar de modelo.
+_JOIN_VECTOR_SQL: Final = (
+    "LEFT JOIN documento_vectores v "
+    "ON v.documento_id = dc.documento_id AND v.chunk_index = dc.chunk_index"
+)
+_VECTOR_SQL: Final = "COALESCE(v.embedding::vector, dc.embedding)"
+_VERSION_VECTOR_SQL: Final = "COALESCE(v.embedding_version, dc.embedding_version)"
+
 
 def registrar_demanda(fase: str, niveles: Iterable[int]) -> None:
     """Distribución efectiva tras LIMIT, sin identificadores ni datos de las reglas."""
@@ -473,7 +487,7 @@ class DocumentoPorTrocear(TypedDict):
 
 
 class ChunksPorVersion(TypedDict):
-    """Chunks con embedding de una ``embedding_version`` (``desconocida`` si es NULL)."""
+    """Vectores de una ``embedding_version``."""
 
     version: str
     n: int
@@ -1304,8 +1318,10 @@ class DocumentosRepository:
         if con_cobertura:
             columnas = ", cobertura.fragmentos, cobertura.vectores "
             join = (
-                "LEFT JOIN LATERAL (SELECT count(*) AS fragmentos, count(dc.embedding) AS vectores "
-                "FROM documento_chunks dc WHERE dc.documento_id = d.id) cobertura ON true "
+                "LEFT JOIN LATERAL (SELECT count(*) AS fragmentos, "
+                f"count({_VECTOR_SQL}) AS vectores "
+                f"FROM documento_chunks dc {_JOIN_VECTOR_SQL} "
+                "WHERE dc.documento_id = d.id) cobertura ON true "
             )
         sql = (
             "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
@@ -2218,29 +2234,37 @@ class DocumentosRepository:
         )
 
     def list_chunks_sin_vector(self, limit: int = 50) -> list[DocumentoPorTrocear]:
-        """Documentos ya troceados cuyos chunks esperan su embedding.
+        """Documentos en juego ya troceados cuyos chunks esperan su embedding.
 
-        Mira solo el primer chunk: ``replace_chunks`` escribe el documento
-        entero con vectores o entero sin ellos, y así cada documento cuesta una
-        lectura por ``UNIQUE(documento_id, chunk_index)`` en vez de cientos.
+        Mira solo el primer chunk: ``guardar_vectores`` escribe los de un
+        documento en una transacción, y así cada documento cuesta una lectura
+        por ``UNIQUE(documento_id, chunk_index)`` en vez de cientos.
         """
         return self._por_trocear(
             "EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id "
-            "        AND dc.chunk_index = 0 AND dc.embedding IS NULL)",
+            "        AND dc.chunk_index = 0) "
+            "AND NOT EXISTS (SELECT 1 FROM documento_vectores v WHERE v.documento_id = d.id "
+            "                AND v.chunk_index = 0)",
             limit,
         )
 
     def _por_trocear(
         self, condicion: str, limit: int, casan_regla: Sequence[str] | None = None
     ) -> list[DocumentoPorTrocear]:
-        """Pliegos extraídos que cumplen *condicion* (SQL constante de esta clase)."""
+        """Pliegos extraídos que cumplen *condicion* (SQL constante de esta clase).
+
+        Sin ``casan_regla`` es la cola del vector, que deja fuera el histórico.
+        """
+        en_juego = "" if casan_regla is not None else f"WHERE demanda < {_FUERA_DE_JUEGO} "
         with connect_read() as c:
             cur = c.execute(
-                f"SELECT d.id, d.licitacion_id, {_DEMANDA_SQL} AS demanda FROM documentos d "
+                "SELECT id, licitacion_id, demanda FROM ("
+                f"SELECT d.id, d.licitacion_id, d.updated_at, {_DEMANDA_SQL} AS demanda "
+                "FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
-                f"AND {condicion} "
-                "ORDER BY demanda, d.updated_at DESC, d.id DESC LIMIT %s",
+                f"AND {condicion}) cola {en_juego}"
+                "ORDER BY demanda, updated_at DESC, id DESC LIMIT %s",
                 (list(casan_regla or ()), max(1, min(int(limit), 10_000))),
             )
             rows = rows_to_dicts(cur)
@@ -2269,26 +2293,15 @@ class DocumentosRepository:
         self,
         documento_id: int,
         chunks: list[str],
-        embeddings: Any,
         *,
-        embedding_model: str | None = None,
-        embedding_version: str | None = None,
         paginas: list[int | None] | None = None,
     ) -> int:
-        """Reemplaza (delete+insert) los chunks+embeddings de un documento.
+        """Reemplaza (delete+insert) los chunks de un documento, solo el texto.
 
-        ``embeddings`` es indexable fila a fila (``np.ndarray`` de shape
-        (n, dim) o lista de vectores), alineado 1:1 con ``chunks``. ``None``
-        guarda solo el texto, que ya se puede buscar por palabras; el vector lo
-        pone después quien vacía :meth:`list_chunks_sin_vector`.
-
-        ``embedding_model``/``embedding_version`` marcan de qué espacio vectorial
-        es cada fila (C5.7): sin ellos, cambiar de modelo obliga a borrar todo el
-        índice antes de poder volver a buscar, porque dos modelos no comparten
-        geometría y el operador ``<=>`` entre vectores de espacios distintos
-        devuelve un orden que no significa nada. ``paginas`` (C5.3) alinea 1:1
-        con ``chunks`` y puede llevar ``None`` donde el documento no tenga
-        páginas persistidas.
+        Con eso ya se buscan por palabras; el vector lo pone después quien vacía
+        :meth:`list_chunks_sin_vector`, y los que hubiera caen en cascada con el
+        texto del que salieron. ``paginas`` (C5.3) alinea 1:1 con ``chunks`` y
+        puede llevar ``None`` donde el documento no tenga páginas persistidas.
 
         Transaccional dentro de una sola conexión: el DELETE corre primero,
         así que un fallo a mitad de los INSERTs no deja un estado "medio
@@ -2298,11 +2311,6 @@ class DocumentosRepository:
         a reintentos, cumple el mismo contrato que pedía comparar por sha256
         sin necesitar una columna nueva en el schema).
         """
-        if embeddings is not None and len(chunks) != len(embeddings):
-            raise ValueError(
-                f"chunks ({len(chunks)}) y embeddings ({len(embeddings)}) "
-                "deben tener la misma longitud"
-            )
         if paginas is not None and len(paginas) != len(chunks):
             raise ValueError(
                 f"paginas ({len(paginas)}) y chunks ({len(chunks)}) deben tener la misma longitud"
@@ -2312,35 +2320,69 @@ class DocumentosRepository:
             c.execute("DELETE FROM documento_chunks WHERE documento_id = %s", (documento_id,))
             if not chunks:
                 return 0
-            rows = [
-                (
-                    documento_id,
-                    i,
-                    texto,
-                    _to_pg_vector_literal(embeddings[i]) if embeddings is not None else None,
-                    embedding_model,
-                    embedding_version,
-                    (paginas[i] if paginas is not None else None),
-                )
-                for i, texto in enumerate(chunks)
-            ]
             c.executemany(
-                "INSERT INTO documento_chunks "
-                "(documento_id, chunk_index, texto, embedding, embedding_model, "
-                " embedding_version, page_number) "
-                "VALUES (%s, %s, %s, %s::vector, %s, %s, %s)",
-                rows,
+                "INSERT INTO documento_chunks (documento_id, chunk_index, texto, page_number) "
+                "VALUES (%s, %s, %s, %s)",
+                [
+                    (documento_id, i, texto, paginas[i] if paginas is not None else None)
+                    for i, texto in enumerate(chunks)
+                ],
             )
         return len(chunks)
+
+    def textos_de_chunks(self, documento_id: int) -> list[str]:
+        """El texto de los chunks de un documento, en orden de ``chunk_index``."""
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT texto FROM documento_chunks WHERE documento_id = %s ORDER BY chunk_index",
+                (documento_id,),
+            )
+            return [str(fila[0]) for fila in cur.fetchall()]
+
+    def guardar_vectores(
+        self, documento_id: int, embeddings: Sequence[Sequence[float]], *, embedding_version: str
+    ) -> int:
+        """Guarda el vector de cada chunk de un documento, en el orden de :meth:`textos_de_chunks`.
+
+        ``embedding_version`` marca de qué espacio vectorial es cada fila (C5.7):
+        dos modelos no comparten geometría y ``<=>`` entre vectores de espacios
+        distintos devuelve un orden que no significa nada.
+        """
+        with connect() as c:
+            c.executemany(
+                "INSERT INTO documento_vectores "
+                "(documento_id, chunk_index, embedding, embedding_version) "
+                "VALUES (%s, %s, %s::halfvec, %s) "
+                "ON CONFLICT (documento_id, chunk_index) DO UPDATE SET "
+                "embedding = EXCLUDED.embedding, embedding_version = EXCLUDED.embedding_version",
+                [
+                    (documento_id, i, _to_pg_vector_literal(vector), embedding_version)
+                    for i, vector in enumerate(embeddings)
+                ],
+            )
+        return len(embeddings)
+
+    def retirar_vectores_fuera_de_juego(self) -> int:
+        """Quita los vectores de lo que ya no está en juego. Devuelve cuántos.
+
+        Es lo que mantiene el índice en memoria. El texto se queda, y si el
+        expediente vuelve a estar en juego se calculan otra vez.
+        """
+        with connect() as c:
+            cur = c.execute(
+                "DELETE FROM documento_vectores WHERE documento_id IN ("
+                "SELECT d.id FROM documentos d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE EXISTS (SELECT 1 FROM documento_vectores v WHERE v.documento_id = d.id) "
+                f"AND (d.retirado_at IS NOT NULL OR {_DEMANDA_SQL} >= {_FUERA_DE_JUEGO}))",
+                ([],),
+            )
+            return int(cur.rowcount)
 
     def documentos_con_embedding_obsoleto(
         self, version_vigente: str, *, limit: int = 50
     ) -> list[DocumentoPorTrocear]:
-        """Documentos cuyos chunks no están en la versión vigente (C5.7).
-
-        Incluye los de versión ``NULL`` —los escritos antes de v120, de origen
-        desconocido— porque tratarlos como vigentes afirmaría de qué modelo
-        salieron, que es justo lo que no consta.
+        """Documentos cuyos vectores no están en la versión vigente (C5.7).
 
         Es la contraparte de ``list_extracted_without_chunks``: aquel busca
         documentos **sin** índice, este busca los que lo tienen desactualizado.
@@ -2351,9 +2393,8 @@ class DocumentosRepository:
             cur = c.execute(
                 "SELECT d.id, d.licitacion_id FROM documentos d "
                 "WHERE d.status = 'extracted' AND EXISTS ("
-                "  SELECT 1 FROM documento_chunks dc "
-                "  WHERE dc.documento_id = d.id AND dc.embedding IS NOT NULL "
-                "    AND (dc.embedding_version IS DISTINCT FROM %s)"
+                "  SELECT 1 FROM documento_vectores v "
+                "  WHERE v.documento_id = d.id AND v.embedding_version <> %s"
                 ") ORDER BY d.updated_at LIMIT %s",
                 (version_vigente, max(1, min(int(limit), 1000))),
             )
@@ -2367,9 +2408,8 @@ class DocumentosRepository:
         """
         with connect_read() as c:
             cur = c.execute(
-                "SELECT COALESCE(embedding_version, 'desconocida') AS version, COUNT(*) AS n "
-                "FROM documento_chunks WHERE embedding IS NOT NULL "
-                "GROUP BY 1 ORDER BY 2 DESC"
+                "SELECT embedding_version AS version, COUNT(*) AS n "
+                "FROM documento_vectores GROUP BY 1 ORDER BY 2 DESC"
             )
             return typed_rows(ChunksPorVersion, rows_to_dicts(cur))
 
@@ -2491,8 +2531,8 @@ class DocumentosRepository:
     ) -> list[ChunkCercano]:
         """Chunks de la licitación ordenados por cercanía coseno a ``embedding``.
 
-        Es el camino de serving del plan Pliegos+RAG F8: los embeddings que el
-        job nocturno persiste en ``documento_chunks`` se consultan con el
+        Es el camino de serving del plan Pliegos+RAG F8: los embeddings que
+        persiste el job nocturno (:data:`_VECTOR_SQL`) se consultan con el
         operador ``<=>`` de pgvector en vez de re-embeber los candidatos en
         Python por request. ``score`` es similitud coseno (1 - distancia),
         comparable con los umbrales de ``services.embeddings``.
@@ -2512,19 +2552,20 @@ class DocumentosRepository:
         tope = max(1, min(int(limit), 200))
         base = (
             "SELECT dc.documento_id, d.tipo, d.filename, dc.chunk_index, dc.texto, "
-            "dc.page_number, dc.embedding_version, "
-            "1 - (dc.embedding <=> %s::vector) AS score "
+            f"dc.page_number, {_VERSION_VECTOR_SQL} AS embedding_version, "
+            f"1 - ({_VECTOR_SQL} <=> %s::vector) AS score "
             "FROM documento_chunks dc JOIN documentos d ON d.id = dc.documento_id "
+            f"{_JOIN_VECTOR_SQL} "
             # El acta no es pliego: no entra en el RAG (spec §3.3). Va en ``base``
             # y por eso vale para la consulta con versión y para su caída.
-            "WHERE d.licitacion_id = %s AND dc.embedding IS NOT NULL AND d.tipo <> 'acta' "
+            f"WHERE d.licitacion_id = %s AND {_VECTOR_SQL} IS NOT NULL AND d.tipo <> 'acta' "
             "AND d.retirado_at IS NULL "
         )
-        cola = "ORDER BY dc.embedding <=> %s::vector LIMIT %s"
+        cola = f"ORDER BY {_VECTOR_SQL} <=> %s::vector LIMIT %s"
         with connect_read() as c:
             if embedding_version:
                 cur = c.execute(
-                    base + "AND dc.embedding_version = %s " + cola,
+                    base + f"AND {_VERSION_VECTOR_SQL} = %s " + cola,
                     (vec, licitacion_id, embedding_version, vec, tope),
                 )
                 filas = typed_rows(ChunkCercano, rows_to_dicts(cur))
@@ -2579,8 +2620,9 @@ class DocumentosRepository:
     def count_chunks(self, documento_id: int, *, con_vector: bool = False) -> int:
         with connect_read() as c:
             row = c.execute(
-                "SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s"
-                + (" AND embedding IS NOT NULL" if con_vector else ""),
+                "SELECT COUNT(*) FROM documento_vectores WHERE documento_id = %s"
+                if con_vector
+                else "SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s",
                 (documento_id,),
             ).fetchone()
             return int(row[0] if row else 0)

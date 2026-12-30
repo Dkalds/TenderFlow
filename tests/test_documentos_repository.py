@@ -860,12 +860,12 @@ class TestListExtractedWithoutChunks:
         # Lo que cuenta el healthcheck: solo lo abierto y solo si ya esperó.
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 1
         assert repo.abiertos_sin_trocear("2026-10-01T00:00:00+00:00") == 0
-        repo.replace_chunks(ids["EXP-ABIERTO"], ["texto"], None)
+        repo.replace_chunks(ids["EXP-ABIERTO"], ["texto"])
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 0
 
     def test_excludes_docs_that_already_have_chunks(self, repo):
         doc = _seed_extracted(repo, "EXP-E2")
-        repo.replace_chunks(doc["id"], ["chunk uno"], [[0.1] * 384])
+        repo.replace_chunks(doc["id"], ["chunk uno"])
         assert repo.list_extracted_without_chunks() == []
 
     def test_excludes_pending_and_error_docs(self, repo):
@@ -877,17 +877,43 @@ class TestListExtractedWithoutChunks:
 
 
 class TestReplaceChunks:
-    def test_inserts_chunks_with_embeddings(self, repo):
+    def test_los_vectores_caen_con_el_texto_del_que_salieron(self, repo):
         doc = _seed_extracted(repo, "EXP-C1")
-        n = repo.replace_chunks(doc["id"], ["chunk a", "chunk b"], [[0.1] * 384, [0.2] * 384])
-        assert n == 2
+        assert repo.replace_chunks(doc["id"], ["chunk a", "chunk b"]) == 2
+        assert repo.textos_de_chunks(doc["id"]) == ["chunk a", "chunk b"]
+        vectores = [[0.1] * 384, [0.2] * 384]
+        assert repo.guardar_vectores(doc["id"], vectores, embedding_version="v-test") == 2
         assert repo.count_chunks(doc["id"]) == 2
+        assert repo.count_chunks(doc["id"], con_vector=True) == 2
+
+        repo.replace_chunks(doc["id"], ["chunk a corregido", "chunk b"])
+
+        assert repo.count_chunks(doc["id"], con_vector=True) == 0
+
+    def test_un_vector_de_antes_de_v236_sigue_valiendo_al_asistente(self, repo):
+        """Ya no se escribe en ``documento_chunks``, pero lo que hay se lee."""
+        from db.database import connect
+
+        doc = _seed_extracted(repo, "EXP-VIEJO")
+        repo.replace_chunks(doc["id"], ["penalidades"])
+        assert repo.search_chunks_by_embedding("EXP-VIEJO", [0.1] * 384) == []
+        with connect() as c:
+            c.execute(
+                "UPDATE documento_chunks SET embedding = %s::vector, embedding_version = 'v1' "
+                "WHERE documento_id = %s",
+                (str([0.1] * 384), doc["id"]),
+            )
+
+        (hit,) = repo.search_chunks_by_embedding("EXP-VIEJO", [0.1] * 384, embedding_version="v1")
+
+        assert (hit["texto"], hit["embedding_version"]) == ("penalidades", "v1")
+        assert hit["score"] == pytest.approx(1.0)
 
     def test_replace_deletes_previous_chunks(self, repo):
         """delete+insert: la segunda llamada reemplaza, no acumula."""
         doc = _seed_extracted(repo, "EXP-C2")
-        repo.replace_chunks(doc["id"], ["v1 chunk a", "v1 chunk b"], [[0.1] * 384, [0.2] * 384])
-        repo.replace_chunks(doc["id"], ["v2 chunk unico"], [[0.3] * 384])
+        repo.replace_chunks(doc["id"], ["v1 chunk a", "v1 chunk b"])
+        repo.replace_chunks(doc["id"], ["v2 chunk unico"])
 
         assert repo.count_chunks(doc["id"]) == 1
         from db.database import connect
@@ -900,19 +926,19 @@ class TestReplaceChunks:
 
     def test_empty_chunks_deletes_and_returns_zero(self, repo):
         doc = _seed_extracted(repo, "EXP-C3")
-        repo.replace_chunks(doc["id"], ["algo"], [[0.1] * 384])
-        n = repo.replace_chunks(doc["id"], [], [])
+        repo.replace_chunks(doc["id"], ["algo"])
+        n = repo.replace_chunks(doc["id"], [])
         assert n == 0
         assert repo.count_chunks(doc["id"]) == 0
 
     def test_mismatched_lengths_raises(self, repo):
         doc = _seed_extracted(repo, "EXP-C4")
         with pytest.raises(ValueError, match="misma longitud"):
-            repo.replace_chunks(doc["id"], ["a", "b"], [[0.1] * 384])
+            repo.replace_chunks(doc["id"], ["a", "b"], paginas=[1])
 
     def test_chunk_index_matches_order(self, repo):
         doc = _seed_extracted(repo, "EXP-C5")
-        repo.replace_chunks(doc["id"], ["primero", "segundo", "tercero"], [[0.1] * 384] * 3)
+        repo.replace_chunks(doc["id"], ["primero", "segundo", "tercero"])
         from db.database import connect
 
         with connect() as c:
@@ -940,8 +966,8 @@ class TestListChunksByLicitacion:
             repo.mark_extracted(p["id"], texto=f"texto {p['tipo']}", sha256="h")
         tech = next(p for p in pendientes if p["tipo"] == "technical")
         legal = next(p for p in pendientes if p["tipo"] == "legal")
-        repo.replace_chunks(tech["id"], ["ppt chunk 0"], [[0.1] * 384])
-        repo.replace_chunks(legal["id"], ["pcap chunk 0", "pcap chunk 1"], [[0.2] * 384] * 2)
+        repo.replace_chunks(tech["id"], ["ppt chunk 0"])
+        repo.replace_chunks(legal["id"], ["pcap chunk 0", "pcap chunk 1"])
 
         chunks = repo.list_chunks_by_licitacion("EXP-CH1")
 
@@ -955,7 +981,7 @@ class TestListChunksByLicitacion:
 
     def test_respects_limit(self, repo):
         doc = _seed_extracted(repo, "EXP-CH2")
-        repo.replace_chunks(doc["id"], ["a", "b", "c"], [[0.1] * 384] * 3)
+        repo.replace_chunks(doc["id"], ["a", "b", "c"])
         assert len(repo.list_chunks_by_licitacion("EXP-CH2", limit=2)) == 2
 
     def test_empty_when_no_chunks(self, repo):

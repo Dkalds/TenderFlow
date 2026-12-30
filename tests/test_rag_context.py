@@ -54,7 +54,8 @@ def _seed_chunked_doc(
         doc["id"], filename=filename, content_type="application/pdf", size_bytes=1, sha256="h"
     )
     repo.mark_extracted(doc["id"], texto=" ".join(chunks), sha256="h")
-    repo.replace_chunks(doc["id"], chunks, [[0.1] * 384] * len(chunks))
+    repo.replace_chunks(doc["id"], chunks)
+    repo.guardar_vectores(doc["id"], [[0.1] * 384] * len(chunks), embedding_version="v1")
 
 
 # ---------------------------------------------------------------------------
@@ -164,11 +165,11 @@ def test_pregunta_combina_vectores_texto_indexado_y_paginas_sin_trocear(repo, mo
         ("additional", "Penalidades por incumplimiento"),
     ):
         repo.mark_extracted(ids[tipo], texto=texto, sha256=tipo, pages=[texto])
-    repo.replace_chunks(ids["legal"], ["Prescripciones"], [[0.1] * 384], paginas=[1])
+    repo.replace_chunks(ids["legal"], ["Prescripciones"], paginas=[1])
+    repo.guardar_vectores(ids["legal"], [[0.1] * 384], embedding_version="v1")
     repo.replace_chunks(
         ids["technical"],
         ["Introducción"] * 123 + ["Penalidades por demora"],
-        None,
         paginas=[1] * 123 + [9],
     )
     _patch_embeddings(monkeypatch)

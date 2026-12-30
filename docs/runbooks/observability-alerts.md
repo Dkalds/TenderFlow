@@ -465,8 +465,8 @@ El Investigador, `/ask` y el MCP buscan solo ahí: para ellos esos pliegos no ex
 2. Si el run no llegó a esa fase, el problema es el run: relanzá `pliegos.yml`. La fase es
    idempotente y empieza por lo abierto.
 
-Los vectores (`embed=`) van aparte y más despacio: que falten no dispara este aviso ni
-impide buscar por palabras.
+Los vectores (`embed=`) van aparte, en `documento_vectores`, y solo para los expedientes en
+juego: que falten no dispara este aviso ni impide buscar por palabras.
 
 ### 7.8 Alertas que no llegan
 

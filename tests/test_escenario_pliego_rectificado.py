@@ -68,7 +68,7 @@ def test_cu22_preguntar_con_un_pliego_sin_trocear_y_otro_retirado(client, api_db
     anterior = _publicar([_ref("legal", "a1", "PCAP.pdf")])["PCAP.pdf"]
     _leer(anterior, "Penalidades de 300 euros")
     repo = DocumentosRepository()
-    repo.replace_chunks(anterior, ["Penalidades de 300 euros"], None, paginas=[1])
+    repo.replace_chunks(anterior, ["Penalidades de 300 euros"], paginas=[1])
     ids = _publicar([_ref("legal", "a2", "Nuevo.pdf"), _ref("technical", "t1", "PPT.pdf")])
     nuevo = ids["Nuevo.pdf"]
     _leer(nuevo, PORTADA, PENALIDADES)

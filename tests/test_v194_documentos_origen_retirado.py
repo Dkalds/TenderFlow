@@ -203,9 +203,7 @@ def test_los_fragmentos_de_una_version_retirada_no_llegan_al_asistente_ni_a_la_b
         id_viejo = c.execute("SELECT id FROM documentos WHERE source_hash = 'VIEJA123'").fetchone()[
             0
         ]
-    repo.replace_chunks(
-        id_viejo, ["Plazo de ejecución: doce meses."], [[0.1] * 384], embedding_version="v-test"
-    )
+    repo.replace_chunks(id_viejo, ["Plazo de ejecución: doce meses."])
     assert [f["documento_id"] for f in repo.list_chunks_by_licitacion("pscp:x:9")] == [id_viejo]
 
     repo.upsert_meta("pscp:x:9", [nueva], origen="pscp", lista_completa=True)

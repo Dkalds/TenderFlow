@@ -127,12 +127,9 @@ def test_list_chunks_by_licitacion_ignora_actas(repo):
     ids = _sembrar(repo)
     _extraer(repo, ids, "legal")
     _extraer(repo, ids, TIPO_ACTA)
-    repo.replace_chunks(
-        ids["legal"], ["chunk del pliego"], [[0.1] * 384], embedding_version="v-test"
-    )
-    repo.replace_chunks(
-        ids[TIPO_ACTA], ["chunk del acta"], [[0.1] * 384], embedding_version="v-test"
-    )
+    for tipo in ("legal", TIPO_ACTA):
+        repo.replace_chunks(ids[tipo], [f"chunk de {tipo}"])
+        repo.guardar_vectores(ids[tipo], [[0.1] * 384], embedding_version="v-test")
 
     chunks = repo.list_chunks_by_licitacion("EXP-ACTA")
     buscados = repo.search_chunks_by_embedding("EXP-ACTA", [0.1] * 384)

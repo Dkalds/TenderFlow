@@ -163,7 +163,8 @@ en el código. En producción está al 100 % desde el 2026-12-26, sin medir cont
 este presupuesto.
 Con la flag encendida, cada búsqueda con texto suma al motor de texto dos pasos:
 codificar la consulta con el modelo ONNX (`services/embeddings_onnx.py`) y la
-consulta HNSW sobre `documento_chunks`. Este presupuesto dice cuánto pueden
+consulta HNSW sobre `documento_vectores`, que solo tiene los pliegos en juego
+(plazo abierto, oportunidad activa o favorito). Este presupuesto dice cuánto pueden
 costar esos dos pasos antes de que la flag se apague.
 
 | Campo | Valor |
@@ -204,7 +205,9 @@ del índice, así que casi todo son lecturas de disco:
 | Importe ≥ 50 M€ (un vector) | `strict_order` | 20.000 (defecto) | — | cancelada a los 25 s |
 
 Se sirve la opción de 400. Con filtros que casi nada cumple, la lista sigue
-saliendo corta y en frío puede pasar del presupuesto.
+saliendo corta y en frío puede pasar del presupuesto. Todo lo de arriba se midió
+sobre el índice de `documento_chunks` (995 MB); hay que repetirlo con
+`documento_vectores` lleno, que debería caber en memoria.
 
 Pendiente tras encender la flag: P95 real de `fusion_ms` en Render, el MRR de
 `tests/eval/test_eval_rag.py` antes/después, y el RSS tras la primera

@@ -9,7 +9,13 @@ import pytest
 import requests
 
 from scraper.connectors.base import RawNotice
-from scraper.connectors.pscp import PscpConnector, _fase_to_estado, _field, _number
+from scraper.connectors.pscp import (
+    PscpConnector,
+    _fase_to_estado,
+    _field,
+    _number,
+    adscripcion_de_registro,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures: registro Socrata con los nombres de campo candidatos
@@ -1231,3 +1237,101 @@ def test_el_dedupe_cross_fuente_sigue_viendo_el_codi_expedient():
     ids, _ = _ids_de([_registro_clinic(codi_expedient="2026/18")])
 
     assert natural_expediente(ids[0]) == "2026/18"
+
+
+# ── De quién depende cada organismo (v235) ───────────────────────────────────
+
+_GENERALITAT = "Departaments i sector públic de la Generalitat de Catalunya"
+_VISTO = "2026-12-30T00:00:00+00:00"
+
+
+def test_adscripcion_pscp():
+    fila = adscripcion_de_registro(
+        {
+            "nom_organ": "Institut Català de la Salut",
+            "nom_departament_ens": "Departament de Salut",
+            "nom_ambit": _GENERALITAT,
+        },
+        _VISTO,
+    )
+    assert fila.clave == "pscp:Institut Català de la Salut"
+    assert fila.cadena == ("Departament de Salut", _GENERALITAT)
+    assert (fila.ministerio, fila.sector) == (None, "sanidad")
+
+
+def test_adscripcion_pscp_sin_departamento():
+    fila = adscripcion_de_registro(
+        {"nom_organ": "Universitat Pompeu Fabra", "nom_ambit": "Universitats"}, _VISTO
+    )
+    assert (fila.cadena, fila.sector) == (("Universitats",), "educacion")
+
+
+@pytest.mark.parametrize(
+    "registro",
+    [
+        {"nom_unitat": "Una unitat", "nom_ambit": "Universitats"},  # el órgano salió de otro campo
+        {"nom_organ": "Ajuntament de Reus"},  # nada que decir de él
+    ],
+)
+def test_adscripcion_pscp_sin_datos_devuelve_none(registro):
+    assert adscripcion_de_registro(registro, _VISTO) is None
+
+
+def test_parse_lleva_la_adscripcion():
+    registro = {
+        **_pscp_record(),
+        ":updated_at": "2026-05-20T10:00:00.000Z",
+        "nom_ambit": _GENERALITAT,
+    }
+    parsed = PscpConnector(dataset_id="test-test").parse(
+        RawNotice(natural_id="CTTI-2026-00123", payload=registro)
+    )
+    assert parsed.adscripcion.clave == f"pscp:{parsed.licitacion.organo_contratacion}"
+    assert parsed.adscripcion.visto_en == "2026-05-20T10:00:00.000Z"
+
+
+def test_ingerir_pscp_no_deja_su_organismo_pendiente(tmp_db):
+    from db.repositories import organo_adscripcion as repo
+    from scraper.connectors.base import escribir_relectura
+
+    conector = PscpConnector(dataset_id="test-test")
+    registro = {
+        **_pscp_record(),
+        ":updated_at": "2026-05-20T10:00:00.000Z",
+        "nom_ambit": _GENERALITAT,
+    }
+    parsed = conector.parse(RawNotice(natural_id="CTTI-2026-00123", payload=registro))
+    escribir_relectura(conector, [parsed])
+    assert repo.claves_pendientes() == set()
+
+
+def test_leer_organismos_en_una_consulta_y_prefiere_la_fila_con_departamento():
+    llamadas = []
+
+    class _Respuesta:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [
+                {"nom_organ": "ICS", "nom_departament_ens": "Departament de Salut"}
+                | {"nom_ambit": _GENERALITAT},
+                {"nom_organ": "ICS", "nom_ambit": _GENERALITAT},
+                {"nom_ambit": _GENERALITAT},
+            ]
+
+    class _Sesion:
+        def get(self, url, *, params, headers, timeout):
+            llamadas.append((url, params))
+            return _Respuesta()
+
+    conector = PscpConnector(dataset_id="test-test", domain="d.cat", session=_Sesion())
+    (fila,) = conector.leer_organismos()
+    assert fila.cadena == ("Departament de Salut", _GENERALITAT)
+    campos = "nom_organ,nom_departament_ens,nom_ambit"
+    assert llamadas == [
+        (
+            "https://d.cat/resource/test-test.json",
+            {"$select": campos, "$group": campos, "$limit": "50000"},
+        )
+    ]
