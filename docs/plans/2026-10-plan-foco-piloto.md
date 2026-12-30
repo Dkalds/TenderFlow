@@ -5,9 +5,10 @@ tags: [plan, arquitectura, producto, estado]
 # Plan 2026-10 — del piloto al uso: que llegue, que sea verdad, y menos superficie
 
 Redactado el 2026-10-26 sobre `master` = `a365e773`. Sucede como marco de
-prioridades a [2026-09-plan-arquitectura-v2.md](2026-09-plan-arquitectura-v2.md)
-y a [2026-09-plan-salida-al-mercado.md](2026-09-plan-salida-al-mercado.md): no
-redefine sus criterios, decide **en qué orden** se ejecuta lo que queda y **qué
+prioridades al plan de arquitectura 2026-09 v2 y al de salida al mercado (borrados;
+sus ids, como S5 o D43, se leen en el
+[historial de git](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs/plans)):
+no redefine sus criterios, decide **en qué orden** se ejecuta lo que queda y **qué
 se deja de hacer**.
 
 **Estado: EN EJECUCIÓN desde el 2026-10-26.** El propietario aceptó ese día las
@@ -230,9 +231,9 @@ norte durante cuatro semanas seguidas. Entonces se revisa la tabla de §4
 - [ ] Tomar D50–D58 (§2).
 - [ ] O0.1 credenciales de correo en Render y reset de extremo a extremo.
 - [ ] O0.2 secreto compartido Vercel ↔ Render (tras D58).
-- [ ] O0.3 suspender `TenderFlow-1`.
-- [ ] O0.4 `make reencolar-documentos APLICAR=1`.
-- [ ] O0.5 `SENTRY_DSN` y check externo del latido.
+- [x] O0.3 suspender `TenderFlow-1` (`suspended` desde el 2026-10-24).
+- [x] O0.4 `make reencolar-documentos APLICAR=1` (2026-12-25).
+- [ ] O0.5 `SENTRY_DSN` (en la API desde el 2026-12-30) y check externo del latido.
 - [ ] O0.6 revocar las claves sin dueño y aprobar el `CHECK`. Revocadas el 2026-11-25; falta aplicar `v192` (#779), que valida el `CHECK`.
 - [ ] V1/V2 aprobar la migración de re-key, fijar la ventana y lanzar la reingesta.
 - [ ] V4 etiquetar el golden set.

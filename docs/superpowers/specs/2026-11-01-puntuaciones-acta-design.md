@@ -4,7 +4,6 @@
 - **Estado:** implementado (pendiente de CI y merge). Aprobado por secciones en
   el brainstorming del 2026-11-01 y el spec escrito el mismo día
 - **Rama:** `claude/licitadores-puntuaciones-adjudicacion-cd972a`
-- **Plan de implementación:** [2026-11-01-puntuaciones-acta.md](../plans/2026-11-01-puntuaciones-acta.md)
 - **Justificación en el plan de foco:**
   [plan 2026-10](../../plans/2026-10-plan-foco-piloto.md), B6 («cerrar el
   resultado sin trabajo manual»): el motivo de pérdida sale propuesto a partir

@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import type { OrganizationMember } from "@/hooks/use-organization";
 import type { Schemas } from "@/lib/api-types";
-import { formatCurrency, formatNumber } from "@/lib/utils";
+import { formatCurrency, formatDateTime, formatNumber } from "@/lib/utils";
 
 type Control = Schemas["ControlOferta"];
 
@@ -132,6 +133,44 @@ export function Escenario({ dato }: { dato: Schemas["EscenarioComite"] }) {
         <p>Falta la baja media para evaluar la temeridad.</p>
       )}
     </div>
+  );
+}
+
+export function HistorialRevisiones({ control, miembros }: { control: Control; miembros: OrganizationMember[] }) {
+  // El número distingue dos archivos con el mismo nombre, como en los selectores.
+  const archivo = (id: number) =>
+    `${control.adjuntos.find((a) => a.id === id)?.nombre ?? "archivo no disponible"} · #${id}`;
+  // La clave es «índice:nombre-normalizado»: nombra al requisito que ya salió del kit.
+  const requisito = (clave: string) =>
+    control.requisitos?.find((item) => item.clave === clave)?.nombre ?? clave.replace(/^\d+:/, "").replaceAll("-", " ");
+  return (
+    <details>
+      <summary className="cursor-pointer">Historial de revisiones · últimas {control.historial.length}</summary>
+      <ol className="divide-divider divide-y">
+        {control.historial.map((r) => (
+          <li key={r.revision} className="py-2 break-words">
+            #{r.revision} · {formatDateTime(r.created_at)} ·{" "}
+            {r.confirmada
+              ? r.segunda
+                ? "Segunda validación"
+                : r.doble
+                  ? "Primera validación"
+                  : "Confirmada"
+              : "Borrador"}
+            {" · "}
+            {miembros.find((m) => m.user_id === r.actor_user_id)?.display_name ?? "Sin nombre"}
+            {r.firma ? " · firma comprobada" : " · firma sin verificar"}
+            {r.oferta_id && ` · oferta: ${archivo(r.oferta_id)}`}
+            {r.justificante_id && ` · justificante: ${archivo(r.justificante_id)}`}
+            {r.excepcion && <p>Excepción: {r.excepcion}</p>}
+            {Object.entries(r.evidencias ?? {}).map(([clave, adjunto]) => (
+              <p key={clave}>{`${requisito(clave)}: ${archivo(adjunto)}`}</p>
+            ))}
+            {r.escenario && <Escenario dato={r.escenario} />}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

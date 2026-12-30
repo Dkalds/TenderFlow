@@ -177,8 +177,8 @@ export function RadarFila({
               afinidadOrigen={afinidadOrigen}
             />
             <p className="text-tf-micro text-muted-foreground mt-2.5">
-              Ordena las licitaciones abiertas del Radar. No es una recomendación comercial: mide encaje con tu perfil,
-              no probabilidad de ganar.
+              Ordena las licitaciones abiertas del Radar. No es una recomendación comercial ni una probabilidad de
+              ganar.
             </p>
           </PopoverContent>
         </Popover>

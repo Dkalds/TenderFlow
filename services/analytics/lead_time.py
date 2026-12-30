@@ -16,10 +16,9 @@ el órgano no llega al mínimo de expedientes, **no hay estimación**: la UI dic
 resto del producto — ADR-014, y el mismo criterio que ``n`` mínimo aplica en
 los cortes de competencia.
 
-Cuando F2.1 traiga los hitos publicados del procedimiento, la fecha real
-sustituye a la estimada y ``metodo`` pasa de ``estimacion`` a ``hito``. El
-campo existe desde ahora para que ese cambio no obligue a tocar el contrato ni
-a que la UI adivine cuál de las dos está mirando.
+``metodo`` admite ``hito`` (la fecha publicada del procedimiento), pero hoy nadie
+lo emite: leer los hitos se descartó (D32, 2026-09) porque ninguna entrada de
+PLACSP de la muestra los traía.
 """
 
 from __future__ import annotations

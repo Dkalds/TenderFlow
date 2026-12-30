@@ -8,7 +8,7 @@ tags: [spike, decision, placsp, codice, pre-radar]
 producto puede leer. Su equivalente legal —el anuncio de información previa—
 aparece en el 4,35 % del flujo y en el 42 % de esos casos no anticipa nada.**
 
-T5 del [plan de arquitectura 2026-09](2026-09-plan-arquitectura-v2.md)
+T5 del plan de arquitectura 2026-09
 condicionaba una tercera pata del pre-radar («calendario de compra a partir de
 los planes anuales de contratación de PLACSP») a un spike con muestra, formato
 y decisión. Este documento es ese spike.
@@ -309,7 +309,7 @@ previo y cambiarlo mueve el ancla de ML y los filtros por fecha.
 
 ## Hallazgo lateral: D32 queda corroborado
 
-El [spike D32](../archive/plans/2026-09-spike-d32-hitos-procedimiento.md) midió la cobertura de
+El spike D32 midió la cobertura de
 los hitos del procedimiento con expresiones regulares del tipo `<\w+:Nombre[ >]`,
 que —como se explica arriba— **no casan prefijos con guion**. Sus ceros podrían
 haber sido un artefacto de medición, así que se recontaron por `local-name` sobre

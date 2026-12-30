@@ -264,7 +264,8 @@ export function PlanEquipo({
           <li key={t.tarea_id} className="flex flex-wrap justify-between gap-2 py-2">
             <div>
               <Link className="text-primary hover:underline" href={`/oportunidades/${t.pursuit_id}#tareas-oferta`}>
-                #{t.pursuit_id} · {t.titulo}
+                {t.titulo}
+                {t.oportunidad && ` · ${t.oportunidad}`}
               </Link>
               <p className="text-muted-foreground">
                 {plan.personas.find((p) => p.user_id === t.user_id)?.nombre ?? "Sin asignación activa"}

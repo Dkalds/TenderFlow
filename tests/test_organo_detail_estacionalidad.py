@@ -3,9 +3,8 @@
 ``services/analytics/organo_detail.py`` dividía los doce meses por el número de
 años distintos con datos (``nunique(year)``). Un tramo de marzo de 2024 a
 febrero de 2026 tiene tres años distintos pero solo dos marzos: todas las
-casillas salían un tercio más bajas. La nota de T5
-(``docs/plans/2026-09-plan-arquitectura-v2.md``) lo dejó anotado; aquí se fija
-la regla que ya aplica ``forecast_svc.get_estacionalidad_organo``.
+casillas salían un tercio más bajas. Aquí se fija la regla que ya aplica
+``forecast_svc.get_estacionalidad_organo``.
 """
 
 from __future__ import annotations

@@ -8,9 +8,8 @@ tags: [plan, rendimiento, migraciones, propuesta]
 usuario (AGENTS.md §6) existen `v142_lic_tecnologia_tokens_gin` y
 `v143_lic_busqueda_plegada_trgm` tal como se describen abajo, con su test en
 `tests/test_indices_busqueda.py`. El 2026-10-25 se comprobó contra producción
-que la BD estaba en `v158` y que los índices existían, válidos y con tráfico
-(el detalle está en el
-[ítem cerrado](../archive/IMPROVEMENT_BACKLOG_CERRADOS.md)). Lo que sigue es el
+que la BD estaba en `v158` y que los índices existían, válidos y con tráfico.
+Lo que sigue es el
 análisis con el que se escribieron, incluida la medición de `descripcion` previa
 a `v143` (sección «Riesgo principal»).
 

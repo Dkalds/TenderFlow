@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import * as React from "react";
+import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { useDensity } from "@/lib/density";
 import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
@@ -137,6 +138,7 @@ export function RadarView() {
           <>
             <RadarDescartes key={consola.organizationId} consola={consola} />
             <RadarAvisoSenales signals={consola.signals} />
+            <AvisoSinPerfil signals={consola.signals} variant="banda" className="flex-none md:px-3.5" />
 
             {/* Debajo del aviso de señales y encima de la lista: las dos franjas
                 hablan de lo mismo —cuánto vale el orden que se está mirando— y

@@ -17,7 +17,7 @@ tags: [adr]
 - **Revisa:** [ADR-030](ADR-030-identidad-user-id-y-oidc.md) §C («dos
   proveedores que devuelven el mismo email normalizado son el mismo
   `users.id`») y la decisión D17 del
-  [plan de arquitectura v2](../plans/2026-09-plan-arquitectura-v2.md)
+  plan de arquitectura 2026-09 v2
   (Entra ID multi-tenant con la allowlist por dominio). El resto de ADR-030
   sigue vigente.
 - **Cierra:** el ítem P1 «Microsoft/Entra: la allowlist se decide sobre un

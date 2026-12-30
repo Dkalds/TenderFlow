@@ -15,6 +15,7 @@ Sin BD: la capa de persistencia es un doble.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -120,6 +121,38 @@ def test_una_regla_que_falla_no_bloquea_a_las_demas_ni_avanza_su_ventana(
     # La 1 se intentó y su ventana quedó donde estaba (la siguiente pasada la
     # reintenta); la 2 se evaluó entera.
     assert eventos == [("evento", 1), ("evento", 2), ("ventana", 2)]
+
+
+def test_si_fallan_todas_las_que_tocaban_el_paso_se_entera(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No es una regla rota: el resumen saldría vacío y gastaría su turno."""
+    no_toca = {**_fila(3), "last_notified_at": datetime.now(UTC).isoformat()}
+    _pasada(monkeypatch, [_fila(1), _fila(2), no_toca], falla=frozenset({1, 2}))
+
+    with pytest.raises(RuntimeError, match="las 2 reglas"):
+        alertas.check_rules_and_notify()
+
+
+def test_una_sola_regla_rota_no_deja_sin_resumen_a_los_demas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pasada(monkeypatch, [_fila(1)], falla=frozenset({1}))
+
+    assert alertas.check_rules_and_notify() == 0
+
+
+def test_el_escalado_de_equipo_roto_no_tumba_la_evaluacion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pasada(monkeypatch, [{**_fila(1), "visibility": "organization"}])
+
+    def roto(_ids: list[int]) -> None:
+        raise pg_errors.OperationalError("connection reset by peer")
+
+    monkeypatch.setattr(alertas, "encolar_escalados", roto)
+
+    assert alertas.check_rules_and_notify() == 1
 
 
 def test_sin_coincidencias_la_ventana_avanza_igual(monkeypatch: pytest.MonkeyPatch) -> None:

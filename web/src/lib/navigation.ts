@@ -79,9 +79,9 @@ export const SECTIONS: NavSection[] = [
         slug: "radar",
         // Ni "recientes" ni "por afinidad": es el top del mercado abierto por
         // score, y la afinidad es una dimensión de seis que además suele estar
-        // desactivada. «Encajan con tu perfil» es el perfil de scoring entero
-        // (sus pesos), como dicen el pie del Radar y `console-spaces.ts`.
-        description: "Las licitaciones abiertas que mejor encajan con tu perfil.",
+        // desactivada. Tampoco «encajan con tu perfil»: quien no lo ha
+        // rellenado también lo lee (`console-spaces.ts` y el pie del Radar).
+        description: "Las licitaciones abiertas con mejor puntuación.",
         usesGlobalFilters: false,
         globalFilterKeys: ["tecnologia"],
         singleValueFilterKeys: ["tecnologia"],

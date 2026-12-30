@@ -76,6 +76,7 @@ END)::text, 'UTF8')))
 
 class Decision(TypedDict):
     id_externo: str
+    titulo: str | None
     equipo: bool
     autor_id: int | None
     creado: datetime
@@ -96,7 +97,7 @@ def historial(*, user_id: int, organization_id: int) -> list[Decision]:
             Decision,
             rows_to_dicts(
                 c.execute(
-                    "SELECT rd.id_externo, rd.user_id IS NULL AS equipo, rd.autor_id, "
+                    "SELECT rd.id_externo, l.titulo, rd.user_id IS NULL AS equipo, rd.autor_id, "
                     "rd.created_at AS creado, rd.motivo, rd.revisar_si, rd.accion, rd.hasta, "
                     "rd.restaurado_at, rd.restaurado_por, "
                     f"({VIGENTE_SQL}) AS vigente, "

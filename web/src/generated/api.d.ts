@@ -9822,6 +9822,8 @@ export interface components {
             restaurado_por: number | null;
             /** Revisar Si */
             revisar_si: ("plazo" | "presupuesto" | "solvencia" | "documentos" | "tecnologia" | "lotes" | "capacidad") | null;
+            /** Titulo */
+            titulo?: string | null;
             /** Vigente */
             vigente: boolean;
         };
@@ -18355,6 +18357,8 @@ export interface components {
             inicio?: string | null;
             /** Limite */
             limite: string | null;
+            /** Oportunidad */
+            oportunidad?: string | null;
             /** Pursuit Id */
             pursuit_id: number;
             /** Sin Cabida */

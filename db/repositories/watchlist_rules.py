@@ -945,6 +945,23 @@ def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
         return rows_to_dicts(cur)
 
 
+def reglas_sin_evaluar(*, inmediatas: str, diarias: str, semanales: str) -> int:
+    """Reglas activas cuya última evaluación es anterior al límite de su frecuencia.
+
+    ``last_notified_at`` avanza en cada evaluación, haya coincidencias o no. Las
+    reglas sin ``user_id`` no cuentan: el job no las evalúa nunca.
+    """
+    with connect_read() as c:
+        total: int = c.execute(
+            "SELECT COUNT(*) FROM watchlist_rules "
+            "WHERE active = 1 AND user_id IS NOT NULL "
+            "  AND COALESCE(last_notified_at, created_at) < CASE frequency "
+            "    WHEN 'immediate' THEN %s WHEN 'weekly' THEN %s ELSE %s END",
+            (inmediatas, semanales, diarias),
+        ).fetchone()[0]
+    return total
+
+
 def fila_de_regla(rule_id: int) -> JsonDict | None:
     """Una regla por id, con dueño, correo y frecuencia, o ``None`` si ya no existe.
 

@@ -1,12 +1,18 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { ApiError } from "@/lib/api-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const revision = vi.hoisted(() => ({ guardar: vi.fn(), escribe: true }));
+const revision = vi.hoisted(() => ({
+  guardar: vi.fn(),
+  escribe: true,
+  extra: {} as object,
+  error: null as Error | null,
+}));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
   useOrganizationMembers: () => ({ data: [] }),
@@ -22,9 +28,10 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
         revisar: true,
         adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
         historial: [],
+        ...revision.extra,
       },
     },
-    guardar: { mutate: revision.guardar },
+    guardar: { mutate: revision.guardar, error: revision.error },
   }),
   usePursuitKit: () => ({ data: undefined }),
   resumenKit: () => ({ listos: 0, total: 0 }),
@@ -125,6 +132,37 @@ describe("Revisión de oferta", () => {
     expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
     revision.escribe = true;
+  });
+
+  it("si la API rechaza la revisión, dice qué falta y no un aviso de filtros", () => {
+    revision.error = new ApiError(422, "Comprueba la firma y marca su casilla.", undefined, "PUT /kit/control");
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    expect(screen.getByText("Comprueba la firma y marca su casilla.")).toBeInTheDocument();
+    expect(screen.queryByText(/filtro/)).not.toBeInTheDocument();
+    revision.error = null;
+  });
+
+  it("el historial nombra requisitos y archivos, también los que ya no están", () => {
+    revision.extra = {
+      requisitos: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a" }],
+      historial: [
+        {
+          revision: 3,
+          created_at: "2026-10-01T10:00:00Z",
+          confirmada: true,
+          firma: true,
+          oferta_id: 8,
+          justificante_id: 5,
+          evidencias: { "0:deuc": 8, "3:memoria-técnica": 5 },
+        },
+      ],
+    };
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    fireEvent.click(screen.getByText(/Historial de revisiones/));
+    expect(screen.getByText("DEUC: oferta.pdf · #8")).toBeInTheDocument();
+    expect(screen.getByText("memoria técnica: archivo no disponible · #5")).toBeInTheDocument();
+    expect(screen.getByText(/oferta: oferta\.pdf · #8 · justificante: archivo no disponible · #5/)).toBeInTheDocument();
+    revision.extra = {};
   });
 });
 

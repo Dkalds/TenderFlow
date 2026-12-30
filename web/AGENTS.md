@@ -30,8 +30,8 @@ se corrige o se justifica en su línea con `fdi-allow:<categoria>`.
 
 # Estado UX/UI
 
-Diagnóstico crítico del frontend, con lo ya corregido y el roadmap de lo que
-queda: [`docs/UX_AUDIT.md`](../docs/UX_AUDIT.md). Antes de rediseñar navegación,
+Las reglas de la interfaz, las decisiones que las fijan y lo que queda:
+[`docs/UX_AUDIT.md`](../docs/UX_AUDIT.md). Antes de rediseñar navegación,
 cabeceras o formato de datos, leelo — varias de esas piezas ya tienen una
 decisión tomada y un test que la fija.
 
