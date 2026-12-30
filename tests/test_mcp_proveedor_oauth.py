@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlparse
 
-import httpx
+import httpx2 as httpx
 import pytest
 from mcp.server.auth.provider import (
     AccessToken,

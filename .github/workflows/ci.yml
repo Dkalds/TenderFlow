@@ -570,9 +570,10 @@ jobs:
       # pero se ejecutan en CI con el checkout del repo delante, así que un
       # paquete comprometido ahí es un problema real.
       #
-      # Siguen fuera de cobertura los que los workflows instalan a mano y sin
-      # fijar (bandit en ci.yml y security.yml, mutmut en mutation-sample.yml,
-      # detect-secrets en security.yml): no están en ningún lockfile.
+      # Siguen fuera de cobertura los que los workflows instalan a mano (bandit
+      # en ci.yml y security.yml, mutmut en mutation-sample.yml, detect-secrets
+      # en security.yml): no están en ningún lockfile. Bandit va fijado a la
+      # versión de su hook de .pre-commit-config.yaml.
       - name: Audit dev dependencies
         # Ignorada solo aquí, además de las dos de arriba:
         #   CVE-2026-137940 (pillow 13.0.0, vía reportlab y requirements-dev.in) —
@@ -617,7 +618,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install bandit
-        run: pip install bandit[toml]
+        run: pip install "bandit[toml]==1.9.4"
 
       - name: Run bandit
         # Lee la configuración de [tool.bandit] en pyproject.toml

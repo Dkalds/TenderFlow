@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 import anyio.to_thread
-import httpx
+import httpx2 as httpx
 
 from config import settings
 from config.settings import mcp_google_redirect_uri
