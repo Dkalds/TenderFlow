@@ -389,8 +389,8 @@ services:
       # Solo lo usa el HEALTHCHECK de Docker (la API monta otra ruta).
       - key: HEALTHCHECK_PATH
         value: /healthz
-      # Debe ser la de `tenderflow_mcp_app` (docs/runbooks/mcp-interno.md, paso 6;
-      # pendiente del propietario): tablas OAuth (`mcp_oauth_*`), usuarios, auditoría
+      # La de `tenderflow_mcp_app`, no la de la API (docs/runbooks/mcp-interno.md,
+      # paso 6): tablas OAuth (`mcp_oauth_*`), usuarios, auditoría
       # **y las tres tools de dominio** (`buscar_licitaciones`,
       # `buscar_en_pliegos`, `ficha_licitacion`), que leen datos de negocio con
       # los repositorios de la app: SQL fijo, sin texto del LLM. El SQL libre
