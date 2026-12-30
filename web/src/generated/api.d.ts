@@ -2649,6 +2649,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/investigador/preguntar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Responde a una pregunta sobre contratos con filtros que se pueden corregir
+         * @description Con ``frase`` traduce y ejecuta; solo con ``ficha`` ejecuta, sin IA.
+         */
+        post: operations["preguntar_api_v1_investigador_preguntar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -7434,6 +7454,21 @@ export interface components {
             ts: string;
         };
         /**
+         * AvisoInvestigador
+         * @description Lo que la respuesta no cubre, siempre con un número.
+         */
+        AvisoInvestigador: {
+            /** De */
+            de?: number | null;
+            /** N */
+            n: number;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha";
+        };
+        /**
          * BajaAgregada
          * @description Baja media por grupo (empresa/órgano/CPV/CCAA).
          */
@@ -8186,6 +8221,15 @@ export interface components {
             saldo_eur: number | null;
             /** Titulo */
             titulo: string;
+        };
+        /** Cifra */
+        Cifra: {
+            /** Anio */
+            anio: number | null;
+            /** Contratos */
+            contratos: number;
+            /** Valor */
+            valor: number | null;
         };
         /**
          * CitaDuda
@@ -9092,6 +9136,42 @@ export interface components {
             titulo?: string | null;
             /** Url */
             url?: string | null;
+        };
+        /** ContratoEncontrado */
+        ContratoEncontrado: {
+            /** Adjudicado */
+            adjudicado: number | null;
+            /** Adjudicatarias */
+            adjudicatarias: string[];
+            /** Baja Adjudicado */
+            baja_adjudicado?: number | null;
+            /** Baja Base */
+            baja_base?: number | null;
+            /** Baja Pct */
+            baja_pct: number | null;
+            /** Ccaa */
+            ccaa: string | null;
+            /** Dudas */
+            dudas?: ("tecnologia_posible" | "iva_desconocido" | "varias_adjudicaciones")[];
+            /** Estado */
+            estado: string | null;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion: string | null;
+            /** Fecha Limite */
+            fecha_limite: string | null;
+            /** Fecha Publicacion */
+            fecha_publicacion: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Organo */
+            organo: string | null;
+            /** Presupuesto */
+            presupuesto: number | null;
+            tarifa?: components["schemas"]["TarifaLeida"] | null;
+            /** Titulo */
+            titulo: string | null;
+            /** Vence */
+            vence: string | null;
         };
         /**
          * ContratoEvento
@@ -11111,6 +11191,208 @@ export interface components {
             total: number;
         };
         /**
+         * Ficha
+         * @description Los filtros de una pregunta. Todos se cumplen a la vez; en una lista basta uno.
+         */
+        Ficha: {
+            /**
+             * Adjudicada Desde
+             * @description Adjudicada desde este día, incluido.
+             */
+            adjudicada_desde?: string | null;
+            /**
+             * Adjudicada Hasta
+             * @description Adjudicada hasta, incluido.
+             */
+            adjudicada_hasta?: string | null;
+            /**
+             * Adjudicado Max
+             * @description Importe adjudicado máximo.
+             */
+            adjudicado_max?: number | null;
+            /**
+             * Adjudicado Min
+             * @description Importe adjudicado mínimo, en euros.
+             */
+            adjudicado_min?: number | null;
+            /**
+             * Baja Max
+             * @description Baja máxima en porcentaje.
+             */
+            baja_max?: number | null;
+            /**
+             * Baja Min
+             * @description Baja mínima en porcentaje: cuánto menos que el presupuesto se adjudicó (bajada, descuento). Negativa si se adjudicó por encima.
+             */
+            baja_min?: number | null;
+            /**
+             * Ccaa
+             * @description Comunidad autónoma.
+             * @default []
+             */
+            ccaa: ("Galicia" | "Asturias" | "Cantabria" | "País Vasco" | "Navarra" | "La Rioja" | "Aragón" | "Madrid" | "Castilla y León" | "Castilla-La Mancha" | "Extremadura" | "Cataluña" | "Comunidad Valenciana" | "Baleares" | "Andalucía" | "Murcia" | "Ceuta" | "Melilla" | "Canarias")[];
+            /**
+             * Cierra Desde
+             * @description El plazo para presentar ofertas cierra desde este día.
+             */
+            cierra_desde?: string | null;
+            /**
+             * Cierra Hasta
+             * @description El plazo cierra hasta este día.
+             */
+            cierra_hasta?: string | null;
+            /**
+             * Empresas
+             * @description Empresa adjudicataria, por la parte de su nombre que la distingue.
+             * @default []
+             */
+            empresas: string[];
+            /**
+             * Medida
+             * @description En un ranking, si se ordena por número de contratos o por importe.
+             * @default contratos
+             * @enum {string}
+             */
+            medida: "contratos" | "importe";
+            /**
+             * Ministerio
+             * @description Ministerio del que depende el comprador, con sus sociedades.
+             */
+            ministerio?: string | null;
+            /**
+             * Ofertas Max
+             * @description Ofertas recibidas, máximo.
+             */
+            ofertas_max?: number | null;
+            /**
+             * Ofertas Min
+             * @description Ofertas recibidas, mínimo. Una sola oferta: mínimo y máximo 1.
+             */
+            ofertas_min?: number | null;
+            /**
+             * Orden
+             * @description Orden del listado. recientes: lo último primero. importe y baja: de mayor a menor. plazo y vencimiento: lo que antes acaba, primero.
+             * @default recientes
+             * @enum {string}
+             */
+            orden: "recientes" | "importe" | "baja" | "plazo" | "vencimiento";
+            /**
+             * Organos
+             * @description Organismo comprador concreto, por su nombre o sus siglas (INTA, Ayuntamiento de Sevilla). Incluye lo que depende de él. Varios son alternativas.
+             * @default []
+             */
+            organos: string[];
+            /**
+             * Organos Excluir
+             * @description Organismos que no deben salir, por su nombre.
+             * @default []
+             */
+            organos_excluir: string[];
+            /**
+             * Perfiles
+             * @description Perfil profesional de la tarifa (jefe de proyecto, consultor).
+             * @default []
+             */
+            perfiles: string[];
+            /**
+             * Peso Precio Max
+             * @description Peso del precio: máximo.
+             */
+            peso_precio_max?: number | null;
+            /**
+             * Peso Precio Min
+             * @description Peso del precio en la valoración, en puntos sobre 100: mínimo.
+             */
+            peso_precio_min?: number | null;
+            /**
+             * Por Anio
+             * @description La cifra, separada por años.
+             * @default false
+             */
+            por_anio: boolean;
+            /**
+             * Presupuesto Max
+             * @description Presupuesto máximo.
+             */
+            presupuesto_max?: number | null;
+            /**
+             * Presupuesto Min
+             * @description Presupuesto de licitación mínimo, en euros sin IVA.
+             */
+            presupuesto_min?: number | null;
+            /**
+             * Procedimiento
+             * @description Código del procedimiento: 1 Abierto; 2 Restringido; 3 Negociado sin publicidad; 4 Negociado con publicidad; 5 Diálogo competitivo; 6 Contrato menor; 7 Derivado de acuerdo marco; 8 Concurso de proyectos; 9 Abierto simplificado; 10 Asociación para la innovación; 11 Derivado de asociación para la innovación; 12 Basado en sistema dinámico de adquisición; 13 Licitación con negociación; 14 Abierto simplificado abreviado; 100 Normas internas; 999 Otros
+             * @default []
+             */
+            procedimiento: ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "100" | "999")[];
+            /**
+             * Provincia
+             * @description Provincia o isla; las de una sola provincia van en ccaa.
+             * @default []
+             */
+            provincia: ("A Coruña" | "Lugo" | "Ourense" | "Pontevedra" | "Álava" | "Bizkaia" | "Gipuzkoa" | "Huesca" | "Teruel" | "Zaragoza" | "Ávila" | "Burgos" | "León" | "Palencia" | "Salamanca" | "Segovia" | "Soria" | "Valladolid" | "Zamora" | "Albacete" | "Ciudad Real" | "Cuenca" | "Guadalajara" | "Toledo" | "Badajoz" | "Cáceres" | "Barcelona" | "Girona" | "Lleida" | "Tarragona" | "Alicante" | "Castellón" | "Mallorca" | "Menorca" | "Ibiza y Formentera" | "Almería" | "Cádiz" | "Córdoba" | "Granada" | "Huelva" | "Jaén" | "Málaga" | "Sevilla" | "Tenerife" | "Las Palmas" | "Gran Canaria" | "Lanzarote" | "Fuerteventura" | "La Palma" | "La Gomera" | "El Hierro")[];
+            /**
+             * Publicada Desde
+             * @description Publicada desde este día, incluido.
+             */
+            publicada_desde?: string | null;
+            /**
+             * Publicada Hasta
+             * @description Publicada hasta, incluido.
+             */
+            publicada_hasta?: string | null;
+            /**
+             * Salida
+             * @description Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó, cuánto se presupuestó o la baja media.
+             * @default listado
+             * @enum {string}
+             */
+            salida: "listado" | "ranking_empresas" | "ranking_organos" | "recuento" | "suma_adjudicado" | "suma_presupuesto" | "baja_media";
+            /**
+             * Sector
+             * @description A qué se dedica el comprador (sanidad = hospitales, salud…).
+             */
+            sector?: ("administracion_general" | "defensa" | "seguridad" | "economia" | "medio_ambiente" | "vivienda" | "sanidad" | "cultura" | "educacion" | "proteccion_social" | "transporte" | "energia" | "correos" | "agua") | null;
+            /**
+             * Situacion
+             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: cerró y no se ha resuelto. adjudicada: ya tiene ganador. anulada: desistida o anulada.
+             */
+            situacion?: ("admite_ofertas" | "en_evaluacion" | "adjudicada" | "anulada") | null;
+            /**
+             * Tarifa Max
+             * @description Tarifa por hora: hasta.
+             */
+            tarifa_max?: number | null;
+            /**
+             * Tarifa Min
+             * @description Tarifa máxima por hora que fija el pliego: desde, en euros.
+             */
+            tarifa_min?: number | null;
+            /**
+             * Tecnologias
+             * @description Tecnología o fabricante, por su código.
+             * @default []
+             */
+            tecnologias: ("SAP" | "SALESFORCE" | "ORACLE" | "MICROSOFT" | "SERVICENOW" | "WORKDAY" | "IBM" | "OPENTEXT" | "UNIT4" | "META4" | "SOPRA" | "SAGE" | "INFOR" | "ERP" | "CRM" | "CLOUD_INFRA" | "CIBERSEGURIDAD" | "DATOS_IA" | "DESARROLLO" | "GIS" | "SANIDAD_DIGITAL" | "ADMIN_ELECTRONICA" | "RRHH_NOMINA" | "GESTION_DOCUMENTAL" | "PUESTO_TRABAJO")[];
+            /**
+             * Texto
+             * @description Lo que se compra, cuando ninguna tecnología de la lista lo cubre: palabras o frases que deben salir en el título o la descripción. Varias son alternativas.
+             * @default []
+             */
+            texto: string[];
+            /**
+             * Vence Desde
+             * @description El contrato en marcha vence desde este día (renovaciones).
+             */
+            vence_desde?: string | null;
+            /**
+             * Vence Hasta
+             * @description El contrato vence hasta este día.
+             */
+            vence_hasta?: string | null;
+        };
+        /**
          * FichaCuenta
          * @description La ficha de una cuenta: el cliente, sus órganos y qué pasa con él.
          */
@@ -11162,6 +11444,17 @@ export interface components {
             licitador_normalizado: string;
             /** Total */
             total: number | null;
+        };
+        /** FilaRanking */
+        FilaRanking: {
+            /** Clave */
+            clave: string;
+            /** Contratos */
+            contratos: number;
+            /** Importe */
+            importe: number | null;
+            /** Nombre */
+            nombre: string;
         };
         /** FlagIn */
         FlagIn: {
@@ -15168,6 +15461,27 @@ export interface components {
             serving?: string | null;
         };
         /**
+         * PreguntaIn
+         * @description Una frase, o una ficha ya corregida. Con frase, la ficha es la que está en pantalla.
+         */
+        PreguntaIn: {
+            /** Anteriores */
+            anteriores?: string[];
+            /**
+             * Desde
+             * @default 0
+             */
+            desde: number;
+            ficha?: components["schemas"]["Ficha"] | null;
+            /** Frase */
+            frase?: string | null;
+            /**
+             * Limite
+             * @default 50
+             */
+            limite: number;
+        };
+        /**
          * PreguntaOrgano
          * @description Una pregunta con su estado vigente.
          */
@@ -17012,6 +17326,45 @@ export interface components {
             /** Items */
             items: components["schemas"]["ResolucionOut"][];
         };
+        /** RespuestaInvestigador */
+        RespuestaInvestigador: {
+            /** Asunto */
+            asunto?: ("texto_del_pliego" | "requisitos_y_solvencia" | "prorrogas_y_modificados" | "comparar_expedientes" | "datos_de_mi_organizacion" | "otro") | null;
+            /** Avisos */
+            avisos?: components["schemas"]["AvisoInvestigador"][];
+            /** Cercanos */
+            cercanos?: components["schemas"]["ContratoEncontrado"][];
+            /** Cifras */
+            cifras?: components["schemas"]["Cifra"][];
+            /** Contratos */
+            contratos?: components["schemas"]["ContratoEncontrado"][];
+            /** Dudosos */
+            dudosos?: components["schemas"]["ContratoEncontrado"][];
+            ficha?: components["schemas"]["Ficha"] | null;
+            /** Motivo */
+            motivo?: string | null;
+            /** Organismos */
+            organismos?: string[];
+            /** Ranking */
+            ranking?: components["schemas"]["FilaRanking"][];
+            /**
+             * Salida
+             * @enum {string}
+             */
+            salida: "resultado" | "sin_datos" | "no_cubierto" | "palabras";
+            /** Sin Resolver */
+            sin_resolver?: string[];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Total Dudosos
+             * @default 0
+             */
+            total_dudosos: number;
+        };
         /**
          * ResultadoBusqueda
          * @description Un resultado, con lo justo para pintar una fila de la paleta.
@@ -18392,6 +18745,20 @@ export interface components {
             dias_antes_limite?: number | null;
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * TarifaLeida
+         * @description Tarifa máxima por hora que la IA leyó en el pliego, con su cita.
+         */
+        TarifaLeida: {
+            /** Documento Id */
+            documento_id: number | null;
+            /** Eur Hora */
+            eur_hora: number;
+            /** Pagina */
+            pagina: number | null;
+            /** Perfil */
+            perfil: string;
         };
         /**
          * TarjetaMetrica
@@ -26591,6 +26958,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    preguntar_api_v1_investigador_preguntar_post: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreguntaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaInvestigador"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin membresía en la organización pedida */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La consulta tardó demasiado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description Error: cualquier código no listado (RFC 9457). */

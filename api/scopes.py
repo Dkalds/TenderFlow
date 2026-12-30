@@ -140,7 +140,8 @@ _PREFIX_SCOPE_RULES: tuple[_ReglaPrefijo, ...] = (
     _ReglaPrefijo(("/api/v1/feature-flags",), "feature_flags:read", "admin"),
     _ReglaPrefijo(("/api/v1/admin", "/api/v1/security", "/api/v1/webhooks"), "admin"),
     # ── Consultas, exports, analítica y catálogo ────────────────────────────
-    _ReglaPrefijo(("/api/v1/ask",), "ask:read"),
+    # `/investigador/preguntar` solo lee y, como `/ask`, gasta IA.
+    _ReglaPrefijo(("/api/v1/ask", "/api/v1/investigador"), "ask:read"),
     _ReglaPrefijo(("/api/v1/exports",), "exports:read"),
     _ReglaPrefijo(("/api/v1/analytics",), "analytics:read"),
     _ReglaPrefijo(("/api/v1/empresas/reviews",), "admin"),
