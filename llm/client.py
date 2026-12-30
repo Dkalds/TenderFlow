@@ -454,6 +454,31 @@ def _note_fallback(model: str, reason: str) -> None:
             log.warning("llm_fallback_metric_failed", model=model, exc_info=True)
 
 
+def anotar_llamada(
+    model: str, provider: str, status: str, t0: float, usage: dict[str, int]
+) -> None:
+    """Latencia desde ``t0`` (``time.monotonic``), tokens, coste y presupuesto de una llamada."""
+    elapsed = time.monotonic() - t0
+    hist = _histogram()
+    if hist is not None:
+        try:
+            hist.labels(model=model, provider=provider, status=status).observe(elapsed)
+        except ValueError:
+            # Etiquetas que no casan con la declaración: un bug de este
+            # módulo, pero en un `finally` no puede tapar la excepción real.
+            log.warning("llm_histogram_observe_failed", model=model, exc_info=True)
+    _record_usage(model, provider, usage)
+    log.debug(
+        "llm_client.stream_done",
+        model=model,
+        provider=provider,
+        elapsed_ms=int(elapsed * 1000),
+        status=status,
+        input_tokens=usage.get("input_tokens"),
+        output_tokens=usage.get("output_tokens"),
+    )
+
+
 def _stream_single_model(
     model: str,
     system: str,
@@ -515,25 +540,7 @@ def _stream_single_model(
         status = "error"
         raise
     finally:
-        elapsed = time.monotonic() - t0
-        hist = _histogram()
-        if hist is not None:
-            try:
-                hist.labels(model=model, provider=p, status=status).observe(elapsed)
-            except ValueError:
-                # Etiquetas que no casan con la declaración: un bug de este
-                # módulo, pero en un `finally` no puede tapar la excepción real.
-                log.warning("llm_histogram_observe_failed", model=model, exc_info=True)
-        _record_usage(model, p, usage)
-        log.debug(
-            "llm_client.stream_done",
-            model=model,
-            provider=p,
-            elapsed_ms=int(elapsed * 1000),
-            status=status,
-            input_tokens=usage.get("input_tokens"),
-            output_tokens=usage.get("output_tokens"),
-        )
+        anotar_llamada(model, p, status, t0, usage)
 
 
 # ── API pública ────────────────────────────────────────────────────────────────
