@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts import check_pr as gate
 
@@ -58,6 +59,21 @@ def test_el_pr_avisa_de_la_migracion_que_parara_la_entrega() -> None:
     (sin_veredicto,) = gate.migraciones_a_mano(gate._ROOT, [f"{gate._VERSIONES}v99999_x.py"])
     assert "sin clasificar" in sin_veredicto
 
+
+def test_el_workflow_puede_clasificar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sin ``ENV`` la configuración exige la de producción y ninguna migración se clasifica."""
+    doc = yaml.safe_load((gate._ROOT / ".github/workflows/pr-title.yml").read_text("utf-8"))
+    (paso,) = (p for p in doc["jobs"]["reglas"]["steps"] if "check_pr.py" in p.get("run", ""))
+    monkeypatch.delenv("ENV", raising=False)
+    for nombre, valor in paso["env"].items():
+        monkeypatch.setenv(nombre, valor)
+
+    v229 = next(Path(gate._ROOT / gate._VERSIONES).glob("v229_*.py")).name
+    assert gate.migraciones_a_mano(gate._ROOT, [f"{gate._VERSIONES}{v229}"]) == []
+
+
+def test_el_aviso_de_migracion_se_responde_en_la_descripcion() -> None:
+    a_mano = "v230_x"
     (fallo,) = gate.fallos_de_la_descripcion("", 0, False, [a_mano])
     assert "v230" in fallo
     explicado = "Migración: la aplico con migrate.yml en cuanto se integre."

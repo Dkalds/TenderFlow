@@ -248,8 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"hora={datetime.now(UTC).isoformat(timespec='seconds')}")
     veredictos: list[Veredicto] = []
     if faltan := sin_configurar(os.environ):
-        motivo = f"entrega automática sin configurar: falta {', '.join(faltan)}"
-        plan = Plan("nada", motivo, web=True)  # nadie más daría paso a la web
+        plan = Plan("nada", f"entrega automática sin configurar: falta {', '.join(faltan)}")
         anotar("warning", "Entrega sin configurar", plan.motivo)
     else:
         plan, veredictos = planificar(args.commit, os.environ["SMOKE_BASE_URL"])

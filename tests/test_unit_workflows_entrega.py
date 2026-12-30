@@ -155,9 +155,12 @@ def test_los_reutilizables_no_comparten_grupo_con_quien_los_llama() -> None:
 def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar() -> None:
     en_entrega, en_deploy = JOBS["web"], DEPLOY["jobs"]["web"]
     assert en_entrega["if"] == "needs.plan.outputs.web == 'true'"
-    condicion = en_deploy["if"]
-    assert "!inputs.vuelta_atras" in condicion
-    assert "needs.deploy.outputs.api_verificada == 'true'" in condicion
+    # Ni `skip_smoke` ni un hook aceptado prueban que la API sirva el commit.
+    assert {c.strip() for c in en_deploy["if"].split("&&")} == {
+        "!cancelled()",
+        "!inputs.vuelta_atras",
+        "needs.deploy.outputs.api_verificada == 'true'",
+    }
     # Vercel espera un único nombre, y sobre el commit que se despliega.
     (paso_entrega,), (paso_deploy,) = en_entrega["steps"], en_deploy["steps"]
     assert paso_entrega["run"] == paso_deploy["run"]

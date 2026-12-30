@@ -153,7 +153,8 @@ def test_sin_configurar_no_hace_nada_ni_deja_master_en_rojo(
 
     assert plan_entrega.main(["--commit", _NUEVO]) == 0
     salida = _salida(capsys)
-    assert (salida["accion"], salida["web"]) == ("nada", "true")
+    # Sin saber qué sirve la API no se puede decir que la web tenga lo que necesita.
+    assert (salida["accion"], salida["web"]) == ("nada", "false")
     assert "RENDER_DEPLOY_HOOK_URL" in salida["motivo"]
 
 
@@ -275,6 +276,7 @@ def _needs(
         (_needs(desplegar="failure"), "no se volvió atrás"),
         (_needs(desplegar="failure", api_verificada="true"), "la API está bien"),
         (_needs(web="failure"), "la API está bien"),
+        (_needs(web="cancelled"), "la API está bien"),
     ],
 )
 def test_el_aviso_dice_en_que_estado_quedo_produccion(needs: dict[str, Any], titulo: str) -> None:

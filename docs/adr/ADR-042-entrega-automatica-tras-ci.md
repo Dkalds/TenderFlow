@@ -162,8 +162,8 @@ código nuevo haya escrito. Con migraciones aditivas no hace falta.
   después de la comprobación. Con migraciones aditivas, su código aguanta.
 - `web/` la construye Vercel al mergear y la publica cuando el commit lleva el estado
   «API lista para la web». Lo escribe `deploy.yml` tras verificar la API, o el plan si
-  no había nada que desplegar en ella. Con CI en rojo, la entrega parada o apagada, o
-  tras una vuelta atrás, la web nueva también espera; para publicarla igual, *Force
+  no había nada que desplegar en ella. Con CI en rojo, la entrega parada, apagada o
+  sin configurar, un deploy con `skip_smoke` o tras una vuelta atrás, la web nueva espera; para publicarla igual, *Force
   Promote* en Vercel. Mientras el estado no esté elegido en *Deployment Checks*, Vercel
   publica al mergear, antes que la API.
 - Si CI del commit más nuevo sale en rojo, el anterior, ya superado, tampoco se

@@ -98,4 +98,6 @@ jobs:
           # Por env, nunca interpolada: la descripción la escribe cualquiera.
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_REF: ${{ github.base_ref }}
+          # Clasificar una migración carga la configuración, que sin esto exige la de producción.
+          ENV: dev
         run: python3 scripts/check_pr.py --base "origin/$BASE_REF" --pr

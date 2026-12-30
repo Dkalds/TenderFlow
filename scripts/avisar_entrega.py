@@ -108,13 +108,13 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "Ni la versión nueva ni la anterior pasaron la verificación. Mirá Render → "
             "tenderflow-api → Events y docs/runbooks/disaster-recovery.md.",
         )
-    if output("desplegar", "api_verificada") == "true" or resultado("web") == "failure":
+    if output("desplegar", "api_verificada") == "true" or resultado("web") != "skipped":
         return (
             "Entrega: la API está bien, falló un paso posterior",
-            "La API sirve lo que debe. Falló el MCP o la marca «API lista para la web», sin la "
-            "que Vercel puede no publicar la web de este commit. El run dice cuál. Para "
-            "reintentar: «Re-run failed jobs»; la web también se publica con «Force Promote» "
-            "en Vercel.",
+            "La API sirve lo que debe. El run dice qué falló:\n\n"
+            "- El MCP: `gh workflow run deploy.yml`. «Re-run failed jobs» no lo reintenta.\n"
+            "- «Dar paso a la web»: «Re-run failed jobs», o «Force Promote» en Vercel. Sin esa "
+            "marca Vercel puede no publicar la web de este commit.",
         )
     return (
         "Entrega: el deploy no se verificó y no se volvió atrás",
