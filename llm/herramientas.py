@@ -53,6 +53,7 @@ def elegir_herramienta(
     herramientas: Sequence[Herramienta],
     *,
     plazo_s: float,
+    razonar: bool,
     max_tokens: int = 4000,
 ) -> Eleccion:
     """Lanza :class:`SinEleccion` o ``LLMBudgetExceeded``. ``plazo_s`` cubre los reintentos
@@ -90,9 +91,8 @@ def elegir_herramienta(
                 limite=limite,
                 max_tokens=max_tokens,
                 base_url=client._NVIDIA_BASE_URL,
-                # Aquí la respuesta es corta y acertar es lo que cuenta: se deja razonar.
                 chat_template_kwargs=dict.fromkeys(
-                    client.chat_template_kwargs_for(modelo) or (), True
+                    client.chat_template_kwargs_for(modelo) or (), razonar
                 ),
                 usage_sink=uso,
             )
