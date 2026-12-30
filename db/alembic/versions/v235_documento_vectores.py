@@ -39,7 +39,7 @@ def upgrade() -> None:
     # La clave ajena toma un SHARE ROW EXCLUSIVE de un instante en documento_chunks.
     op.execute("SET LOCAL lock_timeout = '10s'")
     op.execute(
-        f"CREATE TABLE {_TABLA} ("
+        "CREATE TABLE documento_vectores ("
         "documento_id INTEGER NOT NULL, "
         "chunk_index INTEGER NOT NULL, "
         "embedding halfvec(384) NOT NULL, "
