@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-#: Producción: ``SHOW server_version`` → 17.6 (2026-12-26).
+#: Producción: ``SHOW server_version`` → 17.12 (2026-12-30).
 MAYOR = "17"
 #: Producción: ``extversion`` de ``vector`` en ``pg_extension`` (2026-12-30).
 PGVECTOR = "0.8.2"
