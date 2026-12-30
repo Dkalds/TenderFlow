@@ -245,7 +245,10 @@ los dos sitios, Render y GitHub.
 
 **Síntoma:** correo «Cadena de auditoría rota en la fila id=N», o
 `auditoria_rota:N` en el healthcheck (`auditoria_rota:cabecera` si lo que no casa
-es la cabecera firmada o el ancla de purga).
+es la cabecera firmada o el ancla de purga). `auditoria_mcp_rota:N` es lo mismo en la
+cadena del MCP, `mcp_audit_log`: se añade `--cadena mcp` a los comandos de abajo. Con
+su cabecera rota el MCP de administración no entrega ninguna respuesta hasta que se
+reconozca, porque no puede dejar rastro.
 
 **Qué significa:** una fila de `audit_log` se cambió, se borró o se insertó por
 fuera de la aplicación, o `AUDIT_HMAC_KEY` cambió. La retención no la provoca: firma

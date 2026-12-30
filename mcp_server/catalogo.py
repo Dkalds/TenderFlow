@@ -339,6 +339,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("access_log", _V, _IDE, "Registro de inicios de sesión por usuario y método."),
     ("api_key_tiers", _V, _IDE, "Niveles de cuota de las claves de API."),
     ("audit_log", _V, _IDE, "Registro de auditoría encadenado: quién hizo qué y cuándo."),
+    (
+        "mcp_audit_log",
+        _V,
+        _IDE,
+        "Auditoría de este MCP: cada llamada (action 'mcp.<tool>') y su OAuth. Lo anterior a "
+        "esta tabla sigue en audit_log.",
+    ),
     ("csp_violations", _V, _IDE, "Violaciones de la política CSP notificadas por los navegadores."),
     (
         "solicitudes_acceso",
@@ -607,6 +614,12 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         # Hash truncado de 16 hex de la sesión, solo para correlacionar eventos;
         # con ``"-"`` cuando no hay sesión. No sirve para suplantarla.
         ("audit_log", "session_hash"),
+        # Las mismas columnas en la cadena del MCP (v230); su sesión es siempre «mcp».
+        ("mcp_audit_log", "user_key"),
+        ("mcp_audit_log", "session_hash"),
+        ("mcp_audit_log", "prev_hash"),
+        ("mcp_audit_log", "this_hash"),
+        ("mcp_audit_log", "hash_version"),
         # Hash de la pregunta del asistente para agrupar votos repetidos.
         ("asistente_feedback", "pregunta_hash"),
         # FK al webhook configurado (``webhooks.id``): un entero, no su secreto de

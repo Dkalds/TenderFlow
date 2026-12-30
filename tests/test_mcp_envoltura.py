@@ -66,10 +66,20 @@ def limiter(monkeypatch: pytest.MonkeyPatch) -> LimiterFalso:
 
 @pytest.fixture()
 def auditoria(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
-    """``log_action`` parcheado donde lo llama ``auditar_oauth`` (la única llamada del MCP)."""
+    """``registrar_mcp`` parcheado donde lo llama ``auditar_oauth`` (la única llamada)."""
     llamadas: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-    monkeypatch.setattr(proveedor, "log_action", lambda *a, **k: llamadas.append((a, k)))
+    monkeypatch.setattr(
+        proveedor, "registrar_mcp", lambda *a, **k: llamadas.append(((a[0], "mcp", *a[1:]), k))
+    )
     return llamadas
+
+
+@pytest.fixture()
+def auditoria_caida(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _cae(*_: Any, **__: Any) -> None:
+        raise RuntimeError("canceling statement due to lock timeout")
+
+    monkeypatch.setattr(proveedor, "registrar_mcp", _cae)
 
 
 @pytest.fixture()
@@ -364,6 +374,26 @@ async def test_sin_token_es_error_de_tool(
     assert llamadas == []
     (args, kwargs), *_ = auditoria
     assert args[0] == "anon" and kwargs == {"user_id": None}
+
+
+@pytest.mark.usefixtures("token", "limiter", "auditoria_caida")
+async def test_sin_rastro_la_administracion_no_entrega_la_respuesta() -> None:
+    def tool() -> dict[str, Any]:
+        return {"filas": [["dato de un cliente"]]}
+
+    with pytest.raises(ToolError) as exc:
+        await envoltura.herramienta("consultar_sql", tool)()
+    assert "auditoría" in str(exc.value)
+    assert "dato de un cliente" not in str(exc.value)
+
+
+@pytest.mark.usefixtures("token", "limiter", "auditoria_caida")
+async def test_sin_rastro_el_error_de_la_tool_sigue_siendo_el_suyo() -> None:
+    def tool() -> dict[str, Any]:
+        raise ErrorHerramienta("no existe", "usa otro id")
+
+    with pytest.raises(ToolError, match="no existe"):
+        await envoltura.herramienta("ficha_licitacion", tool)()
 
 
 def test_conserva_firma_y_documentacion() -> None:

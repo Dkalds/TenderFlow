@@ -68,7 +68,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from config import settings
 from config.settings import mcp_clientes_enabled, mcp_redirect_uris_extra
 from db import mcp_oauth
-from db.audit import log_action, log_event
+from db.audit import log_event, registrar_mcp
 from db.mcp_oauth import FilaCliente, FilaToken, TipoToken, TokenNuevo
 from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
 from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, use_totp_code
@@ -300,21 +300,29 @@ class AlmacenOAuthPostgres:
 # ---------------------------------------------------------------------------
 
 
-def auditar_oauth(accion: str, user_id: int | None, detalle: Mapping[str, object]) -> None:
-    """Escribe ``accion`` en ``audit_log`` (``db.audit.log_action``, que no lanza).
+def auditar_oauth(accion: str, user_id: int | None, detalle: Mapping[str, object]) -> bool:
+    """Escribe ``accion`` en la cadena del MCP (``mcp_audit_log``); ``False`` si no pudo.
 
-    Es la **única** llamada a ``log_action`` del MCP: la auditoría OAuth de este
-    módulo y la de las llamadas a tools (Task 8) pasan por aquí.
+    No lanza: quien no puede seguir sin rastro mira lo que devuelve
+    (``mcp_server.envoltura.herramienta``).
+
+    Es la **única** llamada a ``registrar_mcp``: la auditoría OAuth de este
+    módulo y la de las llamadas a tools pasan por aquí.
 
     ``detalle`` nunca lleva el valor de un token: solo cliente, familia, motivo
     y, en un login denegado, el correo que lo intentó.
     """
-    # El primer argumento posicional de `log_action` es la clave opaca que
+    # El primer argumento posicional de `registrar_mcp` es la clave opaca que
     # persigue el ratchet de identidad de `scripts/` (D18). Aquí vale `"user:{id}"` (o
     # `"anon"`), derivada del id y NO del correo, así que no amplía esa deuda; va
     # en posición para no nombrar el parámetro en un fichero nuevo.
     clave = f"user:{user_id}" if user_id is not None else "anon"
-    log_action(clave, "mcp", accion, json.dumps(dict(detalle), ensure_ascii=False), user_id=user_id)
+    try:
+        registrar_mcp(clave, accion, json.dumps(dict(detalle), ensure_ascii=False), user_id=user_id)
+    except Exception:
+        log.exception("mcp_auditoria_no_escrita", accion=accion, user_id=user_id)
+        return False
+    return True
 
 
 def _auditar_conexion_real(user_id: int, organization_id: int, cliente: str | None) -> None:
@@ -476,7 +484,7 @@ class ProveedorTenderFlow(
         mfa_apuntar_fallo: Callable[..., int] = record_failed_mfa,
         mfa_limpiar_fallos: Callable[[int], None] = clear_mfa_attempts,
         reloj: Callable[[], float] = time.time,
-        auditar: Callable[[str, int | None, Mapping[str, object]], None] = auditar_oauth,
+        auditar: Callable[[str, int | None, Mapping[str, object]], object] = auditar_oauth,
         limitar: Callable[[str, int, int], bool] = _limitar_real,
         clientes_habilitados: Callable[[], bool] = mcp_clientes_enabled,
         organizaciones: Callable[[int], Sequence[tuple[int, str]]] = _organizaciones_de,

@@ -21,7 +21,7 @@ from observability.sentry import configure_sentry
 log = get_logger("mcp_server")  # con `-m`, __name__ sería "__main__"
 
 #: Logger del SDK que repite a INFO el texto de cada error de tool (puede traer
-#: literales del SQL); el fallo ya queda en `mcp_tool` y en `audit_log`.
+#: literales del SQL); el fallo ya queda en `mcp_tool` y en `mcp_audit_log`.
 LOGGER_ERRORES_SDK = "mcp.server.mcpserver.server"
 
 

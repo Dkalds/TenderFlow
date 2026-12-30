@@ -79,7 +79,7 @@ def asistente(mundo: Mundo) -> Asistente:
 def _auditoria(accion: str) -> list[dict[str, object]]:
     with connect_read() as c:
         filas = c.execute(
-            "SELECT user_id, detail FROM audit_log WHERE action = %s ORDER BY id", (accion,)
+            "SELECT user_id, detail FROM mcp_audit_log WHERE action = %s ORDER BY id", (accion,)
         ).fetchall()
     return [{"user_id": f[0], **json.loads(f[1])} for f in filas]
 

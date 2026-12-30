@@ -163,7 +163,8 @@ docker compose exec scheduler python -c \
   `services/normalization.py` y `services/classification.py` concentran
   la lógica reutilizable consumida por API y frontend web.
 * F7: `scripts/verify_audit_chain.py` valida íntegramente la cadena de
-  `audit_log`: continuidad, HMAC por registro y cabecera final firmada.
+  `audit_log` (y con `--cadena mcp` la de `mcp_audit_log`): continuidad, HMAC por
+  registro y cabecera final firmada.
 * F7: `scripts/check_coverage_per_module.py` aplica umbrales de coverage
   diferenciados por capa (scraper 75 %, services 70 %, shared 80 %…; la tabla es
   `MODULE_THRESHOLDS` en el propio script, y no incluye `web/`).

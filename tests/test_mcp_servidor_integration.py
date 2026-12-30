@@ -164,7 +164,7 @@ def _llamar(cliente: TestClient, token: str, nombre: str, args: dict[str, Any]) 
 def _auditoria(accion: str) -> list[tuple[int | None, dict[str, Any]]]:
     with connect_read() as c:
         filas = c.execute(
-            "SELECT user_id, detail FROM audit_log WHERE action = %s ORDER BY id", (accion,)
+            "SELECT user_id, detail FROM mcp_audit_log WHERE action = %s ORDER BY id", (accion,)
         ).fetchall()
     return [(f[0], json.loads(f[1])) for f in filas]
 

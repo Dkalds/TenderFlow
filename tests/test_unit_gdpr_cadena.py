@@ -168,6 +168,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     monkeypatch.setattr(gdpr._pursuit_task_repo, "export_for_user", lambda uid: [])
     monkeypatch.setattr("db.repositories.consultas_recientes.listar", lambda uid: ["sap"])
     monkeypatch.setattr("services.biblioteca.exportar_personal", lambda uid: [])
+    monkeypatch.setattr(gdpr._audit_repo, "export_mcp", lambda uid, **_: [])
     monkeypatch.setattr(
         gdpr.watchlist_empresas,
         "exportar_de_usuario",
@@ -180,6 +181,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "cuenta",
         "accesos",
         "sesiones",
+        "auditoria_mcp",
         "preferencias_notificacion",
         "descartes_radar",
         "asistente_feedback",

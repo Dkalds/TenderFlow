@@ -18,7 +18,7 @@ se firmaría con la clave de desarrollo y rompería la cadena.)
 
 Salida: una línea ``Revocados N tokens de <email>`` por cuenta (o el listado de
 familias activas con ``--listar``) y código 0. Un correo desconocido sale con 1.
-Cada revocación deja ``mcp.revocacion_manual`` en ``audit_log``.
+Cada revocación deja ``mcp.revocacion_manual`` en ``mcp_audit_log``.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    # No hay revocación sin rastro: sin la clave de la cadena `log_action` no
+    # No hay revocación sin rastro: sin la clave de la cadena `auditar_oauth` no
     # escribiría la fila y el operador no se enteraría. Solo listar es lectura.
     if (
         not args.listar

@@ -125,7 +125,7 @@ class Concesion:
         }
 
     def como_auditoria(self) -> dict[str, object]:
-        """Lo que se añade al ``detail`` de ``audit_log`` en el perfil de cliente."""
+        """Lo que se añade al ``detail`` de ``mcp_audit_log`` en el perfil de cliente."""
         if self.perfil == "admin":
             return {}
         return {"perfil": self.perfil, "organization_id": self.organization_id}

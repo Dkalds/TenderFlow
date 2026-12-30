@@ -277,7 +277,7 @@ Desde otra máquina funciona, pero el venv necesita `requirements-mcp.txt`
 (las de producción; el perfil `mcp` exige las dos claves con 32+ caracteres).
 
 Cierra todos sus tokens vivos (access, refresh y códigos sin canjear). Deja
-`mcp.revocacion_manual` en `audit_log` (con el número de tokens, sin correo). En
+`mcp.revocacion_manual` en `mcp_audit_log` (con el número de tokens, sin correo). En
 producción no hay revocación sin rastro: sin `AUDIT_HMAC_KEY` no arranca (ver
 arriba). Nunca con `ENV=dev` contra la BD de producción: firmaría la auditoría
 con la clave de desarrollo.
@@ -342,16 +342,22 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | `/equipo/mcp` responde 404 | `MCP_CLIENTES_ENABLED` no está en el servicio MCP | Paso 5 |
 | Un cliente recibe 401 en `/equipo/mcp` con el token recién emitido | Ya no es miembro activo de esa organización, su cuenta está desactivada, o perdió el acceso con Google. Con un token de `/mcp` la respuesta también es un rechazo: no son intercambiables | Mirar su membresía; `mcp.login_denegado` trae `clientes_apagado`, `sin_organizacion` u `organizacion_ajena` si falló al conectar |
 | El servicio no arranca: «La herramienta '…' no está en HERRAMIENTAS_POR_PERFIL» | Se registró una tool sin decidir quién la alcanza | Clasificarla en `mcp_server/perfiles.py`. En el perfil `cliente` solo si lee bajo la organización del token |
-| Una tool responde «Error interno» y `audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; `tests/test_mcp_servidor_integration.py` llama a las seis con datos sembrados |
-| Las llamadas funcionan pero **no hay filas `mcp.*` en `audit_log`** | `AUDIT_HMAC_KEY` ausente o distinta (`log_action` no lanza: `audit_log_persist_failed` en logs) | Poner la clave de la API |
+| Una tool responde «Error interno» y `mcp_audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; `tests/test_mcp_servidor_integration.py` llama a las seis con datos sembrados |
+| Todas las tools de administración responden «**No se pudo registrar esta consulta en la auditoría**» (alerta `McpSinAuditoria`) | La fila de `mcp_audit_log` no se pudo escribir: `AUDIT_HMAC_KEY` ausente o distinta, la cadena del MCP está rota o falta la migración `v230`. El log `mcp_auditoria_no_escrita` lleva la traza | Poner la clave de la API; si es la cadena, `scripts/verify_audit_chain.py --cadena mcp` y [playbook §8](incident-playbooks.md#8-cadena-de-auditoría-rota). Uno suelto es una espera de más de 2 s al candado: reintentar |
 | Render marca el deploy como fallido tras un health check | `/healthz` responde 421/404, o el arranque abortó por configuración | Ver los logs del arranque; ver sección 6 sobre el `Host` del health check |
 
 ---
 
 ## 5. Auditoría
 
-Cada llamada a una tool y cada evento de OAuth escribe en `audit_log`
-(`session_hash = 'mcp'`, `action` empieza por `mcp.`). `created_at` es texto
+Cada llamada a una tool y cada evento de OAuth escribe en `mcp_audit_log`, que
+tiene su propia cadena firmada (migración `v230`): una consulta del MCP no espera a
+un inicio de sesión de la API, ni al revés. Las filas anteriores siguen en
+`audit_log` (`action LIKE 'mcp.%'`) hasta que las purgue la retención.
+
+**En administración, sin rastro no hay respuesta**: si la fila no se puede escribir,
+la tool devuelve un error en vez del resultado. En el perfil de cliente se entrega y
+queda en el log. `created_at` es texto
 ISO; `detail` es JSON en texto. Acciones: `mcp.<tool>` (por llamada),
 `mcp.login_ok`, `mcp.login_denegado`, `mcp.consentimiento_denegado`,
 `mcp.totp_fallido`, `mcp.token_emitido`, `mcp.token_rotado`,
@@ -366,21 +372,20 @@ SELECT a.created_at, u.email, a.action,
        a.detail::json->>'n_filas'     AS n_filas,
        a.detail::json->>'duracion_ms' AS ms,
        a.detail::json->>'error'       AS error
-FROM audit_log a
+FROM mcp_audit_log a
 LEFT JOIN users u ON u.id = a.user_id
-WHERE a.action LIKE 'mcp.%'
 ORDER BY a.id DESC
 LIMIT 50;
 
 -- Actividad por persona y por tool en los últimos 7 días
 SELECT u.email, a.action, count(*) AS llamadas
-FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-WHERE a.action LIKE 'mcp.%' AND a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
+FROM mcp_audit_log a LEFT JOIN users u ON u.id = a.user_id
+WHERE a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
 GROUP BY 1, 2 ORDER BY 3 DESC;
 
 -- Logins denegados y reutilización de tokens (señales de alarma)
 SELECT a.created_at, a.action, a.detail
-FROM audit_log a
+FROM mcp_audit_log a
 WHERE a.action IN ('mcp.login_denegado', 'mcp.refresh_reutilizado', 'mcp.codigo_reutilizado')
 ORDER BY a.id DESC LIMIT 50;
 
@@ -390,7 +395,7 @@ SELECT COALESCE(substring(a.detail::json->>'error' FROM 'SQLSTATE ([0-9A-Z]{5})'
                 'sin SQLSTATE') AS sqlstate,
        count(*) AS n,
        min(left(a.detail::json->>'error', 160)) AS ejemplo
-FROM audit_log a
+FROM mcp_audit_log a
 WHERE a.action = 'mcp.consultar_sql' AND a.detail::json->>'error' IS NOT NULL
   AND a.created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
 GROUP BY 1 ORDER BY 2 DESC;
@@ -398,8 +403,8 @@ GROUP BY 1 ORDER BY 2 DESC;
 
 **Clientes.** Sus filas llevan en `detail` `perfil = "cliente"`, `organization_id` y
 `client_id`, y del texto libre que escribieron solo la longitud. Conectar y
-desconectar deja además `org.mcp_client_connected` y `org.mcp_client_disconnected`
-con `resource = org:<id>`, que es lo que ve la organización en Equipo › Actividad.
+desconectar deja además, en `audit_log`, `org.mcp_client_connected` y
+`org.mcp_client_disconnected` con `resource = org:<id>`, que es lo que ve la organización en Equipo › Actividad.
 
 ```sql
 -- Uso por organización y persona en 7 días. Señales: una cuota agotada a diario,
@@ -407,8 +412,8 @@ con `resource = org:<id>`, que es lo que ve la organización en Equipo › Activ
 -- texto malicioso de un pliego que el asistente intentó obedecer).
 SELECT a.detail::json->>'organization_id' AS org, a.user_id, a.action, count(*) AS n,
        count(*) FILTER (WHERE a.detail::json->>'error' IS NOT NULL) AS errores
-FROM audit_log a
-WHERE a.action LIKE 'mcp.%' AND a.detail::json->>'perfil' = 'cliente'
+FROM mcp_audit_log a
+WHERE a.detail::json->>'perfil' = 'cliente'
   AND a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
 GROUP BY 1, 2, 3 ORDER BY n DESC;
 ```
@@ -452,7 +457,7 @@ Se hace una vez, tras el alta (pasos 1–3). Lo marcado se comprobó el
 - [x] Un `consultar_sql` real devuelve filas: corre como `tenderflow_mcp` con
       `transaction_read_only = on` (~370 ms un `count(*)` de 2026). Un filtro
       con regex sobre todo `licitaciones` cortó en 15 s con `57014` y su pista.
-- [ ] Su fila `mcp.consultar_sql` aparece en `audit_log` con el SQL.
+- [ ] Su fila `mcp.consultar_sql` aparece en `mcp_audit_log` con el SQL.
 - [ ] Un `consultar_sql` contra `api_keys` devuelve el error `42501` con su
       pista, sin tumbar el servidor.
 - [x] Esquemas a los que llega el rol (en Supabase hay `extensions`, `net`
@@ -504,9 +509,9 @@ llamadas al modelo.
 
 ### Medir el uso antes de cambiar el glosario o una tool
 
-Cada llamada queda en `audit_log` (`action = 'mcp.<tool>'`, `detail` en JSON con
-`args`, `n_filas`, `duracion_ms` y `error`), y la tabla es visible para el propio
-MCP: estas consultas se lanzan con `consultar_sql`. Las filas OAuth
+Cada llamada queda en `mcp_audit_log` (`action = 'mcp.<tool>'`, `detail` en JSON con
+`args`, `n_filas`, `duracion_ms` y `error`; las anteriores a la migración `v230`, en
+`audit_log` con la misma forma), y la tabla es visible para el propio MCP: estas consultas se lanzan con `consultar_sql`. Las filas OAuth
 (`mcp.login_denegado`…) no llevan `duracion_ms` y quedan fuera.
 
 Llamadas, errores y P95 por tool:
@@ -516,9 +521,8 @@ SELECT action,
        count(*) AS llamadas,
        count(*) FILTER (WHERE detail::jsonb->>'error' IS NOT NULL) AS errores,
        percentile_disc(0.95) WITHIN GROUP (ORDER BY (detail::jsonb->>'duracion_ms')::int) AS p95_ms
-FROM audit_log
-WHERE action LIKE 'mcp.%' AND detail::jsonb ? 'duracion_ms'
-  AND created_at >= '2026-10-01'
+FROM mcp_audit_log
+WHERE detail::jsonb ? 'duracion_ms'
 GROUP BY action
 ORDER BY llamadas DESC
 ```
@@ -530,7 +534,7 @@ Errores de `consultar_sql` por SQLSTATE (`57014` = cortada a los 15 s, `42P01`/`
 SELECT substring(detail::jsonb->>'error' FROM 'SQLSTATE ([0-9A-Z]{5})') AS sqlstate,
        count(*) AS n,
        min(left(detail::jsonb->>'error', 120)) AS ejemplo
-FROM audit_log
+FROM mcp_audit_log
 WHERE action = 'mcp.consultar_sql' AND detail::jsonb->>'error' IS NOT NULL
 GROUP BY 1
 ORDER BY n DESC
@@ -581,10 +585,10 @@ Entradas equivalentes en [`docs/IMPROVEMENT_BACKLOG.md`](../IMPROVEMENT_BACKLOG.
   los conectores (sección 4).
 - **Log de acceso de uvicorn apagado** (`access_log=False`, 2026-10-29): llevaba
   la query string del callback de OAuth (`code` y `state`). Las peticiones a las
-  tools siguen en el log `mcp_tool` y en `audit_log`.
+  tools siguen en el log `mcp_tool` y en `mcp_audit_log`.
 - El SDK repetía a INFO el texto de cada error de tool (puede traer literales
   SQL) en `mcp.server.mcpserver.server`; desde el 2026-10-29 `python -m
   mcp_server` sube ese logger a WARNING. Los fallos siguen en `mcp_tool`
-  (`ok=false`) y en `audit_log`, y los inesperados del SDK, a ERROR.
+  (`ok=false`) y en `mcp_audit_log`, y los inesperados del SDK, a ERROR.
 - El CI construye la variante `requirements-mcp.txt` de la imagen y comprueba
   que importa el servidor (`ci.yml::docker-build`, desde el 2026-10-29).

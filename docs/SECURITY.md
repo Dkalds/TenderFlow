@@ -541,6 +541,13 @@ borrado por la cola. Se verifica con `scripts/verify_audit_chain.py` o con
 `GET /api/v1/security/audit/verify` (administración), en una sola transacción
 `REPEATABLE READ` y por lotes: una escritura intercalada no da un falso positivo.
 
+El MCP tiene la suya, `mcp_audit_log` (v230), con el mismo mecanismo, otra cabecera,
+otro candado y el nombre de la cadena dentro de lo firmado: ni se esperan ni valen las
+filas de una en la otra. Lo que sigue vale para las dos; en el healthcheck la del MCP
+sale como `auditoria_mcp_rota:<id>` y el script la verifica con `--cadena mcp`. En el
+acceso de administración, una consulta cuya fila no se pudo escribir no entrega su
+respuesta.
+
 **Se verifica sola a diario**, entera, en el job `custodia` de la API
 (`scheduler/custodia.py`): `AUDIT_HMAC_KEY` vive solo en Render, y no se lleva a Actions
 porque quien la tiene puede reescribir la cadena. Si está rota sale una alerta
@@ -676,6 +683,7 @@ producto existe para conservar.
 |---|---|---|---|
 | `extraction_runs` | 90 días (3 meses) | Diagnóstico de la ingesta. Pasado un trimestre, un run concreto ya no explica nada que la serie agregada no cuente mejor. | `python scripts/retention_cleanup.py --apply` |
 | `audit_log` | 180 días (6 meses) | Trazabilidad de acciones de usuario para investigar un incidente. Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el medio, y la purga firma un ancla para que la cadena siga verificando. En producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`). | `python scripts/retention_cleanup.py --apply` |
+| `mcp_audit_log` | 180 días (6 meses) | Quién consultó qué por el MCP, en una cadena propia. Misma finalidad, mismo plazo y misma purga anclada que `audit_log`. | `python scripts/retention_cleanup.py --apply` |
 | `failed_extractions` | 30 días (1 mes) | Cola de fallos. Solo se purgan los **resueltos**: un fallo abierto no caduca por tiempo. | `python scripts/retention_cleanup.py --apply` |
 | `licitaciones_history` | 365 días (1 año) | Histórico de cambios de un expediente. Un año cubre el ciclo completo de licitación y adjudicación. | `python scripts/retention_cleanup.py --apply` |
 | `access_log` | 180 días (6 meses) | Accesos a la plataforma. Dato personal: se conserva lo mínimo para investigar abuso y no más. | `python scripts/retention_cleanup.py --apply` |
