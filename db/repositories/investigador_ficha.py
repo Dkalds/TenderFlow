@@ -26,6 +26,7 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     dia_plazo_sql,
     empresa_key_sql,
+    exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
     fold_expr,
     importe_hasta_sql,
@@ -400,9 +401,8 @@ def _base(
     por = _Expresion("NULL") if isinstance(orden, str) else orden
     candidatos = (
         f"candidatos AS MATERIALIZED (SELECT {_COLUMNAS_CANDIDATO}, {por.sql} AS orden, "
-        f"{posible} AS posible, {clasificado} AS clasificado, l.id_externo IN "
-        "(SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'pending') "
-        f"AS pendiente FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql})"
+        f"{posible} AS posible, {clasificado} AS clasificado, "
+        f"NOT ({exclude_duplicados_presentacion_sql()}) AS pendiente FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql})"
     )
     params = [*por.params, *params_posible, *params_clasificado, *f.params]
     if not (exige_baja or ficha.orden == "baja"):

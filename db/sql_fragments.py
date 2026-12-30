@@ -444,7 +444,7 @@ FROM (
     WHERE a.importe_adjudicado > 0 AND {CON_PRESUPUESTO_BASE_SQL}
       AND COALESCE(l.estado, '') <> 'AGR'
       AND (a.lote_id IS NOT NULL OR l.importe_base_sin_iva IS NOT NULL
-           OR l.importe_tipo IS DISTINCT FROM 'sin_iva')
+           OR (l.importe_tipo = 'sin_iva') IS NOT TRUE)
     GROUP BY a.licitacion_id, a.lote_id
     HAVING bool_or({cumple})
 ) t
