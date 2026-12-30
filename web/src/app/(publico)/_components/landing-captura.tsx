@@ -48,11 +48,12 @@ const SIZES_ESTRECHA = "(min-width: 640px) 28rem, calc(100vw - 3rem)";
 const OSCURO = "(prefers-color-scheme: dark)";
 const ANCHA = "(min-width: 640px)";
 
-export function CapturaProducto({ pilar, className }: { pilar: PilarLanding; className?: string }) {
+export function CapturaProducto({ pilar }: { pilar: PilarLanding }) {
   const { ancha, estrecha } = CAPTURAS[pilar.captura];
   const alt = pilar.capturaAlt;
+  // Sin su `style`: la CSP lo bloquea, con un error en la consola por captura.
   const {
-    props: { srcSet: estrechaClara, ...resto },
+    props: { srcSet: estrechaClara, style: _style, ...resto },
   } = getImageProps({ alt, src: estrecha.clara, sizes: SIZES_ESTRECHA });
 
   /* `sizes` va también en el `<source>`: sin él el navegador asume 100vw y se
@@ -69,21 +70,13 @@ export function CapturaProducto({ pilar, className }: { pilar: PilarLanding; cla
   );
 
   return (
-    <MarcoCaptura etiqueta={pilar.capturaEtiqueta} className={className}>
+    <MarcoCaptura etiqueta={pilar.capturaEtiqueta}>
       {/* Los recortes de la ficha van a ras de texto; el Radar es una pantalla entera. */}
       <picture className={cn("block", !ancha && "p-3")}>
         {ancha && fuente(`${ANCHA} and ${OSCURO}`, ancha.oscura, SIZES_ANCHA)}
         {ancha && fuente(ANCHA, ancha.clara, SIZES_ANCHA)}
         {fuente(OSCURO, estrecha.oscura, SIZES_ESTRECHA)}
-        {/* `style`: el que pone `getImageProps` lo bloquea la CSP, con un error en la consola por captura. */}
-        <img
-          {...resto}
-          srcSet={estrechaClara}
-          alt={alt}
-          loading="lazy"
-          style={undefined}
-          className="h-auto w-full"
-        />
+        <img {...resto} srcSet={estrechaClara} alt={alt} loading="lazy" className="h-auto w-full" />
       </picture>
     </MarcoCaptura>
   );

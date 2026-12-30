@@ -31,7 +31,9 @@ export function ComoFuncionaLanding() {
             <h3 className={TITULO}>{donde.titulo}</h3>
             <p className={TEXTO}>{donde.texto}</p>
           </div>
-          <CapturaProducto pilar={donde} className="mt-10" />
+          <div className="mt-10">
+            <CapturaProducto pilar={donde} />
+          </div>
         </div>
 
         <div className="border-divider mt-16 grid gap-x-14 gap-y-16 border-t pt-10 md:grid-cols-2">
@@ -58,7 +60,9 @@ function DecisionEnFicha({ pilar }: { pilar: PilarLanding }) {
     <div className="grid content-start gap-y-4 md:row-span-3 md:grid-rows-subgrid">
       <h3 className={TITULO}>{pilar.titulo}</h3>
       <p className={TEXTO}>{pilar.texto}</p>
-      <CapturaProducto pilar={pilar} className="mt-4 w-full max-w-md self-start" />
+      <div className="mt-4 w-full max-w-md self-start">
+        <CapturaProducto pilar={pilar} />
+      </div>
     </div>
   );
 }
