@@ -1,7 +1,7 @@
 # Investigador que responde preguntas — diseño
 
 - **Fecha:** 2026-12-30
-- **Estado:** aprobado por el propietario el 2026-12-30. No hay nada construido
+- **Estado:** aprobado por el propietario el 2026-12-30. Construida la entrega 1 del §9
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -287,7 +287,7 @@ Con la pregunta real del propietario y los datos de hoy:
 | PR | Contenido | Sirve por sí solo |
 |---|---|---|
 | 1 | Organismos: parser, migración, ingesta e histórico ([plan](../plans/2026-12-30-investigador-1-organismos.md)) | Empieza a acumular el dato |
-| 2 | Ficha, consulta y endpoint con la IA, tras la flag; examen | Se puede medir de verdad |
+| 2 | Ficha, consulta y endpoint con la IA, tras la flag; examen ([plan](../plans/2026-12-30-investigador-2-preguntas.md)) | Se puede medir de verdad |
 | 3 | Pantalla: chips, dudosos, cifras y conversación; CU-23 | El propietario lo usa |
 | 4 | Asistente y alertas con la misma ficha | Se abre a clientes |
 
