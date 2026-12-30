@@ -131,7 +131,7 @@ describe("ConsoleRail", () => {
     // y hasta ahora no había ningún enlace que la llevara allí.
     renderRail("/resumen", false, { ...ACME, role: "owner" });
     expect(railLink(bySlug("direccion"))).toHaveAttribute("href", "/direccion");
-    expect(within(railNav()).queryByRole("link", { name: "Ops y Admin" })).not.toBeInTheDocument();
+    expect(within(railNav()).queryByRole("link", { name: "Administración" })).not.toBeInTheDocument();
   });
 
   it("un miembro del equipo no ve Dirección: la API le respondería 403", () => {

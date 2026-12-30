@@ -18,16 +18,16 @@ revisión si interesa para analizar. Fuera quedan las del pipeline
 (``raw_keywords``, ``filter_version``, ``classifier_model_version``,
 ``documentos_comprobado_at``).
 
-Revision ID: v231_licitaciones_unicas
-Revises: v230_mcp_audit_log
+Revision ID: v233_licitaciones_unicas
+Revises: v232_mcp_audit_log
 """
 
 from __future__ import annotations
 
 from alembic import op
 
-revision = "v231_licitaciones_unicas"
-down_revision = "v230_mcp_audit_log"
+revision = "v233_licitaciones_unicas"
+down_revision = "v232_mcp_audit_log"
 branch_labels = None
 depends_on = None
 

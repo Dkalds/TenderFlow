@@ -700,6 +700,20 @@
       "path": "/api/v1/licitaciones/{id_externo}/marco",
       "kind": "response",
       "status": "200"
+    },
+    {
+      "fixture": "pursuits-enlaces-compartidos.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/enlaces-compartidos",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuits-enlace-compartido-revocar.json",
+      "method": "DELETE",
+      "path": "/api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}",
+      "kind": "response",
+      "status": "200"
     }
   ]
 }

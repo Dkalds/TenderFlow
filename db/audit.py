@@ -75,7 +75,7 @@ class Cadena:
 
 #: Las acciones de personas y procesos de la plataforma.
 CADENA_GENERAL = Cadena("audit_log")
-#: Las llamadas al MCP y su OAuth (v230). Eran el 85 % de las filas de la general:
+#: Las llamadas al MCP y su OAuth (v232). Eran el 85 % de las filas de la general:
 #: cada consulta de un asistente esperaba el mismo candado que un login.
 CADENA_MCP = Cadena("mcp_audit_log")
 CADENAS: Final = (CADENA_GENERAL, CADENA_MCP)

@@ -23,6 +23,7 @@ from api.pagination import PageParams, pagina
 from api.routes import (
     _pursuits_adjuntos,
     _pursuits_cartera,
+    _pursuits_compartido,
     _pursuits_costes,
     _pursuits_direccion,
     _pursuits_documentos,
@@ -450,6 +451,7 @@ async def post_pursuits_weights_proposal_apply(
 router.include_router(_pursuits_direccion.router)
 router.include_router(_pursuits_tasks.static_router)
 router.include_router(_pursuits_adjuntos.static_router)
+router.include_router(_pursuits_compartido.static_router)
 
 
 @router.get("/pursuits/mi-baja", response_model=MiBajaOut)
@@ -813,6 +815,7 @@ router.include_router(_pursuits_preguntas.router)
 router.include_router(_pursuits_adjuntos.router)
 router.include_router(_pursuits_costes.router)
 router.include_router(_pursuits_documentos.router)
+router.include_router(_pursuits_compartido.router)
 
 
 @router.get("/organizations/go-no-go/weights", response_model=GoNoGoWeightsOut)

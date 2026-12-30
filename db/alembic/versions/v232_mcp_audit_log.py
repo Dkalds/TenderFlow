@@ -12,16 +12,16 @@ la rompería. Sale con su retención.
 RLS activa y ``tenderflow_app_full_access``, como toda tabla sin organización
 (``v150_mcp_oauth``).
 
-Revision ID: v230_mcp_audit_log
-Revises: v229_radar_historial
+Revision ID: v232_mcp_audit_log
+Revises: v231_pursuit_share_links
 """
 
 from __future__ import annotations
 
 from alembic import op
 
-revision = "v230_mcp_audit_log"
-down_revision = "v229_radar_historial"
+revision = "v232_mcp_audit_log"
+down_revision = "v231_pursuit_share_links"
 branch_labels = None
 depends_on = None
 

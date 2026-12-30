@@ -37,6 +37,8 @@ export function RadarControles({
   onRestoreAll,
   etiqueta,
   onEtiqueta,
+  soloElegibles = false,
+  onSoloElegibles,
 }: {
   segment: SegmentKey;
   onSegment: (segment: SegmentKey) => void;
@@ -49,6 +51,8 @@ export function RadarControles({
   /** F1.6 — filtro por etiqueta; sin etiquetas en la organización no se pinta. */
   etiqueta?: string;
   onEtiqueta?: (etiqueta: string) => void;
+  soloElegibles?: boolean;
+  onSoloElegibles?: (valor: boolean) => void;
 }) {
   const conOrden = segment !== "proximas";
   const bandejas = React.useMemo(
@@ -66,7 +70,7 @@ export function RadarControles({
   return (
     <div
       data-slot="radar-controles"
-      className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-x-1 gap-y-1.5 border-b px-3 py-2 md:px-3.5"
+      className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-x-1 gap-y-1.5 border-b px-3 py-2 md:px-3.5 [@media(max-height:460px)]:min-h-9 [@media(max-height:460px)]:py-1"
     >
       {/* 32 px de alto en móvil (la talla `sm` de Segmented): es un control
           que se pulsa con el pulgar, y 28 px queda justo por encima del mínimo
@@ -91,6 +95,18 @@ export function RadarControles({
       {/* En móvil ocupa su propia línea, alineada a la izquierda; desde `md` va
           a la derecha y, si no cabe junto a las bandejas, baja entero. */}
       <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1.5 md:ml-auto md:basis-auto md:justify-end">
+        {conOrden && onSoloElegibles && (
+          <Button
+            type="button"
+            variant={soloElegibles ? "tinted" : "outline"}
+            size="sm"
+            aria-pressed={soloElegibles}
+            onClick={() => onSoloElegibles(!soloElegibles)}
+            className="flex-none"
+          >
+            Solo elegibles
+          </Button>
+        )}
         {dismissedCount > 0 && (
           <Button type="button" variant="outline" size="sm" onClick={onRestoreAll} className="flex-none">
             Restaurar {dismissedCount} descartada{dismissedCount === 1 ? "" : "s"}

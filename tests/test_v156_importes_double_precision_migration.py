@@ -125,7 +125,7 @@ def _tipos(c: Any) -> dict[tuple[str, str], str]:
 def test_de_real_a_double_con_la_vista_viva(tmp_db) -> None:
     importe = 11_782_154.55
     with connect() as c:
-        # v190 lee ``importe_adjudicado`` y v231 ``importe``: un downgrade real las
+        # v190 lee ``importe_adjudicado`` y v233 ``importe``: un downgrade real las
         # quita antes de llegar aquí.
         c.execute("DROP MATERIALIZED VIEW IF EXISTS empresas_agregados")
         c.execute("DROP VIEW IF EXISTS licitaciones_unicas")

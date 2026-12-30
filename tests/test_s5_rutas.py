@@ -197,7 +197,13 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
     _seed_licitacion("EXP-ASYNC-3")
 
     antes = client.get("/api/v1/licitaciones/EXP-ASYNC-3/ficha-pliego/estado", headers=cabeceras)
-    assert antes.json() == {"licitacion_id": "EXP-ASYNC-3", "running": False, "job_id": None}
+    assert antes.json() == {
+        "licitacion_id": "EXP-ASYNC-3",
+        "running": False,
+        "job_id": None,
+        "etapa": None,
+        "etapa_detalle": None,
+    }
 
     job_id = client.post(
         "/api/v1/licitaciones/EXP-ASYNC-3/ficha-pliego/extract-async", headers=cabeceras
@@ -208,6 +214,8 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
         "licitacion_id": "EXP-ASYNC-3",
         "running": True,
         "job_id": job_id,
+        "etapa": "en_cola",
+        "etapa_detalle": "En cola esperando turno de extracción…",
     }
 
     ack(job_id, {"licitacion_id": "EXP-ASYNC-3", "estado_ficha": "extracted"})

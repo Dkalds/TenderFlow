@@ -331,14 +331,14 @@ de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
 | `/equipo/mcp` responde 404 | `MCP_CLIENTES_ENABLED` no está en el servicio MCP | Paso 5 |
 | Un cliente recibe 401 en `/equipo/mcp` con el token recién emitido | Ya no es miembro activo de esa organización, su cuenta está desactivada o perdió el acceso con Google; o usa un token de `/mcp`, que no es intercambiable | Mirar su membresía; `mcp.login_denegado` trae `clientes_apagado`, `sin_organizacion` u `organizacion_ajena` si falló al conectar |
 | Una tool responde «Error interno» y `mcp_audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; lo cubre `tests/test_mcp_servidor_integration.py` |
-| Todas las tools de administración responden «**No se pudo registrar esta consulta en la auditoría**» (alerta `McpSinAuditoria`) | La fila de `mcp_audit_log` no se pudo escribir: `AUDIT_HMAC_KEY` ausente o distinta, la cadena del MCP está rota o falta la migración `v230`. El log `mcp_auditoria_no_escrita` lleva la traza | Poner la clave de la API; si es la cadena, `scripts/verify_audit_chain.py --cadena mcp` y [playbook §8](incident-playbooks.md#8-cadena-de-auditoría-rota). Uno suelto es una espera de más de 2 s al candado: reintentar |
+| Todas las tools de administración responden «**No se pudo registrar esta consulta en la auditoría**» (alerta `McpSinAuditoria`) | La fila de `mcp_audit_log` no se pudo escribir: `AUDIT_HMAC_KEY` ausente o distinta, la cadena del MCP está rota o falta la migración `v232`. El log `mcp_auditoria_no_escrita` lleva la traza | Poner la clave de la API; si es la cadena, `scripts/verify_audit_chain.py --cadena mcp` y [playbook §8](incident-playbooks.md#8-cadena-de-auditoría-rota). Uno suelto es una espera de más de 2 s al candado: reintentar |
 
 ---
 
 ## 5. Auditoría
 
 Cada llamada a una tool y cada evento de OAuth escribe en `mcp_audit_log`, que tiene
-su propia cadena firmada (migración `v230`): una consulta del MCP no espera a un inicio
+su propia cadena firmada (migración `v232`): una consulta del MCP no espera a un inicio
 de sesión de la API, ni al revés. Las filas anteriores siguen en `audit_log`
 (`action LIKE 'mcp.%'`) hasta que las purgue la retención.
 

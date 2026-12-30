@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v231_licitaciones_unicas`.
+Revisión Alembic aplicada: `v233_licitaciones_unicas`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -27,13 +27,13 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Licitaciones y fuente | 15 | 210 | 69 |
 | Documentos y pliegos | 6 | 72 | 11 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 20 | 203 | 37 |
+| Organizaciones y oportunidades | 21 | 212 | 38 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
-| Seguimiento y notificaciones | 13 | 158 | 43 |
+| Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 30 | 262 | 43 |
-| **Total** | **120** | **1169** | **259** |
+| **Total** | **121** | **1185** | **260** |
 
 ## Licitaciones y fuente
 
@@ -894,6 +894,24 @@ Claves: `PRIMARY KEY (id)`
 
 Claves: `PRIMARY KEY (organization_id, pursuit_id, revision)`
 
+### `pursuit_share_links`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `bigint` | no |
+| `pursuit_id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `token_hash` | `text` | no |
+| `etiqueta` | `text` | sí |
+| `created_by` | `integer` | sí |
+| `created_at` | `timestamp with time zone` | no |
+| `expires_at` | `timestamp with time zone` | no |
+| `revoked_at` | `timestamp with time zone` | sí |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (token_hash)`
+
+Índices: `idx_pursuit_share_links_pursuit`
+
 ### `pursuit_tasks`
 
 | Columna | Tipo | Nulo |
@@ -1447,6 +1465,13 @@ Claves: `PRIMARY KEY (rule_id, user_id)`
 | `cierre_desde` | `date` | sí |
 | `cierre_hasta` | `date` | sí |
 | `ultimo_aviso_equipo` | `bigint` | sí |
+| `ccaas` | `ARRAY` | sí |
+| `provincias` | `ARRAY` | sí |
+| `cpvs` | `ARRAY` | sí |
+| `tecnologias` | `ARRAY` | sí |
+| `excluir_organos` | `ARRAY` | sí |
+| `excluir_cpvs` | `ARRAY` | sí |
+| `webhook_id` | `integer` | sí |
 
 Claves: `PRIMARY KEY (id)`
 

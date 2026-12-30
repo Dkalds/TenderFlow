@@ -459,7 +459,7 @@ Tras el cambio y tras un reset, al titular le llega un correo de aviso, sin ning
 anterior y una cabecera firmada ancla el último hash y el número de filas, así que se detecta
 tanto una fila alterada como un borrado por la cola.
 
-El MCP tiene la suya, `mcp_audit_log` (v230), con el mismo mecanismo, otra cabecera,
+El MCP tiene la suya, `mcp_audit_log` (v232), con el mismo mecanismo, otra cabecera,
 otro candado y el nombre de la cadena dentro de lo firmado: ni se esperan ni valen las
 filas de una en la otra. Lo que sigue vale para las dos; en el healthcheck la del MCP
 sale como `auditoria_mcp_rota:<id>` y el script la verifica con `--cadena mcp`. En el

@@ -34,8 +34,17 @@ from shared.numeric import formatear_euros
 #: presentación de ofertas, que ya acabó, y la banda es del Radar, que solo
 #: puntúa lo que sigue abierto. Una regla que **solo** tenga estos no vigila
 #: ningún segmento.
+# shortcut: `excluir_organos` y `excluir_cpvs` no filtran avisos de renovaciones
+# hasta añadir parámetros de exclusión a `/mercado?vista=renovaciones`.
 CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
-    {"plazo_min_dias", "cierre_desde", "cierre_hasta", "banda_min"}
+    {
+        "plazo_min_dias",
+        "cierre_desde",
+        "cierre_hasta",
+        "banda_min",
+        "excluir_organos",
+        "excluir_cpvs",
+    }
 )
 
 #: ``provincia`` → la clave del catálogo que casa con lo escrito («avila» → «Ávila»).
@@ -65,14 +74,15 @@ class Segmento:
         def _uno(valor: str | None) -> tuple[str, ...]:
             return (valor,) if valor else ()
 
+        cpvs = regla.cpvs_efectivos
         return cls(
             q=regla.keyword or None,
-            cpv=regla.cpv or None,
+            cpv=cpvs[0] if len(cpvs) == 1 else None,
             organo=regla.organo or None,
             tipo_contrato=regla.tipo_contrato or None,
-            ccaas=_uno(regla.ccaa),
-            tecnologias=_uno(regla.tecnologia),
-            provincias=_uno(regla.provincia),
+            ccaas=regla.ccaas_efectivas,
+            tecnologias=regla.tecnologias_efectivas,
+            provincias=regla.provincias_efectivas,
             procedimientos=_uno(regla.procedimiento),
             min_importe=regla.min_importe,
             max_importe=regla.max_importe,

@@ -765,7 +765,7 @@ def db_importe_float4(db):
         # schema es de usar y tirar (uno por test, ver `_pg_schema`), así que
         # la vista sobra: se tira antes de tocar el tipo.
         c.execute("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
-        c.execute("DROP VIEW IF EXISTS licitaciones_unicas")  # v231, por lo mismo
+        c.execute("DROP VIEW IF EXISTS licitaciones_unicas")  # v233, por lo mismo
         c.execute("ALTER TABLE licitaciones ALTER COLUMN importe TYPE real")
     return db
 

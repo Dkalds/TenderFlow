@@ -59,6 +59,11 @@ async def get_simulador_precio(
             "temeridad sobre la media (art. 85 RGLCAP); sin ella ese umbral no se marca."
         ),
     ),
+    lote_numero: str | None = Query(
+        default=None,
+        max_length=50,
+        description="Lote concreto en expedientes multi-lote con fórmula propia.",
+    ),
     _ctx: Principal = Depends(require_any_auth),
     id_externo: str = Depends(resolver_id_externo),
 ) -> SimulacionPrecio:
@@ -76,6 +81,7 @@ async def get_simulador_precio(
         bajas=list(baja),
         baja_referencia=baja_referencia,
         baja_media=baja_media,
+        lote_numero=lote_numero,
     )
 
 

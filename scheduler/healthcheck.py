@@ -635,7 +635,7 @@ def _incorporar_auditoria(
         return
 
     alguna_rota = False
-    # La general y la del MCP. Un resultado sin la segunda es de antes de v230.
+    # La general y la del MCP. Un resultado sin la segunda es de antes de v232.
     for clave in ("auditoria", "auditoria_mcp"):
         auditoria = resultado.get(clave)
         if auditoria is None:
