@@ -749,12 +749,16 @@ def identificador_organo(
     return organo.valor if organo is not None else None
 
 
-def adscripcion_de_entry(entry: etree._Element, clave: str) -> FilaAdscripcion | None:
+def adscripcion_de_entry(
+    entry: etree._Element,
+    clave: str,
+    *,
+    esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
+) -> FilaAdscripcion | None:
     """De quién depende el órgano de la entry, o ``None`` si no lo publica.
 
-    ``ParentLocatedParty`` viene anidado: el orden del documento es de abajo
-    arriba. Sin jerarquía ni actividad no se devuelve nada, y así un anuncio
-    incompleto no borra lo que dijo otro.
+    ``ParentLocatedParty`` viene anidado: en PLACSP, de abajo arriba; en las
+    plataformas agregadas, al revés. Siempre se devuelve de abajo arriba.
     """
     base = "./cacext:ContractFolderStatus/cacext:LocatedContractingParty"
 
@@ -764,6 +768,8 @@ def adscripcion_de_entry(entry: etree._Element, clave: str) -> FilaAdscripcion |
 
     nombre = textos(f"{base}/cac:Party/cac:PartyName/cbc:Name")
     cadena = textos(f"{base}//cacext:ParentLocatedParty/cac:PartyName/cbc:Name")
+    if esquemas == ESQUEMAS_ORGANO_AGREGADAS:
+        cadena = cadena[::-1]
     actividades = tuple(
         dict.fromkeys(int(a) for a in textos(f"{base}/cbc:ActivityCode") if a.isdecimal())
     )

@@ -739,7 +739,7 @@ class PscpConnector:
         )
         ahora = now_utc_iso()
         filas = [f for r in resp.json() if (f := adscripcion_de_registro(r, ahora)) is not None]
-        # Unos pocos salen con y sin departamento: vale la fila que lo trae.
+        # Tres de 1.965 salen en dos ámbitos (2026-12-30); si uno trae departamento, ese vale.
         return list({f.clave: f for f in sorted(filas, key=lambda f: len(f.cadena))}.values())
 
     # ── parse ────────────────────────────────────────────────────────────

@@ -81,7 +81,9 @@ def test_solo_guarda_organismos_que_ya_estan_en_el_corpus(bd: ModuleType, zips) 
         resumen = completar_mes("2026-10")
     assert (resumen.pendientes, resumen.escritas) == (2, 2)
     # El feed de agregadas trae más organismos: los que no compran aquí no entran.
-    assert {f.clave for f in repo.todas()} == {_AEAT, _BILBAO}
+    guardadas = {f.clave: f.cadena for f in repo.todas()}
+    assert set(guardadas) == {_AEAT, _BILBAO}
+    assert guardadas[_BILBAO][-1] == "Ayuntamiento de Bilbao"
     assert repo.claves_pendientes() == set()
 
 
@@ -104,12 +106,27 @@ def test_repetir_el_mes_no_escribe(bd: ModuleType, zips) -> None:
         assert completar_mes("2026-10").escritas == 0
 
 
-def test_un_mes_sin_publicar_se_salta(bd: ModuleType, zips) -> None:
+def test_el_mes_en_curso_sin_publicar_se_salta(bd: ModuleType, zips) -> None:
     _contrato(bd, _AEAT)
     zips.contenido.clear()
     with patch(_DESCARGA, zips):
-        assert completar_mes("2026-10").escritas == 0
+        assert completar_mes(datetime.now(UTC).strftime("%Y-%m")).escritas == 0
     assert len(zips.pedidos) == 2
+
+
+def test_un_mes_pasado_sin_ningun_zip_no_se_da_por_leido(bd: ModuleType, zips) -> None:
+    """Una página de mantenimiento llega como ``None``, igual que un mes sin publicar."""
+    _contrato(bd, _AEAT)
+    zips.contenido.clear()
+    with patch(_DESCARGA, zips), pytest.raises(RuntimeError, match="2026-10"):
+        completar_mes("2026-10")
+
+
+def test_un_mes_pasado_con_un_solo_zip_vale(bd: ModuleType, zips) -> None:
+    _contrato(bd, _AEAT)
+    del zips.contenido["placsp_agregadas"]
+    with patch(_DESCARGA, zips):
+        assert completar_mes("2026-10").escritas == 1
 
 
 def test_completar_pscp_solo_los_del_corpus(bd: ModuleType) -> None:

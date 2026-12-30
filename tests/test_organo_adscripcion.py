@@ -64,14 +64,26 @@ def test_un_anuncio_mas_viejo_no_pisa_al_nuevo(bd: ModuleType) -> None:
 
 
 def test_uno_mas_nuevo_si_lo_cambia(bd: ModuleType) -> None:
-    repo.guardar([_FILA])
-    assert (
-        repo.guardar(
-            [replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", ministerio=None, cadena=())]
-        )
-        == 1
+    nueva = replace(
+        _FILA, visto_en="2026-12-01T00:00:00+01:00", ministerio=None, cadena=("Junta de Aragón",)
     )
-    assert (repo.todas()[0].ministerio, repo.todas()[0].cadena) == (None, ())
+    repo.guardar([_FILA])
+    assert repo.guardar([nueva]) == 1
+    assert repo.todas() == [nueva]
+
+
+def test_una_fila_sin_cadena_no_borra_la_que_la_tiene(bd: ModuleType) -> None:
+    sin_cadena = replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", ministerio=None, cadena=())
+    repo.guardar([_FILA])
+    assert repo.guardar([sin_cadena]) == 0
+    assert repo.guardar([_FILA, sin_cadena]) == 0
+    assert repo.todas() == [_FILA]
+
+
+def test_la_cadena_completa_una_fila_sin_ella_aunque_sea_mas_vieja(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", ministerio=None, cadena=())])
+    assert repo.guardar([_FILA]) == 1
+    assert repo.todas() == [_FILA]
 
 
 def test_dentro_del_lote_gana_el_mas_reciente(bd: ModuleType) -> None:

@@ -157,11 +157,13 @@ es la búsqueda por palabras.
 - **Ministerio** = todo lo que cuelga de él en esa cadena, incluidas sus
   sociedades. Una tabla de alias une los nombres que ha tenido («Hacienda y
   Función Pública»). La pantalla enseña qué organismos entraron.
-- **Sector:** manda la cadena («Consejería de Sanidad», «Servicio Canario de la
-  Salud»). El código de actividad solo decide si la cadena no dice nada **y** es el
-  único declarado: hay organismos que declaran muchos (el Ayuntamiento de Ronda,
-  diez, entre ellos salud) y entrarían en todos los sectores. Quien declara varios
-  sin cadena que lo aclare queda sin clasificar. Los códigos son los de la lista
+- **Sector:** manda el nombre del organismo; luego el código de actividad, si
+  declara uno solo concreto; y después la cadena («Consejería de Sanidad»). La
+  cadena no va antes porque en los 401 anuncios medidos se equivocaba en los tres
+  en que discrepa (el servicio de empleo de Extremadura cuelga de Educación). Hay
+  organismos que declaran muchos códigos (el Ayuntamiento de Ronda, diez, entre
+  ellos salud) y entrarían en todos los sectores: quien declara varios sin nombre
+  ni cadena que lo aclaren queda sin clasificar. Los códigos son los de la lista
   oficial `ContractingAuthorityActivityCode-2.10`.
 - **PSCP** (Cataluña) no trae la cadena, pero sí departamento y ámbito
   (`nom_departament_ens`, `nom_ambit`). TED y los RSS se quedan sin dato salvo que

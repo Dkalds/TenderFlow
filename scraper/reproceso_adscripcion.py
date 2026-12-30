@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from db.database import now_utc_iso
 from db.repositories import organo_adscripcion as repo
 from observability import get_logger
 from scraper.codice_parser import (
@@ -65,6 +66,7 @@ def completar_mes(mes: str) -> Resumen:
         return Resumen(0, 0)
     year, month = int(mes[:4]), int(mes[5:7])
     filas = []
+    leidas = 0
     for entries, esquemas in (
         (entries_del_mes(year, month), ESQUEMAS_ORGANO_PLACSP),
         (
@@ -78,9 +80,16 @@ def completar_mes(mes: str) -> Resumen:
         ),
     ):
         for entry in entries:
+            leidas += 1
             clave = identificador_organo(entry, esquemas=esquemas)
-            if clave in pendientes and (fila := adscripcion_de_entry(entry, clave)):
+            if clave in pendientes and (
+                fila := adscripcion_de_entry(entry, clave, esquemas=esquemas)
+            ):
                 filas.append(fila)
+    if not leidas and mes < now_utc_iso()[:7]:
+        # Una web en mantenimiento se lee igual que un mes sin publicar: si se diera por
+        # leído, una mala noche acabaría el reproceso sin haber leído nada.
+        raise RuntimeError(f"Ningún ZIP de {mes}: no se da por leído")
     resumen = Resumen(len(pendientes), repo.guardar(filas))
     log.info(
         "reproceso_adscripcion_mes",

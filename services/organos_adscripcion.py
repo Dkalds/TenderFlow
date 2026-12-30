@@ -4,8 +4,9 @@ PLACSP publica de quién cuelga cada organismo (``ParentLocatedParty``) y a qué
 dedica (``ActivityCode``); PSCP, su departamento y su ámbito. Aquí se decide qué
 significa eso. La cadena va **de abajo arriba**: el superior inmediato primero.
 
-La actividad sola no basta: un ayuntamiento declara diez a la vez. Por eso decide
-antes la jerarquía, y varios códigos sin jerarquía que aclare dejan el sector en
+La actividad sola no basta: un ayuntamiento declara diez a la vez. Pero si declara
+una concreta, sabe más que su jerarquía: el servicio de empleo de Extremadura cuelga
+de Educación. Varios códigos sin nombre ni jerarquía que aclaren dejan el sector en
 ``None``: sin clasificar es distinto de clasificado mal.
 """
 

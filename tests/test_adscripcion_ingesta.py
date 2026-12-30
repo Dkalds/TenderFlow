@@ -11,9 +11,10 @@ import pytest
 from lxml import etree
 
 from db.repositories import organo_adscripcion as repo
-from scraper.codice_parser import NS, adscripcion_de_entry
+from scraper.codice_parser import ESQUEMAS_ORGANO_AGREGADAS, NS, adscripcion_de_entry
 from scraper.connectors.base import ConnectorRunResult, ParsedTender, escribir_relectura
 from scraper.connectors.placsp import _PlacspParseCore
+from scraper.connectors.placsp_agregadas import PlacspAgregadasHistorico
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _AEAT = "10000380051262"
@@ -63,11 +64,11 @@ def test_unit_lee_la_cadena_de_abajo_arriba_y_la_actividad() -> None:
     assert fila.visto_en == "2026-10-23T14:05:36.408+02:00"
 
 
-def test_unit_agregadas_trae_cadena_sin_actividad() -> None:
+def test_unit_agregadas_publica_la_cadena_de_arriba_abajo() -> None:
     clave = "24446_24448_25089"
-    fila = adscripcion_de_entry(_entry(clave), clave)
+    fila = adscripcion_de_entry(_entry(clave), clave, esquemas=ESQUEMAS_ORGANO_AGREGADAS)
     assert fila is not None
-    assert fila.cadena == ("Ayuntamiento de Bilbao", "Área de Cultura y Gobernanza")
+    assert fila.cadena == ("Área de Cultura y Gobernanza", "Ayuntamiento de Bilbao")
     assert fila.actividades == ()
 
 
@@ -120,6 +121,26 @@ def test_un_anuncio_posterior_sin_cadena_no_borra_la_guardada(bd: ModuleType) ->
     _ingerir(_entry())
     _ingerir(_con_fecha(_sin_jerarquia(_entry()), "2026-11-01T00:00:00+01:00"))
     assert repo.todas()[0].ministerio == "Ministerio de Hacienda"
+
+
+def test_un_anuncio_posterior_solo_con_actividad_no_borra_la_cadena(bd: ModuleType) -> None:
+    solo_actividad = _con_fecha(_entry(), "2026-11-01T00:00:00+01:00")
+    for nodo in solo_actividad.xpath(
+        ".//cacext:LocatedContractingParty/cacext:ParentLocatedParty", namespaces=NS
+    ):
+        nodo.getparent().remove(nodo)
+    _ingerir(_entry())
+    _ingerir(solo_actividad)
+    assert repo.todas()[0].ministerio == "Ministerio de Hacienda"
+
+
+def test_el_conector_de_agregadas_endereza_la_cadena() -> None:
+    clave = "24446_24448_25089"
+    parsed = PlacspAgregadasHistorico(2026, 1)._core.parse_entry_elem(
+        _entry(clave), fuente="placsp_agregadas", updated_str="2026-12-01T00:00:00+01:00"
+    )
+    assert parsed is not None and parsed.adscripcion is not None
+    assert parsed.adscripcion.cadena[-1] == "Ayuntamiento de Bilbao"
 
 
 def test_si_falla_la_adscripcion_la_licitacion_se_guarda(bd: ModuleType) -> None:

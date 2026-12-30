@@ -4,8 +4,8 @@ La escribe la ingesta de PLACSP, agregadas y PSCP, y la completa el reproceso
 ``adscripcion-organos``. Qué ministerio y qué sector salen de una cadena lo decide
 ``services/organos_adscripcion.py``.
 
-Escritura idempotente (AGENTS.md §3.2): upsert por ``clave``, y un anuncio más
-viejo que el guardado no lo cambia.
+Escritura idempotente (AGENTS.md §3.2): upsert por ``clave``. Un anuncio más viejo
+que el guardado no lo cambia, ni uno sin jerarquía al que la trae.
 """
 
 from __future__ import annotations
@@ -45,10 +45,13 @@ _POR_SENTENCIA = 500
 
 def guardar(filas: Sequence[FilaAdscripcion]) -> int:
     """Escribe los organismos y devuelve cuántas filas cambiaron."""
-    # Una sentencia no puede tocar dos veces la misma clave: gana la más reciente. Una
+    # Una sentencia no puede tocar dos veces la misma clave: gana la que trae cadena y,
+    # entre ellas, la más reciente; el mismo orden que en el ``WHERE`` de abajo. Una
     # fecha que no se entiende tumbaría el lote entero, así que esa fila no entra.
     fechadas = [(instante, f) for f in filas if (instante := instante_utc(f.visto_en))]
-    ultimas = {f.clave: f for _, f in sorted(fechadas, key=lambda par: par[0])}
+    ultimas = {
+        f.clave: f for _, f in sorted(fechadas, key=lambda par: (bool(par[1].cadena), par[0]))
+    }
     # Ordenadas: dos escritores que las toman en el mismo orden no se bloquean entre sí.
     unicas = [ultimas[clave] for clave in sorted(ultimas)]
     ahora = now_utc_iso()
@@ -67,8 +70,9 @@ def guardar(filas: Sequence[FilaAdscripcion]) -> int:
                     f"VALUES {', '.join([_FILA_SQL] * len(tanda))} "
                     "ON CONFLICT (clave) DO UPDATE SET "
                     + ", ".join(f"{x} = EXCLUDED.{x}" for x in (*_CONTENIDO, "updated_at"))
-                    + " WHERE EXCLUDED.visto_en::timestamptz "
-                    ">= organo_adscripcion.visto_en::timestamptz "
+                    + " WHERE (cardinality(EXCLUDED.cadena) > 0, EXCLUDED.visto_en::timestamptz) "
+                    ">= (cardinality(organo_adscripcion.cadena) > 0, "
+                    "organo_adscripcion.visto_en::timestamptz) "
                     f"AND ({', '.join(f'EXCLUDED.{x}' for x in _CONTENIDO)}) IS DISTINCT FROM "
                     f"({', '.join(f'organo_adscripcion.{x}' for x in _CONTENIDO)})",
                     valores,
