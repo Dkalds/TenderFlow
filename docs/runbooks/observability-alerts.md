@@ -195,7 +195,9 @@ run. Un `schedule` de `scrape-daily` que llega después termina sin repetir la p
 salvo que la encolada fallara: entonces hace de reintento.
 
 Entra en GitHub como una **GitHub App**: en cada ronda firma con su clave y pide un token
-que vale una hora, solo para este repositorio y solo de Actions. No hay nada que renovar.
+que vale una hora, solo para este repositorio y solo de Actions. La clave no caduca, pero
+su edad se vigila como la de los demás secretos: a los 80 días avisa y a los 90 vuelve a
+avisar, sin que el vigía deje de funcionar. Se rota como se dice abajo.
 Mientras no esté la App usa, como hasta ahora, un token personal
 (`VIGIA_TURNOS_GITHUB_TOKEN`), que caduca; sin ninguno de los dos la API deja
 `vigia_turnos_sin_token` en el log al arrancar y solo queda el rescate.
