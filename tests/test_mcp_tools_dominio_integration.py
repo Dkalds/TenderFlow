@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -96,6 +97,12 @@ def pliego(expedientes: None, monkeypatch: pytest.MonkeyPatch) -> None:
         (buscar_licitaciones, {"desde": "2026-3-1"}, "desde"),
         (buscar_licitaciones, {"desde": "ayer"}, "desde"),
         (buscar_licitaciones, {"desde": "2026-05-01", "hasta": "2026-01-01"}, "posterior"),
+        (
+            buscar_licitaciones,
+            {"cierre_desde": "2026-02-01", "cierre_hasta": "2026-01-01"},
+            "posterior",
+        ),
+        (buscar_licitaciones, {"cpv": ["72%"]}, "cpv"),
         (buscar_en_pliegos, {"limite": 0}, "limite"),
         (buscar_en_pliegos, {"limite": 21}, "limite"),
     ],
@@ -113,6 +120,7 @@ def test_buscar_licitaciones_encuentra_y_avisa_de_la_cobertura(expedientes: None
     assert res["total"] == 2
     assert {r["id_externo"] for r in res["resultados"]} == {ID, "EXP-MCP-SINTEC"}
     assert "ml_tecnologias" in res["aviso"] and "consultar_sql" in res["aviso"]
+    assert all("importe_tipo" in r for r in res["resultados"])
     json.dumps(res)
 
 
@@ -124,8 +132,14 @@ def test_buscar_licitaciones_encuentra_y_avisa_de_la_cobertura(expedientes: None
         {"desde": "2026-01-01"},
         {"hasta": "2025-12-31"},
         {"tecnologia": ["ORACLE"]},
+        # Como los escribe una persona.
+        {"tecnologia": ["sap"]},
+        {"ccaa": ["Comunidad de Madrid"]},
+        {"ccaa": ["madrid"]},
+        {"estado": ["adjudicada"]},
+        {"estado": ["adj"]},
     ],
-    ids=lambda f: "+".join(f),
+    ids=str,
 )
 def test_buscar_licitaciones_filtra(expedientes: None, filtro: dict[str, Any]) -> None:
     assert buscar_licitaciones("", **filtro)["total"] == 1
@@ -135,6 +149,56 @@ def test_buscar_licitaciones_sin_resultados_remite_a_sql(expedientes: None) -> N
     vacio = buscar_licitaciones("", importe_max=5_000)
     assert vacio["total"] == 0
     assert "consultar_sql" in vacio["aviso"]
+
+
+@pytest.mark.parametrize(
+    ("filtro", "valido"),
+    [
+        ({"tecnologia": ["cobol"]}, "SAP"),
+        ({"ccaa": ["Madrid", "Lisboa"]}, "País Vasco"),
+        ({"estado": ["abierta"]}, "admite_ofertas=true"),
+    ],
+)
+def test_buscar_licitaciones_un_filtro_desconocido_es_error_y_no_cero(
+    tmp_db: Any, filtro: dict[str, list[str]], valido: str
+) -> None:
+    with pytest.raises(ErrorHerramienta) as e:
+        buscar_licitaciones("", **filtro)
+    assert valido in (e.value.pista or "")
+
+
+def test_buscar_licitaciones_plazo_organo_cpv_y_orden(tmp_db: Any) -> None:
+    hoy = datetime.now(UTC).date()
+
+    def lic(id_: str, dias: int | None, importe: float | None, **campos: str) -> Licitacion:
+        limite = None if dias is None else f"{hoy + timedelta(days=dias)}T14:00:00"
+        base: dict[str, Any] = {"estado": "PUB", "organo_contratacion": "Otro órgano"}
+        return Licitacion(
+            id_externo=id_, titulo=id_, fecha_limite=limite, importe=importe, **{**base, **campos}
+        )
+
+    upsert_licitaciones(
+        [
+            lic("A-20", 20, 10.0, cpv="72000000", organo_contratacion="Diputación de León"),
+            lic("B-5", 5, None, cpv="48000000"),
+            lic("C-VENCIDA", -5, 30.0, cpv="72200000"),
+            lic("D-RESUELTA", 5, 20.0, estado="RES"),
+            lic("E-SIN-PLAZO", None, 5.0),
+        ]
+    )
+
+    def ids(**filtros: Any) -> list[str]:
+        return [r["id_externo"] for r in buscar_licitaciones("", **filtros)["resultados"]]
+
+    assert ids(admite_ofertas=True, orden="cierre") == ["B-5", "A-20"]
+    dia = (hoy + timedelta(days=5)).isoformat()
+    # El último día entra entero, aunque el plazo lleve hora.
+    assert set(ids(cierre_desde=dia, cierre_hasta=dia)) == {"B-5", "D-RESUELTA"}
+    assert ids(organo="diputacion de leon") == ["A-20"]
+    assert set(ids(cpv=["72"])) == {"A-20", "C-VENCIDA"}
+    # Sin importe, al final: `ORDER BY importe DESC` a secas las pondría primero.
+    assert ids(orden="importe")[0] == "C-VENCIDA"
+    assert ids(orden="importe")[-1] == "B-5"
 
 
 def test_buscar_licitaciones_pagina_con_desplazamiento(expedientes: None) -> None:

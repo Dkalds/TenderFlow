@@ -19,7 +19,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from db.audit import purgar_extremo_antiguo
+from db.audit import CADENAS, purgar_extremo_antiguo
 from db.database import connect
 from observability.logging import get_logger
 
@@ -113,10 +113,12 @@ def purgar_por_fecha(
     trabajos: list[tuple[str, int | None, Callable[[], int]]] = []
     for table, col, days in rules:
         cutoff = _cutoff_iso(days)
-        if table == "audit_log":
+        cadena = next((c for c in CADENAS if c.tabla == table), None)
+        if cadena is not None:
             # La cadena de hashes no admite un DELETE por fecha a ciegas:
             # `purgar_extremo_antiguo` reancla la cabecera firmada.
-            trabajos.append((table, days, partial(purgar_extremo_antiguo, cutoff, apply=apply)))
+            de_cadena = partial(purgar_extremo_antiguo, cutoff, apply=apply, cadena=cadena)
+            trabajos.append((table, days, de_cadena))
         else:
             trabajos.append((table, days, partial(_purgar_tabla, table, col, cutoff, apply=apply)))
     # DLQ: solo resueltos (`resolved_at < corte` ya excluye los abiertos, NULL).

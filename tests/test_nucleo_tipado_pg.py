@@ -24,7 +24,7 @@ from db.sql_fragments import clave_canonica_agrupable_sql
 from db.upsert import Licitacion, upsert_licitaciones, upsert_licitaciones_with_history
 from tests.test_nucleo_tipado import FECHAS_ISO, NO_SON_FECHA
 
-# `db_float4` cambia tipos y tira la vista canónica: schema de usar y tirar
+# `db_float4` cambia tipos y tira las vistas que los leen: schema de usar y tirar
 # también con TF_TEST_SCHEMA_STRATEGY=truncate.
 pytestmark = pytest.mark.schema_propio
 
@@ -35,6 +35,7 @@ def db_float4(tmp_db: Any) -> None:
     ``double precision`` que crea ``alembic upgrade head``."""
     with connect() as c:
         c.execute("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
+        c.execute("DROP VIEW IF EXISTS licitaciones_unicas")
         c.execute("ALTER TABLE licitaciones ALTER COLUMN importe TYPE real")
         c.execute("ALTER TABLE licitaciones ALTER COLUMN duracion_valor TYPE real")
 

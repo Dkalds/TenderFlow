@@ -21,13 +21,14 @@ from db.consulta_libre import (
     MAX_CHARS_RESPUESTA,
     ErrorConsulta,
     ejecutar_select,
+    explicar_select,
 )
 from tests.test_rls_tenant_scope_integration import _sembrar
 
 
-def _err(sql: str) -> ErrorConsulta:
+def _err(sql: str, *, clientes: bool = False) -> ErrorConsulta:
     with pytest.raises(ErrorConsulta) as exc:
-        ejecutar_select(sql)
+        ejecutar_select(sql, clientes=clientes)
     return exc.value
 
 
@@ -37,6 +38,25 @@ def test_select_devuelve_filas(rol_mcp: str) -> None:
     assert r.filas == [[1]]
     assert r.n_filas == 1
     assert not r.truncado
+
+
+def test_columna_inexistente_dice_las_columnas_legibles_de_la_tabla(rol_mcp: str) -> None:
+    sql = "SELECT u.correo FROM users u JOIN licitaciones l ON true"
+    e = _err(sql, clientes=True)
+    assert e.sqlstate == "42703"
+    pista = e.pista or ""
+    assert "users: id" in pista
+    # Por la tool de mercado, las columnas de una tabla de cliente tampoco se nombran.
+    assert "users: " not in (_err(sql).pista or "")
+    assert "licitaciones: " in pista and "organo_contratacion" in pista
+    # Lo que el rol no puede leer no se nombra, ni en la ayuda.
+    assert "password_hash" not in pista
+
+
+def test_explain_tambien_dice_las_columnas(rol_mcp: str) -> None:
+    with pytest.raises(ErrorConsulta) as exc:
+        explicar_select("SELECT plazo FROM licitaciones")
+    assert "fecha_limite" in (exc.value.pista or "")
 
 
 def test_tope_de_filas(rol_mcp: str) -> None:
@@ -64,6 +84,7 @@ def test_sintaxis_admitida(rol_mcp: str, sql: str, valor: object) -> None:
     assert ejecutar_select(sql).filas == [[valor]]
 
 
+@pytest.mark.parametrize("clientes", [False, True], ids=["mercado", "clientes"])
 @pytest.mark.parametrize(
     ("sql", "sqlstates"),
     [
@@ -95,8 +116,10 @@ def test_sintaxis_admitida(rol_mcp: str, sql: str, valor: object) -> None:
         "timeout",
     ],
 )
-def test_lo_prohibido_falla_con_su_sqlstate(rol_mcp: str, sql: str, sqlstates: set[str]) -> None:
-    err = _err(sql)
+def test_lo_prohibido_falla_con_su_sqlstate(
+    rol_mcp: str, sql: str, sqlstates: set[str], clientes: bool
+) -> None:
+    err = _err(sql, clientes=clientes)
     assert err.sqlstate in sqlstates
     if len(sqlstates) == 1:
         assert err.pista
@@ -180,10 +203,31 @@ def test_lee_lo_de_todas_las_organizaciones_y_las_columnas_permitidas(
     rol_mcp: str, db: ModuleType
 ) -> None:
     _sembrar(db)
-    r = ejecutar_select("SELECT id, email, is_admin FROM users ORDER BY id")
+    r = ejecutar_select("SELECT id, email, is_admin FROM users ORDER BY id", clientes=True)
     assert r.columnas == ["id", "email", "is_admin"]
     assert [fila[1] for fila in r.filas] == ["rls-a@example.test", "rls-b@example.test"]
-    assert ejecutar_select("SELECT DISTINCT organization_id FROM pursuits").n_filas == 2
+    orgs = ejecutar_select("SELECT DISTINCT organization_id FROM pursuits", clientes=True)
+    assert orgs.n_filas == 2
+
+
+def test_el_rol_de_clientes_no_sobrevive_a_su_consulta(
+    una_sola_conexion: None, db: ModuleType
+) -> None:
+    """Con una sola conexión en el pool: ni tras un éxito ni tras un error se queda puesto."""
+    _sembrar(db)
+    sql = "SELECT count(*) FROM pursuits"
+    assert _err(sql).sqlstate == "42501"
+    assert ejecutar_select(sql, clientes=True).n_filas == 1
+    assert _err(sql).sqlstate == "42501"
+    assert _err("SELECT 1/0 FROM pursuits", clientes=True).sqlstate == "22012"
+    assert _err(sql).sqlstate == "42501"
+
+
+def test_el_sql_no_puede_asumir_el_rol_de_clientes(rol_mcp: str) -> None:
+    escalada = f"SELECT set_config('role', '{rol_mcp}_clientes', true)"
+    assert "set_config" in _err(escalada).mensaje
+    _err(f'SET ROLE "{rol_mcp}_clientes"')
+    assert ejecutar_select("SELECT current_user::text").filas == [[rol_mcp]]
 
 
 def test_tipos_reales(rol_mcp: str) -> None:

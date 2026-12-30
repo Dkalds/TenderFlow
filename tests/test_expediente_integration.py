@@ -111,6 +111,8 @@ def test_expediente_completo_trae_lotes_y_adjudicaciones(
     assert [c["descripcion"] for c in exp["criterios"]] == ["Oferta económica"]
     assert [s["clase"] for s in exp["solvencia"]] == ["economica"]
     assert len(exp["garantias"]) == 1
+    # Ni el modelo de LLM, ni la versión del extractor, ni el error: son del pipeline.
+    assert set(exp["ficha_pliego"]) == {"status", "extracted_at", "updated_at", "facts"}
     assert exp["ficha_pliego"]["facts"] == {"plazo": "24 meses"}
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, true
@@ -13,6 +13,7 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     Clausula,
+    Columna,
     FiltrosMixin,
     _columnas_resumen,
     _nucleo,
@@ -22,14 +23,15 @@ from db.repositories.licitaciones.filtros import (
 from shared.dto import FiltrosLicitacion
 
 
-def pagina_resumen(
+def pagina[Fila: Mapping[str, object]](
+    fila: type[Fila],
+    columnas: Sequence[Columna],
     clauses: Sequence[Clausula],
-    orden: ColumnElement[Any],  # Any: cualquier columna ordena, sea del tipo que sea
-    *,
+    *orden: ColumnElement[Any],  # Any: cualquier columna ordena, sea del tipo que sea
     limit: int,
     offset: int,
     with_total: bool,
-) -> tuple[list[LicitacionResumenRow], int]:
+) -> tuple[list[Fila], int]:
     """``(items, total)`` de una página por offset; ``total`` es -1 si no se pide."""
     donde = and_(true(), *clauses)
     with connect_read() as c:
@@ -38,9 +40,9 @@ def pagina_resumen(
             conteo = compile_query(select(func.count()).select_from(licitaciones).where(donde))
             row = c.execute(*conteo).fetchone()
             total = int(row[0]) if row else 0
-        datos = select(*_columnas_resumen()).where(donde).order_by(orden)
+        datos = select(*columnas).where(donde).order_by(*orden)
         cur = c.execute(*compile_query(datos.limit(limit).offset(offset)))
-        return typed_rows(LicitacionResumenRow, rows_to_dicts(cur)), total
+        return typed_rows(fila, rows_to_dicts(cur)), total
 
 
 class ListadoMixin(FiltrosMixin):
@@ -70,7 +72,9 @@ class ListadoMixin(FiltrosMixin):
         cuanto se pide cualquiera de las dos cotas: NULL no cumple el guard
         ISO, igual que en los contadores de ``/analytics/resumen/hoy``.
         """
-        return pagina_resumen(
+        return pagina(
+            LicitacionResumenRow,
+            _columnas_resumen(),
             self._base_filters(filtros),
             _orden(sort),
             limit=limit,

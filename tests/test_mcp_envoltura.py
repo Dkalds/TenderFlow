@@ -15,6 +15,7 @@ import inspect
 import json
 import time
 from collections.abc import Awaitable
+from contextlib import nullcontext
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -51,7 +52,7 @@ from mcp_server.auth.proveedor import (
 )
 from mcp_server.prompts import PROMPTS
 from mcp_server.servidor import RUTA_CONSENTIMIENTO, crear_servidor, validar_configuracion
-from mcp_server.tools import consulta
+from mcp_server.tools import ErrorHerramienta, consulta
 from mcp_server.tools.dominio import buscar_licitaciones
 from services import auth as svc_auth
 
@@ -81,9 +82,9 @@ def limiter(monkeypatch: pytest.MonkeyPatch) -> LimiterFalso:
 
 @pytest.fixture(autouse=True)
 def auditoria(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """``log_action`` donde lo llama ``auditar_oauth`` (la única llamada del MCP)."""
+    """``registrar_mcp`` donde lo llama ``auditar_oauth`` (la única llamada del MCP)."""
     doble = MagicMock()
-    monkeypatch.setattr(proveedor, "log_action", doble)
+    monkeypatch.setattr(proveedor, "registrar_mcp", doble)
     return doble
 
 
@@ -113,8 +114,8 @@ def _app(falso: ProveedorTenderFlow) -> Starlette:
 def _auditado(auditoria: MagicMock) -> tuple[str, dict[str, Any]]:
     """La acción y el detalle de la única fila auditada, que es del usuario 7."""
     auditoria.assert_called_once()
-    clave, area, accion, detalle = auditoria.call_args.args
-    assert (clave, area) == ("user:7", "mcp") and auditoria.call_args.kwargs == {"user_id": 7}
+    clave, accion, detalle = auditoria.call_args.args
+    assert clave == "user:7" and auditoria.call_args.kwargs == {"user_id": 7}
     return accion, json.loads(detalle)
 
 
@@ -136,7 +137,7 @@ async def test_audita_exito_con_sql_y_filas(
     resultado_db = ResultadoConsulta(
         columnas=["uno"], filas=[[1], [2]], n_filas=2, truncado=False, duracion_ms=3
     )
-    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql: resultado_db)
+    monkeypatch.setattr(consulta, "ejecutar_select", lambda sql, *, clientes: resultado_db)
 
     resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1 AS uno -- ñ"})
 
@@ -197,7 +198,7 @@ async def test_rate_limit(
 async def test_denegaciones_por_limite_se_auditan_una_vez_por_minuto(
     monkeypatch: pytest.MonkeyPatch, limiter: LimiterFalso, auditoria: MagicMock, servidor: Any
 ) -> None:
-    """Un cliente que reintenta sin parar no llena ``audit_log``: una fila por minuto y ventana."""
+    """Un cliente que reintenta sin parar no llena la auditoría: una fila por minuto y ventana."""
     reloj = [1_000.0]
     monkeypatch.setattr(envoltura, "_reloj", lambda: reloj[0])
 
@@ -215,13 +216,13 @@ async def test_denegaciones_por_limite_se_auditan_una_vez_por_minuto(
 async def test_sql_enorme_rechazado_se_audita_recortado_y_cuenta(
     limiter: LimiterFalso, auditoria: MagicMock, servidor: Any
 ) -> None:
-    """Lo que el esquema rechaza también cuenta para el límite y no llena ``audit_log``."""
+    """Lo que el esquema rechaza también cuenta para el límite y no llena la auditoría."""
     error = await _error(servidor.call_tool("consultar_sql", {"sql": "S" * 30_000}))
     assert error.startswith("Argumentos no válidos: sql:")
     assert limiter.llamadas == _LIMITES
     accion, detalle = _auditado(auditoria)
     assert accion == "mcp.consultar_sql"
-    assert len(auditoria.call_args.args[3]) <= envoltura.MAX_CHARS_DETALLE
+    assert len(auditoria.call_args.args[2]) <= envoltura.MAX_CHARS_DETALLE
     assert detalle["args"]["sql"] == "S" * 20_000 + "…[+10000]"
 
 
@@ -242,7 +243,7 @@ async def test_el_detail_entero_tiene_tope(auditoria: MagicMock) -> None:
         "buscar_licitaciones", {"a": "a" * 20_000, "b": ['"' * 20_000]}, "e"
     )
     recortados = _auditado(auditoria)[1]["args"]
-    assert len(auditoria.call_args.args[3]) <= envoltura.MAX_CHARS_DETALLE
+    assert len(auditoria.call_args.args[2]) <= envoltura.MAX_CHARS_DETALLE
     assert isinstance(recortados, str) and recortados.endswith("]")
     assert "…[+" in recortados
 
@@ -340,6 +341,28 @@ async def test_sin_token_es_error_de_tool(
     assert llamadas == []
     assert auditoria.call_args.args[0] == "anon"
     assert auditoria.call_args.kwargs == {"user_id": None}
+
+
+@pytest.mark.parametrize(
+    ("nombre", "efecto"),
+    [
+        ("consultar_sql", [{"filas": [["a@cliente.es"]]}]),
+        # El error de un ``email::int`` trae el correo dentro.
+        (
+            "consultar_sql_clientes",
+            ErrorHerramienta('invalid input syntax for type integer: "a@cliente.es"', "revisa"),
+        ),
+    ],
+    ids=["respuesta", "error"],
+)
+async def test_sin_rastro_la_administracion_no_entrega_nada(
+    auditoria: MagicMock, nombre: str, efecto: Any
+) -> None:
+    auditoria.side_effect = RuntimeError("canceling statement due to lock timeout")
+    fuente = MagicMock(side_effect=efecto)
+    error = await _error(envoltura.herramienta(nombre, lambda: fuente())())
+    fuente.assert_called_once()
+    assert "auditoría" in error and "cliente.es" not in error
 
 
 def test_conserva_firma_y_documentacion() -> None:
@@ -478,6 +501,29 @@ def test_main_aborta_en_prod_si_falta_config(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(SystemExit, match=r"MCP_PUBLIC_URL.*SIGNING_KEY"):
         principal.main()
     arranque.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("entorno", "clientes", "rol", "arranca"),
+    [
+        ("prod", "true", "postgres", False),
+        ("prod", "true", None, True),
+        ("prod", "", "postgres", True),
+        ("dev", "true", "postgres", True),
+    ],
+)
+def test_main_no_abre_a_clientes_en_prod_con_un_rol_que_se_salta_la_rls(
+    monkeypatch: pytest.MonkeyPatch, entorno: str, clientes: str, rol: str | None, arranca: bool
+) -> None:
+    _configurar(monkeypatch, entorno, {"MCP_CLIENTES_ENABLED": clientes})
+    monkeypatch.setattr(principal, "validar_configuracion", list)
+    monkeypatch.setattr(principal, "crear_app", object)
+    monkeypatch.setattr(principal, "rol_salta_rls", lambda: rol)
+    arranque = MagicMock()
+    monkeypatch.setattr(uvicorn, "run", arranque)
+    with nullcontext() if arranca else pytest.raises(SystemExit, match="postgres"):
+        principal.main()
+    assert arranque.called is arranca
 
 
 def test_main_arranca_uvicorn_en_el_puerto(monkeypatch: pytest.MonkeyPatch) -> None:

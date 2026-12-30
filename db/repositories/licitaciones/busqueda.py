@@ -5,17 +5,44 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
-from sqlalchemy import Text, and_, cast, func, literal_column, or_, text
+from sqlalchemy import Text, UnaryExpression, and_, cast, func, literal_column, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read
 from db.models import licitaciones
-from db.repositories.base import rows_to_dicts
-from db.repositories.licitaciones.filas import LicitacionResumenRow
-from db.repositories.licitaciones.filtros import _DATE_RE, Clausula, _orden, tecnologia_en_csv
-from db.repositories.licitaciones.listado import pagina_resumen
-from db.sql_fragments import exclude_duplicados_sql, tecnologia_tokens_sql
-from db.terminos_busqueda import a_core, texto_libre_sql
+from db.repositories.base import dia_siguiente, rows_to_dicts
+from db.repositories.licitaciones.filas import LicitacionBusquedaRow
+from db.repositories.licitaciones.filtros import (
+    _DATE_RE,
+    Clausula,
+    _columnas_resumen,
+    _nucleo,
+    _orden,
+    _plegado,
+    tecnologia_en_csv,
+)
+from db.repositories.licitaciones.listado import pagina
+from db.sql_fragments import (
+    escape_like,
+    exclude_duplicados_sql,
+    fecha_valida_sql,
+    tecnologia_tokens_sql,
+)
+from db.terminos_busqueda import a_core, patron_literal, texto_libre_sql
+from shared.estados import abierta_core
+
+
+def _orden_busqueda(sort: str | None) -> UnaryExpression[object]:
+    """Los órdenes del listado y dos que solo ofrece la búsqueda.
+
+    Esos dos van con ``NULLS LAST``: en Postgres un ``DESC`` a secas abre con las
+    filas sin importe.
+    """
+    if sort == "fecha_limite":
+        return _nucleo("fecha_limite").asc().nulls_last()
+    if sort == "importe_mayor":
+        return _nucleo("importe").desc().nulls_last()
+    return _orden(sort)
 
 
 class BusquedaMixin:
@@ -41,7 +68,12 @@ class BusquedaMixin:
         excluir_duplicados: bool = False,
         excluir_agregadas: bool = False,
         usar_fts: bool = False,
-    ) -> tuple[list[LicitacionResumenRow], int]:
+        solo_abiertas: bool = False,
+        cierre_desde: str | None = None,
+        cierre_hasta: str | None = None,
+        organo: str | None = None,
+        cpv: list[str] | None = None,
+    ) -> tuple[list[LicitacionBusquedaRow], int]:
         """Búsqueda avanzada con criterios complejos (multi-valor, rangos de importe).
 
         Extiende ``list_paginated`` con soporte para listas de estado/ccaa
@@ -51,9 +83,10 @@ class BusquedaMixin:
         sus valores por defecto intactos) y por la tool MCP
         ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
         ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
-        y ``usar_fts``).
+        y ``usar_fts``). ``cpv`` casa por prefijo y ``organo`` por subcadena
+        plegada, como en el listado.
         """
-        order = _orden(sort)
+        order = _orden_busqueda(sort)
         base_clauses: list[Clausula] = []
         if solo_con_tecnologia:
             base_clauses.append(
@@ -92,8 +125,33 @@ class BusquedaMixin:
             base_clauses.append(licitaciones.c.fecha_publicacion >= fecha_desde)
         if fecha_hasta and _DATE_RE.match(fecha_hasta):
             base_clauses.append(licitaciones.c.fecha_publicacion <= fecha_hasta)
+        if solo_abiertas:
+            base_clauses.append(abierta_core(licitaciones.c.estado))
+        if cierre_desde or cierre_hasta:
+            base_clauses.append(text(fecha_valida_sql("fecha_limite", "licitaciones")))
+        if cierre_desde:
+            base_clauses.append(_nucleo("fecha_limite") >= cierre_desde)
+        if cierre_hasta:
+            base_clauses.append(_nucleo("fecha_limite") < dia_siguiente(cierre_hasta))
+        if organo:
+            base_clauses.append(
+                _plegado(licitaciones.c.organo_contratacion).like(patron_literal(organo))
+            )
+        if cpv:
+            base_clauses.append(
+                or_(*[licitaciones.c.cpv.like(f"{escape_like(codigo)}%") for codigo in cpv])
+            )
 
-        ejecutar = partial(pagina_resumen, limit=limit, offset=offset, with_total=with_total)
+        ejecutar = partial(
+            pagina,
+            LicitacionBusquedaRow,
+            [*_columnas_resumen(), licitaciones.c.importe_tipo],
+            limit=limit,
+            offset=offset,
+            with_total=with_total,
+        )
+        # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
+        desempate = licitaciones.c.id_externo
         texto_q = q.strip() if q else ""
         if texto_q and usar_fts:
             tsq = func.websearch_to_tsquery("spanish", texto_q)
@@ -103,13 +161,13 @@ class BusquedaMixin:
                 if sort
                 else func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq).desc()
             )
-            items, total = ejecutar([*base_clauses, fts_clause], fts_order)
+            items, total = ejecutar([*base_clauses, fts_clause], fts_order, desempate)
             if total > 0 or (not with_total and items):
                 return items, total
 
         if texto_q:
             base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
-        return ejecutar(base_clauses, order)
+        return ejecutar(base_clauses, order, desempate)
 
     def search_fts_docs(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
         """Búsqueda por ``search_vector`` con metadatos completos (para el MCP y el RAG)."""

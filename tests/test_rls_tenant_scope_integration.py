@@ -16,7 +16,7 @@ from __future__ import annotations
 import importlib
 import os
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient
 from psycopg.pq import TransactionStatus
 
 from shared.tenant_context import current_organization, tenant_scope
+from tests.rol_sonda import pools_como_rol
 from tests.usuarios import autenticado_como, crear_usuario_con_organizacion
 
 #: Tablas con ``organization_id`` que **no** llevan políticas por tenant, con el motivo.
@@ -66,14 +67,12 @@ _REVISIONES_CON_TABLAS: tuple[str, ...] = (
 
 
 @pytest.fixture()
-def rol_runtime(db: ModuleType, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def rol_runtime(db: ModuleType) -> Iterator[None]:
     """Hace que ambos pools conecten como un rol no-superusuario con acceso total.
 
     El nombre es único por test: los roles son globales al clúster y la suite corre en
     paralelo.
     """
-    import db.connection as conn_mod
-
     rol = f"tf_rls_probe_{os.getpid()}_{secrets.token_hex(4)}"
     with db.connect() as c:
         schema = str(c.execute("SELECT current_schema()").fetchone()[0])
@@ -92,25 +91,8 @@ def rol_runtime(db: ModuleType, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
                 f'CREATE POLICY tf_probe_full_access ON "{schema}"."{tabla}" '
                 f'FOR ALL TO "{rol}" USING (true) WITH CHECK (true)'
             )
-    db.close_pool()
-
-    original = conn_mod._make_pg_configure
-
-    def _configure_como_sonda(*, read_only: bool) -> Callable[[Any], None]:
-        base = original(read_only=read_only)
-
-        def _configure(conn: Any) -> None:
-            base(conn)
-            conn.execute(f'SET ROLE "{rol}"')
-            if not getattr(conn, "autocommit", False):
-                conn.commit()
-
-        return _configure
-
-    with monkeypatch.context() as parche:
-        parche.setattr(conn_mod, "_make_pg_configure", _configure_como_sonda)
+    with pools_como_rol(rol):
         yield
-    db.close_pool()
     with db.connect() as c:
         c.execute(f'DROP OWNED BY "{rol}"')
         c.execute(f'DROP ROLE "{rol}"')

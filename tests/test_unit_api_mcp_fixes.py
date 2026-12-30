@@ -368,7 +368,7 @@ def test_la_envoltura_prepara_y_audita_fuera_del_event_loop(
     monkeypatch.setattr(
         envoltura, "_preparar_respuesta", _espia(preparar, envoltura._preparar_respuesta)
     )
-    monkeypatch.setattr(proveedor, "log_action", _espia(auditar, lambda *_a, **_k: None))
+    monkeypatch.setattr(proveedor, "registrar_mcp", _espia(auditar, lambda *_a, **_k: None))
     salida = {"total": 1, "resultados": [{"id": "EXP-1"}], "aviso": "solo keywords"}
 
     def _tool(texto: str) -> dict[str, Any]:

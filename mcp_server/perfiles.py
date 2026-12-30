@@ -45,6 +45,7 @@ HERRAMIENTAS_POR_PERFIL: Mapping[Perfil, frozenset[str]] = {
             "describir_esquema",
             "describir_tabla",
             "consultar_sql",
+            "consultar_sql_clientes",
             "buscar_licitaciones",
             "buscar_en_pliegos",
             "ficha_licitacion",
@@ -105,7 +106,7 @@ class Concesion:
         }
 
     def como_auditoria(self) -> dict[str, object]:
-        """Lo que se añade al ``detail`` de ``audit_log`` en el perfil de cliente."""
+        """Lo que se añade al ``detail`` de ``mcp_audit_log`` en el perfil de cliente."""
         if self.perfil == "admin":
             return {}
         return {"perfil": self.perfil, "organization_id": self.organization_id}

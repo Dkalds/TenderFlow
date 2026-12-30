@@ -162,6 +162,19 @@ class AuditRepository:
                     raise
                 return []
 
+    def export_mcp(self, user_id: int, *, limit: int) -> list[dict[str, object]]:
+        """Las llamadas de la persona al MCP (GDPR). Propaga el fallo de BD.
+
+        Solo por ``user_id``: la cadena del MCP nació con él en todas sus filas.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT * FROM mcp_audit_log WHERE user_id = %s "  # SELECT *: export RGPD: la fila entera es el contrato
+                "ORDER BY id DESC LIMIT %s",
+                (user_id, limit),
+            )
+            return rows_to_dicts(cur)
+
     def list_for_organization(
         self,
         organization_id: int,

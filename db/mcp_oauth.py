@@ -159,14 +159,19 @@ def guardar_cliente(
     redirect_uris: list[str],
     datos: Mapping[str, object],
 ) -> None:
-    """Alta o actualización idempotente de un cliente registrado."""
+    """Alta o actualización idempotente de un cliente registrado.
+
+    Actualizar renueva ``created_at``: la purga mira cuándo se registró, y un
+    documento CIMD recién releído no puede irse con ella.
+    """
     with connect() as c:
         c.execute(
             "INSERT INTO mcp_oauth_clients (client_id, client_name, redirect_uris, datos) "
             "VALUES (%s, %s, %s::jsonb, %s::jsonb) "
             "ON CONFLICT (client_id) DO UPDATE SET "
             "client_name = EXCLUDED.client_name, "
-            "redirect_uris = EXCLUDED.redirect_uris, datos = EXCLUDED.datos",
+            "redirect_uris = EXCLUDED.redirect_uris, datos = EXCLUDED.datos, "
+            "created_at = EXCLUDED.created_at",
             (client_id, client_name, json.dumps(redirect_uris), json.dumps(dict(datos))),
         )
 

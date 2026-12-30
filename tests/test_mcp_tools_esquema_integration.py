@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from types import ModuleType
 
 import pytest
 
@@ -13,7 +15,8 @@ from db.consulta_libre import (
     filas_aproximadas,
     inspeccionar_tabla,
 )
-from mcp_server.catalogo import DOMINIOS, Visibilidad, tablas_visibles
+from mcp_server.catalogo import CATALOGO, DOMINIOS, Visibilidad, tablas_visibles
+from mcp_server.tools.consulta import consultar_sql
 from mcp_server.tools.esquema import describir_esquema, describir_tabla, glosario
 from tests.escenarios import sembrar_licitacion
 from tests.glosario import ejemplos_sql_del_glosario
@@ -32,8 +35,10 @@ def test_describir_esquema_lista_solo_visibles_por_dominio(rol_mcp: str) -> None
     tablas = [t for d in esquema["dominios"] for t in d["tablas"]]
     assert {t["tabla"] for t in tablas} == {e.tabla for e in tablas_visibles()}
     for t in tablas:
-        assert set(t) == {"tabla", "descripcion", "filas_aprox"}
-        assert isinstance(t["filas_aprox"], int) and t["filas_aprox"] >= 0
+        assert set(t) - {"de_cliente"} == {"tabla", "descripcion", "filas_aprox"}
+        assert ("de_cliente" in t) is CATALOGO[t["tabla"]].de_cliente
+        filas = t["filas_aprox"]
+        assert filas is None or (isinstance(filas, int) and filas >= 0)
 
 
 def test_describir_cada_tabla_visible_no_enseña_lo_oculto(rol_mcp: str) -> None:
@@ -47,11 +52,14 @@ def test_describir_cada_tabla_visible_no_enseña_lo_oculto(rol_mcp: str) -> None
         assert nombres, entrada.tabla
         assert "password_hash" not in nombres, entrada.tabla
         assert {fk["tabla_destino"] for fk in d["claves_foraneas"]} <= visibles, entrada.tabla
+        # De una tabla de cliente nunca salen filas por aquí, aunque se pidan.
+        assert ("ejemplo" in d) is not entrada.de_cliente, entrada.tabla
         if entrada.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS:
             con_exclusiones += 1
             assert nombres <= set(entrada.columnas_permitidas), entrada.tabla
             assert not nombres & set(entrada.columnas_excluidas), entrada.tabla
-            assert set(d["ejemplo"]["columnas"]) == nombres, entrada.tabla
+            if not entrada.de_cliente:
+                assert set(d["ejemplo"]["columnas"]) == nombres, entrada.tabla
     assert con_exclusiones >= 3
 
 
@@ -80,6 +88,29 @@ def test_describir_tabla_licitaciones_con_ejemplo_de_tres_filas(rol_mcp: str) ->
     assert r.n_filas == 3
 
 
+def test_licitaciones_unicas_quita_solo_los_duplicados_confirmados(
+    rol_mcp: str, db: ModuleType
+) -> None:
+    """El rol del MCP la lee, y un ``pending`` o un ``rejected`` siguen contando."""
+    for i in ("U-CANONICA", "U-CONFIRMADA", "U-PENDIENTE", "U-RECHAZADA"):
+        sembrar_licitacion(i, i)
+    with db.connect() as c:
+        c.executemany(
+            "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, confianza, status) "
+            "VALUES (%s, 'U-CANONICA', 1, %s)",
+            [
+                ("U-CONFIRMADA", "confirmed"),
+                ("U-PENDIENTE", "pending"),
+                ("U-RECHAZADA", "rejected"),
+            ],
+        )
+    r = consultar_sql("SELECT id_externo FROM licitaciones_unicas ORDER BY 1")
+    assert r["filas"] == [["U-CANONICA"], ["U-PENDIENTE"], ["U-RECHAZADA"]]
+    d = describir_tabla("licitaciones_unicas")
+    assert "raw_keywords" not in {c["nombre"] for c in d["columnas"]}
+    assert d["ejemplo"]["n_filas"] == 3
+
+
 def test_describir_tabla_claves_foraneas(rol_mcp: str) -> None:
     assert {
         "columna": "licitacion_id",
@@ -91,7 +122,7 @@ def test_describir_tabla_claves_foraneas(rol_mcp: str) -> None:
 def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
     hostil = 'users"; DROP TABLE users; --'
     assert inspeccionar_tabla(hostil, incluir_ejemplo=False) == ([], [], [], None)
-    assert filas_aproximadas([hostil]) == {hostil: 0}
+    assert filas_aproximadas([hostil]) == {hostil: None}
     with pytest.raises(ErrorConsulta):
         ejemplo_de(hostil, ["id"])
     with pytest.raises(ErrorConsulta):
@@ -99,18 +130,31 @@ def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
 
 
 def test_inspeccionar_tabla_respeta_los_privilegios_del_rol(rol_mcp: str) -> None:
-    nombres = {c["nombre"] for c in inspeccionar_tabla("users", incluir_ejemplo=False)[0]}
+    assert inspeccionar_tabla("users", incluir_ejemplo=False)[0] == []  # el rol de mercado
+    columnas = inspeccionar_tabla("users", incluir_ejemplo=False, clientes=True)[0]
+    nombres = {c["nombre"] for c in columnas}
     assert "id" in nombres
     assert "password_hash" not in nombres
+
+
+@pytest.mark.schema_propio  # crea una tabla
+def test_filas_aproximadas_sin_estadisticas_no_dice_cero(rol_mcp: str, db: ModuleType) -> None:
+    sembrar_licitacion("LIC-F", "t")
+    with db.connect() as c:
+        c.execute("CREATE TABLE sin_analizar AS SELECT 1 AS a")
+        c.execute("ANALYZE licitaciones")
+    r = filas_aproximadas(["licitaciones", "sin_analizar"])
+    assert r == {"licitaciones": 1, "sin_analizar": None}
 
 
 def test_los_ejemplos_del_glosario_se_ejecutan_con_el_rol_mcp(rol_mcp: str) -> None:
     """Cada ejemplo SQL del glosario es válido contra el esquema real y visible."""
     ejemplos = ejemplos_sql_del_glosario()
     assert len(ejemplos) >= 10
+    de_cliente = [e.tabla for e in tablas_visibles() if e.de_cliente]
     for sql in ejemplos:
         try:
-            ejecutar_select(sql)
+            ejecutar_select(sql, clientes=any(re.search(rf"\b{t}\b", sql) for t in de_cliente))
         except ErrorConsulta as exc:
             pytest.fail(f"{exc.sqlstate}: {exc.mensaje}\n{sql}")
 

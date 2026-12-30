@@ -157,6 +157,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "services.gdpr._pursuit_task_repo.export_for_user": [],
         "db.repositories.consultas_recientes.listar": ["sap"],
         "services.biblioteca.exportar_personal": [],
+        "services.gdpr._audit_repo.export_mcp": [],
         "services.gdpr.watchlist_empresas.exportar_de_usuario": [empresa],
         "services.gdpr._watchlist_repo.exportar_digests": [],
     }.items():
@@ -171,6 +172,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     assert cuenta == {
         "cuenta": [{"id": 3}],
         "accesos": [],
+        "auditoria_mcp": [],
         "preferencias_notificacion": [],
         "descartes_radar": [],
         "asistente_feedback": [],

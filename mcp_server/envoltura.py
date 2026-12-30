@@ -17,12 +17,14 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
    ``outputSchema`` antes de auditar.
 4. **Auditoría siempre**, también si la llamada falla o la corta el límite
    (las denegaciones por límite, una fila por usuario, ventana y minuto):
-   ``audit_log`` con ``action = "mcp.<tool>"`` y en ``detail`` los argumentos
+   ``mcp_audit_log``, la cadena propia del MCP, con ``action = "mcp.<tool>"`` y en ``detail`` los argumentos
    (el SQL entero hasta 20 000 caracteres; cada texto se recorta ahí con la
    marca ``…[+N]`` y el ``detail`` completo a 25 000), ``n_filas``,
    ``duracion_ms`` y ``error``. La escritura está blindada frente a la
-   cancelación. Pasa por ``auditar_oauth``, la única llamada a ``log_action``
-   del MCP (ruling R12).
+   cancelación. Pasa por ``auditar_oauth``, la única llamada a
+   ``registrar_mcp`` (ruling R12). En administración, si la fila no se puede
+   escribir la respuesta no se entrega (:data:`ERROR_SIN_RASTRO`); en el perfil
+   de cliente, que solo ve lo de su organización, se entrega y queda en el log.
 5. **Log** ``mcp_tool`` con la tool, el usuario, la duración y si fue bien; ni
    argumentos ni filas (eso es de la auditoría).
 6. **Errores para el LLM**: ``ErrorHerramienta`` y ``ErrorConsulta`` salen como
@@ -36,7 +38,7 @@ tool corre bajo ``tenant_scope`` de la organización del token y con la credenci
 atada a ella; las cuotas son otras (:data:`LIMITES_CLIENTE`), por persona y
 organización y además por organización; y la auditoría lleva la organización y no
 guarda el texto libre que escribió el cliente (:data:`_ARGS_AUDITABLES_CLIENTE`),
-porque ``audit_log`` se lee con el SQL libre de administración.
+porque ``mcp_audit_log`` se lee con el SQL libre de administración.
 
 La salida va dos veces, como pide la especificación MCP: ``structuredContent``
 (el dict) y un bloque de texto con el mismo JSON compacto, para los clientes que
@@ -101,6 +103,11 @@ _ARGS_AUDITABLES_CLIENTE = frozenset(
         "importe_max",
         "desde",
         "hasta",
+        "admite_ofertas",
+        "cierre_desde",
+        "cierre_hasta",
+        "cpv",
+        "orden",
         "plazo",
         "solo_mias",
         "dias",
@@ -115,6 +122,12 @@ _MAX_FILTRO_AUDITADO = 300
 ERROR_INTERNO = "Error interno; revisa los logs del servidor"
 #: Un cliente no tiene logs que revisar.
 ERROR_INTERNO_CLIENTE = "TenderFlow no pudo responder. Inténtalo de nuevo en unos minutos."
+#: La consulta se hizo, pero su fila de auditoría no se pudo escribir.
+ERROR_SIN_RASTRO = (
+    "No se pudo registrar esta consulta en la auditoría y por eso no se entrega el resultado.\n"
+    "Pista: reintenta en un minuto; si sigue, comprueba la cadena con "
+    "scripts/verify_audit_chain.py --cadena mcp"
+)
 #: `statement_timeout` de las lecturas de las tools de dominio: el mismo que tiene el rol del SQL libre.
 TECHO_SENTENCIA_MS = 15_000
 ERROR_TIEMPO = (
@@ -236,7 +249,7 @@ def _auditar_denegacion(user_id: int, cuota: str) -> bool:
     """¿Se audita esta denegación? Una por usuario y cuota cada :data:`SILENCIO_DENEGACIONES_S`.
 
     Marca en memoria del proceso: un cliente que reintenta en bucle contra el
-    límite escribiría una fila de ``audit_log`` por intento.
+    límite escribiría una fila de ``mcp_audit_log`` por intento.
     """
     ahora = _reloj()
     for marca, hasta in list(_denegaciones_auditadas.items()):
@@ -359,14 +372,14 @@ def _auditar_sync(
     n_filas: int | None,
     duracion_ms: int,
     error: str | None,
-) -> None:
+) -> bool:
     acceso = get_access_token()
     concesion: dict[str, object] = {}
     if isinstance(acceso, AccesoMcp) and acceso.concesion.perfil == "cliente":
         argumentos = _sin_texto_libre(argumentos)
         concesion = {**acceso.concesion.como_auditoria(), "client_id": acceso.client_id}
     detalle = _construir_detalle_auditoria(argumentos, n_filas, duracion_ms, error)
-    auditar_oauth(f"mcp.{nombre}", user_id, {**detalle, **concesion})
+    return auditar_oauth(f"mcp.{nombre}", user_id, {**detalle, **concesion})
 
 
 async def _auditar(
@@ -376,15 +389,17 @@ async def _auditar(
     n_filas: int | None,
     duracion_ms: int,
     error: str | None,
-) -> None:
+) -> bool:
+    """Deja rastro de la llamada; ``False`` si no se pudo escribir."""
     # Blindado frente a la cancelación: si el cliente corta a mitad de la
     # llamada, el recorte JSON y la escritura de auditoría se ejecutan fuera del
     # event loop igualmente.
     with anyio.CancelScope(shield=True):
-        await anyio.to_thread.run_sync(
+        auditada = await anyio.to_thread.run_sync(
             _auditar_sync, nombre, user_id, argumentos, n_filas, duracion_ms, error
         )
     log.info("mcp_tool", tool=nombre, user_id=user_id, duracion_ms=duracion_ms, ok=error is None)
+    return auditada
 
 
 class SalidaFueraDeEsquema(Exception):
@@ -392,7 +407,7 @@ class SalidaFueraDeEsquema(Exception):
 
 
 def _validar_salida(validador: TypeAdapter[object], resultado: Mapping[str, JSONValue]) -> None:
-    # La misma comprobación que hará el SDK, pero antes de auditar: así el fallo queda en audit_log.
+    # La misma comprobación que hará el SDK, pero antes de auditar: así el fallo queda registrado.
     try:
         validador.validate_python(resultado)
     except ValidationError as exc:
@@ -469,6 +484,7 @@ def herramienta(
         n_filas: int | None = None
         error: str | None = None
         outcome = "ok"
+        respuesta: CallToolResult | None = None
         try:
             argumentos = dict(firma.bind(*args, **kwargs).arguments)
             user_id = _usuario()
@@ -511,9 +527,18 @@ def herramienta(
         finally:
             duracion_s = time.perf_counter() - inicio
             duracion_ms = int(duracion_s * 1000)
+            auditada = await _auditar(nombre, user_id, argumentos, n_filas, duracion_ms, error)
+            # También con error: el de Postgres puede citar el valor de una celda.
+            responde = respuesta is not None or error is not None
+            sin_rastro = not auditada and responde and perfil == "admin"
+            if sin_rastro:
+                outcome = "audit_failed"
             mcp_tool_calls_total.labels(tool=nombre, outcome=outcome).inc()
             mcp_tool_duration_seconds.labels(tool=nombre).observe(duracion_s)
-            await _auditar(nombre, user_id, argumentos, n_filas, duracion_ms, error)
+            if sin_rastro:
+                # El acceso de administración ve los datos de todos los clientes: sin
+                # rastro no hay respuesta (ADR-039). Sustituye al `return` de arriba.
+                raise ToolError(ERROR_SIN_RASTRO)
 
     # El SDK lee la firma con `inspect.signature(..., eval_str=True)`: se le da
     # la de `fn` ya evaluada (sus módulos usan `from __future__ import

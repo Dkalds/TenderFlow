@@ -215,8 +215,7 @@ def test_revisiones_aplicadas_abre_una_conexion_nullpool_y_la_cierra_siempre(
         contexto.configure.assert_called_once_with("conexion")
 
     crear_motor.assert_called_once()
-    # Dialecto psycopg v3 explícito: "postgresql://" resolvería a psycopg2,
-    # que el proyecto no instala.
+    # Dialecto psycopg v3 explícito, sin depender del defecto de SQLAlchemy.
     assert (
         crear_motor.call_args.args
         == (

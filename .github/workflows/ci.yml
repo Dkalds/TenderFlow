@@ -15,9 +15,10 @@ env:
   # `uv` instala los lockfiles en vez de `pip`: descarga en paralelo y no
   # necesita la caché de pip. `cache: pip` queda solo en `audit`, porque
   # `pip-audit` resuelve con pip. No se añade a un job con pocas dependencias
-  # (bandit): la clave sale de los requirements, la comparten los demás
-  # workflows, y la dejaría guardada casi vacía para todos.
-  UV_VERSION: "0.11.32"
+  # (bandit): la clave sale de los requirements, es la misma para todos los
+  # workflows, y se la dejaría guardada casi vacía a `audit`. La misma versión
+  # va en .github/actions/preparar-python, para los demás workflows.
+  UV_VERSION: "0.13.17"
   # Instala en el Python de `setup-python`, sin entorno virtual.
   UV_SYSTEM_PYTHON: "1"
 

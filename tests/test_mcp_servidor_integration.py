@@ -127,7 +127,7 @@ def admin(http: TestClient) -> Admin:
 def _auditoria(accion: str) -> list[tuple[int | None, dict[str, Any]]]:
     with connect_read() as c:
         filas = c.execute(
-            "SELECT user_id, detail FROM audit_log WHERE action = %s ORDER BY id", (accion,)
+            "SELECT user_id, detail FROM mcp_audit_log WHERE action = %s ORDER BY id", (accion,)
         ).fetchall()
     return [(f[0], json.loads(f[1])) for f in filas]
 
@@ -178,12 +178,13 @@ def test_initialize_trae_instrucciones_sin_el_glosario(admin: Admin) -> None:
     assert r.status_code == 202
 
 
-def test_lista_las_seis_tools_de_solo_lectura(admin: Admin) -> None:
+def test_lista_las_siete_tools_de_solo_lectura(admin: Admin) -> None:
     tools = {t["name"]: t for t in admin.rpc("tools/list")["tools"]}
     assert set(tools) == {
         "describir_esquema",
         "describir_tabla",
         "consultar_sql",
+        "consultar_sql_clientes",
         "buscar_licitaciones",
         "buscar_en_pliegos",
         "ficha_licitacion",
@@ -214,6 +215,7 @@ def test_las_salidas_reales_casan_con_su_output_schema(admin: Admin) -> None:
         "describir_esquema": {},
         "describir_tabla": {"tabla": "licitaciones"},
         "consultar_sql": {"sql": "SELECT 1 AS uno"},
+        "consultar_sql_clientes": {"sql": "SELECT id FROM users", "motivo": "listar usuarios"},
         "buscar_licitaciones": {"texto": "SAP"},
         "buscar_en_pliegos": {"pregunta": "penalidades"},
         "ficha_licitacion": {"id_externo": "EXP-SAL-1"},
@@ -244,6 +246,22 @@ def test_consultar_sql_solo_plan_devuelve_explain(admin: Admin) -> None:
     datos = admin.salida("consultar_sql", sql="SELECT count(*) FROM licitaciones", solo_plan=True)
     assert datos["columnas"] == ["plan"]
     assert datos["n_filas"] >= 1
+
+
+def test_los_datos_de_cliente_solo_salen_por_su_tool_y_con_motivo(admin: Admin) -> None:
+    """Por la de mercado, ``42501``; por la suya salen, y la auditoría guarda el porqué."""
+    sql = "SELECT id FROM users"
+
+    for solo_plan in (False, True):
+        negada = admin.error("consultar_sql", sql=sql, solo_plan=solo_plan)
+        assert "42501" in negada and "consultar_sql_clientes" in negada
+    assert "motivo" in admin.error("consultar_sql_clientes", sql=sql)
+
+    args = {"sql": sql, "motivo": "qué usuarios hay"}
+    assert admin.salida("consultar_sql_clientes", **args)["filas"] == [[admin.user_id]]
+    _, (user_id, detalle) = _auditoria("mcp.consultar_sql_clientes")
+    assert user_id == admin.user_id
+    assert detalle["args"] == {**args, "solo_plan": False}
 
 
 def test_consultar_sql_de_escritura_es_error_de_tool(admin: Admin) -> None:

@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from db.audit import registrar_mcp
 from db.database import connect, now_utc_iso
 from db.notifications import mark_all_read
 from db.repositories.user_profiles import upsert_user_profile
@@ -100,6 +101,15 @@ def test_export_audit_log():
     )
     assert [f["action"] for f in gdpr.export_audit_log("hash1")] == ["login"]
     assert gdpr.export_audit_log("nope") == []
+
+
+def test_el_export_lleva_las_llamadas_al_mcp_de_la_persona_y_de_nadie_mas(titular):
+    yo, otra = titular[0], crear_usuario("otra-mcp@example.test")
+    registrar_mcp(f"user:{yo}", "mcp.consultar_sql", "{}", user_id=yo)
+    registrar_mcp(f"user:{otra}", "mcp.ficha_licitacion", "{}", user_id=otra)
+
+    filas = gdpr.export_account_data(yo)["auditoria_mcp"]
+    assert [f["action"] for f in filas] == ["mcp.consultar_sql"]
 
 
 @pytest.mark.parametrize("con_clave", [True, False], ids=["clave_de_api", "sesion"])

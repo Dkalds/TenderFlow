@@ -238,8 +238,9 @@ class TestHistorial:
         necesita más cifras de las que float4 guarda: uno redondo no ejercitaría nada.
         """
         with connect() as c:
-            # La vista selecciona `importe` y bloquea el ALTER; aquí no se mira.
+            # Las vistas seleccionan `importe` y bloquean el ALTER; aquí no se miran.
             c.execute("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
+            c.execute("DROP VIEW IF EXISTS licitaciones_unicas")
             c.execute("ALTER TABLE licitaciones ALTER COLUMN importe TYPE real")
         campos: dict[str, Any] = {
             "duracion_valor": 1.5,

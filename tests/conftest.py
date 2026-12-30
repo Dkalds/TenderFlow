@@ -1494,6 +1494,7 @@ def rol_mcp(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) ->
     from urllib.parse import quote, urlsplit, urlunsplit
 
     from db.consulta_libre import cerrar_pool_mcp
+    from db.mcp_rol import rol_clientes
     from mcp_server.catalogo import sentencias_grants, sentencias_rol
 
     db_mod, _ = tmp_db
@@ -1524,8 +1525,9 @@ def rol_mcp(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) ->
     finally:
         cerrar_pool_mcp()
         with db_mod.connect() as c:
-            c.execute(f'DROP OWNED BY "{rol}"')
-            c.execute(f'DROP ROLE IF EXISTS "{rol}"')
+            for r in (rol_clientes(rol), rol):
+                c.execute(f'DROP OWNED BY "{r}"')
+                c.execute(f'DROP ROLE IF EXISTS "{r}"')
 
 
 @pytest.fixture()

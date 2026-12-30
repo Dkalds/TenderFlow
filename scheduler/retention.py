@@ -34,6 +34,7 @@ log = get_logger(__name__)
 COLUMNA_FECHA: dict[str, str] = {
     "extraction_runs": "started_at",
     "audit_log": "created_at",
+    "mcp_audit_log": "created_at",
     "licitaciones_history": "captured_at",
     "access_log": "logged_in_at",
     "idempotency_keys": "created_at",
@@ -102,6 +103,12 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el "
         "medio, y la purga firma un ancla para que la cadena siga verificando. En "
         "producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`).",
+    ),
+    ReglaRetencion(
+        "mcp_audit_log",
+        "RETENTION_AUDIT_LOG_DAYS",
+        "Quién consultó qué por el MCP, en una cadena propia. Misma finalidad, mismo "
+        "plazo y misma purga anclada que `audit_log`.",
     ),
     ReglaRetencion(
         "failed_extractions",
@@ -293,6 +300,8 @@ def run_retention(
         # fila que cumpla el plazo (hacia el 2027-01-16).
         log.info("retention.audit_log_delegada_en_la_api", days=dias["audit_log"])
         dias["audit_log"] = 0
+    # La cadena del MCP lleva el plazo de la general, también con override o delegada.
+    dias["mcp_audit_log"] = dias["audit_log"]
 
     # Un plazo de 0 días no purga la tabla (lo decide `purgar_por_fecha`).
     results = purgar_por_fecha(

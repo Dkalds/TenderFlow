@@ -331,7 +331,7 @@ def limiter(monkeypatch: pytest.MonkeyPatch) -> _LimiterFalso:
 def auditado(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
     filas: list[tuple[str, dict[str, Any]]] = []
     monkeypatch.setattr(
-        modulo_proveedor, "log_action", lambda *a, **_: filas.append((a[2], json.loads(a[3])))
+        modulo_proveedor, "registrar_mcp", lambda *a, **_: filas.append((a[1], json.loads(a[2])))
     )
     return filas
 
@@ -480,7 +480,7 @@ async def test_la_llamada_corre_dentro_de_la_organizacion_del_token(
     assert accion == "mcp.mi_agenda"
     assert detalle["organization_id"] == ACME and detalle["perfil"] == "cliente"
     assert detalle["client_id"] == "c-1" and detalle["n_filas"] == 2
-    # El texto libre no llega a `audit_log`, que se lee desde el MCP de administración.
+    # El texto libre no llega a `mcp_audit_log`, que se lee desde el MCP de administración.
     assert detalle["args"] == {"texto": "[24 caracteres]", "limite": 3}
 
 

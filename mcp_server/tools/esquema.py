@@ -39,7 +39,7 @@ from mcp_server.tools.consulta import SalidaConsulta
 #: TTL (segundos) de la caché en memoria para metadatos del esquema y ``reltuples``.
 TTL_CACHE_ESQUEMA_S = 300.0
 _cache_lock = threading.Lock()
-_cache_filas: dict[str, tuple[float, dict[str, int]]] = {}
+_cache_filas: dict[str, tuple[float, dict[str, int | None]]] = {}
 _cache_tabla: dict[
     tuple[str, str],
     tuple[float, list[dict[str, str | bool]], list[dict[str, str]], list[dict[str, object]]],
@@ -56,7 +56,8 @@ def limpiar_cache_esquema() -> None:
 class _Tabla(TypedDict):
     tabla: str
     descripcion: str
-    filas_aprox: int
+    filas_aprox: int | None
+    de_cliente: NotRequired[bool]
 
 
 class _Dominio(TypedDict):
@@ -124,7 +125,10 @@ def describir_esquema(
     """Mapa de la base de datos: tablas visibles por dominio, más el glosario de negocio.
 
     Llámala antes de escribir SQL. Cada tabla trae una línea de descripción y
-    sus filas aproximadas (``filas_aprox``, de las estadísticas de Postgres).
+    sus filas aproximadas (``filas_aprox``, de las estadísticas de Postgres;
+    ``null`` = no se sabe, no que esté vacía: cuéntalas con SQL). Las que llevan
+    ``de_cliente: true`` son de clientes, usuarios o auditoría: solo las lee
+    ``consultar_sql_clientes``.
     El ``glosario`` explica las trampas del dominio: qué fila contar cuando una
     licitación llega por varias fuentes, qué base lleva cada importe, los
     valores de ``estado``, las claves de unión y ejemplos de SQL válidos. Si
@@ -137,7 +141,7 @@ def describir_esquema(
     visibles = tablas_visibles()
     clave_bd = mcp_database_url()
     ahora = time.monotonic()
-    filas: dict[str, int] | None = None
+    filas: dict[str, int | None] | None = None
     with _cache_lock:
         cacheado = _cache_filas.get(clave_bd)
         if cacheado is not None and cacheado[0] > ahora:
@@ -149,7 +153,12 @@ def describir_esquema(
     dominios: list[JSONValue] = []
     for dominio in DOMINIOS:
         tablas: list[JSONValue] = [
-            {"tabla": e.tabla, "descripcion": e.descripcion, "filas_aprox": filas.get(e.tabla, 0)}
+            {
+                "tabla": e.tabla,
+                "descripcion": e.descripcion,
+                "filas_aprox": filas.get(e.tabla),
+                **({"de_cliente": True} if e.de_cliente else {}),
+            }
             for e in visibles
             if e.dominio == dominio
         ]
@@ -172,16 +181,16 @@ def describir_tabla(
         bool,
         Field(
             description=(
-                "Si es true (por defecto), devuelve 3 filas de ejemplo de la tabla. "
-                "Pásalo a false si solo necesitas columnas, claves foráneas e índices."
+                "Si es true (por defecto), devuelve 3 filas de ejemplo de la tabla, salvo en "
+                "las de cliente. Pásalo a false si solo necesitas columnas, claves foráneas e índices."
             )
         ),
     ] = True,
 ) -> dict[str, JSONValue]:
     """Columnas, claves foráneas, índices y (opcional) 3 filas de ejemplo de una tabla visible.
 
-    Úsala para saber qué columnas puede leer ``consultar_sql`` en una tabla,
-    cómo se une con otras y qué índices (btree, GIN, trigram) aceleran los
+    Úsala para saber qué columnas puede leer ``consultar_sql`` en una tabla (o
+    ``consultar_sql_clientes``, si es de cliente: de esas nunca enseña filas), cómo se une con otras y qué índices (btree, GIN, trigram) aceleran los
     filtros. Solo se muestran las columnas visibles para el MCP (las sensibles
     no aparecen) y solo las claves foráneas e índices sobre columnas visibles.
 
@@ -208,6 +217,8 @@ def describir_tabla(
     excluidas = (
         entrada.columnas_excluidas if entrada.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS else ()
     )
+    # Las filas de un cliente solo salen por consultar_sql_clientes.
+    incluir_ejemplo = incluir_ejemplo and not entrada.de_cliente
     clave_cache = (mcp_database_url(), entrada.tabla)
     ahora = time.monotonic()
     meta_cacheada: (
@@ -230,6 +241,7 @@ def describir_tabla(
             columnas_permitidas=permitidas,
             columnas_excluidas=excluidas,
             incluir_ejemplo=incluir_ejemplo,
+            clientes=entrada.de_cliente,
         )
         with _cache_lock:
             _cache_tabla[clave_cache] = (

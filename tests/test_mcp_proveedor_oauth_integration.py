@@ -50,7 +50,7 @@ async def flujo(admin: int) -> Flujo:
 def _auditoria() -> list[tuple[str, int | None, str]]:
     with connect_read() as c:
         filas = c.execute(
-            "SELECT action, user_id, detail FROM audit_log WHERE action LIKE 'mcp.%%' ORDER BY id"
+            "SELECT action, user_id, detail FROM mcp_audit_log ORDER BY id"
         ).fetchall()
     return [(f[0], f[1], f[2]) for f in filas]
 

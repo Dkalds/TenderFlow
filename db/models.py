@@ -38,7 +38,7 @@ from sqlalchemy import (
     Table,
     Text,
 )
-from sqlalchemy.dialects import postgresql as _pg_dialect
+from sqlalchemy.dialects.postgresql import psycopg2 as _pg_dialect
 from sqlalchemy.sql import ClauseElement
 
 metadata = MetaData()
@@ -109,6 +109,8 @@ licitaciones = Table(
     # (`shared/identidad_placsp.py`). NULL en lo anterior a v163 y en las
     # fuentes que no lo publican.
     Column("organo_ref_fuente", Text),
+    # Qué base lleva `importe`: sin_iva, con_iva o desconocido (ADR-032).
+    Column("importe_tipo", Text),
 )
 
 # ---------------------------------------------------------------------------
@@ -195,10 +197,11 @@ etiquetas_aplicadas = Table(
 # Compiler helper
 # ---------------------------------------------------------------------------
 
-# Dialecto Postgres con paramstyle posicional (`%s`), el de psycopg3. Antes
-# compilaba con el dialecto **SQLite**: emitía `?` —que el shim retirado
-# traducía en runtime— y, más grave, generaba SQL con la gramática del motor
-# equivocado contra una base Postgres.
+# Dialecto Postgres con paramstyle posicional (`%s`), el de psycopg3. Se nombra
+# el de psycopg2 aunque el driver sea psycopg 3 y aquí solo se compile texto: el
+# de psycopg 3, que es el defecto desde SQLAlchemy 2.1, añade casts según el tipo
+# del valor (`%s::VARCHAR` para un `str`), y las fechas llegan como texto y se
+# comparan también con las sombras `timestamptz`.
 _DIALECT = _pg_dialect.dialect(paramstyle="format")  # type: ignore[no-untyped-call]  # SQLAlchemy no anota el __init__ del dialecto; el valor sí es un Dialect
 
 

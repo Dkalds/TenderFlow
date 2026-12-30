@@ -1,13 +1,12 @@
 """`get_by_id` nombra sus columnas y no se deja fuera nada que lean sus consumidores.
 
-La fila entera solo la quiere la herramienta MCP `ficha_licitacion`, por
-`get_fila_completa`.
+La herramienta MCP `ficha_licitacion` tiene su propia lista cerrada, por `get_anuncio`.
 """
 
 from __future__ import annotations
 
 from api.routes.licitaciones.modelos import LicitacionDetail
-from db.repositories.licitaciones import _COLS_DETALLE, LicitacionRepository
+from db.repositories.licitaciones import _COLS_ANUNCIO, _COLS_DETALLE, LicitacionRepository
 from services.rag.context import _PRIMARY_DOC_FIELDS
 from tests.escenarios import sembrar_licitacion
 
@@ -42,16 +41,26 @@ def test_la_proyeccion_cubre_las_columnas_de_la_ficha_y_del_resto(db) -> None:
     assert pedidas <= set(_COLS_DETALLE) <= columnas
 
 
-def test_la_ficha_trae_su_proyeccion_y_la_fila_completa_todas_las_columnas(db) -> None:
+#: Trazas del pipeline: no salen por la ficha del MCP.
+# fmt: off
+_DEL_PIPELINE = {
+    "raw_keywords", "filter_version", "classifier_model_version", "inclusion_reason",
+    "analysis_universe", "ml_proba", "search_vector",
+}
+# fmt: on
+
+
+def test_la_ficha_y_el_anuncio_traen_su_lista_cerrada(db) -> None:
     sembrar_licitacion("PROY-1", "Proyección", peso_precio_pct=60, ml_proba=0.9)
     repo = LicitacionRepository()
 
     ficha = repo.get_by_id("PROY-1")
-    completa = repo.get_fila_completa("PROY-1")
+    anuncio = repo.get_anuncio("PROY-1")
 
-    assert ficha is not None and completa is not None
+    assert ficha is not None and anuncio is not None
     assert list(ficha) == list(_COLS_DETALLE)
     assert ficha["peso_precio_pct"] == 60
     assert "ml_proba" not in ficha
-    assert set(completa) == _columnas(db)
-    assert repo.get_fila_completa("NO-EXISTE") is None
+    assert list(anuncio) == list(_COLS_ANUNCIO)
+    assert set(_COLS_ANUNCIO) <= _columnas(db) - _DEL_PIPELINE
+    assert repo.get_anuncio("NO-EXISTE") is None
