@@ -34,19 +34,24 @@ from shared.dto import Asunto, Ficha, PreguntaIn, RespuestaInvestigador
 log = get_logger(__name__)
 
 PLAZO_IA_S = 20.0
+_PLAZO_SIN_RAZONAR_S = 8.0
 _MAX_MOTIVO = 300
 
 _INSTRUCCIONES = """\
 Traduces la pregunta de una persona sobre licitaciones públicas españolas a UNA herramienta.
 Hoy es {hoy}.
+- Rellena solo los filtros que pida; los demás, ni los pongas.
 - Si nombra un ministerio o un sector como comprador, usa ministerio o sector; si nombra un \
 organismo, organos. «Universidades» es organos: universidad, universitat, politécnica.
-- En empresas, añade sus nombres anteriores y sus marcas.
-- Fecha sin concretar: adjudicación si habla de ganar, adjudicar o baja; publicación en lo demás.
+- Quien compra, licita o gasta es un organismo, aunque sea una empresa pública (ADIF, Correos). \
+empresas es solo quien gana; añade sus nombres anteriores y sus marcas.
+- Un año o un periodo sin decir de qué: adjudicada_desde y adjudicada_hasta si pregunta por \
+ganar, adjudicar, gastar o la baja («baja media este año»); publicada_desde y publicada_hasta en \
+lo demás, anuladas incluidas. Si compara años, van del primero al último.
 - Si hay una ficha vigente, es lo que la persona tiene en pantalla: parte de ella y cambia solo \
 lo que pide. Lo que falte en ella lo quitó a propósito: no lo repongas aunque salga en frases \
 anteriores.
-- Solo se publican los ganadores: ofertas perdedoras y salarios son sin_datos.
+- No se publican las ofertas perdedoras ni lo que una empresa paga a sus empleados: sin_datos.
 - No sustituyas lo que no puedas filtrar por otra cosa: usa no_cubierto.
 Tecnologías: {tecnologias}."""
 
@@ -98,18 +103,40 @@ def traducir(pregunta: PreguntaIn, *, hoy: date) -> Traduccion:
         return Traduccion("resultado", ficha=recordada, de_cache=True)
 
     inicio = time.monotonic()
-    try:
-        eleccion = elegir_herramienta(system, mensajes, herramientas, plazo_s=PLAZO_IA_S)
-        traduccion = _interpretar(eleccion, lista)
-    except LLMBudgetExceeded:
-        traduccion = Traduccion("palabras", motivo="presupuesto")
-    except SinEleccion as exc:
-        log.warning("investigador.sin_eleccion", causa=exc.motivo)
-        traduccion = Traduccion("palabras", motivo="ia_no_disponible")
+    traduccion = _consultar_ia(system, mensajes, herramientas, lista)
     if traduccion.ficha is not None:
         with _cerrojo:
             _fichas[clave] = traduccion.ficha
     return replace(traduccion, ms_ia=int((time.monotonic() - inicio) * 1000))
+
+
+def _consultar_ia(
+    system: str, mensajes: list[ChatMessage], herramientas: list[Herramienta], lista: list[str]
+) -> Traduccion:
+    """Primero sin razonar: tarda 2 s y no 8. Lo que no sea válido se repite razonando; lo
+    que no contesta, igual: los cortes del proveedor suelen ser de una sola petición."""
+    limite = time.monotonic() + PLAZO_IA_S
+    nada = Traduccion("palabras", motivo="ia_no_disponible")
+    razonar = False
+    for primero in (True, False):
+        plazo_s = _PLAZO_SIN_RAZONAR_S if primero else limite - time.monotonic()
+        try:
+            eleccion = elegir_herramienta(
+                system, mensajes, herramientas, plazo_s=plazo_s, razonar=razonar
+            )
+        except LLMBudgetExceeded:
+            return Traduccion("palabras", motivo="presupuesto")
+        except SinEleccion as exc:
+            log.warning("investigador.sin_eleccion", causa=exc.motivo, razonar=razonar)
+            if exc.motivo == "proveedor":
+                return nada
+            razonar = exc.motivo != "plazo"
+            continue
+        traduccion = _interpretar(eleccion, lista)
+        if traduccion.salida != "palabras":
+            return traduccion
+        razonar = True
+    return nada
 
 
 def _es_atajo(frase: str, *, sigue: bool) -> bool:
@@ -144,7 +171,8 @@ def _herramientas(lista_ministerios: list[str]) -> list[Herramienta]:
         ),
         Herramienta(
             "sin_datos",
-            "Lo que se pide no se publica, así que no está en la base.",
+            "Lo que se pide no se publica, así que no está en la base: ofertas que no ganaron, "
+            "sueldos de una empresa.",
             {"type": "object", "properties": {"motivo": motivo}, "required": ["motivo"]},
         ),
         Herramienta(
@@ -189,7 +217,7 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         return Traduccion("no_cubierto", motivo=_texto(argumentos.get("que")), asunto=asunto)
     ficha = None
     try:
-        ficha = Ficha.model_validate(argumentos)
+        ficha = Ficha.model_validate({k: _sin_envolver(v) for k, v in argumentos.items()})
     except ValidationError as exc:
         # Ni el mensaje, que repite el valor, ni un campo inventado: los escribe la IA.
         campos = sorted({str(x) for e in exc.errors() for x in e["loc"]} & set(Ficha.model_fields))
@@ -202,6 +230,16 @@ def _interpretar(eleccion: Eleccion, lista_ministerios: list[str]) -> Traduccion
         log.warning("investigador.ficha_invalida", campos=["ministerio"], tipos=["enum"])
         return Traduccion("palabras", motivo="ia_no_disponible")
     return Traduccion("resultado", ficha=ficha)
+
+
+def _sin_envolver(valor: object) -> object:
+    """Sin razonar, la IA mete a veces el JSON dentro de una cadena: ``'"listado"'``."""
+    if isinstance(valor, str) and valor.startswith(('"', "[")):
+        try:
+            return json.loads(valor)
+        except ValueError:
+            pass
+    return valor
 
 
 def _texto(valor: object) -> str | None:

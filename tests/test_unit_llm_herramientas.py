@@ -93,19 +93,26 @@ def sdk(monkeypatch: pytest.MonkeyPatch, guardia: _Guardia) -> _Sdk:
     return falso
 
 
-def _elegir(plazo_s: float = 20) -> Eleccion:
+def _elegir(plazo_s: float = 20, *, razonar: bool = False) -> Eleccion:
     mensajes = [{"role": "user", "content": FRASE}]
-    return elegir_herramienta("Eres…", mensajes, [BUSCAR], plazo_s=plazo_s)  # type: ignore[arg-type]  # literal de TypedDict
+    return elegir_herramienta(
+        "Eres…",
+        mensajes,  # type: ignore[arg-type]  # literal de TypedDict
+        [BUSCAR],
+        plazo_s=plazo_s,
+        razonar=razonar,
+    )
 
 
-def test_devuelve_la_eleccion_y_manda_razonar(sdk: _Sdk) -> None:
+@pytest.mark.parametrize("razonar", [False, True])
+def test_devuelve_la_eleccion_y_razona_si_se_pide(sdk: _Sdk, razonar: bool) -> None:
     sdk.cola = [_respuesta(argumentos='{"baja_min": 20}')]
-    assert _elegir() == Eleccion("buscar", {"baja_min": 20})
+    assert _elegir(razonar=razonar) == Eleccion("buscar", {"baja_min": 20})
     [peticion] = sdk.peticiones
     assert peticion["model"] == SUPER
     assert peticion["temperature"] == 0
     assert peticion["tool_choice"] == "auto"
-    assert peticion["extra_body"] == {"chat_template_kwargs": {"thinking": True}}
+    assert peticion["extra_body"] == {"chat_template_kwargs": {"thinking": razonar}}
     assert peticion["messages"] == [
         {"role": "system", "content": "Eres…"},
         {"role": "user", "content": FRASE},

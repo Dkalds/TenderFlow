@@ -15,6 +15,9 @@ describe("AmbitoIntro", () => {
     expect(franja()).not.toHaveTextContent(/dirección de la página/);
     // A 375 px empujaría la primera ficha del Radar fuera de la pantalla (`e2e/responsive.spec.ts`).
     expect(franja()).toHaveClass("hidden", "md:flex");
+    // Se retira mientras los primeros pasos del Resumen explican el ámbito; el `data-slot`
+    // lo fija `resumen/_components/__tests__/primeros-pasos.test.tsx`.
+    expect(franja()).toHaveClass("[body:has([data-slot=ambito-en-pasos])_&]:hidden");
   });
 
   it("al cerrarla desaparece y no vuelve en otra visita", () => {

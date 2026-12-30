@@ -83,5 +83,9 @@ describe("ParaTi", () => {
     signals = { ...signals, afinidad_origen: "ninguno" };
     rerender(<ParaTi />);
     expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+
+    // Si ya lo pide un paso de la banda de inicio, aquí no se repite.
+    rerender(<ParaTi avisarSinPerfil={false} />);
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).toBeNull();
   });
 });

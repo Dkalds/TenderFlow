@@ -144,6 +144,15 @@ describe("RendimientoView · contenido", () => {
     expect(screen.queryByText("Calidad del Radar")).not.toBeInTheDocument();
   });
 
+  it("con un periodo elegido, cero no se cuenta como que no hay ninguna", () => {
+    irA("/oportunidades?vista=rendimiento&periodo=12m");
+    backend.data = { ...METRICS, pursuits_identified: 0, pursuits_submitted: 0, pursuits_won: 0 };
+    render(<Vista />);
+
+    expect(screen.getByText("Ninguna oportunidad en este periodo")).toBeInTheDocument();
+    expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+
   it("el reparto por trimestre vive aquí, con los supuestos con los que se ponderó", () => {
     // Es la única pantalla que lo pinta (Dirección enlaza aquí): la ve
     // cualquier miembro, no solo un owner o un admin.

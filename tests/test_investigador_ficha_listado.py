@@ -127,6 +127,21 @@ def test_organo_por_su_cadena() -> None:
     assert _ids(organos=["universidad de vigo"]) == {"rectorado"}
 
 
+def test_universidad_no_es_el_ministerio_de_universidades() -> None:
+    cadenas = {
+        "rectorado": "UNIVERSIDADES",
+        "rectorat": "Universitats",
+        "csic": "Ministerio de Ciencia, Innovación y Universidades",
+        "recerca": "Departament de Recerca i Universitats",
+    }
+    for id_, nombre in cadenas.items():
+        organismo(id_, nombre)
+        contrato(id_, organo_contratacion="Gerencia", organo_ref_fuente=id_)
+    contrato("vigo", organo_contratacion="Universidade de Vigo")
+    assert _ids(organos=["universidad"]) == {"rectorado", "rectorat", "vigo"}
+    assert _ids(organos=[cadenas["csic"]]) == {"csic"}
+
+
 def test_nombre_publicado_o_canonico() -> None:
     contrato("everis", adjudicaciones=[{"nombre": "EVERIS SPAIN, S.L."}])
     contrato("otra", adjudicaciones=[{"nombre": "ACME SL"}])
@@ -291,6 +306,24 @@ def test_texto_con_su_plural_catalan() -> None:
     contrato("escaners", titulo="Compra d'escàners")
     for palabra, id_ in (("web", "webs"), ("servidor", "servidors"), ("escáner", "escaners")):
         assert _ids(texto=[palabra]) == {id_}
+
+
+def test_texto_con_cifras_da_igual_como_se_separe() -> None:
+    for n, escrito in enumerate(("S/4HANA", "S/4 HANA", "S4/HANA", "S4HANA", "S/4-HANA")):
+        contrato(f"s{n}", titulo=f"Migración a {escrito}")
+    contrato("hana", titulo="Base de datos HANA")
+    contrato("cs4", titulo="Licencias CS4 y HANA")
+    todos = {f"s{n}" for n in range(5)}
+    assert _ids(texto=["S/4HANA"]) == _ids(texto=["s4 hana"]) == todos
+    contrato("office", titulo="Licencias de Office365")
+    assert _ids(texto=["Office 365"]) == {"office"}
+    # Entre dos cifras el separador sí distingue.
+    contrato("iso", titulo="Certificado ISO 270012")
+    assert _ids(texto=["27001-2"]) == set()
+    # Una letra suelta delante de una cifra es texto corriente.
+    contrato("a3", titulo="Impresoras A3")
+    contrato("plazo", titulo="Mantenimiento de 1 a 3 años")
+    assert _ids(texto=["A3"]) == {"a3"}
 
 
 def test_sin_filtros_no_rompe() -> None:

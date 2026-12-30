@@ -21,7 +21,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Pencil, Trash2, X } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PanelError } from "@/components/console/panel";
+import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
@@ -57,7 +57,11 @@ export default function FichaCuentaPage() {
     return (
       <div className="grid h-full place-items-center p-10">
         <h1 className="sr-only">Cuenta</h1>
-        <PanelError title="Esa cuenta no existe" message="El enlace no es de ninguna cuenta." />
+        <PanelError
+          title="Esa cuenta no existe"
+          message="El enlace no es de ninguna cuenta."
+          action={<EnlaceIr href="/cuentas">Volver a Cuentas</EnlaceIr>}
+        />
       </div>
     );
   }
@@ -73,6 +77,7 @@ export default function FichaCuentaPage() {
           error={error}
           message={error ? undefined : "No existe o ya no está disponible."}
           onRetry={() => void refetch()}
+          action={<EnlaceIr href="/cuentas">Volver a Cuentas</EnlaceIr>}
         />
       </div>
     );

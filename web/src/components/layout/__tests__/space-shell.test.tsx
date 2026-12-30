@@ -92,8 +92,8 @@ describe("SpaceShell", () => {
   it("el nombre del espacio manda como única cabecera, con su descripción y las acciones de la pantalla", () => {
     montar({ actions: <button>Exportar</button> });
     const titulo = screen.getByRole("heading", { level: 1, name: "Mercado" });
-    // La display solo a partir de 15 px (decisión D1), y por encima de los
-    // títulos de panel (15 px): si no, la pantalla no tiene titular.
+    // La display solo a partir de 16 px (decisión D1), y por encima de los
+    // títulos de panel (16 px): si no, la pantalla no tiene titular.
     expect(titulo).toHaveClass("font-display", "text-tf-title", "md:text-tf-display", "font-semibold");
     expect(titulo.className).not.toMatch(/text-\[/);
     expect(screen.getByText(mercado.description)).toHaveClass("text-tf-body", "text-muted-foreground");

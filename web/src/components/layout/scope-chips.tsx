@@ -21,7 +21,7 @@ export function ScopeChip({ chip }: { chip: Chip }) {
     // La clave y la «×» iban con `opacity-60`/`opacity-50` sobre el tinte del
     // chip: 2,4:1, y la «×» medía 8×13 px. Ahora son tinta plena y la «×»
     // ocupa 24×24 (WCAG 2.5.8), con el margen negativo para que el chip no
-    // crezca. La clave va en frase y en sans, a 11 px, y el valor a 12 px en
+    // crezca. La clave va en frase y en sans, a 12 px, y el valor a 13 px en
     // medio: la jerarquía la da el peso, no una versal en mono. Con el dedo, la
     // «×» recibe el toque en 44 × 44 (`diana-tactil`) sin agrandar el chip.
     <span className="border-primary-line bg-primary-selected text-primary inline-flex h-6.5 items-center gap-1.5 rounded-md border pr-0.5 pl-2">

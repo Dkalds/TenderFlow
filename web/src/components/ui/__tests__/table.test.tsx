@@ -47,7 +47,7 @@ describe("Table", () => {
     expect(cabecera.className).not.toMatch(/font-mono|text-\[/);
   });
 
-  it("la cabecera de columna es la única versal: sans, 11 px y un tracking corto", () => {
+  it("la cabecera de columna es la única versal: sans, 12 px y un tracking corto", () => {
     expect(CABECERA_COLUMNA).toContain("uppercase");
     expect(CABECERA_COLUMNA).toContain("text-tf-micro");
     expect(CABECERA_COLUMNA).not.toContain("font-mono");

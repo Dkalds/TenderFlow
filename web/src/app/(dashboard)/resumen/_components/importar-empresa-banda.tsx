@@ -21,7 +21,8 @@ export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaR
   if (!hayPropuesta) return null;
 
   return (
-    <div className="border-divider bg-secondary flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2">
+    // Entre filetes y no en su caja: ya vive dentro del panel de primeros pasos.
+    <div className="border-divider-subtle flex flex-wrap items-center justify-between gap-2 border-y py-2">
       <div className="min-w-0 space-y-0.5">
         <p className="font-medium">¿Es tu organización? Importa este perfil en un paso</p>
         <p className="text-muted-foreground">
@@ -44,6 +45,8 @@ export function ImportarEmpresaBanda({ empresa, historial }: { empresa: EmpresaR
         <Button
           type="button"
           size="sm"
+          // El botón sólido de aquí es «Ver licitaciones», lo primero de CU-34.
+          variant="outline"
           disabled={importar.isPending}
           onClick={() =>
             importar.mutate(propuesta, {

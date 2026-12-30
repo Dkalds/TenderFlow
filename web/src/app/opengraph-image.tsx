@@ -29,9 +29,9 @@ export const contentType = "image/png";
 
 /* Bandas reales del scoring (Radar), en el hex de la paleta oscura. */
 const BANDAS = [
-  { nombre: "Caliente", color: "#F87E59" },
-  { nombre: "Atractiva", color: "#F7BF3B" },
-  { nombre: "Tibia", color: "#A7CD70" },
+  { nombre: "Caliente", color: "#80C1FA" },
+  { nombre: "Atractiva", color: "#5FA3F1" },
+  { nombre: "Tibia", color: "#779CC5" },
   { nombre: "Descarte", color: "#9CABAA" },
 ];
 

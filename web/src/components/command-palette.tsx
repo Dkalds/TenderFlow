@@ -63,7 +63,7 @@ const ICONO_TIPO: Record<TipoResultado, LucideIcon> = {
 
 /**
  * Piel de los grupos y de las filas de la paleta, una vez: el encabezado de
- * grupo es un rótulo de dato (sans a 11 px, en frase) y cada fila un destino.
+ * grupo es un rótulo de dato (sans a 12 px, en frase) y cada fila un destino.
  */
 const GRUPO =
   "px-1 text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-tf-micro [&_[cmdk-group-heading]]:font-medium";

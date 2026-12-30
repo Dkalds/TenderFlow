@@ -33,8 +33,8 @@
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
  * pino en oscuro, con el amarillo `--sol` solo para el sitio donde estás; y la
- * puntuación se pinta como la altitud (`--cota-*`, `--score-*`): bajo el nivel
- * del mar, llano, ladera y cumbre. Encima, una rampa semántica y una paleta de
+ * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
+ * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
  * series con el contraste medido. Si cambia la paleta, cambia también este
  * párrafo: un comentario que describe otra manda a buscar el token equivocado.
  */
@@ -98,14 +98,16 @@
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
 
-    /* La puntuación como altitud: relleno y tinta de la cota (`console/chip-banda.tsx`).
-     * De más a menos: cumbre, ladera, llano y bajo el nivel del mar. */
-    --cota-hot: 12 80% 44%;
+    /* La puntuación como profundidad: relleno y tinta de la cota (`console/chip-banda.tsx`).
+     * Un solo tono, y más intenso es mejor: fosa, mar abierto, orilla y arena. Ni
+     * verde (actuar), ni ámbar ni rojo (avisos y plazos): la rampa cálida que hubo
+     * hacía leer «Atractiva» como un aviso y «Tibia» como un acierto. */
+    --cota-hot: 218 72% 26%;
     --cota-hot-foreground: 0 0% 100%;
-    --cota-warm: 41 94% 60%;
-    --cota-warm-foreground: 30 70% 12%;
-    --cota-cold: 84 44% 74%;
-    --cota-cold-foreground: 96 60% 13%;
+    --cota-warm: 214 66% 44%;
+    --cota-warm-foreground: 0 0% 100%;
+    --cota-cold: 210 62% 84%;
+    --cota-cold-foreground: 218 72% 22%;
     --cota-skip: 176 10% 85%;
     --cota-skip-foreground: 176 12% 28%;
 
@@ -147,11 +149,11 @@
     --chart-9: 194 100% 32%;
     --chart-10: 352 66% 36%;
 
-    /* La altitud escrita: la banda como texto y como raya. Los mismos tonos que
-     * `--cota-*`, oscurecidos hasta pasar 4,5:1 sobre la fila activa. */
-    --score-hot: 12 82% 36%;
-    --score-warm: 36 96% 25%;
-    --score-cold: 92 62% 21%;
+    /* La profundidad escrita: la banda como texto y como raya. Los mismos tonos que
+     * `--cota-*`, ajustados hasta pasar 4,5:1 sobre la fila activa. */
+    --score-hot: 218 72% 26%;
+    --score-warm: 214 70% 38%;
+    --score-cold: 212 34% 39%;
     --score-skip: 190 10% 35%;
   }
 
@@ -187,10 +189,13 @@
     --input: 150 14% 70% / 0.28;
     --ring: 154 54% 56%;
 
-    /* Las dos cotas bajas se apagan en oscuro: un «Descarte» no puede ser lo que
-     * más brilla de la fila. Las altas valen igual en los dos temas. */
-    --cota-cold: 84 38% 30%;
-    --cota-cold-foreground: 84 60% 90%;
+    /* En oscuro la rampa se invierte: lo que más vale es lo que más brilla, y un
+     * «Descarte» se hunde en la tarjeta. */
+    --cota-hot: 208 92% 74%;
+    --cota-hot-foreground: 218 80% 10%;
+    --cota-warm: 214 62% 45%;
+    --cota-cold: 216 42% 26%;
+    --cota-cold-foreground: 210 60% 88%;
     --cota-skip: 176 10% 22%;
     --cota-skip-foreground: 176 10% 76%;
 
@@ -216,9 +221,9 @@
     --chart-9: 190 85% 38%;
     --chart-10: 356 60% 52%;
 
-    --score-hot: 14 92% 66%;
-    --score-warm: 42 92% 60%;
-    --score-cold: 84 48% 62%;
+    --score-hot: 208 92% 74%;
+    --score-warm: 212 84% 66%;
+    --score-cold: 212 40% 62%;
     --score-skip: 176 8% 64%;
   }
 }
@@ -381,14 +386,15 @@
  * Escala tipográfica — siete pasos, ningún medio píxel. Es la escala de toda la
  * consola: nada de `text-[Npx]`, que lo para `npm run lint`
  * (`restriccionesDeAspecto` en `oxlint.config.ts`), igual que la receta de
- * rótulo en mono versal. Nada por debajo de 11 px.
+ * rótulo en mono versal. Nada por debajo de 12 px. Hasta el 2026-12-30 los tres
+ * pasos bajos eran 11, 12 y 13, y dos tercios del texto del Radar iban a 11 o 12.
  *
  * | paso       | px | peso · tracking | para qué                                   |
  * | ---------- | -- | --------------- | ------------------------------------------ |
- * | tf-micro   | 11 | los del padre   | rótulo de dato, cabecera de columna, badge |
- * | tf-meta    | 12 | los del padre   | dato secundario, pista, botón `sm`         |
- * | tf-body    | 13 | los del padre   | cuerpo: filas, celdas, controles, párrafos |
- * | tf-lede    | 15 | 600 · -0.005em  | título de panel y de ficha lateral         |
+ * | tf-micro   | 12 | los del padre   | rótulo de dato, cabecera de columna, badge |
+ * | tf-meta    | 13 | los del padre   | dato secundario, pista, botón `sm`         |
+ * | tf-body    | 14 | los del padre   | cuerpo: filas, celdas, controles, párrafos |
+ * | tf-lede    | 16 | 600 · -0.005em  | título de panel y de ficha lateral         |
  * | tf-title   | 20 | 600 · -0.015em  | encabezado de ficha, cifra KPI             |
  * | tf-display | 26 | 650 · -0.02em   | título del espacio, cifra que manda        |
  * | tf-hero    | 32 | 650 · -0.02em   | titular de la puerta, cifra única          |
@@ -400,14 +406,14 @@
  * - `font-mono` (Geist Mono): solo identificadores y código — expediente o
  *   referencia, CPV, id externo, claves, hashes, `<code>`, `<kbd>` y atajos.
  *   Nunca cifras, importes, fechas ni palabras.
- * - `font-display` (Archivo en su corte ancho): titulares de 15 px o más y la
- *   cifra que manda en su bloque (KPI, cota). Por debajo de 15 px, sans: el
+ * - `font-display` (Archivo en su corte ancho): titulares de 16 px o más y la
+ *   cifra que manda en su bloque (KPI, cota). Por debajo de 16 px, sans: el
  *   corte ancho gasta sitio sin aportar jerarquía. La cota es la excepción.
  *
  * Rótulos de dato (la etiqueta encima o al lado de un valor): sans, en frase,
- * a 11 px (`ROTULO_DATO` de `console/panel`), sin versal, sin mono y sin
+ * a 12 px (`ROTULO_DATO` de `console/panel`), sin versal, sin mono y sin
  * tracking. La versal queda solo para las cabeceras de columna de tabla
- * (`CABECERA_COLUMNA` de `ui/table`: sans, 11 px, `tracking-[0.04em]`). Un
+ * (`CABECERA_COLUMNA` de `ui/table`: sans, 12 px, `tracking-[0.04em]`). Un
  * texto fuente escrito EN MAYÚSCULAS se reescribe en frase; no se disfraza.
  *
  * Iconos (lucide) emparejados con la escala: `h-3 w-3` junto a micro y meta,
@@ -417,13 +423,13 @@
  * Peso y tracking viajan con el tamaño en los cuatro pasos altos: Tailwind los
  * emite como `var(--tw-font-weight, …)` y `var(--tw-tracking, …)`, así que un
  * `font-*` o `tracking-*` explícito sigue ganando (un párrafo de entrada a
- * 15 px, que no es un título, lleva `font-normal`). Los tres pasos bajos no los
+ * 16 px, que no es un título, lleva `font-normal`). Los tres pasos bajos no los
  * llevan a propósito: en el token pisarían el peso que cientos de textos
- * heredan hoy del padre, y a 11-13 px el papel lo marcan el peso y el color de
+ * heredan hoy del padre, y a 12-14 px el papel lo marcan el peso y el color de
  * cada sitio (rótulo en gris medio, dato en tinta, título en seminegrita).
  *
- * `tf-body` (13) es el cuerpo de la consola. El body global sigue a 14 px
- * (0.875rem, más abajo) para la superficie pública, que trabaja con
+ * `tf-body` (14) es el cuerpo de la consola, en todos los anchos. El body
+ * global también va a 14 px para la superficie pública, que trabaja con
  * `text-sm`/`text-base`, y para lo que aún no se ha migrado.
  *
  * Se declaran como tokens `--text-*` y no como `@utility`, así que Tailwind
@@ -437,13 +443,13 @@
  * comparte `cn()` con otro color. El test de `cn` falla si falta alguno.
  */
 @theme {
-  --text-tf-micro: 0.6875rem;
+  --text-tf-micro: 0.75rem;
   --text-tf-micro--line-height: 1.2;
-  --text-tf-meta: 0.75rem;
+  --text-tf-meta: 0.8125rem;
   --text-tf-meta--line-height: 1.35;
-  --text-tf-body: 0.8125rem;
+  --text-tf-body: 0.875rem;
   --text-tf-body--line-height: 1.4;
-  --text-tf-lede: 0.9375rem;
+  --text-tf-lede: 1rem;
   --text-tf-lede--line-height: 1.3;
   --text-tf-lede--letter-spacing: -0.005em;
   --text-tf-lede--font-weight: 600;
@@ -507,28 +513,6 @@
   textarea,
   select {
     font-size: max(1rem, 1em);
-  }
-}
-
-/*
- * La escala del teléfono: por debajo de `md`, los tres pasos bajos suben un
- * escalón (micro 11 → 12, meta 12 → 13, body 13 → 14). Los 11 y 13 px son la
- * densidad de un documento de trabajo leído a 60 cm de un monitor; en la mano,
- * a 30 cm y con el brillo bajo, eran cientos de rótulos a 11 px (74 solo en el
- * Resumen, 177 en /detalle, medido a 375 px el 2026-11-23). Los pasos de
- * titular no cambian: ya son grandes y comerían la primera pantalla.
- *
- * Los valores de `@theme` (y del frontmatter de DESIGN.md, que un test compara
- * con ellos) siguen siendo los de escritorio: este bloque solo los pisa por
- * debajo de 768 px, como `--text-campo` arriba.
- */
-@layer base {
-  :root {
-    @variant max-md {
-      --text-tf-micro: 0.75rem;
-      --text-tf-meta: 0.8125rem;
-      --text-tf-body: 0.875rem;
-    }
   }
 }
 

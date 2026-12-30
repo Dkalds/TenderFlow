@@ -80,7 +80,7 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
   return (
     <div className="flex flex-col gap-2">
       {filas.map(({ dimension, nombre, puntos, maximo, parte, nota }) => (
-        <div key={dimension} className="grid grid-cols-[108px_1fr_auto] items-center gap-3">
+        <div key={dimension} className="grid grid-cols-[120px_1fr_auto] items-center gap-3">
           <span className="text-tf-body">{nombre}</span>
           {/* Sin transición: el popover se monta cada vez que se abre, y la
               barra tiene que estar ya en su valor. El riesgo no tiene máximo

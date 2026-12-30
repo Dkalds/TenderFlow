@@ -9,12 +9,12 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { cn } from "@/lib/utils";
 import { TuDia } from "./tu-dia";
 import { DesdeUltimaVisita } from "./desde-ultima-visita";
-import { PrimerosPasos } from "./primeros-pasos";
+import { PrimerosPasos, usePasoPideElPerfil } from "./primeros-pasos";
 import { AtencionCards, ColaCierreHoy, useHayCierres48h } from "./atencion-cards";
 import { PublicacionesPanel } from "./publicaciones-panel";
 import { UltimasPublicaciones } from "./ultimas-publicaciones";
 import { AtajosAnalisis } from "./atajos-analisis";
-import { ParaTi } from "./para-ti";
+import { ParaTi, useFaltaPerfil } from "./para-ti";
 import { TusOportunidades, useSinOportunidades } from "./tus-oportunidades";
 
 /**
@@ -61,6 +61,10 @@ export function ResumenView() {
   const contenidoRef = useRef<HTMLDivElement>(null);
   const hayCierres = useHayCierres48h();
   const sinOportunidades = useSinOportunidades();
+  // Que no conste a qué se dedica la empresa se dice una vez: en el paso que lo
+  // pide si está a la vista, y si no, en «Para ti».
+  const sinPerfil = useFaltaPerfil();
+  const pasoPideElPerfil = usePasoPideElPerfil();
 
   /**
    * Al ocultar «Primeros pasos» la sección se desmonta con el foco dentro, y un
@@ -104,7 +108,7 @@ export function ResumenView() {
       key="tuyo"
       className={cn("grid grid-cols-1 gap-4", !sinOportunidades && "xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}
     >
-      <ParaTi />
+      <ParaTi avisarSinPerfil={!pasoPideElPerfil} />
       <TusOportunidades />
     </div>
   );
@@ -143,7 +147,7 @@ export function ResumenView() {
           </header>
 
           <div className="flex flex-col gap-4 px-4 md:px-6">
-            <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} />
+            <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} sinPerfil={pasoPideElPerfil && sinPerfil} />
 
             {/* Filas 1 y 2. Sin ninguna oportunidad abierta lo de hoy está
                 vacío por fuerza, y lo que hay que hacer es elegir una: «Para ti»

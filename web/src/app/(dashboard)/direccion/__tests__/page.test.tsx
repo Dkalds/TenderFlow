@@ -142,6 +142,7 @@ describe("Dirección › Resultado", () => {
     // El reparto por trimestre vive en Rendimiento, que lo ve todo el equipo. Sin
     // `periodo`: entra en el histórico, la misma foto de hoy que la tarjeta.
     expect(destino("Reparto por trimestre en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
+    expect(screen.getByRole("link", { name: "Embudo completo en Rendimiento" })).toBeVisible();
     expect(screen.queryByText("Previsión por trimestre")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
   });
@@ -169,6 +170,68 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByText(/Por encima de la media/)).toBeInTheDocument();
     expect(screen.getByText(/Margen 49–94 %/)).toBeInTheDocument();
     expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeInTheDocument();
+  });
+
+  describe("sin ninguna oportunidad", () => {
+    const etapa = (nombre: string, usada: number, n = 0) => ({
+      etapa: nombre,
+      usada,
+      observada: null,
+      n,
+      ganadas: 0,
+      n_minimo: 10,
+    });
+    /** Lo que manda la API para una organización recién creada. */
+    const VACIO = {
+      cierres: 0,
+      cierres_historico: 0,
+      pipeline_sin_importe: 0,
+      pipeline_plazo_vencido: 0,
+      tarjetas: [{ ...PONDERADO, valor: null, n: 0, nota: "Sin base: no hay oportunidades abiertas." }],
+      probabilidades_etapa: [etapa("identified", 10), etapa("submitted", 60)],
+      objetivo: {
+        anio: 2026,
+        objetivo_eur: null,
+        ganado_eur: 0,
+        ganadas_sin_importe: 0,
+        previsto_eur: 0,
+        falta_eur: null,
+        pct: null,
+      },
+    };
+
+    it("es un solo vacío con el primer paso, y deja lo que ya se puede usar", async () => {
+      pintarCuadro({
+        ...VACIO,
+        historial_publico: { nifs: 0, desde: "2023-10-09", contratos: 0, importe_eur: 0, muestra: [] },
+        recomendaciones: ["Revisa los pesos en Mi perfil."],
+      });
+
+      expect(await screen.findByText("Todavía no hay resultados que medir")).toBeInTheDocument();
+      expect(destino("Ir al Radar")).toBe("/radar");
+      expect(screen.queryByText("Sin base")).toBeNull();
+      expect(screen.queryByText("Dirección empieza a publicar con 5 cierres")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
+
+      expect(screen.getByRole("link", { name: "Declarar el NIF en Equipo" })).toBeInTheDocument();
+      expect(screen.getByText("Revisa los pesos en Mi perfil.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Fijar el objetivo del año" }));
+      expect(await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["una abierta sin importe", { pipeline_sin_importe: 1 }],
+      ["una abierta con el plazo pasado", { pipeline_plazo_vencido: 1 }],
+      [
+        "una retirada fuera del periodo",
+        { probabilidades_etapa: [etapa("identified", 10, 1), etapa("submitted", 60)] },
+      ],
+    ])("con %s ya no es ese vacío", async (_caso, extra) => {
+      pintarCuadro({ ...VACIO, ...extra });
+
+      expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeInTheDocument();
+      expect(screen.queryByText("Todavía no hay resultados que medir")).toBeNull();
+    });
   });
 
   it("sin base en el histórico da un solo aviso con lo que falta registrar, y la cifra del pipeline", async () => {

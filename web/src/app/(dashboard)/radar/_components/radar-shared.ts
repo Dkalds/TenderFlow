@@ -16,7 +16,7 @@
  * fila es una ficha en columna (ver `radar-fila.tsx`), y la cabecera de columnas
  * desaparece porque no habría columnas que rotular.
  *
- * A 768 px, con el rail de 84, quedan 684: menos de lo que piden las columnas
+ * A 768 px, con el rail de 92, quedan 676: menos de lo que piden las columnas
  * fijas y sus huecos. El umbral de JS (`MQ_TABLA_RADAR`) tiene que ser el mismo
  * `lg`, en rem como el de Tailwind, y `radar-grid.test.ts` hace la cuenta.
  *
@@ -25,7 +25,7 @@
  * rótulos dejan de caer sobre sus datos.
  *
  * La columna del score mide 108 px: la cota (48) y, a su lado, la huella sobre
- * la palabra de la banda («Atractiva», ~47 px a 11 px).
+ * la palabra de la banda («Atractiva», ~51 px a 12 px).
  *
  * El órgano no tiene columna: va en la segunda línea del título, y el ancho que
  * pedía se lo queda la licitación, que es lo que se lee. Así la tabla cabe

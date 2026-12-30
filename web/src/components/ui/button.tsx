@@ -11,13 +11,13 @@ import { cn } from "@/lib/utils";
  *
  * Tallas:
  * - `sm`: la de la consola. 28 px desde `md` y 32 px en móvil (diana para el
- *   pulgar), texto a 12 px e iconos a 14 px. Es la que va en barras de
+ *   pulgar), texto a 13 px e iconos a 14 px. Es la que va en barras de
  *   herramientas, cabeceras de panel y acciones de fila.
  * - `default`: 36 px, texto a 14 px, iconos a 16 px. Formularios y diálogos.
  * - `lg`: 40 px. Llamadas a la acción de las pantallas de acceso.
  * - `icon` (36 px) e `icon-sm` (28 px en escritorio): solo icono; llevan
  *   `aria-label`.
- * - `xs`: 24 px y texto a 11 px, con las variantes `quiet` (reposo) y `tinted`
+ * - `xs`: 24 px y texto a 12 px, con las variantes `quiet` (reposo) y `tinted`
  *   (activo): el chip pulsable de filas y barras (Comparar, Detalle, recortes).
  *
  * El icono mide lo que pide la talla: `[&_svg]:size-*` va en cada talla y pisa

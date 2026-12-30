@@ -11341,7 +11341,7 @@ export interface components {
             publicada_hasta?: string | null;
             /**
              * Salida
-             * @description Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó, cuánto se presupuestó o la baja media.
+             * @description Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó o gastó (suma_adjudicado), cuánto se licitó (suma_presupuesto) o la baja media (baja_media, con fechas de adjudicación).
              * @default listado
              * @enum {string}
              */
@@ -11353,7 +11353,7 @@ export interface components {
             sector?: ("administracion_general" | "defensa" | "seguridad" | "economia" | "medio_ambiente" | "vivienda" | "sanidad" | "cultura" | "educacion" | "proteccion_social" | "transporte" | "energia" | "correos" | "agua") | null;
             /**
              * Situacion
-             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se están valorando las ofertas. adjudicada: ya tiene ganador. anulada: desistida o anulada.
+             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se están valorando las ofertas. adjudicada: ya tiene ganador. anulada: desistida o anulada; no tiene fecha de adjudicación.
              */
             situacion?: ("admite_ofertas" | "en_evaluacion" | "adjudicada" | "anulada") | null;
             /**

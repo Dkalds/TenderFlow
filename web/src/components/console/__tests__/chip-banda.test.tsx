@@ -1,5 +1,5 @@
 /**
- * `ChipBanda` y `CotaScore`: la puntuación pintada como altitud, sobre los
+ * `ChipBanda` y `CotaScore`: la puntuación pintada como profundidad, sobre los
  * tokens `--cota-*`. El contraste de cada par lo mide `contraste-tokens.test.ts`.
  */
 import { describe, it, expect } from "vitest";

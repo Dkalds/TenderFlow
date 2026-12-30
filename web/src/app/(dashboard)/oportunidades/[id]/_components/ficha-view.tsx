@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { Panel, PanelError, PanelLoading, panelDePestana } from "@/components/console/panel";
+import { EnlaceIr, Panel, PanelError, PanelLoading, panelDePestana } from "@/components/console/panel";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
@@ -128,6 +128,7 @@ export function FichaOportunidad() {
           error={error}
           message={error ? undefined : "No existe o ya no está disponible."}
           onRetry={() => void refetch()}
+          action={<EnlaceIr href="/oportunidades">Volver a Oportunidades</EnlaceIr>}
         />
       </div>
     );

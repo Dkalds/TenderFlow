@@ -5,10 +5,12 @@
  */
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
-  cuentas: [] as unknown[],
+  /** `undefined` mientras carga. */
+  cuentas: [] as unknown[] | undefined,
+  cuentasError: false,
   resumenError: false,
   puedeEscribir: true,
   dejar: vi.fn(),
@@ -40,7 +42,12 @@ vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
   ),
 }));
 vi.mock("@/hooks/use-cuentas", () => ({
-  useCuentas: () => ({ data: estado.cuentas, isLoading: false, isError: false, refetch: vi.fn() }),
+  useCuentas: () => ({
+    data: estado.cuentas,
+    isPending: estado.cuentas === undefined,
+    isError: estado.cuentasError,
+    refetch: vi.fn(),
+  }),
   useCuentasResumen: () => ({
     data: estado.resumenError ? undefined : RESUMEN,
     isLoading: false,
@@ -101,10 +108,12 @@ const RESUMEN = {
 
 beforeEach(() => {
   estado.cuentas = [MADRID, GETAFE];
+  estado.cuentasError = false;
   estado.resumenError = false;
   estado.puedeEscribir = true;
 });
 
+const nuevaCuenta = () => screen.getByRole("button", { name: "Nueva cuenta" });
 const fila = (nombre: string) => within(screen.getByRole("link", { name: nombre }).closest("li")!);
 
 describe("CuentasPage", () => {
@@ -157,8 +166,62 @@ describe("CuentasPage", () => {
     render(<CuentasPage />);
 
     expect(screen.getByText("Tu equipo todavía no sigue ninguna cuenta")).toBeInTheDocument();
-    // La del estado vacío y la de la cabecera.
-    expect(screen.getAllByRole("button", { name: /Nueva cuenta/ }).length).toBeGreaterThan(0);
+    // Uno solo: el del vacío, sin repetirlo en la cabecera.
+    fireEvent.click(nuevaCuenta());
+    expect(screen.getByRole("dialog", { name: "Nueva cuenta" })).toBeInTheDocument();
+  });
+
+  it("cargando, con un fallo o con cuentas, «Nueva cuenta» está una vez, en la cabecera", () => {
+    estado.cuentas = undefined;
+    const { rerender } = render(<CuentasPage />);
+    expect(screen.queryByText("Tu equipo todavía no sigue ninguna cuenta")).toBeNull();
+    expect(nuevaCuenta()).toBeInTheDocument();
+
+    estado.cuentas = [];
+    estado.cuentasError = true;
+    rerender(<CuentasPage />);
+    expect(screen.getByText("No se pudieron cargar las cuentas")).toBeInTheDocument();
+    expect(nuevaCuenta()).toBeInTheDocument();
+
+    estado.cuentas = [MADRID];
+    estado.cuentasError = false;
+    rerender(<CuentasPage />);
+    expect(nuevaCuenta()).toBeInTheDocument();
+  });
+
+  it.each([
+    ["con el diálogo ya cerrado", false],
+    ["antes de que se cierre", true],
+  ])("al crear la primera cuenta, si la lista llega %s, el foco pasa a la cabecera", async (_caso, antes) => {
+    estado.cuentas = [];
+    const { rerender } = render(<CuentasPage />);
+    nuevaCuenta().focus();
+    fireEvent.click(nuevaCuenta());
+    const llega = () => {
+      estado.cuentas = [MADRID];
+      rerender(<CuentasPage />);
+    };
+    const enfocado = () => waitFor(() => expect(nuevaCuenta()).toHaveFocus());
+
+    if (antes) llega();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await enfocado();
+    if (!antes) llega();
+    await enfocado();
+  });
+
+  it("si nadie abrió el alta, el botón de la cabecera no se queda con el foco", () => {
+    estado.cuentas = [];
+    const { rerender } = render(<CuentasPage />);
+
+    estado.cuentasError = true;
+    rerender(<CuentasPage />);
+    expect(document.body).toHaveFocus();
+
+    estado.cuentasError = false;
+    estado.cuentas = [MADRID];
+    rerender(<CuentasPage />);
+    expect(document.body).toHaveFocus();
   });
 
   it("dejar de seguir avisa con deshacer, que rehace la cuenta con sus órganos", async () => {

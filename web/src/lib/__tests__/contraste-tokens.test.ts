@@ -150,7 +150,7 @@ describe("el marco y las cotas", () => {
   it.each(["cota-hot", "cota-warm", "cota-cold", "cota-skip"])(
     "--%s-foreground pasa 4,5:1 sobre su cota en los dos temas",
     (cota) => {
-      // En oscuro solo se redefinen las dos bajas.
+      // Lo que el oscuro no redefine se hereda de `:root`.
       const de = (tema: Tema, token: string) => TEMAS[tema].get(token) ?? color("claro", token);
       for (const tema of ["claro", "oscuro"] as const) {
         const medido = ratioContraste(de(tema, `${cota}-foreground`), de(tema, cota));

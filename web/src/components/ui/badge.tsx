@@ -34,9 +34,9 @@ const badgeVariants = cva(
         default: "border-primary-line bg-primary-selected text-primary",
       },
       size: {
-        /** 20 px de alto, 11 px: filas de tabla, cabeceras de lista. */
+        /** 20 px de alto, 12 px: filas de tabla, cabeceras de lista. */
         sm: "h-5 px-1.5 text-tf-micro",
-        /** 12 px: el de siempre. */
+        /** 13 px: el de siempre. */
         md: "px-2 py-0.5 text-tf-meta",
       },
     },

@@ -233,13 +233,13 @@ const restriccionesDeAspecto = [
   // Regla 1 de la casa: la escala son seis pasos (`text-tf-micro`… `text-tf-hero`,
   // más `text-xs`/`text-sm`). Llegó a haber 451 tamaños a mano en 18 valores.
   ...conMensaje(
-    "Tamaño de letra a mano: usa la escala (text-tf-micro 11 · text-tf-meta 12 · text-tf-body 13 · text-sm 14 · text-tf-lede 15 · text-tf-title 20 · text-tf-hero 32). El mapa está en el comentario de la escala de globals.css.",
+    "Tamaño de letra a mano: usa la escala (text-tf-micro 12 · text-tf-meta 13 · text-tf-body 14 · text-tf-lede 16 · text-tf-title 20 · text-tf-hero 32). El mapa está en el comentario de la escala de globals.css.",
     CLASE(String.raw`(?<![\w-])text-\[(?:[\d.]|length:|clamp\()`),
   ),
-  // Reglas 2 y 3: el rótulo de dato va en sans, en frase, a 11 px. La receta
+  // Reglas 2 y 3: el rótulo de dato va en sans, en frase, a 12 px. La receta
   // «mono + versal» era la voz de todo en la consola (53 líneas).
   ...conMensaje(
-    "Rótulo en mono versal: usa ROTULO_DATO, SectionTitle, Fact o StatCell de @/components/console/panel (sans, en frase, 11 px). La versal solo va en CABECERA_COLUMNA de @/components/ui/table, y la mono solo en identificadores.",
+    "Rótulo en mono versal: usa ROTULO_DATO, SectionTitle, Fact o StatCell de @/components/console/panel (sans, en frase, 12 px). La versal solo va en CABECERA_COLUMNA de @/components/ui/table, y la mono solo en identificadores.",
     CLASE(String.raw`^(?=[\s\S]*(?<![\w-])font-mono(?![\w-]))(?=[\s\S]*(?<![\w-])uppercase(?![\w-]))`),
   ),
   // Utilidades borradas de globals.css: la clase no falla, se queda sin

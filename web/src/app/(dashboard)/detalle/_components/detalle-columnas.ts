@@ -30,7 +30,8 @@ export const COLUMNS: DetalleColumna[] = [
   { key: "marcas", label: "", ancho: "w-[44px]" },
   { key: "titulo", label: "Licitación", ancho: "w-auto" },
   { key: "tecnologia", label: "Tecnología", ancho: "w-[124px]" },
-  { key: "importe", label: "Importe", ancho: "w-[116px]", align: "right" },
+  // Con la ficha al lado lleva también el plazo: «Vencida hace 15 d» mide 109 px.
+  { key: "importe", label: "Importe", ancho: "w-[126px]", align: "right" },
   { key: "fecha_limite", label: "Fecha límite", ancho: "w-[128px]" },
   { key: "estado", label: "Estado", ancho: "w-[108px]" },
   { key: "score", label: "Score", ancho: "w-[92px]", align: "right" },
@@ -70,7 +71,7 @@ export const ORDENES: { key: string; label: string }[] = [
  * desplaza en horizontal en vez de apretar el título hasta no leerse. Clase
  * literal por lo mismo que `ancho`.
  */
-export const ANCHO_MINIMO_TABLA = "md:min-w-[884px]";
+export const ANCHO_MINIMO_TABLA = "md:min-w-[894px]";
 
 export const SHORTCUTS = [
   { key: "J K", label: "recorrer" },

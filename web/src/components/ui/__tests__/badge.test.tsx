@@ -36,7 +36,7 @@ describe("Badge", () => {
     expect(chapa({ variant })).toHaveClass(clases);
   });
 
-  it("la talla sm baja a 11 px y respeta la clase del llamador", () => {
+  it("la talla sm baja a 12 px y respeta la clase del llamador", () => {
     expect(chapa({ size: "sm", className: "propia" })).toHaveClass("text-tf-micro", "h-5", "propia");
   });
 });

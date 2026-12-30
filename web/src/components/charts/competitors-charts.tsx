@@ -177,10 +177,10 @@ export function CompetidoresMapaChart({
             dataKey="x"
             name="Baja media"
             domain={dominio?.x}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 12 }}
             tickFormatter={(v: number) => formatPercent(v, 0)}
           >
-            <Label value={config.ejeX} position="bottom" offset={6} fontSize={11} className="fill-muted-foreground" />
+            <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
           </XAxis>
         ) : (
           <XAxis
@@ -189,10 +189,10 @@ export function CompetidoresMapaChart({
             name="Órganos"
             domain={[0, "dataMax"]}
             allowDecimals={false}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 12 }}
             tickFormatter={(v: number) => formatNumber(v)}
           >
-            <Label value={config.ejeX} position="bottom" offset={6} fontSize={11} className="fill-muted-foreground" />
+            <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
           </XAxis>
         )}
         {lente === "precio" ? (
@@ -203,7 +203,7 @@ export function CompetidoresMapaChart({
             scale="log"
             domain={HOLGURA_LOG}
             allowDataOverflow
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 12 }}
             tickFormatter={(v: number) => formatCompactCurrency(v)}
             width={72}
           />
@@ -214,7 +214,7 @@ export function CompetidoresMapaChart({
             name="Peso del primer cliente"
             domain={[0, TECHO_CLIENTES]}
             ticks={[0, 25, 50, 75, 100]}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 12 }}
             tickFormatter={(v: number) => formatPercent(v, 0)}
             width={72}
           />
@@ -235,7 +235,7 @@ export function CompetidoresMapaChart({
                     value: config.cuadrantes[cuadrante],
                     position: POSICION_ETIQUETA[cuadrante],
                     offset: 10,
-                    fontSize: 11,
+                    fontSize: 12,
                     // En móvil los cuatro rótulos se pisan; el que importa va en la leyenda.
                     className: cn("max-sm:hidden", destacado ? "fill-foreground font-medium" : "fill-muted-foreground"),
                   }}
