@@ -50,11 +50,7 @@ beforeEach(() => {
   fetchMock.mockReset().mockReturnValue(new Promise(() => {}));
   vi.stubGlobal("fetch", fetchMock);
 });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setQ.mockClear();
-  useUiStore.setState({ savedViewsOpen: false });
-});
+afterEach(() => useUiStore.setState({ savedViewsOpen: false }));
 
 describe("SavedViewsMenu", () => {
   it("lists the saved views and applies one back onto the filters", () => {

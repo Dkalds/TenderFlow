@@ -1,11 +1,7 @@
 /** Lo que los hooks necesitan que cumpla `apiGet`, el transporte tipado que comparten. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ApiError, apiGet } from "@/lib/api-client";
-import { apiResponde } from "@/test/respuesta-api";
-import { pedidas } from "./entorno";
-import { callCredentials } from "./fetch-call";
-
-afterEach(() => vi.unstubAllGlobals());
+import { apiResponde, callCredentials, pedidas } from "@/test/respuesta-api";
 
 describe("apiGet", () => {
   it("pide la ruta del esquema con la cookie de sesión y el fetch global vigente en la llamada", async () => {

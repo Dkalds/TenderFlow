@@ -215,28 +215,22 @@ beforeEach(() => {
 
 afterEach(() => {
   window.matchMedia = matchMediaOriginal;
-  vi.clearAllMocks();
 });
 
 describe("qué hacer con la señal", () => {
   it("retira el contraste al llegar la hora de cierre, pero no supone una hora si falta", () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date("2026-07-14T23:29:59Z"));
-      const oferta = tender({ fecha_limite: "2026-07-14T23:30:00Z" });
-      const { rerender } = render(<RadarDecision tender={oferta} />);
-      expect(screen.getByText(/01:30 \(hora peninsular\)/)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Contrastar capacidad y agenda" })).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1000));
-      expect(screen.getByText(/Comprobar prórrogas/)).toBeInTheDocument();
-      expect(screen.queryByRole("button")).toBeNull();
-      expect(accionRadar(oferta, 0).accion).toBe("Comprobar prórrogas");
-      rerender(<RadarDecision tender={tender({ fecha_limite: "2026-07-15" })} />);
-      expect(screen.getByText(/Confirmar la hora de cierre/)).toBeInTheDocument();
-      expect(screen.getByRole("button")).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    vi.useFakeTimers({ now: new Date("2026-07-14T23:29:59Z") });
+    const oferta = tender({ fecha_limite: "2026-07-14T23:30:00Z" });
+    const { rerender } = render(<RadarDecision tender={oferta} />);
+    expect(screen.getByText(/01:30 \(hora peninsular\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Contrastar capacidad y agenda" })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Comprobar prórrogas/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(accionRadar(oferta, 0).accion).toBe("Comprobar prórrogas");
+    rerender(<RadarDecision tender={tender({ fecha_limite: "2026-07-15" })} />);
+    expect(screen.getByText(/Confirmar la hora de cierre/)).toBeInTheDocument();
+    expect(screen.getByRole("button")).toBeInTheDocument();
   });
 
   // Un score alto no se toma por un requisito cumplido.

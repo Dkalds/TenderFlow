@@ -75,6 +75,7 @@ const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
   muestra(k.pursuitKeys.checklist, [7], [8]),
   muestra(k.pursuitKeys.goNoGo, [7], [8]),
   muestra(k.pursuitKeys.tasks, [7], [8]),
+  muestra(k.pursuitKeys.enlacesCompartidos, [7], [8]),
   muestra(k.pursuitKeys.adjuntos, [7], [8]),
   muestra(k.pursuitKeys.costes, [7], [8]),
   muestra(k.pursuitKeys.documentosKit, [7], [8]),

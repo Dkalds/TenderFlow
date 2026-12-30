@@ -1,23 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { conProveedores } from "@/test/proveedores";
+import { describe, expect, it } from "vitest";
+import { screen } from "@testing-library/react";
+import { respuesta } from "@/test/respuesta-api";
 import { VotosAsistenteCard } from "../_components/active-learning/votos-asistente-card";
+import { montarOps } from "./montar-ops";
 
 const MODO = { modo: "pregunta", utiles: 3, no_utiles: 1, total: 4 };
 const PEOR = { pregunta_hash: "a", modo: "pregunta", negativos: 1, total: 1, ultima_vez: null };
 
 function montar({ modos = [MODO] as unknown[], peores = [] as unknown[], status = 200 } = {}) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) =>
-      callUrl(call).includes("/peores") ? jsonResponse(peores, status) : jsonResponse({ dias: 90, modos }),
-    ),
+  montarOps(<VotosAsistenteCard />, (url) =>
+    url.includes("/peores") ? respuesta(status, peores) : { dias: 90, modos },
   );
-  render(<VotosAsistenteCard />, { wrapper: conProveedores() });
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("VotosAsistenteCard", () => {
   it("da el recuento con su población, no un porcentaje", async () => {
@@ -54,8 +48,8 @@ describe("VotosAsistenteCard", () => {
   it.each([
     ["sin votos lo dice", { modos: [] }, "Nadie ha votado todavía"],
     ["si una de las dos lecturas cae, dice que falló", { status: 500 }, "No se pudieron cargar los votos"],
-  ])("%s", async (_caso, respuesta, texto) => {
-    montar(respuesta);
+  ])("%s", async (_caso, votos, texto) => {
+    montar(votos);
     expect(await screen.findByText(texto)).toBeInTheDocument();
   });
 });

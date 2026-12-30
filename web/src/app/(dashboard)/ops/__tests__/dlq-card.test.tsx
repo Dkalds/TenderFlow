@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { respuesta } from "@/test/respuesta-api";
 import { DlqCard } from "../_components/ejecuciones/dlq-card";
 import { escrituras, montarOps } from "./montar-ops";
 
@@ -32,8 +32,6 @@ const montar = () =>
   });
 
 const boton = (name: RegExp | string) => screen.getByRole("button", { name });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("DlqCard", () => {
   it("lista las entradas y dice de qué está hecha la cola, agotadas incluidas", async () => {
@@ -78,7 +76,7 @@ describe("DlqCard", () => {
   });
 
   it("sin permisos de admin lo dice en vez de enseñar un error crudo", async () => {
-    montarOps(<DlqCard />, () => jsonResponse({ detail: "Admin required." }, 403));
+    montarOps(<DlqCard />, () => respuesta(403, { detail: "Admin required." }));
     expect(await screen.findByText("Sólo los administradores pueden ver y reencolar la DLQ.")).toBeInTheDocument();
   });
 });

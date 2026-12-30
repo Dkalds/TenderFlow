@@ -5,9 +5,9 @@
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
+import { pedidas, servir } from "@/test/respuesta-api";
 
 const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
 
@@ -64,22 +64,23 @@ import { DetalleView } from "../_components/detalle-view";
 import { row } from "./detalle-fixtures";
 
 /** API doblada: dos páginas por cursor; con `ccaa=Ceuta` no hay nada. */
-const api = vi.fn(async (...call: Parameters<typeof fetch>) => {
-  const url = new URL(callUrl(call), "http://x");
-  if (url.pathname.endsWith("/analytics/scoring")) return jsonResponse({ opportunities: [] });
+function contestar(ruta: string) {
+  const url = new URL(ruta, "http://x");
+  if (url.pathname.endsWith("/analytics/scoring")) return { opportunities: [] };
   if (url.pathname.endsWith("/licitaciones/cursor")) {
-    if (url.searchParams.get("ccaa") === "Ceuta") return jsonResponse({ items: [], has_more: false, total: 0 });
+    if (url.searchParams.get("ccaa") === "Ceuta") return { items: [], has_more: false, total: 0 };
     const p = url.searchParams.get("cursor") ? 2 : 1;
-    return jsonResponse({
+    return {
       items: ["a", "b"].map((x) => row({ id_externo: `${p}${x}`, titulo: `Licitación ${p}${x}` })),
       has_more: p === 1,
       next_cursor: p === 1 ? "c1" : null,
       ...(p === 1 ? { total: 40 } : {}),
-    });
+    };
   }
   const id = /\/licitaciones\/([^/]+)$/.exec(url.pathname)?.[1];
-  return jsonResponse(id ? row({ id_externo: id, titulo: `Ficha de ${id}` }) : []);
-});
+  return id ? row({ id_externo: id, titulo: `Ficha de ${id}` }) : [];
+}
+let api: ReturnType<typeof servir>;
 
 /** Pinta la vista; devuelve la lectura de los parámetros de la URL tras el último cambio. */
 function pintar(searchParams = "") {
@@ -102,12 +103,9 @@ const seleccionarLasDos = async () => {
 
 beforeEach(() => {
   h.modo = "anclado";
-  h.seguir.mockClear();
-  api.mockClear();
   localStorage.clear();
-  vi.stubGlobal("fetch", api);
+  api = servir(contestar);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("DetalleView — tabla y paginación", () => {
   it("pasa a la página siguiente con el cursor de esta y el pie conserva el total", async () => {
@@ -122,7 +120,7 @@ describe("DetalleView — tabla y paginación", () => {
     expect(await screen.findByText("Licitación 2a")).toBeInTheDocument();
     expect(screen.getByText("Mostrando 26–40 de 40")).toBeInTheDocument();
     expect(paginas.getByRole("button", { name: "Página siguiente" })).toBeDisabled();
-    expect(api.mock.calls.some((c) => callUrl(c).includes("cursor=c1"))).toBe(true);
+    expect(pedidas(api, "cursor=c1")).not.toHaveLength(0);
 
     fireEvent.click(paginas.getByRole("button", { name: "Primera página" }));
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();

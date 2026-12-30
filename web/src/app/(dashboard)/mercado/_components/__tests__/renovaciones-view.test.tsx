@@ -62,9 +62,6 @@ vi.mock("@/hooks/use-pursuits", () => ({
   useCreatePursuit: () => ({ mutateAsync: vi.fn() }),
 }));
 
-// Recharts en jsdom mide 0×0: el ranking por empresa solo añadiría ruido y tiempo.
-vi.mock("../renovaciones/renovaciones-cartera", () => ({ RenovacionesCartera: () => null }));
-
 /** En jsdom `TableVirtuoso` mide 0×0 y no pinta filas: este doble cumple su contrato sin virtualizar. */
 type Contenedor = React.ComponentType<React.PropsWithChildren>;
 interface VirtuosoFalso {
@@ -98,6 +95,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }));
 
 import RenovacionesView from "../renovaciones-view";
+import { RenovacionesCartera } from "../renovaciones/renovaciones-cartera";
 import { irA, router } from "@/test/navegacion-superficial";
 
 const fila = (licitacionId: string, titulo: string) => ({
@@ -151,7 +149,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
   propias.cartera = undefined;
   propias.pursuits = undefined;
 });
@@ -199,6 +196,41 @@ describe("Renovaciones — totales y tabla", () => {
 
     fireEvent.pointerMove(await screen.findByText(/^70\s*%$/), { pointerType: "mouse" });
     expect(await screen.findByRole("tooltip")).toHaveTextContent(texto);
+  });
+});
+
+describe("Renovaciones — la cartera en juego no dice «Ningún contrato» mientras carga ni si falla", () => {
+  const esqueleto = () => document.querySelector('[data-slot="skeleton"]');
+
+  it("cargando", () => {
+    render(<RenovacionesCartera meses="6" topCartera={[]} isLoading />);
+
+    expect(screen.getByText("Cartera en juego por empresa")).toBeInTheDocument();
+    expect(esqueleto()).toBeInTheDocument();
+    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("con error, que además se puede reintentar", () => {
+    const onRetry = vi.fn();
+    const error = new Error("Resumen no disponible");
+    render(<RenovacionesCartera meses="12" topCartera={[]} isLoading={false} error={error} onRetry={onRetry} />);
+
+    const alerta = screen.getByRole("alert");
+    expect(alerta).toHaveTextContent("No se pudo cargar la cartera en juego");
+    expect(alerta).toHaveTextContent("Resumen no disponible");
+    expect(screen.queryByText(/Ningún contrato/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("solo lo dice cuando el resumen terminó sin error y sin datos", () => {
+    render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Ningún contrato vence en esta ventana");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(esqueleto()).not.toBeInTheDocument();
   });
 });
 

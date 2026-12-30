@@ -1,10 +1,9 @@
 import { act, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useGuardarCostes, usePursuitCostes } from "@/hooks/use-pursuit-costes";
 import { pursuitKeys } from "@/lib/query-keys";
 import { respuestaDeContrato } from "@/test/contrato";
-import { elegirOrganizacion, invalidadasPor, limpiar, montar, org, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { elegirOrganizacion, invalidadasPor, montar, org, pedidas, respuesta, servir } from "./entorno";
 
 const COSTE = respuestaDeContrato("/api/v1/pursuits/{pursuit_id}/costes");
 const RUTA = "/api/v1/pursuits/4/costes?organization_id=1";
@@ -18,11 +17,10 @@ async function montarCoste(guardado: Response) {
 }
 
 beforeEach(() => elegirOrganizacion(1));
-afterEach(limpiar);
 
 describe("coste de la oferta", () => {
   it("lee y guarda en la organización activa, y refresca la oportunidad (cambia su versión)", async () => {
-    const { client, fetchMock, guardar } = await montarCoste(jsonResponse({ ...COSTE, version: 4 }));
+    const { client, fetchMock, guardar } = await montarCoste(respuesta(200, { ...COSTE, version: 4 }));
 
     const detalle = pursuitKeys.detail("4");
     expect(await invalidadasPor(client, [detalle], guardar)).toEqual([detalle]);
@@ -30,7 +28,7 @@ describe("coste de la oferta", () => {
   });
 
   it("con un conflicto vuelve a leer lo que hay", async () => {
-    const { fetchMock, guardar } = await montarCoste(jsonResponse({ detail: "conflicto" }, 409));
+    const { fetchMock, guardar } = await montarCoste(respuesta(409, { detail: "conflicto" }));
 
     await expect(guardar).rejects.toThrow("conflicto");
 

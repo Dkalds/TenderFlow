@@ -5,8 +5,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/utils";
+import { conProveedores } from "@/test/proveedores";
 import type { MergedRow } from "../_hooks/detalle-table-model";
 
 vi.mock("@/hooks/use-meta-filters", () => ({
@@ -42,25 +42,24 @@ const FILA = {
 function pintar(cambios: Partial<MergedRow> = {}) {
   const handlers = { onOpen: vi.fn(), onToggleCcaa: vi.fn(), onToggleTecnologia: vi.fn() };
   render(
-    <TooltipProvider>
-      <table>
-        <tbody>
-          <DetalleFila
-            row={{ ...FILA, ...cambios }}
-            index={0}
-            open={false}
-            picked={false}
-            isCursor={false}
-            ccaaOn={false}
-            tecOn={false}
-            compact={false}
-            atenuada={false}
-            onToggleSelect={vi.fn()}
-            {...handlers}
-          />
-        </tbody>
-      </table>
-    </TooltipProvider>,
+    <table>
+      <tbody>
+        <DetalleFila
+          row={{ ...FILA, ...cambios }}
+          index={0}
+          open={false}
+          picked={false}
+          isCursor={false}
+          ccaaOn={false}
+          tecOn={false}
+          compact={false}
+          atenuada={false}
+          onToggleSelect={vi.fn()}
+          {...handlers}
+        />
+      </tbody>
+    </table>,
+    { wrapper: conProveedores() },
   );
   const fila = screen.getByRole("row");
   return { fila, en: within(fila), ...handlers };

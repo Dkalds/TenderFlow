@@ -58,7 +58,6 @@ const aplicar = async () => fireEvent.click(await screen.findByRole("button", { 
 const confirmar = () => fireEvent.click(screen.getByRole("button", { name: "¿Aplicar estos pesos a tu perfil?" }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.mocked(apiMutate).mockResolvedValue({ pesos: {}, n_cierres: 24, organization_id: 7, visibility: "private" });
 });
 

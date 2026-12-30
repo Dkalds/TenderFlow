@@ -3,7 +3,7 @@
  * doblado: la comparación de varios expedientes (F2.8) y el resumen que la API
  * rechaza.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/analytics", async (importOriginal) => ({
@@ -27,7 +27,6 @@ beforeEach(() => {
   useAsistente.getState().reiniciar();
   vi.stubGlobal("fetch", fetch.mockReset());
 });
-afterEach(() => vi.unstubAllGlobals());
 
 function abrirCon(expedientes: { id: string; titulo: string }[], origen: "comparacion" | "ficha") {
   render(<AsistentePanel />);

@@ -1,10 +1,8 @@
-import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { RadarTender } from "@/hooks/use-radar";
 import { getJSON, setJSON } from "@/lib/storage";
-import { conProveedores } from "@/test/proveedores";
+import { conAmbito } from "@/test/con-ambito";
 
 /**
  * `useRadarConsola` sin árbol de render. `radar/__tests__/page.test.tsx` prueba
@@ -106,15 +104,7 @@ function tender(id: string, overrides: Partial<RadarTender> = {}): RadarTender {
 }
 
 function montar(searchParams = "") {
-  const Proveedores = conProveedores();
-  const Nuqs = withNuqsTestingAdapter({ searchParams });
-  const { result, unmount } = renderHook(() => useRadarConsola(), {
-    wrapper: ({ children }: { children: React.ReactNode }) => (
-      <Proveedores>
-        <Nuqs>{children}</Nuqs>
-      </Proveedores>
-    ),
-  });
+  const { result, unmount } = renderHook(() => useRadarConsola(), { wrapper: conAmbito(searchParams) });
   return { result, unmount, filas: () => result.current.rows.map((r) => r.id_externo) };
 }
 
@@ -132,10 +122,6 @@ beforeEach(() => {
   estado.fueraDelRanking = [];
   estado.proximasTotal = 3;
   localStorage.clear();
-});
-
-afterEach(() => {
-  vi.clearAllMocks();
 });
 
 describe("useRadarConsola", () => {

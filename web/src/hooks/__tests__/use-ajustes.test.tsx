@@ -4,7 +4,7 @@
  * con otra, la pantalla sigue enseñando lo que se acaba de borrar.
  */
 import { waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ajustesKeys,
   useClaves,
@@ -18,7 +18,7 @@ import {
 } from "@/hooks/use-ajustes";
 import { toast } from "@/lib/toast";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { invalidadasPor, lanzar, limpiar, montar, pedidas, servir } from "./entorno";
+import { invalidadasPor, lanzar, montar, pedidas, servir } from "./entorno";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -28,8 +28,6 @@ const SIN_PREFERENCIAS = { items: [], defaults: {}, tipos: [] };
 const sinRed = () => {
   throw new Error("sin red");
 };
-
-afterEach(limpiar);
 
 describe("lecturas", () => {
   it.each([
@@ -136,10 +134,11 @@ describe("mutaciones", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 
-  it("si falla el guardado sin haber leído las preferencias, avisa y no se inventa ninguna", async () => {
-    servir(sinRed);
+  it("sin haber leído las preferencias también las manda; si falla, avisa y no se inventa ninguna", async () => {
+    const fetchMock = servir(sinRed);
     const { client, result } = montar(() => useGuardarPreferencias());
     await expect(result.current.mutateAsync([PREFERENCIA])).rejects.toThrow();
+    expect(pedidas(fetchMock)).toEqual(["PUT /api/v1/me/notification-preferences"]);
     expect(client.getQueryData(notificaciones)).toBeUndefined();
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });

@@ -1,6 +1,6 @@
 /** El código CODICE legible: la etiqueta y la ayuda salen de `/meta/filters`, no de una copia local. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
 import { apiResponde } from "@/test/respuesta-api";
 
@@ -21,8 +21,6 @@ beforeEach(() => {
     procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }],
   });
 });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("CodigoLegible", () => {
   it("pinta la etiqueta del catálogo; abrir su ayuda se mide una sola vez y sin el término", async () => {

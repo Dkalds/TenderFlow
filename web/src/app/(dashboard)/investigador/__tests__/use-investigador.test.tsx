@@ -96,7 +96,6 @@ beforeEach(() => {
   window.localStorage.clear();
   cuenta.consultas = [];
   fetchWithAuth.mockReset().mockImplementation(async () => respuesta());
-  registrarEvento.mockReset();
   asistente().reiniciar();
   ambito.ccaas = [];
   ambito.tecnologias = [];

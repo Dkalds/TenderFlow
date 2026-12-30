@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -6,13 +6,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), warning: vi.fn(), err
 import { useCreateWebhook, usePingWebhook, useWebhookEventTypes } from "@/hooks/use-webhooks";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde } from "@/test/respuesta-api";
-import { callUrl } from "./fetch-call";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
+import { apiResponde, callUrl } from "@/test/respuesta-api";
 
 it("toma los tipos de evento del backend, no de una lista local", async () => {
   const fetchMock = apiResponde(200, { event_types: ["*", "watchlist_match"] });

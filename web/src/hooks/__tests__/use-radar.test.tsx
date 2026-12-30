@@ -1,5 +1,5 @@
 import { act, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDismissRadarTender,
   useRadar,
@@ -9,8 +9,8 @@ import {
   useRestoreRadarTender,
 } from "@/hooks/use-radar";
 import { registrarEvento } from "@/lib/analytics";
-import { cuerpos, elegirOrganizacion, limpiar, montar, org, pedidas, servir, SIN_RESPUESTA } from "./entorno";
-import { callUrl } from "./fetch-call";
+import { callUrl } from "@/test/respuesta-api";
+import { cuerpos, elegirOrganizacion, montar, org, pedidas, servir, SIN_RESPUESTA } from "./entorno";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
@@ -25,7 +25,6 @@ const scored = (id_externo: string, score = 60) => ({
 const servirApi = (responder: Parameters<typeof servir>[0]) => servir(responder, [org(7), org(8)]);
 
 beforeEach(() => elegirOrganizacion(7));
-afterEach(limpiar);
 
 describe("useRadar", () => {
   it.each([

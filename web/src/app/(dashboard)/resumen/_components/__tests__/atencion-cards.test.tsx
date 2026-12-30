@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
@@ -73,8 +73,6 @@ describe("AtencionCards", () => {
     scope.params = {};
     scope.qs = "";
   });
-  afterEach(() => vi.unstubAllGlobals());
-
   it("pinta las cifras del mercado de hoy, y la de la cola en su propio panel", () => {
     renderCards();
     expect(screen.getAllByText("37")).toHaveLength(1);

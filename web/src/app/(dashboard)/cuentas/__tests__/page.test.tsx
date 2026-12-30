@@ -100,7 +100,6 @@ const RESUMEN = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   estado.cuentas = [MADRID, GETAFE];
   estado.resumenError = false;
   estado.puedeEscribir = true;

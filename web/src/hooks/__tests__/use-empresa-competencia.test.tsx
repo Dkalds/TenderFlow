@@ -1,11 +1,10 @@
 /** Las peticiones del dossier de un competidor: adjudicaciones por páginas, «contra mí» y socios de UTE. */
 import { waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { todasLasAdjudicaciones, useBatallasContraMi, useSociosUte } from "@/hooks/use-empresa-competencia";
-import { elegirOrganizacion, limpiar, montar, org, partida, pedidas, servir } from "./entorno";
+import { elegirOrganizacion, montar, org, partida, pedidas, servir } from "./entorno";
 
 beforeEach(() => elegirOrganizacion(3));
-afterEach(limpiar);
 
 describe("todasLasAdjudicaciones", () => {
   it("sigue por offset con el paso que devolvió la primera página, conservando los filtros", async () => {

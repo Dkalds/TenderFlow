@@ -1,8 +1,8 @@
 /** El ámbito activo llega a las dos peticiones de Órganos: el ranking y el perfil de al lado. */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
+import { callUrl, servir } from "@/test/respuesta-api";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 
@@ -56,9 +56,7 @@ const ES_DETALLE = /\/analytics\/organos\/[^?/]/;
 const ESPERA = { timeout: 15_000 };
 const TIMEOUT_CASO = 30_000;
 
-const fetchMock = vi.fn(async (...llamada: unknown[]) =>
-  jsonResponse(ES_DETALLE.test(callUrl(llamada)) ? DETALLE : LISTA),
-);
+let fetchMock: ReturnType<typeof servir>;
 
 /** Las peticiones hechas al ranking o al perfil, en orden. */
 const pedidas = (detalle: boolean) =>
@@ -75,15 +73,7 @@ async function abrirOrgano() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", fetchMock);
-});
-
-afterEach(() => {
-  // Antes de retirar el doble de `fetch`: el cleanup automático corre después de este hook,
-  // y un árbol vivo sin `fetch` deja consultas colgadas que frenan el `act` del caso siguiente.
-  cleanup();
-  vi.clearAllMocks();
-  vi.unstubAllGlobals();
+  fetchMock = servir((url) => (ES_DETALLE.test(url) ? DETALLE : LISTA));
 });
 
 describe("Órganos — el ámbito llega a las dos peticiones", () => {

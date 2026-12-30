@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const { push, mutateAsync, usePursuitsMock, setActiveOrganizationId, pliego } = vi.hoisted(() => ({
@@ -26,9 +26,7 @@ vi.mock("@/hooks/use-pursuits", () => ({
 }));
 
 import { ExtraerPliegoBoton, OportunidadBoton } from "@/components/ficha/ficha-oportunidad";
-import { TooltipProvider } from "@/components/ui/tooltip";
-
-afterEach(() => vi.clearAllMocks());
+import { conProveedores } from "@/test/proveedores";
 
 describe("OportunidadBoton", () => {
   it("si el expediente ya tiene oportunidad, lleva a ella", () => {
@@ -55,11 +53,7 @@ describe("OportunidadBoton", () => {
 describe("ExtraerPliegoBoton", () => {
   const montar = (ficha: unknown, running = false) => {
     Object.assign(pliego, { ficha, running });
-    render(
-      <TooltipProvider>
-        <ExtraerPliegoBoton licitacionId="EXP-1" />
-      </TooltipProvider>,
-    );
+    render(<ExtraerPliegoBoton licitacionId="EXP-1" />, { wrapper: conProveedores() });
   };
 
   it("sin ficha del pliego, la lanza desde la cabecera", async () => {

@@ -1,5 +1,5 @@
 /** Ops › Ejecuciones: qué pasó con cada paso del cierre, tal como lo dice su fila en la API. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { formatDateTime } from "@/lib/utils";
 
@@ -70,8 +70,6 @@ const montar = (ejecuciones: unknown = resumen(1, [ROTO, ...SIN_FALLO]), admin =
   );
 
 const filaDe = async (texto: string) => (await screen.findByText(texto)).closest("tr")!;
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Ops › Ejecuciones", () => {
   it("resume arriba cuántos pasos están rotos, y cada uno enseña su error y cuántas veces en la ventana", async () => {

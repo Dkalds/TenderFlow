@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cambiarActivaRegla, destinoDeAviso, type Aviso } from "@/hooks/use-avisos";
 import { apiGet, apiMutate } from "@/lib/api-client";
 
@@ -16,8 +16,6 @@ const BASE: Aviso = {
   read: false,
 };
 const RENOVACIONES = "/mercado?vista=renovaciones&meses=6&tecnologia=SAP";
-
-afterEach(() => vi.clearAllMocks());
 
 describe("destinoDeAviso", () => {
   it.each<[string, Partial<Aviso>, string | null]>([

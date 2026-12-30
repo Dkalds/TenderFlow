@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { AdjudicacionDetectada } from "@/components/pursuits/adjudicacion-detectada";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -64,10 +64,6 @@ const enviado = () => {
   expect(mutateAsync).toHaveBeenCalledTimes(1);
   return mutateAsync.mock.calls[0][0];
 };
-
-afterEach(() => {
-  mutateAsync.mockClear();
-});
 
 describe("AdjudicacionDetectada", () => {
   it("no renderiza nada sin adjudicación publicada", () => {
@@ -292,7 +288,6 @@ describe("puntuaciones del acta", () => {
 
     expect(screen.getAllByRole("button", { name: /^Mejoras −/ })).toHaveLength(2);
     expect(consola.mock.calls.flat().join(" ")).not.toMatch(/same key/);
-    consola.mockRestore();
   });
 
   const FILA_ACTA = { fila_acta: { lote_numero: "1", licitador_normalizado: "mi empresa sl" } };

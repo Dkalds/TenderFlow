@@ -5,7 +5,7 @@
  * `next.config.ts` con `has` no puede garantizar.
  */
 import * as React from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -23,8 +23,6 @@ function renderCon(query: string) {
   irA(`/mi-pipeline?${query}`);
   render(<MiPipelinePage />);
 }
-
-beforeEach(() => router.replace.mockClear());
 
 it.each(["", "vista=pipeline"])("«?%s» monta la agenda y no reenvía", (query) => {
   renderCon(query);

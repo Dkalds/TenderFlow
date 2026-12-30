@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { organizationKeys } from "@/lib/claves-raiz";
 import { conProveedores } from "@/test/proveedores";
@@ -6,20 +6,9 @@ import { crearQueryClientDePrueba } from "@/test/query-client";
 import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
 import { ReglaCard } from "@/app/(dashboard)/mi-watchlist/_components/regla-card";
 import { ReglasLista } from "@/app/(dashboard)/mi-watchlist/_components/reglas-lista";
-import type { ApiRule } from "@/app/(dashboard)/mi-watchlist/_hooks/watchlist-rule-types";
+import { reglaSoloPalabra } from "./regla";
 
-const RULE = {
-  id: 42,
-  nombre: "SAP",
-  keyword: "SAP",
-  cpv: null,
-  min_importe: null,
-  ccaa: null,
-  frequency: "daily",
-  active: true,
-  match_count: 7,
-  email: null,
-} as ApiRule;
+const RULE = reglaSoloPalabra({ id: 42, match_count: 7, email: null });
 
 function montar(props: Partial<React.ComponentProps<typeof ReglaCard>> = {}, client = crearQueryClientDePrueba()) {
   const onDelete = vi.fn();
@@ -30,10 +19,6 @@ function montar(props: Partial<React.ComponentProps<typeof ReglaCard>> = {}, cli
   return { onDelete, onUpdate };
 }
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("ReglaCard", () => {
   it("eliminar pide confirmación: Cancelar la retira y solo confirmar borra", () => {

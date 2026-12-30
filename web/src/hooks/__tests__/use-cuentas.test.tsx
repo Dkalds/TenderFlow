@@ -6,7 +6,7 @@
  * nombre del órgano viaja con la grafía del expediente; plegarlo es del servidor.
  */
 import { act, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type Cuenta,
   useBuscarOrganos,
@@ -27,15 +27,14 @@ import {
   cuerpos,
   elegirOrganizacion,
   lanzar,
-  limpiar,
   montar,
   org,
   partida,
   pedidas,
+  respuesta,
   servir,
   SIN_RESPUESTA,
 } from "./entorno";
-import { jsonResponse } from "./fetch-call";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
@@ -50,7 +49,7 @@ const ALCALA: Cuenta = {
   organos: [{ id: 70, organo_nombre: "Ayuntamiento de Alcalá", organo_norm: "ayuntamiento de alcala" }],
   created_at: "2026-09-20T00:00:00Z",
 };
-const SIN_CUERPO = () => new Response(null, { status: 204 });
+const SIN_CUERPO = () => respuesta(204);
 
 const servirEnEquipo = (responder: Parameters<typeof servir>[0]) => servir(responder, [org(3, true), org(21)]);
 
@@ -59,8 +58,6 @@ function montarEnEquipo<R, P>(hook: (props: P) => R, opciones?: { initialProps: 
   elegirOrganizacion(21);
   return montar(hook, opciones);
 }
-
-afterEach(limpiar);
 
 describe("lecturas", () => {
   it("la lista es la de la organización activa, y no pregunta antes de saber cuál es", async () => {
@@ -124,7 +121,7 @@ describe("lecturas", () => {
 
 describe("seguir y dejar de seguir", () => {
   it("seguir manda el órgano, deja la cuenta real y mide tras el 201", async () => {
-    const fetchMock = servirEnEquipo(() => jsonResponse(ALCALA, 201));
+    const fetchMock = servirEnEquipo(() => respuesta(201, ALCALA));
     const { client, result } = montarEnEquipo(() => useSeguirCuenta());
 
     await act(() => result.current.mutateAsync(ORGANO));
@@ -188,7 +185,7 @@ describe("seguir y dejar de seguir", () => {
     ],
   ])("si falla %s, deshace, enseña el motivo de la API y no mide", async (_que, hook, clave, antes) => {
     const description = "El rol viewer es de solo lectura.";
-    servirEnEquipo(() => jsonResponse({ title: "Forbidden", status: 403, detail: description }, 403));
+    servirEnEquipo(() => respuesta(403, { title: "Forbidden", status: 403, detail: description }));
     const { client, result } = montarEnEquipo(hook);
     client.setQueryData<unknown>(clave, antes);
 
@@ -202,7 +199,7 @@ describe("seguir y dejar de seguir", () => {
 
 describe("useCrearCuenta y useRecuperarCuenta", () => {
   it("crea con varios órganos, sin mandar nombre ni nota vacíos, y mide el alta", async () => {
-    const fetchMock = servirEnEquipo(() => jsonResponse(ALCALA, 201));
+    const fetchMock = servirEnEquipo(() => respuesta(201, ALCALA));
     const { result } = montarEnEquipo(() => useCrearCuenta());
     const organos = ["Pleno", "Junta de Gobierno"];
 

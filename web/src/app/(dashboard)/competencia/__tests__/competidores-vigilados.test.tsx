@@ -1,5 +1,5 @@
 /** El panel de vigiladas: un carril por empresa, sus señales y lo mismo dicho a quien no ve el carril. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
@@ -40,10 +40,6 @@ function renderPanel(movimientos: Partial<Movimientos> = {}) {
   });
   render(<CompetidoresVigilados />, { wrapper: conProveedores() });
 }
-
-afterEach(() => {
-  apiGet.mockReset();
-});
 
 describe("CompetidoresVigilados", () => {
   it("lista las vigiladas, cada una hacia su ficha y con lo que ha ganado, aunque no haya señales", async () => {

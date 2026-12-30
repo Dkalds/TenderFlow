@@ -1,47 +1,24 @@
-/** Lo que comparten los tests de hooks: una caché por test, `fetch` doblado y la organización activa. */
+/**
+ * Lo que comparten los tests de hooks: una caché por test, `fetch` doblado y la organización
+ * activa. Importarlo ya deja cada test sin nada montado y sin organización elegida.
+ */
 import { cleanup, renderHook } from "@testing-library/react";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { type Mock, vi } from "vitest";
+import { afterEach } from "vitest";
 import type { Organization } from "@/hooks/use-organization";
 import { useOrganizationStore } from "@/lib/organization-store";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { callMethod, callUrl, jsonResponse } from "./fetch-call";
+
+export { cuerpos, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 /** Una petición que no contesta nunca. */
 export const SIN_RESPUESTA = new Promise<never>(() => undefined);
-
-/** Lo que contesta la API: el cuerpo de un 200, una `Response` hecha o una promesa. Si lanza, no hay red. */
-type Responder = (url: string, metodo: string, init?: RequestInit) => unknown;
-
-/** Dobla `fetch`. Con `organizaciones`, `GET /organizations` las devuelve sin pasar por `responder`. */
-export function servir(responder: Responder, organizaciones?: unknown): Mock<typeof fetch> {
-  const fetchMock = vi.fn<typeof fetch>(async (...call) => {
-    const url = callUrl(call);
-    const esListado = organizaciones !== undefined && url === "/api/v1/organizations";
-    const respuesta = await (esListado ? organizaciones : responder(url, callMethod(call), call[1]));
-    return respuesta instanceof Response ? respuesta : jsonResponse(respuesta);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-/** `MÉTODO /ruta?query` de cada petición, en orden; con `parte`, solo las que la llevan. */
-export function pedidas(fetchMock: Mock<typeof fetch>, parte = ""): string[] {
-  return fetchMock.mock.calls.map((call) => `${callMethod(call)} ${callUrl(call)}`).filter((p) => p.includes(parte));
-}
 
 /** Una petición de `pedidas` como ruta y query, para no depender del orden ni del escapado. */
 export function partida(peticion: string): [ruta: string, query: Record<string, string>] {
   const [ruta, query] = peticion.split("?");
   return [ruta, Object.fromEntries(new URLSearchParams(query))];
-}
-
-/** Los cuerpos JSON de las peticiones con ese método, en orden. */
-export function cuerpos(fetchMock: Mock<typeof fetch>, metodo: string): unknown[] {
-  return fetchMock.mock.calls
-    .filter((call) => callMethod(call) === metodo)
-    .map((call) => JSON.parse(String(call[1]?.body)));
 }
 
 /** `renderHook` con los proveedores de la app sobre una caché que dura todo el test. */
@@ -83,10 +60,8 @@ export function elegirOrganizacion(activeOrganizationId: number | null, ultimaPo
   useOrganizationStore.setState({ activeOrganizationId, ultimaPorDefecto });
 }
 
-/** Para el `afterEach`. Desmonta primero: un hook montado que recibe tarde `/organizations` ensuciaría el store. */
-export function limpiar(): void {
+// Desmonta primero: un hook montado que recibe tarde `/organizations` ensuciaría el store.
+afterEach(() => {
   cleanup();
   elegirOrganizacion(null);
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-}
+});

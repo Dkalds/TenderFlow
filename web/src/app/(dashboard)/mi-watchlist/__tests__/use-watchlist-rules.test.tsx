@@ -24,20 +24,7 @@ import {
 } from "../_hooks/watchlist-matches";
 import { CCAA_FALLBACK, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem, RuleFormState } from "../_hooks/watchlist-rule-types";
-
-function rule(over: Partial<ApiRule> = {}): ApiRule {
-  return {
-    id: 1,
-    nombre: "SAP",
-    keyword: "SAP",
-    cpv: "72000000",
-    min_importe: 50000,
-    ccaa: "Madrid",
-    frequency: "daily",
-    active: true,
-    ...over,
-  } as ApiRule;
-}
+import { regla as rule } from "./regla";
 
 const EMPTY_FORM: RuleFormState = {
   keyword: "",

@@ -109,7 +109,6 @@ const noApareceLaBanda = () =>
 
 beforeEach(() => {
   window.localStorage.clear();
-  vi.clearAllMocks();
   backend.respuestas = { ...CUENTA_NUEVA };
   backend.fallan.clear();
   backend.cuelgan.clear();

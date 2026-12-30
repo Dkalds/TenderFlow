@@ -6,13 +6,12 @@
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { fuenteDe } from "@/hooks/use-seguimiento";
 import { registrarEvento } from "@/lib/analytics";
 import { conProveedores } from "@/test/proveedores";
-import { limpiar, org, partida, pedidas, servir, SIN_RESPUESTA } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { org, partida, pedidas, respuesta, servir, SIN_RESPUESTA } from "./entorno";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
@@ -25,8 +24,6 @@ const rutas = (fetchMock: ReturnType<typeof servir>) =>
   pedidas(fetchMock)
     .map((p) => partida(p)[0])
     .filter((ruta) => !ruta.includes("/organizations"));
-
-afterEach(limpiar);
 
 describe("fuenteDe", () => {
   it.each([
@@ -67,7 +64,9 @@ describe("SeguirBoton sobre un expediente", () => {
       nombreAccesible: { seguir: "Añadir a favoritos", dejar: "Quitar de favoritos" },
     });
 
-    await waitFor(() => expect(boton()).toHaveAccessibleName("Quitar de favoritos"));
+    // Hasta tener los favoritos no se puede pulsar: un clic antes lo seguiría otra vez.
+    await waitFor(() => expect(boton()).toBeEnabled());
+    expect(boton()).toHaveAccessibleName("Quitar de favoritos");
     expect(boton()).toHaveAttribute("aria-pressed", "true");
   });
 });
@@ -103,9 +102,9 @@ describe("SeguirBoton sobre un órgano: la cuenta de la organización activa", (
     const cuentas = siguiendo ? [ALCALA] : [];
     const fetchMock = servir((_url, metodo) => {
       if (metodo === "GET") return cuentas;
-      if (metodo === "POST") return jsonResponse(cuentas[cuentas.push(ALCALA) - 1], 201);
+      if (metodo === "POST") return respuesta(201, cuentas[cuentas.push(ALCALA) - 1]);
       cuentas.length = 0;
-      return new Response(null, { status: 204 });
+      return respuesta(204);
     }, organizaciones);
     pintar({ targetType: "organo", targetId: ORGANO, etiqueta: "el órgano Alcalá", variante: "icono" });
     return fetchMock;

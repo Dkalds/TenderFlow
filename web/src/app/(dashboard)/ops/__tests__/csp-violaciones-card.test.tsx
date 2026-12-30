@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { CspViolacionesCard } from "../_components/observabilidad/csp-violaciones-card";
 import { fallo, montarOps, pedidas } from "./montar-ops";
@@ -11,8 +11,6 @@ const GRUPO = {
   ultima_vez: "2026-11-08T09:30:00+00:00",
   documento_ejemplo: "https://app.example.test/licitaciones/abc",
 };
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("CspViolacionesCard", () => {
   it("lista directiva, origen y veces de cada grupo", async () => {

@@ -3,7 +3,7 @@
  * anuncio, lo extraído del pliego si el anuncio no lo trae, o qué falta. Nunca
  * un apartado que desaparece en silencio ni una ausencia afirmada sin saberla.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
@@ -71,8 +71,6 @@ const oficiales = (...ambitos: object[]) => ({
 const SIN_FICHA = new ApiError(404, "no hay ficha");
 
 const apartado = async (nombre: string) => (await screen.findByRole("heading", { name: nombre })).closest("section")!;
-
-afterEach(() => fetchWithAuth.mockReset());
 
 describe("FichaRequisitos", () => {
   const pintarRequisitos = (pliego: unknown, extra: Partial<LicitacionDetail> = {}, oficial: object = oficiales()) =>

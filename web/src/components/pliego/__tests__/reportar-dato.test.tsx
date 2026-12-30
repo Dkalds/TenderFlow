@@ -1,13 +1,13 @@
 /** F6.2 — reportar un dato incorrecto: el acuse dice a qué revisión llegó y solo un 201 cuenta. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
 import { registrarEvento } from "@/lib/analytics";
-import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import { ReportarDatoBoton } from "@/components/pliego/reportar-dato";
 import { TIPOS_REPORTE } from "@/hooks/use-reportar-dato";
+import { escrituras } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 function abrir(...rutas: Parameters<typeof fetchPorRuta>) {
@@ -18,13 +18,6 @@ function abrir(...rutas: Parameters<typeof fetchPorRuta>) {
 }
 const elegir = (tipo: string) => fireEvent.click(screen.getByRole("radio", { name: tipo }));
 const enviar = () => screen.getByRole("button", { name: "Enviar reporte" });
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("ReportarDatoBoton", () => {
   it("ofrece todos los tipos de la API y no envía sin elegir uno", () => {
@@ -45,13 +38,8 @@ describe("ReportarDatoBoton", () => {
     fireEvent.click(enviar());
 
     expect(await screen.findByText(/la revisión de duplicados/)).toBeInTheDocument();
-    const llamada = fetch.mock.calls[0];
-    expect(callUrl(llamada)).toBe("/api/v1/licitaciones/LIC-1/reportes");
-    expect(callMethod(llamada)).toBe("POST");
-    expect(JSON.parse(String((llamada[1] as RequestInit).body))).toEqual({
-      tipo: "duplicado",
-      comentario: "Es el mismo que LIC-0",
-    });
+    const reporte = { tipo: "duplicado", comentario: "Es el mismo que LIC-0" };
+    expect(escrituras(fetch)).toEqual([["POST", "/api/v1/licitaciones/LIC-1/reportes", reporte]]);
     expect(registrarEvento).toHaveBeenCalledWith("dato_reportado", { tipo: "duplicado" });
   });
 

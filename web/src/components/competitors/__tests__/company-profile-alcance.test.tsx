@@ -3,7 +3,7 @@
  * «Todo el histórico», y que el modo viaja en la URL. Lo que va debajo son
  * dobles: aquí importa lo que se pide, no cómo se pinta.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { conProveedores } from "@/test/proveedores";
@@ -71,10 +71,6 @@ async function pasarAlHistorico(name = "Todo el histórico") {
   await waitFor(() => expect(peticionesPerfil()).toHaveLength(2));
   return peticionesPerfil()[1];
 }
-
-afterEach(() => {
-  fetchWithAuth.mockReset();
-});
 
 describe("CompanyProfile · alcance", () => {
   it("por defecto aplica el ámbito de la barra y deja elegir periodo", async () => {

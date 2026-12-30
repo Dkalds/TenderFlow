@@ -5,11 +5,11 @@
  * qué parámetros salen hacia `GET /pursuits` y qué dice la pantalla con lo que
  * vuelve.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { conProveedores } from "@/test/proveedores";
+import { pedidas, servir as servirApi } from "@/test/respuesta-api";
 import { DialogoCierreTablero } from "../_components/dialogo-cierre";
 import TableroView from "../_components/tablero-view";
 import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
@@ -34,11 +34,10 @@ const fila = (id: number, tender_title: string, cambios: Partial<Pursuit> = {}) 
     ...cambios,
   });
 
-function servir(items: Pursuit[], total = items.length) {
-  const fetchMock = vi.fn(async (...call: unknown[]) => {
-    const url = callUrl(call);
+const servir = (items: Pursuit[], total = items.length) =>
+  servirApi((url) => {
     if (url.startsWith("/api/v1/pursuits/metrics")) {
-      return jsonResponse({
+      return {
         organization_id: 7,
         pipeline_value_eur: 0,
         pipeline_sin_importe: 0,
@@ -46,24 +45,17 @@ function servir(items: Pursuit[], total = items.length) {
         pursuits_won: 0,
         awarded_amount_eur: 0,
         oportunidades_por_estado: [{ estado: "identified", n: 9, importe_eur: 4_000_000, sin_importe: 0 }],
-      });
+      };
     }
-    if (url.startsWith("/api/v1/pursuits"))
-      return jsonResponse({ organization_id: 7, limit: 200, offset: 0, items, total });
-    return jsonResponse(url.startsWith("/api/v1/etiquetas/por-objeto") ? { por_objeto: {} } : []);
+    if (url.startsWith("/api/v1/pursuits")) return { organization_id: 7, limit: 200, offset: 0, items, total };
+    return url.startsWith("/api/v1/etiquetas/por-objeto") ? { por_objeto: {} } : [];
   });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
 
 /** Los parámetros de la última petición del listado, cuando haya salido. */
 async function peticionDelListado(fetchMock: ReturnType<typeof servir>): Promise<URLSearchParams> {
-  const listados = () =>
-    fetchMock.mock.calls.filter(
-      (call) => callMethod(call) === "GET" && /^\/api\/v1\/pursuits(\?|$)/.test(callUrl(call)),
-    );
+  const listados = () => pedidas(fetchMock).filter((p) => /^GET \/api\/v1\/pursuits(\?|$)/.test(p));
   await waitFor(() => expect(listados().length).toBeGreaterThan(0));
-  return new URL(callUrl(listados().at(-1)!), "http://x").searchParams;
+  return new URLSearchParams(listados().at(-1)!.split("?")[1]);
 }
 
 function montar(filtros: Partial<FiltrosTablero> = {}) {
@@ -74,8 +66,6 @@ function montar(filtros: Partial<FiltrosTablero> = {}) {
   const { rerender } = render(vista(filtros), { wrapper: conProveedores() });
   return { ...espias, filtrar: (cambios: Partial<FiltrosTablero>) => rerender(vista(cambios)) };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("TableroView", () => {
   it("pide los filtros al servidor en vez de filtrar la página en el navegador", async () => {
@@ -259,8 +249,8 @@ describe("TableroView", () => {
 describe("DialogoCierreTablero", () => {
   const presentada = fila(9, "Gestión documental", { status: "submitted", submitted_at: "2026-05-04T10:00:00Z" });
 
-  function abrir(detalle: () => Promise<Response>) {
-    vi.stubGlobal("fetch", vi.fn(detalle));
+  function abrir(detalle: () => unknown) {
+    servirApi(detalle);
     render(<DialogoCierreTablero pursuit={presentada} onCancelar={vi.fn()} onConfirmar={vi.fn()} />, {
       wrapper: conProveedores(),
     });
@@ -270,7 +260,7 @@ describe("DialogoCierreTablero", () => {
   const confirmar = () => screen.getByRole("button", { name: "Confirmar cierre" });
 
   it("la fila del listado no trae la adjudicación: la busca y propone su fecha", async () => {
-    abrir(async () => jsonResponse({ ...presentada, adjudicacion: { fecha_adjudicacion: "2026-06-15" } }));
+    abrir(() => ({ ...presentada, adjudicacion: { fecha_adjudicacion: "2026-06-15" } }));
     // Hasta saberlo no se confirma con la fecha de hoy.
     expect(confirmar()).toBeDisabled();
     await waitFor(() => expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15"));

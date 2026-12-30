@@ -1,10 +1,9 @@
 /** El cuadro de Dirección (CU-24): qué ventana pide según `?periodo=` y para qué organización. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde } from "@/test/respuesta-api";
+import { apiResponde, callUrl } from "@/test/respuesta-api";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
@@ -14,13 +13,8 @@ import { useCuadroDireccion } from "../use-cuadro-direccion";
 let fetchMock: ReturnType<typeof apiResponde>;
 
 beforeEach(() => {
-  vi.clearAllMocks();
   irA("/direccion");
   fetchMock = apiResponde(200, {});
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 const montar = (organizationId: OrganizacionActiva) =>

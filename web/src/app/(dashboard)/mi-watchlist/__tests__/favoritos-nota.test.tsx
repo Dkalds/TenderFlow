@@ -56,7 +56,6 @@ const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { na
 const redactar = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 
 beforeEach(() => {
-  mutate.mockClear();
   consulta.error = null;
 });
 

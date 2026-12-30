@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 const { cabeceras, nonces } = vi.hoisted(() => ({
@@ -22,8 +22,6 @@ const montar = async (peticion: HeadersInit = { "x-nonce": "n0nce" }) => {
   cabeceras.actual = new Headers(peticion);
   return render(await SuperficiePrivada({ children: <p>contenido</p> }));
 };
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe("SuperficiePrivada", () => {
   // Un `toast()` en `/login` se perdía cuando el `Toaster` solo estaba en el dashboard.

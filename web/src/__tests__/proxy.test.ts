@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy, config } from "@/proxy";
 import { RUTA_TUNEL_SENTRY } from "@/lib/sentry-opciones";
@@ -24,10 +24,6 @@ function reescritura(res: Response): string | null {
   const url = res.headers.get("x-middleware-rewrite");
   return url ? new URL(url).pathname : null;
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("sesión", () => {
   it.each([

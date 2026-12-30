@@ -1,5 +1,5 @@
 /** F6.2 — la vista de Datos enseña cada reporte con su expediente y su comentario. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { ReportesCard } from "../_components/calidad-datos/reportes-card";
 import { escrituras, fallo, montarOps } from "./montar-ops";
@@ -17,8 +17,6 @@ const reporte = (id: number, licitacion_id: string, cambios: object) => ({
 
 const montar = (total: number, abiertos: number, items: object[]) =>
   montarOps(<ReportesCard />, () => ({ total, abiertos, items }));
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("ReportesCard", () => {
   it("lleva al expediente y dice qué se reportó y con qué comentario", async () => {

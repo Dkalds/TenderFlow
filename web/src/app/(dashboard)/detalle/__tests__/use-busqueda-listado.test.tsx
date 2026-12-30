@@ -1,6 +1,6 @@
 /** `busqueda_realizada` del listado: una vez por combinación de filtros con respuesta, en tramos. */
 import { renderHook } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const { registrarEvento } = vi.hoisted(() => ({ registrarEvento: vi.fn() }));
 vi.mock("@/lib/analytics", async (importOriginal) => ({
@@ -9,8 +9,6 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
 }));
 
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
-
-afterEach(() => registrarEvento.mockReset());
 
 const evento = (filtros: string) => ["busqueda_realizada", { superficie: "listado", con_resultados: "si", filtros }];
 

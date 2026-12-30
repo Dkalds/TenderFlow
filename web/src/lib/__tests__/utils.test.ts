@@ -22,6 +22,7 @@ import {
   formatPercent,
   formatDate,
   formatMonth,
+  trimestreDe,
   truncate,
 } from "@/lib/utils";
 
@@ -206,6 +207,23 @@ describe("formatMonth", () => {
 
   it("devuelve la cadena intacta si no tiene forma de mes", () => {
     expect(formatMonth("sin-fecha")).toBe("sin-fecha");
+  });
+});
+
+describe("trimestreDe", () => {
+  it.each([
+    ["2026-Q1", "2026-01-01T00:00:00", "2026-03-31T23:59:59"],
+    ["2026-Q2", "2026-04-01T00:00:00", "2026-06-30T23:59:59"],
+    ["2026-Q3", "2026-07-01T00:00:00", "2026-09-30T23:59:59"],
+    ["2026-Q4", "2026-10-01T00:00:00", "2026-12-31T23:59:59"],
+    ["2024-Q1", "2024-01-01T00:00:00", "2024-02-29T00:00:00"],
+  ])("%s va de %s a %s", (trimestre, inicio, cierre) => {
+    expect([inicio, cierre].map((fecha) => trimestreDe(new Date(fecha)))).toEqual([trimestre, trimestre]);
+  });
+
+  // Vacía ordena antes que cualquier trimestre: nunca marca uno real como «con retraso».
+  it.each([null, undefined, new Date("fecha-no-valida")])("devuelve cadena vacía para %s", (fecha) => {
+    expect(trimestreDe(fecha)).toBe("");
   });
 });
 

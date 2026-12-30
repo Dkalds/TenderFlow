@@ -1,5 +1,5 @@
 /** Qué se le dice al usuario cuando algo falla. Reintentos y agrupación: `query-retry.test.ts`. */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import {
   crearMutationCache,
@@ -17,10 +17,6 @@ import { ApiError } from "@/lib/api-client";
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from "@/lib/toast";
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("getErrorMessage", () => {
   it.each([

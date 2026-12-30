@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /** `SITE_URL` se resuelve **en el import**: cada caso necesita su propio módulo recién evaluado. */
 async function importarSite(explicita?: string, vercel?: string) {
@@ -7,11 +7,6 @@ async function importarSite(explicita?: string, vercel?: string) {
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", vercel);
   return import("../site");
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.resetModules();
-});
 
 describe("SITE_URL", () => {
   it.each([

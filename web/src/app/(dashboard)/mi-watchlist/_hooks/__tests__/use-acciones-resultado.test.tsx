@@ -1,8 +1,8 @@
 /** Las acciones de un resultado de las reglas: descartar con vuelta atrás y abrir oportunidad. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
+import { apiResponde, pedidas, servir } from "@/test/respuesta-api";
 
 const { toast, push } = vi.hoisted(() => ({
   // El fallo lo avisa el global de mutaciones, con `toast.error`.
@@ -22,20 +22,11 @@ const ITEM = { id_externo: "EXP-1", titulo: "Implantación" } as Parameters<
   ReturnType<typeof useAccionesResultado>["descartar"]
 >[0];
 
-const fetchMock = vi.fn();
-const pedidas = () => fetchMock.mock.calls.map((c) => `${callMethod(c)} ${callUrl(c)}`);
+let fetchMock: ReturnType<typeof servir>;
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  vi.stubGlobal("fetch", fetchMock);
-  fetchMock.mockImplementation((...call: unknown[]) =>
-    Promise.resolve(
-      jsonResponse(callUrl(call).includes("/pursuits") ? { id: 5, organization_id: 7 } : { ids: ["EXP-1"] }),
-    ),
-  );
+  fetchMock = servir((url) => (url.includes("/pursuits") ? { id: 5, organization_id: 7 } : { ids: ["EXP-1"] }));
 });
-afterEach(() => vi.unstubAllGlobals());
-
 const montar = () => renderHook(() => useAccionesResultado(), { wrapper: conProveedores() });
 
 describe("useAccionesResultado", () => {
@@ -49,11 +40,13 @@ describe("useAccionesResultado", () => {
     expect(action.label).toBe("Deshacer");
 
     action.onClick();
-    await waitFor(() => expect(pedidas()).toContain("DELETE /api/v1/radar/dismissals/EXP-1?organization_id=7"));
+    await waitFor(() =>
+      expect(pedidas(fetchMock)).toContain("DELETE /api/v1/radar/dismissals/EXP-1?organization_id=7"),
+    );
   });
 
   it("si el descarte falla no dice que se descartó", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ detail: "no" }, 500));
+    apiResponde(500, { detail: "no" });
     const { result } = montar();
     await act(async () => void (await result.current.descartar(ITEM)));
     expect(toast).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@
  * separador cuando el contenido pasa por debajo, y su movimiento sigue
  * `docs/frontend-motion.md` (solo `opacity`; la entrada, más lenta que la salida).
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import {
   ScrollEdge,
@@ -57,9 +57,6 @@ const borde = () => document.querySelector("[data-scroll-edge]")!;
 
 beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("ScrollEdge", () => {

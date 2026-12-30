@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
-import { apiDoble } from "./api-doble";
+import { apiDoble } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth", () => ({

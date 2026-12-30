@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
 import { filteredQueryKey } from "@/lib/filtered-query";
 import { respuestaDeContrato } from "@/test/contrato";
@@ -67,10 +67,6 @@ async function montar(search = "", agregado: unknown = AGREGADO) {
   await waitFor(() => expect(vista.result.current.data).toBeDefined());
   return { ...vista, pedida: (ruta: string) => vista.urls().find((u) => u.pathname === ruta) };
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("useTecnologiasView", () => {
   it("el ámbito de la URL de la página viaja en las dos peticiones iniciales", async () => {

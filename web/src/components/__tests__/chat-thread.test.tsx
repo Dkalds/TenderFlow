@@ -6,7 +6,7 @@
  * anotación es un parseo, que es el coste por frame del streaming.
  */
 import type { ComponentProps, ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ChatTurn } from "@/hooks/use-ask";
 import { conProveedores } from "@/test/proveedores";
@@ -55,12 +55,6 @@ const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { na
 beforeEach(() => {
   parseados.length = 0;
   apiMutate.mockReset().mockResolvedValue({});
-  registrarEvento.mockReset();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe("ChatThread mientras se emite una respuesta", () => {

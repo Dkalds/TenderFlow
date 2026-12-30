@@ -1,12 +1,11 @@
 /** CU-36 — la ficha de un acuerdo marco, un sistema dinámico o un contrato basado en ellos. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MarcoDeLicitacion } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import type { SistemaContratacion } from "@/lib/sistema-contratacion";
+import { callUrl } from "@/test/respuesta-api";
 
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -19,9 +18,7 @@ import { FichaMarco } from "@/components/ficha/ficha-marco";
 function montar(sistema: SistemaContratacion | null, respuesta: Partial<MarcoDeLicitacion> = {}) {
   const fetchMock = fetchPorRuta([/./, { licitacion_id: "AM-1", sistema, identidad_conocida: true, ...respuesta }]);
   const { container } = renderConQuery(
-    <TooltipProvider>
-      <FichaMarco licitacion={{ id_externo: "AM-1", sistema_contratacion: sistema } as LicitacionDetail} />
-    </TooltipProvider>,
+    <FichaMarco licitacion={{ id_externo: "AM-1", sistema_contratacion: sistema } as LicitacionDetail} />,
   );
   return { container, fetchMock };
 }
@@ -35,8 +32,6 @@ const CON_ADMITIDOS = {
   organizacion_admitida: true,
 };
 const SIN_ADMITIDOS = { admitidos_total: 0, admitidos: [], organizacion_admitida: null };
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("FichaMarco", () => {
   it.each([null, "ninguno"] as const)("un expediente corriente (%s) no pinta nada ni pide nada", (sistema) => {

@@ -12,10 +12,7 @@ const { track } = await import("@vercel/analytics");
 const { default: SolicitudRecibida } = await import("../page");
 
 describe("SolicitudRecibida", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    sessionStorage.clear();
-  });
+  beforeEach(() => sessionStorage.clear());
 
   it("cuenta la conversión cuando la solicitud entró", async () => {
     render(await SolicitudRecibida({ searchParams: Promise.resolve({}) }));

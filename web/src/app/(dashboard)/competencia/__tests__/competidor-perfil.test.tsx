@@ -66,10 +66,7 @@ function montar(props: Partial<React.ComponentProps<typeof CompetidorPerfil>> = 
   );
 }
 
-beforeEach(() => {
-  fetchWithAuth.mockReset();
-  contraMi();
-});
+beforeEach(() => contraMi());
 
 describe("CompetidorPerfil", () => {
   it("dice quién es, qué puesto ocupa, dónde gana y quién le compra", () => {

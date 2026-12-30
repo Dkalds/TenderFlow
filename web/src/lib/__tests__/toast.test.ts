@@ -13,7 +13,6 @@ vi.mock("sonner", () => ({ toast: sonner }));
 let modulo: typeof import("@/lib/toast");
 
 beforeEach(async () => {
-  vi.clearAllMocks();
   vi.resetModules();
   modulo = await import("@/lib/toast");
 });

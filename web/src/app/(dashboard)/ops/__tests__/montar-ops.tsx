@@ -1,14 +1,16 @@
 import * as React from "react";
 import { render } from "@testing-library/react";
-import { type Mock, vi } from "vitest";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import type { Mock } from "vitest";
 import { SessionProvider } from "@/lib/auth";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
+import { callUrl, respuesta, servir } from "@/test/respuesta-api";
+
+export { escrituras } from "@/test/respuesta-api";
 
 /** Una petición que no llega nunca: deja a quien la espera en «cargando». */
 export const colgada = () => new Promise<Response>(() => {});
-export const fallo = () => jsonResponse({ detail: "boom" }, 500);
+export const fallo = () => respuesta(500, { detail: "boom" });
 
 /**
  * Pinta una pieza de Ops con la API doblada en `fetch`: `contestar` da el cuerpo
@@ -20,24 +22,13 @@ export function montarOps(
   contestar: (url: string, metodo: string) => unknown,
   admin?: boolean | "sesión en vuelo",
 ): Mock<typeof fetch> {
-  const fetchMock = vi.fn<typeof fetch>(async (...call) => {
-    const url = callUrl(call);
-    if (url.startsWith("/api/v1/auth/me")) {
-      if (typeof admin === "string") return colgada();
-      return jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin });
-    }
-    const cuerpo = await contestar(url, callMethod(call));
-    return cuerpo instanceof Response ? cuerpo.clone() : jsonResponse(cuerpo);
+  const fetchMock = servir((url, metodo) => {
+    if (!url.startsWith("/api/v1/auth/me")) return contestar(url, metodo);
+    return typeof admin === "string" ? colgada() : { ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin };
   });
-  vi.stubGlobal("fetch", fetchMock);
   render(admin === undefined ? ui : <SessionProvider>{ui}</SessionProvider>, { wrapper: conProveedores() });
   return fetchMock;
 }
 
+/** Ruta y query de cada petición, sin el método. */
 export const pedidas = (fetchMock: Mock<typeof fetch>) => fetchMock.mock.calls.map(callUrl);
-
-/** Método, ruta y cuerpo de cada petición que no es un GET. */
-export const escrituras = (fetchMock: Mock<typeof fetch>) =>
-  fetchMock.mock.calls
-    .filter((call) => callMethod(call) !== "GET")
-    .map((call) => [callMethod(call), callUrl(call), call[1]?.body && JSON.parse(String(call[1].body))]);

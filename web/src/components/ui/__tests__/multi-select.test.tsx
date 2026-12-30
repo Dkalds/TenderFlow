@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MultiSelect } from "@/components/ui/multi-select";
 
@@ -20,8 +20,6 @@ function montar(selected: string[] = [], props: Partial<ComponentProps<typeof Mu
   return screen.getByLabelText("Comunidad autónoma");
 }
 const opcion = (name: string) => screen.queryByRole("option", { name });
-
-beforeEach(() => onChange.mockClear());
 
 describe("MultiSelect", () => {
   it.each([

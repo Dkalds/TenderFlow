@@ -140,15 +140,11 @@ describe("DocumentosBlock", () => {
 
   it("marks as «Nuevo» only the document added after the first batch (F5.1)", () => {
     vi.useFakeTimers({ now: new Date("2026-09-19T12:00:00Z") });
-    try {
-      pintar([
-        { ...PCAP, created_at: "2026-08-01T10:00:00Z" },
-        { ...PPT, created_at: "2026-09-17T10:00:00Z" },
-      ]);
-      expect(screen.getAllByText("Nuevo")).toHaveLength(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    pintar([
+      { ...PCAP, created_at: "2026-08-01T10:00:00Z" },
+      { ...PPT, created_at: "2026-09-17T10:00:00Z" },
+    ]);
+    expect(screen.getAllByText("Nuevo")).toHaveLength(1);
   });
 
   it("folds the versions the platform withdrew away, also when no current document is left", () => {

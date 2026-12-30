@@ -33,7 +33,6 @@ describe("Comparator", () => {
     expect(screen.queryByText("PUB")).not.toBeInTheDocument();
     expect(screen.getByRole("button", FICHAS)).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 
   it("con un solo expediente no ofrece comparar fichas, y se cierra con el botón y con Escape", () => {

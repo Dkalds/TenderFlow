@@ -1,15 +1,15 @@
 /** F2.8 — comparar fichas del pliego: la tabla, la bandeja que las reúne y su pregunta al asistente. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from "@/lib/toast";
-import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import { ComparacionFichasTabla } from "@/components/pliego/comparar-fichas";
 import { BandejaComparacion, CompararBoton } from "@/components/pliego/comparacion-bandeja";
 import { useBandejaComparacion } from "@/hooks/use-comparacion";
 import { useAsistente } from "@/lib/asistente-store";
+import { escrituras } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 const COMPARACION = {
@@ -38,11 +38,9 @@ const COMPARACION = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   useAsistente.getState().reiniciar();
   useBandejaComparacion.setState({ items: [], abierta: false });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("ComparacionFichasTabla", () => {
   it("pide la comparación en el orden elegido, pinta las celdas, y declara lo que no hay", async () => {
@@ -53,10 +51,7 @@ describe("ComparacionFichasTabla", () => {
     expect(screen.getByText("y 2 más")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Expediente A" })).toBeInTheDocument();
     expect(screen.getByText("No lo publica")).toBeInTheDocument();
-    const llamada = fetch.mock.calls[0];
-    expect(callUrl(llamada)).toBe("/api/v1/licitaciones/comparar");
-    expect(callMethod(llamada)).toBe("POST");
-    expect(JSON.parse(String((llamada[1] as RequestInit).body))).toEqual({ ids: ["A", "B"] });
+    expect(escrituras(fetch)).toEqual([["POST", "/api/v1/licitaciones/comparar", { ids: ["A", "B"] }]]);
 
     expect(screen.getByRole("status")).toHaveTextContent("Sin ficha del pliego extraída todavía: B");
     // La familia vacía en todos se pliega, no se omite.

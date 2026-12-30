@@ -59,7 +59,6 @@ beforeAll(async () => {
 }, 120_000);
 
 beforeEach(() => {
-  vi.clearAllMocks();
   chatState = chatInicial;
   useAsistente.getState().reiniciar();
 });

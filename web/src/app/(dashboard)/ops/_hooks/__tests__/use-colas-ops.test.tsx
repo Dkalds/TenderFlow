@@ -2,7 +2,7 @@
  * Los hooks de las tarjetas de Ops (cola de errores, revisión, feature flags):
  * qué piden, qué avisan y qué refrescan.
  */
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { adminKeys, analyticsKeys, featureFlagKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
@@ -30,8 +30,6 @@ function montar<T>(hook: () => T) {
   const clavesInvalidadas = () => invalidar.mock.calls.map(([filtro]) => filtro?.queryKey);
   return { client, clavesInvalidadas, ...renderHook(hook, { wrapper: conProveedores(client) }) };
 }
-
-afterEach(() => vi.clearAllMocks());
 
 it("useDlq pide el estado elegido con su tope", async () => {
   apiGet.mockResolvedValue({ items: [], resumen: [], resumen_errores: [] });

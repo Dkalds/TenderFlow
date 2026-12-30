@@ -2,7 +2,7 @@
  * F2.2 — simulador de puntuación: sin fórmula hay motivo y no cifras; con
  * fórmula, los puntos y el hueco son los de la API (nada se calcula aquí).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
@@ -11,9 +11,14 @@ const competencia = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock("@/hooks/use-competencia-esperada", () => ({ useCompetenciaEsperada: () => competencia }));
 
 import { registrarEvento } from "@/lib/analytics";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
-import { conTarifas, parsearBajaPct, SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
+import {
+  conTarifas,
+  MOTIVOS_SIN_CALCULO,
+  parsearBajaPct,
+  SimuladorPuntuacion,
+} from "@/components/pliego/simulador-puntuacion";
 import type { TenderFactSheetRecord } from "@/hooks/use-tender-fact-sheet";
+import { apiResponde, callUrl, servir } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 const REFERENCIA = {
@@ -57,11 +62,7 @@ const escribir = (nombre: string, value: string) => fireEvent.change(campo(nombr
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   competencia.data = undefined;
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("conTarifas (F2.4)", () => {
@@ -183,6 +184,50 @@ describe("SimuladorPuntuacion", () => {
       "Con una baja media del 10,0%, es temeraria la baja por encima del 20,0%.",
     );
     expect(simulada()).toBe("/api/v1/licitaciones/LIC-1/simulador?baja=0.12&baja_media=0.1");
+  });
+
+  it("si falla la simulación propia lo dice en línea y se puede reintentar", async () => {
+    montar();
+    await tabla();
+    const fallo = apiResponde(500, { detail: "Tiempo de espera agotado" });
+    escribir("Tu baja", "14");
+    pulsar("Simular");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo simular tu baja");
+    expect(fallo).toHaveBeenCalledTimes(1);
+    pulsar("Reintentar");
+    expect(fallo).toHaveBeenCalledTimes(2);
+  });
+
+  it("la primera vez avisa de que calcula; al recalcular, además, atenúa el resultado previo", async () => {
+    montar();
+    await tabla();
+    const primera = Promise.withResolvers<object>();
+    servir(() => primera.promise);
+    escribir("Tu baja", "12");
+    pulsar("Simular");
+    expect(screen.getByRole("status")).toHaveTextContent("Calculando…");
+    primera.resolve(PROPIA);
+    const resultado = (await screen.findByText(/Con una baja del 12,0% obtienes/)).closest("p");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    servir(() => new Promise(() => {}));
+    escribir("Tu baja", "14");
+    pulsar("Simular");
+    const aviso = screen.getByRole("status");
+    expect(aviso).toHaveTextContent(/Calculando…/);
+    expect(aviso.closest("[aria-busy='true']")).toBeNull();
+    expect(resultado).toHaveClass("opacity-50");
+    expect(resultado).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("si la baja propia no se puede calcular dice el motivo", async () => {
+    montar({ propia: { ...REFERENCIA, escenarios: [], sin_calculo: "formula_no_calculable" } });
+    await tabla();
+    escribir("Tu baja", "12");
+    pulsar("Simular");
+    expect(await screen.findByText("Sin puntos que simular")).toBeInTheDocument();
+    expect(screen.getByText(MOTIVOS_SIN_CALCULO.formula_no_calculable)).toBeInTheDocument();
   });
 
   it("una baja fuera de rango no se envía y lo dice", async () => {

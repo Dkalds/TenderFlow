@@ -1,9 +1,9 @@
 /** Datos para los documentos de la oferta (CU-46): se guardan sin DNI, y quien no administra solo lee. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
+import { cuerpos, respuesta, servir } from "@/test/respuesta-api";
 import { DatosLicitadorCard } from "../datos-licitador-card";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -15,22 +15,14 @@ const AJUSTES = {
 
 /** Pinta la tarjeta y devuelve los cuerpos de los `PUT` a los ajustes. */
 function pintar({ canManage = true, estado = 200 } = {}) {
-  const fetchMock = vi.fn(async (...call: unknown[]) =>
-    callUrl(call).endsWith("/organizations/7/settings") ? jsonResponse(AJUSTES, estado) : jsonResponse({}, 404),
+  const fetchMock = servir((url) =>
+    url.endsWith("/organizations/7/settings") ? respuesta(estado, AJUSTES) : respuesta(404, {}),
   );
-  vi.stubGlobal("fetch", fetchMock);
   render(<DatosLicitadorCard organizationId={7} canManage={canManage} />, { wrapper: conProveedores() });
-  return () =>
-    fetchMock.mock.calls
-      .filter((call) => callMethod(call) === "PUT")
-      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  return () => cuerpos(fetchMock, "PUT");
 }
 
 const guardar = () => screen.getByRole("button", { name: "Guardar datos" });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("DatosLicitadorCard", () => {
   it("enseña lo guardado y guarda el conjunto entero, sin pedir el DNI", async () => {

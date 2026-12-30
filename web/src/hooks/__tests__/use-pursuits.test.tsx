@@ -1,5 +1,5 @@
 import { waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   pursuitKeys,
   useCreatePursuit,
@@ -18,20 +18,17 @@ import {
   elegirOrganizacion,
   invalidadasPor,
   lanzar,
-  limpiar,
   montar,
   org,
   pedidas,
+  respuesta,
   servir,
   SIN_RESPUESTA,
 } from "./entorno";
-import { jsonResponse } from "./fetch-call";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: vi.fn(() => "si") }));
 
 const pursuit = { id: 1, organization_id: 1, licitacion_id: "lic-1", status: "identified", version: 1 };
-
-afterEach(limpiar);
 
 describe("listado y mutaciones", () => {
   it("pide el listado filtrado por estado en la organización por defecto", async () => {
@@ -139,7 +136,7 @@ describe("usePursuit y la organización activa", () => {
   const ORGANIZACIONES = [org(9, true), org(21)];
   /** Como el backend: sin organización responde por la personal, que no tiene este expediente. */
   const ficha = (url: string) =>
-    url.includes("organization_id=") ? pursuit : jsonResponse({ detail: "Oportunidad no encontrada" }, 404);
+    url.includes("organization_id=") ? pursuit : respuesta(404, { detail: "Oportunidad no encontrada" });
 
   it("no pide la ficha hasta saber contra qué organización preguntar", async () => {
     const fetchMock = servir(ficha, ORGANIZACIONES);

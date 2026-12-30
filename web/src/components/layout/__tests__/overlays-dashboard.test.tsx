@@ -6,8 +6,8 @@
  * `vi.resetModules` más `vi.doMock` en cada test: `resetModules` no reinicia el
  * registro de mocks, y con `vi.mock` la factoría correría una vez por fichero.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 
 const { descargados, ociosas } = vi.hoisted(() => ({
@@ -80,13 +80,6 @@ beforeEach(() => {
   // La precarga de la paleta espera a que el navegador esté ocioso: aquí lo decide el test.
   vi.stubGlobal("requestIdleCallback", (cb: () => void) => ociosas.push(cb));
   vi.stubGlobal("cancelIdleCallback", () => {});
-});
-
-afterEach(() => {
-  // Desmontar antes de devolver los globales: el efecto de la paleta cancela su
-  // espera con el `cancelIdleCallback` doblado, que jsdom no tiene.
-  cleanup();
-  vi.unstubAllGlobals();
 });
 
 // El primer import de módulos nuevos pasa de los 5 s en una máquina cargada.

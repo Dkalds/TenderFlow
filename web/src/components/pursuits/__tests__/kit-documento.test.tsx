@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import type { DocumentoKit, TipoPlantilla } from "@/hooks/use-documento-kit";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
+import { respuesta, servir } from "@/test/respuesta-api";
 
 const descargarBlob = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/export", () => ({ descargarBlob }));
@@ -21,12 +21,11 @@ const ORGANIZACION = { ...respuestaDeContrato("/api/v1/organizations")[0], id: 1
 /** Monta el documento ya abierto y devuelve las URL pedidas de sus rutas. */
 function abrir(documento: DocumentoKit | null, plantilla: TipoPlantilla = "declaracion_responsable") {
   const urls: string[] = [];
-  vi.stubGlobal("fetch", (...call: unknown[]) => {
-    const url = callUrl(call);
-    if (url.includes("/organizations")) return Promise.resolve(jsonResponse([ORGANIZACION]));
+  servir((url) => {
+    if (url.includes("/organizations")) return [ORGANIZACION];
     urls.push(url);
-    if (documento == null) return Promise.resolve(jsonResponse({ detail: "no" }, 404));
-    return Promise.resolve(url.includes(".docx") ? new Response("docx") : jsonResponse(documento));
+    if (documento == null) return respuesta(404, { detail: "no" });
+    return url.includes(".docx") ? new Response("docx") : documento;
   });
   render(<KitDocumento pursuitId={4} licitacionId="LIC-1" plantilla={plantilla} nombre="Anexo II" />, {
     wrapper: conProveedores(),
@@ -39,10 +38,7 @@ function abrir(documento: DocumentoKit | null, plantilla: TipoPlantilla = "decla
 }
 
 beforeEach(() => useOrganizationStore.setState({ activeOrganizationId: 1 }));
-afterEach(() => {
-  useOrganizationStore.setState({ activeOrganizationId: null });
-  vi.unstubAllGlobals();
-});
+afterEach(() => useOrganizationStore.setState({ activeOrganizationId: null }));
 
 describe("KitDocumento", () => {
   it("dice qué falta y dónde se arregla, y abre la página del modelo que trae el pliego", async () => {

@@ -118,7 +118,6 @@ const seEnvia = (metodo: string, sufijo: string, cuerpo: unknown) =>
   waitFor(() => expect(apiMutate).toHaveBeenCalledWith(metodo, `${RUTA}${sufijo}?organization_id=1`, cuerpo));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   rol.escribe = true;
 });
 

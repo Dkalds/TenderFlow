@@ -1,5 +1,5 @@
 /** Pestaña «Identidad» del dossier: el maestro de cada identidad que suma. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
@@ -35,10 +35,6 @@ function renderIdentidad(porId: Record<number, Detalle | Error>) {
   });
   render(<CompanyIdentidad empresaIds={Object.keys(porId).map(Number)} />, { wrapper: conProveedores() });
 }
-
-afterEach(() => {
-  fetchWithAuth.mockReset();
-});
 
 describe("CompanyIdentidad", () => {
   it("enseña el maestro de la empresa: NIF, alias, UTE y el enlace al maestro", async () => {

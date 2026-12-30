@@ -1,9 +1,9 @@
 /** La tabla del equipo: no ofrece lo que el backend va a rechazar, y qué sale hacia la API. */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
 import type { Organization, OrganizationMember } from "@/hooks/use-organization";
 import { conProveedores } from "@/test/proveedores";
+import { cuerpos, escrituras, respuesta, servir } from "@/test/respuesta-api";
 
 const { toastSuccess, toastError } = vi.hoisted(() => ({ toastSuccess: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { success: toastSuccess, error: toastError } }));
@@ -37,12 +37,11 @@ function pintar({
   estadoGet = 200,
   estadoPut = 200,
 } = {}) {
-  const fetchMock = vi.fn(async (...llamada: [RequestInfo | URL, RequestInit?]) =>
-    callMethod(llamada) === "PUT"
-      ? jsonResponse(estadoPut === 200 ? MIEMBROS[1] : { detail: "no" }, estadoPut)
-      : jsonResponse(estadoGet === 200 ? miembros : { detail: "caída" }, estadoGet),
+  const fetchMock = servir((_url, metodo) =>
+    metodo === "PUT"
+      ? respuesta(estadoPut, estadoPut === 200 ? MIEMBROS[1] : { detail: "no" })
+      : respuesta(estadoGet, estadoGet === 200 ? miembros : { detail: "caída" }),
   );
-  vi.stubGlobal("fetch", fetchMock);
   const onSelectOrganization = vi.fn();
   render(
     <MiembrosCard
@@ -54,21 +53,12 @@ function pintar({
     />,
     { wrapper: conProveedores() },
   );
-  const puts = () =>
-    fetchMock.mock.calls
-      .filter((llamada) => callMethod(llamada) === "PUT")
-      .map((llamada) => ({ url: callUrl(llamada), cuerpo: JSON.parse(String(llamada[1]?.body)) as unknown }));
-  return { fetchMock, onSelectOrganization, puts };
+  return { fetchMock, onSelectOrganization };
 }
 
 const fila = async (texto: string) => within((await screen.findByText(texto)).closest("tr")!);
 /** Lo diferido y lo que espera a la API no está al primer render: hay que darle tiempo a salir. */
 const noAparece = (buscar: () => Promise<unknown>) => expect(buscar()).rejects.toThrow();
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
 
 describe("MiembrosCard", () => {
   it("quien gestiona cambia a los demás, pero no al propietario", async () => {
@@ -94,26 +84,23 @@ describe("MiembrosCard", () => {
   });
 
   it("cambiar el rol conserva el estado", async () => {
-    const { puts } = pintar();
+    const { fetchMock } = pintar();
     fireEvent.keyDown((await fila("Bruno")).getByRole("combobox"), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Administrador" }));
 
-    await waitFor(() => expect(puts()).toHaveLength(1));
-    expect(puts()[0]).toEqual({
-      url: "/api/v1/organizations/21/members/2",
-      cuerpo: { user_id: 2, role: "admin", status: "active" },
-    });
+    const cambio = { user_id: 2, role: "admin", status: "active" };
+    await waitFor(() => expect(escrituras(fetchMock)).toEqual([["PUT", "/api/v1/organizations/21/members/2", cambio]]));
   });
 
   it("revocar y reactivar conservan el rol, y lo confirman", async () => {
-    const { puts } = pintar();
+    const { fetchMock } = pintar();
     fireEvent.click((await fila("Bruno")).getByRole("button", { name: "Revocar" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Miembro revocado"));
     // Sin nombre ni correo se le nombra por su id.
     fireEvent.click((await fila("Usuario 3")).getByRole("button", { name: "Reactivar" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Miembro reactivado"));
 
-    expect(puts().map((p) => p.cuerpo)).toEqual([
+    expect(cuerpos(fetchMock, "PUT")).toEqual([
       { user_id: 2, role: "member", status: "revoked" },
       { user_id: 3, role: "member", status: "active" },
     ]);

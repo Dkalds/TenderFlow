@@ -81,7 +81,6 @@ function conListado(total: number, organo_contratacion?: string) {
 const enlace = (name: string) => screen.queryByRole("link", { name });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   conListado(250);
   vi.mocked(obtenerHubs).mockResolvedValue({
     ccaa: [],

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
 
 /**
@@ -42,10 +42,6 @@ const montar = () =>
     ruta.includes("/calendario/vencimientos") ? VENCIMIENTOS : TRENDS,
   );
 const dia = (weeks: CalendarWeek[], fecha: string) => weeks.flatMap((w) => w.days).find((d) => d?.dateStr === fecha)!;
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("useCalendarioView", () => {
   it("la vista principal pide los cierres del año con el ámbito y pinta el conteo real de cada día", async () => {

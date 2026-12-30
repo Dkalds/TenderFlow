@@ -50,7 +50,6 @@ async function conPuntuacion() {
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   h.crear.mockResolvedValue({ id: 42, organization_id: 3 });
   h.fetchWithAuth.mockResolvedValue({
     opportunities: [{ id_externo: "EXP-1", score: 81, band: "Caliente", desglose: DESGLOSE }],

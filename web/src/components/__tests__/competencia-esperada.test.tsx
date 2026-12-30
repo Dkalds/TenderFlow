@@ -147,10 +147,7 @@ const renderBloque = () => render(<CompetenciaEsperadaBlock licitacionId={ID} />
 
 const urlsPedidas = () => fetchWithAuth.mock.calls.map((llamada) => String(llamada[0]));
 
-afterEach(() => {
-  organizacion.id = 21;
-  fetchWithAuth.mockReset();
-});
+afterEach(() => void (organizacion.id = 21));
 
 describe("describirSegmento", () => {
   it.each([

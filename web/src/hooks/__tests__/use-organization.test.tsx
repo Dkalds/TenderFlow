@@ -5,7 +5,7 @@
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { act, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   olvidarOrganizacionPorDefecto,
   organizacionPorDefecto,
@@ -16,7 +16,7 @@ import {
   useOrganizationStore,
 } from "@/hooks/use-organization";
 import { conProveedores } from "@/test/proveedores";
-import { elegirOrganizacion, limpiar, montar, org, servir } from "./entorno";
+import { elegirOrganizacion, montar, org, servir } from "./entorno";
 
 const ORGANIZACIONES = [org(9, true), org(21)];
 const recordada = () => useOrganizationStore.getState().ultimaPorDefecto;
@@ -32,8 +32,6 @@ function listadoEnVuelo() {
   servirListado(new Promise((resolve) => (liberar = () => resolve(ORGANIZACIONES))));
   return () => liberar();
 }
-
-afterEach(limpiar);
 
 describe("organizacionPorDefecto", () => {
   it.each([

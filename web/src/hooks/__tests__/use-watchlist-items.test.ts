@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -13,10 +13,9 @@ import {
   useSetWatchlistNota,
   type WatchlistItem,
 } from "@/hooks/use-watchlist-items";
-import { callCredentials, callMethod, callUrl, jsonResponse } from "./fetch-call";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { cuerpoEnviado } from "@/test/respuesta-api";
+import { apiResponde, callCredentials, cuerpoEnviado, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 const item = (id: number): WatchlistItem => ({
   id,
@@ -40,36 +39,22 @@ function montar<T>(hook: () => T, items: WatchlistItem[] = ITEMS) {
   return { result, enCache: () => qc.getQueryData<WatchlistItem[]>(["watchlist-items"]) };
 }
 
-function doblarFetch() {
-  const fetchMock = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-/** `fetch` que no responde hasta que se llama a la función devuelta: deja ver el estado optimista. */
+/** `fetch` que no responde hasta que se llama a `responder`: deja ver el estado optimista. */
 function fetchPendiente() {
   const { promise, resolve } = Promise.withResolvers<Response>();
-  const fetchMock = doblarFetch().mockImplementation(async () => (await promise).clone());
-  return { fetchMock, responder: resolve };
+  return { fetchMock: servir(() => promise), responder: resolve };
 }
 
-afterEach(() => {
-  vi.clearAllMocks();
-  vi.unstubAllGlobals();
-});
-
 it("useWatchlistItems pide la lista con la cookie de sesión", async () => {
-  const fetchMock = doblarFetch().mockResolvedValue(jsonResponse({ items: ITEMS }));
+  const fetchMock = apiResponde(200, { items: ITEMS });
   const { result } = renderHook(() => useWatchlistItems(), { wrapper: conProveedores() });
 
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
   expect(result.current.data).toEqual(ITEMS);
-  const call = fetchMock.mock.calls[0];
-  expect(callUrl(call)).toBe("/api/v1/watchlist/items?limit=2000");
-  expect(callMethod(call)).toBe("GET");
+  expect(pedidas(fetchMock)).toEqual(["GET /api/v1/watchlist/items?limit=2000"]);
   // Sin `include` la petición sale anónima y la lista vuelve vacía en vez de fallar.
-  expect(callCredentials(call)).toBe("include");
+  expect(callCredentials(fetchMock.mock.calls[0])).toBe("include");
 });
 
 describe("alta y baja optimistas", () => {
@@ -82,7 +67,7 @@ describe("alta y baja optimistas", () => {
     expect(enCache()).toHaveLength(3);
 
     const creado = { ...item(9), id_externo: "EXT-NEW" };
-    responder(jsonResponse(creado, 201));
+    responder(respuesta(201, creado));
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(enCache()).toContainEqual(creado);
@@ -97,7 +82,7 @@ describe("alta y baja optimistas", () => {
     act(() => result.current.mutate("EXT-1"));
     await waitFor(() => expect(enCache()).toEqual([ITEMS[1]]));
 
-    responder(new Response(null, { status: 204 }));
+    responder(respuesta(204));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(enCache()).toEqual([ITEMS[1]]);
   });
@@ -106,7 +91,7 @@ describe("alta y baja optimistas", () => {
     { accion: "alta", hook: useAddWatchlistItem, id: "EXT-FAIL", aviso: "No se pudo añadir a favoritos" },
     { accion: "baja", hook: useRemoveWatchlistItem, id: "EXT-1", aviso: "No se pudo quitar de favoritos" },
   ])("si la $accion falla, la lista vuelve como estaba, se avisa y no cuenta en la métrica", async (caso) => {
-    doblarFetch().mockResolvedValue(jsonResponse({ detail: "boom" }, 500));
+    apiResponde(500, { detail: "boom" });
     const { result, enCache } = montar<ReturnType<typeof useAddWatchlistItem | typeof useRemoveWatchlistItem>>(
       caso.hook,
     );
@@ -130,17 +115,18 @@ describe("useSetWatchlistNota (CU-03)", () => {
     await waitFor(() => expect(enCache()?.[0].nota).toBe("Llamar al cliente"));
 
     // Los `id_externo` de PLACSP llevan barras y espacios: van escapados.
-    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/watchlist/items/PA-S%202026%2F000058/nota");
-    expect(callUrl(fetchMock.mock.calls[1])).toBe("/api/v1/watchlist/items/EXT-1/nota");
-    expect(callMethod(fetchMock.mock.calls[1])).toBe("PUT");
+    expect(pedidas(fetchMock)).toEqual([
+      "PUT /api/v1/watchlist/items/PA-S%202026%2F000058/nota",
+      "PUT /api/v1/watchlist/items/EXT-1/nota",
+    ]);
     expect(cuerpoEnviado(fetchMock, 1)).toEqual({ nota: "Llamar al cliente" });
 
-    responder(jsonResponse({ nota: "Llamar al cliente" }));
+    responder(respuesta(200, { nota: "Llamar al cliente" }));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 
   it("una nota vacía se manda como null, que es como la API la borra", async () => {
-    const fetchMock = doblarFetch().mockResolvedValue(jsonResponse({ nota: null }));
+    const fetchMock = apiResponde(200, { nota: null });
     const { result } = montar(useSetWatchlistNota);
 
     act(() => result.current.mutate({ idExterno: "EXT-1", nota: "   " }));
@@ -150,7 +136,7 @@ describe("useSetWatchlistNota (CU-03)", () => {
   });
 
   it("si la API la rechaza vuelve la nota anterior, y un 404 dice por qué", async () => {
-    doblarFetch().mockResolvedValue(jsonResponse({ detail: "Favorito no encontrado." }, 404));
+    apiResponde(404, { detail: "Favorito no encontrado." });
     const { result, enCache } = montar(useSetWatchlistNota, [{ ...ITEMS[0], nota: "anterior" }]);
 
     act(() => result.current.mutate({ idExterno: "EXT-1", nota: "nueva" }));

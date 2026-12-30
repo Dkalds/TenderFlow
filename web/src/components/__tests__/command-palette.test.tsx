@@ -189,8 +189,6 @@ describe("CommandPalette — Acciones con filtros", () => {
     const { searchParams } = new URL(fetchMock.mock.calls[0][0], "http://localhost");
     expect(searchParams.get("format")).toBe(formato);
     expect(searchParams.get("q")).toBe("obras");
-    clic.mockRestore();
-    vi.unstubAllGlobals();
   });
 
   it("«Copiar enlace con filtros» copia la URL y lo dice", async () => {

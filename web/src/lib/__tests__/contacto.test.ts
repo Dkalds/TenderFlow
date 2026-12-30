@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 /** `CONTACT_EMAIL` se resuelve en el import: cada caso necesita su módulo recién evaluado. */
 function importarContacto(email?: string) {
@@ -6,11 +6,6 @@ function importarContacto(email?: string) {
   vi.stubEnv("NEXT_PUBLIC_CONTACT_EMAIL", email);
   return import("../contacto");
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.resetModules();
-});
 
 it.each([
   ["sin definir", undefined, null],

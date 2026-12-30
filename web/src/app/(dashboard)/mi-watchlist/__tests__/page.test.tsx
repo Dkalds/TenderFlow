@@ -3,7 +3,7 @@
  * alta prellenada desde otras pantallas. Se montan sobre la página entera
  * porque el estado del alta vive en `useMiWatchlist`.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -17,20 +17,10 @@ import MiWatchlistPage from "@/app/(dashboard)/mi-watchlist/page";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
-import { respuesta } from "@/test/respuesta-api";
+import { respuesta, servir } from "@/test/respuesta-api";
+import { regla } from "./regla";
 
-const RULE = {
-  id: 42,
-  nombre: "SAP en Madrid",
-  keyword: "SAP",
-  cpv: "72000000",
-  min_importe: 50000,
-  ccaa: "Madrid",
-  frequency: "daily",
-  active: true,
-  match_count: 7,
-  email: "user@example.com",
-};
+const RULE = regla({ id: 42, nombre: "SAP en Madrid", match_count: 7, email: "user@example.com" });
 
 const META = {
   ccaa: ["Madrid"],
@@ -83,18 +73,12 @@ function montar(rules: object[] = [RULE], estadoOrganizaciones = 200) {
     "POST /api/v1/watchlist/rules/preview": PREVIA,
     "POST /api/v1/watchlist/rules/preview?comparar_regla_id=42": { ...PREVIA, revision: REVISION },
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (entrada: string | Request, init?: RequestInit) => {
-      // `apiGet` (openapi-fetch) llama con un `Request`; `fetchWithAuth`, con la ruta.
-      const url = entrada instanceof Request ? new URL(entrada.url).pathname : entrada;
-      const method = init?.method ?? "GET";
-      if (method !== "GET") peticiones.push({ method, url, body: JSON.parse(String(init?.body ?? "{}")) });
-      // Sin equipos: la organización activa es la personal, que resuelve el backend.
-      if (url === "/api/v1/organizations") return respuesta(estadoOrganizaciones, []);
-      return respuesta(200, rutas[`${method} ${url}`] ?? { items: [] });
-    }),
-  );
+  servir((url, method, init) => {
+    if (method !== "GET") peticiones.push({ method, url, body: JSON.parse(String(init?.body ?? "{}")) });
+    // Sin equipos: la organización activa es la personal, que resuelve el backend.
+    if (url === "/api/v1/organizations") return respuesta(estadoOrganizaciones, []);
+    return rutas[`${method} ${url}`] ?? { items: [] };
+  });
   return render(<MiWatchlistPage />, { wrapper: conProveedores() });
 }
 
@@ -117,12 +101,9 @@ async function crear() {
 }
 
 beforeEach(() => {
+  peticiones.length = 0;
   irA("/mi-watchlist");
   useOrganizationStore.setState({ ultimaPorDefecto: undefined });
-});
-afterEach(() => {
-  peticiones.length = 0;
-  vi.unstubAllGlobals();
 });
 
 it("cada tarjeta dice a qué correo avisa, o que solo avisa en la aplicación", async () => {

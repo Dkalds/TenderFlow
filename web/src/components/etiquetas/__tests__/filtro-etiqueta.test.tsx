@@ -1,8 +1,8 @@
 /** F1.6 — el filtro por etiqueta que comparten Oportunidades, el Radar y Detalle. */
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
+import { pedidas, servir } from "@/test/respuesta-api";
 
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
@@ -18,17 +18,8 @@ import {
 
 const Q4 = { id: 7, nombre: "Q4", color: "#2563eb" };
 
-function stubApi(etiquetas: unknown[], por_objeto: Record<string, unknown[]> = {}) {
-  const fn = vi.fn(async (input: RequestInfo | URL) =>
-    jsonResponse(callUrl([input]).includes("/etiquetas/por-objeto") ? { por_objeto } : etiquetas),
-  );
-  vi.stubGlobal("fetch", fn);
-  return fn;
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+const stubApi = (etiquetas: unknown[], por_objeto: Record<string, unknown[]> = {}) =>
+  servir((url) => (url.includes("/etiquetas/por-objeto") ? { por_objeto } : etiquetas));
 
 it("pasaFiltroEtiqueta: «todas» no filtra; una etiqueta exige que el objeto la lleve", () => {
   expect(pasaFiltroEtiqueta(undefined, TODAS_LAS_ETIQUETAS)).toBe(true);
@@ -39,7 +30,7 @@ it("pasaFiltroEtiqueta: «todas» no filtra; una etiqueta exige que el objeto la
 
 it("useFiltroEtiqueta: no pide etiquetas por objeto hasta que se filtra, y entonces filtra lo cargado", async () => {
   const fetch = stubApi([Q4], { "LIC-1": [Q4], "LIC-2": [] });
-  const porObjeto = () => fetch.mock.calls.map(callUrl).filter((url) => url.includes("por-objeto"));
+  const porObjeto = () => pedidas(fetch, "por-objeto");
   const { result } = renderHook(() => useFiltroEtiqueta("favorito", ["LIC-1", "LIC-2"]), {
     wrapper: conProveedores(),
   });

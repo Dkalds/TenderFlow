@@ -16,10 +16,7 @@ import { TendenciasCpvForecast, TendenciasCpvSeries, TendenciasCpvTop } from "..
 import { TendenciasAcumulado, TendenciasHistograma, TendenciasVolumen } from "../tendencias-graficos";
 import { TendenciasKpis } from "../tendencias-kpis";
 
-beforeEach(() => {
-  router.push.mockClear();
-  irA("/mercado?ccaa=Madrid");
-});
+beforeEach(() => irA("/mercado?ccaa=Madrid"));
 
 it("TendenciasKpis explica el guion sin año anterior; mientras carga no lo afirma", () => {
   const sinVariacion = { totalCount: 0, totalImporte: 0, yoyCount: null, yoyImporte: null, mesPico: undefined };

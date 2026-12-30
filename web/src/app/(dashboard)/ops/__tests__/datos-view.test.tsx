@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 
 // Los bloques que traen su propia consulta y su propio test no se montan aquí.
@@ -30,8 +30,6 @@ const CALIDAD = {
 
 const montar = (calidad: unknown) =>
   montarOps(<CalidadDatosView />, (url) => (url.startsWith("/api/v1/analytics/quality") ? calidad : {}));
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Ops › Datos", () => {
   it("dice una vez sobre cuántos registros van los porcentajes, sin coberturas sin medir ni lo de la tira", async () => {

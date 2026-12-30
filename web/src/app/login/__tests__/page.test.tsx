@@ -7,7 +7,7 @@
  * Los caminos que acaban en `window.location.href` los cubre `e2e/login.spec.ts`:
  * en jsdom no hay navegación que comprobar.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const { query, sesion } = vi.hoisted(() => ({
@@ -30,11 +30,6 @@ beforeEach(() => {
   query.actual = "";
   sesion.actual = { user: null, isLoading: false };
   window.history.replaceState({}, "", "/login");
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.mocked(registrarEvento).mockClear();
 });
 
 function pintar(conQuery = "") {

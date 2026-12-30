@@ -90,10 +90,7 @@ describe("agrupación de avisos", () => {
   const opcionesDelToast = (indice: number) =>
     vi.mocked(toast.error).mock.calls[indice]?.[1] as { id?: string; description?: string };
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    reiniciarAgrupacionDeAvisos();
-  });
+  beforeEach(reiniciarAgrupacionDeAvisos);
 
   it("colapsa N fallos por la misma causa en un solo aviso", () => {
     for (let i = 0; i < 28; i++) notifyQueryError(errorDeRed());

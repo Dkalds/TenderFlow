@@ -43,7 +43,7 @@ const WEB_DIR = resolve(__dirname, "..");
  * que solo puede subir**. Perder la mitad de la suite no puede pasar por verde,
  * así que el umbral vive aquí, visible, y no en una variable de entorno de CI.
  *
- * Medido 2026-12-30: 435 ficheros bajo web/src que casan con el patrón
+ * Medido 2026-12-30: 434 ficheros bajo web/src que casan con el patrón
  * `include` de vitest.config.ts. Se fija con un margen pequeño por debajo para
  * absorber un borrado legítimo puntual sin flapping. Por encima de la mitad: CI
  * junta la suite de dos partes (`--merge-reports`) y una sola no puede valer.

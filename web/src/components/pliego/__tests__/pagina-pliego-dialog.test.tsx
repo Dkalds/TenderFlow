@@ -3,11 +3,11 @@
  * offsets **relativos** que da la API; unos que no sirven pintan la página
  * entera con aviso.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
 import { PaginaPliegoDialog, trocearResaltado } from "@/components/pliego/pagina-pliego-dialog";
 import type { EvidenceRef } from "@/lib/api-types";
+import { callUrl } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 const { registrarEvento } = vi.hoisted(() => ({ registrarEvento: vi.fn() }));
@@ -47,11 +47,6 @@ function abrir(cita: EvidenceRef | null = CITA, pagina: object = PAGINA, status?
   renderConQuery(<PaginaPliegoDialog licitacionId="LIC/1" cita={cita} onClose={() => {}} />);
   return { urls: () => fetch.mock.calls.map((c) => callUrl(c)) };
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  registrarEvento.mockReset();
-});
 
 describe("trocearResaltado", () => {
   it("parte el texto por los índices de la página", () => {

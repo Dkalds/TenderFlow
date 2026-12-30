@@ -2,14 +2,14 @@
  * Ficha de webhook: eliminarlo, rotar su secreto y reenviar una entrega fallida
  * (CU-33). Con los hooks reales y `fetch` doblado: importa la petición que sale.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
+import { pedidas, respuesta, servir } from "@/test/respuesta-api";
 import { WebhookRow } from "../webhook-row";
 import type { WebhookAmpliado } from "../../../_hooks/use-webhooks-ambito";
 
@@ -40,8 +40,8 @@ const entrega = (id: number, event_type: string, status_code: number, estado: st
   estado,
 });
 
-let respuestas: Record<string, () => Response>;
-let peticiones: string[];
+let respuestas: Record<string, unknown>;
+let fetchMock: ReturnType<typeof servir>;
 
 function pintar(cambios: Partial<WebhookAmpliado> = {}, editable = true) {
   render(<WebhookRow webhook={{ ...WEBHOOK, ...cambios }} editable={editable} />, { wrapper: conProveedores() });
@@ -50,32 +50,18 @@ function pintar(cambios: Partial<WebhookAmpliado> = {}, editable = true) {
 const pulsar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
-  peticiones = [];
   respuestas = {
-    [ELIMINAR]: () => new Response(null, { status: 204 }),
-    [ROTAR]: () => jsonResponse({ id: 5, secret: "whsec_nuevo", rotated_at: "2026-10-23T10:00:00+00:00" }), // pragma: allowlist secret
-    [ENTREGAS]: () =>
-      jsonResponse([
-        entrega(31, "pursuit.updated", 500, "failed"),
-        entrega(32, "pursuit.created", 503, "pending"),
-        entrega(33, "ping", 0, null),
-        entrega(34, "pursuit.won", 200, "delivered"),
-      ]),
-    [REENVIAR]: () => jsonResponse({ status: "encolada" }, 202),
+    [ELIMINAR]: respuesta(204),
+    [ROTAR]: { id: 5, secret: "whsec_nuevo", rotated_at: "2026-10-23T10:00:00+00:00" }, // pragma: allowlist secret
+    [ENTREGAS]: [
+      entrega(31, "pursuit.updated", 500, "failed"),
+      entrega(32, "pursuit.created", 503, "pending"),
+      entrega(33, "ping", 0, null),
+      entrega(34, "pursuit.won", 200, "delivered"),
+    ],
+    [REENVIAR]: respuesta(202, { status: "encolada" }),
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) => {
-      const peticion = `${callMethod(call)} ${callUrl(call)}`;
-      peticiones.push(peticion);
-      return respuestas[peticion]?.() ?? jsonResponse({ detail: "no" }, 404);
-    }),
-  );
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  fetchMock = servir((url, metodo) => respuestas[`${metodo} ${url}`] ?? respuesta(404, { detail: "no" }));
 });
 
 describe("WebhookRow: lo que rompe la integración pide confirmación", () => {
@@ -92,7 +78,7 @@ describe("WebhookRow: lo que rompe la integración pide confirmación", () => {
     pulsar("Cancelar");
     expect(screen.queryByRole("group", { name: grupo })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: boton })).toHaveFocus();
-    expect(peticiones).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("«Sí, eliminar» borra ese webhook en su organización", async () => {
@@ -100,7 +86,7 @@ describe("WebhookRow: lo que rompe la integración pide confirmación", () => {
     pulsar("Eliminar Slack del equipo");
     pulsar("Sí, eliminar");
 
-    await waitFor(() => expect(peticiones.filter((p) => p.startsWith("DELETE"))).toEqual([ELIMINAR]));
+    await waitFor(() => expect(pedidas(fetchMock, "DELETE")).toEqual([ELIMINAR]));
     await waitFor(() => expect(screen.queryByRole("group", { name: /Confirmar la eliminación/ })).toBeNull());
   });
 
@@ -110,7 +96,7 @@ describe("WebhookRow: lo que rompe la integración pide confirmación", () => {
     pulsar("Sí, rotar");
 
     expect(await screen.findByText("whsec_nuevo")).toBeInTheDocument();
-    expect(peticiones.filter((p) => p === ROTAR)).toHaveLength(1);
+    expect(pedidas(fetchMock, "/rotate-secret")).toEqual([ROTAR]);
     expect(screen.getByText(/El secreto anterior ya no firma/)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: /Confirmar la rotación/ })).not.toBeInTheDocument();
 
@@ -128,14 +114,14 @@ describe("WebhookRow: reenviar una entrega", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Reenviar la entrega/ }));
     expect(screen.getByText("En cola · 503")).toBeInTheDocument();
 
-    await waitFor(() => expect(peticiones.filter((p) => p === REENVIAR)).toHaveLength(1));
+    await waitFor(() => expect(pedidas(fetchMock, "/redeliver")).toEqual([REENVIAR]));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/en cola/i)));
     // El historial se vuelve a pedir para que la fila diga que está en cola.
-    await waitFor(() => expect(peticiones.filter((p) => p === ENTREGAS).length).toBeGreaterThan(1));
+    await waitFor(() => expect(pedidas(fetchMock, ENTREGAS).length).toBeGreaterThan(1));
   });
 
   it("un 409 dice que esa entrega ya no se puede reenviar", async () => {
-    respuestas[REENVIAR] = () => jsonResponse({ detail: "La entrega ya se completó." }, 409);
+    respuestas[REENVIAR] = respuesta(409, { detail: "La entrega ya se completó." });
     pintar();
     pulsar("Ver entregas");
     fireEvent.click(await screen.findByRole("button", { name: /Reenviar la entrega/ }));

@@ -1,6 +1,6 @@
 /** La columna de datos y la decisión de la ficha: lo que se edita en su sitio. */
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 
@@ -40,8 +40,6 @@ const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { 
 beforeEach(() => {
   h.licitacion.data = { importe: 188_131, lotes: [] };
 });
-afterEach(() => h.mutate.mockClear());
-
 describe("FichaDatos — el importe de lo que se licita", () => {
   it("enseña el importe de licitación en lugar de repetir el órgano, y sin control de edición es solo lectura", () => {
     render(<FichaDatos pursuit={oportunidad()} />);

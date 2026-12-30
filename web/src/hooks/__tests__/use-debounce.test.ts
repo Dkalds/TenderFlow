@@ -1,8 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { useDebounce } from "@/hooks/use-debounce";
-
-afterEach(() => vi.useRealTimers());
 
 it("useDebounce da el valor inicial en el acto y, tras una ráfaga, solo el último al vencer la espera", () => {
   vi.useFakeTimers();

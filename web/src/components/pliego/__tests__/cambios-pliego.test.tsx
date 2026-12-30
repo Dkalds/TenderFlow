@@ -41,10 +41,7 @@ function pintar(datos: Partial<Datos>) {
   return renderConQuery(<CambiosPliego licitacionId="L-1" />);
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  window.location.hash = "";
-});
+afterEach(() => void (window.location.hash = ""));
 
 describe("CambiosPliego", () => {
   it("enseña el antes y el después, marca lo que cambia y abre la página de cada versión", async () => {
@@ -112,7 +109,6 @@ describe("CambiosPliego", () => {
     pintar({ comparaciones: [COMPARACION] });
     await screen.findByText("PCAP_rectificado.pdf");
     expect(aLaVista).toHaveBeenCalled();
-    aLaVista.mockRestore();
   });
 
   it("un fallo se dice en su sitio y deja reintentar", async () => {
