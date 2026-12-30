@@ -326,7 +326,7 @@ def _run_organos_resolve() -> str:
     ``ORGANOS_RESOLVE_*``): el backlog grande sigue siendo del script.
     """
     from config import settings as _settings
-    from db.repositories.organo_adscripcion import vincular_organos
+    from db.repositories.organo_adscripcion import cruzar_por_nombre, vincular_organos
     from services.organos import resolver_pendientes
 
     resumen = resolver_pendientes(
@@ -334,8 +334,14 @@ def _run_organos_resolve() -> str:
         presupuesto_s=float(_settings.ORGANOS_RESOLVE_BUDGET_S),
     )
     # Después de resolver: el enlace sale del ``organo_id`` que acaba de asignarse.
+    cruzados = cruzar_por_nombre()
     vinculados = vincular_organos()
-    log.info("pipeline_organos_resolve_completed", vinculados=vinculados, **resumen.as_dict())
+    log.info(
+        "pipeline_organos_resolve_completed",
+        cruzados=cruzados,
+        vinculados=vinculados,
+        **resumen.as_dict(),
+    )
     return STEP_OK if resumen.grafias_vistas else STEP_SKIPPED
 
 

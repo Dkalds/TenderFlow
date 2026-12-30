@@ -22,6 +22,7 @@ diverjan en silencio.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from db import lecturas
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
@@ -413,6 +414,59 @@ VALID_PAIR_LOTE = (
 BAJA_PCT_SQL = f"(({BASE_COMPARABLE_SQL}) - a.importe_adjudicado) / ({BASE_COMPARABLE_SQL}) * 100"
 
 
+def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE") -> str:
+    """Una fila por contrato y lote con baja calculable.
+
+    Columnas: ``licitacion_id, lote_id, base, adjudicado, fecha, baja_pct, duda`` (``NULL``
+    = confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, un importe
+    repetido cuenta una vez y los distintos se suman antes de comparar. Con varias empresas
+    siempre queda en duda: la fuente no dice si van en UTE o si es un acuerdo marco con
+    varios ganadores. Los avisos agregados no entran: juntan contratos ya celebrados, no
+    una puja. Tampoco un ``importe`` sin IVA que no es la base: es el valor estimado o lo
+    adjudicado (``scraper/connectors/pscp.py``).
+
+    ``licitaciones`` es la tabla o el CTE del que salen los contratos y ``cumple``, lo que
+    tiene que cumplir alguna adjudicación del lote (alias ``a`` y ``l``).
+    """
+    return f"""
+SELECT t.licitacion_id, t.lote_id, t.base, t.adjudicado, t.fecha,
+       (t.base - t.adjudicado) / t.base * 100 AS baja_pct, t.duda
+FROM (
+    SELECT a.licitacion_id, a.lote_id, max({BASE_COMPARABLE_SQL}) AS base,
+           sum(DISTINCT a.importe_adjudicado) AS adjudicado,
+           min(a.fecha_adjudicacion) AS fecha,
+           CASE WHEN count(DISTINCT a.importe_adjudicado) > 1
+                  OR count(DISTINCT {empresa_key_sql("a")}) > 1 THEN 'varias_adjudicaciones'
+                WHEN bool_and({BASE_DECLARADA_SQL}) IS NOT TRUE THEN 'iva_desconocido' END AS duda
+    FROM adjudicaciones a
+    JOIN {licitaciones} l ON l.id_externo = a.licitacion_id
+    LEFT JOIN lotes lo ON lo.id = a.lote_id
+    WHERE a.importe_adjudicado > 0 AND {CON_PRESUPUESTO_BASE_SQL}
+      AND COALESCE(l.estado, '') <> 'AGR'
+      AND (a.lote_id IS NOT NULL OR l.importe_base_sin_iva IS NOT NULL
+           OR (l.importe_tipo = 'sin_iva') IS NOT TRUE)
+    GROUP BY a.licitacion_id, a.lote_id
+    HAVING bool_or({cumple})
+) t
+WHERE t.base > 0 AND t.adjudicado <= t.base * {TOLERANCIA_SOBRECOSTE}
+  AND t.adjudicado >= t.base * {SUELO_PRECIO_UNITARIO}
+"""
+
+
+#: Una fila por precio por hora leído de un pliego. La IA que lo leyó deja el dato en
+#: ``data_json``, que es texto: uno que no sea JSON no puede tumbar la consulta.
+TARIFAS_SQL = """
+SELECT t.licitacion_id, x ->> 'role' AS perfil, (x ->> 'max_rate_eur_hour')::float8 AS eur_hora,
+       (x #>> '{evidence,0,documento_id}')::int AS documento_id,
+       (x #>> '{evidence,0,page_number}')::int AS pagina
+FROM tender_fact_sheets t
+CROSS JOIN LATERAL jsonb_path_query(
+    CASE WHEN t.data_json IS JSON OBJECT THEN t.data_json::jsonb END,
+    '$.rate_cards[*] ? (@.max_rate_eur_hour.type() == "number")'
+) x
+"""
+
+
 def exclude_duplicados_sql(col: str = "l.id_externo") -> str:
     """Cláusula SQL para excluir filas no-canónicas en consultas analíticas.
 
@@ -645,6 +699,51 @@ def palabras_de_organo(nombre: str) -> list[tuple[str, ...]]:
         if palabra and palabra not in _RELLENO_ORGANO:
             palabras.append(_SINONIMOS_ORGANO.get(palabra, (palabra,)))
     return palabras
+
+
+def patron_palabra(variantes: Sequence[str]) -> str:
+    """Patrón de Postgres para una palabra ya plegada, entera: «inta» no casa con «quintanar».
+
+    Con varias formas (las de :func:`palabras_de_organo`) basta el principio, porque
+    son raíces: «diputacio» es la de «diputació» y «diputación». Un símbolo en un borde
+    va literal: ahí no hay palabra que delimitar.
+    """
+    formas = "|".join((r"\m" if v[0].isalnum() else "") + re.escape(v) for v in variantes)
+    entera = len(variantes) == 1 and variantes[0][-1].isalnum()
+    return f"({formas})" + (r"\M" if entera else "")
+
+
+def palabras_completas_sql(columna: str, n: int) -> str:
+    """``columna`` contiene ``n`` palabras: un marcador por :func:`patron_palabra`."""
+    if n == 0:
+        return "FALSE"
+    return "(" + " AND ".join([f"{fold_expr(columna)} ~ %s"] * n) + ")"
+
+
+#: Lo que en un título dice que «SAP» es el programa y no unas siglas.
+_TITULO_DE_SOFTWARE = (
+    r"\m(licencias?|llicencies|software|aplicacion(es)?|aplicativo|erp|modulos?|implantacion|"
+    r"master|curso|formacion|docencia|consultor(ia)?|programacion|informatic[oa]s?|nominas?)\M"
+)
+
+
+def tecnologia_comprobada_sql(alias: str = "l", *, sap: bool = False) -> str:
+    """¿La etiqueta de tecnología se sostiene, o puede ser una palabra ambigua?
+
+    Dos marcadores: la etiqueta y sus palabras inequívocas (``text[]``). Tiene que venir
+    del texto, no del modelo, y apoyarse en una de ellas o en un CPV de informática.
+    A «SAP» (``sap=True``) le valen además los CPV de equipos y su mantenimiento, y un
+    título que hable de software: leídos los 138 sin CPV de informática el 2026-12-30,
+    unos 110 eran SAP. A las demás no, que con el 302 entran los cables Lightning.
+    """
+    pruebas = [
+        f"string_to_array(lower(COALESCE({alias}.raw_keywords, '')), ',') && %s::text[]",
+        f"COALESCE({alias}.cpv, '') ~ '^(48|72{'|302|5032' if sap else ''})'",
+    ]
+    if sap:
+        pruebas.append(f"{fold_expr(f'{alias}.titulo')} ~ '{_TITULO_DE_SOFTWARE}'")
+    etiqueta = tecnologia_en_csv_sql(f"{alias}.tecnologia", n=1)
+    return f"({etiqueta} AND ({' OR '.join(pruebas)}))"
 
 
 def tecnologia_tokens_sql(col: str) -> str:
@@ -1522,19 +1621,25 @@ def clave_organo_sql(alias: str = "f") -> str:
     )
 
 
+#: Clave de un organismo del que la fuente solo da el nombre (TED y los RSS).
+PREFIJO_POR_NOMBRE = "nombre:"
+
+
 def clave_adscripcion_sql(alias: str = "l") -> str:
     """Clave del organismo de una licitación en ``organo_adscripcion``.
 
     Es su identificador **en la fuente**, y no ``organo_id``: el maestro junta en
     una ficha organismos con el mismo nombre que dependen de administraciones
     distintas. PSCP no publica identificador, así que su clave es el nombre. En
-    TED y los RSS es ``NULL``: no publican jerarquía.
+    TED y los RSS también, con otro prefijo: no publican jerarquía, y su fila la
+    pone ``organo_adscripcion.cruzar_por_nombre`` si hay de dónde.
     """
     # shortcut: dos plataformas agregadas pueden repetir un identificador corto (1 de
     # 804 el 2026-12-30, el «207»); meter la plataforma en la clave si pasa de ahí.
     return (
         f"COALESCE({alias}.organo_ref_fuente, "
-        f"CASE WHEN {alias}.fuente = 'pscp' THEN 'pscp:' || {alias}.organo_contratacion END)"
+        f"CASE WHEN {alias}.fuente = 'pscp' THEN 'pscp:' ELSE '{PREFIJO_POR_NOMBRE}' END "
+        f"|| {alias}.organo_contratacion)"
     )
 
 

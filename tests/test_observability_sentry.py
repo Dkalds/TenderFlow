@@ -160,6 +160,16 @@ class TestSentry:
         assert "params" not in result["logentry"]
         assert result["extra"]["intentos"] == 3
 
+    def test_strip_pii_quita_lo_que_dice_el_proveedor_de_ia(self):
+        """Su error puede repetir la pregunta de la persona; el tipo basta para el aviso."""
+        import openai
+        from sentry_sdk.utils import event_from_exception
+
+        event, _ = event_from_exception(openai.OpenAIError("invalid: zapatillas verdes"))
+        result = self._mod._strip_pii(event, {})
+        assert "zapatillas" not in json.dumps(result, default=str)
+        assert result["exception"]["values"][-1]["type"] == "OpenAIError"
+
     def test_strip_pii_no_user(self):
         event = {"request": {"headers": {}}}
         result = self._mod._strip_pii(event, {})

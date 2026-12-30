@@ -191,6 +191,10 @@ eval-clasificacion:  ## Eval manual del prompt «¿es TI?» con el LLM real: est
 eval-mcp:  ## Eval del MCP desplegado con el LLM real (requiere MCP_TOKEN y NVIDIA_API_KEY; ARGS="--contra antes.json")
 	python scripts/evaluar_mcp.py $(ARGS)
 
+.PHONY: eval-investigador
+eval-investigador:  ## Examen del Investigador con el LLM real (requiere DATABASE_URL y NVIDIA_API_KEY; ARGS="--pasadas 3")
+	python scripts/evaluar_investigador.py $(ARGS)
+
 # ── Lockfile reproducible con hashes (uv) ────────────────────────────────
 # Requiere uv instalado (https://github.com/astral-sh/uv).
 # Genera requirements.txt y requirements-dev.txt con --generate-hashes.

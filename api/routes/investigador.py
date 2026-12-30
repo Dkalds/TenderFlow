@@ -1,0 +1,49 @@
+"""El Investigador entiende la pregunta — ``POST /api/v1/investigador/preguntar``.
+
+La IA convierte la frase en una ficha de filtros y la respuesta sale de la base
+(:mod:`services.investigador.preguntas`). La gobierna la flag
+``investigador_preguntas``: apagada, o si la IA no está, responde
+``salida="palabras"`` y la pantalla busca con ``/search/semantic``.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from api.concurrency import run_db, run_llm
+from api.tenancy import require_organization
+from config.settings import settings
+from db.connection import fijar_techo_de_sentencia
+from llm.budget import bind_budget_org, bind_budget_subject
+from services.investigador import preguntas
+from shared.dates import hoy_peninsular
+from shared.dto import PreguntaIn, RespuestaInvestigador
+from shared.identity import Principal, sujeto_del_principal
+
+router = APIRouter(prefix="/investigador", tags=["investigador"])
+
+
+@router.post(
+    "/preguntar",
+    summary="Responde a una pregunta sobre contratos con filtros que se pueden corregir",
+    responses={
+        401: {"description": "Autenticación inválida"},
+        403: {"description": "Sin membresía en la organización pedida"},
+        503: {"description": "La consulta tardó demasiado"},
+    },
+)
+async def preguntar(
+    body: PreguntaIn, ctx: Principal = Depends(require_organization())
+) -> RespuestaInvestigador:
+    """Con ``frase`` traduce y ejecuta; solo con ``ficha`` ejecuta, sin IA."""
+    # El contexto es el de esta petición: lo heredan los hilos y muere con ella.
+    fijar_techo_de_sentencia(settings.API_ANALYTICS_STATEMENT_TIMEOUT_MS or 15_000)
+    if not await run_db(preguntas.preguntas_activas, ctx.get("email")):
+        return RespuestaInvestigador(salida="palabras", motivo="apagado")
+    bind_budget_subject(sujeto_del_principal(ctx))
+    bind_budget_org(str(ctx["organization_id"]))
+    hoy = hoy_peninsular()
+    # Sin frase no hay IA: pasar de página no espera su cola.
+    en_hilo = run_db if body.frase is None else run_llm
+    traduccion = await en_hilo(preguntas.traducir, body, hoy=hoy)
+    return await run_db(preguntas.responder, body, traduccion, hoy=hoy)

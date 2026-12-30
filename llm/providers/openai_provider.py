@@ -25,8 +25,9 @@ Hardening (B11):
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator, MutableMapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from llm.prompts import ChatMessage
 from llm.providers import (
@@ -38,6 +39,9 @@ from llm.providers import (
     stop_requested,
 )
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
 log = get_logger(__name__)
 
@@ -283,3 +287,100 @@ def stream(
         attempts=max_attempts,
         error=str(last_exc),
     )
+
+
+def elegir(
+    system: str,
+    messages: list[ChatMessage],
+    model: str,
+    api_key: str,
+    herramientas: list[ChatCompletionFunctionToolParam],
+    *,
+    limite: float,
+    max_tokens: int,
+    base_url: str | None = None,
+    chat_template_kwargs: dict[str, bool] | None = None,
+    usage_sink: MutableMapping[str, int] | None = None,
+) -> tuple[str, str] | None:
+    """La herramienta que elige el modelo y sus argumentos en JSON, o ``None`` si no elige.
+
+    Sin streaming. ``limite`` (``time.monotonic``) acota todos los intentos juntos.
+
+    Raises:
+        LLMAuthError, LLMModelUnavailableError: como :func:`stream`.
+        TimeoutError: venció ``limite``.
+        ConnectionError: cualquier otro fallo del proveedor.
+
+    El mensaje del proveedor puede repetir lo que se le mandó, así que ni se registra ni
+    viaja en la excepción.
+    """
+    from openai import OpenAI
+
+    chat: list[ChatCompletionMessageParam] = [{"role": "system", "content": system}]
+    for m in messages:
+        if m["role"] == "user":
+            chat.append({"role": "user", "content": m["content"]})
+        else:
+            chat.append({"role": "assistant", "content": m["content"]})
+
+    intento = 0
+    while (queda := limite - time.monotonic()) > 0:
+        intento += 1
+        fallo: Exception | None = None
+        try:
+            # shortcut: el SDK aplica el plazo a cada lectura y no al total, así que un
+            # proveedor que conteste a trozos lo alarga; cortar por reloj si se ve en ``ms_ia``.
+            respuesta = OpenAI(
+                api_key=api_key, timeout=queda, base_url=base_url, max_retries=0
+            ).chat.completions.create(
+                model=model,
+                messages=chat,
+                tools=herramientas,
+                tool_choice="auto",
+                temperature=0,
+                max_tokens=max_tokens,
+                extra_body=(
+                    {"chat_template_kwargs": chat_template_kwargs} if chat_template_kwargs else None
+                ),
+            )
+        except Exception as exc:
+            fallo = exc
+        # Fuera del ``except``: si el log falla, ``logging`` vuelca la excepción en curso.
+        if fallo is not None:
+            codigo = getattr(fallo, "status_code", None)
+            error = type(fallo).__name__
+            if codigo in AUTH_HTTP_CODES:
+                log.error("llm_openai.auth_rejected", model=model, status_code=codigo)
+                raise LLMAuthError(model=model, status_code=int(codigo))
+            if codigo in MODEL_UNAVAILABLE_HTTP_CODES:
+                log.error("llm_openai.model_unavailable", model=model, status_code=codigo)
+                raise LLMModelUnavailableError(model=model, status_code=int(codigo))
+            log.warning(
+                "llm_openai.eleccion_fallida",
+                model=model,
+                intento=intento,
+                error=error,
+                status_code=codigo,
+            )
+            if not _is_retryable(fallo):
+                raise ConnectionError(error)
+            espera = 2 ** (intento - 1)
+            if time.monotonic() + espera >= limite:
+                break
+            backoff_wait(espera, None)
+            continue
+        try:
+            if usage_sink is not None and respuesta.usage:
+                usage_sink["input_tokens"] = respuesta.usage.prompt_tokens
+                usage_sink["output_tokens"] = respuesta.usage.completion_tokens
+                usage_sink["source"] = 0
+            llamadas = respuesta.choices[0].message.tool_calls if respuesta.choices else None
+            for llamada in llamadas or ():
+                if llamada.type == "function":
+                    return llamada.function.name, llamada.function.arguments
+        except (AttributeError, TypeError):
+            # El SDK no valida: un 200 con la página de una pasarela llega como texto.
+            log.warning("llm_openai.respuesta_ilegible", model=model)
+            raise ConnectionError("respuesta ilegible") from None
+        return None
+    raise TimeoutError
