@@ -1,7 +1,8 @@
 # Investigador que responde preguntas — diseño
 
 - **Fecha:** 2026-12-30
-- **Estado:** aprobado por el propietario el 2026-12-30. Construida la entrega 1 del §9
+- **Estado:** aprobado por el propietario el 2026-12-30. Construidas las
+  entregas 1 y 2 del §9; la 2, tras la flag `investigador_preguntas`, apagada
 - **Relacionado:** CU-23 (preguntar al Investigador), ADR-026 (precedencia de la
   señal tecnológica), ADR-032 (importes y maestro de órganos), ADR-022 (SQL en
   `db/`), [RFC del asistente por MCP](../../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
@@ -93,6 +94,10 @@ frase + frases anteriores
    → si la IA falla o tarda más de 20 s: búsqueda por palabras de hoy, avisando
 ```
 
+La búsqueda por palabras la hace la pantalla: el endpoint responde `palabras` con el
+motivo y el cliente llama a `POST /search/semantic`. `no_cubierto` lleva un asunto
+de una lista cerrada, para contar qué se pide sin guardar la frase.
+
 **La ficha** (Pydantic, estricta; rechaza campos desconocidos):
 
 | Grupo | Campos |
@@ -119,6 +124,8 @@ Reglas fijas:
   sin tildes y por palabras completas («INTA» no casa con «Quintanar»), tanto en
   el nombre canónico como en el publicado: NTT Data tiene 60 contratos en la
   prueba y por el canónico solo salían 15. Si un nombre no casa con nada, se dice.
+  Un órgano incluye lo que cuelga de él (§5.1): sin eso, «universidades» pierde los
+  rectorados cuyo nombre no lo dice.
 - **Fecha por defecto** cuando la frase no la concreta: adjudicación para lo que
   hable de ganar, adjudicar o baja; publicación para lo demás.
 - **Una fuente de cada regla.** Bajas, vencimientos y duplicados salen de
@@ -182,7 +189,8 @@ es la búsqueda por palabras.
 - **Comprobada:** etiqueta del texto (`tecnologia`) sostenida por una palabra
   inequívoca; o por una ambigua («SAP») cuando el CPV es de informática **o** el
   título habla de software (licencias, aplicación, ERP, módulo, implantación,
-  máster…).
+  máster…). El título y los CPV de equipos (302, 5032) solo valen para SAP: con el
+  302 entrarían los cables Lightning como Salesforce.
 - **Posible:** el resto de etiquetas del texto y las puestas solo por el modelo
   automático (`ml_tecnologias`).
 - **Por qué no basta el CPV**, que era la primera idea: de los 138 contratos «SAP»
@@ -263,7 +271,8 @@ Con la pregunta real del propietario y los datos de hoy:
   antes de abrirlo a clientes.
 - El texto de la pregunta no va a logs ni a telemetría: solo salida elegida,
   campos usados, tiempo y número de resultados.
-- ~8.000 tokens de entrada por pregunta nueva, casi todos fijos. Con el
+- Las instrucciones no llevan el glosario de la prueba, que explicaba cómo escribir
+  SQL y era casi todo su gasto (~8.000 tokens). Si el examen baja, vuelve. Con el
   presupuesto agotado se cae a la búsqueda por palabras.
 
 ## 8. Cómo se sabe que funciona
