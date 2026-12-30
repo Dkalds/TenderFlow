@@ -101,7 +101,8 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     key: "radar",
     label: "Radar",
     slug: "radar",
-    description: "Licitaciones que encajan con tu perfil, para decidir cuáles seguir.",
+    // Sin «encajan con tu perfil»: quien no lo ha rellenado también lo lee.
+    description: "Las licitaciones abiertas con mejor puntuación, para decidir cuáles seguir.",
     terminos: "puntuación score scoring señales",
     icon: ICONO_ESPACIO.radar,
     group: "trabajo",

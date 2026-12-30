@@ -386,7 +386,7 @@ describe("RadarPage", () => {
     // `GET /analytics/scoring?limit=24`, el top-24 del corpus abierto.
     renderRadar();
 
-    expect(screen.getByText(/hasta 24 abiertas, las que mejor encajan/)).toBeInTheDocument();
+    expect(screen.getByText(/hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
     // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
@@ -579,6 +579,27 @@ describe("RadarPage", () => {
     renderRadar();
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
+  });
+
+  it("sin perfil dice que la puntuación no mide encaje y lleva a completarlo", () => {
+    radarState.data = { items: [tender({})], signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno" } };
+
+    renderRadar();
+
+    expect(screen.getByRole("note")).toHaveTextContent(/no mide si el trabajo encaja con lo que haces/);
+    expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+  });
+
+  it("con el perfil caído no afirma que falte", () => {
+    radarState.data = {
+      items: [tender({})],
+      signals: { ...SIGNALS_SANAS, afinidad_origen: "ninguno", perfil: "error" },
+    };
+
+    renderRadar();
+
+    expect(screen.queryByRole("link", { name: "Completar mi perfil" })).not.toBeInTheDocument();
   });
 
   it("cuenta todas las descartadas del usuario, no solo las del top-24", () => {
