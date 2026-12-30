@@ -3085,6 +3085,9 @@ export interface paths {
          *     ajena en curso es una respuesta correcta a «¿hay algo en marcha?» (y evita
          *     lanzar una segunda contra el mismo expediente), pero el identificador de
          *     ese trabajo no es suyo y su ``GET /jobs/{id}`` daría 404.
+         *
+         *     Una anticipada que espera turno no cuenta: bloquearía «Extraer ficha», que la
+         *     adelanta.
          */
         get: operations["get_tender_fact_sheet_state_api_v1_licitaciones__id_externo__ficha_pliego_estado_get"];
         put?: never;

@@ -564,6 +564,7 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+    from llm.budget import medio_mes_gastado
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
@@ -594,7 +595,7 @@ def _run_facts_phase(
     sin_respuesta: list[str] = []
     inicio = time.monotonic()
     for posicion, licitacion_id in enumerate(pendientes):
-        if _presupuesto_agotado(inicio, max_seconds) or (relectura and _medio_mes_gastado()):
+        if _presupuesto_agotado(inicio, max_seconds) or (relectura and medio_mes_gastado()):
             counts["aplazados"] = len(pendientes) - posicion
             log.info(
                 "documentos_facts_budget_exhausted",
@@ -940,15 +941,6 @@ def run() -> dict[str, Any]:
         "memoria_organizacion": memoria_result,
         "calidad_fichas": calidad_result,
     }
-
-
-def _medio_mes_gastado() -> bool:
-    """¿Se ha ido ya la mitad del presupuesto LLM del mes? El resto es del asistente."""
-    from config import settings
-    from llm.budget import get_budget_guard
-
-    tope = settings.LLM_BUDGET_USD_MONTHLY / 2
-    return tope > 0 and get_budget_guard().spent("monthly") >= tope
 
 
 def _run_relectura_phase(facts: Mapping[str, object]) -> dict[str, Any]:
