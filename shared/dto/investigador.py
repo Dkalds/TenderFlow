@@ -1,0 +1,351 @@
+"""La ficha de filtros del Investigador y lo que responde (spec 2026-12-30).
+
+La IA solo rellena :class:`Ficha`; la consulta la hace ``db/``. Por eso es estricta: un
+campo desconocido, un valor fuera de lista o unos límites cruzados no se ejecutan. La
+``description`` de cada campo es la instrucción que lee la IA.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import date
+from typing import Annotated, Literal, Self
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from config.keywords import TECH_CATEGORIAS
+from shared.dto.primitivas import _reject_nul_bytes
+from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
+from shared.procedimientos import PROCEDIMIENTOS
+
+#: Los de ``services.organos_adscripcion.SECTORES``, que esta capa no puede importar.
+Sector = Literal[
+    "administracion_general",
+    "defensa",
+    "seguridad",
+    "economia",
+    "medio_ambiente",
+    "vivienda",
+    "sanidad",
+    "cultura",
+    "educacion",
+    "proteccion_social",
+    "transporte",
+    "energia",
+    "correos",
+    "agua",
+]
+Situacion = Literal["admite_ofertas", "en_evaluacion", "adjudicada", "anulada"]
+SalidaFicha = Literal[
+    "listado",
+    "ranking_empresas",
+    "ranking_organos",
+    "recuento",
+    "suma_adjudicado",
+    "suma_presupuesto",
+    "baja_media",
+]
+OrdenFicha = Literal["recientes", "importe", "baja", "plazo", "vencimiento"]
+
+_CCAA = tuple(dict.fromkeys(NUTS3_TO_CCAA.values()))
+
+
+def _de_la_lista(valores: Iterable[str]) -> tuple[AfterValidator, object]:
+    """Validador y esquema de una lista cerrada que sale de un catálogo, no de un ``Literal``."""
+    validos = list(valores)
+
+    def comprobar(valor: str) -> str:
+        if valor not in validos:
+            raise ValueError("no está en la lista")
+        return valor
+
+    return AfterValidator(comprobar), Field(json_schema_extra={"enum": list(validos)})
+
+
+_v_tec, _f_tec = _de_la_lista(TECH_CATEGORIAS)
+_v_ccaa, _f_ccaa = _de_la_lista(_CCAA)
+_v_prov, _f_prov = _de_la_lista(PROVINCIAS)
+_v_proc, _f_proc = _de_la_lista(PROCEDIMIENTOS)
+
+# Los límites van pegados a ``str``: detrás de ``SafeStr`` se comprueban antes de recortar
+# y un nombre de solo espacios pasaba.
+_Texto = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+    BeforeValidator(_reject_nul_bytes),
+]
+_Textos = Annotated[tuple[_Texto, ...], Field(max_length=20)]
+_Tecnologia = Annotated[str, _v_tec, _f_tec]
+_Comunidad = Annotated[str, _v_ccaa, _f_ccaa]
+_Provincia = Annotated[str, _v_prov, _f_prov]
+_Procedimiento = Annotated[str, _v_proc, _f_proc]
+_Euros = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+_Baja = Annotated[float, Field(ge=-100, le=100)]
+_Peso = Annotated[float, Field(ge=0, le=100)]
+_Ofertas = Annotated[int, Field(ge=0, le=100_000)]
+
+
+class Ficha(BaseModel):
+    """Los filtros de una pregunta. Todos se cumplen a la vez; en una lista basta uno."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tecnologias: Annotated[tuple[_Tecnologia, ...], Field(max_length=20)] = Field(
+        default=(), description="Tecnología o fabricante, por su código."
+    )
+    texto: _Textos = Field(
+        default=(),
+        description=(
+            "Lo que se compra, cuando ninguna tecnología de la lista lo cubre: palabras o "
+            "frases que deben salir en el título o la descripción. Varias son alternativas."
+        ),
+    )
+    organos: _Textos = Field(
+        default=(),
+        description=(
+            "Organismo comprador concreto, por su nombre o sus siglas (INTA, Ayuntamiento de "
+            "Sevilla). Incluye lo que depende de él. Varios son alternativas."
+        ),
+    )
+    organos_excluir: _Textos = Field(
+        default=(), description="Organismos que no deben salir, por su nombre."
+    )
+    ministerio: _Texto | None = Field(
+        default=None, description="Ministerio del que depende el comprador, con sus sociedades."
+    )
+    sector: Sector | None = Field(
+        default=None, description="A qué se dedica el comprador (sanidad = hospitales, salud…)."
+    )
+    empresas: _Textos = Field(
+        default=(),
+        description="Empresa adjudicataria, por la parte de su nombre que la distingue.",
+    )
+    ccaa: Annotated[tuple[_Comunidad, ...], Field(max_length=20)] = Field(
+        default=(), description="Comunidad autónoma."
+    )
+    provincia: Annotated[tuple[_Provincia, ...], Field(max_length=20)] = Field(
+        default=(), description="Provincia o isla; las de una sola provincia van en ccaa."
+    )
+    procedimiento: Annotated[tuple[_Procedimiento, ...], Field(max_length=20)] = Field(
+        default=(),
+        description="Código del procedimiento: "
+        + "; ".join(f"{c} {p.etiqueta}" for c, p in PROCEDIMIENTOS.items()),
+    )
+    situacion: Situacion | None = Field(
+        default=None,
+        description=(
+            "admite_ofertas: plazo abierto hoy. en_evaluacion: cerró y no se ha resuelto. "
+            "adjudicada: ya tiene ganador. anulada: desistida o anulada."
+        ),
+    )
+    presupuesto_min: _Euros | None = Field(
+        default=None, description="Presupuesto de licitación mínimo, en euros sin IVA."
+    )
+    presupuesto_max: _Euros | None = Field(default=None, description="Presupuesto máximo.")
+    adjudicado_min: _Euros | None = Field(
+        default=None, description="Importe adjudicado mínimo, en euros."
+    )
+    adjudicado_max: _Euros | None = Field(default=None, description="Importe adjudicado máximo.")
+    baja_min: _Baja | None = Field(
+        default=None,
+        description=(
+            "Baja mínima en porcentaje: cuánto menos que el presupuesto se adjudicó (bajada, "
+            "descuento). Negativa si se adjudicó por encima."
+        ),
+    )
+    baja_max: _Baja | None = Field(default=None, description="Baja máxima en porcentaje.")
+    tarifa_min: _Euros | None = Field(
+        default=None, description="Tarifa máxima por hora que fija el pliego: desde, en euros."
+    )
+    tarifa_max: _Euros | None = Field(default=None, description="Tarifa por hora: hasta.")
+    perfiles: _Textos = Field(
+        default=(), description="Perfil profesional de la tarifa (jefe de proyecto, consultor)."
+    )
+    ofertas_min: _Ofertas | None = Field(
+        default=None, description="Ofertas recibidas, mínimo. Una sola oferta: mínimo y máximo 1."
+    )
+    ofertas_max: _Ofertas | None = Field(default=None, description="Ofertas recibidas, máximo.")
+    peso_precio_min: _Peso | None = Field(
+        default=None, description="Peso del precio en la valoración, en puntos sobre 100: mínimo."
+    )
+    peso_precio_max: _Peso | None = Field(default=None, description="Peso del precio: máximo.")
+    publicada_desde: date | None = Field(
+        default=None, description="Publicada desde este día, incluido."
+    )
+    publicada_hasta: date | None = Field(default=None, description="Publicada hasta, incluido.")
+    adjudicada_desde: date | None = Field(
+        default=None, description="Adjudicada desde este día, incluido."
+    )
+    adjudicada_hasta: date | None = Field(default=None, description="Adjudicada hasta, incluido.")
+    cierra_desde: date | None = Field(
+        default=None, description="El plazo para presentar ofertas cierra desde este día."
+    )
+    cierra_hasta: date | None = Field(default=None, description="El plazo cierra hasta este día.")
+    vence_desde: date | None = Field(
+        default=None, description="El contrato en marcha vence desde este día (renovaciones)."
+    )
+    vence_hasta: date | None = Field(default=None, description="El contrato vence hasta este día.")
+    salida: SalidaFicha = Field(
+        default="listado",
+        description=(
+            "Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra "
+            "más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó, cuánto "
+            "se presupuestó o la baja media."
+        ),
+    )
+    medida: Literal["contratos", "importe"] = Field(
+        default="contratos",
+        description="En un ranking, si se ordena por número de contratos o por importe.",
+    )
+    por_anio: bool = Field(default=False, description="La cifra, separada por años.")
+    orden: OrdenFicha = Field(
+        default="recientes",
+        description=(
+            "Orden del listado. recientes: lo último primero. importe y baja: de mayor a menor. "
+            "plazo y vencimiento: lo que antes acaba, primero."
+        ),
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sin_nulos(cls, datos: object) -> object:
+        """La IA escribe ``null`` en lo que no usa; en una lista es lo mismo que no ponerlo."""
+        if isinstance(datos, dict):
+            return {k: v for k, v in datos.items() if v is not None}
+        return datos
+
+    @model_validator(mode="after")
+    def _limites_en_orden(self) -> Self:
+        for campo in type(self).model_fields:
+            for abajo, arriba in (("_min", "_max"), ("_desde", "_hasta")):
+                if not campo.endswith(abajo):
+                    continue
+                desde = getattr(self, campo)
+                hasta = getattr(self, campo.removesuffix(abajo) + arriba)
+                if desde is not None and hasta is not None and desde > hasta:
+                    raise ValueError(f"{campo} supera a su límite")
+        return self
+
+
+_Frase = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=3, max_length=500),
+    BeforeValidator(_reject_nul_bytes),
+]
+
+
+class PreguntaIn(BaseModel):
+    """Una frase, o una ficha ya corregida. Con frase, la ficha es la que está en pantalla."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    frase: _Frase | None = None
+    anteriores: list[_Frase] = Field(default_factory=list, max_length=5)
+    ficha: Ficha | None = None
+    desde: int = Field(default=0, ge=0, le=10_000)
+    limite: int = Field(default=50, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def _algo_que_responder(self) -> Self:
+        if self.frase is None and self.ficha is None:
+            raise ValueError("Falta la frase o la ficha")
+        return self
+
+
+Duda = Literal["tecnologia_posible", "iva_desconocido", "varias_adjudicaciones"]
+
+
+class TarifaLeida(BaseModel):
+    """Tarifa máxima por hora que la IA leyó en el pliego, con su cita."""
+
+    perfil: str
+    eur_hora: float
+    documento_id: int | None
+    pagina: int | None
+
+
+class ContratoEncontrado(BaseModel):
+    id_externo: str
+    titulo: str | None
+    organo: str | None
+    estado: str | None
+    ccaa: str | None
+    fecha_publicacion: str | None
+    fecha_limite: str | None
+    fecha_adjudicacion: str | None
+    vence: str | None
+    adjudicatarias: list[str]
+    presupuesto: float | None
+    adjudicado: float | None
+    baja_pct: float | None
+    tarifa: TarifaLeida | None = None
+    #: Vacía = comprobado.
+    dudas: list[Duda] = Field(default_factory=list)
+
+
+class FilaRanking(BaseModel):
+    clave: str
+    nombre: str
+    contratos: int
+    importe: float | None
+
+
+class Cifra(BaseModel):
+    #: ``None``: todo el periodo.
+    anio: int | None
+    valor: float | None
+    contratos: int
+
+
+class AvisoInvestigador(BaseModel):
+    """Lo que la respuesta no cubre, siempre con un número."""
+
+    tipo: Literal[
+        "organismos_sin_clasificar",
+        "tecnologia_posible",
+        "baja_no_calculable",
+        "pliegos_leidos",
+        "posibles_repetidos",
+    ]
+    n: int
+    de: int | None = None
+
+
+#: Lo que se pide y aún no se puede filtrar. Lista cerrada para contarlo sin guardar la frase.
+Asunto = Literal[
+    "texto_del_pliego",
+    "requisitos_y_solvencia",
+    "prorrogas_y_modificados",
+    "comparar_expedientes",
+    "datos_de_mi_organizacion",
+    "otro",
+]
+
+
+class RespuestaInvestigador(BaseModel):
+    #: ``palabras``: no hay ficha que ejecutar; la pantalla busca con ``/search/semantic``.
+    salida: Literal["resultado", "sin_datos", "no_cubierto", "palabras"]
+    motivo: str | None = None
+    asunto: Asunto | None = None
+    ficha: Ficha | None = None
+    contratos: list[ContratoEncontrado] = Field(default_factory=list)
+    total: int = 0
+    dudosos: list[ContratoEncontrado] = Field(default_factory=list)
+    total_dudosos: int = 0
+    #: Lo más parecido cuando nada llega al límite pedido.
+    cercanos: list[ContratoEncontrado] = Field(default_factory=list)
+    ranking: list[FilaRanking] = Field(default_factory=list)
+    cifras: list[Cifra] = Field(default_factory=list)
+    avisos: list[AvisoInvestigador] = Field(default_factory=list)
+    #: Organismos que entraron por ministerio, sector o nombre.
+    organismos: list[str] = Field(default_factory=list)
+    #: Nombres pedidos que no están en ningún contrato.
+    sin_resolver: list[str] = Field(default_factory=list)
