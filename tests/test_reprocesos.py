@@ -245,8 +245,45 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
     assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
 
 
+def test_las_etiquetas_de_galicia_se_corrigen_al_estrenarse(bd) -> None:
+    mezcla = "Consello de Contas de Galicia Sistema de contratación: Non aplica Tipo de"
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, created_at, "
+            "updated_at) VALUES (1, %s, 'a', '', ''), (2, 'Consello de Contas', 'b', '', '')",
+            (mezcla,),
+        )
+        c.executemany(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, estado, organo_contratacion, "
+            "organo_id, fecha_extraccion) VALUES (%s, 'x', %s, %s, %s, %s, '2026-12-01')",
+            [
+                ("galicia_rss:1", "galicia_rss", "EN CURSO ORGANO DE CONTRATACION: C", mezcla, 1),
+                # Su «EJEC» salió de «Prazo execución acordo marco»: no se sabe el de verdad.
+                ("galicia_rss:2", "galicia_rss", "EJEC", mezcla, 1),
+                ("galicia_rss:3", "galicia_rss", "PUB", "Consello de Contas", 2),
+                ("placsp:1", "placsp", "PUB", mezcla, 2),
+            ],
+        )
+    registro = tuple(r for r in REPROCESOS if r.nombre == "etiquetas-galicia")
+
+    assert _correr(registro)
+
+    with bd.connect() as c:
+        filas = c.execute(
+            "SELECT id_externo, estado, organo_contratacion, organo_id FROM licitaciones ORDER BY 1"
+        ).fetchall()
+        organos = c.execute("SELECT organo_id FROM organos").fetchall()
+    assert [tuple(f) for f in filas] == [
+        ("galicia_rss:1", "PUB", "Consello de Contas de Galicia", None),
+        ("galicia_rss:2", None, "Consello de Contas de Galicia", None),
+        ("galicia_rss:3", "PUB", "Consello de Contas", 2),
+        ("placsp:1", "PUB", mezcla, 2),
+    ]
+    assert [tuple(o) for o in organos] == [(2,)]
+
+
 def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(bd) -> None:
-    """El único que se estrena con trabajo pendiente en producción."""
+    """El único que se estrenó con trabajo pendiente y sin correr solo."""
     from db.importe_tipo import contar_candidatas
 
     with bd.connect() as c:

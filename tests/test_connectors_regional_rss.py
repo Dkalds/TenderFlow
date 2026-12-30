@@ -236,6 +236,28 @@ def test_galicia_real_sigue_fechando_por_la_descripcion() -> None:
     assert parsed is not None
     assert parsed.licitacion.tipo_contrato == "Servizos"
     assert parsed.licitacion.importe == 392040.0
+    assert parsed.licitacion.estado == "PUB"
+    assert (
+        parsed.licitacion.organo_contratacion
+        == "Axencia para a Modernización Tecnolóxica de Galicia (AMTEGA)"
+    )
+
+
+def test_galicia_no_corta_el_organo_que_lleva_una_palabra_de_etiqueta() -> None:
+    parsed = GaliciaRssConnector().parse(
+        _galicia(
+            "Subministración de licenzas SAP",
+            "Estado: En curso Órgano de contratación: Consorcio Interuniversitario do Sistema "
+            "Universitario de Galicia (CISUG) Sistema de contratación: Non aplica "
+            "Compra pública estratéxica: Motívase a excepción Tipo de procedemento: Abertos",
+        )
+    )
+
+    assert parsed is not None
+    assert (
+        parsed.licitacion.organo_contratacion
+        == "Consorcio Interuniversitario do Sistema Universitario de Galicia (CISUG)"
+    )
 
 
 #: Lo que el SERGAS pone en todos sus avisos (galicia_rss:829511, 2026-11-05).

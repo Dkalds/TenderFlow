@@ -198,6 +198,13 @@ def _separar_empresas(cursor: str) -> Avance:
     return protegidas()["separar-empresas"].trozo(cursor)
 
 
+def _etiquetas_galicia(cursor: str) -> Avance:
+    from db.etiquetas_galicia import corregir
+
+    licitaciones, organos = corregir()
+    return Avance(cursor, True, {"licitaciones": licitaciones, "organos_retirados": organos})
+
+
 def _empresas(cursor: str) -> Avance:
     """Resuelve las adjudicaciones sin empresa desde el principio de la tabla.
 
@@ -316,6 +323,14 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_separar_empresas,
         regla=("services.empresas_mezcladas:separar_lote",),
         huella="94b61955ce9789b8",  # pragma: allowlist secret
+    ),
+    Reproceso(
+        nombre="etiquetas-galicia",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_etiquetas_galicia,
+        regla=("db.etiquetas_galicia:_SQL_CORREGIR",),
+        huella="b836365736e4a5f3",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="empresas",
