@@ -10,6 +10,7 @@ favorito u oportunidad) y el fallo puede no repetirse.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 
@@ -326,6 +327,27 @@ class TestTopeDeIntentos:
             evidence_count=0,
         )
         assert self._intentos() == 0
+
+    def test_los_reintentos_de_la_cola_cuentan_como_un_solo_fallo(self, monkeypatch):
+        """Un proveedor caído dos minutos no puede dejar la ficha sin más noches."""
+        from services import jobs
+        from services.rag import fact_sheet as fs
+
+        monkeypatch.setenv("JOBS_MAX_INTENTOS", "3")
+        monkeypatch.setattr("services.jobs.jobs_backoff_base_segundos", lambda: 0)
+        _sembrar("TOPE")
+        job_id = jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, {"licitacion_id": "TOPE", "model": "m"})
+
+        with patch.object(
+            fs, "_extraer_de_seleccion", side_effect=fs.RespuestaVaciaError("respuesta vacía")
+        ) as extraer:
+            while jobs.procesar_uno("test") is not None:
+                pass
+
+        final = jobs.obtener(job_id)
+        assert final is not None and final.estado == "failed"
+        assert extraer.call_count == 3
+        assert self._intentos() == 1
 
     def test_al_llegar_al_tope_el_proveedor_ya_no_se_reintenta(self):
         self._con_tres_fallos(error=_ERROR_PROVEEDOR)

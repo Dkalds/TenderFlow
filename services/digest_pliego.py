@@ -23,34 +23,62 @@ Dos diferencias con la pestaña, deliberadas:
 - **Sin seguir republicaciones.** La ficha y las condiciones se leen por el
   ``id_externo`` de la licitación avisada; si es una republicación de TED sin
   ficha propia, el correo no enseña requisitos y la pestaña sí lo hará.
+
+La ficha tiene que existir **antes** de que salga el correo. El lote de
+``pliegos.yml`` corre por la tarde, y las coincidencias son de la madrugada: del
+2026-12-29, ninguna la tenía por la mañana. Por eso el cierre de la pasada la
+pide a la cola (:func:`pedir_fichas_que_faltan`) en cuanto una licitación entra
+en el resumen, y antes de enviarlo espera un rato a las que sigan en marcha
+(:func:`esperar_fichas`).
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from pydantic import ValidationError
 
+from config import settings
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
+from db.repositories.documentos import DocumentosRepository
 from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from observability.logging import get_logger
 from services.condiciones_oficiales import construir_condiciones
+from services.dedupe import expedientes_del_pliego
 from services.email_digest import (
     MAX_REQUISITOS,
     BloqueDigest,
     ChecklistDigest,
     PliegoDigest,
     RequisitoDigest,
+    primero_lo_que_cierra,
     visibles_por_bloque,
 )
 from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate
+from services.jobs import TIPO_FICHA_PLIEGO, enqueue, job_activo, obtener
+from services.watchlist import load_pending_digests
 from shared.dates import a_fecha
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
 from shared.tender_facts import TenderFactSheetRecord
 
 log = get_logger(__name__)
+
+#: Fichas que una pasada pide para el resumen. Casan como mucho 7 licitaciones al
+#: día; una regla nueva casó 141 de golpe (2026-12-25), y el resto lo hace el
+#: lote nocturno, que ya las pone por delante.
+MAX_FICHAS_POR_PASADA = 10
+#: Segundos entre una y la siguiente: lo que tarda una de media. La cola la
+#: atiende un solo consumidor, en orden, y todas a la vez harían esperar un
+#: cuarto de hora a quien pulse «Extraer ficha»; así espera más o menos una.
+_SEPARACION_SEGUNDOS = 90
+#: Lo que el resumen espera como mucho: caben unas seis pedidas en la misma
+#: pasada que envía. El cierre más largo de noviembre y diciembre gastó 26 de sus
+#: 45 min (``scrape-daily.yml``).
+ESPERA_MAXIMA_SEGUNDOS = 600
+_SONDEO_SEGUNDOS = 10
 
 _FAMILIAS_SOLVENCIA = ("economic_solvency", "technical_solvency")
 
@@ -143,6 +171,79 @@ def _oficiales(licitacion_id: str, filas: list[dict[str, object]]) -> Condicione
         licitacion_id,
         {"solvencia": filas, "actualizado": max(fechas) if fechas else None},
     )
+
+
+def pedir_fichas_que_faltan() -> list[int]:
+    """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene.
+
+    Devuelve los jobs, también los que ya estaban en marcha, de otra pasada o de
+    quien acaba de abrir la oportunidad. Una ficha ``failed`` no se repite aquí; cuándo
+    merece otro intento lo decide el lote nocturno
+    (``TenderFactSheetsRepository.list_pending_licitaciones``).
+
+    Sin organización, como las actas: la ficha es dato compartido y la misma
+    licitación puede casar con reglas de varias.
+    """
+    casadas = {
+        str(fila["licitacion_id"]): fila
+        for fila in load_pending_digests("daily")
+        # Las de `entry_id` negativo son avisos sobre algo que ya se sigue.
+        if int(fila["entry_id"]) > 0
+    }
+    ids = list(casadas)
+    if not ids:
+        return []
+    fichas = TenderFactSheetsRepository().get_many(ids)
+    con_pliego = DocumentosRepository().con_pliego_a_mano(ids)
+    # La ficha de una republicación se guarda en su canónica: aquí seguiría
+    # saliendo como pendiente, y se volvería a pagar en cada pasada.
+    origen = expedientes_del_pliego(ids)
+    faltan = primero_lo_que_cierra(
+        [
+            casadas[lic]
+            for lic in ids
+            if lic in con_pliego and lic not in fichas and origen[lic] == lic
+        ]
+    )
+    ahora = datetime.now(UTC)
+    trabajos: list[int] = []
+    for i, fila in enumerate(faltan[:MAX_FICHAS_POR_PASADA]):
+        lic = str(fila["licitacion_id"])
+        # `enqueue` deduplica por organización: el job de un usuario no lo vería.
+        en_marcha = job_activo(TIPO_FICHA_PLIEGO, campo="licitacion_id", valor=lic)
+        trabajos.append(
+            en_marcha.id
+            if en_marcha
+            else enqueue(
+                TIPO_FICHA_PLIEGO,
+                {"licitacion_id": lic, "model": settings.PLIEGO_FACTS_MODEL},
+                run_after=ahora + timedelta(seconds=i * _SEPARACION_SEGUNDOS),
+            )
+        )
+    if trabajos:
+        log.info("digest_fichas_pedidas", pedidas=len(trabajos), faltan=len(faltan))
+    return trabajos
+
+
+def esperar_fichas(trabajos: list[int]) -> int:
+    """Espera a que terminen, bien o mal, y devuelve cuántas siguen en marcha.
+
+    Pasado :data:`ESPERA_MAXIMA_SEGUNDOS` el resumen sale sin ellas: un correo
+    sin requisitos es peor; uno que no llega, mucho peor.
+    """
+    limite = time.monotonic() + ESPERA_MAXIMA_SEGUNDOS
+    while True:
+        trabajos = [
+            job_id
+            for job_id in trabajos
+            if (job := obtener(job_id)) is not None and job.estado in ("pending", "running")
+        ]
+        if not trabajos or time.monotonic() >= limite:
+            break
+        time.sleep(_SONDEO_SEGUNDOS)
+    if trabajos:
+        log.warning("digest_sale_sin_fichas", en_marcha=len(trabajos))
+    return len(trabajos)
 
 
 def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list[BloqueDigest]:

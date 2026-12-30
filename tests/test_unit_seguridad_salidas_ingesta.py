@@ -112,7 +112,7 @@ def test_la_extraccion_del_job_ata_el_gasto_a_su_organizacion() -> None:
         patch.object(fs, "TenderFactSheetsRepository"),
         patch.object(fs, "get_fact_sheet", return_value=fila),
     ):
-        ejecutar_ficha_pliego(SimpleNamespace(payload=payload, organization_id=7))  # type: ignore[arg-type]  # doble de Job
+        ejecutar_ficha_pliego(MagicMock(payload=payload, organization_id=7, intentos=1))
 
     bind_subject.assert_called_once_with("u1")
     bind_org.assert_called_once_with("7")

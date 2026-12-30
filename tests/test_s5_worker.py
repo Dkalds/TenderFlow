@@ -150,7 +150,7 @@ def test_el_lifespan_arranca_y_para_el_consumidor_en_el_perfil_worker(
 
 
 def _job(job_id: int = 1, **payload: object) -> MagicMock:
-    return MagicMock(id=job_id, payload=payload)
+    return MagicMock(id=job_id, payload=payload, intentos=1)
 
 
 def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:

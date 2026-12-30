@@ -3,7 +3,7 @@
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --production=false --ignore-scripts
+RUN npm run instalar -- --ignore-scripts
 
 # ── Stage 2: Build ───────────────────────────────────────────────────
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
