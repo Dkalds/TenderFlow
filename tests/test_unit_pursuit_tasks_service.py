@@ -1,14 +1,6 @@
 """Tareas de una oportunidad: el servicio, ejecutado (C6.1).
 
-`test_c6_captura.py` ya fija este stream, pero lo hace casi todo con
-`inspect.getsource`: comprueba que el **texto** del módulo dice lo que debe
-decir. Eso ata la forma y no ejercita ni una línea, así que `services/
-pursuit_tasks.py` entró en `master` con el 31 % de sus líneas sin ejecutar
-jamás. Los dos 5xx que el fuzzing encontró en esta misma ola —una tabla mal
-escrita y una dependencia sin llamar— son exactamente lo que un test de texto
-no ve.
-
-Aquí los repositorios se sustituyen por dobles y se llama a las funciones de
+El SQL de las tareas se ejecuta en `test_c6_captura.py`. Aquí los repositorios se sustituyen por dobles y se llama a las funciones de
 verdad: lo que se fija es el comportamiento —quién puede, qué se rechaza y qué
 se sincroniza—, no la redacción.
 """

@@ -74,7 +74,7 @@ class TestAdminDeactivateUser:
                     "api.routes.admin_users.revoke_all_api_keys_for_user", return_value=1
                 ) as mock_keys,
                 patch("api.routes.admin_users.revocar_tokens_mcp", return_value=3) as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
+                patch("api.routes.admin_users.log_event") as mock_log,
             ):
                 resp = client.post(
                     "/api/v1/admin/users/5/deactivate", json={"action": "deactivate"}
@@ -88,6 +88,12 @@ class TestAdminDeactivateUser:
         mock_sessions.assert_called_once_with(5)
         mock_keys.assert_called_once_with(5)
         mock_mcp.assert_called_once_with(5)
+        assert mock_log.call_args.kwargs["detail"] == {
+            "action": "deactivate",
+            "sessions_revoked": 2,
+            "api_keys_revoked": 1,
+            "mcp_tokens_revoked": 3,
+        }
 
     def test_cannot_deactivate_self(self, client):
         app.dependency_overrides[require_any_auth] = lambda: _admin_user()

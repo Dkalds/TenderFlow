@@ -93,7 +93,7 @@ funciones de servicio si no quedan otros llamadores, y las entradas de
 
 - `python scripts/export_openapi.py` y después comprobar que las cuatro
   operaciones llevan `"deprecated": true` en `api/openapi.json`.
-  Lo fija `tests/test_o06_contrato_api.py::test_las_cuatro_operaciones_estan_deprecadas`.
+  Lo fija `tests/test_deprecacion_cabeceras.py::test_toda_operacion_deprecada_tiene_fecha_de_apagado`.
 - El ratchet de contrato sigue verde:
   `python scripts/check_openapi_contract.py`.
 

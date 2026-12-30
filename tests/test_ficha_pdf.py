@@ -44,13 +44,6 @@ class TestEstructura:
         pdf = _pdf()
         assert pdf.startswith(b"%PDF-")
 
-    def test_un_bloque_con_filas_no_esta_vacio(self) -> None:
-        bloque = BloqueFicha(titulo="Oferta", filas=[("Precio", "100 €")])
-        assert bloque.filas
-
-    def test_un_bloque_sin_filas_esta_vacio(self) -> None:
-        assert not BloqueFicha(titulo="Oferta").filas
-
     def test_el_titulo_del_documento_es_el_de_la_oportunidad(self) -> None:
         pdf = construir_pdf(FichaOportunidad(titulo="Mantenimiento SAP", subtitulo="x", bloques=[]))
         assert "Mantenimiento SAP" in _texto(pdf)

@@ -174,114 +174,11 @@ def test_get_export_filename_excel_y_prefix():
     assert name == f"informe_{fecha}.xlsx"
 
 
-# ── Descarga síncrona (camino recomendado) ───────────────────────────────
-
-
 def test_get_export_filename_extensions():
     """Cada formato mapea a su extensión; pdf es el añadido más reciente."""
-    from services.exports import get_export_filename
-
     assert get_export_filename("csv").endswith(".csv")
     assert get_export_filename("excel").endswith(".xlsx")
     assert get_export_filename("pdf").endswith(".pdf")
-
-
-def test_download_pdf_returns_document_inline(client, api_db):
-    """``format=pdf`` devuelve el PDF en la respuesta, sin 202+poll.
-
-    Es el camino que sustituye a los jobs asíncronos, cuyo almacén en memoria
-    de proceso no sobrevive a un reinicio ni a una segunda instancia.
-    """
-    from tests.claves import clave_de_prueba
-
-    clave_de_prueba("pdf-download", scopes="*")
-
-    resp = client.get("/api/v1/exports/download?format=pdf")
-
-    # El endpoint exige sesión: sin ella responde 401/403, nunca 500 ni 404.
-    assert resp.status_code in (200, 401, 403)
-    if resp.status_code == 200:
-        assert resp.headers["content-type"].startswith("application/pdf")
-        assert resp.content.startswith(b"%PDF")
-        assert ".pdf" in resp.headers["content-disposition"]
-
-
-# ── Casos adicionales (coverage-driven, valores de retorno básicos) ─────────
-
-
-def test_generate_csv_returns_bytes_with_bom():
-    result = generate_csv([{"id_externo": "L1", "titulo": "Test"}])
-    assert isinstance(result, bytes)
-    assert result[:3] == b"\xef\xbb\xbf"
-
-
-def test_generate_csv_uses_semicolon_delimiter():
-    result = generate_csv([{"id_externo": "L1", "titulo": "Test"}])
-    content = result[3:].decode("utf-8")
-    assert ";" in content
-
-
-def test_generate_csv_custom_columns():
-    result = generate_csv(
-        [{"id_externo": "L1", "titulo": "Test", "ccaa": "Madrid"}],
-        columns=["id_externo", "ccaa"],
-    )
-    content = result[3:].decode("utf-8")
-    assert "id_externo" in content
-    assert "ccaa" in content
-
-
-def test_generate_csv_empty_records_returns_bytes():
-    result = generate_csv([])
-    assert isinstance(result, bytes)
-
-
-def test_generate_csv_missing_columns_ignored():
-    result = generate_csv(
-        [{"id_externo": "L1"}],
-        columns=["id_externo", "nonexistent_col"],
-    )
-    assert isinstance(result, bytes)
-
-
-def test_generate_excel_returns_bytes():
-    result = generate_excel([{"id_externo": "L1", "titulo": "Test"}])
-    assert isinstance(result, bytes)
-    assert len(result) > 0
-
-
-def test_generate_excel_custom_sheet_name_smoke():
-    result = generate_excel([{"id_externo": "L1"}], sheet_name="CustomSheet")
-    assert isinstance(result, bytes)
-
-
-def test_generate_excel_empty_records_returns_bytes():
-    result = generate_excel([])
-    assert isinstance(result, bytes)
-
-
-def test_generate_excel_timezone_aware_datetime_stripped_smoke():
-    df = pd.DataFrame(
-        {"fecha": pd.to_datetime(["2024-01-01"]).tz_localize("UTC"), "titulo": ["Test"]}
-    )
-    result = generate_excel(df.to_dict("records"), columns=["fecha", "titulo"])
-    assert isinstance(result, bytes)
-
-
-def test_get_export_filename_csv_format():
-    name = get_export_filename("csv")
-    assert name.endswith(".csv")
-    assert "licitaciones_" in name
-
-
-def test_get_export_filename_excel_format():
-    name = get_export_filename("excel")
-    assert name.endswith(".xlsx")
-
-
-def test_get_export_filename_custom_prefix():
-    name = get_export_filename("csv", prefix="custom")
-    assert name.startswith("custom_")
 
 
 # ── Resolución de rutas ──────────────────────────────────────────────────────

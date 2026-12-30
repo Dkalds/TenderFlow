@@ -75,6 +75,7 @@ def test_falla_si_la_lista_conserva_un_fosil(capas, monkeypatch, capsys):
         ("db", "services", True),
         ("shared", "db", True),
         ("services", "scraper", True),
+        # La que motivó el gate: el worker importaba la ruta del export.
         ("scheduler", "api", True),
         ("config", "shared", True),
         # Prohibida aunque el orden la permita.
@@ -116,18 +117,6 @@ def test_no_cuenta_migraciones_ni_tests_ni_scripts(capas):
     assert not [r for r in rutas if r.startswith("db/alembic/versions/")]
     assert not [r for r in rutas if r.startswith(("tests/", "scripts/"))]
     assert any(r.startswith("api/") for r in rutas)
-
-
-def test_el_worker_no_importa_de_la_api(capas):
-    """La violación que motivó el gate, arreglada y no congelada.
-
-    El handler del export importaba ``api.routes.exports`` para maquetar el
-    PDF; la función vive ahora en ``services/exports.py``. Ni el scheduler ni
-    ninguna capa por debajo de la API la importan.
-    """
-    hacia_la_api = [v for v in capas.violaciones() if v.split(" -> ")[1].startswith("api")]
-
-    assert hacia_la_api == []
 
 
 def test_count_imprime_solo_el_numero(capas, capsys):

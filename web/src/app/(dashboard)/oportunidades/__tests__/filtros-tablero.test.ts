@@ -3,7 +3,6 @@ import { TODAS_LAS_ETIQUETAS } from "@/components/etiquetas/filtro-etiqueta";
 import {
   FILTROS_VACIOS,
   SIN_RESPONSABLE,
-  TODOS_LOS_RESPONSABLES,
   TOPE_TABLERO,
   consultaDelTablero,
   enlaceTablero,
@@ -40,17 +39,6 @@ describe("filtros del tablero", () => {
   it("un texto de espacios no es un filtro", () => {
     const filtros = { ...FILTROS_VACIOS, q: "   " };
     expect(hayFiltros(filtros)).toBe(false);
-    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
-  });
-
-  it("los valores «todos» no viajan", () => {
-    const filtros = {
-      q: "",
-      etiqueta: TODAS_LAS_ETIQUETAS,
-      responsable: TODOS_LOS_RESPONSABLES,
-      plazo: "todos" as const,
-      accion: "todas" as const,
-    };
     expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
   });
 });

@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 import yaml
@@ -274,14 +273,21 @@ def test_ted_corre_despues_de_las_plataformas_del_comprador() -> None:
 
 
 @pytest.mark.parametrize("conector", CONECTORES, ids=lambda c: c.nombre)
-def test_cada_conector_expone_ejecutar_sin_argumentos_obligatorios(conector: Conector) -> None:
-    ejecutar = importlib.import_module(conector.modulo).ejecutar
+def test_cada_conector_expone_ejecutar_sin_argumentos_obligatorios(
+    conector: Conector, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``Conector`` lo llama sin argumentos y devuelve su resultado, que la pasada mira."""
+    modulo = importlib.import_module(conector.modulo)
     obligatorios = [
         p
-        for p in inspect.signature(ejecutar).parameters.values()
+        for p in inspect.signature(modulo.ejecutar).parameters.values()
         if p.default is inspect.Parameter.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
     ]
     assert obligatorios == []
+
+    resultado = object()
+    monkeypatch.setattr(modulo, "ejecutar", lambda: resultado)
+    assert conector.ejecutar() is resultado
 
 
 @pytest.mark.parametrize("conector", CONECTORES, ids=lambda c: c.nombre)
@@ -299,29 +305,3 @@ def test_ejecutar_no_cierra_el_pool(conector: Conector) -> None:
         for alias in nodo.names
     }
     assert not usados & {"close_pool", "init_db"}
-
-
-# ── Pipeline canónica ───────────────────────────────────────────────────────
-
-
-def test_run_continues_when_a_step_raises():
-    """Si un paso post-ingesta falla, la pipeline canónica continúa."""
-    from scheduler.pipeline_cierre import _run_post_ingestion_steps
-
-    with (
-        patch(
-            "scheduler.pipeline_pasos_impl._run_tech_signal_merge",
-            side_effect=RuntimeError("boom"),
-        ),
-        patch("scheduler.pipeline_pasos_impl._run_ml_scoring"),
-        patch("scheduler.pipeline_pasos_impl._run_ml_tecnologias"),
-        patch("scheduler.pipeline_pasos_impl._run_kpi_precompute"),
-        patch("scheduler.pipeline_pasos_impl._run_aggregates_precompute"),
-        patch("scheduler.pipeline_pasos_impl._run_watchlist_notify"),
-        patch("scheduler.pipeline_pasos_impl._run_dlq_retry"),
-        patch("scheduler.pipeline_pasos_impl._run_anomaly_checks"),
-    ):
-        results = _run_post_ingestion_steps()
-
-    assert results["tech_signal_merge"] == "error"
-    assert results["kpi_precompute"] == "ok"

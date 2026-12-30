@@ -1,14 +1,6 @@
-"""Tests de administración: `db.users.list_users` y `ApiKeyRepository` (list_all, revoke_by_id)."""
+"""Tests de administración: `ApiKeyRepository` (list_all, revoke_by_id)."""
 
 from __future__ import annotations
-
-
-def test_list_users_returns_list(tmp_db):
-    """list_users devuelve una lista (vacía o con items)."""
-    from db.users import list_users
-
-    result = list_users()
-    assert isinstance(result, list)
 
 
 def test_list_api_keys_empty_initially(tmp_db):
@@ -60,19 +52,13 @@ def test_revoke_api_key_marks_as_inactive(tmp_db):
 
 
 def test_revoke_api_key_nonexistent(tmp_db):
-    """Revocar un key_id inexistente no lanza excepción."""
+    """Revocar un key_id inexistente devuelve None y no toca las demás claves."""
     from db.repositories.api_keys import ApiKeyRepository
+    from tests.claves import clave_de_prueba
 
-    revoke_api_key = ApiKeyRepository().revoke_by_id
+    clave_de_prueba("sigue-activa", scopes="read")
 
-    # No debe lanzar, simplemente no hace nada
-    revoke_api_key(99999)
+    assert ApiKeyRepository().revoke_by_id(99999) is None
 
-
-def test_list_users_limit_respected(tmp_db):
-    """El parámetro limit se respeta."""
-    from db.users import list_users
-
-    result = list_users(limit=1)
-    assert isinstance(result, list)
-    assert len(result) <= 1
+    [clave] = ApiKeyRepository().list_all()
+    assert (clave["name"], bool(clave["is_active"])) == ("sigue-activa", True)

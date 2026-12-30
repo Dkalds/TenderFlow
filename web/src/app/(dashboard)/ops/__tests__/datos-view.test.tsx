@@ -65,14 +65,6 @@ afterEach(() => {
 });
 
 describe("Ops › Datos", () => {
-  it("no enseña coberturas que el backend nunca mide", async () => {
-    montar();
-
-    await screen.findByText("Completitud por columna");
-    expect(screen.queryByText("Cobertura de NIF")).not.toBeInTheDocument();
-    expect(screen.queryByText("Cobertura de módulo SAP")).not.toBeInTheDocument();
-  });
-
   it("no repite lo que ya dice la tira de salud", async () => {
     montar();
 

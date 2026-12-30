@@ -1,5 +1,6 @@
 // Recorre CU-19 de docs/casos-de-uso.md.
 import { expect, test } from "@playwright/test";
+import { test as testConCuentaNueva } from "./cuenta-desechable";
 
 /**
  * Ajustes — el espacio que C7.5 creó sobre lo que C2 dejó en el backend: tu
@@ -12,16 +13,6 @@ import { expect, test } from "@playwright/test";
  */
 
 test.describe("Ajustes", () => {
-  test("la ruta heredada /mi-cuenta lleva a su vista dentro del espacio", async ({ page }) => {
-    // Consolidar no elimina: el enlace guardado de alguien tiene que seguir
-    // funcionando, y acabar donde ahora vive el contenido.
-    await page.goto("/mi-cuenta");
-    await expect(page).toHaveURL(/\/ajustes\?vista=privacidad/);
-    await expect(page.getByRole("button", { name: /Descargar mis datos/ })).toBeVisible({
-      timeout: 20_000,
-    });
-  });
-
   test("las cinco vistas del espacio se abren", async ({ page }) => {
     await page.goto("/ajustes");
     await expect(page.locator("main#main-content")).toBeVisible({ timeout: 20_000 });
@@ -38,7 +29,9 @@ test.describe("Ajustes", () => {
     }
   });
 
-  test("una preferencia cambiada sigue ahí tras recargar", async ({ page }) => {
+  // Con cuenta desechable: en un reintento, la de demo ya tendría «No avisar»
+  // puesto, volver a elegirlo no manda ningún PUT y la espera se agotaría.
+  testConCuentaNueva("una preferencia cambiada sigue ahí tras recargar", async ({ page }) => {
     await page.goto("/ajustes?vista=notificaciones");
 
     // El primer desplegable: el correo del primer aviso que lo tiene. No se

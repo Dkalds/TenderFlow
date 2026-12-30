@@ -60,14 +60,6 @@ class TestSmartMatch:
         assert len(results) == 0
 
 
-class TestEmbeddingsAvailable:
-    def test_returns_bool(self):
-        from services.embeddings import embeddings_available
-
-        result = embeddings_available()
-        assert isinstance(result, bool)
-
-
 class TestCosineSimilarity:
     def test_identical_vectors(self):
         import numpy as np

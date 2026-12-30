@@ -24,23 +24,6 @@ from api.middleware import ObservabilityMiddleware
 class TestAccessLogUseTrustedIp:
     """El access log must call _trusted_client_ip, not read XFF directly."""
 
-    @patch("api.middleware._trusted_client_ip", return_value="10.20.30.40")
-    def test_access_log_uses_trusted_ip(self, mock_tip):
-        """When _trusted_client_ip returns a specific IP, the log should use it."""
-
-        async def handler(request: Request) -> Response:
-            return JSONResponse({"ok": True})
-
-        app = Starlette(routes=[Route("/test", handler)])
-        app.add_middleware(ObservabilityMiddleware)
-        client = TestClient(app)
-
-        # Send a spoofed XFF header from an untrusted source
-        client.get("/test", headers={"X-Forwarded-For": "6.6.6.6"})
-
-        # _trusted_client_ip should have been called (not raw header read)
-        assert mock_tip.called
-
     @patch("api.middleware._trusted_client_ip", return_value="192.168.1.1")
     def test_spoofed_xff_ignored_in_access_log(self, mock_tip):
         """A spoofed X-Forwarded-For should not appear — _trusted_client_ip decides."""

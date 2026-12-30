@@ -2,7 +2,6 @@
 
 Cubre:
 - Idempotency-Key en POST /feedback y POST /webhooks
-- Cardinalidad de métricas Prometheus (path template vs path crudo)
 - METRICS_ALLOWED_IPS declarado en Settings
 - connect_read en api/auth.py (sin regresión de autenticación)
 - create_api_key exige user_id y deja la caducidad puesta
@@ -43,8 +42,19 @@ def api_key(app_and_client):
 # ── OLA 1.1: Idempotency-Key en POST /feedback ────────────────────────────────
 
 
+def _filas_de_feedback(expediente: str) -> int:
+    """Lo que importa de la clave: estas filas entrenan los clasificadores."""
+    from db.database import connect_read
+
+    with connect_read() as c:
+        (n,) = c.execute(
+            "SELECT COUNT(*) FROM ml_feedback WHERE expediente = %s", (expediente,)
+        ).fetchone()
+    return int(n)
+
+
 def test_feedback_idempotency_second_request_returns_cached(app_and_client, api_key):
-    """Dos requests con la misma Idempotency-Key deben devolver la misma respuesta."""
+    """La misma Idempotency-Key devuelve la misma respuesta y no inserta otra fila."""
     _, client = app_and_client
     headers = {"X-API-Key": api_key, "Idempotency-Key": "test-idem-fb-001"}
     body = {"expediente": "PRO/2024/IDM1", "relevante": True, "nota": "test"}
@@ -57,10 +67,11 @@ def test_feedback_idempotency_second_request_returns_cached(app_and_client, api_
 
     # Misma respuesta: mismo stored_at
     assert r1.json()["stored_at"] == r2.json()["stored_at"]
+    assert _filas_de_feedback("PRO/2024/IDM1") == 1
 
 
 def test_feedback_without_idempotency_key_allows_duplicates(app_and_client, api_key):
-    """Sin Idempotency-Key, requests repetidas deben insertarse (timestamps distintos)."""
+    """Sin Idempotency-Key, cada request repetida inserta su fila."""
     _, client = app_and_client
     headers = {"X-API-Key": api_key}
     body = {"expediente": "PRO/2024/NOKEY", "relevante": False, "nota": ""}
@@ -69,7 +80,7 @@ def test_feedback_without_idempotency_key_allows_duplicates(app_and_client, api_
     r2 = client.post("/api/v1/feedback", json=body, headers=headers)
     assert r1.status_code == 201
     assert r2.status_code == 201
-    # stored_at puede coincidir si son muy rápidos, pero no debe crashear
+    assert _filas_de_feedback("PRO/2024/NOKEY") == 2
 
 
 def test_webhook_create_idempotency(app_and_client, api_key, monkeypatch):
@@ -127,44 +138,6 @@ def test_webhook_idempotency_never_persists_secret_or_replays_different_body(
         headers=headers,
     )
     assert replay_with_other_body.status_code == 409
-
-
-# ── OLA 1.2: Cardinalidad de métricas ────────────────────────────────────────
-
-
-def test_metrics_use_route_template_not_raw_path():
-    """AccessLogMiddleware debe usar route template para evitar cardinalidad explosiva."""
-    from unittest.mock import MagicMock
-
-    # Simular que request.scope["route"].path = "/api/v1/licitaciones/{id}"
-    mock_route = MagicMock()
-    mock_route.path = "/api/v1/licitaciones/{id}"
-
-    mock_request = MagicMock()
-    mock_request.scope = {"route": mock_route}
-    mock_request.url.path = "/api/v1/licitaciones/EXP-123-ABC"
-    mock_request.method = "GET"
-    mock_request.headers.get.return_value = None
-    mock_request.client = None
-
-    # El path que se usaría en métricas debe ser el template
-    route = mock_request.scope.get("route")
-    path = getattr(route, "path", None) or mock_request.url.path.split("?")[0]
-    assert path == "/api/v1/licitaciones/{id}"
-    assert "EXP-123-ABC" not in path
-
-
-def test_metrics_fallback_to_raw_when_no_route():
-    """Si no hay route en scope, fallback al path crudo."""
-    from unittest.mock import MagicMock
-
-    mock_request = MagicMock()
-    mock_request.scope = {}  # sin 'route'
-    mock_request.url.path = "/unknown/path"
-
-    route = mock_request.scope.get("route")
-    path = getattr(route, "path", None) or mock_request.url.path.split("?")[0]
-    assert path == "/unknown/path"
 
 
 # ── OLA 1.4: METRICS_ALLOWED_IPS en Settings ─────────────────────────────────

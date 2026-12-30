@@ -146,18 +146,6 @@ describe("useAgendaAcciones", () => {
     expect(router.push).toHaveBeenLastCalledWith("/radar");
   });
 
-  it("completar la tarea la marca hecha, y el aviso la deshace a pendiente", () => {
-    actualizarTarea.mockImplementation((_vars, opciones?: { onSuccess?: () => void }) => opciones?.onSuccess?.());
-    const { result } = renderHook(() => useAgendaAcciones());
-
-    act(() => result.current.completarTarea(item({ kind: "tarea", pursuit_id: 11, tarea_id: 4 })));
-
-    expect(actualizarTarea).toHaveBeenCalledWith({ pursuitId: 11, taskId: 4, estado: "hecha" }, expect.any(Object));
-    const opciones = toastSuccess.mock.calls[0][1] as { action: { onClick: () => void } };
-    opciones.action.onClick();
-    expect(actualizarTarea).toHaveBeenLastCalledWith({ pursuitId: 11, taskId: 4, estado: "pendiente" });
-  });
-
   it("una fila sin los ids que pide la acción no escribe nada", () => {
     const { result } = renderHook(() => useAgendaAcciones());
 

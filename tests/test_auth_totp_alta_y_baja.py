@@ -19,7 +19,13 @@ from urllib.parse import unquote
 import pytest
 
 from config import settings
-from tests.escenarios import Sesion, abrir_sesion, codigo_totp, esperar_al_siguiente_codigo
+from tests.escenarios import (
+    PASSWORD,
+    Sesion,
+    abrir_sesion,
+    codigo_totp,
+    esperar_al_siguiente_codigo,
+)
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -32,6 +38,19 @@ def _activar(sesion: Sesion) -> tuple[str, list[str]]:
     confirmada = sesion.post("/auth/totp/confirm", json={"code": codigo_totp(uri)})
     assert confirmada.status_code == 200, confirmada.text
     return uri, list(confirmada.json()["recovery_codes"])
+
+
+@pytest.mark.parametrize("con_totp", [True, False], ids=["con_totp", "sin_totp"])
+def test_el_login_dice_si_falta_el_segundo_factor(client, api_db, con_totp):
+    """Sin esa señal la web iría al panel y cada petición daría el 403 del segundo factor."""
+    sesion = abrir_sesion("senal@example.com", client)
+    if con_totp:
+        _activar(sesion)
+
+    login = client.post("/api/v1/auth/login", json={"email": sesion.email, "password": PASSWORD})
+
+    assert login.status_code == 200, login.text
+    assert login.json()["mfa_required"] is con_totp
 
 
 def test_el_alta_abandonada_se_puede_reempezar(client, api_db):

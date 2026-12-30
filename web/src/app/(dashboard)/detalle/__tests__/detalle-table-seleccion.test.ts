@@ -160,11 +160,6 @@ describe("buildCsv", () => {
   it("entrecomilla los saltos de línea para que no partan la fila", () => {
     expect(buildCsv([row({ id_externo: "A", titulo: "uno\ndos" })])).toContain('A;"uno\ndos"');
   });
-
-  it("exporta solo las nueve columnas del contrato, en orden", () => {
-    const csv = buildCsv([row({ id_externo: "A", ccaa: "MD", cpv: "72000000" } as never)]);
-    expect(csv.split("\n")[0].split(";")).toHaveLength(9);
-  });
 });
 
 describe("descargarSeleccion", () => {

@@ -68,6 +68,7 @@ def test_store_no_propaga_si_la_tabla_no_existe(tmp_db):
     """
     from db.repositories.csp_violations import CspViolationRepository
 
+    db_mod, _ = tmp_db
     with patch("db.repositories.csp_violations.get_table_columns", return_value=set()):
         CspViolationRepository().store(
             blocked_uri="https://evil.example/x.js",
@@ -75,6 +76,8 @@ def test_store_no_propaga_si_la_tabla_no_existe(tmp_db):
             document_uri="https://app.example/",
             source_file="https://app.example/main.js",
         )
+
+    assert _stored(db_mod) == []
 
 
 def test_store_no_propaga_si_la_bd_falla(tmp_db):

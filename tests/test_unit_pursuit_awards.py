@@ -1,10 +1,11 @@
-"""Cierre asistido: el texto del aviso y a quién va (sin base de datos)."""
+"""Cierre asistido: el texto del aviso (sin base de datos).
+
+A quién va se prueba en ``test_unit_pursuit_awards_notify.py``.
+"""
 
 from __future__ import annotations
 
-from unittest.mock import patch
-
-from services.pursuit_awards import _destinatarios, build_notification
+from services.pursuit_awards import build_notification
 
 
 def test_el_aviso_nombra_adjudicatario_e_importe() -> None:
@@ -28,25 +29,3 @@ def test_el_aviso_no_inventa_adjudicatario_ni_importe() -> None:
     assert "adjudicatario no publicado" in body
     assert "€" not in body
     assert " por " not in body
-
-
-def test_va_al_responsable_si_lo_hay() -> None:
-    destinatarios = _destinatarios(
-        {"organization_id": 7, "responsible_user_id": 3, "responsible_email": "ana@example.com"}
-    )
-    assert destinatarios == [3]
-
-
-def test_sin_responsable_va_a_los_miembros_activos() -> None:
-    miembros = [
-        {"user_id": 1, "email": "a@example.com", "status": "active"},
-        {"user_id": 2, "email": "b@example.com", "status": "invited"},
-        {"user_id": 3, "email": None, "status": "active"},
-    ]
-    with patch(
-        "services.pursuit_awards.OrganizationRepository.list_members", return_value=miembros
-    ):
-        destinatarios = _destinatarios(
-            {"organization_id": 7, "responsible_user_id": None, "responsible_email": None}
-        )
-    assert destinatarios == [1]

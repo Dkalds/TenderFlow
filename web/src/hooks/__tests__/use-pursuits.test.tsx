@@ -1,17 +1,18 @@
 import * as React from "react";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import {
   pursuitKeys,
   useCreatePursuit,
+  useMoverPursuit,
   usePipelineAgenda,
   usePursuit,
   usePursuits,
   useUpdatePursuit,
 } from "@/hooks/use-pursuits";
 import { useOrganizationStore } from "@/hooks/use-organization";
-import { callUrl, jsonResponse } from "./fetch-call";
+import { callMethod, callUrl, jsonResponse } from "./fetch-call";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { fichaKeys } from "@/lib/query-keys";
 
@@ -302,27 +303,86 @@ describe("usePipelineAgenda", () => {
     expect(result.current.isPlaceholderData).toBe(true);
     expect(result.current.data).toBe(anterior);
   });
+});
 
-  it("una mutación de pursuit invalida también la agenda", async () => {
-    // La invalidación de la agenda descansa en que `["pursuits"]` es prefijo de
-    // `pursuitKeys.agenda`. Es cierto hoy y nada lo sujetaba: si alguien cambia
-    // esa clave, la agenda se queda rancia tras editar y ningún test se entera.
-    useOrganizationStore.setState({ activeOrganizationId: 1 });
-    stubApi([ORG]);
+describe("al cambiar de organización", () => {
+  function useAgendaSinFiltros() {
+    return usePipelineAgenda({ soloMios: false, tecnologia: null, ccaa: null });
+  }
 
+  it.each([
+    { nombre: "el listado", useConsulta: usePursuits },
+    { nombre: "la agenda", useConsulta: useAgendaSinFiltros },
+  ])("$nombre no enseña los datos de la anterior mientras llegan los nuevos", async ({ useConsulta }) => {
+    // Los de otro equipo no son «el dato de antes»: pintarlos bajo éste mentiría.
+    useOrganizationStore.setState({ activeOrganizationId: 2 });
+    const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
+      const url = callUrl(call);
+      if (url.includes("/organizations")) {
+        return Promise.resolve(
+          jsonResponse([
+            { ...ORG, id: 2 },
+            { ...ORG, id: 3 },
+          ]),
+        );
+      }
+      if (url.includes("organization_id=3")) return new Promise(() => {});
+      return Promise.resolve(jsonResponse({ items: [], total: 0 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const filters = { soloMios: false, tecnologia: null, ccaa: null };
-    const agendaKey = [...pursuitKeys.agenda, filters, 1];
-    client.setQueryData(agendaKey, agenda);
-    const localWrapper = ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    const { result } = renderHook(() => useConsulta(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    act(() => useOrganizationStore.setState({ activeOrganizationId: 3 }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => callUrl(call).includes("organization_id=3"))).toBe(true),
     );
 
-    const { result } = renderHook(() => useUpdatePursuit(1), { wrapper: localWrapper });
-    await waitFor(() => expect(useOrganizationStore.getState().activeOrganizationId).toBe(1));
-    await result.current.mutateAsync({ status: "qualifying" });
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isPending).toBe(true);
+  });
+});
 
-    expect(client.getQueryState(agendaKey)?.isInvalidated).toBe(true);
+describe("organización de las escrituras", () => {
+  // Sin `organization_id` la API busca la oportunidad en la personal y responde
+  // 404: desde un equipo no se podría guardar nada.
+  function stubPatch() {
+    useOrganizationStore.setState({ activeOrganizationId: 2 });
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((...call: unknown[]) =>
+        Promise.resolve(jsonResponse(callUrl(call).includes("/organizations") ? [{ ...ORG, id: 2 }] : pursuit)),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    return () => fetchMock.mock.calls.filter((call) => callMethod(call) === "PATCH");
+  }
+
+  it("guardar desde la ficha manda la organización activa", async () => {
+    const patches = stubPatch();
+    const { result } = renderHook(() => useUpdatePursuit(5), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ status: "qualifying" });
+    });
+
+    expect(patches().map(callUrl)).toEqual(["/api/v1/pursuits/5?organization_id=2"]);
+  });
+
+  it("mover en el tablero manda la organización activa y la versión que se veía", async () => {
+    const patches = stubPatch();
+    const { result } = renderHook(() => useMoverPursuit(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ id: 5, status: "qualifying", expected_version: 4 });
+    });
+
+    expect(patches().map(callUrl)).toEqual(["/api/v1/pursuits/5?organization_id=2"]);
+    // `expected_version` evita pisar el cambio que otra persona hizo mientras tanto.
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ status: "qualifying", expected_version: 4 });
   });
 });
 

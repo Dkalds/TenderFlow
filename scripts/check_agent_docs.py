@@ -91,8 +91,6 @@ MANUAL_CATEGORY_MARKER_ALLOWLIST = frozenset(
     {
         ("tests/test_integration_e2e.py", "integration", "TestE2EPipelineToDatabase"),
         ("tests/test_integration_e2e.py", "integration", "TestE2EHistoryTracking"),
-        ("tests/test_integration_e2e.py", "integration", "TestE2EDataLoader"),
-        ("tests/test_integration_e2e.py", "integration", "TestE2EFilters"),
         ("tests/test_integration_e2e.py", "integration", "TestE2EKpiPrecompute"),
         ("tests/test_integration_e2e.py", "integration", "TestE2ERateLimiting"),
     }

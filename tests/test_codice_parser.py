@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import textwrap
 
 import pytest
@@ -418,20 +417,22 @@ class TestParseSummary:
         assert result["estado"] == "PUB"
         assert result["moneda"] == "EUR"
 
-    def test_importe_con_coma_decimal(self):
-        # El regex del SUMMARY espera punto como separador decimal,
-        # un importe con coma y punto (1.234,56) no matchea el patrón [\d.,]+
-        # ya que el campo falla la conversión a float. El comportamiento real
-        # es que no se extrae importe — lo documentamos explícitamente.
+    def test_importe_con_miles_y_coma_se_omite_sin_perder_el_resto(self):
+        """«1.234,56» casa con el patrón pero no convierte a float: falta el
+        importe, y solo el importe.
+        """
         summary = (
             "Id licitación: X-1; "
             "Órgano de Contratación: Ayuntamiento; "
             "Importe: 1.234,56 EUR; "
             "Estado: RES"
         )
-        result = parse_summary(summary)
-        # Puede devolver importe o no — lo importante es que no lanza excepción
-        assert isinstance(result, dict)
+        assert parse_summary(summary) == {
+            "id_externo": "X-1",
+            "organo_contratacion": "Ayuntamiento",
+            "estado": "RES",
+            "moneda": "EUR",
+        }
 
     def test_none_devuelve_dict_vacio(self):
         assert parse_summary(None) == {}
@@ -445,9 +446,8 @@ class TestParseSummary:
     def test_moneda_ausente_usa_eur_por_defecto(self):
         summary = "Id licitación: X-2; Órgano de Contratación: Org; Importe: 5000; Estado: PUB"
         result = parse_summary(summary)
-        # Si no hay moneda explícita, debe ser EUR o estar ausente
-        moneda = result.get("moneda", "EUR")
-        assert moneda in ("EUR", "")
+        assert result["moneda"] == "EUR"
+        assert result["importe"] == 5000.0
 
 
 # ─── helpers XML internos ────────────────────────────────────────────────────
@@ -778,37 +778,14 @@ class TestParseAdjudicaciones:
 
 
 class TestFeedEntero:
-    def test_yields_sap_entries(self):
-        feed = _make_atom_feed(_make_sap_entry("SAP-001"))
-        results = list(parse_feed(feed))
-        assert len(results) == 1
-        lic, adjs = results[0]
-        assert lic.id_externo == "SAP-001"
-        assert isinstance(adjs, list)
-
-    def test_skips_non_sap_entries(self):
-        feed = _make_atom_feed(_make_sap_entry("PAVING-2024", titulo="Obras de pavimentación"))
-        results = list(parse_feed(feed))
-        assert results == []
-
     def test_multiple_entries(self):
         feed = _make_atom_feed(
             _make_sap_entry("SAP-001", titulo="Sistema SAP módulo FI")
             + _make_sap_entry("SAP-002", titulo="Soporte SAP HANA")
             + _make_sap_entry("VIAL-001", titulo="Mantenimiento vial")
         )
-        results = list(parse_feed(feed))
-        ids = [r[0].id_externo for r in results]
-        assert "SAP-001" in ids
-        assert "SAP-002" in ids
-        assert "VIAL-001" not in ids
-
-    def test_entry_with_adjudicaciones(self):
-        feed = _make_atom_feed(_make_entry_with_adjudicacion("ADJ-SAP-001"))
-        results = list(parse_feed(feed))
-        assert len(results) == 1
-        _, adjs = results[0]
-        assert len(adjs) == 1
+        ids = [lic.id_externo for lic, _ in parse_feed(feed)]
+        assert ids == ["SAP-001", "SAP-002"]
 
 
 # ─── normalización de fechas (regresión RFC norm-fechas) ─────────────────────
@@ -871,9 +848,6 @@ def _make_entry_with_issue_dates(
     )
 
 
-_ISO_GLOB_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}")
-
-
 class TestDateNormalization:
     """Regresión del RFC norm-fechas (2026-06-16): el parser nunca debe
     producir un valor que viole el CHECK GLOB('????-??-??*') de las
@@ -891,7 +865,6 @@ class TestDateNormalization:
         lic = parse_entry(entry)
         assert lic is not None
         assert lic.fecha_publicacion == "2026-06-14"
-        assert _ISO_GLOB_PREFIX.match(lic.fecha_publicacion or "")
 
     def test_issue_date_mixed_formats_picks_chronological_minimum(self):
         """Con IssueDates en formatos mezclados, _issue_date normaliza antes
@@ -906,17 +879,6 @@ class TestDateNormalization:
         lic = parse_entry(entry)
         assert lic is not None
         assert lic.fecha_publicacion == "2026-01-15"
-
-    def test_all_date_fields_pass_check_glob(self):
-        """Todos los campos de fecha del parser cumplen el shape ISO
-        que exige el CHECK GLOB en db/schema.py."""
-        entry = self._get_entry(_make_entry_with_issue_dates(issue_dates=("01/02/2026",)))
-        lic = parse_entry(entry)
-        assert lic is not None
-        for field in ("fecha_publicacion", "fecha_actualizacion_fuente"):
-            val = getattr(lic, field)
-            if val is not None:
-                assert _ISO_GLOB_PREFIX.match(val), f"{field}={val!r} no pasa CHECK GLOB"
 
 
 # ─── parse_document_references (plan Pliegos+RAG, F6) ───────────────────────
@@ -941,12 +903,14 @@ class TestParseDocumentReferences:
         assert tipos == {"legal", "technical", "additional"}
 
     def test_legal_ref_has_uri_and_filename(self):
+        """``cbc:FileName`` es el campo que UBL define para esto: si una fuente
+        lo manda, manda sobre el ``cbc:ID``."""
         entry = self._get_entry(_make_entry_with_documentos())
         refs = parse_document_references(entry)
 
         legal = next(r for r in refs if r.tipo == "legal")
         assert legal.uri == "https://contrataciondelestado.es/pliego-legal.pdf"
-        assert legal.filename == "PCAP.pdf"
+        assert legal.filename == "PCAP.pdf"  # no "PCAP-expediente.pdf" del cbc:ID
 
     @pytest.mark.parametrize(
         "uri",
@@ -983,15 +947,6 @@ class TestParseDocumentReferences:
         technical = next(r for r in refs if r.tipo == "technical")
         assert technical.uri == "https://contrataciondelestado.es/pliego-tecnico.pdf"
         assert technical.filename == "PPT.pdf"
-
-    def test_filename_explicito_gana_al_cbc_id(self):
-        """``cbc:FileName`` es el campo que UBL define para esto: si una fuente
-        lo manda, manda sobre el ``cbc:ID``."""
-        entry = self._get_entry(_make_entry_with_documentos(legal_filename="PCAP.pdf"))
-        refs = parse_document_references(entry)
-
-        legal = next(r for r in refs if r.tipo == "legal")
-        assert legal.filename == "PCAP.pdf"  # no "PCAP-expediente.pdf" del cbc:ID
 
     def test_extrae_document_hash_como_source_hash(self):
         """El ``cbc:DocumentHash`` es la identidad que sobrevive a la rotación
@@ -1076,15 +1031,6 @@ class TestParseDocumentReferences:
         """)
         entry = self._get_entry(entry_xml)
         assert parse_document_references(entry) == []
-
-    def test_parse_entry_is_unaffected_by_document_references(self):
-        """parse_entry() sigue devolviendo Licitacion normalmente; los adjuntos
-        se extraen por separado (Licitacion no lleva ese campo, TID251/§3.5)."""
-        entry = self._get_entry(_make_entry_with_documentos())
-        lic = parse_entry(entry)
-        # No es una entry SAP -> parse_entry (con filtro de tecnología) descarta.
-        # Lo relevante es que no lance ni devuelva algo con un campo 'documentos'.
-        assert lic is None or not hasattr(lic, "documentos")
 
 
 # ─── actas de la mesa en cacext:GeneralDocument ─────────────────────────────
@@ -1192,18 +1138,6 @@ class TestActasGeneralDocument:
 
     def test_general_document_sin_uri_se_descarta(self):
         assert self._refs([("12", "Acta", None)]) == []
-
-    def test_fixture_19_trae_sus_dos_actas(self):
-        from pathlib import Path
-
-        from tests.test_codice_parser_golden import _parse_fixture
-
-        ruta = Path(__file__).parent / "fixtures" / "placsp" / "19_multilote_adjudicado_real.xml"
-        parsed = _parse_fixture(ruta)
-        assert parsed is not None
-        actas = [d for d in parsed["documentos"] if d["tipo"] == "acta"]
-        assert len(actas) == 2
-        assert all(d["filename"] == "Acta del órgano de asistencia" for d in actas)
 
     def test_general_document_ajeno_con_uri_no_http_no_avisa(self, monkeypatch):
         """Lo que no es acta no se mira: su URI rara no se loguea como descartada."""

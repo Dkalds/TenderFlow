@@ -4,7 +4,8 @@ Los tests de servicio con dobles (``test_unit_plantilla_tareas.py``) fijan la
 lógica; éste fija lo que sólo la base puede decir: que la clave de
 idempotencia en ``pursuit_events`` —con el índice único parcial de v61— impide
 la segunda instanciación, y que las tareas llegan con el plazo relativo a la
-fecha límite del expediente.
+fecha límite del expediente. Y, ya creadas, que editarlas por la API solo toca
+lo que se manda.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from services.plantilla_tareas import (
 )
 from services.pursuits import create_pursuit, update_pursuit
 from shared.dto import PursuitCreate, PursuitUpdate
+from tests.escenarios import abrir_sesion, sembrar_licitacion
 
 
 def _user(email: str) -> int:
@@ -120,3 +122,34 @@ def test_guardar_sustituye_y_deja_una_sola_fila(tmp_db) -> None:
         ).fetchone()
     assert filas[0] == 1
     assert [t.titulo for t in leer_plantilla(owner, org).tareas] == ["B"]
+
+
+def test_editar_una_tarea_toca_solo_lo_que_se_manda(client, kdf_barato) -> None:
+    """Un campo ausente no se toca; vaciarlo pide su propia bandera.
+
+    Confundirlos borraría el plazo de una tarea al cambiarle el título.
+    """
+    sesion = abrir_sesion("tareas@example.com", client)
+    sembrar_licitacion("LIC-TAREAS", "Servicio SAP")
+    abierta = sesion.post(
+        "/pursuits",
+        json={"licitacion_id": "LIC-TAREAS", "organization_id": sesion.organization_id},
+    )
+    assert abierta.status_code == 201, abierta.text
+    ruta = f"/pursuits/{abierta.json()['id']}/tasks"
+    tarea_id = sesion.post(ruta, json={"titulo": "Memoria"}).json()["id"]
+
+    def editar(**cambios: object) -> tuple[object, ...]:
+        respuesta = sesion.patch(f"{ruta}/{tarea_id}", json=cambios)
+        assert respuesta.status_code == 200, respuesta.text
+        # Se relee: lo que cuenta es lo que quedó en la base.
+        (t,) = sesion.get(ruta).json()
+        return t["titulo"], t["responsable_user_id"], t["vence"], t["horas_estimadas"]
+
+    yo = sesion.user_id
+    llena = editar(responsable_user_id=yo, vence="2026-12-20", horas_estimadas=2.5)
+    assert llena == ("Memoria", yo, "2026-12-20", 2.5)
+    assert editar(titulo="Memoria técnica") == ("Memoria técnica", yo, "2026-12-20", 2.5)
+    assert editar(limpiar_responsable=True) == ("Memoria técnica", None, "2026-12-20", 2.5)
+    vacia = editar(limpiar_vence=True, limpiar_horas=True)
+    assert vacia == ("Memoria técnica", None, None, None)

@@ -125,14 +125,6 @@ describe("useAsignarKitItem", () => {
 });
 
 describe("sociosUte (competitiveKeys.partners)", () => {
-  it("produce claves distintas para distinto límite", () => {
-    const clave5 = competitiveKeys.partners("7221", "Madrid", 5);
-    const clave10 = competitiveKeys.partners("7221", "Madrid", 10);
-
-    expect(clave5).not.toEqual(clave10);
-    expect(clave5).toEqual(competitiveKeys.partners("7221", "Madrid", 5));
-  });
-
   it("evita colisiones en caché cuando useSociosUte cambia de límite", async () => {
     const fetchMock = stubApi(() => ({ socios: [], lideres: [] }));
     const { client, wrapper } = crearClienteYWrapper(5 * 60 * 1000);

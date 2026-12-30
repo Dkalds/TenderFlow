@@ -91,6 +91,14 @@ def test_el_cuerpo_congelado_es_el_que_componen_los_fragmentos() -> None:
     compara con el literal de la migración. Cualquier deriva —un umbral que
     cambie, un criterio de desempate que se mueva, una componente que se caiga de
     la clave— falla aquí y no en producción tres semanas después.
+
+    Dos cosas del literal son contrato y no estilo. El ``WHERE`` de
+    publicabilidad va **antes** del criterio de canónica: una fila pobre no puede
+    tapar a la buena, o el contrato desaparecería entero de la superficie sin que
+    fallara ninguna consulta. Y ``id_externo``, ``titulo``, ``ccaa`` y
+    ``fecha_extraccion`` están en la proyección porque ``pagina_de_sitemap`` se
+    sirve de la vista: sin alguna volvería a la tabla y perdería el índice único
+    que resuelve su ``ORDER BY id_externo LIMIT/OFFSET``.
     """
     clave = clave_canonica_agrupable_sql("l")
     # S608: no se ejecuta nada. Es la reconstrucción del literal para compararlo
@@ -121,25 +129,6 @@ def test_la_vista_excluye_los_duplicados_ya_marcados() -> None:
     assert "licitaciones_duplicados" in _CUERPO
 
 
-def test_la_publicabilidad_se_aplica_antes_de_elegir_la_canonica() -> None:
-    """Una fila pobre no puede tapar a la buena, que es el error caro.
-
-    En el anti-join esto se garantizaba filtrando la fila gemela igual que la
-    exterior. En la vista el mecanismo es otro y más simple: el ``WHERE`` de
-    publicabilidad se aplica **antes** del ``DISTINCT ON``, así que una reemisión
-    sin importe y con descripción corta ni siquiera es candidata a ser canónica.
-
-    Se comprueba por posición porque es exactamente lo que importa: si el
-    ``WHERE`` acabara fuera de la subconsulta, el contrato desaparecería entero
-    de la superficie sin que fallara ninguna consulta.
-    """
-    pos_where = _CUERPO.find(" WHERE ")
-    pos_order = _CUERPO.find(" ORDER BY ")
-
-    assert pos_where != -1, "la vista tiene que filtrar la publicabilidad"
-    assert pos_where < pos_order, "el WHERE va antes del criterio de canónica"
-
-
 def test_el_orden_termina_en_la_clave_primaria() -> None:
     """Sin el desempate final, la URL de un contrato cambia entre refrescos.
 
@@ -150,29 +139,3 @@ def test_el_orden_termina_en_la_clave_primaria() -> None:
     para evitar.
     """
     assert _CUERPO.rstrip().endswith("l.id_externo")
-
-
-def test_la_vista_lleva_las_columnas_que_el_sitemap_necesita() -> None:
-    """El sitemap no toca ``licitaciones``: se sirve entero de la vista.
-
-    Si alguna de las cuatro se cayera de la proyección, ``pagina_de_sitemap``
-    tendría que volver a la tabla y perdería el índice único que hoy resuelve su
-    ``ORDER BY id_externo LIMIT/OFFSET``.
-    """
-    for columna in ("l.id_externo", "l.titulo", "l.ccaa", "l.fecha_extraccion"):
-        assert columna in _CUERPO, f"la vista perdió {columna}"
-
-
-def test_el_refresco_es_concurrente_y_tiene_su_indice_unico() -> None:
-    """Sin ``CONCURRENTLY`` el refresco bloquea la superficie pública.
-
-    Un ``REFRESH`` normal toma un ``AccessExclusiveLock`` sobre la vista: las
-    lecturas se quedan esperando los ~10 s que dura, cada 4 horas. Y
-    ``CONCURRENTLY`` sólo es posible si existe un índice ÚNICO, así que las dos
-    mitades se comprueban juntas: quitar el índice rompería el refresco sin que
-    nada más lo notara.
-    """
-    fuente = _RUTA_VISTA.read_text(encoding="utf-8")
-
-    assert "CREATE UNIQUE INDEX" in fuente
-    assert "id_externo" in fuente

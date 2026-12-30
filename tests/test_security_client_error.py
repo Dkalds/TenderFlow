@@ -34,6 +34,8 @@ def _kwargs_del_log(mock_log: Any) -> dict[str, Any]:
 
 class TestClientErrorPayloadValido:
     def test_acepta_payload_valido_y_lo_loguea(self, client, _rate_limit_ok):
+        # Sin cabecera de auth: un fallo del layout raíz ocurre por encima de la
+        # sesión, así que exigir credenciales dejaría fuera lo más grave.
         with patch("api.routes.security.log") as mock_log:
             resp = client.post(
                 "/api/v1/security/client-error",
@@ -215,13 +217,6 @@ class TestClientErrorAbuso:
             )
         assert resp.status_code == 204
         mock_log.warning.assert_not_called()
-
-    def test_no_requiere_autenticacion(self, client, _rate_limit_ok):
-        # Sin cabecera de auth: un fallo del layout raíz ocurre por encima de la
-        # sesión, así que exigir credenciales dejaría fuera lo más grave.
-        with patch("api.routes.security.log"):
-            resp = client.post("/api/v1/security/client-error", json={"message": "boom"})
-        assert resp.status_code == 204
 
 
 class TestListadoDeErroresDeCliente:

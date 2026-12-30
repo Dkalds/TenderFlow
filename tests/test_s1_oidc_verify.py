@@ -164,6 +164,23 @@ def test_rechaza_un_kid_desconocido(clave_rsa, jwks_simulado):
     assert _verificar(_firmar(clave_rsa, _claims(), kid="kid-que-no-existe")) is None
 
 
+@pytest.mark.parametrize(
+    ("claims", "aceptado"),
+    [
+        pytest.param({"aud": [_AUDIENCE]}, True, id="lista-con-una-audiencia"),
+        pytest.param({"aud": [_AUDIENCE, "otra"], "azp": _AUDIENCE}, True, id="azp-propio"),
+        pytest.param({"aud": [_AUDIENCE, "otra"]}, False, id="varias-audiencias-sin-azp"),
+        # Emitido para otra aplicación, aunque nos nombre entre las audiencias.
+        pytest.param({"aud": [_AUDIENCE, "otra"], "azp": "otra"}, False, id="azp-ajeno"),
+        pytest.param({"sub": ""}, False, id="sub-vacio"),
+        pytest.param({"exp": "mañana"}, False, id="exp-ilegible"),
+        pytest.param({"exp": None}, False, id="exp-nulo"),
+    ],
+)
+def test_audiencia_multiple_sub_y_exp(clave_rsa, jwks_simulado, claims, aceptado):
+    assert (_verificar(_firmar(clave_rsa, _claims(**claims))) is not None) is aceptado
+
+
 # ── El correo tiene que constar como verificado (ADR-037) ───────────────────
 
 

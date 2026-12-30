@@ -17,8 +17,10 @@ test("un permalink válido abre el detalle con los datos de esa licitación", as
 
   // El parámetro sobrevive al montaje (nuqs no lo descarta).
   await expect(page).toHaveURL(new RegExp(`lic=${SEED_LICITACION.id}`));
-  // Y el contenido corresponde a ESA licitación, no a una cualquiera.
-  await expect(page.getByText(SEED_LICITACION.titulo).first()).toBeVisible({
+  // Y el panel corresponde a ESA licitación, no a una cualquiera. Acotado al
+  // panel: el mismo título está también en su fila de la tabla.
+  const ficha = page.getByRole("complementary", { name: "Ficha de la licitación" });
+  await expect(ficha.getByRole("heading", { name: SEED_LICITACION.titulo })).toBeVisible({
     timeout: 20000,
   });
 });
@@ -27,12 +29,17 @@ test("un permalink inexistente no rompe la página", async ({ page }) => {
   const erroresJs: string[] = [];
   page.on("pageerror", (err) => erroresJs.push(err.message));
 
+  const fichaPedida = page.waitForResponse((r) => r.url().endsWith(`/api/v1/licitaciones/${ID_INEXISTENTE}`));
   await page.goto(`/detalle?lic=${ID_INEXISTENTE}`);
 
   await expect(page).toHaveURL(new RegExp(`lic=${ID_INEXISTENTE}`));
-  await expect(page.locator("main").first()).toBeVisible();
-  // El título de la licitación real no debe aparecer: sería señal de que el
-  // panel ignora el parámetro y muestra la primera fila que encuentre.
-  await expect(page.getByText(SEED_LICITACION.titulo)).toHaveCount(0);
+  // La lista ya está pintada y el 404 de la ficha ya ha llegado: antes de eso,
+  // la ausencia del panel se cumpliría sola.
+  await expect(page.getByRole("row").filter({ hasText: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20000 });
+  expect((await fichaPedida).status()).toBe(404);
+  await page.waitForLoadState("networkidle");
+  // Un panel abierto sería señal de que ignora el parámetro y muestra la
+  // primera fila que encuentre.
+  await expect(page.getByRole("complementary", { name: "Ficha de la licitación" })).toHaveCount(0);
   expect(erroresJs).toEqual([]);
 });

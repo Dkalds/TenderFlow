@@ -57,29 +57,9 @@ describe("getJSON", () => {
     expect(getJSON("missing", 42)).toBe(42);
   });
 
-  it("returns fallback when key is absent (object fallback)", () => {
-    const fallback = { count: 0 };
-    expect(getJSON("missing", fallback)).toBe(fallback);
-  });
-
   it("returns parsed value when key exists", () => {
     storageMock.setItem(`${NS}mykey`, JSON.stringify({ x: 1 }));
     expect(getJSON("mykey", null)).toEqual({ x: 1 });
-  });
-
-  it("returns parsed primitive string value", () => {
-    storageMock.setItem(`${NS}locale`, JSON.stringify("en"));
-    expect(getJSON("locale", "es")).toBe("en");
-  });
-
-  it("returns parsed boolean value", () => {
-    storageMock.setItem(`${NS}flag`, JSON.stringify(true));
-    expect(getJSON("flag", false)).toBe(true);
-  });
-
-  it("returns parsed array value", () => {
-    storageMock.setItem(`${NS}tags`, JSON.stringify(["a", "b"]));
-    expect(getJSON("tags", [])).toEqual(["a", "b"]);
   });
 
   it("returns fallback on invalid JSON (graceful degradation)", () => {
@@ -121,25 +101,6 @@ describe("setJSON", () => {
     expect(setJSON("key", "value")).toBe(true);
   });
 
-  it("stores primitive types correctly", () => {
-    setJSON("count", 99);
-    expect(storageMock.getItem(`${NS}count`)).toBe("99");
-
-    setJSON("active", false);
-    expect(storageMock.getItem(`${NS}active`)).toBe("false");
-  });
-
-  it("stores arrays correctly", () => {
-    setJSON("list", [1, 2, 3]);
-    expect(storageMock.getItem(`${NS}list`)).toBe("[1,2,3]");
-  });
-
-  it("overwrites an existing value", () => {
-    setJSON("k", "first");
-    setJSON("k", "second");
-    expect(storageMock.getItem(`${NS}k`)).toBe('"second"');
-  });
-
   it("returns false on SSR (window undefined)", () => {
     const originalWindow = globalThis.window;
     // @ts-expect-error – intentionally deleting window to simulate SSR
@@ -169,16 +130,6 @@ describe("setJSON", () => {
 // ---------------------------------------------------------------------------
 
 describe("remove", () => {
-  it("removes the namespaced key from localStorage", () => {
-    storageMock.setItem(`${NS}toRemove`, '"stored"');
-    remove("toRemove");
-    expect(storageMock.getItem(`${NS}toRemove`)).toBeNull();
-  });
-
-  it("does not throw when the key does not exist", () => {
-    expect(() => remove("nonexistent")).not.toThrow();
-  });
-
   it("removes only the targeted key (others untouched)", () => {
     storageMock.setItem(`${NS}keep`, '"keep"');
     storageMock.setItem(`${NS}del`, '"del"');

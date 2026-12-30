@@ -115,17 +115,13 @@ describe("buildReparto", () => {
 
   it("las primeras con nombre y el resto del mercado en un solo tramo", () => {
     const tramos = buildReparto(MERCADO, "importe", totales, null, 2);
+    // «Otras» es el resto hasta 100, no la suma de lo recibido: Gamma (8 %) cae
+    // ahí junto a las 7 que la API no devolvió.
     expect(tramos.map((t) => [t.nombre, t.pct, t.esOtros])).toEqual([
       ["Acme Sistemas", 40, false],
       ["Beta Consulting", 16, false],
       ["Otras 8 empresas", 44, true],
     ]);
-  });
-
-  it("«Otras» es el resto hasta 100, no la suma de lo recibido", () => {
-    // Gamma (8 %) cae en «Otras» junto a las 7 que la API no devolvió.
-    const otros = buildReparto(MERCADO, "importe", totales, null, 2).at(-1);
-    expect(otros?.pct).toBe(44);
   });
 
   it("sin resto no hay tramo «Otras»", () => {

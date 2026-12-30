@@ -6,6 +6,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from psycopg import errors as pg_errors
 
 from scraper.connectors.base import ParsedTender, RawNotice, run_connector
 from scraper.connectors.ted import TedConnector, _first_lang, _nuts_provincial, _usable_url
@@ -178,6 +179,63 @@ def test_runner_fetch_roto_no_avanza_cursor(db):
     assert get_cursor("fake") is None  # cursor intacto
 
 
+def _fallar_escritura(monkeypatch, funcion: str, error: Exception, *, veces: int) -> list[int]:
+    """Hace fallar las ``veces`` primeras llamadas a ``funcion``; la lista las cuenta todas."""
+    from scraper.connectors import base
+
+    original = getattr(base, funcion)
+    llamadas: list[int] = []
+
+    def _escribir(*args, **kwargs):
+        llamadas.append(1)
+        if len(llamadas) <= veces:
+            raise error
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(base, funcion, _escribir)
+    monkeypatch.setattr(base.time, "sleep", lambda _s: None)
+    return llamadas
+
+
+@pytest.mark.parametrize("error", [pg_errors.DeadlockDetected, pg_errors.QueryCanceled])
+def test_runner_reintenta_el_lote_ante_contencion_de_postgres(db, monkeypatch, error):
+    """Un deadlock pasajero no tumba la pasada, ni duplica o cuenta dos veces."""
+    from db.database import connect, get_cursor
+
+    llamadas = _fallar_escritura(
+        monkeypatch, "upsert_licitaciones_with_history", error("contención"), veces=1
+    )
+
+    result = run_connector(FakeConnector([{"id": "N1", "titulo": "Uno", "ganador": "Ganadora SL"}]))
+
+    assert len(llamadas) == 2
+    assert (result.nuevas, result.adjudicaciones, result.errores) == (1, 1, 0)
+    with connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM adjudicaciones").fetchone()[0] == 1
+    assert get_cursor("fake")["last_seen_updated"] == "2026-01-31"
+
+
+@pytest.mark.parametrize(
+    ("error", "intentos"),
+    [
+        pytest.param(pg_errors.UndefinedColumn, 1, id="permanente_no_se_reintenta"),
+        pytest.param(pg_errors.DeadlockDetected, 3, id="contencion_que_no_cede_se_rinde"),
+    ],
+)
+def test_runner_no_avanza_el_cursor_si_el_lote_no_se_escribe(db, monkeypatch, error, intentos):
+    from db.database import get_cursor
+
+    llamadas = _fallar_escritura(
+        monkeypatch, "replace_adjudicaciones_batch", error("no se escribe"), veces=99
+    )
+
+    result = run_connector(FakeConnector([{"id": "N1", "titulo": "Uno", "ganador": "Ganadora SL"}]))
+
+    assert len(llamadas) == intentos
+    assert result.fetch_failed
+    assert get_cursor("fake") is None
+
+
 def test_runner_pasa_cursor_al_conector(db):
     from db.database import set_cursor
 
@@ -199,28 +257,7 @@ def test_runner_multi_lote_misma_empresa_mismo_importe_no_pierde_filas(db):
     lote_id resuelto, ambas filas deben persistir."""
     from db.database import connect
 
-    notices = [
-        {
-            "id": "N1",
-            "titulo": "Expediente con dos lotes",
-            "lotes": [{"numero": "1"}, {"numero": "2"}],
-            "ganadores_multi_lote": [
-                {
-                    "nombre": "Misma Empresa SL",
-                    "nif": "B00000001",
-                    "importe_adjudicado": 5000.0,
-                    "lote_numero": "1",
-                },
-                {
-                    "nombre": "Misma Empresa SL",
-                    "nif": "B00000001",
-                    "importe_adjudicado": 5000.0,
-                    "lote_numero": "2",
-                },
-            ],
-        }
-    ]
-    result = run_connector(FakeConnector(notices))
+    result = run_connector(FakeConnector(_MISMA_EMPRESA_DOS_LOTES))
 
     assert result.adjudicaciones == 2
     with connect() as c:
@@ -352,7 +389,8 @@ def test_runner_sin_lote_preserva_dedup_antiguo(db):
     assert count == 1
 
 
-def test_runner_persiste_lotes_con_metadatos(db):
+def test_runner_persiste_los_lotes_de_un_expediente_sin_adjudicar(db):
+    """El caso de toda licitación abierta: los lotes no dependen de que haya adjudicación."""
     from db.database import connect
 
     notices = [
@@ -363,30 +401,13 @@ def test_runner_persiste_lotes_con_metadatos(db):
         }
     ]
     run_connector(FakeConnector(notices))
+    run_connector(FakeConnector(notices))  # la reingesta reemplaza, no acumula
 
     with connect() as c:
-        numeros = {
-            r[0]
-            for r in c.execute(
-                "SELECT numero FROM lotes WHERE licitacion_id = %s", ["fake:N1"]
-            ).fetchall()
-        }
-    assert numeros == {"1", "2"}
-
-
-def test_runner_lotes_reingesta_no_duplica(db):
-    """replace_lotes_batch reemplaza (no acumula) en cada re-ingesta."""
-    from db.database import connect
-
-    notices = [{"id": "N1", "titulo": "Expediente", "lotes": [{"numero": "1"}]}]
-    run_connector(FakeConnector(notices))
-    run_connector(FakeConnector(notices))
-
-    with connect() as c:
-        count = c.execute(
-            "SELECT COUNT(*) FROM lotes WHERE licitacion_id = %s", ["fake:N1"]
-        ).fetchone()[0]
-    assert count == 1
+        numeros = c.execute(
+            "SELECT numero FROM lotes WHERE licitacion_id = %s ORDER BY numero", ["fake:N1"]
+        ).fetchall()
+    assert [r[0] for r in numeros] == ["1", "2"]
 
 
 def test_runner_adjudicacion_sin_lote_numero_no_falla_con_lotes_presentes(db):

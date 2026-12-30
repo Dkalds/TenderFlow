@@ -20,6 +20,8 @@ from urllib.parse import unquote
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _REGISTER = "/api/v1/auth/register"
 _VERIFY = "/api/v1/auth/verify-email"
 _LOGIN = "/api/v1/auth/login"

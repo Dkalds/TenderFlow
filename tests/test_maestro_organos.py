@@ -5,9 +5,10 @@ ese texto, así que «Ayuntamiento de Madrid» y «AYUNTAMIENTO DE MADRID» eran
 órganos con dos historiales, dos cuotas de mercado y dos páginas.
 
 Lo que estos tests fijan es el **criterio** de resolución, que es la parte que
-se rompe sola: la aritmética de la similitud, el orden DIR3 → nombre → duda, y
-que la lectura dual no deje fuera de la analítica a los expedientes que no
-resuelven.
+se rompe sola: la normalización del nombre, la aritmética de la similitud y el
+DIR3 que se extrae. Con la base delante, que una grafía dudosa va a revisión y
+no se fusiona está en ``test_organos_resolve_integration.py``, y que un
+expediente sin resolver sigue contando, en ``test_organos_clave_vistas.py``.
 """
 
 from __future__ import annotations
@@ -65,21 +66,6 @@ class TestSimilitud:
     def test_sin_palabras_en_comun_da_cero(self) -> None:
         assert similitud("hospital", "universidad") == 0.0
 
-    def test_el_umbral_es_de_sospecha_no_de_fusion(self) -> None:
-        """Documentado en el propio módulo, y verificado aquí.
-
-        Superar el umbral **encola** la decisión; no la toma. Fusionar dos
-        órganos junta dos historiales de contratación y ese error no se ve
-        mirando la ficha, así que no puede decidirse solo.
-        """
-        import inspect
-
-        import services.organos as mod
-
-        fuente = inspect.getsource(mod.resolver)
-        assert "encolar_revision" in fuente
-        assert "UMBRAL_SOSPECHA" in fuente
-
 
 class TestLecturaDual:
     def test_la_clave_usa_el_id_cuando_lo_hay(self) -> None:
@@ -92,33 +78,11 @@ class TestLecturaDual:
         # nombre plegado sea literalmente "42".
         assert "'id:'" in sql and "'txt:'" in sql
 
-    def test_un_expediente_sin_resolver_sigue_agregando(self) -> None:
-        """`COALESCE`, no `WHERE organo_id IS NOT NULL`.
-
-        El backfill no puede llegar al 100 %, y un expediente cuyo órgano no
-        resuelve sigue siendo válido: lo que no puede es desaparecer de la
-        analítica.
-        """
-        from db.sql_fragments import clave_organo_sql
-
-        assert clave_organo_sql("f").startswith("COALESCE(")
-
     def test_el_nombre_prefiere_el_canonico(self) -> None:
         from db.sql_fragments import nombre_organo_sql
 
         sql = nombre_organo_sql("f", "o")
         assert sql.index("o.nombre_canonico") < sql.index("f.organo_contratacion")
-
-    def test_el_ranking_y_el_total_usan_la_misma_clave(self) -> None:
-        """Si divergen, los porcentajes del ranking no suman 100."""
-        import inspect
-
-        from db.repositories.aggregates import AggregateRepository
-
-        ranking = inspect.getsource(AggregateRepository.organos_ranking)
-        totales = inspect.getsource(AggregateRepository.organos_totales)
-        assert "clave_organo_sql" in ranking
-        assert "clave_organo_sql" in totales
 
 
 class TestContrato:

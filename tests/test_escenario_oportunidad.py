@@ -9,11 +9,15 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
+import pytest
+
 from db.database import connect
 from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
 from services.normalization import normalize_company
 from services.puntuaciones_acta import extraer_puntuaciones
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _abrir_oportunidad(sesion, licitacion_id: str) -> dict:

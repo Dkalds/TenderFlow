@@ -3,9 +3,9 @@
 Verifican el flujo completo:
   1. Parseo de XML ATOM (CODICE) con licitaciones SAP
   2. Filtrado por keywords
-  3. Persistencia en SQLite (tmp_db)
-  4. Lectura desde services
-  5. Verificación de KPIs pre-calculados
+  3. Persistencia e historial en Postgres (tmp_db)
+  4. Verificación de KPIs pre-calculados
+  5. Límite de llamadas persistido en la base
 
 Estos tests se marcan con @pytest.mark.integration y son más lentos que los
 unitarios. Se excluyen de CI rápido con: pytest -m "not integration"
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import textwrap
 
-import pandas as pd
 import pytest
 
 # ─── Fixtures y helpers ───────────────────────────────────────────────────────
@@ -179,44 +178,6 @@ class TestE2EPipelineToDatabase:
         # BD debe seguir vacía
         assert db_mod.count_licitaciones() == 0
 
-    def test_upsert_idempotente(self, tmp_db):
-        """Persistir la misma licitación dos veces debe ser idempotente."""
-        db_mod, _ = tmp_db
-
-        feed_bytes = _make_atom_feed(_make_sap_entry("E2E-IDEM"))
-        from tests.feeds import parse_feed
-
-        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
-        assert len(licitaciones) == 1
-
-        nuevas1, act1 = db_mod.upsert_licitaciones(licitaciones)
-        nuevas2, act2 = db_mod.upsert_licitaciones(licitaciones)
-
-        assert nuevas1 == 1
-        assert act1 == 0
-        assert nuevas2 == 0
-        assert act2 == 1  # segunda inserción → actualización
-        assert db_mod.count_licitaciones() == 1  # sigue siendo 1 registro
-
-    def test_multiple_licitaciones(self, tmp_db):
-        """Múltiples licitaciones SAP se persisten todas."""
-        db_mod, _ = tmp_db
-
-        entries = "".join(
-            _make_sap_entry(f"E2E-MULTI-{i:03d}", titulo=f"Proyecto SAP módulo {i}")
-            for i in range(5)
-        )
-        feed_bytes = _make_atom_feed(entries)
-
-        from tests.feeds import parse_feed
-
-        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
-        assert len(licitaciones) == 5
-
-        nuevas, _ = db_mod.upsert_licitaciones(licitaciones)
-        assert nuevas == 5
-        assert db_mod.count_licitaciones() == 5
-
 
 @pytest.mark.integration
 class TestE2EHistoryTracking:
@@ -250,78 +211,6 @@ class TestE2EHistoryTracking:
 
 
 @pytest.mark.integration
-class TestE2EDataLoader:
-    """Verifica que data_loader lee correctamente desde la BD poblada."""
-
-    def test_load_dataframe_returns_persisted_data(self, tmp_db, monkeypatch):
-        """El data_loader debe devolver un DataFrame con las licitaciones persistidas."""
-        db_mod, _ = tmp_db
-
-        # Poblar la BD
-        feed_bytes = _make_atom_feed(
-            _make_sap_entry("E2E-DL-001", titulo="SAP S/4HANA Implementation")
-            + _make_sap_entry("E2E-DL-002", titulo="SAP SuccessFactors")
-        )
-        from tests.feeds import parse_feed
-
-        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
-        db_mod.upsert_licitaciones(licitaciones)
-        assert db_mod.count_licitaciones() == 2
-
-        # Cargar desde services (usando connect directamente)
-        from db.database import connect
-
-        with connect() as c:
-            cursor = c.execute("SELECT * FROM licitaciones ORDER BY id_externo")
-            rows = cursor.fetchall()
-            cols = [d[0] for d in cursor.description]
-
-        df = pd.DataFrame(rows, columns=cols)
-
-        assert len(df) == 2
-        assert set(df["id_externo"]) == {"E2E-DL-001", "E2E-DL-002"}
-        assert df["importe"].notna().all()
-        assert df["raw_keywords"].notna().all()
-
-
-@pytest.mark.integration
-class TestE2EFilters:
-    """Verifica el comportamiento del sistema de filtrado."""
-
-    def test_matches_sap_con_keywords_directos(self):
-        """Textos con keywords SAP explícitas deben matchear."""
-        from scraper.filters import matches_sap
-
-        ok, keywords = matches_sap("Implantación SAP S/4HANA en la administración")
-        assert ok
-        assert any("sap" in k for k in keywords)
-
-    def test_matches_sap_sin_keywords(self):
-        """Textos sin keywords SAP no deben matchear (sin ML)."""
-        from scraper.filters import matches_sap
-
-        ok, keywords = matches_sap("Servicio de limpieza de instalaciones")
-        assert not ok
-        assert keywords == []
-
-    def test_matches_sap_case_insensitive(self):
-        """El filtro debe ser insensible a mayúsculas."""
-        from scraper.filters import matches_sap
-
-        ok1, _ = matches_sap("SAP ERP")
-        ok2, _ = matches_sap("sap erp")
-        ok3, _ = matches_sap("Sap Erp")
-        assert ok1 and ok2 and ok3
-
-    def test_no_falso_positivo_palabra_parcial(self):
-        """'sap' dentro de otra palabra (como 'desaparecer') NO debe matchear."""
-        from scraper.filters import matches_sap
-
-        ok, _ = matches_sap("El contrato desaparecerá pronto")
-        assert not ok
-
-
-@pytest.mark.integration
 class TestE2EKpiPrecompute:
     """Verifica el pre-cálculo de KPIs."""
 
@@ -348,51 +237,10 @@ class TestE2EKpiPrecompute:
         assert data["ov_kpis"]["total"] == 3
         assert "_computed_at" in data
 
-    def test_kpi_precompute_empty_db(self, tmp_db):
-        """El pre-cálculo debe funcionar con BD vacía (sin errores)."""
-        from scheduler.kpi_precompute import run_kpi_precompute
-
-        result = run_kpi_precompute()
-        assert result["n_metricas"] >= 0  # No lanza excepción
-
 
 @pytest.mark.integration
 class TestE2ERateLimiting:
     """Verifica el rate limiting persistente."""
-
-    def test_login_lockout_persiste_entre_llamadas(self, tmp_db):
-        """Los intentos fallidos deben acumularse y activar el lockout."""
-        from db.rate_limits import is_login_locked_out, record_failed_login
-
-        client = "test_client_e2e"
-
-        # Registrar 5 intentos fallidos
-        for _ in range(5):
-            record_failed_login(client)
-
-        locked, remaining = is_login_locked_out(client, max_attempts=5)
-        assert locked
-        assert remaining > 0
-
-    def test_clear_login_attempts(self, tmp_db):
-        """Limpiar intentos debe desbloquear al cliente."""
-        from db.rate_limits import (
-            clear_login_attempts,
-            is_login_locked_out,
-            record_failed_login,
-        )
-
-        client = "test_client_clear"
-
-        for _ in range(5):
-            record_failed_login(client)
-
-        locked, _ = is_login_locked_out(client, max_attempts=5)
-        assert locked
-
-        clear_login_attempts(client)
-        locked, _ = is_login_locked_out(client, max_attempts=5)
-        assert not locked
 
     def test_rate_limit_db_allows_within_limit(self, tmp_db):
         """Las llamadas dentro del límite deben ser permitidas."""

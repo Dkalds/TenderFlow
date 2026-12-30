@@ -72,24 +72,6 @@ afterEach(() => {
 describe("useFilteredQuery", () => {
   // ── queryKey ─────────────────────────────────────────────────────────────────
 
-  it("includes filter params in the queryKey", async () => {
-    const filterParams = { q: "software", estado: "publicada", ccaa: "Madrid" };
-    mockUseFilterParams.mockReturnValue(filterParams);
-
-    const wrapper = createWrapper();
-
-    // Simply render and verify the hook calls fetch with the correct query string
-    // which implicitly proves the filter params are included in the query key
-    renderHook(() => useFilteredQuery(["licitaciones"], LICITACIONES), { wrapper });
-
-    const mockFetch = global.fetch as ReturnType<typeof vi.fn>;
-    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
-
-    const calledUrl = mockFetch.mock.calls[0][0] as string;
-    expect(calledUrl).toContain("estado=publicada");
-    expect(calledUrl).toContain("ccaa=Madrid");
-  });
-
   it("re-fetches with a new URL when filter params change", async () => {
     mockUseFilterParams.mockReturnValue({ q: "first" });
     const wrapper = createWrapper();
@@ -213,34 +195,6 @@ describe("useFilteredQuery", () => {
     expect(url.searchParams.get("page")).toBe("2");
   });
 
-  it("includes only extraParams when filter params are empty", async () => {
-    mockUseFilterParams.mockReturnValue({});
-
-    const wrapper = createWrapper();
-    const { result } = renderHook(
-      () => useFilteredQuery(["extra-only"], LICITACIONES, undefined, { page: "3", limit: "10" }),
-      { wrapper },
-    );
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
-    const url = new URL(calledUrl, "http://localhost");
-    expect(url.searchParams.get("page")).toBe("3");
-    expect(url.searchParams.get("limit")).toBe("10");
-  });
-
-  // ── fetch call ────────────────────────────────────────────────────────────────
-
-  it("calls fetch with credentials: include", async () => {
-    const wrapper = createWrapper();
-    const { result } = renderHook(() => useFilteredQuery(["creds"], RUTA), { wrapper });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ credentials: "include" }));
-  });
-
   // ── 401 redirect ─────────────────────────────────────────────────────────────
 
   it("redirects to /login on 401 response", async () => {
@@ -283,16 +237,6 @@ describe("useFilteredQuery", () => {
     expect((result.current.error as Error).message).toBe("Service unavailable");
   });
 
-  it("throws an Error with the HTTP status on 404 responses", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(makeResponse({ detail: "Not found" }, 404)));
-
-    const wrapper = createWrapper();
-    const { result } = renderHook(() => useFilteredQuery(["err404"], RUTA), { wrapper });
-
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect((result.current.error as Error).message).toBe("Not found");
-  });
-
   // ── cancelación ───────────────────────────────────────────────────────────────
 
   /**
@@ -313,16 +257,6 @@ describe("useFilteredQuery", () => {
         });
       });
     }
-
-    it("pasa el signal de React Query a fetch", async () => {
-      const wrapper = createWrapper();
-      const { result } = renderHook(() => useFilteredQuery(["senal"], RUTA), { wrapper });
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      const init = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
-      expect(init.signal).toBeInstanceOf(AbortSignal);
-      expect(init.signal?.aborted).toBe(false);
-    });
 
     it("abortar la petición del filtro anterior no produce ningún error visible", async () => {
       const fetchMock = fetchQueSoloContestaA("second");

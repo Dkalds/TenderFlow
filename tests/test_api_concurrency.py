@@ -31,63 +31,24 @@ def test_run_db_executes_once_on_success() -> None:
     assert len(calls) == 1
 
 
-def test_run_db_executes_once_when_fn_raises() -> None:
-    """Regresión: una excepción de ``fn`` no debe provocar un segundo intento."""
+@pytest.mark.parametrize("nombre", ["run_db", "run_ml", "run_cpu"])
+def test_una_excepcion_de_fn_se_propaga_sin_reintento(nombre: str) -> None:
+    """Regresión: una excepción de ``fn`` no debe provocar un segundo intento.
+
+    La que llega al handler es la del único intento.
+    """
     calls: list[int] = []
+    lanzada = _Boom("fallo transitorio")
 
     def _work() -> None:
         calls.append(1)
-        raise _Boom("fallo transitorio")
+        raise lanzada
 
-    async def _main() -> None:
-        with pytest.raises(_Boom):
-            await concurrency.run_db(_work)
+    with pytest.raises(_Boom) as exc:
+        anyio.run(getattr(concurrency, nombre), _work)
 
-    anyio.run(_main)
-    assert len(calls) == 1, "run_db reintentó la función tras la excepción"
-
-
-def test_run_db_propagates_original_exception() -> None:
-    """El traceback que llega al handler es el del único intento."""
-
-    def _work() -> None:
-        raise _Boom("mensaje original")
-
-    async def _main() -> None:
-        with pytest.raises(_Boom, match="mensaje original"):
-            await concurrency.run_db(_work)
-
-    anyio.run(_main)
-
-
-def test_run_ml_executes_once_when_fn_raises() -> None:
-    calls: list[int] = []
-
-    def _work() -> None:
-        calls.append(1)
-        raise _Boom("inferencia rota")
-
-    async def _main() -> None:
-        with pytest.raises(_Boom):
-            await concurrency.run_ml(_work)
-
-    anyio.run(_main)
-    assert len(calls) == 1
-
-
-def test_run_cpu_executes_once_when_fn_raises() -> None:
-    calls: list[int] = []
-
-    def _work() -> None:
-        calls.append(1)
-        raise _Boom("pandas roto")
-
-    async def _main() -> None:
-        with pytest.raises(_Boom):
-            await concurrency.run_cpu(_work)
-
-    anyio.run(_main)
-    assert len(calls) == 1
+    assert exc.value is lanzada
+    assert len(calls) == 1, f"{nombre} reintentó la función tras la excepción"
 
 
 def test_bulkheads_are_independent() -> None:

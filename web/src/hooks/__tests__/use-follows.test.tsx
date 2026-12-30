@@ -66,6 +66,13 @@ function respuestas(...cuerpos: Array<[unknown, number]>) {
   });
 }
 
+/** `fetch` que no contesta hasta que se llame a la función que devuelve. */
+function fetchEnVuelo() {
+  let responder: (respuesta: Response) => void = () => {};
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise<Response>((resolve) => (responder = resolve))));
+  return (respuesta: Response) => responder(respuesta);
+}
+
 // Con el aviso global de mutaciones: el fallo lo dice él (D6).
 const crearCliente = crearQueryClientDePrueba;
 
@@ -120,14 +127,22 @@ describe("useFollows", () => {
 
 describe("useSeguir", () => {
   it("marca en el acto y no mide nada por su cuenta", async () => {
-    vi.stubGlobal("fetch", respuestas([CPV, 201]));
+    const responder = fetchEnVuelo();
     const qc = crearCliente();
     qc.setQueryData(["follows", "cpv", "seguir"], []);
 
     const { result } = renderHook(() => useSeguir("cpv"), { wrapper: envoltorio(qc) });
-    await act(async () => {
-      await result.current.mutateAsync("72260000");
-    });
+    act(() => result.current.mutate("72260000"));
+
+    // El servidor aún no ha contestado.
+    await waitFor(() =>
+      expect(qc.getQueryData(["follows", "cpv", "seguir"])).toEqual([
+        expect.objectContaining({ target_type: "cpv", target_id: "72260000", kind: "seguir" }),
+      ]),
+    );
+
+    responder(jsonResponse(CPV, 201));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     // `organo_seguido` mide el trabajo por cuentas y lo emite `use-cuentas`;
     // seguir un CPV no es eso.
@@ -150,6 +165,17 @@ describe("useSeguir", () => {
 });
 
 describe("useDejarDeSeguir", () => {
+  it("quita la marca en el acto, sin esperar al servidor", async () => {
+    fetchEnVuelo();
+    const qc = crearCliente();
+    qc.setQueryData(["follows", "cpv", "seguir"], [CPV]);
+
+    const { result } = renderHook(() => useDejarDeSeguir("cpv"), { wrapper: envoltorio(qc) });
+    act(() => result.current.mutate(CPV.target_id));
+
+    await waitFor(() => expect(qc.getQueryData(["follows", "cpv", "seguir"])).toEqual([]));
+  });
+
   it("borra por la ruta del objetivo, con el identificador escapado", async () => {
     const fetchMock = respuestas([{}, 200]);
     vi.stubGlobal("fetch", fetchMock);

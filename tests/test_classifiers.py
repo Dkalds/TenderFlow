@@ -2,78 +2,53 @@
 
 from __future__ import annotations
 
+import pytest
+
 from services.classification import (
     cpv_label,
     detect_project_type,
     estado_label,
     tipo_contrato_label,
 )
-from shared.geo import NUTS3_TO_CCAA, nuts_to_ccaa
+from shared.geo import nuts_to_ccaa
 
 
-class TestNutsToCcaa:
-    def test_codigo_nuts3_exacto(self):
-        assert nuts_to_ccaa("ES300") == "Madrid"
-
-    def test_codigo_nuts3_pais_vasco(self):
-        assert nuts_to_ccaa("ES211") == "País Vasco"
-
-    def test_codigo_nuts3_andalucia(self):
-        assert nuts_to_ccaa("ES611") == "Andalucía"
-
-    def test_codigo_en_minusculas(self):
-        assert nuts_to_ccaa("es300") == "Madrid"
-
-    def test_codigo_con_espacios(self):
-        assert nuts_to_ccaa(" ES300 ") == "Madrid"
-
-    def test_none_devuelve_none(self):
-        assert nuts_to_ccaa(None) is None
-
-    def test_codigo_inexistente_devuelve_none(self):
-        assert nuts_to_ccaa("XX999") is None
-
-    def test_string_vacio_devuelve_none(self):
-        assert nuts_to_ccaa("") is None
-
-    def test_todos_los_nuts3_conocidos_mapeados(self):
-        for code in NUTS3_TO_CCAA:
-            assert nuts_to_ccaa(code) is not None
+@pytest.mark.parametrize(
+    ("codigo", "ccaa"),
+    [
+        pytest.param("ES300", "Madrid", id="nuts3"),
+        pytest.param("ES211", "País Vasco", id="nuts3-pais-vasco"),
+        pytest.param("ES611", "Andalucía", id="nuts3-andalucia"),
+        pytest.param("ES30", "Madrid", id="nuts2-por-prefijo"),
+        pytest.param("es300", "Madrid", id="minusculas"),
+        pytest.param(" ES300 ", "Madrid", id="espacios"),
+        pytest.param("XX999", None, id="inexistente"),
+        pytest.param("", None, id="vacio"),
+        pytest.param(None, None, id="none"),
+    ],
+)
+def test_nuts_to_ccaa(codigo, ccaa):
+    assert nuts_to_ccaa(codigo) == ccaa
 
 
-class TestDetectProjectType:
-    def test_detecta_mantenimiento(self):
-        assert detect_project_type("Servicio de mantenimiento SAP") == "Mantenimiento"
-
-    def test_detecta_soporte(self):
-        assert detect_project_type("Servicio de soporte técnico SAP") == "Mantenimiento"
-
-    def test_detecta_implantacion(self):
-        assert detect_project_type("Implantación SAP S/4HANA") == "Implantación"
-
-    def test_detecta_migracion(self):
-        assert detect_project_type("Migración a SAP S/4HANA") == "Implantación"
-
-    def test_detecta_licencias(self):
-        assert detect_project_type("Suministro de licencias SAP") == "Licencias"
-
-    def test_detecta_consultoria(self):
-        assert detect_project_type("Consultoría SAP especializada") == "Consultoría"
-
-    def test_detecta_desarrollo(self):
-        assert detect_project_type("Desarrollo de programación ABAP") == "Desarrollo"
-
-    def test_detecta_formacion(self):
-        assert detect_project_type("Formación en SAP para empleados") == "Formación"
-
-    def test_texto_sin_tipo_devuelve_sin_clasificar(self):
-        assert detect_project_type("Proyecto SAP genérico sin más") == "Sin clasificar"
-
-    def test_none_devuelve_sin_clasificar(self):
-        assert detect_project_type(None) == "Sin clasificar"
-
-    def test_vacio_devuelve_sin_clasificar(self):
-        assert detect_project_type("") == "Sin clasificar"
+@pytest.mark.parametrize(
+    ("texto", "tipo"),
+    [
+        pytest.param("Servicio de mantenimiento SAP", "Mantenimiento", id="mantenimiento"),
+        pytest.param("Servicio de soporte técnico SAP", "Mantenimiento", id="soporte"),
+        pytest.param("Implantación SAP S/4HANA", "Implantación", id="implantacion"),
+        pytest.param("Migración a SAP S/4HANA", "Implantación", id="migracion"),
+        pytest.param("Suministro de licencias SAP", "Licencias", id="licencias"),
+        pytest.param("Consultoría SAP especializada", "Consultoría", id="consultoria"),
+        pytest.param("Desarrollo de programación ABAP", "Desarrollo", id="desarrollo"),
+        pytest.param("Formación en SAP para empleados", "Formación", id="formacion"),
+        pytest.param("Proyecto SAP genérico sin más", "Sin clasificar", id="sin-tipo"),
+        pytest.param("", "Sin clasificar", id="vacio"),
+        pytest.param(None, "Sin clasificar", id="none"),
+    ],
+)
+def test_detect_project_type(texto, tipo):
+    assert detect_project_type(texto) == tipo
 
 
 class TestEstadoLabel:

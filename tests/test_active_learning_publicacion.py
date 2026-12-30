@@ -52,6 +52,7 @@ def _correr(
             "db.model_registry.feedbacks_since_last_train", return_value=n_feedbacks
         ) as feedbacks,
         patch("db.model_registry.get_active", return_value=None),
+        patch("db.model_registry.register_version") as register,
         patch("services.ml.sap_classifier.SAPClassifier") as clf,
         patch("services.ml.classifier_training.precompute_ml_proba") as precompute,
         patch("services.ml.promotion.promote_if_better") as promote,
@@ -61,6 +62,7 @@ def _correr(
         result = maybe_retrain_classifier(**kwargs)
     return result, {
         "feedbacks": feedbacks,
+        "register": register,
         "clf": clf,
         "precompute": precompute,
         "promote": promote,
@@ -83,6 +85,7 @@ def test_en_el_plano_actions_ni_entrena_ni_activa(monkeypatch: pytest.MonkeyPatc
     assert result["triggered"] is False
     assert "new_version" not in result
     mocks["clf"].assert_not_called()
+    mocks["register"].assert_not_called()
     mocks["promote"].assert_not_called()
     # El `precompute(force=True)` de después del reentrenamiento fue además lo
     # que agotó los 20 minutos del cierre en el primer run rojo.
@@ -130,8 +133,9 @@ def test_fuera_de_actions_avisa_sin_intentar_lanzar(
 
     result, mocks = _correr(59, dispatch=True)
 
-    mocks["dispatch"].assert_not_called()
-    mocks["promote"].assert_not_called()
+    # Ni lanza ni entrena aquí: una versión sin artefacto publicado no la carga nadie.
+    for nombre in ("dispatch", "promote", "clf", "register", "precompute"):
+        mocks[nombre].assert_not_called()
     assert result["retrain_pendiente"] is True
 
 
@@ -198,6 +202,7 @@ def test_sin_plano_declarado_tampoco_entrena(monkeypatch: pytest.MonkeyPatch) ->
     result, mocks = _correr(59, dispatch=True)
 
     mocks["clf"].assert_not_called()
+    mocks["register"].assert_not_called()
     mocks["promote"].assert_not_called()
     mocks["precompute"].assert_not_called()
     mocks["dispatch"].assert_not_called()
@@ -219,16 +224,3 @@ def test_sin_plano_pero_con_entorno_de_actions_lanza(monkeypatch: pytest.MonkeyP
     mocks["dispatch"].assert_called_once()
     mocks["promote"].assert_not_called()
     assert result["retrain_lanzado"] is True
-
-
-def test_el_modulo_ya_no_tiene_camino_de_entrenamiento_propio() -> None:
-    """Ni el dataset propio ni nada que importe el gate o el clasificador: el
-    único camino que entrena es ``scheduler.jobs.ml_training_run``."""
-    import inspect
-
-    import scheduler.concept_drift as concept_drift
-
-    assert not hasattr(concept_drift, "_fetch_training_dataframe")
-    fuente = inspect.getsource(concept_drift.maybe_retrain_classifier)
-    for pieza in ("promote_if_better", "SAPClassifier", "precompute_ml_proba", "register_version"):
-        assert pieza not in fuente, pieza

@@ -21,8 +21,7 @@ import pytest
 
 import services.analytics.quality as q_mod
 
-# `schema_propio`: `_seed` suelta el CHECK ISO de `fecha_publicacion`.
-pytestmark = [pytest.mark.usefixtures("tmp_db"), pytest.mark.schema_propio]
+pytestmark = pytest.mark.usefixtures("tmp_db")
 
 
 def _drop_iso_check() -> None:
@@ -48,7 +47,6 @@ def _drop_iso_check() -> None:
 def _seed(rows: list[dict]) -> None:
     from db.upsert import Licitacion, upsert_licitaciones
 
-    _drop_iso_check()
     upsert_licitaciones(
         [
             Licitacion(
@@ -106,8 +104,10 @@ def _rows() -> list[dict]:
     ]
 
 
+@pytest.mark.schema_propio  # suelta el CHECK ISO de `fecha_publicacion`
 def test_quality_date_format_vs_completeness():
     """pct_fecha (completitud) y pct_fecha_iso (formato) son métricas distintas."""
+    _drop_iso_check()
     _seed(_rows())
     with patch("db.dlq.count_unresolved", return_value=0):
         res = q_mod.get_quality()
@@ -118,13 +118,7 @@ def test_quality_date_format_vs_completeness():
     assert round(res.pct_fecha_iso, 1) == 66.7
     assert res.fechas_no_iso == 1
 
-
-def test_quality_completitud_columnas_incluye_importe():
-    """El desglose por columna refleja los conteos reales (importe 100%, cpv 100%)."""
-    _seed(_rows())
-    with patch("db.dlq.count_unresolved", return_value=0):
-        res = q_mod.get_quality()
-
+    # El desglose por columna refleja los conteos reales.
     por_col = {c.columna: c.pct for c in res.completitud_columnas}
     assert por_col["importe"] == 100.0
     assert por_col["cpv"] == 100.0
@@ -134,11 +128,16 @@ def test_quality_completitud_columnas_incluye_importe():
 
 
 def test_quality_dlq_count_is_real_not_stub():
-    """dlq_count refleja la DLQ real (antes era un stub fijo en 0)."""
-    _seed(_rows())
-    with patch("db.dlq.count_unresolved", return_value=7):
-        res = q_mod.get_quality()
-    assert res.dlq_count == 7
+    """dlq_count cuenta los fallos abiertos de la DLQ (antes era un stub fijo en 0)."""
+    from db.dlq import mark_matching_resolved, record_failure
+
+    for fuente, ref in (("placsp", "A"), ("placsp", "B"), ("ted", "C")):
+        assert record_failure(None, fuente, ValueError("roto"), scope="parse", payload_ref=ref)
+    assert mark_matching_resolved("ted", "parse") == 1
+    # Con filas: sin ellas `get_quality` sale por otra rama, con su propio conteo.
+    _seed(_rows()[:2])
+
+    assert q_mod.get_quality().dlq_count == 2
 
 
 def test_quality_dlq_count_on_empty_dataset():
@@ -151,12 +150,12 @@ def test_quality_dlq_count_on_empty_dataset():
 
 def test_quality_dlq_count_best_effort_on_error():
     """Si la DLQ no está disponible, dlq_count cae a 0 sin romper el panel."""
-    _seed(_rows())
+    _seed(_rows()[:2])
     with patch("db.dlq.count_unresolved", side_effect=RuntimeError("no table")):
         res = q_mod.get_quality()
     assert res.dlq_count == 0
     # El resto de métricas se calcula igualmente.
-    assert res.total_records == 4
+    assert res.total_records == 2
 
 
 def test_quality_all_iso_dates():

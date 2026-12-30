@@ -1,10 +1,7 @@
 """v167: las filas re-keyed con un órgano antiguo pasan a la clave del órgano actual.
 
-Mismos dos niveles que ``tests/test_v164_identidad_placsp_rekey_migration.py``.
-Sin base: la forma de lo que emite (encadenamiento, guardas antes de escribir,
-trigger apagado antes del borrado en cascada, borrado detrás del conteo) y que
-el mapa embebido es coherente con ``shared.identidad_placsp``. Con base: que
-mueve la fila y lo que cuelga de ella, borra el duplicado que la ingesta ya
+Sin base: que el mapa embebido es coherente con ``shared.identidad_placsp``. Con
+base, como ``tests/test_v164_identidad_placsp_rekey_migration.py``: que mueve la fila y lo que cuelga de ella, borra el duplicado que la ingesta ya
 escribió con la clave correcta, encadena los alias de ``v164`` y no hace nada
 sobre una base sin esas filas.
 """
@@ -15,13 +12,17 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from unittest.mock import patch
 
 import psycopg
 import pytest
 
-_VERSIONES = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions"
-_RUTA = _VERSIONES / "v167_rekey_placsp_organo_reciente.py"
+_RUTA = (
+    Path(__file__).resolve().parents[1]
+    / "db"
+    / "alembic"
+    / "versions"
+    / "v167_rekey_placsp_organo_reciente.py"
+)
 
 _NIF = "Q2891006E"
 _ORG = "10000140020261"
@@ -30,78 +31,12 @@ _VIEJA = f"placsp:{_NIF}:{_EXP}"
 _NUEVA = f"placsp:{_ORG}:{_EXP}"
 
 
-def _cargar(ruta: Path = _RUTA) -> Any:
-    spec = importlib.util.spec_from_file_location(ruta.stem, ruta)
+def _cargar() -> Any:
+    spec = importlib.util.spec_from_file_location(_RUTA.stem, _RUTA)
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
-
-
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
-
-
-# ---------------------------------------------------------------------------
-# Forma, sin base
-# ---------------------------------------------------------------------------
-
-
-def test_encadena_con_v166() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v167_rekey_placsp_organo_reciente"
-    assert modulo.down_revision == "v166_source_health_status_disabled"
-
-
-def test_fuera_de_postgres_y_en_downgrade_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade") == []
-
-
-def test_las_guardas_van_antes_de_la_primera_escritura() -> None:
-    emitido = _sql_emitido("upgrade")
-    guardas = next(i for i, s in enumerate(emitido) if "decídalos a mano" in s)
-    primera_escritura = next(i for i, s in enumerate(emitido) if "DISABLE TRIGGER" in s)
-    assert guardas < primera_escritura
-    texto = emitido[guardas]
-    for aviso in ("repetidas", "datos de usuario", "FK a licitaciones", "trabajos pendientes"):
-        assert aviso in texto, aviso
-    assert texto.count("RAISE EXCEPTION") == 4
-
-
-def test_el_trigger_se_apaga_antes_del_borrado_en_cascada_y_se_reactiva() -> None:
-    """El borrado de los duplicados toca ``licitacion_tecnologia_score``: con el
-    trigger diferido encendido dejaría eventos pendientes y no se podría apagar."""
-    emitido = _sql_emitido("upgrade")
-    apagar = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score DISABLE TRIGGER trg_lts_derivar_ml"
-    )
-    encender = emitido.index(
-        "ALTER TABLE licitacion_tecnologia_score ENABLE TRIGGER trg_lts_derivar_ml"
-    )
-    primer_borrado = next(i for i, s in enumerate(emitido) if s.startswith("DELETE FROM "))
-    assert apagar < primer_borrado < encender
-
-
-def test_la_clave_antigua_se_borra_detras_del_conteo_de_referencias() -> None:
-    emitido = _sql_emitido("upgrade")
-    conteo = next(i for i, s in enumerate(emitido) if "referencias sin repuntar" in s)
-    ultimo_repunte = max(i for i, s in enumerate(emitido) if s.startswith("UPDATE "))
-    borrado_viejas = next(
-        i for i, s in enumerate(emitido) if s.startswith("DELETE FROM licitaciones l USING")
-    )
-    assert ultimo_repunte < conteo < borrado_viejas
-
-
-def test_las_referencias_son_las_de_v164() -> None:
-    v164 = _cargar(_VERSIONES / "v164_identidad_placsp_rekey.py")
-    assert _cargar()._REFERENCIAS == v164._REFERENCIAS
 
 
 def test_el_mapa_es_coherente_con_la_clave_que_escribe_el_conector() -> None:

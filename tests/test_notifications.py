@@ -108,30 +108,6 @@ def test_get_unread_ids_partial_read(usuario):
     assert unread == ["unread_one"]
 
 
-# ── no leídas (len de get_unread_ids) ──────────────────────────────────────────────────────────────
-
-
-def test_count_unread_all_unread(usuario):
-    from db.notifications import get_unread_ids
-
-    assert len(get_unread_ids(["x", "y", "z"], user_id=usuario("new_user"))) == 3
-
-
-def test_count_unread_all_read(usuario):
-    from db.notifications import get_unread_ids, mark_all_read
-
-    user_d = usuario("userD")
-    ids = ["p", "q"]
-    mark_all_read(ids, user_id=user_d)
-    assert len(get_unread_ids(ids, user_id=user_d)) == 0
-
-
-def test_count_unread_empty_list(usuario):
-    from db.notifications import get_unread_ids
-
-    assert len(get_unread_ids([], user_id=usuario("userX"))) == 0
-
-
 # ── get_last_seen_ts ──────────────────────────────────────────────────────────
 
 

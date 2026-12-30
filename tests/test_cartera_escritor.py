@@ -12,7 +12,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -316,6 +316,21 @@ class TestCatalogoYDespachador:
 
         assert "cartera_avisos" in CANONICAL_STEPS
         assert STEP_TIER["cartera_avisos"] == "advisory"
+
+    def test_el_paso_diario_sincroniza_antes_de_avisar(self) -> None:
+        """Al revés, el aviso saldría con la fecha de fin anterior a la prórroga."""
+        from scheduler import pipeline_pasos_impl as pasos
+
+        orden = MagicMock()
+        with (
+            patch.object(pasos, "_run_periodic", lambda _nombre, _ttl, fn: fn() or "ok"),
+            patch("services.cartera.sincronizar_cartera", orden.sincronizar),
+            patch("services.cartera.emitir_avisos_de_fin", orden.avisar),
+        ):
+            assert pasos._run_cartera_avisos() == "ok"
+
+        assert orden.mock_calls[0] == call.sincronizar(dry_run=False)
+        assert orden.mock_calls[-1] == call.avisar()
 
 
 @contextmanager

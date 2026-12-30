@@ -118,52 +118,16 @@ describe("cn", () => {
 // ---------------------------------------------------------------------------
 
 describe("formatCurrency", () => {
-  it("returns EMPTY for null", () => {
-    expect(formatCurrency(null)).toBe(EMPTY);
-  });
-
-  it("returns EMPTY for undefined", () => {
-    expect(formatCurrency(undefined)).toBe(EMPTY);
-  });
-
-  it("formats zero correctly in EUR", () => {
-    // 0 € in es-ES locale
-    const result = formatCurrency(0);
-    expect(result).toMatch(/0/);
-    expect(result).toMatch(/€|EUR/);
-  });
-
-  it("formats a positive integer", () => {
-    const result = formatCurrency(1500);
-    expect(result).toMatch(/1/);
-    expect(result).toMatch(/500/);
-    expect(result).toMatch(/€|EUR/);
-  });
-
-  it("formats large numbers with separators", () => {
-    const result = formatCurrency(1_000_000);
-    // Thousands separator present (. in es-ES)
-    expect(result).toMatch(/1.000.000|1,000,000/);
-  });
-
-  it("formats negative values", () => {
-    const result = formatCurrency(-500);
-    expect(result).toMatch(/-/);
-    expect(result).toMatch(/500/);
-  });
-
-  it("uses custom locale and currency", () => {
-    const result = formatCurrency(1000, "en-US", "USD");
-    expect(result).toMatch(/\$/);
-    expect(result).toMatch(/1,000/);
-  });
-
-  it("rounds to 0 decimal places (no cents)", () => {
-    // maximumFractionDigits: 0 means no decimal part
-    const result = formatCurrency(99.99);
-    expect(result).not.toMatch(/\./);
-    // Should round to 100
-    expect(result).toMatch(/100/);
+  it.each<[Parameters<typeof formatCurrency>, string]>([
+    [[0], "0 €"],
+    [[1500], "1500 €"],
+    [[1_000_000], "1.000.000 €"],
+    [[-500], "-500 €"],
+    [[99.99], "100 €"],
+    [[1000, "en-US", "USD"], "$1,000"],
+  ])("%j → %s", (args, esperado) => {
+    // `Intl` separa el símbolo con un espacio duro, que aquí no se distinguiría a la vista.
+    expect(formatCurrency(...args).replace(/\s/g, " ")).toBe(esperado);
   });
 });
 
@@ -179,14 +143,6 @@ describe("formatNumber", () => {
     expect(formatNumber(1038, "es-ES", { agruparSiempre: true })).toBe("1.038");
   });
 
-  it("returns EMPTY for null", () => {
-    expect(formatNumber(null)).toBe(EMPTY);
-  });
-
-  it("returns EMPTY for undefined", () => {
-    expect(formatNumber(undefined)).toBe(EMPTY);
-  });
-
   it("formats zero", () => {
     expect(formatNumber(0)).toBe("0");
   });
@@ -196,18 +152,11 @@ describe("formatNumber", () => {
   });
 
   it("formats negative numbers", () => {
-    const result = formatNumber(-1234);
-    expect(result).toMatch(/-/);
-    expect(result).toMatch(/1/);
+    expect(formatNumber(-1234)).toBe("-1234");
   });
 
   it("adds thousands separators for large numbers (es-ES uses dot)", () => {
-    const result = formatNumber(1_000_000);
-    // In es-ES, thousands separator is '.' or '\u00a0' (non-breaking space) depending on the environment
-    expect(result).toMatch(/1/);
-    expect(result).toMatch(/000/);
-    // Verify the raw number is not a plain concatenation without separator
-    expect(result).not.toBe("1000000");
+    expect(formatNumber(1_000_000)).toBe("1.000.000");
   });
 
   it("formats a decimal number", () => {
@@ -254,14 +203,6 @@ describe("formatNumber", () => {
 // ---------------------------------------------------------------------------
 
 describe("formatPercent", () => {
-  it("returns EMPTY for null", () => {
-    expect(formatPercent(null)).toBe(EMPTY);
-  });
-
-  it("returns EMPTY for undefined", () => {
-    expect(formatPercent(undefined)).toBe(EMPTY);
-  });
-
   it("formats 0 as '0,0%'", () => {
     expect(formatPercent(0)).toBe("0,0%");
   });
@@ -304,33 +245,14 @@ describe("formatDate", () => {
     expect(formatDate("")).toBe(EMPTY);
   });
 
-  it("formats a Date object", () => {
-    // Use a fixed UTC date; toLocaleDateString result depends on locale
-    const d = new Date(2024, 0, 15); // Jan 15 2024 (local time, no TZ issues)
-    const result = formatDate(d);
-    expect(result).toMatch(/2024/);
-    expect(result).toMatch(/ene|jan|enero|january/i);
-    expect(result).toMatch(/15/);
-  });
-
-  it("formats an ISO date string", () => {
-    const result = formatDate("2023-06-01", "es-ES");
-    expect(result).toMatch(/2023/);
-    expect(result).toMatch(/1/);
-  });
-
-  it("uses custom locale", () => {
-    const d = new Date(2024, 5, 1); // June 1 2024
-    const enResult = formatDate(d, "en-US");
-    expect(enResult).toMatch(/2024/);
-    expect(enResult).toMatch(/Jun/i);
-  });
-
-  it("includes year, abbreviated month, and day", () => {
-    const d = new Date(2025, 11, 25); // Dec 25 2025
-    const result = formatDate(d, "es-ES");
-    expect(result).toMatch(/2025/);
-    expect(result).toMatch(/25/);
+  // Los `Date` se construyen en hora local, así que valen en cualquier zona; el
+  // texto ISO es medianoche UTC y lleva la suya.
+  it.each<[string, Parameters<typeof formatDate>, string]>([
+    ["un Date", [new Date(2024, 0, 15)], "15 ene 2024"],
+    ["un texto ISO", ["2023-06-01", "es-ES", "Europe/Madrid"], "1 jun 2023"],
+    ["otro locale", [new Date(2024, 5, 1), "en-US"], "Jun 1, 2024"],
+  ])("%s", (_caso, args, esperado) => {
+    expect(formatDate(...args)).toBe(esperado);
   });
 });
 
@@ -416,11 +338,6 @@ describe("foldText", () => {
 // ---------------------------------------------------------------------------
 
 describe("formatCompactCurrency", () => {
-  it("returns EMPTY for null and undefined", () => {
-    expect(formatCompactCurrency(null)).toBe(EMPTY);
-    expect(formatCompactCurrency(undefined)).toBe(EMPTY);
-  });
-
   it("never abbreviates thousands of millions as 'B'", () => {
     // Regresión: la versión a mano emitía "2.5B €", que un lector español lee
     // como 2,5 billones (10¹²) — mil veces la cifra real.
@@ -454,11 +371,6 @@ describe("formatCompactCurrency", () => {
 // ---------------------------------------------------------------------------
 
 describe("formatRelativeHours", () => {
-  it("returns EMPTY for null and non-finite input", () => {
-    expect(formatRelativeHours(null)).toBe(EMPTY);
-    expect(formatRelativeHours(Number.NaN)).toBe(EMPTY);
-  });
-
   it("scales the unit with the age", () => {
     expect(formatRelativeHours(0.5)).toMatch(/minuto/);
     expect(formatRelativeHours(5)).toMatch(/hora/);

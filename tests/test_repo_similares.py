@@ -103,6 +103,25 @@ def test_el_organo_se_compara_plegado(tmp_db: tuple[ModuleType, Path]) -> None:
     assert _predecesores(organo_contratacion="ayuntamiento de ávila ") == ["PREVIO"]
 
 
+def test_con_organo_id_manda_el_maestro_y_no_el_nombre(tmp_db: tuple[ModuleType, Path]) -> None:
+    """Dos compradores que publican con el mismo nombre no comparten predecesor."""
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        for organo_id, lic in ((71, "DEL-PEDIDO"), (72, "DEL-HOMONIMO")):
+            c.execute(
+                "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, "
+                "created_at, updated_at) VALUES (%s, %s, %s, %s, %s)",
+                (organo_id, _ORGANO, f"ayuntamiento de avila {organo_id}", _AHORA, _AHORA),
+            )
+            _licitacion(c, lic)
+            _adjudicar(c, lic)
+            c.execute(
+                "UPDATE licitaciones SET organo_id = %s WHERE id_externo = %s", (organo_id, lic)
+            )
+
+    assert _predecesores(organo_id=71) == ["DEL-PEDIDO"]
+
+
 def test_el_predecesor_trae_la_clave_normalizada_del_adjudicatario(
     tmp_db: tuple[ModuleType, Path],
 ) -> None:

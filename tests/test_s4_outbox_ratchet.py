@@ -176,22 +176,18 @@ def _productores_actuales() -> set[str]:
 
 
 def test_ningun_productor_nuevo_escribe_alertas_fuera_del_outbox():
-    """Un módulo nuevo en la lista es una regresión, no una excepción."""
-    nuevos = _productores_actuales() - PRODUCTORES_DIRECTOS
-    assert not nuevos, (
+    """Un módulo nuevo en la lista es una regresión, no una excepción.
+
+    Y si uno de la lista migró al outbox, su línea sale en el mismo PR.
+    """
+    actuales = _productores_actuales()
+    assert actuales == PRODUCTORES_DIRECTOS, (
         "Estos módulos escriben en user_notifications/pending_digests sin pasar "
-        f"por el outbox: {sorted(nuevos)}. Escribí el evento con "
+        f"por el outbox: {sorted(actuales - PRODUCTORES_DIRECTOS)}. Escribí el evento con "
         "db.events.append_domain_event y dejá que scheduler/jobs/event_dispatch.py "
-        "reparta; el ratchet de tests/test_s4_outbox_ratchet.py solo encoge."
-    )
-
-
-def test_el_ratchet_no_conserva_entradas_ya_migradas():
-    """Si un módulo migró al outbox, su línea sale de la lista en el mismo PR."""
-    obsoletos = PRODUCTORES_DIRECTOS - _productores_actuales()
-    assert not obsoletos, (
-        f"Estos módulos ya no escriben directamente: {sorted(obsoletos)}. "
-        "Quitalos de PRODUCTORES_DIRECTOS — un ratchet que no encoge no mide nada."
+        "reparta; el ratchet de tests/test_s4_outbox_ratchet.py solo encoge. "
+        "Y estos ya no escriben directamente, quitalos de PRODUCTORES_DIRECTOS: "
+        f"{sorted(PRODUCTORES_DIRECTOS - actuales)}."
     )
 
 

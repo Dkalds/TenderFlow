@@ -31,28 +31,14 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
-
-
-def test_encadena_con_v154() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v155_importe_tipo_galicia_desconocido"
-    assert modulo.down_revision == "v154_verificacion_email"
-
-
-def test_el_downgrade_no_hace_nada() -> None:
-    assert _sql_emitido("downgrade") == []
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
 
 
 def test_marca_solo_las_de_galicia_sin_tipo(tmp_db) -> None:

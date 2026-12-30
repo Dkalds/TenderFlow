@@ -367,20 +367,6 @@ def test_salir_sin_membresia_activa_no_toca_nada_mas(monkeypatch: pytest.MonkeyP
     assert _tablas_tocadas(sqls) == ["organization_memberships"]
 
 
-def test_retirar_a_un_miembro_desde_el_put_hace_lo_mismo_que_salir(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import db.repositories.organizations as repos
-
-    sqls: list[tuple[str, tuple[Any, ...]]] = []
-    monkeypatch.setattr(repos, "connect", lambda: _Conexion(sqls))
-    monkeypatch.setattr(repos, "rows_to_dicts", lambda _cur: [{"user_id": 42}])
-
-    repos.OrganizationRepository().add_membership(5, 42, "member", status="revoked")
-
-    assert {"webhooks", "organization_invitations", "user_profiles"} <= set(_tablas_tocadas(sqls))
-
-
 def test_dar_de_alta_no_retira_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     import db.repositories.organizations as repos
 
@@ -391,32 +377,6 @@ def test_dar_de_alta_no_retira_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     repos.OrganizationRepository().add_membership(5, 42, "member")
 
     assert "webhooks" not in _tablas_tocadas(sqls)
-
-
-# ── authz-organizaciones-7: el aviso de la tarea solo va a quien sigue en el equipo ──
-
-
-def test_la_consulta_de_tareas_que_vencen_anula_al_responsable_que_ya_no_es_miembro(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import db.repositories.pursuit_tasks as repos
-
-    sqls: list[str] = []
-
-    class _Lectura(_Conexion):
-        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _Conexion:
-            sqls.append(sql)
-            return self
-
-    monkeypatch.setattr(repos, "connect_read", lambda: _Lectura([]))
-    monkeypatch.setattr(repos, "rows_to_dicts", lambda cur: [])
-
-    repos.PursuitTasksRepository().vencen_en(fecha="2026-11-01")
-
-    (sql,) = sqls
-    assert "organization_memberships" in sql
-    assert "m.status = 'active'" in sql
-    assert "END AS responsable_user_id" in sql
 
 
 # ── G2-5-1 / G2-1-1: los webhooks solo los gestionan owner y admin ───────────
@@ -454,12 +414,37 @@ def test_owner_y_admin_pasan_y_sin_roles_no_hay_escalon(
     assert sin_roles["organization_id"] == 5
 
 
-def test_todas_las_rutas_de_webhooks_de_organizacion_exigen_gestor() -> None:
-    """Ninguna ruta por organización queda con el escalón de rol sin poner."""
-    import inspect
+@pytest.mark.parametrize("rol", ["member", "viewer"])
+def test_todas_las_rutas_de_webhooks_de_organizacion_exigen_gestor(
+    monkeypatch: pytest.MonkeyPatch, rol: str
+) -> None:
+    """Recorre el router, así que una ruta nueva sin el escalón de rol también cae aquí."""
+    from fastapi.testclient import TestClient
 
-    import api.routes.webhooks as rutas
+    import api.tenancy as tenancy
+    from api.app import app
+    from api.routes.dual_auth import require_any_auth
+    from api.routes.webhooks import router
 
-    fuente = inspect.getsource(rutas)
-    assert "Depends(require_organization())" not in fuente
-    assert "Depends(require_organization(write=True))" not in fuente
+    # Las dos que no son de una organización: el catálogo y la vista de la instancia.
+    ajenas = {"/webhooks/event-types", "/webhooks/global"}
+    alta = {"name": "Slack", "url": "https://hooks.example.com/x", "event_types": ["*"]}
+    monkeypatch.setattr(tenancy, "resolve_organization", lambda *_a, **_k: (5, rol))
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        require_any_auth,
+        lambda: {"user_id": 1, "scopes": ["*"], "auth_method": "session"},
+    )
+    cliente = TestClient(app)
+
+    codigos: dict[str, int] = {}
+    for ruta in router.routes:
+        if ruta.path in ajenas:
+            continue
+        (metodo,) = ruta.methods
+        url = "/api/v1" + ruta.path.format(webhook_id=1, delivery_id=1)
+        cuerpo = {"POST": alta, "PATCH": {"active": False}}.get(metodo)
+        codigos[f"{metodo} {ruta.path}"] = cliente.request(metodo, url, json=cuerpo).status_code
+
+    assert "POST /webhooks/{webhook_id}/rotate-secret" in codigos
+    assert codigos == dict.fromkeys(codigos, 403)

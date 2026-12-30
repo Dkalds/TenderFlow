@@ -104,24 +104,6 @@ def test_v84_encadena_con_v83() -> None:
     assert migration.down_revision == "v83_pursuit_next_action"
 
 
-def test_v84_es_noop_fuera_de_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El guard de dialecto: v48 hacía ``return`` en Postgres, el error inverso."""
-    migration = _load_migration()
-    monkeypatch.setattr(migration, "_is_postgres", lambda: False)
-
-    class _FailingOp:
-        def __getattr__(self, name: str) -> Any:
-            def _boom(*args: object, **kwargs: object) -> None:
-                raise AssertionError(f"no debería llamarse: op.{name}")
-
-            return _boom
-
-    monkeypatch.setattr(migration, "op", _FailingOp())
-
-    migration.upgrade()
-    migration.downgrade()
-
-
 def test_v84_crea_el_indice_sin_bloquear_al_scraper(monkeypatch: pytest.MonkeyPatch) -> None:
     """``CONCURRENTLY`` dentro de ``autocommit_block``, o la tabla se bloquea.
 

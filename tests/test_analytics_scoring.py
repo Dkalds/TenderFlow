@@ -324,13 +324,7 @@ def test_competencia_neutral_sin_datos():
         res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=10))
     opp = res.opportunities[0]
     # Neutro = 50% del peso efectivo de competencia.
-    # Con afinidad vacia (default), los pesos se redistribuyen: competencia efectivo = 29.
-    # 29 * 0.5 = 14.5
-    assert opp.desglose["competencia"] > 0
-    assert opp.desglose["competencia"] < opp.desglose["competencia"] * 2  # sanity
-    # Lo importante: siempre menor que el maximo posible (peso efectivo)
     from config import settings
-    from services.analytics.scoring import _effective_weights
 
     eff = _effective_weights(
         dict(settings.SCORING_WEIGHTS), list(settings.SCORING_AFINIDAD_KEYWORDS)
@@ -460,25 +454,9 @@ def test_afinidad_lista_vacia_omite_key(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_effective_weights_con_keywords_suma_100():
-    weights = {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}
-    eff = _effective_weights(weights, ["consultoría"])
-    assert sum(eff.values()) == 100
-    assert "afinidad" in eff
-
-
-def test_effective_weights_sin_keywords_redistribuye():
-    weights = {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}
-    eff = _effective_weights(weights, [])
-    assert sum(eff.values()) == 100
-    assert "afinidad" not in eff
-
-
-def test_effective_weights_sin_afinidad_key_suma_100():
-    """Si 'afinidad' no está en los pesos, devuelve tal cual."""
+def test_effective_weights_sin_afinidad_key_devuelve_los_pesos_tal_cual():
     weights = {"importe": 40, "plazo": 30, "competencia": 30}
-    eff = _effective_weights(weights, [])
-    assert sum(eff.values()) == 100
+    assert _effective_weights(weights, []) == weights
 
 
 # ---------------------------------------------------------------------------
@@ -770,6 +748,32 @@ def test_por_defecto_el_ranking_no_mira_los_descartes():
         res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=50), user_id=1)
 
     assert "L001" in {o.id_externo for o in res.opportunities}
+
+
+def test_si_falla_la_lectura_de_descartes_se_puntua_el_universo_entero():
+    """Un ranking con filas de más es mejor que ninguno."""
+    comp, marg = _patch_signals()
+    with (
+        _repo_data(_rows(10)),
+        comp,
+        marg,
+        patch("db.radar_dismissals.list_ids", side_effect=RuntimeError("boom")) as list_ids,
+    ):
+        res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=50, exclude_dismissed=True), user_id=1)
+
+    list_ids.assert_called_once()
+    assert res.total_scored == 10
+    assert len(res.opportunities) == 10
+
+
+def test_con_todo_descartado_el_ranking_sale_vacio():
+    filas = _rows(10)
+    comp, marg = _patch_signals()
+    with _repo_data(filas), comp, marg, _patch_dismissals([f["id_externo"] for f in filas]):
+        res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=50, exclude_dismissed=True), user_id=1)
+
+    assert res.opportunities == []
+    assert res.total_scored == 0
 
 
 # ---------------------------------------------------------------------------

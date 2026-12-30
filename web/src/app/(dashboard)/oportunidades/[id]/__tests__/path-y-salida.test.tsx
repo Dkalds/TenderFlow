@@ -196,6 +196,33 @@ describe("Revisión de oferta", () => {
     revision.extra = {};
   });
 
+  it("con doble revisión pendiente, validar como segunda persona no es lo mismo que reiniciarla", () => {
+    revision.extra = {
+      pendiente_segunda: true,
+      revisar: false,
+      historial: [{ revision: 3, created_at: "2026-10-01T10:00:00Z", confirmada: true, doble: true, evidencias: {} }],
+    };
+    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Pendiente de revisión por otra persona");
+    // Una vez exigida no se quita. Y una casilla deshabilitada no viaja en el
+    // formulario: `doble` tiene que salir de la última revisión.
+    const casilla = screen.getByLabelText("Exigir dos revisores distintos");
+    expect(casilla).toBeChecked();
+    expect(casilla).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Validar como segunda persona" }));
+    expect(revision.guardar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ confirmar: true, segunda: true, doble: true }),
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar revisión" }));
+    expect(revision.guardar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ confirmar: true, segunda: false, doble: true }),
+      expect.anything(),
+    );
+    revision.extra = {};
+  });
+
   it("plegada, dice cómo está la revisión y qué la bloquea", () => {
     const alternar = vi.fn();
     render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={alternar} />);

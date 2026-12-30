@@ -77,13 +77,13 @@ def test_intervalos_sobreconfiados_alertan(db, monkeypatch):
     )
     with db.connect() as c:
         # Intervalo estrecho [0.19, 0.21] pero la baja real oscila mucho:
-        # casi ninguno cae dentro => cobertura ~0 => crit.
+        # ninguno cae dentro => cobertura 0 => crit.
         for i in range(40):
             real = 0.05 if i % 2 == 0 else 0.40
             _sembrar_par(c, f"X{i}", 100_000.0, real, 0.19, 0.20, 0.21)
     res = comprobar_calibracion_baja()
-    assert res["status"] in {"warn", "crit"}
-    assert res["cobertura"] < 0.65
+    assert res["status"] == "crit"
+    assert res["cobertura"] == 0
     assert alertas, "una calibración degradada debe disparar alerta"
 
 

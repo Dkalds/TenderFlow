@@ -37,7 +37,11 @@ def test_requires_auth(client):
 
 
 def test_dismiss_list_restore_roundtrip(client, api_key):
-    """Descartar, verlo listado y deshacerlo."""
+    """Descartar, verlo listado y deshacerlo.
+
+    El listado va en otra petición a propósito: el descarte vivía en memoria del
+    navegador y recargar devolvía las señales ya triadas.
+    """
     assert client.get("/api/v1/radar/dismissals", headers=_auth(api_key)).json()["ids"] == []
 
     created = client.post(
@@ -96,22 +100,6 @@ def test_dismiss_is_idempotent(client, api_key):
 def test_restore_inexistente_404(client, api_key):
     response = client.delete("/api/v1/radar/dismissals/NO-EXISTE", headers=_auth(api_key))
     assert response.status_code == 404
-
-
-def test_el_triaje_sobrevive_entre_peticiones(client, api_key):
-    """El descarte persiste: es el P0 que este endpoint vino a cerrar.
-
-    Antes vivía en memoria del navegador; recargar devolvía las 24 señales ya
-    triadas. Aquí se comprueba con peticiones independientes.
-    """
-    client.post(
-        "/api/v1/radar/dismissals",
-        json={"id_externo": "LIC-PERSISTE"},
-        headers=_auth(api_key),
-    )
-    for _ in range(3):
-        listed = client.get("/api/v1/radar/dismissals", headers=_auth(api_key))
-        assert listed.json()["ids"] == ["LIC-PERSISTE"]
 
 
 def test_los_descartes_de_distintos_usuarios_no_se_mezclan(client, api_db):

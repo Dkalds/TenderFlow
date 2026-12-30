@@ -308,22 +308,10 @@ def test_criterio_unico_de_precio_al_cien_por_cien_es_valido() -> None:
 # ─── contrato de persistencia ────────────────────────────────────────────────
 
 
-def test_upsert_escribe_las_tres_columnas_y_no_las_nulea_al_reingerir() -> None:
-    """Las tres cuelgan de bloques que desaparecen en fase ADJ/RES.
-
-    Sin COALESCE, la re-ingesta de un expediente adjudicado borraría el dato
-    justo en las filas que el modelo de baja puede usar para entrenar.
-    """
-    from db.upsert import _LIC_COALESCE_UPDATE_FIELDS, _LIC_KEYS, _LIC_UPDATES
-
-    nuevas = ("procedimiento", "tramitacion", "peso_precio_pct")
-
-    assert set(nuevas) <= set(_LIC_KEYS)
-    assert set(nuevas) <= _LIC_COALESCE_UPDATE_FIELDS
-    for columna in nuevas:
-        assert f"{columna}=COALESCE(excluded.{columna}, licitaciones.{columna})" in _LIC_UPDATES
-
-
+# Las tres cuelgan de bloques que desaparecen en fase ADJ/RES: sin COALESCE, la
+# re-ingesta de un expediente adjudicado borraría el dato justo en las filas que el
+# modelo de baja puede usar para entrenar. Lo exige
+# `test_s2_linaje_coalesce.py::test_los_campos_originales_de_coalesce_siguen_protegidos`.
 def test_las_tres_columnas_existen_en_la_tabla_sqlalchemy() -> None:
     """`db/models.py` compila queries: una columna que falte ahí es invisible."""
     from db.models import licitaciones

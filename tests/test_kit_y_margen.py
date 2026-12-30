@@ -218,16 +218,6 @@ class TestMargenImplicito:
 
 
 class TestContratoDeLasFamilias:
-    @pytest.mark.parametrize(
-        "familia",
-        ["price_formula", "required_documents", "rate_cards", "budget_breakdown"],
-    )
-    def test_las_cuatro_familias_nuevas_existen(self, familia: str) -> None:
-        """La métrica de cierre del plan: 13 familias de ficha pasan a 17."""
-        from shared.tender_facts import TenderFactSheet
-
-        assert familia in TenderFactSheet.model_fields
-
     def test_diecisiete_familias(self) -> None:
         from shared.tender_facts import TenderFactSheet
 

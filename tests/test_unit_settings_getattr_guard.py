@@ -23,7 +23,6 @@ que falta, así que hace falta comprobarlo contra la clase real.
 
 from __future__ import annotations
 
-import ast
 import re
 from pathlib import Path
 
@@ -113,13 +112,18 @@ def _referencias() -> dict[str, set[str]]:
     return encontrados
 
 
-def test_ningun_getattr_de_settings_apunta_a_un_campo_inexistente() -> None:
+def _huerfanos(referencias: dict[str, set[str]]) -> dict[str, list[str]]:
+    """Las referencias a nombres que ``Settings`` no declara, con sus ficheros."""
     declarados = _campos_declarados()
-    huerfanos = {
+    return {
         nombre: sorted(ficheros)
-        for nombre, ficheros in _referencias().items()
+        for nombre, ficheros in referencias.items()
         if nombre not in declarados and nombre not in _VESTIGIOS_PERMITIDOS
     }
+
+
+def test_ningun_getattr_de_settings_apunta_a_un_campo_inexistente() -> None:
+    huerfanos = _huerfanos(_referencias())
 
     assert not huerfanos, (
         "Estos getattr(settings, ...) apuntan a campos que Settings no declara, "
@@ -196,18 +200,12 @@ def test_settings_ignora_extras_que_es_lo_que_hace_peligroso_el_getattr() -> Non
 
 def test_el_guard_detecta_un_campo_inexistente() -> None:
     """El guard tiene que fallar con el bug presente, o no vale nada."""
-    declarados = _campos_declarados()
-
-    assert "CAMPO_QUE_NO_EXISTE_JAMAS" not in declarados
-
-    referencias_simuladas = {"CAMPO_QUE_NO_EXISTE_JAMAS": {"api/inventado.py"}}
-    huerfanos = {
-        nombre: sorted(ficheros)
-        for nombre, ficheros in referencias_simuladas.items()
-        if nombre not in declarados and nombre not in _VESTIGIOS_PERMITIDOS
+    referencias_simuladas = {
+        "CAMPO_QUE_NO_EXISTE_JAMAS": {"api/inventado.py"},
+        "FORWARDED_ALLOW_IPS": {"api/middleware.py"},
     }
 
-    assert huerfanos, "El guard no detectaría un campo inexistente"
+    assert _huerfanos(referencias_simuladas) == {"CAMPO_QUE_NO_EXISTE_JAMAS": ["api/inventado.py"]}
 
 
 def test_el_escaner_encuentra_los_getattr_reales() -> None:
@@ -221,12 +219,3 @@ def test_el_escaner_encuentra_los_getattr_reales() -> None:
     assert len(referencias) > 20, f"El escáner solo encontró {len(referencias)} referencias"
     assert "FORWARDED_ALLOW_IPS" in referencias
     assert "api/middleware.py" in referencias["FORWARDED_ALLOW_IPS"]
-
-
-def test_los_ficheros_escaneados_son_python_parseable() -> None:
-    """Descarta que el escáner esté leyendo basura y casando por accidente."""
-    muestra = [r for r in _ficheros_de_produccion() if r.name == "middleware.py"]
-
-    assert muestra, "No se encontró api/middleware.py en el barrido"
-    for ruta in muestra:
-        ast.parse(ruta.read_text(encoding="utf-8"))

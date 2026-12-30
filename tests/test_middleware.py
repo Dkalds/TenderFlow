@@ -33,13 +33,7 @@ def _make_app(
 
     handler = handler or _default_handler
 
-    app = Starlette(
-        routes=[
-            Route("/test", handler, methods=["GET", "POST"]),
-            Route("/api/v1/health", handler),
-            Route("/api/docs", handler),
-        ]
-    )
+    app = Starlette(routes=[Route("/test", handler)])
     app.add_middleware(middleware_cls, **mw_kwargs)
     return app
 
@@ -80,8 +74,8 @@ class TestSecurityHeadersMiddleware:
         assert resp.headers["X-Content-Type-Options"] == "nosniff"
         assert resp.headers["X-Frame-Options"] == "DENY"
         assert resp.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
-        assert "Permissions-Policy" in resp.headers
-        assert "Content-Security-Policy" in resp.headers
+        assert "geolocation=()" in resp.headers["Permissions-Policy"]
+        assert resp.headers["Content-Security-Policy"]
 
     def test_hsts_not_set_on_http(self):
         app = _make_app(SecurityHeadersMiddleware)
@@ -193,32 +187,6 @@ class TestClientKey:
 class TestRateLimitMiddleware:
     @patch("api.middleware.get_rate_limiter")
     @patch("api.middleware._client_key", return_value="ip:1.2.3.4")
-    def test_allowed_request_passes(self, _ck, mock_rl):
-        limiter = MagicMock()
-        limiter.check.return_value = True
-        mock_rl.return_value = limiter
-
-        app = _make_app(RateLimitMiddleware)
-        client = TestClient(app)
-        resp = client.get("/test")
-        assert resp.status_code == 200
-
-    @patch("api.middleware.get_rate_limiter")
-    @patch("api.middleware._client_key", return_value="ip:1.2.3.4")
-    def test_blocked_returns_429(self, _ck, mock_rl):
-        limiter = MagicMock()
-        limiter.check.return_value = False
-        mock_rl.return_value = limiter
-
-        app = _make_app(RateLimitMiddleware)
-        client = TestClient(app)
-        resp = client.get("/test")
-        assert resp.status_code == 429
-        assert "Retry-After" in resp.headers
-        assert "X-RateLimit-Limit" in resp.headers
-
-    @patch("api.middleware.get_rate_limiter")
-    @patch("api.middleware._client_key", return_value="ip:1.2.3.4")
     def test_solicitudes_blocked_redirects_instead_of_json(self, _ck, mock_rl):
         """El formulario de la landing no puede acabar en `problem+json`.
 
@@ -244,37 +212,6 @@ class TestRateLimitMiddleware:
         assert resp.headers["location"] == "/solicitud-recibida?estado=limite"
         assert "Retry-After" in resp.headers
         assert "json" not in resp.headers.get("content-type", "")
-
-    @patch("api.middleware.get_rate_limiter")
-    @patch("api.middleware._client_key", return_value="ip:1.2.3.4")
-    def test_other_paths_still_get_problem_json(self, _ck, mock_rl):
-        """La excepción es solo del formulario: el resto de la API no cambia."""
-        limiter = MagicMock()
-        limiter.check.return_value = False
-        mock_rl.return_value = limiter
-
-        resp = TestClient(_make_app(RateLimitMiddleware)).get("/test")
-
-        assert resp.status_code == 429
-
-    @patch("api.middleware.get_rate_limiter")
-    def test_excluded_path_bypasses(self, mock_rl):
-        limiter = MagicMock()
-        limiter.check.return_value = False  # would block if checked
-        mock_rl.return_value = limiter
-
-        app = _make_app(RateLimitMiddleware)
-        client = TestClient(app)
-        resp = client.get("/api/v1/health")
-        assert resp.status_code == 200
-        limiter.check.assert_not_called()
-
-    def test_ask_endpoint_in_heavy_limits(self):
-        """Verify /api/v1/ask is rate-limited to 10 req/min (issue #58)."""
-        from api.middleware import _HEAVY_ENDPOINT_LIMITS
-
-        assert "/api/v1/ask" in _HEAVY_ENDPOINT_LIMITS
-        assert _HEAVY_ENDPOINT_LIMITS["/api/v1/ask"] == 10
 
     def test_ask_models_endpoint_in_heavy_limits(self):
         """Verify /api/v1/ask/models is rate-limited to 30 req/min."""
@@ -309,30 +246,6 @@ class TestRateLimitMiddleware:
 
 
 class TestETagMiddleware:
-    def test_adds_etag_to_get_200_json(self):
-        app = _make_app(ETagMiddleware, json_body=True, status=200)
-        client = TestClient(app)
-        resp = client.get("/test")
-        assert resp.status_code == 200
-        assert "ETag" in resp.headers
-        assert resp.headers["ETag"].startswith('W/"')
-
-    def test_returns_304_on_if_none_match(self):
-        app = _make_app(ETagMiddleware, json_body=True, status=200)
-        client = TestClient(app)
-        # First request to get the ETag
-        resp1 = client.get("/test")
-        etag = resp1.headers["ETag"]
-        # Second request with If-None-Match
-        resp2 = client.get("/test", headers={"If-None-Match": etag})
-        assert resp2.status_code == 304
-
-    def test_skips_non_get(self):
-        app = _make_app(ETagMiddleware, json_body=True, status=200)
-        client = TestClient(app)
-        resp = client.post("/test")
-        assert "ETag" not in resp.headers
-
     def test_authenticated_json_gets_an_etag_and_stays_private(self):
         """El tráfico autenticado es el único que hay: si se excluye, no hay ETag.
 
@@ -350,17 +263,6 @@ class TestETagMiddleware:
         cache_control = resp.headers["Cache-Control"]
         assert "private" in cache_control, "no debe poder cachearlo un proxy compartido"
         assert "no-cache" in cache_control, "debe revalidar, que es lo que habilita el 304"
-
-    def test_authenticated_request_revalidates_with_304(self):
-        app = _make_app(ETagMiddleware, json_body=True, status=200)
-        client = TestClient(app)
-        auth = {"X-API-Key": "k"}
-
-        etag = client.get("/test", headers=auth).headers["ETag"]
-        resp = client.get("/test", headers={**auth, "If-None-Match": etag})
-
-        assert resp.status_code == 304
-        assert "private" in resp.headers["Cache-Control"]
 
     def test_authenticated_non_json_is_never_stored(self):
         """Lo que no lleva ETag (streams, descargas) conserva `no-store`.

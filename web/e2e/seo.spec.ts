@@ -1,5 +1,6 @@
 // Recorre CU-21 de docs/casos-de-uso.md.
 import { test, expect } from "@playwright/test";
+import { CONTENIDO } from "../src/app/(publico)/_content/landing";
 
 /**
  * Guard de la superficie pública y de SEO.
@@ -291,10 +292,14 @@ test.describe("Superficie pública sin sesión", () => {
     // Sin estos enlaces, los hubs y las fichas solo existen en el sitemap:
     // rastreables, pero sin que nada les transmita autoridad. Es la diferencia
     // entre que Google los encuentre y que lleguen a rankear.
+    // Se acota al bloque: el header también los enlaza, en todas las páginas.
     await page.goto("/");
 
-    await expect(page.locator('a[href="/licitaciones"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/cpv"]').first()).toBeVisible();
+    const explorar = page
+      .locator("main#main-content section")
+      .filter({ has: page.getByRole("heading", { name: CONTENIDO.explorarTitulo }) });
+    await expect(explorar.locator('a[href="/licitaciones"]')).toBeVisible();
+    await expect(explorar.locator('a[href="/cpv"]')).toBeVisible();
   });
 
   test("los indices de la superficie publica no dan error de servidor", async ({ request }) => {

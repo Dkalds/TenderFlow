@@ -260,26 +260,6 @@ def test_apagar_la_cola_por_entorno_devuelve_el_cierre_al_camino_en_linea(monkey
 # ---------------------------------------------------------------------------
 
 
-def test_el_ejecutor_sigue_exigiendo_un_tier_por_paso() -> None:
-    """El test de tiers (``test_s2_step_tiers``) sigue siendo el contrato.
-
-    Se reafirma aquí porque S5.4 metió una comprobación ANTES de ejecutar el
-    paso, y colocarla antes de ``step_tier`` habría dejado correr un paso sin
-    severidad declarada.
-    """
-    with (
-        patch.object(pipeline_cierre, "CANONICAL_STEPS", ["ml_scoring", "paso_sin_tier"]),
-        patch.object(pipeline_pasos_impl, "_run_ml_scoring", MagicMock()),
-        patch.object(pipeline_pasos_impl, "_run_paso_sin_tier", MagicMock(), create=True),
-    ):
-        try:
-            pipeline_cierre._run_post_ingestion_steps()
-        except RuntimeError as exc:
-            assert "sin tier declarado" in str(exc)
-        else:  # pragma: no cover - el fallo es el aserto de abajo
-            raise AssertionError("un paso sin tier debe abortar el cierre")
-
-
 def test_ejecutar_paso_es_el_unico_resolutor_de_implementaciones() -> None:
     """Los dos caminos del cierre resuelven el paso por el mismo sitio."""
     from scheduler.pipeline_runs import ejecutar_paso

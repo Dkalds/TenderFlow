@@ -313,6 +313,7 @@ def test_la_cola_espera_a_que_se_separe_su_candidata() -> None:
     # Se unió a la ficha separada de Marcos, no a la que lo mezclaba.
     assert nif_canonico(empresa_de("L3")) == DNI
     assert empresa_de("L3") != mezclada
+    assert list_reviews() == []
 
 
 def noches_de_reprocesos(n: int, **kw: Any) -> None:
@@ -736,10 +737,3 @@ def test_la_cola_se_recorre_por_paginas_y_por_lo_que_se_hizo() -> None:
     ]
     assert len(set(vistas)) == 4
     assert [r["regla"] for r in list_reviews(estado="unidas")] == ["sin_nif"]
-
-
-def test_tras_separar_la_cola_se_vacia() -> None:
-    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezcla())
-    separar()
-    resolver_cola()
-    assert list_reviews() == []

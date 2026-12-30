@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from api.routes.radar import RadarDismissalBody
 from db import radar_dismissals
+from db.database import connect_read
 
 
 class TestContratoDelDescarte:
@@ -128,7 +129,13 @@ class TestVigenciaEnBaseDeDatos:
         """Deja de aplicar; no desaparece. Es lo que permite auditarlo."""
         _descartar("u1", "EXP-VUELVE", hasta=_iso(-1), accion="silenciar")
         assert radar_dismissals.list_ids(user_id=_uid("u1")) == []
-        # Vuelve a estar vigente si se re-silencia: la fila seguía ahí.
+        with connect_read() as c:
+            (filas,) = c.execute(
+                "SELECT COUNT(*) FROM radar_dismissals WHERE user_id = %s AND id_externo = %s",
+                (_uid("u1"), "EXP-VUELVE"),
+            ).fetchone()
+        assert filas == 1
+        # Y vuelve a estar vigente si se re-silencia.
         _descartar("u1", "EXP-VUELVE", hasta=_iso(10), accion="silenciar")
         assert radar_dismissals.list_ids(user_id=_uid("u1")) == ["EXP-VUELVE"]
 

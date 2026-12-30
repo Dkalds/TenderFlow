@@ -24,6 +24,7 @@ import pytest
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 from starlette.testclient import TestClient
 
+from config import settings
 from db import mcp_oauth
 from db.connection import connect_read
 from db.upsert import Licitacion, upsert_licitaciones
@@ -219,12 +220,6 @@ def test_lista_las_siete_tools_de_solo_lectura(app_cliente: TestClient, token_ad
     assert buscar["inputSchema"]["required"] == ["texto"]
 
 
-def test_cada_tool_publica_su_output_schema(app_cliente: TestClient, token_admin: str) -> None:
-    for t in _tools_list(app_cliente, token_admin):
-        esquema = t["outputSchema"]
-        assert esquema["type"] == "object" and esquema["required"], t["name"]
-
-
 def test_las_salidas_reales_casan_con_su_output_schema(
     app_cliente: TestClient, token_admin: str
 ) -> None:
@@ -242,7 +237,9 @@ def test_las_salidas_reales_casan_con_su_output_schema(
         "ficha_licitacion": {"id_externo": "EXP-SAL-1"},
     }
     esquemas = {t["name"]: t["outputSchema"] for t in _tools_list(app_cliente, token_admin)}
+    assert llamadas.keys() == esquemas.keys()
     for nombre, args in llamadas.items():
+        assert esquemas[nombre]["type"] == "object" and esquemas[nombre]["required"], nombre
         resultado = _llamar(app_cliente, token_admin, nombre, args)
         assert resultado["isError"] is False, (nombre, resultado["content"])
         assert set(esquemas[nombre]["required"]) <= set(resultado["structuredContent"]), nombre
@@ -416,7 +413,12 @@ def test_consultar_sql_solo_plan_devuelve_explain(
     assert datos["n_filas"] >= 1
 
 
-def test_host_interno_de_render_no_da_421_en_metrics(app_cliente: TestClient) -> None:
+def test_metrics_contesta_por_el_host_interno_de_render_y_pide_credencial(
+    app_cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Prometheus scrapea ``tenderflow-mcp:8080/metrics`` por la red privada de Render."""
+    monkeypatch.setattr(settings, "ENV", "prod")
     r = app_cliente.get("/metrics", headers={"Host": "tenderflow-mcp:8080"})
-    assert r.status_code != 421
+    # El 401 con esa cabecera es del propio endpoint: ni 421 por el host ni 404.
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"] == "ApiKey"

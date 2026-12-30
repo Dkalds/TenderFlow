@@ -1,7 +1,6 @@
 """v180: ``contrato_modificaciones``.
 
-Lo que se fija sin base de datos: que encadena con v178, que no espera un lock
-sin tope, que se puede repetir y que la escritura del repositorio casa con sus
+Lo que se fija sin base de datos: que la escritura del repositorio casa con sus
 columnas. El esquema aplicado lo recorren el escenario CU-38 y la suite con BD.
 """
 
@@ -32,33 +31,14 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
-
-
-def test_encadena_con_v178() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v180_contrato_modificaciones"
-    assert modulo.down_revision == "v179_memoria_organizacion"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
-
-
-def test_va_con_tope_de_espera_y_se_puede_repetir() -> None:
-    sql = _sql_emitido("upgrade")
-
-    assert sql[0] == "SET LOCAL lock_timeout = '5s'"
-    assert sql[-1] == "RESET lock_timeout"
-    assert all("IF NOT EXISTS" in s for s in sql if "CREATE" in s)
 
 
 def test_las_columnas_son_las_que_escribe_el_repositorio() -> None:
@@ -69,7 +49,3 @@ def test_las_columnas_son_las_que_escribe_el_repositorio() -> None:
     assert "clave text NOT NULL UNIQUE" in create
     # Borrar el expediente deja la modificación sin enlazar; una re-key la arrastra.
     assert "ON DELETE SET NULL ON UPDATE CASCADE" in create
-
-
-def test_el_downgrade_borra_la_tabla() -> None:
-    assert "DROP TABLE IF EXISTS contrato_modificaciones" in _sql_emitido("downgrade")

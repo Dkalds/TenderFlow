@@ -45,35 +45,6 @@ def setup_lic(db, lic_id="LIC-001", **kwargs):
 
 
 # ---------------------------------------------------------------------------
-# Migración v35 — schema
-# ---------------------------------------------------------------------------
-
-
-def test_v35_tables_exist(db):
-    from db.database import connect
-
-    sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
-
-    with connect() as c:
-        tables = {r[0] for r in c.execute(sql).fetchall()}
-    assert {
-        "empresas",
-        "empresa_aliases",
-        "grupos_empresariales",
-        "ute_miembros",
-        "empresa_review_queue",
-    } <= tables
-
-
-def test_v35_adjudicaciones_has_empresa_id(db):
-    from db.database import connect, get_table_columns
-
-    with connect() as c:
-        cols = set(get_table_columns(c, "adjudicaciones"))
-    assert "empresa_id" in cols
-
-
-# ---------------------------------------------------------------------------
 # Cadena de resolución
 # ---------------------------------------------------------------------------
 

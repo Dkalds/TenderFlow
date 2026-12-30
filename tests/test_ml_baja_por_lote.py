@@ -294,8 +294,8 @@ def test_metricas_recomienda_sustituir_solo_si_el_delta_supera_su_ruido():
     ruidoso = _metricas(
         [(0.2, 0.2 + rng.uniform(-0.1, 0.1), 0.2 + rng.uniform(-0.1, 0.1)) for _ in range(40)]
     )
-    if ruidoso["delta_mae_p50"] < 0:
-        assert ruidoso["recomendacion"] == "mantener_agregado"
+    assert ruidoso["delta_mae_p50"] < 0
+    assert ruidoso["recomendacion"] == "mantener_agregado"
 
 
 def test_metricas_con_pocos_pares_no_recomienda_nada():

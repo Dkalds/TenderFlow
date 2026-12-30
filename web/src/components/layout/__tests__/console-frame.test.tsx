@@ -3,12 +3,10 @@
  *
  * Desde la retirada del cromo heredado (2026-08, con los 14 espacios
  * construidos) el marco monta una única superficie: rail + barra de ámbito +
- * shell, sin depender de la ruta. Estos tests fijan que ninguna banda del
- * cromo viejo (KPI bar / breadcrumb / pestañas) reaparezca, que en móvil la
- * barra superior del rail quede encima del contenido y no a su lado, la
- * inferior debajo y en el flujo, y que el
- * marco mida la pantalla para que `#main-content` se quede con lo que deja el
- * cromo.
+ * shell, sin depender de la ruta. Estos tests fijan que en móvil la barra
+ * superior del rail quede encima del contenido y no a su lado, la inferior
+ * debajo y en el flujo, y que el marco mida la pantalla para que
+ * `#main-content` se quede con lo que deja el cromo.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
@@ -51,17 +49,6 @@ describe("ConsoleFrame", () => {
     expect(screen.getByTestId("scope-bar")).toBeInTheDocument();
     expect(screen.getByTestId("shell")).toBeInTheDocument();
     expect(screen.getByText("contenido")).toBeInTheDocument();
-  });
-
-  it("no pinta ninguna banda del cromo heredado", () => {
-    render(
-      <ConsoleFrame>
-        <p>contenido</p>
-      </ConsoleFrame>,
-    );
-    expect(screen.queryByTestId("kpi-bar")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("breadcrumb")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("page-tabs")).not.toBeInTheDocument();
   });
 });
 

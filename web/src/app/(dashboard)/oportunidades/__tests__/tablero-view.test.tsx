@@ -7,12 +7,15 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { toast } from "@/lib/toast";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 import { DialogoCierreTablero } from "../_components/dialogo-cierre";
 import TableroView from "../_components/tablero-view";
+import { useTablero } from "../_hooks/use-tablero";
 import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
@@ -48,9 +51,10 @@ function oportunidad(id: number, titulo: string) {
   };
 }
 
-function servir(listado: { items: unknown[]; total: number }) {
+function servir(listado: { items: unknown[]; total: number }, alMover?: () => Promise<Response>) {
   const fetchMock = vi.fn((...call: unknown[]) => {
     const url = callUrl(call);
+    if (alMover && callMethod(call) === "PATCH") return alMover();
     if (url.startsWith("/api/v1/pursuits/metrics")) {
       return Promise.resolve(
         jsonResponse({
@@ -79,8 +83,23 @@ function peticionesDelListado(fetchMock: ReturnType<typeof servir>): URLSearchPa
     .map((call) => new URL(callUrl(call), "http://x").searchParams);
 }
 
+function patches(fetchMock: ReturnType<typeof servir>) {
+  return fetchMock.mock.calls.filter((call) => callMethod(call) === "PATCH");
+}
+
+/** Arrastra una tarjeta a una fase; `aceptada` es si la fase la deja soltar. */
+async function arrastrar(titulo: string, fase: string) {
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+  fireEvent.dragStart((await screen.findByText(titulo)).closest("article")!, { dataTransfer });
+  const zona = screen.getByRole("region", { name: fase }).lastElementChild!;
+  // `fireEvent` devuelve `false` cuando el manejador llama a `preventDefault`.
+  const aceptada = !fireEvent.dragOver(zona, { dataTransfer });
+  fireEvent.drop(zona, { dataTransfer });
+  return { aceptada };
+}
+
 function montar(filtros: FiltrosTablero, onLimpiar = vi.fn(), onCambiar = vi.fn()) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = crearQueryClientDePrueba();
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -93,6 +112,7 @@ function montar(filtros: FiltrosTablero, onLimpiar = vi.fn(), onCambiar = vi.fn(
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -223,6 +243,69 @@ describe("TableroView", () => {
     fireEvent.drop(carril, { dataTransfer });
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("soltar una tarjeta en la fase siguiente manda el estado con la versión que se veía", async () => {
+    const fetchMock = servir({ items: [oportunidad(1, "Abierta")], total: 1 }, () =>
+      Promise.resolve(jsonResponse({ ...oportunidad(1, "Abierta"), status: "qualifying", version: 2 })),
+    );
+    montar(FILTROS_VACIOS);
+    await arrastrar("Abierta", "En cualificación");
+
+    await waitFor(() => expect(patches(fetchMock)).toHaveLength(1));
+    expect(callUrl(patches(fetchMock)[0])).toBe("/api/v1/pursuits/1?organization_id=7");
+    expect(JSON.parse((patches(fetchMock)[0][1] as RequestInit).body as string)).toEqual({
+      status: "qualifying",
+      expected_version: 1,
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«Abierta» pasa a En cualificación"));
+  });
+
+  it("si otra persona la movió antes, la tarjeta vuelve a su fase y se dice por qué", async () => {
+    let responder: (respuesta: Response) => void = () => {};
+    servir({ items: [oportunidad(1, "Abierta")], total: 1 }, () => new Promise((resolve) => (responder = resolve)));
+    montar(FILTROS_VACIOS);
+    await arrastrar("Abierta", "En cualificación");
+
+    // Se pinta en su fase nueva sin esperar al servidor…
+    const fase = (nombre: string) => within(screen.getByRole("region", { name: nombre }));
+    expect(await fase("En cualificación").findByText("Abierta")).toBeInTheDocument();
+
+    // …y el 409 la devuelve.
+    responder(jsonResponse({ detail: "version conflict" }, 409));
+    expect(await fase("Identificada").findByText("Abierta")).toBeInTheDocument();
+    expect(fase("En cualificación").queryByText("Abierta")).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      "No se pudo mover la oportunidad",
+      expect.objectContaining({ description: expect.stringContaining("Alguien del equipo la movió") }),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("una fase a la que el flujo no deja saltar no acepta la tarjeta", async () => {
+    const fetchMock = servir({ items: [oportunidad(1, "Abierta")], total: 1 });
+    montar(FILTROS_VACIOS);
+    // Sin `preventDefault` en el `dragover` el navegador no llega a soltar.
+    expect(await arrastrar("Abierta", "Presentada")).toEqual({ aceptada: false });
+
+    expect(within(screen.getByRole("region", { name: "Identificada" })).getByText("Abierta")).toBeInTheDocument();
+    expect(patches(fetchMock)).toHaveLength(0);
+  });
+
+  it("el movimiento prohibido que llegue al hook se explica y no se envía", async () => {
+    const fetchMock = servir({ items: [], total: 0 });
+    const client = crearQueryClientDePrueba();
+    const { result } = renderHook(() => useTablero(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+
+    // Con espera: la mutación llama a `fetch` después, y sin ella el recuento de abajo siempre da cero.
+    await act(async () => result.current.moverA(oportunidad(1, "Abierta") as unknown as Pursuit, "submitted"));
+
+    expect(toast.warning).toHaveBeenCalledWith("«Abierta» no puede pasar a Presentada", {
+      description: "Desde «Identificada» solo se avanza a «En cualificación» o se retira.",
+    });
+    expect(patches(fetchMock)).toHaveLength(0);
   });
 
   it("en móvil se ve una fase cada vez, y arranca en la primera que tiene algo", async () => {

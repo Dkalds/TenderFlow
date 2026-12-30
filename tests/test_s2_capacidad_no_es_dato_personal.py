@@ -6,14 +6,18 @@ pertenecen a la organización: exportarlos con la cuenta de un empleado sería
 entregarle información de su empresa, y borrarlos al borrar su cuenta dejaría
 al resto del equipo sin el dato con el que se contrastan los pliegos.
 
-El test se escribe contra el **código** de ``services/gdpr.py`` y no contra una
-BD sembrada a propósito: lo que hay que impedir es que alguien añada mañana la
-línea que exporta o borra estas tablas, y eso se ve leyendo qué toca el módulo.
+Los tests que leen el **código** de ``services/gdpr.py`` impiden que alguien
+añada ahí la línea que exporta o borra estas tablas. El último ejecuta el export
+y el borrado contra la BD: es el que ve un ``DELETE`` añadido más abajo, en un
+repositorio al que ese servicio llama.
 """
 
 from __future__ import annotations
 
 import inspect
+import json
+from pathlib import Path
+from types import ModuleType
 
 import services.gdpr as gdpr
 
@@ -26,6 +30,8 @@ _TABLAS_CORPORATIVAS = (
     "organization_team_profiles",
     "organization_nifs",
 )
+
+_NIF = "B12345674"  # pragma: allowlist secret
 
 
 def test_el_servicio_gdpr_no_alcanza_las_tablas_de_capacidad() -> None:
@@ -53,7 +59,47 @@ def test_la_anonimizacion_no_toca_el_perfil_de_la_organizacion() -> None:
     assert "remove_memberships_for_user" in fuente
 
 
-def test_ningun_repositorio_de_capacidad_esta_importado_en_gdpr() -> None:
-    fuente = inspect.getsource(gdpr)
-    assert "organization_capabilities" not in fuente
-    assert "organization_nifs" not in fuente
+def test_la_capacidad_no_sale_en_el_export_y_sobrevive_al_borrado_de_quien_la_declaro(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
+    from db.repositories.organization_nifs import OrganizationNifRepository
+    from db.repositories.organizations import OrganizationRepository
+    from db.users import create_user
+    from shared.identity import user_key_from_email
+
+    email = "duena@example.com"
+    duena = create_user(email=email, password_hash="test-hash")  # pragma: allowlist secret
+    organizaciones = OrganizationRepository()
+    org = int(organizaciones.create_organization("Consultora", duena)["id"])
+    nifs, capacidad = OrganizationNifRepository(), OrganizationCapabilitiesRepository()
+    nifs.replace_all(org, nifs=[{"nif": _NIF, "principal": True}], actor_user_id=duena)
+    capacidad.replace(
+        org,
+        certificaciones=[{"nombre": "ISO-DE-LA-EMPRESA"}],
+        facturacion=[{"ejercicio": 2025, "importe_eur": 7_654_321}],
+        referencias=[{"organo": "ORGANO-DE-REFERENCIA", "anio": 2025}],
+        perfiles_equipo=[{"rol": "ROL-DE-PLANTILLA", "anios": 5, "cantidad": 2}],
+    )
+    antes = capacidad.get(org)
+    assert all(antes.values())
+
+    export = json.dumps(
+        [gdpr.export_collaboration_data(duena), gdpr.export_account_data(duena)], default=str
+    )
+    # Es el export de verdad, no uno vacío: la membresía sí es suya.
+    assert "Consultora" in export
+    for corporativo in (
+        _NIF,
+        "ISO-DE-LA-EMPRESA",
+        "7654321",
+        "ORGANO-DE-REFERENCIA",
+        "ROL-DE-PLANTILLA",
+    ):
+        assert corporativo not in export
+
+    gdpr.anonymize_user_data(user_key_from_email(email, duena), user_id=duena)
+
+    assert organizaciones.export_memberships_for_user(duena) == []
+    assert nifs.nifs(org) == [_NIF]
+    assert capacidad.get(org) == antes

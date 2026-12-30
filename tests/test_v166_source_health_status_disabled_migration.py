@@ -32,12 +32,6 @@ def _sql_emitido(funcion: str) -> list[str]:
     return emitido
 
 
-def test_encadena_con_v165() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v166_source_health_status_disabled"
-    assert modulo.down_revision == "v165_user_id_fase3_tanda3"
-
-
 def test_admite_el_estado_que_escriben_los_conectores_y_lee_el_healthcheck() -> None:
     from scheduler.healthcheck import ESTADO_FUENTE_APAGADA
     from scraper.connectors.base import SOURCE_STATUS_DISABLED
@@ -47,12 +41,6 @@ def test_admite_el_estado_que_escriben_los_conectores_y_lee_el_healthcheck() -> 
     assert ESTADO_FUENTE_APAGADA in estados
     upgrade = _sql_emitido("upgrade")[-1]
     assert "status IN ('running','success','partial','failed','disabled')" in upgrade
-
-
-def test_el_downgrade_borra_las_filas_disabled_antes_de_estrechar() -> None:
-    emitido = _sql_emitido("downgrade")
-    assert emitido[0] == "DELETE FROM source_ingestion_health WHERE status = 'disabled'"
-    assert "status IN ('running','success','partial','failed'))" in emitido[-1]
 
 
 def test_una_fuente_apagada_queda_escrita_y_el_healthcheck_la_ve_apagada(tmp_db) -> None:

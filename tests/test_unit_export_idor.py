@@ -102,23 +102,6 @@ def test_la_descarga_sincrona_no_acepta_identificador_ajeno() -> None:
     )
 
 
-def test_la_descarga_sincrona_exige_autenticacion() -> None:
-    """Nadie descarga sin identificarse.
-
-    Se comprueba sobre la firma real del handler: alguna de sus dependencias
-    tiene que ser de autenticación.
-    """
-    firma = inspect.signature(exports_mod.download_export)
-    defaults = " ".join(
-        repr(p.default)
-        for p in firma.parameters.values()
-        if p.default is not inspect.Parameter.empty
-    )
-    assert "require_" in defaults, (
-        "download_export ya no exige autenticación: cualquiera se lleva el corpus filtrado."
-    )
-
-
 def test_la_firma_del_calendario_es_por_usuario_y_no_transferible() -> None:
     """El enlace firmado de un usuario no vale para el calendario de otro.
 

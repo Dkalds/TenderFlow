@@ -53,14 +53,6 @@ def test_flush_writes_to_postgres():
     assert pg.call_args.args[0][0]["event_type"] == "test_event"
 
 
-def test_flush_swallows_backend_errors():
-    """Nunca debe propagar: es el contrato que permite llamarla desde atexit."""
-    ops_events.record_event("test_event")
-
-    with patch.object(ops_events, "_flush_postgres", side_effect=RuntimeError("db down")):
-        ops_events.flush_events()  # no debe lanzar
-
-
 def test_flush_empty_buffer_is_noop():
     with patch.object(ops_events, "_flush_postgres") as pg:
         ops_events.flush_events()
@@ -97,7 +89,7 @@ def test_la_conexion_propia_lleva_la_ca_de_la_conexion_del_pool(monkeypatch):
 
 
 def test_un_flush_fallido_deja_rastro_en_el_log_una_vez(monkeypatch):
-    """Tragar el error es el contrato; tragarlo en silencio es lo que dejó la
+    """Tragar el error es el contrato (se llama desde atexit); tragarlo en silencio es lo que dejó la
     tabla vacía meses sin que nadie lo viera. Se avisa la primera vez por
     proceso, no en cada commit."""
     from unittest.mock import MagicMock

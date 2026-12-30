@@ -106,23 +106,6 @@ def test_rutas_de_fichero_citadas_existen(rel: str) -> None:
     assert not faltantes, f"{rel} cita rutas de fichero que no existen: {faltantes}"
 
 
-@pytest.mark.parametrize("rel", DOCS_VERIFICADOS)
-def test_enlaces_markdown_resuelven(rel: str) -> None:
-    doc = ROOT / rel
-    base = doc.parent
-    texto = doc.read_text(encoding="utf-8")
-
-    rotos: list[str] = []
-    for target in sorted(set(LINK_TARGET.findall(texto))):
-        target = target.split("#")[0]
-        if not target or target.startswith(("http", "mailto:")) or "*" in target:
-            continue
-        if not (base / target).exists():
-            rotos.append(target)
-
-    assert not rotos, f"{rel} tiene enlaces rotos: {rotos}"
-
-
 _FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", re.S | re.M)
 _CODE_SPAN = re.compile(r"`[^`\n]*`")
 # Destino de un enlace Markdown. Admite paréntesis balanceados (las rutas de
@@ -131,13 +114,12 @@ _ENLACE = re.compile(r"\]\(<?((?:[^()\s<>]|\([^()\s]*\))+)>?\)")
 
 
 def test_enlaces_de_todo_docs_resuelven() -> None:
-    """`test_enlaces_markdown_resuelven` solo recorre los siete documentos de
-    `DOCS_VERIFICADOS`. Los demás se rompían sin que nada lo notase al mover o
-    borrar un documento (54 enlaces rotos a la vez). Cubre todo lo que
+    """Los enlaces se rompían sin que nada lo notase al mover o borrar un
+    documento (54 a la vez). Cubre el `README.md` de la raíz y todo lo que
     `docs_markdown()` considera documentación; los ejemplos dentro de bloques de
     código no cuentan."""
     rotos: list[str] = []
-    for doc in docs_markdown():
+    for doc in [ROOT / "README.md", *docs_markdown()]:
         texto = _CODE_SPAN.sub("", _FENCE.sub("", doc.read_text(encoding="utf-8")))
         for target in sorted(set(_ENLACE.findall(texto))):
             target = unquote(target.split("#")[0])
@@ -146,7 +128,7 @@ def test_enlaces_de_todo_docs_resuelven() -> None:
             if not (doc.parent / target).exists():
                 rotos.append(f"{doc.relative_to(ROOT).as_posix()} → {target}")
 
-    assert not rotos, "enlaces Markdown rotos en docs/:\n" + "\n".join(rotos)
+    assert not rotos, "enlaces Markdown rotos:\n" + "\n".join(rotos)
 
 
 def test_la_nota_de_inicio_enlaza_cada_documento_de_primer_nivel() -> None:

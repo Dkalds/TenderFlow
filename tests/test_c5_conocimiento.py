@@ -14,8 +14,10 @@ Cuatro huecos que el plan complementario mide:
 
 from __future__ import annotations
 
-import inspect
+import json
+from collections.abc import Iterator
 from typing import Any, ClassVar
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -227,39 +229,92 @@ class TestValidacionDeCitas:
             SIN_RESPALDO
         ]
 
-    def test_no_se_reescribe_la_respuesta(self) -> None:
-        """Borrar una cita inventada dejaría la afirmación con aspecto de fundada."""
-        import services.rag.citas as mod
 
-        fuente = inspect.getsource(mod)
-        assert "def evento_sources" in fuente
-        assert "sub(" not in fuente.split("def evento_sources")[1], (
-            "el módulo no debe reescribir el texto de la respuesta"
+@pytest.fixture
+def preguntar(api_db: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """``preguntar(tokens, **cuerpo)``: los eventos SSE de una pregunta a ``/ask``.
+
+    ``tokens`` es lo que el proveedor escribiría; ``preguntar.llamadas`` cuenta
+    cuántas veces se le llamó de verdad. La caché de respuestas empieza vacía.
+    """
+    from fastapi.testclient import TestClient
+
+    from api.app import app
+    from shared.cache import LLM_NAMESPACE, get_cache, reset_cache
+    from tests.claves import clave_de_prueba
+
+    get_cache(LLM_NAMESPACE).clear()
+    reset_cache(LLM_NAMESPACE)
+    monkeypatch.setattr("api.routes._ask_contexto._retrieve_docs", lambda *_a, **_k: [])
+    cliente = TestClient(app)
+    cliente.headers["X-API-Key"] = clave_de_prueba("c5-ask", scopes="ask:read,licitaciones:read")
+
+    def _preguntar(tokens: list[str], **cuerpo: Any) -> list[dict[str, Any]]:
+        def _proveedor(*_args: Any, **_kwargs: Any) -> Iterator[str]:
+            _preguntar.llamadas += 1
+            yield from tokens
+
+        monkeypatch.setattr("llm.client.stream_llm_response", _proveedor)
+        respuesta = cliente.post(
+            "/api/v1/ask", json={"question": "¿Cuántas licitaciones de SAP hay?", **cuerpo}
         )
+        assert respuesta.status_code == 200, respuesta.text
+        return [
+            json.loads(linea.removeprefix("data: "))
+            for linea in respuesta.text.splitlines()
+            if linea.startswith("data: {")
+        ]
+
+    _preguntar.llamadas = 0
+    yield _preguntar
+    get_cache(LLM_NAMESPACE).clear()
+    reset_cache(LLM_NAMESPACE)
 
 
 class TestCitasEnLaRuta:
-    """C5.3 — el evento es aditivo al stream y solo en modo licitación."""
+    """C5.3 — el evento es aditivo al stream y solo si se pregunta por expedientes."""
 
-    def test_el_stream_admite_un_evento_de_cierre(self) -> None:
-        import api.routes.ask as mod
+    CONTEXTO: ClassVar[dict[str, Any]] = {
+        "detail": {"titulo": "Implantación SAP", "organo_contratacion": "AEAT", "estado": "PUB"},
+        "documentos": [{"tipo": "legal", "filename": "PCAP.pdf", "status": "extracted"}],
+        "chunks": [
+            {
+                "documento_id": 1,
+                "tipo": "legal",
+                "filename": "PCAP.pdf",
+                "chunk_index": 0,
+                "texto": "la solvencia técnica exigida es ISO 9001",
+            }
+        ],
+        "has_pliego_text": True,
+        "truncated": False,
+    }
 
-        assert "post_event" in inspect.signature(mod._stream_sse).parameters
+    def test_una_pregunta_general_no_emite_sources(self, preguntar) -> None:
+        eventos = preguntar(["Hay doce."])
+        assert {"text": "Hay doce."} in eventos
+        assert not [e for e in eventos if "sources" in e or "sin_fuentes" in e]
 
-    def test_solo_se_emite_en_modo_licitacion(self) -> None:
-        import api.routes.ask as mod
-
-        fuente = inspect.getsource(mod._stream_ask)
-        # F2.8: la pregunta cruzada también cita pliegos; el modo general no.
-        assert 'if mode in ("licitacion", "comparacion"):' in fuente
-
-    def test_una_respuesta_degradada_no_emite_sources(self) -> None:
+    def test_una_respuesta_degradada_no_emite_sources(self, preguntar, monkeypatch) -> None:
         """No hay respuesta que citar: `sin_fuentes` ahí sería una afirmación falsa."""
-        import api.routes.ask as mod
+        monkeypatch.setattr(
+            "services.rag.context.build_licitacion_context", lambda *_a, **_k: self.CONTEXTO
+        )
 
-        fuente = inspect.getsource(mod._stream_sse)
-        cuerpo_degradado = fuente.split('if kind == "degraded":')[1]
-        assert "post_event" not in cuerpo_degradado
+        degradada = preguntar([], id_externo="EXP-1")
+        assert [e["reason"] for e in degradada if e.get("degraded")] == ["empty_response"]
+        assert not [e for e in degradada if "sources" in e or "sin_fuentes" in e]
+
+        # El mismo expediente con respuesta sí lo emite: el evento existe y se vería.
+        assert [e for e in preguntar(["Es una licitación."], id_externo="EXP-1") if "sources" in e]
+
+    def test_una_comparacion_de_expedientes_tambien_cita(self, preguntar, monkeypatch) -> None:
+        monkeypatch.setattr(
+            "services.rag.context.build_licitacion_context", lambda *_a, **_k: self.CONTEXTO
+        )
+
+        eventos = preguntar(["Son dos licitaciones."], ids_externos=["EXP-1", "EXP-2"])
+        assert [e for e in eventos if "sources" in e]
 
 
 class TestPaginaDelChunk:
@@ -304,66 +359,76 @@ class TestPaginaDelChunk:
 class TestVersionDeEmbeddings:
     """C5.7 — `EMBEDDING_VERSION` deja de ser una variable que nadie lee."""
 
-    def test_el_job_escribe_la_version(self) -> None:
-        import scheduler.jobs.documentos_embeddings as mod
-
-        fuente = inspect.getsource(mod._embeber)
-        assert "embedding_version=settings.EMBEDDING_VERSION" in fuente
-
-    def test_el_retrieval_pide_la_version_vigente(self) -> None:
-        import services.rag.context as mod
-
-        fuente = inspect.getsource(mod._select_chunks_pgvector)
-        assert "embedding_version=settings.EMBEDDING_VERSION" in fuente
-
-    def test_la_busqueda_cae_a_la_version_anterior(self) -> None:
-        """Filtrar sin caída deja sin retrieval a todo el corpus durante la migración."""
+    @pytest.fixture
+    def dos_versiones(self, tmp_db) -> Any:
+        """Un expediente a medio re-embeber: el documento en ``v1`` es el más cercano."""
+        from db.database import DocumentoReferencia
         from db.repositories.documentos import DocumentosRepository
+        from tests.escenarios import sembrar_licitacion
 
-        fuente = inspect.getsource(DocumentosRepository.search_chunks_by_embedding)
-        assert "if filas:" in fuente
-        assert "return filas" in fuente
+        sembrar_licitacion("EXP-VERSION", "Servicio")
+        repo = DocumentosRepository()
+        for tipo, version, vector in (
+            ("legal", "v1", [1.0] + [0.0] * 383),
+            ("technical", "v2", [0.0, 1.0] + [0.0] * 382),
+        ):
+            repo.upsert_meta(
+                "EXP-VERSION", [DocumentoReferencia(tipo=tipo, uri=f"https://x.test/{tipo}.pdf")]
+            )
+            [doc] = repo.list_pendientes()
+            repo.mark_downloaded(
+                doc["id"],
+                filename="p.pdf",
+                content_type="application/pdf",
+                size_bytes=1,
+                sha256="h",
+            )
+            repo.mark_extracted(doc["id"], texto=version, sha256="h")
+            repo.replace_chunks(doc["id"], [f"texto {version}"])
+            repo.guardar_vectores(doc["id"], [vector], embedding_version=version)
 
-    def test_nunca_se_mezclan_dos_versiones_en_la_misma_consulta(self) -> None:
-        """Dos modelos no comparten geometría: el orden no significaría nada."""
-        from db.repositories.documentos import DocumentosRepository
+        def buscar(version: str) -> list[str]:
+            filas = repo.search_chunks_by_embedding(
+                "EXP-VERSION", [1.0] + [0.0] * 383, embedding_version=version
+            )
+            return [str(f["texto"]) for f in filas]
 
-        fuente = inspect.getsource(DocumentosRepository.search_chunks_by_embedding)
-        assert "OR {_VERSION_VECTOR_SQL}" not in fuente
-        assert "IN (" not in fuente
+        return buscar
 
-    def test_el_reembedding_va_detras_de_los_documentos_sin_indice(self) -> None:
+    def test_los_nuevos_van_antes_que_el_reembedding_y_todos_con_la_version_vigente(
+        self, monkeypatch
+    ) -> None:
+        import numpy as np
+
         import scheduler.jobs.documentos_embeddings as mod
+        from config.settings import settings
 
-        fuente = inspect.getsource(mod._run_embed_phase)
-        pos_nuevos = fuente.index("_embeber_documentos(repo, candidatos")
-        pos_obsoletos = fuente.index("_embeber_documentos(repo, obsoletos")
-        assert pos_nuevos < pos_obsoletos
+        repo = MagicMock()
+        repo.list_chunks_sin_vector.return_value = [{"id": 1, "licitacion_id": "EXP-1"}]
+        repo.documentos_con_embedding_obsoleto.return_value = [{"id": 2, "licitacion_id": "EXP-2"}]
+        repo.textos_de_chunks.return_value = ["palabra"]
+        repo.guardar_vectores.side_effect = lambda _id, vectores, **_k: len(vectores)
+        monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", lambda: repo)
+        monkeypatch.setattr("services.embeddings.embeddings_available", lambda: True)
+        monkeypatch.setattr(
+            "services.embeddings.encode_texts", lambda textos: np.zeros((len(textos), 384))
+        )
+        monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v-prueba")
 
-    def test_el_historico_no_se_rellena_con_la_version_de_hoy(self) -> None:
-        """Rellenarlo afirmaría de qué modelo salió, que es lo que no consta."""
-        from pathlib import Path
+        assert mod._run_embed_phase()["reembebidos"] == 1
 
-        migracion = (
-            Path(__file__).resolve().parent.parent
-            / "db"
-            / "alembic"
-            / "versions"
-            / "v120_documento_chunks_version_pagina.py"
-        ).read_text(encoding="utf-8")
-        assert "UPDATE documento_chunks" not in migracion
-
-    def test_la_variable_ya_no_es_letra_muerta(self) -> None:
-        """El hecho 6 del plan, convertido en gate."""
-        from pathlib import Path
-
-        raiz = Path(__file__).resolve().parent.parent
-        usos = [
-            ruta
-            for ruta in (*raiz.glob("services/**/*.py"), *raiz.glob("scheduler/**/*.py"))
-            if "EMBEDDING_VERSION" in ruta.read_text(encoding="utf-8")
+        guardados = [
+            (c.args[0], c.kwargs["embedding_version"]) for c in repo.guardar_vectores.call_args_list
         ]
-        assert usos, "config/settings.py no puede declarar variables que nadie lee"
+        assert guardados == [(1, "v-prueba"), (2, "v-prueba")]
+
+    def test_solo_se_busca_en_la_version_vigente(self, dos_versiones) -> None:
+        """Dos modelos no comparten geometría: el orden no significaría nada."""
+        assert dos_versiones("v2") == ["texto v2"]
+
+    def test_la_busqueda_cae_a_la_version_anterior(self, dos_versiones) -> None:
+        """Filtrar sin caída deja sin retrieval a todo el corpus durante la migración."""
+        assert dos_versiones("v3")
 
 
 class TestCacheDeRespuestas:
@@ -428,44 +493,47 @@ class TestCacheDeRespuestas:
         dos = [{"id_externo": "EXP-1", "chunks": [{"documento_id": 1, "chunk_index": 4}]}]
         assert _huella_contexto("q", [], uno) != _huella_contexto("q", [], dos)
 
-    def test_force_salta_la_cache(self) -> None:
-        import api.routes.ask as mod
+    def test_la_misma_pregunta_se_paga_una_vez_salvo_con_force(self, preguntar) -> None:
+        """Un hit sin su miss no permite calcular la ratio: se cuentan los dos."""
+        from observability.runtime_metrics import llm_cache_hit_total
 
-        assert "force" in mod.AskRequest.model_fields
-        assert "not request.force" in inspect.getsource(mod._stream_ask)
+        def cuenta() -> list[float]:
+            return [
+                llm_cache_hit_total.labels(modo="general", resultado=r)._value.get()
+                for r in ("miss", "hit")
+            ]
 
-    def test_no_se_cachea_una_respuesta_degradada(self) -> None:
+        antes = cuenta()
+        for _ in range(2):
+            assert {"text": "Hay doce."} in preguntar(["Hay doce."])
+        assert preguntar.llamadas == 1
+        assert [d - a for a, d in zip(antes, cuenta(), strict=True)] == [1, 1]
+
+        assert {"text": "Hay trece."} in preguntar(["Hay trece."], force=True)
+        assert preguntar.llamadas == 2
+
+    def test_no_se_cachea_una_respuesta_degradada(self, preguntar) -> None:
         """Cachearla la convertiría en la respuesta oficial durante 24 h."""
-        import api.routes.ask as mod
-
-        fuente = inspect.getsource(mod._stream_ask)
-        assert 'texto = "".join(partes).strip()' in fuente
-        assert "if texto:" in fuente
+        assert [e for e in preguntar([]) if e.get("degraded")]
+        assert {"text": "Hay doce."} in preguntar(["Hay doce."])
+        assert preguntar.llamadas == 2
 
     def test_el_ttl_es_de_un_dia(self) -> None:
         from shared.cache import LLM_CACHE_TTL_SECONDS
 
         assert LLM_CACHE_TTL_SECONDS == 24 * 3600
 
-    def test_la_metrica_cuenta_hit_y_miss(self) -> None:
-        """Un hit sin su miss no permite calcular la ratio, que es la métrica."""
-        from observability.runtime_metrics import llm_cache_hit_total
-
-        assert llm_cache_hit_total is not None
-        fuente = inspect.getsource(__import__("api.routes.ask", fromlist=["x"]))
-        assert 'resultado=("hit" if cacheado is not None else "miss")' in fuente
-
 
 class TestFeedbackDelAsistente:
     """C5.4 — el voto deja de morir como evento de telemetría."""
 
-    def test_el_hash_lleva_sal_del_servidor(self) -> None:
-        """Sin sal, «¿cuál es el plazo?» se revierte con un diccionario."""
-        import db.repositories.asistente_feedback as mod
+    @staticmethod
+    def _votar(pregunta: str, *, opt_in: bool, user_id: int | None = None) -> None:
+        from db.repositories.asistente_feedback import registrar
 
-        fuente = inspect.getsource(mod.hash_pregunta)
-        assert "hmac.new" in fuente
-        assert "SIGNING_KEY" in fuente
+        assert registrar(
+            pregunta=pregunta, modo="pregunta", voto="no", texto_opt_in=opt_in, user_id=user_id
+        )
 
     def test_el_hash_normaliza_espacios_y_mayusculas(self) -> None:
         from db.repositories.asistente_feedback import hash_pregunta
@@ -497,41 +565,59 @@ class TestFeedbackDelAsistente:
         assert "otro" in MOTIVOS
         assert len(MOTIVOS) <= 8
 
-    def test_el_texto_solo_con_opt_in(self) -> None:
-        import db.repositories.asistente_feedback as mod
+    def test_el_texto_solo_con_opt_in(self, tmp_db) -> None:
+        from db.database import connect
+        from db.repositories.asistente_feedback import MAX_PREGUNTA
 
-        fuente = inspect.getsource(mod.registrar)
-        assert "if texto_opt_in else None" in fuente
+        self._votar("¿cuál es el plazo?", opt_in=False)
+        self._votar("x" * (MAX_PREGUNTA + 1), opt_in=True)
 
-    @pytest.mark.parametrize(
-        "ruta",
-        [
-            "/api/v1/feedback/asistente",
-            "/api/v1/feedback/asistente/resumen",
-            "/api/v1/feedback/asistente/peores",
-        ],
-    )
-    def test_las_rutas_existen(self, ruta: str) -> None:
-        from api.app import app
+        with connect() as conn:
+            filas = conn.execute(
+                "SELECT pregunta_texto FROM asistente_feedback ORDER BY id"
+            ).fetchall()
+        assert [f[0] for f in filas] == [None, "x" * MAX_PREGUNTA]
 
-        assert ruta in app.openapi()["paths"]
-
-    def test_el_panel_exige_admin(self) -> None:
+    @pytest.mark.parametrize("panel", ["resumen", "peores"])
+    def test_el_panel_exige_admin(self, api_db, panel: str) -> None:
         """Las preguntas agrupadas son datos de operación, no de producto."""
-        import api.routes.feedback as mod
+        from fastapi.testclient import TestClient
 
-        for fn in (mod.asistente_feedback_resumen, mod.asistente_feedback_peores):
-            assert "require_admin" in inspect.getsource(fn)
+        from api.app import app
+        from tests.claves import clave_de_prueba, dueno_de_prueba
 
-    def test_el_voto_no_devuelve_error_si_la_tabla_falla(self) -> None:
-        """Quien vota nos hace un favor; un 500 convierte su cortesía en un error."""
-        import api.routes.feedback as mod
+        def pedir(*, admin: bool) -> int:
+            """Los dos con todos los scopes: solo cambia si quien pide administra."""
+            clave = clave_de_prueba("c5-panel", scopes="*", user_id=dueno_de_prueba(admin=admin))
+            return (
+                TestClient(app)
+                .get(f"/api/v1/feedback/asistente/{panel}", headers={"X-API-Key": clave})
+                .status_code
+            )
 
-        fuente = inspect.getsource(mod.submit_asistente_feedback)
-        assert "registrado=fila_id is not None" in fuente
+        assert pedir(admin=False) == 403
+        assert pedir(admin=True) == 200
 
-    def test_el_borrado_rgpd_borra_la_fila_entera(self) -> None:
-        import db.repositories.asistente_feedback as mod
+    def test_el_borrado_rgpd_borra_la_fila_entera(self, tmp_db) -> None:
+        """Y solo las de quien lo pide."""
+        from db.database import connect
+        from db.repositories.asistente_feedback import borrar_de_usuario
+        from db.users import create_user
 
-        fuente = inspect.getsource(mod.borrar_de_usuario)
-        assert "DELETE FROM asistente_feedback" in fuente
+        ana, bea = (
+            create_user(
+                email=f"{nombre}@example.test",
+                password_hash="x",  # pragma: allowlist secret -- literal de test
+            )
+            for nombre in ("ana", "bea")
+        )
+        self._votar("de Ana", opt_in=True, user_id=ana)
+        self._votar("de Bea", opt_in=True, user_id=bea)
+
+        assert borrar_de_usuario(ana) == 1
+
+        with connect() as conn:
+            filas = conn.execute(
+                "SELECT user_id, pregunta_texto FROM asistente_feedback"
+            ).fetchall()
+        assert [tuple(f) for f in filas] == [(bea, "de Bea")]

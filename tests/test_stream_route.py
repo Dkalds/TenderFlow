@@ -2,20 +2,25 @@
 
 Cubre:
 - Autenticación (401 sin key)
-- Content-Type text/event-stream
-- Heartbeat inicial emitido
 - Soporte Last-Event-ID (reconexión)
-- Evento close emitido al agotar max_duration
 - Batch size respeta el parámetro query ?batch=
+- El centinela se lee una vez por proceso
+
+Lo que emite el generador real (content-type, heartbeat, close) está en
+``tests/test_phase4.py::TestSSEStream``.
 """
 
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+
+from api.routes.stream import _DEFAULT_BATCH
 
 
 @pytest.fixture()
@@ -31,14 +36,17 @@ def stream_client(api_db, api_key):
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _patch_fast_stream():
-    """Parchea _event_generator para devolver sólo heartbeat + close inmediatamente."""
+@contextmanager
+def _captura_del_generador() -> Iterator[dict[str, float]]:
+    """Sustituye el generador SSE por uno que cierra en el acto y anota sus argumentos."""
+    visto: dict[str, float] = {}
 
-    async def _fast_gen(request, last_event_id, batch):
-        yield 'event: heartbeat\ndata: {"ts": 1.0}\n\n'
-        yield 'event: close\ndata: {"reason": "max_duration_reached"}\n\n'
+    async def _gen(request, last_event_id, batch):
+        visto.update(last_event_id=last_event_id, batch=batch)
+        yield 'event: close\ndata: {"reason": "test"}\n\n'
 
-    return patch("api.routes.stream._event_generator", _fast_gen)
+    with patch("api.routes.stream._event_generator", _gen):
+        yield visto
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
@@ -98,67 +106,37 @@ class TestStreamAuth:
 
 
 class TestStreamSSE:
-    def test_stream_returns_event_stream_content_type(self, stream_client):
-        """Respuesta tiene Content-Type text/event-stream."""
-        with _patch_fast_stream():
-            resp = stream_client.get("/api/v1/licitaciones/stream")
-        assert resp.status_code == 200
-        assert "text/event-stream" in resp.headers.get("content-type", "")
-
-    def test_stream_emits_heartbeat_event(self, stream_client):
-        """El primer evento emitido es heartbeat."""
-        with _patch_fast_stream():
-            resp = stream_client.get("/api/v1/licitaciones/stream")
-        assert "event: heartbeat" in resp.text
-
-    def test_stream_emits_close_event(self, stream_client):
-        """El stream termina con evento close."""
-        with _patch_fast_stream():
-            resp = stream_client.get("/api/v1/licitaciones/stream")
-        assert "event: close" in resp.text
-        assert "max_duration_reached" in resp.text
-
-    def test_stream_accepts_last_event_id_header(self, stream_client):
-        """Last-Event-ID válido es aceptado sin error."""
-        with _patch_fast_stream():
-            resp = stream_client.get(
-                "/api/v1/licitaciones/stream",
-                headers={"Last-Event-ID": str(time.time())},
-            )
-        assert resp.status_code == 200
-
-    def test_stream_invalid_last_event_id_falls_back(self, stream_client):
-        """Last-Event-ID no numérico no causa error (fallback a 0.0)."""
-        with _patch_fast_stream():
-            resp = stream_client.get(
-                "/api/v1/licitaciones/stream",
-                headers={"Last-Event-ID": "not-a-number"},
-            )
-        assert resp.status_code == 200
-
-    @pytest.mark.parametrize("last_event_id", ["NaN", "inf", "-inf"])
-    def test_stream_non_finite_last_event_id_falls_back(self, stream_client, last_event_id):
-        """Valores no finitos nunca llegan al generador SSE."""
-        seen: dict[str, float] = {}
-
-        async def _capture_gen(request, event_id, batch):
-            seen["event_id"] = event_id
-            yield 'event: close\ndata: {"reason": "test"}\n\n'
-
-        with patch("api.routes.stream._event_generator", _capture_gen):
+    @pytest.mark.parametrize(
+        ("last_event_id", "esperado"),
+        [
+            ("1700000000.5", 1700000000.5),
+            ("not-a-number", 0.0),
+            ("NaN", 0.0),
+            ("inf", 0.0),
+            ("-inf", 0.0),
+        ],
+    )
+    def test_stream_last_event_id_llega_al_generador_o_cae_a_cero(
+        self, stream_client, last_event_id, esperado
+    ):
+        """Un valor no numérico o no finito nunca llega al generador SSE."""
+        with _captura_del_generador() as visto:
             resp = stream_client.get(
                 "/api/v1/licitaciones/stream",
                 headers={"Last-Event-ID": last_event_id},
             )
 
         assert resp.status_code == 200
-        assert seen["event_id"] == 0.0
+        assert visto["last_event_id"] == esperado
 
-    def test_stream_batch_param_respected(self, stream_client):
-        """?batch= es aceptado sin error."""
-        with _patch_fast_stream():
-            resp = stream_client.get("/api/v1/licitaciones/stream?batch=5")
+    @pytest.mark.parametrize(("batch", "esperado"), [("5", 5), ("9999", _DEFAULT_BATCH * 2)])
+    def test_stream_batch_param_respected(self, stream_client, batch, esperado):
+        """?batch= llega al generador, con un tope."""
+        with _captura_del_generador() as visto:
+            resp = stream_client.get(f"/api/v1/licitaciones/stream?batch={batch}")
+
         assert resp.status_code == 200
+        assert visto["batch"] == esperado
 
 
 class TestSharedSignalWatcher:

@@ -10,11 +10,15 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+import pytest
+
 from db.database import connect
 from db.repositories.documentos import TIPO_ACTA
 from db.repositories.puntuaciones_acta import PuntuacionesActaRepository, PuntuacionNueva
 from services.normalization import normalize_company
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _LIC = "EXP-ESC-ACTA"
 _AHORA = "2026-11-01T10:00:00+00:00"

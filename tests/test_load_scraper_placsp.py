@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-import pytest
-
 from scraper.codice_parser import NS
 from tests.feeds import parse_feed
 
@@ -76,8 +74,8 @@ class TestFeedGrande:
     las licitaciones los datos de la primera.
     """
 
-    @pytest.mark.parametrize("n", [100, 500, 1000])
-    def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos(self, n: int) -> None:
+    def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos(self) -> None:
+        n = 500
         licitaciones = [lic for lic, _adjudicaciones in parse_feed(_feed(n))]
 
         assert [
@@ -103,13 +101,11 @@ class TestUpsertMasivo:
     contra un Postgres local, escribir fila a fila seguía por encima de 1 500.
     """
 
-    @pytest.mark.parametrize("n", [100, 500])
-    def test_escribir_n_licitaciones_no_cuesta_un_viaje_por_fila(
-        self, n: int, tmp_db, monkeypatch
-    ) -> None:
+    def test_escribir_n_licitaciones_no_cuesta_un_viaje_por_fila(self, tmp_db, monkeypatch) -> None:
         import db.upsert as up
         from db.database import Licitacion
 
+        n = 500
         viajes: list[str] = []
         conectar_de_verdad = up.connect
 

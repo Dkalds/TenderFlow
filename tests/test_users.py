@@ -28,8 +28,7 @@ class TestListUsers:
     def test_vacio_sin_usuarios(self, tmp_db):
         from db.users import list_users
 
-        users = list_users()
-        assert isinstance(users, list)
+        assert list_users() == []
 
     def test_lista_usuario_registrado(self, tmp_db):
         from db.users import get_or_create_oauth_user, list_users
@@ -69,7 +68,7 @@ class TestListUsers:
             )
 
         users = list_users(limit=2)
-        assert len(users) <= 2
+        assert len(users) == 2
 
 
 class TestDeactivateUser:
@@ -108,9 +107,18 @@ class TestDeactivateUser:
             assert cur.fetchone()[0] == 1
 
     def test_idempotente_usuario_inexistente(self, tmp_db):
-        from db.users import deactivate_user
+        """Dar de baja un id que no existe no falla ni toca a los demás."""
+        from db.users import deactivate_user, get_or_create_oauth_user, get_user_by_id
 
-        deactivate_user(9999)  # no debe lanzar excepción
+        otro = get_or_create_oauth_user(
+            email="sigue@example.com",
+            oauth_provider="google",
+            oauth_sub="sub_sigue",
+        )
+
+        deactivate_user(9999)
+
+        assert get_user_by_id(otro) is not None
 
 
 class TestAnonymizeUser:
@@ -130,6 +138,15 @@ class TestAnonymizeUser:
             display_name="Anon User",
         )
         log_access(auth_method="google", user_id=uid)
+        with db_mod.connect() as c:
+            c.execute(
+                "UPDATE users SET password_hash = 'hash-de-prueba' WHERE id = %s",  # pragma: allowlist secret
+                (uid,),
+            )
+            c.execute(
+                "UPDATE access_log SET email = 'anon@example.com' WHERE user_id = %s",
+                (uid,),
+            )
 
         anonymize_user(uid)
 
@@ -140,32 +157,19 @@ class TestAnonymizeUser:
         assert user["oauth_sub"] is None
         assert user["deactivated_at"] is not None
 
-        # access_log email anonimizado pero registro conservado
+        # En access_log se vacía el correo y se conserva el esqueleto de auditoría.
         with db_mod.connect() as c:
+            hash_guardado = c.execute(
+                "SELECT password_hash FROM users WHERE id = %s", (uid,)
+            ).fetchone()[0]
             row = c.execute(
-                "SELECT email, auth_method FROM access_log WHERE user_id = %s", (uid,)
+                "SELECT email, auth_method, logged_in_at FROM access_log WHERE user_id = %s",
+                (uid,),
             ).fetchone()
-            assert row[0] is None  # email anonimizado
-            assert row[1] == "google"  # auth_method conservado
-
-    def test_conserva_esqueleto_audit(self, tmp_db):
-        db_mod, _ = tmp_db
-        from db.users import anonymize_user, get_or_create_oauth_user, log_access
-
-        uid = get_or_create_oauth_user(
-            email="audit@example.com",
-            oauth_provider="google",
-            oauth_sub="sub_audit",
-        )
-        log_access(auth_method="google", user_id=uid)
-        anonymize_user(uid)
-
-        with db_mod.connect() as c:
-            row = c.execute(
-                "SELECT user_id, logged_in_at FROM access_log WHERE user_id = %s", (uid,)
-            ).fetchone()
-            assert row[0] == uid
-            assert row[1] is not None
+        assert hash_guardado is None
+        assert row[0] is None
+        assert row[1] == "google"
+        assert row[2] is not None
 
 
 class TestSetAdmin:

@@ -26,25 +26,22 @@ aislamiento apuntan a uno: los de unicidad por organización y el de
 o revocada, a ``resolve_organization``. Los que intentan borrar o escribir sin
 permiso comprueban después, desde el dueño, que nada cambió: un 404 que en
 realidad borró algo es el peor fallo posible de estas rutas, porque la
-respuesta dice que no pasó nada. La excepción son los tests del 403 del
-viewer, que sólo miran el código de estado; que el viewer no escribió nada lo
-fija ``test_un_viewer_no_puede_escribir_nada_en_la_cartera``.
+respuesta dice que no pasó nada.
 
 La autenticación se sustituye con ``dependency_overrides``; el resto —servicio,
 repositorios y Postgres— corre de verdad. Las dos excepciones son los tests de
 la carrera de ``crear_etiqueta``, que con ``monkeypatch`` hacen que la búsqueda
 por nombre no vea una etiqueta que sí está en la base: es el orden de lecturas
 que produce la concurrencia real, sin hilos. Lo que se rechaza antes de llegar
-al servicio (401 y 422) está en ``test_cuentas_objetivo_rechazos.py``, sin
-base; aquí queda el byte NUL, que se fija contra Postgres porque hasta
-2026-09-25 llegaba a él.
+al servicio (401 y 422, incluido el byte NUL) está en
+``test_cuentas_objetivo_rechazos.py``, sin base.
 
 Este fichero tuvo tres ``xfail`` estrictos, arreglados los tres el 2026-09-25:
-el 500 del viewer que escribe, las etiquetas huérfanas al dejar de seguir una
-cuenta y el byte NUL que salía como 500. Los tests que los fijaban siguen aquí,
-ya sin marca. Siembran por repositorio y comprueban sus precondiciones con
-``pytest.fail``, no con ``assert``: un fallo preparando los datos tiene que
-salir como fallo y no confundirse con el que el test vigila.
+el 500 del viewer que escribe y las etiquetas huérfanas al dejar de seguir una
+cuenta siguen aquí, ya sin marca; el del byte NUL pasó al fichero de rechazos.
+Siembran por repositorio y comprueban sus precondiciones con ``pytest.fail``,
+no con ``assert``: un fallo preparando los datos tiene que salir como fallo y
+no confundirse con el que el test vigila.
 
 Las cuentas de varios órganos (v145), su ficha y el buscador del alta están en
 ``test_cuentas_organos.py``.
@@ -687,47 +684,6 @@ def test_aplicar_una_etiqueta_que_no_existe_no_cambia_nada(como: Como) -> None:
     assert _por_objeto(http, e.org_a, ["17"]) == {}
 
 
-_NUL = "EXP" + chr(0) + "1"
-
-
-@pytest.mark.parametrize(
-    ("ruta", "cuerpo"),
-    [
-        pytest.param(_CUENTAS, {"organo": _NUL}, id="organo"),
-        pytest.param(_CUENTAS, {"organo": "Ayuntamiento de Soria", "nota": _NUL}, id="nota"),
-        pytest.param(_CUENTAS, {"organos": ["Ayuntamiento de Soria", _NUL]}, id="organos"),
-        pytest.param(_ETIQUETAS, {"nombre": _NUL}, id="nombre"),
-        pytest.param(
-            f"{_ETIQUETAS}/aplicar",
-            {"objeto_tipo": "oportunidad", "objeto_id": _NUL},
-            id="aplicar-objeto_id",
-        ),
-        pytest.param(
-            f"{_ETIQUETAS}/quitar",
-            {"objeto_tipo": "oportunidad", "objeto_id": _NUL},
-            id="quitar-objeto_id",
-        ),
-    ],
-)
-def test_un_byte_nul_en_un_texto_del_cuerpo_es_422(
-    como: Como, sin_relanzar: TestClient, ruta: str, cuerpo: dict[str, Any]
-) -> None:
-    """Lo mismo que ``por-objeto`` ya resolvía con ``SafeStr``, campo a campo.
-
-    Hasta 2026-09-25 estos campos eran ``str`` y el NUL llegaba a psycopg y
-    salía como 500 (``DataError``). Aplicar y quitar usan una etiqueta que
-    existe, para que el NUL sea lo único anómalo de la petición.
-    """
-    e = _equipos()
-    if "objeto_id" in cuerpo:
-        cuerpo = {**cuerpo, "etiqueta_id": _etiqueta_en_bd(e.org_a, "Q4", e.owner_a)}
-    como(e.owner_a)
-
-    resp = sin_relanzar.post(ruta, params=_org(e.org_a), json=cuerpo)
-
-    assert resp.status_code == 422, resp.text
-
-
 # ── Tope de etiquetas (D38) ─────────────────────────────────────────────────
 
 
@@ -986,22 +942,6 @@ def test_un_viewer_lee_la_cartera_del_equipo(como: Como) -> None:
     assert list(_por_objeto(viewer, e.org_a, ["17"])) == ["17"]
 
 
-#: Las nueve escrituras de la cartera, por nombre para poder parametrizarlas
-#: antes de que existan los ids de la cuenta, su órgano y la etiqueta.
-_ESCRITURAS = (
-    "POST-cuentas",
-    "POST-cuenta-varios-organos",
-    "PATCH-cuenta",
-    "POST-organos",
-    "DELETE-organo",
-    "DELETE-cuenta",
-    "POST-etiquetas",
-    "DELETE-etiqueta",
-    "POST-aplicar",
-    "POST-quitar",
-)
-
-
 def _escrituras_del_viewer(
     cuenta_id: int, etiqueta_id: int, organo_id: int
 ) -> dict[str, tuple[str, str, dict[str, Any] | None]]:
@@ -1027,10 +967,13 @@ def _escrituras_del_viewer(
 def test_un_viewer_no_puede_escribir_nada_en_la_cartera(
     como: Como, sin_relanzar: TestClient
 ) -> None:
-    """Lo que no puede pasar, se traduzca el rechazo como se traduzca.
+    """Cada escritura es un 403 y, después, la cartera sigue como estaba.
 
     El servicio resuelve con ``write=True`` en todas las escrituras; si alguna
-    se quedara en lectura, un viewer podría borrar la cartera del equipo.
+    se quedara en lectura, un viewer podría borrar la cartera del equipo. Y hasta
+    2026-09-25 el rechazo salía como 500: quien pulsa «Seguir» en Mercado tiene
+    que leer que su rol es de sólo lectura, no un error del servidor. La
+    traducción, ruta a ruta y sin base, está en ``test_cuentas_objetivo_rechazos.py``.
     """
     e = _equipos()
     cuenta_id, etiqueta_id = _sembrar_cartera(e)
@@ -1041,38 +984,12 @@ def test_un_viewer_no_puede_escribir_nada_en_la_cartera(
     escrituras = _escrituras_del_viewer(cuenta_id, etiqueta_id, organo_id)
     for nombre, (metodo, ruta, cuerpo) in escrituras.items():
         resp = sin_relanzar.request(metodo.upper(), ruta, params=_org(e.org_a), json=cuerpo)
-        assert not resp.is_success, f"{nombre} -> {resp.status_code}"
         # Un 404 o un `cambiado: false` también serían «no hice nada», pero
         # dirían algo falso sobre el recurso: tiene que ser un rechazo.
-        assert resp.status_code not in (404, 422), nombre
+        assert resp.status_code == 403, f"{nombre} -> {resp.status_code} {resp.text}"
 
     owner = como(e.owner_a)
     # La cuenta entera —nombre, nota y órganos—, no sólo que siga existiendo.
     assert _cuentas(owner, e.org_a) == antes
     assert [x["id"] for x in _etiquetas(owner, e.org_a)] == [etiqueta_id]
     assert list(_por_objeto(owner, e.org_a, ["17", "99"])) == ["17"]
-
-
-@pytest.mark.parametrize("escritura", _ESCRITURAS)
-def test_un_viewer_que_intenta_escribir_recibe_403(
-    como: Como, sin_relanzar: TestClient, escritura: str
-) -> None:
-    """Un caso por ruta, contra Postgres y con la membresía de verdad.
-
-    Hasta 2026-09-25 las seis salían como 500 (eran ``xfail`` estrictos): las
-    rutas sólo capturaban ``OrganizationAccessError`` y el viewer lanza su
-    hermano ``OrganizationPermissionError``. Importa más desde que el botón
-    «Seguir» del panel de órgano de Mercado escribe en /cuentas: el viewer que
-    lo pulse tiene que leer que su rol es de sólo lectura, no un error del
-    servidor. La traducción, ruta a ruta y sin base, está en
-    ``test_cuentas_objetivo_rechazos.py``.
-    """
-    e = _equipos()
-    cuenta_id, etiqueta_id = _sembrar_cartera(e)
-    organo_id = _primer_organo(e.org_a, cuenta_id)
-    metodo, ruta, cuerpo = _escrituras_del_viewer(cuenta_id, etiqueta_id, organo_id)[escritura]
-    como(e.viewer_a)
-
-    resp = sin_relanzar.request(metodo.upper(), ruta, params=_org(e.org_a), json=cuerpo)
-
-    assert resp.status_code == 403, resp.text

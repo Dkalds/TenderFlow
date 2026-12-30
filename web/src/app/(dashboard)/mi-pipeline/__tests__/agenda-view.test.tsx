@@ -502,7 +502,8 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     expect(
       screen.getByText("Plazo de presentación · Preparando oferta · Adri Speck · Junta de Andalucía"),
     ).toBeInTheDocument();
-    // Tarea: el título es lo que hay que hacer, y la meta dice de qué es.
+    // Tarea: el título es lo que hay que hacer, y la meta dice de qué es,
+    // porque su oportunidad cae en otro tramo.
     expect(screen.getByText("Pedir el certificado de solvencia")).toBeInTheDocument();
     expect(screen.getByText("Acción de «Mantenimiento S/4» · En cualificación")).toBeInTheDocument();
     // Contrato con ventana abierta: cuándo se espera la relicitación y cuándo
@@ -1265,12 +1266,6 @@ describe("AgendaView — tareas con su oportunidad", () => {
         "Plazo de presentación · Preparando oferta · 1 tarea abierta · Adri Speck · Junta de Andalucía",
       ),
     ).toBeInTheDocument();
-  });
-
-  it("la que cae en otro tramo sí dice de qué oportunidad es", () => {
-    render(<AgendaView />);
-
-    expect(screen.getByText("Acción de «Mantenimiento S/4» · En cualificación")).toBeInTheDocument();
   });
 });
 

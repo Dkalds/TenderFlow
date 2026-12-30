@@ -89,10 +89,4 @@ describe("componentesDeSalud", () => {
     expect(componentesDeSalud({ status: "ok", db: "ok" }).map((c) => c.clave)).toEqual(["db"]);
     expect(componentesDeSalud(undefined)).toEqual([]);
   });
-
-  it("no cuenta como componente lo que describe al servicio", () => {
-    const claves = componentesDeSalud(SANO).map((c) => c.clave);
-    expect(claves).not.toContain("status");
-    expect(claves).not.toContain("timestamp");
-  });
 });

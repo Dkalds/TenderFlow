@@ -45,13 +45,16 @@ def test_export_returns_seeded_entry(tmp_db):
 
 def test_export_via_service_layer(tmp_db):
     user_id = _seed("gdpr-user-2")
+    _seed("gdpr-user-2-otra")
     from services.gdpr import export_watchlist
 
     rows = export_watchlist(user_id)
 
+    # Una sola: la entrada de la otra persona no sale en la descarga.
     assert len(rows) == 1
     # La columna la deriva la base del correo del usuario (v181).
     assert rows[0]["user_key"] == user_key_from_email("gdpr-user-2@example.test", user_id)
+    assert export_watchlist(999_999) == []
 
 
 def test_anonymize_removes_pii_and_hides_from_export(tmp_db):

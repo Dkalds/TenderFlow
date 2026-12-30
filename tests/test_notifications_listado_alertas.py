@@ -129,6 +129,23 @@ def test_no_mezcla_personas_ni_organizaciones(organizaciones):
     assert pagina["sin_leer"] == 1
 
 
+@pytest.mark.parametrize("con_organizacion", [True, False])
+def test_marcar_por_id_no_toca_el_aviso_de_otra_persona_del_equipo(
+    organizaciones, con_organizacion
+):
+    """Los ids llegan del cliente: marcar el ajeno haría desaparecer un aviso que nadie leyó."""
+    from db.notifications import contar_alertas_sin_leer, marcar_alertas_leidas
+
+    org, _ = organizaciones
+    ana, bea = _persona("ana"), _persona("bea")
+    ids = [_aviso(ana, org, 1), _aviso(bea, org, 2)]
+
+    marcar_alertas_leidas(ids, org if con_organizacion else None, user_id=ana)
+
+    assert contar_alertas_sin_leer(org, user_id=ana) == 0
+    assert contar_alertas_sin_leer(org, user_id=bea) == 1
+
+
 def test_trae_la_oportunidad_del_expediente_si_existe(organizaciones):
     """Mismo enlace que la vista previa: a la ficha de la oportunidad."""
     from db.database import connect

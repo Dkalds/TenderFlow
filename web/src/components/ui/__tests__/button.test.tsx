@@ -8,56 +8,6 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
   });
 
-  it("is a button element by default", () => {
-    render(<Button>click me</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with default variant", () => {
-    const { container } = render(<Button>default</Button>);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it("renders with destructive variant", () => {
-    render(<Button variant="destructive">delete</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with outline variant", () => {
-    render(<Button variant="outline">outline</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with secondary variant", () => {
-    render(<Button variant="secondary">sec</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with ghost variant", () => {
-    render(<Button variant="ghost">ghost</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with link variant", () => {
-    render(<Button variant="link">link</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with sm size", () => {
-    render(<Button size="sm">small</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with lg size", () => {
-    render(<Button size="lg">large</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
-  it("renders with icon size", () => {
-    render(<Button size="icon">x</Button>);
-    expect(screen.getByRole("button")).toBeInTheDocument();
-  });
-
   it("fires onClick handler", () => {
     const handler = vi.fn();
     render(<Button onClick={handler}>click</Button>);

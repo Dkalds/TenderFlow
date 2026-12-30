@@ -1,7 +1,7 @@
 """v220: retira ``mat_clusters``.
 
-Lo que se fija: encadena con ``v219``, la base migrada ya no tiene la tabla, bajar
-devuelve la que había en ``v219`` y subir la borra también con filas.
+Lo que se fija: la base migrada ya no tiene la tabla, bajar devuelve la que había
+en ``v219`` y subir la borra también con filas.
 """
 
 from __future__ import annotations
@@ -21,12 +21,6 @@ def _migracion() -> Any:
 
 def _existe(c: Any) -> bool:
     return bool(c.execute("SELECT to_regclass('mat_clusters') IS NOT NULL").fetchone()[0])
-
-
-def test_encadena_con_v219() -> None:
-    modulo = _migracion()
-    assert modulo.revision == "v220_retirar_mat_clusters"
-    assert modulo.down_revision == "v219_totp_ultimo_contador"
 
 
 @pytest.mark.schema_propio  # recrea la tabla retirada

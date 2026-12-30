@@ -13,6 +13,7 @@ from scraper import atom_live, resilience
 from scraper.atom_live import (
     FetchResult,
     _entry_updated,
+    _is_allowed_url,
     _parse_feed_links,
     fetch_atom_page,
     iter_live_entries,
@@ -116,6 +117,19 @@ class TestParseLinks:
 </feed>"""
         root = etree.fromstring(xml)
         assert _parse_feed_links(root) is None
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            pytest.param("https://evilcontrataciondelestado.es/a.atom", id="mismo-sufijo"),
+            pytest.param("https://contrataciondelestado.es.evil.com/a.atom", id="como-subdominio"),
+            pytest.param("https://evil.com/contrataciondelestado.es", id="en-la-ruta"),
+            pytest.param("https://contrataciondelestado.es@evil.com/a.atom", id="como-usuario"),
+        ],
+    )
+    def test_un_host_parecido_al_oficial_no_se_sigue(self, url):
+        """SSRF: el feed lo escriben terceros y el parecido es lo que engaña al filtro."""
+        assert _is_allowed_url(url) is False
 
 
 class TestEntryUpdated:

@@ -171,7 +171,7 @@ def test_predicciones_sin_auth(client):
 
 
 def test_predicciones_con_batch_seed(client, auth):
-    """Si existe una fila en predicciones_baja → 200 con estructura correcta."""
+    """Si existe una fila en predicciones_baja → 200 con sus tres percentiles."""
     import db.database as db_mod
 
     _seed_licitacion("PRED002")
@@ -188,8 +188,8 @@ def test_predicciones_con_batch_seed(client, auth):
     r = client.get("/api/v1/licitaciones/PRED002/prediccion-baja", headers=auth)
     assert r.status_code == 200
     data = r.json()
-    # Verificar que la respuesta contiene los percentiles de baja
-    assert "p50" in data or "licitacion_id" in data
+    assert data["licitacion_id"] == "PRED002"
+    assert (data["p10"], data["p50"], data["p90"]) == pytest.approx((0.05, 0.12, 0.20))
 
 
 def test_predicciones_adjudicada_con_estimacion_previa(client, auth):

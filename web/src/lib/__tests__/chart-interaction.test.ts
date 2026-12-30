@@ -18,11 +18,6 @@ describe("toggleValue", () => {
     expect(toggleValue("foo", ["foo"])).toEqual([]);
   });
 
-  it("only removes the first matching occurrence", () => {
-    // Should filter all occurrences, but the toggle removes one occurrence
-    expect(toggleValue("x", ["x"])).toEqual([]);
-  });
-
   it("preserves order of remaining elements", () => {
     expect(toggleValue("b", ["a", "b", "c"])).toEqual(["a", "c"]);
   });

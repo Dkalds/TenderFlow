@@ -245,9 +245,9 @@ class TestMigracion:
         assert mod.revision == "v141_tasas_anulacion_organo"
         assert mod.down_revision == "v138_notice_type_code"
 
-    def _op(self, dialecto: str) -> Any:
+    def _op(self) -> Any:
         llamadas: list[tuple[str, tuple[Any, ...]]] = []
-        bind = SimpleNamespace(dialect=SimpleNamespace(name=dialecto))
+        bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
         return SimpleNamespace(
             llamadas=llamadas,
             get_bind=lambda: bind,
@@ -257,7 +257,7 @@ class TestMigracion:
 
     def test_upgrade_crea_la_tabla_con_su_clave(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mod = self._load()
-        op = self._op("postgresql")
+        op = self._op()
         monkeypatch.setattr(mod, "op", op)
         mod.upgrade()
         ((nombre, args),) = op.llamadas
@@ -268,15 +268,7 @@ class TestMigracion:
 
     def test_es_reversible(self, monkeypatch: pytest.MonkeyPatch) -> None:
         mod = self._load()
-        op = self._op("postgresql")
+        op = self._op()
         monkeypatch.setattr(mod, "op", op)
         mod.downgrade()
         assert op.llamadas == [("drop_table", ("tasas_anulacion_organo",))]
-
-    def test_fuera_de_postgres_no_hace_nada(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        mod = self._load()
-        op = self._op("sqlite")
-        monkeypatch.setattr(mod, "op", op)
-        mod.upgrade()
-        mod.downgrade()
-        assert op.llamadas == []

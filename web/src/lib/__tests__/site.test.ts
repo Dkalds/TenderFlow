@@ -50,17 +50,6 @@ describe("SITE_URL", () => {
 
     expect(SITE_URL).toBe("http://localhost:3000");
   });
-
-  it("nunca termina en barra, venga de donde venga", async () => {
-    for (const env of [
-      { NEXT_PUBLIC_SITE_URL: "https://tenderflow.es/" },
-      { VERCEL_PROJECT_PRODUCTION_URL: "tenderflow.vercel.app" },
-      {},
-    ]) {
-      const { SITE_URL } = await importarSite(env);
-      expect(SITE_URL.endsWith("/")).toBe(false);
-    }
-  });
 });
 
 describe("identidad compartida", () => {

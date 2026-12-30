@@ -43,9 +43,9 @@ def test_la_ref_es_segura_en_una_url(id_externo: str) -> None:
     assert ref.isascii()
 
 
-def test_la_ref_es_determinista() -> None:
-    """Una URL indexada no puede depender de cuándo se generó."""
-    assert codificar_ref("PA-S 2026/000058") == codificar_ref("PA-S 2026/000058")
+def test_la_ref_de_un_expediente_no_cambia_entre_versiones() -> None:
+    """Las URLs ya indexadas llevan este valor: otra codificación las deja en 404."""
+    assert codificar_ref("PA-S 2026/000058") == "UEEtUyAyMDI2LzAwMDA1OA"
 
 
 @pytest.mark.parametrize(

@@ -57,14 +57,6 @@ def _prod_settings(**overrides):
 # ---------------------------------------------------------------------------
 
 
-def test_forwarded_allow_ips_es_campo_declarado():
-    """Regresión: si alguien vuelve a quitar el campo, la defensa deja de ser
-    configurable sin que nada falle (extra="ignore" descarta el env var)."""
-    from config.settings import Settings
-
-    assert "FORWARDED_ALLOW_IPS" in Settings.model_fields
-
-
 def test_forwarded_allow_ips_default_es_loopback():
     from config.settings import Settings
 
@@ -72,7 +64,11 @@ def test_forwarded_allow_ips_default_es_loopback():
 
 
 def test_forwarded_allow_ips_llega_desde_el_entorno(monkeypatch):
-    """El valor del entorno debe verse en la instancia, no quedarse en el aire."""
+    """El valor del entorno debe verse en la instancia, no quedarse en el aire.
+
+    Regresión: si alguien vuelve a quitar el campo, la defensa deja de ser
+    configurable sin que nada falle (extra="ignore" descarta el env var).
+    """
     from config.settings import Settings
 
     monkeypatch.setenv("FORWARDED_ALLOW_IPS", "10.0.0.0/8,192.168.1.7")

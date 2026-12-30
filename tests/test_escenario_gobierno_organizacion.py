@@ -11,7 +11,11 @@ import csv
 import io
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _puntuar(sesion, pid: int, organizacion: int, criterio: str, puntuacion: int) -> dict:

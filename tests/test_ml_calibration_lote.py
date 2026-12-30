@@ -135,13 +135,54 @@ def test_lote_adjudicado_a_dos_empresas_es_una_sola_observacion(db):
     """Dos adjudicatarios del mismo lote son una unidad de compra, no dos."""
     with db.connect() as c:
         _seed_licitacion(c, "DOS1", 100_000.0)
-        lote = _seed_lote(c, "DOS1", "1", 100_000.0)
+        lote = _seed_lote(c, "DOS1", "1", 90_000.0)
         _seed_adjudicacion(c, "DOS1", 40_000.0, lote_id=lote, empresa="A")
         _seed_adjudicacion(c, "DOS1", 35_000.0, lote_id=lote, empresa="B")
 
-    filas = _repo().pares_baja_por_lote()
-    assert len(filas) == 1
-    assert filas[0]["total_adjudicado"] == pytest.approx(75_000.0)
+    # Tampoco en el agregado cuenta dos veces el presupuesto del lote.
+    for filas in (_repo().pares_baja_por_lote(), _repo().pares_baja_agregada()):
+        assert len(filas) == 1
+        assert filas[0]["presupuesto_efectivo"] == pytest.approx(90_000.0)
+        assert filas[0]["total_adjudicado"] == pytest.approx(75_000.0)
+
+
+def test_la_baja_real_del_lote_no_mezcla_lotes_ni_expedientes(db):
+    from db.repositories.predicciones import PrediccionesRepository
+
+    with db.connect() as c:
+        _seed_licitacion(c, "REAL1", 100_000.0)
+        lote_1 = _seed_lote(c, "REAL1", "1", 90_000.0)
+        lote_2 = _seed_lote(c, "REAL1", "2", 10_000.0)
+        _seed_adjudicacion(c, "REAL1", 40_000.0, lote_id=lote_1, empresa="A")
+        _seed_adjudicacion(c, "REAL1", 35_000.0, lote_id=lote_1, empresa="B")
+        _seed_adjudicacion(c, "REAL1", 9_000.0, lote_id=lote_2, empresa="A")
+        _seed_licitacion(c, "REAL2", 100_000.0)
+
+    repo = PrediccionesRepository()
+    baja = repo.baja_real_de_lote("REAL1", lote_1)
+    assert baja is not None
+    assert baja["presupuesto"] == pytest.approx(90_000.0)
+    assert baja["total_adjudicado"] == pytest.approx(75_000.0)
+    lote = repo.lote_de("REAL1", lote_1)
+    assert lote is not None
+    assert (lote["id"], lote["numero"]) == (lote_1, "1")
+
+    # El lote existe, pero es de otro expediente.
+    assert repo.baja_real_de_lote("REAL2", lote_1) is None
+    assert repo.lote_de("REAL2", lote_1) is None
+
+
+def test_la_baja_real_del_lote_exige_un_presupuesto_sin_iva(db):
+    """Con IVA en el denominador, la «baja» sería en parte el impuesto."""
+    from db.repositories.predicciones import PrediccionesRepository
+
+    with db.connect() as c:
+        _seed_licitacion(c, "BRUTO1", 100_000.0)
+        lote = _seed_lote(c, "BRUTO1", "1", 90_000.0)
+        _seed_adjudicacion(c, "BRUTO1", 75_000.0, lote_id=lote)
+        c.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE id = %s", (lote,))
+
+    assert PrediccionesRepository().baja_real_de_lote("BRUTO1", lote) is None
 
 
 def test_expediente_mixto_descarta_la_fila_sin_lote(db):
@@ -360,11 +401,11 @@ def test_comparar_mae_p50_no_sustituye_nada(db):
     res = comparar_mae_p50()
     assert res["expediente"]["granularidad"] == "expediente"
     assert res["lote"]["granularidad"] == "lote"
-    assert res["recomendacion"] in {
-        "sin_datos_suficientes",
-        "mantener_agregado",
-        "candidato_a_sustituir",
-    }
+    # Sin lotes parseados el expediente es la unidad en las dos vistas: miden lo
+    # mismo, y empatar no basta para recomendar el cambio.
+    assert res["comparable"] is True
+    assert res["delta_mae_p50"] == pytest.approx(0.0)
+    assert res["recomendacion"] == "mantener_agregado"
     assert cal_mod.GRANULARIDAD_SERVIDA == "expediente"
 
 

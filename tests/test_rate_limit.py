@@ -2,31 +2,36 @@
 
 from __future__ import annotations
 
+import time
+
 
 def test_db_rate_limit_cleanup_expired(tmp_db):
+    """Borra lo caducado y respeta lo vigente: borrarlo levantaría un bloqueo de login."""
     from db.rate_limits import cleanup_expired
 
-    result = cleanup_expired(window_seconds=0)
-    assert isinstance(result, int)
+    db_mod, _ = tmp_db
+    ahora = time.time()
+    with db_mod.connect() as c:
+        for key, ts in (("vieja", ahora - 2 * 86_400), ("vigente", ahora)):
+            c.execute("INSERT INTO rate_limits (key, ts) VALUES (%s, %s)", (key, ts))
 
+    assert cleanup_expired() == 1
 
-def test_db_is_login_locked_out_not_locked(tmp_db):
-    from db.rate_limits import is_login_locked_out
-
-    locked, remaining = is_login_locked_out("test_client", max_attempts=5)
-    assert locked is False
-    assert remaining == 0.0
+    with db_mod.connect_read() as c:
+        assert c.execute("SELECT key FROM rate_limits").fetchall() == [("vigente",)]
 
 
 def test_db_record_failed_login_increments(tmp_db):
-    from db.rate_limits import record_failed_login
+    from db.rate_limits import is_login_locked_out, record_failed_login
 
     c1 = record_failed_login("client_x")
     c2 = record_failed_login("client_x")
     assert c2 == c1 + 1
+    # Por debajo del máximo no hay bloqueo ni segundos de espera que anunciar.
+    assert is_login_locked_out("client_x", max_attempts=5) == (False, 0.0)
 
 
-def test_db_rate_limit_fail_open_on_bad_key(tmp_db):
+def test_db_rate_limit_fail_closed_on_db_error(tmp_db):
     from unittest.mock import patch
 
     from db.rate_limits import check_rate_limit_db

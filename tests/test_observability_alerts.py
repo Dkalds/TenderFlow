@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from pydantic import SecretStr
 
 from observability.alerts import AlertLevel, _build_html, notify
@@ -49,25 +50,24 @@ def test_notify_above_min_level_calls_smtp(monkeypatch):
     assert args[1] == "título"
 
 
-def test_notify_critical_always_dispatched(monkeypatch):
+@pytest.mark.parametrize(
+    ("nivel", "esperado"),
+    [
+        ("error", AlertLevel.ERROR),
+        # Lo emite el monitor de deriva: sin su entrada salía como aviso.
+        ("crit", AlertLevel.CRITICAL),
+        ("critical", AlertLevel.CRITICAL),
+        ("unknown_level", AlertLevel.WARN),
+        (AlertLevel.CRITICAL, AlertLevel.CRITICAL),
+    ],
+    ids=["error", "crit", "critical", "desconocido", "enum"],
+)
+def test_notify_envia_con_el_nivel_traducido(monkeypatch, nivel, esperado):
     _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
     with patch("observability.alerts._send_smtp") as smtp:
-        notify(AlertLevel.CRITICAL, "alerta crítica")
+        notify(nivel, "title", "body", foo="bar")
     smtp.assert_called_once()
-
-
-def test_notify_accepts_string_level(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="warn")
-    with patch("observability.alerts._send_smtp") as smtp:
-        notify("error", "title", "body", foo="bar")
-    smtp.assert_called_once()
-
-
-def test_notify_unknown_string_level_defaults_to_warn(monkeypatch):
-    _patch_settings(monkeypatch, ALERT_MIN_LEVEL="info")
-    with patch("observability.alerts._send_smtp") as smtp:
-        notify("unknown_level", "title")
-    smtp.assert_called_once()
+    assert smtp.call_args[0][0] is esperado
 
 
 def test_alert_level_ordering():
@@ -149,7 +149,8 @@ def test_build_html_uses_level_color():
 
 
 def test_send_smtp_logs_on_smtp_exception(monkeypatch):
-    """SMTPException debe loguear warning y no relanzar."""
+    """SMTPException no se relanza y devuelve ``False``: con ``True``, ``notify`` no
+    soltaría la ventana de cooldown y callaría la alerta siguiente."""
     import smtplib
 
     _patch_settings(
@@ -169,12 +170,11 @@ def test_send_smtp_logs_on_smtp_exception(monkeypatch):
     with patch("smtplib.SMTP", return_value=mock_server):
         from observability.alerts import _send_smtp
 
-        # No debe lanzar excepción — solo loguea
-        _send_smtp(AlertLevel.ERROR, "t", "b", {})
+        assert _send_smtp(AlertLevel.ERROR, "t", "b", {}) is False
 
 
 def test_send_smtp_logs_on_os_error(monkeypatch):
-    """OSError (fallo de red) debe loguear warning y no relanzar."""
+    """OSError (fallo de red) no se relanza y devuelve ``False``."""
     _patch_settings(
         monkeypatch,
         ALERT_EMAIL_TO="dest@example.com",
@@ -187,7 +187,7 @@ def test_send_smtp_logs_on_os_error(monkeypatch):
     with patch("smtplib.SMTP", side_effect=OSError("connection refused")):
         from observability.alerts import _send_smtp
 
-        _send_smtp(AlertLevel.WARN, "t", "b", {})
+        assert _send_smtp(AlertLevel.WARN, "t", "b", {}) is False
 
 
 # ---------------------------------------------------------------------------

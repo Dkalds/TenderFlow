@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUiStore } from "@/lib/ui-store";
 
@@ -74,6 +74,7 @@ beforeEach(() => {
   Object.assign(navigator, { clipboard: { writeText } });
 });
 afterEach(() => {
+  vi.useRealTimers();
   useUiStore.setState({ commandOpen: false, savedViewsOpen: false });
 });
 
@@ -136,7 +137,7 @@ describe("CommandPalette", () => {
     renderPalette();
     // "Resumen" is a dashboard page item; selecting it routes and closes.
     fireEvent.click(screen.getByText("Resumen"));
-    expect(push).toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/resumen");
     expect(useUiStore.getState().commandOpen).toBe(false);
   });
 
@@ -154,6 +155,8 @@ describe("CommandPalette", () => {
       target: { value: "ES-2024-12345" },
     });
     expect(screen.getByText("Saltar a")).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Ir a licitación/));
+    expect(push).toHaveBeenCalledWith("/detalle?lic=ES-2024-12345");
   });
 });
 
@@ -347,11 +350,12 @@ describe("CommandPalette — búsqueda global (F1.2)", () => {
     });
   });
 
-  it("no consulta con menos de tres caracteres", async () => {
+  it("no consulta con menos de tres caracteres", () => {
     useUiStore.setState({ commandOpen: true });
     renderPalette();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     teclear("in");
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    act(() => vi.advanceTimersByTime(350));
     expect(apiGet).not.toHaveBeenCalled();
   });
 });

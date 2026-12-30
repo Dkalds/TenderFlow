@@ -1,7 +1,7 @@
 """v219: ``totp_secrets.last_counter``, el último código TOTP aceptado.
 
-Lo que se fija: encadena con ``v218``, en la base migrada la columna existe y
-admite ``NULL``, y bajar y volver a subir conserva los secretos que había.
+Lo que se fija: en la base migrada la columna existe y admite ``NULL``, y bajar
+y volver a subir conserva los secretos que había.
 """
 
 from __future__ import annotations
@@ -25,12 +25,6 @@ def _columna(c: Any) -> tuple[str, str] | None:
         "AND column_name = 'last_counter'"
     ).fetchone()
     return None if fila is None else (str(fila[0]), str(fila[1]))
-
-
-def test_encadena_con_v218() -> None:
-    modulo = _migracion()
-    assert modulo.revision == "v219_totp_ultimo_contador"
-    assert modulo.down_revision == "v218_costes_y_biblioteca"
 
 
 def test_baja_y_sube_sin_perder_los_secretos(tmp_db: object) -> None:

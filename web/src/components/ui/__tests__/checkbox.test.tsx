@@ -3,11 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 describe("Checkbox", () => {
-  it("renders a checkbox element", () => {
-    render(<Checkbox aria-label="acepto" />);
-    expect(screen.getByRole("checkbox")).toBeInTheDocument();
-  });
-
   it("is unchecked by default", () => {
     render(<Checkbox aria-label="acepto" />);
     expect(screen.getByRole("checkbox")).toHaveAttribute("data-state", "unchecked");

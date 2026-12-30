@@ -268,6 +268,25 @@ def test_no_vincula_una_cuenta_de_otro_proveedor(tmp_db):
     assert _usuario(_VICTIMA)["oauth_sub"] == "sub-de-google"
 
 
+def test_no_vincula_ni_reabre_una_cuenta_desactivada(tmp_db):
+    """Dada de baja y encontrada por el correo: el primer acceso con OAuth no la revive."""
+    from db.database import connect_read
+    from db.users import CuentaDesactivadaError, deactivate_user, get_or_create_oauth_user
+
+    uid = _cuenta_local()
+    deactivate_user(uid)
+
+    with pytest.raises(CuentaDesactivadaError):
+        get_or_create_oauth_user(email=_VICTIMA, oauth_provider="google", oauth_sub="g")
+
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT id, oauth_provider, oauth_sub, password_hash, deactivated_at IS NOT NULL "
+            "FROM users"
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [(uid, None, None, "hash-de-la-cuenta-local", True)]
+
+
 def test_regresion_google_sigue_vinculando_una_cuenta_local(tmp_db):
     from db.users import get_or_create_oauth_user
 

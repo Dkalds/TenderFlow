@@ -19,6 +19,8 @@ import {
   useOrganizationMembers,
   useOrganizations,
   useOrganizationStore,
+  usePuedeEscribir,
+  useRolActivo,
   type Organization,
 } from "@/hooks/use-organization";
 import { callUrl, jsonResponse } from "./fetch-call";
@@ -296,6 +298,22 @@ describe("olvidarOrganizacionPorDefecto", () => {
     const estado = useOrganizationStore.getState();
     expect(estado.ultimaPorDefecto).toBeUndefined();
     expect(estado.activeOrganizationId).toBe(9);
+  });
+});
+
+describe("useRolActivo y usePuedeEscribir", () => {
+  it.each([
+    { role: "viewer", puede: false },
+    { role: "member", puede: true },
+    { role: "owner", puede: true },
+  ] as const)("con rol $role, ¿puede escribir? $puede", async ({ role, puede }) => {
+    servirOrganizaciones([org(9, true), { ...org(21, false), role }]);
+
+    const { result } = renderHook(() => ({ rol: useRolActivo(), puede: usePuedeEscribir() }), { wrapper });
+
+    // Mientras no se sabe el rol no se ofrece ningún botón de escritura.
+    expect(result.current).toEqual({ rol: undefined, puede: false });
+    await waitFor(() => expect(result.current).toEqual({ rol: role, puede }));
   });
 });
 

@@ -32,34 +32,6 @@ def _auth(fb_client):
 
 
 class TestFeedbackPostMultilabel:
-    def test_post_with_tecnologia(self, fb_client):
-        resp = fb_client.post(
-            "/api/v1/feedback",
-            json={
-                "expediente": "MULTI-001",
-                "relevante": True,
-                "tecnologia": "SAP",
-            },
-            headers=_auth(fb_client),
-        )
-        assert resp.status_code == 201
-        data = resp.json()
-        assert data["status"] == "ok"
-        assert data["expediente"] == "MULTI-001"
-
-    def test_post_with_secundarias(self, fb_client):
-        resp = fb_client.post(
-            "/api/v1/feedback",
-            json={
-                "expediente": "MULTI-002",
-                "relevante": True,
-                "tecnologia": "SAP",
-                "tecnologias_secundarias": ["MICROSOFT", "INFOR"],
-            },
-            headers=_auth(fb_client),
-        )
-        assert resp.status_code == 201
-
     def test_post_invalid_tecnologia_422(self, fb_client):
         resp = fb_client.post(
             "/api/v1/feedback",
@@ -132,7 +104,7 @@ class TestFeedbackPostMultilabel:
         assert row[0] == "SAP"
 
     def test_secundarias_persisted_as_json(self, fb_client, api_db):
-        fb_client.post(
+        resp = fb_client.post(
             "/api/v1/feedback",
             json={
                 "expediente": "MULTI-008",
@@ -142,6 +114,8 @@ class TestFeedbackPostMultilabel:
             },
             headers=_auth(fb_client),
         )
+        assert resp.status_code == 201
+        assert resp.json()["expediente"] == "MULTI-008"
 
         from db.database import connect_read
 
@@ -152,9 +126,7 @@ class TestFeedbackPostMultilabel:
             ).fetchone()
         assert row is not None
         assert row[0] == "SAP"
-        parsed = json.loads(row[1])
-        assert "MICROSOFT" in parsed
-        assert "INFOR" in parsed
+        assert json.loads(row[1]) == ["MICROSOFT", "INFOR"]
 
     def test_secundarias_normalized_uppercase(self, fb_client, api_db):
         fb_client.post(

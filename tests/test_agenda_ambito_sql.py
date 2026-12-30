@@ -162,49 +162,32 @@ def consulta(request: pytest.FixtureRequest, escenario: _Escenario) -> Callable[
 # ── El mismo universo para oportunidades y tareas ─────────────────────────
 
 
-def test_sin_ambito_entran_todas_las_abiertas(consulta: Callable[..., list[str]]) -> None:
-    """La cerrada no: ni ella ni su tarea son trabajo por hacer."""
-    assert consulta() == sorted([_SAP, _MULTI, _ORACLE, _SIN_DATO])
-
-
-def test_la_tecnologia_encuentra_los_expedientes_multi_tecnologia(
-    consulta: Callable[..., list[str]],
+def test_el_ambito_acota_igual_las_dos_consultas(
+    consulta: Callable[..., list[str]], escenario: _Escenario, subtests: pytest.Subtests
 ) -> None:
-    """El caso que la igualdad escondía: ``"SAP,Salesforce"`` es también SAP."""
-    assert consulta(tecnologias=["SAP"]) == sorted([_SAP, _MULTI])
-    assert consulta(tecnologias=["Salesforce"]) == [_MULTI]
+    """OR dentro de cada dimensión, AND entre ellas; una siembra para todos los casos.
 
-
-def test_varias_tecnologias_son_un_or(consulta: Callable[..., list[str]]) -> None:
-    assert consulta(tecnologias=["Oracle", "Salesforce"]) == sorted([_ORACLE, _MULTI])
-
-
-def test_varias_ccaa_son_un_or(consulta: Callable[..., list[str]]) -> None:
-    assert consulta(ccaas=["Galicia"]) == sorted([_SAP, _ORACLE])
-    assert consulta(ccaas=["Galicia", "Madrid"]) == sorted([_SAP, _MULTI, _ORACLE])
-
-
-def test_las_dos_dimensiones_se_cruzan(consulta: Callable[..., list[str]]) -> None:
-    """OR dentro de cada dimensión, AND entre ellas."""
-    assert consulta(tecnologias=["SAP"], ccaas=["Madrid"]) == [_MULTI]
-
-
-def test_el_expediente_sin_el_dato_queda_fuera_del_filtro(
-    consulta: Callable[..., list[str]],
-) -> None:
-    """Aquí el universo es el mercado: sin tecnología declarada no se afirma
-    que sea SAP. (Los contratos propios de la cartera siguen otra regla, y la
-    fija ``tests/test_pursuits_agenda.py``.)"""
-    assert _SIN_DATO not in consulta(tecnologias=["SAP"])
-    assert _SIN_DATO not in consulta(ccaas=["Galicia"])
-
-
-def test_el_responsable_acota_las_dos_consultas(
-    consulta: Callable[..., list[str]], escenario: _Escenario
-) -> None:
-    """«Solo mías» se mide por el responsable de la **oportunidad**."""
-    assert consulta(responsible_user_id=escenario.otro) == [_ORACLE]
-    assert _ORACLE not in consulta(responsible_user_id=escenario.owner)
+    El universo es el mercado: sin tecnología declarada no se afirma que un
+    expediente sea SAP. (Los contratos propios de la cartera siguen otra regla,
+    y la fija ``tests/test_pursuits_agenda.py``.)
+    """
+    casos: list[tuple[str, dict[str, Any], list[str]]] = [
+        # Ni la cerrada ni su tarea son trabajo por hacer.
+        ("sin ámbito, todas las abiertas", {}, [_SAP, _MULTI, _ORACLE, _SIN_DATO]),
+        # El caso que la igualdad escondía: "SAP,Salesforce" es también SAP.
+        ("SAP incluye la multi-tecnología", {"tecnologias": ["SAP"]}, [_SAP, _MULTI]),
+        ("Salesforce también", {"tecnologias": ["Salesforce"]}, [_MULTI]),
+        ("varias tecnologías", {"tecnologias": ["Oracle", "Salesforce"]}, [_ORACLE, _MULTI]),
+        ("una CCAA", {"ccaas": ["Galicia"]}, [_SAP, _ORACLE]),
+        ("varias CCAA", {"ccaas": ["Galicia", "Madrid"]}, [_SAP, _MULTI, _ORACLE]),
+        ("tecnología y CCAA", {"tecnologias": ["SAP"], "ccaas": ["Madrid"]}, [_MULTI]),
+        # «Solo mías» se mide por el responsable de la oportunidad.
+        ("solo del otro", {"responsible_user_id": escenario.otro}, [_ORACLE]),
+        ("solo del dueño", {"responsible_user_id": escenario.owner}, [_SAP, _MULTI, _SIN_DATO]),
+    ]
+    for motivo, ambito, esperado in casos:
+        with subtests.test(motivo):
+            assert consulta(**ambito) == sorted(esperado)
 
 
 def test_el_tope_se_declara_en_vez_de_presentarse_como_el_total(escenario: _Escenario) -> None:

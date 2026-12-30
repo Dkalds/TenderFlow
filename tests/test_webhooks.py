@@ -6,6 +6,9 @@ import hashlib
 import hmac
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from config.settings import settings
 from db import webhooks as wh_mod
 from db.repositories.webhooks import WebhookRepository
 
@@ -19,9 +22,6 @@ def _create_sample(db_mod) -> tuple[int, str]:
         url="https://example.com/hook",
         event_types=["watchlist_match"],
     )
-
-
-# ── tests ────────────────────────────────────────────────────────────────────
 
 
 class TestCreateWebhook:
@@ -127,6 +127,23 @@ class TestEntregarFirmado:
 
         assert _entregar(wid) is False
         mock_post.assert_not_called()
+
+    @pytest.mark.parametrize("entorno", ["prod", "staging"])
+    @patch("db.webhooks._intentar_entrega", return_value=(200, None))
+    def test_sin_lista_de_hosts_no_sale_nada_en_produccion(
+        self, mock_intento, entorno, tmp_db, dns_de_example_com, monkeypatch
+    ):
+        """Con la lista vacía, la validación de URL aceptaría cualquier host público."""
+        db_mod, _ = tmp_db
+        wid, _ = _create_sample(db_mod)
+        monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
+        monkeypatch.setattr(settings, "ENV", entorno)
+
+        assert _entregar(wid) is False
+        mock_intento.assert_not_called()
+        # Tampoco queda en cola: el reintento la sacaría después.
+        with wh_mod.connect() as c:
+            assert c.execute("SELECT count(*) FROM webhook_deliveries").fetchone()[0] == 0
 
 
 class TestRecordDelivery:
