@@ -28,6 +28,7 @@ from typing import Any
 
 from db.repositories.reproceso_lotes import AsignacionLote, asignar_lotes, multilote_sin_lote
 from observability import configure_logging, get_logger
+from scraper.bulk_downloader import BULK_URL_TEMPLATE
 
 log = get_logger(__name__)
 
@@ -80,11 +81,14 @@ def asignaciones_de_entry(entry: Any, objetivo: set[str]) -> list[AsignacionLote
     ]
 
 
-def _entries_del_mes(year: int, month: int) -> Iterator[Any]:
+def entries_del_mes(
+    year: int, month: int, *, url_template: str = BULK_URL_TEMPLATE, prefijo: str = "placsp"
+) -> Iterator[Any]:
+    """Las entries del ZIP mensual, que se borra al terminar. Nada si no se publicó."""
     from scraper.bulk_downloader import download_month, iter_xml_files
     from scraper.connectors.placsp import _iter_atom_entries
 
-    zip_path = download_month(year, month)
+    zip_path = download_month(year, month, url_template=url_template, prefijo=prefijo)
     if zip_path is None:
         log.info("reproceso_lotes_mes_no_publicado", year=year, month=month)
         return
@@ -118,7 +122,7 @@ def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReproceso:
 
     for year, month in meses:
         del_mes: list[AsignacionLote] = []
-        for entry in _entries_del_mes(year, month):
+        for entry in entries_del_mes(year, month):
             asignaciones = asignaciones_de_entry(entry, objetivo)
             if asignaciones:
                 resumen.entries_objetivo += 1

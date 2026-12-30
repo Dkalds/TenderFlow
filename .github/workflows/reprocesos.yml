@@ -34,6 +34,7 @@ on:
           - reproceso-lotes
           - reproceso-ted
           - rectificaciones-ted
+          - adscripcion-organos
       deshacer:
         description: "Revertir lo que hizo una reparación en los últimos 30 días (vacío = nada)"
         type: choice
