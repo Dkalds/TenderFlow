@@ -28,7 +28,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -121,7 +121,7 @@ def ultimo_intento(repo: str) -> Intento | None:
             continue  # una vuelta atrás a mano: lo que dejó sirviendo ya lo dice la API
         if job := job_que_desplego(jobs(repo, run["id"])):
             fallido = job["conclusion"] == "failure" and _pasos(job).get(PASO_SMOKE) != "success"
-            return Intento(titulo[1] if titulo else str(run["head_sha"]), fallido)
+            return Intento(_commit_de(run), fallido)
     return None
 
 
@@ -132,6 +132,40 @@ def desplegado_a_mano(repo: str, desde: str) -> str | None:
         if datetime.fromisoformat(run["created_at"]) >= limite:
             return str(run["html_url"])
     return None
+
+
+def en_produccion_desde(repo: str, dias: int, ahora: datetime) -> list[str] | None:
+    """Los commits que han servido en los últimos ``dias``, sin los de la entrega.
+
+    El primero es el que ya servía entonces, con su smoke en verde; detrás, los
+    que se desplegaron a mano después, que pueden ser una vuelta atrás. Los que
+    lleva la entrega descienden de lo que servía y no hace falta nombrarlos.
+    ``None`` si en los runs que se miran no aparece qué servía entonces.
+    """
+    limite = ahora - timedelta(days=dias)
+    hasta = f"&created=%3C%3D{limite:%Y-%m-%dT%H:%M:%SZ}"
+    a_mano = "&event=workflow_dispatch"
+    previos = runs(repo, "entrega.yml", hasta) + runs(repo, "deploy.yml", a_mano + hasta)
+    previos.sort(key=lambda r: str(r["run_started_at"]), reverse=True)
+    for run in previos:
+        job = job_que_desplego(jobs(repo, run["id"]))
+        if (
+            job
+            and _pasos(job).get(PASO_SMOKE) == "success"
+            and datetime.fromisoformat(job["completed_at"]) <= limite
+        ):
+            posteriores = [
+                r
+                for r in runs(repo, "deploy.yml", a_mano)
+                if datetime.fromisoformat(r["created_at"]) > limite
+            ]
+            return [_commit_de(r) for r in (run, *posteriores)]
+    return None
+
+
+def _commit_de(run: Objeto) -> str:
+    titulo = _TITULO_DEPLOY.fullmatch(run["display_title"])
+    return titulo[1] if titulo else str(run["head_sha"])
 
 
 def motivo_de_retirada(

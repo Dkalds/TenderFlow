@@ -70,7 +70,11 @@ jobs:
     name: Reglas del PR
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Para saber desde cuándo está en producción una migración: lo dicen los runs.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,6 +97,22 @@ jobs:
         with:
           requirements: requirements-api.txt
 
+      # El token va solo aquí, y lo que corre es el código de la rama base, no el del
+      # PR: el paso siguiente, que sí ejecuta el del PR, recibe un fichero.
+      - name: Qué ha servido producción
+        if: steps.migraciones.outputs.nuevas == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          ENV: dev
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          cd "$RUNNER_TEMP/base"
+          # Sin él, una migración aditiva pasa igual y una que no lo es se rechaza.
+          python scripts/contraer_migracion.py historial > "$RUNNER_TEMP/historial.json" \
+            || echo '{}' > "$RUNNER_TEMP/historial.json"
+
       - name: Comprobar el PR
         env:
           # Por env, nunca interpolada: la descripción la escribe cualquiera.
@@ -100,4 +120,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           # Clasificar una migración carga la configuración, que sin esto exige la de producción.
           ENV: dev
-        run: python3 scripts/check_pr.py --base "origin/$BASE_REF" --pr
+        run: >-
+          HISTORIAL_DE_ENTREGAS="$RUNNER_TEMP/historial.json"
+          python3 scripts/check_pr.py --base "origin/$BASE_REF" --pr

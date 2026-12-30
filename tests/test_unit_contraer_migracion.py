@@ -1,0 +1,181 @@
+"""Ampliar y contraer (ADR-047): qué exige una migración que no es aditiva.
+
+El fallo caro es dejar pasar una que quita algo que el código en servicio todavía
+usa, así que lo que no se sabe (qué servía producción, qué hace el SQL) la rechaza.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pytest
+import yaml
+
+from scripts import contraer_migracion as c
+
+_GRAFO = {"v3": ("v2",), "v2": ("v1",), "v1": ()}
+_CONTAR = 'COMPROBACION_PREVIA = {"nulos": "SELECT COUNT(*) FROM t WHERE nueva IS NULL"}'
+
+Juez = Callable[..., list[str]]
+
+
+@pytest.fixture
+def juez(tmp_path: Path) -> Juez:
+    """Juzga ``v3`` con ese cuerpo; ``v2`` es la que la preparó."""
+
+    def juzgar(
+        cuerpo: str,
+        cabecera: str = 'PREPARADA_POR = "v2"',
+        *,
+        preparadora: str = "alter table t add nueva",
+        commits: Sequence[str] | None = ("sirve",),
+        la_traen: Sequence[str] = ("sirve",),
+    ) -> list[str]:
+        rutas = {rev: tmp_path / f"{rev}.py" for rev in _GRAFO}
+        rutas["v1"].write_text("create_table('t')", encoding="utf-8")
+        rutas["v2"].write_text(f'"""{preparadora}"""', encoding="utf-8")
+        sangrado = "\n".join(f"    {linea}" for linea in cuerpo.splitlines())
+        rutas["v3"].write_text(
+            f"import sqlalchemy as sa\nfrom alembic import op\n{cabecera}\n\n"
+            f"def upgrade() -> None:\n{sangrado}\n",
+            encoding="utf-8",
+        )
+        return c.juzgar(
+            "v3", _GRAFO, rutas, lambda _dias: commits, lambda commit, _ruta: commit in la_traen
+        )
+
+    return juzgar
+
+
+def test_una_aditiva_no_declara_nada(juez: Juez) -> None:
+    aditiva = 'op.add_column("t", sa.Column("x", sa.Text()))'
+    assert juez(aditiva, "", commits=None) == []
+    # Excluida de la entrega por su ventana, pero igual de aditiva.
+    assert juez(aditiva, "ENTREGA_AUTOMATICA = False", commits=None) == []
+
+
+def test_una_que_no_lo_es_dice_cual_la_preparo(juez: Juez) -> None:
+    renombra = 'op.alter_column("t", "vieja", new_column_name="retirada_vieja")'
+    assert juez(renombra) == []
+    for cabecera in ("", 'PREPARADA_POR = "v9"', 'PREPARADA_POR = "v3"'):
+        (fallo,) = juez(renombra, cabecera)
+        assert "PREPARADA_POR" in fallo
+
+
+@pytest.mark.parametrize(
+    ("commits", "la_traen", "dice"),
+    [
+        (None, (), "no se sabe qué servía producción hace 7 días"),
+        (("viejo",), (), "no lleva 7 días"),
+        # Alguien volvió a mano, esta semana, a un commit que no la tenía.
+        (("sirve", "vuelta"), ("sirve",), "no lleva 7 días"),
+    ],
+)
+def test_la_preparadora_lleva_siete_dias_en_produccion(
+    juez: Juez, commits: Sequence[str] | None, la_traen: Sequence[str], dice: str
+) -> None:
+    (fallo,) = juez(
+        'op.alter_column("t", "x", type_=sa.Text())', commits=commits, la_traen=la_traen
+    )
+    assert dice in fallo
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        "op.execute(\"UPDATE t SET x = 'a'\")",
+        'op.execute("DELETE FROM t WHERE x IS NULL")',
+        "op.execute(\"INSERT INTO t (x) VALUES ('a')\")",
+        'op.execute("WITH b AS (DELETE FROM t RETURNING x) SELECT count(*) FROM b")',
+    ],
+)
+def test_lo_que_cambia_filas_va_en_una_reparacion(juez: Juez, cuerpo: str) -> None:
+    (fallo,) = juez(cuerpo)
+    assert "reparación" in fallo
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        'op.create_check_constraint("ck", "t", "nueva IS NOT NULL")',
+        'op.alter_column("t", "nueva", nullable=False)',
+        'op.execute("CREATE UNIQUE INDEX CONCURRENTLY uq ON t (nueva)")',
+        'op.execute("DO $$ BEGIN ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) '
+        'REFERENCES t (b); END $$")',
+    ],
+)
+def test_una_restriccion_nueva_trae_su_recuento(juez: Juez, cuerpo: str) -> None:
+    (fallo,) = juez(cuerpo)
+    assert "COMPROBACION_PREVIA" in fallo
+    assert juez(cuerpo, f'PREPARADA_POR = "v2"\n{_CONTAR}') == []
+
+
+def test_el_indice_unico_de_una_vista_que_se_rehace_no_cuenta(juez: Juez) -> None:
+    rehace = (
+        'op.execute("DROP MATERIALIZED VIEW t")\n'
+        'op.execute("CREATE MATERIALIZED VIEW t AS SELECT a FROM b")\n'
+        'op.execute("CREATE UNIQUE INDEX uq ON t (a)")'
+    )
+    assert juez(rehace) == []
+
+
+@pytest.mark.parametrize(
+    "consulta",
+    [
+        "SELECT x FROM t",
+        "DELETE FROM t",
+        "SELECT COUNT(*) FROM t; DROP TABLE t",
+        "SELECT COUNT(*) FROM t FOR UPDATE",
+        "SELECT COUNT(pg_terminate_backend(1)) FROM t",
+        "WITH b AS (DELETE FROM t RETURNING 1) SELECT COUNT(*) FROM b",
+        "SELECT COUNT(*) FROM (DELETE FROM t RETURNING 1) b",
+    ],
+)
+def test_la_comprobacion_previa_solo_cuenta(juez: Juez, consulta: str) -> None:
+    cabecera = f'PREPARADA_POR = "v2"\nCOMPROBACION_PREVIA = {{"x": "{consulta}"}}'
+    (fallo,) = juez('op.alter_column("t", "nueva", nullable=False)', cabecera)
+    assert "una sola consulta que solo lea" in " ".join(fallo.split())
+
+
+@pytest.mark.parametrize(
+    "borra",
+    [
+        'op.drop_table("{}")',
+        'op.drop_column("t", "{}")',
+        'op.execute("ALTER TABLE t DROP {}")',
+        'op.execute("DROP TABLE IF EXISTS public.{} CASCADE")',
+    ],
+)
+def test_borrar_es_solo_de_lo_renombrado_hace_treinta_dias(juez: Juez, borra: str) -> None:
+    (sin_renombrar,) = juez(borra.format("cosa"))
+    assert "primero se renombra" in sin_renombrar
+
+    renombro = "rename to retirada_cosa"
+    assert juez(borra.format("retirada_cosa"), preparadora=renombro) == []
+    (otra,) = juez(borra.format("retirada_cosa"))
+    assert "no es la que renombró" in otra
+    (pronto,) = juez(borra.format("retirada_cosa"), preparadora=renombro, la_traen=())
+    assert "30 días" in pronto
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        "op.execute(\"DO $$ BEGIN EXECUTE 'DROP TABLE t'; END $$\")",
+        "try:\n    op.drop_table('t')\nexcept Exception:\n    pass",
+    ],
+)
+def test_lo_que_no_se_puede_leer_no_pasa(juez: Juez, cuerpo: str) -> None:
+    (fallo,) = juez(cuerpo)
+    assert "leer" in fallo
+
+
+def test_el_codigo_del_pr_no_recibe_el_token() -> None:
+    fichero = c._REPO_ROOT / ".github/workflows/pr-title.yml"
+    job = yaml.safe_load(fichero.read_text(encoding="utf-8"))["jobs"]["reglas"]
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    con_token = [p for p in job["steps"] if "github.token" in str(p.get("env", {}))]
+    (paso,) = con_token
+    assert 'git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"' in paso["run"]
+    assert paso["run"].index('cd "$RUNNER_TEMP/base"') < paso["run"].index("python ")
