@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class EvidenceRef(BaseModel):
@@ -252,6 +252,8 @@ class TenderFactSheet(BaseModel):
     subrogation: list[SubrogationFact] = Field(default_factory=list, max_length=20)
 
 
+#: ``needs_review`` se conserva para no romper a quien compare con él, pero ya no se
+#: emite: lo que no es cierto no entra en la ficha (ADR-046).
 FactSheetStatus = Literal["pending", "extracted", "needs_review", "failed"]
 
 
@@ -270,3 +272,9 @@ class TenderFactSheetRecord(BaseModel):
     error_detail: str | None = None
     extracted_at: str | None = None
     updated_at: str
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _sin_a_revisar(cls, valor: object) -> object:
+        # Las de antes de ADR-046 lo llevan en la tabla hasta que se releen.
+        return "extracted" if valor == "needs_review" else valor

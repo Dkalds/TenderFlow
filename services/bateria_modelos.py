@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Final, Protocol
 
+from db import registros_mantenimiento as registros
 from db.repositories import modelos_llm as repo
 from db.repositories.documentos import DocumentosRepository, PaginaConCita
 from db.repositories.modelos_llm import Estado, Evaluacion, Tarea
@@ -28,6 +29,7 @@ from llm.providers import LLMAuthError, LLMModelUnavailableError
 from observability.logging import get_logger
 from services import lectura_pliego
 from services.rag import fact_sheet
+from services.rag.contraste_oficial import TOLERANCIA_PESO
 
 log = get_logger(__name__)
 
@@ -37,7 +39,6 @@ _MUDAS_SEGUIDAS: Final = 3
 _PARTE_MUDA: Final = 0.25
 #: Con cuántas respuestas se da por buena la velocidad de un modelo.
 _CASOS_PARA_LATENCIA: Final = 3
-_TOLERANCIA_PESO: Final = 0.5
 
 
 class ModeloMudoError(RuntimeError):
@@ -208,33 +209,51 @@ def pesos_encontrados(oficiales: Iterable[float], criterios: Iterable[_Criterio]
     encontrados = 0
     for peso in oficiales:
         cercano = min(leidos, key=lambda p: abs(p - peso), default=None)
-        if cercano is not None and abs(cercano - peso) <= _TOLERANCIA_PESO:
+        if cercano is not None and abs(cercano - peso) <= TOLERANCIA_PESO:
             leidos.remove(cercano)
             encontrados += 1
     return encontrados
 
 
 def _probar_ficha(
-    id_externo: str, paginas: list[PaginaConCita], pesos: list[float], modelo: str
+    id_externo: str,
+    paginas: list[PaginaConCita],
+    pesos: list[float],
+    pregunta: str | None,
+    modelo: str,
 ) -> int:
-    criterios = fact_sheet.extraer_criterios(paginas, licitacion_id=id_externo, model=modelo)
+    criterios = fact_sheet.extraer_criterios(
+        paginas, licitacion_id=id_externo, model=modelo, pregunta=pregunta
+    )
     return pesos_encontrados(pesos, criterios)
 
 
-def _casos_fichas() -> list[Caso]:
+#: Un expediente del examen: su id, sus páginas y los pesos del anuncio.
+_Expediente = tuple[str, list[PaginaConCita], list[float]]
+
+
+def _expedientes_fichas() -> list[_Expediente]:
     documentos = DocumentosRepository()
-    casos: list[Caso] = []
+    elegidos: list[_Expediente] = []
     for id_externo, pesos in repo.casos_fichas(limite=_EXPEDIENTES_MIRADOS):
         paginas = documentos.list_pages_by_licitacion(id_externo)
         if escribe_los_pesos(paginas, pesos):
-            prueba = partial(_probar_ficha, id_externo, paginas, pesos)
-            casos.append(Caso("pesos", len(pesos), prueba))
-        if len(casos) == _EXPEDIENTES:
-            return casos
-    if len(casos) < _MINIMO_EXPEDIENTES:
-        log.error("bateria_sin_casos", tarea="fichas", casos=len(casos), minimo=_MINIMO_EXPEDIENTES)
+            elegidos.append((id_externo, paginas, pesos))
+        if len(elegidos) == _EXPEDIENTES:
+            return elegidos
+    if len(elegidos) < _MINIMO_EXPEDIENTES:
+        log.error(
+            "bateria_sin_casos", tarea="fichas", casos=len(elegidos), minimo=_MINIMO_EXPEDIENTES
+        )
         return []
-    return casos
+    return elegidos
+
+
+def _casos_fichas() -> list[Caso]:
+    return [
+        Caso("pesos", len(pesos), partial(_probar_ficha, id_externo, paginas, pesos, None))
+        for id_externo, paginas, pesos in _expedientes_fichas()
+    ]
 
 
 BATERIAS: Final[dict[Tarea, Bateria]] = {
@@ -248,3 +267,64 @@ BATERIAS: Final[dict[Tarea, Bateria]] = {
 def casos_de(tarea: Tarea) -> list[Caso]:
     """Los casos de ``tarea``, o ninguno si no hay bastantes para decidir."""
     return BATERIAS[tarea].casos()
+
+
+def _examinar_con(
+    texto: str | None, expedientes: list[_Expediente], modelo: str, *, seguir: Callable[[], bool]
+) -> tuple[Evaluacion | None, dict[str, int]]:
+    """El examen de ``modelo`` con esa pregunta y cuántos pesos acertó en cada pliego."""
+    aciertos: dict[str, int] = {}
+
+    def _probar(expediente: _Expediente, modelo: str) -> int:
+        id_externo, paginas, pesos = expediente
+        try:
+            aciertos[id_externo] = _probar_ficha(id_externo, paginas, pesos, texto, modelo)
+        except fact_sheet.RespuestaVaciaError:
+            raise
+        except ValueError:
+            aciertos[id_externo] = 0  # contestó, y no se entiende
+        return aciertos[id_externo]
+
+    casos = [Caso("pesos", len(x[2]), partial(_probar, x)) for x in expedientes]
+    return evaluar(modelo, "fichas", casos, seguir=seguir), aciertos
+
+
+def examinar_pregunta(
+    pregunta: fact_sheet.Pregunta, modelo: str, *, seguir: Callable[[], bool]
+) -> bool | None:
+    """¿Entra ``pregunta``? Tiene que acertar al menos lo mismo que la vigente.
+
+    Las dos las contesta hoy ``modelo``, el titular, sobre los mismos pliegos, y solo
+    cuentan los que contestó con ambas: su nota guardada es de otro día y de otros.
+    ``None`` si hoy no se pudo saber: sin tiempo o sin casos.
+    """
+    expedientes = _expedientes_fichas()
+    if not expedientes:
+        return None
+    e, nueva = _examinar_con(pregunta.texto, expedientes, modelo, seguir=seguir)
+    if e is None:
+        return None
+    entra, medida, vigente = False, e.medida, None
+    if e.estado != "descartado":
+        de_hoy, actual = _examinar_con(None, expedientes, modelo, seguir=seguir)
+        comunes = nueva.keys() & actual.keys()
+        if de_hoy is None or len(comunes) < _MINIMO_EXPEDIENTES:
+            return None
+        posibles = sum(len(pesos) for id_externo, _, pesos in expedientes if id_externo in comunes)
+        medida, vigente = (round(sum(a[i] for i in comunes) / posibles, 4) for a in (nueva, actual))
+        entra = medida >= vigente
+    registros.registrar(
+        registros.PREGUNTA_FICHAS,
+        pregunta.version,
+        ok=entra,
+        datos={"modelo": modelo, "medida": medida, "vigente": vigente},
+    )
+    log.warning(
+        "pregunta_fichas_examinada",
+        version=pregunta.version,
+        entra=entra,
+        medida=medida,
+        vigente=vigente,
+        motivo=e.motivo,
+    )
+    return entra

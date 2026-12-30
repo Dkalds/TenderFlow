@@ -340,35 +340,23 @@ _Sin ítems abiertos._
 - **Files de partida:** [scripts/comparar_baja_por_lote.py](../scripts/comparar_baja_por_lote.py), [services/ml/calibration.py](../services/ml/calibration.py), [api/routes/predicciones.py](../api/routes/predicciones.py)
 - **Riesgo:** bajo — lo que queda es medir y encender un flag; el desglose `lotes` de la API es aditivo.
 
-### [P2] Ficha del pliego: que cubra lo abierto y que «a revisar» signifique algo
-- **Estado actual (2026-12-30):** `mixto` — Descarga, troceado y ficha priorizan ofertas en preparación; `pliegos_lote` registra la selección por demanda. Las respuestas vacías del modelo están resueltas: 77 fichas fallaron por eso del 17 al 20 de diciembre y, con el relevo de #874, entre 0 y 1 al día desde el 12-21. En total hay 392 fichas `extracted`, 1.171 `needs_review` y 979 `failed` (MCP, 2026-12-30): «a revisar» sigue siendo lo normal. El propietario decidió no añadir otro proveedor de IA: el relevo cambia de modelo dentro de NVIDIA NIM. Queda confirmar el criterio de `needs_review` (descartar más del 20 % de los hechos o una respuesta cortada) y re-extraer las abiertas que estén en él. Medir: cobertura de lo abierto (191 de 827, el 23 %, el 2026-12-01) y tiempos por grupo.
-- **Área:** db/repositories/tender_fact_sheets.py, services/rag/fact_sheet.py, docs/COSTES.md
-- **Problema:** la mayoría de lo abierto no tiene ficha y casi todas las que hay dicen «a revisar», así que el aviso no distingue nada.
-- **Acceptance criteria:**
-  - Medido, con fecha, el porcentaje de abiertas con ficha y el de `needs_review` entre ellas.
-  - Confirmado el criterio de `needs_review` con los ejemplos de rechazo que registra el log `fact_sheet_items_unverifiable`: si separa «cita no verificable» de «forma inválida».
-  - Re-extraídas a demanda las fichas abiertas en `needs_review` (~50 y ≈3,7 USD en noviembre; subir la versión reencolaría ~700, ≈52 USD): decisión del propietario.
-- **Files de partida:** [db/repositories/tender_fact_sheets.py](../db/repositories/tender_fact_sheets.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py), [docs/COSTES.md](COSTES.md)
-- **Riesgo:** bajo — el lote nocturno no crece; el criterio de `needs_review` cambia lo que la UI avisa, no lo que se guarda.
-
-### [P2] Golden set de extracción de fichas: la calidad de la ficha no se mide
-- **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura diez pliegos con `scripts/capturar_ficha_golden.py`, los revisa con `scripts/revisar_ficha_golden.py` (tres, además, a fondo) y fija la base con `python scripts/eval_ficha.py --fijar-minimos`. El detalle está en el §8 de [su plan](plans/2026-10-eval-ficha-pliego.md).
-- **Área:** tests/eval, services/rag/fact_sheet.py
-- **Problema:** el retrieval tiene eval con ratchet (`tests/eval/test_eval_rag.py`, MRR ≥ 0,65); la extracción de fichas y el resumen IA, ninguno. Las citas se validan contra el texto persistido, pero nadie mide precisión ni recall por familia: un cambio de prompt, de modelo o del selector de páginas puede degradar la extracción sin que nada salte. **Bloquea** la unificación del selector con pgvector (ítem siguiente).
-- **Lo que no se sabe sin estos casos:**
+### [P2] Ficha del pliego: que cubra lo abierto
+- **Estado actual (2026-12-30):** `medir` — «A revisar» ya no existe: lo dudoso lo confirma un segundo modelo o se descarta ([ADR-046](adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)), y las que ya estaban «a revisar» o fallidas se releen solas, 20 por noche, desde que el examen de modelos dé un segundo lector (el 2026-12-30 aún no había corrido). Medido ese día en plazo: 166 «a revisar», 48 fallidas y 162 `extracted`; vencidas «a revisar», 1.006, que solo se releen si alguien las abre. Medir, dos semanas después de que arranque la relectura: cobertura de lo abierto (191 de 827, el 23 %, el 2026-12-01), cuántas en plazo siguen en `needs_review` o `failed` y la medida semanal contra el anuncio (`calidad_fichas` en `registros_mantenimiento`).
+- **Área:** db/repositories/tender_fact_sheets.py, services/calidad_fichas.py, docs/COSTES.md
+- **Problema:** la mayoría de lo abierto no tiene ficha.
+- **Lo que la medida semanal no contesta**, porque el anuncio no publica la fórmula:
   - Si el modelo clasifica bien la temeridad relativa a la media (art. 85 RGLCAP, `umbral_temeridad_sobre`, desde `tender-facts-v10`).
   - Cuántas fichas anteriores a `tender-facts-v9` con `proporcional_inversa` son en realidad `inversa_precio`: hasta reextraerse pueden ser cualquiera de las dos.
 - **Acceptance criteria:**
-  - Diez pliegos reales revisados como fixture versionado, tres de ellos etiquetados completos.
-  - `minimos.json` con la base medida en tres ejecuciones; `eval_ficha.py --check` falla por debajo.
-- **Files de partida:** [scripts/capturar_ficha_golden.py](../scripts/capturar_ficha_golden.py), [scripts/eval_ficha.py](../scripts/eval_ficha.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py)
-- **Riesgo:** bajo en código; el coste real es el etiquetado manual.
-- **Historial:** qué cambió cada versión `tender-facts` y con qué caso, en `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
+  - Medido, con fecha, el porcentaje de abiertas con ficha.
+  - Ninguna ficha en plazo en `needs_review`.
+- **Files de partida:** [db/repositories/tender_fact_sheets.py](../db/repositories/tender_fact_sheets.py), [services/calidad_fichas.py](../services/calidad_fichas.py), [docs/COSTES.md](COSTES.md)
+- **Riesgo:** bajo — solo queda medir; subir `PLIEGO_FACTS_BATCH` cuesta presupuesto de IA.
 
 ### [P2] Unificar la selección de páginas de la ficha con el retrieval pgvector
-- **Estado actual (2026-11-24):** `mixto` — El camino pgvector está escrito detrás de `PLIEGO_FACTS_PAGINAS_PGVECTOR` (apagado): la pasada general puntúa cada página con la mejor cercanía de sus chunks a ocho consultas fijas por familia (`_CONSULTAS_FAMILIA`) y cae a los términos si no hay embeddings o la consulta falla; el log `fact_sheet_seleccion` dice qué camino usó. Medir: el eval de extracción con el flag encendido frente al baseline, que necesita el golden de fichas (propietario) y una base con embeddings (`extraer_hechos` no lee la BD y sigue por términos). Código, después: retirar `_TOPIC_TERMS`/`_TECH_TERMS` si el eval empata o mejora; `_DOC_TERMS` (pasada de documentos) sigue por términos.
+- **Estado actual (2026-12-30):** `mixto` — El camino pgvector está escrito detrás de `PLIEGO_FACTS_PAGINAS_PGVECTOR` (apagado): la pasada general puntúa cada página con la mejor cercanía de sus chunks a ocho consultas fijas por familia (`_CONSULTAS_FAMILIA`) y cae a los términos si no hay embeddings o la consulta falla; el log `fact_sheet_seleccion` dice qué camino usó. Código: que `extraer_criterios` pueda elegir las páginas por pgvector (hoy va siempre por términos). Medir, después: los pesos oficiales que encuentra con cada camino en los casos de `services/bateria_modelos.py`, sobre una base con embeddings. Código, al final: retirar `_TOPIC_TERMS`/`_TECH_TERMS` si empata o mejora; `_DOC_TERMS` (pasada de documentos) sigue por términos.
 - **Área:** services/rag/fact_sheet.py, services/rag/context.py
-- **Problema:** conviven dos nociones de «texto relevante del pliego»: la ficha puntúa páginas con términos escritos a mano y el chat y el resumen ordenan chunks con pgvector. Son dos selectores que mantener. No se enciende sin el golden (ítem anterior): cambiar qué páginas ve el modelo sin medir la ficha es una regresión silenciosa.
+- **Problema:** conviven dos nociones de «texto relevante del pliego»: la ficha puntúa páginas con términos escritos a mano y el chat y el resumen ordenan chunks con pgvector. Son dos selectores que mantener. No se enciende sin medirlo: cambiar qué páginas ve el modelo sin medir la ficha es una regresión silenciosa.
 - **Acceptance criteria:** un único camino de selección de contexto de pliegos parametrizado por caso de uso; `_TOPIC_TERMS`/`_TECH_TERMS` retirados; el eval de extracción igual o mejor que el baseline medido.
 - **Files de partida:** [services/rag/fact_sheet.py](../services/rag/fact_sheet.py), [services/rag/context.py](../services/rag/context.py), [db/repositories/documentos.py](../db/repositories/documentos.py)
 - **Riesgo:** medio — toca el camino que produce el dato más confiable del producto; por eso va detrás del eval.

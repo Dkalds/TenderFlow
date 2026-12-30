@@ -20,12 +20,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from difflib import SequenceMatcher
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from services.rag.fact_sheet import _MIN_FRAGMENTO_CHARS, ExtraccionHechos, _normalize_quote
+from services.rag._fact_sheet_parsing import _MIN_FRAGMENTO_CHARS, _normalize_quote
 from services.rag.ficha_golden import CAMPOS_CLAVE, FAMILIAS, Caso, negativos, positivos
 from shared.tender_facts import FactItem
 from shared.texto import sin_tildes
+
+if TYPE_CHECKING:
+    # `fact_sheet` compara lecturas con este módulo: en ejecución sería un ciclo.
+    from services.rag.fact_sheet import ExtraccionHechos
 
 Comparacion = Literal["igual", "distinta", "sin_comparar"]
 Resultado = Literal[

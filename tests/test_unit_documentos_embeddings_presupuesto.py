@@ -369,7 +369,10 @@ def test_run_pasa_a_cada_fase_su_tope_de_settings() -> None:
         patch.object(settings, "PLIEGO_CHUNK_MAX_SECONDS", 15),
         patch.object(settings, "PLIEGO_EMBED_MAX_SECONDS", 22),
         patch.object(settings, "PLIEGO_FACTS_MAX_SECONDS", 33),
+        patch.object(settings, "PLIEGO_RELECTURA_MAX_SECONDS", 38),
         patch.object(settings, "PLIEGO_TECH_SIGNAL_MAX_SECONDS", 44),
+        patch.object(documentos_embeddings, "_run_calidad_phase", return_value=None),
+        patch.object(documentos_embeddings, "_abiertas_que_casan_reglas", return_value=[]),
         patch.object(documentos_embeddings, "_run_fetch_phase", return_value={}) as fetch,
         patch.object(documentos_embeddings, "_run_chunk_phase", return_value={}) as chunk,
         patch.object(documentos_embeddings, "_run_embed_phase", return_value={}) as embed,
@@ -377,13 +380,16 @@ def test_run_pasa_a_cada_fase_su_tope_de_settings() -> None:
         patch.object(documentos_embeddings, "_run_tech_signal_phase", return_value={}) as tech,
         patch.object(documentos_embeddings, "_run_resumen_pregen_phase", return_value={}),
         patch.object(documentos_embeddings, "_run_memoria_organizacion_phase", return_value={}),
+        patch("services.modelos_llm.segundo_lector", return_value="otro/modelo"),
     ):
         run()
 
     assert fetch.call_args.kwargs["max_seconds"] == 11
     assert chunk.call_args.kwargs["max_seconds"] == 15
     assert embed.call_args.kwargs["max_seconds"] == 22
-    assert facts.call_args.kwargs["max_seconds"] == 33
+    nuevas, relectura = facts.call_args_list
+    assert (nuevas.kwargs["max_seconds"], relectura.kwargs["max_seconds"]) == (33, 38)
+    assert relectura.kwargs["relectura"] is True
     assert tech.call_args.kwargs["max_seconds"] == 44
 
 

@@ -2,7 +2,8 @@
 
 Una fila por ``(tipo, periodo)``; repetir el mismo periodo la reescribe, así que
 relanzar un simulacro o un informe no duplica nada. ``datos`` son cifras
-agregadas: nunca filas de producción ni datos personales.
+agregadas: nunca datos personales ni, salvo lo que dice ``CALIDAD_FICHAS``, filas de
+producción.
 """
 
 from __future__ import annotations
@@ -32,6 +33,12 @@ RELECTURA: Final = "relectura"
 #: Lo último que ``scheduler/jobs/cambios_solos.py`` dejó en una flag; el periodo es
 #: la flag.
 CAMBIO: Final = "cambio_solo"
+#: El examen de una pregunta nueva para las fichas de pliego (``PREGUNTA_CANDIDATA`` en
+#: ``services/rag/fact_sheet.py``); el periodo es su versión y ``ok``, si entra.
+PREGUNTA_FICHAS: Final = "pregunta_fichas"
+#: Cuántos pesos oficiales traen las fichas guardadas y, además de las cifras, qué hechos
+#: contradicen al anuncio, con su expediente; el periodo es la semana ISO.
+CALIDAD_FICHAS: Final = "calidad_fichas"
 
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45

@@ -173,9 +173,10 @@ async def get_tender_fact_sheet(
     id_externo: str = Depends(resolver_id_externo),
 ) -> TenderFactSheetRecord:
     """Lee la extracción vigente sin invocar al proveedor LLM."""
-    from services.rag.fact_sheet import get_fact_sheet
+    from services.rag.fact_sheet import abrir_fact_sheet
 
-    record = await run_db(get_fact_sheet, id_externo)
+    # Si es de las que esperan otra lectura, abrirla la pone en la cola de esta noche.
+    record = await run_db(abrir_fact_sheet, id_externo)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

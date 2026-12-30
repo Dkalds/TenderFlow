@@ -3,6 +3,7 @@
 import * as React from "react";
 import { PanelError, SectionTitle } from "@/components/console/panel";
 import { CondicionesOficialesBloque } from "@/components/pliego/condiciones-oficiales";
+import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -58,7 +59,7 @@ function FichaLotes({
   as,
 }: {
   lotes: LoteVisible[];
-  vacio: string | null;
+  vacio: React.ReactNode;
   hint?: string;
   as: Nivel;
 }) {
@@ -143,11 +144,13 @@ const APARTADOS: Array<{
 /** Un apartado que el anuncio no trae: lo que dice el pliego o qué falta para tenerlo. */
 function ApartadoDelPliego({
   titulo,
+  licitacionId,
   lineas,
   pliego,
   as,
 }: {
   titulo: string;
+  licitacionId: string;
   lineas: LineaDelPliego[];
   pliego: ReturnType<typeof useLecturaDelPliego>;
   as: Nivel;
@@ -161,7 +164,9 @@ function ApartadoDelPliego({
       {pliego.isPending ? (
         <Skeleton className="h-5 w-2/3" />
       ) : lineas.length === 0 ? (
-        <p className="text-tf-body text-muted-foreground text-pretty">{pliego.falta}</p>
+        <p className="text-tf-body text-muted-foreground text-pretty">
+          {pliego.falta} <EnlaceAlPliego licitacionId={licitacionId} />
+        </p>
       ) : (
         <ul className="divide-divider border-divider divide-y overflow-hidden rounded-xl border">
           {lineas.map((linea, i) => (
@@ -213,7 +218,13 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
         <FichaLotes
           lotes={lotes}
           vacio={
-            isPending || pliego.isPending ? null : leidos ? "Un solo contrato, sin división en lotes." : pliego.falta
+            isPending || pliego.isPending ? null : leidos ? (
+              "Un solo contrato, sin división en lotes."
+            ) : (
+              <>
+                {pliego.falta} <EnlaceAlPliego licitacionId={l.id_externo} />
+              </>
+            )
           }
           hint={lotes === delPliego ? pliego.origen : undefined}
           as={as}
@@ -239,6 +250,7 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
             <ApartadoDelPliego
               key={apartado.titulo}
               titulo={apartado.titulo}
+              licitacionId={l.id_externo}
               lineas={pliego.hechos ? apartado.enPliego(pliego.hechos) : []}
               pliego={pliego}
               as={as}
