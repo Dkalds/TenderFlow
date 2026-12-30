@@ -23,6 +23,7 @@ Comprueba:
        vigía de turnos, si ha funcionado alguna vez, sigue haciéndolo.
    11. La última verificación de la cadena de auditoría (la hace la API a
        diario, ``scheduler/custodia.py``) salió íntegra y es reciente.
+   12. Las reglas de watchlist se evalúan y sus correos salen a tiempo.
 
 Salida:
   exit 0 → healthy
@@ -759,6 +760,46 @@ def _incorporar_pliegos_sin_trocear(
     checks.append({"name": "pliegos_abiertos_buscables", "ok": not total})
 
 
+#: Horas que un aviso puede esperar según su frecuencia, para sus dos mitades:
+#: evaluar la regla y enviar el correo. El diario encolado justo después del
+#: envío de las 6 sale mañana, como tarde a las 21: 39 h.
+AVISOS_ATRASADOS_HORAS = {"inmediatas": 24, "diarias": 40, "semanales": 8 * 24}
+
+
+def _incorporar_avisos_atrasados(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+) -> None:
+    """Avisa si las alertas no se evalúan o sus correos no salen, sea cual sea la causa.
+
+    Mide el resultado y no los errores: el 2026-12-29 no falló nada, solo que
+    ninguna pasada cayó en la ventana de envío, y nadie recibió el resumen. Un
+    día perdido suelto puede no llegar al plazo; dos seguidos, siempre.
+    """
+    from db.repositories.watchlist import WatchlistRepository
+    from db.repositories.watchlist_rules import reglas_sin_evaluar
+
+    ahora = datetime.now(UTC)
+    limites = {
+        frecuencia: (ahora - timedelta(hours=horas)).isoformat()
+        for frecuencia, horas in AVISOS_ATRASADOS_HORAS.items()
+    }
+    try:
+        reglas = reglas_sin_evaluar(**limites)
+        resumenes = WatchlistRepository().digests_sin_enviar(**limites)
+    except Exception as exc:
+        info["avisos_atrasados_error"] = str(exc)[:200]
+        warnings.append("avisos_atrasados_no_medido")
+        checks.append({"name": "avisos_entregados", "ok": True})
+        return
+    if reglas:
+        warnings.append(f"reglas_sin_evaluar:{reglas}")
+    if resumenes:
+        warnings.append(f"resumenes_sin_enviar:{resumenes}")
+    checks.append({"name": "avisos_entregados", "ok": not (reglas or resumenes)})
+
+
 def _incorporar_infraestructura(
     c: _Conexion,
     checks: list[dict[str, object]],
@@ -1236,6 +1277,7 @@ def run_check(
         _incorporar_secretos_de_actions(warnings, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
+        _incorporar_avisos_atrasados(checks, warnings, info)
         _incorporar_locks(c, info)
         _incorporar_ops_events(c, checks, warnings, info, hay_corpus=hay_corpus)
         _incorporar_mantenimiento(c, checks, warnings, info, hay_corpus=hay_corpus)

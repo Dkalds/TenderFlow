@@ -305,6 +305,37 @@ def test_un_aviso_secundario_roto_cuenta_y_los_demas_corren(
     assert corridos == ["reglas", "plazos", "adjudicaciones", "actas"]
 
 
+def test_las_reglas_sin_evaluar_ponen_el_paso_en_error_tras_los_demas_avisos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scheduler import pipeline_pasos_impl
+
+    corridos: list[str] = []
+
+    def _roto() -> None:
+        raise RuntimeError("BD caída")
+
+    monkeypatch.setattr("scheduler.watchlist_alerts.check_and_notify", lambda: None)
+    monkeypatch.setattr("scheduler.competitor_alerts.check_and_notify", lambda: None)
+    monkeypatch.setattr("scheduler.watchlist_rules_alerts.check_rules_and_notify", _roto)
+    monkeypatch.setattr(
+        "services.deadline_reminders.check_all_users_deadlines",
+        lambda: corridos.append("plazos"),
+    )
+    monkeypatch.setattr(
+        "services.pursuit_awards.notify_detected_awards",
+        lambda: corridos.append("adjudicaciones"),
+    )
+    monkeypatch.setattr(
+        "services.puntuaciones_acta.encolar_pendientes", lambda: corridos.append("actas") or 0
+    )
+
+    with pytest.raises(RuntimeError, match="reglas de watchlist"):
+        pipeline_pasos_impl._run_watchlist_notify()
+
+    assert corridos == ["plazos", "adjudicaciones", "actas"]
+
+
 def test_encolar_las_actas_roto_cuenta_y_no_tumba_la_pasada(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

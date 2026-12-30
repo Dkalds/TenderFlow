@@ -293,7 +293,7 @@ def test_digests_step_drains_both_frequencies(tmp_db):
 
     with (
         patch("scheduler.watchlist_alerts.send_pending_digests", return_value=0) as send,
-        patch("scheduler.pipeline_pasos_impl._es_ventana_matinal", return_value=True),
+        patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=True),
     ):
         resultado = pipeline_pasos_impl._run_digests()
 
@@ -302,13 +302,13 @@ def test_digests_step_drains_both_frequencies(tmp_db):
 
 
 def test_digests_fuera_de_la_ventana_solo_drena_inmediatas(tmp_db):
-    """A las tres de la tarde no sale «el correo de la mañana», pero las
-    inmediatas siguen saliendo en cada pasada."""
+    """De noche no sale el resumen, pero las inmediatas siguen saliendo en cada
+    pasada."""
     from scheduler import pipeline_pasos_impl
 
     with (
         patch("scheduler.watchlist_alerts.send_pending_digests", return_value=0) as send,
-        patch("scheduler.pipeline_pasos_impl._es_ventana_matinal", return_value=False),
+        patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=False),
     ):
         resultado = pipeline_pasos_impl._run_digests()
 
