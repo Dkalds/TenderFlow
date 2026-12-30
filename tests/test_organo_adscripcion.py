@@ -118,3 +118,30 @@ def test_vincular_toma_el_organo_mas_frecuente_de_la_clave(bd: ModuleType) -> No
     repo.guardar([replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", nombre="AEAT")])
     with bd.connect() as c:
         assert c.execute("SELECT organo_id FROM organo_adscripcion").fetchone()[0] == ids[0]
+
+
+def test_cobertura_cuenta_contratos_por_fuente(bd: ModuleType) -> None:
+    repo.guardar(
+        [replace(_FILA, clave="A", ministerio="Ministerio de Hacienda", sector="economia")]
+    )
+    _licitacion(bd, "placsp:1", organo_ref_fuente="A")
+    _licitacion(bd, "placsp:2", fuente="bulk_202601", organo_ref_fuente="B")
+    _licitacion(bd, "placsp:3", organo_ref_fuente="C", estado="AGR")
+    _licitacion(bd, "pscp:1", fuente="pscp", organo_contratacion="Ajuntament de Reus")
+    assert repo.cobertura() == [
+        repo.Cobertura("placsp", 2, 1, 1, 1),
+        repo.Cobertura("pscp", 1, 0, 0, 0),
+    ]
+
+
+def test_el_script_de_medida_dice_de_quien_depende_cada_uno(bd: ModuleType, capsys) -> None:
+    from scripts.medir_adscripcion import main
+
+    inta = "Instituto Nacional de Técnica Aeroespacial"
+    repo.guardar([replace(_FILA, clave="A", nombre=inta, ministerio="Ministerio de Defensa")])
+    _licitacion(bd, "placsp:1", organo_ref_fuente="A")
+    main()
+    salida = capsys.readouterr().out
+    assert "placsp" in salida and "100,0 %" in salida
+    assert f"{inta}: Ministerio de Defensa" in salida
+    assert "ISDEFE: sin guardar" in salida

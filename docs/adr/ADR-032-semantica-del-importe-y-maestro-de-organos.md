@@ -132,6 +132,23 @@ La decisión queda como `resolved_by = 'auto:<regla>'` y una persona la puede
 cambiar desde Administración › Datos, que deshace también sus efectos (alias,
 órgano y licitaciones). `ORGANOS_REVISION_BUDGET_S=0` la apaga.
 
+**De quién depende cada organismo (2026-12-30).** El maestro dice quién es un
+órgano, no de quién cuelga, y sin eso «contratos de Defensa» es buscar la palabra.
+`organo_adscripcion` (`v235`) guarda la jerarquía que publica cada fuente, de abajo
+arriba, con el ministerio y el sector que se deducen de ella
+(`services/organos_adscripcion.py`):
+
+- La clave es la del organismo en su fuente, no `organo_id`: 543 fichas del maestro
+  juntan varios identificadores, a menudo de administraciones distintas con el
+  mismo nombre. `organo_id` se guarda como enlace.
+- PLACSP y las plataformas agregadas traen la jerarquía en cada anuncio; PSCP, el
+  departamento y el ámbito. TED y los RSS no la publican y quedan sin fila.
+- Un organismo que declara varias actividades y no se aclara por su nombre ni por
+  su jerarquía queda sin sector. Mejor vacío que inventado.
+
+La ingesta la mantiene y el reproceso `adscripcion-organos` completó lo anterior.
+Cuánto cubre: `python scripts/medir_adscripcion.py`.
+
 ### D. Las cifras cambian, y el cambio se anota
 
 Agrupar por `organo_id` **fusiona** grafías que hoy cuentan como órganos

@@ -15,7 +15,7 @@ from dataclasses import dataclass, fields
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.cobertura import ESTADO_AGREGADO
-from db.sql_fragments import clave_adscripcion_sql
+from db.sql_fragments import clave_adscripcion_sql, es_placsp_sql
 from shared.dates import instante_utc
 
 
@@ -100,6 +100,31 @@ def todas() -> list[FilaAdscripcion]:
         FilaAdscripcion(clave, nombre, tuple(cadena), tuple(actividades), *resto)
         for clave, nombre, cadena, actividades, *resto in filas
     ]
+
+
+@dataclass(frozen=True)
+class Cobertura:
+    """Contratos de una fuente cuyo organismo se identifica, y qué se sabe de él."""
+
+    fuente: str
+    con_clave: int
+    con_cadena: int
+    con_ministerio: int
+    con_sector: int
+
+
+def cobertura() -> list[Cobertura]:
+    with connect_read() as c:
+        filas = c.execute(
+            f"SELECT CASE WHEN {es_placsp_sql('l')} THEN 'placsp' ELSE l.fuente END, "
+            "count(*), count(*) FILTER (WHERE cardinality(a.cadena) > 0), "
+            "count(a.ministerio), count(a.sector) FROM licitaciones l "
+            f"LEFT JOIN organo_adscripcion a ON a.clave = {clave_adscripcion_sql('l')} "
+            f"WHERE COALESCE(l.estado, '') <> %s AND {clave_adscripcion_sql('l')} IS NOT NULL "
+            "GROUP BY 1 ORDER BY 1",
+            (ESTADO_AGREGADO,),
+        ).fetchall()
+    return [Cobertura(*fila) for fila in filas]
 
 
 def vincular_organos() -> int:
