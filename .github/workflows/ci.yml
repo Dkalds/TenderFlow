@@ -18,7 +18,7 @@ env:
   # (bandit): la clave sale de los requirements, es la misma para todos los
   # workflows, y se la dejaría guardada casi vacía a `audit`. La misma versión
   # va en .github/actions/preparar-python, para los demás workflows.
-  UV_VERSION: "0.11.32"
+  UV_VERSION: "0.13.17"
   # Instala en el Python de `setup-python`, sin entorno virtual.
   UV_SYSTEM_PYTHON: "1"
 

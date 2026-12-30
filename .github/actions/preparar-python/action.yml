@@ -26,7 +26,7 @@ runs:
       env:
         REQUIREMENTS: ${{ inputs.requirements }}
         # La misma que `UV_VERSION` de ci.yml: lo exige tests/test_unit_version_python.py.
-        UV_VERSION: "0.11.32"
+        UV_VERSION: "0.13.17"
       run: |
         python -m pip install "uv==$UV_VERSION"
         uv pip install --system --require-hashes -r "$REQUIREMENTS"
