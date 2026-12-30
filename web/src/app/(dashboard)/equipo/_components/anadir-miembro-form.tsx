@@ -65,16 +65,20 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
           control={form.control}
           name="role"
           render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger id="member-role" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="admin">Administrador</SelectItem>
-                <SelectItem value="member">Miembro</SelectItem>
-                <SelectItem value="viewer">Solo lectura</SelectItem>
-              </SelectContent>
-            </Select>
+            // El `div` se queda con el `<select>` oculto que añade Radix: suelto
+            // en el `Field`, su separación subía el campo respecto al correo.
+            <div>
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="member-role" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Administrador</SelectItem>
+                  <SelectItem value="member">Miembro</SelectItem>
+                  <SelectItem value="viewer">Solo lectura</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           )}
         />
       </Field>

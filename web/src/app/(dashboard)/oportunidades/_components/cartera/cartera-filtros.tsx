@@ -30,7 +30,7 @@ export function CarteraFiltros({
   return (
     <>
       <Select value={tecnologia} onValueChange={onTecnologia}>
-        <SelectTrigger className="text-tf-meta h-7 w-40" aria-label="Filtrar por tecnología">
+        <SelectTrigger className="text-tf-meta h-7 w-36 sm:w-40" aria-label="Filtrar por tecnología">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -43,7 +43,7 @@ export function CarteraFiltros({
         </SelectContent>
       </Select>
       <Select value={organo} onValueChange={onOrgano}>
-        <SelectTrigger className="text-tf-meta h-7 w-48" aria-label="Filtrar por órgano">
+        <SelectTrigger className="text-tf-meta h-7 w-36 sm:w-48" aria-label="Filtrar por órgano">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

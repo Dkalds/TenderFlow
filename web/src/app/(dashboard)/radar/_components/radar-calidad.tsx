@@ -3,73 +3,54 @@
 /**
  * ¿Lo que el Radar pone arriba es lo que el equipo gana? (S3.2)
  *
- * `GET /pursuits/metrics` publica `radar_quality` desde el PR #274 y
- * `components/pursuits/radar-quality.tsx` sabía pintarlo, pero su único
- * consumidor era su propio test: la consola que promete priorizar bien no
- * enseñaba en ninguna parte si lo estaba haciendo.
- *
  * Aquí no se calcula nada. La precisión, el denominador, el umbral y la
  * ventana llegan resueltos del backend, y la regla de ADR-014 —sin denominador
  * suficiente no se pinta un porcentaje— ya vive dentro de `RadarQualityNota` /
- * `RadarQualityResumen`. Esta franja sólo decide **dónde** se dice y **qué
+ * `RadarQualityResumen`. Esta pieza sólo decide **dónde** se dice y **qué
  * banda** encabeza: la Caliente, que es la que justifica el orden de la lista.
  *
- * Sin ninguna banda sellada no hay franja: un hueco es mejor que una frase
+ * Fue una franja encima de la lista. Está en el pie, junto a «las mejor
+ * puntuadas», porque se consulta de vez en cuando y no en cada triaje; el
+ * cuadro por banda es además un panel de Oportunidades › Rendimiento.
+ *
+ * Sin ninguna banda sellada no hay botón: un hueco es mejor que una frase
  * que no informa.
  */
 
-import * as React from "react";
-import { ChevronDown } from "lucide-react";
 import { RadarQualityNota, RadarQualityResumen } from "@/components/pursuits/radar-quality";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePursuitMetrics } from "@/hooks/use-pursuits";
-import { cn } from "@/lib/utils";
 
 export function RadarCalidad() {
   const { data } = usePursuitMetrics();
-  const [abierto, setAbierto] = React.useState(false);
 
   const calidad = data?.radar_quality ?? null;
   const bandas = calidad?.bandas ?? [];
   if (!calidad || bandas.length === 0) return null;
 
   // Presencia, no cálculo: `RadarQualityNota` devuelve `null` si esa banda no
-  // tiene oportunidades, y la franja necesita saberlo para poner en su lugar la
-  // frase que sí se sostiene.
+  // tiene oportunidades, y hay que saberlo para poner en su lugar la frase que
+  // sí se sostiene.
   const hayCaliente = bandas.some((banda) => banda.banda === "Caliente");
 
   return (
-    <div className="border-divider bg-card flex-none border-b px-3 py-1.5 md:px-3.5">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="quiet" size="xs" className="flex-none">
+          Acierto del Radar
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" aria-label="Acierto del Radar" className="w-[320px] p-3">
         {hayCaliente ? (
-          <RadarQualityNota
-            calidad={calidad}
-            banda="Caliente"
-            className="text-tf-micro text-muted-foreground min-w-0 flex-1"
-          />
+          <RadarQualityNota calidad={calidad} banda="Caliente" className="text-tf-meta" />
         ) : (
-          <p className="text-tf-micro text-muted-foreground min-w-0 flex-1">
+          <p className="text-tf-meta">
             Ninguna oportunidad abierta desde la banda Caliente ha llegado todavía a un cierre con veredicto.
           </p>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setAbierto((previo) => !previo)}
-          aria-expanded={abierto}
-          aria-controls="radar-calidad-bandas"
-          className="text-muted-foreground flex-none"
-        >
-          {abierto ? "Ocultar bandas" : "Ver todas las bandas"}
-          {/* `rotate-*` escribe `rotate:`, no `transform:`: la transición
-              tiene que nombrarlo o no anima. */}
-          <ChevronDown className={cn("transition-[rotate]", abierto && "rotate-180")} aria-hidden="true" />
-        </Button>
-      </div>
-      <div id="radar-calidad-bandas" hidden={!abierto}>
-        <RadarQualityResumen calidad={calidad} className="mt-2 max-w-[520px]" />
-      </div>
-    </div>
+        <RadarQualityResumen calidad={calidad} className="border-divider mt-2.5 border-t pt-2.5" />
+      </PopoverContent>
+    </Popover>
   );
 }

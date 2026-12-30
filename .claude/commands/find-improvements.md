@@ -12,7 +12,7 @@ Tu misión: devolver un reporte priorizado de mejoras que el usuario pueda accio
 
 El orden no es el de esa salida, que va por P0–P3: lo fija la tabla de olas de la sección «Plan 2026-10» del backlog, que `backlog-estado` no muestra. Reportá los ítems por ola; los de la fila «Aplazados» van como aplazados, no como pendientes, y lo que la tabla no nombra va después, por prioridad.
 
-Cada ítem va en «Del backlog» con su clase, sea cual sea. La sección «Acciones del propietario» del backlog (antes de `## P0`, tampoco sale en `backlog-estado`: leela en el fichero) se resume aparte, como lo que no es código.
+Cada ítem va en «Del backlog» con su clase, sea cual sea. Dos secciones de antes de `## P0` tampoco salen en `backlog-estado`: leelas en el fichero. «Sueltas» son ítems más; «Acciones del propietario» se resume aparte, como lo que no puede hacer una sesión.
 
 ## 2. Fuentes de mejoras nuevas
 

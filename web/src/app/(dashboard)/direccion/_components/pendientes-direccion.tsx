@@ -58,8 +58,7 @@ export function SinBaseDireccion({ cuadro }: { cuadro: Cuadro }) {
       <PanelTitle as="h2" title={`Dirección empieza a publicar con ${minimo} cierres`} />
       <p className="text-tf-body">
         Llevas {formatNumber(cierres)} {cierres === 1 ? "oportunidad cerrada" : "oportunidades cerradas"} como ganada o
-        perdida. Con menos de {minimo}, una tasa de éxito diría más del azar que del equipo, y por eso esta pantalla
-        todavía no enseña ninguna.
+        perdida. Con tan pocas, una tasa de éxito diría más del azar que del equipo.
       </p>
       <p className="text-tf-meta text-muted-foreground mt-2">
         {(cuadro.pendientes_resultado ?? 0) > 0

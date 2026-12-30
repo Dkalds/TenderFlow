@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import { urlHttp } from "@/lib/url-http";
+import { DescarteConMotivoBoton, type Descarte } from "./radar-descarte-motivo";
 
 /**
  * Barra de acciones del inspector, fija al pie.
@@ -53,7 +54,9 @@ export function InspectorAcciones({
   onDismiss,
   onAplazar,
   onOpenPursuit,
+  descarte,
 }: {
+  descarte: Descarte;
   tender: RadarTender;
   opening: boolean;
   /** Tras alternar «Seguir», con el estado nuevo. */
@@ -116,13 +119,17 @@ export function InspectorAcciones({
       </div>
       <div className="flex flex-col gap-[7px] px-4.5 py-3">
         <div className="flex items-center gap-[7px]">
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="tf-pressable border-border text-tf-body text-muted-foreground hover:border-destructive/50 hover:text-destructive h-8.5 flex-none rounded-md border px-3 font-medium"
-          >
-            Descartar
-          </button>
+          <div className="flex flex-none">
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="tf-pressable border-border text-tf-body text-muted-foreground hover:border-destructive/50 hover:text-destructive h-8.5 flex-none rounded-md border px-3 font-medium not-last:rounded-r-none"
+            >
+              Descartar
+            </button>
+            {/* La `key` cierra el formulario al cambiar de señal: lo escrito era de la otra. */}
+            <DescarteConMotivoBoton key={tender.id_externo} tender={tender} descarte={descarte} />
+          </div>
           {/* El control único (ADR-031 §C). Nombre accesible = el texto visible,
               como antes: «Seguir» / «Siguiendo». */}
           <SeguirBoton

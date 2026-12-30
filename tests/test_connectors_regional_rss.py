@@ -236,6 +236,44 @@ def test_galicia_real_sigue_fechando_por_la_descripcion() -> None:
     assert parsed is not None
     assert parsed.licitacion.tipo_contrato == "Servizos"
     assert parsed.licitacion.importe == 392040.0
+    assert parsed.licitacion.estado == "PUB"
+    assert (
+        parsed.licitacion.organo_contratacion
+        == "Axencia para a Modernización Tecnolóxica de Galicia (AMTEGA)"
+    )
+
+
+@pytest.mark.parametrize(
+    "organo",
+    [
+        "Consorcio Interuniversitario do Sistema Universitario de Galicia (CISUG)",
+        "Axencia de Data e Innovación",
+    ],
+)
+def test_galicia_no_corta_el_organo_que_lleva_una_palabra_de_etiqueta(organo: str) -> None:
+    parsed = GaliciaRssConnector().parse(
+        _galicia(
+            "Subministración de licenzas SAP",
+            f"Estado: En curso Órgano de contratación: {organo} Sistema de contratación: Non "
+            "aplica Compra pública estratéxica: Motívase a excepción Tipo de procedemento: Abertos",
+        )
+    )
+
+    assert parsed is not None
+    assert parsed.licitacion.organo_contratacion == organo
+
+
+def test_galicia_sin_importe_no_arrastra_las_fechas_al_tipo() -> None:
+    parsed = GaliciaRssConnector().parse(
+        _galicia(
+            "Subministración de licenzas SAP",
+            "Estado: En curso Tipo de contrato: Servizos Data de publicación na plataforma: "
+            "29-07-2026 07:53 Data e hora límite de presentación de ofertas: 07-09-2026 23:59",
+        )
+    )
+
+    assert parsed is not None
+    assert parsed.licitacion.tipo_contrato == "Servizos"
 
 
 #: Lo que el SERGAS pone en todos sus avisos (galicia_rss:829511, 2026-11-05).

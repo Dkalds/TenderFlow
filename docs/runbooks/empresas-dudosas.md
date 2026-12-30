@@ -30,7 +30,9 @@ ni sirve para encontrarla. Un código con menos de cinco cifras («ORG0002», «
 no es un NIF: cuenta como si no lo trajera.
 
 **Lo que espera.** Si la única ficha con ese nombre mezcla varias empresas, la
-decisión se queda en la cola hasta que se separe (ver abajo).
+decisión se queda en la cola hasta que se separe (ver abajo). Si la separación ya
+terminó y la ficha no se pudo separar, a los 30 días en la cola se le da ficha
+propia (`auto:mezcla_sin_separar`).
 
 ## Deshacer una decisión
 
@@ -42,21 +44,16 @@ ninguna regla.
 
 Lo que resolvió una persona antes de esta versión no se deshace desde ahí.
 
-## Una sola vez: separar las fichas mezcladas
+## Separar las fichas mezcladas
 
 Hasta el 2026-12-24 un NIF enmascarado servía de clave y juntó a personas y
-empresas distintas en la misma ficha. El 2026-12-26 había 13.270 fichas con un NIF
-así, con 13.794 adjudicaciones. **Lo lanza el propietario**: cambia datos de
-producción.
+empresas distintas en la misma ficha. El 2026-12-30 eran 13.263 fichas, con 14.048
+adjudicaciones. Las separa sola la pasada nocturna, con el reproceso
+`separar-empresas`: el 1 % la primera noche y hasta 3.000 fichas cada una de las
+siguientes. Cómo se protege está en [reprocesos.md](reprocesos.md#reparaciones-protegidas).
 
-1. Aplicar la migración `v209_revision_empresa_resuelta` (`migrate.yml`).
-2. `operaciones-datos.yml` con `operacion: separar-empresas-mezcladas`, sin
-   `aplicar`. Cuenta las fichas, las empresas que saldrían y sus adjudicaciones.
-3. La misma, con `aplicar`. Separa por lotes y, al acabar, vacía la cola.
-4. `reprocesos.yml` con `rehacer: empresas`. Da ficha a las adjudicaciones que
-   seguían sin empresa (unas 1.338 el 2026-12-26).
-
-Es idempotente: si se corta, se vuelve a lanzar y sigue por lo que quede.
+Al terminar, y no antes, corre `empresas`, que da ficha a las adjudicaciones que
+seguían sin ella, y el cierre siguiente resuelve lo que esperaba en la cola.
 
 Qué hace con cada ficha:
 
@@ -71,8 +68,24 @@ Qué hace con cada ficha:
   competidores. Las predicciones de retención de la ficha de origen se borran y las
   rehace el scoring; el histórico sigue a su contrato.
 
-No hay vuelta atrás automática: antes de aplicar, comprobar que hay una copia
-reciente ([disaster-recovery.md](disaster-recovery.md)).
+**Cómo va.** El estado es la fila `separar-empresas:v1` de `registros_mantenimiento`:
+
+```sql
+SELECT datos FROM registros_mantenimiento
+WHERE tipo = 'reparacion' AND periodo = 'separar-empresas:v1';
+```
+
+`contadas` y `hechas` dan el avance. `apartadas` son las fichas que no pasaron la
+comprobación, con sus intentos; con dos, se quedan como estaban y las cuenta el
+informe mensual. `descartada` quiere decir que fallaron los dos ensayos.
+
+**Deshacerla.** *Run workflow* de `reprocesos.yml` con `deshacer: separar-empresas`,
+dentro de los 30 días que dura el diario. Una ficha que cambió después, a mano o
+porque la ingesta le puso su NIF, se queda separada, con las que salieron de ella. No
+vuelve a separar hasta que se pida con `rehacer` o suba la versión.
+
+**Lo que decidió una persona** se mueve con su nombre: si aceptó «Marcos» en una ficha
+que además mezclaba a otros, la decisión pasa a la ficha de Marcos.
 
 ## Apagarlo
 

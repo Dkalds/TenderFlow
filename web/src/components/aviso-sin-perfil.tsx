@@ -1,11 +1,15 @@
 import { Aviso, EnlaceIr } from "@/components/console/panel";
 import type { ScoringSignals } from "@/hooks/use-radar";
 
+/** Con `perfil: "error"` calla: de eso ya avisa el Radar. */
+export function faltaPerfil(signals: ScoringSignals | null | undefined): boolean {
+  return signals?.afinidad_origen === "ninguno" && signals.perfil === "ok";
+}
+
 /**
  * La puntuación se calculó sin saber a qué se dedica la empresa. Dice «no nos
  * consta» y no «no lo has dicho»: `ninguno` también sale si falla la lectura de
- * la organización, y la API no lo distingue. Con `perfil: "error"` calla, que
- * de eso ya avisa el Radar.
+ * la organización, y la API no lo distingue.
  */
 export function AvisoSinPerfil({
   signals,
@@ -16,7 +20,7 @@ export function AvisoSinPerfil({
   variant?: "bloque" | "banda";
   className?: string;
 }) {
-  if (signals?.afinidad_origen !== "ninguno" || signals.perfil !== "ok") return null;
+  if (!faltaPerfil(signals)) return null;
   return (
     <Aviso
       role="note"

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from unittest.mock import patch
 
 import pytest
 
-from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr
+from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr, terminado
 
 
 @pytest.fixture
@@ -174,6 +175,32 @@ def test_el_que_se_repite_por_datos_espera_una_semana(bd) -> None:
     assert vistos == ["", "1", "2"]
 
 
+def test_empresas_espera_a_que_acabe_la_separacion(bd) -> None:
+    a_medias = Avance("a medias", False, pausa=True)
+    noches = [a_medias, a_medias, Avance("", True)]
+    vistos: list[str] = []
+    (separar,) = _registro(lambda _: noches.pop(0), version=2, nombre="separar")
+    (empresas,) = _registro(_de_tres_trozos(vistos), version=2, nombre="empresas")
+    registro = (separar, replace(empresas, despues_de="separar"))
+
+    _correr(registro)
+    assert vistos == []
+    # Ni pidiéndolo a mano: enlazaría contratos a una ficha que aún mezcla empresas.
+    _correr(registro, rehacer="empresas")
+    assert vistos == []
+    # La noche que termina la separación entra en la misma pasada.
+    _correr(registro)
+    assert vistos == ["", "1", "2"]
+
+
+def test_terminado_mira_la_version_guardada(bd) -> None:
+    assert not terminado("separar-empresas")
+    bd.set_cursor("reproceso_separar-empresas", etag="1", last_modified="0")
+    assert not terminado("separar-empresas")
+    bd.set_cursor("reproceso_separar-empresas", etag=None, last_modified="1")
+    assert terminado("separar-empresas")
+
+
 @pytest.mark.parametrize(
     "reproceso",
     # Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
@@ -183,8 +210,10 @@ def test_el_que_se_repite_por_datos_espera_una_semana(bd) -> None:
 )
 def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso) -> None:
     """El trozo real, contra el esquema real, sin nada que corregir."""
+    # Con el que tiene que ir antes, si lo hay.
+    registro = tuple(r for r in REPROCESOS if r.nombre in (reproceso.despues_de, reproceso.nombre))
     with patch("scheduler.reprocesos.notify"):
-        assert _correr((reproceso,), rehacer=reproceso.nombre)
+        assert _correr(registro, rehacer=reproceso.nombre)
     fila = bd.get_cursor(f"reproceso_{reproceso.nombre}")
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
 
@@ -216,8 +245,43 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
     assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
 
 
+def test_las_etiquetas_de_galicia_se_corrigen_al_estrenarse(bd) -> None:
+    mezcla = "Consello de Contas de Galicia Sistema de contratación: Non aplica Tipo de"
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, created_at, "
+            "updated_at) VALUES (1, %s, 'a', '', ''), (2, 'Consello de Contas', 'b', '', '')",
+            (mezcla,),
+        )
+        c.executemany(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, estado, organo_contratacion, "
+            "organo_id, fecha_extraccion) VALUES (%s, 'x', %s, %s, %s, %s, '2026-12-01')",
+            [
+                ("galicia_rss:1", "galicia_rss", "EN CURSO ORGANO DE CONTRATACION: C", mezcla, 1),
+                # Su «EJEC» salió de «Prazo execución acordo marco»: no se sabe el de verdad.
+                ("galicia_rss:2", "galicia_rss", "EJEC", mezcla, 1),
+                ("galicia_rss:3", "galicia_rss", "PUB", "Consello de Contas", 2),
+                ("placsp:1", "placsp", "PUB", mezcla, 2),
+            ],
+        )
+    registro = tuple(r for r in REPROCESOS if r.nombre == "etiquetas-galicia")
+
+    assert _correr(registro)
+
+    with bd.connect() as c:
+        filas = c.execute(
+            "SELECT id_externo, estado, organo_contratacion, organo_id FROM licitaciones ORDER BY 1"
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [
+        ("galicia_rss:1", "PUB", "Consello de Contas de Galicia", None),
+        ("galicia_rss:2", None, "Consello de Contas de Galicia", None),
+        ("galicia_rss:3", "PUB", "Consello de Contas", 2),
+        ("placsp:1", "PUB", mezcla, 2),
+    ]
+
+
 def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(bd) -> None:
-    """El único que se estrena con trabajo pendiente en producción."""
+    """El único que se estrenó con trabajo pendiente y sin correr solo."""
     from db.importe_tipo import contar_candidatas
 
     with bd.connect() as c:

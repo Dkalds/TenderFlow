@@ -39,7 +39,7 @@ export function useAccionesResultado() {
     descartar: ({ id_externo, titulo }: MatchItem) =>
       descarte.mutateAsync({ idExterno: id_externo }).then(
         () =>
-          toast("Licitación descartada", {
+          toast("Señal descartada", {
             description: titulo ?? undefined,
             action: { label: "Deshacer", onClick: () => recuperar.mutate(id_externo) },
           }),

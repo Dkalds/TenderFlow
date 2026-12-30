@@ -53,16 +53,19 @@ export function OrganosConcentracion({
         <PanelLoading height={300} />
       ) : (
         <>
-          <div className="flex items-baseline gap-3">
-            <span className="tf-tnum font-display text-tf-hero text-primary font-semibold">
-              {valorOEmpty(pct, (v) => formatPercent(v, 0))}
-            </span>
-            <span className="text-tf-body text-muted-foreground max-w-[14rem]">
-              {pct == null
-                ? "sin cifra para el ámbito actual"
-                : `${deQue} lo concentran 10 órganos${concentracion.parcial ? `, entre los ${formatNumber(nItems)} más activos` : ""}`}
-            </span>
-          </div>
+          {/* Por licitaciones, la cifra es el titular de la vista. */}
+          {(metrica === "importe" || pct == null) && (
+            <div className="flex items-baseline gap-3">
+              <span className="tf-tnum font-display text-tf-hero text-primary font-semibold">
+                {valorOEmpty(pct, (v) => formatPercent(v, 0))}
+              </span>
+              <span className="text-tf-body text-muted-foreground max-w-[14rem]">
+                {pct == null
+                  ? "sin cifra para el ámbito actual"
+                  : `${deQue}${concentracion.parcial ? `, entre los ${formatNumber(nItems)} más activos` : ""}`}
+              </span>
+            </div>
+          )}
           {/* Una imagen con su texto alternativo: la rejilla no es navegable y
               no tiene por qué serlo. */}
           <div role="img" aria-label={descripcion} className="grid w-56 max-w-full grid-cols-10 gap-1">

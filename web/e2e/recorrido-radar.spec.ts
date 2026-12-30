@@ -105,8 +105,10 @@ test("Intro sobre una señal abre su ficha al lado de la lista y no crea la opor
   await page.keyboard.press("j");
   await expect(fila).toHaveAttribute("data-active", "false");
   const activa = page.locator('[data-active="true"]');
-  const id = new URL(page.url()).searchParams.get("ver");
-  expect(id).not.toBe(ID);
+  // La URL se escribe después de marcar la fila: se espera a que cambie.
+  const enLaUrl = () => new URL(page.url()).searchParams.get("ver");
+  await expect.poll(enLaUrl).not.toBe(ID);
+  const id = enLaUrl();
   await expect(activa).toContainText(id!);
   await page.keyboard.press("Escape");
   await expect(ficha).toHaveCount(0);

@@ -40,16 +40,19 @@ export function ComponentesGrid({ componentes }: ComponentesGridProps) {
           const insignia = INSIGNIA[componente.estado];
           return (
             <Panel key={componente.clave}>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-tf-body font-medium">{componente.nombre}</span>
                 <Badge variant={insignia.variant} size="sm">
                   {insignia.texto}
                 </Badge>
               </div>
-              {/* El valor tal como lo manda la API: es lo que se busca en un log. */}
-              <p className="text-tf-meta text-muted-foreground font-mono break-words">
-                {componente.detalle || "sin valor"}
-              </p>
+              {/* El valor tal como lo manda la API: es lo que se busca en un log.
+                  Un «ok» a secas ya lo dice la insignia. */}
+              {componente.detalle.toLowerCase() !== "ok" && (
+                <p className="text-tf-meta text-muted-foreground mt-1.5 font-mono break-words">
+                  {componente.detalle || "sin valor"}
+                </p>
+              )}
             </Panel>
           );
         })}

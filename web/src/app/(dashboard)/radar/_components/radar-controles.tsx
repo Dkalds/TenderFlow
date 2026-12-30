@@ -33,12 +33,15 @@ export function RadarControles({
   counts,
   sort,
   onSort,
+  hayCambios,
   dismissedCount,
   onRestoreAll,
   etiqueta,
   onEtiqueta,
   soloElegibles = false,
   onSoloElegibles,
+  deMisAlertas = false,
+  onDeMisAlertas,
 }: {
   segment: SegmentKey;
   onSegment: (segment: SegmentKey) => void;
@@ -46,6 +49,8 @@ export function RadarControles({
   counts: Record<SegmentKey, number | null>;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
+  /** Una descartada cambió en lo que se pidió vigilar: se marca en su bandeja. */
+  hayCambios?: boolean;
   dismissedCount: number;
   onRestoreAll: () => void;
   /** F1.6 — filtro por etiqueta; sin etiquetas en la organización no se pinta. */
@@ -53,11 +58,29 @@ export function RadarControles({
   onEtiqueta?: (etiqueta: string) => void;
   soloElegibles?: boolean;
   onSoloElegibles?: (valor: boolean) => void;
+  deMisAlertas?: boolean;
+  onDeMisAlertas?: (valor: boolean) => void;
 }) {
   const conOrden = segment !== "proximas";
+  // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
+  const delRanking = segment === "bandeja" || segment === "todas";
   const bandejas = React.useMemo(
-    () => SEGMENTS.map((item) => ({ value: item.key, label: item.label, count: counts[item.key] ?? "—" })),
-    [counts],
+    () =>
+      SEGMENTS.map((item) => ({
+        value: item.key,
+        label:
+          hayCambios && item.key === "descartadas" ? (
+            <>
+              {item.label}
+              <span className="bg-warning ml-1 inline-block size-1.5 rounded-full align-middle" aria-hidden="true" />
+              <span className="sr-only"> con cambios por revisar</span>
+            </>
+          ) : (
+            item.label
+          ),
+        count: counts[item.key] ?? "—",
+      })),
+    [counts, hayCambios],
   );
   const ordenes = React.useMemo(() => SORTS.map((item) => ({ value: item.key, label: item.label })), []);
   const filaBandejas = React.useRef<HTMLDivElement>(null);
@@ -95,6 +118,18 @@ export function RadarControles({
       {/* En móvil ocupa su propia línea, alineada a la izquierda; desde `md` va
           a la derecha y, si no cabe junto a las bandejas, baja entero. */}
       <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1.5 md:ml-auto md:basis-auto md:justify-end">
+        {delRanking && onDeMisAlertas && (
+          <Button
+            type="button"
+            variant={deMisAlertas ? "tinted" : "outline"}
+            size="sm"
+            aria-pressed={deMisAlertas}
+            onClick={() => onDeMisAlertas(!deMisAlertas)}
+            className="flex-none"
+          >
+            De mis alertas
+          </Button>
+        )}
         {conOrden && onSoloElegibles && (
           <Button
             type="button"

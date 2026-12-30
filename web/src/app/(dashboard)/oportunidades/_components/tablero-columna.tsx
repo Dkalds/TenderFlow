@@ -6,7 +6,7 @@ import { PanelEmpty } from "@/components/console/panel";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import { agruparPorExpediente, type Fase, type FaseKey, type ImporteFase } from "../_lib/fases";
@@ -152,10 +152,10 @@ export function TableroColumna({
           <span className="text-muted-foreground tf-tnum max-md:hidden">{cargando ? null : items.length}</span>
           <p className="text-muted-foreground md:sr-only">{fase.descripcion}</p>
           <div className="flex-1" />
-          {importe ? (
+          {importe && importe.valor > 0 ? (
             <Pista contenido={detalleImporte(importe)}>
               <p className="text-muted-foreground tf-tnum flex-none font-medium">
-                {importe.valor > 0 ? formatCompactCurrency(importe.valor) : EMPTY}
+                {formatCompactCurrency(importe.valor)}
                 <span className="sr-only"> {detalleImporte(importe)}</span>
               </p>
             </Pista>
@@ -176,7 +176,7 @@ export function TableroColumna({
         {/* El hueco existe aunque la fase no tenga cifra: si no, las tarjetas de
             esa columna empezarían más arriba que las de al lado. */}
         <div className="mt-1.5 h-1 max-md:hidden">
-          {importe ? <BarraPct pct={importe.pct} className="block h-1" /> : null}
+          {importe && importe.valor > 0 ? <BarraPct pct={importe.pct} className="block h-1" /> : null}
         </div>
       </div>
 

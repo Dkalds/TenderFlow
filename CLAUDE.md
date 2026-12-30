@@ -20,7 +20,7 @@ mirar la tabla:
 
 - Un hook bloquea la edición si falta alguno. Solo ve Edit, Write y MultiEdit:
   el código del repo no se reescribe desde Bash (heredoc, `sed -i`, un script).
-- También se cargan `python-patterns`, `pandas-pro` y `scikit-learn` cuando la
+- También se cargan `pandas-pro` y `scikit-learn` cuando la
   tarea encaja con ese skill; de estos solo ves el nombre en el listado.
 - `impeccable` no termina al cargarlo: todo cambio en `web/src/` incluye mirar
   las pantallas renderizadas, en local o en la vista previa de Vercel del PR. Si

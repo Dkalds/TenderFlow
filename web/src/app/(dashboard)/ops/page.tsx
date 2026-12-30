@@ -46,6 +46,14 @@ const VIEWS: Record<string, React.ComponentType<{ ancla?: string }>> = {
   administracion: dynamic(() => import("./_components/administracion-view"), { loading }),
 };
 
+/**
+ * Las vistas que llevan la tira de salud: las tres del turno de guardia. En
+ * Etiquetado y en Administración empujaba el trabajo hacia abajo con cuatro
+ * cifras que no son suyas. Las pestañas cuentan los pasos en error y lo que
+ * espera una decisión; el resto (cola de errores, fuentes) se mira en Estado.
+ */
+const VISTAS_DE_GUARDIA = new Set(["observabilidad", "ejecuciones", "calidad"]);
+
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "ops")!;
 
 const FUSIONADAS = new Map((VISTAS_FUSIONADAS.ops ?? []).map((vista) => [vista.key, vista]));
@@ -85,7 +93,7 @@ export default function OpsPage() {
 
   return (
     <SpaceShell spaceKey="ops" view={effective} onViewChange={setView} viewBadges={viewBadges}>
-      <OpsHealthStrip />
+      {VISTAS_DE_GUARDIA.has(effective) && <OpsHealthStrip />}
       <View ancla={fusionada?.ancla} />
     </SpaceShell>
   );

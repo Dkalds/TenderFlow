@@ -621,6 +621,30 @@ jobs:
           name: bandit-report
           path: bandit-report.json
 
+  # ── Semgrep: solo lo que el PR añade ────────────────────────────────
+  # El barrido entero es de `security.yml` (lunes). Aquí se compara con la base: un
+  # hallazgo viejo, o una regla nueva del registro, no bloquea el PR de otro.
+  semgrep:
+    name: Semgrep SAST (cambios del PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      # La misma imagen que `security.yml` (tests/test_unit_workflows_agrupados.py).
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # El commit de fusión y sus padres: el primero es la base.
+          fetch-depth: 2
+
+      - name: Run Semgrep
+        run: |
+          # En un contenedor el checkout es de otro usuario y git se niega a leerlo.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          semgrep scan --config=p/ci --config=p/python --config=p/security-audit --config=p/owasp-top-ten --error \
+            --baseline-commit="$(git rev-parse HEAD^1)"
+
   # ── Docker ──────────────────────────────────────────────────────────
   # Sin `needs`: esperar a la suite sumaba unos 5 min a cada PR, y la imagen no
   # usa nada de los tests.

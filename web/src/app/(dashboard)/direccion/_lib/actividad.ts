@@ -52,6 +52,23 @@ export function verboDeEvento(evento: string, cambios: readonly Cambio[] = []): 
   return VERBO[evento] ?? evento;
 }
 
+/**
+ * Los cambios que el verbo no ha dicho ya: «marcó como ganada» y debajo
+ * «Resultado: Sin cerrar → Ganada» es lo mismo dos veces. Si venía de otro
+ * valor es una corrección, y eso sí se cuenta.
+ */
+export function cambiosSinRepetir(cambios: readonly Cambio[]): Cambio[] {
+  const resultado = cambios.find((cambio) => cambio.campo === "outcome");
+  const verbos =
+    resultado?.hasta && VERBO_RESULTADO[resultado.hasta]
+      ? { campo: "outcome", valores: VERBO_RESULTADO }
+      : { campo: "decision", valores: VERBO_DECISION };
+  return cambios.filter(
+    ({ campo, desde, hasta }) =>
+      !(campo === verbos.campo && hasta && verbos.valores[hasta] && (desde == null || desde === "pending")),
+  );
+}
+
 function legible(campo: Cambio["campo"], valor: string | null | undefined): string {
   if (valor == null) return EMPTY;
   // Un valor fuera del enumerado conocido se enseña tal cual (los `*Label`

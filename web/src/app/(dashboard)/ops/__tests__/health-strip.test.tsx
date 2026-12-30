@@ -54,6 +54,7 @@ function montar({
   calidadStatus = 200,
   calidadColgada = false,
   sesionColgada = false,
+  ejecuciones = EJECUCIONES as unknown,
 } = {}) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
@@ -66,7 +67,7 @@ function montar({
       if (calidadColgada) return colgada();
       return Promise.resolve(jsonResponse(calidad, calidadStatus));
     }
-    if (url.startsWith("/api/v1/admin/ejecuciones")) return Promise.resolve(jsonResponse(EJECUCIONES));
+    if (url.startsWith("/api/v1/admin/ejecuciones")) return Promise.resolve(jsonResponse(ejecuciones));
     return Promise.resolve(jsonResponse({}));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -117,6 +118,15 @@ describe("OpsHealthStrip", () => {
     const pasos = await celda("Pasos del cierre");
     expect(await within(pasos).findByText("2 con error")).toBeInTheDocument();
     expect(within(pasos).getByText("de 22, en su última ejecución")).toBeInTheDocument();
+  });
+
+  it("si ningún paso ha corrido no dice «sin fallos»", async () => {
+    const pasos = EJECUCIONES.pasos.map((paso) => ({ ...paso, ultimo_estado: "sin_ejecuciones", ejecuciones: 0 }));
+    montar({ ejecuciones: { ...EJECUCIONES, pasos_en_error: 0, pasos } });
+
+    const cierre = await celda("Pasos del cierre");
+    expect(await within(cierre).findByText("ninguna ejecución registrada")).toBeInTheDocument();
+    expect(within(cierre).queryByText("Sin fallos")).not.toBeInTheDocument();
   });
 
   it("la ingesta atrasada se dice con su etiqueta", async () => {

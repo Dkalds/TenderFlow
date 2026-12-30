@@ -17,13 +17,14 @@ Cada ficha se reparte por nombre, con el criterio de similitud de la resolución
 - Los socios de una UTE se rehacen a partir de los nombres con los que firma.
 
 Idempotente: una ficha separada ya no tiene NIF de relleno y no se vuelve a mirar.
+Lo recorre de noche ``scheduler.reparacion_protegida``, que comprueba cada lote con
+:func:`comprobar_lote` antes de confirmarlo.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
-from functools import partial
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from db.empresas import (
@@ -40,15 +41,16 @@ from db.empresas_mezcladas import (
     TrasladoAlias,
     alias_de_miembros,
     contratos_de_fichas,
+    empresas_vacias,
     fichas_con_nif_de_relleno,
     fijar_miembros,
     quitar_nif_canonico,
     trasladar_alias,
     utes_por_revisar,
 )
-from observability.logging import get_logger
 from services.empresas_dudosas import Fichas, grupos_de_la_ficha
 from shared.normalization import (
+    nif_de_relleno,
     nif_identificador,
     normalize_company,
     normalize_nif,
@@ -57,8 +59,7 @@ from shared.normalization import (
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
-
-log = get_logger(__name__)
+    from db.diario_reparaciones import Cambio
 
 _FUENTE = "separacion"
 
@@ -86,20 +87,6 @@ class Grupo:
         return min(veces, key=lambda n: (-veces[n], n))
 
 
-@dataclass
-class ResumenSeparacion:
-    fichas: int = 0
-    #: De esas, las que juntaban más de una empresa.
-    mezcladas: int = 0
-    #: Empresas que salen de su ficha: a otra que ya existía o a una nueva.
-    empresas_separadas: int = 0
-    adjudicaciones_movidas: int = 0
-    nombres_retirados: int = 0
-
-    def as_dict(self) -> dict[str, int]:
-        return asdict(self)
-
-
 def repartir(
     ficha: CandidataEmpresa, contratos: list[ContratoDeFicha]
 ) -> tuple[Grupo, list[Grupo]]:
@@ -115,40 +102,72 @@ def repartir(
     return se_queda, [g for g in grupos if g is not se_queda]
 
 
-def separar_empresas_mezcladas(*, aplicar: bool = False, lote: int = 200) -> ResumenSeparacion:
-    """Recorre las fichas con NIF de relleno. Sin ``aplicar`` solo cuenta.
-
-    Cada lote es una transacción: cortarlo a mitad deja hechas las fichas
-    anteriores, y relanzarlo sigue por las que quedan.
-    """
-    resumen = ResumenSeparacion()
-    pendientes = en_transaccion(fichas_con_nif_de_relleno)
-    for inicio in range(0, len(pendientes), lote):
-        ids = pendientes[inicio : inicio + lote]
-        parcial = en_transaccion(partial(_separar_lote, ids=ids, aplicar=aplicar))
-        for campo, valor in parcial.as_dict().items():
-            setattr(resumen, campo, getattr(resumen, campo) + valor)
-        log.info("empresas_mezcladas_lote", hechas=inicio + len(ids), total=len(pendientes))
-    return resumen
+def pendientes() -> list[int]:
+    """Las fichas que quedan por separar, por ``empresa_id``."""
+    return en_transaccion(fichas_con_nif_de_relleno)
 
 
-def _separar_lote(conn: _PgConnAdapter, ids: list[int], *, aplicar: bool) -> ResumenSeparacion:
-    fichas = cargar_candidatas(conn, ids=ids)
+def _repartos(
+    conn: _PgConnAdapter, ids: list[int]
+) -> list[tuple[CandidataEmpresa, Grupo, list[Grupo]]]:
     por_ficha: dict[int, list[ContratoDeFicha]] = {}
     for contrato in contratos_de_fichas(conn, ids):
         por_ficha.setdefault(contrato.empresa_id, []).append(contrato)
-    repartos = [(f, *repartir(f, por_ficha.get(f.empresa_id, []))) for f in fichas]
-    salen = [g for _, _, otros in repartos for g in otros]
-    resumen = ResumenSeparacion(
-        fichas=len(fichas),
-        mezcladas=sum(bool(otros) for _, _, otros in repartos),
-        empresas_separadas=sum(bool(g.contratos) for g in salen),
-        adjudicaciones_movidas=sum(len(g.contratos) for g in salen),
-        nombres_retirados=sum(len(g.alias) for g in salen if not g.contratos),
-    )
-    if not aplicar:
-        return resumen
+    return [
+        (f, *repartir(f, por_ficha.get(f.empresa_id, []))) for f in cargar_candidatas(conn, ids=ids)
+    ]
 
+
+#: Lo único que la separación cambia en una ficha que ya existía.
+_COLUMNAS_DE_FICHA = frozenset({"nif_canonico", "es_ute", "updated_at"})
+
+
+def comprobar_lote(conn: _PgConnAdapter, ids: list[int], hechos: list[Cambio]) -> list[str]:
+    """Por qué no se puede confirmar un lote separado; vacío si está bien.
+
+    ``hechos`` es lo que anotó el diario. Los contratos solo pueden cambiar de
+    ficha: con eso su número y sus importes se conservan.
+    """
+    motivos: list[str] = []
+    ajenos = [
+        c.id
+        for c in hechos
+        if c.tabla == "adjudicaciones"
+        and (
+            c.op != "U"
+            or c.columnas() != {"empresa_id"}
+            or (c.despues or {}).get("empresa_id") is None
+        )
+    ]
+    if ajenos:
+        motivos.append(f"{len(ajenos)} cambios en adjudicaciones que no son un traslado")
+    impropios = [
+        c.id
+        for c in hechos
+        if c.tabla == "empresas"
+        and (c.op == "D" or (c.op == "U" and not c.columnas() <= _COLUMNAS_DE_FICHA))
+    ]
+    if impropios:
+        motivos.append(f"{len(impropios)} cambios en empresas que la separación no hace")
+    for ficha, _, otros in _repartos(conn, ids):
+        if nif_de_relleno(ficha.nif_canonico):
+            motivos.append(f"la ficha {ficha.empresa_id} conserva un NIF de relleno")
+        if otros:
+            motivos.append(f"la ficha {ficha.empresa_id} sigue mezclada")
+    creadas = [
+        int(str((c.despues or {})["empresa_id"]))
+        for c in hechos
+        if c.tabla == "empresas" and c.op == "I"
+    ]
+    motivos += [f"la ficha nueva {e} está vacía" for e in empresas_vacias(conn, creadas)]
+    return motivos
+
+
+def separar_lote(conn: _PgConnAdapter, ids: list[int]) -> dict[str, int]:
+    """Separa esas fichas en la transacción de quien llama y dice cuánto movió."""
+    repartos = _repartos(conn, ids)
+    fichas = [f for f, _, _ in repartos]
+    salen = [g for _, _, otros in repartos for g in otros]
     nombres = {a for g in salen if g.contratos for a in g.alias}
     en_el_lote = set(ids)
     maestro = Fichas(
@@ -187,7 +206,14 @@ def _separar_lote(conn: _PgConnAdapter, ids: list[int], *, aplicar: bool) -> Res
     mover_adjudicaciones(conn, movimientos)
     tocadas = {f.empresa_id for f, _, otros in repartos if otros} | {d for _, d in movimientos}
     _rehacer_miembros(conn, sorted(tocadas))
-    return resumen
+    return {
+        "fichas": len(fichas),
+        "mezcladas": sum(bool(otros) for _, _, otros in repartos),
+        # Las que salen de su ficha: a otra que ya existía o a una nueva.
+        "empresas_separadas": sum(bool(g.contratos) for g in salen),
+        "adjudicaciones_movidas": sum(len(g.contratos) for g in salen),
+        "nombres_retirados": sum(len(g.alias) for g in salen if not g.contratos),
+    }
 
 
 def _rehacer_miembros(conn: _PgConnAdapter, tocadas: list[int]) -> None:

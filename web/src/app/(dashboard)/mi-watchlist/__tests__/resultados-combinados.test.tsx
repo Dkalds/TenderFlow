@@ -62,7 +62,7 @@ function pintar(props: Partial<Parameters<typeof ResultadosCombinados>[0]>) {
   );
 }
 
-const titulos = () => screen.getAllByRole("link").map((enlace) => enlace.textContent);
+const titulos = () => screen.getAllByRole("link", { name: /^Expediente/ }).map((enlace) => enlace.textContent);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
@@ -101,6 +101,7 @@ describe("ResultadosCombinados", () => {
     expect(titulos()).toEqual(["Expediente cerca", "Expediente lejos", "Expediente sin-fecha"]);
     expect(screen.getByText("2 d para cierre")).toBeInTheDocument();
     expect(screen.getByText("Sin fecha límite")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Revisarlas en el Radar" })).toHaveAttribute("href", "/radar?alertas=1");
 
     fireEvent.click(screen.getByRole("button", { name: "Más recientes" }));
     expect(titulos()).toEqual(["Expediente sin-fecha", "Expediente cerca", "Expediente lejos"]);
@@ -117,9 +118,24 @@ describe("ResultadosCombinados", () => {
     });
     const [nueva, vieja] = screen.getAllByRole("listitem");
     expect(within(nueva).getByText("Nueva")).toBeInTheDocument();
+    // En su propia línea: detrás del órgano, el recorte se la podía comer.
     expect(within(nueva).getByText("Reglas: SAP en Madrid, Infraestructura, cloud y redes")).toBeInTheDocument();
     expect(within(vieja).queryByText("Nueva")).toBeNull();
     expect(screen.getByText("2 abiertas · 1 nueva · 1 descartada")).toBeInTheDocument();
+  });
+
+  it("el motivo solo sale cuando dice algo de la fila: la banda, no los criterios de la regla", () => {
+    pintar({
+      reglas: [REGLAS[0], { id: 2, nombre: "Calientes", active: true, banda_min: "Caliente" } as ApiRule],
+      combined: [
+        resultado("a", { motivo: "Comunidad: Madrid" }),
+        resultado("b", { reglas: [2], motivo: "Caliente · Banda mínima del Radar: Caliente" }),
+        // La trajeron las dos, y el motivo que queda es el de la primera.
+        resultado("c", { reglas: [1, 2], motivo: "Comunidad: Madrid" }),
+      ],
+    });
+    expect(screen.queryByText("Comunidad: Madrid")).toBeNull();
+    expect(screen.getByText(/^Caliente ·/)).toBeInTheDocument();
   });
 
   it("solo dice el estado cuando se sale de «Publicada», y nunca su código", () => {

@@ -1504,6 +1504,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "RETENTION_DIARIO_REPARACIONES_DAYS": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "RETENTION_DLQ_DAYS": {
       "alias": "None",
       "default": "30",

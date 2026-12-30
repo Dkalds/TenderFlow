@@ -9,9 +9,7 @@
  * solo desplazaría el mismo acoplamiento a la firma.
  */
 
-import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, Segmented } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { PanelEmpty, PanelError, Segmented } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ActiveLearning } from "../../_hooks/use-active-learning";
 import type { Strategy } from "../../_lib/active-learning";
@@ -23,70 +21,78 @@ const ESTRATEGIAS: { value: Strategy; label: string }[] = [
   { value: "random", label: "Aleatoria" },
 ];
 
-export function TechQueueChips({ techCounts }: { techCounts: Record<string, number> }) {
-  return (
-    <Panel>
-      <PanelTitle title="Tecnologías en cola" />
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(techCounts).map(([tech, count]) => (
-          <Badge key={tech} variant="outline">
-            {tech}: <span className="tf-tnum">{count}</span>
-          </Badge>
-        ))}
-      </div>
-    </Panel>
-  );
-}
-
 export function LabelingQueue({ estado }: { estado: ActiveLearning }) {
   const { items, pendingItems, queueLoading, queueError, dismissedCount, strategy } = estado;
 
   return (
     <>
-      <Separator />
-
-      {/* Progreso de la sesión */}
-      <div className="text-tf-meta text-muted-foreground flex items-center gap-3">
-        <span>
-          {dismissedCount} de {items.length} revisadas en esta sesión
-        </span>
-        {items.length > 0 && (
-          <div className="bg-muted h-1.5 max-w-xs flex-1 overflow-hidden rounded-full">
-            {/* Sin transición, como las demás barras (docs/frontend-motion.md):
-                animar `width` fuerza layout en cada frame, y el avance se lee
-                mejor si salta al valor nuevo al descartar. */}
-            <div
-              className="bg-primary h-full rounded-full"
-              style={{
-                width: `${Math.min((dismissedCount / items.length) * 100, 100)}%`,
-              }}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-tf-body font-semibold">Cola de etiquetado</h2>
+          <div className="flex items-center gap-2">
+            <span className="text-tf-meta text-muted-foreground">Estrategia</span>
+            <Segmented
+              aria-label="Estrategia de muestreo"
+              value={strategy}
+              options={ESTRATEGIAS}
+              onChange={estado.setStrategy}
             />
           </div>
-        )}
-      </div>
-
-      {/* Cola de etiquetado */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-tf-body font-semibold">Cola de etiquetado</h2>
-        <div className="flex items-center gap-2">
-          <span className="text-tf-meta text-muted-foreground">Estrategia</span>
-          <Segmented
-            aria-label="Estrategia de muestreo"
-            value={strategy}
-            options={ESTRATEGIAS}
-            onChange={estado.setStrategy}
-          />
+        </div>
+        <div className="text-tf-meta text-muted-foreground max-w-prose space-y-2">
+          {items.length > 0 && (
+            <div className="flex items-center gap-3">
+              <span>
+                {dismissedCount} de {items.length} revisadas en esta sesión
+              </span>
+              <div className="bg-muted h-1.5 max-w-xs flex-1 overflow-hidden rounded-full">
+                {/* Sin transición, como las demás barras (docs/frontend-motion.md):
+                    animar `width` fuerza layout en cada frame, y el avance se lee
+                    mejor si salta al valor nuevo al descartar. */}
+                <div
+                  className="bg-primary h-full rounded-full"
+                  style={{
+                    width: `${Math.min((dismissedCount / items.length) * 100, 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          {estado.hasTechData && (
+            <p>
+              Tecnologías en cola:{" "}
+              {Object.entries(estado.techCounts)
+                .map(([tech, count]) => `${tech} ${count}`)
+                .join(" · ")}
+            </p>
+          )}
+          {/* D55: las estrategias por desacuerdo e incertidumbre llevaban la
+              probabilidad del clasificador SAP; sin versión validada no se enseña. */}
+          {strategy !== "random" && estado.senalClasificador?.validada === false && (
+            <p>
+              La confianza del clasificador SAP no se muestra: ninguna versión activa ha pasado la evaluación, así que
+              su probabilidad no es una señal.
+            </p>
+          )}
+          <details>
+            <summary className="hover:text-foreground cursor-pointer select-none">Cómo se etiqueta</summary>
+            <ul className="mt-1 list-disc space-y-1 pl-4 leading-relaxed">
+              <li>
+                «Desacuerdo» pone delante las licitaciones en las que reglas, LLM y modelo no coinciden y después las
+                etiquetas heredadas que decían «es SAP». «Incertidumbre» trae las que hacen dudar al modelo.
+              </li>
+              <li>La propuesta del LLM se acepta de un clic.</li>
+              <li>
+                A mano, marca familias y fabricantes en la lista de la tarjeta: la primera que marques es la principal.
+              </li>
+              <li>
+                En la predicción del modelo, pulsar una tecnología la hace principal; con Mayús pulsada, la añade o la
+                quita.
+              </li>
+            </ul>
+          </details>
         </div>
       </div>
-
-      {/* D55: las estrategias por desacuerdo e incertidumbre llevaban la
-          probabilidad del clasificador SAP; sin versión validada no se enseña. */}
-      {strategy !== "random" && estado.senalClasificador?.validada === false && (
-        <Aviso tone="info" role="note">
-          La confianza del clasificador SAP no se muestra: no tiene una versión activa que haya pasado el gate de
-          evaluación, así que su probabilidad no es una señal.
-        </Aviso>
-      )}
 
       {queueError != null && (
         <PanelError title="No se pudo cargar la cola de etiquetado" error={queueError} onRetry={estado.retryQueue} />

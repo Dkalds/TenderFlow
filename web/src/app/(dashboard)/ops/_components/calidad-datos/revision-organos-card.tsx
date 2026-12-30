@@ -56,7 +56,7 @@ export function RevisionOrganosCard() {
       ) : isLoading ? (
         <Skeleton className="h-24 w-full" />
       ) : items.length === 0 ? (
-        <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún nombre de órgano espera una decisión." />
+        <PanelEmpty size="linea" title="No hay nada pendiente" />
       ) : (
         <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Órganos dudosos">
           {items.map((item) => {

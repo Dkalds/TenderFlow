@@ -12,6 +12,7 @@ const MOTIVOS: Record<string, string> = {
   nif_distinto: "Los dos NIF son distintos",
   nif_incompatible: "El NIF no coincide",
   nombre_distinto: "Nombre parecido, no igual",
+  mezcla_sin_separar: "La otra ficha mezcla empresas",
 };
 
 /** Qué decidió la regla y por qué, con el botón que lo cambia por lo contrario. */

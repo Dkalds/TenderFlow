@@ -29,9 +29,9 @@ import { useOrganizationMembers, type OrganizacionActiva } from "@/hooks/use-org
 import { agruparPorDia } from "@/lib/agrupar-por-dia";
 import type { Schemas } from "@/lib/api-types";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import { formatHoraMinuto, formatRelativeTime } from "@/lib/utils";
+import { formatHoraMinuto } from "@/lib/utils";
 import { useActividadEquipo } from "../_hooks/use-actividad-equipo";
-import { etiquetaCambio, verboDeEvento } from "../_lib/actividad";
+import { cambiosSinRepetir, etiquetaCambio, verboDeEvento } from "../_lib/actividad";
 
 type ItemActividad = Schemas["ItemActividad"];
 
@@ -45,28 +45,30 @@ function personaDeUrl(valor: string | null): number | null {
 
 function FilaActividad({ item }: { item: ItemActividad }) {
   const cambios = item.cambios ?? [];
+  const detalle = cambiosSinRepetir(cambios);
   return (
-    <li className="border-divider flex flex-col gap-0.5 border-b py-2.5 last:border-b-0">
-      <p className="text-tf-body leading-snug">
-        {/* `actor` es null cuando la cuenta se dio de baja: el ledger es
-            inmutable y se dice quién fue sin inventar un nombre. */}
-        <span className="font-medium">{item.actor ?? "Alguien del equipo"}</span>{" "}
-        <span className="text-muted-foreground">{verboDeEvento(item.evento, cambios)}</span>{" "}
-        <Link href={`/oportunidades/${item.pursuit_id}`} className="font-medium hover:underline">
-          {item.titulo ?? item.licitacion_id}
-        </Link>
-      </p>
-      {cambios.length > 0 ? (
-        <ul className="text-tf-meta flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Qué cambió">
-          {cambios.map((cambio) => (
-            <li key={cambio.campo}>{etiquetaCambio(cambio)}</li>
-          ))}
-        </ul>
-      ) : null}
-      {/* La hora va visible y no en `title`: el tooltip nativo no existe para
-          teclado ni táctil. El día lo dice el encabezado del grupo. */}
-      <time dateTime={item.cuando} className="text-muted-foreground text-tf-meta">
-        {formatHoraMinuto(item.cuando)} · {formatRelativeTime(item.cuando)}
+    <li className="border-divider flex items-baseline justify-between gap-3 border-b py-2.5 last:border-b-0">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-tf-body leading-snug">
+          {/* `actor` es null cuando la cuenta se dio de baja: el ledger es
+              inmutable y se dice quién fue sin inventar un nombre. */}
+          <span className="font-medium">{item.actor ?? "Alguien del equipo"}</span>{" "}
+          <span className="text-muted-foreground">{verboDeEvento(item.evento, cambios)}</span>{" "}
+          <Link href={`/oportunidades/${item.pursuit_id}`} className="font-medium hover:underline">
+            {item.titulo ?? item.licitacion_id}
+          </Link>
+        </p>
+        {detalle.length > 0 ? (
+          <ul className="text-tf-meta text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Qué cambió">
+            {detalle.map((cambio) => (
+              <li key={cambio.campo}>{etiquetaCambio(cambio)}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {/* Solo la hora: el día lo dice el encabezado del grupo. */}
+      <time dateTime={item.cuando} className="tf-tnum text-muted-foreground text-tf-meta flex-none">
+        {formatHoraMinuto(item.cuando)}
       </time>
     </li>
   );
@@ -122,12 +124,7 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-tf-meta">
-          Quién abrió, movió, decidió y cerró cada oportunidad del equipo, de lo más reciente a lo más antiguo.
-        </p>
-        <FiltroPersona organizationId={organizationId} usuario={usuario} onChange={setUsuario} />
-      </div>
+      <FiltroPersona organizationId={organizationId} usuario={usuario} onChange={setUsuario} />
 
       {feed.isPending ? (
         <Skeleton className="h-64 w-full rounded-xl" />

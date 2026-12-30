@@ -138,7 +138,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
 
   if (error || !profile) {
     return (
-      <div className="mx-auto max-w-2xl space-y-3">
+      <div className="mx-auto max-w-2xl space-y-3 p-4">
         <h1 className="sr-only">Ficha de empresa</h1>
         <PanelError
           title="No se pudo abrir el perfil"
@@ -165,19 +165,20 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
   if (hasGlobalPeriod) periodOptions.unshift({ value: "global", label: "Filtro global" });
 
   return (
-    <div className="space-y-6 pb-12">
+    // El margen es de la ficha: `<main>` no lo pone y aquí no hay `SpaceShell`.
+    <div className="space-y-6 p-4 pb-12">
       <section className={SUPERFICIE_PANEL}>
-        <div className="p-5 md:p-6">
+        <div className="p-4">
           <Link
             href="/competencia?vista=competidores"
             className="text-tf-meta text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center gap-1.5 font-medium transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Volver al mercado
+            Volver a competidores
           </Link>
-          <div className="mt-4 flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
+          <div className="mt-2 flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="mb-3 flex flex-wrap items-center gap-2 empty:hidden">
                 {profile.empresa.nif ? (
                   <Badge variant="outline">
                     NIF <span className="font-mono">{profile.empresa.nif}</span>
@@ -186,16 +187,18 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
                 {profile.empresa.es_ute ? <Badge variant="info">UTE</Badge> : null}
                 {profile.empresa.grupo ? <Badge variant="secondary">Grupo {profile.empresa.grupo}</Badge> : null}
               </div>
-              <h1 className="font-display text-tf-title mt-3 max-w-4xl">{profile.empresa.nombre}</h1>
+              <h1 className="font-display text-tf-title max-w-4xl">{profile.empresa.nombre}</h1>
               <p className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap gap-x-1.5 gap-y-1">
                 <span>
                   Trayectoria: {formatDate(profile.actividad_historica.primera_adjudicacion)} –{" "}
                   {formatDate(profile.actividad_historica.ultima_adjudicacion)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{formatNumber(profile.actividad_historica.contratos)} adjudicaciones históricas</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatNumber(profile.totales.organos)} clientes públicos en el periodo</span>
+                <span>
+                  {profile.actividad_historica.contratos === 1
+                    ? "1 adjudicación histórica"
+                    : `${formatNumber(profile.actividad_historica.contratos)} adjudicaciones históricas`}
+                </span>
               </p>
             </div>
             {/* El control único de ADR-031 §C; sigue el grupo de identidades. */}

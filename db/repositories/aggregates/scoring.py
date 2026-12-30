@@ -336,8 +336,12 @@ class ScoringMixin:
         hoy_iso: str,
         filters: LicitacionesFilters | None = None,
         cerrados: tuple[str, ...] = ESTADOS_CERRADOS,
+        solo_ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Proyección acotada de candidatas a oportunidad: abiertas y en plazo.
+
+        ``solo_ids`` recorta el universo a esos expedientes sin saltarse el
+        resto de condiciones; con lista vacía no devuelve ninguno.
 
         ADR-023: el scoring puntuaba la tabla entera vía pandas; una
         licitación cerrada/adjudicada nunca es una "oportunidad", así que el
@@ -418,8 +422,12 @@ class ScoringMixin:
             f"  AND {abierta} "
             f"  AND {guard} AND {fecha_limite} >= %s"
         )
+        valores: list[object] = [*params, *cerrados, hoy_iso]
+        if solo_ids is not None:
+            sql += " AND id_externo = ANY(%s)"
+            valores.append(solo_ids)
         with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, [*params, *cerrados, hoy_iso]))
+            return rows_to_dicts(c.execute(sql, valores))
 
     def licitaciones_by_ids(self, ids: list[str]) -> list[dict[str, Any]]:
         """Proyección de scoring para una lista exacta de ids (modo page-aligned)."""

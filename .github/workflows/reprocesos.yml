@@ -5,7 +5,8 @@ name: Reprocesos nocturnos (reglas nuevas sobre datos guardados)
 # trozos, hasta terminar (docs/runbooks/reprocesos.md). Después relee un mes de
 # los que la cola de fallos tiene pendientes (docs/runbooks/dlq-replay.md).
 #
-# Se apaga con la variable de repo `REPROCESOS_ENABLED=false`.
+# Se apaga con la variable de repo `REPROCESOS_ENABLED=false`; `deshacer` sigue
+# funcionando apagado.
 
 on:
   schedule:
@@ -27,9 +28,19 @@ on:
           - reetiquetar-sap
           - reencolar-documentos
           - importe-tipo-pscp
+          - separar-empresas
+          - etiquetas-galicia
           - empresas
           - reproceso-lotes
           - reproceso-ted
+          - rectificaciones-ted
+      deshacer:
+        description: "Revertir lo que hizo una reparación en los últimos 30 días (vacío = nada)"
+        type: choice
+        default: ""
+        options:
+          - ""
+          - separar-empresas
 
 permissions:
   contents: read
@@ -42,7 +53,7 @@ jobs:
   # grupo con una pasada de ingesta en cola, la cancelaría. Los nombres son los
   # de `WORKFLOWS_DE_INGESTA` (lo comprueba tests/test_unit_reprocesos.py).
   puerta:
-    if: vars.REPROCESOS_ENABLED != 'false'
+    if: vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -132,10 +143,15 @@ jobs:
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
           REHACER: ${{ inputs.rehacer }}
+          DESHACER: ${{ inputs.deshacer }}
         run: |
           set -euo pipefail
           if [ ! -f scheduler/reprocesos.py ]; then
             echo "::notice title=Sin reprocesos::El commit compatible con la BD aún no los trae: falta migrar."
+            exit 0
+          fi
+          if [ -n "$DESHACER" ]; then
+            python -m scheduler.reprocesos --deshacer "$DESHACER"
             exit 0
           fi
           python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"
@@ -143,7 +159,7 @@ jobs:
       # Un mes por noche: releerlo entero tarda de 20 a 60 min. El intento se
       # cuenta antes de empezar, así que un corte por tiempo también gasta uno.
       - name: Releer un mes de la cola de fallos
-        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.schema.outcome == 'success' && !inputs.deshacer }}
         timeout-minutes: 65
         env:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}

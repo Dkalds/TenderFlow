@@ -114,7 +114,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   y, si su organización declaró su capacidad, el veredicto del checklist, con
   el enlace a la ficha. El pliego se lee al casar la licitación, antes de que
   salga el correo; si no da tiempo, el resumen sale sin esos requisitos.
-- Decide desde el propio resumen: «Me interesa» y «No encaja» abren la ficha
+- Decide desde el propio resumen: «Abrir oportunidad» y «Descartar» abren la ficha
   con esa decisión propuesta, y un botón la confirma —abre la oportunidad o
   descarta la señal del Radar y de la agenda, con «Deshacer»—. Pulsar el enlace
   no escribe nada por sí solo.
@@ -188,6 +188,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   la del equipo, que requiere justificación. Puede solicitar revisión ante
   cambios; el Radar no restaura el expediente por su cuenta.
 - Ve los expedientes puntuados, descarta el que no interesa y deja de verlo.
+- Revisa en un solo sitio lo que encuentran sus alertas y las que comparte su
+  organización, como en la Agenda: «De mis alertas» deja las que están
+  abiertas, en plazo y sin decidir, encajen o no con su perfil.
+  Llegan ahí la campana, el correo, la Agenda y Mi Watchlist, y lo que descarta
+  o abre como oportunidad sale de esa lista. Las que no publican fecha límite
+  siguen en Mi Watchlist.
 - Lee la ficha y el pliego antes de comprometer a nadie: Intro sobre una fila
   abre su ficha al lado de la lista, y desde ahí se extrae el pliego. La
   oportunidad, que ve todo el equipo, solo la crean sus botones.
@@ -433,6 +439,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Ve solo lo suyo en la organización activa: alertas propias o suscritas, cambios en
   lo que sigue, menciones, tareas y plazos de sus oportunidades y avisos de la
   organización. Las novedades del mercado no están: son del Resumen.
+- Lo que una regla encuentra de una vez es un solo aviso, con cuántas son; si es
+  más de una, abrirlo lleva al Radar con «De mis alertas».
 - Mirar la campana no marca nada; cada aviso se marca al abrirlo, y «Marcar
   todo como leído» es una acción aparte.
 - Recorre la lista completa, paginada, filtrando leídos y sin leer, y pone en
@@ -848,7 +856,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | — |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-10** Priorizar con el Radar | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x2) | [test_pursuits.py](../tests/test_pursuits.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x2) |
+| **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x2) | [test_pursuits.py](../tests/test_pursuits.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x2) |
 | **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
@@ -867,7 +875,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | — | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |
 | **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [use-etiqueta-listado.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/use-etiqueta-listado.test.tsx)<br>[tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
-| **CU-29** Enterarme de lo que me concierne desde la campana | [test_escenario_campana.py](../tests/test_escenario_campana.py) (x2) | [recorrido-campana.spec.ts](../web/e2e/recorrido-campana.spec.ts) | [use-mi-watchlist.test.tsx](../web/src/app/(dashboard)/mi-watchlist/_hooks/__tests__/use-mi-watchlist.test.tsx)<br>[notification-bell.test.tsx](../web/src/components/__tests__/notification-bell.test.tsx)<br>[ver-todas-sheet.test.tsx](../web/src/components/campana/__tests__/ver-todas-sheet.test.tsx) |
+| **CU-29** Enterarme de lo que me concierne desde la campana | [test_escenario_campana.py](../tests/test_escenario_campana.py) (x3) | [recorrido-campana.spec.ts](../web/e2e/recorrido-campana.spec.ts) | [use-mi-watchlist.test.tsx](../web/src/app/(dashboard)/mi-watchlist/_hooks/__tests__/use-mi-watchlist.test.tsx)<br>[notification-bell.test.tsx](../web/src/components/__tests__/notification-bell.test.tsx)<br>[ver-todas-sheet.test.tsx](../web/src/components/campana/__tests__/ver-todas-sheet.test.tsx) |
 | **CU-30** Tener al día la documentación acreditativa | [test_escenario_documentacion.py](../tests/test_escenario_documentacion.py) | — | [test_unit_referencias_sugeridas.py](../tests/test_unit_referencias_sugeridas.py)<br>[page.test.tsx](../web/src/app/(dashboard)/equipo/__tests__/page.test.tsx)<br>[organizacion-documentacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-documentacion.test.tsx)<br>[organizacion-referencias-sugeridas.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-referencias-sugeridas.test.tsx) |
 | **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py) (x2)<br>[test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | — | — |
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |

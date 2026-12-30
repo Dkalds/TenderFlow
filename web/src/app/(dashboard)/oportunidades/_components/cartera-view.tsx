@@ -40,6 +40,7 @@ import { useCartera, useCarteraResumen } from "@/hooks/use-cartera";
 import { registrarEvento } from "@/lib/analytics";
 import { filtrarCartera, opcionesCartera } from "@/lib/cartera";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import { cn } from "@/lib/utils";
 import { CarteraFila } from "./cartera/cartera-fila";
 import { CarteraFiltros, TODOS } from "./cartera/cartera-filtros";
 import { CarteraInspector } from "./cartera/cartera-inspector";
@@ -63,7 +64,7 @@ export default function CarteraView() {
   // El contrato del inspector se guarda por id y no por objeto: así un refetch
   // de la cartera —o un filtro que esconda su fila— no deja el panel pintando
   // una copia vieja. Se resuelve contra la lista en cada render y, si ya no
-  // está, el inspector vuelve a pedir que se elija uno.
+  // está, el inspector se cierra.
   const [seleccionId, setSeleccionId] = React.useState<number | null>(null);
 
   const registrado = React.useRef(false);
@@ -108,7 +109,9 @@ export default function CarteraView() {
     <div className="space-y-4">
       <CarteraKpis resumen={resumen.data} cargando={resumen.isPending} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      {/* Sin contrato elegido no hay inspector: la tabla se queda con el ancho
+          en vez de compartirlo con un panel que solo pedía elegir uno. */}
+      <div className={cn("grid grid-cols-1 gap-4", seleccionado && "xl:grid-cols-[minmax(0,1fr)_320px]")}>
         <Panel className="min-w-0">
           <PanelTitle
             title="Contratos en ejecución"
@@ -147,7 +150,7 @@ export default function CarteraView() {
                     key={contrato.id}
                     contrato={contrato}
                     activo={contrato.id === seleccionId}
-                    onSeleccionar={() => setSeleccionId(contrato.id)}
+                    onSeleccionar={() => setSeleccionId((id) => (id === contrato.id ? null : contrato.id))}
                     onObligaciones={() => abrirObligaciones(contrato.pursuit_id)}
                   />
                 ))}
@@ -156,7 +159,7 @@ export default function CarteraView() {
           )}
         </Panel>
 
-        <CarteraInspector contrato={seleccionado} />
+        {seleccionado && <CarteraInspector contrato={seleccionado} />}
       </div>
 
       {conObligaciones && (

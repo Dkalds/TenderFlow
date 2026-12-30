@@ -9,11 +9,11 @@ import { useEjecuciones } from "../_hooks/use-ejecuciones";
 import { freshnessInfo } from "./calidad-datos/quality-data";
 
 /**
- * Tira de salud común a las vistas de Ops.
+ * Tira de salud común a las tres vistas de guardia (Estado, Ejecuciones, Datos).
  *
  * El turno de guardia empieza por las mismas preguntas —¿llegan las fuentes?,
  * ¿cuándo entró dato por última vez?, ¿qué se quedó en la cola?, ¿corrió bien
- * el cierre?—, así que van arriba y no cambian al cambiar de vista. Cada celda
+ * el cierre?—, así que van arriba y no cambian al pasar de una a otra. Cada celda
  * es la puerta a la vista donde esa pregunta se contesta entera, y por eso
  * ninguna de las cuatro cifras se repite ya dentro de las vistas.
  *
@@ -55,6 +55,8 @@ export function OpsHealthStrip() {
   // Los retirados (sin tier) se listan en Ejecuciones pero no son del cierre de hoy.
   const pasos = ejecuciones.data?.pasos?.filter((paso) => paso.tier);
   const rotos = ejecuciones.data?.pasos_en_error;
+  // Sin una sola ejecución no se puede decir «sin fallos»: nada ha corrido.
+  const ninguno = pasos != null && pasos.every((paso) => paso.ultimo_estado === "sin_ejecuciones");
 
   return (
     <StatStrip columns={conPasos ? 4 : 3} className="mb-4">
@@ -106,13 +108,15 @@ export function OpsHealthStrip() {
         <StatCell
           href={EJECUCIONES}
           label="Pasos del cierre"
-          value={rotos == null ? "—" : rotos > 0 ? `${formatNumber(rotos)} con error` : "Sin fallos"}
+          value={rotos == null || ninguno ? "—" : rotos > 0 ? `${formatNumber(rotos)} con error` : "Sin fallos"}
           hint={
             sesionCargando || ejecuciones.isLoading
               ? undefined
               : rotos == null || pasos == null
                 ? "sin dato"
-                : `de ${formatNumber(pasos.length)}, en su última ejecución`
+                : ninguno
+                  ? "ninguna ejecución registrada"
+                  : `de ${formatNumber(pasos.length)}, en su última ejecución`
           }
           tono={rotos != null && rotos > 0 ? "destructive" : undefined}
           loading={sesionCargando || ejecuciones.isLoading}

@@ -3,7 +3,7 @@
 La frontera de seguridad **no** está en este módulo sino en el rol de Postgres
 ``tenderflow_mcp`` (``mcp_server/catalogo.py``): solo ``SELECT`` por tabla y
 columna visibles, ``default_transaction_read_only = on``, ``statement_timeout``,
-``NOBYPASSRLS`` y ``CONNECTION LIMIT 5``. Aquí no se intenta «validar» el SQL
+``NOBYPASSRLS`` y ``CONNECTION LIMIT 8``. Aquí no se intenta «validar» el SQL
 (un parser casero sería una falsa garantía); solo se acota lo que vuelve y se
 vetan unas pocas funciones (defensa en profundidad, no frontera):
 
@@ -95,9 +95,13 @@ MAX_CHARS_CELDA = 1_000
 MAX_CHARS_SQL = 20_000
 MAX_CHARS_RESPUESTA = 100_000
 
-#: Tamaño máximo del pool: coincide con ``CONNECTION LIMIT 5`` del rol.
-_POOL_MAX = 5
-#: Segundos que se espera una conexión libre antes de rendirse.
+#: Tamaño máximo del pool. Dos instancias (la vieja y la nueva de un deploy) tienen
+#: que caber en el ``CONNECTION LIMIT 8`` del rol y dejar hueco a lo que el pooler
+#: tarde en soltar.
+_POOL_MAX = 3
+#: Segundos que se espera una conexión libre antes de rendirse, y que el pool insiste
+#: en abrir una. De serie insiste 5 min con esperas que se doblan, y mientras tanto
+#: ninguna consulta nueva lo adelanta.
 _POOL_TIMEOUT = 10.0
 
 PISTAS: Mapping[str, str] = MappingProxyType(
@@ -809,6 +813,7 @@ def _get_pool(url: str) -> ConnectionPool:
                 configure=_configure_conexion,
                 reset=_reiniciar_sesion,
                 timeout=_POOL_TIMEOUT,
+                reconnect_timeout=_POOL_TIMEOUT,
                 check=ConnectionPool.check_connection,
                 open=True,
                 name="tenderflow-mcp",

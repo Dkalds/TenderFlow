@@ -112,6 +112,7 @@ export (`GET /me/data`) incluye la ficha de cada documento personal, sin el fich
 | **Base jurídica** | No aplica en general — es información pública reutilizable. |
 | **Excepción** | Un adjudicatario **persona física** (autónomo) es dato personal, y su NIF lo identifica. La superficie anónima no lo expone: lo verifica `make check-public-surface` con `--strict`. |
 | **Plazo** | Sin purga: `licitaciones` y `adjudicaciones` son el dato que el producto existe para conservar. |
+| **Copia temporal** | `diario_reparaciones` guarda el contenido previo de lo que cambia una reparación masiva, nombres y NIF incluidos, para poder deshacerla. **30 días**, aplicado por `retention_cleanup` ([ADR-043](../adr/ADR-043-reparaciones-sin-ok-previo.md)). |
 
 ### 2.6 Lista de supresión del correo
 

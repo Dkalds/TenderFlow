@@ -317,8 +317,9 @@ Límites que conviene tener presentes:
   gitleaks, `detect-private-key` y `check-added-large-files` (más de 1 MB).
 - **En cada PR y push** (`ci.yml`): bandit, `pip-audit`, Trivy sobre la imagen y
   `npm audit` sobre `web/package-lock.json` (`scripts/check_npm_audit.py`), que falla con
-  avisos `high` o `critical`, también en dependencias de desarrollo.
-- **Cada lunes** (`security.yml`): Semgrep (`p/ci`, `p/python`, `p/security-audit`,
+  avisos `high` o `critical`, también en dependencias de desarrollo. En los PR, además,
+  Semgrep sobre lo que cambian.
+- **Cada lunes** (`security.yml`): Semgrep sobre el repo entero (`p/ci`, `p/python`, `p/security-audit`,
   `p/owasp-top-ten`), `detect-secrets` contra `.secrets.baseline`, y otra vez bandit,
   `pip-audit` y Trivy. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión
@@ -594,6 +595,7 @@ producto existe para conservar.
 | `domain_events` | 365 días (1 año) | Outbox de eventos. Solo los **ya despachados**: uno pendiente es trabajo por hacer. El payload puede nombrar a quien originó el evento. | `python scripts/retention_cleanup.py --apply` |
 | `pending_digests` | 30 días (1 mes) | Avisos por correo. Solo los **ya enviados**: llevan la dirección de quien los recibió, y hasta que caducan evitan repetir el mismo aviso. | `python scripts/retention_cleanup.py --apply` |
 | `jobs` | 90 días (3 meses) | Cola de trabajo. Solo los **terminados** (`done`/`failed`), desde que terminaron: lo pendiente o en curso no caduca. El payload nombra el expediente y la organización que lo pidió. | `python scripts/retention_cleanup.py --apply` |
+| `diario_reparaciones` | 30 días (1 mes) | Contenido previo de las filas que cambia una reparación masiva: el plazo para deshacerla. Nombra a adjudicatarios. Solo se conserva más tiempo lo **borrado** de tablas sin datos personales. | `python scripts/retention_cleanup.py --apply` |
 | `documentos` | 720 días (24 meses) | **Solo el binario** del pliego en el almacén de objetos, de expedientes **cerrados** sin novedades desde entonces; la fila y su texto por página se conservan. Sin el binario no se puede re-extraer, y pasado el horizonte de los cortes competitivos ya no hace falta. | job programado `retention_cleanup` (el CLI no toca el almacén) |
 | `rate_limits` | 24 h (fijo) | Ventanas de rate limit. Se purgan en cada pasada las de más de 24 h: la columna que manda es `ts`. | `python scripts/retention_cleanup.py --apply` (por `ts`, las de más de 24 h) |
 

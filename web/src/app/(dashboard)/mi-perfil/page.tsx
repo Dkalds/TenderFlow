@@ -37,14 +37,11 @@ import { RangoImporteCard } from "./_components/rango-importe-card";
 import { VistaPreviaCard } from "./_components/vista-previa-card";
 
 /** Título de una de las dos mitades del formulario. */
-function TituloSeccion({ id, children, pista }: { id: string; children: React.ReactNode; pista: string }) {
+function TituloSeccion({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <div>
-      <h2 id={id} className="font-display text-tf-lede font-semibold">
-        {children}
-      </h2>
-      <p className="text-tf-meta text-muted-foreground">{pista}</p>
-    </div>
+    <h2 id={id} className="font-display text-tf-lede font-semibold">
+      {children}
+    </h2>
   );
 }
 
@@ -87,18 +84,11 @@ export default function MiPerfilPage() {
       <AvisoCambiosSinGuardar activo={perfil.dirty} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] xl:items-start">
         <div className="space-y-6">
-          <div>
-            <p className="text-tf-meta text-muted-foreground">
-              Personaliza cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado. Las alertas por
-              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos. Tienes un
-              perfil distinto en cada organización.
-            </p>
-            {perfil.hasProfile && (
-              <p className="text-tf-meta text-muted-foreground mt-1">
-                Última actualización: {data?.updated_at ? formatDateTime(data.updated_at) : "—"}
-              </p>
-            )}
-          </div>
+          <p className="text-tf-meta text-muted-foreground">
+            Decide cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado, por separado en cada
+            organización. Las alertas por banda y las fichas de órgano usan la puntuación general.
+            {perfil.hasProfile && data?.updated_at && ` Guardado el ${formatDateTime(data.updated_at)}.`}
+          </p>
 
           {perfil.errorDeCarga && (
             <PanelError
@@ -120,9 +110,7 @@ export default function MiPerfilPage() {
           )}
 
           <section aria-labelledby="mp-intereses" className="space-y-4">
-            <TituloSeccion id="mp-intereses" pista="Lo que hace que una licitación sea de las tuyas.">
-              Qué te interesa
-            </TituloSeccion>
+            <TituloSeccion id="mp-intereses">Qué te interesa</TituloSeccion>
             <KeywordsAfinidadCard
               keywords={perfil.keywords}
               kwInput={perfil.kwInput}
@@ -149,9 +137,7 @@ export default function MiPerfilPage() {
           </section>
 
           <section aria-labelledby="mp-pesos" className="space-y-4">
-            <TituloSeccion id="mp-pesos" pista="Cómo se reparten los 100 puntos del score entre las dimensiones.">
-              Cuánto pesa cada criterio
-            </TituloSeccion>
+            <TituloSeccion id="mp-pesos">Cuánto pesa cada criterio</TituloSeccion>
             <PesosScoringCard
               weights={perfil.weights}
               onWeightsChange={perfil.setWeights}
@@ -164,9 +150,7 @@ export default function MiPerfilPage() {
           </section>
 
           <section aria-labelledby="mp-ambito" className="space-y-4">
-            <TituloSeccion id="mp-ambito" pista="Con quién compartes este perfil y qué decide tu organización.">
-              Quién lo usa
-            </TituloSeccion>
+            <TituloSeccion id="mp-ambito">Quién lo usa</TituloSeccion>
             <AmbitoPerfilCard
               shared={perfil.sharedWithOrganization}
               onSharedChange={perfil.setSharedWithOrganization}

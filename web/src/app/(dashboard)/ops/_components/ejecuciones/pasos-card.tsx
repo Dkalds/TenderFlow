@@ -119,11 +119,12 @@ export function PasosCard({ resumen }: { resumen: EjecucionesResumen }) {
         title="Pasos del cierre"
         hint={`En el orden en que corren. Fallos de los últimos ${resumen.ventana_dias} días.`}
       />
-      <Aviso tone={rotos > 0 ? "danger" : "success"} className="mb-4">
-        {rotos > 0
-          ? `${formatNumber(rotos)} ${rotos === 1 ? "paso falló" : "pasos fallaron"} en su última ejecución`
-          : "Ningún paso falló en su última ejecución"}
-      </Aviso>
+      {/* Solo si hay algo que atender: que todo va bien ya lo dice la tira. */}
+      {rotos > 0 && (
+        <Aviso tone="danger" className="mb-4">
+          {`${formatNumber(rotos)} ${rotos === 1 ? "paso falló" : "pasos fallaron"} en su última ejecución`}
+        </Aviso>
+      )}
       <div className="overflow-x-auto">
         <table className="text-tf-body w-full min-w-[760px] text-left">
           <caption className="sr-only">Pasos del cierre post-ingesta y su última ejecución</caption>
