@@ -22189,7 +22189,7 @@ export interface operations {
                 ids?: string | null;
                 /** @description Excluye del ranking las senales que el usuario descarto, antes de ordenar y cortar. Se ignora en modo ids. */
                 exclude_dismissed?: boolean;
-                /** @description Excluye las licitaciones donde consta un impedimento comprobable (basado en acuerdo marco sin admision o solvencia economica oficial por encima de la facturacion declarada). */
+                /** @description Excluye las licitaciones donde consta un impedimento comprobable (basado en acuerdo marco sin admisión o solvencia económica oficial por encima de la facturación declarada). */
                 solo_elegibles?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
