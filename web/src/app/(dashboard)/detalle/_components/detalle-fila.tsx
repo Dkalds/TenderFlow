@@ -60,7 +60,7 @@ export function DetalleFila({
   onToggleTecnologia: (tecnologia: string) => void;
 }) {
   const plazo = plazoVisual(row.fecha_limite);
-  const celda = compact ? "py-1 align-middle" : "py-2";
+  const celda = compact ? "py-1 align-middle" : "py-1.5";
   return (
     <tr
       data-detalle-row={isCursor ? "cursor" : undefined}
@@ -199,7 +199,8 @@ export function DetalleFila({
                 <>
                   {/* En la tarjeta la fecha cae a otra línea si el expediente es largo, y el punto quedaría colgando. */}
                   <span className="max-md:hidden">{SEPARADOR}</span>
-                  <span className="min-w-0 truncate max-md:font-sans">
+                  {/* En sans hasta `lg`: en mono no cabía junto al expediente. */}
+                  <span className="min-w-0 truncate max-lg:font-sans">
                     pub. {formatFechaExpediente(row.fecha_publicacion)}
                   </span>
                 </>

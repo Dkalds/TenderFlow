@@ -105,10 +105,16 @@ const DE_CADA_CUENTA = [
   { titulo: "Abiertas", descripcion: "Sus licitaciones tecnológicas con el plazo abierto." },
   { titulo: "Vencen en 12 meses", descripcion: "Los contratos que terminan en ese tiempo." },
   { titulo: "Oportunidades", descripcion: "Las que tu equipo tiene activas." },
-  { titulo: "Última publicación", descripcion: "El día de su licitación más reciente." },
+  { titulo: "Última publicación", descripcion: "El día en que vimos su licitación más reciente." },
 ];
 
-export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolean; onNueva?: () => void }) {
+export function ListaCuentas({
+  puedeEscribir,
+  onNueva,
+}: {
+  puedeEscribir: boolean;
+  onNueva?: React.MouseEventHandler<HTMLButtonElement>;
+}) {
   // `isPending` y no `isLoading`: mientras no se sabe la organización, la
   // consulta está retenida e `isLoading` daba la lista por vacía.
   const { data, isPending, isError, error, refetch } = useCuentas();

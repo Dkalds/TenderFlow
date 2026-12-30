@@ -44,7 +44,7 @@ describe("ChipBanda", () => {
     expect(chip).toHaveClass("ml-2", "text-tf-meta");
   });
 
-  it("la talla por defecto es la de filas: 11 px", () => {
+  it("la talla por defecto es la de filas: 12 px", () => {
     render(<ChipBanda banda="Tibia" />);
     expect(screen.getByText("Tibia")).toHaveClass("h-5", "text-tf-micro");
   });

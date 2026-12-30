@@ -223,8 +223,8 @@ export default function Descubrir() {
     enabled: !!busqueda && !empresa,
   });
   return (
-    // Una línea (`basis-208`, lo que pide en escritorio); lo que sale al buscar baja a la suya.
-    <div className="text-tf-meta flex min-w-0 grow basis-208 flex-wrap items-center gap-2 [&>:nth-child(n+3)]:basis-full">
+    // Una línea (`basis-240`, la que deja escribir un nombre entero); lo que sale al buscar baja a la suya.
+    <div className="text-tf-meta flex min-w-0 grow basis-240 flex-wrap items-center gap-2 [&>:nth-child(n+3)]:basis-full">
       <h3 className="font-semibold">Encuentra licitaciones para tu empresa</h3>
       {empresa ? (
         <>
@@ -239,10 +239,10 @@ export default function Descubrir() {
       ) : (
         <>
           <form
-            className="flex min-w-0 flex-1 basis-xl flex-wrap items-center gap-2"
+            className="flex min-w-0 flex-1 basis-2xl flex-wrap items-center gap-2"
             action={() => setBusqueda(texto.trim())}
           >
-            <label htmlFor="buscar-empresa-inicial" className={cn(ROTULO_DATO, "max-sm:basis-full")}>
+            <label htmlFor="buscar-empresa-inicial" className={cn(ROTULO_DATO, "max-lg:basis-full")}>
               Nombre o NIF de tu empresa
             </label>
             <Input

@@ -53,10 +53,13 @@ function conversion(numerador: number, denominador: number): string | null {
 export function FunnelPanel({
   metrics,
   cargando,
+  historico,
   onAbrirRadar,
 }: {
   metrics: PursuitMetrics | undefined;
   cargando: boolean;
+  /** Sin recortar por periodo: solo entonces «cero» quiere decir que no hay ninguna. */
+  historico: boolean;
   onAbrirRadar: () => void;
 }) {
   const max = Math.max(1, metrics?.pursuits_identified ?? 0);
@@ -66,6 +69,11 @@ export function FunnelPanel({
       <PanelTitle title="Embudo de oportunidades" hint="Cuenta oportunidades, no expedientes" />
       {cargando ? (
         <PanelLoading height={180} />
+      ) : !historico && metrics?.pursuits_identified === 0 ? (
+        <PanelEmpty
+          title="Ninguna oportunidad en este periodo"
+          hint="Elige un periodo más largo para ver las anteriores."
+        />
       ) : !metrics || metrics.pursuits_identified === 0 ? (
         // Resta el relleno lateral de `PanelEmpty` para alinearlo con el título del panel.
         <div className="-mx-5 md:-mx-8">

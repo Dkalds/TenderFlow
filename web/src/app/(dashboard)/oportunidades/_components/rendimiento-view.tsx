@@ -133,7 +133,12 @@ export default function RendimientoView() {
 
       <div className="grid gap-4 lg:grid-cols-5">
         <div className={cn("grid", conDatos ? "lg:col-span-3" : "lg:col-span-5")}>
-          <FunnelPanel metrics={data} cargando={isPending} onAbrirRadar={() => router.push("/radar")} />
+          <FunnelPanel
+            metrics={data}
+            cargando={isPending}
+            historico={periodo === PERIODO_POR_DEFECTO}
+            onAbrirRadar={() => router.push("/radar")}
+          />
         </div>
         {conDatos && data ? (
           <div className="grid lg:col-span-2">

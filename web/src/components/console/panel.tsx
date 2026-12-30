@@ -38,7 +38,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  *   sans; el `tnum` ya viene del body.
  * - **Cifra de KPI** en la display, a 26 px (20 si la celda es estrecha), en
  *   `StatCell`, que es el KPI canónico. Una por tira puede ir `destacado` (32 px).
- * - **Título de panel** a 15 px (`PanelTitle`): manda sobre las filas de 13.
+ * - **Título de panel** a 16 px (`PanelTitle`): manda sobre las filas de 14.
  * - **Superficies** opacas (`bg-card`), sin degradados ni sombra. El énfasis de
  *   un panel es su borde (`tono`), nunca un relleno de color.
  * - **Tintes**: `/5` hover, `/10` seleccionado o chip, `/15` énfasis fuerte;

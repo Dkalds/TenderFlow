@@ -441,6 +441,16 @@ describe("PrimerosPasos · posición", () => {
     expect(ambitoIntroVista()).toBe(true);
   });
 
+  it("mientras se comprueban los pasos, la franja espera, y sale si la banda no va arriba", async () => {
+    backend.reglas = REGLA_ACTIVA;
+    const { container } = renderBanda({ posicion: "arriba" });
+    const espera = () => container.querySelector('[data-slot="ambito-en-pasos"]');
+    expect(espera()).not.toBeVisible();
+    expect(espera()).toBeEmptyDOMElement();
+
+    await waitFor(() => expect(espera()).toBeNull());
+  });
+
   it("a quien ya cerró la explicación del ámbito no se la repite", async () => {
     marcarAmbitoIntroVista();
     const { container } = renderBanda({ posicion: "arriba" });

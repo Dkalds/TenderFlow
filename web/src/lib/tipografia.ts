@@ -20,7 +20,7 @@ import localFont from "next/font/local";
  *   alinean sin monoespaciada.
  * - **mono** (Geist Mono): solo identificadores y código — expediente, CPV, ids
  *   externos, claves, hashes, `<code>`, `<kbd>` y atajos.
- * - **display** (Archivo ancha): titulares de 15 px o más y la cifra que manda
+ * - **display** (Archivo ancha): titulares de 16 px o más y la cifra que manda
  *   en su bloque.
  */
 
@@ -31,7 +31,7 @@ const fuenteSans = Geist({
 });
 
 // `preload: false` en la monoespaciada: son 22 KB que se precargaban en cada
-// página para códigos y atajos de 11-13 px. Nada de eso es el primer render
+// página para códigos y atajos de 12-14 px. Nada de eso es el primer render
 // crítico, y el preload competía con la fuente del `h1` y con la imagen del
 // hero, que sí lo son. Se sigue usando; solo deja de bloquear la cola.
 const fuenteMono = Geist_Mono({

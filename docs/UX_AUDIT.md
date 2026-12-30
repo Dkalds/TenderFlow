@@ -263,8 +263,8 @@ su contexto; ninguna incrusta otro chat.
 
 ## Móvil (2026-11-23)
 
-Barra inferior en vez de hamburguesa, y la escala tipográfica sube un escalón por
-debajo de `md`. Cómo se hizo está en [DESIGN.md](../DESIGN.md) («Layout»,
+Barra inferior en vez de hamburguesa. La escala tipográfica subía un escalón por
+debajo de `md`; desde el 2026-12-30 es la misma en todos los anchos. Cómo se hizo está en [DESIGN.md](../DESIGN.md) («Layout»,
 «Typography», «Navigation», «Dianas táctiles»).
 
 - Fuera a propósito: donde la pantalla no aplica el ámbito, su barra no se pinta (ni

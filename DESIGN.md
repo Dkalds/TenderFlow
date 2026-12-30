@@ -293,7 +293,7 @@ de titular propios.
 
 **La misma escala en todos los anchos** (decisión del dueño, 2026-12-30): los tres
 pasos bajos eran 11, 12 y 13 px en escritorio y subían un punto en el teléfono;
-ahora van a 12, 13 y 14 siempre. Las filas conservan su alto.
+ahora van a 12, 13 y 14 siempre. Las filas conservan su alto (Licitaciones, 68 px; antes, 67).
 
 ### Named Rules
 

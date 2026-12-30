@@ -40,14 +40,25 @@ export default function CuentasPage() {
   // Sin ninguna cuenta, el botón va en el vacío y no también aquí.
   const vacia = !isError && cuentas?.length === 0;
 
-  // Al llegar la primera cuenta, el botón del vacío se va con el foco dentro:
-  // pasa al de la cabecera, que aparece en ese momento.
+  // Al cerrar el diálogo, el foco vuelve al botón que lo abrió. Crear la primera
+  // cuenta quita el del vacío: entonces pasa al de la cabecera, llegue la lista
+  // antes de que se cierre (`alCerrar`) o después (el efecto).
   const botonNueva = React.useRef<HTMLButtonElement>(null);
-  const estabaVacia = React.useRef(vacia);
+  const abridor = React.useRef<HTMLButtonElement>(null);
+  const hayCuentas = Boolean(cuentas?.length);
   React.useEffect(() => {
-    if (estabaVacia.current && !vacia && document.activeElement === document.body) botonNueva.current?.focus();
-    estabaVacia.current = vacia;
-  }, [vacia]);
+    if (hayCuentas && abridor.current && document.activeElement === document.body) botonNueva.current?.focus();
+  }, [hayCuentas]);
+
+  function abrirAlta(event: React.MouseEvent<HTMLButtonElement>) {
+    abridor.current = event.currentTarget;
+    setCreando(true);
+  }
+
+  function alCerrar(event: Event) {
+    event.preventDefault();
+    (abridor.current?.isConnected ? abridor.current : botonNueva.current)?.focus();
+  }
 
   return (
     <SpaceShell
@@ -56,7 +67,7 @@ export default function CuentasPage() {
         <>
           <EnlaceIr href="/mercado?vista=organos">Todos los órganos</EnlaceIr>
           {puedeEscribir && !vacia && (
-            <Button ref={botonNueva} size="sm" onClick={() => setCreando(true)}>
+            <Button ref={botonNueva} size="sm" onClick={abrirAlta}>
               <Plus aria-hidden="true" />
               Nueva cuenta
             </Button>
@@ -71,9 +82,9 @@ export default function CuentasPage() {
             cambiarlas.
           </p>
         )}
-        <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? () => setCreando(true) : undefined} />
+        <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? abrirAlta : undefined} />
       </div>
-      <NuevaCuentaDialog open={creando} onOpenChange={setCreando} />
+      <NuevaCuentaDialog open={creando} onOpenChange={setCreando} onCloseAutoFocus={alCerrar} />
     </SpaceShell>
   );
 }

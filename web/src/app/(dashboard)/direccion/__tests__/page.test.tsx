@@ -208,6 +208,7 @@ describe("Dirección › Resultado", () => {
     // Sin `periodo`: Rendimiento entra en el histórico, que es la misma foto de
     // hoy que la tarjeta.
     expect(enlace.getAttribute("href")).toBe("/oportunidades?vista=rendimiento");
+    expect(screen.getByRole("link", { name: "Embudo completo en Rendimiento" })).toBeVisible();
     expect(screen.queryByText("Previsión por trimestre")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
   });

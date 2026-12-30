@@ -46,7 +46,7 @@ export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?
                 // El chevron sale del recorte, no de un borde girado: así el
                 // texto sigue siendo texto y la casilla, una sola caja.
                 "[clip-path:polygon(0_0,calc(100%_-_10px)_0,100%_50%,calc(100%_-_10px)_100%,0_100%,10px_50%)]",
-                "text-tf-meta md:text-tf-body flex h-9 min-w-[9.75rem] flex-1 items-center pr-2.5 lg:min-w-0",
+                "text-tf-meta xl:text-tf-body flex h-9 min-w-[9.75rem] flex-1 items-center pr-2.5 lg:min-w-0",
                 indice === 0 ? "pl-4" : "pl-5",
                 actual
                   ? // Lo que mida su nombre: si falta sitio, se recortan las otras.

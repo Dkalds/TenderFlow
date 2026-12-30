@@ -125,7 +125,7 @@ describe("Fact", () => {
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
-  it("el rótulo es el de la casa: sans, en frase, a 11 px", () => {
+  it("el rótulo es el de la casa: sans, en frase, a 12 px", () => {
     render(<Fact label="Importe" value="1.000 €" />);
     expect(screen.getByText("Importe").className).toBe(`mb-1 ${ROTULO_DATO}`);
   });
@@ -214,7 +214,7 @@ describe("StatCell", () => {
     expect(screen.queryByTestId("barra")).not.toBeInTheDocument();
   });
 
-  it("la cifra va a 20 px en sans y el rótulo en frase a 11 px", () => {
+  it("la cifra va a 20 px en sans y el rótulo en frase a 12 px", () => {
     render(<StatCell label="Importe total" value="1.234 €" />);
     const cifra = screen.getByText("1.234 €");
     expect(cifra).toHaveClass("text-tf-title", "font-semibold");

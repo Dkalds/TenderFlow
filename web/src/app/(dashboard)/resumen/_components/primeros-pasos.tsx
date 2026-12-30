@@ -36,7 +36,7 @@ import { useActiveOrganizationId, useRolActivo } from "@/hooks/use-organization"
 const Descubrir = dynamic(() => import("./descubrir"), {
   // Con el ancho y el alto de la búsqueda, para que nada salte al llegar.
   loading: () => (
-    <p role="status" className="text-tf-meta text-muted-foreground min-h-7 min-w-0 grow basis-208">
+    <p role="status" className="text-tf-meta text-muted-foreground min-h-7 min-w-0 grow basis-240">
       Cargando búsqueda…
     </p>
   ),
@@ -71,7 +71,7 @@ const Descubrir = dynamic(() => import("./descubrir"), {
  *
  * **Un solo aviso de inicio** (2026-12-30). Arriba lleva dentro lo que antes
  * eran dos avisos más: qué es el ámbito y que no consta a qué se dedica la
- * empresa (`usePasoPideElPerfil`). A 1440 px no pasa de unos 150 px de alto,
+ * empresa (`usePasoPideElPerfil`). A 1440 px no pasa de unos 180 px de alto,
  * para que los concursos empiecen en la primera pantalla.
  */
 
@@ -84,6 +84,11 @@ export function posicionDe(progreso: Progreso): PosicionPrimerosPasos {
 
 /** Los pasos que se pueden enseñar y sus señales, o `null` si la banda no va. */
 function usePasosVisibles() {
+  const { descartado, pasos, senales } = usePasos();
+  return descartado || !debeMostrarse(pasos) ? null : { pasos, senales };
+}
+
+function usePasos() {
   // El descarte se lee como store externo, no en un efecto: así el primer
   // render del cliente ya sabe si la banda está oculta y las tres queries no
   // llegan a lanzarse en quien no las necesita. En servidor no hay preferencia
@@ -91,8 +96,7 @@ function usePasosVisibles() {
   // no se pinta de todos modos, así que no hay desajuste de hidratación.
   const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
   const senales = useSenalesOnboarding(!descartado);
-  const pasos = derivarPasos(senales);
-  return descartado || !debeMostrarse(pasos) ? null : { pasos, senales };
+  return { descartado, pasos: derivarPasos(senales), senales };
 }
 
 /**
@@ -171,12 +175,17 @@ export function PrimerosPasos({
    */
   posicion?: PosicionPrimerosPasos;
 }) {
-  const visibles = usePasosVisibles();
+  const { descartado, pasos, senales } = usePasos();
   const organizacion = useActiveOrganizationId();
   const ambitoVisto = useSyncExternalStore(suscribirAmbitoIntro, ambitoIntroVista, ambitoIntroVistaEnServidor);
 
-  if (!visibles) return null;
-  const { pasos, senales } = visibles;
+  if (descartado) return null;
+  // Mientras se comprueba, la franja del marco espera: si salía y luego la
+  // banda iba arriba, la pantalla bajaba y volvía a subir.
+  if (posicion === "arriba" && pasos.some((paso) => paso.estado === "cargando")) {
+    return <span hidden data-slot="ambito-en-pasos" />;
+  }
+  if (!debeMostrarse(pasos)) return null;
 
   const progreso = progresoDe(pasos);
   const sitio = posicionDe(progreso);
@@ -188,6 +197,7 @@ export function PrimerosPasos({
     marcarDescartado();
     // Si la explicación del ámbito iba aquí dentro, se cierra con la banda: no
     // puede reaparecer como franja al pulsar «Ocultar».
+    // shortcut: en una ventana estrecha o baja se da por vista sin haberse visto, separarlo si alguien la echa en falta
     if (explicaAmbito) marcarAmbitoIntroVista();
     // La otra mitad del embudo: los pasos hechos dicen quién se activa, y esto
     // dice quién se planta. La banda sólo se pinta con algo pendiente, así que

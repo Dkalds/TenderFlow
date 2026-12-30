@@ -183,7 +183,7 @@ export function ConsoleRail() {
           el contenido, y el corte con el contenido lo marca el borde de
           aquélla. Fondo sólido y no vidrio: la barra va encima de la columna,
           no encima del contenido. El logotipo es el de la marca
-          (`TenderFlowLogo`), con el wordmark en la display a 15 px. */}
+          (`TenderFlowLogo`), con el wordmark en la display a 16 px. */}
       <div
         data-slot="barra-superior-movil"
         className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
