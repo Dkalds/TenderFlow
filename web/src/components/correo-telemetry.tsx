@@ -6,7 +6,8 @@ import { useSession } from "@/lib/auth";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 
 /** `<tipo>.<hora UTC de envío>-<serie>.<enlace>`, como la escribe `marca_de_correo` (`services/email_digest.py`). */
-const MARCA = /^((resumen|aviso)\.\d{10}-(?:\d{1,2}|immediate|daily|weekly))\.(ficha|interesa|descartar|radar|reglas|segmento|ajustes)$/;
+const MARCA =
+  /^((resumen|aviso)\.\d{10}-(?:\d{1,2}|immediate|daily|weekly))\.(ficha|interesa|descartar|radar|reglas|segmento|ajustes)$/;
 
 /**
  * Cuenta la llegada desde un correo y quita la marca de la URL.
