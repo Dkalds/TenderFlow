@@ -400,12 +400,9 @@ async def get_proximas(
     Radar (``shared.estados``): por exclusión de los terminales, no por lista
     blanca.
 
-    **Esta bandeja está casi siempre vacía o muy corta, y eso es el dato.** El
-    spike de T5 (``docs/plans/2026-09-spike-planes-anuales-placsp.md``) midió
-    1.403 entradas del feed vivo de PLACSP: ``PRE`` es el 0,14 % y ``CPM`` ni
-    siquiera está en la lista de estados de sindicación —el ``CPM`` de la base
-    entra por las plataformas autonómicas vía la migración ``v91``—. Una
-    respuesta con cero elementos no es un fallo del endpoint.
+    Casi todo es ``CPM``: las consultas llegan de su propia sindicación de
+    PLACSP, y en la general ``PRE`` es residual. Los dos son voluntarios para el
+    órgano: una respuesta con cero elementos no es un fallo del endpoint.
     """
     items, total, con_fecha = await run_db(
         _lic_repo.proximas,
