@@ -92,24 +92,11 @@ jobs:
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           # Vía env, nunca interpolado dentro del `run:` (run-shell-injection).
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python - <<'PY'
-          import os
-
-          from observability.alerts import AlertLevel, notify
-
-          url = os.environ.get("RUN_URL", "")
-          notify(
-              AlertLevel.WARN,
-              "Mutation sample: no se pudieron elegir los módulos",
-              body=(
-                  "El job `plan` de .github/workflows/mutation-sample.yml falló, así "
-                  "que esta semana no se mutó ningún módulo.\n\n"
-                  f"Run: {url}"
-              ),
-              run_url=url,
-          )
-          PY
+        run: >-
+          python -m scripts.avisar_fallo warn
+          "Mutation sample: no se pudieron elegir los módulos"
+          "El job plan de .github/workflows/mutation-sample.yml falló, así que esta
+          semana no se mutó ningún módulo."
 
   mutate:
     name: Mutación de ${{ matrix.modulo }}
@@ -195,24 +182,9 @@ jobs:
           MODULO: ${{ matrix.modulo }}
           # Vía env, nunca interpolado dentro del `run:` (run-shell-injection).
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python - <<'PY'
-          import os
-
-          from observability.alerts import AlertLevel, notify
-
-          url = os.environ.get("RUN_URL", "")
-          modulo = os.environ.get("MODULO", "")
-          notify(
-              AlertLevel.WARN,
-              f"Mutation sample: {modulo} no llegó a medirse",
-              body=(
-                  "El cron de .github/workflows/mutation-sample.yml no llegó a "
-                  f"producir informe de {modulo}: falló, se quedó sin tiempo o "
-                  "mutmut no midió nada. No bloquea ningún merge, pero mientras "
-                  "siga así la rotación semanal de módulos no avanza.\n\n"
-                  f"Run: {url}"
-              ),
-              run_url=url,
-          )
-          PY
+        run: >-
+          python -m scripts.avisar_fallo warn
+          "Mutation sample: $MODULO no llegó a medirse"
+          "El cron de .github/workflows/mutation-sample.yml no llegó a producir informe
+          de $MODULO: falló, se quedó sin tiempo o mutmut no midió nada. No bloquea
+          ningún merge, pero mientras siga así la rotación semanal de módulos no avanza."

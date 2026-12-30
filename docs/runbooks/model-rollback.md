@@ -197,9 +197,8 @@ Evidencia fuera de la validación, en el resumen de `ml-scoring`:
 Cada versión se publica en la Release de tag fijo `ml-models` con un nombre derivado de su
 contenido (`baja_model-<sha256[:12]>.pkl`, `sap_classifier-<sha256[:12]>.pkl`), así que ninguna
 pisa a otra y revertir es solo `activate_version`. Las filas anteriores a ese cambio, con nombre
-fijo, se buscan por nombre entre las 30 Releases más recientes. **No crees la Release
-`ml-models` a mano** (UI o token personal): dispararía `release-sdk.yml`. La crea
-`ml-entrenar.yml` con su propio token.
+fijo, se buscan por nombre entre las 30 Releases más recientes. La Release `ml-models` la
+crea `ml-entrenar.yml`, nunca como *latest*: no hace falta crearla a mano.
 
 | Proceso | Cómo resuelve `sap_classifier` |
 | --- | --- |

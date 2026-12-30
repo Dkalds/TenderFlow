@@ -581,7 +581,7 @@ def _fila_activa(path: Path, contenido: bytes, version: int = 1) -> dict[str, ob
 
 
 def test_una_release_de_software_posterior_no_deja_sin_artefacto(tmp_path, cache_dir):
-    """El incidente de `release.yml`: *latest* pasa a ser una release sin assets.
+    """Una release de software: *latest* pasa a ser una release sin assets.
 
     El artefacto está en la Release de tag fijo, así que *latest* no llega ni
     a consultarse.
