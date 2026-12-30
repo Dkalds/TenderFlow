@@ -48,7 +48,6 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Infraestructura y pagos**
 
-- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Alertas de pago (`tenderflow-prometheus` y `tenderflow-alertmanager`, unos 17 $ al mes según la tarifa del 2026-12-30): **aplazadas por el propietario ese día**. Se retoman con clientes de pago, o si una caída llega tarde por el correo del healthcheck y Sentry; entonces, la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
 - Checklist F3d de Supabase (rotar el rol dueño, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Crear `tenderflow-prometheus` y `tenderflow-alertmanager`, que no existen en Render (visto el 2026-12-30: solo están la API y `tenderflow-mcp`), con la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Después, el receptor y el dead-man's-switch, con el `Watchdog` llegando siete días seguidos (§3). Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
