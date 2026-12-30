@@ -4,8 +4,8 @@ title: Purga de las licitaciones de PSCP sin señal tecnológica y puerta de ing
 issue: "(sin issue: petición directa del propietario, 2026-09-26)"
 author: agent:claude-code
 date: 2026-09-26
-status: partially-implemented
-evidence: "Purga y reingesta ya ejecutadas: scripts/purgar_pscp_sin_tecnologia.py, .github/workflows/purga-pscp.yml y db/repositories/purga_licitaciones.py; según docs/IMPROVEMENT_BACKLOG.md, medido el 2026-10-25 por MCP de solo lectura, licitaciones pasó de ~870 MB a 89 MB. Falta el balance del paso 6 y pasar el RFC a implemented."
+status: implemented
+evidence: "Purga y reingesta ejecutadas: scripts/purgar_pscp_sin_tecnologia.py, db/repositories/purga_licitaciones.py y la operación purga-pscp de .github/workflows/operaciones-datos.yml; balance en la sección Balance."
 ---
 
 ## Por qué hace falta un RFC
@@ -192,3 +192,27 @@ acceso a la BD valen los mismos comandos:
 6. `VACUUM (ANALYZE) licitaciones, adjudicaciones` (o esperar al autovacuum) y
    `make audit-truth-check` otra vez; anotar el delta aquí y pasar el estado a
    `implemented`.
+
+## Balance (2026-12-30)
+
+| Medida | Antes (2026-09) | 2026-10-25 | 2026-12-30 |
+|---|---|---|---|
+| Filas de `licitaciones` | — | 88.925 | 141.210 |
+| `pscp` | ~685.500 | 60.737 | 90.693 |
+| `pscp` con `tecnologia` | 3.268 | 16.798 | 24.595 |
+| Heap de `licitaciones` | ~870 MB | 89 MB | 211 MB |
+
+`make audit-truth-check` equivale a la pasada diaria de `domain-truth.yml`.
+Frente a la calibración del 2026-09-18, hecha sobre el censo entero:
+
+- Adjudicaciones con pinta de UTE: 0,02 % → 1,15 % (1.527 de 132.495).
+- Baja por adjudicación frente a la agregada por licitación: 1,12 → 10,33
+  puntos.
+
+No todo es la purga: la primera cifra saltó de 0,21 % a 0,63 % entre el 1 y el
+2 de octubre, días después. No se puede separar mejor porque los logs anteriores
+al 2026-10-01 han caducado. Qué se hace con esos umbrales está en el backlog.
+
+Queda fuera de este RFC decidir qué se hace con 195 filas `pscp` sin
+`fecha_actualizacion_fuente`, que la reingesta no toca y cuya ficha el portal ya
+no sirve.
