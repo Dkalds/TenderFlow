@@ -139,7 +139,7 @@ Un push a `master` que deja la API en 5xx o sin arrancar.
 ```bash
 # 4.1 `entrega.yml` ya vuelve sola al commit anterior si la verificación falla (ADR-042).
 #     Si no lo hizo, a mano, sin esperar a un arreglo. Primero se apaga la entrega:
-gh variable set ENTREGA_AUTOMATICA --body off
+gh workflow disable entrega.yml
 #     Apagarla no para la que ya está en curso, que puede llevar horas esperando para
 #     migrar. Se cancela aparte (si su job «Migrar» está en `alembic upgrade`, esperá a
 #     que acabe: cortarlo puede dejar un índice a medias):
@@ -150,7 +150,7 @@ gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=tr
 #     Con el arreglo ya en master, el primer deploy lo lanza una persona. Mientras no lo
 #     haga, la entrega ve que alguien volvió atrás a mano y se para en cada push:
 gh workflow run deploy.yml
-gh variable delete ENTREGA_AUTOMATICA
+gh workflow enable entrega.yml
 
 # 4.2 `schema_revision: ahead` tras volver es lo normal: una migración aditiva no molesta al código
 #     anterior y no se deshace. Solo si se migró a mano algo que ese código no entiende:
