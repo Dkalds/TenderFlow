@@ -106,6 +106,13 @@ def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
         provincia=row.get("provincia"),
         cierre_desde=row.get("cierre_desde"),
         cierre_hasta=row.get("cierre_hasta"),
+        ccaas=list(row.get("ccaas") or []),
+        provincias=list(row.get("provincias") or []),
+        cpvs=list(row.get("cpvs") or []),
+        tecnologias=list(row.get("tecnologias") or []),
+        excluir_organos=list(row.get("excluir_organos") or []),
+        excluir_cpvs=list(row.get("excluir_cpvs") or []),
+        webhook_id=row.get("webhook_id"),
     )
 
 
@@ -227,6 +234,7 @@ def _emitir(row: JsonDict, rule: WatchlistRule, pagina: list[JsonDict]) -> None:
         {
             "rule_id": rule_id,
             "regla_compartida": rule.visibility == "organization",
+            "webhook_id": rule.webhook_id if rule.visibility == "organization" else None,
             "user_key": str(row["user_key"]),
             "nombre": rule.nombre,
             "keyword": rule.keyword,

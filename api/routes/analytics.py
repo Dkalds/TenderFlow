@@ -321,6 +321,14 @@ def scoring(
             "ordenar y cortar. Se ignora en modo ids."
         ),
     ),
+    solo_elegibles: bool = Query(
+        default=False,
+        description=(
+            "Excluye las licitaciones donde consta un impedimento comprobable "
+            "(basado en acuerdo marco sin admisión o solvencia económica oficial "
+            "por encima de la facturación declarada)."
+        ),
+    ),
     _user: Principal = Depends(require_organization()),
 ) -> ScoringResult:
     """Opportunity scoring — ranked by commercial potential, or page-aligned by ids.
@@ -340,6 +348,7 @@ def scoring(
         tecnologia=tecnologia,
         ids=id_list,
         exclude_dismissed=exclude_dismissed,
+        solo_elegibles=solo_elegibles,
     )
     # Hasta 16 lecturas seguidas: en una conexión son un viaje cada una y no tres.
     with lecturas_agrupadas():

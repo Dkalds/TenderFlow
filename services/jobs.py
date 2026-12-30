@@ -419,6 +419,24 @@ def enqueue(
     return job_id
 
 
+def reportar_progreso(
+    job_id: int,
+    etapa: str,
+    *,
+    detalle: str | None = None,
+    locked_by: str | None = None,
+) -> None:
+    """Anota la etapa en curso del job en ``resultado_json``. Fail-open."""
+    try:
+        _repo.actualizar_progreso(
+            job_id,
+            resultado_json=json.dumps({"etapa": etapa, "detalle": detalle}, ensure_ascii=False),
+            locked_by=locked_by,
+        )
+    except Exception as exc:
+        log.debug("job_progreso_no_guardado", job_id=job_id, etapa=etapa, error=str(exc)[:160])
+
+
 def solicitar_despacho_de_eventos(motivo: str) -> int | None:
     """Pide una pasada del despachador del outbox. Devuelve el id del job o ``None``.
 

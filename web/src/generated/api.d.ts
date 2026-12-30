@@ -510,34 +510,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analytics/forecast/estacionalidad": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Forecast Estacionalidad Organo
-         * @description Calendario de compra de un órgano: publicaciones por mes del calendario.
-         *
-         *     La respuesta declara su universo (ventana pedida, tramo cubierto, meses con
-         *     publicaciones y total) y **no trae curva** cuando el tramo cubierto no llega
-         *     a doce meses: ahí ``suficiente`` es ``false``, ``motivo`` explica por qué y
-         *     ``meses`` viene vacío (ADR-014, el corte lo decide el servicio).
-         *
-         *     ``meses`` no baja de 12 por la misma razón: pedir una ventana más corta que
-         *     el ciclo que se quiere medir solo puede devolver "insuficiente".
-         */
-        get: operations["forecast_estacionalidad_organo_api_v1_analytics_forecast_estacionalidad_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/analytics/forecast/retendering": {
         parameters: {
             query?: never;
@@ -2185,33 +2157,6 @@ export interface paths {
         post?: never;
         /** Borrar una etiqueta y todas sus aplicaciones */
         delete: operations["delete_etiqueta_api_v1_etiquetas__etiqueta_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/eventos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Feed de eventos de contrato recientes
-         * @description Movimientos de contrato recientes, acotados por el ámbito global.
-         *
-         *     Los filtros de licitación (CCAA, tecnología, estado, importe, búsqueda) se
-         *     aplican sobre el expediente movido, así que el feed mide el mismo universo
-         *     que el resto del Resumen. Las fechas acotan **el movimiento**, no la
-         *     publicación del expediente: la pregunta del feed es qué ha cambiado en la
-         *     ventana, y una ventana sobre `fecha_publicacion` dejaría el panel vacío en
-         *     cuanto el ámbito mirase a meses anteriores.
-         */
-        get: operations["get_eventos_api_v1_eventos_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5381,6 +5326,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/compartido/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leer un dossier de comité compartido por enlace temporal (sin costes internos) */
+        get: operations["get_dossier_compartido_api_v1_pursuits_compartido__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/direccion": {
         parameters: {
             query?: never;
@@ -5729,6 +5691,41 @@ export interface paths {
         put: operations["put_pursuit_costes_api_v1_pursuits__pursuit_id__costes_put"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/enlaces-compartidos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar los enlaces compartidos de comité de una oportunidad */
+        get: operations["get_pursuit_enlaces_compartidos_api_v1_pursuits__pursuit_id__enlaces_compartidos_get"];
+        put?: never;
+        /** Crear un enlace compartido de solo lectura para comité o socios de UTE */
+        post: operations["post_pursuit_enlace_compartido_api_v1_pursuits__pursuit_id__enlaces_compartidos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revocar un enlace compartido de comité */
+        delete: operations["delete_pursuit_enlace_compartido_api_v1_pursuits__pursuit_id__enlaces_compartidos__link_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6442,7 +6439,7 @@ export interface paths {
          * @description Pausa las reglas de quien pulsa el enlace de baja del digest.
          *
          *     Sin sesión a propósito: quien quiere dejar de recibir correo no quiere
-         *     antes hacer login. Lo que autoriza es la firma del ``user_key`` (ver
+         *     antes hacer login. Lo que autoriza es la firma HMAC de la clave (ver
          *     ``services/email_digest.py``). No borra nada —las reglas quedan en pausa
          *     y se reactivan desde Mi Watchlist— y por eso, cuando se conoce el sitio,
          *     responde con una redirección a esa pantalla en vez de con JSON.
@@ -6459,7 +6456,7 @@ export interface paths {
          *     con un ``POST`` a la URL, cuerpo ``List-Unsubscribe=One-Click`` y sin
          *     cookies ni sesión; RFC 8058 exige responder 2xx y **no** redirigir, porque
          *     el cliente de correo no sigue la redirección y daría la baja por fallida.
-         *     Autoriza lo mismo que el GET: la firma HMAC del ``user_key``.
+         *     Autoriza lo mismo que el GET: la firma HMAC de la clave.
          */
         post: operations["baja_alertas_un_clic_api_v1_watchlist_rules_baja_post"];
         delete?: never;
@@ -10214,6 +10211,65 @@ export interface components {
             items: components["schemas"]["DocumentoSummary"][];
         };
         /**
+         * DossierCompartido
+         * @description Proyección estricta de solo lectura para comité / socios de UTE.
+         *
+         *     Excluye deliberadamente ``pursuit_cost_lines``, márgenes, costes de
+         *     preventa, comentarios internos y adjuntos (CU-44).
+         */
+        DossierCompartido: {
+            /**
+             * Checklist Cumple
+             * @default 0
+             */
+            checklist_cumple: number;
+            /**
+             * Checklist Desconocido
+             * @default 0
+             */
+            checklist_desconocido: number;
+            /**
+             * Checklist No Cumple
+             * @default 0
+             */
+            checklist_no_cumple: number;
+            /** Criterios */
+            criterios?: string[];
+            /** Decision */
+            decision?: string | null;
+            /** Decision Reason */
+            decision_reason?: string | null;
+            /** Estado Oportunidad */
+            estado_oportunidad: string;
+            /** Etiqueta */
+            etiqueta?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Familias */
+            familias?: components["schemas"]["ResumenFamiliaCompartida"][];
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Importe Eur */
+            importe_eur?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
+            /** Offer Price Eur */
+            offer_price_eur?: number | null;
+            /** Organo */
+            organo?: string | null;
+            /** Presupuesto Sin Iva Eur */
+            presupuesto_sin_iva_eur?: number | null;
+            /** Subrogacion */
+            subrogacion?: string[];
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /**
          * DudaPliego
          * @description Una pregunta propuesta, con lo que no cuadra.
          */
@@ -10493,6 +10549,71 @@ export interface components {
             /** Revisiones Pendientes */
             revisiones_pendientes: number;
         };
+        /** EnlaceCompartidoCreado */
+        EnlaceCompartidoCreado: {
+            /** Activo */
+            activo: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Etiqueta */
+            etiqueta?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Path */
+            path: string;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Token */
+            token: string;
+        };
+        /** EnlaceCompartidoIn */
+        EnlaceCompartidoIn: {
+            /**
+             * Dias Validez
+             * @default 7
+             */
+            dias_validez: number;
+            /** Etiqueta */
+            etiqueta?: string | null;
+        };
+        /** EnlaceCompartidoOut */
+        EnlaceCompartidoOut: {
+            /** Activo */
+            activo: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Etiqueta */
+            etiqueta?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Revoked At */
+            revoked_at?: string | null;
+        };
+        /** EnlacesCompartidosResult */
+        EnlacesCompartidosResult: {
+            /** Items */
+            items: components["schemas"]["EnlaceCompartidoOut"][];
+        };
         /**
          * EntradaSitemap
          * @description Lo mínimo para construir una URL de sitemap y su ``lastmod``.
@@ -10596,65 +10717,6 @@ export interface components {
             importe: number;
             /** Mes */
             mes: number;
-        };
-        /**
-         * EstacionalidadMes
-         * @description Una casilla del calendario de compra, con su denominador al lado.
-         */
-        EstacionalidadMes: {
-            /** Anios Observados */
-            anios_observados: number;
-            /** Media */
-            media: number;
-            /** Mes */
-            mes: number;
-            /** Publicaciones */
-            publicaciones: number;
-        };
-        /**
-         * EstacionalidadOrganoResult
-         * @description Publicaciones por mes de calendario de un órgano, con su universo declarado.
-         *
-         *     ADR-014: el resultado declara la ventana pedida, el tramo realmente
-         *     cubierto, cuántos meses de ese tramo tienen publicaciones y el total; y
-         *     cuando el tramo cubierto no llega a
-         *     :data:`MIN_MESES_ESTACIONALIDAD`, ``meses`` viene **vacío** con
-         *     ``suficiente=False``. La pantalla no tiene que decidir nada: si no hay
-         *     curva es porque no la hay.
-         */
-        EstacionalidadOrganoResult: {
-            /** Mes Desde */
-            mes_desde?: string | null;
-            /** Mes Hasta */
-            mes_hasta?: string | null;
-            /** Meses */
-            meses?: components["schemas"]["EstacionalidadMes"][];
-            /**
-             * Meses Con Publicaciones
-             * @default 0
-             */
-            meses_con_publicaciones: number;
-            /** Motivo */
-            motivo?: string | null;
-            /**
-             * N Meses
-             * @default 0
-             */
-            n_meses: number;
-            /** Organo */
-            organo: string;
-            /**
-             * Suficiente
-             * @default false
-             */
-            suficiente: boolean;
-            /**
-             * Total Publicaciones
-             * @default 0
-             */
-            total_publicaciones: number;
-            /** Ventana Meses */
-            ventana_meses: number;
         };
         /** EstadoBody */
         EstadoBody: {
@@ -10789,28 +10851,6 @@ export interface components {
             };
         };
         /**
-         * EventoFeedItem
-         * @description Un evento del feed reciente de movimientos de contrato.
-         */
-        EventoFeedItem: {
-            /** Detalle */
-            detalle?: string | null;
-            /** Fecha */
-            fecha?: string | null;
-            /** Fuente */
-            fuente?: string | null;
-            /** Importe Delta */
-            importe_delta?: number | null;
-            /** Licitacion Id */
-            licitacion_id: string;
-            /** Organo Contratacion */
-            organo_contratacion?: string | null;
-            /** Tipo */
-            tipo: string;
-            /** Titulo */
-            titulo?: string | null;
-        };
-        /**
          * EventoProductoIn
          * @description Un evento del catálogo de ``web/src/lib/analytics.ts``: nombre y dimensiones.
          *
@@ -10824,48 +10864,6 @@ export interface components {
             propiedades?: {
                 [key: string]: string;
             };
-        };
-        /**
-         * EventosFeedResult
-         * @description Respuesta de ``GET /eventos``.
-         *
-         *     ``por_tipo`` cuenta **todos** los movimientos de la ventana y el ámbito, por
-         *     tipo y de mayor a menor; ``items`` es solo la página más reciente, con su
-         *     ``limit``. El reparto sale de la misma cláusula que la lista
-         *     (``db.contrato_eventos._filtro_eventos``), así que ``total`` —la suma de ``por_tipo``— es el
-         *     total del que ``items`` es una muestra.
-         */
-        EventosFeedResult: {
-            /**
-             * Dias
-             * @default 30
-             */
-            dias: number;
-            /**
-             * Items
-             * @default []
-             */
-            items: components["schemas"]["EventoFeedItem"][];
-            /**
-             * Por Tipo
-             * @default []
-             */
-            por_tipo: components["schemas"]["EventosPorTipo"][];
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-        };
-        /**
-         * EventosPorTipo
-         * @description Movimientos de un tipo en la ventana del feed.
-         */
-        EventosPorTipo: {
-            /** N */
-            n: number;
-            /** Tipo */
-            tipo: string;
         };
         /**
          * EvidenceRef
@@ -10956,6 +10954,10 @@ export interface components {
          * @description Estado del proceso de extracción de la ficha (no del dato persistido).
          */
         FactSheetExtractionState: {
+            /** Etapa */
+            etapa?: string | null;
+            /** Etapa Detalle */
+            etapa_detalle?: string | null;
             /** Job Id */
             job_id?: number | null;
             /** Licitacion Id */
@@ -15344,6 +15346,8 @@ export interface components {
              * @enum {string}
              */
             formula_type: "proporcional_inversa" | "inversa_precio" | "lineal_por_tramos" | "con_umbral_temeridad" | "otra";
+            /** Lot Number */
+            lot_number?: string | null;
             /** Max Points */
             max_points?: number | null;
             /** Params */
@@ -17048,6 +17052,19 @@ export interface components {
             /** Total Eur */
             total_eur: number;
         };
+        /** ResumenFamiliaCompartida */
+        ResumenFamiliaCompartida: {
+            /** Cumple */
+            cumple: number;
+            /** Desconocido */
+            desconocido: number;
+            /** Etiqueta */
+            etiqueta: string;
+            /** No Cumple */
+            no_cumple: number;
+            /** Veredicto */
+            veredicto: string;
+        };
         /** ResumenHoyResult */
         ResumenHoyResult: {
             /**
@@ -17495,6 +17512,8 @@ export interface components {
             desglose?: {
                 [key: string]: number;
             };
+            /** Elegibilidad */
+            elegibilidad?: ("sin_impedimentos" | "revisar" | "no_elegible" | "desconocido") | null;
             /** Estado */
             estado?: string | null;
             /** Expediente */
@@ -17513,6 +17532,8 @@ export interface components {
             importe?: number | null;
             /** Ml Tech Principal */
             ml_tech_principal?: string | null;
+            /** Motivos Inelegibilidad */
+            motivos_inelegibilidad?: string[];
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             /** Pesos */
@@ -18092,6 +18113,10 @@ export interface components {
             baja_media?: number | null;
             /** Baja Referencia */
             baja_referencia?: number | null;
+            /** Corte Tecnico Pct */
+            corte_tecnico_pct?: number | null;
+            /** Corte Tecnico Puntos */
+            corte_tecnico_puntos?: number | null;
             /** Escenarios */
             escenarios?: components["schemas"]["EscenarioPuntos"][];
             /** Formula Tipo */
@@ -18100,6 +18125,8 @@ export interface components {
             hueco_vs_referencia?: number | null;
             /** Licitacion Id */
             licitacion_id: string;
+            /** Lote Numero */
+            lote_numero?: string | null;
             /**
              * Peso De Ted
              * @default false
@@ -18242,6 +18269,26 @@ export interface components {
         StatusOk: {
             /** Status */
             status: string;
+        };
+        /**
+         * SubrogationFact
+         * @description Obligación de subrogación de personal (art. 130 LCSP).
+         */
+        SubrogationFact: {
+            /** Confidence */
+            confidence: number;
+            /** Convenio */
+            convenio?: string | null;
+            /** Coste Anual Eur */
+            coste_anual_eur?: number | null;
+            /** Description */
+            description: string;
+            /** Evidence */
+            evidence?: components["schemas"]["EvidenceRef"][];
+            /** Num Personas */
+            num_personas?: number | null;
+            /** Obligatoria */
+            obligatoria?: boolean | null;
         };
         /**
          * SugerenciaCoste
@@ -18610,6 +18657,8 @@ export interface components {
             service_levels?: components["schemas"]["ServiceLevelFact"][];
             /** Subcontracting */
             subcontracting?: components["schemas"]["FactItem"][];
+            /** Subrogation */
+            subrogation?: components["schemas"]["SubrogationFact"][];
             /** Team Requirements */
             team_requirements?: components["schemas"]["TeamRequirement"][];
             /** Technical Solvency */
@@ -19552,6 +19601,8 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
             /**
              * Cierre Desde
              * @description Primer día en que puede acabar el plazo de presentación.
@@ -19564,6 +19615,12 @@ export interface components {
             cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
             /**
              * Frequency
              * @default daily
@@ -19591,8 +19648,12 @@ export interface components {
              * @description Nombre de la provincia o isla, de los que da `GET /meta/filters`.
              */
             provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
             /** Tecnologia */
             tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
             /** Tipo Contrato */
             tipo_contrato?: string | null;
             /**
@@ -19600,6 +19661,11 @@ export interface components {
              * @default private
              */
             visibility: string;
+            /**
+             * Webhook Id
+             * @description Webhook concreto de la organización (p.ej. canal de Slack/Teams) al que enrutar esta regla compartida.
+             */
+            webhook_id?: number | null;
         };
         /**
          * WatchlistRuleMatch
@@ -19656,15 +19722,23 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Ccaas */
+            ccaas?: string[];
             /** Cierre Desde */
             cierre_desde?: string | null;
             /** Cierre Hasta */
             cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
+            /** Cpvs */
+            cpvs?: string[];
             /** Email */
             email: string | null;
             equipo?: components["schemas"]["EquipoRegla"] | null;
+            /** Excluir Cpvs */
+            excluir_cpvs?: string[];
+            /** Excluir Organos */
+            excluir_organos?: string[];
             /**
              * Frequency
              * @default daily
@@ -19693,8 +19767,12 @@ export interface components {
             procedimiento?: string | null;
             /** Provincia */
             provincia?: string | null;
+            /** Provincias */
+            provincias?: string[];
             /** Tecnologia */
             tecnologia?: string | null;
+            /** Tecnologias */
+            tecnologias?: string[];
             /** Tipo Contrato */
             tipo_contrato?: string | null;
             /**
@@ -19703,6 +19781,8 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "organization";
+            /** Webhook Id */
+            webhook_id?: number | null;
         };
         /**
          * WatchlistRulesResult
@@ -19964,6 +20044,10 @@ export interface components {
             description: string;
             /** Evidence */
             evidence?: components["schemas"]["EvidenceRef"][];
+            /** Minimum Threshold Pct */
+            minimum_threshold_pct?: number | null;
+            /** Minimum Threshold Points */
+            minimum_threshold_points?: number | null;
             /** Name */
             name: string;
             /** Weight Pct */
@@ -21301,59 +21385,6 @@ export interface operations {
             };
         };
     };
-    forecast_estacionalidad_organo_api_v1_analytics_forecast_estacionalidad_get: {
-        parameters: {
-            query: {
-                /** @description Órgano de contratación (nombre exacto) */
-                organo: string;
-                /** @description Tamaño de la ventana en meses (por defecto 36) */
-                meses?: number;
-                /** @description Ancla de la ventana (YYYY-MM-DD); por defecto hoy */
-                hasta?: string | null;
-                /** @description Filter by CCAA */
-                ccaa?: string | null;
-                /** @description Filter by tecnologia */
-                tecnologia?: string | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EstacionalidadOrganoResult"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     forecast_retendering_api_v1_analytics_forecast_retendering_get: {
         parameters: {
             query?: {
@@ -22158,6 +22189,8 @@ export interface operations {
                 ids?: string | null;
                 /** @description Excluye del ranking las senales que el usuario descarto, antes de ordenar y cortar. Se ignora en modo ids. */
                 exclude_dismissed?: boolean;
+                /** @description Excluye las licitaciones donde consta un impedimento comprobable (basado en acuerdo marco sin admisión o solvencia económica oficial por encima de la facturación declarada). */
+                solo_elegibles?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
             };
@@ -25469,69 +25502,6 @@ export interface operations {
             };
         };
     };
-    get_eventos_api_v1_eventos_get: {
-        parameters: {
-            query?: {
-                /** @description Filtro: adjudicacion|formalizacion|modificacion|prorroga|anulacion */
-                tipo?: string | null;
-                dias?: number;
-                limit?: number;
-                /** @description Movimientos desde esta fecha (sustituye a `dias`) */
-                fecha_desde?: string | null;
-                /** @description Movimientos hasta esta fecha */
-                fecha_hasta?: string | null;
-                /** @description Comunidad Autónoma de la licitación */
-                ccaa?: string | null;
-                /** @description Tecnología de la licitación */
-                tecnologia?: string | null;
-                /** @description Estado de la licitación (PUB, EV, ADJ…) */
-                estado?: string | null;
-                /** @description Importe mínimo (EUR) */
-                importe_min?: number | null;
-                /** @description Solo licitaciones que siguen abiertas (no terminales) */
-                solo_abiertas?: boolean;
-                /** @description Búsqueda en título, órgano o expediente */
-                q?: string | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventosFeedResult"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     calendario_ics_api_v1_exports_calendario_ics_get: {
         parameters: {
             query?: {
@@ -28316,6 +28286,8 @@ export interface operations {
                 baja_referencia?: number | null;
                 /** @description Baja media esperada de las ofertas. Solo cuenta si el pliego mide la temeridad sobre la media (art. 85 RGLCAP); sin ella ese umbral no se marca. */
                 baja_media?: number | null;
+                /** @description Lote concreto en expedientes multi-lote con fórmula propia. */
+                lote_numero?: string | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -33502,6 +33474,55 @@ export interface operations {
             };
         };
     };
+    get_dossier_compartido_api_v1_pursuits_compartido__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DossierCompartido"];
+                };
+            };
+            /** @description Enlace inexistente, caducado o revocado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_direccion_api_v1_pursuits_direccion_get: {
         parameters: {
             query?: {
@@ -34528,6 +34549,149 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_enlaces_compartidos_api_v1_pursuits__pursuit_id__enlaces_compartidos_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlacesCompartidosResult"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_pursuit_enlace_compartido_api_v1_pursuits__pursuit_id__enlaces_compartidos_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceCompartidoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceCompartidoCreado"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_pursuit_enlace_compartido_api_v1_pursuits__pursuit_id__enlaces_compartidos__link_id__delete: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                link_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOk"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -36732,7 +36896,7 @@ export interface operations {
     baja_alertas_api_v1_watchlist_rules_baja_get: {
         parameters: {
             query: {
-                /** @description user_key firmado */
+                /** @description Clave firmada del destinatario */
                 k: string;
                 /** @description Firma HMAC (kid.sig) */
                 t: string;
@@ -36791,7 +36955,7 @@ export interface operations {
     baja_alertas_un_clic_api_v1_watchlist_rules_baja_post: {
         parameters: {
             query: {
-                /** @description user_key firmado */
+                /** @description Clave firmada del destinatario */
                 k: string;
                 /** @description Firma HMAC (kid.sig) */
                 t: string;

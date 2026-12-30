@@ -53,6 +53,10 @@ class WeightedCriterion(FactItem):
     name: str = Field(min_length=1, max_length=500)
     weight_pct: float | None = Field(default=None, ge=0, le=100)
     criterion_type: Literal["price", "quality", "automatic", "judgement", "other"] = "other"
+    #: Umbral mínimo eliminatorio en criterios técnicos / juicio de valor
+    #: (art. 146.3 LCSP), en porcentaje del criterio o en puntos absolutos.
+    minimum_threshold_pct: float | None = Field(default=None, ge=0, le=100)
+    minimum_threshold_points: float | None = Field(default=None, ge=0, le=100)
 
 
 class MonetaryFact(FactItem):
@@ -150,6 +154,9 @@ class PriceFormulaFact(FactItem):
     """
 
     formula_type: PriceFormulaType = "otra"
+    #: Lote al que aplica esta fórmula en expedientes multi-lote, o ``None`` si
+    #: rige para el expediente completo.
+    lot_number: str | None = Field(default=None, max_length=50)
     max_points: float | None = Field(default=None, ge=0, le=100)
     #: Umbral de baja a partir del cual la oferta se considera anormalmente
     #: baja, en tanto por uno (0.25 = 25 %). Cómo se lee depende de
@@ -201,6 +208,15 @@ class BudgetLineFact(FactItem):
     pct: float | None = Field(default=None, ge=0, le=100)
 
 
+class SubrogationFact(FactItem):
+    """Obligación de subrogación de personal (art. 130 LCSP)."""
+
+    obligatoria: bool | None = None
+    num_personas: int | None = Field(default=None, ge=0)
+    coste_anual_eur: float | None = Field(default=None, ge=0)
+    convenio: str | None = Field(default=None, max_length=300)
+
+
 class TenderFactSheet(BaseModel):
     """Ficha de decisión derivada de pliegos, validada y citable."""
 
@@ -232,6 +248,8 @@ class TenderFactSheet(BaseModel):
     #: F2.4.
     rate_cards: list[RateCardFact] = Field(default_factory=list, max_length=40)
     budget_breakdown: list[BudgetLineFact] = Field(default_factory=list, max_length=40)
+    #: Art. 130 LCSP: obligación de subrogar personal y condiciones publicadas.
+    subrogation: list[SubrogationFact] = Field(default_factory=list, max_length=20)
 
 
 FactSheetStatus = Literal["pending", "extracted", "needs_review", "failed"]

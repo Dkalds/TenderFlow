@@ -120,7 +120,7 @@ describe("CommandPalette", () => {
     renderPalette();
     // El espacio y, como pista, cada una de sus vistas.
     expect(screen.getAllByText("Dirección").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Ops y Admin")).not.toBeInTheDocument();
+    expect(screen.queryByText("Administración")).not.toBeInTheDocument();
   });
 
   it("no ofrece Dirección a un miembro del equipo", () => {

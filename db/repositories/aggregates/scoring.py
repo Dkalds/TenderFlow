@@ -173,7 +173,7 @@ class ScoringMixin:
     _SCORING_COLS = (
         "id_externo, titulo, descripcion, organo_contratacion, importe, cpv, "
         "fecha_limite, estado, ccaa, tecnologia, fecha_publicacion, ml_tech_principal, url, "
-        "fuente, procedimiento, tramitacion"
+        "fuente, procedimiento, tramitacion, sistema_contratacion, marco_ref"
     )
 
     @classmethod
@@ -431,6 +431,56 @@ class ScoringMixin:
         )
         with connect_read() as c:
             return rows_to_dicts(c.execute(sql, ids))
+
+    def solvencia_economica_umbrales_por_ids(self, ids: list[str]) -> dict[str, float]:
+        """Umbral oficial de volumen anual de negocios por licitación (EUR).
+
+        Si existen requisitos a nivel de expediente (``lote_numero IS NULL``),
+        toma su mayor umbral; si solo los hay por lote, toma el **menor** para
+        no marcar como inelegible un expediente multi-lote en el que la
+        organización sí alcanza al menos un lote.
+        """
+        if not ids:
+            return {}
+        sql = (
+            "SELECT licitacion_id, "
+            "  COALESCE("
+            "    MAX(umbral_importe) FILTER (WHERE lote_numero IS NULL), "
+            "    MIN(umbral_importe)"
+            "  ) "
+            "FROM licitacion_solvencia "
+            "WHERE licitacion_id = ANY(%s) "
+            "  AND clase = 'economica' "
+            "  AND tipo_codigo = '5' "
+            "  AND umbral_importe IS NOT NULL AND umbral_importe > 0 "
+            "  AND COALESCE(moneda, 'EUR') = 'EUR' "
+            "GROUP BY licitacion_id"
+        )
+        with connect_read() as c:
+            rows = c.execute(sql, [ids]).fetchall()
+        return {str(lic_id): float(umbral) for lic_id, umbral in rows if umbral is not None}
+
+    def admitidos_de_marcos(self, marco_ids: list[str]) -> dict[str, tuple[set[str], bool]]:
+        """Por marco, ``(nifs_normalizados, hay_admitido_sin_nif)`` desde ``adjudicaciones``."""
+        if not marco_ids:
+            return {}
+        sql = (
+            "SELECT licitacion_id, nif_normalizado, nif "
+            "FROM adjudicaciones "
+            "WHERE licitacion_id = ANY(%s)"
+        )
+        resultado: dict[str, tuple[set[str], bool]] = {}
+        with connect_read() as c:
+            for lic_id, nif_norm, nif in c.execute(sql, [marco_ids]).fetchall():
+                clave = str(lic_id)
+                nifs, sin_nif = resultado.get(clave, (set(), False))
+                valor = str(nif_norm or nif or "").strip().upper()
+                if valor:
+                    nifs.add(valor)
+                else:
+                    sin_nif = True
+                resultado[clave] = (nifs, sin_nif)
+        return resultado
 
     def tech_signal_by_ids(
         self, ids: list[str], *, tecnologia: str | None = None

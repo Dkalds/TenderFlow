@@ -114,6 +114,7 @@ class _MotorFalso:
         *,
         alpha: float | None = None,
         filtros: dict[str, Any] | None = None,
+        raise_on_error: bool = False,
     ) -> list[dict[str, Any]]:
         self.llamadas.append("hybrid")
         self.alpha_recibido = alpha

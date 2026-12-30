@@ -134,5 +134,7 @@ export function useTenderFactSheetExtraction(licitacionId: string) {
     start: () => start.mutateAsync(),
     isStarting: start.isPending,
     running,
+    etapa: estado.data?.etapa ?? null,
+    etapaDetalle: estado.data?.etapa_detalle ?? null,
   };
 }

@@ -161,6 +161,13 @@ export function ruleToBody(rule: ApiRule, overrides: Partial<RuleBody> = {}): Ru
     provincia: rule.provincia ?? null,
     cierre_desde: rule.cierre_desde ?? null,
     cierre_hasta: rule.cierre_hasta ?? null,
+    ...(rule.ccaas?.length ? { ccaas: rule.ccaas } : {}),
+    ...(rule.provincias?.length ? { provincias: rule.provincias } : {}),
+    ...(rule.cpvs?.length ? { cpvs: rule.cpvs } : {}),
+    ...(rule.tecnologias?.length ? { tecnologias: rule.tecnologias } : {}),
+    ...(rule.excluir_organos?.length ? { excluir_organos: rule.excluir_organos } : {}),
+    ...(rule.excluir_cpvs?.length ? { excluir_cpvs: rule.excluir_cpvs } : {}),
+    ...(rule.webhook_id != null ? { webhook_id: rule.webhook_id } : {}),
     ...overrides,
   };
 }

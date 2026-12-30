@@ -81,9 +81,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)
 
-**28 ficheros** de producción usan `user_key` (lista congelada: 28; solo puede decrecer).
+**26 ficheros** de producción usan `user_key` (lista congelada: 26; solo puede decrecer).
 
-Último descenso: 2026-11-24 (desde 29)
+Último descenso: 2026-12-30 (desde 28)
 
 `scripts/check_user_key_ratchet.py` falla ante un fichero nuevo que la use. Llega a cero con T4, que migra a `user_id` con columna doble y lectura dual; hasta entonces cambiar de correo pierde los datos que cuelgan de esa clave. No cuenta `tests/` ni `db/alembic/versions/`.
 
@@ -102,9 +102,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**343 endpoints** expuestos.
+**345 endpoints** expuestos.
 
-Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **62** (`scripts/check_api_surface.py`).
+Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada uno con su motivo: **66** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -140,7 +140,6 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/calendario/vencimientos` |
 | GET | `/api/v1/analytics/compare-periods` |
 | GET | `/api/v1/analytics/competitors` |
-| GET | `/api/v1/analytics/forecast/estacionalidad` |
 | GET | `/api/v1/analytics/forecast/retendering` |
 | GET | `/api/v1/analytics/forecast/volume` |
 | GET | `/api/v1/analytics/geography` |
@@ -219,7 +218,6 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/etiquetas/por-objeto` |
 | POST | `/api/v1/etiquetas/quitar` |
 | DELETE | `/api/v1/etiquetas/{etiqueta_id}` |
-| GET | `/api/v1/eventos` |
 | GET | `/api/v1/exports/calendario.ics` |
 | GET | `/api/v1/exports/calendario/enlace` |
 | GET | `/api/v1/exports/crm` |
@@ -367,6 +365,7 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | PATCH | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}` |
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones` |
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/renovacion` |
+| GET | `/api/v1/pursuits/compartido/{token}` |
 | GET | `/api/v1/pursuits/direccion` |
 | GET | `/api/v1/pursuits/direccion/carga` |
 | PUT | `/api/v1/pursuits/direccion/carga` |
@@ -386,6 +385,9 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | DELETE | `/api/v1/pursuits/{pursuit_id}/comments/{comment_id}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/costes` |
 | PUT | `/api/v1/pursuits/{pursuit_id}/costes` |
+| GET | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos` |
+| POST | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos` |
+| DELETE | `/api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/ficha.pdf` |
 | GET | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
 | PUT | `/api/v1/pursuits/{pursuit_id}/go-no-go` |

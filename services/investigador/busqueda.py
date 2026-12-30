@@ -747,7 +747,11 @@ def completar_con_significado(
     t0 = time.perf_counter()
     try:
         fusion = hybrid_search(
-            consulta.texto, min(top_k * 2, 200), alpha=alpha, filtros=filtros_de_fusion(ambito)
+            consulta.texto,
+            min(top_k * 2, 200),
+            alpha=alpha,
+            filtros=filtros_de_fusion(ambito),
+            raise_on_error=True,
         )
         combinado = combinar(por_texto, fusion, top_k, ambito)
     except Exception:

@@ -194,7 +194,8 @@ objetos con los campos indicados; description, confidence y evidence son
 OBLIGATORIOS en todos. description es una frase corta (máx. 200 caracteres) de
 lo que dice el pliego; confidence es un número de 0 a 1:
 lots: {description, confidence, evidence, lot_number, name, amount_eur},
-award_criteria: {description, confidence, evidence, name, weight_pct, criterion_type},
+award_criteria: {description, confidence, evidence, name, weight_pct, criterion_type,
+minimum_threshold_pct, minimum_threshold_points},
 technical_solvency: {description, confidence, evidence},
 economic_solvency: {description, confidence, evidence, amount_eur},
 guarantees: {description, confidence, evidence, amount_eur},
@@ -206,14 +207,24 @@ certifications: {description, confidence, evidence, name, scope},
 extensions: {description, confidence, evidence},
 critical_deadlines: {description, confidence, evidence, name, date_value},
 technologies: {description, confidence, evidence, name},
-price_formula: {description, confidence, evidence, formula_type, max_points,
+price_formula: {description, confidence, evidence, formula_type, lot_number, max_points,
 umbral_temeridad, umbral_temeridad_sobre, params},
 required_documents: {description, confidence, evidence, name, scope, subsanable},
 rate_cards: {description, confidence, evidence, role, max_rate_eur_hour, estimated_hours},
-budget_breakdown: {description, confidence, evidence, concept, category, amount_eur, pct}.
+budget_breakdown: {description, confidence, evidence, concept, category, amount_eur, pct},
+subrogation: {description, confidence, evidence, obligatoria, num_personas,
+coste_anual_eur, convenio}.
 lots: un elemento por lote publicado, con lot_number tal como aparece ("1",
 "Lote III") y su presupuesto sin IVA si es inequívoco; vacío si no hay lotes.
 criterion_type: solo "price", "quality", "automatic", "judgement" u "other".
+minimum_threshold_pct / minimum_threshold_points: umbral eliminatorio del art. 146.3
+LCSP (p.ej. 50% o 25 puntos mínimos en juicio de valor para pasar al sobre económico);
+null si no hay corte.
+subrogation: obligación de subrogar personal (art. 130 LCSP): obligatoria true/false
+si el pliego lo dice expresamente, num_personas, coste_anual_eur y convenio aplicable
+cuando consten; vacío si el pliego no habla de subrogación.
+lot_number en price_formula: el lote al que aplica la fórmula si el pliego da una
+fórmula por lote ("1", "Lote 2"); null si es común a todo el expediente.
 certifications: scope "company" si la acredita la empresa (ISO 27001, ENS),
 "team" si la exige a personas del equipo, "other" si no está claro.
 service_levels: el indicador en name y el compromiso en target ("Disponibilidad
@@ -614,6 +625,7 @@ def extract_fact_sheet_on_demand(
     licitacion_id: str,
     *,
     model: str = DEFAULT_MODEL,
+    on_etapa: Callable[[str, str | None], None] | None = None,
     ultimo_intento: bool = True,
 ) -> TenderFactSheetRecord:
     """Ficha bajo demanda: trae los pliegos que falten y extrae después.
@@ -633,6 +645,8 @@ def extract_fact_sheet_on_demand(
     from services.dedupe import expediente_del_pliego
 
     licitacion_id = expediente_del_pliego(licitacion_id)
+    if on_etapa is not None:
+        on_etapa("descargando", "Descargando y leyendo pliegos…")
     fetched = ensure_documents_ready(licitacion_id)
     pages = DocumentosRepository().list_pages_by_licitacion(licitacion_id)
     if not any(str(page.get("texto") or "").strip() for page in pages):
@@ -641,7 +655,9 @@ def extract_fact_sheet_on_demand(
             licitacion_id=licitacion_id,
             reintentable=bool(fetched.get("skipped")) and not fetched.get("error"),
         )
-    return extract_fact_sheet(licitacion_id, model=model, ultimo_intento=ultimo_intento)
+    return extract_fact_sheet(
+        licitacion_id, model=model, on_etapa=on_etapa, ultimo_intento=ultimo_intento
+    )
 
 
 _SIN_TEXTO = "No hay texto por página disponible para extraer la ficha"
@@ -863,12 +879,17 @@ def _extraer_de_seleccion(
     *,
     licitacion_id: str,
     model: str,
+    on_etapa: Callable[[str, str | None], None] | None = None,
 ) -> ExtraccionHechos:
     """De las páginas seleccionadas a hechos con cita validada. Sin persistencia."""
     indice = _indexar_paginas(pages)
+    if on_etapa is not None:
+        on_etapa("extrayendo_hechos", "Extrayendo criterios, solvencia y condiciones…")
     facts, invalid, unverifiable, cortada = _extraer_pasada_general(
         pages, selected, licitacion_id=licitacion_id, model=model, indice=indice
     )
+    if on_etapa is not None:
+        on_etapa("extrayendo_documentos", "Extrayendo documentación por sobres…")
     documentos, invalid_docs, unverifiable_docs = _extraer_documentos(
         pages, licitacion_id=licitacion_id, model=model, indice=indice
     )
@@ -933,6 +954,7 @@ def extract_fact_sheet(
     licitacion_id: str,
     *,
     model: str = DEFAULT_MODEL,
+    on_etapa: Callable[[str, str | None], None] | None = None,
     ultimo_intento: bool = True,
 ) -> TenderFactSheetRecord:
     """Extrae, valida citas y persiste la ficha vigente de una licitación.
@@ -943,6 +965,8 @@ def extract_fact_sheet(
     documentos = DocumentosRepository()
     sheets = TenderFactSheetsRepository()
     pages = documentos.list_pages_by_licitacion(licitacion_id)
+    if on_etapa is not None:
+        on_etapa("seleccionando", "Seleccionando páginas clave del pliego…")
     # Fuera del `try` a propósito: un expediente sin páginas no es una
     # extracción fallida y no debe dejar una fila `failed`.
     selected = _seleccion_general(licitacion_id, pages)
@@ -964,7 +988,7 @@ def extract_fact_sheet(
 
     try:
         extraccion = _extraer_de_seleccion(
-            pages, selected, licitacion_id=licitacion_id, model=model
+            pages, selected, licitacion_id=licitacion_id, model=model, on_etapa=on_etapa
         )
         _persistir_extraccion(sheets, licitacion_id, model, extraccion)
     except LLMBudgetExceeded:
@@ -1013,6 +1037,7 @@ def run_background_extraction(
     model: str,
     budget_subject: str | None = None,
     budget_org: str | None = None,
+    on_etapa: Callable[[str, str | None], None] | None = None,
     ultimo_intento: bool = True,
 ) -> bool:
     """Cuerpo del BackgroundTask de ``POST …/ficha-pliego/extract-async``.
@@ -1042,7 +1067,7 @@ def run_background_extraction(
     bind_budget_org(budget_org)
     try:
         record = extract_fact_sheet_on_demand(
-            licitacion_id, model=model, ultimo_intento=ultimo_intento
+            licitacion_id, model=model, on_etapa=on_etapa, ultimo_intento=ultimo_intento
         )
     except ValidationError:
         # extract_fact_sheet ya persistió el estado failed con su detalle.

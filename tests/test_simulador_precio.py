@@ -402,6 +402,9 @@ class TestContrato:
             "umbral_temeridad": None,
             "temeridad_sobre_media": False,
             "baja_media": None,
+            "corte_tecnico_puntos": None,
+            "corte_tecnico_pct": None,
+            "lote_numero": None,
             "sin_calculo": "sin_formula",
         }
 
@@ -519,3 +522,60 @@ def test_comite_con_peso_ted_y_baja_rival(
     assert (caso.precio_eur, caso.margen_eur) == (90000, -3000)
     sin_base = escenario_comite("EXP", supuesto, None, Decimal("93000"))
     assert sin_base.precio_eur is sin_base.margen_eur is None
+
+
+def test_simulador_elige_formula_por_lote_y_respeta_corte_tecnico(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """En expedientes multi-lote, el simulador selecciona la fórmula del lote y
+    el escenario de comité respeta el umbral técnico eliminatorio (art. 146.3)."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    import services.rag.fact_sheet as fact_sheet
+    from db.repositories.licitaciones import LicitacionRepository
+    from services.simulador_precio import SupuestoComite, escenario_comite, simular_precio_de
+    from shared.tender_facts import EvidenceRef, WeightedCriterion
+
+    cita = EvidenceRef(documento_id=1, page_number=4, quote="Mínimo 25 puntos técnicos")
+    ficha = SimpleNamespace(
+        facts=SimpleNamespace(
+            price_formula=[
+                _formula(formula_type="proporcional_inversa", max_points=40, lot_number="1"),
+                _formula(formula_type="inversa_precio", max_points=60, lot_number="2"),
+            ],
+            award_criteria=[
+                WeightedCriterion(
+                    name="Memoria técnica",
+                    description="Mínimo 50% en juicio de valor",
+                    weight_pct=50,
+                    criterion_type="judgement",
+                    minimum_threshold_pct=50,
+                    confidence=0.9,
+                    evidence=[cita],
+                )
+            ],
+        )
+    )
+    monkeypatch.setattr(fact_sheet, "get_fact_sheet", lambda _lic: ficha)
+    monkeypatch.setattr(LicitacionRepository, "get_by_id", lambda _self, _lic: None)
+
+    sim_l2 = simular_precio_de(
+        "EXP-ML", bajas=[0.10], lote_numero="Lote 2", exigir_formula_unica=True
+    )
+    assert sim_l2.sin_calculo is None
+    assert sim_l2.formula_tipo == "inversa_precio"
+    assert sim_l2.puntos_precio == 60.0
+    assert sim_l2.corte_tecnico_puntos == 25.0
+    assert sim_l2.corte_tecnico_pct == 50.0
+
+    # Empatar con el rival solo exigiría 10 puntos técnicos, pero el corte del
+    # art. 146.3 LCSP exige al menos 25 puntos para abrir el sobre económico.
+    caso = escenario_comite(
+        "EXP-ML",
+        SupuestoComite(baja_pct=20, rival_pct=20, tecnica_rival=10),
+        100_000,
+        Decimal("70000"),
+        lote_numero="2",
+    )
+    assert caso.tecnica_para_empatar == 25.0
