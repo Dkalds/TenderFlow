@@ -120,6 +120,7 @@ copia coincida:
 | `make gates` | `check_env_parity.py` | settings ↔ render.yaml ↔ .env.example |
 | `make gates` | `check_requirements_sync.py` | requirements.txt cubre requirements.in |
 | `make gates` | `check_backlog_freshness.py --strict` | Estado actual, frescura y tamaño del backlog (ratchet) |
+| `make gates` | `check_docs_codigo.py` | símbolos, imports, alertas y rutas citados existen |
 | `make gates` | `check_agent_docs.py` | instrucciones, skills, commands y hooks |
 | `make gates-deps` | `check_job_parity.py` | todo job tiene plano (ADR-012) |
 | `make gates-deps` | `check_api_surface.py` | operación nueva con motivo (AGENTS.md §0) |
@@ -305,11 +306,10 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 1. **Define el contrato**: el DTO request/response (Pydantic v2) va junto a su ruta si solo lo usa ella; si lo comparten dos o más rutas, en el submódulo de su dominio de `shared/dto/`, re-exportado desde `shared/dto/__init__.py` (el criterio está en su docstring).
 2. **Repositorio**: si lee/escribe datos nuevos, añade método en `db/repositories/<entidad>.py` (patrón existente: ver `db/repositories/licitaciones/`, un paquete con un mixin por familia de métodos cuando el fichero crece). Si requiere SQL nuevo, mantén upsert idempotente. Un solo sitio por entidad: `audit`, `webhooks`, `watchlist` y `empresas` tienen además un módulo `db/<x>.py` con la lógica con estado (cadena hash, firma, backfill); el reparto está en [ADR-022](adr/ADR-022-frontera-de-persistencia.md) y en la cabecera de cada fichero.
 3. **Lógica de dominio**: si el endpoint transforma datos o aplica una regla de negocio, añade función en `services/<dominio>.py`. Si es CRUD passthrough, la ruta puede llamar a `db.*` directo ([ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md)). SQL nuevo nunca va en la ruta: vive en `db/` (§3).
-4. **Ruta**: crea o edita el router en `api/routes/<recurso>.py`. Inyectá `Depends(get_api_key)` si requiere auth. Registralo en `api/app.py` (sección `include_router`). Cada operación nueva entra en `NUEVAS` de `scripts/check_api_surface.py` con su motivo (AGENTS.md §0); `make check-api-surface` lo comprueba.
-5. **Errores**: si hay condiciones nuevas de error, registra el handler en `api/errors.py` (no lances HTTPException con strings sueltos).
+4. **Ruta**: crea o edita el router en `api/routes/<recurso>.py`. Si requiere auth, `Depends(require_any_auth)` (sesión o API key) o `Depends(require_api_key)` / `require_scope("…")` (solo API key). Registralo en `api/app.py` (sección `include_router`). Cada operación nueva entra en `NUEVAS` de `scripts/check_api_surface.py` con su motivo (AGENTS.md §0); `make check-api-surface` lo comprueba.
+5. **Errores**: `HTTPException(status_code=…, detail="motivo en español")`; el manejador de `api/errors.py` la convierte en `ProblemDetail`. Un tipo de error propio es una subclase registrada allí ([api-design.md](api-design.md)).
 6. **Tests**: crea `tests/test_<recurso>_api.py` con `fastapi.testclient.TestClient`. Si hace BD, usa fixture `tmp_db` de `conftest.py`. La categoría sale sola: `integration` en cuanto el test usa `tmp_db`/`api_db` (directo o vía `client`/`api_key`/`auth`), `unit` si no; no pongas marker (AGENTS.md §3.4).
-7. **Documenta**: actualiza el docstring de módulo de `api/app.py` (lista de endpoints en la cabecera).
-8. **Post-flight**: `/check` → `graphify update .`.
+7. **Post-flight**: `/check` → `graphify update .`.
 
 ### 3.2 Añadir una página al frontend
 
@@ -321,7 +321,7 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 ### 3.3 Añadir un job al scraper
 
 1. **Filtro keywords**: si filtra por tecnología nueva, añade lista en `config/keywords.py` (patrón: `SAP_KEYWORDS`, `TECHNOLOGY_KEYWORDS`).
-2. **Pipeline**: extendé `scraper/pipeline.py` o crea módulo nuevo. Mantén el patrón: descarga → parse → filtrar → clasificar → upsert.
+2. **Fuente nueva**: un conector en `scraper/connectors/` registrado en `REGISTERED_SOURCES` y lanzado con `run_connector`, que ya hace descarga → parse → filtrar → clasificar → upsert ([ADR-009](adr/ADR-009-framework-conectores-multifuente.md)).
 3. **Upsert**: usa `db.upsert` (idempotente). Si falla, va a DLQ automáticamente. Ver runbook [dlq-replay.md](runbooks/dlq-replay.md).
 4. **Circuit breaker / reintentos**: usa los wrappers existentes en `scraper/` (no implementes uno nuevo).
 5. **Tests integration**: `tests/test_<pipeline>_integration.py` (queda marcado `integration` por usar `tmp_db`; sin marker manual, AGENTS.md §3.4).
@@ -360,7 +360,7 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 | ¿Cómo añado un test slow? | Nombrá el archivo con token `performance` o `load`, o marca explícito con `@pytest.mark.slow`. `make test` excluye `integration_e2e` por defecto. |
 | ¿Tabla nueva en la BD? | Además de la migración, **clasifícala en `mcp_server/catalogo.py`** (visible / columnas excluidas / oculta) y regenera el SQL del rol con `python scripts/gen_mcp_grants.py`; `tests/test_mcp_catalogo_integration.py` falla si queda sin clasificar. Una tabla con credenciales o secretos va como oculta. El SQL regenerado lo reaplica la entrega tras el merge, detrás de la migración ([ADR-042](adr/ADR-042-entrega-automatica-tras-ci.md)); si la migración no es aditiva, `migrate.yml` al lanzarlo a mano. |
 | ¿Rate limit? | `services/rate_limiting.py` (en BD) o `services/rate_limit_redis.py` (Redis, opcional). No reinventar. |
-| ¿Auth en endpoint nuevo? | `Depends(get_api_key)` + scope si aplica (ver `api/routes/webhooks.py` como referencia). |
+| ¿Auth en endpoint nuevo? | Sesión o API key: `Depends(require_any_auth)` (`api/routes/dual_auth.py`). Solo API key: `Depends(require_api_key)`, o `require_scope("…")` si pide un scope (`api/auth.py`; referencia, `api/routes/webhooks.py`). |
 | ¿Ampliar el golden del clasificador SAP? | Tres pasos, todos en `scripts/`: muestrear con `sample_golden_candidates.py` (BD, o un export CSV/JSONL con `--desde`), etiquetar con `revisar_golden_candidates.py <fichero>` (terminal, guarda tras cada respuesta, reanudable, no enseña `keyword_match` ni `ml_proba`) y medir con `revisar_golden_candidates.py --estado` (mínimos de `services/ml_eval.py` y bootstrap del umbral con `ml_eval.umbral_bootstrap`). **Las etiquetas las pone una persona**: nunca se generan ni se rellenan con reglas o LLM. Detalle en [model-rollback.md](runbooks/model-rollback.md#ampliar-el-golden-del-clasificador-sap). El golden de «¿es TI?» tiene su propio flujo ([etiquetado-ti.md](runbooks/etiquetado-ti.md)). |
 
 ---

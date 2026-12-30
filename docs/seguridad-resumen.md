@@ -28,7 +28,7 @@ Lista completa de subencargados y mecanismos de transferencia:
 ## 2. Cifrado
 
 - **En tránsito:** HTTPS en toda superficie pública (HSTS, `api/middleware.py`);
-  TLS verificado contra la base (`config/settings.py::_validate_prod_database_ssl`).
+  TLS verificado contra la base (`config/settings_bd.py::_validate_prod_database_ssl`).
 - **En reposo:** el que provee cada plataforma (Supabase, Render, Vercel). No hay
   claves por cliente ni BYOK (§12).
 - **Cifrado de aplicación, adicional:** secretos TOTP con Fernet

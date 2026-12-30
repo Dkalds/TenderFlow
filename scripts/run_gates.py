@@ -83,6 +83,7 @@ STDLIB: tuple[Gate, ...] = (
         ("--strict",),
         que="Estado actual, frescura y tamaño del backlog (ratchet)",
     ),
+    Gate("check_docs_codigo.py", que="símbolos, imports, alertas y rutas citados existen"),
     Gate("check_agent_docs.py", que="instrucciones, skills, commands y hooks"),
 )
 

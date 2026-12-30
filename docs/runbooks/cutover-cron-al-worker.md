@@ -308,7 +308,15 @@ uno quedara tomado por un worker muerto y hubiera que volver a encender el
 plano antes:
 
 ```bash
-python -c "from db.job_locks import force_release; force_release('cron:daily_atom')"
+python - <<'EOF'
+from db.database import connect_read
+from db.job_locks import release
+
+nombre = "cron:daily_atom"
+with connect_read() as c:
+    fila = c.execute("SELECT holder FROM job_locks WHERE name = %s", (nombre,)).fetchone()
+print(release(nombre, fila[0]) if fila else "ya estaba libre")
+EOF
 ```
 
 Después del paso 7 la vuelta atrás ya no es de un clic: hay que revertir ese PR.
