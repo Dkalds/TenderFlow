@@ -234,11 +234,16 @@ export function TuDia() {
                 {semanaVacia && <span className="text-foreground font-medium">Nada vence esta semana. </span>}
                 {cifras ? (
                   <span className="tf-tnum">
-                    {cifras.plazos === 1 ? "1 oferta" : `${formatNumber(cifras.plazos)} ofertas`} por presentar en 7
-                    días
-                    {cifras.plazos > 0 && ` (${formatCompactCurrency(cifras.plazosImporte)} en juego)`}
-                    {" · "}
-                    {cifras.acciones === 1 ? "1 acción" : `${formatNumber(cifras.acciones)} acciones`} hoy o vencidas
+                    {[
+                      cifras.plazos > 0 &&
+                        `${cifras.plazos === 1 ? "1 oferta" : `${formatNumber(cifras.plazos)} ofertas`} por presentar en 7 días (${formatCompactCurrency(cifras.plazosImporte)} en juego)`,
+                      cifras.acciones > 0 &&
+                        (cifras.acciones === 1
+                          ? "1 acción de hoy o vencida"
+                          : `${formatNumber(cifras.acciones)} acciones de hoy o vencidas`),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 ) : (
                   semanaVacia && "Aquí salen los plazos, las tareas y las renovaciones de los próximos siete días."
