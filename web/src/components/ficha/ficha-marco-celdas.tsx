@@ -99,7 +99,7 @@ export function TuOrganizacion({ marco }: { marco: MarcoDeLicitacion }) {
         label={label}
         value={
           <>
-            <Link href="/equipo?tab=organizacion" className="text-primary hover:underline">
+            <Link href="/equipo?tab=organizacion#nif" className="text-primary hover:underline">
               Declara el NIF de tu organización
             </Link>
             <span className={NOTA}>Sin él no se puede decir si estás entre los admitidos.</span>

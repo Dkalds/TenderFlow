@@ -114,7 +114,10 @@ describe("CompanyContraMi", () => {
     renderPestana();
 
     expect(await screen.findByRole("note")).toHaveTextContent(/no ha declarado su NIF/);
-    expect(screen.getByRole("link", { name: /Declararlo en Equipo/ })).toHaveAttribute("href", "/equipo");
+    expect(screen.getByRole("link", { name: /Declararlo en Equipo/ })).toHaveAttribute(
+      "href",
+      "/equipo?tab=organizacion#nif",
+    );
   });
 
   it("un cierre perdido adjudicado a nuestro NIF se señala y no cuenta como derrota", async () => {

@@ -234,7 +234,8 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 luminosidades están fijadas por contraste WCAG, no por gusto:
 [contraste-tokens.test.ts](web/src/lib/__tests__/contraste-tokens.test.ts)
 recalcula los ratios leyendo `globals.css`, y un token que se aclare de más rompe
-el test. La urgencia baja va en gris.
+el test. La urgencia baja va en gris. El color de un plazo sale de `tonoPlazo`
+(`pursuit-presenters.tsx`): rojo hasta 3 días, ámbar hasta 7 y neutro después.
 
 Las series de gráficos (`--chart-1` … `--chart-10`) están medidas a 3:1 como
 objeto gráfico y entre vecinas para daltonismo. Un gráfico de una serie usa
@@ -459,7 +460,8 @@ un control `absolute` o con `truncate`. Los botones `sm` miden 32 px en móvil.
 
 El KPI canónico: `StatCell`/`StatStrip`, cifra en Archivo a 26 px (20 en una celda
 estrecha) con el rótulo en frase encima (D7). `destacado` marca la cifra que manda
-en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel.
+en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel. Un
+importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
 
 ### Estados
 

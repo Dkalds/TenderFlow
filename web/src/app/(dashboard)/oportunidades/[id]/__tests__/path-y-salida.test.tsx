@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
+import { diaISO } from "@/lib/utils";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
@@ -47,9 +48,10 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
 vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: () => ({ data: undefined }) }));
 
 const mutate = vi.fn();
+const mutateAsync = vi.fn(() => Promise.resolve());
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/use-pursuits")>();
-  return { ...actual, useUpdatePursuit: () => ({ mutate, isPending: false }) };
+  return { ...actual, useUpdatePursuit: () => ({ mutate, mutateAsync, isPending: false }) };
 });
 
 const base = {
@@ -76,6 +78,7 @@ const en = (cambios: Partial<Pursuit>): Pursuit => ({ ...base, ...cambios }) as 
 // (el mismo plazo que su `findBy`), y en una máquina cargada los perdía.
 beforeAll(async () => {
   await import("../../_components/dialogo-cierre");
+  await import("../../_components/dialogo-presentada");
 }, 120_000);
 
 describe("PathFases", () => {
@@ -274,6 +277,38 @@ describe("SalidaDeFase", () => {
   it("sin a quién avisar no pinta botones de completar", () => {
     render(<SalidaDeFase pursuit={en({ status: "identified" })} />);
     expect(screen.queryByRole("button", { name: /^Asignar/ })).not.toBeInTheDocument();
+  });
+
+  it("los bloqueos que no son un paso se cuentan en una línea que lleva al control", () => {
+    const onCompletar = vi.fn();
+    render(
+      <SalidaDeFase
+        pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })}
+        onCompletar={onCompletar}
+      />,
+    );
+    expect(screen.getByText("Un bloqueo más en Control de entrega")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver el control" }));
+    expect(onCompletar).toHaveBeenCalledWith("entrega");
+  });
+
+  it("marcar presentada pregunta antes de mandar nada, y manda la fecha con la fase", async () => {
+    mutate.mockClear();
+    render(<SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
+
+    const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
+    expect(dialogo.getByText("Falta precio")).toBeInTheDocument();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
+
+    fireEvent.click(dialogo.getByRole("button", { name: "Marcar presentada" }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      status: "submitted",
+      fecha_presentacion: diaISO(),
+      expected_version: 4,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   // El diálogo se carga bajo demanda (`next/dynamic`), para no meter el

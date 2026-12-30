@@ -8,8 +8,8 @@ import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuit } from "@/hooks/use-pursuits";
+import { llevarA } from "@/lib/llevar-a";
 import { cn } from "@/lib/utils";
-import { llevarA } from "../../_lib/llevar-a";
 import type { LugarPaso } from "../../_lib/salida-fase";
 import { ANCLA_CAMPOS, CamposCompletos } from "./campos-completos";
 import { ColumnaDatos, type Editable } from "./columna-datos";
@@ -145,6 +145,9 @@ export function FichaOportunidad() {
       setCamposAbiertos(true);
       // Al siguiente fotograma, con el cuerpo ya montado.
       requestAnimationFrame(() => llevarA(ANCLA_CAMPOS));
+    } else if (lugar === "entrega") {
+      setEntregaAbierta(true);
+      requestAnimationFrame(() => llevarA("ficha-entrega"));
     } else {
       llevarA(ANCLA_DE_LUGAR[lugar]);
     }
@@ -180,10 +183,7 @@ export function FichaOportunidad() {
         tab={tab}
         onTab={setTab}
         onCompletar={completar}
-        onEntrega={() => {
-          setEntregaAbierta(true);
-          requestAnimationFrame(() => llevarA("ficha-entrega"));
-        }}
+        onEntrega={() => completar("entrega")}
       />
 
       {/* Solo en `xl` es esta la caja con scroll, y solo ahí la columna de

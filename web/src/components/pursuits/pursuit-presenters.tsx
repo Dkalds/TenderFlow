@@ -59,7 +59,7 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 // Una fecha sola también puede llegar como medianoche sin zona desde el DTO.
-function tieneHora(value: string): boolean {
+export function tieneHora(value: string): boolean {
   return /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
 }
 
@@ -213,9 +213,13 @@ const CHIP_ROJO =
   "bg-[hsl(var(--urgency-critical)/0.1)] text-[hsl(var(--urgency-critical))] dark:border-[hsl(var(--urgency-critical)/0.4)] dark:bg-transparent";
 const CHIP_NEUTRO = "bg-secondary text-foreground";
 
-/** La misma regla que `CHIP_PLAZO`, para el plazo suelto de la ficha. */
-export function tonoPlazo({ banda, clases }: PlazoVisual): string {
-  return banda === "medio" || banda === "holgado" ? "text-foreground" : clases.texto;
+/**
+ * La misma regla que `CHIP_PLAZO`, para el plazo suelto: la única de color de
+ * plazos de licitaciones y oportunidades. `neutro` es el tono de lo que no
+ * aprieta: gris en una tabla o en una barra, donde la tinta pesaría más que el rojo.
+ */
+export function tonoPlazo({ banda }: Pick<PlazoVisual, "banda">, neutro = "text-foreground"): string {
+  return banda === "medio" || banda === "holgado" ? neutro : PLAZO_CLASES[banda].texto;
 }
 
 /** Color solo en la última semana: con toda la rampa, el tablero entero iba en ámbar. */

@@ -13,16 +13,18 @@ import { plazoPresentacion } from "./plazo";
  * En móvil va justo tras el titular.
  *
  * Todo son valores del endpoint tal cual: aquí no se calcula ni se interpreta
- * nada (ADR-014). Lo único que se decide es el **rótulo** del plazo: un «Fecha
+ * nada (ADR-014). Lo único que se decide es cómo se dice el plazo: un «Fecha
  * límite» sobre un plazo vencido se lee como una convocatoria abierta, y esta
- * ficha es lo primero que ve quien llega desde un buscador. Un dato que la
- * fuente no publica no ocupa hueco.
+ * ficha es lo primero que ve quien llega desde un buscador, así que el rótulo
+ * cambia y bajo la fecha van los días que quedan. Un dato que la fuente no
+ * publica no ocupa hueco.
  *
  * El aviso del pie evita el error caro: lo que se lee aquí es un anuncio
  * reutilizado, y el documento con el que se presenta una oferta es otro.
  */
 export function PanelAnuncio({ lic, className }: { lic: LicitacionPublica; className?: string }) {
-  const plazo = plazoPresentacion(lic.fecha_limite);
+  const plazo = plazoPresentacion(lic);
+  const restoPlazo = plazo?.cerradoPorEstado ? "Ya no admite ofertas" : plazo?.resto;
   const publicacion = fechaOpcional(lic.fecha_publicacion);
   // La URL del anuncio la escribe quien publica: sin http(s), no hay enlace.
   const anuncio = urlHttp(lic.url);
@@ -30,7 +32,7 @@ export function PanelAnuncio({ lic, className }: { lic: LicitacionPublica; class
   return (
     <aside aria-label="Resumen del anuncio" className={cn("border-divider bg-card rounded-xl border p-6", className)}>
       {(lic.importe || plazo || publicacion) && (
-        <dl className="border-divider mb-5 flex flex-col gap-x-12 gap-y-6 border-b pb-6 sm:max-lg:flex-row sm:max-lg:items-end">
+        <dl className="border-divider mb-5 flex flex-col gap-x-12 gap-y-6 border-b pb-6 sm:max-lg:flex-row">
           {lic.importe ? (
             <div>
               <dt className="text-muted-foreground text-sm">Presupuesto</dt>
@@ -43,6 +45,16 @@ export function PanelAnuncio({ lic, className }: { lic: LicitacionPublica; class
             <div>
               <dt className="text-muted-foreground text-sm">{plazo.vencido ? "Plazo cerrado" : "Fecha límite"}</dt>
               <dd className="tf-tnum mt-0.5 text-lg font-semibold">{plazo.fecha}</dd>
+              {restoPlazo && (
+                <dd
+                  className={cn(
+                    "text-sm first-letter:uppercase",
+                    plazo.urgente ? "font-semibold" : "text-muted-foreground",
+                  )}
+                >
+                  {restoPlazo}
+                </dd>
+              )}
             </div>
           )}
           {publicacion && (

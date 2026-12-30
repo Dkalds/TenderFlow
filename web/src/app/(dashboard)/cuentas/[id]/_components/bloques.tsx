@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
 import { ChipPlazo, plazoVisual, statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { PursuitStatus } from "@/hooks/use-pursuits";
 import type { AmbitoCifra, FichaCuenta } from "@/hooks/use-cuentas";
 import { cn, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
@@ -112,7 +113,7 @@ export function BloquePublicaciones({
                   idExterno={publicacion.id_externo}
                   className={cn(TITULO, !publicacion.abierta && "text-muted-foreground")}
                 >
-                  {publicacion.titulo ?? publicacion.id_externo}
+                  <TituloLicitacion titulo={publicacion.titulo ?? publicacion.id_externo} />
                 </EnlaceFicha>
                 <p className={DETALLE}>
                   <EstadoAbierta publicacion={publicacion} />
@@ -152,7 +153,7 @@ export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta[
             <li key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`} className={FILA}>
               <div className="min-w-0">
                 <EnlaceFicha idExterno={contrato.licitacion_id} className={TITULO}>
-                  {contrato.titulo ?? contrato.licitacion_id}
+                  <TituloLicitacion titulo={contrato.titulo ?? contrato.licitacion_id} />
                 </EnlaceFicha>
                 <p className={DETALLE}>
                   <span className="text-foreground font-medium">
@@ -201,7 +202,7 @@ export function BloqueOportunidades({ bloque }: { bloque: FichaCuenta["oportunid
           {items.map((oportunidad) => (
             <li key={oportunidad.id} className="py-3 first:pt-0">
               <Link href={`/oportunidades/${oportunidad.id}`} className={TITULO}>
-                {oportunidad.titulo ?? oportunidad.licitacion_id}
+                <TituloLicitacion titulo={oportunidad.titulo ?? oportunidad.licitacion_id} />
                 {oportunidad.lote_numero && ` · lote ${oportunidad.lote_numero}`}
               </Link>
               {oportunidad.activa &&

@@ -239,6 +239,6 @@ describe("MatrizGoNoGo", () => {
     pintar();
 
     const enlace = await screen.findByRole("link", { name: "Pesos de los criterios" });
-    expect(enlace).toHaveAttribute("href", "/equipo?tab=organizacion");
+    expect(enlace).toHaveAttribute("href", "/equipo?tab=organizacion#pesos");
   });
 });

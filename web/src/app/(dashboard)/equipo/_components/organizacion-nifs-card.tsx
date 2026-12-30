@@ -15,7 +15,7 @@
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ import {
   useOrganizationNifs,
   useSaveOrganizationNifs,
 } from "../_hooks/use-organization-capacidad";
+import { PanelAnclado } from "./panel-anclado";
 
 function aBorrador(nifs: OrganizationNifIn[]): OrganizationNifIn[] {
   return nifs.map((fila) => ({
@@ -73,18 +74,16 @@ export function OrganizacionNifsCard({ organizationId, canManage }: { organizati
 
   if (!canManage) {
     return (
-      <Panel>
-        <PanelTitle title="Identidad fiscal" />
+      <PanelAnclado id="nif" title="Identidad fiscal">
         <p className="text-tf-meta text-muted-foreground">
           Solo el propietario o un administrador pueden ver y editar los NIF con los que la organización concurre.
         </p>
-      </Panel>
+      </PanelAnclado>
     );
   }
 
   return (
-    <Panel>
-      <PanelTitle title="Identidad fiscal" />
+    <PanelAnclado id="nif" title="Identidad fiscal">
       <p className="text-tf-meta text-muted-foreground mb-3">
         Los NIF con los que la organización se presenta. Con ellos, la ficha de una oportunidad propone si la ganó tu
         organización y el análisis de competencia deja de contarla como competidora de sí misma.
@@ -172,6 +171,6 @@ export function OrganizacionNifsCard({ organizationId, canManage }: { organizati
           </>
         )}
       </div>
-    </Panel>
+    </PanelAnclado>
   );
 }

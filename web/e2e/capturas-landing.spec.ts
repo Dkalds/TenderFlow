@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { test } from "@playwright/test";
-import { SEED_LICITACION } from "./fixtures";
+import { expect, test } from "@playwright/test";
 
 /**
  * Regenera las capturas del producto que enseña la landing.
@@ -16,23 +15,40 @@ import { SEED_LICITACION } from "./fixtures";
  * registradas. Todo cierto, todo interno, y todo enseñado como el mejor
  * escaparate del producto.
  *
- * No es un test: no afirma nada. Es una herramienta que vive en `e2e/` porque
- * así hereda gratis lo que necesita —el servidor de `playwright.config.ts`, la
- * sesión de `auth.setup.ts` y los expedientes deterministas de
- * `scripts/seed_dev.py`— en vez de reimplementar login y arranque en un script
- * suelto. Por eso se salta salvo que se pidan explícitamente las capturas:
+ * No es un test del producto: lo único que afirma es que la escena está
+ * completa. Es una herramienta que vive en `e2e/` porque así hereda gratis lo
+ * que necesita —el servidor de `playwright.config.ts` y la sesión de
+ * `auth.setup.ts`— en vez de reimplementar login y arranque en un script
+ * suelto. Por eso se salta salvo que se pidan explícitamente las capturas.
  *
- *     CAPTURAS=1 npx playwright test capturas-landing --project=chromium
+ * ## Cómo se regeneran
  *
- * o `npm run capturas:landing`, que es lo mismo. Requiere el stack completo
- * levantado (Postgres sembrado + API + `npm run dev`).
+ * Con una base propia, no la de los E2E: la escena añade expedientes que ellos
+ * cuentan. La API se arranca **después** de sembrar, porque guarda en memoria
+ * las señales del score. Desde la raíz del repo, con la base `tenderflow_capturas`
+ * creada (y sus extensiones `vector`, `pg_trgm` y `unaccent`):
+ *
+ *     export ENV=dev DATABASE_URL=postgresql://…@localhost:5432/tenderflow_capturas
+ *     alembic upgrade head
+ *     python scripts/seed_dev.py --with-predicciones
+ *     python scripts/seed_capturas.py
+ *     APP_PROFILE=api python -m uvicorn api.app:app --port 8080
+ *
+ * y en otra terminal, dentro de `web/`:
+ *
+ *     API_BASE_URL=http://localhost:8080 npm run build && npm run start
+ *     npm run capturas:landing
+ *
+ * Con `next dev` la captura saca la insignia de desarrollo de Next: por eso el
+ * build.
  *
  * ## Qué se captura, y por qué así
  *
- * El expediente es `SEED-2026-008`, que el seed siembra con histórico y
- * predicción: no arrastra avisos de señal ausente, así que la bandeja se ve en
- * su estado normal y no en el degradado. Si el seed cambia y vuelven los
- * avisos, se ve aquí antes que en producción.
+ * El expediente es el primero de la escena de `scripts/seed_capturas.py`: un
+ * «Caliente» con histórico, evidencia técnica y un perfil contra el que medir
+ * la afinidad, así que el desglose sale con sus seis dimensiones. La portada
+ * llegó a enseñar durante semanas una bandeja llena de avisos porque nadie los
+ * comprobaba: ahora, si vuelve alguno, no se guarda ninguna imagen.
  *
  * El tema se fuerza con `emulateMedia` y no tocando `localStorage`: los dos
  * providers de la app son `next-themes` con `defaultTheme="system"`, así que
@@ -51,10 +67,14 @@ import { SEED_LICITACION } from "./fixtures";
  * del inspector del Radar (score, banda y desglose), que es estrecho por
  * naturaleza y cuenta la misma historia. Hasta el 2026-11-16 se tomaba de
  * `/detalle` a 375 px esperando «Desglose de score», que ya no vive allí.
- *
- * Con `next dev` la captura saca la insignia de desarrollo de Next: se toma
- * contra `npm run build && npm run start`.
  */
+
+/** El primero de `_DESTACADAS` en `scripts/seed_capturas.py`. */
+const EXPEDIENTE = "Mantenimiento y evolución de SAP S/4HANA para la gestión económica";
+
+/** Lo que la portada no puede enseñar: que al score le falta algo. */
+const AVISOS =
+  /Score incompleto|Sin histórico|Sin señal técnica|Sin predicción|importe frente a todo el histórico|No nos consta a qué se dedica/i;
 
 const DESTINO = path.resolve(__dirname, "..", "src", "app", "(publico)", "_assets");
 
@@ -93,7 +113,7 @@ async function guardarWebp(png: Buffer, nombre: string): Promise<void> {
 }
 
 /**
- * Radar con el expediente del seed seleccionado y su inspector abierto.
+ * Radar con el expediente de la escena seleccionado y su inspector abierto.
  *
  * Se selecciona como en `responsive.spec.ts`: por la celda de selección de su
  * fila (`[data-active]` solo lo emite `radar-fila.tsx`), no con un clic en el
@@ -103,10 +123,15 @@ async function guardarWebp(png: Buffer, nombre: string): Promise<void> {
 async function abrirInspector(page: import("@playwright/test").Page): Promise<void> {
   await page.goto("/radar");
   await page.getByRole("button", { name: "Entendido, no volver a mostrar" }).click();
-  const fila = page.locator("[data-active]").filter({ hasText: SEED_LICITACION.tituloRadar }).first();
-  await fila.waitFor({ timeout: 20_000 });
+  const fila = page.locator("[data-active]").filter({ hasText: EXPEDIENTE }).first();
+  await expect(fila, "Falta la escena: python scripts/seed_capturas.py").toBeVisible({ timeout: 20_000 });
   await fila.locator('[data-slot="radar-fila-seleccion"]').click();
-  await page.getByText("Desglose de score").waitFor();
+
+  // La columna entera: la banda está en la cabecera, fuera de la región con scroll.
+  const inspector = page.getByRole("region", { name: "Detalle de la señal" }).locator("..");
+  await expect(inspector).toContainText("Caliente");
+  await expect(inspector.getByText("Afinidad", { exact: true })).toBeVisible();
+  await expect(page.getByText(AVISOS)).toHaveCount(0);
 }
 
 test.describe("Capturas de la landing", () => {

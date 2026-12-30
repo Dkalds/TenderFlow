@@ -146,7 +146,10 @@ describe("DetalleFila", () => {
 
   it("da a la fecha límite columna propia, con los días que quedan", () => {
     const fila = pintar();
-    expect(within(fila).getAllByRole("cell")[5]).toHaveTextContent(/24 d para cierre$/);
+    const celda = within(fila).getAllByRole("cell")[5];
+    expect(celda).toHaveTextContent(/24 d para cierre$/);
+    // Sin color más allá de la última semana: así destaca lo que aprieta.
+    expect(celda.innerHTML).not.toContain("--urgency-");
   });
 
   it("pinta el score en su cota, sin repetir la banda a la vista", () => {

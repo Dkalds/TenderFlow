@@ -1,10 +1,12 @@
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { LicitacionPublica } from "@/lib/publico-api";
-import { ESTADO_LABELS } from "@/lib/estados";
+import { ESTADO_LABELS, estaCerrada } from "@/lib/estados";
 import { listaJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaLicitacion } from "@/lib/slug";
 import { cn, formatCurrency } from "@/lib/utils";
 import { EnlacePrecargaIntencion } from "./enlace-precarga-intencion";
 import { plazoPresentacion } from "./plazo";
+import { PlazoAbierto } from "./plazo-abierto";
 
 /**
  * Listado de licitaciones para los hubs.
@@ -22,14 +24,16 @@ import { plazoPresentacion } from "./plazo";
  * —cuánto y hasta cuándo—, para que las cifras se comparen en columna. El enlace
  * se precarga solo ante una intención de abrirlo (`EnlacePrecargaIntencion`): las
  * fichas son ISR y precargar las cincuenta de la página al pintarla costaría
- * cincuenta renders en frío. Los valores son los que da el endpoint, tal cual:
- * aquí no se calcula ni se colorea nada (ADR-014).
+ * cincuenta renders en frío. Los valores son los que da el endpoint, tal cual
+ * (ADR-014).
  *
  * Lo único que se traduce es la **presentación**, que no es derivar dato: el
  * código de estado se busca en `ESTADO_LABELS` —la API devuelve `AGR`/`EJEC` en
  * crudo y ninguna respuesta los traduce— y la fecha límite pasa por
- * `plazoPresentacion`, que dice si el plazo sigue abierto. Un código sin etiqueta
- * no se pinta: a quien llega de un buscador no le dice nada.
+ * `plazoPresentacion`, que dice si el plazo sigue abierto y cuántos días quedan.
+ * Un código sin etiqueta no se pinta: a quien llega de un buscador no le dice
+ * nada. Lo que ya no admite ofertas lleva título e importe en tinta suave, para
+ * que al recorrer la lista destaque lo que todavía se puede ofertar.
  */
 
 export function ListadoLicitaciones({
@@ -64,7 +68,8 @@ export function ListadoLicitaciones({
 
       <ul className={cn("divide-divider divide-y", className)}>
         {licitaciones.map((lic, indice) => {
-          const plazo = plazoPresentacion(lic.fecha_limite, ahora);
+          const plazo = plazoPresentacion(lic, ahora);
+          const cerrada = plazo?.vencido || estaCerrada(lic.estado?.trim());
           const estado = ESTADO_LABELS[lic.estado?.trim() ?? ""];
           const vista = (valor: string | null | undefined) => (valor && !omitir.includes(valor) ? valor : null);
           const organo = vista(lic.organo_contratacion);
@@ -77,8 +82,13 @@ export function ListadoLicitaciones({
                 className="group focus-visible:ring-ring hover:bg-primary-hover -mx-3 grid gap-x-10 gap-y-2 rounded-md px-3 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none md:grid-cols-[minmax(0,1fr)_auto]"
               >
                 <div className="min-w-0">
-                  <h2 className="group-hover:text-primary text-base leading-snug font-semibold text-pretty transition-colors">
-                    {lic.titulo}
+                  <h2
+                    className={cn(
+                      "group-hover:text-primary text-base leading-snug font-semibold text-pretty transition-colors",
+                      cerrada && "text-muted-foreground",
+                    )}
+                  >
+                    <TituloLicitacion titulo={lic.titulo} />
                   </h2>
                   {(organo || cpv || provincia || estado) && (
                     <p className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -100,11 +110,15 @@ export function ListadoLicitaciones({
                 {(lic.importe != null || plazo) && (
                   <div className="flex flex-wrap items-baseline gap-x-4 md:flex-col md:items-end md:gap-y-1.5">
                     {lic.importe != null && (
-                      <span className="tf-tnum text-lg leading-snug font-semibold">{formatCurrency(lic.importe)}</span>
+                      <span
+                        className={cn("tf-tnum text-lg leading-snug font-semibold", cerrada && "text-muted-foreground")}
+                      >
+                        {formatCurrency(lic.importe)}
+                      </span>
                     )}
                     {plazo && (
                       <span className="text-muted-foreground text-sm">
-                        {plazo.vencido ? "Plazo cerrado el" : "Hasta el"} {plazo.fecha}
+                        {plazo.vencido ? `Plazo cerrado el ${plazo.fecha}` : <PlazoAbierto plazo={plazo} />}
                       </span>
                     )}
                   </div>

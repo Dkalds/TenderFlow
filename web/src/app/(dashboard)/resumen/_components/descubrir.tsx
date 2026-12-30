@@ -8,6 +8,7 @@ import { prefijoCpv } from "@/components/competitors/socios-ute";
 import { EnlaceIr, PanelError, ROTULO_DATO } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { SeguirBoton } from "@/components/seguir-boton";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
@@ -46,13 +47,14 @@ function Seleccion({ criterios }: { criterios: Criterios }) {
         <>
           <p className="font-medium">Publicaciones recientes con cierre desde hoy. Sigue las que te interesen.</p>
           <ul>
-            {data.items.map((item) => {
-              const id = item.id_externo;
+            {data.items.map(({ id_externo: id, titulo, ...item }) => {
               const score = puntuaciones.get(id);
               return (
                 <li key={id} className="border-divider-subtle flex items-center gap-2 border-t py-1.5">
                   <EnlaceFicha idExterno={id} className="hover:text-primary min-w-0 flex-1">
-                    <span className="line-clamp-2 font-medium">{item.titulo || id}</span>
+                    <span className="line-clamp-2 font-medium">
+                      <TituloLicitacion titulo={titulo || id} />
+                    </span>
                     <span className="text-muted-foreground block truncate">
                       {[
                         score && `Score ${score.score}`,
@@ -63,7 +65,7 @@ function Seleccion({ criterios }: { criterios: Criterios }) {
                         .join(" · ")}
                     </span>
                   </EnlaceFicha>
-                  <SeguirBoton targetType="licitacion" targetId={id} etiqueta={item.titulo || id} />
+                  <SeguirBoton targetType="licitacion" targetId={id} etiqueta={titulo || id} />
                 </li>
               );
             })}

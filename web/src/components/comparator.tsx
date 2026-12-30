@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ComparacionFichasTabla } from "@/components/pliego/comparar-fichas";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { MAX_COMPARAR } from "@/hooks/use-comparar-fichas";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn, EMPTY, formatCurrency, formatDate } from "@/lib/utils";
@@ -88,7 +89,9 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
                   {items.map((item) => (
                     <th key={item.id_externo} scope="col" className="min-w-44 px-3 py-2 text-left font-normal">
                       {item.score != null && <CotaScore score={item.score} banda={item.band} className="mb-2" />}
-                      <span className="line-clamp-3 font-semibold text-pretty">{item.titulo}</span>
+                      <span className="line-clamp-3 font-semibold text-pretty">
+                        <TituloLicitacion titulo={item.titulo ?? item.id_externo} />
+                      </span>
                       <span className="text-tf-micro text-muted-foreground mt-1 block font-mono">
                         {item.id_externo}
                       </span>

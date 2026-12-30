@@ -51,17 +51,28 @@ describe("anchoImporte", () => {
 });
 
 describe("fechaPublicacionCorta", () => {
-  const ahora = new Date(2026, 9, 8, 12, 13);
+  const ahora = new Date("2026-10-08T12:13:00+02:00");
 
-  it("lo de hoy y ayer lleva la hora", () => {
-    expect(fechaPublicacionCorta(new Date(2026, 9, 8, 9, 5).toISOString(), ahora)).toBe("hoy 09:05");
-    expect(fechaPublicacionCorta(new Date(2026, 9, 7, 17, 32).toISOString(), ahora)).toBe("ayer 17:32");
+  it("lo de hoy y ayer lleva la hora de Madrid", () => {
+    expect(fechaPublicacionCorta("2026-10-08T07:05:00+00:00", ahora)).toBe("hoy 09:05");
+    expect(fechaPublicacionCorta("2026-10-07T17:32:00+02:00", ahora)).toBe("ayer 17:32");
+  });
+
+  it("sin hora publicada, el día a secas: «hoy 01:00» no lo publicó nadie", () => {
+    expect(fechaPublicacionCorta("2026-10-08", ahora)).toBe("hoy");
+    expect(fechaPublicacionCorta("2026-10-07T00:00:00", ahora)).toBe("ayer");
+  });
+
+  it("de madrugada el día es el español, no el de UTC", () => {
+    const madrugada = new Date("2026-10-08T00:10:00+02:00");
+    expect(fechaPublicacionCorta("2026-10-08", madrugada)).toBe("hoy");
+    expect(fechaPublicacionCorta("2026-10-07", madrugada)).toBe("ayer");
+    expect(fechaPublicacionCorta("2026-10-07T22:05:00+00:00", madrugada)).toBe("hoy 00:05");
   });
 
   it("lo anterior, la fecha", () => {
-    const fecha = new Date(2026, 9, 2, 10, 0).toISOString();
-    expect(fechaPublicacionCorta(fecha, ahora)).not.toMatch(/^(hoy|ayer)/);
-    expect(fechaPublicacionCorta(fecha, ahora)).toContain("2026");
+    expect(fechaPublicacionCorta("2026-10-02T10:00:00+02:00", ahora)).toBe("2 oct 2026");
+    expect(fechaPublicacionCorta("2026-10-02", ahora)).toBe("2 oct 2026");
   });
 
   it("sin fecha legible, la raya de vacío", () => {

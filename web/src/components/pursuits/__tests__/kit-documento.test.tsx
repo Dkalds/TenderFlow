@@ -59,7 +59,7 @@ describe("KitDocumento", () => {
     expect(await screen.findByText("Qué falta (3)")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Datos y capacidad de tu organización" })).toHaveAttribute(
       "href",
-      "/equipo?tab=organizacion",
+      "/equipo?tab=organizacion#datos-oferta",
     );
     expect(screen.getByText("domicilio")).toBeInTheDocument();
     expect(screen.getByText("DNI de quien firma")).toBeInTheDocument();

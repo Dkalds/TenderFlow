@@ -398,14 +398,14 @@ describe("RadarPage", () => {
     };
     renderRadar();
     const titulos = () =>
-      screen.getAllByRole("button", { name: /^Seleccionar / }).map((fila) => fila.getAttribute("aria-label"));
-    expect(titulos()).toEqual(["Seleccionar Mejor puntuada", "Seleccionar Más cara"]);
+      screen.getAllByRole("button", { name: /^Ver ficha de / }).map((fila) => fila.getAttribute("aria-label"));
+    expect(titulos()).toEqual(["Ver ficha de Mejor puntuada", "Ver ficha de Más cara"]);
 
     fireEvent.change(screen.getByRole("combobox", { name: "Orden" }), {
       target: { value: "importe" },
     });
 
-    expect(titulos()).toEqual(["Seleccionar Más cara", "Seleccionar Mejor puntuada"]);
+    expect(titulos()).toEqual(["Ver ficha de Más cara", "Ver ficha de Mejor puntuada"]);
   });
 
   it("declara que la lista es el ranking de mercado, que es lo que ahora entrega", () => {
@@ -485,13 +485,28 @@ describe("RadarPage", () => {
 
     renderRadar();
 
-    expect(screen.getByText("10 d")).toBeInTheDocument();
+    expect(screen.getByText("10 d")).toHaveClass("text-muted-foreground");
+  });
+
+  it("tiñe el plazo con los cortes de la ficha: rojo hasta 3 días y ámbar hasta 7", () => {
+    const enDias = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
+    radarState.data = {
+      items: [3, 7, 9].map((dias) =>
+        tender({ id_externo: `LIC-${dias}`, titulo: `A ${dias}`, fecha_limite: enDias(dias) }),
+      ),
+    };
+
+    renderRadar();
+
+    expect(screen.getByText("3 d")).toHaveClass("text-[hsl(var(--urgency-critical))]");
+    expect(screen.getByText("7 d")).toHaveClass("text-[hsl(var(--urgency-high))]");
+    expect(screen.getByText("9 d")).toHaveClass("text-muted-foreground");
   });
 
   it("opens an opportunity and navigates to it", async () => {
     renderRadar();
 
-    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad para el equipo: Mantenimiento SAP" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/oportunidades/7"));
     expect(createPursuit).toHaveBeenCalledWith({
@@ -506,7 +521,7 @@ describe("RadarPage", () => {
     createPursuit.mockRejectedValueOnce(new Error("403"));
 
     renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Abrir oportunidad para el equipo/ }));
 
     await waitFor(() => expect(createPursuit).toHaveBeenCalled());
     expect(useCreatePursuitMock).toHaveBeenCalledWith({ errorTitle: "No se pudo abrir la oportunidad" });
@@ -892,7 +907,7 @@ describe("RadarPage — foco y teclado", () => {
       expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
       expect(screen.getByRole("link", { name: /Completar los datos de capacidad/ })).toHaveAttribute(
         "href",
-        "/equipo?tab=organizacion",
+        "/equipo?tab=organizacion#capacidad",
       );
       expect(screen.getByText(/Por comprobar: Solvencia/)).toBeVisible();
       expect(screen.getByText(/si una UTE podría/)).toBeVisible();
@@ -1086,7 +1101,7 @@ describe("RadarPage — foco y teclado", () => {
     }
   });
 
-  it("«Ver ficha» existe donde el inspector no está anclado", () => {
+  it("«Ver ficha» existe donde el inspector es un panel, y no donde está anclado", () => {
     // Desde `xl` el inspector está al lado de la lista: un botón «Ver ficha»
     // sería un control que no lleva a ninguna parte.
     tresFilas();
@@ -1108,12 +1123,15 @@ describe("RadarPage — foco y teclado", () => {
     }
   });
 
-  it("en móvil «Ver ficha» abre la del expediente: se lee antes de crear nada", () => {
-    // Sin inspector, la única salida de la señal era «Abrir», que la crea.
+  it("en móvil tocar la fila abre la ficha del expediente, sin crear nada ni un icono aparte", () => {
     tresFilas();
     renderRadar();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ver ficha de Fila dos" }));
+    // Uno solo por fila, y es la capa: el nombre dice lo que hace el toque.
+    const fila = screen.getByRole("button", { name: "Ver ficha de Fila dos" });
+    expect(fila).toHaveAttribute("data-slot", "radar-fila-seleccion");
+    expect(document.querySelector('[data-active][aria-current="true"]')).toBeNull();
+    fireEvent.click(fila);
 
     expect(fichaEnUrl()).toBe("LIC-2");
     expect(createPursuit).not.toHaveBeenCalled();
@@ -1179,8 +1197,8 @@ describe("RadarPage — foco y teclado", () => {
         boton.dataset.slot !== "radar-fila-seleccion",
     );
 
-    // Descartar, seguir, ver ficha y abrir, en las tres filas.
-    expect(enfocables).toHaveLength(12);
+    // Descartar, seguir y abrir, en las tres filas: la ficha la abre la propia fila.
+    expect(enfocables).toHaveLength(9);
   });
 });
 
@@ -1247,7 +1265,9 @@ describe("RadarPage en móvil", () => {
     const seguir = screen.getByRole("button", { name: "Seguir Mantenimiento SAP" });
     expect(clases(seguir)).toEqual(expect.arrayContaining(["h-9", "w-9", "lg:h-6.5", "lg:w-6.5"]));
 
-    const abrir = screen.getByRole("button", { name: "Abrir" });
+    const abrir = screen.getByRole("button", { name: /^Abrir oportunidad para el equipo/ });
+    // En móvil se lee entero: la pista que lo aclara no existe en táctil.
+    expect(abrir).toHaveTextContent("Abrir oportunidad");
     expect(clases(abrir)).toEqual(expect.arrayContaining(["h-9", "lg:h-6.5"]));
   });
 

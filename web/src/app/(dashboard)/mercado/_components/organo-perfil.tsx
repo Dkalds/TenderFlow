@@ -47,6 +47,9 @@ function CuentaSoloLectura({ organo }: { organo: string }) {
   );
 }
 
+/** Adónde salta la vista al abrir el perfil desde el ranking. */
+export const ID_CABECERA_PERFIL = "perfil-organo";
+
 export function OrganoPerfil({
   organo,
   rango,
@@ -82,11 +85,19 @@ export function OrganoPerfil({
 
   return (
     <section aria-label={`Perfil de ${organo}`} className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}>
-      <div className="grid gap-x-7 gap-y-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      {/* `grid-cols-1`: sin él la columna implícita mide lo que pida su contenido
+          y el perfil se salía de la pantalla en el móvil. */}
+      <div className="grid grid-cols-1 gap-x-7 gap-y-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-tf-title leading-tight font-semibold">{organo}</h2>
+              <h2
+                id={ID_CABECERA_PERFIL}
+                tabIndex={-1}
+                className="font-display text-tf-title leading-tight font-semibold outline-none"
+              >
+                {organo}
+              </h2>
               <p className="text-tf-meta text-muted-foreground mt-1">{subtitulo}</p>
             </div>
             {/* El control único «Seguir», que para un órgano crea o completa la

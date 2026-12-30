@@ -7,9 +7,15 @@
  * que se le ofrezca escribir.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Traspasar deja fuera a quien mira.
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: { user_id: 1 }, isLoading: false }) }));
+
+import type { Organization } from "@/hooks/use-organization";
 import { OrganizacionTab } from "../organizacion-tab";
 
 const CAPACIDAD_VACIA = {
@@ -72,13 +78,39 @@ function stubFetch(capacidad: unknown) {
   );
 }
 
-function renderTab(props: { canManage: boolean; isPersonal?: boolean }) {
+const ORGANIZACION: Organization = {
+  id: 7,
+  name: "Equipo SAP",
+  role: "owner",
+  is_personal: false,
+  created_at: "2026-09-01T00:00:00Z",
+};
+
+function renderTab(props: { canManage: boolean; isPersonal?: boolean; organizacion?: Organization }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <OrganizacionTab organizationId={7} canManage={props.canManage} isPersonal={props.isPersonal ?? false} />
+      <OrganizacionTab
+        organizationId={7}
+        canManage={props.canManage}
+        isPersonal={props.isPersonal ?? false}
+        organizacion={props.organizacion}
+      />
     </QueryClientProvider>,
   );
+}
+
+const SRC = path.resolve(__dirname, "../../../../..");
+
+/** Los fragmentos de `/equipo?tab=organizacion#…` que escribe el código de la consola. */
+function panelesEnlazados(): string[] {
+  const ids = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((ruta) => /\.tsx?$/.test(ruta) && !ruta.includes("__tests__"))
+    .flatMap((ruta) => [
+      ...readFileSync(path.join(SRC, ruta), "utf8").matchAll(/\/equipo\?tab=organizacion#([a-z-]+)/g),
+    ])
+    .map(([, id]) => id);
+  return [...new Set(ids)];
 }
 
 afterEach(() => {
@@ -144,6 +176,41 @@ describe("OrganizacionTab", () => {
     // las dos cosas serían la lectura contraria de un fallo.
     expect(screen.queryByText(/responderá «desconocido»/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Todavía no hay ningún NIF declarado/)).not.toBeInTheDocument();
+  });
+
+  it("agrupa los paneles en cuatro secciones con titular", () => {
+    stubFetch(CAPACIDAD_VACIA);
+    renderTab({ canManage: true, organizacion: ORGANIZACION });
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((titular) => titular.textContent)).toEqual([
+      "Con qué te presentas",
+      "Qué puntúas",
+      "Cómo trabajas",
+      "Propiedad de la organización",
+    ]);
+    const trabajo = within(screen.getByRole("region", { name: "Cómo trabajas" }));
+    expect(trabajo.getByRole("group", { name: "Pesos de la matriz go/no-go" })).toBeInTheDocument();
+  });
+
+  it("a quien no es propietario no le habla de propiedad: solo puede salir", () => {
+    stubFetch(CAPACIDAD_VACIA);
+    renderTab({ canManage: false, organizacion: { ...ORGANIZACION, role: "member" } });
+
+    const sitio = within(screen.getByRole("region", { name: "Tu sitio en la organización" }));
+    expect(sitio.getByRole("button", { name: /Salir de Equipo SAP/ })).toBeInTheDocument();
+    expect(screen.queryByText("Propiedad de la organización")).not.toBeInTheDocument();
+  });
+
+  it("cada panel enlazado desde la consola existe y admite el foco", () => {
+    stubFetch(CAPACIDAD_VACIA);
+    const { container } = renderTab({ canManage: true, organizacion: ORGANIZACION });
+
+    const enlazados = panelesEnlazados();
+    expect(enlazados).toEqual(expect.arrayContaining(["nif", "capacidad", "biblioteca", "pesos", "probabilidades"]));
+    // «datos-oferta» lo compone `kit-documento.tsx` y el barrido no lo ve.
+    for (const id of [...enlazados, "datos-oferta"]) {
+      expect(container.querySelector(`#${id}`), id).toHaveAttribute("tabindex", "-1");
+    }
   });
 
   it("la organización personal no declara identidad fiscal", () => {

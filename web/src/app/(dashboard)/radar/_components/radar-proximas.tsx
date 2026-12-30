@@ -2,6 +2,7 @@
 
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { PanelEmpty, PanelError, ROTULO_DATO } from "@/components/console/panel";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
@@ -76,7 +77,9 @@ function ProximaFila({ item }: { item: RadarProxima }) {
       </span>
 
       <span className="min-w-0">
-        <span className="text-tf-body line-clamp-2 block font-medium lg:line-clamp-1">{item.titulo ?? "—"}</span>
+        <span className="text-tf-body line-clamp-2 block font-medium lg:line-clamp-1">
+          <TituloLicitacion titulo={item.titulo ?? "—"} unaLinea="lg" />
+        </span>
         <span className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
           <span className="font-mono">{codigos}</span>
           {item.ccaa ? <> · {item.ccaa}</> : null}

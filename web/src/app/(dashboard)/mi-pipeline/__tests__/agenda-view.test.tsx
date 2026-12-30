@@ -422,8 +422,18 @@ function enCarril(carril: "compromisos" | "triaje") {
   irA(carril === "triaje" ? "/mi-pipeline?carril=triaje" : "/mi-pipeline");
 }
 
+/** Con el inspector al lado (`xl`) pulsar una fila la selecciona; en móvil, la abre. */
+const matchMediaBase = window.matchMedia;
+function conPantalla(ancho: "escritorio" | "movil") {
+  window.matchMedia = (query) => ({
+    ...matchMediaBase(query),
+    matches: ancho === "escritorio" && query.includes("min-width"),
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  conPantalla("escritorio");
   moverAsync.mockReset();
   moverAsync.mockResolvedValue({});
   agendaState.data = payload();
@@ -435,6 +445,55 @@ beforeEach(() => {
   filtersState.tecnologias = [];
   filtersState.ccaas = [];
   enCarril("compromisos");
+});
+
+describe("AgendaView — sin inspector al lado", () => {
+  beforeEach(() => conPantalla("movil"));
+
+  it("tocar la fila va a donde vive el compromiso, también en las tareas y los plazos", () => {
+    agendaState.data = payload({ items: [item({}), { ...TAREA, pursuit_id: 12 }, hito({}), CONTRATO_RENOVADO] });
+    render(<AgendaView />);
+
+    const pulsar = (nombre: RegExp) => {
+      fireEvent.click(within(lista()).getByRole("button", { name: nombre }));
+      return push.mock.lastCall?.[0];
+    };
+    expect(pulsar(/^Oportunidad: /)).toBe("/oportunidades/11");
+    expect(pulsar(/^Tarea: /)).toBe("/oportunidades/12");
+    expect(pulsar(/^Plazo del pliego: /)).toBe(`/oportunidades/${hito({}).pursuit_id}`);
+    expect(pulsar(/^Contrato: /)).toBe("/oportunidades/123");
+    expect(actualizarTarea).not.toHaveBeenCalled();
+    expect(lista().querySelector("[data-active]")).toBeNull();
+  });
+
+  it("tocar una señal o una renovación la lee: no crea la oportunidad ni con dos toques", () => {
+    const renovacion = item({ kind: "renovacion", licitacion_id: "REN-1", titulo: "Vence pronto", pursuit_id: null });
+    agendaState.data = payload({ items: [renovacion, SENAL] });
+    const { unmount } = render(<AgendaView />);
+    const ficha = () => new URLSearchParams(window.location.search).get("ver");
+
+    const fila = filaDe("Vence pronto");
+    fireEvent.click(fila);
+    fireEvent.dblClick(fila);
+    fireEvent.keyDown(fila, { key: "Enter" });
+    expect(ficha()).toBe("REN-1");
+    unmount();
+
+    enCarril("triaje");
+    render(<AgendaView />);
+    fireEvent.click(within(lista()).getByRole("button", { name: /^Señal: / }));
+    expect(ficha()).toBe(SENAL.licitacion_id);
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("«Editar acción» lleva a la ficha: el editor del inspector no se ve", () => {
+    agendaState.data = payload({ items: [{ ...TAREA, tarea_id: null }] });
+    render(<AgendaView />);
+
+    fireEvent.click(within(lista()).getByRole("button", { name: "Editar acción" }));
+    expect(push).toHaveBeenCalledWith("/oportunidades/11");
+  });
 });
 
 describe("AgendaView — carriles", () => {
@@ -1223,7 +1282,7 @@ describe("AgendaView — próxima acción desde la fila", () => {
     );
   });
 
-  it("y sigue dejando abrir su ficha, que en móvil no tiene otro camino", () => {
+  it("y sigue dejando abrir su ficha", () => {
     agendaState.data = payload({ items: [SIN_PASO] });
     render(<AgendaView />);
 

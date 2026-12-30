@@ -39,7 +39,7 @@ describe("destinoDeAviso", () => {
 
   it("lleva la caducidad de un documento al perfil de capacidad", () => {
     const aviso = { ...BASE, type: "documentacion_caduca:corriente_aeat|aeat:30:2026-11-10" };
-    expect(destinoDeAviso(aviso)).toBe("/equipo?tab=organizacion");
+    expect(destinoDeAviso(aviso)).toBe("/equipo?tab=organizacion#capacidad");
   });
 
   it("lleva los vencimientos de un segmento al listado ya filtrado que trae el aviso", () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import type { Schemas } from "@/lib/api-types";
+import { bloqueosAparte } from "../_lib/bloqueos-entrega";
 import { salidaDeFase } from "../_lib/salida-fase";
 
 const base = {
@@ -171,5 +173,26 @@ describe("salidaDeFase", () => {
     expect(paso(perdida, "importe")).toBeUndefined();
     const retirada = salidaDeFase(en({ status: "withdrawn", outcome: "cancelled" }));
     expect(paso(retirada, "importe")).toBeUndefined();
+  });
+});
+
+describe("bloqueosAparte", () => {
+  const item = (nombre: string, listo: boolean) => ({ nombre, listo }) as Schemas["ItemKit"];
+  const control = {
+    requisitos: [item("DEUC", false), item("Memoria", true)],
+    bloqueos: [
+      "Asigna un responsable de la oferta.",
+      "Falta el precio de la oferta.",
+      "El precio no cubre los costes de ejecución.",
+      "SOBRE A · DEUC: pendiente (sin asignar).",
+    ],
+  };
+
+  it("deja fuera lo que la lista ya dice: responsable, precio y documentos del kit", () => {
+    expect(bloqueosAparte(control, { offer_price_eur: null })).toEqual(["El precio no cubre los costes de ejecución."]);
+  });
+
+  it("con el precio a cero el paso consta hecho, así que el bloqueo se cuenta", () => {
+    expect(bloqueosAparte(control, { offer_price_eur: 0 })).toContain("Falta el precio de la oferta.");
   });
 });

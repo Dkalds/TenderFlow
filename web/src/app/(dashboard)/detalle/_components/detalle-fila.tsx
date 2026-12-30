@@ -3,6 +3,7 @@
 import { CotaScore } from "@/components/console/chip-banda";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { SeguirBoton } from "@/components/seguir-boton";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -141,7 +142,7 @@ export function DetalleFila({
                 open ? "text-foreground font-semibold" : "font-medium",
               )}
             >
-              {row.titulo}
+              <TituloLicitacion titulo={row.titulo ?? ""} unaLinea={compact ? "md" : undefined} />
             </span>
           </Pista>
           <div

@@ -93,7 +93,15 @@ describe("FichaLicitacion", () => {
     await pintar(anuncio({ fecha_limite: "2026-12-31" }));
 
     expect(screen.getByText("Fecha límite")).toBeInTheDocument();
+    expect(screen.getByText("quedan 125 días")).toBeInTheDocument();
     expect(screen.queryByText("Plazo cerrado")).not.toBeInTheDocument();
+  });
+
+  it("no promete días en una anulada cuya fecha aún no ha pasado", async () => {
+    await pintar(anuncio({ estado: "ANUL", fecha_limite: "2026-08-30" }));
+
+    expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
+    expect(screen.queryByText(/quedan/)).not.toBeInTheDocument();
   });
 
   it("ofrece el canal de solicitud que existe, no el registro apagado", async () => {

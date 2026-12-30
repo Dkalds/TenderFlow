@@ -93,7 +93,10 @@ function Faltan({ documento }: { documento: DocumentoKit }) {
             <div key={donde}>
               <dt className="font-medium">
                 {(donde === "organizacion" || donde === "identidad_fiscal") && !restringida ? (
-                  <Link href="/equipo?tab=organizacion" className="text-primary hover:underline">
+                  <Link
+                    href={`/equipo?tab=organizacion#${donde === "identidad_fiscal" ? "nif" : "datos-oferta"}`}
+                    className="text-primary hover:underline"
+                  >
                     {titulo}
                   </Link>
                 ) : (

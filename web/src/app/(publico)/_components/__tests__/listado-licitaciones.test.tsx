@@ -77,8 +77,37 @@ describe("ListadoLicitaciones", () => {
   it("sigue anunciando como abierto el plazo que no ha vencido", () => {
     render(<ListadoLicitaciones licitaciones={[anuncio({ fecha_limite: "2026-12-31" })]} jsonLdNombre="Hub" />);
 
-    expect(screen.getByText("Hasta el 31 dic 2026")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveTextContent("Hasta el 31 dic 2026 · quedan 125 días");
     expect(screen.queryByText(/Plazo cerrado/)).not.toBeInTheDocument();
+  });
+
+  it("no promete días en una adjudicada cuya fecha aún no ha pasado", () => {
+    render(
+      <ListadoLicitaciones
+        licitaciones={[anuncio({ estado: "ADJ", fecha_limite: "2026-08-30" })]}
+        jsonLdNombre="Hub"
+      />,
+    );
+
+    expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
+    expect(screen.getByRole("link")).not.toHaveTextContent(/Hasta el|quedan/);
+  });
+
+  it("pone en tinta suave lo que ya no admite ofertas, por fecha o por estado, y nada más", () => {
+    render(
+      <ListadoLicitaciones
+        licitaciones={[
+          anuncio({ ref: "a", titulo: "Vencida", fecha_limite: "2026-03-03" }),
+          anuncio({ ref: "b", titulo: "Adjudicada sin fecha", estado: "ADJ" }),
+          anuncio({ ref: "c", titulo: "Abierta", estado: "PUB", fecha_limite: "2026-08-28" }),
+          anuncio({ ref: "d", titulo: "Sin fecha", estado: "PUB" }),
+        ]}
+        jsonLdNombre="Hub"
+      />,
+    );
+
+    const suave = (name: string) => screen.getByRole("heading", { name }).classList.contains("text-muted-foreground");
+    expect(["Vencida", "Adjudicada sin fecha", "Abierta", "Sin fecha"].map(suave)).toEqual([true, true, false, false]);
   });
 
   it("no excluye del listado el expediente cerrado", () => {

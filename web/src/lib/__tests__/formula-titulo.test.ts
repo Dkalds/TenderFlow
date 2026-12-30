@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { separarFormula } from "../formula-titulo";
+
+describe("separarFormula", () => {
+  it.each([
+    ["El presente contrato tiene por objeto el ", "suministro e instalación de 150 ordenadores de sobremesa"],
+    ["El objeto del contrato es la contratación del ", "servicio de asistencia técnica del sistema PACS"],
+    ["El objeto de este procedimiento es la ", "adquisición en modo suscripción de licencias SQL Server"],
+    ["El objeto principal del contrato consiste en el ", "suministro, distribución y transporte"],
+    ["El objeto del presente Pliego lo constituye la Contratación del  ", "Suministro  peces alevines"],
+    ["Es objeto del contrato la prestación del ", "SUMINISTRO/RENOVACIÓN LICENCIAS OFFICE"],
+    ["Constituye el objeto de este contrato ", "cubrir las necesidades del Ayuntamiento"],
+    ["La presente licitación tiene por objeto la contratación del ", "servicio de gestión de Redes Sociales"],
+    ["Contratación de la prestación del ", "servicio de Oficina Técnica de Coordinación Turística"],
+    ["CONTRATACIÓN DE LOS ", "SERVICIOS EXTERNOS DE VALIDACIÓN"],
+    ["L’objecte del contracte és la contractació d'", "una plataforma de software de comptabilitat"],
+    ["El present contracte té per objecte el ", "subministrament conjunt integrat de dues càmeres"],
+  ])("aparta «%s»", (formula, resto) => {
+    expect(separarFormula(formula + resto)).toEqual({ formula, resto });
+  });
+
+  it.each([
+    "Servicio de mantenimiento y soporte de las licencias SAP",
+    "Suministro de Licencias de Software",
+    "La Rioja: plataforma de administración electrónica",
+    "Contratación mixta de suministro y servicios",
+    "Objetos perdidos: aplicación de gestión",
+    "El Contrato de servicios para el diseño del Hub tiene por objeto la asistencia técnica",
+    "Contratación de obras",
+    "",
+  ])("deja entero «%s»", (titulo) => {
+    expect(separarFormula(titulo)).toEqual({ formula: "", resto: titulo });
+  });
+});

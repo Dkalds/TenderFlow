@@ -1,15 +1,15 @@
 "use client";
 
-import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import { EnlaceIr, PanelError, PanelTitle, SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFilterParams } from "@/lib/filters";
-import { cn, diaISO, diaISOEnDias, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { cn, diaISO, diaISOEnDias, formatNumber } from "@/lib/utils";
 import { useColaCierre } from "../_hooks/use-cola-cierre";
 import { RelojCierre } from "./cifras-graficos";
-import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES, type FilaCierre } from "./cola-cierre-data";
+import { cierresEnVentana, filasQueCaben, fraseSinHora, VISIBLES } from "./cola-cierre-data";
+import { FilaDensa, FilaGrande } from "./cola-cierre-filas";
 
 /**
  * «Cierran en 48 h» — la cola de cierre, no su recuento.
@@ -25,20 +25,21 @@ import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES, type FilaCier
  * 1. **La lista mide lo mismo que el número.** El contador sale de
  *    `/analytics/resumen/hoy` y la lista de `GET /licitaciones/cursor`, y los
  *    dos aplican el ámbito entero con la misma semántica, así que se le manda
- *    tal cual. Antes el contador solo aplicaba fecha, CCAA y tecnología, y la
- *    lista tenía que recortar el ámbito para no quedarse más estrecha que su
- *    propio encabezado.
+ *    tal cual. La ventana también es la misma (`plazoEnVentana`): con hora, por
+ *    el instante; sin ella, por el día español. Lo que ya cerró no sale.
  * 2. **Solo abiertas, en los dos lados.** `vencen_48h` cuenta con la guardia
  *    de estado (`db/repositories/aggregates.py`) y la lista pide
  *    `solo_abiertas`. Contaba sin ella, y una licitación anulada o ya
  *    adjudicada con plazo mañana salía en rojo en una cola a la que nadie se
  *    puede presentar.
- * 3. **Las horas se redondean hacia abajo.** «9 h» y no «9,4 h»: es un plazo
- *    que se agota, y redondear hacia arriba regala tiempo que no existe.
+ * 3. **Las horas solo se dicen si el órgano las publicó.** «9 h», hacia abajo; y
+ *    sin hora, «hoy» o «mañana». Una fecha leída como medianoche decía «0 h» de
+ *    lo que quizá admite oferta hasta la noche.
  *
  * El **reloj de cierre** (`cifras-graficos.tsx`) son las 48 horas en una regla
- * con un punto por expediente traído. Las filas dicen cuáles cierran antes; el
- * reloj, si la cola se amontona esta tarde o viene repartida.
+ * con un punto por expediente con hora; los demás van en una frase debajo. Las
+ * filas dicen cuáles cierran antes; el reloj, si la cola se amontona esta tarde
+ * o viene repartida.
  *
  * **Con uno o dos cierres, cada uno va en grande** (`FilaGrande`), con el título
  * entero y las horas a tamaño de cifra: una fila de 40 px dejaba la columna
@@ -80,36 +81,6 @@ function useFilasQueCaben(hueco: RefObject<HTMLDivElement | null>, activo: boole
  */
 const TECHO = 200;
 
-const FILA = "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0";
-
-function Horas({ horas, className }: { horas: number; className?: string }) {
-  return (
-    <span className={cn("tf-tnum font-semibold", horas <= 24 ? "text-destructive" : "text-foreground", className)}>
-      {horas} h
-    </span>
-  );
-}
-
-/** Un cierre en grande: el título entero y, debajo, cuánto vale y cuánto queda. */
-function FilaGrande({ fila }: { fila: FilaCierre }) {
-  return (
-    <li className="border-divider-subtle border-t first:border-t-0">
-      <EnlaceFicha idExterno={fila.id} className={cn(FILA, "-mx-2 flex flex-col gap-2 rounded-md px-2 py-2.5")}>
-        <span className="min-w-0">
-          <span className="text-tf-lede line-clamp-2 leading-snug font-medium">{fila.titulo}</span>
-          <span className="text-tf-meta text-muted-foreground mt-0.5 block truncate">{fila.organo}</span>
-        </span>
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="tf-tnum font-display text-tf-title font-semibold">
-            {formatCompactCurrency(fila.importe)}
-          </span>
-          <Horas horas={fila.horas} className="font-display text-tf-title" />
-        </span>
-      </EnlaceFicha>
-    </li>
-  );
-}
-
 export function ColaCierre({
   total,
   activas,
@@ -127,15 +98,15 @@ export function ColaCierre({
 }) {
   const filtros = useFilterParams();
 
-  // Ventana de la consulta: de hoy a pasado mañana. El recorte es por día y el
-  // contador por hora —los parámetros aceptan fecha, no timestamp—, así que la
-  // petición trae algún cierre de más y el orden por `fecha_limite` lo coloca
-  // al final, donde no estorba.
+  // Ventana de la consulta: de hoy a pasado mañana. El recorte es por día —los
+  // parámetros aceptan fecha, no timestamp—, así que la petición trae algún
+  // cierre de más y lo quita `cierresEnVentana`. Desde el día UTC, que es el del
+  // texto guardado: lo que cierra a las 00:30 de Madrid lleva escrita la víspera.
   const ventana = useMemo(() => {
     // eslint-disable-next-line react-hooks/purity
     const ahora = Date.now();
     return {
-      cierre_desde: diaISO(ahora),
+      cierre_desde: diaISO(ahora, "UTC"),
       cierre_hasta: diaISOEnDias(2, ahora),
     };
   }, []);
@@ -157,17 +128,19 @@ export function ColaCierre({
   const recortada = cola.data?.has_more === true;
   const cargandoFilas = hayCola && cola.isLoading;
   const conLista = hayCola && !cola.isLoading && !cola.error;
-  const enGrande = conLista && (cola.data?.items.length ?? 0) <= POCAS;
+  const cierres = useMemo(
+    // eslint-disable-next-line react-hooks/purity
+    () => cierresEnVentana(cola.data?.items ?? [], Date.now()),
+    [cola.data?.items],
+  );
+  const horas = cierres.flatMap((cierre) => cierre.horas ?? []);
+  // Con la ventana a medias el recuento por días se quedaría corto.
+  const sinHora = recortada ? null : fraseSinHora(cierres);
+  const enGrande = conLista && cierres.length <= POCAS;
 
   const hueco = useRef<HTMLDivElement>(null);
   const caben = useFilasQueCaben(hueco, conLista && !enGrande);
-
-  const { filas, horas } = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity
-    const ahora = Date.now();
-    const items = cola.data?.items ?? [];
-    return { filas: proximasACerrar(items, ahora, caben), horas: horasEnVentana(items, ahora) };
-  }, [cola.data?.items, caben]);
+  const filas = cierres.slice(0, caben);
 
   // Sin nada que cierre, la cola es una línea y no un panel con un cero de
   // titular: un 0 enorme pesaba lo mismo que una urgencia de verdad.
@@ -231,9 +204,12 @@ export function ColaCierre({
           <Skeleton key={index} className="border-divider-subtle mt-0 h-10 w-full rounded-none border-t" />
         ))}
 
-      {conLista && horas.length > 0 && (
+      {conLista && (horas.length > 0 || sinHora) && (
         // En grande va al pie: el alto que sobre queda entre la ficha y la regla.
-        <RelojCierre horas={horas} className={enGrande ? "order-last mt-auto pt-3" : "mb-3"} />
+        <div className={cn("flex flex-col gap-1.5", enGrande ? "order-last mt-auto pt-3" : "mb-3")}>
+          {horas.length > 0 && <RelojCierre horas={horas} />}
+          {sinHora && <p className="tf-tnum text-tf-meta text-muted-foreground">{sinHora}</p>}
+        </div>
       )}
 
       {conLista &&
@@ -247,26 +223,9 @@ export function ColaCierre({
           // El hueco crece con la tarjeta y la lista va encima en absoluto: así
           // su alto no empuja la tarjeta.
           <div ref={hueco} className={cn("relative flex-1", ALTO_MINIMO[Math.min(filas.length, VISIBLES)])}>
-            <ul className="absolute inset-x-0 top-0 flex flex-col">
+            <ul className="absolute inset-x-0 top-0 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3">
               {filas.map((fila) => (
-                <li key={fila.id} className="border-divider-subtle h-10 border-t">
-                  <EnlaceFicha
-                    idExterno={fila.id}
-                    className={cn(
-                      FILA,
-                      "-mx-2 grid h-full grid-cols-[minmax(0,1fr)_auto_40px] items-center gap-3 rounded-md px-2",
-                    )}
-                  >
-                    <span className="min-w-0">
-                      <span className="text-tf-body block truncate font-medium">{fila.titulo}</span>
-                      <span className="text-tf-micro text-muted-foreground block truncate">{fila.organo}</span>
-                    </span>
-                    <span className="tf-tnum text-tf-meta text-muted-foreground text-right">
-                      {formatCompactCurrency(fila.importe)}
-                    </span>
-                    <Horas horas={fila.horas} className="text-tf-body text-right" />
-                  </EnlaceFicha>
-                </li>
+                <FilaDensa key={fila.id} fila={fila} />
               ))}
             </ul>
           </div>

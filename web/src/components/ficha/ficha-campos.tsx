@@ -2,6 +2,7 @@
 
 import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
+import { tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
@@ -85,30 +86,23 @@ export function FichaCampos({
 }
 
 /**
- * Clases estáticas del punto de cada hito: el JIT de Tailwind no ve una clase
- * compuesta en tiempo de ejecución. La fecha límite toma la banda de la rampa
- * de urgencia, que su texto («8 d para cierre») también dice.
+ * El punto de la fecha límite, en clases estáticas: el JIT de Tailwind no ve una
+ * compuesta en tiempo de ejecución. Solo se tiñe en la última semana, como su
+ * texto (`tonoPlazo`); si queda más, es un hito por venir como los demás.
  */
+const PUNTO_POR_VENIR = "bg-muted-foreground/40";
 const PUNTO_LIMITE: Record<NonNullable<Hito["banda"]>, string> = {
   pasado: "bg-muted-foreground/60",
   critico: "bg-[hsl(var(--urgency-critical))]",
   alto: "bg-[hsl(var(--urgency-high))]",
-  medio: "bg-[hsl(var(--urgency-medium))]",
-  holgado: "bg-[hsl(var(--urgency-low))]",
-};
-
-const TEXTO_LIMITE: Record<NonNullable<Hito["banda"]>, string> = {
-  pasado: "text-muted-foreground",
-  critico: "text-[hsl(var(--urgency-critical))]",
-  alto: "text-[hsl(var(--urgency-high))]",
-  medio: "text-[hsl(var(--urgency-medium))]",
-  holgado: "text-[hsl(var(--urgency-low))]",
+  medio: PUNTO_POR_VENIR,
+  holgado: PUNTO_POR_VENIR,
 };
 
 function clasePunto(hito: Hito): string {
   if (hito.clave === "hoy") return "border-2 border-primary bg-card";
   if (hito.clave === "limite" && hito.banda) return PUNTO_LIMITE[hito.banda];
-  return hito.pasado ? "bg-primary" : "bg-muted-foreground/40";
+  return hito.pasado ? "bg-primary" : PUNTO_POR_VENIR;
 }
 
 /**
@@ -150,7 +144,14 @@ export function FichaCalendario({
               <span className="tf-tnum text-tf-body flex flex-wrap items-baseline gap-x-1.5 font-medium">
                 {formatFechaExpediente(hito.fecha)}{" "}
                 {hito.plazo && hito.banda && (
-                  <span className={cn("text-tf-meta whitespace-nowrap", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
+                  <span
+                    className={cn(
+                      "text-tf-meta whitespace-nowrap",
+                      tonoPlazo({ banda: hito.banda }, "text-muted-foreground"),
+                    )}
+                  >
+                    {hito.plazo}
+                  </span>
                 )}
               </span>
             </span>
