@@ -1226,7 +1226,7 @@
     },
     "PLACSP_CONSULTAS_ATOM_URL": {
       "alias": "None",
-      "default": "''",
+      "default": "'https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_1403/CPM_SectorPublico.atom'",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",
@@ -1729,6 +1729,22 @@
       "validation_alias": "None"
     },
     "VERCEL_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_APP_ID": {
+      "alias": "None",
+      "default": "''",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_APP_PRIVATE_KEY": {
       "alias": "None",
       "default": "SecretStr('')",
       "default_factory": "None",

@@ -30,9 +30,12 @@ class ObservabilidadSettings(EntornoSettings):
 
     # ── Mantenimiento automático ─────────────────────────────────────────
     # Vigía de turnos (scheduler/vigia_turnos.py): la API relanza en Actions los
-    # turnos que GitHub descarta. El token es fino, de un solo repositorio, con
-    # Actions: Read and write y nada más. Sin él el vigía no arranca y queda el
-    # rescate horario. VIGIA_TURNOS_MINUTOS=0 lo apaga.
+    # turnos que GitHub descarta. Entra como GitHub App (identificador y clave
+    # privada), que no caduca; sin las dos, con el token personal, que sí. Ambos de
+    # un solo repositorio, con Actions: Read and write y nada más. Sin ninguno el
+    # vigía no arranca y queda el rescate horario. VIGIA_TURNOS_MINUTOS=0 lo apaga.
+    VIGIA_TURNOS_APP_ID: str = ""
+    VIGIA_TURNOS_APP_PRIVATE_KEY: SecretStr = SecretStr("")
     VIGIA_TURNOS_GITHUB_TOKEN: SecretStr = SecretStr("")
     VIGIA_TURNOS_REPO: str = "Dkalds/TenderFlow"
     VIGIA_TURNOS_MINUTOS: int = 12
