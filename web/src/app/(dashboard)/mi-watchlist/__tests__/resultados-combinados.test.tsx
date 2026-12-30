@@ -117,9 +117,21 @@ describe("ResultadosCombinados", () => {
     });
     const [nueva, vieja] = screen.getAllByRole("listitem");
     expect(within(nueva).getByText("Nueva")).toBeInTheDocument();
-    expect(within(nueva).getByText("Reglas: SAP en Madrid, Infraestructura, cloud y redes")).toBeInTheDocument();
+    expect(within(nueva).getByText(/Reglas: SAP en Madrid, Infraestructura, cloud y redes$/)).toBeInTheDocument();
     expect(within(vieja).queryByText("Nueva")).toBeNull();
     expect(screen.getByText("2 abiertas · 1 nueva · 1 descartada")).toBeInTheDocument();
+  });
+
+  it("el motivo solo sale cuando dice algo de la fila: la banda, no los criterios de la regla", () => {
+    pintar({
+      reglas: [REGLAS[0], { id: 2, nombre: "Calientes", active: true, banda_min: "Caliente" } as ApiRule],
+      combined: [
+        resultado("a", { motivo: "Comunidad: Madrid" }),
+        resultado("b", { reglas: [2], motivo: "Caliente · Banda mínima del Radar: Caliente" }),
+      ],
+    });
+    expect(screen.queryByText("Comunidad: Madrid")).toBeNull();
+    expect(screen.getByText(/^Caliente ·/)).toBeInTheDocument();
   });
 
   it("solo dice el estado cuando se sale de «Publicada», y nunca su código", () => {

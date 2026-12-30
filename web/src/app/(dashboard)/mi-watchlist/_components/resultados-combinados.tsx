@@ -114,7 +114,11 @@ export function ResultadosCombinados({
         <ListaCargando />
       ) : filas.length > 0 ? (
         // Con una sola regla, decir cuál trajo cada fila es repetir su nombre.
-        <ListaResultados filas={filas} origen={reglas.length > 1 ? origen : undefined} />
+        <ListaResultados
+          filas={filas}
+          origen={reglas.length > 1 ? origen : undefined}
+          conBanda={(fila) => reglas.some((r) => r.banda_min && fila.reglas.includes(r.id))}
+        />
       ) : descartadas > 0 ? (
         <PanelEmpty
           title="No queda nada por revisar"
@@ -135,9 +139,15 @@ export function ResultadosCombinados({
 function ListaResultados({
   filas,
   origen,
+  conBanda,
 }: {
   filas: ResultadoCombinado[];
   origen?: (fila: ResultadoCombinado) => string;
+  /**
+   * La trajo una regla con banda mínima: su motivo dice la banda de la fila. En
+   * las demás solo repetía los criterios, que ya están en la tarjeta de la regla.
+   */
+  conBanda: (fila: ResultadoCombinado) => boolean;
 }) {
   const [todas, setTodas] = useState(false);
   const lista = useRef<HTMLUListElement>(null);
@@ -212,21 +222,19 @@ function ListaResultados({
                     Nueva
                   </Badge>
                 )}
-                <span className="truncate">
+                <span className="line-clamp-2 sm:line-clamp-1">
                   {[
                     fila.organo_contratacion,
                     fila.fecha_publicacion && `Publicada ${formatDate(fila.fecha_publicacion)}`,
+                    origen && `${fila.reglas.length > 1 ? "Reglas" : "Regla"}: ${origen(fila)}`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
               </p>
-              {origen && (
-                <p className="text-tf-micro text-muted-foreground truncate">
-                  {fila.reglas.length > 1 ? "Reglas" : "Regla"}: {origen(fila)}
-                </p>
+              {fila.motivo && conBanda(fila) && (
+                <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>
               )}
-              {fila.motivo && <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>}
             </FilaLicitacion>
           );
         })}
