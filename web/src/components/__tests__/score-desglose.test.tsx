@@ -51,3 +51,19 @@ describe("ScoreDesglose · origen de la afinidad", () => {
     expect(container.querySelector('[data-slot="afinidad-origen"]')).toBeNull();
   });
 });
+
+describe("ScoreDesglose · ceros con explicación", () => {
+  it("dice qué significa el cero en vez de enseñar la cifra o una barra vacía", () => {
+    render(<ScoreDesglose desglose={{ competencia: 0, riesgo: 0 }} pesos={{ competencia: 0 }} />);
+    expect(screen.getByText("No puntúa en tu perfil")).toBeInTheDocument();
+    expect(screen.getByText("Sin penalización")).toBeInTheDocument();
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("deja la cifra y la barra en un cero que sí es una mala nota", () => {
+    render(<ScoreDesglose desglose={{ competencia: 0 }} pesos={{ competencia: 20 }} />);
+    expect(screen.getByText(/de 20/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+});
