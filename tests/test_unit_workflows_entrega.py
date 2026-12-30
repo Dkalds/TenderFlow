@@ -515,7 +515,7 @@ def test_los_vetos_con_motivo_siguen() -> None:
         for nombre in r.get("matchPackageNames") or r["matchDepNames"]
         if r["description"]
     }
-    assert {"codespell", "scikit-learn", "typescript-5", "js-yaml", "python"} <= vetos
+    assert {"codespell", "scikit-learn", "tokenizers", "typescript-5", "js-yaml", "python"} <= vetos
     assert {"pgvector/pgvector", "prom/prometheus"} <= vetos
 
 

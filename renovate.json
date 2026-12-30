@@ -236,6 +236,13 @@
       "allowedVersions": "!/^1\\.9\\./"
     },
     {
+      "description": "tokenizers 1.x quita los métodos que usa services/embeddings_onnx.py (`enable_truncation`, `encode_batch`), y transformers, que trae el extra [ml], exige la 0.23. Se levanta cuando transformers la admita y con ese módulo adaptado.",
+      "matchManagers": ["pip-compile"],
+      "matchPackageNames": ["tokenizers"],
+      "minimumReleaseAge": "14 days",
+      "allowedVersions": "<1"
+    },
+    {
       "description": "`typescript-5` es el alias con el que `openapi-typescript` genera el cliente: necesita la API de JavaScript que TypeScript 7 no trae. Se quita con `web/scripts/typescript-5.mjs`.",
       "matchManagers": ["npm"],
       "matchDepNames": ["typescript-5"],
