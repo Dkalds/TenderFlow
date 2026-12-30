@@ -29,6 +29,7 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `empresas` | cambia cómo se normaliza o se empareja una empresa y eso daría ficha a adjudicaciones que siguen sin empresa; no revisa las ya enlazadas |
 | `reproceso-lotes` | cambia cómo se lee el lote de una adjudicación |
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
+| `rectificaciones-ted` | cambia qué versión de una convocatoria rectificada es la vigente |
 
 Al estrenarse cuentan como hechos los que ya se habían corrido a mano en
 producción. `empresas` espera a que termine `separar-empresas`: antes enlazaría

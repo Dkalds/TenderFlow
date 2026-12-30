@@ -57,7 +57,7 @@ from db.repositories.documentos import _vigente_sql
 # copia aquí sería justo la divergencia que el docstring de `_sustancia_sql`
 # dice temer: el día que el umbral cambie en un sitio y no en el otro, el
 # detector volvería a proponer canónicas que la superficie no publica.
-from db.repositories.publico import _publicable_sql
+from db.repositories.publico import _publicable_sql, _sustancia_sql
 from db.sql_fragments import (
     # Privado a propósito: el orden con el que la vista de canónicas elige, no una copia.
     _rango_canonico_sql,
@@ -70,6 +70,7 @@ from db.sql_fragments import (
     instante_sql,
     organo_normalizado_sql,
     param_instante_sql,
+    universo_producto_sql,
 )
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
@@ -84,6 +85,8 @@ from shared.identidad_placsp import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
+
+    from db.connection import _PgConnAdapter
 
 #: Columnas ligeras que necesita el matching. Se enumeran una sola vez porque
 #: todas las consultas del módulo tienen que traer exactamente las mismas: si
@@ -662,7 +665,101 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
             f"AND {decision_automatica_sql('licitaciones_duplicados')}",
             list(marcas),
         )
+        _reapuntar(c, [m[0] for m in marcas])
     return len(marcas)
+
+
+def _reapuntar(c: _PgConnAdapter, escondidas: Sequence[str]) -> None:
+    """Lo que apuntaba a una fila recién escondida pasa a la canónica de esta.
+
+    La ficha resuelve un solo salto: sin esto acabaría en una fila que no se enseña.
+    """
+    c.execute(
+        "UPDATE licitaciones_duplicados d SET canonical_id = h.canonical_id "
+        "FROM licitaciones_duplicados h "
+        "WHERE h.licitacion_id = ANY(%s) AND h.status = 'confirmed' "
+        "AND d.canonical_id = h.licitacion_id AND d.licitacion_id <> h.canonical_id "
+        "AND d.status IN ('pending', 'confirmed') "
+        f"AND (d.resolved_at IS NULL OR {decision_automatica_sql('d')})",
+        (list(escondidas),),
+    )
+
+
+def publicables_sin_mirar_marcas(ids: Sequence[str]) -> set[str]:
+    """Las de ``ids`` que se publicarían si no tuvieran marca de duplicado."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT l.id_externo FROM licitaciones l WHERE l.id_externo = ANY(%s) "
+            f"AND {_sustancia_sql('l')} AND {universo_producto_sql('l')}",
+            (list(ids),),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
+class MarcaDeFila(TypedDict):
+    """La marca de una fila, y si la decidió una persona."""
+
+    canonical_id: str
+    status: str
+    humana: bool
+
+
+def marcas_de(ids: Sequence[str]) -> dict[str, MarcaDeFila]:
+    """La marca de cada fila de ``ids`` que tenga una."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT d.licitacion_id, d.canonical_id, d.status, "
+            f"d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')} "
+            "FROM licitaciones_duplicados d WHERE d.licitacion_id = ANY(%s)",
+            (list(ids),),
+        ).fetchall()
+    return {
+        str(f[0]): MarcaDeFila(canonical_id=str(f[1]), status=str(f[2]), humana=bool(f[3]))
+        for f in filas
+    }
+
+
+def marcar_rectificaciones(
+    marcas: Sequence[tuple[str, str, str, float, str]], vigentes: Sequence[str]
+) -> None:
+    """Pone cada versión anterior detrás de su canónica y deja sin marca a las ``vigentes``.
+
+    A diferencia de :func:`marcar_duplicados_por_referencia`, sustituye también una
+    marca ``confirmed`` automática: con cada rectificación la vigente cambia. Lo que
+    apuntaba a una versión que ahora se esconde pasa a su canónica, para que ninguna
+    marca lleve a una fila escondida. Lo que decidió una persona no se toca.
+    """
+    automatica = f"(d.resolved_at IS NULL OR {decision_automatica_sql('d')})"
+    with connect() as c:
+        c.execute(
+            "DELETE FROM licitaciones_duplicados d "
+            f"WHERE d.licitacion_id = ANY(%s) AND {automatica}",
+            (list(vigentes),),
+        )
+        c.executemany(
+            "INSERT INTO licitaciones_duplicados AS d "
+            "(licitacion_id, canonical_id, clave_match, confianza, status) "
+            "VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT(licitacion_id) DO UPDATE SET "
+            "canonical_id = excluded.canonical_id, clave_match = excluded.clave_match, "
+            "confianza = excluded.confianza, status = excluded.status, "
+            "resolved_at = NULL, resolved_by = NULL "
+            f"WHERE {automatica}",
+            list(marcas),
+        )
+        _reapuntar(c, [m[0] for m in marcas])
+
+
+def convocatorias_ted_desde(tras: str, limit: int) -> list[str]:
+    """``id_externo`` de las convocatorias TED detrás de *tras*, en orden de id."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT l.id_externo FROM licitaciones l "
+            "WHERE l.fuente = 'ted' AND l.estado = 'PUB' AND l.id_externo > %s "
+            "ORDER BY l.id_externo LIMIT %s",
+            (tras, limit),
+        ).fetchall()
+    return [str(f[0]) for f in filas]
 
 
 # ---------------------------------------------------------------------------
@@ -957,6 +1054,7 @@ def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
 
 __all__ = [
     "borrar_marcas_rechazadas_por",
+    "convocatorias_ted_desde",
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
     "filas_por_id",
@@ -965,10 +1063,13 @@ __all__ = [
     "iter_filas_publicables_de_organos",
     "marcar_duplicados",
     "marcar_duplicados_por_referencia",
+    "marcar_rectificaciones",
+    "marcas_de",
     "marcas_que_tapan_una_licitacion",
     "marcas_rechazadas_por",
     "pendientes_count",
     "pendientes_de_revision",
+    "publicables_sin_mirar_marcas",
     "republicaciones_de_anuladas",
     "resolver_pendiente",
     "retirar_marcas_que_tapan_una_licitacion",
