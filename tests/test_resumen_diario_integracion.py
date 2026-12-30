@@ -11,8 +11,9 @@ capacidad guardada. Solo el transporte del correo es un doble.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -132,6 +133,162 @@ def test_el_correo_lleva_base_solvencia_y_checklist(correo: dict[str, Any]) -> N
     assert texto.count("Solvencia que pide el pliego:") == 1
     assert "Ficha: https://app.example/detalle?lic=RES-1" in texto
     assert html.count("Abrir la ficha") == 2
+
+
+def _doc(lic: str, *, tipo: str = "legal", status: str = "pending") -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO documentos (licitacion_id, tipo, uri, status) VALUES (%s, %s, %s, %s)",
+            (lic, tipo, f"https://pliegos.example/{lic}/{tipo}.pdf", status),
+        )
+
+
+def _en_el_resumen(lic: str, *, entry_id: int, plazo: str = "2027-03-01") -> None:
+    _lic(lic, fecha_limite=plazo)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO pending_digests (user_key, recipient_email, entry_id, licitacion_id, "
+            "frequency, matched_at) VALUES ('clave-resumen', 'resumen@example.test', %s, %s, "
+            "'daily', '2026-10-26')",
+            (entry_id, lic),
+        )
+
+
+def test_la_ficha_que_falta_se_hace_antes_de_que_salga_el_correo(correo: dict[str, Any]) -> None:
+    """La licitación casa y se envía en la misma pasada: el envío espera a la ficha."""
+    from scheduler import pipeline_pasos_impl
+    from services import jobs
+
+    _doc("RES-2")
+
+    def consumidor(_: float) -> None:
+        job = jobs.claim("test")
+        assert job is not None and job.tipo == jobs.TIPO_FICHA_PLIEGO
+        assert job.payload["licitacion_id"] == "RES-2"
+        TenderFactSheetsRepository().upsert(
+            licitacion_id="RES-2",
+            status="extracted",
+            extraction_version="v3",
+            model="test",
+            facts={
+                "technical_solvency": [
+                    {
+                        "description": "Dos servicios SAP similares.",
+                        "confidence": 0.9,
+                        "evidence": _CITA,
+                    }
+                ]
+            },
+            field_count=1,
+            evidence_count=1,
+        )
+        jobs.ack(job.id, worker_id="test")
+
+    with (
+        patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=True),
+        patch("services.digest_pliego.time.sleep", side_effect=consumidor) as espera,
+        patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio,
+    ):
+        resultado = pipeline_pasos_impl._run_digests()
+
+    assert resultado["daily"] == "ok"
+    espera.assert_called_once()
+    assert "Solvencia técnica: Dos servicios SAP similares." in envio.call_args.kwargs["texto"]
+
+
+def test_solo_se_pide_la_ficha_que_se_puede_hacer(correo: dict[str, Any]) -> None:
+    from services import jobs
+    from services.digest_pliego import pedir_fichas_que_faltan
+
+    regla = correo["regla"]
+    # RES-1 ya tiene ficha, RES-2 no tiene documentos.
+    _doc("RES-1")
+    _en_el_resumen("SOLO-ACTA", entry_id=regla)
+    _doc("SOLO-ACTA", tipo="acta")
+    _en_el_resumen("AVISO", entry_id=-101)
+    _doc("AVISO")
+    _en_el_resumen("REPUBLICADA", entry_id=regla)
+    _doc("REPUBLICADA")
+    _en_el_resumen("FALLIDA", entry_id=regla)
+    _doc("FALLIDA")
+    TenderFactSheetsRepository().upsert(
+        licitacion_id="FALLIDA",
+        status="failed",
+        extraction_version="v3",
+        model="test",
+        facts=None,
+        field_count=0,
+        evidence_count=0,
+        error_detail="JSON roto",
+    )
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_duplicados "
+            "(licitacion_id, canonical_id, confianza, status, clave_match) "
+            "VALUES ('REPUBLICADA', 'RES-1', 1.0, 'confirmed', 'test')"
+        )
+    assert pedir_fichas_que_faltan() == []
+
+    _en_el_resumen("LEIDA", entry_id=regla)
+    _doc("LEIDA", status="extracted")
+    (pedida,) = pedir_fichas_que_faltan()
+    # La pasada siguiente la encuentra en marcha y no la pide otra vez.
+    assert pedir_fichas_que_faltan() == [pedida]
+    job = jobs.obtener(pedida)
+    assert job is not None
+    assert (job.payload["licitacion_id"], job.organization_id) == ("LEIDA", None)
+
+    # La que ya pidió alguien al abrir la oportunidad se espera, no se paga dos veces.
+    _doc("RES-2")
+    suya = jobs.enqueue(
+        jobs.TIPO_FICHA_PLIEGO,
+        {"licitacion_id": "RES-2", "model": "m"},
+        organization_id=correo["org"],
+    )
+    assert sorted(pedir_fichas_que_faltan()) == sorted([pedida, suya])
+
+
+def test_una_regla_que_casa_muchas_no_llena_la_cola(correo: dict[str, Any]) -> None:
+    from services import jobs
+    from services.digest_pliego import MAX_FICHAS_POR_PASADA, pedir_fichas_que_faltan
+
+    manana = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    for i in range(MAX_FICHAS_POR_PASADA + 2):
+        lic = f"MUCHAS-{i:02d}"
+        ultima = i == MAX_FICHAS_POR_PASADA + 1
+        _en_el_resumen(lic, entry_id=correo["regla"], plazo=manana if ultima else "2099-01-01")
+        _doc(lic)
+
+    pedidas = [jobs.obtener(job_id) for job_id in pedir_fichas_que_faltan()]
+
+    assert len(pedidas) == MAX_FICHAS_POR_PASADA
+    primera, segunda = pedidas[0], pedidas[1]
+    assert primera is not None and segunda is not None
+    # Lo que cierra antes va primero, y espaciadas: quien pulse «Extraer ficha» no
+    # espera a toda la tanda.
+    assert primera.payload["licitacion_id"] == f"MUCHAS-{MAX_FICHAS_POR_PASADA + 1}"
+    assert segunda.run_after - primera.run_after == timedelta(seconds=90)
+
+
+@pytest.mark.parametrize("falla", ["pedir", "esperar", "nadie_la_hace"])
+def test_sin_la_ficha_el_correo_sale_igual(correo: dict[str, Any], falla: str) -> None:
+    from scheduler import pipeline_pasos_impl
+
+    _doc("RES-2")
+    roto = RuntimeError("cola caída")
+    with (
+        patch("scheduler.pipeline_pasos_impl._es_ventana_de_entrega", return_value=True),
+        patch("services.digest_pliego.ESPERA_MAXIMA_SEGUNDOS", 0),
+        patch("services.digest_pliego.enqueue", side_effect=roto if falla == "pedir" else [1]),
+        patch(
+            "services.digest_pliego.obtener",
+            side_effect=roto if falla == "esperar" else None,
+            return_value=SimpleNamespace(estado="pending"),
+        ),
+        patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio,
+    ):
+        assert pipeline_pasos_impl._run_digests()["daily"] == "ok"
+    envio.assert_called_once()
 
 
 def test_un_fallo_cargando_el_pliego_no_para_el_correo(correo: dict[str, Any]) -> None:

@@ -474,6 +474,28 @@ def _segundos_hasta_la_entrega(dias: int, ahora: datetime | None = None) -> int:
     return int((apertura + timedelta(days=dias)).timestamp() - local.timestamp())
 
 
+def _pedir_fichas_del_resumen() -> list[int]:
+    """Las fichas que le faltan al resumen diario, sin poder tumbar su envío."""
+    from services.digest_pliego import pedir_fichas_que_faltan
+
+    try:
+        return pedir_fichas_que_faltan()
+    except Exception as e:
+        _contar_error("fichas_resumen")
+        log.warning("digest_fichas_failed", error=str(e), exc_info=True)
+        return []
+
+
+def _esperar_fichas_del_resumen(fichas: list[int]) -> None:
+    from services.digest_pliego import esperar_fichas
+
+    try:
+        esperar_fichas(fichas)
+    except Exception as e:
+        _contar_error("fichas_resumen")
+        log.warning("digest_fichas_failed", error=str(e), exc_info=True)
+
+
 def _run_digests() -> dict[str, str]:
     """Drena ``pending_digests`` para las tres frecuencias.
 
@@ -490,20 +512,27 @@ def _run_digests() -> dict[str, str]:
     Antes de 2026-08 ni daily ni weekly se enviaban en producción, porque
     ``send_pending_digests`` sólo estaba registrado en el plano APScheduler,
     que no es el plano activo (ADR-012).
+
+    La ficha del pliego de lo que saldrá en el diario se pide en cada pasada, y
+    solo el envío la espera: casi siempre la dejó hecha una pasada anterior.
     """
     from scheduler.watchlist_alerts import send_pending_digests
 
     resultado: dict[str, str] = {}
     send_pending_digests("immediate")
     resultado["immediate"] = "ok"
+    fichas = _pedir_fichas_del_resumen()
     if not _es_ventana_de_entrega():
         log.debug("pipeline_digests_fuera_de_ventana")
         resultado["daily"] = "skipped"
         resultado["weekly"] = "skipped"
         return resultado
-    resultado["daily"] = _run_periodic(
-        "digest_daily", _segundos_hasta_la_entrega(1), lambda: send_pending_digests("daily")
-    )
+
+    def enviar_diario() -> None:
+        _esperar_fichas_del_resumen(fichas)
+        send_pending_digests("daily")
+
+    resultado["daily"] = _run_periodic("digest_daily", _segundos_hasta_la_entrega(1), enviar_diario)
     resultado["weekly"] = _run_periodic(
         "digest_weekly", _segundos_hasta_la_entrega(7), lambda: send_pending_digests("weekly")
     )
