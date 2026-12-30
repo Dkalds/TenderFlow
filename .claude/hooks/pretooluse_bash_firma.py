@@ -12,10 +12,17 @@ import pathlib
 import re
 import sys
 
-_COMMIT = re.compile(r"(?:^|[;|&(])\s*(?:\w+=\S+\s+)*git\b[^\n;|&]*\scommit\b", re.MULTILINE)
+# Como `_ENTREGA` en pretooluse_bash_revision_visual.py: un comando de la línea, no una cita.
+_COMMIT = re.compile(
+    r"(?:^|[;|&(]|\b(?:then|else|do|time)\b)\s*(?:env\b[^\n;|&]*?\s)?"
+    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*git\b[^\n;|&]*\scommit\b""",
+    re.MULTILINE,
+)
 # Solo como línea propia (o como `-m` propio): citada en mitad de una frase es texto.
+# shortcut: mira el comando entero, no solo el mensaje; separarlos si bloquea commits sin firma.
 _FIRMA = re.compile(
-    r"""(?:^|["'])[ \t]*(?:co-authored-by:[^\n]*(?:claude|anthropic)|[^a-z\n]*generated (?:by|with) \[?claude code)""",
+    r"""(?:^|["']|\\n)[ \t]*"""
+    r"(?:co-authored-by[:=][^\n]*(?:claude|anthropic)|[^a-z\n]*generated (?:by|with) \[?claude code)",
     re.IGNORECASE | re.MULTILINE,
 )
 _FICHERO = re.compile(r"""\s(?:-F|--file)[ =]?["']?([^\s"']+)""")
