@@ -51,7 +51,10 @@ Para saber dónde está un símbolo o cómo se relacionan ficheros, en este orde
    biblioteca estándar; `simbolo` e `importadores` cubren también `web/`.
 3. Búsqueda textual para SQL y configuración.
 
-Un literal, un documento o un fichero que ya conocés se buscan directamente. El
+Un literal, un documento o un fichero que ya conocés se buscan directamente. Un
+código suelto en un comentario (`S2.1`, `D16`) está en
+[docs/codigos-internos.md](docs/codigos-internos.md); los comentarios nuevos no
+estrenan códigos. El
 grafo es una caché local sin versionar que puede ir por detrás del código:
 sirve de mapa, y lo que importe se confirma en el fuente.
 

@@ -40,7 +40,6 @@ DOCS_VERIFICADOS = (
     "docs/api-design.md",
     "docs/AGENT_PLAYBOOK.md",
     "docs/c4-architecture.md",
-    "docs/runbooks/obsidian.md",
 )
 
 # Prefijos de artefactos que el código *produce* en tiempo de ejecución. Un doc

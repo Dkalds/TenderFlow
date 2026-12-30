@@ -18,7 +18,7 @@ lo cubre. Son dos primitivas distintas:
 - ``jobs`` modela **unidades de trabajo**: una fila por cosa que hacer, con
   estado, reintentos y resultado. Su lock es por fila y se suelta al terminar.
 - ``job_locks`` modela **exclusión con nombre**, y sobre todo lo que
-  ``scheduler/pipeline_runs.py::_run_periodic`` necesita: una **ventana
+  ``scheduler/pipeline_pasos_impl.py::_run_periodic`` necesita: una **ventana
   temporal**. Ahí el lock *no se libera* al terminar bien: se extiende con
   ``renew`` hasta completar el periodo, y ese es el mecanismo — mientras dure
   el TTL, las pasadas siguientes se saltan el paso (es lo que impide que el

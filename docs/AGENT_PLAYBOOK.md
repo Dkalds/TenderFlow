@@ -121,7 +121,7 @@ copia coincida:
 | `make gates` | `check_requirements_sync.py` | requirements.txt cubre requirements.in |
 | `make gates` | `check_backlog_freshness.py --strict` | Estado actual, frescura y tamaño del backlog (ratchet) |
 | `make gates` | `check_pr.py` | ninguna migración integrada editada ni borrada (append-only) |
-| `make gates` | `check_docs_codigo.py` | símbolos, imports, alertas y rutas citados existen |
+| `make gates` | `check_docs_codigo.py` | lo que docs y comentarios citan del código existe |
 | `make gates` | `check_agent_docs.py` | instrucciones, skills, commands y hooks |
 | `make gates-deps` | `check_job_parity.py` | todo job tiene plano (ADR-012) |
 | `make gates-deps` | `check_api_surface.py` | operación nueva con motivo (AGENTS.md §0) |
@@ -368,6 +368,9 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 ---
 
 ## 5. Glosario del dominio
+
+Los códigos sueltos de los comentarios (`S2.1`, `D16`) están en
+[codigos-internos.md](codigos-internos.md).
 
 | Término | Significado |
 |---|---|

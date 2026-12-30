@@ -96,10 +96,9 @@ class ApiSettings(EntornoSettings):
     # general no cambia nada, y 0 lo desactiva (manda el general).
     #
     # **Apagado por defecto a propósito.** No hay medición de producción de
-    # cuánto tardan hoy las agregaciones filtradas, y la búsqueda `q` sigue
-    # sin índice utilizable hasta aplicar la propuesta de
-    # `docs/plans/2026-09-indices-busqueda-propuestos.md`: con un techo corto,
-    # consultas que hoy terminan en 15-25 s pasarían a fallar. Se enciende por
+    # cuánto tardan las agregaciones filtradas desde que la búsqueda `q` tiene
+    # índice (`v143`): con un techo corto, una consulta que hoy termina en
+    # 15-25 s pasaría a fallar. Se enciende por
     # entorno (p. ej. 15000) cuando `pg_stat_statements` diga dónde cortar. La
     # cancelación ya no se reintenta desde el navegador (503 `query-timeout`,
     # ver `api/errors.py`), así que encenderlo no multiplica la carga.

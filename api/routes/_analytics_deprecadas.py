@@ -31,7 +31,7 @@ def _deprecada(
     Es una dependencia y no una llamada dentro del handler porque estas rutas
     pasan por ``cache_response``, que construye su propia ``Response`` y solo
     conserva las cabeceras que se fijaron en la respuesta temporal *antes* del
-    handler (``shared/cache.py::_respuesta_http``). En un acierto de caché el
+    handler (``api/cache_http.py::_respuesta_http``). En un acierto de caché el
     handler ni se ejecuta: una cabecera puesta dentro desaparecería justo ahí.
     """
 

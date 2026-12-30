@@ -20,7 +20,8 @@ Mira los documentos que describen el estado actual (``README.md``, ``docs/``,
 * una alerta («Alerta `nombre`», «Logs con `nombre`») que nada emite.
 
 Y, al revés, si un comentario o docstring del código manda a un documento de
-``docs/`` que ya no existe.
+``docs/`` o a un ``.py`` que ya no existe, o cita un código interno (``S2.1``,
+``D16``) que ``docs/codigos-internos.md`` no define.
 
 Fuera quedan los documentos que cuentan una decisión en su fecha (ADR, RFC,
 planes) y el backlog, que habla de lo que aún no existe.
@@ -83,6 +84,12 @@ _ALERTA = re.compile(r"(?:[Aa]lertas?|[Ll]ogs con)\s+`([a-z]+(?:_[a-z0-9]+)+)`")
 _MARCADOR_SQLITE = re.compile(r"\b(?:WHERE|AND|OR|VALUES)\b[^\n?]*[=<>(,]\s*\?")
 _RETIRADO = re.compile(r"retir(?:ó|aron|ad[oa]s?)\b")
 _DOC_CITADO = re.compile(r"(?<![\w/.-])docs/[\w./-]+\.md\b")
+#: En código: una ruta con directorio entre backticks simples o dobles.
+_PY_CITADO = re.compile(r"``?((?:[\w-]+/)+[\w-]+\.py)(?:::([\w.]+))?``?")
+
+GLOSARIO = "docs/codigos-internos.md"
+#: Los códigos de plan que no se confunden con otra cosa (`F1` es una métrica).
+_CODIGO_INTERNO = re.compile(r"\b(?:[SCFO]\d\.\d{1,2}|D[1-9]\d)\b")
 
 
 def versionados(root: Path, *patrones: str) -> list[str]:
@@ -262,13 +269,52 @@ def documentos_perdidos(root: Path) -> list[str]:
     return fallos
 
 
+def comentarios_falsos(root: Path) -> list[str]:
+    """Rutas ``.py`` que un comentario da por existentes, y códigos sin definición.
+
+    Los tests quedan fuera de lo primero: citan ficheros inventados a propósito.
+    """
+    glosario = root / GLOSARIO
+    definidos = set(
+        re.findall(r"`([A-Z][\d.]+)`", glosario.read_text(encoding="utf-8"))
+        if glosario.is_file()
+        else ()
+    )
+    fallos = []
+    ficheros = versionados(
+        root, "*.py", "*.ts", "*.tsx", "*.yml", ":!db/alembic/versions", ":!.claude"
+    )
+    for fichero in ficheros:
+        texto = (root / fichero).read_text(encoding="utf-8", errors="replace")
+        for codigo in sorted(set(_CODIGO_INTERNO.findall(texto)) - definidos):
+            fallos.append(f"{fichero}: cita `{codigo}`, que no está en `{GLOSARIO}`")
+        if fichero.startswith("tests/"):
+            continue
+        for parrafo in re.split(r"\n\s*[#*]*\s*\n", texto):
+            if _RETIRADO.search(parrafo):
+                continue
+            for ruta, simbolo in _PY_CITADO.findall(parrafo):
+                if ruta.startswith(GENERADAS) or (root / fichero).parent.joinpath(ruta).is_file():
+                    continue
+                # Un módulo que creció a paquete (`x.py` → `x/`) se sigue encontrando.
+                paquete = (root / ruta).with_suffix("")
+                modulos = [root / ruta] if (root / ruta).is_file() else [*paquete.glob("*.py")]
+                if not modulos:
+                    fallos.append(f"{fichero}: cita `{ruta}`, que no existe")
+                elif simbolo and not any(
+                    _define(m, simbolo) or _nombra(m, simbolo) for m in modulos
+                ):
+                    fallos.append(f"{fichero}: cita `{ruta}::{simbolo}`, que no lo define")
+    return sorted(set(fallos))
+
+
 def main(root: Path = _ROOT) -> int:
     codigo, targets = _codigo(root), _targets(root)
     docs = documentos(root)
     fallos = [
         f"{doc}: {f}" for doc in docs for f in fallos_de_documento(root, doc, codigo, targets)
     ]
-    fallos += documentos_perdidos(root)
+    fallos += documentos_perdidos(root) + comentarios_falsos(root)
     if fallos:
         print("\n".join(fallos), file=sys.stderr)
         print(

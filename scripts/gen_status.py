@@ -51,9 +51,9 @@ def _tid251_whitelist() -> list[str]:
 def _stale_whitelist_entries(whitelist: list[str]) -> list[str]:
     """Entradas del ratchet que apuntan a archivos que ya no existen.
 
-    Una whitelist que solo puede decrecer también acumula fósiles: al borrar
-    ``scheduler/jobs/wal_checkpoint.py`` su línea quedó ahí, inflando el
-    conteo del ratchet con deuda que en realidad ya no existe.
+    Una whitelist que solo puede decrecer también acumula fósiles: al borrar un
+    módulo su línea queda ahí, inflando el conteo del ratchet con deuda que en
+    realidad ya no existe.
     """
     return [f for f in whitelist if "*" not in f and not (_ROOT / f).exists()]
 

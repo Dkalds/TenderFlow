@@ -195,8 +195,7 @@ reenviado, calendario compartido, captura de pantalla).
 **Qué expone:** el del calendario devuelve solo fechas de compromisos (plazos
 de pursuits abiertos y de favoritos) de esa persona; el de baja pausa sus
 reglas de watchlist, que se reactivan desde Mi Watchlist. Ninguno abre sesión
-ni lee el corpus (RFC
-[2026-09-02-enlaces-firmados](../rfc/2026-09-02-rfc-enlaces-firmados-sin-sesion.md)).
+ni lee el corpus.
 
 **Remedio:** los enlaces van firmados con `shared/signing`, así que se revocan
 rotando la clave activa. La rotación es **global**: invalida todos los enlaces

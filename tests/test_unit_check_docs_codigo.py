@@ -66,5 +66,28 @@ def test_un_comentario_que_manda_a_un_documento_borrado(repo: Path) -> None:
     assert "docs/borrado.md" in fallo
 
 
+@pytest.mark.parametrize(
+    ("comentario", "esperado"),
+    [
+        ("# Ver `db/colas.py`", "no existe"),
+        ("# Ver ``db/dlq.py::cerradas``", "no lo define"),
+        ("# Ver ``db/dlq.py::abiertas``", None),
+        ("# `db/colas.py` se retiró en septiembre", None),
+        # Partido: el gate mira también este fichero.
+        ("# Contrato por lote (S9" + ".1)", "S9" + ".1"),
+        ("# `db/dlq/cola.py` ahora es paquete: `db/dlq/cola.py::Cola`", None),
+        ("# Contrato por lote (S2.1, D16); F1 0.87", None),
+    ],
+)
+def test_lo_que_cita_un_comentario(repo: Path, comentario: str, esperado: str | None) -> None:
+    (repo / gate.GLOSARIO).write_text("| `S2.1` | x |\n| `D16` | y |\n", encoding="utf-8")
+    (repo / "db/dlq/cola").mkdir(parents=True)
+    (repo / "db/dlq/cola/base.py").write_text("class Cola: ...\n", encoding="utf-8")
+    (repo / "db/otro.py").write_text(comentario + "\n", encoding="utf-8")
+    fallos = gate.comentarios_falsos(repo)
+    assert len(fallos) == (esperado is not None)
+    assert esperado is None or esperado in fallos[0]
+
+
 def test_el_repo_no_tiene_citas_falsas() -> None:
     assert gate.main() == 0
