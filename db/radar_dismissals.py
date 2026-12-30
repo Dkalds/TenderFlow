@@ -283,7 +283,7 @@ def list_detalle(*, user_id: int, organization_id: int | None = None) -> list[De
     El Radar necesita distinguir «silenciada hasta el 6 de octubre» de
     «descartada», y con :func:`list_ids` no puede: sólo devuelve ids.
 
-    Sin organización (exportación GDPR), solo lo propio de todas las organizaciones.
+    Sin organización, solo lo propio de todas las organizaciones.
 
     Con ``FOLLOWS_LECTURA`` encendido, qué está descartado y hasta cuándo lo
     decide ``follows``; esta tabla sólo aporta acción, score y banda (ver
@@ -309,6 +309,37 @@ def list_detalle(*, user_id: int, organization_id: int | None = None) -> list[De
             }
             for row in filas
         ]
+
+
+def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:
+    """Descartes del usuario con su motivo (RGPD Art. 15/20), también los ya cerrados.
+
+    Incluye las decisiones de equipo que firmó: no tienen dueño (``user_id``
+    nulo), pero el motivo lo escribió él. Las que firmó un compañero son dato
+    de ese compañero. De un equipo que ya dejó queda la constancia de que
+    decidió, no el contenido (ver ``PursuitRepository.export_personal_data``).
+    """
+    legible = (
+        "CASE WHEN rd.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM organization_memberships m "
+        "WHERE m.organization_id = rd.organization_id AND m.user_id = rd.autor_id "
+        "AND m.status = 'active') THEN rd.{0} END AS {0}"
+    )
+    columnas = ", ".join(legible.format(c) for c in ("motivo", "revisar_si", "score", "banda"))
+    with connect_read() as c:
+        filas = rows_to_dicts(
+            c.execute(
+                "SELECT rd.id_externo, rd.organization_id, rd.user_id IS NULL AS equipo, "
+                f"rd.accion, rd.hasta, rd.created_at, rd.restaurado_at, {columnas} "
+                "FROM radar_dismissals rd "
+                "WHERE rd.user_id = %s OR (rd.user_id IS NULL AND rd.autor_id = %s) "
+                "ORDER BY rd.id DESC LIMIT %s",
+                (user_id, user_id, limit),
+            )
+        )
+    return [
+        {k: v.isoformat() if isinstance(v, datetime) else v for k, v in fila.items()}
+        for fila in filas
+    ]
 
 
 class PospuestoVencido(TypedDict):
