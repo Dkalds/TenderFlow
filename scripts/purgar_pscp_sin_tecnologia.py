@@ -5,8 +5,7 @@ tecnológica (D24), pero todo lo ingerido antes sigue ahí: medido contra
 producción el 2026-09-26, **~685.000 filas de PSCP de las que ~3.300 llevan
 `tecnologia`**. 100.000 de las demás tienen `analysis_universe` a NULL, que
 cuenta como `technology_observed`, así que se cuelan en el Radar, en los avisos
-y en la analítica como si fueran tecnología. Ver
-`docs/rfc/2026-09-26-rfc-purga-pscp-sin-tecnologia.md`.
+y en la analítica como si fueran tecnología.
 
 El marcado `pscp_censo` que proponía C4.1 no llegó a aplicarse nunca; esto lo
 sustituye por un borrado, a petición del propietario.
@@ -51,6 +50,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -89,7 +89,7 @@ class Decision:
     desactualizada: bool = False
 
 
-def decidir(fila: dict[str, Any]) -> Decision:
+def decidir(fila: Mapping[str, Any]) -> Decision:
     """La decisión de la purga para una fila. Pura: no toca la base de datos."""
     senal = senal_tecnologica(fila.get("titulo"), fila.get("cpv"))
     if not senal.admitida:

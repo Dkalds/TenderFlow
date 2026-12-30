@@ -40,8 +40,8 @@ def main() -> None:
         sys.stderr.reconfigure(encoding="utf-8")  # en Windows sería cp1252 y rompe los acentos
     print(
         f"Edición bloqueada: `{ruta.name}` ya está en origin/master y las migraciones son "
-        "append-only (AGENTS.md §3.3). Creá una revisión nueva de Alembic, con el OK del "
-        "usuario (§6).",
+        "append-only (AGENTS.md §3.3). Creá una revisión nueva de Alembic con las "
+        "condiciones de §6.",
         file=sys.stderr,
     )
     sys.exit(2)

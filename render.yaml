@@ -578,9 +578,9 @@ services:
     name: tenderflow-grafana
     runtime: image
     image:
-      # Misma versión que `docker-compose.yml` (11.6.x). Esta línea no la ve
+      # Misma versión que `docker-compose.yml` (13.4.x). Esta línea no la ve
       # Renovate (no hay manager para `render.yaml`): subirla a la vez que el compose.
-      url: docker.io/grafana/grafana-oss:11.6.5
+      url: docker.io/grafana/grafana:13.4.1
     plan: starter
     region: frankfurt
     healthCheckPath: /api/health

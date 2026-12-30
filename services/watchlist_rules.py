@@ -482,7 +482,7 @@ def _hoy(hoy_iso: str | None) -> date:
     usen EXACTAMENTE el mismo día aunque la pasada cruce la medianoche.
     """
     if hoy_iso:
-        return date.fromisoformat(hoy_iso[:10])
+        return datetime.fromisoformat(hoy_iso).date()
     return hoy_peninsular()
 
 

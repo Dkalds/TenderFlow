@@ -50,7 +50,7 @@ def verify_chain(cadena: str = "general") -> int:
         close_pool()
 
     valid = result.get("valid")
-    checked = int(result.get("checked") or 0)
+    checked = result.get("checked") or 0
     error = result.get("error")
 
     print()

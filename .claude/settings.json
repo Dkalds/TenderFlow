@@ -24,18 +24,13 @@
     "animation-vocabulary": "name-only",
     "apple-design": "name-only",
     "bash-defensive-patterns": "name-only",
-    "deploy-to-vercel": "user-invocable-only",
     "error-discovery": "name-only",
     "eval-audit": "name-only",
-    "fastapi-python": "user-invocable-only",
     "find-animation-opportunities": "name-only",
-    "find-skills": "user-invocable-only",
     "pandas-pro": "name-only",
     "python-patterns": "name-only",
-    "python-testing-patterns": "user-invocable-only",
     "scikit-learn": "name-only",
     "security-audit": "name-only",
-    "upstash-cli": "user-invocable-only",
     "vercel-composition-patterns": "name-only"
   },
   "permissions": {

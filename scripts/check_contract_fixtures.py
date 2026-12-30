@@ -183,9 +183,8 @@ def _esquema_de(
     else:
         contenido = (operacion.get("responses") or {}).get(estado, {}).get("content", {})
     json_ = contenido.get("application/json")
-    if isinstance(json_, dict) and isinstance(json_.get("schema"), dict):
-        return json_["schema"]
-    return None
+    esquema = json_.get("schema") if isinstance(json_, dict) else None
+    return esquema if isinstance(esquema, dict) else None
 
 
 def _exportar_openapi() -> Path:

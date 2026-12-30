@@ -10,8 +10,6 @@ implementación ya ejecutado se borra; queda en el historial de git.
 - [2026-10-plan-foco-piloto.md](2026-10-plan-foco-piloto.md) — del piloto al uso:
   que llegue, que sea verdad y menos superficie. Su D50 (no añadir superficie
   fuera del ciclo central) está revocada desde el 2026-11-02.
-- [2026-09-indices-busqueda-propuestos.md](2026-09-indices-busqueda-propuestos.md) —
-  índices para la búsqueda `q` y el filtro de tecnología (`v142`, `v143`).
 - [2026-09-spike-planes-anuales-placsp.md](2026-09-spike-planes-anuales-placsp.md) —
   spike T5: si PLACSP publica los planes anuales de contratación.
 

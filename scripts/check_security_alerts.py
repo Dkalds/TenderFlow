@@ -40,6 +40,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -55,7 +56,7 @@ SLA_DIAS: dict[str, int | None] = {
 _MANIFIESTOS_VIVOS = ("requirements.txt", "requirements.in", "pyproject.toml")
 
 
-def _alertas() -> list[dict] | None:
+def _alertas() -> list[dict[str, Any]] | None:
     """Avisos abiertos, o ``None`` si `gh` no está disponible."""
     # Ruta absoluta: ruff S607 no admite rutas parciales, mismo criterio que
     # `scripts/run_mutation_sample.py::_mutmut_bin`.

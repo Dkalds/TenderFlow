@@ -75,6 +75,7 @@ COLUMNA_FECHA: dict[str, str] = {
     "email_supresiones": "updated_at",
     "email_eventos": "created_at",
     "domain_events": "created_at",
+    "pending_digests": "matched_at",
     # Por la fecha en que el job terminó, no por la de encolado.
     "jobs": "updated_at",
 }
@@ -224,6 +225,12 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "RETENTION_DOMAIN_EVENTS_DAYS",
         "Outbox de eventos. Solo los **ya despachados**: uno pendiente es trabajo por "
         "hacer. El payload puede nombrar a quien originó el evento.",
+    ),
+    ReglaRetencion(
+        "pending_digests",
+        "RETENTION_EMAIL_EVENTOS_DAYS",
+        "Avisos por correo. Solo los **ya enviados**: llevan la dirección de quien "
+        "los recibió, y hasta que caducan evitan repetir el mismo aviso.",
     ),
     # Mismo ajuste que `extraction_runs` y no uno propio: es la misma clase de
     # dato (diagnóstico de ejecuciones) y la vista Ejecuciones de Ops mira 90
@@ -380,6 +387,7 @@ def run_retention(
             ("email_supresiones", _plazo("email_supresiones")),
             ("email_eventos", _plazo("email_eventos")),
             ("domain_events", _plazo("domain_events")),
+            ("pending_digests", _plazo("pending_digests")),
             ("jobs", _plazo("jobs")),
         )
     ]

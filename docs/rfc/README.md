@@ -2,25 +2,22 @@
 
 Todos los RFCs siguen esta estructura.
 
-> **Sobre los roles de agente (corregido el 2026-09-03).** Este README decía que
-> «el agente **architect** es responsable de producirlos», y la plantilla de
-> abajo sigue admitiendo `author: agent:architect`. Ese esquema multi-rol
-> (orchestrator, architect, coder, test_engineer, reviewer, security_triage) se
-> **retiró el 2026-07-30** junto con la denylist por rol que lo sostenía: hoy no
-> hay roles, hay agentes que siguen `AGENTS.md`. El campo `author` se conserva
-> por compatibilidad con los RFCs ya escritos, pero en un RFC nuevo se pone quién lo escribió
-> de verdad. Quién produce un RFC y cuándo hace falta está en `AGENTS.md` §5, no
-> aquí.
+Quién produce un RFC y cuándo hace falta está en `AGENTS.md` §5.
 
 ## Índice
 
-Los RFC anteriores a 2026-09, como los que el código cita por id (`20260611-1`,
-`20260611-2`, `ux-…`), se borraron el 2026-12-30 y se leen en
-[el último commit que los tenía](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs/rfc).
+Un RFC implementado se borra cuando ya nadie lo necesita para entender el código:
+lo que decidió vive en el código, en un ADR o en el runbook. Los que el código
+todavía cita por fecha o número (`20260611-1`, `RFC 2026-09-26`…) y no están en la
+tabla se leen en el historial:
+
+```bash
+git log --diff-filter=D --name-only --format=%h -- docs/rfc
+```
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**20 RFC**, de los cuales **9** siguen abiertos. `draft` 4 · `implemented` 11 · `partially-implemented` 4 · `review` 1.
+**14 RFC**, de los cuales **9** siguen abiertos. `draft` 4 · `implemented` 5 · `partially-implemented` 4 · `review` 1.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -45,12 +42,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Retirada de los endpoints antiguos de seguimiento (favoritos, empresas vigiladas y descartes) en favor de `/follows`](2026-09-19-rfc-retirada-endpoints-watchlist.md) | `draft` | 2026-09-19 | — |
 | [Acotar el `offset` de `/publico` y paginar el sitemap por cursor](2026-11-06-rfc-offset-publico.md) | `draft` | 2026-11-06 | — |
 | [Lo que la convención de la API dejó congelado: sobres de paginación, `type` de error por condición e idioma de las rutas](2026-11-08-rfc-convencion-api-lo-incompatible.md) | `draft` | 2026-11-08 | — |
-| [Enlaces firmados sin sesión para el calendario ICS y la baja de correos](2026-09-02-rfc-enlaces-firmados-sin-sesion.md) | `implemented` | 2026-09-02 | `shared/signing.py` firma con `kid` rotable; `api/routes/exports.py` sirve `GET /exports/calendario.ics` con enlace firmado (`_PREFIJO_FIRMA_CALENDARIO`) además de la cabecera, y `services/email_digest.py` firma el `user_key` del enlace de baja. Verificado contra el árbol el 2026-09-06 (O0.7b del plan de arquitectura v2): el criterio es que el código exista, no que el PR figure mergeado. |
-| [Retirada de los tres endpoints de export asíncrono y de su almacén en memoria](2026-09-03-rfc-retirada-exports-asincronos.md) | `implemented` | 2026-09-03 | `api/routes/exports.py` ya no declara `POST /exports` ni `GET` o `DELETE /exports/{job_id}`, y `tests/test_export_openapi.py` fija que `/api/v1/exports` y `/api/v1/exports/{job_id}` no están en el esquema. El sustituto, `GET /exports/download?format=pdf`, anuncia `application/pdf` en su 200. Retirada entregada en #265 (`88d7c7c0`, 2026-09-04); deprecación previa en `9207bde9` (2026-07-28). |
-| [Dos cambios incompatibles del contrato - el sobre de /me/keys y el tope universal de paginacion](2026-09-08-rfc-cambios-incompatibles-me-keys-y-max-page-limit.md) | `implemented` | 2026-09-08 | `api/routes/me.py::MyApiKeysResult` (sobre con `tier`), `shared/dto.py::MAX_PAGE_LIMIT` y su adopcion en `api/routes/admin_users.py` y `api/routes/competitive.py`. El detector de `scripts/check_api_breaking.py` los lista en la PR #288, que es donde esta RFC se enlaza con la etiqueta `api-breaking`. |
-| [Sacar la inferencia de scikit-learn del proceso HTTP — destino de /explain y de /analytics/clusters](2026-09-18-rfc-explain-fuera-del-proceso-api.md) | `implemented` | 2026-09-18 | 2026-12-28: `/explain` y `/analytics/clusters` se retiraron; §1 y §3 no se implementan |
-| [Purga de las licitaciones de PSCP sin señal tecnológica y puerta de ingesta endurecida](2026-09-26-rfc-purga-pscp-sin-tecnologia.md) | `implemented` | 2026-09-26 | Purga y reingesta ejecutadas: scripts/purgar_pscp_sin_tecnologia.py, db/repositories/purga_licitaciones.py y la operación purga-pscp de .github/workflows/operaciones-datos.yml; balance en la sección Balance. |
-| [Quitar el segundo factor exige un código (`DELETE /auth/totp` con `code` requerido)](2026-10-15-rfc-baja-totp-con-codigo.md) | `implemented` | 2026-10-15 | api/routes/auth.py::remove_totp, tests/test_escenario_cuenta_y_acceso.py (CU-25) |
 | [Alta con correo y contraseña para quien tiene el acceso concedido](2026-10-21-rfc-alta-con-contrasena-tras-concesion.md) | `implemented` | 2026-10-21 | Revisión `v154_verificacion_email`, `db/email_verification.py`, `services/email_verification.py`, `POST /auth/register` (modo cerrado), `POST /auth/verify-email` y la comprobación de `POST /auth/login` en `api/routes/auth.py`; página `web/src/app/verificar-correo/`. Criterios en `tests/test_auth_alta_cerrada.py` y el recorrido CU-31 en `tests/test_escenario_alta_tras_concesion.py`. Pendiente fuera del código: las credenciales de correo en Render (§7). Revisado el 2026-12-27: la contraseña se elige al abrir el enlace, no en el alta. |
 | [Claves de API de la organización: una integración del equipo no depende de quien la montó](2026-12-26-rfc-claves-de-organizacion.md) | `implemented` | 2026-12-26 | api/routes/organization_api_keys.py, api/scopes.py (ScopeDeOrganizacion), shared/tenant_context.py (limitar_a_organizacion), db/repositories/api_keys.py (traspasar_claves_de_organizacion), tests/test_escenario_claves_de_organizacion.py |
 | [La solicitud de un correo corporativo se concede sola, solo a esa dirección](2026-12-26-rfc-conceder-acceso-automatico.md) | `implemented` | 2026-12-26 | services/concesion_automatica.py, db/access_grants.py (resolver_por_regla), v216_access_grants_regla, tests/test_concesion_automatica.py, tests/test_escenario_acceso_automatico.py |
@@ -81,7 +72,7 @@ Donde `NNN` es el número de issue de GitHub con padding a 3 dígitos (ej: `042-
 rfc: NNN
 title: <título descriptivo>
 issue: <URL del issue de GitHub>
-author: <agent:architect | human:nombre>
+author: <quién lo escribió>
 date: YYYY-MM-DD
 status: draft | review | approved | rejected | superseded | implemented | partially-implemented | obsolete
 supersedes: <RFC anterior si aplica>
@@ -131,36 +122,30 @@ supersedes: <RFC anterior si aplica>
 
 ## Notas de review
 
-<Comentarios del reviewer y security_triage durante la etapa agent:rfc-review.
-Formato: `YYYY-MM-DDTHH:MMZ agent:reviewer — <comentario>`>
+<Qué se objetó y cómo se resolvió, con fecha.>
 ```
 
 ---
 
 ## Estados del ciclo de vida
 
-| Status | Label de issue | Significado |
-|---|---|---|
-| `draft` | `agent:rfc-draft` | Generado por architect, pendiente de review |
-| `review` | `agent:rfc-review` | Bajo revisión de reviewer + test_engineer |
-| `approved` | `agent:rfc-approved` | Listo para que el coder implemente |
-| `rejected` | — | Descartado con justificación |
-| `superseded` | — | La decisión se mudó a otro documento vivo —otro RFC o un ADR— que se cita en `superseded_by` |
-| `implemented` | — | Implementado y verificado en código (todos los acceptance criteria cumplidos) |
-| `partially-implemented` | — | Criterio/bug central implementado y verificado; criterios secundarios diferidos (ver notas de review) |
-| `obsolete` | — | Ya no aplica (problema desaparecido o resuelto por otra vía) |
+| Status | Significado |
+|---|---|
+| `draft` | Borrador, sin acordar |
+| `review` | Esperando una decisión |
+| `approved` | Acordado; se puede implementar |
+| `rejected` | Descartado con justificación |
+| `superseded` | La decisión se mudó a otro documento vivo —otro RFC o un ADR— que se cita en `superseded_by` |
+| `implemented` | Implementado y verificado en código (todos los acceptance criteria cumplidos) |
+| `partially-implemented` | Criterio/bug central implementado y verificado; criterios secundarios diferidos (ver notas de review) |
+| `obsolete` | Ya no aplica (problema desaparecido o resuelto por otra vía) |
 
 ---
 
 ## Qué significa `implemented` (criterio explícito)
 
 **Un RFC pasa a `implemented` cuando el código existe en el árbol, no cuando su
-PR aparece mergeado.** Son cosas distintas y confundirlas es lo que dejó los RFC
-de la tabla de abajo con el `status` que tenían el día que se escribieron, aunque
-su código llevara semanas o meses en `master`: el retrofit de PLACSP entró el
-2026-07-05 (`1b1a759`) y el guardarraíl del meta-RFC de integridad analítica pasó
-a bloqueante el 2026-07-28 (`3ed8b7f`); los dos seguían en `accepted`/`draft` el
-2026-09-06. El PR se mergea, se revierte a medias, se renombra el módulo o el
+PR aparece mergeado.** El PR se mergea, se revierte a medias, se renombra el módulo o el
 trabajo entra por otra rama, y el front matter se queda donde estaba porque nadie
 lo mira al cerrar el PR.
 
@@ -179,29 +164,3 @@ que los ficheros o superficies que el RFC ataca **ya no existen**, con el comand
 que lo demuestra en `obsolete_reason`. Y `superseded` cuando la decisión se mudó a
 otro documento vivo (típicamente un ADR), citándolo en `superseded_by` como wikilink
 entre comillas: `superseded_by: "[[ADR-016-destino-persistencia-supabase]]"`.
-
-No hay índice de estados mantenido a mano en este README: el front matter de cada
-fichero es la fuente. Para listar los que siguen abiertos:
-
-```sh
-grep -lE "^status: (draft|review|approved) *$" docs/rfc/*.md
-```
-
-El `$` no es cosmético: sin él la plantilla de este mismo README —cuya línea
-`status:` enumera los ocho estados posibles— sale en la lista como si fuera un
-RFC abierto.
-
----
-
-## Reconciliación del 2026-09-06
-
-Barrido del hecho 25 del plan de arquitectura 2026-09 v2
-(ítem O0.7b). Se comprobó en el árbol cada RFC antes de tocar su `status`; la
-evidencia concreta está en el front matter de cada fichero.
-
-| RFC | Estado | Comprobado en el código |
-|---|---|---|
-| [242-acceso-oauth-dinamico](242-acceso-oauth-dinamico.md) | `implemented` | `v95_access_grants`, `db/access_grants.py`, rutas `/grants` de `api/routes/admin_solicitudes.py` |
-| [243-recuperacion-contrasena-local](243-recuperacion-contrasena-local.md) | `implemented` | `v96_password_reset_tokens`, `/password-reset/{request,confirm}` en `api/routes/auth.py` |
-| [2026-09-02-rfc-enlaces-firmados-sin-sesion](2026-09-02-rfc-enlaces-firmados-sin-sesion.md) | `implemented` | `shared/signing.py` (con `kid`), enlace firmado del ICS en `api/routes/exports.py`, baja firmada en `services/email_digest.py` |
-| [2026-09-06-rfc-retirada-endpoints-analitica](2026-09-06-rfc-retirada-endpoints-analitica.md) | `approved` | Retirada anunciada de D19; efectiva el 2026-12-04, movida al 2027-01-15 por la ventana de 90 días (addendum del 2026-10-23). Las cuatro operaciones ya salen `deprecated` en el OpenAPI |

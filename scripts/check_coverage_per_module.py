@@ -20,15 +20,17 @@ from pathlib import Path
 from typing import Any
 
 # ── Umbrales por módulo (prefijo de ruta) ────────────────────────────────
+# Unos tres puntos por debajo de lo medido en CI: caben los vaivenes de una
+# refactorización, no que un módulo se quede sin tests. Solo suben.
 MODULE_THRESHOLDS: dict[str, int] = {
-    "scraper/": 75,
-    "db/": 70,
-    "shared/": 80,
-    "config/": 80,
-    "services/": 70,
-    "scheduler/": 60,
-    "api/": 65,
-    "observability/": 55,
+    "scraper/": 89,
+    "db/": 93,
+    "shared/": 93,
+    "config/": 94,
+    "services/": 93,
+    "scheduler/": 90,
+    "api/": 91,
+    "observability/": 93,
 }
 
 # Módulos excluidos del chequeo (utilidades generadas, migrations, etc.)
@@ -87,11 +89,11 @@ def check(coverage_file: Path) -> int:
 
     for prefix in sorted(MODULE_THRESHOLDS):
         threshold = MODULE_THRESHOLDS[prefix]
-        stats = by_prefix.get(prefix)
-        if stats is None:
+        modulo = by_prefix.get(prefix)
+        if modulo is None:
             print(f"{prefix:<35} {'N/A':>9}  {threshold:>5}%  {'⚠ sin datos':>10}")
             continue
-        pct = _pct(stats["covered"], stats["total"])
+        pct = _pct(modulo["covered"], modulo["total"])
         status = "✅ OK" if pct >= threshold else "❌ FAIL"
         print(f"{prefix:<35} {pct:>8.1f}%  {threshold:>5}%  {status:>8}")
         if pct < threshold:

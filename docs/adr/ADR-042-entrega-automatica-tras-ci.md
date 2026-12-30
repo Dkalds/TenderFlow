@@ -7,7 +7,7 @@ deciders: "Daniel Kalitovics"
 supersedes: "[[ADR-041-plano-de-datos-corre-la-generacion-de-la-bd]]"
 related:
   - "[[ADR-012-plano-unico-orquestacion]]"
-  - "[[ADR-036-servidor-mcp-solo-lectura]]"
+  - "[[ADR-036-acceso-interno-por-mcp]]"
   - "[[ADR-041-plano-de-datos-corre-la-generacion-de-la-bd]]"
 tags: [adr]
 ---
@@ -25,6 +25,9 @@ tags: [adr]
   `scripts/esperar_plano_de_datos.py`,
   `scripts/avisar_entrega.py`, y las entradas `workflow_call` de `migrate.yml` y
   `deploy.yml`.
+- **Revisión (2026-12-30):** «una persona» incluye a una sesión de Claude Code que
+  cumple las condiciones de AGENTS.md §6 para una migración no aditiva. La entrega
+  automática no cambia: sigue parándose ante ella.
 
 ---
 
