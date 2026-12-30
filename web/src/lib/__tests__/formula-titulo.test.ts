@@ -13,6 +13,8 @@ describe("separarFormula", () => {
     ["Constituye el objeto del contrato el ", "concurso de proyectos para la nueva biblioteca"],
     ["Es objeto principal de la presente licitación el ", "acuerdo marco de suministro de portátiles"],
     ["Es objeto del procedimiento de licitación la contratación del ", "servicio de mantenimiento de servidores"],
+    ["Es objeto del contrato administrativo especial la prestación del ", "servicio de cafetería"],
+    ["Es objeto del procedimiento de contratación pública el ", "suministro de portátiles"],
     ["Es objeto del expediente de contratación el ", "suministro de licencias de ofimática"],
     ["Constituye el objeto del contrato administrativo la prestación del ", "servicio de soporte a usuarios"],
     ["La presente licitación tiene por objeto la contratación del ", "servicio de gestión de Redes Sociales"],
