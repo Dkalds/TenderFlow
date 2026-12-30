@@ -27,9 +27,9 @@ Los síntomas se parecen y las acciones no. Diagnosticar primero, en este orden:
 ```bash
 # 1. ¿Responde la API y con qué schema?
 curl -s https://<api>/api/v1/health/ready | python -m json.tool
-#    - "schema": "ok"        → código y base alineados
-#    - "schema": "behind"    → falta migrar (no es un desastre: §5)
-#    - "schema": "ahead"     → el código desplegado es más viejo que la base (rollback de deploy, §4)
+#    - "schema_revision": "ok…"     → código y base alineados
+#    - "schema_revision": "behind…" → falta migrar (no es un desastre: §5)
+#    - "schema_revision": "ahead…"  → el código desplegado es más viejo que la base (rollback de deploy, §4)
 #    - sin respuesta         → servicio caído (§4) o base inaccesible (§2)
 
 # 2. ¿Responde la base?
@@ -218,7 +218,7 @@ DATABASE_URL="$DATABASE_ADMIN_URL" ENV=prod APP_PROFILE=scraper python -m alembi
 # ventana: comprobar en Supabase → Database → Backups que hay copia reciente, y después
 gh workflow run migrate.yml
 # verificar
-curl -s https://<api>/api/v1/health/ready | grep -o '"schema": *"[a-z]*"'
+curl -s https://<api>/api/v1/health/ready | grep -o '"schema_revision":"[^"]*"'
 ```
 
 Si faltan muchas revisiones (producción llegó a ir 30 por detrás en
