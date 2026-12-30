@@ -163,9 +163,11 @@ class WatchlistRuleBody(BaseModel):
     cierre_hasta: date | None = Field(
         default=None, description="Último día en que puede acabar el plazo, incluido."
     )
-    ccaas: list[str] = Field(default_factory=list, max_length=19)
+    # Los topes de `OrganizationSettings`: la alerta por defecto copia esas listas,
+    # y con uno menor no se podría pausar ni editar.
+    ccaas: list[str] = Field(default_factory=list, max_length=25)
     provincias: list[str] = Field(default_factory=list, max_length=52)
-    cpvs: list[str] = Field(default_factory=list, max_length=20)
+    cpvs: list[str] = Field(default_factory=list, max_length=50)
     tecnologias: list[str] = Field(default_factory=list, max_length=20)
     excluir_organos: list[str] = Field(default_factory=list, max_length=20)
     excluir_cpvs: list[str] = Field(default_factory=list, max_length=20)

@@ -58,6 +58,17 @@ def test_la_regla_filtra_por_todo_lo_declarado(
     ) == esperado
 
 
+def test_con_el_ambito_al_maximo_se_puede_pausar_y_editar() -> None:
+    """El PUT manda la regla entera: con un tope menor que el del ámbito daba 422."""
+    from api.routes.watchlist_rules import WatchlistRuleBody
+
+    cpvs = [str(n) for n in range(10, 60)]
+    ccaas = [f"Comunidad {n}" for n in range(25)]
+    (regla,) = _reglas(tecnologias=["SAP"], cpvs=cpvs, ccaas=ccaas)
+    cuerpo = WatchlistRuleBody(**regla.model_dump(include=set(WatchlistRuleBody.model_fields)))
+    assert (cuerpo.cpvs, cuerpo.ccaas) == (cpvs, ccaas)
+
+
 def test_como_mucho_cinco_reglas_en_el_orden_guardado() -> None:
     tecnologias = ["SAP", "ORACLE", "MICROSOFT", "SALESFORCE", "SERVICENOW", "WORKDAY", "IBM"]
     assert mod.MAX_REGLAS_POR_DEFECTO == 5

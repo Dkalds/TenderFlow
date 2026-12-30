@@ -3,8 +3,8 @@
 Cargar `impeccable` no es hacer su revisión: el PR #647 llegó con UI nueva
 revisada solo en código. Cuando el comando es `git commit` o `gh pr create` y
 el cambio toca `web/src/`, este hook avisa —sin bloquear— de que mirar las
-pantallas renderizadas (o la vista previa de Vercel del PR) es parte del
-cambio, y de que si no se hizo hay que decirlo antes de seguir.
+pantallas renderizadas es parte del cambio, y de que si no se hizo hay que
+decirlo antes de seguir.
 """
 
 import json
@@ -28,9 +28,9 @@ _ENTREGA = re.compile(
 
 AVISO = (
     "Este cambio toca web/src/ ({ficheros}). La revisión visual de `impeccable` "
-    "—mirar las pantallas renderizadas en la vista previa local o en la de "
-    "Vercel del PR— es parte del cambio, no un extra. Si no se ha hecho, decíselo "
-    "al usuario antes de commitear o abrir el PR, y anotalo en la descripción."
+    "—mirar las pantallas renderizadas en local— es parte del cambio, no un extra. "
+    "Si no se ha hecho, decíselo al usuario antes de commitear o abrir el PR, y "
+    "anotalo en la descripción."
 )
 
 
