@@ -46,8 +46,10 @@ contratos a fichas que todavía mezclan empresas.
   reintenta otra noche, una vez.
 - Hay un tope por noche, también si se relanza el mismo día.
 - Todo lo que cambia queda 30 días en `diario_reparaciones`. *Run workflow* con
-  `deshacer` lo revierte, respeta lo que alguien cambió después y no repara más. Si
-  el run se corta por tiempo, repetilo: sigue por donde iba.
+  `deshacer` lo revierte, también lo de versiones anteriores, y no repara más. Funciona
+  con `REPROCESOS_ENABLED=false`. Las fichas que cambiaron después se quedan como están.
+  Si el run se corta por tiempo, repetilo: sigue por donde iba. Un run en rojo con
+  `reparacion_nada_que_deshacer` es que no había nada, o ya pasaron los 30 días.
 
 **Si llega «Reparación de datos descartada»**, los datos están como antes. Los
 eventos `reparacion_lote_fallido` del log dicen qué comprobación falló; necesita

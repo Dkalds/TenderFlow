@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 30 | 262 | 43 |
-| **Total** | **121** | **1185** | **260** |
+| Otras | 30 | 263 | 43 |
+| **Total** | **121** | **1186** | **260** |
 
 ## Licitaciones y fuente
 
@@ -1910,6 +1910,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, organo_norm)`
 | `despues` | `jsonb` | sí |
 | `registrado_at` | `timestamp with time zone` | no |
 | `deshecho_at` | `timestamp with time zone` | sí |
+| `conservado` | `boolean` | no |
 
 Claves: `PRIMARY KEY (id)`
 

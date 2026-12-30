@@ -49,8 +49,10 @@ Una reparación masiva corre sola en la pasada nocturna, sin OK previo, si va po
    y solo se aparta la culpable, con otro intento otra noche.
 4. **Tope por noche** (3.000 fichas en la de empresas), para que un defecto que se
    vea al día siguiente alcance a una parte.
-5. **Vuelta atrás.** `deshacer` devuelve cada fila a como estaba. Lo que alguien
-   cambió después se queda como lo dejó.
+5. **Vuelta atrás.** `deshacer` devuelve cada fila a como estaba, sea cual sea la
+   versión que la cambió. Una ficha que cambió después (alguien la corrigió, la
+   ingesta le puso su NIF) se queda entera como está, con las que intercambiaron
+   contratos con ella: devolverle solo una parte la mezclaría otra vez.
 
 Una que no pueda cumplirlo —porque borra algo irrecuperable o no tiene cómo
 comprobarse— sigue necesitando el OK, y un RFC si el borrado es irreversible

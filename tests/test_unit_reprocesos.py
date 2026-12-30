@@ -100,6 +100,15 @@ def test_el_workflow_deshace_solo_lo_que_guarda_un_diario() -> None:
     assert "exit 0" in paso["run"][deshacer:reparar]
 
 
+def test_apagar_los_reprocesos_no_impide_deshacer() -> None:
+    """Quien ve el daño los apaga primero, y entonces tiene que poder revertirlo."""
+    jobs = _doc("reprocesos.yml")["jobs"]
+    assert jobs["puerta"]["if"] == "vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer"
+    # Apagados o no, la pasada que deshace no relee meses: volvería a enlazar empresas.
+    (relectura,) = [s for s in jobs["reprocesos"]["steps"] if "dlq_retry" in str(s.get("run", ""))]
+    assert "!inputs.deshacer" in relectura["if"]
+
+
 def test_una_reparacion_protegida_lleva_la_version_de_su_reproceso() -> None:
     versiones = {r.nombre: r.version for r in reprocesos.REPROCESOS}
     for nombre, protegida in reprocesos.protegidas().items():

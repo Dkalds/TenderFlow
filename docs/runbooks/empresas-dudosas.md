@@ -80,8 +80,12 @@ comprobación, con sus intentos; con dos, se quedan como estaban y las cuenta el
 informe mensual. `descartada` quiere decir que fallaron los dos ensayos.
 
 **Deshacerla.** *Run workflow* de `reprocesos.yml` con `deshacer: separar-empresas`,
-dentro de los 30 días que dura el diario. Lo que alguien haya cambiado después en una
-ficha se conserva. No vuelve a separar hasta que se pida con `rehacer`.
+dentro de los 30 días que dura el diario. Una ficha que cambió después, a mano o
+porque la ingesta le puso su NIF, se queda separada, con las que salieron de ella. No
+vuelve a separar hasta que se pida con `rehacer` o suba la versión.
+
+**Lo que decidió una persona** se mueve con su nombre: si aceptó «Marcos» en una ficha
+que además mezclaba a otros, la decisión pasa a la ficha de Marcos.
 
 ## Apagarlo
 

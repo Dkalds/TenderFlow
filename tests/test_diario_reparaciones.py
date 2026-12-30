@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
+import psycopg
 import pytest
 
+from db import diario_reparaciones
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.diario_reparaciones import Deshecho, activar, cambios, deshacer
@@ -223,6 +226,49 @@ def test_una_fila_corregida_despues_no_se_deshace_a_medias() -> None:
     assert filas("SELECT nombre_canonico, nif_canonico FROM empresas") == [
         ("Corregida a mano", "X1")
     ]
+
+
+def test_un_deshacer_cortado_recuerda_lo_que_ya_dejo_como_estaba() -> None:
+    with connect() as c:
+        a = create_empresa(c, nombre_canonico="A")
+    with connect() as c:
+        activar(c, CORRIDA)
+        c.execute("UPDATE empresas SET nif_canonico = 'X1'")
+    with connect() as c:
+        activar(c, CORRIDA)
+        renombrar(c, a, "mal")
+    with connect() as c:
+        renombrar(c, a, "Corregida a mano")
+
+    with connect() as c:
+        condicion = diario_reparaciones._apuntan_a_empresas(c)
+    # La segunda transacción no llega a empezar.
+    corte = [condicion, psycopg.OperationalError("corte")]
+    with (
+        patch.object(diario_reparaciones, "_apuntan_a_empresas", side_effect=corte),
+        pytest.raises(psycopg.OperationalError),
+    ):
+        deshacer(CORRIDA)
+
+    assert deshacer(CORRIDA) == Deshecho(revertidas=0, conservadas=1)
+    assert filas("SELECT nombre_canonico, nif_canonico FROM empresas") == [
+        ("Corregida a mano", "X1")
+    ]
+
+
+def test_un_contrato_movido_a_mano_no_frena_al_resto_de_su_ficha() -> None:
+    with connect() as c:
+        a, b = (create_empresa(c, nombre_canonico=n) for n in ("A", "B"))
+    adjudicada("LIC-1", a)
+    adjudicada("LIC-2", a)
+    with connect() as c:
+        activar(c, CORRIDA)
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (b,))
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET empresa_id = NULL WHERE licitacion_id = 'LIC-1'")
+
+    assert deshacer(CORRIDA) == Deshecho(revertidas=1, conservadas=1)
+    assert filas("SELECT empresa_id FROM adjudicaciones ORDER BY licitacion_id") == [(None,), (a,)]
 
 
 def test_no_borra_una_empresa_creada_que_alguien_ya_sigue() -> None:

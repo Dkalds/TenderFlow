@@ -613,6 +613,9 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging()
     if args.deshacer:
         hecho = protegidas()[args.deshacer].deshacer()
+        if not hecho.revertidas and not hecho.conservadas:
+            log.error("reparacion_nada_que_deshacer", reparacion=args.deshacer)
+            return 1
         log.info(
             "reparacion_deshecha",
             reparacion=args.deshacer,

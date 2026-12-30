@@ -90,6 +90,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
         ),
         sa.Column("deshecho_at", sa.TIMESTAMP(timezone=True), nullable=True),
+        sa.Column("conservado", sa.Boolean, nullable=False, server_default=sa.text("false")),
         sa.CheckConstraint("op IN ('I', 'U', 'D')", name="ck_diario_reparaciones_op"),
     )
     op.create_index("idx_diario_reparaciones_corrida", _TABLA, ["corrida", "id"])

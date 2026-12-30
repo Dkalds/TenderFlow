@@ -6,6 +6,7 @@ fichas que mezclaron empresas. Todos los nombres y NIF son inventados.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
@@ -354,6 +355,64 @@ def test_deshacer_la_separacion_devuelve_las_fichas_y_no_se_repite() -> None:
     assert pendientes() == [mezclada]
     noches_de_reprocesos(3)
     assert pendientes() == [mezclada]
+
+
+def otra_mezcla() -> int:
+    """Otra ficha mezclada, sin nada en común con la primera."""
+    adjudicar("M1", ("Nora Modelo Ensayo", "***9999**"))
+    adjudicar("M2", ("Bruno Patrón Muestra", "***9999**"))
+    otra = ficha("Nora Modelo Ensayo", "NORA MODELO ENSAYO", "***9999**")
+    with connect() as c:
+        add_alias(c, otra, "BRUNO PATRON MUESTRA", nif_variante="***9999**", fuente="test")
+        c.execute(
+            "UPDATE adjudicaciones SET empresa_id = %s WHERE licitacion_id IN ('M1', 'M2')", (otra,)
+        )
+    return otra
+
+
+@pytest.mark.parametrize("quien", ["ingesta", "persona"])
+def test_deshacer_no_vuelve_a_mezclar_una_ficha_que_ya_tiene_su_nif(quien: str) -> None:
+    """Con un NIF de verdad, la mezcla ya no la encontraría ninguna pasada."""
+    mezclada, otra = mezcla(), otra_mezcla()
+    noches_de_reprocesos(3)
+    if quien == "ingesta":
+        adjudicar("L9", (LUCIA, DNI))
+        resolve_unlinked_adjudicaciones()
+        assert empresa_de("L9") == mezclada
+    else:
+        with connect() as c:
+            c.execute(
+                "UPDATE empresas SET nif_canonico = %s WHERE empresa_id = %s", (DNI, mezclada)
+            )
+    suyo = (
+        "SELECT a.licitacion_id, e.* FROM adjudicaciones a JOIN empresas e USING (empresa_id) "
+        "WHERE a.licitacion_id LIKE 'L%%' ORDER BY 1",
+        "SELECT * FROM empresa_aliases WHERE empresa_id IN (SELECT empresa_id FROM adjudicaciones "
+        "WHERE licitacion_id LIKE 'L%%') ORDER BY id",
+    )
+    antes = [filas(sql) for sql in suyo]
+
+    assert main(["--deshacer", "separar-empresas"]) == 0
+
+    assert [filas(sql) for sql in suyo] == antes
+    assert nif_canonico(mezclada) == DNI
+    # Lo que nadie tocó sí vuelve atrás.
+    assert empresa_de("M1") == empresa_de("M2") == otra
+    assert pendientes() == [otra]
+
+
+def test_deshacer_alcanza_lo_que_hizo_una_version_anterior() -> None:
+    mezclada = mezcla()
+    noches_de_reprocesos(3)
+    subida = tuple(
+        replace(r, version=r.version + 1) if r.nombre == "separar-empresas" else r
+        for r in REPROCESOS
+    )
+    with patch("scheduler.reprocesos.REPROCESOS", subida):
+        assert main(["--deshacer", "separar-empresas"]) == 0
+        assert empresa_de("L3") == mezclada
+        # Sin nada que deshacer no puede acabar en verde: parecería que lo hizo.
+        assert main(["--deshacer", "separar-empresas"]) == 1
 
 
 def envejecer_la_cola(dias: int) -> None:

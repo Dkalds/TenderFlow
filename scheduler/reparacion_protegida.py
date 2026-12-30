@@ -231,15 +231,13 @@ class Protegida:
         return Avance(_EN_CURSO, terminado=False, pausa=True)
 
     def deshacer(self) -> Deshecho:
-        """Deshace todas sus pasadas, de la última a la primera, y la descarta."""
+        """Deshace todas sus versiones y pasadas, y descarta la que esté en curso."""
         estado = self.estado()
-        if estado is None:
-            return Deshecho(0, 0)
-        # Antes de deshacer: si se corta a mitad, la noche siguiente no sigue reparando.
-        estado.descartada = True
-        _guardar(self.clave, estado)
-        partes = [deshacer(self._corrida(n)) for n in range(estado.pasada, 0, -1)]
-        return Deshecho(sum(p.revertidas for p in partes), sum(p.conservadas for p in partes))
+        if estado is not None:
+            # Antes de deshacer: si se corta a mitad, la noche siguiente no sigue reparando.
+            estado.descartada = True
+            _guardar(self.clave, estado)
+        return deshacer(self.nombre)
 
 
 def _hoy() -> str:

@@ -8,7 +8,7 @@ usa para comprobar cada lote antes de confirmarlo y para deshacer los ya hechos.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -28,12 +28,17 @@ TABLAS_PERSONALES: Final = (
     "ute_miembros",
 )
 
-#: Las tablas con trigger en ``v232``: las únicas que :func:`deshacer` escribe.
-_TABLAS: Final = (
-    *TABLAS_PERSONALES,
-    "predicciones_retencion",
-    "predicciones_retencion_historico",
-)
+#: Las tablas con trigger en ``v232``, las únicas que :func:`deshacer` escribe, y sus
+#: columnas que nombran a una empresa.
+_TABLAS: Final[dict[str, tuple[str, ...]]] = {
+    "adjudicaciones": ("empresa_id",),
+    "empresa_aliases": ("empresa_id",),
+    "empresa_review_queue": ("candidato_empresa_id", "empresa_resuelta_id"),
+    "empresas": ("empresa_id",),
+    "predicciones_retencion": ("empresa_id",),
+    "predicciones_retencion_historico": ("empresa_id",),
+    "ute_miembros": ("ute_empresa_id", "miembro_empresa_id"),
+}
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,15 @@ class Cambio:
         """Las columnas que difieren entre antes y después de una ``U``."""
         antes, despues = self.antes or {}, self.despues or {}
         return frozenset(c for c in antes | despues if antes.get(c) != despues.get(c))
+
+    def empresas(self) -> set[object]:
+        """Las empresas que nombra la fila, antes o después."""
+        nombradas = {
+            fila.get(columna)
+            for fila in (self.antes or {}, self.despues or {})
+            for columna in _TABLAS.get(self.tabla, ())
+        }
+        return nombradas - {None}
 
 
 def activar(conn: _PgConnAdapter, corrida: str) -> None:
@@ -168,58 +182,138 @@ def _intentar(
     return hecho
 
 
+class _Anotado(NamedTuple):
+    cambio: Cambio
+    clave: dict[str, object]
+    #: Tabla y clave: la fila, para reconocerla en otro cambio.
+    fila: tuple[str, str]
+
+
+def _conservado(conn: _PgConnAdapter) -> list[tuple[int, tuple[str, str], object]]:
+    """Lo que un deshacer anterior dejó como estaba: id, fila y, si lo es, su empresa."""
+    return [
+        (int(id_), (str(tabla), str(clave)), empresa)
+        for id_, tabla, clave, empresa in conn.execute(
+            "SELECT id, tabla, clave::text, "
+            "CASE WHEN tabla = 'empresas' THEN (clave->>'empresa_id')::int END "
+            "FROM diario_reparaciones WHERE conservado"
+        ).fetchall()
+    ]
+
+
+def _pasada(
+    conn: _PgConnAdapter,
+    anotados: list[_Anotado],
+    intocables: set[tuple[str, str]],
+    sin_referencias: str,
+) -> tuple[set[int], set[object]]:
+    """Revierte lo que se pueda. Devuelve sus ids y las empresas que no se dejaron."""
+    hechos: set[int] = set()
+    chocan: set[object] = set()
+    # Un borrado en cascada se anota después que el de su empresa: al revés, lo suyo
+    # toca antes que ella y espera a que haya vuelto.
+    esperan: list[_Anotado] = []
+    for anotado in anotados:
+        cambio, clave, fila = anotado
+        if fila in intocables:
+            continue
+        hecho = _intentar(conn, cambio, clave, sin_referencias)
+        if hecho is None:
+            esperan.append(anotado)
+        elif not hecho:
+            intocables.add(fila)
+            # Una creada que no se puede borrar solo se queda; no arrastra a la otra.
+            if cambio.tabla == "empresas" and cambio.op != "I":
+                chocan |= cambio.empresas()
+        else:
+            hechos.add(cambio.id)
+            if cambio.tabla == "empresas" and cambio.op == "D":
+                vueltas = {
+                    e.cambio.id
+                    for e in esperan
+                    if _intentar(conn, e.cambio, e.clave, sin_referencias)
+                }
+                hechos |= vueltas
+                esperan = [e for e in esperan if e.cambio.id not in vueltas]
+    return hechos, chocan
+
+
+def _deshacer_transaccion(
+    conn: _PgConnAdapter,
+    anotados: list[_Anotado],
+    intocables: set[tuple[str, str]],
+    vedadas: set[object],
+) -> set[int]:
+    """Revierte una transacción de la reparación y devuelve los ids revertidos.
+
+    La unidad es la empresa y no la fila. Si la ficha cambió después (la ingesta le
+    puso su NIF, alguien la corrigió), devolverle los contratos que salieron de ella
+    la mezclaría otra vez, y con un NIF de verdad ya no la encontraría nadie. Se
+    queda como está con todas las que intercambiaron algo con ella.
+    """
+    sin_referencias = _apuntan_a_empresas(conn)
+    while True:
+        crece = True
+        while crece:
+            antes = len(vedadas)
+            for a in anotados:
+                if not vedadas.isdisjoint(a.cambio.empresas()):
+                    vedadas |= a.cambio.empresas()
+            crece = len(vedadas) > antes
+        libres = [a for a in anotados if vedadas.isdisjoint(a.cambio.empresas())]
+        conn.execute("SAVEPOINT transaccion")
+        hechos, chocan = _pasada(conn, libres, set(intocables), sin_referencias)
+        if not chocan:
+            conn.execute("RELEASE SAVEPOINT transaccion")
+            return hechos
+        conn.execute("ROLLBACK TO SAVEPOINT transaccion")
+        vedadas |= chocan
+
+
 def deshacer(corrida: str) -> Deshecho:
     """Devuelve a su estado previo lo que cambió ``corrida``, del último al primero.
 
-    Lo que alguien cambió después se queda como está, y con ello lo demás que la
-    reparación hizo en esa misma fila: deshacerla a medias mezclaría dos estados.
-    Va por transacciones de la reparación: si se corta, se retoma donde quedó.
+    Vale una corrida o el principio de varias: ``separar-empresas`` alcanza a todas
+    sus versiones y pasadas. Lo que alguien cambió después se queda como está
+    (:func:`_deshacer_transaccion`). Va por transacciones de la reparación: si se
+    corta, se retoma donde quedó, sin olvidar lo que ya había dejado como estaba.
 
     shortcut: tres viajes a la base por cambio, agruparlos si deshacer una
     reparación entera no cabe en el plazo de ``reprocesos.yml``.
     """
     revertidas = conservadas = 0
-    intocables: set[tuple[str, str]] = set()
+    pendiente = (
+        "deshecho_at IS NULL AND "
+        "(corrida = %(corrida)s OR starts_with(corrida, %(corrida)s || ':'))"
+    )
     while True:
         with connect() as conn:
-            filas = conn.execute(
-                "SELECT id, tabla, op, antes, despues, clave, clave::text FROM diario_reparaciones "
-                "WHERE corrida = %(corrida)s AND deshecho_at IS NULL AND tx = ("
-                "SELECT tx FROM diario_reparaciones "
-                "WHERE corrida = %(corrida)s AND deshecho_at IS NULL ORDER BY id DESC LIMIT 1) "
-                "ORDER BY id DESC",
-                {"corrida": corrida},
-            ).fetchall()
-            if not filas:
+            anotados = [
+                _Anotado(Cambio(*campos), clave, (campos[1], clave_texto))
+                for *campos, clave, clave_texto in conn.execute(
+                    "SELECT id, tabla, op, antes, despues, clave, clave::text "
+                    f"FROM diario_reparaciones WHERE {pendiente} AND tx = ("
+                    f"SELECT tx FROM diario_reparaciones WHERE {pendiente} "
+                    "ORDER BY id DESC LIMIT 1) ORDER BY id DESC",
+                    {"corrida": corrida},
+                ).fetchall()
+            ]
+            if not anotados:
                 return Deshecho(revertidas, conservadas)
-            sin_referencias = _apuntan_a_empresas(conn)
-            # Un borrado en cascada se anota después que el de su empresa: al
-            # revés, lo suyo toca antes que ella y espera a que haya vuelto.
-            esperan: list[tuple[Cambio, dict[str, object]]] = []
-            hechos = 0
-            for *campos, clave, clave_texto in filas:
-                cambio = Cambio(*campos)
-                fila = (cambio.tabla, clave_texto)
-                if fila in intocables:
-                    continue
-                hecho = _intentar(conn, cambio, clave, sin_referencias)
-                if hecho is None:
-                    esperan.append((cambio, clave))
-                elif not hecho:
-                    intocables.add(fila)
-                else:
-                    hechos += 1
-                    if cambio.tabla == "empresas" and cambio.op == "D":
-                        siguen = []
-                        for otro in esperan:
-                            if _intentar(conn, *otro, sin_referencias):
-                                hechos += 1
-                            else:
-                                siguen.append(otro)
-                        esperan = siguen
-            conn.execute(
-                "UPDATE diario_reparaciones SET deshecho_at = now() WHERE id = ANY(%s)",
-                ([f[0] for f in filas],),
+            # Solo lo conservado que ocurrió después: una reparación posterior a aquel
+            # deshacer sí se puede revertir.
+            ultimo = anotados[0].cambio.id
+            previos = [c for c in _conservado(conn) if c[0] > ultimo]
+            hechos = _deshacer_transaccion(
+                conn,
+                anotados,
+                {fila for _, fila, _ in previos},
+                {empresa for _, _, empresa in previos if empresa is not None},
             )
-        revertidas += hechos
-        conservadas += len(filas) - hechos
+            conn.execute(
+                "UPDATE diario_reparaciones "
+                "SET deshecho_at = now(), conservado = NOT (id = ANY(%s)) WHERE id = ANY(%s)",
+                (sorted(hechos), [a.cambio.id for a in anotados]),
+            )
+        revertidas += len(hechos)
+        conservadas += len(anotados) - len(hechos)
