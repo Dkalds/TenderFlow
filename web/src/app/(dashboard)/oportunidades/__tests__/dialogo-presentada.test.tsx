@@ -58,6 +58,8 @@ interface Servidor {
   /** Si el listado, con sus filtros, sigue trayendo la oportunidad. */
   enLista?: () => boolean;
   kit?: object;
+  /** Si las lecturas se quedan sin respuesta. */
+  colgada?: () => boolean;
   /** Lo que ya había en caché al abrir, de haber pasado por la ficha. */
   sembrar?: (cliente: QueryClient) => void;
 }
@@ -69,6 +71,7 @@ function montar({
   detalle = () => ({}),
   enLista = () => true,
   kit = KIT,
+  colgada = () => false,
   sembrar,
 }: Servidor = {}) {
   const fetchMock = vi.fn((...call: unknown[]) => {
@@ -76,6 +79,7 @@ function montar({
     if (callMethod(call) === "PATCH") {
       return patch?.() ?? Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 4 }));
     }
+    if (colgada()) return new Promise<Response>(() => {});
     if (url.includes("/kit/control")) return control?.() ?? Promise.resolve(jsonResponse(CONTROL));
     if (url.includes("/kit")) return Promise.resolve(jsonResponse(kit));
     if (url.includes("/checklist")) {
@@ -244,6 +248,23 @@ describe("DialogoPresentada en el tablero", () => {
     onlineManager.setOnline(false);
     const dialogo = await arrastrarAPresentada();
     expect(await dialogo.findByText("No se pudo comprobar todo: puede faltar algo más.")).toBeInTheDocument();
+  });
+
+  it("se cierra al aceptarse, sin esperar a que acaben las relecturas", async () => {
+    let enviada = false;
+    montar({
+      patch: () => {
+        enviada = true;
+        return Promise.resolve(jsonResponse({ ...OFERTA, status: "submitted", version: 4 }));
+      },
+      colgada: () => enviada,
+    });
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("«Soporte SAP» pasa a Presentada");
   });
 
   it("tras un conflicto vuelve a leer también el kit", async () => {

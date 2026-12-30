@@ -58,7 +58,11 @@ vi.mock("@/hooks/use-pursuits", async (importOriginal) => {
   return {
     ...actual,
     usePursuit: () => ({ data: undefined }),
-    useUpdatePursuit: () => ({ mutate, mutateAsync, isPending: false }),
+    useUpdatePursuit: (_id: number, _meta?: object, alAceptar?: () => void) => ({
+      mutate,
+      mutateAsync: (...args: Parameters<typeof mutateAsync>) => mutateAsync(...args).then(alAceptar),
+      isPending: false,
+    }),
   };
 });
 

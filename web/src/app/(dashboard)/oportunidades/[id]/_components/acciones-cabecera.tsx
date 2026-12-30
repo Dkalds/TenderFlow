@@ -7,6 +7,7 @@ import { Download, MessageSquareText, Presentation, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { useAsistente } from "@/lib/asistente-store";
+import { toast } from "@/lib/toast";
 
 // Trae Radix Dialog y solo se abre en el comité.
 const PresentacionComite = dynamic(() => import("./presentacion-comite").then((modulo) => modulo.PresentacionComite));
@@ -39,7 +40,9 @@ export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
   // `GET /pursuits/{id}/ficha.pdf` y ninguna pantalla lo pedía.
   // El código de descarga, al pulsar: no hace falta para pintar la ficha.
   const descargar = () =>
-    void import("@/lib/export").then((modulo) => modulo.triggerDownload(`/api/v1/pursuits/${pursuit.id}/ficha.pdf`));
+    void import("@/lib/export")
+      .then((modulo) => modulo.triggerDownload(`/api/v1/pursuits/${pursuit.id}/ficha.pdf`))
+      .catch(() => toast.error("No se pudo descargar el fichero", { description: "Recarga la página y repítelo." }));
   const preguntar = () =>
     abrirAsistente({
       contexto: {

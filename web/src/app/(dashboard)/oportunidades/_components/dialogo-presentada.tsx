@@ -58,7 +58,10 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
     }
   }, [cliente, id]);
   React.useEffect(releer, [releer]);
-  const actualizar = useUpdatePursuit(id, META_ERROR_EN_LINEA);
+  const actualizar = useUpdatePursuit(id, META_ERROR_EN_LINEA, () => {
+    toast.success(`«${titulo}» pasa a Presentada`);
+    onCerrar();
+  });
   // En otra fase, los pasos que da `salida` son los de esa y no se pintan.
   const preparando = pursuit.status === "preparing";
   // Ya no se puede presentar: mandarlo otra vez pisaría la fecha de quien lo hizo.
@@ -94,10 +97,7 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
         void invalidatePursuits(cliente, id);
         releer();
       }
-      return;
     }
-    toast.success(`«${titulo}» pasa a Presentada`);
-    onCerrar();
   };
 
   return (

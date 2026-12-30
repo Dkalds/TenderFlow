@@ -195,6 +195,15 @@ export function FichaOportunidad() {
           y el documento medía 1356 px a 1366×768. En la raíz solo movería el
           desborde a `#main-content`. */}
       <div className="px-4 pt-5 pb-10 md:px-6 xl:relative xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        {error ? (
+          <PanelError
+            variant="inline"
+            title="No se pudo actualizar: lo que ves puede ser antiguo"
+            error={error}
+            onRetry={() => void refetch()}
+            className="pt-0 pb-5"
+          />
+        ) : null}
         <div {...panelDePestana("ficha", tab)} className="rounded-md">
           {tab === "resumen" ? (
             <div className={cn(REJILLA, "gap-y-8")}>

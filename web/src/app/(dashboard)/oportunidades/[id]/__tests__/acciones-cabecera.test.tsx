@@ -11,10 +11,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const { triggerDownload } = vi.hoisted(() => ({ triggerDownload: vi.fn() }));
 vi.mock("@/lib/export", () => ({ triggerDownload }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
 import { AccionesCabecera } from "../_components/acciones-cabecera";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { useAsistente } from "@/lib/asistente-store";
+import { toast } from "@/lib/toast";
 
 const PURSUIT = { id: 42, licitacion_id: "ES-2026-77", tender_title: "Soporte SAP S/4HANA" } as Pursuit;
 
@@ -43,7 +45,16 @@ describe("AccionesCabecera", () => {
     ]);
   });
 
-  it("conserva el PDF, el expediente en Detalle y el cierre", async () => {
+  it("si el código de descarga no llega, lo dice", async () => {
+    triggerDownload.mockRejectedValueOnce(new Error("Failed to load chunk"));
+    render(<AccionesCabecera pursuit={PURSUIT} />);
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("No se pudo descargar el fichero", expect.anything()),
+    );
+  });
+
+  it("conserva el PDF,el expediente en Detalle y el cierre", async () => {
     render(<AccionesCabecera pursuit={PURSUIT} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));

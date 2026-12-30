@@ -172,6 +172,7 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     h.pursuit.error = new Error("503");
     const { rerender } = render(<OpportunityDetailPage />);
     expect(screen.getByText("contraste")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("lo que ves puede ser antiguo");
     h.pursuit.data = undefined;
     rerender(<OpportunityDetailPage />);
     expect(screen.getByText("No se pudo abrir esta oportunidad")).toBeInTheDocument();
