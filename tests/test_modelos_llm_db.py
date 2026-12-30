@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
 from types import ModuleType
 
 import pytest
 
 from db.repositories import modelos_llm as repo
 from db.repositories.modelos_llm import Evaluacion
+from services.bateria_modelos import casos_de, evaluar
 
 _A, _B = "nvidia/nemotron-a", "qwen/qwen-b"
 
@@ -31,7 +34,18 @@ def _expediente(bd: ModuleType, id_externo: str, *, cpv: str, titulo: str = "Con
         )
 
 
-def _pliego(bd: ModuleType, id_externo: str, tipo: str, texto: str = "Objeto") -> None:
+def _criterios(bd: ModuleType, id_externo: str, pesos: list[float]) -> None:
+    with bd.connect() as c:
+        for orden, peso in enumerate(pesos):
+            c.execute(
+                "INSERT INTO licitacion_criterios_adjudicacion "
+                "(licitacion_id, orden, descripcion, peso, peso_pct, fecha_extraccion) "
+                "VALUES (%s, %s, 'Criterio', %s, %s, '2026-12-30')",
+                (id_externo, orden, peso, peso),
+            )
+
+
+def _pliego(bd: ModuleType, id_externo: str, tipo: str, texto: str = "Objeto") -> int:
     with bd.connect() as c:
         fila = c.execute(
             "INSERT INTO documentos (licitacion_id, tipo, uri, status) "
@@ -43,6 +57,7 @@ def _pliego(bd: ModuleType, id_externo: str, tipo: str, texto: str = "Objeto") -
             "end_offset) VALUES (%s, 1, %s, 0, %s)",
             (fila[0], texto, len(texto)),
         )
+    return int(fila[0])
 
 
 def test_repetir_la_evaluacion_actualiza_sin_quitar_al_titular(bd: ModuleType) -> None:
@@ -105,12 +120,70 @@ def test_los_casos_de_ficha_tienen_pesos_oficiales_que_suman_cien(bd: ModuleType
     for id_externo, lista in pesos.items():
         _expediente(bd, id_externo, cpv="72000000")
         _pliego(bd, id_externo, "legal")
-        with bd.connect() as c:
-            for orden, peso in enumerate(lista):
-                c.execute(
-                    "INSERT INTO licitacion_criterios_adjudicacion "
-                    "(licitacion_id, orden, descripcion, peso, peso_pct, fecha_extraccion) "
-                    "VALUES (%s, %s, 'Criterio', %s, %s, '2026-12-30')",
-                    (id_externo, orden, peso, peso),
-                )
+        _criterios(bd, id_externo, lista)
     assert repo.casos_fichas(limite=10) == [("bueno", [60.0, 40.0])]
+
+
+# ── el examen entero: de la base a la nota, con un modelo de mentira ────────
+
+
+def test_examen_de_etiquetado(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    equipos = "1. Objeto. Suministro de ordenadores portátiles (CPV 30213100-6) para las aulas."
+    obra = "1. Objeto. Asfaltado de la calle Mayor (CPV 45233140-2) y de sus aceras."
+    for i in range(12):
+        for clase, cpv, texto in [("ti", "30213100-6", equipos), ("obra", "45233140-2", obra)]:
+            if (clase, i) == ("ti", 0):
+                assert casos_de("etiquetado") == [], "sin bastantes de las dos no hay examen"
+            _expediente(bd, f"{clase}-{i}", cpv=cpv)
+            _pliego(bd, f"{clase}-{i}", "technical", texto)
+    preguntas: list[str] = []
+
+    def _lee(**kwargs: object) -> Iterator[str]:
+        preguntas.append(str(kwargs["docs"]))
+        es_ti = "portátiles" in preguntas[-1]
+        cita = "Suministro de ordenadores portátiles" if es_ti else "Asfaltado de la calle Mayor"
+        yield json.dumps({"es_ti": es_ti, "cita": cita})
+
+    monkeypatch.setattr("services.lectura_pliego.stream_llm_response", _lee)
+    e = evaluar(_A, "etiquetado", casos_de("etiquetado"), seguir=lambda: True)
+    assert e is not None
+    assert (e.estado, e.medida, e.casos) == ("apto", 1.0, 24)
+    assert not any("30213100" in p or "45233140" in p for p in preguntas), "lleva la respuesta"
+
+
+def test_examen_de_fichas(bd: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    precio, calidad = "El precio se valora con 60 puntos", "la calidad técnica con 40 puntos"
+    documentos: dict[str, int] = {}
+    for i in range(6):
+        assert casos_de("fichas") == [], "con menos de seis no hay examen"
+        _expediente(bd, f"exp-{i}", cpv="72000000")
+        documentos[f"exp-{i}"] = _pliego(
+            bd, f"exp-{i}", "legal", f"Criterios de adjudicación. {precio}, {calidad}."
+        )
+        _criterios(bd, f"exp-{i}", [60.0, 40.0])
+    _expediente(bd, "no-los-escribe", cpv="72000000")
+    _pliego(bd, "no-los-escribe", "legal", "Criterios de adjudicación: ver el anexo.")
+    _criterios(bd, "no-los-escribe", [70.0, 30.0])
+
+    def _extrae(**kwargs: object) -> Iterator[str]:
+        """Acierta el peso del precio y se equivoca con el otro."""
+        documento = next(d for e, d in documentos.items() if e in str(kwargs["docs"]))
+        yield json.dumps(
+            {
+                "award_criteria": [
+                    {
+                        "name": nombre,
+                        "description": nombre,
+                        "weight_pct": peso,
+                        "confidence": 0.9,
+                        "evidence": [{"documento_id": documento, "page_number": 1, "quote": cita}],
+                    }
+                    for nombre, peso, cita in [("Precio", 60, precio), ("Calidad", 10, calidad)]
+                ]
+            }
+        )
+
+    monkeypatch.setattr("services.rag.fact_sheet.stream_llm_response", _extrae)
+    e = evaluar(_A, "fichas", casos_de("fichas"), seguir=lambda: True)
+    assert e is not None
+    assert (e.estado, e.medida, e.casos) == ("apto", 0.5, 6)
