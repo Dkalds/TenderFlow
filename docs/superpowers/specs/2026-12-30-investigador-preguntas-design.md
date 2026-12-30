@@ -87,7 +87,8 @@ se cuenta para saber qué filtro añadir después.
 
 ```
 frase + frases anteriores
-   → IA: elige una de tres salidas
+   → IA: elige una de tres salidas (primero sin razonar, unos 2 s; si lo que
+     devuelve no es válido, otra vez razonando)
        buscar(ficha)      → validar → SQL propio → resultado con cobertura
        sin_datos(motivo)  → «Eso no se publica» + motivo
        no_cubierto(qué)   → «Todavía no sé filtrar por eso» + búsqueda por palabras

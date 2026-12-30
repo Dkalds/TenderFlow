@@ -146,7 +146,8 @@ class Ficha(BaseModel):
         description=(
             "admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se "
             "están valorando las ofertas. "
-            "adjudicada: ya tiene ganador. anulada: desistida o anulada."
+            "adjudicada: ya tiene ganador. anulada: desistida o anulada; no tiene fecha de "
+            "adjudicación."
         ),
     )
     presupuesto_min: _Euros | None = Field(
@@ -200,8 +201,9 @@ class Ficha(BaseModel):
         default="listado",
         description=(
             "Qué se pide: contratos (listado), quién gana más (ranking_empresas), quién compra "
-            "más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó, cuánto "
-            "se presupuestó o la baja media."
+            "más (ranking_organos) o una cifra: cuántos (recuento), cuánto se adjudicó o gastó "
+            "(suma_adjudicado), cuánto se licitó (suma_presupuesto) o la baja media "
+            "(baja_media, con fechas de adjudicación)."
         ),
     )
     medida: Literal["contratos", "importe"] = Field(

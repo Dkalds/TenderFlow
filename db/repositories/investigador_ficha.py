@@ -113,16 +113,37 @@ class _Filtros:
 # ── Nombres ──────────────────────────────────────────────────────────────
 
 
-def _patron_texto(texto: str) -> str:
-    # El diccionario español no reduce los plurales catalanes: «webs», «servidors».
-    patron = patron_palabra([texto.translate(FOLD_TABLE).lower()])
+#: Donde se tocan una letra y una cifra, con o sin separador (ya escapado) en medio.
+_JUNTA = re.compile(r"(?<=[a-z])(?:\\?[\s/-])*(?=\d)|(?<=\d)(?:\\?[\s/-])*(?=[a-z])")
+
+
+def _con_plural(patron: str) -> str:
     return patron.removesuffix(r"\M") + r"(e?s)?\M" if patron.endswith(r"\M") else patron
+
+
+def _patron_texto(texto: str) -> str:
+    plegado = texto.translate(FOLD_TABLE).lower()
+    patron = patron_palabra([plegado])
+    # «S/4HANA» se publica también «S/4 HANA» y «S4HANA». Si empieza por la cifra, literal:
+    # «5G» no es «5 g».
+    if plegado[0].isalpha():
+        patron = _JUNTA.sub(lambda _: r"[\s/-]*", patron)
+    # El diccionario español no reduce los plurales catalanes: «webs», «servidors».
+    return _con_plural(patron)
+
+
+#: En plural solo si es el nombre entero, que es la categoría de la fuente: lo que cuelga del
+#: «Ministerio de Ciencia, Innovación y Universidades» no es una universidad.
+_UNIVERSIDAD = r"(\muniversi(dad|dade|tat)\M|^universi(dades|tats)$)"
 
 
 def _patrones_organo(nombre: str) -> list[str]:
     # Los símbolos separan palabras: «ADIF - Presidencia», «(SEPE)». Los de «C++» y «C#», no.
     palabras = palabras_de_organo(re.sub(r"[^\w'\u2019+#]", " ", nombre))
-    return [patron_palabra(variantes) for variantes in palabras]
+    return [
+        _UNIVERSIDAD if "universidad" in variantes else patron_palabra(variantes)
+        for variantes in palabras
+    ]
 
 
 def _patrones_empresa(nombre: str) -> list[str]:
@@ -311,7 +332,11 @@ def _del_perfil(ficha: Ficha) -> tuple[str, list[object]]:
     """El perfil de una tarifa ``r`` es alguno de los pedidos."""
     if not ficha.perfiles:
         return "TRUE", []
-    return _alguno(ficha.perfiles, _patrones_organo, lambda contiene: contiene("r.perfil"))
+    return _alguno(
+        ficha.perfiles,
+        lambda nombre: [_con_plural(p) for p in _patrones_organo(nombre)],
+        lambda contiene: contiene("r.perfil"),
+    )
 
 
 def _lugar(f: _Filtros, ficha: Ficha) -> None:

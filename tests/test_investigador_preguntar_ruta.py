@@ -138,6 +138,7 @@ def test_cuerpo_imposible_422(
 
 @pytest.mark.usefixtures("encendida")
 def test_cada_persona_gasta_de_lo_suyo(client: TestClient, ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"]})
     personas = [dueno_de_prueba("ana"), dueno_de_prueba("luis")]
     for persona in personas:
         preguntas._fichas.clear()  # Una respuesta recordada no le cuesta a nadie.

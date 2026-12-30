@@ -92,23 +92,33 @@ def cruzar_por_nombre() -> int:
     """Da la jerarquía a los organismos cuyo código no la trae, por su nombre publicado.
 
     PLACSP identificaba al organismo por su NIF hasta octubre de 2021, y TED y los RSS
-    no dan código. Vale el nombre idéntico si lleva a una sola cadena y la comunidad más
-    repetida de esos contratos no lo contradice: la «Consejería de Sanidad» de Madrid no
-    es la de Cantabria. La más repetida, porque TED trae comunidades sueltas mal puestas.
-    Rehace lo cruzado antes, y devuelve cuántas filas cambiaron.
+    no dan código. Vale el nombre idéntico, el de ahora o uno anterior, si lleva a una sola
+    cadena y la comunidad más repetida de esos contratos no lo contradice: la «Consejería
+    de Sanidad» de Madrid no es la de Cantabria. La más repetida, porque TED trae
+    comunidades sueltas mal puestas. Rehace lo cruzado antes, y devuelve cuántas filas
+    cambiaron.
     """
     leida = "a.visto_en <> %s AND a.clave NOT LIKE 'pscp:%%'"
+
+    def nombre(columna: str) -> str:
+        # «M.P.», medio propio: la fuente lo pone o no al mismo organismo.
+        return rf"regexp_replace({columna}, ' M\.P\.$', '') AS nombre"
+
     with connect_read() as c:
         filas = c.execute(
             "WITH contratos AS MATERIALIZED ("
-            f"  SELECT {clave_adscripcion_sql('l')} AS clave, l.organo_contratacion AS nombre, "
+            f"  SELECT {clave_adscripcion_sql('l')} AS clave, {nombre('l.organo_contratacion')}, "
             "          l.ccaa, count(*) AS n FROM licitaciones l "
             "   WHERE COALESCE(l.estado, '') <> %s AND l.fuente <> 'pscp' "
             "     AND l.organo_contratacion <> '' GROUP BY 1, 2, 3), "
-            "conocidos AS MATERIALIZED ("
-            "  SELECT a.nombre, min(a.cadena) AS cadena FROM organo_adscripcion a "
+            "nombres AS MATERIALIZED ("
+            f"  SELECT a.clave, {nombre('a.nombre')}, a.cadena FROM organo_adscripcion a "
             f"  WHERE {leida} AND cardinality(a.cadena) > 0 "
-            "   GROUP BY a.nombre HAVING count(DISTINCT a.cadena) = 1), "
+            "   UNION SELECT a.clave, k.nombre, a.cadena FROM contratos k "
+            f"  JOIN organo_adscripcion a ON a.clave = k.clave AND {leida} "
+            "    AND cardinality(a.cadena) > 0), "
+            "conocidos AS (SELECT nombre, min(cadena) AS cadena FROM nombres "
+            "   GROUP BY nombre HAVING count(DISTINCT cadena) = 1), "
             "donde AS MATERIALIZED ("
             "  SELECT k.nombre, array_agg(DISTINCT k.ccaa) AS ccaas FROM contratos k "
             f"  JOIN organo_adscripcion a ON a.clave = k.clave AND {leida} "
@@ -123,8 +133,8 @@ def cruzar_por_nombre() -> int:
             "     AND bool_and(COALESCE(s.ccaa = ANY(d.ccaas), TRUE))) "
             "SELECT DISTINCT ON (x.clave) x.clave, a.nombre, a.cadena, a.actividades, "
             "       a.ministerio, a.sector FROM cruces x "
-            f"JOIN organo_adscripcion a ON a.nombre = x.nombre AND {leida} "
-            "  AND cardinality(a.cadena) > 0 ORDER BY x.clave, a.visto_en::timestamptz DESC",
+            "JOIN nombres m ON m.nombre = x.nombre JOIN organo_adscripcion a ON a.clave = m.clave "
+            "ORDER BY x.clave, a.visto_en::timestamptz DESC, a.clave",
             (ESTADO_AGREGADO, *[_SIN_ANUNCIO] * 4),
         ).fetchall()
     cruzadas = [

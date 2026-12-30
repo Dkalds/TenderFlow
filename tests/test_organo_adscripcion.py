@@ -127,6 +127,23 @@ def test_cruza_el_nif_antiguo_y_ted_por_nombre(bd: ModuleType) -> None:
     assert repo.claves_pendientes() == set()
 
 
+def test_cruza_por_un_nombre_que_el_organismo_ya_no_usa(bd: ModuleType) -> None:
+    """La tabla guarda el último nombre; los anteriores están en sus contratos."""
+    viejo = "Jefatura Económica de Infraestructura"
+    repo.guardar([replace(_FILA, nombre="Dirección Económica de Infraestructura")])
+    _licitacion(bd, "placsp:1", organo_ref_fuente=_FILA.clave, organo_contratacion=viejo)
+    _licitacion(bd, "placsp:2", organo_ref_fuente="S2800643E", organo_contratacion=viejo)
+    assert repo.cruzar_por_nombre() == 1
+    assert _cadena_de("S2800643E") == _FILA.cadena
+
+
+def test_medio_propio_no_es_otro_organismo(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, nombre=_NOMBRE)])
+    _licitacion(bd, "p:1", organo_ref_fuente="Q28", organo_contratacion=f"{_NOMBRE} M.P.")
+    assert repo.cruzar_por_nombre() == 1
+    assert _cadena_de("Q28") == _FILA.cadena
+
+
 def test_un_nombre_con_dos_cadenas_no_cruza(bd: ModuleType) -> None:
     repo.guardar(
         [
