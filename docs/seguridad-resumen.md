@@ -16,7 +16,7 @@ tiene acceso a los paneles.
 
 | Componente | Proveedor | Región | Detalle |
 |---|---|---|---|
-| API, MCP, observabilidad | Render | Frankfurt (UE) | `render.yaml`, cinco servicios: API, MCP, Prometheus, Alertmanager y Grafana |
+| API y MCP | Render | Frankfurt (UE) | `render.yaml` declara además Prometheus, Alertmanager y Grafana, sin desplegar |
 | Base de datos | Supabase (Postgres) | **propietario** | `DATABASE_URL` con `sslmode=verify-full` obligatorio en producción |
 | Frontend | Vercel | edge global; funciones **propietario** | Next.js, sin acceso a la base |
 | Backups | Supabase (gestionados por el proveedor) | la del proyecto de Supabase | ver §7 |
@@ -108,8 +108,9 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
 
 ## 8. Monitorización e incidentes
 
-- Prometheus + Alertmanager + Grafana desplegados; reglas en
-  `observability/alert_rules.yml`; `Watchdog` como dead-man's-switch.
+- Alertas por correo desde los propios procesos y un healthcheck cada seis horas.
+- Prometheus, Alertmanager y Grafana, definidos en el repositorio y sin desplegar;
+  reglas en `observability/alert_rules.yml`.
 - Receptor de guardia: pendiente de configurar
   ([runbooks/observability-alerts.md §8](runbooks/observability-alerts.md)).
 - Playbooks por escenario en [runbooks/incident-playbooks.md](runbooks/incident-playbooks.md).

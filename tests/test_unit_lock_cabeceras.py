@@ -23,23 +23,23 @@ REPO = Path(__file__).resolve().parents[1]
 CABECERAS = {
     "requirements.txt": (
         "uv pip compile requirements.in --output-file=requirements.txt"
-        " --generate-hashes --python-version=3.13"
+        " --generate-hashes --python-version=3.14"
     ),
     "requirements-dev.txt": (
         "uv pip compile requirements-dev.in --output-file=requirements-dev.txt"
-        " --constraint=requirements.txt --generate-hashes --python-version=3.13"
+        " --constraint=requirements.txt --generate-hashes --python-version=3.14"
     ),
     "requirements-api.txt": (
         "uv pip compile requirements-api.in --output-file=requirements-api.txt"
-        " --constraint=requirements.txt --generate-hashes --python-version=3.13"
+        " --constraint=requirements.txt --generate-hashes --python-version=3.14"
     ),
     "requirements-pipeline.txt": (
         "uv pip compile requirements-pipeline.in --output-file=requirements-pipeline.txt"
-        " --constraint=requirements.txt --generate-hashes --python-version=3.13"
+        " --constraint=requirements.txt --generate-hashes --python-version=3.14"
     ),
     "requirements-mcp.txt": (
         "uv pip compile requirements-mcp.in --output-file=requirements-mcp.txt"
-        " --constraint=requirements.txt --generate-hashes --python-version=3.13"
+        " --constraint=requirements.txt --generate-hashes --python-version=3.14"
     ),
 }
 
@@ -57,7 +57,7 @@ def test_make_lock_escribe_esa_cabecera() -> None:
     assert "--custom-compile-command" in makefile
     assert (
         "lock_cmd = uv pip compile $(1) --output-file=$(2) $(3)"
-        " --generate-hashes --python-version=3.13"
+        " --generate-hashes --python-version=3.14"
     ) in makefile
     for fuente, destino in (
         ("requirements.in", "requirements.txt,"),

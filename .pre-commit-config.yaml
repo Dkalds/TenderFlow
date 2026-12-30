@@ -40,8 +40,8 @@ repos:
           # numpy fijado: pandas-stubs no acota su rango transitivo de numpy y una
           # resolucion "latest" trajo stubs con sintaxis solo-3.12 (`type X = ...`)
           # que rompian mypy cuando pyproject.toml decia python_version=3.11 (CI
-          # 2026-07-05). Desde que el suelo es 3.13 ese choque ya no puede darse;
-          # el tope se queda para no estrenar numpy sin pasar por el lock.
+          # 2026-07-05). Con el suelo de hoy ese choque ya no puede darse; el tope
+          # se queda para no estrenar numpy sin pasar por el lock.
           - numpy<2.5
           - types-requests
           - types-python-dateutil

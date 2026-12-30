@@ -23,6 +23,9 @@ tags: [adr]
   (pools y construcción del SQL), [ADR-030](ADR-030-identidad-user-id-y-oidc.md)
   (identidad por `user_id`), [ADR-034](ADR-034-rls-por-tenant.md) (RLS por
   tenant, que este acceso atraviesa a propósito).
+- **Revisión (2026-12-30):** dos roles de lectura en vez de uno, auditoría en cadena
+  propia y rol propio para el servicio. Cambia los puntos 3 y 4 y dos consecuencias;
+  ver el final del documento.
 - **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
   clientes, atado a una organización y apagado por defecto. Ver el final del
   documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
@@ -288,3 +291,41 @@ libre, que sigue siendo de administradores, y de las llamadas de clientes no se
 guarda el texto libre que escribieron.
 
 Está apagado (`MCP_CLIENTES_ENABLED`) y así se queda hasta que se apruebe.
+
+## Revisión 2026-12-30 — mercado y clientes por separado
+
+Medido en producción tras diez semanas de uso: de las 3.000 consultas de
+`consultar_sql`, solo 274 tocaban tablas de clientes, usuarios o auditoría, pero las
+otras 2.726 corrían con el mismo permiso. El LLM lee texto de pliegos escrito por
+terceros, así que cualquiera de ellas podía acabar leyendo datos de clientes sin que
+la persona lo hubiera pedido. Y la garantía por organización no era tal: el proceso
+conecta con el rol dueño del schema, que se salta la RLS.
+
+Donde el texto de arriba diga otra cosa, manda esto:
+
+1. **Dos roles de lectura.** `tenderflow_mcp` ve solo mercado. Las tablas que el
+   catálogo marca `de_cliente` las lee `tenderflow_mcp_clientes`, sin login, que se
+   asume dentro de una única transacción. Lo hace una séptima tool,
+   `consultar_sql_clientes`, con un `motivo` obligatorio que se audita. El cliente MCP
+   pide permiso por tool: esa es la que no se marca «permitir siempre». El riesgo
+   aceptado (los datos viajan al proveedor del LLM) pasa a ser una decisión por
+   consulta, no de cada conexión.
+2. **Rol propio para el servicio.** `tenderflow_mcp_app` sustituye al rol de la app en
+   la `DATABASE_URL` del MCP: escribe solo en OAuth, auditoría, cuota y 2FA, y la RLS le
+   afecta. El rol se crea solo; activarlo es del propietario (runbook, paso 6). Con un
+   rol que se salte la RLS, el arranque en prod rechaza `MCP_CLIENTES_ENABLED`.
+3. **Cadena de auditoría propia.** Las filas `mcp.*` van a `mcp_audit_log` (`v230`), con
+   el mismo mecanismo que `audit_log`: eran el 85 % de ella en diciembre y competían por
+   su candado. En administración, si la fila no se puede escribir, la tool no entrega el
+   resultado. El helper único es ahora `registrar_mcp`. Las dos cadenas son visibles para
+   el MCP, pero solo con `consultar_sql_clientes`.
+4. **Una vista sin duplicados.** `licitaciones_unicas` (`v231`) es la fila que hay que
+   contar: 831 de 1.184 agregados sobre `licitaciones` contaban dos veces las que llegan
+   por varias fuentes. El glosario dirige a ella; la tabla sigue visible.
+5. **CIMD además de DCR.** La especificación MCP 2026-07-28 da el registro dinámico por
+   obsoleto. Con `MCP_CIMD_HOSTS`, un cliente se identifica con la URL de su documento:
+   se descarga solo de esos hosts y sus `redirect_uris` pasan por la misma allowlist.
+   Vacía por defecto. El DCR se queda mientras haya clientes que lo usen.
+
+No cambia lo demás: servicio aparte, SQL libre de solo lectura limitado por Postgres,
+dos servidores según el perfil y ninguna tool de escritura.

@@ -2140,6 +2140,41 @@ def test_integration_los_pendientes_de_unas_licitaciones_con_el_pliego_por_delan
     assert [d["id"] for d in repo.list_pendientes_de(pedidas)] == [pcap, ppt, anexo]
 
 
+def test_integration_con_pliego_a_mano(db) -> None:
+    from db.database import connect
+    from db.repositories.documentos import DocumentosRepository
+
+    servlet = "https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?x="
+    casos = {
+        "por-bajar": ("legal", "pending", None, False),
+        "leido": ("technical", "extracted", "2026-11-19", False),
+        "acta": ("acta", "extracted", "2026-11-19", False),
+        "espera-ocr": ("legal", "pending", "2026-11-19", False),
+        "con-error": ("legal", "error", None, False),
+        "sin-publicar": ("legal", "pending", None, True),
+    }
+    with connect() as c:
+        for lic, (tipo, status, bajado, anunciado) in casos.items():
+            _insertar(c, lic)
+            c.execute(
+                "INSERT INTO documentos (licitacion_id, tipo, uri, status, fetched_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (lic, tipo, servlet + lic, status, bajado),
+            )
+            if anunciado:
+                c.execute(
+                    "UPDATE licitaciones SET estado = 'PUB', tipos_anuncio = 'DOC_CN' "
+                    "WHERE id_externo = %s",
+                    (lic,),
+                )
+        _insertar(c, "sin-documentos")
+
+    repo = DocumentosRepository()
+
+    assert repo.con_pliego_a_mano([*casos, "sin-documentos"]) == {"por-bajar", "leido"}
+    assert repo.con_pliego_a_mano([]) == set()
+
+
 def test_integration_ted_con_pliegos_en_cola(db) -> None:
     """Lo que una pasada registró en el portal de origen y no llegó a bajar."""
     from db.database import connect

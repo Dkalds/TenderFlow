@@ -1,5 +1,5 @@
 # ── Etapa 1: builder ──────────────────────────────────────────────────────────
-FROM python:3.13.18-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS builder
+FROM python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS builder
 
 # Cache-bust: 2026-05-31 (force dep reinstall after httpx addition)
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -82,7 +82,7 @@ RUN pip install --upgrade "pip>=26.1" \
 
 
 # ── Etapa 2: imagen de producción — FastAPI / uvicorn ────────────────────────
-FROM python:3.13.18-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS runtime
+FROM python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -123,8 +123,8 @@ COPY --chown=appuser:appuser . .
 # la etapa builder, que fija `pip>=26.1`.
 RUN pip install --no-cache-dir --no-deps . \
     && pip uninstall --yes pip setuptools wheel \
-    && find /usr/local/lib/python3.13 -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true \
-    && find /usr/local/lib/python3.13 -name '*.pyc' -delete
+    && find /usr/local/lib/python3.14 -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true \
+    && find /usr/local/lib/python3.14 -name '*.pyc' -delete
 
 RUN mkdir -p /data && chown appuser:appuser /data
 # El modelo ONNX solo se activa si el build lo descargó: `${VAR:+valor}` deja
