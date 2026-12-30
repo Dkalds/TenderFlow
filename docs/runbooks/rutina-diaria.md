@@ -54,7 +54,7 @@ arreglo la resuelve por sí mismo; las `fallo-automatico` se cierran solas en ve
 Un hook activa el automerge de cada PR al abrirlo, así que la decisión se toma antes.
 Un PR `claude/triaje-*` propio se abre listo si cambia menos de 300 líneas de
 producción y la última entrega (`entrega.yml`) no está en rojo ni en curso: GitHub lo
-fusiona (squash) con los checks obligatorios en verde y al día con `master`. Si no, se
+fusiona (squash) con los checks obligatorios en verde, esté o no al día con `master`. Si no, se
 abre **en borrador** y se dice qué falta. Si después aparece un hilo o un hallazgo sin
 resolver, se pasa a borrador. Como mucho uno por ejecución. No se fusiona el PR de nadie
 más.
