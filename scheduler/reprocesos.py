@@ -198,6 +198,12 @@ def _separar_empresas(cursor: str) -> Avance:
     return protegidas()["separar-empresas"].trozo(cursor)
 
 
+def _etiquetas_galicia(cursor: str) -> Avance:
+    from db.etiquetas_galicia import corregir
+
+    return Avance(cursor, True, {"licitaciones": corregir()})
+
+
 def _empresas(cursor: str) -> Avance:
     """Resuelve las adjudicaciones sin empresa desde el principio de la tabla.
 
@@ -247,6 +253,18 @@ def _ted(cursor: str) -> Avance:
         resumen.objetivo == 0 or mes <= _mes_mas(_mes_actual(), -_MESES_TED),
         {"meses": resumen.meses, "nuevas": resumen.nuevas, "emparejadas": resumen.emparejadas},
     )
+
+
+def _rectificaciones_ted(cursor: str) -> Avance:
+    """300 convocatorias por trozo: tres peticiones por su BT-04 y otras tres por sus versiones."""
+    from db.repositories.dedupe import convocatorias_ted_desde
+    from scraper.connectors.ted import TedConnector
+
+    ids = convocatorias_ted_desde(cursor, 300)
+    if not ids:
+        return Avance(cursor, True)
+    resumen = TedConnector().emparejar_rectificaciones_de(ids)
+    return Avance(ids[-1], False, {"evaluadas": len(ids), "escondidas": resumen.confirmados})
 
 
 def _hay_ted_sin_expediente() -> bool:
@@ -318,6 +336,14 @@ REPROCESOS: tuple[Reproceso, ...] = (
         huella="94b61955ce9789b8",  # pragma: allowlist secret
     ),
     Reproceso(
+        nombre="etiquetas-galicia",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_etiquetas_galicia,
+        regla=("db.etiquetas_galicia:_SQL_CORREGIR",),
+        huella="b836365736e4a5f3",  # pragma: allowlist secret
+    ),
+    Reproceso(
         nombre="empresas",
         # La 2 consta como completada en producción sin haberse corrido: esperaba
         # a que alguien separase antes las fichas. La 3 es la misma regla.
@@ -347,6 +373,14 @@ REPROCESOS: tuple[Reproceso, ...] = (
         ),
         huella="41ce7d0a2eb40555",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
+    ),
+    Reproceso(
+        nombre="rectificaciones-ted",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_rectificaciones_ted,
+        regla=("services.dedupe:emparejar_rectificaciones_ted",),
+        huella="70f37c81cf8915be",  # pragma: allowlist secret
     ),
 )
 

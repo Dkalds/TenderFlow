@@ -460,3 +460,35 @@ la base depende de ella.
 - No lleva RFC: las filas se calculaban a partir de `licitaciones`, así que con
   ellas no se pierde ningún dato de origen ni de usuario.
 - Sale del catálogo MCP. Los caminos vivos no cambian.
+
+## Addendum 2026-12-30 — una convocatoria TED rectificada es la última versión
+
+TED publica cada rectificación como un anuncio entero con otro número. La clave de
+reemisión de D23 solo juntaba las del mismo mes, y se quedaba con la **más antigua**.
+Medido ese día con la consulta del conector: 245 procedimientos con más de una
+convocatoria desde junio, y en `licitaciones_unicas` la selección de factorías de
+inteligencia artificial de EuroHPC (10.000 M€) contaba tres veces.
+
+- La referencia es BT-04 (`procedure-identifier`), que comparten todas las versiones.
+  En 2 de los 245 cambia el título o el órgano, así que comparar textos no basta.
+- **La canónica es la última publicada**, al revés que en D23: es la que trae el
+  plazo y el importe vigentes. Si alguna versión ya está detrás del expediente de
+  otra fuente, todas van detrás de él.
+- Las anteriores quedan `confirmed`, y con cada rectificación cambian de canónica.
+  Un procedimiento en el que una persona ya decidió sobre dos versiones se queda como
+  está, y también si la última no se publica (sin importe ni descripción) y otra sí.
+- Cuando la vigente se empareja más tarde con otra fuente, las anteriores van con ella.
+- Solo convocatorias. El aviso de adjudicación comparte BT-04 y no se marca: trae
+  sus propias adjudicaciones.
+- La ficha pública de una versión sustituida responde 404, como la de cualquier
+  duplicado `confirmed`. La vista de canónicas ya los excluye: no hay migración.
+  Una oportunidad abierta sobre ella pasa a leer los pliegos y la ficha de la vigente,
+  y se queda sin hitos hasta que se extraiga esa ficha.
+- El reproceso no va por la reparación protegida de [ADR-043](ADR-043-reparaciones-sin-ok-previo.md):
+  solo escribe marcas deducidas de BT-04, sin tocar ni borrar licitaciones.
+- BT-04 sigue sin guardarse. La pasada pide a la API las versiones de los
+  procedimientos que acaba de leer, y el reproceso `rectificaciones-ted` recorre una
+  vez lo que ya estaba en la base.
+
+Implementación: `services.dedupe.emparejar_rectificaciones_ted` y
+`TedConnector.emparejar_rectificaciones`.

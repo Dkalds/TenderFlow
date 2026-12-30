@@ -238,8 +238,47 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(db) -> None:
     assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
 
 
+def test_las_etiquetas_de_galicia_se_corrigen_al_estrenarse(db) -> None:
+    mezcla = "Consello de Contas de Galicia Sistema de contratación: Non aplica Tipo de"
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, created_at, "
+            "updated_at) VALUES (1, %s, 'a', '', ''), (2, 'Consello de Contas', 'b', '', '')",
+            (mezcla,),
+        )
+    for lic_id, estado, organo, organo_id in (
+        ("galicia_rss:1", "EN CURSO ORGANO DE CONTRATACION: C", mezcla, 1),
+        # Su «EJEC» salió de «Prazo execución acordo marco»: no se sabe el de verdad.
+        ("galicia_rss:2", "EJEC", mezcla, 1),
+        ("galicia_rss:3", "PUB", "Consello de Contas", 2),
+        ("placsp:1", "PUB", mezcla, 2),
+    ):
+        sembrar_licitacion(
+            lic_id,
+            "x",
+            fuente=lic_id.split(":")[0],
+            estado=estado,
+            organo_contratacion=organo,
+            organo_id=organo_id,
+        )
+    registro = tuple(r for r in REPROCESOS if r.nombre == "etiquetas-galicia")
+
+    assert _correr(registro)
+
+    with db.connect() as c:
+        filas = c.execute(
+            "SELECT id_externo, estado, organo_contratacion, organo_id FROM licitaciones ORDER BY 1"
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [
+        ("galicia_rss:1", "PUB", "Consello de Contas de Galicia", None),
+        ("galicia_rss:2", None, "Consello de Contas de Galicia", None),
+        ("galicia_rss:3", "PUB", "Consello de Contas", 2),
+        ("placsp:1", "PUB", mezcla, 2),
+    ]
+
+
 def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(db) -> None:
-    """El único que se estrena con trabajo pendiente en producción."""
+    """El único que se estrenó con trabajo pendiente y sin correr solo."""
     sembrar_licitacion(
         "pscp:1", "Suministro", fuente="pscp", importe=100, importe_tipo="desconocido"
     )

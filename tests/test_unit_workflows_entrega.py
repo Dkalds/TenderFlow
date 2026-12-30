@@ -69,15 +69,21 @@ def test_ningun_job_se_salta_el_plan() -> None:
 def test_permisos_minimos() -> None:
     assert ENTREGA["permissions"] == {"contents": "read"}
     lectura = {"contents": "read", "actions": "read"}
+    estado = {"statuses": "write"}
     assert {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j} == {
         "plan": lectura,
         "migrar": lectura,
-        "desplegar": lectura,
-        "volver": lectura,
+        "desplegar": lectura | estado,
+        "volver": lectura | estado,
+        "web": estado,
         "avisar": lectura | {"checks": "read"},
     }
     # Un reutilizable que pide más de lo que le da quien lo llama no arranca.
     assert DEPLOY["permissions"] == lectura
+    assert DEPLOY["jobs"]["web"]["permissions"] == estado
+    # Quien escribe el estado no ejecuta código del repo.
+    for workflow in (ENTREGA, DEPLOY):
+        assert not any("uses" in p for p in workflow["jobs"]["web"]["steps"])
 
 
 def test_los_secretos_se_pasan_uno_a_uno() -> None:
@@ -133,6 +139,23 @@ def test_los_reutilizables_no_comparten_grupo_con_quien_los_llama() -> None:
     assert MIGRATE["concurrency"]["cancel-in-progress"] is False
 
 
+def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar() -> None:
+    en_entrega, en_deploy = JOBS["web"], DEPLOY["jobs"]["web"]
+    assert en_entrega["if"] == "needs.plan.outputs.web == 'true'"
+    # Ni `skip_smoke` ni un hook aceptado prueban que la API sirva el commit.
+    assert {c.strip() for c in en_deploy["if"].split("&&")} == {
+        "!cancelled()",
+        "!inputs.vuelta_atras",
+        "needs.deploy.outputs.api_verificada == 'true'",
+    }
+    # Vercel espera un único nombre, y sobre el commit que se despliega.
+    (paso_entrega,), (paso_deploy,) = en_entrega["steps"], en_deploy["steps"]
+    assert paso_entrega["run"] == paso_deploy["run"]
+    assert "context=API lista para la web" in paso_entrega["run"]
+    assert paso_entrega["env"]["COMMIT_SHA"] == _HEAD_SHA
+    assert "COMMIT_SHA" not in paso_deploy["env"]  # el del workflow, el mismo que se despliega
+
+
 def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
     assert _condiciones("volver") == {
         "!cancelled()",
@@ -184,6 +207,7 @@ def test_el_historial_se_lee_por_los_nombres_que_tienen_los_workflows() -> None:
 
 
 def test_deploy_despliega_el_commit_pedido_y_solo_si_esta_en_master() -> None:
+    assert DEPLOY["env"] == {"COMMIT_SHA": "${{ inputs.commit || github.sha }}"}
     comprobacion = _paso(DEPLOY, "deploy", "Verificar configuración")["run"]
     assert 'git merge-base --is-ancestor "$COMMIT_SHA" origin/master' in comprobacion
     for nombre in ("Disparar deploy en Render", "Disparar deploy del MCP"):

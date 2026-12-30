@@ -200,6 +200,8 @@ _FASE_ESTADO: tuple[tuple[str, str], ...] = (
 # falsos positivos ("eva" aparece dentro de "elevació"). Se comparan enteras.
 _FASE_ESTADO_EXACTA: dict[str, str] = {
     "eva": "EV",
+    # RSS de Galicia: la licitación está abierta.
+    "en curso": "PUB",
 }
 
 

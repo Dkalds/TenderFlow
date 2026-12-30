@@ -1177,6 +1177,7 @@ def test_ted_completa_en_orden_sin_descargar_y_un_fallo_no_salta_el_resto(monkey
 
     monkeypatch.setattr("services.dedupe.reemparejar_ted_por_id_evl", paso("reemparejar"))
     monkeypatch.setattr(ted.TedConnector, "reemparejar_vigentes", paso("vigentes"))
+    monkeypatch.setattr(ted.TedConnector, "emparejar_rectificaciones", paso("rectificaciones"))
     monkeypatch.setattr(ted.TedConnector, "pliegos_en_origen", paso("origen"))
     monkeypatch.setattr(dp, "completar_documentos_ted", paso("anuncios"))
     monkeypatch.setattr(dp, "descargar_pliegos", paso("descarga"))
@@ -1186,7 +1187,7 @@ def test_ted_completa_en_orden_sin_descargar_y_un_fallo_no_salta_el_resto(monkey
 
     # Los pliegos del portal van tras emparejar (se escriben en la canónica) y
     # antes del anuncio, que es solo para quien se queda sin nada.
-    assert orden == ["reemparejar", "vigentes", "origen", "anuncios"]
+    assert orden == ["reemparejar", "vigentes", "rectificaciones", "origen", "anuncios"]
     assert conector._con_pliegos == ([] if falla else registrados)
 
 

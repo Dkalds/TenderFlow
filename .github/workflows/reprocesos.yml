@@ -29,9 +29,11 @@ on:
           - reencolar-documentos
           - importe-tipo-pscp
           - separar-empresas
+          - etiquetas-galicia
           - empresas
           - reproceso-lotes
           - reproceso-ted
+          - rectificaciones-ted
       deshacer:
         description: "Revertir lo que hizo una reparación en los últimos 30 días (vacío = nada)"
         type: choice

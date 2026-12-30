@@ -183,7 +183,7 @@ def test_deploy_yml_espera_al_commit_pedido_y_el_schema_lee_lo_verificado() -> N
 
     # Un solo sitio lo decide: ningún paso espera a otro commit que el desplegado.
     assert re.findall(r"^ *COMMIT_SHA: .*$", texto, re.M) == [
-        "      COMMIT_SHA: ${{ inputs.commit || github.sha }}"
+        "  COMMIT_SHA: ${{ inputs.commit || github.sha }}"
     ]
     assert (
         'python scripts/esperar_deploy.py --commit "$COMMIT_SHA" '

@@ -215,6 +215,46 @@ def test_galicia_real_se_fecha_por_la_descripcion(
     assert parsed.licitacion.tipo_contrato == "Servizos"
     assert parsed.licitacion.importe == 392040.0
     assert parsed.licitacion.fecha_limite == "2026-12-23T14:00:00+00:00"
+    assert parsed.licitacion.estado == "PUB"
+    assert (
+        parsed.licitacion.organo_contratacion
+        == "Axencia para a Modernización Tecnolóxica de Galicia (AMTEGA)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("descripcion", "campo", "valor"),
+    [
+        *(
+            (
+                f"Estado: En curso Órgano de contratación: {organo} Sistema de contratación: Non "
+                "aplica Compra pública estratéxica: Motívase a excepción "
+                "Tipo de procedemento: Abertos",
+                "organo_contratacion",
+                organo,
+            )
+            for organo in (
+                "Consorcio Interuniversitario do Sistema Universitario de Galicia (CISUG)",
+                "Axencia de Data e Innovación",
+            )
+        ),
+        # Sin importe detrás, las fechas no se arrastran al tipo.
+        (
+            "Estado: En curso Tipo de contrato: Servizos Data de publicación na plataforma: "
+            "29-07-2026 07:53 Data e hora límite de presentación de ofertas: 07-09-2026 23:59",
+            "tipo_contrato",
+            "Servizos",
+        ),
+    ],
+    ids=["organo_con_sistema", "organo_con_data", "tipo_sin_importe"],
+)
+def test_galicia_corta_cada_campo_en_la_etiqueta_siguiente(
+    descripcion: str, campo: str, valor: str
+) -> None:
+    parsed = GaliciaRssConnector().parse(_aviso("Subministración de licenzas SAP", descripcion))
+
+    assert parsed is not None
+    assert getattr(parsed.licitacion, campo) == valor
 
 
 #: Lo que el SERGAS pone en todos sus avisos (galicia_rss:829511, 2026-11-05).

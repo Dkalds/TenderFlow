@@ -114,7 +114,7 @@ def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
             (rol,),
         ).fetchone()
         assert {"default_transaction_read_only=on", "statement_timeout=15s"} <= set(config)
-        assert limites == [5, False, False]
+        assert limites == [8, False, False]
         escritura = c.execute(
             "SELECT count(*) FROM information_schema.role_table_grants "
             "WHERE grantee = ANY (%s) AND privilege_type <> 'SELECT'",

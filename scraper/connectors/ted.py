@@ -44,6 +44,7 @@ Uso directo (backfill o cron):
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -180,6 +181,9 @@ _NOTICE_MODIFICACION = "can-modif"
 #: step de 10 minutos de ``scrape-daily.yml`` y lo que no pida lo pide la siguiente.
 _TIMEOUT_REFERENCIAS_S = 20
 _PRESUPUESTO_REEMPAREJO_S = 60.0
+#: El máximo que admite la API. Un lote de ``_PAGE_SIZE`` procedimientos ronda los 120
+#: anuncios, y el que más tiene son cinco (2026-12-30).
+_MAX_AVISOS_POR_PETICION = 250
 
 #: Tope de ``leer_condiciones``. La primera pasada baja unos 28 paquetes a 2-4 s
 #: cada uno; después, el del día. Se mira entre paquetes, no dentro de uno.
@@ -1134,6 +1138,50 @@ class TedConnector:
                 referencias[f"{SOURCE_ID}:{notice['publication-number']}"] = referencia
         return detect_duplicados_por_referencia(fuente=SOURCE_ID, referencias=referencias)
 
+    def emparejar_rectificaciones(self, procedimientos: Iterable[str]) -> DedupeResult:
+        """Deja vigente la última versión de las convocatorias de esos procedimientos (BT-04).
+
+        BT-04 no se guarda y las versiones viejas ya salieron de la ventana de la
+        pasada, así que se le piden a la API: una petición por ``_PAGE_SIZE``. Un fallo
+        se propaga; la pasada siguiente lo repite.
+        """
+        from services.dedupe import emparejar_rectificaciones_ted
+
+        pendientes = sorted(set(procedimientos))
+        grupos: dict[str, list[str]] = {}
+        for inicio in range(0, len(pendientes), _PAGE_SIZE):
+            lote = pendientes[inicio : inicio + _PAGE_SIZE]
+            cuerpo = {
+                "query": f"procedure-identifier IN ({' '.join(lote)}) AND notice-type IN (cn*)",
+                "fields": ["publication-number", "procedure-identifier"],
+                "limit": _MAX_AVISOS_POR_PETICION,
+            }
+            resp = self._session.post(_API_URL, json=cuerpo, timeout=_TIMEOUT_REFERENCIAS_S)
+            resp.raise_for_status()
+            datos = resp.json()
+            avisos = datos.get("notices") or []
+            if int(datos.get("totalNoticeCount") or 0) > len(avisos):
+                # shortcut: sin paginar, bajar `_PAGE_SIZE` aquí si llega a salir.
+                log.warning("ted_rectificaciones_incompletas", total=datos["totalNoticeCount"])
+            for notice in avisos:
+                procedimiento = _procedimiento(notice)
+                if procedimiento and (numero := notice.get("publication-number")):
+                    grupos.setdefault(procedimiento, []).append(f"{SOURCE_ID}:{numero}")
+            time.sleep(_PAGE_PAUSE_S)
+        return emparejar_rectificaciones_ted(grupos)
+
+    def emparejar_rectificaciones_de(self, ids_externos: Sequence[str]) -> DedupeResult:
+        """Lo mismo para convocatorias ya guardadas, releyendo su BT-04."""
+        from scraper.documentos_plataforma import numero_publicacion_ted
+
+        numeros = [n for i in ids_externos if (n := numero_publicacion_ted(i)) is not None]
+        avisos = self._releer_avisos(
+            numeros, _FIELDS_REFERENCIAS, presupuesto_s=math.inf, reloj=time.monotonic
+        )
+        return self.emparejar_rectificaciones(
+            p for aviso in avisos if (p := _procedimiento(aviso)) is not None
+        )
+
     def _releer_avisos(
         self,
         numeros: list[str],
@@ -1209,7 +1257,7 @@ class TedConnector:
     def completar_documentos(self) -> None:
         """Tras la ingesta y el dedupe: pliegos para los avisos que no los tienen.
 
-        Cuatro pasos, en este orden y cada uno fail-open:
+        Cinco pasos, en este orden y cada uno fail-open:
 
         1. Re-emparejar por ``idEvl`` los avisos antiguos que siguen sin pareja
            (``services.dedupe.reemparejar_ted_por_id_evl``): emparejados, su
@@ -1217,15 +1265,18 @@ class TedConnector:
         2. Re-emparejar las convocatorias vigentes que siguen sin pareja con las
            referencias que se releen de su aviso (:meth:`reemparejar_vigentes`):
            BT-22 y BT-04 casan con las agregadas y la PSCP, que ``idEvl`` no ve.
-        3. Pedir al portal del comprador los pliegos de las convocatorias
+        3. Dejar vigente la última versión de cada convocatoria que TED rectificó
+           (:meth:`emparejar_rectificaciones`). Va tras los otros dos: si una versión
+           ya tiene expediente en otra fuente, las demás van detrás de él.
+        4. Pedir al portal del comprador los pliegos de las convocatorias
            vigentes que, con pareja o sin ella, siguen sin enseñar ninguno
            (:meth:`pliegos_en_origen`). Va tras los emparejamientos porque los
            escribe en la fila que la ficha lee, que es la canónica si la hay.
-        4. Dar el PDF del anuncio como documento a las convocatorias vigentes
+        5. Dar el PDF del anuncio como documento a las convocatorias vigentes
            que, aun así, se quedan sin pareja ni documentos
            (``scraper.documentos_plataforma.completar_documentos_ted``).
 
-        Los pliegos que registra el paso 3 no se descargan aquí: esto corre
+        Los pliegos que registra el paso 4 no se descargan aquí: esto corre
         dentro del cierre del lote, delante de los eventos de contrato y del
         registro de la pasada, y la descarga es lo más largo. Va cuando la
         pasada ya ha cerrado (:meth:`descargar_pliegos_registrados`).
@@ -1248,6 +1299,13 @@ class TedConnector:
             log.info("ted_reemparejo_vigentes", **vigentes.as_dict())
         except Exception as e:
             log.warning("ted_reemparejo_vigentes_failed", error=str(e))
+        try:
+            rectificadas = self.emparejar_rectificaciones(
+                r.procedimiento for r in self._referencias.values() if r.procedimiento
+            )
+            log.info("ted_rectificaciones", **rectificadas.as_dict())
+        except Exception as e:
+            log.warning("ted_rectificaciones_failed", error=str(e))
         try:
             origen = self.pliegos_en_origen()
             self._con_pliegos = origen.escritas

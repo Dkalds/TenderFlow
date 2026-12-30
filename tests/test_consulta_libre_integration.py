@@ -12,6 +12,7 @@ import time
 from types import ModuleType
 from typing import Any
 
+import psycopg
 import pytest
 
 from config.settings import mcp_database_url
@@ -152,6 +153,20 @@ def _en_el_pool(sql: str) -> tuple[Any, ...]:
         fila = conn.execute(sql).fetchone()
     assert fila is not None
     return tuple(fila)
+
+
+def test_el_pool_se_recupera_en_cuanto_el_rol_tiene_hueco(
+    rol_mcp: str, db: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con el rol lleno (un deploy) falla; al liberarse, la siguiente consulta entra ya."""
+    monkeypatch.setattr(consulta_libre, "_POOL_TIMEOUT", 2.0)
+    with db.connect() as c:
+        c.execute(f'ALTER ROLE "{rol_mcp}" CONNECTION LIMIT 1')
+    with psycopg.connect(mcp_database_url()):  # la instancia vieja
+        for _ in range(2):  # el pool reintenta a 0, 1, 3 y 7 s: el siguiente queda lejos
+            assert "couldn't get a connection" in _err("SELECT 1 AS a").mensaje
+    time.sleep(0.2)  # Postgres tarda un instante en dar por cerrada la sesión
+    assert ejecutar_select("SELECT 1 AS a").filas == [[1]]
 
 
 def test_set_config_vetado(rol_mcp: str) -> None:

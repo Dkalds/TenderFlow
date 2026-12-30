@@ -135,3 +135,12 @@ def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
         if not any(map(_glob_de_github(patron).fullmatch, nombres))
     ]
     assert not sin_origen
+
+
+def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:
+    def motor_y_reglas(nombre: str) -> tuple[str, set[str]]:
+        job = leer(nombre)["jobs"]["semgrep"]
+        ordenes = " ".join(paso.get("run", "") for paso in job["steps"])
+        return job["container"]["image"], set(re.findall(r"--config=\S+", ordenes))
+
+    assert motor_y_reglas("ci.yml") == motor_y_reglas("security.yml")

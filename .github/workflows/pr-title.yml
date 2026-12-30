@@ -64,9 +64,9 @@ jobs:
         run: echo "$PR_TITLE" | npx commitlint
 
   reglas:
-    # Migraciones append-only, tamaño y revisión escrita (scripts/check_pr.py).
-    # Aquí y no en ci.yml por lo mismo que el título: al corregir la descripción
-    # se vuelve a evaluar sola.
+    # Migraciones (append-only y las que pararán la entrega), tamaño y revisión
+    # escrita (scripts/check_pr.py). Aquí y no en ci.yml por lo mismo que el
+    # título: al corregir la descripción se vuelve a evaluar sola.
     name: Reglas del PR
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
@@ -77,9 +77,27 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
+      - name: ¿Trae migraciones nuevas?
+        id: migraciones
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          nuevas=$(git diff --name-only --no-renames --diff-filter=A "origin/$BASE_REF...HEAD" -- 'db/alembic/versions/*.py')
+          if [ -n "$nuevas" ]; then echo "nuevas=true" >> "$GITHUB_OUTPUT"; fi
+
+      # Solo entonces: clasificarlas ejecuta su `upgrade()` contra un `op` de mentira.
+      - name: Preparar Python
+        if: steps.migraciones.outputs.nuevas == 'true'
+        uses: ./.github/actions/preparar-python
+        with:
+          requirements: requirements-api.txt
+
       - name: Comprobar el PR
         env:
           # Por env, nunca interpolada: la descripción la escribe cualquiera.
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_REF: ${{ github.base_ref }}
+          # Clasificar una migración carga la configuración, que sin esto exige la de producción.
+          ENV: dev
         run: python3 scripts/check_pr.py --base "origin/$BASE_REF" --pr

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from db.consulta_libre import _POOL_MAX
 from mcp_server.catalogo import (
     CATALOGO,
     DOMINIOS,
@@ -35,12 +36,19 @@ _RAIZ = Path(__file__).resolve().parent.parent
         "search_path = pg_catalog, public",
         "extra_float_digits = 3",
         "NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
-        "CONNECTION LIMIT 5",
+        "CONNECTION LIMIT 8",
         "no puede ser superusuario",
     ],
 )
 def test_rol_lleva_los_limites_del_spec(fragmento: str) -> None:
     assert fragmento in "\n".join(sentencias_rol("tenderflow_mcp"))
+
+
+def test_dos_instancias_del_mcp_caben_en_el_rol() -> None:
+    # Render solapa la instancia vieja y la nueva en cada deploy.
+    limite = re.search(r"CONNECTION LIMIT (\d+)", "\n".join(sentencias_rol("tenderflow_mcp")))
+    assert limite is not None
+    assert int(limite[1]) > 2 * _POOL_MAX
 
 
 def test_rol_no_toca_el_atributo_superuser() -> None:
