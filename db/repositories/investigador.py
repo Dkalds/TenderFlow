@@ -204,7 +204,7 @@ class Ambito:
             )
             valores += [nombre, nombre]
         for nombre in self.provincia_del_texto:
-            clausula, propios = _provincia_sql(alias, nombre)
+            clausula, propios = provincia_sql(alias, nombre)
             lugares.append(clausula)
             valores += propios
         if lugares:
@@ -235,7 +235,7 @@ class Ambito:
 _SIN_PROVINCIA = ("", "illes balears")
 
 
-def _provincia_sql(alias: str, nombre: str) -> tuple[str, list[object]]:
+def provincia_sql(alias: str, nombre: str) -> tuple[str, list[object]]:
     """``(condición, parámetros)``: el expediente es de la provincia ``nombre``.
 
     Tres de cada cuatro expedientes no traen provincia (103.776 de 140.965 el

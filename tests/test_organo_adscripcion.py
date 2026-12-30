@@ -108,6 +108,100 @@ def test_pendientes_son_las_claves_del_corpus_sin_fila(bd: ModuleType) -> None:
     assert repo.claves_pendientes() == {"B", "pscp:Ajuntament de Reus"}
 
 
+_NOMBRE = "Dirección General del INTA"
+
+
+def _cadena_de(clave: str) -> tuple[str, ...] | None:
+    return next((f.cadena for f in repo.todas() if f.clave == clave), None)
+
+
+def test_cruza_el_nif_antiguo_y_ted_por_nombre(bd: ModuleType) -> None:
+    """Antes de octubre de 2021 PLACSP daba el NIF, y TED no da ningún código."""
+    repo.guardar([replace(_FILA, nombre=_NOMBRE)])
+    _licitacion(bd, "placsp:1", organo_ref_fuente="Q2822003F", organo_contratacion=_NOMBRE)
+    _licitacion(bd, "ted:1", fuente="ted", organo_contratacion=_NOMBRE)
+    _licitacion(bd, "ted:2", fuente="ted", organo_contratacion="Otro")
+    assert repo.cruzar_por_nombre() == 2
+    assert _cadena_de("Q2822003F") == _cadena_de(f"nombre:{_NOMBRE}") == _FILA.cadena
+    assert _cadena_de("nombre:Otro") is None
+    assert repo.claves_pendientes() == set()
+
+
+def test_un_nombre_con_dos_cadenas_no_cruza(bd: ModuleType) -> None:
+    repo.guardar(
+        [
+            replace(_FILA, clave="A", nombre="Alcaldía", cadena=("Burlada",)),
+            replace(_FILA, clave="B", nombre="Alcaldía", cadena=("Ronda",)),
+        ]
+    )
+    _licitacion(bd, "ted:1", fuente="ted", organo_contratacion="Alcaldía")
+    assert repo.cruzar_por_nombre() == 0
+
+
+def test_un_nif_con_dos_organos_distintos_no_cruza(bd: ModuleType) -> None:
+    repo.guardar(
+        [
+            replace(_FILA, clave="A", nombre="Uno", cadena=("Armada",)),
+            replace(_FILA, clave="B", nombre="Dos", cadena=("Ejército de Tierra",)),
+        ]
+    )
+    _licitacion(bd, "placsp:1", organo_ref_fuente="S28", organo_contratacion="Uno")
+    _licitacion(bd, "placsp:2", organo_ref_fuente="S28", organo_contratacion="Dos")
+    assert repo.cruzar_por_nombre() == 0
+
+
+def test_otra_comunidad_no_cruza(bd: ModuleType) -> None:
+    """La «Consejería de Sanidad» de Madrid no es la de Cantabria."""
+    nombre = "Consejería de Sanidad"
+    repo.guardar([replace(_FILA, nombre=nombre, cadena=("Cantabria",))])
+    _licitacion(
+        bd,
+        "placsp:1",
+        organo_ref_fuente=_FILA.clave,
+        organo_contratacion=nombre,
+        ccaa="Cantabria",
+    )
+    for i, ccaa in enumerate(("Madrid", "Madrid", "Cantabria")):
+        _licitacion(bd, f"ted:{i}", fuente="ted", organo_contratacion=nombre, ccaa=ccaa)
+    assert repo.cruzar_por_nombre() == 0
+
+
+def test_una_comunidad_suelta_mal_puesta_no_lo_impide(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, nombre=_NOMBRE)])
+    _licitacion(
+        bd, "p:1", organo_ref_fuente=_FILA.clave, organo_contratacion=_NOMBRE, ccaa="Madrid"
+    )
+    for i, ccaa in enumerate(("Madrid", "Madrid", "Galicia", None, None, None)):
+        _licitacion(bd, f"ted:{i}", fuente="ted", organo_contratacion=_NOMBRE, ccaa=ccaa)
+    assert repo.cruzar_por_nombre() == 1
+
+
+def test_un_anuncio_pisa_lo_cruzado(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, nombre=_NOMBRE)])
+    _licitacion(bd, "placsp:1", organo_ref_fuente="Q28", organo_contratacion=_NOMBRE)
+    repo.cruzar_por_nombre()
+    leida = replace(_FILA, clave="Q28", visto_en="2019-01-01T00:00:00+01:00", cadena=("Leído",))
+    assert repo.guardar([leida]) == 1
+    repo.cruzar_por_nombre()
+    assert _cadena_de("Q28") == ("Leído",)
+
+
+def test_el_cruce_sigue_a_su_fuente(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, nombre=_NOMBRE)])
+    _licitacion(bd, "ted:1", fuente="ted", organo_contratacion=_NOMBRE)
+    assert repo.cruzar_por_nombre() == 1
+    assert repo.cruzar_por_nombre() == 0
+    # El ministerio cambia de nombre: lo cruzado no cuenta como una segunda cadena.
+    nueva = replace(_FILA, nombre=_NOMBRE, visto_en="2026-12-01T00:00:00+01:00", cadena=("Nuevo",))
+    repo.guardar([nueva])
+    assert repo.cruzar_por_nombre() == 1
+    assert _cadena_de(f"nombre:{_NOMBRE}") == ("Nuevo",)
+    # Aparece otro organismo con el mismo nombre: ya no se sabe cuál es.
+    repo.guardar([replace(_FILA, clave="Z", nombre=_NOMBRE, cadena=("Otro",))])
+    assert repo.cruzar_por_nombre() == 1
+    assert _cadena_de(f"nombre:{_NOMBRE}") is None
+
+
 def test_vincular_toma_el_organo_mas_frecuente_de_la_clave(bd: ModuleType) -> None:
     with bd.connect() as c:
         ids = [

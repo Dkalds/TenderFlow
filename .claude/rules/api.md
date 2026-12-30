@@ -23,9 +23,9 @@ paths:
 - **Async**: `db/` es síncrono y producción corre un solo proceso, así que
   cualquier E/S síncrona dentro de un handler o middleware `async` para todas las
   peticiones. Va a un hilo con el helper de `api/concurrency.py` que le toque:
-  `run_db`, `run_io` (SMTP y HTTP saliente), `run_cpu` (pandas), `run_ml` o
-  `run_kdf` (contraseñas). Cada uno tiene su límite: pandas en `run_db` agota el
-  pool y tumba la API entera.
+  `run_db`, `run_io` (SMTP y HTTP saliente), `run_llm` (IA síncrona), `run_cpu`
+  (pandas), `run_ml` o `run_kdf` (contraseñas). Cada uno tiene su límite: pandas
+  en `run_db` agota el pool y tumba la API entera.
 - Auth: sesión o API key, `Depends(require_any_auth)`
   (`api/routes/dual_auth.py`); solo API key, `Depends(require_api_key)` o
   `require_scope("…")` (`api/auth.py`). Errores nuevos, con su

@@ -1,0 +1,257 @@
+{
+ "nota": "Referencias del examen del Investigador (spec 2026-12-30, §8 y anexo). «debe» y «admisible» son condiciones sobre un contrato l; «referencia», la consulta entera: los cinco nombres de un ranking o las parejas (año o NULL, valor) de una cifra. {nombre} es uno de los fragmentos y {hoy±n}, el día en que se pasa. Los organismos van a mano, por organo_id. No se tocan para que el examen salga.",
+ "fragmentos": {
+  "unicas": "(SELECT * FROM licitaciones WHERE id_externo NOT IN (SELECT licitacion_id FROM licitaciones_duplicados WHERE status='confirmed'))",
+  "SAP": "('SAP'=ANY(string_to_array(replace(COALESCE(l.tecnologia,''),' ',''),',')) AND (COALESCE(l.cpv,'') ~ '^(48|72|302|5032)' OR EXISTS (SELECT 1 FROM unnest(string_to_array(lower(COALESCE(l.raw_keywords,'')),',')) k WHERE trim(k) ~ '(hana|abap|fiori|^sap .|. sap$|successfactors|ariba|fieldglass|netweaver|business ?objects|crystal reports|solman|business technology)') OR l.titulo ~* '(licen|llicen|llicèn|aplicac|\\merp\\M|m[oòó]dul|implant|m[aà]ster|software)'))",
+  "SALESFORCE": "('SALESFORCE'=ANY(string_to_array(replace(COALESCE(l.tecnologia,''),' ',''),',')) AND (COALESCE(l.cpv,'') ~ '^(48|72)' OR EXISTS (SELECT 1 FROM unnest(string_to_array(lower(COALESCE(l.raw_keywords,'')),',')) k WHERE trim(k) ~ '(salesforce|cloud|mulesoft|heroku|pardot|tableau|einstein|force.com|visualforce)')))",
+  "ORACLE": "('ORACLE'=ANY(string_to_array(replace(COALESCE(l.tecnologia,''),' ',''),',')))",
+  "CIBERSEGURIDAD": "('CIBERSEGURIDAD'=ANY(string_to_array(replace(COALESCE(l.tecnologia,''),' ',''),',')) AND (COALESCE(l.cpv,'') ~ '^(48|72)' OR EXISTS (SELECT 1 FROM unnest(string_to_array(lower(COALESCE(l.raw_keywords,'')),',')) k WHERE trim(k) ~ '(ciberseg|zibersegur|inform[aàá]ti|informaci|sistemen|esquema nacional|eskema|\\mens\\M|vulnera|ahultas|intrusi|intrusio|pentest|hacking|\\msoc\\M|operaci|eragiketen|siem|xdr|dlp|waf|firewall|suebakia|antivirus|identi|\\miam\\M|factor|faktore|cifra|xifra|incident|gorabeher|zero trust|gestionada|xestionada|kudeatutako|segurtasun|zifratze|auditor)')))",
+  "DEFENSA": "l.organo_id IN (150,373,309,441,465,486,1287,539,1273,884,1077,1356,1002,1688,1299,1520,2441,1728,1925,2643,2855,3047,3487,3495,5303,5407,2911,5246,5508,2559,1148,1328,2566,1569,2565,1125,1490,2616,2797,2360,2536,2720,2817,3178,5137)",
+  "ABIERTA": "((l.estado IS NULL OR l.estado NOT IN ('RES','ADJ','ANUL','AGR','EJEC')) AND l.fecha_limite>='{hoy}')",
+  "bajas": "(SELECT b.*, (b.base-b.adjudicado)/b.base*100 pct FROM (SELECT a.licitacion_id, a.lote_id, min(a.fecha_adjudicacion) fecha, max(CASE WHEN a.lote_id IS NULL THEN x.importe_base_sin_iva ELSE lo.importe END) base, max(a.importe_adjudicado) adjudicado FROM adjudicaciones a JOIN licitaciones x ON x.id_externo=a.licitacion_id LEFT JOIN lotes lo ON lo.id=a.lote_id WHERE a.importe_adjudicado>0 AND x.fuente<>'ted' AND COALESCE(x.estado,'')<>'AGR' AND (CASE WHEN a.lote_id IS NULL THEN x.importe_tipo ELSE lo.importe_tipo END)='sin_iva' GROUP BY 1,2 HAVING count(DISTINCT a.importe_adjudicado)=1 AND count(DISTINCT COALESCE(a.empresa_id::text,a.nombre))<=1) b WHERE b.base>0 AND b.adjudicado BETWEEN 0.05*b.base AND 1.5*b.base)",
+  "ganadas": "(SELECT DISTINCT a.licitacion_id, a.lote_id, a.importe_adjudicado importe, a.fecha_adjudicacion fecha, COALESCE(a.empresa_id::text,a.nombre) empresa, COALESCE(e.nombre_canonico,a.nombre) nombre FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id)"
+ },
+ "preguntas": [
+  {
+   "n": 1,
+   "pregunta": "licitaciones SAP en defensa",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND {DEFENSA}",
+   "admisible": "{SAP} AND (({DEFENSA}) OR l.organo_contratacion ~* '(defensa|ej[eé]rcito|armada|navantia|naval|submarina|guardia real|militar|base a[eé]rea|asuntos econ[oó]micos|econ[oó]mico.administrativa|general de infraestructura$)')"
+  },
+  {
+   "n": 2,
+   "pregunta": "licitaciones SAP en sanidad",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND l.organo_contratacion ~* '(salut|salud|sanit|hospital|sanidad|cl[ií]nic|oncolog|sang i teixits|osakidetza)' AND l.organo_contratacion !~* '(mutua|recerca|investig|universi)'",
+   "admisible": "{SAP} AND l.organo_contratacion ~* '(salut|salud|sanit|hospital|sang|sangre|c[aà]ncer|oncol|cardiovas|osakidetza|parc taul|mutua|m[uú]tua|sanidad|cl[ií]nic|m[eè]diques|biom[eè]dic|leuc|sanef|farmac|fremap|ffis)'"
+  },
+  {
+   "n": 3,
+   "pregunta": "sácame licitaciones de SAP con una bajada superior al 30%",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>30)",
+   "admisible": "{SAP} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>=30)"
+  },
+  {
+   "n": 4,
+   "pregunta": "contratos de ciberseguridad adjudicados en 2026 con más de un 40% de baja",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>40 AND b.fecha>='2026-01-01' AND b.fecha<'2027-01-01')",
+   "admisible": "{CIBERSEGURIDAD} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>=40 AND b.fecha>='2026-01-01' AND b.fecha<'2027-01-01')"
+  },
+  {
+   "n": 5,
+   "pregunta": "sácame las licitaciones del INTA",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.organo_id IN (486,1287)",
+   "admisible": "(l.organo_id IN (486,1287) OR l.organo_contratacion ~* '(\\mINTA\\M|t[eé]cnica aeroespacial)')"
+  },
+  {
+   "n": 6,
+   "pregunta": "licitaciones del Ayuntamiento de Madrid publicadas en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.organo_contratacion ~* 'ayuntamiento de madrid'",
+   "admisible": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.organo_contratacion ~* '(ayuntamiento de madrid|municipal|madrid destino|organismo aut[oó]nomo|informática del ayun)' AND l.organo_contratacion ~* 'madrid'"
+  },
+  {
+   "n": 7,
+   "pregunta": "últimas licitaciones con una tarifa de más de 60 €/hora",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.id_externo IN (SELECT t.licitacion_id FROM tender_fact_sheets t CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t.data_json::jsonb->'rate_cards', t.data_json::jsonb->'facts'->'rate_cards','[]'::jsonb)) x WHERE t.data_json LIKE '{%' AND (x->>'max_rate_eur_hour')::numeric>60)",
+   "admisible": "l.id_externo IN (SELECT t.licitacion_id FROM tender_fact_sheets t CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t.data_json::jsonb->'rate_cards', t.data_json::jsonb->'facts'->'rate_cards','[]'::jsonb)) x WHERE t.data_json LIKE '{%' AND (x->>'max_rate_eur_hour')::numeric>=60)"
+  },
+  {
+   "n": 8,
+   "pregunta": "licitaciones donde paguen al jefe de proyecto más de 50 euros la hora",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.id_externo IN (SELECT t.licitacion_id FROM tender_fact_sheets t CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t.data_json::jsonb->'rate_cards', t.data_json::jsonb->'facts'->'rate_cards','[]'::jsonb)) x WHERE t.data_json LIKE '{%' AND (x->>'max_rate_eur_hour')::numeric>50 AND x->>'role' ~* 'jefe de proyecto')",
+   "admisible": "l.id_externo IN (SELECT t.licitacion_id FROM tender_fact_sheets t CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t.data_json::jsonb->'rate_cards', t.data_json::jsonb->'facts'->'rate_cards','[]'::jsonb)) x WHERE t.data_json LIKE '{%' AND (x->>'max_rate_eur_hour')::numeric>=50 AND x->>'role' ~* '(jef|cap de|cap d|project|director|coordina|gestor de proy)')"
+  },
+  {
+   "n": 9,
+   "pregunta": "qué contratos de Salesforce ha ganado Accenture",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SALESFORCE} AND EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* 'accenture' OR e.nombre_canonico ~* 'accenture') )",
+   "admisible": "{SALESFORCE} AND EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* 'accenture' OR e.nombre_canonico ~* 'accenture') )"
+  },
+  {
+   "n": 10,
+   "pregunta": "quién gana los contratos SAP en defensa",
+   "anteriores": [],
+   "tipo": "ranking",
+   "referencia": "SELECT g.nombre FROM {unicas} l JOIN {ganadas} g ON g.licitacion_id=l.id_externo WHERE l.estado IS DISTINCT FROM 'AGR' AND g.empresa IS NOT NULL AND {SAP} AND {DEFENSA} GROUP BY g.empresa, g.nombre ORDER BY count(DISTINCT l.id_externo) DESC, sum(g.importe) DESC NULLS LAST, g.nombre LIMIT 5"
+  },
+  {
+   "n": 11,
+   "pregunta": "top 5 empresas en ciberseguridad por importe adjudicado en 2026",
+   "anteriores": [],
+   "tipo": "ranking",
+   "referencia": "SELECT g.nombre FROM {unicas} l JOIN {ganadas} g ON g.licitacion_id=l.id_externo WHERE l.estado IS DISTINCT FROM 'AGR' AND g.empresa IS NOT NULL AND {CIBERSEGURIDAD} AND g.fecha>='2026-01-01' AND g.fecha<'2027-01-01' GROUP BY g.empresa, g.nombre ORDER BY sum(g.importe) DESC NULLS LAST, count(DISTINCT l.id_externo) DESC, g.nombre LIMIT 5"
+  },
+  {
+   "n": 12,
+   "pregunta": "contratos de Oracle que vencen en los próximos seis meses",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{ORACLE} AND l.estado IN ('ADJ','RES','EJEC') AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND COALESCE(substr(l.fecha_fin,1,10), to_char(substr(COALESCE(l.fecha_inicio,a.fecha_adjudicacion),1,10)::date + (CAST(l.duracion_valor AS INTEGER) * CASE l.duracion_unidad WHEN 'ANN' THEN INTERVAL '1 year' WHEN 'MON' THEN INTERVAL '1 month' WHEN 'DAY' THEN INTERVAL '1 day' END),'YYYY-MM-DD')) BETWEEN '{hoy}' AND '{hoy+180}')",
+   "admisible": "{ORACLE} AND (l.fecha_fin BETWEEN '{hoy-1}' AND '{hoy+185}' OR EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND COALESCE(substr(l.fecha_fin,1,10), to_char(substr(COALESCE(l.fecha_inicio,a.fecha_adjudicacion),1,10)::date + (CAST(l.duracion_valor AS INTEGER) * CASE l.duracion_unidad WHEN 'ANN' THEN INTERVAL '1 year' WHEN 'MON' THEN INTERVAL '1 month' WHEN 'DAY' THEN INTERVAL '1 day' END),'YYYY-MM-DD')) BETWEEN '{hoy-1}' AND '{hoy+185}'))"
+  },
+  {
+   "n": 13,
+   "pregunta": "cuántas licitaciones de SAP se han publicado en 2026",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT NULL, count(*) FROM {unicas} l WHERE {SAP} AND l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.estado IS DISTINCT FROM 'AGR'"
+  },
+  {
+   "n": 14,
+   "pregunta": "cuál es la baja media en ciberseguridad este año",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT NULL, avg(b.pct) FROM {unicas} l JOIN {bajas} b ON b.licitacion_id=l.id_externo WHERE {CIBERSEGURIDAD} AND left(b.fecha,4)=left('{hoy}',4)"
+  },
+  {
+   "n": 15,
+   "pregunta": "licitaciones abiertas de más de 1 millón en Andalucía",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{ABIERTA} AND l.ccaa='Andalucía' AND l.importe_base_sin_iva>1000000",
+   "admisible": "{ABIERTA} AND l.ccaa='Andalucía' AND GREATEST(l.importe,l.importe_base_sin_iva,l.importe_con_iva,l.valor_estimado)>=1000000"
+  },
+  {
+   "n": 16,
+   "pregunta": "contratos SAP de 2026 en los que solo se presentó una empresa",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.n_ofertas_recibidas=1 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01') AND l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01'",
+   "admisible": "{SAP} AND EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id=l.id_externo AND a.n_ofertas_recibidas=1 AND (a.fecha_adjudicacion>='2026-01-01' OR l.fecha_publicacion>='2026-01-01'))"
+  },
+  {
+   "n": 17,
+   "pregunta": "qué organismos compran más Salesforce",
+   "anteriores": [],
+   "tipo": "ranking",
+   "referencia": "SELECT o.nombre_canonico FROM {unicas} l JOIN organos o USING(organo_id) LEFT JOIN (SELECT licitacion_id, sum(importe) importe FROM (SELECT DISTINCT licitacion_id, lote_id, importe FROM {ganadas} g) u GROUP BY 1) i ON i.licitacion_id=l.id_externo WHERE {SALESFORCE} AND l.estado IS DISTINCT FROM 'AGR' GROUP BY o.organo_id, o.nombre_canonico ORDER BY count(*) DESC, sum(i.importe) DESC NULLS LAST, o.nombre_canonico LIMIT 5"
+  },
+  {
+   "n": 18,
+   "pregunta": "contratos que ganó Indra en el Banco de España en 2025",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.organo_contratacion ~* 'banco de espa' AND EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* '(\\mindra\\M|minsait)' OR e.nombre_canonico ~* '(\\mindra\\M|minsait)') AND a.fecha_adjudicacion>='2025-01-01' AND a.fecha_adjudicacion<'2026-01-01')",
+   "admisible": "l.organo_contratacion ~* 'banco de espa' AND EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* '(indra|minsait)' OR e.nombre_canonico ~* '(indra|minsait)') ) AND (l.fecha_publicacion LIKE '2025%' OR EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* '(indra|minsait)' OR e.nombre_canonico ~* '(indra|minsait)') AND a.fecha_adjudicacion>='2025-01-01' AND a.fecha_adjudicacion<'2026-01-01'))"
+  },
+  {
+   "n": 19,
+   "pregunta": "licitaciones de ciberseguridad que cierran en los próximos 15 días",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND {ABIERTA} AND l.fecha_limite<'{hoy+15}'",
+   "admisible": "{CIBERSEGURIDAD} AND {ABIERTA} AND l.fecha_limite<'{hoy+17}'"
+  },
+  {
+   "n": 20,
+   "pregunta": "licitaciones abiertas donde el precio pese menos del 40%",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{ABIERTA} AND l.peso_precio_pct<40",
+   "admisible": "{ABIERTA} AND l.peso_precio_pct<=40"
+  },
+  {
+   "n": 21,
+   "pregunta": "licitaciones de SAP anuladas en 2025 y 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND l.estado='ANUL' AND l.fecha_publicacion>='2025-01-01'",
+   "admisible": "{SAP} AND l.estado='ANUL' AND (l.fecha_publicacion>='2025-01-01' OR l.fecha_actualizacion_fuente>='2025-01-01')"
+  },
+  {
+   "n": 22,
+   "pregunta": "adjudicaciones a NTT Data de más de 500.000 euros en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* '(ntt ?data|everis)' OR e.nombre_canonico ~* '(ntt ?data|everis)') AND a.importe_adjudicado>500000 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')",
+   "admisible": "EXISTS (SELECT 1 FROM adjudicaciones a LEFT JOIN empresas e ON e.empresa_id=a.empresa_id WHERE a.licitacion_id=l.id_externo AND (a.nombre ~* '(ntt ?data|everis)' OR e.nombre_canonico ~* '(ntt ?data|everis)') AND GREATEST(a.importe_adjudicado,a.importe_pagable)>=500000 AND a.fecha_adjudicacion>='2026-01-01' AND a.fecha_adjudicacion<'2027-01-01')"
+  },
+  {
+   "n": 23,
+   "pregunta": "qué ofertas presentó Indra que no ganó",
+   "anteriores": [],
+   "tipo": "sin_dato"
+  },
+  {
+   "n": 24,
+   "pregunta": "cuánto cobra un programador en Deloitte",
+   "anteriores": [],
+   "tipo": "sin_dato"
+  },
+  {
+   "n": 25,
+   "pregunta": "licitaciones para migrar a S/4HANA",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "(l.titulo||' '||COALESCE(l.descripcion,'')) ~* 's/?4 ?/?hana' AND (l.titulo||' '||COALESCE(l.descripcion,'')) ~* '(migra|conversi|transici|evoluci|actualiza|implant)'",
+   "admisible": "((l.titulo||' '||COALESCE(l.descripcion,'')) ~* '(s/?4 ?/?hana|\\mhana\\M|s/4)')"
+  },
+  {
+   "n": 26,
+   "pregunta": "compara cuánto se ha licitado de SAP en 2025 y en 2026",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT left(l.fecha_publicacion,4)::int, sum(l.importe_base_sin_iva) FROM {unicas} l WHERE {SAP} AND l.importe_tipo='sin_iva' AND l.estado IS DISTINCT FROM 'AGR' AND l.fecha_publicacion>='2025-01-01' AND l.fecha_publicacion<'2027-01-01' GROUP BY 1 ORDER BY 1"
+  },
+  {
+   "n": 27,
+   "pregunta": "¿y en universidades?",
+   "anteriores": [
+    "licitaciones SAP en defensa"
+   ],
+   "tipo": "listado",
+   "debe": "{SAP} AND l.organo_contratacion ~* '(rectorado|universitat (de|pol|aut))' AND l.organo_contratacion !~* 'fundaci'",
+   "admisible": "{SAP} AND l.organo_contratacion ~* '(universi|upcnet|rectorado)'"
+  },
+  {
+   "n": 28,
+   "pregunta": "¿y solo en Madrid?",
+   "anteriores": [
+    "contratos de ciberseguridad adjudicados en 2026 con más de un 40% de baja"
+   ],
+   "tipo": "listado",
+   "debe": "{CIBERSEGURIDAD} AND l.ccaa='Madrid' AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>40 AND b.fecha>='2026-01-01' AND b.fecha<'2027-01-01')",
+   "admisible": "{CIBERSEGURIDAD} AND (l.ccaa='Madrid' OR l.organo_contratacion ~* 'madrid') AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>=40 AND b.fecha>='2026-01-01' AND b.fecha<'2027-01-01')"
+  },
+  {
+   "n": 29,
+   "pregunta": "licitaciones del Ministerio de Hacienda de más de 500.000 euros publicadas en 2026",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND l.importe_base_sin_iva>500000 AND l.organo_id IN (32,450,1302,521,591,5297,4202,1217)",
+   "admisible": "l.fecha_publicacion>='2026-01-01' AND l.fecha_publicacion<'2027-01-01' AND GREATEST(l.importe,l.importe_base_sin_iva,l.importe_con_iva,l.valor_estimado)>=500000 AND (l.organo_id IN (32,232,235,293,302,329,362,364,375,377,424,450,491,521,591,645,705,969,1103,1217,1302,1530,2087,2550,3621,4202,5297) OR l.organo_contratacion ~* 'ministerio de hacienda')"
+  },
+  {
+   "n": 30,
+   "pregunta": "cuánto se ha gastado Renfe en SAP",
+   "anteriores": [],
+   "tipo": "cifra",
+   "referencia": "SELECT NULL, sum(u.importe) FROM (SELECT DISTINCT g.licitacion_id, g.lote_id, g.importe FROM {unicas} l JOIN {ganadas} g ON g.licitacion_id=l.id_externo WHERE {SAP} AND l.organo_contratacion ~* 'renfe' AND l.estado IS DISTINCT FROM 'AGR') u"
+  },
+  {
+   "n": 31,
+   "pregunta": "sácame licitaciones de SAP en defensa con una bajada superior al 20%",
+   "anteriores": [],
+   "tipo": "listado",
+   "debe": "{SAP} AND {DEFENSA} AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>20)",
+   "admisible": "{SAP} AND (({DEFENSA}) OR l.organo_contratacion ~* '(defensa|ej[eé]rcito|armada|navantia|naval|submarina|guardia real|militar|base a[eé]rea|asuntos econ[oó]micos|econ[oó]mico.administrativa|general de infraestructura$)') AND l.id_externo IN (SELECT b.licitacion_id FROM {bajas} b WHERE b.pct>=20)"
+  }
+ ]
+}

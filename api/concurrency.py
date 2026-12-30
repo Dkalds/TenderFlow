@@ -28,7 +28,13 @@ from fastapi import HTTPException, status
 # Los presupuestos viven en ``shared`` para que ``shared.cache`` pueda usarlos
 # sin importar ``api`` (inversión de capas) y para que ambos caminos compartan
 # el mismo limiter.
-from shared.concurrency import cpu_limiter, kdf_limiter, ml_limiter, reset_limiters
+from shared.concurrency import (
+    cpu_limiter,
+    kdf_limiter,
+    llm_limiter,
+    ml_limiter,
+    reset_limiters,
+)
 
 T = TypeVar("T")
 P = ParamSpec("P")
@@ -41,6 +47,7 @@ __all__ = [
     "run_db",
     "run_io",
     "run_kdf",
+    "run_llm",
     "run_ml",
     "run_probe",
 ]
@@ -107,6 +114,11 @@ async def run_io(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     lo tienen ``run_ml`` y ``run_cpu``.
     """
     return await to_thread.run_sync(lambda: fn(*args, **kwargs))
+
+
+async def run_llm(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Ejecuta una llamada **síncrona** a la IA en su propio threadpool (bulkhead)."""
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=llm_limiter())
 
 
 async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:

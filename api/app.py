@@ -61,6 +61,7 @@ from api.routes.feature_flags import router as feature_flags_router
 from api.routes.feedback import router as feedback_router
 from api.routes.follows import router as follows_router
 from api.routes.health import router as health_router
+from api.routes.investigador import router as investigador_router
 from api.routes.jobs import router as jobs_router
 from api.routes.licitaciones import router as licitaciones_router
 from api.routes.licitaciones import router_detalle as licitaciones_detalle_router
@@ -542,6 +543,7 @@ if not _ES_WORKER:
     app.include_router(meta_router, prefix="/api/v1")
     app.include_router(models_router, prefix="/api/v1")
     app.include_router(search_router, prefix="/api/v1")
+    app.include_router(investigador_router, prefix="/api/v1")
     app.include_router(security_router, prefix="/api/v1")
     app.include_router(watchlist_feed_router, prefix="/api/v1")
     app.include_router(watchlist_rules_router, prefix="/api/v1")

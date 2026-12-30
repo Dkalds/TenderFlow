@@ -25,6 +25,7 @@ y seguía sin capturar nada.
   mensaje de log y los ``extra`` pasan por el redactor del log
   (``observability.logging.redact_text``). Un ``UniqueViolation`` de psycopg o un
   error de httpx llevan el valor de la fila o la URL con su token.
+- El mensaje de los errores del proveedor de IA, entero: puede repetir la pregunta.
 
 Solo errores: sin trazas de rendimiento (sus spans llevan la URL completa de
 cada llamada saliente y no pasan por ``before_send``), igual que el frontend.
@@ -51,6 +52,9 @@ log = get_logger(__name__)
 _configured = False
 
 _CABECERAS_PERMITIDAS = frozenset({"host", "user-agent", "referer"})
+#: El mensaje de sus errores puede repetir lo que escribió la persona, y la integración
+#: de Sentry los captura antes de que ``llm/`` los traduzca.
+_SDK_DE_IA = frozenset({"openai", "anthropic"})
 _QUERY_RE = re.compile(r"[?#].*$")
 
 #: Códigos de respuesta que cuentan como error del servidor. El 503 queda
@@ -177,7 +181,9 @@ def _strip_pii(event: Event, _hint: Hint) -> Event:
 def _redactar_textos(event: Event) -> None:
     """Pasa por el redactor del log los textos libres del evento."""
     for excepcion in event.get("exception", {}).get("values", []):
-        if isinstance(excepcion.get("value"), str):
+        if str(excepcion.get("module")).split(".")[0] in _SDK_DE_IA:
+            excepcion["value"] = ""
+        elif isinstance(excepcion.get("value"), str):
             excepcion["value"] = redact_text(excepcion["value"])
     mensaje = event.get("message")
     if isinstance(mensaje, str):

@@ -142,7 +142,9 @@ arriba, con el ministerio y el sector que se deducen de ella
   juntan varios identificadores, a menudo de administraciones distintas con el
   mismo nombre. `organo_id` se guarda como enlace.
 - PLACSP y las plataformas agregadas traen la jerarquía en cada anuncio; PSCP, el
-  departamento y el ámbito. TED y los RSS no la publican y quedan sin fila.
+  departamento y el ámbito. TED y los RSS no la publican, y PLACSP identificaba al
+  organismo por su NIF hasta octubre de 2021: esos se cruzan de noche por el nombre
+  exacto, si lleva a una sola cadena y la comunidad no lo contradice.
 - Un organismo que declara varias actividades y no se aclara por su nombre ni por
   su jerarquía queda sin sector. Mejor vacío que inventado.
 
