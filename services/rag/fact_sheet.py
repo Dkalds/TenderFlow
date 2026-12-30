@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from pydantic import ValidationError
 
+from db import registros_mantenimiento as registros
 from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository, PaginaConCita
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from llm.budget import LLMBudgetExceeded
@@ -18,8 +20,10 @@ from llm.json_utils import extract_json_object, extract_json_object_admitiendo_c
 from observability.logging import get_logger
 from services.rag._fact_sheet_parsing import (
     _DOC_TERMS,
+    _MAX_CONTEXT_CHARS,
     _TOPIC_TERMS,
     _counts,
+    _family_limit,
     _fusionar_documentos,
     _indexar_paginas,
     _IndicePaginas,
@@ -31,8 +35,15 @@ from services.rag._fact_sheet_parsing import (
 from services.rag._fact_sheet_parsing import (
     _validated_evidence as _validated_evidence,
 )
+from services.rag.contraste_oficial import TOLERANCIA_PESO
+from services.rag.ficha_vigente import contradicciones, ficha_vigente
+from services.rag.segundo_lector import (
+    confirmados,
+    familias_con_hechos,
+    lo_que_falta,
+    paginas_a_releer,
+)
 from shared.tender_facts import (
-    FactSheetStatus,
     RequiredDocumentFact,
     TenderFactSheet,
     TenderFactSheetRecord,
@@ -105,11 +116,14 @@ log = get_logger(__name__)
 EXTRACTION_VERSION = "tender-facts-v10"
 _MAX_OUTPUT_TOKENS = 8000
 # Tope total de cada llamada al modelo, no por lectura. La ficha hace dos (la
-# general y la de documentos) y las dos tienen que acabar antes de que la barrida
-# de locks reclame el job (``JOBS_LOCK_TTL_SEGUNDOS``, 900 s): si no, otro worker
-# la repite mientras la primera sigue viva. El 2026-10-31 un stream lento ocupó
-# el hilo de la cola 15 minutos; el reintento sano tardó ~4,5 min en total.
+# general y la de documentos), y una tercera si algo quedó en duda, y todas tienen
+# que acabar antes de que la barrida de locks reclame el job
+# (``JOBS_LOCK_TTL_SEGUNDOS``, 900 s): si no, otro worker la repite mientras la
+# primera sigue viva. El 2026-10-31 un stream lento ocupó el hilo de la cola 15
+# minutos; el reintento sano tardó ~4,5 min en total.
 _TOPE_LLAMADA_SEGUNDOS = 360.0
+#: Las tres juntas: la del segundo lector tiene lo que dejen las otras dos.
+_TOPE_FICHA_SEGUNDOS = 840.0
 
 # El texto viaja como ``question`` a ``stream_llm_response`` en modo interno
 # (``extraction``), acotado por ``MAX_INTERNAL_QUESTION_LEN`` — el tope de
@@ -196,6 +210,34 @@ objeto suelto: documento_id y page_number son los números N y M de la cabecera
 caracteres: la frase clave, no el párrafo entero. Usa null cuando un valor tipado no aparezca y listas vacías cuando
 no haya evidencia.
 """.strip()
+
+
+@dataclass(frozen=True)
+class Pregunta:
+    """Lo que se le pide al modelo y la versión que llevan las fichas que salen de ahí."""
+
+    version: str
+    texto: str
+
+
+#: La pregunta no se edita: se escribe aquí la nueva, con la versión siguiente.
+#: ``scheduler/jobs/modelos_ia.py`` la examina con los casos de los modelos y solo
+#: entra si acierta al menos lo mismo; entonces pasa a ser la vigente y las fichas se
+#: rehacen. ``tests/test_unit_ficha_segundo_lector.py`` fija la vigente (ADR-046).
+PREGUNTA_CANDIDATA: Pregunta | None = None
+
+
+def pregunta_vigente() -> Pregunta:
+    """La candidata si aprobó su examen; si no, la de siempre."""
+    vigente = Pregunta(EXTRACTION_VERSION, _EXTRACTION_QUESTION)
+    if PREGUNTA_CANDIDATA is None:
+        return vigente
+    try:
+        examen = registros.leer(registros.PREGUNTA_FICHAS, PREGUNTA_CANDIDATA.version)
+    except Exception as exc:
+        log.warning("fact_sheet_examen_sin_leer", error=str(exc)[:200])
+        return vigente
+    return PREGUNTA_CANDIDATA if examen is not None and examen.ok else vigente
 
 
 #: Consultas por familia de la ficha para puntuar páginas con pgvector. Son la
@@ -554,6 +596,18 @@ class RespuestaVaciaError(ValueError):
     """El proveedor no devolvió nada tras sus reintentos: saturado o caído."""
 
 
+class SinSegundoLectorError(ValueError):
+    """El modelo que lee está degradado y no hay otro, de otra familia, que lo confirme."""
+
+
+class RespuestaCortadaError(ValueError):
+    """La respuesta salió cortada y el segundo lector, que la confirmaría, no la leyó."""
+
+
+class LecturaPeorError(ValueError):
+    """La lectura nueva trae menos que la ficha guardada y no se pueden juntar."""
+
+
 def extract_fact_sheet_on_demand(
     licitacion_id: str,
     *,
@@ -603,26 +657,17 @@ class ExtraccionHechos:
     facts: TenderFactSheet
     #: Elementos que no encajaron en el esquema (``_parse_facts``).
     invalidos: int
-    #: Hechos sin ninguna cita literal en el pliego (``_validate_fact_evidence``).
+    #: Hechos dudosos que el segundo lector no confirmó (``services/rag/segundo_lector.py``).
     inverificables: int
     #: Las páginas que vio el modelo, en orden de documento y página.
     seleccionadas: list[PaginaConCita]
-    #: La respuesta llegó al tope de tokens: falta una parte que no se sabe.
-    cortada: bool = False
-
-
-#: Parte de los hechos descartados con la que una ficha pasa a «a revisar». Con
-#: uno solo, el 86 % de las v10 lo estaban y el aviso no distinguía nada. Medido
-#: en 44 de ellas (diciembre de 2026): se descarta el 9 % (mediana) y 5 pasan del
-#: 20 %. Los descartados no se enseñan en ningún caso.
-_DESCARTE_A_REVISAR = 0.20
-
-
-def _estado_de(extraccion: ExtraccionHechos, aceptados: int) -> FactSheetStatus:
-    descartados = extraccion.invalidos + extraccion.inverificables
-    if extraccion.cortada or descartados > _DESCARTE_A_REVISAR * (descartados + aceptados):
-        return "needs_review"
-    return "extracted"
+    #: Los dudosos que sí confirmó; ya están en ``facts``.
+    confirmados: int = 0
+    #: Quedó algo dudoso sin que nadie más lo leyera: la ficha se guarda para releer.
+    a_releer: bool = False
+    #: Familias en las que pudo quedar algo sin leer: con dudosos sin confirmar, y todas
+    #: si la respuesta se cortó.
+    incompletas: frozenset[str] = frozenset()
 
 
 def _construir_docs_extraccion(
@@ -649,6 +694,7 @@ def _consumir_stream_con_tope(
     parada: threading.Event,
     *,
     model: str,
+    tope: float,
 ) -> str:
     """Lee el stream hasta completarse o activarse ``parada``, cerrándolo siempre."""
     partes: list[str] = []
@@ -671,7 +717,7 @@ def _consumir_stream_con_tope(
     if cortada or (parada.is_set() and not raw.strip()):
         raise TimeoutError(
             f"La llamada al modelo {model} superó el tope de "
-            f"{_TOPE_LLAMADA_SEGUNDOS:.0f} s y se cortó; se reintentará."
+            f"{tope:.0f} s y se cortó; se reintentará."
         )
     anotar_respuesta(model, vacia=not raw.strip())
     if not raw.strip():
@@ -694,10 +740,11 @@ def _llamar_modelo(
     keywords: tuple[str, ...],
     max_tokens: int,
     stop: threading.Event | None = None,
+    tope: float | None = None,
 ) -> str:
     """Una llamada de extracción sobre unas páginas; el texto crudo devuelto.
 
-    La llamada entera tiene un tope, ``_TOPE_LLAMADA_SEGUNDOS``: al vencer se
+    La llamada entera tiene un tope, ``tope`` o ``_TOPE_LLAMADA_SEGUNDOS``: al vencer se
     activa ``stop``, que impide intentos nuevos en el cliente, y aquí se deja
     de leer y se cierra el stream aunque siga mandando tokens (el timeout del
     proveedor acota cada lectura, no la llamada). Sale ``TimeoutError``.
@@ -708,7 +755,8 @@ def _llamar_modelo(
     """
     docs = _construir_docs_extraccion(licitacion_id, selected)
     parada = stop or threading.Event()
-    temporizador = threading.Timer(_TOPE_LLAMADA_SEGUNDOS, parada.set)
+    tope = _TOPE_LLAMADA_SEGUNDOS if tope is None else tope
+    temporizador = threading.Timer(tope, parada.set)
     temporizador.daemon = True  # un job colgado no retiene el apagado del proceso
     temporizador.start()
     try:
@@ -726,7 +774,7 @@ def _llamar_modelo(
             fallback=False,
             stop=parada,
         )
-        return _consumir_stream_con_tope(respuesta, parada, model=model)
+        return _consumir_stream_con_tope(respuesta, parada, model=model, tope=tope)
     finally:
         temporizador.cancel()
 
@@ -737,8 +785,9 @@ def _extraer_documentos(
     licitacion_id: str,
     model: str,
     indice: _IndicePaginas | None = None,
-) -> tuple[list[RequiredDocumentFact], int, int]:
-    """La pasada dedicada a ``required_documents``: documentos, inválidos, inverificables.
+    dudosos: TenderFactSheet | None = None,
+) -> tuple[list[RequiredDocumentFact], int]:
+    """La pasada dedicada a ``required_documents``: documentos e inválidos.
 
     Fail-open ante errores del proveedor/parseo: si esta llamada falla, la ficha
     sale con los documentos de la pasada general, como hasta v6. El agotamiento
@@ -747,7 +796,7 @@ def _extraer_documentos(
     """
     selected = _select_document_pages(pages)
     if not selected:
-        return [], 0, 0
+        return [], 0
     try:
         raw = _llamar_modelo(
             _DOCUMENTS_QUESTION,
@@ -764,11 +813,11 @@ def _extraer_documentos(
         log.warning(
             "fact_sheet_documents_pass_failed", licitacion_id=licitacion_id, error=str(exc)[:200]
         )
-        return [], 0, 0
+        return [], 0
     # Solo la familia pedida: si el modelo devuelve más, no se cuenta dos veces.
     facts, invalid = _parse_facts({"required_documents": payload.get("required_documents")})
-    facts, unverifiable = _validate_fact_evidence(facts, pages, indice=indice)
-    return facts.required_documents, invalid, unverifiable
+    facts, _ = _validate_fact_evidence(facts, pages, indice=indice, dudosos=dudosos)
+    return facts.required_documents, invalid
 
 
 def _extraer_pasada_general(
@@ -777,11 +826,13 @@ def _extraer_pasada_general(
     *,
     licitacion_id: str,
     model: str,
+    pregunta: str | None = None,
     indice: _IndicePaginas | None = None,
-) -> tuple[TenderFactSheet, int, int, bool]:
-    """Pasada principal: hechos, inválidos, inverificables y si la salida se cortó."""
+    dudosos: TenderFactSheet | None = None,
+) -> tuple[TenderFactSheet, int, bool]:
+    """Pasada principal: hechos, inválidos y si la salida se cortó."""
     raw = _llamar_modelo(
-        _EXTRACTION_QUESTION,
+        pregunta or pregunta_vigente().texto,
         selected,
         licitacion_id=licitacion_id,
         model=model,
@@ -791,14 +842,57 @@ def _extraer_pasada_general(
     payload, cortado = extract_json_object_admitiendo_corte(raw)
     facts, invalid = _parse_facts(payload)
     if cortado:
-        # La salida llegó al tope de tokens: lo completo se queda, el último
-        # hecho a medias cuenta como inválido y la ficha sale `needs_review`.
+        # La salida llegó al tope de tokens: el último hecho, a medias, cuenta como
+        # inválido y los completos quedan en duda.
         invalid += 1
         log.warning("fact_sheet_salida_cortada", licitacion_id=licitacion_id, chars=len(raw))
     # Contra todas las páginas, no solo las seleccionadas: una cita que el
     # modelo atribuye a la página contigua se corrige si el texto está allí.
-    facts, unverifiable = _validate_fact_evidence(facts, pages, indice=indice)
-    return facts, invalid, unverifiable, cortado
+    facts, _ = _validate_fact_evidence(facts, pages, indice=indice, dudosos=dudosos)
+    return facts, invalid, cortado
+
+
+def _anadir(destino: TenderFactSheet, hechos: TenderFactSheet) -> None:
+    """Suma ``hechos`` a ``destino`` sin pasar del tope de cada familia."""
+    for familia, campo in TenderFactSheet.model_fields.items():
+        juntos = [*getattr(destino, familia), *getattr(hechos, familia)]
+        setattr(destino, familia, juntos[: _family_limit(campo)])
+
+
+def _confirmar(
+    dudosos: TenderFactSheet,
+    pages: list[PaginaConCita],
+    *,
+    ciertos: TenderFactSheet,
+    licitacion_id: str,
+    model: str,
+    indice: _IndicePaginas,
+    tope: float,
+) -> TenderFactSheet:
+    """Los dudosos que otro modelo lee igual en las páginas que citaban (ADR-046)."""
+    from services.modelos_llm import segundo_lector
+
+    selected = paginas_a_releer(dudosos, pages, max_chars=_MAX_CONTEXT_CHARS)
+    if not selected:
+        return TenderFactSheet()
+    otro = segundo_lector("fichas", model)
+    if otro is None:
+        raise SinSegundoLectorError("No hay segundo lector para la ficha")
+    claves = ", ".join(familias_con_hechos(dudosos))
+    # No se le enseña lo que leyó el primero: confirmaría en vez de leer.
+    raw = _llamar_modelo(
+        f"Busca solo lo que va en estas claves y deja vacías las demás: {claves}.\n"
+        f"{pregunta_vigente().texto}",
+        selected,
+        licitacion_id=licitacion_id,
+        model=otro,
+        keywords=_TOPIC_TERMS,
+        max_tokens=_MAX_OUTPUT_TOKENS,
+        tope=min(_TOPE_LLAMADA_SEGUNDOS, tope),
+    )
+    leidos, _ = _parse_facts(extract_json_object_admitiendo_corte(raw)[0])
+    leidos, _ = _validate_fact_evidence(leidos, pages, indice=indice)
+    return confirmados(dudosos, leidos, ciertos=ciertos)
 
 
 def _extraer_de_seleccion(
@@ -808,26 +902,97 @@ def _extraer_de_seleccion(
     licitacion_id: str,
     model: str,
     on_etapa: Callable[[str, str | None], None] | None = None,
+    todo_en_duda: bool = False,
 ) -> ExtraccionHechos:
-    """De las páginas seleccionadas a hechos con cita validada. Sin persistencia."""
+    """De las páginas seleccionadas a hechos con cita validada. Sin persistencia.
+
+    ``todo_en_duda``: ``model`` está degradado, así que nada entra sin el segundo
+    lector, y si este falla la ficha falla; igual con una respuesta cortada. Si no, su
+    fallo solo cuesta lo dudoso. Antes del primer examen de modelos no hay segundo
+    lector: entra todo lo que tiene la cita comprobada, también de una cortada.
+    """
+    from services.modelos_llm import sin_examinar
+
+    inicio = time.monotonic()
     indice = _indexar_paginas(pages)
+    dudosos = TenderFactSheet()
     if on_etapa is not None:
         on_etapa("extrayendo_hechos", "Extrayendo criterios, solvencia y condiciones…")
-    facts, invalid, unverifiable, cortada = _extraer_pasada_general(
-        pages, selected, licitacion_id=licitacion_id, model=model, indice=indice
+    facts, invalid, cortada = _extraer_pasada_general(
+        pages, selected, licitacion_id=licitacion_id, model=model, indice=indice, dudosos=dudosos
     )
+    incompletas = set(TenderFactSheet.model_fields) if cortada else set()
+    a_releer = cortada and sin_examinar("fichas")
+    cortada = cortada and not a_releer
+    if cortada:
+        _anadir(dudosos, facts)
+        facts = TenderFactSheet()
     if on_etapa is not None:
         on_etapa("extrayendo_documentos", "Extrayendo documentación por sobres…")
-    documentos, invalid_docs, unverifiable_docs = _extraer_documentos(
-        pages, licitacion_id=licitacion_id, model=model, indice=indice
+    documentos, invalid_docs = _extraer_documentos(
+        pages, licitacion_id=licitacion_id, model=model, indice=indice, dudosos=dudosos
     )
+    if not documentos:
+        incompletas.add("required_documents")  # también sale así si el proveedor falla
     facts.required_documents = _fusionar_documentos(documentos, facts.required_documents)
+    if todo_en_duda:
+        _anadir(dudosos, facts)
+        facts = TenderFactSheet()
+
+    en_duda, _ = _counts(dudosos)
+    nuevos = TenderFactSheet()
+    if en_duda:
+        try:
+            nuevos = _confirmar(
+                dudosos,
+                pages,
+                ciertos=facts,
+                licitacion_id=licitacion_id,
+                model=model,
+                indice=indice,
+                tope=max(1.0, _TOPE_FICHA_SEGUNDOS - (time.monotonic() - inicio)),
+            )
+        except LLMBudgetExceeded:
+            raise
+        except Exception as exc:
+            if todo_en_duda:
+                raise
+            if cortada:
+                raise RespuestaCortadaError(
+                    "La respuesta del modelo salió cortada y el segundo lector no contestó "
+                    f"({str(exc)[:200]}); se reintentará."
+                ) from exc
+            a_releer = True
+            log.warning(
+                "fact_sheet_segundo_lector_fallido",
+                licitacion_id=licitacion_id,
+                en_duda=en_duda,
+                error=str(exc)[:200],
+            )
+    confirma, _ = _counts(nuevos)
+    if en_duda:
+        log.info(
+            "fact_sheet_segundo_lector",
+            licitacion_id=licitacion_id,
+            en_duda=en_duda,
+            confirmados=confirma,
+        )
+    incompletas |= {
+        familia
+        for familia in familias_con_hechos(dudosos)
+        if len(getattr(nuevos, familia)) < len(getattr(dudosos, familia))
+    }
+    sobres = _fusionar_documentos(facts.required_documents, nuevos.required_documents)
+    _anadir(facts, nuevos)
+    facts.required_documents = sobres
     return ExtraccionHechos(
         facts=facts,
         invalidos=invalid + invalid_docs,
-        inverificables=unverifiable + unverifiable_docs,
+        inverificables=en_duda - confirma,
         seleccionadas=selected,
-        cortada=cortada,
+        confirmados=confirma,
+        a_releer=a_releer,
+        incompletas=frozenset(incompletas),
     )
 
 
@@ -842,7 +1007,8 @@ def extraer_hechos(
     Es el mismo camino que ``extract_fact_sheet`` —selector, pregunta, modelo y
     validación de citas— sin leer ni escribir nada: lo que ejecuta el eval de
     la ficha (``scripts/eval_ficha.py``) sobre los casos del golden, para medir
-    producción y no una copia.
+    producción y no una copia. Sin base no hay segundo lector: lo dudoso se
+    descarta y una respuesta cortada es un fallo.
     """
     selected = _select_pages(pages)
     if not selected:
@@ -851,18 +1017,56 @@ def extraer_hechos(
 
 
 def extraer_criterios(
-    pages: list[PaginaConCita], *, licitacion_id: str, model: str
+    pages: list[PaginaConCita], *, licitacion_id: str, model: str, pregunta: str | None = None
 ) -> list[WeightedCriterion]:
     """Los criterios que ``model`` saca de un pliego, con la pregunta de producción.
 
-    Una sola de las dos llamadas de :func:`extraer_hechos`: la batería de modelos
-    (``services/bateria_modelos.py``) no mira la documentación por sobres.
+    Una sola de las llamadas de :func:`extraer_hechos`: la batería de modelos
+    (``services/bateria_modelos.py``) no mira la documentación por sobres. Con
+    ``pregunta`` se examina una candidata.
     """
     selected = _select_pages(pages)
     if not selected:
         raise ValueError(_SIN_TEXTO)
-    facts, *_ = _extraer_pasada_general(pages, selected, licitacion_id=licitacion_id, model=model)
+    facts, *_ = _extraer_pasada_general(
+        pages, selected, licitacion_id=licitacion_id, model=model, pregunta=pregunta
+    )
     return facts.award_criteria
+
+
+def _rescatar(
+    guardada: Mapping[str, object] | None, extraccion: ExtraccionHechos, pages: list[PaginaConCita]
+) -> TenderFactSheet:
+    """Lo que la ficha guardada dice, con su cita en el pliego de hoy, y la lectura nueva no.
+
+    Con la misma pregunta, que falte es un olvido. Una pregunta nueva pudo venir a quitarlo:
+    solo cuenta en las familias que dejó incompletas.
+    """
+    faltan = TenderFactSheet()
+    try:
+        antes = TenderFactSheet.model_validate((guardada or {}).get("facts") or {})
+    except ValidationError:
+        return faltan
+    misma = (guardada or {}).get("extraction_version") == pregunta_vigente().version
+    antes, _ = _validate_fact_evidence(antes, pages)
+    for familia in familias_con_hechos(antes):
+        if misma or familia in extraccion.incompletas:
+            nuevos = getattr(extraccion.facts, familia)
+            setattr(faltan, familia, lo_que_falta(familia, getattr(antes, familia), nuevos))
+
+    nuevo, viejo, falta = (
+        sum(c.weight_pct or 0.0 for c in f.award_criteria)
+        for f in (extraccion.facts, antes, faltan)
+    )
+    # Con lotes, la guardada puede pasar de 100 y estar bien.
+    if falta and nuevo + falta > max(100.0, viejo) + TOLERANCIA_PESO:
+        if nuevo < viejo - TOLERANCIA_PESO:
+            raise LecturaPeorError(
+                "La lectura nueva trae menos criterios y con otro reparto que la ficha "
+                "guardada; se conserva la guardada."
+            )
+        faltan.award_criteria = [c for c in faltan.award_criteria if not c.weight_pct]
+    return faltan
 
 
 def _persistir_extraccion(
@@ -870,22 +1074,36 @@ def _persistir_extraccion(
     licitacion_id: str,
     model: str,
     extraccion: ExtraccionHechos,
+    pages: list[PaginaConCita],
 ) -> None:
-    """Persiste el resultado validado en ``tender_fact_sheets``."""
+    """Persiste lo cierto en ``tender_fact_sheets``, sin perder lo cierto que ya había.
+
+    Se guarda también lo que contradice al anuncio: lo quita quien la lee
+    (``services/rag/ficha_vigente.py``). Sin nada que enseñar es un fallo: guardarla
+    vacía diría que el pliego no pide nada.
+    """
     facts = extraccion.facts
-    rejected = extraccion.invalidos + extraccion.inverificables
-    if rejected:
+    visibles, contradichos = contradicciones({licitacion_id: facts}).get(licitacion_id, (facts, []))
+    if extraccion.invalidos or extraccion.inverificables or contradichos:
         log.info(
             "fact_sheet_items_rejected",
             licitacion_id=licitacion_id,
             invalid=extraccion.invalidos,
             unverifiable=extraccion.inverificables,
+            contradichos=len(contradichos),
         )
+    if not _counts(visibles)[0]:
+        raise ValueError("Ningún hecho leído del pliego se pudo confirmar.")
+    faltan = _rescatar(sheets.get(licitacion_id), extraccion, pages)
+    if rescatados := _counts(faltan)[0]:
+        _anadir(facts, faltan)
+        log.info("fact_sheet_hechos_rescatados", licitacion_id=licitacion_id, hechos=rescatados)
     field_count, evidence_count = _counts(facts)
     sheets.upsert(
         licitacion_id=licitacion_id,
-        status=_estado_de(extraccion, field_count),
-        extraction_version=EXTRACTION_VERSION,
+        # `needs_review` no sale de la API: es la marca para `list_relecturas`.
+        status="needs_review" if extraccion.a_releer else "extracted",
+        extraction_version=pregunta_vigente().version,
         model=model,
         facts=facts.model_dump(mode="json"),
         field_count=field_count,
@@ -905,7 +1123,7 @@ def _persistir_fallo(
     sheets.upsert(
         licitacion_id=licitacion_id,
         status="failed",
-        extraction_version=EXTRACTION_VERSION,
+        extraction_version=pregunta_vigente().version,
         model=model,
         facts=None,
         field_count=0,
@@ -947,27 +1165,39 @@ def extract_fact_sheet(
     get_budget_guard().check()
 
     # Se resuelve aquí para que la fila guarde el modelo que de verdad extrajo.
-    from services.modelos_llm import modelo_para
+    from services.modelos_llm import exige_dos_lectores, modelo_para, segundo_lector
 
     model = modelo_para("fichas", model)
+    degradado = exige_dos_lectores("fichas", model)
+    if degradado and segundo_lector("fichas", model) is None:
+        # Tampoco es un fallo de la ficha: se dice antes de gastar dos llamadas.
+        raise SinSegundoLectorError(
+            "El modelo que lee los pliegos acierta menos que antes y no hay segundo lector "
+            "que lo confirme; se reintentará cuando lo haya."
+        )
 
     try:
         extraccion = _extraer_de_seleccion(
-            pages, selected, licitacion_id=licitacion_id, model=model, on_etapa=on_etapa
+            pages,
+            selected,
+            licitacion_id=licitacion_id,
+            model=model,
+            on_etapa=on_etapa,
+            todo_en_duda=degradado,
         )
-        _persistir_extraccion(sheets, licitacion_id, model, extraccion)
-    except LLMBudgetExceeded:
-        # Se agotó a mitad de la extracción (la segunda pasada, de documentos):
+        _persistir_extraccion(sheets, licitacion_id, model, extraccion, pages)
+    except (LLMBudgetExceeded, SinSegundoLectorError):
+        # Se agotó, o se quedó sin segundo lector, a mitad de la extracción:
         # tampoco es un fallo de la ficha.
         raise
     except Exception as exc:
         _persistir_fallo(sheets, licitacion_id, model, exc, cuenta_intento=ultimo_intento)
         raise
 
-    record = sheets.get(licitacion_id)
+    record = ficha_vigente(sheets.get(licitacion_id))
     if record is None:  # defensa: el upsert anterior debe ser observable
         raise RuntimeError("La ficha se extrajo pero no pudo releerse")
-    return TenderFactSheetRecord.model_validate(record)
+    return record
 
 
 def get_fact_sheet(licitacion_id: str) -> TenderFactSheetRecord | None:
@@ -979,8 +1209,19 @@ def get_fact_sheet(licitacion_id: str) -> TenderFactSheetRecord | None:
     """
     from services.dedupe import expediente_del_pliego
 
-    row = TenderFactSheetsRepository().get(expediente_del_pliego(licitacion_id))
-    return TenderFactSheetRecord.model_validate(row) if row else None
+    return ficha_vigente(TenderFactSheetsRepository().get(expediente_del_pliego(licitacion_id)))
+
+
+def abrir_fact_sheet(licitacion_id: str) -> TenderFactSheetRecord | None:
+    """:func:`get_fact_sheet` para quien la mira en pantalla: si hace falta, pide releerla."""
+    record = get_fact_sheet(licitacion_id)
+    if record is not None:
+        try:
+            TenderFactSheetsRepository().pedir_relectura(record.licitacion_id)
+        except Exception as exc:
+            # Leer una ficha no puede fallar por no poder anotar que se leyó.
+            log.warning("fact_sheet_relectura_sin_pedir", error=str(exc)[:200])
+    return record
 
 
 # ── Extracción en background (botón «Extraer ficha») ───────────────────────────

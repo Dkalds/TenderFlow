@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   ficha: undefined as unknown,
@@ -47,6 +47,7 @@ const PRECIO = { name: "Precio", description: "Oferta económica", weight_pct: 5
 const FICHA = {
   licitacion_id: "LIC-1",
   status: "extracted",
+  field_count: 4,
   facts: {
     award_criteria: [hecho(3, "El precio tiene un peso del 55%.", PRECIO)],
     lots: [hecho(2, "Lote 1: implantación", { lot_number: "1", name: "Implantación SAP", amount_eur: 1200000 })],
@@ -130,6 +131,35 @@ describe("TenderFactSheetPanel", () => {
     expect(screen.getByText("Oferta económica oficial")).toBeInTheDocument();
     expect(screen.getByText("Oferta económica")).toBeInTheDocument();
     expect(oficial.compareDocumentPosition(pliego) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("lo que no se localizó se dice una vez, con el pliego a mano, y sin contar lo que trae el anuncio", () => {
+    const [ambito] = OFICIALES.ambitos;
+    h.oficiales = { ...OFICIALES, ambitos: [{ ...ambito, garantias: [{ orden: 1, porcentaje: 5 }] }] };
+    // También donde el anuncio se enseña en otra sección.
+    render(<TenderFactSheetPanel licitacionId="LIC-1" conCondiciones={false} />);
+
+    const seccion = screen.getByRole("heading", { name: "No localizado con certeza en el pliego" }).closest("section")!;
+    expect(seccion).toHaveTextContent(/Solvencia técnica · Solvencia económica · Penalizaciones/);
+    expect(seccion).not.toHaveTextContent(/Garantías|Lotes|Criterios/);
+    expect(within(seccion).getByRole("link", { name: /Abrir el pliego administrativo/ })).toHaveAttribute(
+      "href",
+      "https://placsp.example/pcap.pdf",
+    );
+    expect(screen.queryByText("Oferta económica oficial")).not.toBeInTheDocument();
+  });
+
+  it("nunca pide revisar la ficha, tampoco si la API trajera el estado antiguo", () => {
+    h.ficha = { ...FICHA, status: "needs_review" };
+    montar();
+    expect(screen.getByText("Verificada")).toBeInTheDocument();
+    expect(screen.queryByText(/revisar/i)).not.toBeInTheDocument();
+  });
+
+  it("una ficha sin ningún hecho no se da por verificada", () => {
+    h.ficha = { ...FICHA, field_count: 0 };
+    montar();
+    expect(screen.queryByText("Verificada")).not.toBeInTheDocument();
   });
 
   it("sin ficha del pliego, la publicación oficial se ve igual y la extracción se ofrece aparte", () => {

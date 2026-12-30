@@ -18,9 +18,10 @@ import os
 # reconstruir el singleton, que es exactamente lo que hace `test_s5_cola.py`.
 
 #: Segundos que un job puede quedarse ``running`` sin que su worker dé señales
-#: antes de que otro lo reclame. Es el tiempo máximo que un despliegue a mitad
-#: de una extracción retrasa el trabajo del usuario, así que no puede ser mucho
-#: mayor que la extracción más larga (la ficha del pliego: 8 PDFs + LLM).
+#: antes de que otro lo reclame. Es lo que retrasa el trabajo del usuario un
+#: proceso que muere de golpe (el que se para con orden lo suelta en el acto),
+#: así que no puede ser mucho mayor que la extracción más larga (la ficha del
+#: pliego: 8 PDFs + LLM).
 JOBS_LOCK_TTL_SEGUNDOS_DEFAULT = 900
 
 #: Intentos totales por job, reclamación incluida. Tres son dos reintentos: con

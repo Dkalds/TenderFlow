@@ -104,19 +104,24 @@ class TestExtraccion:
         with patch("llm.disponibilidad.modelo_servido", return_value="gpt-4o"):
             assert _extraer(award_criteria=[_precio(documento_id)]).model == "gpt-4o"
 
-    def test_unverifiable_llm_fact_is_removed_and_flagged(self):
+    def test_un_hecho_sin_cita_y_sin_segundo_lector_no_se_ensena(self):
         documento_id = _con_pagina()
-        inventada = "Esta cita no aparece en el pliego"
+        inventado = _hecho(documento_id, "Esta cita no aparece en el pliego", name="Oracle")
 
-        record = _extraer(
-            award_criteria=[_precio(documento_id, inventada)],
-            technologies=[_hecho(documento_id, inventada, name="Oracle")],
-        )
-
-        assert record.status == "needs_review"
-        assert (record.field_count, record.evidence_count) == (0, 0)
+        record = _extraer(award_criteria=[_precio(documento_id)], technologies=[inventado])
+        assert (record.status, record.field_count) == ("extracted", 1)
         assert record.facts is not None
-        assert record.facts.award_criteria == record.facts.technologies == []
+        assert record.facts.technologies == []
+
+    def test_sin_ningun_hecho_comprobado_la_ficha_queda_fallida(self):
+        """Una ficha vacía diría que el pliego no pide nada."""
+        inventado = _precio(_con_pagina(), "Esta cita no aparece en el pliego")
+        with pytest.raises(ValueError, match="se pudo confirmar"):
+            _extraer(award_criteria=[inventado])
+
+        record = get_fact_sheet("FACT-1")
+        assert record is not None
+        assert (record.status, record.facts, record.field_count) == ("failed", None, 0)
 
     def test_document_pages_are_replaced_idempotently(self):
         documento_id = _con_pagina()
@@ -180,22 +185,13 @@ class TestExtraccion:
             presupuesto_total=[{"description": "1.000.000 EUR"}],
         )
 
-        assert record.status == "needs_review"
+        assert record.status == "extracted"
         assert record.facts is not None
         assert [c.name for c in record.facts.award_criteria] == ["Precio"]
         assert record.facts.critical_deadlines == []
         assert record.facts.guarantees == []
         assert record.facts.penalties == []
         assert (record.field_count, record.evidence_count) == (1, 1)
-
-    def test_una_familia_que_no_es_lista_cuenta_como_descarte(self):
-        """Sola: entre otros descartes, la ficha saldría «a revisar» igualmente."""
-        record = _extraer(
-            award_criteria=[_precio(_con_pagina())],
-            guarantees={"description": "no es una lista"},
-        )
-
-        assert (record.status, record.field_count) == ("needs_review", 1)
 
     def test_family_over_its_cap_is_trimmed_so_the_row_can_be_read_back(self):
         """``guarantees`` declara ``max_length=30``: 40 se escribirían, pero la relectura
@@ -206,8 +202,7 @@ class TestExtraccion:
 
         assert record.facts is not None
         assert len(record.facts.guarantees) == 30
-        # Los 10 sobrantes cuentan como descarte, no desaparecen en silencio.
-        assert record.status == "needs_review"
+        assert record.status == "extracted"
 
 
 def test_extraction_question_fits_llm_limit():

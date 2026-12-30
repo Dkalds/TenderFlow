@@ -18,6 +18,9 @@ export WEB_CONCURRENCY=0
 # que el navegador reintenta con backoff y se percibe como lentitud. Lo que
 # protege de verdad al proceso son el threadpool (API_THREADPOOL_TOKENS) y los
 # pools de BD, así que este techo solo tiene que cortar un abuso real.
+# --timeout-graceful-shutdown: sin él, uvicorn espera sin límite a la última
+# petición abierta (un stream dura minutos), Render mata el proceso a los 30 s y
+# el cierre de api/app.py, que devuelve a la cola el trabajo a medias, no corre.
 # Un primer argumento que no es una opción (`python -m mcp_server`) es un
 # comando completo, no argumentos de uvicorn: es como `tenderflow-mcp` reutiliza
 # esta imagen. El CMD por defecto (`--workers 1`) empieza por `-` y no entra aquí.
@@ -32,4 +35,5 @@ exec python -m uvicorn api.app:app \
     --limit-concurrency "${UVICORN_LIMIT_CONCURRENCY:-200}" \
     --backlog "${UVICORN_BACKLOG:-64}" \
     --timeout-keep-alive "${UVICORN_KEEPALIVE:-5}" \
+    --timeout-graceful-shutdown 8 \
     "$@"

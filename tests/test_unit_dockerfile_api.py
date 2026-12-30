@@ -6,6 +6,7 @@ Que la API arranque sin las dependencias del pipeline, en ``test_unit_api_imagen
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +14,9 @@ from typing import Any
 
 import pytest
 import yaml
+
+from api.app import _ESPERA_A_LA_COLA_S
+from scheduler.vigia_turnos import _ESPERA_AL_PARAR_S
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCKERFILE = (ROOT / "docker" / "Dockerfile.api").read_text(encoding="utf-8")
@@ -86,6 +90,15 @@ def test_entrypoint_ejecuta_un_comando_completo_y_conserva_las_opciones(tmp_path
     assert por_defecto.startswith("-m uvicorn api.app:app")
     assert "--forwarded-allow-ips 10.1.2.3" in por_defecto
     assert por_defecto.endswith("--workers 1")
+
+
+def test_la_parada_cabe_en_el_plazo_de_render() -> None:
+    """Peticiones, vigía y cola van en fila; a los 30 s del SIGTERM llega el SIGKILL."""
+    peticiones = re.search(
+        r"^ +--timeout-graceful-shutdown (\d+)", ENTRYPOINT.read_text(encoding="utf-8"), re.M
+    )
+    assert peticiones, "sin límite, una petición abierta impide que corra el resto de la parada"
+    assert int(peticiones[1]) + _ESPERA_AL_PARAR_S + _ESPERA_A_LA_COLA_S <= 25
 
 
 def test_la_imagen_instala_por_defecto_el_lockfile_reducido_de_la_api() -> None:

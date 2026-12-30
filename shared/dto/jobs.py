@@ -42,6 +42,8 @@ class JobResultado(BaseModel):
     #: ``ficha_pliego``: hechos y citas validadas de la ficha.
     campos: int | None = None
     citas: int | None = None
+    #: ``ficha_pliego``: la lectura nueva falló y sigue la ficha que había.
+    conservada: bool | None = None
 
 
 class JobEstadoDTO(BaseModel):

@@ -6,6 +6,7 @@ exit code, y las ramas degradadas del informe y del mapa de páginas.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
@@ -28,10 +29,11 @@ from scheduler.jobs.documentos_embeddings import (
 _MODELO = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 _RECHAZO = "El proveedor rechazó la API key (HTTP 401) para m: hay que rotarla"
 _RETIRADO = "El proveedor no sirve el modelo m (HTTP 410): está retirado o no existe"
+_TEXTO = "Criterios de adjudicación: precio 60 puntos, calidad 40 puntos."
 
 
 def _facts(**over: Any) -> dict[str, Any]:
-    return {"procesadas": 0, "needs_review": 0, "error": 0, "disabled": 0, **over}
+    return {"procesadas": 0, "error": 0, "disabled": 0, **over}
 
 
 @pytest.mark.parametrize(
@@ -39,8 +41,6 @@ def _facts(**over: Any) -> dict[str, Any]:
     [
         pytest.param(_facts(error=25), True, id="el-lote-entero"),
         pytest.param(_facts(procesadas=22, error=3), False, id="errores-sueltos"),
-        # ``needs_review`` es un subconjunto de ``procesadas``, no un fallo.
-        pytest.param(_facts(procesadas=25, needs_review=25), False, id="por-revisar"),
         # La corrida siguiente fallaría entera, aunque esta haya dejado fichas.
         pytest.param(
             _facts(procesadas=4, error=1, credencial_rechazada=_RECHAZO), True, id="credencial"
@@ -91,7 +91,7 @@ def fichas(monkeypatch: pytest.MonkeyPatch, casan: MagicMock, ingest: MagicMock)
             "start_offset": 0,
             "tipo": "legal",
             "filename": "pcap.pdf",
-            "texto": "Criterios de adjudicación: precio 60 puntos, calidad 40 puntos.",
+            "texto": _TEXTO,
         }
     ]
     for destino, doble in (
@@ -168,9 +168,13 @@ def test_tras_tres_respuestas_vacias_sigue_otro_modelo_y_repite_las_tres(
         "updated_at": "2026-12-25T00:00:00+00:00",
     }
 
+    # Una ficha sin ningún hecho comprobado queda fallida: el relevo tiene que leer uno.
+    cita = {"documento_id": 1, "page_number": 1, "quote": _TEXTO}
+    precio = {"name": "Precio", "description": "Precio", "confidence": 0.9, "evidence": [cita]}
+    leido = json.dumps({"award_criteria": [precio]})
     with patch(
         "services.rag.fact_sheet.stream_llm_response",
-        side_effect=lambda *_, model, **__: iter([] if model == principal else ["{}"]),
+        side_effect=lambda *_, model, **__: iter([] if model == principal else [leido]),
     ):
         counts = _run_facts_phase(limit=4)
 
@@ -249,7 +253,7 @@ _FETCH_ROTO = {"extracted": 0, "error": 300, "skipped": 0, "unsupported": 0}
         ),
         # El fetch ya devuelve 1 él solo; eso no puede tapar la alerta de fichas.
         pytest.param(_facts(error=25), _FETCH_ROTO, "25 extracciones", id="fetch-roto"),
-        pytest.param(_facts(procesadas=22, needs_review=5, error=3), _FETCH_SANO, None, id="sana"),
+        pytest.param(_facts(procesadas=22, error=3), _FETCH_SANO, None, id="sana"),
         pytest.param(_facts(disabled=1), _FETCH_SANO, None, id="desactivada"),
     ],
 )

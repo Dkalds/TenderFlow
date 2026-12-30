@@ -173,3 +173,5 @@ compresor
 calle
 constan
 profesional
+leve
+leves

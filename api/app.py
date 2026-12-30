@@ -116,13 +116,20 @@ configure_sentry(service="licitaciones-api")
 # ---------------------------------------------------------------------------
 
 
+#: Render mata el proceso a los 30 s del SIGTERM. Antes de esta espera van las
+#: peticiones abiertas (8 s, `docker-entrypoint-api.sh`) y el vigía (5 s), y
+#: después quedan soltar los jobs y cerrar los pools.
+_ESPERA_A_LA_COLA_S = 12.0
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Inicializa la DB al arrancar y hace graceful shutdown al parar.
 
     - Startup: ejecuta migraciones y crea tablas. Falla rápido en prod si hay error.
-    - Shutdown: espera hasta 30s a que los BackgroundTasks en vuelo terminen,
-      luego cierra el pool de conexiones Postgres limpiamente.
+    - Shutdown: da un plazo a los jobs de la cola que estén a medias y cierra el
+      pool de conexiones Postgres. A las peticiones y a sus ``BackgroundTasks``
+      ya les ha dado uvicorn su plazo antes de llegar aquí.
     """
     import asyncio
 
@@ -157,9 +164,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 missing="API_ORIGIN_SECRET",
                 hint="docs/runbooks/ip-del-cliente.md",
             )
-
-    # Exponer el set de pending tasks en app.state para que middlewares puedan registrarlas
-    app.state.pending_background_tasks = set()
 
     # No precalentar las cachés analíticas full-table durante el startup. En el
     # incidente de Render del 2026-08-02, estas dos cargas sin límite
@@ -245,39 +249,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     relectura.cancel()
 
-    if vigia is not None:
-        # En un hilo: espera a la petición a GitHub que tenga a medias.
-        await asyncio.to_thread(vigia.detener)
-        log.info("api_vigia_turnos_detenido")
-
     # Shutdown — el reloj primero: parar de *encolar* trabajo nuevo antes de
     # drenar lo que ya hay evita terminar con la cola más llena que al empezar.
     if cron is not None:
         cron.detener()
         log.info("worker_cron_detenido_en_lifespan")
 
-    # Shutdown — parar el consumidor de la cola antes que nada: lo que no dé
-    # tiempo a terminar vuelve a `pending` por TTL y lo remata otro worker, que
-    # es justo la garantía que este stream vino a dar.
+    # Antes de esperar a nadie: que no reclame otro job mientras tanto.
     if worker is not None:
         worker.detener()
-        log.info("worker_cola_detenido_en_lifespan")
 
-    # Shutdown — drenar background tasks primero
-    pending: set[asyncio.Task[object]] = getattr(app.state, "pending_background_tasks", set())
-    if pending:
-        log.info("api_shutdown_draining_tasks", count=len(pending))
-        try:
-            _done, still_running = await asyncio.wait(pending, timeout=30.0)
-            if still_running:
-                log.warning(
-                    "api_shutdown_tasks_abandoned",
-                    abandoned=len(still_running),
-                )
-                for task in still_running:
-                    task.cancel()
-        except Exception as exc:
-            log.warning("api_shutdown_drain_error", error=str(exc))
+    if vigia is not None:
+        # En un hilo: espera a la petición a GitHub que tenga a medias.
+        await asyncio.to_thread(vigia.detener)
+        log.info("api_vigia_turnos_detenido")
+
+    # Lo que está acabando termina y lo demás se suelta para la instancia nueva.
+    # Antes de cerrar el pool: las dos cosas escriben en la BD.
+    if worker is not None:
+        await asyncio.to_thread(worker.esperar, _ESPERA_A_LA_COLA_S)
+        log.info("worker_cola_detenido_en_lifespan")
 
     # Cerrar los pools de conexiones (escritura y lectura)
     try:

@@ -116,7 +116,7 @@ tokenizers>=0.20,<1
 openai>=1.30.0,<4
 
 # ── Almacén de objetos y artefactos de modelo (ADR-029) ──────────────────────
-boto3>=1.45.5,<1.46
+boto3>=1.45.5,<2
 
 # ── Config ───────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0,<2

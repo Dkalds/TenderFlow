@@ -227,6 +227,13 @@ se conservan**: así ningún borrado es irreversible. Las borradas con datos per
 
 ### E · Fichas de pliego sin «a revisar»
 
+> **Hecho el 2026-12-30** ([ADR-046](../../adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)),
+> con estos límites: el contraste con el anuncio solo mira el peso del precio y el porcentaje
+> de las garantías en expedientes sin lotes, no la solvencia; una ficha vencida se relee la
+> noche en que alguien la abre, no al instante; la medida cuenta los pesos de los criterios,
+> no toda la ficha; y la relectura espera a que haya un segundo lector examinado. En plazo
+> había ese día 166 fichas «a revisar» y 48 fallidas, no 212.
+
 - Un hecho sin cita verificable, o de una respuesta cortada, pasa al lector 2, que lee
   solo la página citada y sus vecinas. Si coincide, entra; si no, se descarta.
 - Garantías, criterios y solvencia se contrastan con el dato oficial. Si discrepan se

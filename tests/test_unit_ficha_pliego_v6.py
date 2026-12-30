@@ -24,7 +24,7 @@ from scraper._document_extractors import (
 )
 from services.rag import _fact_sheet_parsing as parsing
 from services.rag import fact_sheet as fs
-from shared.tender_facts import EvidenceRef, TenderFactSheet
+from shared.tender_facts import EvidenceRef
 
 _CITA_EQUIPO = "CRITERIO: Equipo de implantación, puesta en marcha y migración, hasta 12 puntos."
 PAGINA_21 = f"{_CITA_EQUIPO} Se valorará la experiencia del equipo."
@@ -281,31 +281,6 @@ def test_un_stream_vacio_se_persiste_como_tal_y_no_como_json_invalido():
     persistida = fichas.return_value.upsert.call_args.kwargs
     assert persistida["status"] == "failed"
     assert "respuesta vacía" in persistida["error_detail"]
-
-
-@pytest.mark.parametrize(
-    ("aceptados", "invalidos", "inverificables", "cortada", "estado"),
-    [
-        (30, 0, 0, False, "extracted"),
-        (30, 1, 3, False, "extracted"),
-        (8, 1, 1, False, "extracted"),  # justo el 20 %
-        (8, 1, 2, False, "needs_review"),
-        (0, 0, 1, False, "needs_review"),
-        # Cortada no se sabe cuánto falta: aunque lo que llegó sea perfecto.
-        (30, 0, 0, True, "needs_review"),
-    ],
-)
-def test_a_revisar_cuando_se_descarta_mas_de_la_quinta_parte(
-    aceptados, invalidos, inverificables, cortada, estado
-):
-    extraccion = fs.ExtraccionHechos(
-        facts=TenderFactSheet(),
-        invalidos=invalidos,
-        inverificables=inverificables,
-        seleccionadas=[],
-        cortada=cortada,
-    )
-    assert fs._estado_de(extraccion, aceptados) == estado
 
 
 def test_la_saturacion_sin_codigo_http_se_reintenta():

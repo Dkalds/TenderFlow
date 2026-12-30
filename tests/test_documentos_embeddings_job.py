@@ -283,6 +283,7 @@ def test_run_toma_de_settings_el_lote_y_el_tope_de_cada_fase(monkeypatch):
             ("facts", "PLIEGO_FACTS", True),
             ("tech_signal", "PLIEGO_TECH_SIGNAL", True),
             ("resumen_pregen", "RESUMEN_PREGEN", False),
+            ("relectura", "PLIEGO_RELECTURA", True),
         ),
         start=2,
     ):
@@ -298,8 +299,12 @@ def test_run_toma_de_settings_el_lote_y_el_tope_de_cada_fase(monkeypatch):
         esperado[fase]["casan_regla"] = ["R"]
     # Sin argumentos: no lee documentos, solo rellena vectores.
     esperado["memoria_organizacion"] = {}
-    for fase in esperado:
+    for fase in esperado.keys() - {"relectura"}:
         # Cada fase sustituida devuelve los argumentos con los que la llamaron.
         monkeypatch.setattr(documentos_embeddings, f"_run_{fase}_phase", lambda **kw: kw)
+    # La relectura es la fase de fichas otra vez, con su propio tope.
+    esperado["relectura"]["relectura"] = True
+    monkeypatch.setattr("services.modelos_llm.segundo_lector", lambda *_: "otro/modelo")
+    monkeypatch.setattr(documentos_embeddings, "_run_calidad_phase", lambda: None)
 
-    assert run() == esperado
+    assert run() == {**esperado, "calidad_fichas": None}

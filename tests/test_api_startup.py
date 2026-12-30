@@ -43,7 +43,6 @@ def test_lifespan_sizes_the_threadpool_and_restores_it_on_shutdown() -> None:
         antes = float(limiter.total_tokens)
         async with lifespan(app):
             durante = float(limiter.total_tokens)
-            assert isinstance(app.state.pending_background_tasks, set)
         return antes, durante, float(limiter.total_tokens)
 
     with patch("api.app.init_db"):

@@ -1,5 +1,10 @@
 # Evaluación de la ficha del pliego: saber si un cambio la mejora o la empeora
 
+> **Ya no se espera por esto (2026-12-30).** La calidad de la ficha se mide cada semana
+> contra el anuncio, sin nadie delante
+> ([ADR-046](../adr/ADR-046-ficha-del-pliego-sin-a-revisar.md)), y el ítem del backlog se
+> cerró. Las herramientas siguen para mirar a mano lo que el anuncio no publica.
+
 **Estado:** diseño aprobado por el propietario el 2026-10-11. **Código escrito
 ese mismo día; sin casos todavía.** Falta el trabajo del propietario (§8):
 capturar, revisar y fijar la base. Lo que cambió respecto a este diseño al

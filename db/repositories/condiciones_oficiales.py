@@ -84,6 +84,18 @@ def ted_sin_condiciones_leidas(limit: int = 500) -> list[str]:
         ]
 
 
+def con_lotes(licitacion_ids: Sequence[str]) -> set[str]:
+    """De esos expedientes, los divididos en lotes, publiquen o no condiciones por lote."""
+    with connect_read() as c:
+        return {
+            str(fila[0])
+            for fila in c.execute(
+                "SELECT DISTINCT licitacion_id FROM lotes WHERE licitacion_id = ANY(%s)",
+                (list(licitacion_ids),),
+            ).fetchall()
+        }
+
+
 class CondicionesOficialesRepository:
     """Repositorio fino de ``licitacion_criterios_adjudicacion``,
     ``licitacion_garantias`` y ``licitacion_solvencia``."""

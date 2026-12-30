@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,7 +19,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 from fastapi import FastAPI
 
-from api.app import app, lifespan
+from api.app import _ESPERA_A_LA_COLA_S, app, lifespan
 from config import settings
 from db.database import connect_read
 from scheduler import worker as worker_mod
@@ -166,13 +167,21 @@ def test_el_lifespan_arranca_y_para_el_consumidor_en_el_perfil_worker(
         async with lifespan(FastAPI()):
             arrancar.return_value.detener.assert_not_called()
 
+    orden = MagicMock()
     with (
         patch("api.app.init_db"),
-        patch("db.database.close_pool"),
+        patch("db.database.close_pool", orden.cerrar_pool),
         patch("scheduler.worker.arrancar_en_hilo") as arrancar,
         patch("scheduler.cron_plane.arrancar_en_hilo") as arrancar_cron,
     ):
+        orden.attach_mock(arrancar.return_value, "worker")
         asyncio.run(_arrancar_y_parar())
+    # Con el pool cerrado, el job a medias no podría ni terminar ni volver a la cola.
+    assert orden.mock_calls == [
+        call.worker.detener(),
+        call.worker.esperar(_ESPERA_A_LA_COLA_S),
+        call.cerrar_pool(),
+    ]
     for hilo in (arrancar, arrancar_cron):
         hilo.assert_called_once_with()
         hilo.return_value.detener.assert_called_once_with()
@@ -185,12 +194,21 @@ def _job(job_id: int = 1, **payload: object) -> MagicMock:
     return MagicMock(id=job_id, payload=payload, intentos=1)
 
 
-def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:
-    """El de una ficha en ``failed`` está en ``test_unit_cola_reintentos_y_avisos.py``."""
-    ficha = MagicMock(status="extracted", field_count=12, evidence_count=9, error_detail=None)
+@pytest.mark.parametrize(("antes", "conservada"), [(None, False), ("ayer", False), ("hoy", True)])
+def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar(
+    antes: str | None, conservada: bool
+) -> None:
+    """Y si no la mejoró, lo dice: sin eso «Reprocesar» parecía haber funcionado.
+
+    El de una ficha en ``failed`` está en ``test_unit_cola_reintentos_y_avisos.py``.
+    """
+    ficha = MagicMock(
+        status="extracted", field_count=12, evidence_count=9, error_detail=None, updated_at="hoy"
+    )
+    previa = antes and MagicMock(updated_at=antes)
     with (
         patch("services.rag.fact_sheet.run_background_extraction") as extraer,
-        patch("services.rag.fact_sheet.get_fact_sheet", return_value=ficha),
+        patch("services.rag.fact_sheet.get_fact_sheet", side_effect=[previa, ficha]),
     ):
         resultado = worker_mod.ejecutar_ficha_pliego(_job(licitacion_id="EXP-1", model="m"))
 
@@ -200,6 +218,7 @@ def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:
         "estado_ficha": "extracted",
         "campos": 12,
         "citas": 9,
+        "conservada": conservada,
     }
 
 
@@ -261,8 +280,9 @@ def test_el_worker_solo_reclama_los_tipos_a_demanda(tmp_db) -> None:
     assert Worker(worker_id="w").procesar_tanda() == 0
 
 
-def _encolar_ficha() -> int:
-    return int(jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP", "model": "m"}))
+def _encolar_ficha(licitacion_id: str = "EXP") -> int:
+    datos = {"licitacion_id": licitacion_id, "model": "m"}
+    return int(jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, datos))
 
 
 def test_un_handler_roto_deja_el_error_en_la_fila_y_no_tumba_el_bucle(tmp_db) -> None:
@@ -290,6 +310,72 @@ def test_un_despliegue_a_mitad_no_pierde_el_trabajo(tmp_db) -> None:
 
     final = jobs.obtener(job_id)
     assert (final.estado, final.resultado) == ("done", hecho)
+
+
+@contextmanager
+def _parando_a_medias(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Worker, threading.Event]]:
+    """Un consumidor al que se manda parar con una ficha a medias; el evento la deja acabar."""
+    monkeypatch.setenv("JOBS_CONSUMIDORES", "1")
+    empezado, seguir = threading.Event(), threading.Event()
+
+    def _extraer(_job: object) -> dict[str, str]:
+        empezado.set()
+        seguir.wait(10)
+        return {"estado_ficha": "extracted"}
+
+    with patch("scheduler.worker.ejecutar_ficha_pliego", side_effect=_extraer):
+        worker = worker_mod.arrancar_en_hilo()
+        try:
+            assert empezado.wait(10)
+            worker.detener()
+            yield worker, seguir
+        finally:
+            seguir.set()
+            worker.esperar(10)
+
+
+def test_la_parada_espera_al_job_que_esta_acabando(tmp_db, monkeypatch) -> None:
+    job_id = _encolar_ficha()
+    with _parando_a_medias(monkeypatch) as (worker, seguir):
+        threading.Timer(0.2, seguir.set).start()
+        worker.esperar(10)
+        assert jobs.obtener(job_id).estado == "done"
+
+
+def test_la_parada_devuelve_a_la_cola_lo_que_no_da_tiempo_a_acabar(tmp_db, monkeypatch) -> None:
+    """Vuelve al momento, y el cierre tardío del cortado no pisa al que lo retoma."""
+    de_otra_instancia = _encolar_ficha("EXP-OTRA")
+    assert jobs.claim("otra-instancia:1").id == de_otra_instancia
+    job_id = _encolar_ficha()
+    with _parando_a_medias(monkeypatch) as (worker, _seguir):
+        worker.esperar(0.1)
+        assert jobs.obtener(de_otra_instancia).estado == "running"
+        retomado = jobs.claim("instancia-nueva:1")
+        # El intento cortado cuenta: `solicitud_acceso` reenvía el aviso si es un reintento.
+        assert (retomado.id, retomado.intentos) == (job_id, 2)
+
+    job = jobs.obtener(job_id)
+    assert (job.estado, job.locked_by) == ("running", "instancia-nueva:1")
+
+
+def test_la_parada_cierra_el_job_que_gasta_su_ultimo_intento(tmp_db, monkeypatch) -> None:
+    """Un job que no acaba nunca no puede volver a la cola en cada despliegue."""
+    monkeypatch.setenv("JOBS_MAX_INTENTOS", "1")
+    job_id = _encolar_ficha()
+    with _parando_a_medias(monkeypatch) as (worker, _seguir):
+        worker.esperar(0.1)
+        assert jobs.obtener(job_id).estado == "failed"
+
+
+def test_una_bd_caida_al_parar_no_impide_cerrar() -> None:
+    seguir = threading.Event()
+    worker = Worker(worker_id="w")
+    hilo = threading.Thread(target=seguir.wait, args=(10,), daemon=True)
+    hilo.start()
+    worker.hilos["w"] = hilo
+    with patch("scheduler.worker.reclamar_caducados", side_effect=ConnectionError("BD caída")):
+        worker.esperar(0)
+    seguir.set()
 
 
 # ── El cierre por cola (S5.4) contra la tabla real ───────────────────────────

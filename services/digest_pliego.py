@@ -38,8 +38,6 @@ import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
-from pydantic import ValidationError
-
 from config import settings
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from db.repositories.documentos import DocumentosRepository
@@ -59,10 +57,10 @@ from services.email_digest import (
 )
 from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate
 from services.jobs import TIPO_FICHA_PLIEGO, enqueue, job_activo, obtener
+from services.rag.ficha_vigente import fichas_vigentes
 from services.watchlist import load_pending_digests
 from shared.dates import fecha_de_plazo
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
-from shared.tender_facts import TenderFactSheetRecord
 
 log = get_logger(__name__)
 
@@ -149,18 +147,6 @@ def resumen_de_checklist(
     if not requisitos and resumen is None:
         return None
     return PliegoDigest(requisitos=requisitos, checklist=resumen)
-
-
-def _ficha(raw: dict[str, object] | None, licitacion_id: str) -> TenderFactSheetRecord | None:
-    if not raw:
-        return None
-    try:
-        return TenderFactSheetRecord.model_validate(raw)
-    except ValidationError:
-        # Una ficha que no valida no puede tumbar el correo de la mañana: esa
-        # licitación sale sin requisitos y queda en el log.
-        log.warning("digest_ficha_invalida", licitacion_id=licitacion_id)
-        return None
 
 
 def _oficiales(licitacion_id: str, filas: list[dict[str, object]]) -> CondicionesOficiales | None:
@@ -264,7 +250,8 @@ def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list
     if not ids:
         return bloques
 
-    fichas = TenderFactSheetsRepository().get_many(ids)
+    # Una ficha que no valida no puede tumbar el correo: esa licitación sale sin requisitos.
+    fichas = fichas_vigentes(TenderFactSheetsRepository().get_many(ids))
     solvencia = CondicionesOficialesRepository().solvencia_de(ids)
     repo_capacidad = OrganizationCapabilitiesRepository()
     capacidades: dict[int | None, OrganizationCapabilities] = {None: OrganizationCapabilities()}
@@ -283,7 +270,7 @@ def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list
         licitaciones = list(bloque.licitaciones)
         for i, lic in enumerate(licitaciones[:n]):
             lic_id = str(lic.get("id_externo") or "")
-            record = _ficha(fichas.get(lic_id), lic_id)
+            record = fichas.get(lic_id)
             oficiales = _oficiales(lic_id, solvencia.get(lic_id, []))
             if record is None and oficiales is None:
                 continue

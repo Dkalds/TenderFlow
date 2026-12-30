@@ -4,8 +4,8 @@ Qué resuelve
 ------------
 El trabajo pesado que pide un usuario (extraer la ficha de un pliego, maquetar
 un PDF grande, embeber los documentos de un expediente) corría en los
-``BackgroundTasks`` del proceso de la API, con 30 s de drenado al apagar
-(``api/app.py``). Un despliegue en mitad de una extracción la mataba. Aquí ese
+``BackgroundTasks`` del proceso de la API, con 30 s de drenado al apagar. Un
+despliegue en mitad de una extracción la mataba. Aquí ese
 trabajo se convierte en una fila de ``jobs`` que sobrevive al proceso: si el
 worker muere, el lock caduca y otro lo termina.
 
@@ -575,7 +575,10 @@ def fail(
 
 
 def reclamar_caducados(
-    *, ttl_segundos: int | None = None, max_intentos: int | None = None
+    *,
+    ttl_segundos: int | None = None,
+    max_intentos: int | None = None,
+    worker_ids: list[str] | None = None,
 ) -> tuple[list[int], list[int]]:
     """Libera los jobs cuyo worker dejó de dar señales: ``(devueltos, fallidos)``.
 
@@ -584,10 +587,15 @@ def reclamar_caducados(
     el tope a un job que mata al proceso: :func:`fail` no llega a correr. Por
     eso también es aquí donde un indexado de adjunto agotado deja su adjunto en
     ``error`` (:func:`_agotar_adjunto`).
+
+    Con ``worker_ids`` solo mira lo que reclamaron esos consumidores: es como un
+    proceso que se para suelta lo suyo (``Worker.esperar``). El intento cuenta
+    igual, y así el handler sabe que no es el primero.
     """
     filas = _repo.reclamar_caducados(
         ttl_segundos=jobs_lock_ttl_segundos() if ttl_segundos is None else ttl_segundos,
         max_intentos=jobs_max_intentos() if max_intentos is None else max_intentos,
+        worker_ids=worker_ids,
     )
     devueltos = sorted(f["id"] for f in filas if f["estado"] == "pending")
     fallidos = sorted(f["id"] for f in filas if f["estado"] == "failed")

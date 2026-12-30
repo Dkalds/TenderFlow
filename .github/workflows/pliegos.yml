@@ -72,9 +72,7 @@ jobs:
           # El audit mira también el `pip` del runner, que puede ir atrasado.
           python -m pip install --upgrade pip
           uv pip install --system pip-audit
-          pip-audit \
-            --ignore-vuln PYSEC-2024-277 \
-            --ignore-vuln PYSEC-2026-161
+          pip-audit
 
   pliegos:
     runs-on: ubuntu-latest
@@ -104,8 +102,13 @@ jobs:
     # no tiene tope, así que encenderla pide darle uno o rehacer esta cuenta.
     # 75 → 90 el 2026-09-28 (tope de fichas de 10 a 30 min, tender-facts-v6);
     # 90 → 100 el 2026-11-09; 100 → 110 el 2026-12-06 por los tres pasos de
-    # schema (2 + 5 + 3 min de techo; sin migración pendiente, segundos).
-    timeout-minutes: 110
+    # schema (2 + 5 + 3 min de techo; sin migración pendiente, segundos);
+    # 110 → 165 el 2026-12-30 por la relectura de fichas (ADR-046): los topes
+    # suman 105, y una ficha con segundo lector puede durar 14 min
+    # (`_TOPE_FICHA_SEGUNDOS`), así que las dos fases que las leen pueden pasarse
+    # 28 en total. Con el setup lento, los pasos de schema, un OCR de 10 y el
+    # cierre, unos 162. La relectura va la última: si algo se corta, es ella.
+    timeout-minutes: 165
 
     steps:
       # Historia entera sin blobs: `scheduler.generacion_compatible` busca en

@@ -13,18 +13,16 @@ import { ApiError } from "@/lib/api-client";
  */
 export function useLecturaDelPliego(licitacionId: string) {
   const { data: ficha, isPending, error } = useTenderFactSheet(licitacionId);
+  // `needs_review` ya no llega de la API (ADR-046); sigue en su contrato.
   const leida = ficha?.status === "extracted" || ficha?.status === "needs_review";
   const hechos = leida ? (ficha.facts ?? null) : null;
-  const porRevisar = ficha?.status === "needs_review";
   let falta = "Sin datos del anuncio, y el pliego aún no se ha leído.";
   if (hechos) {
-    falta = porRevisar
-      ? "Sin datos del anuncio ni del pliego, cuya lectura quedó incompleta."
-      : "Sin datos del anuncio ni del pliego.";
+    falta = "Sin datos del anuncio. No localizado con certeza en el pliego.";
   } else if (ficha?.status === "failed") {
     falta = "Sin datos del anuncio. La última lectura del pliego falló.";
   } else if (error && !(error instanceof ApiError && error.status === 404)) {
     falta = "Sin datos del anuncio. No se pudo consultar lo extraído del pliego.";
   }
-  return { hechos, isPending, falta, origen: porRevisar ? "Extraído del pliego, por revisar" : "Extraído del pliego" };
+  return { hechos, isPending, falta, origen: "Extraído del pliego" };
 }

@@ -374,6 +374,31 @@ def _modelos_ia() -> list[Metrica]:
     ]
 
 
+def _fichas() -> list[Metrica]:
+    ultima = registros.ultimo(registros.CALIDAD_FICHAS)
+    if ultima is None:
+        nota = "aún no se ha medido"
+    else:
+        d = ultima.datos
+        lectores = "; ".join(f"{k}: {v} %" for k, v in sorted(d["por_lector"].items()))
+        nota = (
+            f"{d['comparadas']} fichas con pesos oficiales, el {ultima.registrado_at:%Y-%m-%d}; "
+            f"{d['contradichos']} hechos que no se enseñan porque contradicen al anuncio"
+            + (f"; {lectores}" if lectores else "")
+        )
+    return [
+        Metrica(
+            "fichas_pesos_pct",
+            "Pesos del anuncio que trae la ficha del pliego",
+            None if ultima is None else ultima.datos["medida"],
+            "%",
+            "no baja más de 5 puntos",
+            None if ultima is None or ultima.datos["medida"] is None else ultima.ok,
+            nota,
+        )
+    ]
+
+
 def _gasto_llm(cierre: datetime) -> list[Metrica]:
     """El acumulado mensual de Redis, que caduca a los 40 días: por eso el día 2."""
     from llm.budget import BudgetGuard
@@ -493,6 +518,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Relecturas de la fuente", _relecturas),
         ("Cambios que se encienden solos", _cambios_solos),
         ("Modelos de IA", _modelos_ia),
+        ("Fichas de pliego", _fichas),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),
         ("Vercel", lambda: _vercel(cierre)),

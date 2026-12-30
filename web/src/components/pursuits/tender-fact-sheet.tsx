@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { CitasPliego } from "./citas-pliego";
 import { toast } from "@/lib/toast";
 import { CondicionesOficialesBloque } from "@/components/pliego/condiciones-oficiales";
+import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 // Del módulo de los pulgares, no de `chat-thread`: importarlos de allí metía
 // el hilo de chat entero (react-markdown incluido) en la pestaña Pliego.
 import { FeedbackButtons } from "@/components/feedback-buttons";
-import { useCondicionesOficiales } from "@/hooks/use-condiciones-oficiales";
+import { useCondicionesOficiales, type CondicionesAmbito } from "@/hooks/use-condiciones-oficiales";
 import {
   type AnyFact,
   type EvidenceRef,
@@ -26,12 +27,30 @@ import {
 import type { DocumentoSummary } from "@/lib/api-types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
-const categories: Array<{ key: keyof TenderFactSheet; label: string }> = [
+const categories: Array<{
+  key: keyof TenderFactSheet;
+  label: string;
+  /** Si el anuncio ya lo trae: entonces no falta aunque el pliego no lo diga. */
+  enAnuncio?: (ambito: CondicionesAmbito) => boolean;
+}> = [
   { key: "lots", label: "Lotes" },
-  { key: "award_criteria", label: "Criterios de adjudicación" },
-  { key: "technical_solvency", label: "Solvencia técnica" },
-  { key: "economic_solvency", label: "Solvencia económica" },
-  { key: "guarantees", label: "Garantías" },
+  {
+    key: "award_criteria",
+    label: "Criterios de adjudicación",
+    enAnuncio: (a) => (a.criterios ?? []).length > 0,
+  },
+  {
+    key: "technical_solvency",
+    label: "Solvencia técnica",
+    // La clasificación empresarial acredita la técnica y la económica.
+    enAnuncio: (a) => (a.solvencia ?? []).some((s) => s.clase !== "economica"),
+  },
+  {
+    key: "economic_solvency",
+    label: "Solvencia económica",
+    enAnuncio: (a) => (a.solvencia ?? []).some((s) => s.clase !== "tecnica"),
+  },
+  { key: "guarantees", label: "Garantías", enAnuncio: (a) => (a.garantias ?? []).length > 0 },
   { key: "penalties", label: "Penalizaciones" },
   { key: "service_levels", label: "Niveles de servicio (ANS/SLA)" },
   { key: "subcontracting", label: "Subcontratación" },
@@ -44,9 +63,11 @@ const categories: Array<{ key: keyof TenderFactSheet; label: string }> = [
 
 const SCOPE_LABELS: Record<string, string> = { company: "Empresa", team: "Equipo" };
 
-function statusPresentation(status: FactSheetStatus) {
-  if (status === "extracted") return { label: "Verificada", variant: "success" as const };
-  if (status === "needs_review") return { label: "Revisar", variant: "warning" as const };
+function statusPresentation(status: FactSheetStatus, hechos: number) {
+  // `needs_review` ya no llega de la API (ADR-046); sigue en su contrato.
+  if (status === "extracted" || status === "needs_review")
+    // Sin ningún hecho no hay nada verificado: lo cuenta el apartado de lo no localizado.
+    return hechos > 0 ? { label: "Verificada", variant: "success" as const } : null;
   if (status === "failed") return { label: "No disponible", variant: "destructive" as const };
   return { label: "Pendiente", variant: "neutral" as const };
 }
@@ -181,14 +202,23 @@ export function TenderFactSheetPanel({
   licitacionId: string;
   conCondiciones?: boolean;
 }) {
-  const oficiales = useCondicionesOficiales(conCondiciones ? licitacionId : null);
+  // También con `conCondiciones={false}`: Requisitos ya las pidió, y dicen qué
+  // apartados no hay que dar por no localizados.
+  const oficiales = useCondicionesOficiales(licitacionId);
   const datosOficiales = oficiales.data;
   const hayOficiales = conCondiciones && (datosOficiales?.ambitos?.length ?? 0) > 0;
   const factSheet = useTenderFactSheet(licitacionId);
+  const sinLocalizar = categories.filter(
+    ({ key, enAnuncio }) =>
+      // Sin lotes en el pliego es que hay un solo contrato, no que falten.
+      key !== "lots" &&
+      !factSheet.data?.facts?.[key]?.length &&
+      !(datosOficiales?.ambitos ?? []).some((ambito) => enAnuncio?.(ambito)),
+  );
   const extraction = useTenderFactSheetExtraction(licitacionId);
   const documentos = useFactSheetDocumentos(licitacionId);
   const record = factSheet.data;
-  const presentation = record ? statusPresentation(record.status) : null;
+  const presentation = record ? statusPresentation(record.status, record.field_count) : null;
   const isMissing =
     factSheet.error instanceof Error &&
     "status" in factSheet.error &&
@@ -236,7 +266,7 @@ export function TenderFactSheetPanel({
           <CondicionesOficialesBloque datos={datosOficiales} licitacionId={licitacionId} />
         </div>
       )}
-      {oficiales.error != null && (
+      {conCondiciones && oficiales.error != null && (
         <Aviso tone="warning" role="status" className="mb-4">
           No se pudo leer la publicación oficial: lo que sigue es solo lo extraído del pliego.
         </Aviso>
@@ -289,12 +319,6 @@ export function TenderFactSheetPanel({
                 documentos propios.
               </Aviso>
             )}
-            {record.status === "needs_review" && (
-              <Aviso tone="warning" role="note">
-                Pueden faltar datos: la lectura del pliego quedó incompleta, o se descartaron muchos campos sin una cita
-                verificable. Cada cita visible sigue vinculada a su documento y página.
-              </Aviso>
-            )}
             <div className="tf-tnum text-tf-meta text-muted-foreground flex flex-wrap gap-x-5 gap-y-1">
               <span>{record.field_count} campos con evidencia</span>
               <span>{record.evidence_count} citas verificables</span>
@@ -320,6 +344,15 @@ export function TenderFactSheetPanel({
                 </section>
               ) : null;
             })}
+            {sinLocalizar.length > 0 && (
+              <section>
+                <SectionTitle className="mb-2">No localizado con certeza en el pliego</SectionTitle>
+                <p className="text-tf-body text-muted-foreground text-pretty">
+                  {sinLocalizar.map((category) => category.label).join(" · ")}.{" "}
+                  <EnlaceAlPliego licitacionId={licitacionId} />
+                </p>
+              </section>
+            )}
             <div className="border-divider flex items-center justify-between border-t pt-4">
               {/* El de la ficha servida: en una republicación, el expediente original. */}
               <FeedbackButtons modo="ficha" licitacionId={record.licitacion_id} />

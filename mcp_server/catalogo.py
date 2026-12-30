@@ -222,7 +222,14 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Embedding de cada fragmento de los pliegos en juego, para buscar por significado.",
     ),
     ("documento_pages", _V, _DOC, "Texto de cada página de un documento, con marca de OCR."),
-    ("tender_fact_sheets", _V, _DOC, "Ficha estructurada extraída del pliego de cada licitación."),
+    (
+        "tender_fact_sheets",
+        _V,
+        _DOC,
+        "Ficha extraída del pliego de cada licitación, tal como se leyó: puede traer un peso o "
+        "una garantía que el anuncio desmiente. Para un expediente usa ficha_licitacion, que "
+        "los quita.",
+    ),
     (
         "acta_extracciones",
         _V,

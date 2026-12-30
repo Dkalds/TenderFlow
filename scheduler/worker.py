@@ -96,6 +96,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
 
     registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
+    antes = get_fact_sheet(licitacion_id)
     reintentable = run_background_extraction(
         licitacion_id,
         model=str(job.payload["model"]),
@@ -117,6 +118,8 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         "estado_ficha": ficha.status,
         "campos": ficha.field_count,
         "citas": ficha.evidence_count,
+        # Un fallo no toca la ficha buena que había, ni su fecha.
+        "conservada": antes is not None and antes.updated_at == ficha.updated_at,
     }
 
 
@@ -277,10 +280,31 @@ class Worker:
         self.tipos = tipos
         self.poll_segundos = poll_segundos or jobs_worker_poll_segundos()
         self._parar = threading.Event()
+        #: Los hilos que corren el bucle, por el ``worker_id`` con que firman.
+        self.hilos: dict[str, threading.Thread] = {}
 
     def detener(self) -> None:
         """Pide al bucle que termine tras el job en curso."""
         self._parar.set()
+
+    def esperar(self, segundos: float) -> None:
+        """Tras :meth:`detener`, espera a los jobs en curso como mucho ``segundos``.
+
+        Lo que no acabe vuelve a la cola en el acto, para que lo tome la
+        instancia nueva: sin esto seguiría ``running`` hasta que caducase su
+        lock. Si era su último intento queda ``failed``. Si la BD no responde, esa caducidad sigue siendo la red.
+        """
+        limite = time.monotonic() + segundos
+        for hilo in self.hilos.values():
+            hilo.join(max(0.0, limite - time.monotonic()))
+        vivos = [worker_id for worker_id, hilo in self.hilos.items() if hilo.is_alive()]
+        if not vivos:
+            return
+        try:
+            devueltos, fallidos = reclamar_caducados(ttl_segundos=0, worker_ids=vivos)
+            log.warning("worker_jobs_cortados_al_parar", devueltos=devueltos, fallidos=fallidos)
+        except Exception as exc:
+            log.warning("worker_jobs_no_devueltos", worker_ids=vivos, error=str(exc))
 
     def procesar_tanda(self, *, maximo: int = 100, worker_id: str | None = None) -> int:
         """Procesa hasta ``maximo`` jobs disponibles y devuelve cuántos hizo.
@@ -338,19 +362,21 @@ def arrancar_en_hilo() -> Worker:
     Lo usa el lifespan de ``api/app.py`` (perfil ``worker``, o ``api`` según
     ADR-028 §G): el proceso sirve ``/api/v1/health/ready`` mientras los hilos
     consumen la cola. Cuántos, ``JOBS_CONSUMIDORES``; :meth:`Worker.detener`
-    los para a todos.
+    los para a todos y :meth:`Worker.esperar` les da un plazo para acabar.
     """
     from config.settings import jobs_consumidores
 
     registrar_colaboradores_extraccion()
     worker = Worker()
     for n in range(jobs_consumidores()):
+        worker_id = worker.worker_id if n == 0 else f"{worker.worker_id}#{n}"
         hilo = threading.Thread(
             target=worker.run_forever,
-            kwargs={"worker_id": worker.worker_id if n == 0 else f"{worker.worker_id}#{n}"},
+            kwargs={"worker_id": worker_id},
             name=f"tenderflow-worker-{n}",
             daemon=True,
         )
+        worker.hilos[worker_id] = hilo
         hilo.start()
     return worker
 

@@ -114,7 +114,7 @@ export function DetailInspector({
   );
 
   return (
-    <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 flex-1 flex-col">
+    <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-2">
         <FichaEstado licitacion={l} className="flex-1" />
         {onExpandir && (
