@@ -181,10 +181,8 @@ def test_encender_la_lectura_no_cambia_ningun_resultado(
     db: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """La flag se enciende sola: nadie compara antes los resultados a mano."""
-    from config import settings
     from db.repositories.aggregates import AggregateRepository
     from db.repositories.licitaciones import LicitacionRepository
-    from db.upsert import upsert_licitaciones
     from shared.dto import FiltrosLicitacion
 
     limites = ("2099-07-31", "2099-07-31T14:00:00+00:00", "2099-08-01T00:00:00+00:00", None)

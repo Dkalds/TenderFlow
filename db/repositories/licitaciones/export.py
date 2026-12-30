@@ -75,7 +75,8 @@ class ExportMixin(FiltrosMixin):
         que la pantalla enseña, con dos diferencias: no recorta al universo del
         producto, y las fechas de publicación se comparan tal como llegan. El
         listado responde 422 a una fecha mal escrita; aquí nadie la valida, y
-        descartarla bajaría el corpus sin esa cota y sin avisar.
+        descartarla bajaría el corpus sin esa cota y sin avisar. Las de cierre
+        mal escritas sí se descartan, como en la búsqueda.
         """
         filtros = FiltrosLicitacion(
             ccaa=ccaa,

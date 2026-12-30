@@ -75,8 +75,6 @@ def test_la_api_arranca_el_vigia_de_turnos_y_lo_para_al_cerrar() -> None:
 
 def test_la_api_relee_los_cambios_de_lectura_mientras_vive() -> None:
     """Al arrancar, antes de la primera petición, y luego cada poco hasta cerrar."""
-    from api.app import app, lifespan
-
     llamadas: list[int] = []
 
     async def ciclo() -> tuple[int, int]:
