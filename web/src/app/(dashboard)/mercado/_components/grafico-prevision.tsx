@@ -23,7 +23,7 @@ export function GraficoPrevision({ data, enEuros = false }: { data: ForecastRow[
         <CartesianGrid vertical={false} />
         <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
         <YAxis
-          width={enEuros ? 64 : 44}
+          width={enEuros ? 80 : 44}
           tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
         />
         <Tooltip

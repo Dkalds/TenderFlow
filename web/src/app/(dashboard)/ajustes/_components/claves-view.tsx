@@ -163,7 +163,7 @@ export default function ClavesView() {
         )}
       </BloqueAjuste>
       <AsistenteCard />
-      <EnlaceIr href="/equipo">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
+      <EnlaceIr href="/equipo?tab=integraciones">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
     </div>
   );
 }

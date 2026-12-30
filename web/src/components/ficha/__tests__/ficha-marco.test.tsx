@@ -111,7 +111,7 @@ describe("FichaMarco", () => {
     montar("marco", { ...CON_ADMITIDOS, identidad_conocida: false, organizacion_admitida: null });
 
     const enlace = await screen.findByRole("link", { name: "Declara el NIF de tu organización" });
-    expect(enlace).toHaveAttribute("href", "/equipo?tab=organizacion");
+    expect(enlace).toHaveAttribute("href", "/equipo?tab=organizacion#nif");
     expect(screen.queryByText("No está entre los admitidos")).not.toBeInTheDocument();
   });
 

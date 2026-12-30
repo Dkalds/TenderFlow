@@ -87,7 +87,7 @@ describe("MatrizGoNoGo", () => {
     // Donde se cambian los pesos: Equipo → Organización.
     expect(screen.getByRole("link", { name: "Pesos de los criterios" })).toHaveAttribute(
       "href",
-      "/equipo?tab=organizacion",
+      "/equipo?tab=organizacion#pesos",
     );
   });
 

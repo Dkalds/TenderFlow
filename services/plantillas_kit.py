@@ -49,9 +49,9 @@ NOMBRE_PLANTILLA: dict[TipoPlantilla, str] = {
     "oferta_economica": "Oferta económica",
 }
 
-#: Dónde se arregla un hueco: en los datos de la organización, en su identidad
-#: fiscal, en la oportunidad o a mano en el propio documento.
-LugarDelDato = Literal["organizacion", "identidad_fiscal", "oportunidad", "documento"]
+#: Dónde se arregla un hueco: en los datos de la organización, en su perfil de
+#: capacidad, en su identidad fiscal, en la oportunidad o a mano en el documento.
+LugarDelDato = Literal["organizacion", "capacidad", "identidad_fiscal", "oportunidad", "documento"]
 
 
 class HuecoDocumento(BaseModel):
@@ -914,7 +914,7 @@ def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
         doc.ficha(*facturacion)
         doc.guia("Sale del perfil de tu organización: deja solo los ejercicios que pida el pliego.")
     else:
-        doc.p(doc.falta("volumen de negocios por ejercicio", "organizacion"))
+        doc.p(doc.falta("volumen de negocios por ejercicio", "capacidad"))
     doc.ficha(*_IV_B_RESTO)
 
     doc.p("C: Capacidad técnica y profesional", "Heading2")
@@ -932,7 +932,7 @@ def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
                             doc.falta("descripción de cada servicio o suministro"),
                             _eur(r["importe_eur"])
                             if r["importe_eur"] is not None
-                            else doc.falta("importe de las referencias sin él", "organizacion"),
+                            else doc.falta("importe de las referencias sin él", "capacidad"),
                             str(r["anio"]),
                             r["organo"],
                         )
@@ -944,7 +944,7 @@ def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
         )
         doc.guia("Comprueba si el importe de cada referencia lleva IVA: el perfil no lo dice.")
     else:
-        doc.p(doc.falta("principales servicios o suministros realizados", "organizacion"))
+        doc.p(doc.falta("principales servicios o suministros realizados", "capacidad"))
     equipo = [
         f"{p['rol']}: {p['cantidad']} ({_decimal_corto(p['anios'])} años de experiencia)"
         if p["anios"]
@@ -965,7 +965,7 @@ def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
         # No es del formulario: son los certificados con los que se contesta a lo anterior.
         doc.ficha(*(("Certificado", _con_vigencia(c)) for c in certificados))
     else:
-        doc.p(doc.falta("certificados de calidad y medio ambiente, o «no procede»", "organizacion"))
+        doc.p(doc.falta("certificados de calidad y medio ambiente, o «no procede»", "capacidad"))
     caducadas = [
         f"{c['nombre']} (hasta el {_fecha(c['vigente_hasta'])})"
         for c in capacidad["certificaciones"]

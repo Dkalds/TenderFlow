@@ -37,7 +37,9 @@ export function AmbitoOrganizacion() {
           )}
         </span>
       )}
-      <EnlaceIr href="/equipo">Tecnologías e informe semanal, en Equipo › Organización</EnlaceIr>
+      <EnlaceIr href="/equipo?tab=organizacion#tecnologias">
+        Tecnologías e informe semanal, en Equipo › Organización
+      </EnlaceIr>
     </p>
   );
 }

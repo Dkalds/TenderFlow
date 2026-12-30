@@ -34,7 +34,7 @@ describe("destinoDeAviso", () => {
     [
       "la caducidad de un documento, al perfil de capacidad",
       { type: "documentacion_caduca:corriente_aeat|aeat:30:2026-11-10" },
-      "/equipo?tab=organizacion",
+      "/equipo?tab=organizacion#capacidad",
     ],
     [
       "los vencimientos de un segmento, al listado ya filtrado que trae el aviso",

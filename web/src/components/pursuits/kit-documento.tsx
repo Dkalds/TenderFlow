@@ -31,10 +31,18 @@ import { cn } from "@/lib/utils";
 
 const LUGARES: ReadonlyArray<{ donde: HuecoDocumento["donde"]; titulo: string }> = [
   { donde: "identidad_fiscal", titulo: "Identidad fiscal de tu organización" },
-  { donde: "organizacion", titulo: "Datos y capacidad de tu organización" },
+  { donde: "organizacion", titulo: "Datos de tu organización" },
+  { donde: "capacidad", titulo: "Capacidad de tu organización" },
   { donde: "oportunidad", titulo: "En esta oportunidad" },
   { donde: "documento", titulo: "A mano, en el Word" },
 ];
+
+/** El panel de Equipo › Organización donde se rellena cada grupo. */
+const PANEL: Partial<Record<HuecoDocumento["donde"], string>> = {
+  identidad_fiscal: "nif",
+  organizacion: "datos-oferta",
+  capacidad: "capacidad",
+};
 
 /** El tipo de IVA escrito, o `undefined` si no vale (0–100, dos decimales). */
 function ivaDe(texto: string): number | null | undefined {
@@ -92,8 +100,8 @@ function Faltan({ documento }: { documento: DocumentoKit }) {
           return (
             <div key={donde}>
               <dt className="font-medium">
-                {(donde === "organizacion" || donde === "identidad_fiscal") && !restringida ? (
-                  <Link href="/equipo?tab=organizacion" className="text-primary hover:underline">
+                {PANEL[donde] && !restringida ? (
+                  <Link href={`/equipo?tab=organizacion#${PANEL[donde]}`} className="text-primary hover:underline">
                     {titulo}
                   </Link>
                 ) : (

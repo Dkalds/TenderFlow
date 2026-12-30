@@ -154,6 +154,18 @@ describe("Competidores — la vista contra el contrato", () => {
     await perfilPedido(9);
   });
 
+  it("abrir desde el ranking lleva el foco al perfil; cerrarlo lo devuelve a la fila", async () => {
+    renderVista();
+
+    const boton = (await ranking()).getByRole("button", { name: "Beta Consulting" });
+    boton.focus();
+    fireEvent.click(boton);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Beta Consulting" })).toHaveFocus());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar perfil del competidor" }));
+    await waitFor(() => expect(boton).toHaveFocus());
+  });
+
   it("«Comparar» abre el cara a cara contra el perfil abierto, y «Quitar» lo cierra", async () => {
     renderVista();
 

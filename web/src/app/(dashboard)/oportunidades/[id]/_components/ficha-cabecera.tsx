@@ -2,7 +2,7 @@
 
 import { PanelTabs } from "@/components/console/panel";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
-import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferidas";
 import { PursuitLoteBadge, loteEtiqueta, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
@@ -51,7 +51,7 @@ export function FichaCabecera({
           <EtiquetaChips etiquetas={etiquetas?.[objetoId]} />
           {/* El margen descuenta el relleno del botón: si baja de línea, queda a ras. */}
           <span className="-mx-2.5">
-            <EtiquetasEditor
+            <EtiquetasEditorDiferido
               objetoTipo="oportunidad"
               objetoId={objetoId}
               aplicadas={etiquetas?.[objetoId]}

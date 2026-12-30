@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, MessageSquare, SendHorizontal, Trash2, UserRound } from "lucide-react";
+import { Loader2, SendHorizontal, Trash2, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -303,8 +303,8 @@ export function PursuitCommentsThread({ pursuitId, className }: { pursuitId: num
   );
 }
 
-/** Panel lateral con el hilo, para comentar sin salir del tablero. */
-function PursuitCommentsSheet({
+/** Panel lateral con el hilo, para comentar sin salir del tablero. Lo abre `PursuitCommentsButton`. */
+export function PursuitCommentsSheet({
   pursuit,
   open,
   onOpenChange,
@@ -331,41 +331,5 @@ function PursuitCommentsSheet({
         {open && <PursuitCommentsThread pursuitId={pursuit.id} className="min-h-0 flex-1 px-4 pt-2 pb-4" />}
       </SheetContent>
     </Sheet>
-  );
-}
-
-/** Botón de la tarjeta del tablero: cuenta el hilo y lo abre en el panel lateral. */
-export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
-  const [commentsOpen, setCommentsOpen] = React.useState(false);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const count = pursuit.comments_count ?? 0;
-  const label = count === 0 ? "Comentar" : count === 1 ? "1 comentario" : `${count} comentarios`;
-
-  const handleOpenChange = React.useCallback((nextOpen: boolean) => {
-    setCommentsOpen(nextOpen);
-    if (!nextOpen) {
-      queueMicrotask(() => triggerRef.current?.focus());
-    }
-  }, []);
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setCommentsOpen(true)}
-        aria-label={`Abrir la conversación del equipo (${label})`}
-        className={cn(
-          "tf-pressable diana-tactil text-tf-meta hover:bg-muted hover:text-foreground inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1 font-medium",
-          count > 0 ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-        {count > 0 && <span className="tf-tnum">{count}</span>}
-      </button>
-      {/* Sólo montado cuando el usuario lo abre: evita montar cientos de
-          árboles Radix Dialog cerrados en el tablero Kanban. */}
-      {commentsOpen && <PursuitCommentsSheet pursuit={pursuit} open={commentsOpen} onOpenChange={handleOpenChange} />}
-    </>
   );
 }

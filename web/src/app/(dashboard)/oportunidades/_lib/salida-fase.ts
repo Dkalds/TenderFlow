@@ -36,7 +36,7 @@ import { motivoBloqueo, siguienteFase } from "./flujo";
  * al final de «Todos los campos»). Sin lugar, el dato depende de fuera: el
  * plazo lo publica el órgano y la adjudicación la detecta la ingesta.
  */
-export type LugarPaso = "responsable" | "proxima" | "oferta" | "contraste" | "kit" | "decision" | "campos";
+export type LugarPaso = "responsable" | "proxima" | "oferta" | "contraste" | "kit" | "decision" | "campos" | "entrega";
 
 export interface PasoSalida {
   /** El campo del contrato del que sale, que es también su identidad. */

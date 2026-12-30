@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { PursuitCommentsButton, PursuitCommentsThread } from "@/components/pursuits/pursuit-comments";
+import { PursuitCommentsThread } from "@/components/pursuits/pursuit-comments";
+import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments-button";
 import type { PursuitComment } from "@/hooks/use-pursuit-comments";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
@@ -123,11 +124,12 @@ describe("PursuitCommentsThread", () => {
 });
 
 describe("PursuitCommentsButton", () => {
-  it("shows the count carried by the opportunity and opens the thread in a side panel", () => {
+  it("shows the count carried by the opportunity and opens the thread in a side panel", async () => {
     montar(<PursuitCommentsButton pursuit={{ ...PURSUIT, licitacion_id: "lic-1", comments_count: 3 }} />);
     pulsar(/3 comentarios/);
 
-    const dialog = screen.getByRole("dialog");
+    // El panel entra por `next/dynamic`.
+    const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Servicio TI");
     expect(dialog).toHaveTextContent("lic-1");
     expect(composer()).toBeInTheDocument();

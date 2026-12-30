@@ -28,7 +28,7 @@ test("los primeros pasos llevan a la capacidad, la alerta y la primera oportunid
   await expect(page.getByRole("heading", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("link", { name: new RegExp(CAPACIDAD) })).toHaveAttribute(
     "href",
-    "/equipo?tab=organizacion",
+    "/equipo?tab=organizacion#capacidad",
   );
   await expect(page.getByRole("link", { name: new RegExp(OPORTUNIDAD) })).toHaveAttribute("href", "/radar");
   // La alerta, pendiente o ya revisada: la fila está, diga lo que diga.

@@ -1,9 +1,15 @@
 /** Pestaña «Organización»: marca qué falta en el perfil y no ofrece escribir a quien solo lee. */
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
 import { respuesta, servir } from "@/test/respuesta-api";
 
+// Traspasar deja fuera a quien mira.
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: { user_id: 1 }, isLoading: false }) }));
+
+import type { Organization } from "@/hooks/use-organization";
 import { OrganizacionTab } from "../organizacion-tab";
 
 const VACIA = { campos_incompletos: ["certificaciones", "facturacion", "referencias", "perfiles_equipo"] };
@@ -12,8 +18,35 @@ const PARCIAL = {
   campos_incompletos: ["facturacion", "referencias", "perfiles_equipo"],
 };
 
+const ORGANIZACION: Organization = {
+  id: 7,
+  name: "Equipo SAP",
+  role: "owner",
+  is_personal: false,
+  created_at: "2026-09-01T00:00:00Z",
+};
+
+const SRC = path.resolve(__dirname, "../../../../..");
+
+/** Los fragmentos de `/equipo?tab=organizacion#…` que escribe el código de la consola. */
+function panelesEnlazados(): string[] {
+  const ids = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((ruta) => /\.tsx?$/.test(ruta) && !ruta.includes("__tests__"))
+    .flatMap((ruta) => [
+      ...readFileSync(path.join(SRC, ruta), "utf8").matchAll(/\/equipo\?tab=organizacion#([a-z-]+)/g),
+    ])
+    .map(([, id]) => id);
+  return [...new Set(ids)];
+}
+
+interface Quien {
+  canManage?: boolean;
+  isPersonal?: boolean;
+  organizacion?: Organization;
+}
+
 /** Pinta la pestaña con ese perfil de capacidad; con `null`, el perfil y los NIF responden 500. */
-function pintar(capacidad: object | null, { canManage = true, isPersonal = false } = {}) {
+function pintar(capacidad: object | null, { canManage = true, isPersonal = false, organizacion }: Quien = {}) {
   const respuestas: Record<string, object | null> = {
     settings: { tecnologias: ["SAP"], tecnologias_disponibles: ["ORACLE", "SAP"] },
     "report-schedule": { tipo: "pipeline_semanal", activo: false, dia_semana: 0, hora_utc: 7, destinatarios: null },
@@ -25,12 +58,45 @@ function pintar(capacidad: object | null, { canManage = true, isPersonal = false
     if (cuerpo === undefined) throw new Error(`URL no esperada: ${url}`);
     return cuerpo ? { organization_id: 7, ...cuerpo } : respuesta(500, { detail: "boom" });
   });
-  render(<OrganizacionTab organizationId={7} canManage={canManage} isPersonal={isPersonal} />, {
-    wrapper: conProveedores(),
-  });
+  return render(
+    <OrganizacionTab organizationId={7} canManage={canManage} isPersonal={isPersonal} organizacion={organizacion} />,
+    { wrapper: conProveedores() },
+  );
 }
 
 describe("OrganizacionTab", () => {
+  it("agrupa los paneles en cuatro secciones con titular", () => {
+    pintar(VACIA, { organizacion: ORGANIZACION });
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((titular) => titular.textContent)).toEqual([
+      "Con qué te presentas",
+      "Qué puntúas",
+      "Cómo trabajas",
+      "Propiedad de la organización",
+    ]);
+    const trabajo = within(screen.getByRole("region", { name: "Cómo trabajas" }));
+    expect(trabajo.getByRole("group", { name: "Pesos de la matriz go/no-go" })).toBeInTheDocument();
+  });
+
+  it("a quien no es propietario no le habla de propiedad: solo puede salir", () => {
+    pintar(VACIA, { canManage: false, organizacion: { ...ORGANIZACION, role: "member" } });
+
+    const sitio = within(screen.getByRole("region", { name: "Tu sitio en la organización" }));
+    expect(sitio.getByRole("button", { name: /Salir de Equipo SAP/ })).toBeInTheDocument();
+    expect(screen.queryByText("Propiedad de la organización")).not.toBeInTheDocument();
+  });
+
+  it("cada panel enlazado desde la consola existe y admite el foco", () => {
+    const { container } = pintar(VACIA, { organizacion: ORGANIZACION });
+
+    const enlazados = panelesEnlazados();
+    expect(enlazados).toEqual(expect.arrayContaining(["nif", "capacidad", "biblioteca", "pesos", "probabilidades"]));
+    // «datos-oferta» lo compone `kit-documento.tsx` y el barrido no lo ve.
+    for (const id of [...enlazados, "datos-oferta"]) {
+      expect(container.querySelector(`#${id}`), id).toHaveAttribute("tabindex", "-1");
+    }
+  });
+
   it("marca las cuatro familias vacías para explicar los «desconocido»", async () => {
     pintar(VACIA);
 

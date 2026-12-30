@@ -81,6 +81,23 @@ beforeEach(() => {
   fetchMock = servir((url) => (ES_DETALLE.test(url) ? DETALLE : LISTA));
 });
 
+describe("Órganos — abrir un perfil desde el ranking", () => {
+  it(
+    "lleva el foco al perfil y, al cerrarlo, lo devuelve a la fila aunque se pulsara fuera del nombre",
+    async () => {
+      render(<OrganosView />, { wrapper: conProveedores() });
+      const boton = await screen.findByRole("button", { name: "ORG B" }, ESPERA);
+
+      fireEvent.click(boton.closest("tr")!);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "ORG B" })).toHaveFocus(), ESPERA);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar perfil del órgano" }));
+      await waitFor(() => expect(boton).toHaveFocus(), ESPERA);
+    },
+    TIMEOUT_CASO,
+  );
+});
+
 describe("Órganos — el ámbito llega al perfil", () => {
   it(
     "pide el perfil del órgano pulsado con el ámbito activo",

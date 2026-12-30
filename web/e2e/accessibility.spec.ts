@@ -168,6 +168,8 @@ test.describe("Accesibilidad básica sin sesión", () => {
     const hub = page.locator('a[href^="/licitaciones/"]').first();
     await expect(hub, "el índice público no lista ninguna CCAA").toBeVisible({ timeout: 20_000 });
     await hub.click();
+    // Sin esperar, `page.url()` daría aún el índice y se pulsaría otra vez el hub.
+    await page.waitForURL(/\/licitaciones\/[^/]+\/?$/);
 
     // El hub de una CCAA enlaza también a las **otras** CCAA y a sí mismo, y
     // todos esos `href` empiezan por `/licitaciones/`. Un `.first()` sobre ese

@@ -272,7 +272,7 @@ describe("Dirección › Resultado", () => {
 
     pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
     await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
-    expect(destino("Declarar el NIF en Equipo")).toBe("/equipo?tab=organizacion");
+    expect(destino("Declarar el NIF en Equipo")).toBe("/equipo?tab=organizacion#nif");
   });
 
   it("el objetivo se fija desde la propia cifra, y solo viaja él: lo demás puede haberlo cambiado otro", async () => {

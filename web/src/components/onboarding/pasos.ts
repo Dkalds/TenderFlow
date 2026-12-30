@@ -76,7 +76,7 @@ export const PASOS: readonly DefinicionPaso[] = [
     id: "capacidad",
     titulo: "Completa la capacidad de tu organización",
     gana: "NIF, certificaciones y facturación: sin ellos, el checklist de cada pliego contesta «desconocido»",
-    href: "/equipo?tab=organizacion",
+    href: "/equipo?tab=organizacion#capacidad",
     cta: "Completar en Equipo",
     icon: ICONO_ESPACIO.equipo,
   },

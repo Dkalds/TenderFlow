@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
     descargados,
     params: { id: "9" },
     checklist: undefined as { requisitos_extraidos: number } | undefined,
-    pursuit: { isPending: false, error: null, data: undefined as unknown, refetch: () => undefined },
+    pursuit: { isPending: false, error: null as Error | null, data: undefined as unknown, refetch: () => undefined },
     /** Doble de un módulo diferido: anota su descarga y pinta su nombre. */
     diferido(nombre: string, componente: string) {
       descargados.add(nombre);
@@ -98,6 +98,7 @@ beforeEach(() => {
   h.params.id = "9";
   h.checklist = undefined;
   h.pursuit.isPending = false;
+  h.pursuit.error = null;
   h.pursuit.data = oportunidad();
 });
 
@@ -120,6 +121,16 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
 
     expect(desplegar).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText(modulo, {}, DESCARGA)).toBeInTheDocument();
+  });
+
+  it("una relectura que falla no tira la ficha; sin datos, sí sale el error", () => {
+    h.pursuit.error = new Error("503");
+    const { rerender } = render(<FichaOportunidad />);
+    expect(screen.getByText("contraste")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("lo que ves puede ser antiguo");
+    h.pursuit.data = undefined;
+    rerender(<FichaOportunidad />);
+    expect(screen.getByText("No se pudo abrir esta oportunidad")).toBeInTheDocument();
   });
 
   it("abre en el checklist: va antes que la decisión (D54)", () => {

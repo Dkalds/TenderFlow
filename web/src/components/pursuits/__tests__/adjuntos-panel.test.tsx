@@ -138,7 +138,7 @@ describe("Añadir de la biblioteca (CU-45)", () => {
     await pulsar("Añadir de la biblioteca");
     expect(await screen.findByRole("link", { name: "Ir a la biblioteca" })).toHaveAttribute(
       "href",
-      "/equipo?tab=organizacion",
+      "/equipo?tab=organizacion#biblioteca",
     );
   });
 });

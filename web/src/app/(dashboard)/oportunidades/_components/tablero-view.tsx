@@ -20,6 +20,9 @@ import { formatNumber } from "@/lib/utils";
 const DialogoCierre = dynamic(() => import("./dialogo-cierre").then((modulo) => modulo.DialogoCierreTablero), {
   ssr: false,
 });
+const DialogoPresentada = dynamic(() => import("./dialogo-presentada").then((modulo) => modulo.DialogoPresentada), {
+  ssr: false,
+});
 import { TableroColumna } from "./tablero-columna";
 import { TableroMetricas } from "./tablero-metricas";
 import { TableroMovil } from "./tablero-movil";
@@ -54,7 +57,8 @@ import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
  *
  * Arrastrar no es la única forma de mover: cada tarjeta lleva su menú «Mover
  * a», que es la vía de teclado y de lector de pantalla. Soltar en «Cerradas»
- * abre el diálogo de resultado y motivo en vez de elegir uno por el usuario.
+ * abre el diálogo de resultado y motivo en vez de elegir uno por el usuario, y
+ * en «Presentada», el que dice qué falta y pide la fecha: no hay vuelta atrás.
  * Las dos vías respetan el flujo de estados (`_lib/flujo.ts`): mientras se
  * arrastra, solo aceptan la tarjeta la fase siguiente, «Cerradas» y la suya.
  *
@@ -211,6 +215,15 @@ export default function TableroView({
           resultados={resultadosPermitidos(tablero.cierre)}
           onCancelar={tablero.cancelarCierre}
           onConfirmar={tablero.confirmarCierre}
+        />
+      ) : null}
+      {tablero.presentando ? (
+        <DialogoPresentada
+          key={tablero.presentando.id}
+          pursuit={tablero.presentando}
+          onCerrar={tablero.terminarPresentada}
+          onAceptada={tablero.pintarPresentada}
+          onReleida={tablero.quitarOverride}
         />
       ) : null}
     </>
