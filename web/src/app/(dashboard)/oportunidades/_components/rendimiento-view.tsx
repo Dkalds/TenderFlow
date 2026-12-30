@@ -2,16 +2,16 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { EMPTY, formatCompactCurrency, formatDate, formatNumber } from "@/lib/utils";
 import { Panel, PanelError, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { RadarQualityTabla } from "@/components/pursuits/radar-quality";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { useMetricasPeriodo } from "../_hooks/use-metricas-periodo";
-import { etiquetaPeriodo, PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo, type PeriodoClave } from "@/lib/periodo";
+import { PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo, type PeriodoClave } from "@/lib/periodo";
 import { FunnelPanel } from "./rendimiento/funnel-panel";
-import { PerdidasPorMotivo, RetiradasPorMotivo } from "./rendimiento/perdidas-por-motivo";
+import { CierresPorMotivo } from "./rendimiento/perdidas-por-motivo";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { ValorPonderado } from "./rendimiento/valor-ponderado";
 
@@ -47,11 +47,11 @@ function mediana(horas: number | null | undefined): string {
   return `${formatNumber(Math.round(horas))} h`;
 }
 
-/** El universo del que habla la pantalla, tal como lo devolvió el backend. */
-function ventanaDelPayload(metrics: PursuitMetrics | undefined, clave: PeriodoClave): string {
-  if (!metrics?.period_from) return etiquetaPeriodo(clave);
-  const desde = metrics.period_from.slice(0, 10);
-  const hasta = metrics.period_to?.slice(0, 10);
+/** Las fechas que devolvió el backend. Sin ellas es el histórico, que ya lo dice el selector. */
+function ventanaDelPayload(metrics: PursuitMetrics | undefined): string | null {
+  if (!metrics?.period_from) return null;
+  const desde = formatDate(metrics.period_from.slice(0, 10));
+  const hasta = metrics.period_to && formatDate(metrics.period_to.slice(0, 10));
   return hasta ? `Del ${desde} al ${hasta}` : `Desde el ${desde}`;
 }
 
@@ -83,11 +83,9 @@ export default function RendimientoView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-tf-meta text-muted-foreground">
-          Ventana: <span className="text-foreground font-medium">{ventanaDelPayload(data, periodo)}</span>
-        </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
+        <p className="text-tf-meta text-muted-foreground">{ventanaDelPayload(data)}</p>
       </div>
 
       <StatStrip columns={4}>
@@ -128,8 +126,7 @@ export default function RendimientoView() {
           <div className="grid gap-4 lg:grid-cols-2">
             <ValorPonderado metrics={data} />
             <div className="space-y-4">
-              <PerdidasPorMotivo metrics={data} />
-              <RetiradasPorMotivo metrics={data} />
+              <CierresPorMotivo metrics={data} />
             </div>
           </div>
 

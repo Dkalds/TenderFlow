@@ -318,9 +318,15 @@ def test_resource_glosario_y_prompts_disponibles(admin: Admin) -> None:
 
 @pytest.mark.parametrize(
     ("ruta", "cuerpo"),
-    [("/healthz", {"ok": True}), ("/readyz", {"ok": True, "pool_mcp": "ok"})],
+    [
+        ("/healthz", {"ok": True, "commit": "a" * 40}),
+        ("/readyz", {"ok": True, "pool_mcp": "ok"}),
+    ],
 )
-def test_sondas(http: TestClient, ruta: str, cuerpo: dict[str, object]) -> None:
+def test_sondas(
+    http: TestClient, monkeypatch: pytest.MonkeyPatch, ruta: str, cuerpo: dict[str, object]
+) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
     assert exigir(http.get(ruta)) == cuerpo
 
 

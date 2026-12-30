@@ -34,13 +34,14 @@ const montar = ({
   admin = true as Parameters<typeof montarOps>[2],
   fuentes = FUENTES as object,
   calidad = { dlq_count: 6, last_scrape_hours_ago: 30 } as object,
+  ejecuciones = EJECUCIONES as object,
 } = {}) =>
   montarOps(
     <OpsHealthStrip />,
     (url) => {
       if (url.startsWith("/api/v1/analytics/source-freshness")) return fuentes;
       if (url.startsWith("/api/v1/analytics/quality")) return calidad;
-      return url.startsWith("/api/v1/admin/ejecuciones") ? EJECUCIONES : {};
+      return url.startsWith("/api/v1/admin/ejecuciones") ? ejecuciones : {};
     },
     admin,
   );
@@ -76,6 +77,15 @@ describe("OpsHealthStrip", () => {
     expect(await pasos.findByText("2 con error")).toBeInTheDocument();
     expect(pasos.getByText("de 22, en su última ejecución")).toBeInTheDocument();
     expect(await within(await celda("Última ingesta")).findByText("Desfasada")).toBeInTheDocument();
+  });
+
+  it("si ningún paso ha corrido no dice «sin fallos»", async () => {
+    const pasos = EJECUCIONES.pasos.map((paso) => ({ ...paso, ultimo_estado: "sin_ejecuciones", ejecuciones: 0 }));
+    montar({ ejecuciones: { ...EJECUCIONES, pasos_en_error: 0, pasos } });
+
+    const cierre = within(await celda("Pasos del cierre"));
+    expect(await cierre.findByText("ninguna ejecución registrada")).toBeInTheDocument();
+    expect(cierre.queryByText("Sin fallos")).not.toBeInTheDocument();
   });
 
   it("sin recuento de la cola enseña una raya, no un cero", async () => {

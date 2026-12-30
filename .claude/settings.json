@@ -20,18 +20,13 @@
     "ponytail@ponytail": true
   },
   "skillOverrides": {
-    "agent-browser": "name-only",
-    "animation-vocabulary": "name-only",
     "apple-design": "name-only",
-    "bash-defensive-patterns": "name-only",
     "error-discovery": "name-only",
     "eval-audit": "name-only",
-    "find-animation-opportunities": "name-only",
+    "frontend-design": "name-only",
     "pandas-pro": "name-only",
-    "python-patterns": "name-only",
     "scikit-learn": "name-only",
-    "security-audit": "name-only",
-    "vercel-composition-patterns": "name-only"
+    "security-audit": "name-only"
   },
   "permissions": {
     "allow": [

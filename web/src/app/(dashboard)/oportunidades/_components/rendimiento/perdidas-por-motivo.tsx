@@ -12,28 +12,38 @@ import { etiquetaMotivo, repartoPerdidas, repartoRetiradas, type RepartoPerdidas
 import { Th } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
 
-/* «En la ventana» y no «histórico»: desde que la vista tiene selector de
-   periodo, el backend cuenta los cierres del periodo pedido. */
-
-export function PerdidasPorMotivo({ metrics }: { metrics: PursuitMetrics }) {
+export function CierresPorMotivo({ metrics }: { metrics: PursuitMetrics }) {
+  const perdidas = repartoPerdidas(metrics);
+  const retiradas = repartoRetiradas(metrics);
+  // Sin muestra en ninguno de los dos, dos paneles con el mismo texto son una
+  // frase.
+  if (perdidas.estado === "insuficiente" && retiradas.estado === "insuficiente") {
+    return (
+      <Panel>
+        <PanelTitle title="Pérdidas y retiradas por motivo" />
+        <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
+          Cada reparto sale a partir de {perdidas.minimo} cierres. Llevas {formatNumber(perdidas.perdidas)}{" "}
+          {perdidas.perdidas === 1 ? "pérdida" : "pérdidas"} y {formatNumber(retiradas.perdidas)}{" "}
+          {retiradas.perdidas === 1 ? "retirada" : "retiradas"}.
+        </p>
+      </Panel>
+    );
+  }
   return (
-    <PorMotivo
-      titulo="Pérdidas por motivo"
-      unidad="Pérdidas"
-      reparto={repartoPerdidas(metrics)}
-      color="hsl(var(--destructive) / 0.7)"
-    />
-  );
-}
-
-export function RetiradasPorMotivo({ metrics }: { metrics: PursuitMetrics }) {
-  return (
-    <PorMotivo
-      titulo="Retiradas por motivo"
-      unidad="Retiradas"
-      reparto={repartoRetiradas(metrics)}
-      color="hsl(var(--muted-foreground) / 0.7)"
-    />
+    <>
+      <PorMotivo
+        titulo="Pérdidas por motivo"
+        unidad="Pérdidas"
+        reparto={perdidas}
+        color="hsl(var(--destructive) / 0.7)"
+      />
+      <PorMotivo
+        titulo="Retiradas por motivo"
+        unidad="Retiradas"
+        reparto={retiradas}
+        color="hsl(var(--muted-foreground) / 0.7)"
+      />
+    </>
   );
 }
 
@@ -50,11 +60,10 @@ function PorMotivo({
 }) {
   return (
     <Panel>
-      <PanelTitle title={titulo} hint="Cerradas en la ventana" />
+      <PanelTitle title={titulo} />
       {reparto.estado === "insuficiente" ? (
         <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
-          El reparto se publica a partir de {reparto.minimo} {unidad.toLowerCase()} cerradas; hay{" "}
-          {formatNumber(reparto.perdidas)}. Por debajo, el porcentaje diría más de la casualidad que del equipo.
+          El reparto sale a partir de {reparto.minimo} {unidad.toLowerCase()}; hay {formatNumber(reparto.perdidas)}.
         </p>
       ) : (
         <table className="text-tf-meta w-full">

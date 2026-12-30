@@ -11,6 +11,7 @@ Sin ``model_config`` propio, por lo mismo que ``config/settings_resumen.py``.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal, Self
 
@@ -26,6 +27,22 @@ _ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_DATA_DIR = _ROOT / "data"
 if "site-packages" in str(_ROOT):
     _DEFAULT_DATA_DIR = Path("/tmp/licitaciones_data")  # noqa: S108
+
+# Render pone `RENDER_GIT_COMMIT` en cada servicio; `GIT_SHA` es para un despliegue
+# fuera de Render. Un SHA no es un secreto.
+VARIABLES_DE_COMMIT = ("RENDER_GIT_COMMIT", "GIT_SHA")
+
+
+def commit_desplegado() -> str:
+    """El commit del código que corre, o ``unknown`` si el entorno no lo dice.
+
+    Lo publican la API y el servidor MCP: ``scripts/esperar_deploy.py`` sondea hasta
+    que responde el commit que ``deploy.yml`` acaba de desplegar.
+    """
+    for nombre in VARIABLES_DE_COMMIT:
+        if valor := os.environ.get(nombre, "").strip():
+            return valor
+    return "unknown"
 
 
 class EntornoSettings(BaseSettings):

@@ -54,7 +54,6 @@ export function useGeografiaView() {
   // Lo agregado viene del backend (ADR-014); aquí solo se elige el máximo.
   // Antes el «mayor importe medio» dividía entre todas las licitaciones, también
   // las que no publican importe, y bajaba a quien más las publica sin él.
-  const topCcaa = data?.ccaa_mas_activa ?? "-";
   // Sin comunidades no hay concentración: el `0.0` por defecto no es un dato.
   const top3Concentration = data && items.length > 0 ? data.concentracion_top3 : null;
   const ccaaMayorTicket = useMemo(() => {
@@ -63,7 +62,7 @@ export function useGeografiaView() {
       if (item.importe_medio == null) continue;
       if (!mejor || item.importe_medio > mejor.medio) mejor = { ccaa: item.ccaa, medio: item.importe_medio };
     }
-    return mejor?.ccaa ?? "-";
+    return mejor?.ccaa ?? null;
   }, [items]);
 
   const mapData = useMemo(() => items.map((i) => ({ ccaa: i.ccaa, value: i[mapMetric] })), [items, mapMetric]);
@@ -129,7 +128,6 @@ export function useGeografiaView() {
 
   return {
     items,
-    topCcaa,
     top3Concentration,
     ccaaMayorTicket,
     mapData,

@@ -90,6 +90,14 @@ describe("TuDia", () => {
     );
   });
 
+  it("lo que está a cero no se escribe en la línea de la semana", () => {
+    agenda.contadores = { ...A_CERO, accion_vencida: 1 };
+    render(<TuDia />);
+
+    expect(screen.getByText("1 acción de hoy o vencida")).toBeInTheDocument();
+    expect(screen.queryByText(/por presentar/)).toBeNull();
+  });
+
   it("la semana abre plegada y se despliega bajo demanda, sin el plazo pasado", () => {
     render(<TuDia />);
 

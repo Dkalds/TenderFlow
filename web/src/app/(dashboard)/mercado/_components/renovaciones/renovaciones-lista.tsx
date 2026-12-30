@@ -19,8 +19,7 @@ interface RenovacionesRowContext {
 
 /**
  * Up to 1000 rows (`limit=1000`) previously rendered fully into the DOM
- * inside a `max-h-[560px] overflow-auto` div (pick-ui-library: virtualize
- * long lists/tables instead). `TableVirtuoso` composes with the existing
+ * inside a `max-h-[560px] overflow-auto` div. `TableVirtuoso` composes with the existing
  * `ui/table.tsx` primitives via its `components` map — `Table` is written
  * inline (no wrapping div: Virtuoso's own Scroller owns the single
  * scrollable container) and `TableRow` reads the row's `item` from context

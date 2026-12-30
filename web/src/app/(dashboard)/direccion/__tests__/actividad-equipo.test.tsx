@@ -18,7 +18,7 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 
 import { ActividadEquipo } from "@/app/(dashboard)/direccion/_components/actividad-equipo";
-import { etiquetaCambio, verboDeEvento } from "@/app/(dashboard)/direccion/_lib/actividad";
+import { cambiosSinRepetir, etiquetaCambio, verboDeEvento } from "@/app/(dashboard)/direccion/_lib/actividad";
 
 const item = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -120,6 +120,8 @@ describe("ActividadEquipo", () => {
     expect(screen.getByText("Etapa: Preparando oferta → Presentada")).toBeInTheDocument();
     expect(screen.getByText("marcó como perdida")).toBeInTheDocument();
     expect(screen.getByText("Motivo: Precio")).toBeInTheDocument();
+    // El verbo ya dijo el resultado.
+    expect(screen.queryByText(/^Resultado:/)).toBeNull();
     // Dos días distintos, dos encabezados.
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
   });
@@ -141,6 +143,18 @@ describe("verboDeEvento", () => {
   ])("%s", (_, evento, cambios, verbo) => {
     expect(verboDeEvento(evento, cambios)).toBe(verbo);
   });
+});
+
+it("cambiosSinRepetir quita lo que dice el verbo, salvo que corrija un valor anterior", () => {
+  const etapa = { campo: "status" as const, desde: "submitted", hasta: "won" };
+  const ganada = { campo: "outcome" as const, desde: "pending", hasta: "won" };
+  const go = { campo: "decision" as const, desde: "pending", hasta: "go" };
+  expect(cambiosSinRepetir([etapa, ganada])).toEqual([etapa]);
+  expect(cambiosSinRepetir([go])).toEqual([]);
+  // Con resultado, el verbo es el del resultado y la decisión hay que decirla.
+  expect(cambiosSinRepetir([go, ganada])).toEqual([go]);
+  const correccion = { ...ganada, desde: "lost" };
+  expect(cambiosSinRepetir([correccion])).toEqual([correccion]);
 });
 
 it("etiquetaCambio enseña tal cual un valor desconocido", () => {

@@ -4,7 +4,7 @@
  * Gate `hover:` behind a real hover capability (mouse/trackpad), not just
  * `:hover`. Without this, touch devices get "sticky hover" — a tapped
  * element stays in its hover state until the next tap elsewhere — because
- * `:hover` alone fires on touch too (apple-design / review-animations
+ * `:hover` alone fires on touch too (apple-design / improve-animations
  * accessibility standard: ungated hover motion is a finding). Redefines the
  * variant repo-wide instead of adding `@media (hover:hover)` to every
  * `hover:` usage individually.

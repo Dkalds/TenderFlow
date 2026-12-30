@@ -122,7 +122,12 @@ export function ResultadosCombinados({
             </EnlaceIr>
           </p>
           {/* Con una sola regla, decir cuál trajo cada fila es repetir su nombre. */}
-          <ListaResultados filas={filas} origen={reglas.length > 1 ? origen : undefined} />
+          <ListaResultados
+            filas={filas}
+            origen={reglas.length > 1 ? origen : undefined}
+            // El motivo que guarda la fila es el de la primera regla que la trajo.
+            conBanda={(fila) => Boolean(reglas.find((r) => r.id === fila.reglas[0])?.banda_min)}
+          />
         </>
       ) : descartadas > 0 ? (
         <PanelEmpty
@@ -144,9 +149,15 @@ export function ResultadosCombinados({
 function ListaResultados({
   filas,
   origen,
+  conBanda,
 }: {
   filas: ResultadoCombinado[];
   origen?: (fila: ResultadoCombinado) => string;
+  /**
+   * La trajo una regla con banda mínima: su motivo dice la banda de la fila. En
+   * las demás solo repetía los criterios, que ya están en la tarjeta de la regla.
+   */
+  conBanda: (fila: ResultadoCombinado) => boolean;
 }) {
   const [todas, setTodas] = useState(false);
   const lista = useRef<HTMLUListElement>(null);
@@ -216,7 +227,7 @@ function ListaResultados({
                     Nueva
                   </Badge>
                 )}
-                <span className="truncate">
+                <span className="line-clamp-2 sm:line-clamp-1">
                   {[
                     fila.organo_contratacion,
                     fila.fecha_publicacion && `Publicada ${formatDate(fila.fecha_publicacion)}`,
@@ -225,12 +236,15 @@ function ListaResultados({
                     .join(" · ")}
                 </span>
               </p>
+              {/* En su línea: detrás de un órgano largo, el recorte se la comía. */}
               {origen && (
-                <p className="text-tf-micro text-muted-foreground truncate">
-                  {fila.reglas.length > 1 ? "Reglas" : "Regla"}: {origen(fila)}
+                <p className="text-tf-micro text-muted-foreground wrap-anywhere">
+                  {`${fila.reglas.length > 1 ? "Reglas" : "Regla"}: ${origen(fila)}`}
                 </p>
               )}
-              {fila.motivo && <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>}
+              {fila.motivo && conBanda(fila) && (
+                <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>
+              )}
             </FilaLicitacion>
           );
         })}

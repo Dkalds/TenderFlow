@@ -39,11 +39,7 @@ export function CspViolacionesCard() {
           onRetry={() => void refetch()}
         />
       ) : filas.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="Ningún bloqueo registrado"
-          hint="Cuando la política bloquee un recurso en el navegador de alguien, aparecerá aquí con su origen."
-        />
+        <PanelEmpty size="linea" title="Ningún bloqueo registrado" />
       ) : (
         <TablaDensa
           rotulo="Violaciones de la política CSP, agrupadas"

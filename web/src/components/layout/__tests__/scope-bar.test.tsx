@@ -150,7 +150,12 @@ describe("ScopeBar — en una pantalla con ámbito", () => {
     expect(screen.queryByText("Sólo abiertas")).not.toBeInTheDocument();
     expect(boton("+ Añadir")).toBeInTheDocument();
     expect(boton("Exportar ámbito")).toBeInTheDocument();
-    expect(boton("Deshacer cambio de ámbito")).toBeDisabled();
+    sinBoton(/cambio de ámbito/);
+  });
+
+  it("con solo uno de los dos en el historial, el otro sale deshabilitado", () => {
+    montar({ historial: { canUndo: true, canRedo: false } });
+    expect(boton("Deshacer cambio de ámbito")).toBeEnabled();
     expect(boton("Rehacer cambio de ámbito")).toBeDisabled();
   });
 
@@ -291,11 +296,9 @@ describe("ScopeBar — pantallas de subconjunto", () => {
 });
 
 describe("ScopeBar — pantallas sin ámbito", () => {
-  it("lo dice en una frase, sin chips inertes ni pedir el catálogo, y conserva la frescura del dato", () => {
+  it("sin filtros activos no lo menciona, ni pinta chips inertes ni pide el catálogo, y conserva la frescura del dato", () => {
     montar({ ruta: "/mi-perfil", filtros: { q: "sap" } });
-    const aviso = screen.getByText("El ámbito no aplica en esta pantalla.");
-    expect(aviso).toHaveClass("text-tf-meta");
-    expect(aviso.className).not.toMatch(/uppercase|font-mono/);
+    expect(screen.queryByText(/no aplica en esta pantalla/i)).not.toBeInTheDocument();
     sinBoton(/^Quitar /);
     sinBoton("+ Añadir");
     expect(screen.getByText("Actualizado hace 5 min")).toBeInTheDocument();
@@ -327,11 +330,11 @@ describe("ScopeBar — pantallas sin ámbito", () => {
   });
 
   it.each([
-    ["empresas", 1],
-    ["competidores", 0],
-  ])("manda la vista: en Competencia › %s el aviso sale %i veces", (vista, veces) => {
+    ["empresas", 0],
+    ["competidores", 1],
+  ])("manda la vista: en Competencia › %s «+ Añadir» sale %i veces", (vista, veces) => {
     montar({ ruta: "/competencia", vista });
-    expect(screen.queryAllByText("El ámbito no aplica en esta pantalla.")).toHaveLength(veces);
+    expect(screen.queryAllByRole("button", { name: "+ Añadir" })).toHaveLength(veces);
   });
 });
 

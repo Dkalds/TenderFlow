@@ -128,8 +128,8 @@ describe("CarteraView · inspector", () => {
     ];
     pintar();
 
-    expect(inspector().getByText(/Selecciona un contrato para ver su detalle/)).toBeInTheDocument();
-    // Sin contrato elegido, la cronología ni se monta: no hay petición.
+    // Sin selección no hay inspector: ni panel vacío ni petición de cronología.
+    expect(screen.queryByRole("complementary")).toBeNull();
     expect(servidor.eventosPedidos).toEqual([]);
 
     elegir("Mantenimiento SAP");
@@ -142,6 +142,10 @@ describe("CarteraView · inspector", () => {
     for (const evento of ["Contrato formalizado", "Ampliación de alcance", /\+12 mil €/]) {
       expect(inspector().getByText(evento)).toBeInTheDocument();
     }
+
+    // El mismo botón lo cierra.
+    elegir("Mantenimiento SAP");
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 
   it("dice que la cronología está cargando y que está vacía, en vez de callar", () => {

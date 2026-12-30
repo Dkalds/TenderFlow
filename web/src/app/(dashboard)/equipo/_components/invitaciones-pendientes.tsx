@@ -14,8 +14,7 @@
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
 import {
@@ -51,25 +50,19 @@ export function InvitacionesPendientes({ organizationId, canManage }: { organiza
     }
   };
 
-  if (!canManage) return null;
+  // Sin ninguna no hay panel: lo que pasa al invitar ya lo cuenta el formulario
+  // de alta, y la tabla aparece con la primera.
+  if (!canManage || (!invitations.error && rows.length === 0)) return null;
 
   return (
     <Panel>
       <PanelTitle title="Invitaciones pendientes" hint="personas sin cuenta a las que se ha enviado un enlace" />
-      {invitations.isLoading ? (
-        <Skeleton className="h-10 w-full" />
-      ) : invitations.error ? (
+      {invitations.error ? (
         <PanelError
           variant="inline"
           title="No se pudieron cargar las invitaciones"
           error={invitations.error}
           onRetry={() => void invitations.refetch()}
-        />
-      ) : rows.length === 0 ? (
-        <PanelEmpty
-          size="sm"
-          title="No hay invitaciones pendientes"
-          hint="Cuando invites a alguien sin cuenta, aparecerá aquí hasta que acepte o caduque la invitación."
         />
       ) : (
         <Table>

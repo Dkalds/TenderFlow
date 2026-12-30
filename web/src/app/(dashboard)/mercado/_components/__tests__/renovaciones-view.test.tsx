@@ -156,11 +156,11 @@ afterEach(() => {
 describe("Renovaciones — totales y tabla", () => {
   it("pinta «…» mientras no llega el resumen, y luego sus totales, no el tamaño de la página", async () => {
     pintar();
-    expect(screen.getAllByText("…")).toHaveLength(4);
+    expect(screen.getAllByText("…")).toHaveLength(2);
     expect(screen.queryByText("0")).not.toBeInTheDocument();
 
-    // Dos veces: el titular dice la misma cifra que el KPI.
-    expect(await screen.findAllByText("4812")).toHaveLength(2);
+    // Una vez, en el titular: la tira de cifras no lo repite.
+    expect(await screen.findByText("4812")).toBeInTheDocument();
     expect(screen.getByText("77")).toBeInTheDocument();
     expect(screen.queryByText("3")).not.toBeInTheDocument();
     expect(await screen.findByText(/^Todos los que vencen en la ventana/)).toBeInTheDocument();
@@ -247,8 +247,8 @@ describe("Renovaciones — lo que ya es tuyo", () => {
     expect(anticipar()).toHaveLength(1);
     expect(anticipar()[0]).toHaveAccessibleName(/Evolutivo SAP de la diputación/);
 
-    // Y el cruce no toca los KPIs: siguen siendo los del resumen.
-    expect(screen.getAllByText("4812")).toHaveLength(2);
+    // Y el cruce no toca los totales: siguen siendo los del resumen.
+    expect(screen.getByText("4812")).toBeInTheDocument();
   });
 
   it("sin cruce disponible todas las filas vuelven a ofrecer «Anticipar»", async () => {

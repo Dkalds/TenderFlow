@@ -116,10 +116,11 @@ describe("Ops › Ejecuciones", () => {
     expect(fila.queryByText("Error")).not.toBeInTheDocument();
   });
 
-  it("con todo en orden lo dice sin alarma", async () => {
+  it("con todo en orden no pinta aviso: ya lo dice la tira de salud", async () => {
     montar(resumen(0, SIN_FALLO));
 
-    expect(await screen.findByText("Ningún paso falló en su última ejecución")).toBeInTheDocument();
+    await screen.findByText("drift_checks");
+    expect(screen.queryByText(/en su última ejecución/)).not.toBeInTheDocument();
   });
 
   it("enseña la cola de trabajos a demanda con su último fallo", async () => {
@@ -134,7 +135,7 @@ describe("Ops › Ejecuciones", () => {
     montar(fallo());
 
     expect(await screen.findByText("No se pudieron cargar las ejecuciones")).toBeInTheDocument();
-    expect(screen.queryByText(/Ningún paso falló/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Pasos del cierre")).not.toBeInTheDocument();
   });
 
   it("no monta nada ni pide nada para quien no es administrador", async () => {

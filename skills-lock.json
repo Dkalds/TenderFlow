@@ -8,43 +8,18 @@
       "verifiedHash": "6de20431498fc6895a5a7c7a77621dc83802279dc5c4e5dec494ea2cc0b01394",
       "trust": "community"
     },
-    "agent-browser": {
-      "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
-      "skillPath": "skills/agent-browser/SKILL.md",
-      "computedHash": "228f87d57035100d9dc6efcfc05aafd4b6e3962adacaa04b8217ab2fadb15dc8",
-      "verifiedHash": "2e5109bfc4b1dc4290ce9a2746782c0b508c3e3fca832642c375d32e12871502",
-      "trust": "first-party"
-    },
-    "animation-vocabulary": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/animation-vocabulary/SKILL.md",
-      "computedHash": "280c6688ef2568ad92f40c4dc638f0cc5cde0f49bdd6debd097410aa9945f44f",
-      "verifiedHash": "197175f50e959b320c2d51e611d528fc9621e73cba85f28a568bdc6c4cb1994d",
-      "trust": "community"
-    },
     "apple-design": {
       "source": "emilkowalski/skill",
       "sourceType": "github",
       "skillPath": "skills/apple-design/SKILL.md",
-      "computedHash": "0d19303902efa64eace10e6b183eb29ef3220d424c1a7fd1eafc52adde216932",
-      "verifiedHash": "4fd475a0226bb852b18b333ad88b72500bb2cc7c0e43a77149832265b6c2a443",
-      "trust": "community"
-    },
-    "bash-defensive-patterns": {
-      "source": "wshobson/agents",
-      "sourceType": "autoskills-registry",
-      "computedHash": "1f566c2d9c3b50a784b05d08f6b08ebfeb31f038e4d4173f2d488484edb058a6",
-      "verifiedHash": "613e426b732dcf9948f5d0502d108e9915d0cd77466d33cb2d2aba8e0e30a7a3",
+      "verifiedHash": "1b51899147e2c28b656e0ffeaf948efc23effdaa164d05983cb0fe93eb10761d",
       "trust": "community"
     },
     "emil-design-eng": {
       "source": "emilkowalski/skill",
       "sourceType": "github",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "87067d79205fdedc6d682891027dd9c7335486c4b4dc2e785638941a9d2e6061",
-      "verifiedHash": "7f3c0aff1e2d6322f3af27a90f115317d16d4271ec10e896010dfa52bcf174da",
+      "verifiedHash": "8b1ca04a45b8d86a7a0843c34e97d32bcc3c414459af70c8058a3ab4e568b832",
       "trust": "community"
     },
     "error-discovery": {
@@ -61,20 +36,11 @@
       "trust": "community",
       "verifiedHash": "568667b496804877e95ca7af322788ad54e74633ed5f0123839ef414ed9571cc"
     },
-    "find-animation-opportunities": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/find-animation-opportunities/SKILL.md",
-      "computedHash": "c6b1d0f6d03a11f8772b1cef4ca5cc88301ae8641ac2697c85ffa87eb458e40a",
-      "verifiedHash": "b9d1b726f7445096ac3ab9c0eb0311b3c3b5ba3bf7eeaefc4965a81b72d882f4",
-      "trust": "community"
-    },
     "frontend-design": {
       "source": "anthropics/skills",
       "sourceType": "github",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "516bd2154eb843a8240e43d5b285229129853114ad7075a5e141e1c08e408c84",
-      "verifiedHash": "1d68cc887e445a397148518c1c2661f3b9498b8408a8c50c26fe0c07636f5889",
+      "verifiedHash": "af2fd49c8d5826b40530047af498f136789d5b77f2f9489cc8032d15bd83a4f5",
       "trust": "first-party"
     },
     "impeccable": {
@@ -87,9 +53,15 @@
       "source": "emilkowalski/skill",
       "sourceType": "github",
       "skillPath": "skills/improve-animations/SKILL.md",
-      "computedHash": "9cd956e91139211efa5e17fc5e1675b9a3f711ef38cbc92aa8f3fa5b626b7e12",
-      "verifiedHash": "4d0eb7039ba3f54c8bcc349b245a795ae183441b23b85962c9204cdb9965b77a",
+      "verifiedHash": "f9361c9f3db9baa87740ec1c72e71c2965f409558e2afbb61712608c88260718",
       "trust": "community"
+    },
+    "learn-taste": {
+      "source": "emilkowalski/skill",
+      "sourceType": "github",
+      "skillPath": "skills/learn-taste/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "3d1b4b99835e84479fd09f76a940520a83be005fd05b6fe4fd5ff2b2b22c53d8"
     },
     "pandas-pro": {
       "source": "jeffallan/claude-skills",
@@ -98,35 +70,12 @@
       "verifiedHash": "45f08d83b1fdcae033de13be7c938fcca7a5a734169285f4561a58bbb96b42b4",
       "trust": "community"
     },
-    "pick-ui-library": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/pick-ui-library/SKILL.md",
-      "computedHash": "1a0a6819d13fb5361cf5cdc923f46a1effc37cb61ecb908419eedb0e11f428fe",
-      "verifiedHash": "6fcfd2b85c02e12d3c23455ad3e436fe96d1dd3f3337d228f450b4a894eb06d6",
-      "trust": "community"
-    },
     "ponytail": {
       "source": "DietrichGebert/ponytail",
       "sourceType": "github",
       "skillPath": "skills/ponytail/SKILL.md",
       "trust": "community",
       "verifiedHash": "2b41d7d1304e88ad8e237a3420cf5790e10e81a3053a8c49350b49d58b4adab2"
-    },
-    "python-patterns": {
-      "source": "affaan-m/everything-claude-code",
-      "sourceType": "autoskills-registry",
-      "computedHash": "5c344cc64b19a9a7aecb9b5fa977175acd8e55a169f86901d28eb57c637869b4",
-      "verifiedHash": "e84a34f081328751870135241fae46e6ea2e3421fb88dd1823aa8c7bb84e2f0d",
-      "trust": "community"
-    },
-    "review-animations": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
-      "skillPath": "skills/review-animations/SKILL.md",
-      "computedHash": "6f8d633d7884c1390eff7af4bfaf7a450e798f117e1d49a555e00819dc877f64",
-      "verifiedHash": "aa11c684e0223031eb6dda27389e6ac0d43080092eac8ae198d7621b62847316",
-      "trust": "community"
     },
     "scikit-learn": {
       "source": "davila7/claude-code-templates",
@@ -142,27 +91,12 @@
       "trust": "community",
       "verifiedHash": "4347408c32b1e6e5ce190c2345adca8d741db738588708f2e5072fa1e86826dc"
     },
-    "seo": {
-      "source": "addyosmani/web-quality-skills",
-      "sourceType": "autoskills-registry",
-      "computedHash": "c184da724d1c61ad077f27418ea8e7e88fd54bcdf98165e18be7e4681cbd5e20",
-      "verifiedHash": "b157b32ed17893df24db6af15bdd3470c7e81558d4b053f89de02c8ccc8b86ca",
-      "trust": "community"
-    },
     "sqlalchemy-alembic-expert-best-practices-code-review": {
       "source": "wispbit-ai/skills",
       "sourceType": "autoskills-registry",
       "computedHash": "fe76e624bdfe84923c1a3e03f54d23d1c6216c21aa43dd7a2c06b09a93b5bb39",
       "verifiedHash": "52e201a54ea615910ff2296c29e71dd2e96f446ac21b4044c129a4a952899d7c",
       "trust": "community"
-    },
-    "supabase": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/supabase/SKILL.md",
-      "computedHash": "61638e85394d2e39d1109cbf607593afb9733e0de19cdf0b52ec9bc32d95ea74",
-      "verifiedHash": "26540e26bf9110f46e1ef990bafff34ec2e6b756e995b9c84a41877c5f29fb1d",
-      "trust": "first-party"
     },
     "supabase-postgres-best-practices": {
       "source": "supabase/agent-skills",
@@ -172,13 +106,12 @@
       "verifiedHash": "1f4219f4bbdddc3ae671859ff94d777b5b1c131cffa18843664d7dc5ea802ac8",
       "trust": "first-party"
     },
-    "vercel-composition-patterns": {
-      "source": "vercel-labs/agent-skills",
+    "ui-research": {
+      "source": "emilkowalski/skill",
       "sourceType": "github",
-      "skillPath": "skills/composition-patterns/SKILL.md",
-      "computedHash": "575757e3e25761c8c562d6e395d29f0b76c98b1273c0bd72d88e6ab1bc9c7d42",
-      "verifiedHash": "20735d36ff94b2163a778586911f0f39339b966bf27e332f74335083b17b957f",
-      "trust": "first-party"
+      "skillPath": "skills/ui-research/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "8911a80a78c598208887f8b96c19b3f36afb4680ae643e39db963907ae0206c8"
     },
     "vercel-react-best-practices": {
       "source": "vercel-labs/agent-skills",
@@ -186,14 +119,6 @@
       "skillPath": "skills/react-best-practices/SKILL.md",
       "computedHash": "ca7b0c0c6e5f2750043f7f0cd72d16ac4e2abc48f9b5500d047a4b77a2506212",
       "verifiedHash": "a6e0a9fe232d8de1701fd74a77161c541bb8df0a8c8326524283a4d987210a38",
-      "trust": "first-party"
-    },
-    "web-design-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "f3bc47f890f42a44db1007ab390709ec368e4b8c089baee6b0007182236ac474",
-      "verifiedHash": "e795fb74557a6f943bc548d3c7d3f7f9faaeb2d7d31d657b150d8bde1ee09fb7",
       "trust": "first-party"
     }
   }

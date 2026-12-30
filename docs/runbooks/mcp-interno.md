@@ -11,7 +11,7 @@ de datos desde Claude u otro cliente MCP. Decisión y riesgos aceptados:
 | Host | `https://tenderflow-mcp.onrender.com` (`srv-db9cr1om7kps73ctg25g`) |
 | Endpoint MCP | `https://tenderflow-mcp.onrender.com/mcp` |
 | Endpoint de clientes | `https://tenderflow-mcp.onrender.com/equipo/mcp`, solo con `MCP_CLIENTES_ENABLED` (paso 5). **Apagado** |
-| Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
+| Health / Ready / Metrics | `GET /healthz` → `{"ok": true, "commit": "…"}`, con el commit que sirve · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
 | Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado): solo mercado. Para clientes, usuarios y auditoría, `consultar_sql_clientes` asume `tenderflow_mcp_clientes`, sin login, durante esa consulta |
 | Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL). **Creado sin login: falta activarlo** (paso 6); hoy `DATABASE_URL` es la de la API, con el rol dueño |
@@ -143,12 +143,17 @@ Si no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI`, Google responde
    `https://provisional.invalid/oauth/google/callback`. Tras el primer deploy,
    copia el host real, sustituye las dos, da de alta el redirect URI en Google
    (paso 2) y relanza el deploy. Hasta entonces el login no funciona.
-3. Comprobar: `curl -sS https://<host>/healthz` → `{"ok":true}`;
+3. Comprobar: `curl -sS https://<host>/healthz` → `{"ok":true,"commit":"…"}`;
    `curl -sS -i https://<host>/mcp` → `401` con `WWW-Authenticate: Bearer
    resource_metadata=…`. Después, la lista de la sección 6.
 4. **Deploy hook para CI:** Render → `tenderflow-mcp` → Settings → Deploy Hook;
    copiar la URL a un secret del repo con nombre `RENDER_MCP_DEPLOY_HOOK_URL`.
-   Mientras no exista, `deploy.yml` omite el MCP con un aviso y no falla.
+   Mientras no exista, `deploy.yml` omite el MCP con un aviso y no falla. Con él,
+   espera hasta 15 min a que `/healthz` diga que sirve el commit desplegado, y falla
+   si no llega; entonces, tras mirar Render → *Events*, se relanza con `gh workflow
+   run deploy.yml` («Re-run failed jobs» se retira, porque la API ya cambió). No
+   espera en una vuelta atrás ni con `skip_smoke`. El host está escrito en ese paso:
+   si cambia, se cambia ahí.
 
 ### Paso 4 — Cada persona añade el conector
 
@@ -419,7 +424,7 @@ logins denegados. Está aceptado para un equipo de tres admins; si crece, hay qu
 Se hace tras un alta nueva (pasos 1–3). Marcado, lo ya comprobado en producción;
 lo que está sin marcar sigue pendiente:
 
-- [x] `curl https://<host>/healthz` → 200 `{"ok":true}`, y el health check de
+- [x] `curl https://<host>/healthz` → 200 con `"ok":true`, y el health check de
       Render lo da por bueno.
 - [x] `curl -i https://<host>/mcp` → 401 con `WWW-Authenticate` que apunta a
       `/.well-known/oauth-protected-resource`.

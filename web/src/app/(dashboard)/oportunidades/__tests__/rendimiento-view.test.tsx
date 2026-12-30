@@ -85,7 +85,8 @@ describe("RendimientoView · periodo", () => {
 
     expect(backend.rangos.at(-1)).toEqual({ desde: null, hasta: null });
     expect(boton("Histórico")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Histórico completo de la organización activa")).toBeInTheDocument();
+    // El selector ya lo dice: no se repite al lado.
+    expect(screen.queryByText(/Histórico completo/)).not.toBeInTheDocument();
   });
 
   it("elegir «Este año» lo escribe en la URL sin navegar ni perder la vista", () => {
@@ -122,7 +123,7 @@ describe("RendimientoView · periodo", () => {
     expect(rango.desde).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
     expect(rango.hasta).toBeNull();
     expect(boton("12 meses")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Desde el 2026-01-01")).toBeInTheDocument();
+    expect(screen.getByText("Desde el 1 ene 2026")).toBeInTheDocument();
   });
 });
 
@@ -157,6 +158,14 @@ describe("RendimientoView · contenido", () => {
     expect(screen.getByText("Valor ponderado del pipeline")).toBeInTheDocument();
     expect(screen.getByLabelText("Probabilidad por etapa")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("sin muestra en pérdidas ni en retiradas, una frase y no dos paneles", () => {
+    render(<Vista />);
+
+    expect(screen.getByText("Pérdidas y retiradas por motivo")).toBeInTheDocument();
+    expect(screen.queryByText("Pérdidas por motivo")).not.toBeInTheDocument();
+    expect(screen.getByText(/Cada reparto sale a partir de 5 cierres/)).toBeInTheDocument();
   });
 
   it("pinta el acierto de la banda que llega al mínimo y el hueco de la que no", () => {

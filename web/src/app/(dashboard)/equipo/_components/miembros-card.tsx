@@ -81,7 +81,15 @@ function MemberRow({
   return (
     <TableRow>
       <TableCell>
-        <div className="font-medium">{member.display_name ?? `Usuario ${member.user_id}`}</div>
+        <div className="flex flex-wrap items-center gap-2 font-medium">
+          {member.display_name ?? `Usuario ${member.user_id}`}
+          {/* Activo es lo normal: solo se escribe el estado que no lo es. */}
+          {member.status !== "active" && (
+            <Badge variant="outline" size="sm">
+              {STATUS_LABELS[member.status]}
+            </Badge>
+          )}
+        </div>
         <div className="text-tf-meta text-muted-foreground">{member.email ?? "—"}</div>
       </TableCell>
       <TableCell>
@@ -104,11 +112,6 @@ function MemberRow({
             {ROLE_LABELS[member.role]}
           </Badge>
         )}
-      </TableCell>
-      <TableCell>
-        <Badge variant={member.status === "active" ? "success" : "outline"} size="sm">
-          {STATUS_LABELS[member.status]}
-        </Badge>
       </TableCell>
       <TableCell className="text-right">
         {canManage && !isOwner && (
@@ -172,8 +175,11 @@ export function MiembrosCard({
       <div className="space-y-4">
         {activeOrganization?.is_personal ? (
           <Aviso tone="info" role="note">
-            Esta es tu organización personal: no admite más miembros. Crea una organización compartida arriba para
-            trabajar en equipo.
+            Esta es tu organización personal: no admite más miembros. Para trabajar en equipo,{" "}
+            <a href="#crear-organizacion" className="text-primary font-medium hover:underline">
+              crea una organización compartida
+            </a>
+            .
           </Aviso>
         ) : (
           <>
@@ -206,7 +212,6 @@ export function MiembrosCard({
                   <TableRow>
                     <TableHead>Persona</TableHead>
                     <TableHead>Rol</TableHead>
-                    <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>

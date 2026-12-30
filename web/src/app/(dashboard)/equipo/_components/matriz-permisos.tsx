@@ -46,7 +46,7 @@ const PERMISSIONS: { capability: string; detail: string; roles: Role[] }[] = [
 export function MatrizPermisos() {
   return (
     <Panel>
-      <PanelTitle title="Qué puede hacer cada rol" hint="resumen orientativo: cada acción comprueba su permiso" />
+      <PanelTitle title="Qué puede hacer cada rol" />
       <div className="overflow-x-auto">
         <table className="text-tf-meta w-full border-collapse">
           <thead>

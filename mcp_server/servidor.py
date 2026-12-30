@@ -65,6 +65,7 @@ from config.settings import (
     mcp_google_redirect_uri,
     mcp_public_url,
 )
+from config.settings_entorno import commit_desplegado
 from db.consulta_libre import JSONValue, cerrar_pool_mcp, comprobar_pool_mcp, pool_stats_mcp
 from db.mcp_oauth import purgar as purgar_oauth
 from mcp_server.auth.cimd import es_url
@@ -869,7 +870,8 @@ def crear_servidor(proveedor: ProveedorTenderFlow | None = None) -> MCPServer[No
     cache_readyz: dict[str, float | bool] = {"hasta": 0.0, "ok": False}
 
     async def healthz(_: Request) -> Response:
-        return JSONResponse({"ok": True})
+        # `commit`: deploy.yml espera a que sea el que acaba de desplegar.
+        return JSONResponse({"ok": True, "commit": commit_desplegado()})
 
     async def readyz(_: Request) -> Response:
         ahora = time.monotonic()

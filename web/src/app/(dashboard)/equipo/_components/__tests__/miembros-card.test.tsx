@@ -74,6 +74,12 @@ describe("MiembrosCard", () => {
     expect(await screen.findByText("alta de miembros")).toBeInTheDocument();
   });
 
+  it("solo escribe el estado que no es el normal", async () => {
+    pintar();
+    expect((await fila("Usuario 3")).getByText("Revocado")).toBeInTheDocument();
+    expect((await fila("Bruno")).queryByText("Activo")).toBeNull();
+  });
+
   it("quien no gestiona lee la tabla sin ningún control", async () => {
     pintar({ canManage: false });
     const otro = await fila("Bruno");

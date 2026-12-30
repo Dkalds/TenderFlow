@@ -21,7 +21,6 @@ import GeografiaView from "../geografia-view";
 beforeEach(() => {
   h.vista = {
     items: ["Madrid", "Cataluña", "Andalucía", "Galicia"].map((ccaa) => ({ ccaa, count: 1, importe: 0, pct: 25 })),
-    topCcaa: "Madrid",
     top3Concentration: 61,
     ccaaMayorTicket: "Madrid",
     activeCcaa: new Set<string>(),

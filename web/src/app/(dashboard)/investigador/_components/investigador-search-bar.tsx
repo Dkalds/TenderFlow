@@ -48,6 +48,8 @@ interface Props {
   onBuscarTalCual: () => void;
   /** Vuelve a leer la frase entera. */
   onLeerFrase: () => void;
+  /** El pie del panel: ejemplos o asistente, y las opciones avanzadas. */
+  children?: ReactNode;
 }
 
 /** Una línea bajo la caja: un rótulo y lo que se aplicó. */
@@ -72,6 +74,7 @@ export function InvestigadorSearchBar({
   talCual,
   onBuscarTalCual,
   onLeerFrase,
+  children,
 }: Props) {
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
@@ -191,6 +194,7 @@ export function InvestigadorSearchBar({
           </Button>
         </Linea>
       )}
+      {children}
     </Panel>
   );
 }

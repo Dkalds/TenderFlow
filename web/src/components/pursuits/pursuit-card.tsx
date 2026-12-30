@@ -81,7 +81,7 @@ export function PursuitCard({
       }}
       onDragEnd={() => onSoltar?.()}
       className={cn(
-        "border-divider bg-card flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors",
+        "group border-divider bg-card flex flex-col gap-1.5 rounded-xl border p-2.5 transition-colors",
         onArrastrar && "cursor-grab active:cursor-grabbing",
         // Hover solo de borde: la sombra es de las capas flotantes, no de una
         // tarjeta que se ve decenas de veces al día.
@@ -133,7 +133,15 @@ export function PursuitCard({
         <span className="text-muted-foreground text-tf-micro min-w-0 flex-1 truncate">
           {pursuit.responsible_name ?? "Sin responsable"}
         </span>
-        <div className="-mr-1 flex-none">
+        {/* Sin comentarios, con ratón el botón sale al acercarse: fijo, era el
+            mismo icono en todas las tarjetas. */}
+        <div
+          className={cn(
+            "-mr-1 flex-none",
+            !pursuit.comments_count &&
+              "transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+          )}
+        >
           <PursuitCommentsButton pursuit={pursuit} />
         </div>
       </div>

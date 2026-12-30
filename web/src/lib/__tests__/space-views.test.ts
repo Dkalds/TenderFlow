@@ -23,7 +23,8 @@ describe("SPACE_VIEWS", () => {
       competencia: ["competidores", "utes", "empresas", "revision"],
       oportunidades: ["tablero", "cartera", "rendimiento"],
       "mi-pipeline": ["agenda"],
-      cuentas: ["seguidas", "mercado"],
+      // Con una sola vista no hay pestañas: «Todos los órganos» es un enlace.
+      cuentas: ["seguidas"],
       direccion: ["resultado", "carga", "actividad"],
       ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
       ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],

@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from api.concurrency import run_probe
+from config.settings_entorno import commit_desplegado
 from db.schema_revision import database_url as _database_url
 from db.schema_revision import diagnosticar
 from db.schema_revision import revisiones_aplicadas as _applied_revisions
@@ -80,19 +81,8 @@ _schema_cache: tuple[float, str] | None = None
 # la nueva está viva. Sin saber qué commit da el 200, `deploy.yml` verificaba
 # casi siempre la instancia vieja (run 38766484577, 2026-10-15), y con
 # `autoDeploy` apagado un deploy que no arranca habría salido verde. Con este
-# campo, `scripts/esperar_deploy.py` sondea hasta que responde el commit
-# desplegado. Render pone `RENDER_GIT_COMMIT` en cada servicio; `GIT_SHA` es
-# para un despliegue fuera de Render. Un SHA no es un secreto.
-_VARIABLES_DE_COMMIT = ("RENDER_GIT_COMMIT", "GIT_SHA")
-
-
-def _commit_desplegado() -> str:
-    """El commit del código que corre, o ``unknown`` si el entorno no lo dice."""
-    for nombre in _VARIABLES_DE_COMMIT:
-        valor = os.environ.get(nombre, "").strip()
-        if valor:
-            return valor
-    return "unknown"
+# campo (`config.settings_entorno.commit_desplegado`), `scripts/esperar_deploy.py`
+# sondea hasta que responde el commit desplegado.
 
 
 def _min_free_disk_bytes() -> int:
@@ -344,7 +334,7 @@ async def health() -> HealthResponse:
         redis=redis_status,
         disk=disk_status,
         schema_revision=schema_status,
-        commit=_commit_desplegado(),
+        commit=commit_desplegado(),
         timestamp=datetime.now(UTC).isoformat(),
     )
 
@@ -386,7 +376,7 @@ async def readiness() -> JSONResponse:
         redis=redis_status,
         disk=disk_status,
         schema_revision=schema_status,
-        commit=_commit_desplegado(),
+        commit=commit_desplegado(),
         timestamp=datetime.now(UTC).isoformat(),
     )
     return JSONResponse(content=body.model_dump(), status_code=http_status)

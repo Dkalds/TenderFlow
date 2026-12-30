@@ -173,7 +173,6 @@ export function TusOportunidades() {
                 hint="adjudicado, histórico"
               />
             </StatStrip>
-
             {metrics.isPending ? (
               <Skeleton className="h-48 w-full rounded-md" />
             ) : (
@@ -212,8 +211,6 @@ export function TusOportunidades() {
                 </ul>
               )
             )}
-
-            {data && <p className="text-tf-micro text-muted-foreground mt-auto">Cada cuadro es una oportunidad.</p>}
           </>
         )}
       </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Panel, PanelTitle, SUPERFICIE_PANEL, StatCell, StatStrip, TONO_PANEL } from "@/components/console/panel";
+import { Panel, PanelTitle, SUPERFICIE_PANEL, StatCell, StatStrip } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -83,50 +83,30 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
 
   return (
     <div className="space-y-6">
-      <section className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-5 py-4")} aria-labelledby="profile-reading-title">
-        <h2 id="profile-reading-title" className="text-tf-body font-semibold">
+      <section aria-labelledby="profile-kpis-title">
+        <h2 id="profile-kpis-title" className="sr-only">
           Perfil operativo
         </h2>
-        <p className="text-tf-body text-muted-foreground mt-1.5 max-w-5xl">{buildExecutiveSummary(profile)}</p>
-      </section>
+        <p className="text-tf-body mb-4 max-w-5xl">{buildExecutiveSummary(profile)}</p>
 
-      <section aria-labelledby="profile-kpis-title">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 id="profile-kpis-title" className="text-tf-lede">
-              Operativa en cifras
-            </h2>
-            <p className="text-tf-meta text-muted-foreground mt-0.5">Tamaño, ritmo, posición y presión competitiva</p>
-          </div>
-          <p className="text-tf-meta text-muted-foreground">Datos del periodo seleccionado</p>
-        </div>
-
-        <StatStrip columns={3}>
+        <StatStrip columns={5}>
           <StatCell
             label="Importe adjudicado"
             value={formatCurrency(totals.importe_total)}
-            hint={variacionFrenteAnterior(comparison.variacion_importe_pct, "Volumen acumulado")}
+            hint={variacionFrenteAnterior(comparison.variacion_importe_pct)}
           />
           <StatCell
             label="Adjudicaciones"
             value={formatNumber(totals.contratos)}
-            hint={variacionFrenteAnterior(comparison.variacion_contratos_pct, "Expedientes ganados")}
+            hint={variacionFrenteAnterior(comparison.variacion_contratos_pct)}
           />
           <StatCell
             label="Cuota y posición"
             value={`${formatPercent(position.cuota_pct)}${position.rank ? ` · #${position.rank}` : ""}`}
             hint={position.rank ? `Entre ${formatNumber(position.empresas)} empresas` : "Sin posición calculable"}
           />
-          <StatCell
-            label="Contrato típico"
-            value={formatCurrency(totals.importe_mediano)}
-            hint="Mediana adjudicada: pesa menos lo extremo"
-          />
-          <StatCell
-            label="Baja media"
-            value={formatPercent(totals.baja_media_pct)}
-            hint="Descuento sobre el presupuesto de licitación"
-          />
+          <StatCell label="Contrato típico" value={formatCurrency(totals.importe_mediano)} hint="Mediana adjudicada" />
+          <StatCell label="Baja media" value={formatPercent(totals.baja_media_pct)} hint="Sobre el presupuesto" />
           <StatCell
             label="Presión competitiva"
             value={
@@ -136,13 +116,10 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
             }
             hint={`Cobertura del dato: ${formatPercent(totals.cobertura_ofertas_pct, 0)}`}
           />
-        </StatStrip>
-
-        <StatStrip columns={4} className="mt-3">
           <StatCell label="Clientes públicos" value={formatNumber(totals.organos)} />
           <StatCell label="Territorios" value={formatNumber(totals.territorios)} />
           <StatCell label="Familias CPV" value={formatNumber(totals.familias_cpv)} />
-          <StatCell label="Adjudicaciones con oferta única" value={formatPercent(totals.pct_oferta_unica)} />
+          <StatCell label="Con oferta única" value={formatPercent(totals.pct_oferta_unica)} />
         </StatStrip>
       </section>
 
@@ -157,11 +134,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
       </Panel>
 
       <Panel className="p-0">
-        <PanelTitle
-          className="mb-0 px-4 pt-3.5"
-          title="Dónde y para quién opera"
-          hint="Especialización, compradores recurrentes y huella territorial"
-        />
+        <PanelTitle className="mb-0 px-4 pt-3.5" title="Dónde y para quién opera" />
         <div className="divide-divider grid divide-y xl:grid-cols-3 xl:divide-x xl:divide-y-0">
           <BreakdownColumn
             title="Especialización"
@@ -185,7 +158,6 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
         </div>
         <p className="border-divider text-tf-meta text-muted-foreground border-t px-4 py-3">
           Dependencia del primer cliente: {formatPercent(profile.concentracion_clientes.top1_importe_pct)} del importe.
-          La cobertura del número de ofertas es del {formatPercent(totals.cobertura_ofertas_pct)}.
         </p>
       </Panel>
 
@@ -208,14 +180,9 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
 
       {profile.movimientos?.length ? (
         <section aria-labelledby="movements-title">
-          <div className="mb-3">
-            <h2 id="movements-title" className="text-tf-lede">
-              Cambios relevantes
-            </h2>
-            <p className="text-tf-meta text-muted-foreground mt-0.5">
-              Señales que ayudan a interpretar el progreso reciente
-            </p>
-          </div>
+          <h2 id="movements-title" className="text-tf-lede mb-3">
+            Cambios relevantes
+          </h2>
           <ul className={cn(SUPERFICIE_PANEL, "divide-divider divide-y overflow-hidden")}>
             {profile.movimientos.slice(0, 4).map((movement, index) => (
               <li key={`${movement.kind}-${index}`} className="flex gap-2 px-4 py-3.5">

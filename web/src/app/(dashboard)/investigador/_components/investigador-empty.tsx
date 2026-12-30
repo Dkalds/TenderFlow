@@ -1,16 +1,14 @@
 "use client";
 
 /**
- * Los dos bloques que solo se ven cuando la consola está en blanco: las
- * consultas de ejemplo (en la línea de «Opciones avanzadas», donde luego va el
- * asistente) y el vacío que explica qué hace la caja (abajo).
+ * Lo que solo se ve con la consola en blanco: las consultas de ejemplo y qué
+ * hace la caja con lo que se escribe, en la línea de «Opciones avanzadas», donde
+ * luego va el asistente.
  *
  * Sin adorno de «IA»: la función se nombra, no se decora. Los ejemplos son
- * botones de verdad (antes `Badge` con `role="button"`), y el vacío es el de la
- * consola, sin la caja discontinua ni la lupa de 48 px.
+ * botones de verdad (antes `Badge` con `role="button"`).
  */
 
-import { PanelEmpty } from "@/components/console/panel";
 import { EJEMPLOS } from "../_lib/config-storage";
 
 export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => void }) {
@@ -31,15 +29,10 @@ export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => v
           </button>
         ))}
       </div>
+      <p className="text-tf-meta text-muted-foreground mt-3">
+        El lugar, el importe o «abiertas» se leen como filtros. Si es una pregunta, el asistente la responde y cita los
+        expedientes que usa.
+      </p>
     </section>
-  );
-}
-
-export function MensajeVacio() {
-  return (
-    <PanelEmpty
-      title="Busca o pregunta sobre las licitaciones"
-      hint="Escribe lo que buscas con tus palabras: el lugar, el importe o «abiertas» se leen como filtros, y se busca también dentro de los pliegos. Si es una pregunta, el asistente la responde y cita los expedientes que usa."
-    />
   );
 }

@@ -330,22 +330,14 @@ test.describe("Móvil (375×812)", () => {
     // y el desborde que quedaba era el mismo de la barra de ámbito que el test
     // de la watchlist. `fixme` retirado el 2026-09-18.
     //
-    // El texto se ancla al recuento del carril («N en este carril»), que solo
-    // aparece con la agenda ya cargada (antes dice «Cargando agenda…») y
-    // también cuando está vacía («0 en este carril»). Un `/compromisos/` suelto
-    // resolvía primero a la descripción del espacio («Tus compromisos,
-    // ordenados…»), que es `hidden xl:inline` en la cabecera: el test esperaba
-    // 20 s a que se viera algo que a 375 px está oculto a propósito.
-    //
-    // Hasta el 2026-09-24 el ancla era «N compromisos» o «Tu agenda está
-    // vacía»: los dos textos desaparecieron con el rediseño de la Agenda en
-    // dos carriles (#330), cuyo E2E no llegó a correr, y el siguiente PR que lo
-    // ejecutó (#332) cayó aquí.
+    // La lista se monta diciendo «Cargando agenda…». Que se vaya no basta: si la
+    // petición falla también se va, con la lista entera, y por eso se vuelve a
+    // exigir la lista.
+    const filas = page.locator('[data-slot="agenda-filas"]');
     await page.goto("/mi-pipeline");
-    await expect(page.locator('[data-slot="agenda-filas"]')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/^[\d.]+ en este carril$/).first()).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(filas).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Cargando agenda…")).toBeHidden({ timeout: 20_000 });
+    await expect(filas).toBeVisible();
 
     await expectDocumentFits(page);
     await expectDocumentFitsVertically(page);

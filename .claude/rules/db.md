@@ -31,8 +31,7 @@ paths:
   `python scripts/clasificar_migracion.py` dice cuál es la tuya. Si no lo es, el PR
   lleva una línea «Migración: quién la aplica y cuándo» (`check_pr.py`). Si pasa el filtro
   pero necesita una ventana, declará `ENTREGA_AUTOMATICA = False` en su módulo.
-- El MCP y la CLI de Supabase sirven para leer. El skill `supabase` propone DDL
-  con `execute_sql` o `supabase migration`: aquí el esquema cambia solo por
+- El MCP y la CLI de Supabase sirven para leer: aquí el esquema cambia solo por
   Alembic.
 
 Antes de tocar importes, órganos, identidad, `follows` o eventos, leé el ADR de

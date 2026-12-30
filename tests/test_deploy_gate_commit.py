@@ -10,15 +10,18 @@ lee el schema del payload ya verificado, después de un preflight
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import yaml
 
 from api.routes import health
+from config.settings_entorno import VARIABLES_DE_COMMIT
 from scripts import esperar_deploy
 
 # SHAs de commits reales del repo (#471 y #465), no credenciales.
@@ -41,7 +44,7 @@ _DEPLOY_YML = Path(__file__).resolve().parent.parent / ".github" / "workflows" /
 def test_readiness_publica_el_commit(
     monkeypatch: pytest.MonkeyPatch, entorno: dict[str, str], commit: str
 ) -> None:
-    for nombre in health._VARIABLES_DE_COMMIT:
+    for nombre in VARIABLES_DE_COMMIT:
         monkeypatch.delenv(nombre, raising=False)
     for nombre, valor in entorno.items():
         monkeypatch.setenv(nombre, valor)
@@ -130,7 +133,7 @@ def test_esperar(respuestas: list[Any], payload: Any, motivo: str | None, pausas
     ("respuesta", "error"),
     [
         (_NUEVA, None),
-        ((200, {"commit": "unknown"}), "La API no dice qué commit sirve"),
+        ((200, {"commit": "unknown"}), "El servicio no dice qué commit sirve"),
         (_VIEJA, "La versión nueva no llegó a responder"),
     ],
     ids=["nueva", "unknown", "vieja"],
@@ -143,7 +146,7 @@ def test_main_deja_el_payload_verificado_o_explica_por_que_no(
     error: str | None,
 ) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", _BASE)
-    monkeypatch.setattr(esperar_deploy, "leer", lambda _base: respuesta)
+    monkeypatch.setattr(esperar_deploy, "leer", lambda _base, _ruta: respuesta)
     salida = tmp_path / "ready.json"
 
     codigo = esperar_deploy.main(
@@ -159,6 +162,23 @@ def test_main_deja_el_payload_verificado_o_explica_por_que_no(
         assert f"::error title={error}::" in capsys.readouterr().out
 
 
+def test_main_sondea_la_ruta_que_le_piden(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El MCP publica su commit en ``/healthz``."""
+    pedidas: list[str] = []
+
+    def _urlopen(req: Any, timeout: float) -> Any:
+        pedidas.append(req.full_url)
+        return contextlib.nullcontext(
+            SimpleNamespace(status=200, read=lambda: json.dumps({"commit": _SHA}).encode())
+        )
+
+    monkeypatch.setenv("SMOKE_BASE_URL", "https://mcp.example.com")
+    monkeypatch.setattr("urllib.request.urlopen", _urlopen)
+
+    assert esperar_deploy.main(["--commit", _SHA, "--ruta", "/healthz"]) == 0
+    assert pedidas == ["https://mcp.example.com/healthz"]
+
+
 @pytest.mark.parametrize(
     ("base", "commit"),
     [
@@ -172,7 +192,7 @@ def test_main_rechaza_la_configuracion_invalida_sin_sondear(
 ) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", base)
     monkeypatch.setattr(
-        esperar_deploy, "leer", lambda _base: pytest.fail("no tenía que llegar a sondear")
+        esperar_deploy, "leer", lambda _base, _ruta: pytest.fail("no tenía que llegar a sondear")
     )
 
     assert esperar_deploy.main(["--commit", commit, "--pausa", "0"]) == 2

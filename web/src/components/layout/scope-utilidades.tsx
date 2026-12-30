@@ -6,8 +6,8 @@ import { BotonBuscar } from "@/components/layout/scope-barras";
 
 /**
  * Contenido de la barra en Ajustes (`esPantallaDeCuenta`): solo Buscar. Ahí no
- * hay datos del mercado, así que «El ámbito no aplica» y «Actualizado hace…»
- * respondían a una pregunta que nadie hace.
+ * hay datos del mercado, así que «Actualizado hace…» respondía a una pregunta
+ * que nadie hace.
  */
 export function BarraDeCuenta({ onSearch }: { onSearch: () => void }) {
   return (

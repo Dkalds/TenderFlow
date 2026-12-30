@@ -352,6 +352,7 @@ describe("Dirección › otras vistas", () => {
     renderPage();
     expect(await screen.findByText("1 oportunidad abierta hoy")).toBeInTheDocument();
     expect(destino("Redactar memoria · Soporte SAP")).toBe("/oportunidades/6#tareas-oferta");
+    expect(screen.getByRole("table", { name: "Horas planificadas y disponibles por semana" })).toBeInTheDocument();
     fireEvent.click(await screen.findByText("Editar disponibilidad y ausencias"));
     fireEvent.change(screen.getByLabelText("Día de ausencia"), { target: { value: "2026-10-14" } });
     const datos = { user_id: 1, horas_semanales: 30, ausencias: ["2026-10-14"] };
@@ -373,6 +374,33 @@ describe("Dirección › otras vistas", () => {
       params: { query: { organization_id: 21, simular_persona: 1, simular_horas: 5, simular_cierre: "2026-10-09" } },
     });
     expect(apiMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin horas declaradas lo dice una vez, y la tarea sin nadie no lo repite", async () => {
+    vista.actual = "carga";
+    const persona = {
+      user_id: 1,
+      nombre: "Ana",
+      horas_semanales: null,
+      ausencias: [],
+      semanas: [{ lunes: "2026-10-05", disponibles: null, comprometidas: 0, adicionales: 0 }],
+    };
+    const conflicto = "Sin responsable";
+    const tarea = { tarea_id: 4, pursuit_id: 6, titulo: "Redactar memoria", user_id: null, conflicto };
+    apiGet.mockResolvedValue({
+      organization_id: 21,
+      hoy: "2026-10-09",
+      horizonte_dias: 14,
+      total_abiertas: 1,
+      responsables: [],
+      plan: { hasta: "2026-12-27", personas: [persona], tareas: [tarea], simulacion: null },
+    });
+    renderPage();
+
+    expect(await screen.findByText(/^Nadie ha declarado todavía sus horas/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(conflicto)).toBeInTheDocument();
+    expect(screen.queryByText(/Sin asignación activa/)).toBeNull();
   });
 
   it("Carga del equipo pide la carga y enseña una fila por persona", async () => {

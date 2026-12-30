@@ -1,12 +1,12 @@
 /** El espacio Ops: cinco vistas, sus contadores y los `?vista=` que ya no son vista propia. */
 import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { irA } from "@/test/navegacion-superficial";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 // Cada vista tiene su propio test; aquí importa cuál se monta y con qué.
-vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => null }));
+vi.mock("../_components/health-strip", () => ({ OpsHealthStrip: () => <p>tira de salud</p> }));
 vi.mock("../_components/observabilidad-view", () => ({ default: () => <p>vista estado</p> }));
 vi.mock("../_components/ejecuciones-view", () => ({ default: () => <p>vista ejecuciones</p> }));
 vi.mock("../_components/calidad-datos-view", () => ({ default: () => <p>vista datos</p> }));
@@ -55,6 +55,17 @@ describe("OpsPage", () => {
       "Etiquetado",
       "Administración",
     ]);
+  });
+
+  it("la tira de salud acompaña a la guardia, no al trabajo", async () => {
+    montar("/ops?vista=calidad");
+    await screen.findByText("vista datos");
+    expect(screen.getByText("tira de salud")).toBeInTheDocument();
+    cleanup();
+
+    montar("/ops?vista=etiquetado");
+    await screen.findByText("vista etiquetado");
+    expect(screen.queryByText("tira de salud")).not.toBeInTheDocument();
   });
 
   // `flags` y `webhooks` eran vistas: aterrizan en su sección de Administración.

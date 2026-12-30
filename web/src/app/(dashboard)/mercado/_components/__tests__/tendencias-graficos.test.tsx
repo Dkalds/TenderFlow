@@ -19,9 +19,9 @@ import { TendenciasKpis } from "../tendencias-kpis";
 beforeEach(() => irA("/mercado?ccaa=Madrid"));
 
 it("TendenciasKpis explica el guion sin año anterior; mientras carga no lo afirma", () => {
-  const sinVariacion = { totalCount: 0, totalImporte: 0, yoyCount: null, yoyImporte: null, mesPico: undefined };
+  const sinVariacion = { totalCount: 0, totalImporte: 0, yoyImporte: null, mesPico: undefined };
   const { rerender } = render(<TendenciasKpis {...sinVariacion} isLoading={false} />);
-  expect(screen.getAllByText("Sin un año anterior comparable")).toHaveLength(2);
+  expect(screen.getByText("Sin un año anterior comparable")).toBeInTheDocument();
   rerender(<TendenciasKpis {...sinVariacion} isLoading />);
   expect(screen.queryByText("Sin un año anterior comparable")).toBeNull();
 });

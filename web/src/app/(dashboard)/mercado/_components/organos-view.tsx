@@ -76,7 +76,6 @@ export default function OrganosView() {
         concentracionTop10={concentracionTop10}
         totalLicitaciones={totalLicitaciones}
         totalOrganos={totalOrganos}
-        importeTotal={importeTotal}
         metrica={metrica}
         onMetricaChange={setMetrica}
         filter={filter}

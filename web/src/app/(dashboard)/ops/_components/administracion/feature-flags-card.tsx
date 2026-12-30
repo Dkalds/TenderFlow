@@ -138,7 +138,7 @@ export function FeatureFlagsCard() {
         />
       ) : flags.length === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="No hay feature flags definidos"
           hint="Cuando la instancia declare alguno, aparecerá aquí con su interruptor."
         />

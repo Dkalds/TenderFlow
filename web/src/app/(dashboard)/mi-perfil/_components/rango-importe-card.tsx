@@ -33,9 +33,7 @@ export function RangoImporteCard({
   return (
     <Panel>
       <PanelTitle title="Rango de importe ejecutable" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Los contratos fuera de este rango restan 15 puntos. Déjalo en blanco para no aplicar ningún límite.
-      </p>
+      <p className="text-tf-meta text-muted-foreground mb-3">Los contratos fuera de este rango restan 15 puntos.</p>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <Field label="Mínimo (€)" htmlFor="mp-importe-min" error={errores.importe_min}>

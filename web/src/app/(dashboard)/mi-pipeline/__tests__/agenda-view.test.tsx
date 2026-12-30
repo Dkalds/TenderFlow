@@ -363,7 +363,6 @@ describe("AgendaView — carriles", () => {
     expect(within(compromisos).getByText("4")).toBeInTheDocument();
     expect(triaje).toHaveTextContent("1");
     expect(screen.queryByText("Rollout SuccessFactors")).toBeNull();
-    expect(screen.getByText(/4 en este carril/)).toBeInTheDocument();
 
     fireEvent.click(triaje);
 
@@ -764,7 +763,7 @@ describe("AgendaView — teclado", () => {
 });
 
 describe("AgendaView — contadores que filtran", () => {
-  it("pinta los cinco con el número que manda la API", () => {
+  it("pinta los que tienen algo, con el número que manda la API", () => {
     pintar();
 
     expect(contador(/Presentar en 7 días/)).toHaveTextContent("1");
@@ -772,15 +771,21 @@ describe("AgendaView — contadores que filtran", () => {
     expect(contador(/Presentar en 7 días/)).toHaveTextContent("940 mil €");
     expect(contador(/Acciones hoy o vencidas/)).toHaveTextContent("1");
     expect(contador(/Go\/No-Go pendientes/)).toHaveTextContent("2");
-    expect(contador(/Sin próxima acción/)).toHaveTextContent("0");
-    expect(contador(/Por cerrar/)).toHaveTextContent("0");
+    expect(screen.queryByRole("button", { name: /Sin próxima acción/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
+  });
+
+  it("un contador a cero solo sale si está encendido, para poder apagarlo", () => {
+    irA("/mi-pipeline?filtro=plazo_pasado");
+    pintar();
+
+    fireEvent.click(contador(/Por cerrar/));
+    expect(screen.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
   });
 
   it("pulsar uno deja solo sus filas y lo escribe en la URL sin navegar", () => {
     pintar({ items: [item(), SIN_PASO, TAREA], contadores: { ...CONTADORES, sin_paso: 1 } });
 
-    // Uno a cero no se puede pulsar.
-    expect(contador(/Por cerrar/)).toBeDisabled();
     const chip = contador(/Sin próxima acción/);
     expect(chip).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(chip);
