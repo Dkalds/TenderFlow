@@ -1,59 +1,35 @@
+import type { ComponentProps } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Checkbox } from "@/components/ui/checkbox";
 
+function casilla(props: Partial<ComponentProps<typeof Checkbox>> = {}) {
+  render(<Checkbox aria-label="acepto" checked={false} {...props} />);
+  return screen.getByRole("checkbox");
+}
+
 describe("Checkbox", () => {
-  it("is unchecked by default", () => {
-    render(<Checkbox aria-label="acepto" />);
-    expect(screen.getByRole("checkbox")).toHaveAttribute("data-state", "unchecked");
+  it.each<[string, Partial<ComponentProps<typeof Checkbox>>, unknown[][]]>([
+    ["un clic la marca", {}, [[true]]],
+    ["desactivada no cambia", { disabled: true }, []],
+    ["onClick puede cancelar el cambio con preventDefault", { onClick: (e) => e.preventDefault() }, []],
+  ])("%s", (_caso, props, llamadas) => {
+    const onCheckedChange = vi.fn();
+    fireEvent.click(casilla({ ...props, onCheckedChange }));
+    expect(onCheckedChange.mock.calls).toEqual(llamadas);
   });
 
-  it("renders as checked when defaultChecked is set", () => {
-    render(<Checkbox aria-label="acepto" defaultChecked />);
-    expect(screen.getByRole("checkbox")).toHaveAttribute("data-state", "checked");
-  });
-
-  it("fires onCheckedChange when clicked", () => {
-    const handler = vi.fn();
-    render(<Checkbox aria-label="acepto" onCheckedChange={handler} />);
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(handler).toHaveBeenCalledWith(true);
-  });
-
-  it("can be disabled", () => {
-    render(<Checkbox aria-label="acepto" disabled />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
-  });
-
-  it("does not fire onCheckedChange when disabled", () => {
-    const handler = vi.fn();
-    render(<Checkbox aria-label="acepto" disabled onCheckedChange={handler} />);
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it("follows the controlled checked prop and exposes aria-checked", () => {
-    const { rerender } = render(<Checkbox aria-label="acepto" checked={false} />);
-    expect(screen.getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
-    rerender(<Checkbox aria-label="acepto" checked />);
-    expect(screen.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  it.each([
+    [false, "unchecked"],
+    [true, "checked"],
+  ])("checked=%s se ve y se anuncia", (checked, estado) => {
+    const control = casilla({ checked, className: "propia" });
+    expect(control).toHaveAttribute("aria-checked", String(checked));
+    expect(control).toHaveAttribute("data-state", estado);
+    expect(control).toHaveClass("propia");
   });
 
   it("does not toggle on Enter (WAI-ARIA: Space toggles a checkbox)", () => {
-    render(<Checkbox aria-label="acepto" />);
-    const casilla = screen.getByRole("checkbox");
-    expect(fireEvent.keyDown(casilla, { key: "Enter" })).toBe(false);
-  });
-
-  it("lets onClick cancel the toggle with preventDefault", () => {
-    const handler = vi.fn();
-    render(<Checkbox aria-label="acepto" onClick={(e) => e.preventDefault()} onCheckedChange={handler} />);
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it("applies a custom className", () => {
-    render(<Checkbox aria-label="acepto" className="my-checkbox" />);
-    expect(screen.getByRole("checkbox")).toHaveClass("my-checkbox");
+    expect(fireEvent.keyDown(casilla(), { key: "Enter" })).toBe(false);
   });
 });

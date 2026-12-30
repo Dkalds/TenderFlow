@@ -1,24 +1,18 @@
-/**
- * CU-37 — las citas de documentos propios que acompañan a una respuesta del
- * Investigador o a un criterio del guion: rotuladas, con su origen y con la
- * descarga firmada de siempre. El evento del stream se prueba aquí también,
- * porque es lo que las trae.
- */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+/** CU-37 — citas de documentos propios en el Investigador y en el guion, y el evento del stream que las trae. */
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CitasOrganizacion } from "@/components/pursuits/citas-organizacion";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { streamAsk } from "@/lib/ask-stream";
 import type { CitaOrganizacion } from "@/lib/api-types";
+import { conProveedores } from "@/test/proveedores";
+import { pedidas, servir } from "@/test/respuesta-api";
 
 const guardarFichero = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/export", () => ({ guardarFichero }));
-
-vi.mock("@/hooks/use-organization", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-organization")>();
-  return { ...actual, useActiveOrganizationId: () => 7 };
-});
+vi.mock("@/hooks/use-organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  useActiveOrganizationId: () => 7,
+}));
 
 const CITA: CitaOrganizacion = {
   attachment_id: 11,
@@ -30,20 +24,8 @@ const CITA: CitaOrganizacion = {
   licitacion_titulo: "Migración del ERP provincial",
 };
 
-function montar(citas: CitaOrganizacion[]) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <CitasOrganizacion citas={citas} />
-    </QueryClientProvider>,
-  );
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  guardarFichero.mockClear();
-});
+const montar = (citas: CitaOrganizacion[]) =>
+  render(<CitasOrganizacion citas={citas} />, { wrapper: conProveedores() });
 
 describe("CitasOrganizacion", () => {
   it("rotula el extracto como documento de la organización, con fichero, página y oportunidad", () => {
@@ -62,59 +44,34 @@ describe("CitasOrganizacion", () => {
   });
 
   it("sin citas no ocupa sitio", () => {
-    const { container } = montar([]);
-    expect(container).toBeEmptyDOMElement();
+    expect(montar([]).container).toBeEmptyDOMElement();
   });
 
   it("descarga el fichero por el enlace firmado, con la organización", async () => {
-    const fetchMock = vi.fn((...call: unknown[]) => {
-      const url = callUrl(call);
-      if (url.startsWith("/api/v1/pursuits/adjuntos/11/enlace")) {
-        return Promise.resolve(
-          jsonResponse({ path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }),
-        );
-      }
-      return Promise.resolve(new Response("%PDF", { status: 200 }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = servir((url) =>
+      url.startsWith("/api/v1/pursuits/adjuntos/11/enlace")
+        ? { path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }
+        : new Response("%PDF"),
+    );
     montar([CITA]);
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar Propuesta técnica.pdf" }));
 
     await waitFor(() => expect(guardarFichero).toHaveBeenCalledWith("Propuesta técnica.pdf", expect.anything()));
-    expect(fetchMock.mock.calls.map((call) => callUrl(call))).toEqual([
-      "/api/v1/pursuits/adjuntos/11/enlace?organization_id=7",
-      "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc&organization_id=7",
+    expect(pedidas(fetchMock)).toEqual([
+      "GET /api/v1/pursuits/adjuntos/11/enlace?organization_id=7",
+      "GET /api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc&organization_id=7",
     ]);
   });
 });
 
-describe("evento fuentes_organizacion del asistente", () => {
-  it("llega al resultado y al callback sin mezclarse con las fuentes del pliego", async () => {
-    const encoder = new TextEncoder();
-    const cuerpo = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ fuentes_organizacion: [CITA] })}\n`));
-        controller.enqueue(encoder.encode('data: {"text": "respuesta"}\n'));
-        controller.enqueue(encoder.encode("data: [DONE]\n"));
-        controller.close();
-      },
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response(cuerpo, { headers: { "content-type": "text/event-stream" } })),
-    );
-    const recibidas: CitaOrganizacion[][] = [];
+it("fuentes_organizacion llega al resultado y al callback sin mezclarse con las fuentes del pliego", async () => {
+  const cuerpo = `data: ${JSON.stringify({ fuentes_organizacion: [CITA] })}\ndata: {"text": "respuesta"}\ndata: [DONE]\n`;
+  servir(() => new Response(cuerpo, { headers: { "content-type": "text/event-stream" } }));
+  const onFuentesOrganizacion = vi.fn();
 
-    const resultado = await streamAsk({
-      question: "¿qué metodología seguimos?",
-      onToken: () => {},
-      onFuentesOrganizacion: (citas) => recibidas.push(citas),
-    });
+  const resultado = await streamAsk({ question: "¿qué metodología?", onToken: () => {}, onFuentesOrganizacion });
 
-    expect(recibidas).toEqual([[CITA]]);
-    expect(resultado.fuentesOrganizacion).toEqual([CITA]);
-    expect(resultado.fuentes).toEqual([]);
-    expect(resultado.answer).toBe("respuesta");
-  });
+  expect(onFuentesOrganizacion.mock.calls).toEqual([[[CITA]]]);
+  expect(resultado).toMatchObject({ fuentesOrganizacion: [CITA], fuentes: [], answer: "respuesta" });
 });

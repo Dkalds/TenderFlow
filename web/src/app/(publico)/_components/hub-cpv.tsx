@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listarLicitaciones } from "@/lib/publico-api";
-import { migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { migasJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { rutaHubCpv } from "@/lib/slug";
 import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagina";
+import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
 import { CierrePublico } from "./cierre-publico";
@@ -89,14 +90,7 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        // Semgrep (react-dangerouslysetinnerhtml) sigue lo que entra por parámetro
-        // hasta `__html`, pero `serializarJsonLd` escapa `<` y el texto no puede
-        // cerrar el bloque: ver `lib/jsonld.ts`. Falso positivo.
-        // nosemgrep
-        dangerouslySetInnerHTML={{ __html: serializarJsonLd(migasJsonLd(migas)) }}
-      />
+      <JsonLd datos={migasJsonLd(migas)} />
 
       <BandaPagina titulo={`Licitaciones CPV ${codigo}`}>
         <EntradaBanda>

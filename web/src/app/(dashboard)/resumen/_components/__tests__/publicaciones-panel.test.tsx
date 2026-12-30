@@ -1,40 +1,17 @@
 /**
- * Panel de publicaciones del Resumen: recharts (y el redux que trae) no viaja
- * en el First Load de /resumen.
- *
- * Los dos cortes que dibujan con recharts se doblan con una factoría que
- * anota su descarga (`vi.mock` la ejecuta la primera vez que algo importa el
- * módulo). El dato se dobla también: aquí interesa cuándo llega cada gráfico.
+ * recharts (y el redux que trae) no viaja en el First Load de /resumen: los dos
+ * cortes que lo usan se doblan con una factoría que anota su descarga
+ * (`vi.mock` la ejecuta la primera vez que algo importa el módulo).
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { PublicacionesPanel } from "../publicaciones-panel";
 
-const h = vi.hoisted(() => ({
-  descargados: new Set<string>(),
-  cargando: false,
-}));
+const h = vi.hoisted(() => ({ descargados: new Set<string>(), cargando: true }));
 
 vi.mock("../../_hooks/use-publicaciones", () => ({
-  usePublicaciones: () => ({
-    ventana: "desde el 1 sept 2026",
-    serie: [],
-    serieTruncada: false,
-    histograma: [],
-    totalHistograma: 0,
-    maxHistograma: 0,
-    scatterData: [],
-    leyenda: [],
-    sinImporte: 0,
-    muestreado: false,
-    totalVentana: 0,
-    cargando: h.cargando,
-    error: null,
-    refetch: () => undefined,
-    acotarADia: () => undefined,
-  }),
+  usePublicaciones: () => ({ serie: [], histograma: [], scatterData: [], leyenda: [], cargando: h.cargando }),
 }));
-// Las cifras del mes leen su propia consulta (`/analytics/overview`): fuera
-// del alcance de lo que aquí se mide.
 vi.mock("../cifras-periodo", () => ({ CifrasPeriodo: () => null }));
 vi.mock("../publicaciones/ritmo-chart", () => {
   h.descargados.add("ritmo");
@@ -45,53 +22,37 @@ vi.mock("../publicaciones/dispersion-scatter", () => {
   return { DispersionScatter: () => <p>nube de dispersión</p> };
 });
 
-import { PublicacionesPanel } from "../publicaciones-panel";
-
 // El primer import dinámico transforma el módulo: con la máquina cargada pasa
 // de los 5 s por defecto, así que la espera y el test tienen margen propio.
 const DESCARGA = { timeout: 15_000 };
 
-beforeEach(() => {
-  h.cargando = false;
-});
-
 describe("PublicacionesPanel", { timeout: 30_000 }, () => {
-  it("mientras llega la serie, el gráfico del corte por defecto ya se está descargando", async () => {
-    h.cargando = true;
-    const { container } = render(<PublicacionesPanel />);
-
+  it("mientras llega la serie ya se descarga el corte por defecto, y se pinta en el panel de su pestaña", async () => {
+    const { container, rerender } = render(<PublicacionesPanel />);
     expect(container.querySelector(".tf-shimmer")).toBeInTheDocument();
-    await vi.waitFor(() => expect(h.descargados.has("ritmo")).toBe(true), DESCARGA);
-  });
+    await vi.waitFor(() => expect(h.descargados).toContain("ritmo"), DESCARGA);
 
-  it("con la serie, Ritmo se pinta en cuanto llega su código", async () => {
-    render(<PublicacionesPanel />);
-
+    h.cargando = false;
+    rerender(<PublicacionesPanel />);
     expect(await screen.findByText("gráfico de ritmo", {}, DESCARGA)).toBeInTheDocument();
-  });
-
-  it("Dispersión no se descarga hasta elegirla", async () => {
-    render(<PublicacionesPanel />);
-    expect(h.descargados.has("dispersion")).toBe(false);
-
-    fireEvent.click(screen.getByRole("tab", { name: "Dispersión" }));
-
-    expect(await screen.findByText("nube de dispersión", {}, DESCARGA)).toBeInTheDocument();
-    expect(h.descargados.has("dispersion")).toBe(true);
-  });
-
-  it("el corte activo es el panel de su pestaña", () => {
-    // Pestañas reales (PanelTabs), no un conmutador: el contenido es un
-    // `tabpanel` y la pestaña activa apunta a él.
-    render(<PublicacionesPanel />);
-
     const pestana = screen.getByRole("tab", { name: "Ritmo" });
     const panel = screen.getByRole("tabpanel");
     expect(pestana).toHaveAttribute("aria-controls", panel.id);
     expect(panel).toHaveAttribute("aria-labelledby", pestana.id);
   });
 
+  it("Dispersión no se descarga hasta elegirla", async () => {
+    h.cargando = false;
+    render(<PublicacionesPanel />);
+    expect(h.descargados).not.toContain("dispersion");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dispersión" }));
+
+    expect(await screen.findByText("nube de dispersión", {}, DESCARGA)).toBeInTheDocument();
+  });
+
   it("Importes son barras de CSS: se pintan sin esperar a nada", () => {
+    h.cargando = false;
     render(<PublicacionesPanel />);
 
     fireEvent.click(screen.getByRole("tab", { name: "Importes" }));

@@ -138,9 +138,9 @@ export function FichaEventos({ licitacionId }: { licitacionId: string }) {
  * de la consulta: los tres estados los pinta `ResolucionesBlock`. Antes un
  * fallo caía aquí en «Sin recursos registrados».
  */
-export function FichaRecursos({ licitacionId, className }: { licitacionId: string; className?: string }) {
+export function FichaRecursos({ licitacionId }: { licitacionId: string }) {
   return (
-    <div className={cn("[&>*:first-child]:mt-0", className)}>
+    <div className="[&>*:first-child]:mt-0">
       <ResolucionesBlock licitacionId={licitacionId} />
     </div>
   );

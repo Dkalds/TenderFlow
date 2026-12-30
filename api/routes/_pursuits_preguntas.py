@@ -8,11 +8,10 @@ sí, porque su texto lo pone el servidor.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
 from services.preguntas_organo import (
     CambiosPregunta,
     PreguntaOrgano,
@@ -23,7 +22,6 @@ from services.preguntas_organo import (
     leer_preguntas,
     revisar_preguntas,
 )
-from services.pursuits import PursuitNotFoundError, PursuitValidationError
 from shared.identity import Principal
 
 router = APIRouter()
@@ -40,15 +38,10 @@ async def get_pursuit_preguntas(
     ctx: Principal = Depends(require_any_auth),
 ) -> PreguntasOrgano:
     """Lo anotado por el equipo y las contradicciones del pliego, con sus citas."""
-    try:
-        lectura = await run_db(
-            leer_preguntas, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
-        )
-        return await run_cpu(revisar_preguntas, lectura)
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    lectura = await run_db(
+        leer_preguntas, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
+    )
+    return await run_cpu(revisar_preguntas, lectura)
 
 
 @router.post(
@@ -68,27 +61,13 @@ async def post_pursuit_pregunta(
 ) -> PreguntaOrgano:
     """No envía nada al órgano: queda como borrador del equipo."""
     user_id = int(ctx["user_id"])
-    try:
-        revision = None
-        if body.propuesta is not None:
-            lectura = await run_db(
-                leer_preguntas, user_id, pursuit_id, organization_id=organization_id
-            )
-            revision = await run_cpu(revisar_preguntas, lectura)
-        return await run_db(
-            crear_pregunta,
-            user_id,
-            pursuit_id,
-            body,
-            revision,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PursuitValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    revision = None
+    if body.propuesta is not None:
+        lectura = await run_db(leer_preguntas, user_id, pursuit_id, organization_id=organization_id)
+        revision = await run_cpu(revisar_preguntas, lectura)
+    return await run_db(
+        crear_pregunta, user_id, pursuit_id, body, revision, organization_id=organization_id
+    )
 
 
 @router.patch(
@@ -107,18 +86,11 @@ async def patch_pursuit_pregunta(
     ctx: Principal = Depends(require_any_auth),
 ) -> PreguntaOrgano:
     """Cada cambio es un evento más del historial: corregir no borra lo anterior."""
-    try:
-        return await run_db(
-            cambiar_pregunta,
-            int(ctx["user_id"]),
-            pursuit_id,
-            clave,
-            body,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PursuitValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        cambiar_pregunta,
+        int(ctx["user_id"]),
+        pursuit_id,
+        clave,
+        body,
+        organization_id=organization_id,
+    )

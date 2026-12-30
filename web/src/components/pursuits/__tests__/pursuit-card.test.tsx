@@ -1,41 +1,24 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { diaISOEnDias } from "@/lib/utils";
+import { conProveedores } from "@/test/proveedores";
 
 /** Un plazo a `dias` de hoy, a mediodía, contando el hoy de Madrid como la tarjeta. */
-function dentroDe(dias: number): string {
-  return `${diaISOEnDias(dias)}T12:00:00Z`;
-}
+const dentroDe = (dias: number) => `${diaISOEnDias(dias)}T12:00:00Z`;
 
 function montar(cambios: Partial<Pursuit>) {
   const pursuit = {
     id: 1,
     licitacion_id: "EXP-1",
-    tender_title: "Soporte SAP",
-    tender_organo: "Ayuntamiento de Madrid",
     tender_deadline: dentroDe(10),
     status: "identified",
-    offer_price_eur: null,
-    tender_importe: null,
-    awarded_amount_eur: null,
-    comments_count: 0,
     ...cambios,
-  } as unknown as Pursuit;
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <TooltipProvider>
-        <PursuitCard pursuit={pursuit} />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
+  } as Pursuit;
+  render(<PursuitCard pursuit={pursuit} />, { wrapper: conProveedores() });
   return screen.getByRole("article");
 }
-
-afterEach(cleanup);
 
 describe("PursuitCard: el importe dice qué es", () => {
   it("con oferta, la oferta, aunque se sepa el de licitación", () => {
@@ -76,11 +59,8 @@ describe("PursuitCard: la primera línea", () => {
   });
 
   it("entregada, no cuenta un plazo que ya no pide nada", () => {
-    const tarjeta = montar({
-      status: "submitted",
-      tender_deadline: dentroDe(-5),
-      submitted_at: "2026-10-03T10:00:00Z",
-    });
+    const submitted_at = "2026-10-03T10:00:00Z";
+    const tarjeta = montar({ status: "submitted", tender_deadline: dentroDe(-5), submitted_at });
     expect(tarjeta).toHaveTextContent("Entregada el");
     expect(tarjeta).not.toHaveTextContent(/Venció|Cierra/);
   });

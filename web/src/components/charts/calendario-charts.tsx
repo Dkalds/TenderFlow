@@ -3,6 +3,7 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList, Tooltip, ResponsiveContainer } from "recharts";
 import { ROTULO_BARRA } from "@/components/charts/barras-ranking";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
+import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { SERIE_PRINCIPAL, SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
@@ -63,17 +64,15 @@ export function CalendarioMonthlyChart({
 
 export function CalendarioDowChart({ data }: { data: DowEntry[] }) {
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={340}>
-        <BarChart accessibilityLayer data={data} margin={{ top: 20, right: 0, bottom: 0, left: 0 }}>
-          <XAxis dataKey="dia" interval={0} />
-          <YAxis hide />
-          <Tooltip formatter={(value) => formatNumber(Number(value ?? 0))} />
-          <Bar dataKey="promedio" fill={SERIE_PRINCIPAL} maxBarSize={24} radius={[4, 4, 0, 0]} name="Media diaria">
-            <LabelList dataKey="promedio" position="top" formatter={(v) => formatNumber(Number(v))} {...ROTULO_BARRA} />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+    <LienzoGrafico alto={340}>
+      <BarChart accessibilityLayer data={data} margin={{ top: 20, right: 0, bottom: 0, left: 0 }}>
+        <XAxis dataKey="dia" interval={0} />
+        <YAxis hide />
+        <Tooltip formatter={(value) => formatNumber(Number(value ?? 0))} />
+        <Bar dataKey="promedio" fill={SERIE_PRINCIPAL} maxBarSize={24} radius={[4, 4, 0, 0]} name="Media diaria">
+          <LabelList dataKey="promedio" position="top" formatter={(v) => formatNumber(Number(v))} {...ROTULO_BARRA} />
+        </Bar>
+      </BarChart>
+    </LienzoGrafico>
   );
 }

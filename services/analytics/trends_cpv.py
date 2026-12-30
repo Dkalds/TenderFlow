@@ -11,8 +11,9 @@ from datetime import date
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from services.precalculo import Precalculo
 
 log = get_logger(__name__)
@@ -64,16 +65,6 @@ class TrendsCpvResult(BaseModel):
     summary: CpvSummary = Field(default_factory=CpvSummary)
 
 
-def _to_repo_filters(filters: TrendsCpvFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        cpv=filters.cpv,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -88,7 +79,7 @@ def get_trends_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
 
 def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
     log.info("analytics_trends_cpv_start", filters=filters.model_dump(exclude_none=True))
-    filas = _repo.trends_cpv_series(_to_repo_filters(filters), top_n=filters.top_n)
+    filas = _repo.trends_cpv_series(to_repo_filters(filters), top_n=filters.top_n)
     if not filas:
         return TrendsCpvResult()
 
@@ -102,20 +93,15 @@ def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
         ranking[cpv] = CpvImporteRank(
             cpv=cpv, importe_total=float(r["cpv_importe"]), count=int(r["cpv_count"])
         )
-    series_by_cpv = list(by_cpv.values())
-    top_cpv_by_importe = sorted(ranking.values(), key=lambda r: (-r.importe_total, r.cpv))
-
-    summary = CpvSummary(
-        total_cpvs=filas[0]["n_cpv"],
-        periodo_inicio=filas[0]["mes_min"],
-        periodo_fin=filas[0]["mes_max"],
-    )
-
-    log.info("analytics_trends_cpv_done", cpvs=len(series_by_cpv))
+    log.info("analytics_trends_cpv_done", cpvs=len(by_cpv))
     return TrendsCpvResult(
-        series_by_cpv=series_by_cpv,
-        top_cpv_by_importe=top_cpv_by_importe,
-        summary=summary,
+        series_by_cpv=list(by_cpv.values()),
+        top_cpv_by_importe=sorted(ranking.values(), key=lambda r: (-r.importe_total, r.cpv)),
+        summary=CpvSummary(
+            total_cpvs=filas[0]["n_cpv"],
+            periodo_inicio=filas[0]["mes_min"],
+            periodo_fin=filas[0]["mes_max"],
+        ),
     )
 
 

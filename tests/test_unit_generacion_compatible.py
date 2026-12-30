@@ -1,9 +1,7 @@
-"""El plano de datos corre el último commit cuyas migraciones casan con la BD.
+"""El plano de datos corre el último commit cuyas migraciones casan con la BD (ADR-041).
 
-Del 2026-11-26 al 12-01 la ingesta estuvo parada en el preflight de schema
-porque ``scrape-daily.yml`` hacía checkout de una ``master`` con migraciones que
-nadie había aplicado. ``scheduler.generacion_compatible`` elige el commit; el
-preflight sigue decidiendo si se escribe.
+``scheduler.generacion_compatible`` elige el commit; el preflight de schema
+sigue decidiendo si se escribe.
 """
 
 from __future__ import annotations
@@ -64,10 +62,6 @@ def repo(tmp_path: Path, _historia: tuple[Path, dict[str, str]]) -> dict[str, st
     return commits
 
 
-def _elegir(raiz: Path, aplicadas: tuple[str, ...]) -> gen.Eleccion:
-    return gen.elegir(raiz=raiz, aplicadas=lambda: aplicadas, grafo=lambda: (_GRAFO, _RUTAS))
-
-
 @pytest.mark.parametrize(
     ("aplicadas", "pendientes"),
     [
@@ -89,31 +83,39 @@ def test_revisiones_pendientes_sigue_las_dos_ramas_de_un_merge() -> None:
     assert gen.revisiones_pendientes(("b1",), grafo) == {"b2", "m"}
 
 
-def test_bd_por_detras_corre_el_ultimo_commit_antes_de_la_primera_pendiente(
-    tmp_path: Path, repo: dict[str, str]
+@pytest.mark.parametrize(
+    ("aplicadas", "rutas", "commit", "pendientes"),
+    [
+        # Lo mergeado sin migración tras la última aplicada sigue corriendo.
+        pytest.param(("a",), _RUTAS, "codigo_1", ("b", "c"), id="dos_por_detras"),
+        pytest.param(("b",), _RUTAS, "codigo_2", ("c",), id="una_por_detras"),
+        pytest.param(("c",), _RUTAS, None, None, id="al_dia"),
+        # Deja decidir al preflight.
+        pytest.param(("z",), _RUTAS, None, None, id="revision_desconocida"),
+        # Un DSN a una BD nueva no es una producción atrasada.
+        pytest.param((), _RUTAS, None, None, id="bd_sin_migraciones"),
+        pytest.param(
+            ("a",),
+            {**_RUTAS, "c": "versions/nunca_commiteada.py"},
+            None,
+            None,
+            id="migracion_fuera_de_la_historia",
+        ),
+    ],
+)
+def test_commit_elegido(
+    tmp_path: Path,
+    repo: dict[str, str],
+    aplicadas: tuple[str, ...],
+    rutas: dict[str, str],
+    commit: str | None,
+    pendientes: tuple[str, ...] | None,
 ) -> None:
-    eleccion = _elegir(tmp_path, ("a",))
-    assert eleccion.cambia
-    assert eleccion.sha == repo["codigo_1"]
-    assert eleccion.pendientes == ("b", "c")
-
-
-def test_lo_mergeado_sin_migracion_tras_la_ultima_aplicada_sigue_corriendo(
-    tmp_path: Path, repo: dict[str, str]
-) -> None:
-    assert _elegir(tmp_path, ("b",)).sha == repo["codigo_2"]
-
-
-def test_bd_al_dia_se_queda_en_la_punta(tmp_path: Path, repo: dict[str, str]) -> None:
-    eleccion = _elegir(tmp_path, ("c",))
-    assert (eleccion.sha, eleccion.cambia) == (repo["c"], False)
-
-
-def test_bd_con_revisiones_desconocidas_deja_decidir_al_preflight(
-    tmp_path: Path, repo: dict[str, str]
-) -> None:
-    eleccion = _elegir(tmp_path, ("z",))
-    assert (eleccion.sha, eleccion.cambia) == (repo["c"], False)
+    """``commit`` None: se queda en la punta."""
+    eleccion = gen.elegir(raiz=tmp_path, aplicadas=lambda: aplicadas, grafo=lambda: (_GRAFO, rutas))
+    assert (eleccion.sha, eleccion.cambia) == (repo[commit or "c"], commit is not None)
+    if pendientes is not None:
+        assert eleccion.pendientes == pendientes
 
 
 def test_bd_ilegible_no_cambia_de_commit(tmp_path: Path, repo: dict[str, str]) -> None:
@@ -125,12 +127,21 @@ def test_bd_ilegible_no_cambia_de_commit(tmp_path: Path, repo: dict[str, str]) -
     assert "DATABASE_URL vacía" in eleccion.motivo
 
 
-def test_migracion_ausente_de_la_historia_no_cambia_de_commit(
+def test_una_migracion_que_llega_por_un_merge_vuelve_al_commit_anterior_al_merge(
     tmp_path: Path, repo: dict[str, str]
 ) -> None:
-    rutas = {**_RUTAS, "c": "versions/nunca_commiteada.py"}
-    eleccion = gen.elegir(raiz=tmp_path, aplicadas=lambda: ("a",), grafo=lambda: (_GRAFO, rutas))
-    assert (eleccion.sha, eleccion.cambia) == (repo["c"], False)
+    """Con `--first-parent` el commit que la trajo es el merge, no el de la rama."""
+    _git(tmp_path, "checkout", "-q", "-b", "rama", repo["c"])
+    _commit(tmp_path, "versions/d.py", "d")
+    _git(tmp_path, "checkout", "-q", "-")
+    antes_del_merge = _commit(tmp_path, "app.py", "3")
+    _git(tmp_path, "merge", "-q", "--no-ff", "rama", "-m", "merge")
+    grafo = {**_GRAFO, "d": ("c",)}
+    rutas = {**_RUTAS, "d": "versions/d.py"}
+
+    eleccion = gen.elegir(raiz=tmp_path, aplicadas=lambda: ("c",), grafo=lambda: (grafo, rutas))
+
+    assert (eleccion.sha, eleccion.pendientes) == (antes_del_merge, ("d",))
 
 
 def test_el_grafo_del_repo_tiene_las_cabezas_que_exige_el_preflight() -> None:
@@ -173,31 +184,6 @@ def test_sin_modulos_ausentes_no_anota_el_workflow(tmp_path: Path, repo: dict[st
     (tmp_path / "wf.yml").write_text("run: python -m app\n", encoding="utf-8")
 
     assert gen.modulos_ausentes(tmp_path, repo["codigo_1"], "wf.yml") == []
-
-
-def test_bd_sin_migraciones_no_salta_al_principio_del_repo(
-    tmp_path: Path, repo: dict[str, str]
-) -> None:
-    """Un DSN a una BD nueva no es una producción atrasada."""
-    eleccion = _elegir(tmp_path, ())
-    assert (eleccion.sha, eleccion.cambia) == (repo["c"], False)
-
-
-def test_una_migracion_que_llega_por_un_merge_vuelve_al_commit_anterior_al_merge(
-    tmp_path: Path, repo: dict[str, str]
-) -> None:
-    """Con `--first-parent` el commit que la trajo es el merge, no el de la rama."""
-    _git(tmp_path, "checkout", "-q", "-b", "rama", repo["c"])
-    _commit(tmp_path, "versions/d.py", "d")
-    _git(tmp_path, "checkout", "-q", "-")
-    antes_del_merge = _commit(tmp_path, "app.py", "3")
-    _git(tmp_path, "merge", "-q", "--no-ff", "rama", "-m", "merge")
-    grafo = {**_GRAFO, "d": ("c",)}
-    rutas = {**_RUTAS, "d": "versions/d.py"}
-
-    eleccion = gen.elegir(raiz=tmp_path, aplicadas=lambda: ("c",), grafo=lambda: (grafo, rutas))
-
-    assert (eleccion.sha, eleccion.pendientes) == (antes_del_merge, ("d",))
 
 
 def test_la_salida_por_stdout_es_solo_lo_que_lee_github_output(tmp_path: Path) -> None:

@@ -344,12 +344,9 @@ class BudgetGuard:
             return
         for window, ttl in _TTL_SECONDS.items():
             self._incr(self._key(window), cost_usd, ttl)
-        subject = self._subject(scope_key)
-        if subject:
-            self._incr(self._key("daily", subject), cost_usd, _TTL_SECONDS["daily"])
-        org = self._org(org_key)
-        if org:
-            self._incr(self._key("daily", org), cost_usd, _TTL_SECONDS["daily"])
+        for scope in (self._subject(scope_key), self._org(org_key)):
+            if scope:
+                self._incr(self._key("daily", scope), cost_usd, _TTL_SECONDS["daily"])
 
     def _check_window(
         self, window: str, limit: float, scope: BudgetScope, subject: str | None

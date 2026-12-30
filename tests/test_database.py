@@ -1,216 +1,52 @@
-"""Tests para db/database.py — idempotencia del upsert y persistencia."""
+"""El historial del upsert y lo que se deriva de él. El resto está en ``test_db_upsert.py``."""
 
 from __future__ import annotations
 
-from db.database import (
-    Adjudicacion,
-    Licitacion,
-)
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from db.database import Licitacion
 from db.repositories.licitaciones import LicitacionRepository
-from db.repositories.licitaciones.filas import HistorialRow
-
-# Usa el fixture tmp_db de conftest.py (simplificado con DI hook).
+from services.contract_events import derive_new_events
 
 
-def _make_lic(id_externo: str = "TEST-001", titulo: str = "Test SAP") -> Licitacion:
-    return Licitacion(id_externo=id_externo, titulo=titulo)
+@pytest.mark.parametrize(
+    "cambios",
+    [{"importe": 80000.0}, {"estado": "ADJUDICADA"}, {"importe": 80000.0, "estado": "ADJUDICADA"}],
+    ids=["importe", "estado", "los-dos"],
+)
+def test_el_historial_dice_que_campos_cambiaron_y_de_que_fuente(
+    db: ModuleType, cambios: dict[str, Any]
+) -> None:
+    antes = {"importe": 50000.0, "estado": "EN PLAZO"}
+    for campos in (antes, antes | cambios):
+        lic = Licitacion(id_externo="CHG-001", titulo="Test SAP", **campos)
+        resultado = db.upsert_licitaciones_with_history([lic], source="daily")
+
+    assert (resultado.inserted, resultado.modified, resultado.unchanged) == ([], ["CHG-001"], [])
+    (entrada,) = LicitacionRepository().get_history("CHG-001")
+    assert set(entrada["changed_fields"].split(",")) == set(cambios)
+    assert entrada["source"] == "daily"
 
 
-def _make_adj(lic_id: str = "TEST-001", nombre: str = "Empresa SA") -> Adjudicacion:
-    return Adjudicacion(licitacion_id=lic_id, nombre=nombre, importe_adjudicado=50000.0)
+def test_una_cadena_de_estados_partida_en_dos_lotes_no_pierde_el_intermedio(
+    db: ModuleType,
+) -> None:
+    """El «después» del último cambio de un lote sale del historial siguiente, no de la fila actual."""
+    for estado in ("PUB", "ADJ", "RES"):
+        lic = Licitacion(id_externo="EXP-CADENA", titulo="Servicio SAP", estado=estado)
+        db.upsert_licitaciones_with_history([lic], source="daily")
 
+    # Sin presupuesto, cada llamada procesa un solo lote.
+    assert [derive_new_events(batch_size=1, presupuesto_s=0) for _ in range(3)] == [1, 1, 0]
 
-def _historial(id_externo: str) -> list[HistorialRow]:
-    """El historial como lo lee la ficha (``LicitacionRepository.get_history``)."""
-    return LicitacionRepository().get_history(id_externo)
-
-
-class TestUpsertLicitaciones:
-    def test_inserta_nueva(self, tmp_db):
-        db_mod, _ = tmp_db
-        nuevas, actualizadas = db_mod.upsert_licitaciones([_make_lic()])
-        assert nuevas == 1
-        assert actualizadas == 0
-
-    def test_idempotente_segunda_vez(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic()])
-        nuevas, actualizadas = db_mod.upsert_licitaciones([_make_lic()])
-        assert nuevas == 0
-        assert actualizadas == 1
-
-    def test_actualiza_titulo(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic("ID-1", "Título original")])
-        db_mod.upsert_licitaciones([_make_lic("ID-1", "Título actualizado")])
-        with db_mod.connect() as c:
-            row = c.execute(
-                "SELECT titulo FROM licitaciones WHERE id_externo = %s", ["ID-1"]
-            ).fetchone()
-        assert row[0] == "Título actualizado"
-
-    def test_lista_vacia_no_falla(self, tmp_db):
-        db_mod, _ = tmp_db
-        nuevas, actualizadas = db_mod.upsert_licitaciones([])
-        assert nuevas == 0
-        assert actualizadas == 0
-
-    def test_multiples_licitaciones(self, tmp_db):
-        db_mod, _ = tmp_db
-        lics = [_make_lic(f"ID-{i}") for i in range(5)]
-        nuevas, actualizadas = db_mod.upsert_licitaciones(lics)
-        assert nuevas == 5
-        assert actualizadas == 0
-
-
-class TestReplaceAdjudicaciones:
-    def test_inserta_adjudicacion(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic()])
-        n, _dropped = db_mod.replace_adjudicaciones("TEST-001", [_make_adj()])
-        assert n == 1
-
-    def test_reemplaza_adjudicaciones_existentes(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic()])
-        db_mod.replace_adjudicaciones("TEST-001", [_make_adj(nombre="Empresa A")])
-        n, _dropped = db_mod.replace_adjudicaciones(
-            "TEST-001", [_make_adj(nombre="Empresa B"), _make_adj(nombre="Empresa C")]
-        )
-        assert n == 2
-        with db_mod.connect() as c:
-            count = c.execute(
-                "SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = %s",
-                ["TEST-001"],
-            ).fetchone()[0]
-        assert count == 2
-
-    def test_idempotente(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic()])
-        adjs = [_make_adj()]
-        db_mod.replace_adjudicaciones("TEST-001", adjs)
-        db_mod.replace_adjudicaciones("TEST-001", adjs)
-        with db_mod.connect() as c:
-            count = c.execute(
-                "SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = %s",
-                ["TEST-001"],
-            ).fetchone()[0]
-        assert count == 1
-
-    def test_lista_vacia_elimina_adjudicaciones(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.upsert_licitaciones([_make_lic()])
-        db_mod.replace_adjudicaciones("TEST-001", [_make_adj()])
-        db_mod.replace_adjudicaciones("TEST-001", [])
-        with db_mod.connect() as c:
-            count = c.execute(
-                "SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = %s",
-                ["TEST-001"],
-            ).fetchone()[0]
-        assert count == 0
-
-
-# ─── Cursor helpers ──────────────────────────────────────────────────────────
-
-
-class TestCursorHelpers:
-    def test_get_cursor_returns_none_initially(self, tmp_db):
-        db_mod, _ = tmp_db
-        assert db_mod.get_cursor("test_source") is None
-
-    def test_set_and_get_cursor(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.set_cursor(
-            "test_source",
-            last_seen_updated="2026-05-01T10:00:00Z",
-            etag='"abc"',
-        )
-        cursor = db_mod.get_cursor("test_source")
-        assert cursor is not None
-        assert cursor["source"] == "test_source"
-        assert cursor["last_seen_updated"] == "2026-05-01T10:00:00Z"
-        assert cursor["etag"] == '"abc"'
-
-    def test_set_cursor_upserts(self, tmp_db):
-        db_mod, _ = tmp_db
-        db_mod.set_cursor("src", last_seen_updated="2026-01-01T00:00:00Z")
-        db_mod.set_cursor("src", last_seen_updated="2026-05-01T00:00:00Z")
-        cursor = db_mod.get_cursor("src")
-        assert cursor["last_seen_updated"] == "2026-05-01T00:00:00Z"
-
-
-# ─── Upsert with history ────────────────────────────────────────────────────
-
-
-class TestUpsertWithHistory:
-    def test_insert_new_no_history(self, tmp_db):
-        db_mod, _ = tmp_db
-        result = db_mod.upsert_licitaciones_with_history([_make_lic("NEW-001")], source="test")
-        assert len(result.inserted) == 1
-        assert result.modified == []
-        assert result.unchanged == []
-        history = _historial("NEW-001")
-        assert len(history) == 0
-
-    def test_same_data_no_history(self, tmp_db):
-        db_mod, _ = tmp_db
-        lic = _make_lic("SAME-001", "Titulo SAP")
-        db_mod.upsert_licitaciones([lic])
-        result = db_mod.upsert_licitaciones_with_history([lic], source="test")
-        assert result.inserted == []
-        assert result.modified == []
-        assert result.unchanged == ["SAME-001"]
-        assert len(_historial("SAME-001")) == 0
-
-    def test_changed_importe_creates_history(self, tmp_db):
-        db_mod, _ = tmp_db
-        lic1 = _make_lic("CHG-001")
-        lic1.importe = 50000.0
-        db_mod.upsert_licitaciones([lic1])
-
-        lic2 = _make_lic("CHG-001")
-        lic2.importe = 80000.0
-        result = db_mod.upsert_licitaciones_with_history([lic2], source="daily")
-
-        assert result.modified == ["CHG-001"]
-        history = _historial("CHG-001")
-        assert len(history) == 1
-        assert "importe" in history[0]["changed_fields"]
-        assert history[0]["source"] == "daily"
-
-    def test_changed_estado_creates_history(self, tmp_db):
-        db_mod, _ = tmp_db
-        lic1 = _make_lic("EST-001")
-        lic1.estado = "EN PLAZO"
-        db_mod.upsert_licitaciones([lic1])
-
-        lic2 = _make_lic("EST-001")
-        lic2.estado = "ADJUDICADA"
-        result = db_mod.upsert_licitaciones_with_history([lic2], source="daily")
-
-        assert result.modified == ["EST-001"]
-        history = _historial("EST-001")
-        assert len(history) == 1
-        assert "estado" in history[0]["changed_fields"]
-
-    def test_multiple_changes_tracked(self, tmp_db):
-        db_mod, _ = tmp_db
-        lic1 = _make_lic("MULTI-001")
-        lic1.importe = 10000.0
-        lic1.estado = "EN PLAZO"
-        db_mod.upsert_licitaciones([lic1])
-
-        lic2 = _make_lic("MULTI-001")
-        lic2.importe = 20000.0
-        lic2.estado = "ADJUDICADA"
-        db_mod.upsert_licitaciones_with_history([lic2], source="daily")
-
-        history = _historial("MULTI-001")
-        assert len(history) == 1
-        changed = history[0]["changed_fields"].split(",")
-        assert "importe" in changed
-        assert "estado" in changed
-
-    def test_get_history_empty(self, tmp_db):
-        assert _historial("NONEXISTENT") == []
+    with db.connect() as c:
+        eventos = c.execute(
+            "SELECT tipo, valor_antes, valor_despues FROM contrato_eventos ORDER BY id"
+        ).fetchall()
+    assert [tuple(e) for e in eventos] == [
+        ("adjudicacion", "PUB", "ADJ"),
+        ("formalizacion", "ADJ", "RES"),
+    ]

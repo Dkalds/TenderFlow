@@ -86,13 +86,6 @@ class BajaRealLote(TypedDict):
 # el nombre se interpola en el SQL, así que nunca puede venir de fuera.
 _TABLAS = frozenset({"predicciones_baja", "predicciones_retencion"})
 
-# Tablas que admite :meth:`PrediccionesRepository.purgar_cerradas`. Solo la de
-# baja: las filas de ``predicciones_retencion`` son contratos YA adjudicados
-# —estado terminal, adjudicación de hace años—, así que el criterio «cerrado
-# hace más de N días» las borraría todas nada más escribirlas. Su purga es la
-# de :meth:`PrediccionesRepository.guardar_retencion`.
-_TABLAS_PURGABLES_POR_CIERRE = frozenset({"predicciones_baja"})
-
 
 class PrediccionesRepository:
     """Lecturas de verificación, señal de margen y purga de predicciones."""
@@ -507,8 +500,12 @@ class PrediccionesRepository:
         """
         return bajas_de_expedientes([licitacion_id]).get(licitacion_id)
 
-    def purgar_cerradas(self, *, antes_de: str, tabla: str = "predicciones_baja") -> int:
-        """Borra predicciones de expedientes cerrados antes de ``antes_de``.
+    def purgar_cerradas(self, *, antes_de: str) -> int:
+        """Borra predicciones de baja de expedientes cerrados antes de ``antes_de``.
+
+        No vale para ``predicciones_retencion``: son contratos YA adjudicados y
+        el criterio las borraría todas nada más escribirlas. Su purga es la de
+        :meth:`guardar_retencion`.
 
         El upsert del batch nocturno nunca purga, así que la tabla crece de
         forma monótona: una vez que un expediente se cierra, su fila deja de
@@ -525,25 +522,17 @@ class PrediccionesRepository:
 
         Args:
             antes_de: Corte ``YYYY-MM-DD``; se borra lo cerrado **antes**.
-            tabla: Una de las de :data:`_TABLAS_PURGABLES_POR_CIERRE` (hoy solo
-                ``predicciones_baja``; ver la constante para el motivo).
 
         Returns:
             Número de filas borradas.
-
-        Raises:
-            ValueError: Si ``tabla`` no admite este criterio de purga.
         """
-        if tabla not in _TABLAS_PURGABLES_POR_CIERRE:
-            raise ValueError(f"Tabla no purgable por cierre: {tabla!r}")
         marcadores = ", ".join(["%s"] * len(ESTADOS_CERRADOS))
-        # Tabla y marcadores se generan aquí (whitelist + longitud de una
-        # constante del módulo); los valores viajan como parámetros.
+        # Los marcadores se generan aquí; los valores viajan como parámetros.
         sql = f"""
-            DELETE FROM {tabla}
+            DELETE FROM predicciones_baja
             WHERE licitacion_id IN (
                 SELECT p.licitacion_id
-                FROM {tabla} p
+                FROM predicciones_baja p
                 JOIN licitaciones l ON l.id_externo = p.licitacion_id
                 LEFT JOIN (
                     SELECT licitacion_id, MAX(fecha_adjudicacion) AS fecha_cierre

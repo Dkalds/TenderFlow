@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import difflib
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from rapidfuzz import fuzz, process
@@ -98,17 +98,7 @@ class ResolutionStats:
         return self.linked_nif + self.linked_alias + self.created + self.utes
 
     def as_dict(self) -> dict[str, int]:
-        return {
-            "linked_nif": self.linked_nif,
-            "linked_alias": self.linked_alias,
-            "created": self.created,
-            "queued_review": self.queued_review,
-            "utes": self.utes,
-            "skipped": self.skipped,
-            "nif_invalido": self.nif_invalido,
-            "nif_relleno": self.nif_relleno,
-            "decididas": self.decididas,
-        }
+        return {k: v for k, v in asdict(self).items() if k not in ("fetched", "last_id")}
 
 
 @dataclass
@@ -525,15 +515,8 @@ def resolve_all_unlinked(
             after_id=cursor,
             scope_fuente=scope_fuente,
         )
-        total.linked_nif += batch.linked_nif
-        total.linked_alias += batch.linked_alias
-        total.created += batch.created
-        total.queued_review += batch.queued_review
-        total.utes += batch.utes
-        total.skipped += batch.skipped
-        total.nif_invalido += batch.nif_invalido
-        total.nif_relleno += batch.nif_relleno
-        total.decididas += batch.decididas
+        for campo, valor in batch.as_dict().items():
+            setattr(total, campo, getattr(total, campo) + valor)
         total.fetched += batch.fetched
         if batch.fetched == 0:
             break

@@ -1,42 +1,16 @@
 """Corpus golden del parser CODICE: casos reales congelados como snapshot.
 
-Por qué existe
---------------
-``tests/test_codice_parser.py`` construye su XML con builders parametrizados:
-prueba la lógica del parser contra la forma que el propio test decide. Eso deja
-fuera la clase de bug que más ha costado en producción -- ``fecha_limite`` que
-llegaba NULL, lotes sin modelar, UTE contadas como una sola adjudicación,
-la baja calculada contra el presupuesto del expediente en vez del del lote.
-Ninguno era una regresión del parser: eran formas del feed real que ningún
-fixture inventado codificaba.
+Los demás tests del parser construyen su XML; este fija las formas del feed real,
+comparando el árbol entero (licitación + lotes + adjudicaciones + documentos) contra
+``golden.jsonl`` por el camino de producción del conector.
 
-Este test fija el contrato completo de salida para un corpus de expedientes,
-comparando el árbol entero (licitación + lotes + adjudicaciones + documentos)
-contra ``golden.jsonl``. Un cambio en cualquier campo derivado -- provincia
-inferida del NUTS, importe con fallback a ``TotalAmount``, plazo convertido a
-UTC -- rompe el test aunque nadie hubiera escrito una aserción para él.
+**Cada incidente de datos en producción añade su expediente aquí ANTES del fix.** El
+corpus solo crece: ``test_golden_corpus_no_encoge`` lo verifica.
 
-Se parsea por el **camino de producción** (``_PlacspParseCore.parse_entry_elem``
-de ``scraper/connectors/placsp.py``), no llamando a ``parse_entry`` directo: es
-el único que además invoca ``parse_lotes`` y ``parse_document_references``, así
-que es el que de verdad corre cuando el conector ingiere.
-
-Disciplina del corpus
----------------------
-**Cada incidente de datos en producción añade su expediente aquí ANTES del
-fix.** El caso entra en rojo, el fix lo pone en verde, y a partir de ahí queda
-protegido. El corpus solo crece: ``test_golden_corpus_no_encoge`` lo verifica.
-
-Regenerar el golden tras un cambio intencionado del parser::
+Regenerar el golden tras un cambio intencionado del parser, y revisar el diff línea a
+línea (es la lista exacta de lo que el cambio altera en la salida)::
 
     ENV=dev python -m tests.test_codice_parser_golden --update
-
-Revisá el diff resultante línea a línea: es la lista exacta de lo que el cambio
-altera en la salida. Si aparece algo que no esperabas, el cambio tiene un efecto
-que no habías previsto -- que es justo lo que este test existe para enseñar.
-
-``fecha_extraccion`` se excluye de la comparación: lo rellena un
-``default_factory`` con la hora actual y haría fallar el test cada segundo.
 """
 
 from __future__ import annotations
@@ -61,12 +35,9 @@ _MIN_CASOS = 28
 _CAMPOS_NO_DETERMINISTAS = frozenset({"fecha_extraccion", "primera_extraccion"})
 
 
-def _limpiar(payload: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in payload.items() if k not in _CAMPOS_NO_DETERMINISTAS}
-
-
 def _as_dict(obj: Any) -> dict[str, Any]:
-    return _limpiar(dataclasses.asdict(obj))
+    campos = dataclasses.asdict(obj)
+    return {k: v for k, v in campos.items() if k not in _CAMPOS_NO_DETERMINISTAS}
 
 
 def _parse_fixture(path: Path) -> dict[str, Any] | None:
@@ -75,10 +46,8 @@ def _parse_fixture(path: Path) -> dict[str, Any] | None:
     Devuelve ``None`` si el expediente se descarta (fuera del universo
     tecnológico), que también es un resultado que el golden congela.
 
-    El rescate ML (``_ml_classify_entry``) se anula: depende de un modelo
-    entrenado que no está en el repo, así que dejarlo activo haría que el
-    resultado dependiese de qué artefacto haya en disco. Lo que este test
-    verifica es el parseo CODICE, no la clasificación.
+    El rescate ML (``_ml_classify_entry``) se anula: el resultado dependería de
+    qué modelo entrenado haya en disco.
     """
     from lxml import etree
 

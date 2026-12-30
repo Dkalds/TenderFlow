@@ -22,11 +22,7 @@ from collections.abc import MutableMapping
 from types import TracebackType
 
 import structlog
-from structlog.contextvars import (
-    bind_contextvars,
-    clear_contextvars,
-    merge_contextvars,
-)
+from structlog.contextvars import bind_contextvars, merge_contextvars
 
 # ── Redacción de secretos ────────────────────────────────────────────────
 _SENSITIVE_ENV_VARS = (
@@ -114,9 +110,6 @@ _ACCESS_LOG_QUERY_SECRET_RE = re.compile(
 # Evita leer os.environ en cada evento de log.
 _cached_sensitive_values: set[str] = set()
 
-# Flag de idempotencia — True si configure_logging() ya ha sido invocado.
-_configured: bool = False
-
 
 def _load_sensitive_values() -> set[str]:
     """Lee los valores actuales de las env vars sensibles. Vacíos se ignoran."""
@@ -138,23 +131,12 @@ def _redact_secrets(
     Usa el cache de valores sensibles calculado en configure_logging() para
     evitar llamadas repetidas a os.environ en cada evento de log.
     """
-    sensitive_values = _cached_sensitive_values
-
     for key, value in list(event_dict.items()):
-        if key.lower() in _SENSITIVE_KEYS:
+        if key.lower() in _SENSITIVE_KEYS or key.lower() in _PERSONAL_KEYS:
             event_dict[key] = _REDACTED
-            continue
-        if key.lower() in _PERSONAL_KEYS:
-            event_dict[key] = _REDACTED
-            continue
-        if not isinstance(value, str):
-            continue
-        if value in sensitive_values:
-            event_dict[key] = _REDACTED
-            continue
-        redacted = redact_text(value)
-        if redacted != value:
-            event_dict[key] = redacted
+        elif isinstance(value, str):
+            exacto = value in _cached_sensitive_values
+            event_dict[key] = _REDACTED if exacto else redact_text(value)
     return event_dict
 
 
@@ -318,9 +300,6 @@ def configure_logging(
 
     install_access_log_redactor()
 
-    global _configured
-    _configured = True
-
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     import typing
@@ -336,12 +315,3 @@ def bind_run_context(*, run_id: str | None = None, **kwargs: object) -> str:
     run_id = run_id or uuid.uuid4().hex[:12]
     bind_contextvars(run_id=run_id, **kwargs)
     return run_id
-
-
-def clear_run_context() -> None:
-    clear_contextvars()
-
-
-def bind_session_context() -> str | None:
-    """No-op — session context binding has been removed."""
-    return None

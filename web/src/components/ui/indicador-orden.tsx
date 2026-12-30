@@ -1,5 +1,4 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 /**
  * Flecha de orden de una cabecera de columna. `aria-hidden`: el estado de orden
@@ -18,25 +17,14 @@ import { cn } from "@/lib/utils";
  * cargarse. Medido el 2026-10-25: importar la flecha desde allí metía 36 KB de
  * `@tanstack/table-core` en /resumen y 41 KB en /detalle.
  */
-export function IndicadorOrden({
-  direccion,
-  className,
-}: {
-  direccion: "asc" | "desc" | false | null | undefined;
-  className?: string;
-}) {
-  if (direccion === "asc") {
-    return <ArrowUp className={cn("text-foreground h-3 w-3 flex-none", className)} aria-hidden="true" />;
-  }
-  if (direccion === "desc") {
-    return <ArrowDown className={cn("text-foreground h-3 w-3 flex-none", className)} aria-hidden="true" />;
+export function IndicadorOrden({ direccion }: { direccion: "asc" | "desc" | false | null | undefined }) {
+  if (direccion) {
+    const Flecha = direccion === "asc" ? ArrowUp : ArrowDown;
+    return <Flecha className="text-foreground h-3 w-3 flex-none" aria-hidden="true" />;
   }
   return (
     <ArrowUpDown
-      className={cn(
-        "h-3 w-3 flex-none opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 pointer-coarse:opacity-40",
-        className,
-      )}
+      className="h-3 w-3 flex-none opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 pointer-coarse:opacity-40"
       aria-hidden="true"
     />
   );

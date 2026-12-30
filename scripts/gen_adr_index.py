@@ -32,6 +32,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts._repo import publica_bloque  # noqa: E402
+
 _ADR_DIR = _REPO_ROOT / "docs" / "adr"
 _INDEX = _ADR_DIR / "README.md"
 
@@ -188,41 +193,14 @@ def render_block(adrs: list[Adr]) -> str:
     )
 
 
-def _reemplaza(texto: str, bloque: str) -> str:
-    inicio = texto.find(_BEGIN)
-    fin = texto.find(_END)
-    if inicio == -1 or fin == -1:
-        raise SystemExit(
-            f"{_INDEX.relative_to(_REPO_ROOT)}: faltan los delimitadores del índice.\n"
-            f"Añadí {_BEGIN!r} y {_END!r} donde deba ir la tabla."
-        )
-    return texto[:inicio] + bloque + texto[fin + len(_END) :]
-
-
 def main() -> int:
-    check = "--check" in sys.argv
     adrs, errores = leer_adrs()
     if errores:
         for e in errores:
             print(f"ERROR {e}", file=sys.stderr)
         print(f"\n{len(errores)} problema/s en el frontmatter de los ADR.", file=sys.stderr)
         return 1
-
-    actual = _INDEX.read_text(encoding="utf-8")
-    esperado = _reemplaza(actual, render_block(adrs))
-    if actual == esperado:
-        print(f"OK: el índice de {len(adrs)} ADR está al día.")
-        return 0
-    if check:
-        print(
-            f"ERROR: {_INDEX.relative_to(_REPO_ROOT)} tiene el índice desfasado.\n"
-            f"Regenerá con: python scripts/gen_adr_index.py",
-            file=sys.stderr,
-        )
-        return 1
-    _INDEX.write_text(esperado, encoding="utf-8", newline="\n")
-    print(f"Actualizado el índice de {len(adrs)} ADR en {_INDEX.relative_to(_REPO_ROOT)}.")
-    return 0
+    return publica_bloque(_INDEX, (_BEGIN, _END), render_block(adrs), "gen_adr_index.py")
 
 
 if __name__ == "__main__":

@@ -7,17 +7,9 @@ silencio predicciones vivas o pares de calibración ya resueltos.
 
 from __future__ import annotations
 
-import pytest
-
 from db.repositories.predicciones import PrediccionesRepository
 
 _CORTE = "2026-06-01"
-
-
-@pytest.fixture()
-def db(tmp_db):
-    db_mod, _ = tmp_db
-    return db_mod
 
 
 def _seed(
@@ -83,8 +75,3 @@ def test_purgar_sin_adjudicar_borra_solo_las_muertas(db):
 
     assert PrediccionesRepository().purgar_sin_adjudicar(antes_de=_CORTE) == 2
     assert _quedan(db) == {"ADJUDICADA", "VIVA", "SIN-FECHAS", "CERRADA"}
-
-
-def test_purgar_cerradas_rechaza_otra_tabla():
-    with pytest.raises(ValueError, match="predicciones_retencion"):
-        PrediccionesRepository().purgar_cerradas(antes_de=_CORTE, tabla="predicciones_retencion")

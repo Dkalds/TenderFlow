@@ -1,64 +1,34 @@
-/**
- * Tests de `_hooks/casillas-ccaa.ts`: el mapa de casillas del perfil.
- *
- * Lo que importa es que ninguna comunidad se pierda en silencio: un nombre que
- * no encuentra casilla (una variante que el backend no normalizó) tiene que
- * seguir en pantalla, fuera de la rejilla, con su cifra.
- */
 import { describe, it, expect } from "vitest";
-
 import { buildCasillas, casillaDe } from "../_hooks/casillas-ccaa";
 
-const fila = (label: string, cuota_empresa_pct: number, contratos = 1) => ({
-  codigo: null,
-  label,
-  contratos,
-  importe: 0,
-  cuota_empresa_pct,
-});
+const fila = (label: string, cuota_empresa_pct: number, contratos = 1) => ({ label, contratos, cuota_empresa_pct });
 
-describe("casillaDe", () => {
-  it("encuentra los nombres canónicos del backend", () => {
-    expect(casillaDe("Madrid")?.codigo).toBe("MD");
-    expect(casillaDe("Comunidad Valenciana")?.codigo).toBe("VC");
-    expect(casillaDe("Castilla-La Mancha")?.codigo).toBe("CM");
-    expect(casillaDe("Baleares")?.codigo).toBe("IB");
-  });
-
-  it("y las variantes con las que llegan de la fuente", () => {
-    expect(casillaDe("Comunidad de Madrid")?.codigo).toBe("MD");
-    expect(casillaDe("COMUNITAT VALENCIANA")?.codigo).toBe("VC");
-    expect(casillaDe("Illes Balears")?.codigo).toBe("IB");
-    expect(casillaDe("Castilla y Leon")?.codigo).toBe("CL");
-    expect(casillaDe("Región de Murcia")?.codigo).toBe("MC");
-  });
-
-  it("un nombre desconocido no tiene casilla", () => {
-    expect(casillaDe("Extranjero")).toBeNull();
-    expect(casillaDe("")).toBeNull();
-  });
+it.each([
+  // Los nombres canónicos del backend…
+  ["Madrid", "MD"],
+  ["Comunidad Valenciana", "VC"],
+  ["Castilla-La Mancha", "CM"],
+  ["Baleares", "IB"],
+  // …y las variantes con las que llegan de la fuente.
+  ["Comunidad de Madrid", "MD"],
+  ["COMUNITAT VALENCIANA", "VC"],
+  ["Illes Balears", "IB"],
+  ["Castilla y Leon", "CL"],
+  ["Región de Murcia", "MC"],
+  ["Extranjero", undefined],
+  ["", undefined],
+])("la casilla de «%s» es %s", (nombre, codigo) => {
+  expect(casillaDe(nombre)?.codigo).toBe(codigo);
 });
 
 describe("buildCasillas", () => {
-  it("las diecinueve casillas, con dato o sin él", () => {
-    const { casillas } = buildCasillas([fila("Madrid", 60)]);
+  it("pinta las diecinueve; la intensidad va en cinco pasos, relativa a la comunidad de más peso", () => {
+    const { casillas } = buildCasillas([fila("Madrid", 41.5, 12), fila("Cataluña", 20), fila("Galicia", 2)]);
     expect(casillas).toHaveLength(19);
-    expect(casillas.filter((c) => c.pct != null).map((c) => c.codigo)).toEqual(["MD"]);
-  });
-
-  it("la intensidad va en cinco pasos, relativa a la comunidad de más peso", () => {
-    const { casillas } = buildCasillas([fila("Madrid", 60), fila("Cataluña", 30), fila("Galicia", 3)]);
-    const paso = (codigo: string) => casillas.find((c) => c.codigo === codigo)?.paso;
-    expect(paso("MD")).toBe(5);
-    expect(paso("CT")).toBe(3);
-    expect(paso("GA")).toBe(1);
     // Sin adjudicaciones: casilla vacía, no el paso más claro.
-    expect(paso("AN")).toBe(0);
-  });
-
-  it("conserva la cifra y el recuento de la API", () => {
-    const madrid = buildCasillas([fila("Madrid", 41.5, 12)]).casillas.find((c) => c.codigo === "MD");
-    expect(madrid).toMatchObject({ nombre: "Madrid", pct: 41.5, contratos: 12 });
+    const conDato = casillas.filter((c) => c.paso > 0 || c.pct != null);
+    expect(Object.fromEntries(conDato.map((c) => [c.codigo, c.paso]))).toEqual({ MD: 5, CT: 3, GA: 1 });
+    expect(casillas.find((c) => c.codigo === "MD")).toMatchObject({ nombre: "Madrid", pct: 41.5, contratos: 12 });
   });
 
   it("una comunidad sin casilla no se pierde: va aparte, con su cifra", () => {

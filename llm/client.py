@@ -22,7 +22,7 @@ import os
 import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from llm.catalogo import MARGEN_RAZONAMIENTO, es_candidato, familia_de
 from llm.prompts import ChatMessage, PromptMode, build_messages
@@ -40,11 +40,6 @@ log = get_logger(__name__)
 #: (un candidato de la cadena que falla, el presupuesto que no se alimenta).
 #: ``LlmClientErroresCapturados`` en alert_rules.yml.
 _contar_error = ContadorDeErrores("llm_client", llm_client_errores_total)
-
-#: Lo que lanza ``prometheus_client`` al registrar una métrica: ``ImportError``
-#: sin la librería (D2: la instalación mínima no la trae) y ``ValueError`` si el
-#: nombre ya está registrado en el ``REGISTRY`` (un ``importlib.reload``).
-_FALLOS_DE_REGISTRO = (ImportError, ValueError)
 
 # ── Configuración de modelos ───────────────────────────────────────────────────
 
@@ -258,82 +253,70 @@ def _precio_de(model: str) -> tuple[float, float] | None:
     return max(p for m, p in _PRICE_PER_MTOK.items() if provider_for(m) == "nvidia")
 
 
-# ── Prometheus histogram (opcional — no falla si prometheus no está instalado) ─
+# ── Métricas Prometheus (opcionales) ───────────────────────────────────────────
 
 
-def _get_llm_histogram() -> Histogram | None:
-    """Devuelve el histogram Prometheus para latencia LLM, o un stub si no disponible."""
+class _Metricas(NamedTuple):
+    latencia: Histogram
+    tokens: Counter
+    coste: Counter
+    fallback: Counter
+
+
+def _registrar_metricas() -> _Metricas | None:
+    """Registra las métricas de este módulo.
+
+    ``None`` sin ``prometheus_client`` (D2: la instalación mínima no la trae) o
+    si los nombres ya están en el ``REGISTRY`` (un ``importlib.reload``).
+    """
     try:
-        from prometheus_client import Histogram
+        from prometheus_client import Counter, Histogram
 
-        return Histogram(
-            "llm_request_duration_seconds",
-            "Latencia end-to-end de peticiones LLM (desde llamada hasta primer token)",
-            ["model", "provider", "status"],
-            buckets=[0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0],
-        )
-    except _FALLOS_DE_REGISTRO:
-        log.debug("llm_histogram_init_failed", exc_info=True)
-        return None
-
-
-# Inicialización lazy del histogram para evitar errores en imports tempranos
-_llm_histogram: Histogram | None = None
-_llm_histogram_init = False
-
-_llm_tokens_counter: Counter | None = None
-_llm_cost_counter: Counter | None = None
-_llm_counters_init = False
-
-
-def _histogram() -> Histogram | None:
-    global _llm_histogram, _llm_histogram_init
-    if not _llm_histogram_init:
-        _llm_histogram_init = True
-        _llm_histogram = _get_llm_histogram()
-    return _llm_histogram
-
-
-def _get_token_counters() -> tuple[Counter | None, Counter | None]:
-    """Devuelve (tokens_counter, cost_counter) o (None, None)."""
-    global _llm_tokens_counter, _llm_cost_counter, _llm_counters_init
-    if not _llm_counters_init:
-        _llm_counters_init = True
-        try:
-            from prometheus_client import Counter
-
-            _llm_tokens_counter = Counter(
+        return _Metricas(
+            latencia=Histogram(
+                "llm_request_duration_seconds",
+                "Latencia end-to-end de peticiones LLM (desde llamada hasta primer token)",
+                ["model", "provider", "status"],
+                buckets=[0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0],
+            ),
+            tokens=Counter(
                 "llm_tokens_total",
                 "Tokens consumidos por el cliente LLM",
                 ["model", "provider", "direction", "source"],
-            )
-            _llm_cost_counter = Counter(
+            ),
+            coste=Counter(
                 "llm_cost_usd_total",
                 "Coste estimado en USD por llamadas LLM",
                 ["model", "provider"],
-            )
-        except _FALLOS_DE_REGISTRO:
-            log.debug("llm_counters_init_failed", exc_info=True)
-    return _llm_tokens_counter, _llm_cost_counter
+            ),
+            fallback=Counter(
+                "llm_fallback_total",
+                "Intentos de modelo LLM fallidos antes del primer token",
+                ["model", "reason"],
+            ),
+        )
+    except (ImportError, ValueError):
+        log.debug("llm_metrics_init_failed", exc_info=True)
+        return None
+
+
+_metricas = _registrar_metricas()
 
 
 def _record_usage(model: str, provider: str, usage: dict[str, int]) -> None:
     """Registra tokens y coste en Prometheus si hay datos."""
     if not usage:
         return
-    tokens_c, cost_c = _get_token_counters()
     input_tokens = usage.get("input_tokens", 0)
     output_tokens = usage.get("output_tokens", 0)
     source_label = "reported" if usage.get("source", 1) == 0 else "estimated"
 
-    if tokens_c is not None:
+    if _metricas is not None:
         try:
-            tokens_c.labels(
-                model=model, provider=provider, direction="input", source=source_label
-            ).inc(input_tokens)
-            tokens_c.labels(
-                model=model, provider=provider, direction="output", source=source_label
-            ).inc(output_tokens)
+            for direction, tokens in (("input", input_tokens), ("output", output_tokens)):
+                _metricas.tokens.labels(
+                    model=model, provider=provider, direction=direction, source=source_label
+                ).inc(tokens)
         except ValueError:
             # `Counter.inc` rechaza cantidades negativas: un proveedor que
             # reporta un uso negativo no puede romper el stream ya servido.
@@ -349,9 +332,9 @@ def _record_usage(model: str, provider: str, usage: dict[str, int]) -> None:
     if precio is not None:
         price_in, price_out = precio
         cost = (input_tokens * price_in + output_tokens * price_out) / 1_000_000
-        if cost_c is not None:
+        if _metricas is not None:
             try:
-                cost_c.labels(model=model, provider=provider).inc(cost)
+                _metricas.coste.labels(model=model, provider=provider).inc(cost)
             except ValueError:
                 log.warning("llm_cost_metric_rejected", model=model, cost=cost, exc_info=True)
         # Alimenta el presupuesto (RFC llm-dependencia-gestionada) con el mismo
@@ -449,31 +432,11 @@ def provider_key_available(provider: str) -> bool:
     return bool(env_var and _get_key(env_var))
 
 
-_llm_fallback_counter: Counter | None = None
-_llm_fallback_counter_init = False
-
-
 def _note_fallback(model: str, reason: str) -> None:
     """Log + métrica cuando un modelo falla sin emitir y se intenta el siguiente."""
-    global _llm_fallback_counter, _llm_fallback_counter_init
     log.warning("llm_client.model_failed_trying_fallback", model=model, reason=reason)
-    if not _llm_fallback_counter_init:
-        _llm_fallback_counter_init = True
-        try:
-            from prometheus_client import Counter
-
-            _llm_fallback_counter = Counter(
-                "llm_fallback_total",
-                "Intentos de modelo LLM fallidos antes del primer token",
-                ["model", "reason"],
-            )
-        except _FALLOS_DE_REGISTRO:
-            log.debug("llm_fallback_counter_init_failed", exc_info=True)
-    if _llm_fallback_counter is not None:
-        try:
-            _llm_fallback_counter.labels(model=model, reason=reason).inc()
-        except ValueError:
-            log.warning("llm_fallback_metric_failed", model=model, exc_info=True)
+    if _metricas is not None:
+        _metricas.fallback.labels(model=model, reason=reason).inc()
 
 
 def anotar_llamada(
@@ -481,14 +444,8 @@ def anotar_llamada(
 ) -> None:
     """Latencia desde ``t0`` (``time.monotonic``), tokens, coste y presupuesto de una llamada."""
     elapsed = time.monotonic() - t0
-    hist = _histogram()
-    if hist is not None:
-        try:
-            hist.labels(model=model, provider=provider, status=status).observe(elapsed)
-        except ValueError:
-            # Etiquetas que no casan con la declaración: un bug de este
-            # módulo, pero en un `finally` no puede tapar la excepción real.
-            log.warning("llm_histogram_observe_failed", model=model, exc_info=True)
+    if _metricas is not None:
+        _metricas.latencia.labels(model=model, provider=provider, status=status).observe(elapsed)
     _record_usage(model, provider, usage)
     log.debug(
         "llm_client.stream_done",
@@ -519,18 +476,28 @@ def _stream_single_model(
     usage: dict[str, int] = {}
 
     try:
-        if p == "openai":
+        if p in ("openai", "nvidia"):
+            # NVIDIA NIM reutiliza el proveedor OpenAI con su base_url propio.
+            from llm.providers.openai_provider import _MAX_TOKENS
             from llm.providers.openai_provider import stream as _stream_openai
 
+            familia = familia_de(model)
+            esfuerzo = familia.esfuerzo if familia else None
+            if esfuerzo:
+                max_tokens = (max_tokens or _MAX_TOKENS) + MARGEN_RAZONAMIENTO
             yield from _stream_openai(
                 system,
                 messages,
                 model,
-                _get_key("OPENAI_API_KEY"),
+                _get_key(_PROVIDER_KEY_ENV[p]),
                 usage_sink=usage,
+                base_url=_NVIDIA_BASE_URL if p == "nvidia" else None,
                 max_tokens=max_tokens,
+                chat_template_kwargs=chat_template_kwargs_for(model),
                 reasoning_effort=OPENAI_REASONING_EFFORT.get(model),
                 stop=stop,
+                esfuerzo_nim=esfuerzo,
+                timeout=timeout if p == "nvidia" else None,
             )
         elif p == "anthropic":
             from llm.providers.anthropic_provider import stream as _stream_anthropic
@@ -544,28 +511,6 @@ def _stream_single_model(
                 max_tokens=max_tokens,
                 thinking=ANTHROPIC_THINKING.get(model),
                 stop=stop,
-            )
-        elif p == "nvidia":
-            # NVIDIA NIM reutiliza el proveedor OpenAI con su base_url propio.
-            from llm.providers.openai_provider import _MAX_TOKENS
-            from llm.providers.openai_provider import stream as _stream_nvidia
-
-            familia = familia_de(model)
-            esfuerzo = familia.esfuerzo if familia else None
-            if esfuerzo:
-                max_tokens = (max_tokens or _MAX_TOKENS) + MARGEN_RAZONAMIENTO
-            yield from _stream_nvidia(
-                system,
-                messages,
-                model,
-                _get_key("NVIDIA_API_KEY"),
-                usage_sink=usage,
-                base_url=_NVIDIA_BASE_URL,
-                max_tokens=max_tokens,
-                chat_template_kwargs=chat_template_kwargs_for(model),
-                stop=stop,
-                esfuerzo_nim=esfuerzo,
-                timeout=timeout,
             )
         else:
             raise ValueError(f"Proveedor desconocido para modelo '{model}'")

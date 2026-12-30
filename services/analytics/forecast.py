@@ -24,7 +24,6 @@ MODELO_LINEAL = "regresion-lineal"
 def build_forecast_df(
     licitaciones: pd.DataFrame,
     adjudicaciones: pd.DataFrame,
-    meses_anticipacion: int = 6,
     solo_mantenimiento: bool = True,
 ) -> pd.DataFrame:
     """Construye un dataframe con las previsiones de re-licitación.
@@ -36,20 +35,16 @@ def build_forecast_df(
         o fecha_publicacion como fallback.
       - duracion_meses = parseado desde duracion_valor + unidad.
       - fecha_fin_estimada = inicio + duración (o fecha_fin explícita).
-      - ventana_relicit_inicio = fin - meses_anticipacion.
     """
     if licitaciones.empty:
         return pd.DataFrame()
 
     # Filter first, then copy — avoids copying irrelevant rows
     if solo_mantenimiento:
-        src = licitaciones[licitaciones["tipo_proyecto"] == "Mantenimiento"]
-    else:
-        src = licitaciones
-    if src.empty:
-        return src.copy()
-
-    df = src.copy()
+        licitaciones = licitaciones[licitaciones["tipo_proyecto"] == "Mantenimiento"]
+    df = licitaciones.copy()
+    if df.empty:
+        return df
 
     # Vectorized duracion_meses: map unit factor then multiply
     # Cap at 600 months (50 years) to prevent OutOfBoundsDatetime from
@@ -65,25 +60,18 @@ def build_forecast_df(
     if not adjudicaciones.empty:
         adj_agg = adjudicaciones.groupby("licitacion_id").agg(
             fecha_adj_calc=("fecha_adjudicacion", "min"),
-            n_ofertas=("n_ofertas_recibidas", "max"),
             adjudicatarios=("nombre", lambda s: ", ".join(s.dropna().unique()[:3])),
         )
-        adj_agg = adj_agg.reset_index().rename(columns={"licitacion_id": "id_externo"})
-        df = df.merge(adj_agg, on="id_externo", how="left")
+        df = df.merge(adj_agg, left_on="id_externo", right_index=True, how="left")
     else:
         df["fecha_adj_calc"] = pd.NaT
-        df["n_ofertas"] = None
         df["adjudicatarios"] = None
-
-    df["fecha_inicio_dt"] = pd.to_datetime(df["fecha_inicio"], errors="coerce")
-    df["fecha_fin_explicit_dt"] = pd.to_datetime(df["fecha_fin"], errors="coerce")
 
     # Inicio efectivo: prioridad → fecha_inicio explícita > adjudicación >
     # fecha_publicacion
-    fpub = pd.to_datetime(df["fecha_publicacion"], errors="coerce", utc=True)
-    if fpub.dt.tz is not None:
-        fpub = fpub.dt.tz_localize(None)
-    df["inicio_efectivo"] = df["fecha_inicio_dt"].fillna(df["fecha_adj_calc"]).fillna(fpub)
+    fpub = pd.to_datetime(df["fecha_publicacion"], errors="coerce", utc=True).dt.tz_localize(None)
+    inicio = pd.to_datetime(df["fecha_inicio"], errors="coerce")
+    df["inicio_efectivo"] = inicio.fillna(df["fecha_adj_calc"]).fillna(fpub)
 
     # Fin estimado — vectorized:
     # 1. Start from explicit fecha_fin where available
@@ -101,19 +89,12 @@ def build_forecast_df(
             "timedelta64[D]"
         )
         computed_end.loc[valid_mask] = df.loc[valid_mask, "inicio_efectivo"] + dur_days
-    df["fecha_fin_estimada"] = df["fecha_fin_explicit_dt"].where(
-        df["fecha_fin_explicit_dt"].notna(), computed_end
-    )
-
-    # Ventana de re-licitación
-    df["relicit_inicio"] = df["fecha_fin_estimada"] - pd.DateOffset(months=meses_anticipacion)
-    df["relicit_fin"] = df["fecha_fin_estimada"]
+    fin_explicito = pd.to_datetime(df["fecha_fin"], errors="coerce")
+    df["fecha_fin_estimada"] = fin_explicito.where(fin_explicito.notna(), computed_end)
 
     # Solo nos interesan los que terminan en el futuro
     hoy = pd.Timestamp.now("UTC").tz_localize(None)
     df["dias_hasta_fin"] = (df["fecha_fin_estimada"] - hoy).dt.days
-    df["meses_hasta_fin"] = df["dias_hasta_fin"] / 30.4375
-
     df["estado_forecast"] = pd.cut(
         df["dias_hasta_fin"],
         bins=[-99999, 0, 90, 180, 365, 99999],
@@ -158,7 +139,6 @@ def forecast_volume_from_monthly(hist: pd.DataFrame, *, months_ahead: int = 6) -
             initialization_method="estimated",
         ).fit(optimized=True)
         forecast_vals = model.forecast(months_ahead)
-        std_err = (hist["valor"].std() or 1.0) * BANDA_SIGMAS
         modelo = MODELO_HOLT_WINTERS
     except Exception:
         log.warning("forecast_holtwinters_fallback", exc_info=True)
@@ -170,19 +150,14 @@ def forecast_volume_from_monthly(hist: pd.DataFrame, *, months_ahead: int = 6) -
         m, b = float(coeffs[0]), float(coeffs[1])
         future_x = np.arange(len(hist), len(hist) + months_ahead, dtype=float)
         forecast_vals = pd.Series(m * future_x + b)
-        std_err = (hist["valor"].std() or 1.0) * BANDA_SIGMAS
         modelo = MODELO_LINEAL
+    std_err = (hist["valor"].std() or 1.0) * BANDA_SIGMAS
 
-    # Construir tabla de salida
-    last_mes = hist["mes"].max()
-    future_months = pd.date_range(
-        start=last_mes + pd.offsets.MonthBegin(1),
-        periods=months_ahead,
-        freq="MS",
-    )
     fc_df = pd.DataFrame(
         {
-            "mes": future_months,
+            "mes": pd.date_range(
+                start=hist["mes"].max() + pd.offsets.MonthBegin(1), periods=months_ahead, freq="MS"
+            ),
             "valor": forecast_vals.clip(lower=0).values,
             "tipo": "forecast",
             "modelo": modelo,

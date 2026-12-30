@@ -6,19 +6,21 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
-const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+/** El velo y la X los comparte la hoja lateral (`sheet.tsx`). */
+function DialogOverlay() {
   return (
-    <DialogPrimitive.Overlay
-      className={cn(
-        "bg-scrim data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 fixed inset-0 z-50",
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-        className,
-      )}
-      {...props}
-    />
+    <DialogPrimitive.Overlay className="bg-scrim data-[state=open]:anim-duration-300 data-[state=closed]:anim-duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50" />
+  );
+}
+
+function CerrarX() {
+  return (
+    <DialogPrimitive.Close className="ring-offset-background focus-visible:ring-ring absolute top-4 right-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none">
+      <X className="h-4 w-4" aria-hidden="true" />
+      <span className="sr-only">Cerrar</span>
+    </DialogPrimitive.Close>
   );
 }
 
@@ -31,7 +33,7 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
  */
 function DialogContent({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
-    <DialogPortal>
+    <DialogPrimitive.Portal>
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
@@ -42,12 +44,9 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="ring-offset-background focus-visible:ring-ring absolute top-4 right-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none">
-          <X className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">Cerrar</span>
-        </DialogPrimitive.Close>
+        <CerrarX />
       </DialogPrimitive.Content>
-    </DialogPortal>
+    </DialogPrimitive.Portal>
   );
 }
 
@@ -62,4 +61,4 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   return <DialogPrimitive.Description className={cn("text-muted-foreground text-sm", className)} {...props} />;
 }
 
-export { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription };
+export { CerrarX, Dialog, DialogClose, DialogOverlay, DialogContent, DialogTitle, DialogDescription };

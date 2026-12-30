@@ -1,16 +1,7 @@
 """F2.6 (guion de oferta), F3.2 (batallas directas), F3.5 (cortes) y F6.5 (hub).
 
-Dos criterios de aceptación cargan el peso aquí.
-
-`TestContratoDeForma` convierte «solo esquema, nunca prosa» (D33) de una
-instrucción al modelo —que a veces se ignora— en una propiedad comprobable de
-la respuesta.
-
-`TestQuePodemosAfirmar` fija el límite de lo que el producto puede decir sin
-conocer el NIF propio: «nosotros perdimos» sí, «ellos ganaron contra nosotros»
-no. Acusar a un competidor de haber ganado algo que ganó un tercero es un
-error que un comercial detecta en la primera reunión, y con él se va la
-confianza en el resto de la pantalla.
+`TestQuePodemosAfirmar` fija lo que el producto puede decir sin conocer el NIF
+propio: «nosotros perdimos» sí, «ellos ganaron contra nosotros» no.
 """
 
 from __future__ import annotations
@@ -21,14 +12,12 @@ import pytest
 
 from services.competitive.batallas import (
     MIN_POR_CELDA,
-    TRAMOS_IMPORTE,
     construir_batallas,
     corte_por_procedimiento,
     corte_por_tramo,
     tramo_de,
 )
 from services.rag.guion_oferta import (
-    MAX_FRASES_POR_PUNTO,
     GuionCriterio,
     GuionOferta,
     PuntoGuion,
@@ -41,82 +30,54 @@ from shared.tender_facts import EvidenceRef
 _CITA = EvidenceRef(documento_id=1, page_number=3, quote="el licitador deberá acreditar")
 
 
-def _guion(*textos: str, evidencia: list[EvidenceRef] | None = None) -> GuionOferta:
+def _guion(*textos: str) -> GuionOferta:
     return GuionOferta(
         licitacion_id="EXP-1",
         criterios=[
             GuionCriterio(
                 criterio="Memoria técnica",
                 peso_pct=40,
-                puntos=[PuntoGuion(texto=t, evidencia=list(evidencia or [_CITA])) for t in textos],
+                puntos=[PuntoGuion(texto=t, evidencia=[_CITA]) for t in textos],
             )
         ],
     )
 
 
-# ── F2.6 ────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("texto", "frases"),
+    [
+        ("Describir la metodología de despliegue.", 1),
+        ("Describir el equipo. Incluir certificaciones.", 2),
+        ("Plan de formación", 1),
+        ("   ", 0),
+    ],
+)
+def test_contar_frases(texto: str, frases: int) -> None:
+    assert contar_frases(texto) == frases
 
 
-class TestContadorDeFrases:
-    def test_una_frase(self) -> None:
-        assert contar_frases("Describir la metodología de despliegue.") == 1
-
-    def test_dos_frases(self) -> None:
-        assert contar_frases("Describir el equipo. Incluir certificaciones.") == 2
-
-    def test_sin_puntuacion_es_una(self) -> None:
-        assert contar_frases("Plan de formación") == 1
-
-    def test_vacio(self) -> None:
-        assert contar_frases("   ") == 0
+def test_un_punto_de_tres_frases_ya_es_prosa() -> None:
+    """D33: solo esquema. Devuelve los infractores y no lanza: decide el llamante."""
+    guion = _guion("Describir el equipo. Incluir certificaciones.", "Uno. Dos. Tres.", "Correcto.")
+    assert validar_esquema(guion) == ["Uno. Dos. Tres."]
 
 
-class TestContratoDeForma:
-    def test_un_punto_de_dos_frases_pasa(self) -> None:
-        assert validar_esquema(_guion("Describir el equipo. Incluir certificaciones.")) == []
+@pytest.mark.parametrize(
+    ("paginas", "sin_base", "evidencia"),
+    [
+        pytest.param({(1, 3)}, False, [_CITA], id="la-pagina-existe"),
+        pytest.param(set(), True, [], id="la-pagina-no-existe"),
+    ],
+)
+def test_una_cita_a_una_pagina_que_no_existe_no_es_una_cita(
+    paginas: set[tuple[int, int]], sin_base: bool, evidencia: list[EvidenceRef]
+) -> None:
+    """El punto se queda, marcado: puede ser una buena idea sin base en el pliego."""
+    original = _guion("Describir el equipo.")
+    (punto,) = marcar_sin_base(original, paginas_validas=paginas).criterios[0].puntos
 
-    def test_un_parrafo_no_pasa(self) -> None:
-        """D33: solo esquema. Tres frases ya es prosa."""
-        largo = "Uno. Dos. Tres."
-        infractores = validar_esquema(_guion(largo))
-        assert infractores == [largo]
-
-    def test_devuelve_los_textos_y_no_lanza(self) -> None:
-        """El llamante decide si recorta, reintenta o rechaza."""
-        infractores = validar_esquema(_guion("A. B. C. D.", "Correcto."))
-        assert len(infractores) == 1
-
-    def test_el_tope_es_dos(self) -> None:
-        assert MAX_FRASES_POR_PUNTO == 2
-
-
-class TestCitasVerificables:
-    def test_una_cita_a_una_pagina_que_no_existe_no_es_una_cita(self) -> None:
-        """Es una alucinación con formato de cita: peor que no citar, porque
-        parece verificada."""
-        marcado = marcar_sin_base(_guion("Describir el equipo."), paginas_validas=set())
-        punto = marcado.criterios[0].puntos[0]
-        assert punto.sin_base is True
-        assert punto.evidencia == []
-
-    def test_una_cita_valida_sobrevive(self) -> None:
-        marcado = marcar_sin_base(_guion("Describir el equipo."), paginas_validas={(1, 3)})
-        punto = marcado.criterios[0].puntos[0]
-        assert punto.sin_base is False
-        assert len(punto.evidencia) == 1
-
-    def test_el_punto_sin_base_no_se_descarta(self) -> None:
-        """Puede ser una buena idea; tiene que verse que es una propuesta."""
-        marcado = marcar_sin_base(_guion("Proponer un piloto."), paginas_validas=set())
-        assert len(marcado.criterios[0].puntos) == 1
-
-    def test_no_muta_el_guion_original(self) -> None:
-        original = _guion("Describir el equipo.")
-        marcar_sin_base(original, paginas_validas=set())
-        assert original.criterios[0].puntos[0].sin_base is False
-
-
-# ── F3.2 ────────────────────────────────────────────────────────────────────
+    assert (punto.sin_base, punto.evidencia) == (sin_base, evidencia)
+    assert original.criterios[0].puntos[0].sin_base is False
 
 
 def _cruce(**campos: Any) -> dict[str, Any]:
@@ -135,30 +96,23 @@ def _cruce(**campos: Any) -> dict[str, Any]:
 
 
 class TestQuePodemosAfirmar:
-    def test_ellos_ganaron_solo_si_el_adjudicatario_es_el_rival(self) -> None:
-        resultado = construir_batallas("rival", [_cruce()])
-        assert resultado.batallas[0].resultado == "ellos_ganaron"
-
-    def test_si_gano_un_tercero_solo_decimos_que_perdimos(self) -> None:
-        """Acusar a un competidor de algo que ganó otro cuesta la confianza."""
-        resultado = construir_batallas("rival", [_cruce(adjudicatario_key="otra_empresa")])
-        assert resultado.batallas[0].resultado == "perdimos"
-
-    def test_sin_adjudicatario_observado_tampoco(self) -> None:
-        resultado = construir_batallas("rival", [_cruce(adjudicatario_key=None)])
-        assert resultado.batallas[0].resultado == "perdimos"
-
-    def test_ganamos_lo_dice_nuestro_cierre(self) -> None:
-        resultado = construir_batallas("rival", [_cruce(outcome="won")])
-        assert resultado.batallas[0].resultado == "ganamos"
-
-    def test_una_oportunidad_abierta_no_ha_terminado(self) -> None:
-        resultado = construir_batallas("rival", [_cruce(outcome="pending")])
-        assert resultado.batallas[0].resultado == "sin_resolver"
+    @pytest.mark.parametrize(
+        ("campos", "resultado"),
+        [
+            pytest.param({}, "ellos_ganaron", id="adjudicado-al-rival"),
+            pytest.param({"adjudicatario_key": "otra_empresa"}, "perdimos", id="gano-un-tercero"),
+            pytest.param({"adjudicatario_key": None}, "perdimos", id="sin-adjudicatario"),
+            pytest.param({"outcome": "won"}, "ganamos", id="lo-dice-nuestro-cierre"),
+            pytest.param({"outcome": "pending"}, "sin_resolver", id="abierta"),
+        ],
+    )
+    def test_ellos_ganaron_solo_si_el_adjudicatario_es_el_rival(
+        self, campos: dict[str, Any], resultado: str
+    ) -> None:
+        assert construir_batallas("rival", [_cruce(**campos)]).batallas[0].resultado == resultado
 
     def test_declara_que_no_conoce_el_nif_propio(self) -> None:
-        """Sin decirlo, un historial lleno de «perdimos» parecería un rival
-        invencible."""
+        """Sin decirlo, un historial lleno de «perdimos» parecería un rival invencible."""
         assert construir_batallas("rival", [_cruce()]).sin_nif_propio is True
         assert construir_batallas("rival", [_cruce()], nif_propio="A1").sin_nif_propio is False
 
@@ -166,88 +120,60 @@ class TestQuePodemosAfirmar:
 class TestBajasDeLaBatalla:
     def test_calcula_las_dos_bajas(self) -> None:
         batalla = construir_batallas("rival", [_cruce()]).batallas[0]
-        assert batalla.nuestra_baja == 0.15
-        assert batalla.baja_ganadora == 0.2
+        assert (batalla.nuestra_baja, batalla.baja_ganadora) == (0.15, 0.2)
 
-    def test_sin_nuestro_precio_la_fila_lo_dice(self) -> None:
-        """Se cuenta en `n` y se devuelve: esconderla mentiría sobre los cruces."""
-        resultado = construir_batallas("rival", [_cruce(offer_price_eur=None)])
-        assert resultado.n == 1
-        assert resultado.batallas[0].nuestra_baja is None
-        assert resultado.batallas[0].precio_registrado is False
-
-    def test_sin_presupuesto_no_hay_baja(self) -> None:
-        """El importe a secas no sirve: puede llevar IVA (ADR-032)."""
-        batalla = construir_batallas("rival", [_cruce(presupuesto=None)]).batallas[0]
-        assert batalla.nuestra_baja is None
-        assert batalla.precio_registrado is True
-
-    def test_presupuesto_cero_no_divide(self) -> None:
-        batalla = construir_batallas("rival", [_cruce(presupuesto=0)]).batallas[0]
-        assert batalla.nuestra_baja is None
-
-
-# ── F3.5 ────────────────────────────────────────────────────────────────────
-
-
-class TestTramos:
     @pytest.mark.parametrize(
-        ("importe", "esperado"),
+        ("campos", "precio_registrado"),
         [
-            (1_000, "< 15k"),
-            (20_000, "15k-60k"),
-            (100_000, "60k-140k"),
-            (500_000, "140k-1M"),
-            (5_000_000, "> 1M"),
+            pytest.param({"offer_price_eur": None}, False, id="sin-nuestro-precio"),
+            # El importe a secas no sirve: puede llevar IVA (ADR-032).
+            pytest.param({"presupuesto": None}, True, id="sin-presupuesto"),
+            pytest.param({"presupuesto": 0}, True, id="presupuesto-cero"),
         ],
     )
-    def test_asigna_el_tramo(self, importe: float, esperado: str) -> None:
-        assert tramo_de(importe) == esperado
+    def test_sin_con_que_calcularla_no_hay_baja_pero_la_fila_cuenta(
+        self, campos: dict[str, Any], precio_registrado: bool
+    ) -> None:
+        resultado = construir_batallas("rival", [_cruce(**campos)])
+        assert resultado.n == 1
+        assert resultado.batallas[0].nuestra_baja is None
+        assert resultado.batallas[0].precio_registrado is precio_registrado
 
-    def test_los_limites_son_de_la_lcsp_no_potencias_de_diez(self) -> None:
-        """Un tramo sin frontera legal detrás no explica por qué compite quien
-        compite."""
-        etiquetas = [t[0] for t in TRAMOS_IMPORTE]
-        assert "< 15k" in etiquetas
-        assert "15k-60k" in etiquetas
 
-    def test_sin_importe_no_hay_tramo(self) -> None:
-        assert tramo_de(None) is None
-        assert tramo_de("n/d") is None
-
-    def test_el_limite_inferior_es_inclusivo(self) -> None:
-        assert tramo_de(15_000) == "15k-60k"
+@pytest.mark.parametrize(
+    ("importe", "esperado"),
+    [
+        (1_000, "< 15k"),
+        (15_000, "15k-60k"),  # el límite inferior es inclusivo
+        (20_000, "15k-60k"),
+        (100_000, "60k-140k"),
+        (500_000, "140k-1M"),
+        (5_000_000, "> 1M"),
+        (None, None),
+        ("n/d", None),
+    ],
+)
+def test_tramo_de_un_importe(importe: object, esperado: str | None) -> None:
+    assert tramo_de(importe) == esperado
 
 
 class TestCortes:
     def test_la_celda_escasa_no_publica_valor_pero_existe(self) -> None:
-        filas = [_cruce(procedimiento="1") for _ in range(MIN_POR_CELDA - 1)]
-        corte = corte_por_procedimiento(filas)
-        assert corte[0].n == MIN_POR_CELDA - 1
-        assert corte[0].baja_media is None
+        corte = corte_por_procedimiento([_cruce(procedimiento="1")] * (MIN_POR_CELDA - 1))
+        assert (corte[0].n, corte[0].baja_media) == (MIN_POR_CELDA - 1, None)
 
-    def test_con_el_minimo_publica(self) -> None:
-        filas = [_cruce(procedimiento="1") for _ in range(MIN_POR_CELDA)]
-        corte = corte_por_procedimiento(filas)
-        assert corte[0].baja_media == 0.2
-
-    def test_la_etiqueta_no_es_el_codigo_crudo(self) -> None:
-        """Un perfil que enseñe «procedimiento 9» no lo lee nadie."""
-        filas = [_cruce(procedimiento="9") for _ in range(MIN_POR_CELDA)]
-        assert corte_por_procedimiento(filas)[0].clave == "Abierto simplificado"
+    def test_con_el_minimo_publica_ordenado_y_sin_codigos_crudos(self) -> None:
+        filas = [
+            _cruce(procedimiento=codigo) for codigo in ("9", "1") for _ in range(MIN_POR_CELDA)
+        ]
+        cortes = corte_por_procedimiento(filas)
+        assert [(c.clave, c.baja_media) for c in cortes] == [
+            ("Abierto", 0.2),
+            ("Abierto simplificado", 0.2),
+        ]
 
     def test_sin_procedimiento_la_fila_no_entra(self) -> None:
-        filas = [_cruce(procedimiento=None) for _ in range(MIN_POR_CELDA)]
-        assert corte_por_procedimiento(filas) == []
+        assert corte_por_procedimiento([_cruce(procedimiento=None)] * MIN_POR_CELDA) == []
 
     def test_corte_por_tramo(self) -> None:
-        filas = [_cruce(importe=500_000.0) for _ in range(MIN_POR_CELDA)]
-        assert corte_por_tramo(filas)[0].clave == "140k-1M"
-
-    def test_orden_determinista(self) -> None:
-        filas = [_cruce(procedimiento="1") for _ in range(6)]
-        filas += [_cruce(procedimiento="9") for _ in range(6)]
-        assert [c.clave for c in corte_por_procedimiento(filas)] == [
-            "Abierto",
-            "Abierto simplificado",
-        ]
+        assert corte_por_tramo([_cruce(importe=500_000.0)] * MIN_POR_CELDA)[0].clave == "140k-1M"

@@ -3,21 +3,18 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from scheduler import reprocesos
 from shared.reparaciones import REPARACIONES
+from tests.workflows_comun import leer, todos
 
-_WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
-
-def _doc(nombre: str) -> dict[Any, Any]:
-    doc: dict[Any, Any] = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
-    return doc
+@pytest.fixture()
+def workflow() -> dict[Any, Any]:
+    return leer("reprocesos.yml")
 
 
 @pytest.mark.parametrize("reproceso", reprocesos.REPROCESOS, ids=lambda r: r.nombre)
@@ -84,26 +81,24 @@ def test_los_reprocesos_no_repiten_nombre_y_se_estrenan_hechos() -> None:
     assert all(r.hecha_al_estrenar <= r.version for r in reprocesos.REPROCESOS)
 
 
-def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos() -> None:
-    entradas = _doc("reprocesos.yml")[True]["workflow_dispatch"]["inputs"]
+def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos(workflow) -> None:
+    entradas = workflow[True]["workflow_dispatch"]["inputs"]
     assert entradas["rehacer"]["options"] == ["", *(r.nombre for r in reprocesos.REPROCESOS)]
 
 
-def test_el_workflow_deshace_solo_lo_que_guarda_un_diario() -> None:
-    doc = _doc("reprocesos.yml")
-    entradas = doc[True]["workflow_dispatch"]["inputs"]
+def test_el_workflow_deshace_solo_lo_que_guarda_un_diario(workflow) -> None:
+    entradas = workflow[True]["workflow_dispatch"]["inputs"]
     assert entradas["deshacer"]["options"] == ["", *reprocesos.protegidas()]
     # Deshacer y seguir reparando en la misma pasada no tendría sentido.
-    paso = next(
-        s for s in doc["jobs"]["reprocesos"]["steps"] if "--presupuesto" in str(s.get("run", ""))
-    )
+    pasos = workflow["jobs"]["reprocesos"]["steps"]
+    paso = next(s for s in pasos if "--presupuesto" in str(s.get("run", "")))
     deshacer, reparar = paso["run"].index("--deshacer"), paso["run"].index("--presupuesto")
     assert "exit 0" in paso["run"][deshacer:reparar]
 
 
-def test_apagar_los_reprocesos_no_impide_deshacer() -> None:
+def test_apagar_los_reprocesos_no_impide_deshacer(workflow) -> None:
     """Quien ve el daño los apaga primero, y entonces tiene que poder revertirlo."""
-    jobs = _doc("reprocesos.yml")["jobs"]
+    jobs = workflow["jobs"]
     assert jobs["puerta"]["if"] == "vars.REPROCESOS_ENABLED != 'false' || inputs.deshacer"
     # Apagados o no, la pasada que deshace no relee meses: volvería a enlazar empresas.
     (relectura,) = [s for s in jobs["reprocesos"]["steps"] if "dlq_retry" in str(s.get("run", ""))]
@@ -127,39 +122,39 @@ def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
         return []
 
     del_grupo = {
-        f.name
-        for f in _WORKFLOWS.glob("*.yml")
-        if any(re.search(r"(?<![\w-])scrape(?![\w-])", g) for g in grupos(_doc(f.name)))
+        nombre
+        for nombre, doc in todos().items()
+        if any(re.search(r"(?<![\w-])scrape(?![\w-])", g) for g in grupos(doc))
     }
     assert del_grupo - {"reprocesos.yml"} == set(reprocesos.WORKFLOWS_DE_INGESTA)
 
     for propio in ("reprocesos.yml", "relectura-pscp.yml"):
-        puerta = _doc(propio)["jobs"]["puerta"]
+        puerta = leer(propio)["jobs"]["puerta"]
         (bucle,) = re.findall(r"for wf in (.+?); do", puerta["steps"][0]["run"])
         assert set(bucle.split()) == del_grupo - {propio}
 
 
 @pytest.mark.parametrize(
-    ("workflow", "nombre"), [("reprocesos.yml", "reprocesos"), ("relectura-pscp.yml", "relectura")]
+    ("nombre", "job_id"), [("reprocesos.yml", "reprocesos"), ("relectura-pscp.yml", "relectura")]
 )
 def test_solo_entra_en_el_grupo_de_la_ingesta_despues_de_la_puerta(
-    workflow: str, nombre: str
+    nombre: str, job_id: str
 ) -> None:
-    doc = _doc(workflow)
+    doc = leer(nombre)
     assert "concurrency" not in doc
     assert "concurrency" not in doc["jobs"]["puerta"]
-    job = doc["jobs"][nombre]
+    job = doc["jobs"][job_id]
     assert job["needs"] == "puerta"
     assert job["if"] == "needs.puerta.outputs.libre == 'true'"
     assert job["concurrency"] == {"group": "scrape", "cancel-in-progress": False}
 
 
-def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente() -> None:
-    (entrada,) = _doc("reprocesos.yml")[True]["schedule"]
+def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente(workflow) -> None:
+    (entrada,) = workflow[True]["schedule"]
     minuto, hora = (int(x) for x in entrada["cron"].split()[:2])
     assert minuto % 30 >= 5  # lejos del pico de carga de GitHub
     inicio = hora * 60 + minuto
-    job = _doc("reprocesos.yml")["jobs"]["reprocesos"]
+    job = workflow["jobs"]["reprocesos"]
     pasadas = [h * 60 + 23 for h in range(0, 24, 4)]
     assert all((p - inicio) % 1440 > job["timeout-minutes"] for p in pasadas)
     # El tope del paso deja margen sobre el presupuesto que recibe el módulo.
@@ -170,9 +165,9 @@ def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente() -> None:
 
 def test_la_relectura_de_pscp_no_coincide_con_dos_pasadas_aunque_arranque_tarde() -> None:
     """En el grupo solo espera una: la segunda cancelaría a la que ya esperaba."""
-    (pasada,) = _doc("scrape-daily.yml")[True]["schedule"]
+    (pasada,) = leer("scrape-daily.yml")[True]["schedule"]
     cada_h = int(re.fullmatch(r"\d+ \*/(\d+) \* \* \*", pasada["cron"])[1])
-    job = _doc("relectura-pscp.yml")["jobs"]["relectura"]
+    job = leer("relectura-pscp.yml")["jobs"]["relectura"]
     assert job["timeout-minutes"] < cada_h * 60
 
 
@@ -202,11 +197,15 @@ def test_la_relectura_de_pscp_no_se_cede_el_turno_a_si_misma(
     assert not reprocesos.ingesta_a_la_espera()
 
 
-def test_cada_carril_tiene_quien_lo_corra() -> None:
+def test_cada_carril_tiene_quien_lo_corra(workflow) -> None:
     """Un reproceso en un carril que nadie lanza se quedaría pendiente para siempre."""
+
+    def ordenes(job: dict[str, Any]) -> str:
+        return "\n".join(str(s.get("run", "")) for s in job["steps"])
+
     assert {r.carril for r in reprocesos.REPROCESOS} == {"noche", "mes", "sabado"}
-    assert "--carril sabado" in (_WORKFLOWS / "relectura-pscp.yml").read_text(encoding="utf-8")
-    assert "-m scheduler.dlq_retry" in (_WORKFLOWS / "reprocesos.yml").read_text(encoding="utf-8")
+    assert "--carril sabado" in ordenes(leer("relectura-pscp.yml")["jobs"]["relectura"])
+    assert "-m scheduler.dlq_retry" in ordenes(workflow["jobs"]["reprocesos"])
 
 
 def test_los_nombres_citables_son_reprocesos() -> None:
@@ -215,7 +214,9 @@ def test_los_nombres_citables_son_reprocesos() -> None:
     assert set(reprocesos.protegidas()) <= set(REPARACIONES)
 
 
-def test_sumar_meses() -> None:
-    assert reprocesos.mes_mas("2025-12", 1) == "2026-01"
-    assert reprocesos.mes_mas("2026-01", -1) == "2025-12"
-    assert reprocesos.mes_mas("2026-03", -6) == "2025-09"
+@pytest.mark.parametrize(
+    ("mes", "suma", "esperado"),
+    [("2025-12", 1, "2026-01"), ("2026-01", -1, "2025-12"), ("2026-03", -6, "2025-09")],
+)
+def test_sumar_meses(mes: str, suma: int, esperado: str) -> None:
+    assert reprocesos.mes_mas(mes, suma) == esperado

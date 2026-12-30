@@ -45,7 +45,6 @@ Este módulo **no decide ni cambia nada**: no activa versiones, no escribe en
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -61,50 +60,27 @@ Z_MINIMO = 2.0
 MIN_PARES = 30
 
 
-def _ajustar_p50(
-    train: list[FilaDataset], halflife: float
-) -> Callable[[list[FilaDataset]], list[float]]:
-    """Ajusta un único regresor cuantílico p50 con los hiperparámetros base.
+def _predecir_p50(
+    train: list[FilaDataset], filas: list[FilaDataset], halflife: float
+) -> list[float]:
+    """p50 de ``filas`` con un único regresor de hiperparámetros base sobre ``train``.
 
-    Devuelve un predictor ``filas -> list[float]``. Reutiliza la codificación,
-    el descarte de columnas sin cobertura y el peso por recencia de
-    ``services.ml.baja_model``: el backtest tiene que medir el mismo modelo que
-    ``entrenar`` produciría, no una variante escrita aparte.
+    Reutiliza la codificación, el descarte de columnas sin cobertura y el peso
+    por recencia de ``services.ml.baja_model``: el backtest tiene que medir el
+    mismo modelo que ``entrenar`` produciría, no una variante escrita aparte.
     """
     import numpy as np
 
-    from services.ml.baja_model import (
-        _BAJA_MAX,
-        _HIPER_BASE,
-        _aplicar_mascara,
-        _codificar,
-        _columnas_observadas,
-        _filtrar,
-        _fit_quantil,
-        _pesos_recencia,
-        _y_de,
-    )
+    from services.ml.baja_model import _BAJA_MAX, _HIPER_BASE, _codificar_fold, _fit_quantil
 
-    X_completa, categorias = _codificar(train)
-    mascara, _ = _columnas_observadas(X_completa)
-    cat_mask = _filtrar([c in CATEGORICAL_COLUMNS for c in FEATURE_COLUMNS], mascara)
+    if not filas:
+        return []
+    cat_mask = [c in CATEGORICAL_COLUMNS for c in FEATURE_COLUMNS]
+    fold = _codificar_fold(train, filas, cat_mask, halflife)
     modelo = _fit_quantil(
-        0.50,
-        _aplicar_mascara(X_completa, mascara),
-        _y_de(train),
-        _pesos_recencia(train, halflife),
-        cat_mask,
-        dict(_HIPER_BASE),
+        0.50, fold.X_train, fold.y_train, fold.pesos_train, fold.cat_mask, _HIPER_BASE
     )
-
-    def predecir(filas: list[FilaDataset]) -> list[float]:
-        if not filas:
-            return []
-        X, _ = _codificar(filas, categorias)
-        crudo = modelo.predict(_aplicar_mascara(X, mascara))
-        return [float(v) for v in np.clip(crudo, 0.0, _BAJA_MAX)]
-
-    return predecir
+    return [float(v) for v in np.clip(modelo.predict(fold.X_valid), 0.0, _BAJA_MAX)]
 
 
 def comparar_sobre_pares(
@@ -130,33 +106,23 @@ def comparar_sobre_pares(
             "min_train": MIN_TRAIN_SAMPLES,
         }
 
-    predecir_exp = _ajustar_p50(train_expediente, halflife)
-    predecir_lote = _ajustar_p50(train_lote, halflife)
-
     p50_expediente = dict(
         zip(
             (f.licitacion_id for f in eval_expediente),
-            predecir_exp(eval_expediente),
+            _predecir_p50(train_expediente, eval_expediente, halflife),
             strict=True,
         )
     )
     evaluables = [f for f in eval_lote if f.licitacion_id in p50_expediente]
-    p50_lote = predecir_lote(evaluables)
-
-    todos = _metricas(
-        [
-            (float(f.baja or 0.0), p50_expediente[f.licitacion_id], p)
-            for f, p in zip(evaluables, p50_lote, strict=True)
-        ]
-    )
+    pares = [
+        (float(f.baja or 0.0), p50_expediente[f.licitacion_id], p)
+        for f, p in zip(evaluables, _predecir_p50(train_lote, evaluables, halflife), strict=True)
+    ]
+    todos = _metricas(pares)
     # El subconjunto donde las dos granularidades pueden diferir de verdad:
     # en un expediente de lote único el lote ES el expediente.
     multilote = _metricas(
-        [
-            (float(f.baja or 0.0), p50_expediente[f.licitacion_id], p)
-            for f, p in zip(evaluables, p50_lote, strict=True)
-            if f.lote_numero is not None
-        ]
+        [par for f, par in zip(evaluables, pares, strict=True) if f.lote_numero is not None]
     )
     return {
         "status": "ok",
@@ -236,8 +202,8 @@ def backtest_mae_p50_por_lote(*, hasta: str | None = None, valid_meses: int = 6)
         # Mismo filtro que `entrenar`: una baja negativa no se puede predecir.
         return [f for f in validas if (f.baja or 0.0) >= 0.0]
 
-    expediente = _preparar(construir_dataset_baja(hasta=hasta)[0])
-    lote = _preparar(construir_dataset_baja(hasta=hasta, por_lote=True)[0])
+    expediente = _preparar(construir_dataset_baja(hasta=hasta))
+    lote = _preparar(construir_dataset_baja(hasta=hasta, por_lote=True))
     if not expediente or not lote:
         return {"status": "sin_datos", "n_expediente": len(expediente), "n_lote": len(lote)}
 

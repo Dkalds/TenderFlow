@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ERROR_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import { type SimulacionPrecio, useSimuladorPrecio } from "@/hooks/use-simulador-precio";
@@ -225,12 +225,8 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
             <caption className="sr-only">Puntos de precio por baja de referencia</caption>
             <thead>
               <tr className="border-divider border-b text-left">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Baja
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Puntos de precio
-                </th>
+                <Th className="py-1.5">Baja</Th>
+                <Th className="py-1.5">Puntos de precio</Th>
                 <th scope="col" className="py-1.5">
                   <span className="sr-only">Temeridad</span>
                 </th>
@@ -362,13 +358,13 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 Calculando…
               </p>
             ) : propio.data ? (
-              propio.data.sin_calculo ? (
-                <div className="space-y-1">
-                  {propio.isPlaceholderData && (
-                    <p role="status" className="text-tf-meta text-muted-foreground">
-                      Calculando… (resultado de la simulación anterior)
-                    </p>
-                  )}
+              <div className="space-y-1">
+                {propio.isPlaceholderData && (
+                  <p role="status" className="text-tf-meta text-muted-foreground">
+                    Calculando… (resultado de la simulación anterior)
+                  </p>
+                )}
+                {propio.data.sin_calculo ? (
                   <div
                     aria-busy={propio.isPlaceholderData || undefined}
                     className={cn(propio.isPlaceholderData && "opacity-50")}
@@ -379,14 +375,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       hint={MOTIVOS_SIN_CALCULO[propio.data.sin_calculo]}
                     />
                   </div>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {propio.isPlaceholderData && (
-                    <p role="status" className="text-tf-meta text-muted-foreground">
-                      Calculando… (resultado de la simulación anterior)
-                    </p>
-                  )}
+                ) : (
                   <p
                     aria-live="polite"
                     aria-busy={propio.isPlaceholderData || undefined}
@@ -410,8 +399,8 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       )}
                     {propio.data.hueco_vs_referencia != null && <Hueco hueco={propio.data.hueco_vs_referencia} />}
                   </p>
-                </div>
-              )
+                )}
+              </div>
             ) : null)}
         </>
       )}

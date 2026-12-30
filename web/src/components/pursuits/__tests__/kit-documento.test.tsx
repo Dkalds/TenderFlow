@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import type { DocumentoKit, TipoPlantilla } from "@/hooks/use-documento-kit";
 import { respuestaDeContrato } from "@/test/contrato";
+import { conProveedores } from "@/test/proveedores";
+import { respuesta, servir } from "@/test/respuesta-api";
 
-const h = vi.hoisted(() => ({ descargarBlob: vi.fn() }));
-vi.mock("@/lib/export", () => ({ descargarBlob: h.descargarBlob }));
+const descargarBlob = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/export", () => ({ descargarBlob }));
 vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
   PaginaPliegoDialog: ({ cita }: { cita: { page_number: number } | null }) =>
     cita ? <p>página abierta {cita.page_number}</p> : null,
@@ -21,22 +21,15 @@ const ORGANIZACION = { ...respuestaDeContrato("/api/v1/organizations")[0], id: 1
 /** Monta el documento ya abierto y devuelve las URL pedidas de sus rutas. */
 function abrir(documento: DocumentoKit | null, plantilla: TipoPlantilla = "declaracion_responsable") {
   const urls: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((...call: unknown[]) => {
-      const url = callUrl(call);
-      if (url.includes("/organizations")) return Promise.resolve(jsonResponse([ORGANIZACION]));
-      urls.push(url);
-      if (documento == null) return Promise.resolve(jsonResponse({ detail: "no" }, 404));
-      return Promise.resolve(url.includes(".docx") ? new Response("docx") : jsonResponse(documento));
-    }),
-  );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <KitDocumento pursuitId={4} licitacionId="LIC-1" plantilla={plantilla} nombre="Anexo II" />
-    </QueryClientProvider>,
-  );
+  servir((url) => {
+    if (url.includes("/organizations")) return [ORGANIZACION];
+    urls.push(url);
+    if (documento == null) return respuesta(404, { detail: "no" });
+    return url.includes(".docx") ? new Response("docx") : documento;
+  });
+  render(<KitDocumento pursuitId={4} licitacionId="LIC-1" plantilla={plantilla} nombre="Anexo II" />, {
+    wrapper: conProveedores(),
+  });
   expect(urls).toEqual([]);
   const boton = screen.getByRole("button", { name: "Preparar Anexo II en Word" });
   expect(boton).toHaveAttribute("aria-expanded", "false");
@@ -44,17 +37,11 @@ function abrir(documento: DocumentoKit | null, plantilla: TipoPlantilla = "decla
   return urls;
 }
 
-beforeEach(() => {
-  h.descargarBlob.mockReset();
-  useOrganizationStore.setState({ activeOrganizationId: 1 });
-});
-afterEach(() => {
-  useOrganizationStore.setState({ activeOrganizationId: null });
-  vi.unstubAllGlobals();
-});
+beforeEach(() => useOrganizationStore.setState({ activeOrganizationId: 1 }));
+afterEach(() => useOrganizationStore.setState({ activeOrganizationId: null }));
 
 describe("KitDocumento", () => {
-  it("dice qué falta y dónde se arregla antes de descargar", async () => {
+  it("dice qué falta y dónde se arregla, y abre la página del modelo que trae el pliego", async () => {
     abrir(DOCUMENTO);
     expect(await screen.findByText("Qué falta (3)")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Datos y capacidad de tu organización" })).toHaveAttribute(
@@ -65,11 +52,8 @@ describe("KitDocumento", () => {
     expect(screen.getByText("DNI de quien firma")).toBeInTheDocument();
     expect(screen.queryByText("En esta oportunidad")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Tipo de IVA (%)")).not.toBeInTheDocument();
-  });
 
-  it("si el pliego trae su modelo lo dice y abre su página", async () => {
-    abrir(DOCUMENTO);
-    expect(await screen.findByText("El pliego trae su propio modelo: usa ese")).toBeInTheDocument();
+    expect(screen.getByText("El pliego trae su propio modelo: usa ese")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ver la cita de ANEXO II.*página 31/ }));
     expect(screen.getByText("página abierta 31")).toBeInTheDocument();
   });
@@ -89,17 +73,18 @@ describe("KitDocumento", () => {
   it("la oferta económica se descarga con el IVA escrito, y uno imposible no se manda", async () => {
     const urls = abrir({ ...DOCUMENTO, plantilla: "oferta_economica" }, "oferta_economica");
     const iva = await screen.findByLabelText("Tipo de IVA (%)");
+    const descargar = screen.getByRole("button", { name: "Descargar Word" });
     expect(screen.getByText(/El precio sale de tu oferta prevista, sin IVA/)).toBeInTheDocument();
 
     fireEvent.change(iva, { target: { value: "210" } });
     expect(screen.getByText(/Escribe un porcentaje entre 0 y 100/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Descargar Word" })).toBeDisabled();
+    expect(descargar).toBeDisabled();
 
     fireEvent.change(iva, { target: { value: "5,5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Descargar Word" }));
-    await waitFor(() => expect(h.descargarBlob).toHaveBeenCalled());
-    expect(h.descargarBlob.mock.calls[0][0]).toBe("oferta-economica-oportunidad-4.docx");
-    const descarga = urls.find((url) => url.includes(".docx"))!;
+    fireEvent.click(descargar);
+    await waitFor(() => expect(descargarBlob).toHaveBeenCalled());
+    expect(descargarBlob.mock.calls[0][0]).toBe("oferta-economica-oportunidad-4.docx");
+    const descarga = urls.find((url) => url.includes(".docx"));
     expect(descarga).toContain("/kit/documentos/oferta_economica.docx?");
     expect(descarga).toContain("iva_pct=5.5");
     expect(descarga).toContain("organization_id=1");

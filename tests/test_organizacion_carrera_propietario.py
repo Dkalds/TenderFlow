@@ -19,7 +19,7 @@ import pytest
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
-from db.users import create_user
+from tests.usuarios import crear_usuario
 
 
 class Equipo(NamedTuple):
@@ -29,18 +29,11 @@ class Equipo(NamedTuple):
     socio: int
 
 
-def _usuario(nombre: str) -> int:
-    return create_user(
-        email=f"{nombre}@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name=nombre,
-    )
-
-
 @pytest.fixture()
 def equipo(tmp_db) -> Equipo:
     repo = OrganizationRepository()
-    propietaria, socio = _usuario("propietaria"), _usuario("socio")
+    propietaria = crear_usuario("propietaria@example.test")
+    socio = crear_usuario("socio@example.test")
     org = int(repo.create_organization("Equipo con carrera", propietaria)["id"])
     repo.add_membership(org, socio, "admin")
     return Equipo(repo, org, propietaria, socio)
@@ -171,7 +164,7 @@ def test_un_traspaso_que_falla_a_medias_no_deja_dos_propietarios(
 
 
 def test_quien_ya_traspaso_no_traspasa_otra_vez(equipo: Equipo) -> None:
-    tercera = _usuario("tercera")
+    tercera = crear_usuario("tercera@example.test")
     equipo.repo.add_membership(equipo.org, tercera, "admin")
     assert equipo.repo.traspasar_propiedad(
         equipo.org, de_user_id=equipo.propietaria, a_user_id=equipo.socio

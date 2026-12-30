@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, TypeAdapter
@@ -11,10 +11,6 @@ from pydantic import BaseModel, Field, TypeAdapter
 from db.repositories.source_health import SourceHealthRepository
 from services.precalculo import Precalculo
 from shared.dates import instante_utc as _parse_datetime
-
-#: Referencia original para detectar si un test parchea ``latency_samples``
-#: en lugar de ``latency_summary``.
-_DEFAULT_LATENCY_SAMPLES = SourceHealthRepository.latency_samples
 
 #: Cuánto tarda en detectarse lo de cada fuente: ordena la tabla entera (2,0 s
 #: en producción, 2026-12-25) y solo cambia con la ingesta. El estado de cada
@@ -113,34 +109,6 @@ def fuentes_paradas() -> list[FuenteParada]:
                 FuenteParada(nombre=registro.nombre.split(" — ")[0], ultimo_dato=ultimo.isoformat())
             )
     return paradas
-
-
-def _agregar_muestras_latencia(
-    samples: Sequence[Mapping[str, object]],
-) -> dict[str, tuple[int, int]]:
-    """Agrega ``(en_24h, total)`` por fuente a partir de muestras crudas."""
-    en_24h: dict[str, int] = {}
-    totales: dict[str, int] = {}
-    for sample in samples:
-        source_ts = _parse_datetime(sample.get("fecha_actualizacion_fuente"))
-        ingested_ts = _parse_datetime(sample.get("fecha_extraccion"))
-        if source_ts is None or ingested_ts is None:
-            continue
-        latency_hours = (ingested_ts - source_ts).total_seconds() / 3600
-        if latency_hours < 0:
-            continue
-        fuente = str(sample.get("fuente") or "unknown")
-        totales[fuente] = totales.get(fuente, 0) + 1
-        if latency_hours <= 24:
-            en_24h[fuente] = en_24h.get(fuente, 0) + 1
-    return {fuente: (en_24h.get(fuente, 0), total) for fuente, total in totales.items()}
-
-
-def _resumen_latencia(repo: SourceHealthRepository) -> dict[str, tuple[int, int]]:
-    """Usa el agregado en SQL salvo si un test parcheó ``latency_samples``."""
-    if type(repo).latency_samples is not _DEFAULT_LATENCY_SAMPLES:
-        return _agregar_muestras_latencia(repo.latency_samples())
-    return LATENCIA.obtener()
 
 
 def _evaluar_estado_y_aviso(
@@ -264,9 +232,8 @@ def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshne
     """
     from shared.fuentes import REGISTERED_SOURCES_BY_ID
 
-    repo = SourceHealthRepository()
-    rows = repo.list_health()
-    resumen_latencia = _resumen_latencia(repo)
+    rows = SourceHealthRepository().list_health()
+    resumen_latencia = LATENCIA.obtener()
     max_lag_por_fuente = {
         fuente_id: float(reg.max_lag_hours) for fuente_id, reg in REGISTERED_SOURCES_BY_ID.items()
     }

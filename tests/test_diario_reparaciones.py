@@ -16,15 +16,11 @@ from db.diario_reparaciones import Deshecho, activar, cambios, deshacer
 from db.empresas import add_alias, create_empresa, enqueue_review
 from db.retention import purgar_por_fecha
 from db.upsert import Licitacion, upsert_licitaciones
+from tests.empresas_comun import filas
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
 CORRIDA = "prueba:v1"
-
-
-def filas(sql: str, *parametros: object) -> list[tuple[Any, ...]]:
-    with connect() as c:
-        return [tuple(f) for f in c.execute(sql, parametros).fetchall()]
 
 
 def renombrar(conn: _PgConnAdapter, empresa_id: int, nombre: str) -> None:

@@ -13,8 +13,7 @@ from typing import Any, SupportsInt, get_args
 from db.database import now_utc_iso
 from db.repositories.pursuits import PursuitRow
 from services.organizations import require_active_member
-from shared.dates import hoy_peninsular
-from shared.dates import instante_utc as _parse_iso_datetime
+from shared.dates import hoy_peninsular, instante_utc
 from shared.dto import PursuitOutcomeReasonCode
 
 _TRANSITIONS: dict[str, frozenset[str]] = {
@@ -196,7 +195,7 @@ _FECHAS_REALES = {"fecha_presentacion": "submitted_at", "fecha_cierre": "closed_
 
 def _dia(instante: object) -> date | None:
     """Día peninsular de un instante guardado, que es el que se ve en la ficha."""
-    momento = _parse_iso_datetime(instante)
+    momento = instante_utc(instante)
     return hoy_peninsular(momento) if momento is not None else None
 
 

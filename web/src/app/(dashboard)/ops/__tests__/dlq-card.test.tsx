@@ -1,20 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-
-/**
- * DLQ accionable (RFC ux-calidad-datos #4): la tarjeta lista lo que falló y
- * reencola una entrada sólo tras confirmar, contra el endpoint de admin. Antes
- * el botón respondía «Funcionalidad en desarrollo».
- *
- * Y descarta: en producción 38 de las 53 entradas sin resolver eran errores de
- * esquema de una versión que ya no existe, que un reintento no arregla. Sin
- * una salida, la cola no podía vaciarse y su aviso no se apagaba nunca.
- */
-
+import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { respuesta } from "@/test/respuesta-api";
 import { DlqCard } from "../_components/ejecuciones/dlq-card";
+import { escrituras, montarOps } from "./montar-ops";
 
 const LISTADO = {
   estado: "abiertas",
@@ -36,68 +24,41 @@ const LISTADO = {
   ],
 };
 
-function montar(listado: unknown = LISTADO, status = 200) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    if (callMethod(call) === "POST") {
-      return Promise.resolve(
-        callUrl(call).endsWith("/descartar")
-          ? jsonResponse({ id: 7, estado_previo: "abierta", descartada: true, detalle: "Descartada" })
-          : jsonResponse({ id: 7, estado_previo: "abierta", reencolada: true, detalle: "Reencolada" }),
-      );
-    }
-    return Promise.resolve(jsonResponse(listado, status));
+const montar = () =>
+  montarOps(<DlqCard />, (url, metodo) => {
+    if (metodo !== "POST") return LISTADO;
+    const hecho = url.endsWith("/descartar") ? { descartada: true } : { reencolada: true };
+    return { id: 7, estado_previo: "abierta", detalle: "Hecho", ...hecho };
   });
-  vi.stubGlobal("fetch", fetchMock);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <DlqCard />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-  return fetchMock;
-}
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const boton = (name: RegExp | string) => screen.getByRole("button", { name });
 
 describe("DlqCard", () => {
-  it("lista las entradas y cuenta las abiertas del resumen", async () => {
+  it("lista las entradas y dice de qué está hecha la cola, agotadas incluidas", async () => {
     montar();
     expect(await screen.findByText("placsp")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText(/read timeout/)).toBeInTheDocument();
+
+    const resumen = screen.getByRole("list", { name: "Entradas sin resolver por tipo de error" });
+    expect(resumen).toHaveTextContent("UndefinedColumn");
+    expect(resumen).toHaveTextContent("36");
+    // Las agotadas no salen en «abiertas», pero siguen en la cola.
+    expect(boton(/Agotadas\s*34/)).toBeInTheDocument();
+    expect(boton(/Abiertas\s*3/)).toBeInTheDocument();
   });
 
-  it("reencola sólo después de confirmar, con POST al endpoint de admin", async () => {
+  it.each([
+    [/Reencolar la entrada 7/, /Confirmar reencolado de la entrada 7/, "/api/v1/admin/dlq/7/reintentar"],
+    [/Descartar la entrada 7/, /Confirmar descarte de la entrada 7/, "/api/v1/admin/dlq/7/descartar"],
+  ])("%s solo escribe después de confirmar", async (accion, confirmacion, ruta) => {
     const fetchMock = montar();
-    const boton = await screen.findByRole("button", { name: /Reencolar la entrada 7/ });
 
-    fireEvent.click(boton);
-    expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: accion }));
+    expect(escrituras(fetchMock)).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Confirmar reencolado de la entrada 7/ }));
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find((c) => callMethod(c) === "POST");
-      expect(post && callUrl(post)).toBe("/api/v1/admin/dlq/7/reintentar");
-    });
-  });
-
-  it("descarta sólo después de confirmar, con POST al endpoint de descarte", async () => {
-    const fetchMock = montar();
-    const boton = await screen.findByRole("button", { name: /Descartar la entrada 7/ });
-
-    fireEvent.click(boton);
-    expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
-
-    fireEvent.click(screen.getByRole("button", { name: /Confirmar descarte de la entrada 7/ }));
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find((c) => callMethod(c) === "POST");
-      expect(post && callUrl(post)).toBe("/api/v1/admin/dlq/7/descartar");
-    });
+    fireEvent.click(boton(confirmacion));
+    await waitFor(() => expect(escrituras(fetchMock)[0]?.slice(0, 2)).toEqual(["POST", ruta]));
   });
 
   it("mientras se confirma una acción no se ofrece la otra", async () => {
@@ -106,27 +67,16 @@ describe("DlqCard", () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: /Reencolar la entrada 7/ }));
 
-    expect(screen.getByRole("button", { name: /Confirmar reencolado de la entrada 7/ })).toBeInTheDocument();
+    expect(boton(/Confirmar reencolado de la entrada 7/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Descartar la entrada 7/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.getByRole("button", { name: /Reencolar la entrada 7/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Descartar la entrada 7/ })).toBeInTheDocument();
-  });
-
-  it("dice de qué está hecha la cola, agotadas incluidas", async () => {
-    montar();
-
-    const resumen = await screen.findByRole("list", { name: "Entradas sin resolver por tipo de error" });
-    expect(resumen).toHaveTextContent("UndefinedColumn");
-    expect(resumen).toHaveTextContent("36");
-    // Las agotadas no salen en «abiertas», pero siguen en la cola.
-    expect(screen.getByRole("button", { name: /Agotadas\s*34/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Abiertas\s*3/ })).toBeInTheDocument();
+    fireEvent.click(boton("Cancelar"));
+    expect(boton(/Reencolar la entrada 7/)).toBeInTheDocument();
+    expect(boton(/Descartar la entrada 7/)).toBeInTheDocument();
   });
 
   it("sin permisos de admin lo dice en vez de enseñar un error crudo", async () => {
-    montar({ detail: "Admin required." }, 403);
+    montarOps(<DlqCard />, () => respuesta(403, { detail: "Admin required." }));
     expect(await screen.findByText("Sólo los administradores pueden ver y reencolar la DLQ.")).toBeInTheDocument();
   });
 });

@@ -1,21 +1,22 @@
-"""Caducidad de la documentación acreditativa: el juicio puro (sin BD).
+"""Caducidad de la documentación acreditativa, sin BD (``services/documentacion_caducidad.py``).
 
-``services/documentacion_caducidad.py`` decide, para un documento declarado en
-el perfil de capacidad, en qué estado está, qué umbral de aviso ha cruzado y
-con qué texto se avisa. Se prueba entero sin base de datos: el mismo juicio
-sirve a la pestaña Organización y al paso del cierre que avisa.
+El mismo juicio sirve a la pestaña Organización y al paso del cierre que avisa.
 """
 
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
+from scheduler import pipeline_pasos_impl
+from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_DEPS, step_tier
+from services import documentacion_caducidad
 from services.documentacion_caducidad import (
-    UMBRALES_DIAS,
     categoria_de,
     clave_documento,
+    emitir_avisos_de_caducidad,
     estado_de,
     texto_aviso,
     umbral_cruzado,
@@ -30,63 +31,48 @@ def _en(dias: int) -> date:
     return HOY + timedelta(days=dias)
 
 
-def test_los_umbrales_son_los_del_producto():
-    """60, 30 y 7 días antes, y al caducar (0)."""
-    assert UMBRALES_DIAS == (60, 30, 7, 0)
-
-
 @pytest.mark.parametrize(
-    ("vigente_hasta", "umbral"),
+    ("dias", "umbral", "estado"),
     [
-        (None, None),
-        (_en(61), None),
-        (_en(60), 60),
-        (_en(31), 60),
-        (_en(30), 30),
-        (_en(8), 30),
-        (_en(7), 7),
+        (None, None, "sin_caducidad"),
+        (61, None, "vigente"),
+        (60, 60, "caduca_pronto"),
+        (31, 60, "caduca_pronto"),
+        (30, 30, "caduca_pronto"),
+        (8, 30, "caduca_pronto"),
+        (7, 7, "caduca_pronto"),
         # El último día de vigencia todavía vale: no ha caducado.
-        (_en(0), 7),
-        (_en(-1), 0),
-        (_en(-400), 0),
+        (0, 7, "caduca_pronto"),
+        (-1, 0, "caducado"),
+        (-400, 0, "caducado"),
     ],
 )
-def test_umbral_cruzado_es_el_mas_cercano(vigente_hasta, umbral):
+def test_umbral_mas_cercano_y_estado(dias, umbral, estado):
     """Solo el umbral más próximo: una pasada que llega tarde no avisa tres veces."""
+    vigente_hasta = None if dias is None else _en(dias)
     assert umbral_cruzado(vigente_hasta, HOY) == umbral
-
-
-@pytest.mark.parametrize(
-    ("vigente_hasta", "estado", "dias"),
-    [
-        (None, "sin_caducidad", None),
-        (_en(61), "vigente", 61),
-        (_en(60), "caduca_pronto", 60),
-        (_en(0), "caduca_pronto", 0),
-        (_en(-1), "caducado", -1),
-    ],
-)
-def test_estado_y_dias_restantes(vigente_hasta, estado, dias):
     assert estado_de(vigente_hasta, HOY) == (estado, dias)
 
 
-def test_categoria_tecnica_o_administrativa():
-    assert categoria_de("certificacion_tecnica") == "tecnica"
-    for tipo in (
-        "corriente_aeat",
-        "corriente_seguridad_social",
-        "rolece",
-        "clasificacion_empresarial",
-    ):
-        assert categoria_de(tipo) == "administrativa"
+@pytest.mark.parametrize(
+    ("tipo", "categoria"),
+    [
+        ("certificacion_tecnica", "tecnica"),
+        ("corriente_aeat", "administrativa"),
+        ("corriente_seguridad_social", "administrativa"),
+        ("rolece", "administrativa"),
+        ("clasificacion_empresarial", "administrativa"),
+    ],
+)
+def test_categoria_tecnica_o_administrativa(tipo, categoria):
+    assert categoria_de(tipo) == categoria
 
 
 def test_la_clave_del_documento_no_depende_de_mayusculas_ni_espacios():
     """El PUT reemplaza el perfil entero: la fila cambia de id, el documento no."""
-    a = clave_documento("certificacion_tecnica", "  ISO/IEC  27001 ")
-    b = clave_documento("certificacion_tecnica", "iso/iec 27001")
-    assert a == b
-    assert a != clave_documento("corriente_aeat", "iso/iec 27001")
+    clave = clave_documento("certificacion_tecnica", "iso/iec 27001")
+    assert clave_documento("certificacion_tecnica", "  ISO/IEC  27001 ") == clave
+    assert clave_documento("corriente_aeat", "iso/iec 27001") != clave
 
 
 @pytest.mark.parametrize(
@@ -101,27 +87,22 @@ def test_texto_del_aviso(dias, titulo):
 
 
 def test_vigencias_ordenadas_por_la_proxima_caducidad():
-    """Lo caducado primero (lo más urgente), después por fecha, y lo que no
-    declara caducidad al final: no tiene fecha con la que competir."""
+    """Lo caducado primero y lo que no declara caducidad al final."""
+    seguridad_social = "corriente_seguridad_social"
     declarados = [
         OrganizationCertification(nombre="ISO 9001", vigente_hasta=_en(200)),
         OrganizationCertification(nombre="ROLECE", tipo="rolece", vigente_hasta=None),
         OrganizationCertification(nombre="AEAT", tipo="corriente_aeat", vigente_hasta=_en(20)),
-        OrganizationCertification(
-            nombre="Seguridad Social", tipo="corriente_seguridad_social", vigente_hasta=_en(-2)
-        ),
+        OrganizationCertification(nombre="SS", tipo=seguridad_social, vigente_hasta=_en(-2)),
     ]
 
-    filas = vigencias(declarados, HOY)
-
-    assert [f.nombre for f in filas] == ["Seguridad Social", "AEAT", "ISO 9001", "ROLECE"]
-    assert [f.estado for f in filas] == ["caducado", "caduca_pronto", "vigente", "sin_caducidad"]
-    assert [f.dias_restantes for f in filas] == [-2, 20, 200, None]
-    assert [f.categoria for f in filas] == [
-        "administrativa",
-        "administrativa",
-        "tecnica",
-        "administrativa",
+    assert [
+        (f.nombre, f.estado, f.dias_restantes, f.categoria) for f in vigencias(declarados, HOY)
+    ] == [
+        ("SS", "caducado", -2, "administrativa"),
+        ("AEAT", "caduca_pronto", 20, "administrativa"),
+        ("ISO 9001", "vigente", 200, "tecnica"),
+        ("ROLECE", "sin_caducidad", None, "administrativa"),
     ]
 
 
@@ -131,33 +112,20 @@ def test_un_documento_administrativo_no_se_acredita_por_una_persona():
         OrganizationCertification(nombre="AEAT", tipo="corriente_aeat", ambito="team")
 
 
-def test_lo_guardado_antes_de_v147_es_certificacion_tecnica():
-    """Retrocompatible: una fila sin tipo valida y se lee como certificación técnica."""
+def test_una_fila_guardada_sin_tipo_es_certificacion_tecnica():
     antigua = OrganizationCertification.model_validate({"nombre": "ENS", "ambito": "company"})
     assert antigua.tipo == "certificacion_tecnica"
 
 
-# ── Paso del cierre (ADR-012) ───────────────────────────────────────────────
-
-
 def test_el_paso_diario_va_antes_del_reparto_y_es_advisory():
-    """Antes de `event_dispatch` para que el aviso salga en la misma pasada.
-
-    Advisory: los avisos tienen semanas de margen y la ventana es diaria; un
-    fallo lo recupera la pasada siguiente y no puede tumbar la ingesta.
-    """
-    from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_DEPS, step_tier
-
+    """Antes de `event_dispatch` para que el aviso salga en la misma pasada; un fallo
+    lo recupera la siguiente y no puede tumbar la ingesta."""
     assert CANONICAL_STEPS.index("documentacion_avisos") < CANONICAL_STEPS.index("event_dispatch")
     assert step_tier("documentacion_avisos") == "advisory"
     assert "documentacion_avisos" not in STEP_DEPS
 
 
 def test_el_paso_corre_una_vez_al_dia(monkeypatch):
-    """Cadencia propia: la pasada corre cada cuatro horas, el aviso es diario."""
-    import scheduler.pipeline_pasos_impl as pipeline
-    from services import documentacion_caducidad
-
     ventanas: list[tuple[str, int]] = []
     llamadas: list[str] = []
 
@@ -166,14 +134,14 @@ def test_el_paso_corre_una_vez_al_dia(monkeypatch):
         fn()
         return "ok"
 
-    monkeypatch.setattr(pipeline, "_run_periodic", _periodico)
+    monkeypatch.setattr(pipeline_pasos_impl, "_run_periodic", _periodico)
     monkeypatch.setattr(
         documentacion_caducidad,
         "emitir_avisos_de_caducidad",
         lambda: llamadas.append("emitir") or 3,
     )
 
-    assert pipeline._run_documentacion_avisos() == "ok"
+    assert pipeline_pasos_impl._run_documentacion_avisos() == "ok"
     assert ventanas == [("documentacion_avisos", 24 * 60 * 60)]
     assert llamadas == ["emitir"]
 
@@ -182,20 +150,15 @@ def test_el_paso_corre_una_vez_al_dia(monkeypatch):
 
 
 @pytest.fixture
-def outbox(monkeypatch):
+def outbox(monkeypatch) -> dict[str, Any]:
     """Documentos y miembros de mentira, y un outbox en memoria."""
-    import db.events as eventos
-    from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
-    from db.repositories.organizations import OrganizationRepository
-
-    estado: dict = {"documentos": [], "miembros": {}, "eventos": []}
+    estado: dict[str, Any] = {"documentos": [], "miembros": {}, "eventos": []}
 
     def append(event_type, aggregate_id, aggregate_type, payload, *, organization_id=None):
         estado["eventos"].append(
             {
                 "event_type": event_type,
-                "aggregate_type": aggregate_type,
-                "aggregate_id": aggregate_id,
+                "aggregate": (aggregate_type, aggregate_id),
                 "payload": payload,
                 "organization_id": organization_id,
             }
@@ -205,36 +168,42 @@ def outbox(monkeypatch):
         return [
             e
             for e in estado["eventos"]
-            if (e["aggregate_type"], e["aggregate_id"]) == (aggregate_type, aggregate_id)
+            if e["aggregate"] == (aggregate_type, aggregate_id)
             and event_type in (None, e["event_type"])
         ]
 
-    monkeypatch.setattr(eventos, "append_domain_event", append)
-    monkeypatch.setattr(eventos, "get_events", get)
+    monkeypatch.setattr("db.events.append_domain_event", append)
+    monkeypatch.setattr("db.events.get_events", get)
     monkeypatch.setattr(
-        OrganizationCapabilitiesRepository,
+        "db.repositories.organization_capabilities.OrganizationCapabilitiesRepository."
         "documentos_que_caducan_hasta",
         lambda _self, _hasta: estado["documentos"],
     )
     monkeypatch.setattr(
-        OrganizationRepository,
-        "list_members",
+        "db.repositories.organizations.OrganizationRepository.list_members",
         lambda _self, org: estado["miembros"].get(org, []),
     )
     return estado
 
 
-def _owner(user_id: int) -> dict:
-    return {"user_id": user_id, "status": "active", "role": "owner"}
+def _miembro(user_id: int, role: str = "owner") -> dict:
+    return {"user_id": user_id, "status": "active", "role": role}
+
+
+def _documento(org: int, nombre: str, vigente_hasta: object, tipo: str | None = None) -> dict:
+    return {
+        "organization_id": org,
+        "nombre": nombre,
+        "tipo": tipo,
+        "vigente_hasta": vigente_hasta,
+    }
 
 
 def test_dos_documentos_de_la_misma_organizacion_y_fecha_avisan_cada_uno(outbox):
-    from services.documentacion_caducidad import emitir_avisos_de_caducidad
-
-    outbox["miembros"] = {1: [_owner(5)]}
+    outbox["miembros"] = {1: [_miembro(5)]}
     outbox["documentos"] = [
-        {"organization_id": 1, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(20)},
-        {"organization_id": 1, "nombre": "ROLECE", "tipo": "rolece", "vigente_hasta": _en(20)},
+        _documento(1, "ISO 9001", _en(20)),
+        _documento(1, "ROLECE", _en(20), "rolece"),
     ]
 
     assert emitir_avisos_de_caducidad(HOY) == 2
@@ -246,43 +215,29 @@ def test_dos_documentos_de_la_misma_organizacion_y_fecha_avisan_cada_uno(outbox)
     assert (primero["tipo"], primero["categoria"]) == ("certificacion_tecnica", "tecnica")
     assert primero["seguidores"] == [{"user_id": 5, "organization_id": 1}]
     # El agregado ya está escrito en producción: cambiarlo reenvía todos los avisos.
-    assert {e["aggregate_type"] for e in outbox["eventos"]} == {"documento_organizacion"}
+    assert {e["aggregate"][0] for e in outbox["eventos"]} == {"documento_organizacion"}
 
 
 def test_una_organizacion_sin_quien_renueve_no_corta_el_barrido(outbox):
-    from services.documentacion_caducidad import emitir_avisos_de_caducidad
-
-    outbox["miembros"] = {
-        1: [{"user_id": 4, "status": "active", "role": "member"}],
-        2: [_owner(6)],
-    }
-    outbox["documentos"] = [
-        {"organization_id": 1, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(5)},
-        {"organization_id": 2, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(5)},
-    ]
+    outbox["miembros"] = {1: [_miembro(4, "member")], 2: [_miembro(6)]}
+    outbox["documentos"] = [_documento(org, "ISO 9001", _en(5)) for org in (1, 2)]
 
     assert emitir_avisos_de_caducidad(HOY) == 1
     assert [e["organization_id"] for e in outbox["eventos"]] == [2]
 
 
 @pytest.mark.parametrize(
-    ("vigente_hasta", "umbral"),
+    ("vigente_hasta", "umbrales"),
     [
-        (f"{_en(25).isoformat()}T23:00:00+00:00", 30),
-        (f"{_en(-1).isoformat()}", 0),
-        ("", None),
+        (f"{_en(25).isoformat()}T23:00:00+00:00", [30]),
+        (_en(-1).isoformat(), [0]),
+        ("", []),
     ],
 )
-def test_la_fecha_de_la_fila_puede_llegar_como_texto_con_hora(outbox, vigente_hasta, umbral):
-    from services.documentacion_caducidad import emitir_avisos_de_caducidad
-
-    outbox["miembros"] = {1: [_owner(5)]}
-    outbox["documentos"] = [
-        {"organization_id": 1, "nombre": "AEAT", "tipo": "aeat", "vigente_hasta": vigente_hasta}
-    ]
+def test_la_fecha_de_la_fila_puede_llegar_como_texto_con_hora(outbox, vigente_hasta, umbrales):
+    outbox["miembros"] = {1: [_miembro(5)]}
+    outbox["documentos"] = [_documento(1, "AEAT", vigente_hasta, "aeat")]
 
     emitir_avisos_de_caducidad(HOY)
 
-    assert [e["payload"]["umbral"] for e in outbox["eventos"]] == (
-        [] if umbral is None else [umbral]
-    )
+    assert [e["payload"]["umbral"] for e in outbox["eventos"]] == umbrales

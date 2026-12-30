@@ -1,109 +1,63 @@
-"""Tests unitarios de ``scripts/check_openapi_contract.py`` sobre ``$ref`` y ciclos.
-
-Verifica el cierre del hueco donde ``_is_opaque`` se detenía en ``$ref`` y dejaba
-pasar ``dict[str, Any]`` dentro de modelos Pydantic:
-
-- detección de campos opacos directos y anidados a través de ``$ref``, arrays,
-  uniones (``anyOf``) y mapas tipados (``additionalProperties``);
-- los mapas tipados (``dict[str, int]``) y tuplas tipadas (``prefixItems``) no
-  dan falso positivo;
-- la resolución de ``$ref`` termina ante ciclos directos (``Nodo -> Nodo``) y
-  mutuos (``A -> B -> A``), sin dejar de reportar los campos opacos del ciclo;
-- los esquemas no alcanzables desde respuestas 2xx (p. ej. sólo en 422 o
-  huérfanos) no se reportan;
-- el ratchet ``ALLOWED_OPAQUE_FIELDS`` falla tanto ante campos opacos nuevos
-  como ante fósiles ya tipados.
-"""
+"""``scripts/check_openapi_contract.py``: campos opacos a través de ``$ref`` y ciclos."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+contrato: Any = import_module("scripts.check_openapi_contract")
+
+_OPACO = {"type": "object", "additionalProperties": True}
+_NULO = {"type": "null"}
 
 
-def _cargar_contrato() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "check_openapi_contract", _REPO_ROOT / "scripts" / "check_openapi_contract.py"
-    )
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def _ref(nombre: str) -> dict[str, str]:
+    return {"$ref": f"#/components/schemas/{nombre}"}
 
 
-def _spec_con_2xx(schema_respuesta: dict[str, Any], schemas: dict[str, Any]) -> dict[str, Any]:
+def _objeto(**propiedades: Any) -> dict[str, Any]:
+    return {"type": "object", "properties": propiedades}
+
+
+def _lista(items: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "array", "items": items}
+
+
+def _mapa(valores: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "additionalProperties": valores}
+
+
+def _json(esquema: dict[str, Any]) -> dict[str, Any]:
+    return {"content": {"application/json": {"schema": esquema}}}
+
+
+def _spec(raiz: str, **esquemas: Any) -> dict[str, Any]:
+    """Un GET cuyo 200 devuelve el esquema ``raiz``."""
     return {
-        "paths": {
-            "/api/v1/recurso": {
-                "get": {
-                    "responses": {
-                        "200": {
-                            "content": {"application/json": {"schema": schema_respuesta}},
-                        }
-                    }
-                }
-            }
-        },
-        "components": {"schemas": schemas},
+        "paths": {"/api/v1/recurso": {"get": {"responses": {"200": _json(_ref(raiz))}}}},
+        "components": {"schemas": esquemas},
     }
 
 
 def test_detecta_campos_opacos_dentro_de_ref_y_anidados() -> None:
-    contrato = _cargar_contrato()
-    spec = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Raiz"},
-        {
-            "Raiz": {
-                "type": "object",
-                "properties": {
-                    "ok": {"type": "string"},
-                    "crudo": {"type": "object", "additionalProperties": True},
-                    "opcional_crudo": {
-                        "anyOf": [
-                            {"type": "object", "additionalProperties": True},
-                            {"type": "null"},
-                        ]
-                    },
-                    "lista_opaca": {
-                        "type": "array",
-                        "items": {"type": "object"},
-                    },
-                    "mapa_opaco": {
-                        "type": "object",
-                        "additionalProperties": {"type": "object", "additionalProperties": True},
-                    },
-                    "hijos": {
-                        "type": "array",
-                        "items": {"$ref": "#/components/schemas/Hijo"},
-                    },
-                    "por_clave": {
-                        "type": "object",
-                        "additionalProperties": {"$ref": "#/components/schemas/MapaValor"},
-                    },
-                },
-            },
-            "Hijo": {
-                "type": "object",
-                "properties": {
-                    "nombre": {"type": "string"},
-                    "payload": {"type": "object"},
-                },
-            },
-            "MapaValor": {
-                "type": "object",
-                "properties": {
-                    "extra": {"anyOf": [{"type": "object"}, {"type": "null"}]},
-                },
-            },
-        },
+    spec = _spec(
+        "Raiz",
+        Raiz=_objeto(
+            ok={"type": "string"},
+            crudo=_OPACO,
+            opcional_crudo={"anyOf": [_OPACO, _NULO]},
+            lista_opaca=_lista({"type": "object"}),
+            mapa_opaco=_mapa(_OPACO),
+            hijos=_lista(_ref("Hijo")),
+            por_clave=_mapa(_ref("MapaValor")),
+        ),
+        Hijo=_objeto(nombre={"type": "string"}, payload={"type": "object"}),
+        MapaValor=_objeto(extra={"anyOf": [{"type": "object"}, _NULO]}),
     )
-
     assert contrato.find_opaque(spec) == []
     assert contrato.find_opaque_fields(spec) == [
         "Hijo.payload",
@@ -116,159 +70,66 @@ def test_detecta_campos_opacos_dentro_de_ref_y_anidados() -> None:
 
 
 def test_no_marca_mapas_ni_tuplas_tipadas_como_opacas() -> None:
-    contrato = _cargar_contrato()
-    spec = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Metricas"},
-        {
-            "Metricas": {
-                "type": "object",
-                "properties": {
-                    "por_tipo": {"type": "object", "additionalProperties": {"type": "integer"}},
-                    "intervalo": {
-                        "type": "array",
-                        "prefixItems": [{"type": "number"}, {"type": "number"}],
-                        "minItems": 2,
-                        "maxItems": 2,
-                    },
-                    "etiquetas": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "array",
-                            "items": {"$ref": "#/components/schemas/Etiqueta"},
-                        },
-                    },
-                },
-            },
-            "Etiqueta": {
-                "type": "object",
-                "properties": {"slug": {"type": "string"}},
-            },
-        },
+    numero = {"type": "number"}
+    tupla = {"type": "array", "prefixItems": [numero, numero], "minItems": 2, "maxItems": 2}
+    spec = _spec(
+        "Metricas",
+        Metricas=_objeto(
+            por_tipo=_mapa({"type": "integer"}),
+            intervalo=tupla,
+            etiquetas=_mapa(_lista(_ref("Etiqueta"))),
+        ),
+        Etiqueta=_objeto(slug={"type": "string"}),
     )
-
     assert contrato.find_opaque_fields(spec) == []
 
 
 def test_resuelve_ciclos_directos_y_mutuos_sin_bucle_infinito() -> None:
-    contrato = _cargar_contrato()
-    spec = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Nodo"},
-        {
-            "Nodo": {
-                "type": "object",
-                "properties": {
-                    "padre": {
-                        "anyOf": [{"$ref": "#/components/schemas/Nodo"}, {"type": "null"}],
-                    },
-                    "par": {"$ref": "#/components/schemas/CicloA"},
-                    "meta_nodo": {"type": "object", "additionalProperties": True},
-                },
-            },
-            "CicloA": {
-                "type": "object",
-                "properties": {
-                    "b": {"$ref": "#/components/schemas/CicloB"},
-                },
-            },
-            "CicloB": {
-                "type": "object",
-                "properties": {
-                    "a": {"$ref": "#/components/schemas/CicloA"},
-                    "raw": {"type": "object"},
-                },
-            },
-        },
+    spec = _spec(
+        "Nodo",
+        Nodo=_objeto(padre={"anyOf": [_ref("Nodo"), _NULO]}, par=_ref("CicloA"), meta_nodo=_OPACO),
+        CicloA=_objeto(b=_ref("CicloB")),
+        CicloB=_objeto(a=_ref("CicloA"), raw={"type": "object"}),
     )
-
     assert contrato.find_opaque_fields(spec) == ["CicloB.raw", "Nodo.meta_nodo"]
 
 
 def test_ignora_esquemas_no_alcanzables_desde_respuestas_2xx() -> None:
-    contrato = _cargar_contrato()
+    operacion = {
+        "requestBody": _json(_ref("SoloEntrada")),
+        "responses": {"201": _json(_ref("Salida")), "422": _json(_ref("SoloError"))},
+    }
+    opaco = _objeto(datos={"type": "object"})
     spec = {
-        "paths": {
-            "/api/v1/recurso": {
-                "post": {
-                    "requestBody": {
-                        "content": {
-                            "application/json": {
-                                "schema": {"$ref": "#/components/schemas/SoloEntrada"}
-                            }
-                        }
-                    },
-                    "responses": {
-                        "201": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/SalidaTipada"}
-                                }
-                            }
-                        },
-                        "422": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/SoloError"}
-                                }
-                            }
-                        },
-                    },
-                }
-            }
-        },
+        "paths": {"/api/v1/recurso": {"post": operacion}},
         "components": {
             "schemas": {
-                "SalidaTipada": {"type": "object", "properties": {"id": {"type": "integer"}}},
-                "SoloEntrada": {"type": "object", "properties": {"datos": {"type": "object"}}},
-                "SoloError": {"type": "object", "properties": {"detalle": {"type": "object"}}},
-                "Huerfano": {"type": "object", "properties": {"raw": {"type": "object"}}},
+                "Salida": _objeto(id={"type": "integer"}),
+                "SoloEntrada": opaco,
+                "SoloError": opaco,
+                "Huerfano": opaco,
             }
         },
     }
-
     assert contrato.find_opaque_fields(spec) == []
 
 
-def test_cli_ratchet_falla_en_campo_nuevo_y_en_fosil(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("campos", "salida"),
+    [
+        pytest.param({"legacy": {"type": "object"}}, 0, id="lo-congelado"),
+        pytest.param({"legacy": {"type": "object"}, "nuevo": _OPACO}, 1, id="opaco-nuevo"),
+        pytest.param({"legacy": {"type": "string"}}, 1, id="fosil-ya-tipado"),
+    ],
+)
+def test_el_ratchet_falla_en_campo_nuevo_y_en_fosil(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, campos: dict[str, Any], salida: int
 ) -> None:
-    contrato = _cargar_contrato()
     monkeypatch.setattr(contrato, "ALLOWED_OPAQUE", frozenset())
     monkeypatch.setattr(contrato, "ALLOWED_OPAQUE_FIELDS", frozenset({"Modelo.legacy"}))
-
-    def _ejecutar(spec: dict[str, Any]) -> int:
-        archivo = tmp_path / "openapi.json"
-        archivo.write_text(json.dumps(spec), encoding="utf-8")
-        monkeypatch.setattr("sys.argv", ["check_openapi_contract.py", "--spec", str(archivo)])
-        with pytest.raises(SystemExit) as exc:
-            contrato.main()
-        assert isinstance(exc.value.code, int)
-        return exc.value.code
-
-    # Exactamente lo congelado → verde.
-    spec_ok = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Modelo"},
-        {"Modelo": {"type": "object", "properties": {"legacy": {"type": "object"}}}},
-    )
-    assert _ejecutar(spec_ok) == 0
-
-    # Campo opaco nuevo fuera de la allowlist → falla.
-    spec_nuevo = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Modelo"},
-        {
-            "Modelo": {
-                "type": "object",
-                "properties": {
-                    "legacy": {"type": "object"},
-                    "nuevo": {"type": "object", "additionalProperties": True},
-                },
-            }
-        },
-    )
-    assert _ejecutar(spec_nuevo) == 1
-
-    # Fósil (el campo de la allowlist ya se tipó) → falla para obligar a encogerla.
-    spec_fosil = _spec_con_2xx(
-        {"$ref": "#/components/schemas/Modelo"},
-        {"Modelo": {"type": "object", "properties": {"legacy": {"type": "string"}}}},
-    )
-    assert _ejecutar(spec_fosil) == 1
+    archivo = tmp_path / "openapi.json"
+    archivo.write_text(json.dumps(_spec("Modelo", Modelo=_objeto(**campos))), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["check_openapi_contract.py", "--spec", str(archivo)])
+    with pytest.raises(SystemExit) as exc:
+        contrato.main()
+    assert exc.value.code == salida

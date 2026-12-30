@@ -166,7 +166,7 @@ def _reetiquetar_sap(cursor: str) -> Avance:
 
 def _reencolar_documentos(cursor: str) -> Avance:
     from db.repositories.documentos import DocumentosRepository
-    from scraper.document_fetcher import supported_content_types
+    from scraper._document_extractors import supported_content_types
 
     repo = DocumentosRepository()
     filas = repo.reencolar_formatos_soportados(sorted(supported_content_types()), aplicar=True)
@@ -373,7 +373,7 @@ def _nucleo_tipado(cursor: str) -> Avance:
     from db.nucleo_tipado import rellenar_lote
 
     lote = rellenar_lote(cursor, 5000)
-    return Avance(lote.hasta or cursor, lote.hasta is None, {"licitaciones": lote.afectadas})
+    return Avance(str(lote.hasta or cursor), lote.hasta is None, {"licitaciones": lote.afectadas})
 
 
 def _midio_diferencias(evento: str) -> bool:
@@ -449,7 +449,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reglas_guardadas:reetiquetada",
             "db.etiquetas_sap:candidatas_sap",
         ),
-        huella="e45a32932087b665",  # pragma: allowlist secret
+        huella="d3b5a43e3dec4691",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reencolar-documentos",
@@ -509,7 +509,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
-        huella="6fea28ba30ecd370",  # pragma: allowlist secret
+        huella="996e4a556bf3f8cb",  # pragma: allowlist secret
         despues_de="separar-empresas",
     ),
     Reproceso(
@@ -529,7 +529,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reproceso_ted:BulkEsperadasPorTed",
             "scraper.reproceso_ted:id_evls_esperados",
         ),
-        huella="8bb0ddaca0a199cc",  # pragma: allowlist secret
+        huella="41ce7d0a2eb40555",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
     ),
     Reproceso(
@@ -538,7 +538,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=0,
         trozo=_rectificaciones_ted,
         regla=("services.dedupe:emparejar_rectificaciones_ted",),
-        huella="a7b309f184c7c238",  # pragma: allowlist secret
+        huella="70f37c81cf8915be",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="adscripcion-organos",

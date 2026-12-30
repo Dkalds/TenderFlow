@@ -6,6 +6,7 @@ Solo se dobla la llamada al proveedor. Los anuncios son sintéticos.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import psycopg
@@ -26,14 +27,14 @@ def _bd(tmp_db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _licitacion(
-    id_externo: str, titulo: str = "Servicio informático", cpv: str = "72000000"
+    id_externo: str, titulo: str = "Servicio informático", publicada: str = "2026-09-01"
 ) -> None:
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones (id_externo, titulo, cpv, fuente, fecha_publicacion, "
             "fecha_extraccion, ml_proba) "
-            "VALUES (%s, %s, %s, 'placsp', '2026-09-01', CURRENT_TIMESTAMP, 0.5)",
-            (id_externo, titulo, cpv),
+            "VALUES (%s, %s, '72000000', 'placsp', %s, CURRENT_TIMESTAMP, 0.5)",
+            (id_externo, titulo, publicada),
         )
 
 
@@ -142,17 +143,32 @@ class TestPasada:
         monkeypatch.setattr(mod, "lectores", lambda: ("a", "b"))
 
     @staticmethod
-    def _llm(monkeypatch: pytest.MonkeyPatch, *, segunda_es_ti: bool = True) -> list[str]:
+    def _llm(
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        segunda_es_ti: bool = True,
+        vacio: Callable[[str, str], bool] = lambda _modelo, _titulo: False,
+    ) -> list[str]:
+        """El proveedor no emite nada cuando ``vacio(modelo, título)``."""
         llamadas: list[str] = []
 
         def _fake(**kwargs: Any) -> list[str]:
-            llamadas.append(kwargs["model"])
-            if kwargs["model"] == "a":
+            modelo = kwargs["model"]
+            llamadas.append(modelo)
+            if vacio(modelo, kwargs["docs"][0]["titulo"]):
+                return []
+            if modelo == "a":
                 return ['{"es_ti": true, "confianza_es_ti": 0.9, "tecnologias": []}']
             return [json.dumps({"es_ti": segunda_es_ti, "sap": False})]
 
         monkeypatch.setattr(mod, "stream_llm_response", _fake)
         monkeypatch.setattr("services.llm_tech_labeling.stream_llm_response", _fake)
+        monkeypatch.setattr("llm.disponibilidad._vacias_seguidas", {})
+        monkeypatch.setattr("llm.disponibilidad._sondeos", {})
+        monkeypatch.setattr(
+            "llm.disponibilidad.sondear",
+            lambda modelo: "inconclusive" if vacio(modelo, "sondeo") else "ok",
+        )
         return llamadas
 
     def test_elige_la_muestra_una_vez_lee_y_no_repite(
@@ -230,36 +246,12 @@ class TestPasada:
         assert _fila("L1")[4] == 1
         assert len(repo.pendientes(version="NUEVA", limite=5, max_intentos=3)) == 1
 
-    @staticmethod
-    def _proveedor(monkeypatch: pytest.MonkeyPatch, vacio: Any) -> list[str]:
-        """El modelo B no emite nada cuando ``vacio(modelo, título)``."""
-        llamadas: list[str] = []
-
-        def _fake(**kwargs: Any) -> list[str]:
-            modelo, titulo = kwargs["model"], kwargs["docs"][0]["titulo"]
-            llamadas.append(modelo)
-            if vacio(modelo, titulo):
-                return []
-            if modelo == "a":
-                return ['{"es_ti": true, "confianza_es_ti": 0.9, "tecnologias": []}']
-            return ['{"es_ti": true, "sap": false}']
-
-        monkeypatch.setattr(mod, "stream_llm_response", _fake)
-        monkeypatch.setattr("services.llm_tech_labeling.stream_llm_response", _fake)
-        monkeypatch.setattr("llm.disponibilidad._vacias_seguidas", {})
-        monkeypatch.setattr("llm.disponibilidad._sondeos", {})
-        monkeypatch.setattr(
-            "llm.disponibilidad.sondear",
-            lambda modelo: "inconclusive" if vacio(modelo, "sondeo") else "ok",
-        )
-        return llamadas
-
     def test_una_caida_del_proveedor_no_gasta_intentos_y_corta(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         for i in range(6):
             _licitacion(f"L{i}")
-        llamadas = self._proveedor(monkeypatch, lambda *_: True)
+        llamadas = self._llm(monkeypatch, vacio=lambda *_: True)
         for _ in range(4):
             counts = mod.ejecutar(presupuesto_s=60)
             assert counts["leidos"] == 0 and counts["errores"] == 3
@@ -276,7 +268,7 @@ class TestPasada:
             _licitacion(f"MUDO-{i}", "Anuncio mudo")
         for i in range(4):
             _licitacion(f"L{i}")
-        self._proveedor(monkeypatch, lambda _m, titulo: titulo == "Anuncio mudo")
+        self._llm(monkeypatch, vacio=lambda _m, titulo: titulo == "Anuncio mudo")
         assert mod.ejecutar(presupuesto_s=60)["leidos"] == 4
         for _ in range(2):
             assert mod.ejecutar(presupuesto_s=60)["errores"] == mudos
@@ -288,7 +280,7 @@ class TestPasada:
     ) -> None:
         for i in range(6):
             _licitacion(f"L{i}")
-        self._proveedor(monkeypatch, lambda modelo, _t: modelo == "b")
+        self._llm(monkeypatch, vacio=lambda modelo, _t: modelo == "b")
         pares = iter([("a", "b"), ("a", "c")])
         monkeypatch.setattr(mod, "lectores", lambda: next(pares))
         counts = mod.ejecutar(presupuesto_s=60)
@@ -339,12 +331,7 @@ def test_lo_primero_de_la_cola_calibra_es_ti(monkeypatch: pytest.MonkeyPatch) ->
         _guardar(f"DUDA-{i}", Lectura(True, True), Lectura(False, False))
     muestra = [f"M-{i}" for i in range(40)]
     for i, id_ in enumerate(muestra):
-        _licitacion(id_)
-        with connect() as c:
-            c.execute(
-                "UPDATE licitaciones SET fecha_publicacion = '2024-01-01' WHERE id_externo = %s",
-                (id_,),
-            )
+        _licitacion(id_, publicada="2024-01-01")
         repo.encolar_muestra([id_])
         _guardar(id_, Lectura(i < 20, False), Lectura(i < 20, False))
 

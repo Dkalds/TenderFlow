@@ -29,6 +29,7 @@ oportunidades son de la organización, y por eso el servicio exige
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
@@ -41,8 +42,6 @@ if TYPE_CHECKING:
     from db.repositories.busqueda import ResultadoPaleta
 
 log = get_logger(__name__)
-
-__all__ = ["ResultadoBusqueda", "TipoResultado", "buscar_global"]
 
 TipoResultado = Literal["expediente", "empresa", "organo", "oportunidad"]
 
@@ -160,12 +159,19 @@ def buscar_global(
         except Exception:
             log.warning("busqueda_global_nif_error", exc_info=True)
 
-    publicos: tuple[tuple[TipoResultado, Callable[[], list[ResultadoPaleta]]], ...] = (
+    fuentes: list[tuple[TipoResultado, Callable[[], list[ResultadoPaleta]]]] = [
         ("expediente", lambda: repo.expedientes(termino, limite_por_tipo)),
         ("empresa", lambda: repo.empresas(termino, limite_por_tipo)),
         ("organo", lambda: repo.organos(termino, limite_por_tipo)),
-    )
-    for tipo, cargar in publicos:
+    ]
+    # Oportunidades: sólo con organización. Sin ella **no se buscan**, que no es
+    # lo mismo que buscarlas y no encontrar ninguna — la respuesta lo declara en
+    # `tipos_buscados`.
+    if organization_id is not None:
+        fuentes.append(
+            ("oportunidad", lambda: repo.oportunidades(termino, organization_id, limite_por_tipo))
+        )
+    for tipo, cargar in fuentes:
         buscados.append(tipo)
         try:
             for fila in cargar():
@@ -175,26 +181,9 @@ def buscar_global(
         except Exception:
             log.warning("busqueda_global_error", tipo=tipo, exc_info=True)
 
-    # 4. Oportunidades: sólo con organización. Sin ella **no se buscan**, que
-    #    no es lo mismo que buscarlas y no encontrar ninguna — la respuesta lo
-    #    declara en `tipos_buscados`.
-    if organization_id is not None:
-        buscados.append("oportunidad")
-        try:
-            for fila in repo.oportunidades(termino, organization_id, limite_por_tipo):
-                resultados.append(
-                    _fila("oportunidad", fila["id"], fila.get("titulo"), fila.get("subtitulo"))
-                )
-        except Exception:
-            log.warning("busqueda_global_error", tipo="oportunidad", exc_info=True)
-
-    por_tipo: dict[str, int] = {}
-    for resultado in resultados:
-        por_tipo[resultado.tipo] = por_tipo.get(resultado.tipo, 0) + 1
-
     return BusquedaGlobal(
         q=termino,
         resultados=resultados,
-        por_tipo=por_tipo,
+        por_tipo=Counter(r.tipo for r in resultados),
         tipos_buscados=buscados,
     )

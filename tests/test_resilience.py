@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pybreaker
 import pytest
@@ -11,16 +12,16 @@ import requests
 
 from config import settings
 from scraper.resilience import (
+    RecursoNoServidoError,
+    _AdaptiveBackoffListener,
     _is_transient,
+    _nuevo_breaker,
     http_retry,
     llamar_con_circuito,
     placsp_breaker,
+    status_de,
 )
-
-
-class _FakeResp:
-    def __init__(self, status_code: int) -> None:
-        self.status_code = status_code
+from shared.outbound_http import PinnedHttpsResponse
 
 
 @pytest.fixture(autouse=True)
@@ -29,144 +30,92 @@ def _backoff_sin_espera_real(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("tenacity.nap.time.sleep", lambda _segundos: None)
 
 
-def test_is_transient_connection_error():
-    assert _is_transient(requests.ConnectionError("network down"))
-    assert _is_transient(requests.Timeout("slow"))
-
-
-def test_is_transient_http_5xx():
-    err = requests.HTTPError()
-    err.response = _FakeResp(503)
-    assert _is_transient(err)
-
-
-def test_is_transient_http_429():
-    err = requests.HTTPError()
-    err.response = _FakeResp(429)
-    assert _is_transient(err)
-
-
-def test_is_transient_http_4xx_not_retried():
-    err = requests.HTTPError()
-    err.response = _FakeResp(404)
-    assert not _is_transient(err)
-
-
-def test_is_transient_random_error_not_retried():
-    assert not _is_transient(ValueError("payload too big"))
+def _http_error(status_code: int, mensaje: str = "") -> requests.HTTPError:
+    respuesta = requests.Response()
+    respuesta.status_code = status_code
+    return requests.HTTPError(mensaje, response=respuesta)
 
 
 def _http_error_del_transporte_fijado(status_code: int) -> requests.HTTPError:
     """El ``HTTPError`` que da el ``raise_for_status`` real del transporte fijado.
 
     ``PinnedHttpsResponse`` lo construye sin ``response=``: el estado solo va en
-    el mensaje. Se usa el método de verdad, y no un error fabricado aquí, para
-    que un cambio en su redacción rompa estos tests en vez de devolver la
-    clasificación a «no sé qué estado es, reintento».
+    el mensaje. Se usa el método de verdad para que un cambio en su redacción
+    rompa estos tests en vez de devolver la clasificación a «reintento».
     """
-    from shared.outbound_http import PinnedHttpsResponse
-
     respuesta = PinnedHttpsResponse.__new__(PinnedHttpsResponse)
     respuesta.status_code = status_code
     with pytest.raises(requests.HTTPError) as fallo:
         respuesta.raise_for_status()
+    assert fallo.value.response is None
     return fallo.value
 
 
-@pytest.mark.parametrize("status", [301, 302, 400, 401, 403, 404, 410])
-def test_estado_del_transporte_fijado_que_repetir_no_cambia_no_se_reintenta(status):
-    """Un 404, un 403 o una redirección dan lo mismo al cuarto intento que al primero.
+@pytest.mark.parametrize(
+    ("exc", "transitorio"),
+    [
+        (requests.ConnectionError("network down"), True),
+        (requests.Timeout("slow"), True),
+        (_http_error(503), True),
+        (_http_error(429), True),
+        (_http_error(404), False),
+        (ValueError("payload too big"), False),
+        # Sin ``response`` y sin código en el mensaje no hay con qué decidir.
+        (requests.HTTPError("el servidor contestó algo ilegible"), True),
+        # El 500 con el que PLACSP contesta por un documento concreto: se pedía
+        # cuatro veces, y ninguno de los 417 reintentos dio otro resultado.
+        (RecursoNoServidoError("Pinned HTTPS response status 500"), False),
+    ],
+    ids=repr,
+)
+def test_que_errores_son_transitorios(exc: Exception, transitorio: bool) -> None:
+    assert _is_transient(exc) is transitorio
 
-    Sin ``response`` se tomaban todos por transitorios: cuatro peticiones y
-    ~19 s de espera por cada documento, para acabar en el mismo error.
-    """
-    exc = _http_error_del_transporte_fijado(status)
 
-    assert exc.response is None
-    assert not _is_transient(exc)
-
-
-@pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504])
-def test_estado_transitorio_del_transporte_fijado_se_reintenta(status):
-    assert _is_transient(_http_error_del_transporte_fijado(status))
-
-
-def test_http_error_sin_estado_legible_sigue_siendo_transitorio():
-    """Sin ``response`` y sin código en el mensaje no hay con qué decidir: como antes."""
-    assert _is_transient(requests.HTTPError("el servidor contestó algo ilegible"))
+@pytest.mark.parametrize(
+    ("status", "transitorio"),
+    [
+        # Dan lo mismo al cuarto intento que al primero; tomarlos por
+        # transitorios costaba ~19 s de espera por documento.
+        *((status, False) for status in (301, 302, 400, 401, 403, 404, 410)),
+        *((status, True) for status in (408, 429, 500, 502, 503, 504)),
+    ],
+)
+def test_que_estados_del_transporte_fijado_se_reintentan(status: int, transitorio: bool) -> None:
+    assert _is_transient(_http_error_del_transporte_fijado(status)) is transitorio
 
 
 def test_status_de_prefiere_la_respuesta_y_cae_al_mensaje():
-    from scraper.resilience import status_de
-
-    con_respuesta = requests.HTTPError("503 Server Error")
-    con_respuesta.response = _FakeResp(404)
-
-    assert status_de(con_respuesta) == 404
+    assert status_de(_http_error(404, "503 Server Error")) == 404
     assert status_de(_http_error_del_transporte_fijado(410)) == 410
     assert status_de(requests.HTTPError("sin código")) is None
 
 
-def test_http_retry_pide_una_sola_vez_un_404_del_transporte_fijado():
-    calls = {"n": 0}
+@pytest.mark.parametrize(
+    ("exc", "intentos"),
+    [
+        (requests.ConnectionError("down"), 4),
+        (ValueError("not transient"), 1),
+        (_http_error_del_transporte_fijado(404), 1),
+    ],
+    ids=["red", "no_transitorio", "404_del_transporte_fijado"],
+)
+def test_http_retry_relanza_el_error_tras_sus_intentos(exc: Exception, intentos: int) -> None:
+    llamadas = []
 
     @http_retry
     def _pedir():
-        calls["n"] += 1
-        raise _http_error_del_transporte_fijado(404)
+        llamadas.append(1)
+        raise exc
 
-    with pytest.raises(requests.HTTPError):
+    with pytest.raises(type(exc)):
         _pedir()
-    assert calls["n"] == 1
-
-
-def test_http_retry_reraises_after_exhaustion():
-    calls = {"n": 0}
-
-    @http_retry
-    def _boom():
-        calls["n"] += 1
-        raise requests.ConnectionError("down")
-
-    with pytest.raises(requests.ConnectionError):
-        _boom()
-    # 4 intentos configurados en http_retry
-    assert calls["n"] == 4
-
-
-def test_http_retry_stops_on_non_transient():
-    calls = {"n": 0}
-
-    @http_retry
-    def _boom():
-        calls["n"] += 1
-        raise ValueError("not transient")
-
-    with pytest.raises(ValueError):
-        _boom()
-    assert calls["n"] == 1
-
-
-def test_recurso_no_servido_no_se_reintenta():
-    """Es un ``HTTPError`` sin ``response``, que a secas se toma por transitorio.
-
-    Así llegan los errores del transporte de documentos (``PinnedHttpsResponse``
-    no pasa ``response=``), y por eso el 500 con el que PLACSP contesta por un
-    documento concreto se pedía cuatro veces: 417 reintentos en los 33 lotes de
-    ``pliegos.yml`` del 2026-09-04 al 2026-10-04, ninguno con otro resultado.
-    """
-    from scraper.resilience import RecursoNoServidoError
-
-    exc = RecursoNoServidoError("Pinned HTTPS response status 500")
-
-    assert isinstance(exc, requests.HTTPError)
-    assert not _is_transient(exc)
+    assert len(llamadas) == intentos
 
 
 def test_recurso_no_servido_no_cuenta_para_el_circuito():
     """El servidor contestó: lo roto es el recurso pedido, no la plataforma."""
-    from scraper.resilience import RecursoNoServidoError, _nuevo_breaker
-
+    assert issubclass(RecursoNoServidoError, requests.HTTPError)
     circuito = _nuevo_breaker("test_recurso_no_servido")
 
     @circuito
@@ -227,42 +176,25 @@ class TestLlamarConCircuito:
         assert circuito.current_state == pybreaker.STATE_OPEN
 
 
-def test_placsp_breaker_exported():
-    assert placsp_breaker.name == "placsp"
-    assert placsp_breaker.fail_max == 5
-
-
-def test_placsp_breaker_initial_timeout_matches_setting():
-    """Verify reset_timeout is aligned with BREAKER_BASE_TIMEOUT, not a stale literal."""
+def test_el_circuito_de_placsp_sale_de_settings():
+    assert (placsp_breaker.name, placsp_breaker.fail_max) == ("placsp", 5)
     assert placsp_breaker.reset_timeout == settings.BREAKER_BASE_TIMEOUT
 
 
-def test_adaptive_backoff_doubles_on_consecutive_opens():
-    """Verify adaptive backoff doubles timeout on each open, resets on close."""
-    from scraper.resilience import _AdaptiveBackoffListener
-
+def test_el_plazo_se_dobla_en_cada_apertura_hasta_el_tope_y_vuelve_al_cerrar():
+    """Sin tope, la fuente quedaría horas sin reintentar."""
     listener = _AdaptiveBackoffListener(base_timeout=60, max_timeout=480)
-    cb = pybreaker.CircuitBreaker(
-        fail_max=2,
-        reset_timeout=60,
-        listeners=[listener],
-        name="test_adaptive",
-    )
+    circuito = pybreaker.CircuitBreaker(reset_timeout=60, listeners=[listener])
 
-    class _FakeState:
-        def __init__(self, name: str) -> None:
-            self.name = name
-
-    # Se dobla en cada apertura y no pasa de max_timeout: sin tope, la fuente
-    # quedaría horas sin reintentar.
-    timeouts = []
-    for _ in range(5):
-        listener.state_change(cb, _FakeState("half-open"), _FakeState("open"))
-        timeouts.append(cb.reset_timeout)
-    assert timeouts == [60, 120, 240, 480, 480]
-
-    # Close resets, y la apertura siguiente vuelve a empezar por la base.
-    listener.state_change(cb, _FakeState("half-open"), _FakeState("closed"))
-    assert cb.reset_timeout == 60
-    listener.state_change(cb, _FakeState("closed"), _FakeState("open"))
-    assert cb.reset_timeout == 60
+    for antes, despues, plazo in (
+        ("closed", "open", 60),
+        ("half-open", "open", 120),
+        ("half-open", "open", 240),
+        ("half-open", "open", 480),
+        ("half-open", "open", 480),
+        ("half-open", "closed", 60),
+        # Y la apertura siguiente vuelve a empezar por la base.
+        ("closed", "open", 60),
+    ):
+        listener.state_change(circuito, SimpleNamespace(name=antes), SimpleNamespace(name=despues))
+        assert circuito.reset_timeout == plazo, (antes, despues)

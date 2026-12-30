@@ -20,13 +20,16 @@ const en = (status: EstadoFlujo["status"], decision: EstadoFlujo["decision"] = "
 });
 
 describe("flujo de una oportunidad", () => {
-  it("avanza de fase en fase hasta Presentada, y de ahí solo se cierra", () => {
-    expect(siguienteFase("identified")).toBe("qualifying");
-    expect(siguienteFase("qualifying")).toBe("go_no_go");
-    expect(siguienteFase("go_no_go")).toBe("preparing");
-    expect(siguienteFase("preparing")).toBe("submitted");
-    expect(siguienteFase("submitted")).toBeNull();
-    expect(siguienteFase("won")).toBeNull();
+  // Desde Presentada solo se cierra.
+  it.each([
+    ["identified", "qualifying"],
+    ["qualifying", "go_no_go"],
+    ["go_no_go", "preparing"],
+    ["preparing", "submitted"],
+    ["submitted", null],
+    ["won", null],
+  ] as const)("la fase que sigue a %s es %s", (fase, siguiente) => {
+    expect(siguienteFase(fase)).toBe(siguiente);
   });
 
   it("acepta el paso siguiente y quedarse donde está", () => {

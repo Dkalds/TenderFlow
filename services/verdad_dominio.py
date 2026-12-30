@@ -369,14 +369,6 @@ def _vigente(umbral: Umbral, vigentes: Vigentes) -> Umbral:
 # ── Medición ─────────────────────────────────────────────────────────────────
 
 
-def _medir_fecha_limite() -> dict[str, Any]:
-    return {"por_fuente": auditoria.fecha_limite_gap_by_source()}
-
-
-def _medir_ute() -> dict[str, Any]:
-    return auditoria.ute_candidate_stats()
-
-
 def _medir_baja() -> dict[str, Any]:
     stats = auditoria.baja_ensenada()
     pares = stats["n_pares"]
@@ -384,24 +376,6 @@ def _medir_baja() -> dict[str, Any]:
     sin_pares = 100.0 if stats["n_adjudicaciones"] else None
     stats["pct_excluidas"] = round(100 * stats["n_excluidas"] / pares, 2) if pares else sin_pares
     return stats
-
-
-def _medir_ml_proba() -> dict[str, Any]:
-    return distribucion_ml_proba(UMBRAL_ML_PROBA_ALTA)
-
-
-def _medir_importe_sin_tipo() -> dict[str, Any]:
-    """Filas nuevas cuyo importe no declara su base (C1.1)."""
-    return auditoria.importe_sin_base_declarada(desde=IMPORTE_TIPO_DESDE)
-
-
-def _medir_fechas_imposibles() -> dict[str, Any]:
-    """Adjudicaciones con fecha anterior al año plausible (C4.4)."""
-    return auditoria.adjudicaciones_con_fecha_imposible()
-
-
-def _medir_fechas_iso() -> dict[str, Any]:
-    return auditoria.fechas_no_iso()
 
 
 #: Una sección tal como la mide ``db/``, o ``{"error": ...}`` si no se pudo.
@@ -412,13 +386,15 @@ _Secciones = tuple[tuple[str, Callable[[], Seccion]], ...]
 
 #: Secciones que solo cambian cuando entran datos: van en :data:`VERDAD`.
 _SECCIONES_DE_INGESTA: _Secciones = (
-    ("fecha_limite", _medir_fecha_limite),
-    ("ute", _medir_ute),
+    ("fecha_limite", lambda: {"por_fuente": auditoria.fecha_limite_gap_by_source()}),
+    ("ute", auditoria.ute_candidate_stats),
     ("baja", _medir_baja),
-    ("ml_proba", _medir_ml_proba),
-    ("fechas_imposibles", _medir_fechas_imposibles),
-    ("importe_tipo", _medir_importe_sin_tipo),
-    ("fechas_iso", _medir_fechas_iso),
+    ("ml_proba", lambda: distribucion_ml_proba(UMBRAL_ML_PROBA_ALTA)),
+    # Adjudicaciones con fecha anterior al año plausible (C4.4).
+    ("fechas_imposibles", auditoria.adjudicaciones_con_fecha_imposible),
+    # Filas nuevas cuyo importe no declara su base (C1.1).
+    ("importe_tipo", lambda: auditoria.importe_sin_base_declarada(desde=IMPORTE_TIPO_DESDE)),
+    ("fechas_iso", auditoria.fechas_no_iso),
 )
 
 #: Secciones que se miden contra la BD, en el orden del informe. La (b),

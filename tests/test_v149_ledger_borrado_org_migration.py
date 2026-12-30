@@ -1,10 +1,7 @@
 """v149: el ledger se va con la organización, y con nada más.
 
-La migración abre una sola puerta en el trigger append-only de
-``pursuit_events``: el ``DELETE`` de los eventos de una organización que ya no
-existe, que es lo que hace la cascada de ``POST /organizations/{id}/delete``.
-Aquí se fija que esa puerta no se ensancha: un evento suelto no se borra, una
-oportunidad sola no arrastra su historia y ningún evento se reescribe.
+El trigger append-only de ``pursuit_events`` solo deja pasar el ``DELETE`` en
+cascada de una organización que ya no existe (``POST /organizations/{id}/delete``).
 """
 
 from __future__ import annotations
@@ -12,10 +9,12 @@ from __future__ import annotations
 import psycopg
 import pytest
 
+from db.database import connect
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 
 
-def _organizacion_con_historia(client) -> tuple[int, int]:
+@pytest.fixture()
+def org_con_historia(client, api_db) -> int:
     sembrar_licitacion("EXP-LEDGER-1", "Mantenimiento con historia")
     sesion = abrir_sesion("ledger@example.com", client)
     oid = sesion.post("/organizations", json={"name": "Equipo con ledger"}).json()["id"]
@@ -26,17 +25,16 @@ def _organizacion_con_historia(client) -> tuple[int, int]:
         f"/pursuits/{pid}", params={"organization_id": oid}, json={"status": "qualifying"}
     )
     assert movida.status_code == 200, movida.text
-    return oid, pid
+    assert _eventos(oid) > 0
+    return int(oid)
 
 
 def _eventos(oid: int) -> int:
-    from db.database import connect
-
     with connect() as c:
         fila = c.execute(
             "SELECT count(*) FROM pursuit_events WHERE organization_id = %s", (oid,)
         ).fetchone()
-    return int(fila[0]) if fila else 0
+    return int(fila[0])
 
 
 @pytest.mark.parametrize(
@@ -48,24 +46,14 @@ def _eventos(oid: int) -> int:
     ],
     ids=["evento-suelto", "reescritura", "oportunidad-sola"],
 )
-def test_con_la_organizacion_viva_el_ledger_no_se_toca(client, api_db, sql):
-    from db.database import connect
-
-    oid, _ = _organizacion_con_historia(client)
-    antes = _eventos(oid)
-    assert antes > 0
-
+def test_con_la_organizacion_viva_el_ledger_no_se_toca(org_con_historia: int, sql: str) -> None:
+    antes = _eventos(org_con_historia)
     with pytest.raises(psycopg.errors.RaiseException, match="append-only"), connect() as c:
-        c.execute(sql, (oid,))
-    assert _eventos(oid) == antes
+        c.execute(sql, (org_con_historia,))
+    assert _eventos(org_con_historia) == antes
 
 
-def test_borrar_la_organizacion_se_lleva_su_ledger(client, api_db):
-    from db.database import connect
-
-    oid, _ = _organizacion_con_historia(client)
-
+def test_borrar_la_organizacion_se_lleva_su_ledger(org_con_historia: int) -> None:
     with connect() as c:
-        c.execute("DELETE FROM organizations WHERE id = %s", (oid,))
-
-    assert _eventos(oid) == 0
+        c.execute("DELETE FROM organizations WHERE id = %s", (org_con_historia,))
+    assert _eventos(org_con_historia) == 0

@@ -7,21 +7,18 @@ import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
  * fuera lo que ya sigues. No reordena ni tría: eso es del Radar.
  */
 
-const radarState: {
-  data?: { items: RadarTender[]; signals: ScoringSignals | null; total?: number };
-  isLoading: boolean;
-  error: unknown;
-  refetch: () => void;
-} = { data: undefined, isLoading: false, error: null, refetch: vi.fn() };
+let items: RadarTender[] = [];
+let signals: ScoringSignals | null = null;
+let total: number | undefined;
 const seguidas = { ids: new Set<string>() };
-const tecnologia = vi.fn();
-
-vi.mock("@/hooks/use-radar", () => ({
-  useRadar: (valor: string | null) => {
-    tecnologia(valor);
-    return radarState;
-  },
+const useRadar = vi.fn((_tecnologia: string | null) => ({
+  data: { items, signals, total },
+  isLoading: false,
+  error: null,
+  refetch: vi.fn(),
 }));
+
+vi.mock("@/hooks/use-radar", () => ({ useRadar: (tecnologia: string | null) => useRadar(tecnologia) }));
 vi.mock("@/hooks/use-seguimiento", () => ({ useSeguimiento: () => seguidas }));
 vi.mock("@/lib/filters", () => ({ useFilters: () => ({ tecnologias: ["SAP", "Salesforce"] }) }));
 vi.mock("@/components/ficha/enlace-ficha", () => ({
@@ -32,37 +29,24 @@ vi.mock("@/components/ficha/enlace-ficha", () => ({
 
 import { ParaTi, VISIBLES_PARA_TI } from "../para-ti";
 
-function senal(id: string, score: number, band = "Caliente"): RadarTender {
-  return {
-    id_externo: id,
-    titulo: `Licencias ${id}`,
-    score,
-    band,
-    organo_contratacion: "EJIE",
-    ccaa: "País Vasco",
-    importe: 2_900_000,
-    tecnologia: "SAP",
-  } as RadarTender;
-}
-
 beforeEach(() => {
   seguidas.ids = new Set();
-  radarState.error = null;
-  radarState.isLoading = false;
-  radarState.data = {
-    items: [
-      senal("A", 77),
-      senal("B", 76),
-      senal("C", 75),
-      senal("D", 69, "Atractiva"),
-      senal("E", 64),
-      senal("F", 60),
-      senal("G", 55),
-      senal("H", 52),
-      senal("I", 50),
-    ],
-    signals: null,
-  };
+  signals = null;
+  total = undefined;
+  // «D» rompe la banda y no el orden: si algo se reordenase, se vería.
+  items = Object.entries({ A: 77, B: 76, C: 75, D: 69, E: 64, F: 60, G: 55, H: 52, I: 50 }).map(
+    ([id, score]) =>
+      ({
+        id_externo: id,
+        titulo: `Licencias ${id}`,
+        score,
+        band: id === "D" ? "Atractiva" : "Caliente",
+        organo_contratacion: "EJIE",
+        ccaa: "País Vasco",
+        importe: 2_900_000,
+        tecnologia: "SAP",
+      }) as RadarTender,
+  );
 });
 
 describe("ParaTi", () => {
@@ -75,7 +59,7 @@ describe("ParaTi", () => {
     );
     // La banda no va solo en el color de la cota: el lector la oye.
     expect(filas[3]).toHaveTextContent("69 Atractiva.");
-    expect(tecnologia).toHaveBeenLastCalledWith("SAP");
+    expect(useRadar).toHaveBeenLastCalledWith("SAP");
     expect(screen.getByText("9 por revisar en tu bandeja · por score")).toBeInTheDocument();
   });
 
@@ -87,34 +71,31 @@ describe("ParaTi", () => {
   });
 
   it("si el ranking llega recortado, dice de cuántas y no lo da por todo lo pendiente", () => {
-    radarState.data!.total = 765;
-    render(<ParaTi />);
+    total = 765;
+    const { unmount } = render(<ParaTi />);
     expect(screen.getByText("Las mejores de 765 en tu Radar · por score")).toBeInTheDocument();
     expect(screen.queryByText(/por revisar en tu bandeja/)).toBeNull();
-  });
+    unmount();
 
-  it("si ya sigues todas las que llegaron recortadas, no dice que no quede nada", () => {
-    radarState.data!.total = 765;
-    seguidas.ids = new Set(["A", "B", "C", "D", "E", "F", "G", "H", "I"]);
+    seguidas.ids = new Set(items.map((t) => t.id_externo));
     render(<ParaTi />);
     expect(screen.getByText("Ya sigues las 9 mejores")).toBeInTheDocument();
     expect(screen.queryByText("Nada por revisar en tu bandeja")).toBeNull();
   });
 
   it("con la bandeja vacía lo dice y no pinta filas", () => {
-    radarState.data = { items: [], signals: null };
+    items = [];
     render(<ParaTi />);
     expect(screen.getByText("Nada por revisar en tu bandeja")).toBeInTheDocument();
     expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("solo avisa de que falta el perfil cuando el backend lo dice", () => {
-    const signals = { afinidad_origen: "organizacion", perfil: "ok" } as ScoringSignals;
-    radarState.data = { items: [senal("A", 77)], signals };
+    signals = { afinidad_origen: "organizacion", perfil: "ok" } as ScoringSignals;
     const { rerender } = render(<ParaTi />);
     expect(screen.queryByRole("link", { name: "Completar mi perfil" })).toBeNull();
 
-    radarState.data = { items: [senal("A", 77)], signals: { ...signals, afinidad_origen: "ninguno" } };
+    signals = { ...signals, afinidad_origen: "ninguno" };
     rerender(<ParaTi />);
     expect(screen.getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
 

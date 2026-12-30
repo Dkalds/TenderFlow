@@ -1,14 +1,8 @@
-"""C3.2 — los socios de UTE se leen con tope y lo declaran (ADR-026, camino 2).
+"""C3.2 — los socios de UTE se leen con tope y ``UTEResult`` declara el corte (ADR-026).
 
-``AdjudicacionRepository.load_ute_rows`` traía todas las adjudicaciones a UTE
-del ámbito para parsear sus miembros en Python. Ahora lee como mucho
-``TOPE_SOCIOS``, las más recientes, y ``UTEResult`` declara el corte con
-``socios_truncado``/``socios_corte``. El corte es por día y vive en
-``services.analytics.corte``, que comparte con el ranking del drill-down de
-órgano.
-
-Paridad (Postgres): por debajo del tope, los socios son los que salían de la
-proyección sin tope.
+``load_ute_rows`` trae como mucho ``TOPE_SOCIOS`` adjudicaciones, las más recientes, y
+el corte es por día (``services.analytics.corte``). Por debajo del tope, los socios son
+los que salían de la lectura sin tope.
 """
 
 from __future__ import annotations
@@ -16,72 +10,59 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from services.analytics import utes as ut
 from services.analytics.corte import recortar_por_dia
 from services.analytics.utes import UTEFilters, get_utes
-
-# ── El corte por día, sin BD ────────────────────────────────────────────────
 
 
 def _f(nombre: str, fecha: str | None) -> dict[str, Any]:
     return {"nombre": nombre, "importe_adjudicado": 100.0, "fecha_adjudicacion": fecha}
 
 
-def test_sin_fila_de_mas_no_corta() -> None:
-    leidas = [_f("A", "2026-05-02"), _f("B", "2026-05-01")]
-    assert recortar_por_dia(leidas, "fecha_adjudicacion", 2) == (leidas, None)
-
-
-def test_saca_entero_el_dia_que_parte_el_tope_aunque_llegue_en_dos_formatos() -> None:
-    leidas = [
-        _f("A", "2026-05-03"),
-        _f("B", "2026-05-01T10:00:00+00:00"),
-        _f("C", "2026-05-01"),
-        _f("D", "2026-05-01"),
-    ]
-    filas, corte = recortar_por_dia(leidas, "fecha_adjudicacion", 3)
-    assert ([f["nombre"] for f in filas], corte) == (["A"], "2026-05-01")
-
-
-def test_con_el_corte_en_las_sin_fecha_quedan_todas_las_fechadas() -> None:
-    leidas = [_f("A", "2026-05-03"), _f("B", None), _f("C", None)]
-    filas, corte = recortar_por_dia(leidas, "fecha_adjudicacion", 2)
-    assert ([f["nombre"] for f in filas], corte) == (["A"], None)
-
-
-_KPIS_VACIOS: dict[str, Any] = {
-    "total_ute": 0,
-    "importe_ute": 0,
-    "total_individual": 0,
-    "importe_individual": 0,
-    "empresas_distintas": 0,
-}
+@pytest.mark.parametrize(
+    ("fechas", "tope", "quedan", "corte"),
+    [
+        pytest.param(["2026-05-02", "2026-05-01"], 2, 2, None, id="sin_fila_de_mas_no_corta"),
+        pytest.param(
+            ["2026-05-03", "2026-05-01T10:00:00+00:00", "2026-05-01", "2026-05-01"],
+            3,
+            1,
+            "2026-05-01",
+            id="saca_entero_el_dia_que_parte_aunque_llegue_en_dos_formatos",
+        ),
+        pytest.param(["2026-05-03", None, None], 2, 1, None, id="corte_en_las_sin_fecha"),
+    ],
+)
+def test_el_corte_es_por_dia(
+    fechas: list[str | None], tope: int, quedan: int, corte: str | None
+) -> None:
+    leidas = [_f(f"E{i}", fecha) for i, fecha in enumerate(fechas)]
+    assert recortar_por_dia(leidas, "fecha_adjudicacion", tope) == (leidas[:quedan], corte)
 
 
 def _utes_sin_bd(leidas: list[dict[str, Any]], tope: int) -> tuple[ut.UTEResult, Any]:
+    campos = ("total_ute", "importe_ute", "total_individual", "importe_individual")
+    kpis = dict.fromkeys((*campos, "empresas_distintas"), 0)
     with (
         patch.object(ut, "TOPE_SOCIOS", tope),
         patch.object(ut._repo, "load_ute_rows", return_value=leidas) as lectura,
-        patch.object(ut._repo, "ute_kpis", return_value=_KPIS_VACIOS),
+        patch.object(ut._repo, "ute_kpis", return_value=kpis),
         patch.object(ut._repo, "ute_top_miembros", return_value=[]),
         patch.object(ut._repo, "ute_evolucion", return_value=[]),
     ):
         return get_utes(UTEFilters()), lectura
 
 
-def _veinticinco_pares_empatados() -> list[dict[str, Any]]:
-    """Veinticinco UTE de dos socios, todas con un contrato y el mismo importe."""
-    return [_f(f"UTE EMPRESA{i:02d} - SOCIA{i:02d}", "2026-05-01") for i in range(25)]
+#: Veinticinco UTE de dos socios, todas con un contrato y el mismo importe.
+_EMPATADAS = [_f(f"UTE EMPRESA{i:02d} - SOCIA{i:02d}", "2026-05-01") for i in range(25)]
 
 
 def test_el_top_20_no_depende_del_orden_de_lectura() -> None:
-    """Con empates en el puesto 20, el `sorted` estable dejaba decidir al orden
-    en que llegaban las filas: el `ORDER BY` nuevo habría cambiado qué pares se
-    ven sin que hubiera corte."""
-    filas = _veinticinco_pares_empatados()
-
-    en_orden, _ = _utes_sin_bd(filas, tope=100)
-    al_reves, _ = _utes_sin_bd(list(reversed(filas)), tope=100)
+    """Con empates en el puesto 20, el `sorted` estable dejaba decidir al orden de lectura."""
+    en_orden, _ = _utes_sin_bd(_EMPATADAS, tope=100)
+    al_reves, _ = _utes_sin_bd(_EMPATADAS[::-1], tope=100)
 
     assert len(en_orden.socios_frecuentes) == 20
     assert en_orden.socios_frecuentes == al_reves.socios_frecuentes
@@ -98,12 +79,8 @@ def test_get_utes_pide_una_fila_de_mas_y_declara_el_corte() -> None:
 
     assert lectura.call_args.kwargs["limite"] == 3
     assert (res.socios_truncado, res.socios_corte) == (True, "2026-05-01")
-    assert [(p.empresa_a, p.empresa_b, p.contratos) for p in res.socios_frecuentes] == [
-        ("ALFA", "BETA", 2)
-    ]
-
-
-# ── Paridad y corte contra Postgres ─────────────────────────────────────────
+    (par,) = res.socios_frecuentes
+    assert (par.empresa_a, par.empresa_b, par.contratos) == ("ALFA", "BETA", 2)
 
 
 def _sembrar(filas: list[dict[str, Any]]) -> None:
@@ -114,21 +91,11 @@ def _sembrar(filas: list[dict[str, Any]]) -> None:
         upsert_licitaciones,
     )
 
-    grouped: dict[str, list[Adjudicacion]] = {}
-    lics = []
-    for i, f in enumerate(filas):
-        lic_id = f"UTE-TOPE-{i}"
-        lics.append(Licitacion(id_externo=lic_id, titulo=f"Contrato {lic_id}"))
-        grouped[lic_id] = [
-            Adjudicacion(
-                licitacion_id=lic_id,
-                nombre=f["nombre"],
-                importe_adjudicado=f["importe_adjudicado"],
-                fecha_adjudicacion=f["fecha_adjudicacion"],
-            )
-        ]
-    upsert_licitaciones(lics)
-    _total, _dropped, failed = replace_adjudicaciones_batch(grouped)
+    por_id = {f"UTE-TOPE-{i}": f for i, f in enumerate(filas)}
+    upsert_licitaciones([Licitacion(id_externo=i, titulo=f"Contrato {i}") for i in por_id])
+    _total, _dropped, failed = replace_adjudicaciones_batch(
+        {i: [Adjudicacion(licitacion_id=i, **f)] for i, f in por_id.items()}
+    )
     assert failed == 0
 
 
@@ -150,60 +117,41 @@ def _lectura_antigua(*, pattern: str, limite: int, **filtros: Any) -> list[dict[
         ]
 
 
-def _filas_ute() -> list[dict[str, Any]]:
-    return [
-        _f("UTE ALFA - BETA", "2025-01-10"),
-        _f("UTE ALFA - BETA - GAMMA", "2025-03-01"),
-        _f("UTE BETA, GAMMA", "2025-06-15"),
-        _f("UTE DELTA Y EPSILON", "2025-09-01"),
-        _f("UTE DELTA - EPSILON (LOTE 2)", None),
-        _f("EMPRESA SOLA SL", "2025-02-02"),
-    ]
+_FILAS_UTE = [
+    _f("UTE ALFA - BETA", "2025-01-10"),
+    _f("UTE ALFA - BETA - GAMMA", "2025-03-01"),
+    _f("UTE BETA, GAMMA", "2025-06-15"),
+    _f("UTE DELTA Y EPSILON", "2025-09-01"),
+    _f("UTE DELTA - EPSILON (LOTE 2)", None),
+    _f("EMPRESA SOLA SL", "2025-02-02"),
+]
 
 
-def test_paridad_con_la_lectura_sin_tope(tmp_db) -> None:
-    _sembrar(_filas_ute())
+@pytest.mark.parametrize(
+    ("filas", "pares"), [(_FILAS_UTE, 4), (_EMPATADAS, 20)], ids=["ute", "empates_en_el_puesto_20"]
+)
+def test_paridad_con_la_lectura_sin_tope(tmp_db, filas: list[dict[str, Any]], pares: int) -> None:
+    """La lista se compara tal cual: el ``ORDER BY`` nuevo no cambia qué pares entran."""
+    _sembrar(filas)
 
     nuevo = get_utes(UTEFilters())
     with patch.object(ut._repo, "load_ute_rows", side_effect=_lectura_antigua):
         antiguo = get_utes(UTEFilters())
 
     assert nuevo.socios_truncado is False
-    assert len(nuevo.socios_frecuentes) > 0
-
-    def pares(res: ut.UTEResult) -> list[tuple[str, str, int, float]]:
-        return sorted(
-            (p.empresa_a, p.empresa_b, p.contratos, p.importe) for p in res.socios_frecuentes
-        )
-
-    assert pares(nuevo) == pares(antiguo)
-
-
-def test_paridad_con_empates_en_el_puesto_20_compara_la_lista_tal_cual(tmp_db) -> None:
-    """Con más de 20 pares empatados, el orden de lectura decidía cuáles entraban.
-
-    Aquí la lista se compara sin ordenar: la consulta nueva (con `ORDER BY`) y
-    la antigua (orden del heap) tienen que dar los mismos veinte, en el mismo
-    orden.
-    """
-    _sembrar(_veinticinco_pares_empatados())
-
-    nuevo = get_utes(UTEFilters())
-    with patch.object(ut._repo, "load_ute_rows", side_effect=_lectura_antigua):
-        antiguo = get_utes(UTEFilters())
-
-    assert len(nuevo.socios_frecuentes) == 20
+    assert len(nuevo.socios_frecuentes) == pares
     assert nuevo.socios_frecuentes == antiguo.socios_frecuentes
 
 
 def test_con_mas_filas_que_el_tope_corta_por_dia_y_lo_declara(tmp_db) -> None:
-    _sembrar(_filas_ute())
+    from db.repositories.adjudicaciones import AdjudicacionRepository
+
+    _sembrar(_FILAS_UTE)
 
     with patch.object(ut, "TOPE_SOCIOS", 2):
         res = get_utes(UTEFilters())
 
-    # Las dos más recientes: 2025-09-01 (DELTA/EPSILON) y 2025-06-15
-    # (BETA/GAMMA); la tercera, 2025-03-01, marca el corte.
+    # Entran las dos más recientes; la tercera, del 2025-03-01, marca el corte.
     assert (res.socios_truncado, res.socios_corte) == (True, "2025-03-01")
     assert sorted((p.empresa_a, p.empresa_b) for p in res.socios_frecuentes) == [
         ("BETA", "GAMMA"),
@@ -212,13 +160,6 @@ def test_con_mas_filas_que_el_tope_corta_por_dia_y_lo_declara(tmp_db) -> None:
     # Los KPIs no se recortan: cuentan las cinco UTE.
     assert res.kpis.total_ute == 5
 
-
-def test_la_consulta_no_trae_mas_filas_que_el_limite(tmp_db) -> None:
-    """El tope vive en el SQL: sin el ``LIMIT``, el corte de arriba seguiría en verde."""
-    from db.repositories.adjudicaciones import AdjudicacionRepository
-
-    _sembrar(_filas_ute())
-
+    # El tope vive en el SQL: sin el ``LIMIT``, lo de arriba seguiría en verde.
     filas = AdjudicacionRepository().load_ute_rows(pattern=ut._UTE_PATTERN, limite=2)
-
     assert [f["fecha_adjudicacion"] for f in filas] == ["2025-09-01", "2025-06-15"]

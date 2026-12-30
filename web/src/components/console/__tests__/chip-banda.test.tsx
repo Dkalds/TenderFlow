@@ -14,39 +14,28 @@ const BANDAS = [
 ] as const;
 
 describe("ChipBanda", () => {
-  it.each(BANDAS)("%s se pinta con su cota (%s), sin estilo inline", (banda, cota) => {
+  it.each(BANDAS)("%s se pinta con su cota (%s), sin estilo inline y en la talla de filas", (banda, cota) => {
     render(<ChipBanda banda={banda} />);
     const chip = screen.getByText(banda);
     expect(chip.tagName).toBe("SPAN");
     expect(chip).toHaveAttribute("data-slot", "chip-banda");
-    expect(chip).toHaveClass(`bg-cota-${cota}`, `text-cota-${cota}-foreground`);
+    expect(chip).toHaveClass(`bg-cota-${cota}`, `text-cota-${cota}-foreground`, "h-5", "text-tf-micro");
+    // No es la semántica de error.
+    expect(chip.className).not.toMatch(/destructive/);
     expect(chip).not.toHaveAttribute("style");
   });
 
-  it("sin banda dice «Sin puntuar» con el color de descarte", () => {
-    render(<ChipBanda banda={null} />);
-    expect(screen.getByText("Sin puntuar")).toHaveClass("bg-cota-skip");
-  });
-
-  it("una banda que no conoce se pinta tal cual, con el color neutro de descarte", () => {
-    render(<ChipBanda banda="Otra" />);
-    expect(screen.getByText("Otra")).toHaveClass("bg-cota-skip");
-  });
-
-  it("no es la semántica de error: «Caliente» no usa destructive", () => {
-    render(<ChipBanda banda="Caliente" />);
-    expect(screen.getByText("Caliente").className).not.toMatch(/destructive/);
+  it.each([
+    ["sin banda dice «Sin puntuar»", null, "Sin puntuar"],
+    ["una banda que no conoce se pinta tal cual", "Otra", "Otra"],
+  ])("%s, con el color neutro de descarte", (_caso, banda, texto) => {
+    render(<ChipBanda banda={banda} />);
+    expect(screen.getByText(texto)).toHaveClass("bg-cota-skip");
   });
 
   it("reenvía atributos (aria-label, className) y admite la talla md", () => {
     render(<ChipBanda banda="Tibia" size="md" aria-label="Puntuación: Tibia" className="ml-2" />);
-    const chip = screen.getByLabelText("Puntuación: Tibia");
-    expect(chip).toHaveClass("ml-2", "text-tf-meta");
-  });
-
-  it("la talla por defecto es la de filas: 12 px", () => {
-    render(<ChipBanda banda="Tibia" />);
-    expect(screen.getByText("Tibia")).toHaveClass("h-5", "text-tf-micro");
+    expect(screen.getByLabelText("Puntuación: Tibia")).toHaveClass("ml-2", "text-tf-meta");
   });
 });
 
@@ -65,9 +54,6 @@ describe("CotaScore", () => {
 describe("esBandaConocida", () => {
   it("reconoce las cuatro bandas de la API y nada más", () => {
     for (const [banda] of BANDAS) expect(esBandaConocida(banda)).toBe(true);
-    expect(esBandaConocida("caliente")).toBe(false);
-    expect(esBandaConocida("toString")).toBe(false);
-    expect(esBandaConocida(null)).toBe(false);
-    expect(esBandaConocida(undefined)).toBe(false);
+    for (const otra of ["caliente", "toString", null, undefined]) expect(esBandaConocida(otra)).toBe(false);
   });
 });

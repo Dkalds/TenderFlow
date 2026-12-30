@@ -46,9 +46,8 @@ from db.repositories.organization_capabilities import (
 )
 from db.repositories.organization_nifs import OrganizationNifRepository
 from services.documentacion_caducidad import vigencias
-from services.go_no_go import ChecklistNotFoundError, GoNoGoChecklist, build_checklist
+from services.go_no_go import GoNoGoChecklist, build_checklist
 from services.normalization import clasificar_nif, normalize_nif
-from services.organizations import OrganizationAccessError
 from services.referencias_sugeridas import referencias_sugeridas
 from shared.audit_events import ORG_CAPABILITIES_UPDATED, ORG_NIFS_UPDATED
 from shared.dates import hoy_peninsular
@@ -356,14 +355,9 @@ async def get_pursuit_checklist(
     # y en qué organización se busca la oportunidad. `build_checklist` la
     # vuelve a validar con el id ya explícito, como hace `services/pursuits.py`.
     resuelto = await resolve_organization_ctx(ctx, organization_id)
-    try:
-        return await run_db(
-            build_checklist,
-            int(ctx["user_id"]),
-            pursuit_id,
-            organization_id=int(resuelto["organization_id"]),
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ChecklistNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await run_db(
+        build_checklist,
+        int(ctx["user_id"]),
+        pursuit_id,
+        organization_id=int(resuelto["organization_id"]),
+    )

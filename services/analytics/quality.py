@@ -9,7 +9,8 @@ pandas perdía al convertir la columna a ``Timestamp``.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter
@@ -193,6 +194,12 @@ class QualityResult(BaseModel):
 #: Meses de la tendencia de completitud (incluido el mes en curso).
 MESES_TENDENCIA = 12
 
+#: Desglose por columna de la pantalla, en este orden.
+_COLUMNAS_COMPLETITUD = (
+    *("id_externo", "titulo", "organo_contratacion", "importe", "estado", "fecha_publicacion"),
+    *("ccaa", "cpv", "url", "tecnologia", "tipo_contrato", "provincia"),
+)
+
 
 # ---------------------------------------------------------------------------
 # Internal helpers
@@ -339,8 +346,6 @@ def _reportes_por_tipo() -> dict[str, int]:
 def _organos_cobertura() -> tuple[float | None, int | None]:
     """(% con `organo_id` en 90 días, cola de revisión). Best-effort como sus vecinas."""
     try:
-        from datetime import UTC, datetime, timedelta
-
         from db.repositories import organos as repo_organos
 
         desde = (datetime.now(UTC) - timedelta(days=90)).date().isoformat()
@@ -377,32 +382,29 @@ def _adjudicaciones_por_fuente() -> list[AdjudicacionesPorFuente]:
         log.warning("analytics_quality_adjudicaciones_por_fuente_fallo", exc_info=True)
         return []
 
-    salida: list[AdjudicacionesPorFuente] = []
-    for fila in filas:
-        n = int(fila.get("filas") or 0)
-        if n <= 0:
-            continue
-
-        def _pct(con_dato: int, total: int = n) -> float:
-            return round(100.0 * int(con_dato or 0) / total, 1)
-
-        salida.append(
-            AdjudicacionesPorFuente(
-                fuente=str(fila.get("fuente") or "(sin fuente)"),
-                filas=n,
-                pct_n_ofertas=_pct(fila.get("con_n_ofertas", 0)),
-                pct_oferta_minima=_pct(fila.get("con_oferta_minima", 0)),
-                pct_oferta_maxima=_pct(fila.get("con_oferta_maxima", 0)),
-                pct_es_pyme=_pct(fila.get("con_es_pyme", 0)),
-            )
+    return [
+        AdjudicacionesPorFuente.model_validate(
+            {**_porcentajes(f, f["filas"]), "fuente": f["fuente"] or "(sin fuente)"}
         )
-    return salida
+        for f in filas
+        if f["filas"] > 0
+    ]
 
 
-def inicio_ventana_tendencia(hoy: datetime | None = None, meses: int = MESES_TENDENCIA) -> str:
-    """Día 1 del mes que abre una ventana de ``meses`` meses terminada en el actual."""
+def _porcentajes(fila: Mapping[str, object], total: int) -> dict[str, object]:
+    """``fila`` más un ``pct_x`` sobre ``total`` por cada conteo ``con_x``."""
+    pcts = {
+        f"pct_{k.removeprefix('con_')}": round(100.0 * v / total, 1)
+        for k, v in fila.items()
+        if k.startswith("con_") and isinstance(v, int)
+    }
+    return {**fila, **pcts}
+
+
+def inicio_ventana_tendencia(hoy: datetime | None = None) -> str:
+    """Día 1 del mes que abre la ventana de ``MESES_TENDENCIA`` terminada en el actual."""
     hoy = hoy or datetime.now(UTC)
-    indice = hoy.year * 12 + (hoy.month - 1) - (meses - 1)
+    indice = hoy.year * 12 + hoy.month - MESES_TENDENCIA
     return f"{indice // 12:04d}-{indice % 12 + 1:02d}-01"
 
 
@@ -420,26 +422,9 @@ def _tendencia_completitud(hoy: datetime | None = None) -> list[CompletitudMes]:
         log.debug("quality_tendencia_unavailable")
         return []
 
-    serie: list[CompletitudMes] = []
-    for fila in filas:
-        total = int(fila.get("total") or 0)
-        if total <= 0:
-            continue
-
-        def _pct(con_valor: int, n: int = total) -> float:
-            return round(100.0 * int(con_valor or 0) / n, 1)
-
-        serie.append(
-            CompletitudMes(
-                mes=str(fila["mes"]),
-                total=total,
-                pct_cpv=_pct(fila.get("con_cpv", 0)),
-                pct_importe=_pct(fila.get("con_importe", 0)),
-                pct_organo=_pct(fila.get("con_organo", 0)),
-                pct_fecha_limite=_pct(fila.get("con_fecha_limite", 0)),
-            )
-        )
-    return serie
+    return [
+        CompletitudMes.model_validate(_porcentajes(f, f["total"])) for f in filas if f["total"] > 0
+    ]
 
 
 def get_quality() -> QualityResult:
@@ -447,89 +432,41 @@ def get_quality() -> QualityResult:
     log.info("analytics_quality_start")
     stats = _COMPLETITUD.obtener()
     pct_organization_scoped, filas_sin_organizacion = _organization_scope_coverage()
-    documentos_por_formato = _documentos_por_formato()
     blob_objetos, blob_bytes = _blob_store_ocupacion()
-    # Se resuelven una sola vez y no una por rama: las dos ramas las publican,
-    # y cada una de estas dos llamadas es una consulta.
-    codigos_no_catalogados = _codigos_no_catalogados()
-    reportes_por_tipo = _reportes_por_tipo()
     organos_cobertura_pct, organos_revision_pendiente = _organos_cobertura()
-    duplicados_pendientes = _duplicados_pendientes()
 
-    total = stats["total"]
-    if total == 0:
-        log.info("analytics_quality_done", total=0)
-        return QualityResult(
-            dlq_count=_dlq_count(),
-            pct_organization_scoped=pct_organization_scoped,
-            filas_sin_organizacion=filas_sin_organizacion,
-            documentos_por_formato=documentos_por_formato,
-            blob_store_objetos=blob_objetos,
-            blob_store_bytes=blob_bytes,
-            codigos_no_catalogados=codigos_no_catalogados,
-            reportes_por_tipo=reportes_por_tipo,
-            organos_cobertura_pct=organos_cobertura_pct,
-            organos_revision_pendiente=organos_revision_pendiente,
-            duplicados_pendientes=duplicados_pendientes,
-        )
-
-    cols: dict[str, int] = stats["cols"]
-
-    def _pct(n: int) -> float:
-        return float(n / total * 100)
-
-    fechas_presentes = cols.get("fecha_publicacion", 0)
-    fecha_iso = stats["fecha_iso"]
-    pct_fecha_iso = float(fecha_iso / fechas_presentes * 100) if fechas_presentes else 0.0
-
-    completitud = [
-        ColumnCompleteness(columna=col, pct=_pct(cols[col]))
-        for col in (
-            "id_externo",
-            "titulo",
-            "organo_contratacion",
-        )
-    ]
-    completitud.append(ColumnCompleteness(columna="importe", pct=_pct(stats["importe"])))
-    completitud.extend(
-        ColumnCompleteness(columna=col, pct=_pct(cols[col]))
-        for col in (
-            "estado",
-            "fecha_publicacion",
-            "ccaa",
-            "cpv",
-            "url",
-            "tecnologia",
-            "tipo_contrato",
-            "provincia",
-        )
-    )
-
+    # cobertura_nif / cobertura_modulo_sap se quedan en su default `None`
+    # (no medidas): ver la nota del DTO.
     result = QualityResult(
-        total_records=total,
-        pct_cpv=_pct(cols.get("cpv", 0)),
-        pct_importe=_pct(stats["importe"]),
-        pct_fecha=_pct(fechas_presentes),
-        pct_titulo=_pct(cols.get("titulo", 0)),
-        pct_fecha_iso=pct_fecha_iso,
-        fechas_no_iso=int(fechas_presentes - fecha_iso),
-        last_scrape_hours_ago=_last_scrape_hours(),
         dlq_count=_dlq_count(),
         pct_organization_scoped=pct_organization_scoped,
         filas_sin_organizacion=filas_sin_organizacion,
-        completitud_columnas=completitud,
-        documentos_por_formato=documentos_por_formato,
+        documentos_por_formato=_documentos_por_formato(),
         blob_store_objetos=blob_objetos,
         blob_store_bytes=blob_bytes,
-        codigos_no_catalogados=codigos_no_catalogados,
-        reportes_por_tipo=reportes_por_tipo,
-        adjudicaciones_por_fuente=_adjudicaciones_por_fuente(),
+        codigos_no_catalogados=_codigos_no_catalogados(),
+        reportes_por_tipo=_reportes_por_tipo(),
         organos_cobertura_pct=organos_cobertura_pct,
         organos_revision_pendiente=organos_revision_pendiente,
-        duplicados_pendientes=duplicados_pendientes,
-        tendencia_completitud=_tendencia_completitud(),
-        # cobertura_nif / cobertura_modulo_sap se quedan en su default `None`
-        # (no medidas): ver la nota del DTO.
+        duplicados_pendientes=_duplicados_pendientes(),
     )
-    log.info("analytics_quality_done", total=result.total_records)
+    total = stats["total"]
+    if total:
+        conteos = {**stats["cols"], "importe": stats["importe"]}
+        pct = {col: n / total * 100 for col, n in conteos.items()}
+        fechas_presentes, fecha_iso = conteos["fecha_publicacion"], stats["fecha_iso"]
+        result.total_records = total
+        result.pct_cpv = pct["cpv"]
+        result.pct_importe = pct["importe"]
+        result.pct_fecha = pct["fecha_publicacion"]
+        result.pct_titulo = pct["titulo"]
+        result.pct_fecha_iso = fecha_iso / fechas_presentes * 100 if fechas_presentes else 0.0
+        result.fechas_no_iso = fechas_presentes - fecha_iso
+        result.last_scrape_hours_ago = _last_scrape_hours()
+        result.completitud_columnas = [
+            ColumnCompleteness(columna=col, pct=pct[col]) for col in _COLUMNAS_COMPLETITUD
+        ]
+        result.adjudicaciones_por_fuente = _adjudicaciones_por_fuente()
+        result.tendencia_completitud = _tendencia_completitud()
+    log.info("analytics_quality_done", total=total)
     return result

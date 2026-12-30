@@ -1,21 +1,15 @@
-"""Export del tablero (C6.7) y re-entrega de webhooks (C2.4), por sus rutas.
-
-Dos rutas pequeñas que deciden cosas que no se ven en el SQL y que el plan
-argumenta explícitamente: por qué el tablero **no** se exporta en PDF, y por qué
-reencolar una entrega responde 202 y no 200.
-
-La segunda es la que se equivoca fácil: 404 y 409 dicen cosas distintas —«ese
-webhook no existe» frente a «esa entrega ya se completó»— y confundirlas manda
-al operador a buscar un problema que no hay.
-"""
+"""Export del tablero (C6.7) y re-entrega de webhooks (C2.4), por sus rutas y sin BD."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+
+from services.organizations import OrganizationAccessError
+from tests.usuarios import autenticado_como
 
 
 @pytest.fixture
@@ -23,172 +17,87 @@ def client() -> Iterator[TestClient]:
     from api.app import app
     from api.routes.dual_auth import require_admin, require_any_auth
 
-    ctx = {"user_id": 5, "scopes": ["*"], "is_admin": True}
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-    app.dependency_overrides[require_admin] = lambda: ctx
-    try:
-        yield TestClient(app, raise_server_exceptions=True)
-    finally:
-        app.dependency_overrides.clear()
+    admin = {"user_id": 5, "scopes": ["*"], "is_admin": True}
+    with autenticado_como(admin, require_any_auth, require_admin):
+        yield TestClient(app)
 
 
 class TestExportDelTablero:
-    RUTA = "/api/v1/exports/download"
+    RUTA = "/api/v1/exports/download?recurso=pursuits"
+
+    @pytest.fixture
+    def render(self, monkeypatch: pytest.MonkeyPatch) -> Mock:
+        render = Mock(return_value=(b"id,titulo\n1,Uno\n", "text/csv", 1))
+        monkeypatch.setattr("services.exports.render_pursuits_export", render)
+        return render
 
     def test_el_tablero_no_se_exporta_en_pdf(self, client: TestClient) -> None:
-        """Su maquetación es una tabla por expediente del corpus público, y el
-        tablero es otra colección con otras columnas: reutilizarla daría un
-        documento con las cabeceras de una cosa y los datos de otra."""
-        respuesta = client.get(self.RUTA, params={"recurso": "pursuits", "format": "pdf"})
+        """La maquetación en PDF es la del corpus público, con otras columnas."""
+        respuesta = client.get(f"{self.RUTA}&format=pdf")
         assert respuesta.status_code == 400
         assert "CSV o Excel" in respuesta.json()["detail"]
 
-    def test_el_csv_sale_como_adjunto_con_nombre_de_oportunidades(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    def test_el_csv_sale_como_adjunto_y_con_los_filtros_del_tablero(
+        self, client: TestClient, render: Mock
     ) -> None:
-        import services.exports as svc
-
-        monkeypatch.setattr(
-            svc, "render_pursuits_export", lambda *a, **k: (b"id,titulo\n1,Uno\n", "text/csv", 1)
+        respuesta = client.get(
+            f"{self.RUTA}&format=csv&pursuit_status=ganada&responsible_user_id=9&limit=25"
         )
-
-        respuesta = client.get(self.RUTA, params={"recurso": "pursuits", "format": "csv"})
         assert respuesta.status_code == 200
         assert respuesta.content == b"id,titulo\n1,Uno\n"
         assert "oportunidades_" in respuesta.headers["content-disposition"]
+        pedido = {"status": "ganada", "responsible_user_id": 9, "limit": 25}
+        assert pedido.items() <= render.call_args.kwargs.items()
 
-    def test_los_filtros_del_tablero_llegan_al_servicio(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.exports as svc
-
-        pedidos: list[dict[str, Any]] = []
-
-        def _render(user_id: int, **kwargs: Any) -> tuple[bytes, str, int]:
-            pedidos.append({"user_id": user_id, **kwargs})
-            return b"", "text/csv", 0
-
-        monkeypatch.setattr(svc, "render_pursuits_export", _render)
-
-        client.get(
-            self.RUTA,
-            params={
-                "recurso": "pursuits",
-                "format": "csv",
-                "pursuit_status": "ganada",
-                "responsible_user_id": 9,
-                "limit": 25,
-            },
-        )
-        assert pedidos[0]["status"] == "ganada"
-        assert pedidos[0]["responsible_user_id"] == 9
-        assert pedidos[0]["limit"] == 25
-
-    def test_sin_acceso_a_la_organizacion_es_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.exports as svc
-        from services.organizations import OrganizationAccessError
-
-        def _explota(*a: object, **k: object) -> Any:
-            raise OrganizationAccessError("no sos miembro")
-
-        monkeypatch.setattr(svc, "render_pursuits_export", _explota)
-
-        respuesta = client.get(self.RUTA, params={"recurso": "pursuits", "format": "csv"})
-        assert respuesta.status_code == 403
+    def test_sin_acceso_a_la_organizacion_es_403(self, client: TestClient, render: Mock) -> None:
+        render.side_effect = OrganizationAccessError("no sos miembro")
+        assert client.get(f"{self.RUTA}&format=csv").status_code == 403
 
 
 class TestReentregaDeWebhook:
-    """Las respuestas de la ruta, sin BD. La autorización cruzada contra Postgres
-    está en ``tests/test_webhooks_redeliver.py``."""
+    """La autorización cruzada contra Postgres está en ``tests/test_routes_webhooks.py``."""
 
     RUTA = "/api/v1/webhooks/1/deliveries/2/redeliver"
 
     @pytest.fixture(autouse=True)
-    def _organizacion_resuelta(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """La ruta exige escritura en la organización activa; aquí se resuelve a la 7."""
-        import api.routes.webhooks as rutas
-
+    def repo(self, monkeypatch: pytest.MonkeyPatch) -> Mock:
+        """La organización activa se resuelve a la 7, y el webhook es suyo."""
+        repo = Mock()
+        repo.get_by_id.return_value = {"id": 1}
         monkeypatch.setattr("api.tenancy.resolve_organization", lambda *a, **k: (7, "owner"))
-        # El registro de auditoría escribe en BD; aquí no hay.
-        monkeypatch.setattr(rutas, "log_event", lambda *a, **k: None)
+        monkeypatch.setattr("api.routes.webhooks.log_event", Mock())
+        monkeypatch.setattr("api.routes.webhooks._repo", repo)
+        return repo
 
     def test_un_webhook_que_no_es_de_la_organizacion_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self, client: TestClient, repo: Mock
     ) -> None:
-        import api.routes.webhooks as rutas
-
-        vistos: list[int | None] = []
-
-        class _Repo:
-            def get_by_id(self, wid: int, *, organization_id: int | None = None) -> None:
-                vistos.append(organization_id)
-                return None
-
-        monkeypatch.setattr(rutas, "_repo", _Repo())
+        repo.get_by_id.return_value = None
 
         assert client.post(self.RUTA).status_code == 404
-        assert vistos == [7], "el webhook se busca dentro de la organización activa"
+        repo.get_by_id.assert_called_once_with(1, organization_id=7)
 
-    def test_una_entrega_que_no_es_de_ese_webhook_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("resultado", "codigo"),
+        [
+            ("no_existe", 404),
+            # Ya completada: «no existe» haría buscar un problema que no hay.
+            ("no_reenviable", 409),
+            # 202 y no 200: se encola, no se reenvía dentro de la petición.
+            ("encolada", 202),
+        ],
+    )
+    def test_el_reintento_se_encola_acotado_a_su_webhook(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, resultado: str, codigo: int
     ) -> None:
-        import api.routes.webhooks as rutas
-        import db.repositories.webhooks as repo_mod
-
-        class _Repo:
-            def get_by_id(self, wid: int, *, organization_id: int | None = None) -> dict[str, Any]:
-                return {"id": wid}
-
-        monkeypatch.setattr(rutas, "_repo", _Repo())
-        monkeypatch.setattr(
-            repo_mod, "encolar_reintento", lambda did, *, webhook_id, ahora: "no_existe"
-        )
-
-        assert client.post(self.RUTA).status_code == 404
-
-    def test_una_entrega_ya_completada_es_409_y_no_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Decirle «no existe» al operador le haría buscar un problema que no
-        hay: la entrega existe, y está `delivered`."""
-        import api.routes.webhooks as rutas
-        import db.repositories.webhooks as repo_mod
-
-        class _Repo:
-            def get_by_id(self, wid: int, *, organization_id: int | None = None) -> dict[str, Any]:
-                return {"id": wid}
-
-        monkeypatch.setattr(rutas, "_repo", _Repo())
-        monkeypatch.setattr(
-            repo_mod, "encolar_reintento", lambda did, *, webhook_id, ahora: "no_reenviable"
-        )
-
-        assert client.post(self.RUTA).status_code == 409
-
-    def test_reencolar_responde_202_y_no_reenvia_en_la_request(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Abrir una conexión a un endpoint caído dejaría al operador esperando
-        el timeout, y el reintento tiene que sobrevivir a que cierre la pestaña."""
-        import api.routes.webhooks as rutas
-        import db.repositories.webhooks as repo_mod
-
-        class _Repo:
-            def get_by_id(self, wid: int, *, organization_id: int | None = None) -> dict[str, Any]:
-                return {"id": wid}
-
-        encoladas: list[tuple[int, int]] = []
-
-        def _encolar(did: int, *, webhook_id: int, ahora: str) -> str:
-            encoladas.append((did, webhook_id))
-            return "encolada"
-
-        monkeypatch.setattr(rutas, "_repo", _Repo())
-        monkeypatch.setattr(repo_mod, "encolar_reintento", _encolar)
+        encolar = Mock(return_value=resultado)
+        monkeypatch.setattr("db.repositories.webhooks.encolar_reintento", encolar)
 
         respuesta = client.post(self.RUTA)
-        assert respuesta.status_code == 202
-        assert respuesta.json() == {"status": "encolada"}
-        assert encoladas == [(2, 1)], "la entrega se reencola acotada a su webhook"
+
+        assert respuesta.status_code == codigo
+        if codigo == 202:
+            assert respuesta.json() == {"status": "encolada"}
+        encolar.assert_called_once()
+        assert encolar.call_args.args == (2,)
+        assert encolar.call_args.kwargs["webhook_id"] == 1

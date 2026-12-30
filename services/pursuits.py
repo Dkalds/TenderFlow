@@ -26,8 +26,7 @@ from services.jobs import solicitar_despacho_de_eventos
 from services.organizations import alcance_resuelto, require_active_member
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
 from services.pursuit_awards import (
-    IdentidadFiscal,
-    identidad_fiscal,
+    identidad_fiscal_o_vacia,
     sugerir_importe,
     sugerir_resultado,
     total_adjudicado,
@@ -180,32 +179,10 @@ def _adelantar_aviso_de_asignacion(row: PursuitRow, *, actor_user_id: int) -> No
     solicitar_despacho_de_eventos("pursuit.assigned")
 
 
-def _identidad_propia(organization_id: int | None) -> IdentidadFiscal:
-    """La identidad fiscal con la que se propone el cierre (S2.1), vacía si no se sabe.
-
-    ``organization_id`` llega opcional porque el ámbito lo resuelve quien llama
-    (:func:`_detalle`, con la organización ya validada) y no la fila: sin
-    organización resuelta no hay identidad contra la que cruzar, y con la vacía
-    no se propone resultado.
-
-    Nunca lanza: la propuesta es información añadida sobre una adjudicación que
-    la ficha ya muestra, y quedarse sin ficha porque falló la lectura de
-    ``organization_nifs`` sería un mal negocio —el mismo criterio que
-    :func:`_lead_time_por_organo`—.
-    """
-    if organization_id is None:
-        return IdentidadFiscal()
-    try:
-        return identidad_fiscal(organization_id)
-    except Exception as exc:
-        log.warning("pursuit_resultado_sugerido_error", error=str(exc)[:200])
-        return IdentidadFiscal()
-
-
 def _puntuaciones(row: PursuitRow, organization_id: int | None) -> PuntuacionesActa | None:
     """Las puntuaciones del acta de la mesa para la ficha, o ``None`` si no se pueden dar.
 
-    Nunca lanza, por lo mismo que :func:`_identidad_propia`: es información
+    Nunca lanza, por lo mismo que ``identidad_fiscal_o_vacia``: es información
     añadida sobre una adjudicación que la ficha ya muestra, y quedarse sin ficha
     porque falló la lectura del acta sería un mal negocio. Sin organización
     resuelta no hay fila propia que proponer ni confirmación que leer.
@@ -274,7 +251,7 @@ def _adjudicacion_detectada(
         for f in filas
         if (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None and fecha <= hoy
     ]
-    identidad = _identidad_propia(organization_id)
+    identidad = identidad_fiscal_o_vacia(organization_id, evento="pursuit_resultado_sugerido_error")
     return PursuitAdjudicacionDetectada(
         estado_licitacion=licitacion.get("estado"),
         fecha_adjudicacion=max(fechas, default=None),

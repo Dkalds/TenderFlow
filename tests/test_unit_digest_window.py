@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -28,6 +29,13 @@ from scheduler.pipeline_pasos_impl import _es_ventana_de_entrega, _segundos_hast
 )
 def test_ventana_de_entrega(instante_utc: datetime, esperado: bool) -> None:
     assert _es_ventana_de_entrega(instante_utc) is esperado
+
+
+def test_sin_tzdata_usa_utc_mas_una_hora(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "zoneinfo", None)  # el import falla
+    assert _es_ventana_de_entrega(datetime(2026, 1, 15, 6, 0, tzinfo=UTC)) is True
+    # En verano y con tzdata serían las 06:00 y dentro: la imprecisión se acepta.
+    assert _es_ventana_de_entrega(datetime(2026, 7, 15, 4, 0, tzinfo=UTC)) is False
 
 
 @pytest.mark.parametrize(

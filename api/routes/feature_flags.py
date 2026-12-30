@@ -8,7 +8,7 @@ PUT (toggle/rollout) solo admin, con auditoría.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.routes.dual_auth import id_del_actor, require_admin, require_any_auth
 from db.audit import log_event
@@ -37,7 +37,7 @@ class FlagIn(BaseModel):
     # Ver BulkGetRequest: el NUL se rechaza en el contrato, no por endpoint.
     flag: SafeStr
     enabled: bool
-    rollout_pct: int = 100
+    rollout_pct: int = Field(default=100, ge=0, le=100)
 
 
 class SetFlagsBody(BaseModel):

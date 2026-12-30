@@ -1,175 +1,116 @@
-"""Tests para db/saved_filters.py — CRUD acotado por organización y dueño."""
+"""``db/saved_filters.py`` contra Postgres: guardar, ver y borrar, por organización y dueño.
+
+La identidad dual (vistas sin ``user_id``) se prueba también en
+``tests/test_identidad_user_id_integration.py``.
+"""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from collections.abc import Iterator
+from contextlib import contextmanager
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from db.database import connect
+from db.repositories.organizations import OrganizationRepository
+from db.saved_filters import delete_saved_filter, list_saved_filters, save_filter
+from shared.identity import user_key_from_email
+from tests.usuarios import crear_usuario
 
 
-class TestSaveFilter:
-    @patch("db.saved_filters.connect")
-    @patch("db.saved_filters.now_utc_iso", return_value="2024-01-01T00:00:00Z")
-    def test_save_filter_always_persists_the_organization(self, mock_now, mock_connect):
-        """El INSERT graba la organización; ya no hay rama que la omita.
-
-        Este test llamaba a ``save_filter`` sin ``organization_id`` y esperaba
-        cuatro parámetros: era la rama de fail-open que documenta
-        ``api/tenancy.py``, la que escribía una fila con ``organization_id``
-        nulo. Esa fila no se «guardaba sin ámbito» de forma inocua: quedaba
-        invisible para siempre a la lectura, que sí filtra por organización.
-        El argumento pasó a ser obligatorio, así que lo que queda por proteger
-        es que la columna viaje en el INSERT -- se comprueba sobre el SQL
-        emitido, no solo contando parámetros, para que siga valiendo si cambia
-        el formato del literal.
-
-        Desde v129 el upsert intenta primero un ``UPDATE`` por identidad dual
-        y sólo inserta si no tocó ninguna fila: aquí se simula ese caso
-        (``rowcount = 0``) y se comprueban las dos sentencias. Desde v181 la
-        mitad legacy de esa identidad la calcula la base
-        (``clave_legada_de_usuario``) y la vista nueva nace sin clave.
-        """
-        from db.saved_filters import save_filter
-
-        mock_conn = MagicMock()
-        mock_conn.execute.return_value.rowcount = 0
-        mock_connect.return_value.__enter__ = MagicMock(return_value=mock_conn)
-        mock_connect.return_value.__exit__ = MagicMock(return_value=False)
-
-        save_filter("my_filter", '{"q":"test"}', 3, user_id=11)
-        assert mock_conn.execute.call_count == 2
-        update_sql = " ".join(mock_conn.execute.call_args_list[0][0][0].split())
-        assert update_sql.startswith("UPDATE saved_filters")
-        assert "organization_id = %s" in update_sql
-        assert "f.user_key = clave_legada_de_usuario(%s)" in update_sql
-        insert_sql = " ".join(mock_conn.execute.call_args_list[1][0][0].split())
-        assert "INSERT INTO saved_filters" in insert_sql
-        assert "organization_id" in insert_sql
-        assert "user_key" not in insert_sql
-        assert "ON CONFLICT (user_id, name) WHERE user_id IS NOT NULL" in insert_sql
-        assert mock_conn.execute.call_args_list[1][0][1] == (
-            11,
-            "my_filter",
-            '{"q":"test"}',
-            "2024-01-01T00:00:00Z",
-            3,
-            "private",
-        )
+@pytest.fixture()
+def equipo(api_db: Any) -> tuple[int, int, int]:
+    """``(organización, dueña, compañero)``, con una vista compartida y una privada de ella."""
+    duena = crear_usuario("duena@example.test")
+    companero = crear_usuario("companero@example.test")
+    org = int(OrganizationRepository().create_organization("Equipo", duena)["id"])
+    save_filter("compartida", '{"q":"sap"}', org, "organization", user_id=duena)
+    save_filter("privada", '{"q":"erp"}', org, user_id=duena)
+    return org, duena, companero
 
 
-class TestDeleteSavedFilterOwnership:
-    """Dos usuarios de la MISMA organización: compartir no es ceder el borrado.
+def _ids(org: int, user_id: int) -> dict[str, int]:
+    return {v["name"]: v["id"] for v in list_saved_filters(org, user_id=user_id)}
 
-    Contra la base real (no mocks): ``list_saved_filters`` sigue mostrando la
-    vista compartida a los dos, pero solo su dueño puede destruirla. La rama
-    tenía ``AND (visibility = 'organization' OR user_key = %s)``: el ``OR``
-    dejaba que cualquier miembro borrase la vista de un compañero.
-    """
 
-    @staticmethod
-    def _usuario(email: str) -> int:
-        from db.users import create_user
+def test_la_vista_se_guarda_con_su_organizacion_y_solo_el_equipo_ve_lo_compartido(
+    equipo: tuple[int, int, int],
+) -> None:
+    org, duena, companero = equipo
+    otra = int(OrganizationRepository().create_organization("Otro equipo", duena)["id"])
 
-        return int(
-            create_user(
-                email=email,
-                password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-                display_name=email,
-            )
-        )
+    vistas = {v["name"]: v for v in list_saved_filters(org, user_id=duena)}
+    assert set(vistas) == {"compartida", "privada"}
+    privada = {"filters_json": '{"q":"erp"}', "organization_id": org, "visibility": "private"}
+    assert privada.items() <= vistas["privada"].items()
+    assert set(_ids(org, companero)) == {"compartida"}
+    # Ni a su dueña le salen las vistas de otra organización.
+    assert _ids(otra, duena) == {}
 
-    @classmethod
-    def _escenario(cls) -> tuple[int, int, int]:
-        """Organización real con dos usuarios y una vista compartida de cada uno.
+    with connect() as c:
+        filas = c.execute("SELECT DISTINCT user_id, user_key FROM saved_filters").fetchall()
+    assert [tuple(f) for f in filas] == [(duena, None)]
 
-        `saved_filters.organization_id` es FK contra `organizations`, así que un
-        id inventado revienta el INSERT con ForeignKeyViolation antes de llegar a
-        comprobar nada de la propiedad del borrado, que es lo que estos tests
-        miran. Devuelve ``(org, dueño, compañero)``.
-        """
-        from db.repositories.organizations import OrganizationRepository
-        from db.saved_filters import save_filter
 
-        owner = cls._usuario("owner-vistas@example.test")
-        other = cls._usuario("other-vistas@example.test")
-        org = int(OrganizationRepository().create_organization("Equipo de vistas", owner)["id"])
-        save_filter("vista compartida", '{"q":"sap"}', org, "organization", user_id=owner)
-        save_filter("vista del compañero", '{"q":"erp"}', org, "organization", user_id=other)
-        return org, owner, other
+def test_si_otra_peticion_la_creo_antes_el_insert_la_sobrescribe(
+    equipo: tuple[int, int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La carrera: el ``UPDATE`` no vio la vista y el ``INSERT`` se la encuentra."""
+    org, duena, _ = equipo
 
-    @staticmethod
-    def _compartida(org: int, owner: int) -> dict[str, object]:
-        from db.saved_filters import list_saved_filters
-
-        return next(
-            row
-            for row in list_saved_filters(org, user_id=owner)
-            if row["name"] == "vista compartida"
-        )
-
-    def test_colleague_cannot_delete_a_shared_view(self, api_db):
-        from db.saved_filters import delete_saved_filter, list_saved_filters
-
-        org, owner, other = self._escenario()
-        compartida = self._compartida(org, owner)
-
-        # El compañero la VE (es de visibilidad organización)...
-        visibles = {row["id"] for row in list_saved_filters(org, user_id=other)}
-        assert compartida["id"] in visibles
-
-        # ...pero no la borra, y se le dice que no en vez de fingir que sí.
-        assert (
-            delete_saved_filter(int(compartida["id"]), organization_id=org, user_id=other) is False
-        )
-        assert compartida["id"] in {row["id"] for row in list_saved_filters(org, user_id=owner)}
-
-    def test_owner_still_deletes_its_own_view(self, api_db):
-        from db.saved_filters import delete_saved_filter, list_saved_filters
-
-        org, owner, _ = self._escenario()
-        compartida = self._compartida(org, owner)
-
-        assert (
-            delete_saved_filter(int(compartida["id"]), organization_id=org, user_id=owner) is True
-        )
-        assert compartida["id"] not in {row["id"] for row in list_saved_filters(org, user_id=owner)}
-
-    def test_delete_across_organizations_still_denied(self, api_db):
-        """La regresión que NO se quería introducir: el predicado de
-        organización sigue siendo condición necesaria además del dueño."""
-        from db.saved_filters import delete_saved_filter
-
-        org, owner, _ = self._escenario()
-        compartida = self._compartida(org, owner)
-
-        assert (
-            delete_saved_filter(int(compartida["id"]), organization_id=99, user_id=owner) is False
-        )
-
-    def test_la_clave_legada_solo_vale_en_filas_sin_user_id(self, api_db):
-        """Una fila anterior a v129 es de quien da su clave; con ``user_id``, manda el id."""
-        from db.database import connect
-        from db.saved_filters import delete_saved_filter, list_saved_filters
-
-        org, owner, other = self._escenario()
-        ids: dict[str, int] = {}
+    @contextmanager
+    def connect_en_carrera() -> Iterator[Any]:
         with connect() as c:
-            for nombre, user_id in (("legada", None), ("con dueño", other)):
-                fila = c.execute(
-                    "INSERT INTO saved_filters "
-                    "(user_key, user_id, name, filters_json, created_at, organization_id) "
-                    "VALUES (clave_legada_de_usuario(%s), %s, %s, '{}', '2026-01-01', %s) "
-                    "RETURNING id",
-                    (owner, user_id, nombre, org),
-                ).fetchone()
-                assert fila is not None
-                ids[nombre] = int(fila[0])
 
-        visibles = {row["name"] for row in list_saved_filters(org, user_id=owner)}
-        assert "legada" in visibles
-        assert "con dueño" not in visibles
+            def execute(sql: str, params: tuple[Any, ...]) -> Any:
+                if sql.startswith("UPDATE saved_filters"):
+                    return SimpleNamespace(rowcount=0)
+                return c.execute(sql, params)
 
-        def borra(nombre: str, user_id: int) -> bool:
-            return delete_saved_filter(ids[nombre], organization_id=org, user_id=user_id)
+            yield SimpleNamespace(execute=execute)
 
-        assert borra("con dueño", owner) is False
-        assert borra("legada", other) is False
-        assert borra("legada", owner) is True
+    monkeypatch.setattr("db.saved_filters.connect", connect_en_carrera)
+    save_filter("privada", '{"q":"nuevo"}', org, "organization", user_id=duena)
+    monkeypatch.undo()
+
+    (vista,) = [v for v in list_saved_filters(org, user_id=duena) if v["name"] == "privada"]
+    assert (vista["filters_json"], vista["visibility"]) == ('{"q":"nuevo"}', "organization")
+
+
+def test_solo_su_duena_borra_una_vista_compartida(equipo: tuple[int, int, int]) -> None:
+    """Compartir no es ceder el borrado, y un ``False`` se dice: la ruta lo traduce en 404."""
+    org, duena, companero = equipo
+    otra = int(OrganizationRepository().create_organization("Otro equipo", duena)["id"])
+    compartida = _ids(org, duena)["compartida"]
+
+    assert delete_saved_filter(compartida, organization_id=org, user_id=companero) is False
+    # La organización sigue siendo condición además de la dueña.
+    assert delete_saved_filter(compartida, organization_id=otra, user_id=duena) is False
+    assert set(_ids(org, duena)) == {"compartida", "privada"}
+
+    assert delete_saved_filter(compartida, organization_id=org, user_id=duena) is True
+    assert set(_ids(org, duena)) == {"privada"}
+
+
+def test_una_vista_sin_id_la_ve_y_la_borra_quien_tiene_su_clave(
+    equipo: tuple[int, int, int],
+) -> None:
+    org, duena, companero = equipo
+    save_filter("con otro id", "{}", org, user_id=companero)
+    clave = user_key_from_email("duena@example.test", duena)
+    with connect() as c:
+        c.execute(
+            "UPDATE saved_filters SET user_id = NULL, user_key = %s WHERE name = 'privada'",
+            (clave,),
+        )
+        # La misma clave en una fila con ``user_id``: manda el id.
+        c.execute("UPDATE saved_filters SET user_key = %s WHERE name = 'con otro id'", (clave,))
+    vistas = _ids(org, duena)
+    assert set(vistas) == {"compartida", "privada"}
+    ajena = _ids(org, companero)["con otro id"]
+
+    assert delete_saved_filter(ajena, organization_id=org, user_id=duena) is False
+    assert delete_saved_filter(vistas["privada"], organization_id=org, user_id=companero) is False
+    assert delete_saved_filter(vistas["privada"], organization_id=org, user_id=duena) is True

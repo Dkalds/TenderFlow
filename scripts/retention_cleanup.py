@@ -27,10 +27,16 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from scheduler.retention import POLITICA_RETENCION, run_retention  # noqa: E402
 
-
-def _plazo(tabla: str) -> int:
-    """Plazo publicado para *tabla*. Los defaults del CLI son la política."""
-    return next(r.dias for r in POLITICA_RETENCION if r.tabla == tabla)
+#: Flag ``--<nombre>-days`` → tabla cuyo plazo sobrescribe.
+_FLAGS = {
+    "runs": "extraction_runs",
+    "audit": "audit_log",
+    "dlq": "failed_extractions",
+    "history": "licitaciones_history",
+    "access": "access_log",
+    "idempotency": "idempotency_keys",
+    "webhook-deliveries": "webhook_deliveries",
+}
 
 
 def _corte(dias: int) -> str:
@@ -45,66 +51,27 @@ def main() -> int:
     parser.add_argument(
         "--apply", action="store_true", help="Ejecutar la purga (sin este flag es dry-run)"
     )
-    parser.add_argument(
-        "--runs-days",
-        type=int,
-        default=_plazo("extraction_runs"),
-        help="Retención extraction_runs (días)",
-    )
-    parser.add_argument(
-        "--audit-days", type=int, default=_plazo("audit_log"), help="Retención audit_log (días)"
-    )
-    parser.add_argument(
-        "--dlq-days",
-        type=int,
-        default=_plazo("failed_extractions"),
-        help="Retención DLQ resueltos (días)",
-    )
-    parser.add_argument(
-        "--history-days",
-        type=int,
-        default=_plazo("licitaciones_history"),
-        help="Retención licitaciones_history (días)",
-    )
-    parser.add_argument(
-        "--access-days", type=int, default=_plazo("access_log"), help="Retención access_log (días)"
-    )
-    parser.add_argument(
-        "--idempotency-days",
-        type=int,
-        default=_plazo("idempotency_keys"),
-        help="Retención idempotency_keys (días)",
-    )
-    parser.add_argument(
-        "--webhook-deliveries-days",
-        type=int,
-        default=_plazo("webhook_deliveries"),
-        help="Retención webhook_deliveries (días)",
-    )
+    politica = {regla.tabla: regla.dias for regla in POLITICA_RETENCION}
+    for flag, tabla in _FLAGS.items():
+        parser.add_argument(
+            f"--{flag}-days",
+            dest=tabla,
+            type=int,
+            default=politica[tabla],
+            help=f"Retención {tabla} (días)",
+        )
     args = parser.parse_args()
+    plazos = {tabla: getattr(args, tabla) for tabla in _FLAGS.values()}
 
     mode = "APLICANDO" if args.apply else "DRY-RUN"
     print(f"\n[retention] {mode} — política de retención de datos")
-    print(f"  extraction_runs:      {_corte(args.runs_days)}")
-    print(f"  audit_log:            {_corte(args.audit_days)}")
-    print(f"  failed_extractions:   {_corte(args.dlq_days)} (solo resueltos)")
-    print(f"  licitaciones_history: {_corte(args.history_days)}")
-    print(f"  access_log:           {_corte(args.access_days)}")
-    print(f"  idempotency_keys:     {_corte(args.idempotency_days)}")
-    print(f"  webhook_deliveries:   {_corte(args.webhook_deliveries_days)}")
+    for tabla, dias in plazos.items():
+        solo = " (solo resueltos)" if tabla == "failed_extractions" else ""
+        print(f"  {tabla + ':':<21} {_corte(dias)}{solo}")
     print("  rate_limits:          expiradas")
     print()
 
-    results = run_retention(
-        runs_days=args.runs_days,
-        audit_days=args.audit_days,
-        dlq_days=args.dlq_days,
-        history_days=args.history_days,
-        access_days=args.access_days,
-        idempotency_days=args.idempotency_days,
-        webhook_deliveries_days=args.webhook_deliveries_days,
-        apply=args.apply,
-    )
+    results = run_retention(apply=args.apply, plazos=plazos)
 
     total = sum(v for v in results.values() if v >= 0)
     if args.apply:

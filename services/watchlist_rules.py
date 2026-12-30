@@ -427,26 +427,12 @@ def update_rule(
     return actualizar_regla(user_id, rule_id, _valores(rule), organization_id, visibility)
 
 
-def delete_rule(user_id: int, rule_id: int, organization_id: int | None = None) -> bool:
-    """Borra una regla propia. ``False`` si no existe o no es del usuario."""
-    return borrar_regla(user_id, rule_id, organization_id)
-
-
-def delete_all_for_user(user_id: int) -> int:
-    """Borra todas las reglas del usuario (GDPR). Devuelve el numero de filas borradas."""
-    return borrar_reglas_de_usuario(user_id)
-
-
-def deactivate_all_for_user(clave: str) -> int:
-    """Pausa todas las reglas con esa clave. Devuelve cuántas estaban activas.
-
-    Es la «baja» del enlace que va al pie de cada digest: no borra nada —las
-    reglas siguen en Mi Watchlist y se reactivan desde allí— pero corta el
-    correo de inmediato, que es lo único que quien pulsa ese enlace quiere. Va
-    **por clave** porque los correos ya enviados llevan la clave firmada y no
-    un ``user_id``.
-    """
-    return pausar_reglas_de_usuario(clave)
+delete_rule = borrar_regla
+delete_all_for_user = borrar_reglas_de_usuario
+#: La «baja» del enlace del pie de cada digest: no borra nada, las reglas siguen
+#: en Mi Watchlist y se reactivan desde allí. Va por clave porque los correos ya
+#: enviados llevan la clave firmada y no un ``user_id``.
+deactivate_all_for_user = pausar_reglas_de_usuario
 
 
 # ---------------------------------------------------------------------------
@@ -896,6 +882,7 @@ def _bandas_al_publicarse(rule: WatchlistRule, ids: list[str]) -> dict[str, str]
 
     from db.repositories.aggregates import AggregateRepository
     from services.analytics import scoring
+    from services.analytics._scoring_core import _puntuar
     from services.analytics.scoring_signals import load_importe_percentiles
 
     filas = AggregateRepository().licitaciones_by_ids(ids)
@@ -915,7 +902,7 @@ def _bandas_al_publicarse(rule: WatchlistRule, ids: list[str]) -> dict[str, str]
     # por fila conserva el intervalo sin una consulta de señales por fecha.
     publicacion = pd.to_datetime(df["fecha_publicacion"], format="mixed", utc=True, errors="coerce")
     cierre = pd.to_datetime(df["fecha_limite"], format="mixed", utc=True, errors="coerce")
-    puntuacion = scoring._puntuar(df.assign(fecha_limite_dt=ctx.now + (cierre - publicacion)), ctx)
+    puntuacion = _puntuar(df.assign(fecha_limite_dt=ctx.now + (cierre - publicacion)), ctx)
     return dict(zip(puntuacion.ids, puntuacion.bandas, strict=True))
 
 

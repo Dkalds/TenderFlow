@@ -169,11 +169,7 @@ class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
         with connect_read() as c:
             # `select` es siempre una de las dos sentencias constantes de arriba.
             cur = c.execute(f"{select} WHERE id_externo = %s", (id_externo,))
-            row = cur.fetchone()
-            if row is None:
-                return None
-            cols = [d[0] for d in cur.description]
-            return dict(zip(cols, row, strict=False))
+            return next(iter(rows_to_dicts(cur)), None)
 
     def exists(self, id_externo: str) -> bool:
         """``True`` si el expediente existe. Para los guardas de 404.

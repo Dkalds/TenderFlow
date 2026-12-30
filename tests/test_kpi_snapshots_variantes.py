@@ -1,18 +1,12 @@
-"""Lecturas nuevas del snapshot del overview: indicadores con filtros y variantes.
+"""Snapshot del overview: indicadores con filtros y variantes por tecnología.
 
-Dos cosas que ``db/repositories/kpi_snapshots.py`` hace desde 2026-09 sin tocar
-el esquema de ``kpi_snapshots``:
+Los indicadores de adjudicaciones se leen de la fila ``global`` con cualquier filtro
+(nunca dependieron de él). Las variantes (``dimension = 'tecnologia:<código>'``) se
+eligen y calculan sin poner en riesgo el snapshot global.
 
-- ``read_adj_indicadores_snapshot`` lee los indicadores de adjudicaciones de la
-  fila ``global`` para cualquier filtro —esos indicadores nunca dependieron del
-  filtro—, con la misma regla de frescura que el resto del snapshot.
-- Las variantes por tecnología (``dimension = 'tecnologia:<código>'``): cómo
-  se eligen, cómo se calculan sin poner en riesgo el snapshot global, y cuándo
-  se sirven.
-
-Sin Postgres: la tabla la hace una lista en memoria que reproduce la lectura
-real (``DISTINCT ON (metrica)`` por ``dimension``, la más reciente gana). La
-ida y vuelta real está en ``tests/test_overview_snapshot_paridad.py``.
+Sin Postgres: la tabla es una lista en memoria que reproduce la lectura real
+(``DISTINCT ON (metrica)`` por ``dimension``, la más reciente gana). La ida y vuelta
+real está en ``tests/test_overview_snapshot_paridad.py``.
 """
 
 from __future__ import annotations
@@ -30,6 +24,7 @@ from db.repositories.aggregates import LicitacionesFilters
 
 _AHORA = datetime.now(UTC).isoformat()
 _VIEJO = "2020-01-01T00:00:00+00:00"
+_FILTRO_SAP = LicitacionesFilters(tecnologia="SAP")
 
 _ADJ = {
     "hhi": 410,
@@ -50,8 +45,8 @@ def _fila(metrica: str, dimension: str, texto: Any, computed_at: str = _AHORA) -
 class _TablaFalsa:
     """``kpi_snapshots`` en memoria, con la lectura de ``_read_metricas``."""
 
-    def __init__(self, filas: list[tuple[Any, ...]]) -> None:
-        self.filas = filas
+    def __init__(self) -> None:
+        self.filas: list[tuple[Any, ...]] = []
         self.dimensiones_leidas: list[str] = []
         self._resultado: list[tuple[Any, ...]] = []
 
@@ -77,7 +72,7 @@ class _TablaFalsa:
 
 @pytest.fixture()
 def tabla(monkeypatch: pytest.MonkeyPatch) -> _TablaFalsa:
-    falsa = _TablaFalsa([])
+    falsa = _TablaFalsa()
     monkeypatch.setattr(ks, "connect_read", falsa.connect_read)
     return falsa
 
@@ -99,7 +94,6 @@ def test_indicadores_frescos_se_leen_con_sus_valores_como_float(tabla: _TablaFal
 
 
 def test_indicadores_caducados_no_se_sirven(tabla: _TablaFalsa) -> None:
-    """Misma frescura que el snapshot completo: pasado el umbral, en vivo."""
     tabla.filas = [_fila(ks.OV_ADJ_INDICADORES, "global", _ADJ, computed_at=_VIEJO)]
 
     assert ks.read_adj_indicadores_snapshot() is None
@@ -108,8 +102,8 @@ def test_indicadores_caducados_no_se_sirven(tabla: _TablaFalsa) -> None:
 
 @pytest.mark.parametrize(
     "texto",
-    [None, "{no es json", json.dumps({"hhi": 1.0}), json.dumps([1, 2])],
-    ids=["sin_fila_de_texto", "json_roto", "faltan_claves", "no_es_objeto"],
+    [None, "{no es json", {"hhi": 1.0}, [1, 2], {**_ADJ, "hhi": "mucho"}],
+    ids=["sin_texto", "json_roto", "faltan_claves", "no_es_objeto", "no_numerico"],
 )
 def test_indicadores_ilegibles_degradan_a_en_vivo(tabla: _TablaFalsa, texto: Any) -> None:
     tabla.filas = [_fila(ks.OV_ADJ_INDICADORES, "global", texto)]
@@ -123,21 +117,14 @@ def test_sin_fila_de_indicadores_no_hay_snapshot(tabla: _TablaFalsa) -> None:
 def test_un_fallo_de_conexion_no_se_propaga(monkeypatch: pytest.MonkeyPatch) -> None:
     """Leer el snapshot es una optimización: nunca puede tumbar el overview."""
 
-    @contextmanager
-    def _roto() -> Iterator[Any]:
+    def _roto() -> None:
         raise RuntimeError("pool agotado")
-        yield  # pragma: no cover
 
     monkeypatch.setattr(ks, "connect_read", _roto)
     assert ks.read_adj_indicadores_snapshot() is None
 
 
-def test_un_valor_no_numerico_tampoco_se_propaga(tabla: _TablaFalsa) -> None:
-    tabla.filas = [_fila(ks.OV_ADJ_INDICADORES, "global", {**_ADJ, "hhi": "mucho"})]
-    assert ks.read_adj_indicadores_snapshot() is None
-
-
-# ── Qué filtro tiene variante ─────────────────────────────────────────────
+# ── Lectura de la variante ────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -161,14 +148,12 @@ def test_solo_una_tecnologia_y_nada_mas_tiene_variante(
     assert ks.tecnologia_de_variante(filtros) == esperado
 
 
-# ── Lectura de la variante ────────────────────────────────────────────────
-
-
-def _filas_con_variante(computed_at: str = _AHORA) -> list[tuple[Any, ...]]:
-    dimension = ks.dimension_tecnologia("SAP")
+def _filas_con_variante(
+    computed_at: str = _AHORA, kpis: dict[str, Any] = _KPIS_SAP
+) -> list[tuple[Any, ...]]:
     return [
-        _fila(ks.OV_KPIS, dimension, _KPIS_SAP, computed_at),
-        _fila(ks.OV_TASA_ANULACION, dimension, {"anul": 2, "total": 8}, computed_at),
+        _fila(ks.OV_KPIS, "tecnologia:SAP", kpis, computed_at),
+        _fila(ks.OV_TASA_ANULACION, "tecnologia:SAP", {"anul": 2, "total": 8}, computed_at),
         _fila(ks.OV_ADJ_INDICADORES, "global", _ADJ, computed_at),
         # Globales que la variante no debe mezclar con las suyas.
         _fila(ks.OV_KPIS, "global", {**_KPIS_SAP, "total": 999}, computed_at),
@@ -179,7 +164,7 @@ def _filas_con_variante(computed_at: str = _AHORA) -> list[tuple[Any, ...]]:
 def test_filtro_de_una_tecnologia_con_variante_la_sirve(tabla: _TablaFalsa) -> None:
     tabla.filas = _filas_con_variante()
 
-    snap = ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP"))
+    snap = ks.read_overview_snapshot_for(_FILTRO_SAP)
 
     assert snap is not None
     assert snap.dimension == "tecnologia:SAP"
@@ -202,35 +187,33 @@ def test_tecnologia_sin_variante_no_tiene_snapshot(tabla: _TablaFalsa) -> None:
     assert tabla.dimensiones_leidas == ["tecnologia:ORACLE"]
 
 
-def test_variante_caducada_no_se_sirve(tabla: _TablaFalsa) -> None:
-    tabla.filas = _filas_con_variante(computed_at=_VIEJO)
-    assert ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP")) is None
+@pytest.mark.parametrize(
+    "filas",
+    [
+        _filas_con_variante(computed_at=_VIEJO),
+        [f for f in _filas_con_variante() if f[:2] != (ks.OV_TASA_ANULACION, "tecnologia:SAP")],
+    ],
+    ids=["caducada", "sin-una-de-sus-metricas"],
+)
+def test_variante_caducada_o_incompleta_no_se_sirve(
+    tabla: _TablaFalsa, filas: list[tuple[Any, ...]]
+) -> None:
+    tabla.filas = filas
+    assert ks.read_overview_snapshot_for(_FILTRO_SAP) is None
 
 
 def test_kpis_no_numericos_de_la_variante_se_recalculan_en_vivo(tabla: _TablaFalsa) -> None:
     """Un total ilegible deja ``kpis`` a ``None``: solo esa pieza va en vivo."""
-    dimension = ks.dimension_tecnologia("SAP")
-    tabla.filas = [f for f in _filas_con_variante() if f[:2] != (ks.OV_KPIS, dimension)] + [
-        _fila(ks.OV_KPIS, dimension, {**_KPIS_SAP, "total": "muchas"})
-    ]
+    tabla.filas = _filas_con_variante(kpis={**_KPIS_SAP, "total": "muchas"})
 
-    snap = ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP"))
+    snap = ks.read_overview_snapshot_for(_FILTRO_SAP)
 
     assert snap is not None
     assert snap.kpis is None
     assert snap.tasa_anulacion == (2, 8)
 
 
-def test_variante_incompleta_no_se_sirve(tabla: _TablaFalsa) -> None:
-    """Sin una de sus dos métricas, la variante entera cae al cálculo en vivo."""
-    tabla.filas = [
-        f for f in _filas_con_variante() if f[:2] != (ks.OV_TASA_ANULACION, "tecnologia:SAP")
-    ]
-    assert ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP")) is None
-
-
 def test_otros_filtros_no_consultan_la_tabla(tabla: _TablaFalsa) -> None:
-    """Sin variante posible, ni siquiera se lee: ``None`` directo."""
     tabla.filas = _filas_con_variante()
 
     assert ks.read_overview_snapshot_for(LicitacionesFilters(ccaa="Madrid")) is None
@@ -258,6 +241,7 @@ class _RepoFalso:
         self.roto = roto
         self.pedido_n: int | None = None
         self.filtros_vistos: list[LicitacionesFilters] = []
+        self.ventanas: list[str] = []
 
     def tecnologias_mas_frecuentes(self, n: int, *, conn: Any = None) -> list[str]:
         self.pedido_n = n
@@ -274,20 +258,26 @@ class _RepoFalso:
     def overview_tasa_anulacion(
         self, filters: LicitacionesFilters, *, hace_365d_iso: str, conn: Any = None
     ) -> tuple[int, int]:
+        self.ventanas.append(hace_365d_iso)
         return 1, 10
+
+    def overview_adjudicaciones_indicadores(self, *, conn: Any = None) -> dict[str, Any]:
+        return _ADJ
+
+    def importe_p75(self, *, conn: Any = None) -> float:
+        return 1234.0
+
+    def count_total_activas(self, *, conn: Any = None) -> int:
+        return 77
 
 
 def test_cada_variante_se_calcula_con_el_filtro_de_su_tecnologia() -> None:
-    conn = _ConexionFalsa()
     repo = _RepoFalso(["SAP", "ORACLE"])
 
-    filas = ks._filas_variantes_tecnologia(conn, repo, hace_365d_iso="2025-09-24")
+    filas = ks._filas_variantes_tecnologia(_ConexionFalsa(), repo, hace_365d_iso="2025-09-24")
 
     assert repo.pedido_n == ks.N_TECNOLOGIAS_VARIANTES
-    assert repo.filtros_vistos == [
-        LicitacionesFilters(tecnologia="SAP"),
-        LicitacionesFilters(tecnologia="ORACLE"),
-    ]
+    assert repo.filtros_vistos == [_FILTRO_SAP, LicitacionesFilters(tecnologia="ORACLE")]
     assert [(f["metrica"], f["dimension"]) for f in filas] == [
         (ks.OV_KPIS, "tecnologia:SAP"),
         (ks.OV_TASA_ANULACION, "tecnologia:SAP"),
@@ -319,70 +309,29 @@ def test_si_falla_la_eleccion_de_tecnologias_no_hay_variantes() -> None:
     assert "ROLLBACK TO SAVEPOINT ov_top_tecnologias" in conn.sentencias
 
 
-def test_las_variantes_van_detras_de_las_filas_globales(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El snapshot global se calcula igual que antes y las variantes se añaden al final."""
-
-    class _RepoCompleto(_RepoFalso):
-        def overview_adjudicaciones_indicadores(self, *, conn: Any = None) -> dict[str, Any]:
-            return _ADJ
-
-        def importe_p75(self, *, conn: Any = None) -> float:
-            return 1234.0
-
-        def count_total_activas(self, *, conn: Any = None) -> int:
-            return 77
-
-    monkeypatch.setattr(ks, "AggregateRepository", lambda: _RepoCompleto(["SAP"]))
+def test_las_variantes_van_detras_de_las_globales_y_miden_la_misma_ventana(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _RepoFalso(["SAP", "ORACLE"])
+    monkeypatch.setattr(ks, "AggregateRepository", lambda: repo)
     monkeypatch.setattr(ks, "loose_distinct_strings", lambda _c, _t, _col: ["72000000"])
 
     filas = ks.compute_overview_snapshot_rows(_ConexionFalsa())
 
-    globales = [f for f in filas if f["dimension"] == "global"]
-    assert [f["metrica"] for f in globales] == [
-        ks.OV_KPIS,
-        ks.OV_ADJ_INDICADORES,
-        ks.OV_TASA_ANULACION,
-        ks.OV_IMPORTE_P75,
-        ks.OV_TOTAL_ACTIVAS,
-        ks.META_CPV_VALUES,
+    # P75 y activas no tienen variante: son solo de la tabla entera.
+    assert [(f["metrica"], f["dimension"]) for f in filas] == [
+        (ks.OV_KPIS, "global"),
+        (ks.OV_ADJ_INDICADORES, "global"),
+        (ks.OV_TASA_ANULACION, "global"),
+        (ks.OV_IMPORTE_P75, "global"),
+        (ks.OV_TOTAL_ACTIVAS, "global"),
+        (ks.META_CPV_VALUES, "global"),
+        (ks.OV_KPIS, "tecnologia:SAP"),
+        (ks.OV_TASA_ANULACION, "tecnologia:SAP"),
+        (ks.OV_KPIS, "tecnologia:ORACLE"),
+        (ks.OV_TASA_ANULACION, "tecnologia:ORACLE"),
     ]
-    assert filas[: len(globales)] == globales
-    assert [f["dimension"] for f in filas[len(globales) :]] == ["tecnologia:SAP"] * 2
-    # La variante de P75/activas no existe: esas dos son solo de la tabla entera.
-    assert {f["metrica"] for f in filas if f["dimension"] != "global"} == {
-        ks.OV_KPIS,
-        ks.OV_TASA_ANULACION,
-    }
-
-
-def test_la_ventana_de_la_tasa_es_la_misma_para_global_y_variantes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Un solo ``hace_365d_iso`` por pasada: global y variantes miden la misma ventana."""
-    ventanas: list[str] = []
-
-    class _RepoVentana(_RepoFalso):
-        def overview_adjudicaciones_indicadores(self, *, conn: Any = None) -> dict[str, Any]:
-            return _ADJ
-
-        def importe_p75(self, *, conn: Any = None) -> float:
-            return 1.0
-
-        def count_total_activas(self, *, conn: Any = None) -> int:
-            return 1
-
-        def overview_tasa_anulacion(
-            self, filters: LicitacionesFilters, *, hace_365d_iso: str, conn: Any = None
-        ) -> tuple[int, int]:
-            ventanas.append(hace_365d_iso)
-            return 0, 1
-
-    monkeypatch.setattr(ks, "AggregateRepository", lambda: _RepoVentana(["SAP", "ORACLE"]))
-    monkeypatch.setattr(ks, "loose_distinct_strings", lambda _c, _t, _col: [])
-
-    ks.compute_overview_snapshot_rows(_ConexionFalsa())
-
-    assert len(ventanas) == 3
-    assert len(set(ventanas)) == 1
-    hace = datetime.fromisoformat(ventanas[0])
+    assert len(repo.ventanas) == 3
+    assert len(set(repo.ventanas)) == 1
+    hace = datetime.fromisoformat(repo.ventanas[0])
     assert abs((datetime.now(UTC) - timedelta(days=365)) - hace) < timedelta(minutes=5)

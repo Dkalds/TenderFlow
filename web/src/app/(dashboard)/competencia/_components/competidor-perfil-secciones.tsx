@@ -19,7 +19,7 @@ import type { Schemas } from "@/lib/api-types";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 import { buildCasillas, COLUMNA_CASILLA, FILA_CASILLA, PASO_CASILLA } from "../_hooks/casillas-ccaa";
-import { Muestra } from "@/components/console/dibujos";
+import { BarraReparto, Muestra } from "@/components/console/dibujos";
 import { COLOR_RESTO, colorDePuesto } from "./competidores-reparto";
 
 /* ── Dónde gana ─────────────────────────────────────────────────────── */
@@ -121,7 +121,6 @@ export function QuienLeCompra({ organos, totalOrganos }: { organos: CompanyBreak
       : []),
   ];
 
-  let x = 0;
   return (
     <section>
       <SectionTitle as="h3" hint="parte de su importe">
@@ -131,21 +130,7 @@ export function QuienLeCompra({ organos, totalOrganos }: { organos: CompanyBreak
         <p className="text-tf-meta text-muted-foreground">Sin órganos identificados en el ámbito actual.</p>
       ) : (
         <>
-          <svg
-            role="img"
-            aria-label={tramos.map((t) => `${t.nombre}: ${formatPercent(t.pct, 0)}`).join(", ")}
-            className="h-5 w-full rounded-md"
-            viewBox="0 0 100 8"
-            preserveAspectRatio="none"
-          >
-            {tramos.map((t) => {
-              const inicio = x;
-              x += t.pct;
-              return (
-                <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />
-              );
-            })}
-          </svg>
+          <BarraReparto tramos={tramos} />
           <ol className="mt-3 space-y-1.5">
             {tramos.map((t) => (
               <li key={t.nombre} className="text-tf-body flex items-center gap-2">

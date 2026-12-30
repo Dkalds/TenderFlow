@@ -2,24 +2,30 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 
+from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import require_any_auth
 from services.cartera import (
-    CarteraNoEncontradaError,
     CarteraResumen,
     ContratoCartera,
     ContratoEvento,
-    FechaFinInvalidaError,
     FechaFinManualIn,
     PrepararRenovacionIn,
-    RenovacionInvalidaError,
     RenovacionPreparada,
+    cartera_de_usuario,
+    eventos_de_contrato,
+    fijar_fecha_fin,
+    preparar_renovacion,
+    resumen_de_usuario,
 )
-from services.obligaciones_contrato import ObligacionInvalidaError, ObligacionNoEncontradaError
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-from services.pursuits import PursuitValidationError
+from services.obligaciones_contrato import (
+    anadir_obligacion,
+    cambiar_obligacion,
+    obligaciones_de_contrato,
+    registrar_revision,
+)
 from shared.dto import ObligacionCambio, ObligacionesContrato, ObligacionNueva, RevisionNueva
 from shared.identity import Principal
 
@@ -41,16 +47,11 @@ async def get_cartera(
     publicada por la fuente y una derivada de la duración no valen lo mismo en
     la pantalla donde se decide cuándo preparar una renovación.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.cartera_de_usuario,
-            int(ctx["user_id"]),
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        cartera_de_usuario,
+        int(ctx["user_id"]),
+        organization_id=organization_id,
+    )
 
 
 @router.get(
@@ -71,16 +72,11 @@ async def get_cartera_resumen(
     que vencen en seis meses, cuántos no tienen todavía oportunidad de
     renovación.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.resumen_de_usuario,
-            int(ctx["user_id"]),
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        resumen_de_usuario,
+        int(ctx["user_id"]),
+        organization_id=organization_id,
+    )
 
 
 @router.get(
@@ -104,19 +100,12 @@ async def get_cartera_eventos(
     importe, prórrogas, anulación. `importe_delta_eur` sólo viene en las
     modificaciones de importe.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.eventos_de_contrato,
-            int(ctx["user_id"]),
-            cartera_id,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except CarteraNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await run_db(
+        eventos_de_contrato,
+        int(ctx["user_id"]),
+        cartera_id,
+        organization_id=organization_id,
+    )
 
 
 _RESPUESTAS_OBLIGACION: dict[int | str, dict[str, str]] = {
@@ -145,19 +134,12 @@ async def get_cartera_obligaciones(
     garantías) y nadie la ha aceptado todavía. Sin ficha, `estado_ficha` lo
     dice: una lista vacía no significa que el contrato no obligue a nada.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.obligaciones_de_contrato,
-            int(ctx["user_id"]),
-            cartera_id,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except CarteraNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await run_db(
+        obligaciones_de_contrato,
+        int(ctx["user_id"]),
+        cartera_id,
+        organization_id=organization_id,
+    )
 
 
 @router.post(
@@ -172,22 +154,13 @@ async def post_cartera_obligacion(
     ctx: Principal = Depends(require_any_auth),
 ) -> ObligacionesContrato:
     """Añade una obligación que la ficha del pliego no leyó, con origen `manual`."""
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.anadir_obligacion,
-            int(ctx["user_id"]),
-            cartera_id,
-            body,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except CarteraNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ObligacionInvalidaError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        anadir_obligacion,
+        int(ctx["user_id"]),
+        cartera_id,
+        body,
+        organization_id=organization_id,
+    )
 
 
 @router.patch(
@@ -207,23 +180,14 @@ async def patch_cartera_obligacion(
     La fecha crea o mueve una tarea de la oportunidad, que es la que aparece en
     la agenda. Descartar borra esa tarea; las revisiones ya hechas se conservan.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.cambiar_obligacion,
-            int(ctx["user_id"]),
-            cartera_id,
-            clave,
-            body,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (CarteraNoEncontradaError, ObligacionNoEncontradaError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ObligacionInvalidaError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        cambiar_obligacion,
+        int(ctx["user_id"]),
+        cartera_id,
+        clave,
+        body,
+        organization_id=organization_id,
+    )
 
 
 @router.post(
@@ -243,23 +207,14 @@ async def post_cartera_revision(
     Las revisiones no se editan: `corrige` escribe otra que ocupa su sitio, y la
     primera queda en el historial de la oportunidad.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.registrar_revision,
-            int(ctx["user_id"]),
-            cartera_id,
-            clave,
-            body,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (CarteraNoEncontradaError, ObligacionNoEncontradaError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ObligacionInvalidaError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        registrar_revision,
+        int(ctx["user_id"]),
+        cartera_id,
+        clave,
+        body,
+        organization_id=organization_id,
+    )
 
 
 @router.patch(
@@ -285,22 +240,13 @@ async def patch_cartera_fecha_fin(
     fecha puesta por aquí: quien la corrige a mano sabe algo que la fuente no
     dijo.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.fijar_fecha_fin,
-            int(ctx["user_id"]),
-            cartera_id,
-            body.fecha_fin,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except CarteraNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FechaFinInvalidaError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        fijar_fecha_fin,
+        int(ctx["user_id"]),
+        cartera_id,
+        body.fecha_fin,
+        organization_id=organization_id,
+    )
 
 
 @router.post(
@@ -325,21 +271,12 @@ async def post_cartera_renovacion(
     Idempotente: si el contrato ya tenía oportunidad de renovación, devuelve
     esa con ``creada=false`` y no crea otra.
     """
-    from api.routes import pursuits as _facade
-
     licitacion_id = await id_vigente(body.licitacion_id, response)
-    try:
-        # `run_cpu`: crear la oportunidad puntúa el expediente (pandas).
-        return await _facade.run_cpu(
-            _facade.preparar_renovacion,
-            int(ctx["user_id"]),
-            cartera_id,
-            licitacion_id,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except CarteraNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (RenovacionInvalidaError, PursuitValidationError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # `run_cpu`: crear la oportunidad puntúa el expediente (pandas).
+    return await run_cpu(
+        preparar_renovacion,
+        int(ctx["user_id"]),
+        cartera_id,
+        licitacion_id,
+        organization_id=organization_id,
+    )

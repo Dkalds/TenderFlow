@@ -47,6 +47,3 @@ def _opaca(etiqueta: str) -> str:
     """La etiqueta sin espacios ni el prefijo ``W/`` de débil."""
     etiqueta = etiqueta.strip()
     return etiqueta[2:] if etiqueta.startswith("W/") else etiqueta
-
-
-__all__ = ["coincide_if_none_match", "etag_debil"]

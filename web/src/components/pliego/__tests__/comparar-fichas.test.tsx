@@ -1,21 +1,15 @@
-/**
- * F2.8 — comparar fichas del pliego.
- *
- * Se fija: la tabla pinta lo que da la API (una familia vacía se enseña
- * vacía, «no lo publica»); las familias vacías en todos se pliegan pero no
- * desaparecen; los expedientes sin ficha se declaran; y la bandeja admite como
- * mucho tres expedientes, que es el tope del contrato.
- */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+/** F2.8 — comparar fichas del pliego: la tabla, la bandeja que las reúne y su pregunta al asistente. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from "@/lib/toast";
-import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import { ComparacionFichasTabla } from "@/components/pliego/comparar-fichas";
 import { BandejaComparacion, CompararBoton } from "@/components/pliego/comparacion-bandeja";
 import { useBandejaComparacion } from "@/hooks/use-comparacion";
+import { useAsistente } from "@/lib/asistente-store";
+import { escrituras } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 const COMPARACION = {
@@ -43,22 +37,13 @@ const COMPARACION = {
   ],
 };
 
-// La tabla del diálogo entra por `next/dynamic`: su import en frío se paga
-// aquí, con margen propio, y no dentro del test del diálogo. (La pregunta
-// cruzada, que arrastraba el hilo de chat, es desde 2026-10 la del asistente
-// único y ya no está en el diálogo.)
-beforeAll(async () => {
-  await import("@/components/pliego/comparar-fichas");
-}, 120_000);
-
 beforeEach(() => {
-  vi.clearAllMocks();
-  act(() => useBandejaComparacion.setState({ items: [], abierta: false }));
+  useAsistente.getState().reiniciar();
+  useBandejaComparacion.setState({ items: [], abierta: false });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("ComparacionFichasTabla", () => {
-  it("pide la comparación con los ids en el orden elegido y pinta las celdas", async () => {
+  it("pide la comparación en el orden elegido, pinta las celdas, y declara lo que no hay", async () => {
     const fetch = fetchPorRuta([/comparar$/, COMPARACION]);
     renderConQuery(<ComparacionFichasTabla ids={["A", "B"]} etiquetas={{ A: "Expediente A" }} />);
 
@@ -66,17 +51,10 @@ describe("ComparacionFichasTabla", () => {
     expect(screen.getByText("y 2 más")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Expediente A" })).toBeInTheDocument();
     expect(screen.getByText("No lo publica")).toBeInTheDocument();
-    const llamada = fetch.mock.calls[0];
-    expect(callUrl(llamada)).toBe("/api/v1/licitaciones/comparar");
-    expect(callMethod(llamada)).toBe("POST");
-    expect(JSON.parse(String((llamada[1] as RequestInit).body))).toEqual({ ids: ["A", "B"] });
-  });
+    expect(escrituras(fetch)).toEqual([["POST", "/api/v1/licitaciones/comparar", { ids: ["A", "B"] }]]);
 
-  it("declara los expedientes sin ficha y pliega —sin omitir— las familias vacías en todos", async () => {
-    fetchPorRuta([/comparar$/, COMPARACION]);
-    renderConQuery(<ComparacionFichasTabla ids={["A", "B"]} />);
-
-    expect(await screen.findByRole("status")).toHaveTextContent("Sin ficha del pliego extraída todavía: B");
+    expect(screen.getByRole("status")).toHaveTextContent("Sin ficha del pliego extraída todavía: B");
+    // La familia vacía en todos se pliega, no se omite.
     expect(screen.getByText(/Ningún pliego publica esta familia/)).toBeInTheDocument();
     expect(screen.getByText("Penalidades")).toBeInTheDocument();
     expect(screen.queryByRole("rowheader", { name: "Penalidades" })).not.toBeInTheDocument();
@@ -110,15 +88,7 @@ describe("bandeja de comparación", () => {
   });
 
   it("no admite un cuarto expediente y lo dice", () => {
-    act(() =>
-      useBandejaComparacion.setState({
-        items: [
-          { id: "A", titulo: null },
-          { id: "B", titulo: null },
-          { id: "C", titulo: null },
-        ],
-      }),
-    );
+    useBandejaComparacion.setState({ items: ["A", "B", "C"].map((id) => ({ id, titulo: null })) });
     render(<CompararBoton id="D" titulo="Cuarto" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Comparar" }));
@@ -127,27 +97,25 @@ describe("bandeja de comparación", () => {
     expect(useBandejaComparacion.getState().items.map((i) => i.id)).toEqual(["A", "B", "C"]);
   });
 
-  it("con dos marcados abre la tabla de fichas", async () => {
+  it("con dos marcados abre la tabla, y preguntar los lleva al asistente y cierra el diálogo", async () => {
     fetchPorRuta([/comparar$/, COMPARACION]);
-    act(() =>
-      useBandejaComparacion.setState({
-        items: [
-          { id: "A", titulo: "Expediente A" },
-          { id: "B", titulo: "Expediente B" },
-        ],
-      }),
-    );
+    const expedientes = [
+      { id: "A", titulo: "Mantenimiento SAP" },
+      { id: "B", titulo: "Soporte Oracle" },
+    ];
+    useBandejaComparacion.setState({ items: expedientes });
     renderConQuery(<BandejaComparacion />);
 
     fireEvent.click(screen.getByRole("button", { name: "Comparar fichas" }));
-
     expect(await screen.findByRole("dialog")).toHaveTextContent("Comparar fichas del pliego");
-    // La tabla entra por `next/dynamic` al abrirse el diálogo: se espera con
-    // margen. La pregunta cruzada es la del asistente único: un botón que lo
-    // abre con estos expedientes (`comparacion-bandeja.test.tsx`).
+    // La tabla entra por `next/dynamic` al abrirse el diálogo: se espera con margen.
     expect(await screen.findByText("Precio: 55 puntos", {}, { timeout: 15_000 })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Preguntar al asistente sobre estos 2 expedientes" }),
-    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar al asistente sobre estos 2 expedientes" }));
+    // El diálogo es modal: abierto no dejaría escribir en el asistente.
+    expect(useBandejaComparacion.getState().abierta).toBe(false);
+    const { abierto, contexto } = useAsistente.getState();
+    expect(abierto).toBe(true);
+    expect(contexto).toEqual({ expedientes, origen: "comparacion" });
   }, 30_000);
 });

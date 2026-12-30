@@ -1,7 +1,7 @@
-"""Lo que deja quien sale de una organización, contra Postgres (auditoría 2026-11).
+"""Lo que deja quien sale de una organización, contra Postgres.
 
-Versión con BD de `tests/test_unit_organizations_baja_y_cuotas.py`: allí se fija
-qué SQL se emite; aquí, que las filas quedan como se espera.
+`tests/test_unit_organizations_baja_y_cuotas.py` fija qué SQL se emite; aquí, que
+las filas quedan como se espera.
 """
 
 from __future__ import annotations
@@ -11,47 +11,39 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from db.database import connect
+from db.password_reset import (
+    consume_reset_token,
+    create_reset_token_for_email,
+    create_reset_token_for_user,
+)
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.user_profiles import get_user_profile, upsert_user_profile
 from db.repositories.webhooks import WebhookRepository
-from db.users import create_user
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario
 
 _HOY = "2026-11-01"
-
-
-def _user(email: str) -> int:
-    return create_user(
-        email=email,
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name=email.split("@")[0],
-    )
 
 
 @pytest.fixture()
 def equipo(tmp_db):
     """Una organización con un owner y un miembro que ha dejado cosas creadas."""
     repo = OrganizationRepository()
-    owner = _user("baja-owner@example.test")
-    miembro = _user("baja-miembro@example.test")
+    owner = crear_usuario("baja-owner@example.test")
+    miembro = crear_usuario("baja-miembro@example.test")
     organization_id = int(repo.create_organization("Equipo de baja", owner)["id"])
     repo.add_membership(organization_id, miembro, "admin")
 
-    webhooks = WebhookRepository()
-    del_miembro, _ = webhooks.create(
-        name="del-miembro",
-        url="https://hooks.example.com/miembro",
-        event_types=["*"],
-        organization_id=organization_id,
-        created_by=miembro,
-    )
-    del_owner, _ = webhooks.create(
-        name="del-owner",
-        url="https://hooks.example.com/owner",
-        event_types=["*"],
-        organization_id=organization_id,
-        created_by=owner,
-    )
+    def webhook(autor: int) -> int:
+        return WebhookRepository().create(
+            name=f"de-{autor}",
+            url=f"https://hooks.example.com/{autor}",
+            event_types=["*"],
+            organization_id=organization_id,
+            created_by=autor,
+        )[0]
+
     repo.create_invitation(
         organization_id,
         "alias@example.test",
@@ -68,8 +60,8 @@ def equipo(tmp_db):
         "owner": owner,
         "miembro": miembro,
         "organization_id": organization_id,
-        "webhook_miembro": del_miembro,
-        "webhook_owner": del_owner,
+        "webhook_miembro": webhook(miembro),
+        "webhook_owner": webhook(owner),
     }
 
 
@@ -79,70 +71,52 @@ def _webhook_activo(webhook_id: int) -> bool:
     return bool(fila and fila[0])
 
 
-def _invitaciones_pendientes(organization_id: int) -> int:
-    return len(OrganizationRepository().list_invitations(organization_id))
-
-
-def _comprobar_baja(equipo: dict) -> None:
-    assert not _webhook_activo(equipo["webhook_miembro"])
-    assert _webhook_activo(equipo["webhook_owner"]), "el webhook de otro no se toca"
-    assert _invitaciones_pendientes(equipo["organization_id"]) == 0
-    perfil = get_user_profile(equipo["organization_id"], user_id=equipo["owner"])
-    assert perfil is None, "el perfil del que salió ya no lo hereda el equipo"
-
-
-def test_salir_deja_inactivos_sus_webhooks_revoca_sus_invitaciones_y_retira_su_perfil(equipo):
-    assert equipo["repo"].salir(equipo["organization_id"], equipo["miembro"]) is True
-
-    _comprobar_baja(equipo)
-
-
-def test_que_un_admin_lo_retire_hace_lo_mismo(equipo):
+def _cambiar_rol(equipo: dict, rol: str, **campos: str) -> None:
     equipo["repo"].add_membership(
         equipo["organization_id"],
         equipo["miembro"],
-        "admin",
+        rol,
         invited_by_user_id=equipo["owner"],
-        status="revoked",
+        **campos,
     )
 
-    _comprobar_baja(equipo)
 
-
-def test_degradar_a_un_admin_a_member_retira_lo_que_exige_ser_gestor(equipo):
-    """Webhooks e invitaciones solo los crea owner/admin: degradado, no los conserva.
-
-    El perfil compartido no exige ser gestor y sigue en la organización.
-    """
+@pytest.mark.parametrize(
+    ("cambio", "conserva_el_perfil"),
+    [
+        pytest.param(
+            lambda e: e["repo"].salir(e["organization_id"], e["miembro"]), False, id="se-va"
+        ),
+        pytest.param(
+            lambda e: _cambiar_rol(e, "admin", status="revoked"), False, id="lo-retira-un-admin"
+        ),
+        # Webhooks e invitaciones solo los crea owner/admin; compartir el perfil, cualquiera.
+        pytest.param(lambda e: _cambiar_rol(e, "member"), True, id="pasa-a-member"),
+    ],
+)
+def test_quien_deja_de_ser_gestor_no_conserva_lo_que_lo_exige(equipo, cambio, conserva_el_perfil):
     organization_id = equipo["organization_id"]
-    equipo["repo"].add_membership(
-        organization_id, equipo["miembro"], "member", invited_by_user_id=equipo["owner"]
-    )
+
+    cambio(equipo)
 
     assert not _webhook_activo(equipo["webhook_miembro"])
     assert _webhook_activo(equipo["webhook_owner"]), "el webhook de otro no se toca"
-    assert _invitaciones_pendientes(organization_id) == 0
+    assert equipo["repo"].list_invitations(organization_id) == []
     perfil = get_user_profile(organization_id, user_id=equipo["owner"])
-    assert perfil is not None, "un member puede seguir compartiendo su perfil"
+    assert (perfil is not None) is conserva_el_perfil
 
 
 def test_repetir_el_rol_de_admin_no_retira_nada(equipo):
-    equipo["repo"].add_membership(
-        equipo["organization_id"], equipo["miembro"], "admin", invited_by_user_id=equipo["owner"]
-    )
+    _cambiar_rol(equipo, "admin")
 
     assert _webhook_activo(equipo["webhook_miembro"])
-    assert _invitaciones_pendientes(equipo["organization_id"]) == 1
+    assert len(equipo["repo"].list_invitations(equipo["organization_id"])) == 1
 
 
 def test_la_tarea_de_quien_salio_vence_sin_destinatario(equipo):
     organization_id = equipo["organization_id"]
+    sembrar_licitacion("BAJA-1", "Expediente")
     with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, estado, fecha_limite, fecha_publicacion, fecha_extraccion) "
-            "VALUES ('BAJA-1', 'Expediente', 'PUB', '2026-12-01', '2026-09-01', '2026-09-01')"
-        )
         pursuit_id = int(
             c.execute(
                 "INSERT INTO pursuits (organization_id, licitacion_id, responsible_user_id, "
@@ -163,20 +137,14 @@ def test_la_tarea_de_quien_salio_vence_sin_destinatario(equipo):
 
     assert tareas.vencen_en(fecha=_HOY)[0]["responsable_user_id"] == equipo["miembro"]
 
-    equipo["repo"].salir(organization_id, equipo["miembro"])
+    assert equipo["repo"].salir(organization_id, equipo["miembro"]) is True
 
     assert tareas.vencen_en(fecha=_HOY)[0]["responsable_user_id"] is None
 
 
 def test_un_aviso_de_cuenta_sin_verificar_no_gasta_el_enlace_vigente_del_titular(tmp_db):
-    """G1-7-5: repetir el alta no mata el enlace de recuperación que el titular pidió."""
-    from db.password_reset import (
-        consume_reset_token,
-        create_reset_token_for_email,
-        create_reset_token_for_user,
-    )
-
-    user_id = _user("titular-reset@example.test")
+    """Repetir el alta no mata el enlace de recuperación que el titular pidió."""
+    user_id = crear_usuario("titular-reset@example.test")
     futuro = "2999-01-01T00:00:00+00:00"
     assert create_reset_token_for_email("titular-reset@example.test", "1" * 64, futuro)
 

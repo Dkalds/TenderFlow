@@ -49,44 +49,33 @@ JOBS_WORKER_POLL_SEGUNDOS_DEFAULT = 5.0
 JOBS_EXPORT_UMBRAL_FILAS_DEFAULT = 20000
 
 
-def _entero_env(nombre: str, defecto: int, *, minimo: int = 1) -> int:
-    """Entero de entorno con suelo. Un valor ilegible NO tumba el proceso.
+def _numero_env[N: (int, float)](nombre: str, defecto: N, *, minimo: N) -> N:
+    """Número de entorno con suelo, del tipo de ``defecto``. Un valor ilegible NO tumba el proceso.
 
     Un typo en una variable de tuning del worker no puede impedir que el
     servicio arranque: se ignora y se usa el defecto, que es un valor seguro.
     """
-    crudo = os.environ.get(nombre, "").strip()
-    if not crudo:
-        return defecto
     try:
-        valor = int(crudo)
+        # Sin definir, `int("")` y `float("")` lanzan igual que un valor ilegible.
+        return max(minimo, type(defecto)(os.environ.get(nombre, "")))
     except ValueError:
         return defecto
-    return max(minimo, valor)
 
 
-def _flotante_env(nombre: str, defecto: float, *, minimo: float = 0.1) -> float:
-    """Igual que :func:`_entero_env` para valores fraccionarios."""
-    crudo = os.environ.get(nombre, "").strip()
-    if not crudo:
-        return defecto
-    try:
-        valor = float(crudo)
-    except ValueError:
-        return defecto
-    return max(minimo, valor)
+#: Valores con los que una variable de encendido por defecto se apaga.
+_APAGADO = ("0", "false", "no", "off")
 
 
 def jobs_lock_ttl_segundos() -> int:
-    return _entero_env("JOBS_LOCK_TTL_SEGUNDOS", JOBS_LOCK_TTL_SEGUNDOS_DEFAULT, minimo=10)
+    return _numero_env("JOBS_LOCK_TTL_SEGUNDOS", JOBS_LOCK_TTL_SEGUNDOS_DEFAULT, minimo=10)
 
 
 def jobs_max_intentos() -> int:
-    return _entero_env("JOBS_MAX_INTENTOS", JOBS_MAX_INTENTOS_DEFAULT, minimo=1)
+    return _numero_env("JOBS_MAX_INTENTOS", JOBS_MAX_INTENTOS_DEFAULT, minimo=1)
 
 
 def jobs_backoff_base_segundos() -> int:
-    return _entero_env("JOBS_BACKOFF_BASE_SEGUNDOS", JOBS_BACKOFF_BASE_SEGUNDOS_DEFAULT, minimo=1)
+    return _numero_env("JOBS_BACKOFF_BASE_SEGUNDOS", JOBS_BACKOFF_BASE_SEGUNDOS_DEFAULT, minimo=1)
 
 
 #: Hilos que consumen la cola a demanda en cada proceso (API o worker). Uno es
@@ -102,15 +91,15 @@ JOBS_CONSUMIDORES_DEFAULT = 1
 
 
 def jobs_consumidores() -> int:
-    return _entero_env("JOBS_CONSUMIDORES", JOBS_CONSUMIDORES_DEFAULT, minimo=1)
+    return _numero_env("JOBS_CONSUMIDORES", JOBS_CONSUMIDORES_DEFAULT, minimo=1)
 
 
 def jobs_worker_poll_segundos() -> float:
-    return _flotante_env("JOBS_WORKER_POLL_SEGUNDOS", JOBS_WORKER_POLL_SEGUNDOS_DEFAULT, minimo=0.1)
+    return _numero_env("JOBS_WORKER_POLL_SEGUNDOS", JOBS_WORKER_POLL_SEGUNDOS_DEFAULT, minimo=0.1)
 
 
 def jobs_export_umbral_filas() -> int:
-    return _entero_env("JOBS_EXPORT_UMBRAL_FILAS", JOBS_EXPORT_UMBRAL_FILAS_DEFAULT, minimo=1)
+    return _numero_env("JOBS_EXPORT_UMBRAL_FILAS", JOBS_EXPORT_UMBRAL_FILAS_DEFAULT, minimo=1)
 
 
 def jobs_consumidor_en_api(env: str) -> bool:
@@ -135,7 +124,7 @@ def jobs_consumidor_en_api(env: str) -> bool:
     crudo = os.environ.get("JOBS_CONSUMIDOR_EN_API", "").strip().lower()
     if not crudo:
         return env in ("prod", "staging")
-    return crudo not in ("0", "false", "no", "off")
+    return crudo not in _APAGADO
 
 
 def jobs_cierre_por_cola() -> bool:
@@ -147,10 +136,7 @@ def jobs_cierre_por_cola() -> bool:
     devuelve el cierre al camino en línea — la salida de escape si la cola diera
     problemas en producción, sin desplegar código.
     """
-    crudo = os.environ.get("JOBS_CIERRE_POR_COLA", "").strip().lower()
-    if not crudo:
-        return True
-    return crudo not in ("0", "false", "no", "off")
+    return os.environ.get("JOBS_CIERRE_POR_COLA", "").strip().lower() not in _APAGADO
 
 
 # ── Despachador del outbox (S4.1) ────────────────────────────────────────────
@@ -176,14 +162,11 @@ def event_dispatch_enabled() -> bool:
     escribiendo y esperan en la cola, sujetos a la antigüedad máxima cuando se
     vuelva a encender.
     """
-    crudo = os.environ.get("EVENT_DISPATCH_ENABLED", "").strip().lower()
-    if not crudo:
-        return True
-    return crudo not in ("0", "false", "no", "off")
+    return os.environ.get("EVENT_DISPATCH_ENABLED", "").strip().lower() not in _APAGADO
 
 
 def event_dispatch_max_age_hours() -> int:
     """Horas tras las que un evento pendiente caduca sin entregarse (mínimo 1)."""
-    return _entero_env(
+    return _numero_env(
         "EVENT_DISPATCH_MAX_AGE_HOURS", EVENT_DISPATCH_MAX_AGE_HOURS_DEFAULT, minimo=1
     )

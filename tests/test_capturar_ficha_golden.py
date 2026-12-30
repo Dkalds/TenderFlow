@@ -121,28 +121,16 @@ def test_captura_escribe_paginas_sin_uri_y_golden_sin_veredictos(tmp_path: Path)
     assert sin_revisar(caso.golden) == 1
 
 
-def test_no_pisa_un_caso_que_ya_existe(tmp_path: Path) -> None:
-    carpeta = tmp_path / "caso-a"
-    _capturar(carpeta)
-    revisado = (
-        (carpeta / "golden.json").read_text(encoding="utf-8").replace("null", '"correcto"', 1)
-    )
-    (carpeta / "golden.json").write_text(revisado, encoding="utf-8")
-    antes = (carpeta / "golden.json").read_bytes()
-
-    with pytest.raises(CasoYaExiste):
-        _capturar(carpeta)
-
-    assert (carpeta / "golden.json").read_bytes() == antes
-
-
-def test_con_forzar_si_lo_reescribe(tmp_path: Path) -> None:
+def test_solo_pisa_un_caso_que_ya_existe_si_se_fuerza(tmp_path: Path) -> None:
     carpeta = tmp_path / "caso-a"
     _capturar(carpeta)
     (carpeta / "golden.json").write_text("{}", encoding="utf-8")
 
-    _capturar(carpeta, forzar=True)
+    with pytest.raises(CasoYaExiste):
+        _capturar(carpeta)
+    assert (carpeta / "golden.json").read_text(encoding="utf-8") == "{}"
 
+    _capturar(carpeta, forzar=True)
     assert leer_caso(carpeta).golden.licitacion_id == "EXP-1"
 
 

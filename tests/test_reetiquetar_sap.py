@@ -11,83 +11,32 @@ from db.repositories.base import rows_to_dicts
 from db.upsert import Licitacion, upsert_licitaciones
 from scripts.reetiquetar_sap import main
 
-# (id, fuente, título, descripción, cpv, tecnologia guardada, raw_keywords, tecnologia esperada)
-_FILAS = [
-    (
-        "placsp:40397210074981:2026/ES/0048",
-        "placsp",
-        "Servicios de Mantenimiento de las Licencias del ERP SAP",
-        None,
-        "72267100",
-        "ERP",
-        "erp",
-        "ERP,SAP",
-    ),
-    # Código de material: el CPV no es de informática.
-    (
-        "placsp:40054010008141:2026/60162668",
-        "placsp",
-        "Suministro de fibra de pino Cod SAP 17301001. Expediente electrónico 2026/60162668.",
-        None,
-        "03400000",
-        "ADMIN_ELECTRONICA",
-        "expediente electrónico",
-        "ADMIN_ELECTRONICA",
-    ),
+_ERP_SAP = "placsp:40397210074981:2026/ES/0048"
+_TED = "ted:790150-2026"
+
+#: id (con la fuente delante), título, descripción, cpv, tecnología y raw_keywords.
+_GUARDADAS = [
+    (_ERP_SAP, "Mantenimiento de las Licencias del ERP SAP", None, "72267100", "ERP", "erp"),
     # TED lee la descripción...
-    (
-        "ted:790150-2026",
-        "ted",
-        "SOPORTE Y MANTENIMIENTO DEL SISTEMA DE GESTIÓN DE RRHH",
-        "Mantenimiento del sistema de recursos humanos, basado en tecnología SAP",
-        "72000000",
-        "RRHH_NOMINA",
-        None,
-        "RRHH_NOMINA,SAP",
-    ),
+    (_TED, "SOPORTE DE RRHH", "Sistema basado en SAP", "72000000", "RRHH_NOMINA", None),
     # ...y PLACSP no.
-    (
-        "placsp:1:SOLO-DESCRIPCION",
-        "placsp",
-        "Mantenimiento del ERP",
-        "Basado en tecnología SAP",
-        "72000000",
-        "ERP",
-        "erp",
-        "ERP",
-    ),
+    ("placsp:1:DESC", "Mantenimiento del ERP", "Sobre SAP", "72000000", "ERP", "erp"),
+    # Código de material: el CPV no es de informática.
+    ("placsp:1:PINO", "Fibra de pino Cod SAP 1730", None, "03400000", "ADMIN_ELECTRONICA", "x"),
     # «sap» dentro de otra palabra.
-    (
-        "placsp:1:SAPIENS",
-        "placsp",
-        "Mantenimiento del ERP Sapiens",
-        None,
-        "72000000",
-        "ERP",
-        "erp",
-        "ERP",
-    ),
+    ("placsp:1:SAPIENS", "Mantenimiento del ERP Sapiens", None, "72000000", "ERP", "erp"),
     # Sin etiquetas: así se guardan los premios de empresas vigiladas.
-    (
-        "placsp_watched_company_awards:1:X",
-        "placsp_watched_company_awards",
-        "Suministro de productos SAP",
-        None,
-        "48000000",
-        None,
-        None,
-        None,
-    ),
+    ("placsp_watched_company_awards:1:X", "Productos SAP", None, "48000000", None, None),
 ]
 
 
 @pytest.fixture()
-def guardadas(tmp_db: Any) -> None:
+def antes(tmp_db: Any) -> dict[str, dict[str, Any]]:
     upsert_licitaciones(
         [
             Licitacion(
                 id_externo=id_externo,
-                fuente=fuente,
+                fuente=id_externo.split(":")[0],
                 titulo=titulo,
                 descripcion=descripcion,
                 cpv=cpv,
@@ -103,9 +52,10 @@ def guardadas(tmp_db: Any) -> None:
                 fecha_extraccion="2026-12-02T08:00:00+00:00",
                 primera_extraccion="2026-12-01T08:00:00+00:00",
             )
-            for id_externo, fuente, titulo, descripcion, cpv, tecnologia, raw, _ in _FILAS
+            for id_externo, titulo, descripcion, cpv, tecnologia, raw in _GUARDADAS
         ]
     )
+    return _filas()
 
 
 def _filas() -> dict[str, dict[str, Any]]:
@@ -114,33 +64,31 @@ def _filas() -> dict[str, dict[str, Any]]:
     return {f["id_externo"]: f for f in filas}
 
 
-def test_sin_aplicar_lista_y_no_escribe(guardadas: None, capsys: pytest.CaptureFixture[str]):
-    antes = _filas()
-
+def test_sin_aplicar_lista_y_no_escribe(antes: Any, capsys: pytest.CaptureFixture[str]):
     assert main([]) == 0
 
     assert _filas() == antes
     salida = capsys.readouterr().out
-    assert "placsp:40397210074981:2026/ES/0048 | ERP -> ERP,SAP" in salida
+    assert f"{_ERP_SAP} | ERP -> ERP,SAP" in salida
     assert "a reetiquetar: 2." in salida
 
 
 def test_aplicar_solo_anade_sap_donde_toca_y_no_mueve_otra_columna(
-    guardadas: None, capsys: pytest.CaptureFixture[str]
+    antes: Any, capsys: pytest.CaptureFixture[str]
 ):
-    antes = _filas()
-
     assert main(["--aplicar"]) == 0
 
     despues = _filas()
-    assert {k: f["tecnologia"] for k, f in despues.items()} == {f[0]: f[7] for f in _FILAS}
-    assert despues["placsp:40397210074981:2026/ES/0048"]["raw_keywords"] == "erp,sap"
+    # Las etiquetas de TED salen de su descripción: no tenía ``raw_keywords`` que conservar.
+    nuevas = {
+        _ERP_SAP: {"tecnologia": "ERP,SAP", "raw_keywords": "erp,sap"},
+        _TED: {
+            "tecnologia": "RRHH_NOMINA,SAP",
+            "raw_keywords": despues[_TED]["raw_keywords"],
+        },
+    }
+    assert despues == {k: fila | nuevas.get(k, {}) for k, fila in antes.items()}
     assert "Reetiquetadas: 2." in capsys.readouterr().out
-    etiquetas = {"tecnologia", "raw_keywords"}
-    for id_externo, fila in despues.items():
-        assert {k: v for k, v in fila.items() if k not in etiquetas} == {
-            k: v for k, v in antes[id_externo].items() if k not in etiquetas
-        }
 
     assert main(["--aplicar"]) == 0
     assert _filas() == despues

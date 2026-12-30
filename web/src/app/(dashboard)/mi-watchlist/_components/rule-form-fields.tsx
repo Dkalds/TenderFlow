@@ -22,9 +22,8 @@
  * habría convertido el gesto de activación del producto en un formulario.
  */
 
-import { Field, ariaDeField } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BANDA_OPTIONS, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
 import type { CatalogosCodificados, OpcionCodificada, RuleFormState } from "../_hooks/watchlist-rule-types";
 import {
@@ -35,8 +34,8 @@ import {
   CampoImporteMinimo,
   CampoPalabraClave,
   CampoProvincia,
+  CampoSelector,
   CampoTecnologia,
-  SIN_FILTRO,
 } from "./campos-regla-comunes";
 
 /**
@@ -51,7 +50,7 @@ import {
 function opcionesCodificadas(catalogo: OpcionCodificada[], actual: string) {
   const opciones = catalogo.map((o) => ({ value: o.codigo, label: o.etiqueta }));
   if (actual && !opciones.some((o) => o.value === actual)) opciones.push({ value: actual, label: actual });
-  return [{ value: SIN_FILTRO, label: "Cualquiera" }, ...opciones];
+  return opciones;
 }
 
 const SIN_CATALOGOS: CatalogosCodificados = { procedimiento: [], tipo_contrato: [], provincia: [] };
@@ -142,65 +141,32 @@ export function RuleFormFields({
         />
       </Field>
 
-      <Field label="Procedimiento" htmlFor={`${idPrefix}-procedimiento`}>
-        <Select
-          value={value.procedimiento || SIN_FILTRO}
-          onValueChange={(v) => onChange({ procedimiento: v === SIN_FILTRO ? "" : v })}
-        >
-          <SelectTrigger id={`${idPrefix}-procedimiento`}>
-            <SelectValue placeholder="Cualquiera" />
-          </SelectTrigger>
-          <SelectContent>
-            {opcionesCodificadas(catalogos.procedimiento, value.procedimiento).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <CampoSelector
+        label="Procedimiento"
+        id={`${idPrefix}-procedimiento`}
+        value={value.procedimiento}
+        onValueChange={(procedimiento) => onChange({ procedimiento })}
+        opciones={opcionesCodificadas(catalogos.procedimiento, value.procedimiento)}
+      />
 
-      <Field label="Tipo de contrato" htmlFor={`${idPrefix}-tipo-contrato`}>
-        <Select
-          value={value.tipo_contrato || SIN_FILTRO}
-          onValueChange={(v) => onChange({ tipo_contrato: v === SIN_FILTRO ? "" : v })}
-        >
-          <SelectTrigger id={`${idPrefix}-tipo-contrato`}>
-            <SelectValue placeholder="Cualquiera" />
-          </SelectTrigger>
-          <SelectContent>
-            {opcionesCodificadas(catalogos.tipo_contrato, value.tipo_contrato).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <CampoSelector
+        label="Tipo de contrato"
+        id={`${idPrefix}-tipo-contrato`}
+        value={value.tipo_contrato}
+        onValueChange={(tipo_contrato) => onChange({ tipo_contrato })}
+        opciones={opcionesCodificadas(catalogos.tipo_contrato, value.tipo_contrato)}
+      />
 
-      <Field
+      <CampoSelector
         label="Banda mínima del Radar"
-        htmlFor={`${idPrefix}-banda`}
+        id={`${idPrefix}-banda`}
         hint="Con banda, la regla solo mira lo que el Radar puntúa: expedientes abiertos y con el plazo vivo."
-      >
-        <Select
-          value={value.banda_min || SIN_FILTRO}
-          // Las opciones salen de `BANDA_OPTIONS`; el esquema rechaza cualquier
-          // otra cosa antes de enviar.
-          onValueChange={(v) => onChange({ banda_min: (v === SIN_FILTRO ? "" : v) as RuleFormState["banda_min"] })}
-        >
-          <SelectTrigger id={`${idPrefix}-banda`} {...ariaDeField(`${idPrefix}-banda`, { hint: true })}>
-            <SelectValue placeholder="Cualquiera" />
-          </SelectTrigger>
-          <SelectContent>
-            {BANDA_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+        value={value.banda_min}
+        // Las opciones salen de `BANDA_OPTIONS`; el esquema rechaza cualquier
+        // otra cosa antes de enviar.
+        onValueChange={(v) => onChange({ banda_min: v as RuleFormState["banda_min"] })}
+        opciones={BANDA_OPTIONS}
+      />
 
       <Field
         label="Plazo mínimo (días)"

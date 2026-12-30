@@ -1,16 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-
-/**
- * Ops › Datos: lo que se mide del dato, una vez.
- *
- * La vista abría con cuatro cifras de las que dos nunca se medían («Cobertura
- * de NIF» y «de módulo SAP», siempre «sin medir») y las otras dos se repetían
- * más abajo y en la tira de salud; la cola de errores salía por cuarta vez.
- */
+import { describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
 
 // Los bloques que traen su propia consulta y su propio test no se montan aquí.
 vi.mock("@/components/source-freshness-panel", () => ({ SourceFreshnessPanel: () => null }));
@@ -21,6 +10,7 @@ vi.mock("@/components/charts/calidad-datos-charts", () => ({
 }));
 
 import CalidadDatosView from "../_components/calidad-datos-view";
+import { fallo, montarOps } from "./montar-ops";
 
 const CALIDAD = {
   total_records: 713000,
@@ -38,62 +28,28 @@ const CALIDAD = {
   tendencia_completitud: [],
 };
 
-function montar(calidad: unknown = CALIDAD, status = 200) {
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockImplementation((...call: unknown[]) =>
-        Promise.resolve(
-          callUrl(call).startsWith("/api/v1/analytics/quality") ? jsonResponse(calidad, status) : jsonResponse({}),
-        ),
-      ),
-  );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <CalidadDatosView />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const montar = (calidad: unknown) =>
+  montarOps(<CalidadDatosView />, (url) => (url.startsWith("/api/v1/analytics/quality") ? calidad : {}));
 
 describe("Ops › Datos", () => {
-  it("no repite lo que ya dice la tira de salud", async () => {
-    montar();
-
-    await screen.findByText("Completitud por columna");
-    expect(screen.queryByText(/Cola de errores/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Frescura de la ingesta")).not.toBeInTheDocument();
-    expect(screen.queryByText("Resumen de la ingesta")).not.toBeInTheDocument();
-  });
-
-  it("dice una vez sobre cuántos registros van los porcentajes", async () => {
-    montar();
+  it("dice una vez sobre cuántos registros van los porcentajes, sin repetir lo de la tira", async () => {
+    montar(CALIDAD);
 
     expect(await screen.findByText(/sobre 713\.000 registros/)).toBeInTheDocument();
-    expect(screen.queryByText("Registros totales")).not.toBeInTheDocument();
+    expect(screen.getByText("Completitud por columna")).toBeInTheDocument();
+    for (const ausente of ["Registros totales", /Cola de errores/, "Frescura de la ingesta", "Resumen de la ingesta"]) {
+      expect(screen.queryByText(ausente)).not.toBeInTheDocument();
+    }
   });
 
-  it("con la consulta caída dice que falló y no pinta paneles a cero", async () => {
-    montar({ detail: "boom" }, 500);
+  it("con la consulta caída dice que falló, no pinta paneles a cero y deja seguir decidiendo", async () => {
+    montar(fallo());
 
     expect(await screen.findByText("No se pudieron cargar las métricas de calidad")).toBeInTheDocument();
     expect(screen.queryByText("Completitud por columna")).not.toBeInTheDocument();
-  });
-
-  it("las colas de revisión y la auditoría del dato no dependen de la consulta de calidad", async () => {
-    // Traen su propia consulta: con la de calidad caída se puede seguir decidiendo.
-    montar({ detail: "boom" }, 500);
-
-    expect(await screen.findByRole("heading", { name: "Duplicados dudosos" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Órganos dudosos" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Verdad del dato" })).toBeInTheDocument();
+    // Las colas de revisión y la auditoría traen su propia consulta.
+    for (const name of ["Duplicados dudosos", "Órganos dudosos", "Verdad del dato"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
   });
 });

@@ -1,8 +1,9 @@
 """v221: ``empresas_agregados`` deja de sumar los duplicados confirmados.
 
-Lo que se fija: el cuerpo congelado lleva la exclusión que usa el listado; bajar devuelve el cuerpo de ``v190``; y subir o bajar deja la
-vista poblada, con sus tres índices y sin el nombre transitorio. Que las cifras y
-el orden no cuenten la copia lo fija ``tests/test_empresas_listado_pagina_primero.py``.
+Lo que se fija: el cuerpo congelado lleva la exclusión que usa el listado; bajar
+devuelve el cuerpo de ``v190``; y subir o bajar deja la vista poblada, con sus tres
+índices y sin el nombre transitorio. Que las cifras y el orden no cuenten la copia lo
+fija ``tests/test_empresas_repository.py``.
 """
 
 from __future__ import annotations

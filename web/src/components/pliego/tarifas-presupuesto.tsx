@@ -19,10 +19,10 @@
 import * as React from "react";
 import { FileSearch } from "lucide-react";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { useTenderFactSheet } from "@/hooks/use-tender-fact-sheet";
 import type { EvidenceRef, Schemas } from "@/lib/api-types";
-import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 type RateCard = Schemas["RateCardFact"];
 type BudgetLine = Schemas["BudgetLineFact"];
@@ -82,18 +82,10 @@ export function TarifasPresupuesto({ licitacionId }: { licitacionId: string }) {
             </caption>
             <thead>
               <tr className="border-divider border-b">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
-                  Perfil
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                  Tarifa máx.
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                  Horas estimadas
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Cita
-                </th>
+                <Th className="py-1.5 pr-3">Perfil</Th>
+                <Th className="py-1.5 pr-3 text-right">Tarifa máx.</Th>
+                <Th className="py-1.5 pr-3 text-right">Horas estimadas</Th>
+                <Th className="py-1.5">Cita</Th>
               </tr>
             </thead>
             <tbody>
@@ -124,21 +116,11 @@ export function TarifasPresupuesto({ licitacionId }: { licitacionId: string }) {
             </caption>
             <thead>
               <tr className="border-divider border-b">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
-                  Concepto
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
-                  Partida
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                  Importe
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                  %
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Cita
-                </th>
+                <Th className="py-1.5 pr-3">Concepto</Th>
+                <Th className="py-1.5 pr-3">Partida</Th>
+                <Th className="py-1.5 pr-3 text-right">Importe</Th>
+                <Th className="py-1.5 pr-3 text-right">%</Th>
+                <Th className="py-1.5">Cita</Th>
               </tr>
             </thead>
             <tbody>

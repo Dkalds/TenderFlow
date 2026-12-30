@@ -1,5 +1,3 @@
-import { cn } from "@/lib/utils";
-
 /**
  * Marco de las capturas del producto: un borde, una línea con la pantalla que
  * se ve y la imagen.
@@ -17,17 +15,9 @@ import { cn } from "@/lib/utils";
  * `min-w-0` + `truncate` en la etiqueta no son decorativos: sin contención,
  * por debajo de 360 px el texto se recortaba en seco justo encima del fold.
  */
-export function MarcoCaptura({
-  etiqueta,
-  children,
-  className,
-}: {
-  etiqueta: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+export function MarcoCaptura({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
   return (
-    <div className={cn("border-divider bg-card overflow-hidden rounded-xl border", className)}>
+    <div className="border-divider bg-card overflow-hidden rounded-xl border">
       <div className="border-divider flex items-center border-b px-4 py-2.5">
         <span className="text-muted-foreground text-tf-micro min-w-0 truncate font-medium">{etiqueta}</span>
       </div>

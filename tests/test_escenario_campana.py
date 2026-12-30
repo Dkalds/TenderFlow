@@ -1,8 +1,5 @@
 """Escenario de la campana: solo lo que te concierne, y leído cuando lo abres.
 
-Recorrido completo por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-
 Dos piezas no las hace una persona y por eso el escenario las lanza a mano,
 en el orden del cierre: el job de reglas (``scheduler/watchlist_rules_alerts.py``),
 que escribe ``watchlist_rule.matched`` en el outbox, y el despachador
@@ -13,18 +10,20 @@ la alerta de la regla y la mención.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
-from tests.escenarios import abrir_sesion, sembrar_licitacion
+from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.recorridos import abrir_oportunidad, bandeja, crear_equipo, exigir, invitar
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
-def _bandeja(sesion, oid: int, **params) -> dict:
-    respuesta = sesion.get("/notifications/alerts", params={"organization_id": oid, **params})
-    assert respuesta.status_code == 200, respuesta.text
-    return respuesta.json()
+def _regla(sesion: Sesion, oid: int, rule_id: int) -> dict[str, Any]:
+    reglas = sesion.get("/watchlist/rules", params={"organization_id": oid}).json()["items"]
+    (regla,) = [r for r in reglas if r["id"] == rule_id]
+    return regla
 
 
 def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_db):
@@ -45,103 +44,66 @@ def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_d
     sembrar_licitacion("EXP-CAMP-MERCADO", "Suministro de papel", fecha_publicacion=hoy)
     ana = abrir_sesion("campana-ana@example.com", client, nombre="Ana")
     bea = abrir_sesion("campana-bea@example.com", nombre="Bea")
-
-    equipo = ana.post("/organizations", json={"name": "Consultora Campana"})
-    assert equipo.status_code == 201, equipo.text
-    oid = equipo.json()["id"]
-    invitada = ana.post(
-        f"/organizations/{oid}/members", json={"email": bea.email, "role": "member"}
-    )
-    assert invitada.status_code == 201, invitada.text
+    oid = crear_equipo(ana, "Consultora Campana", member=bea)
+    en = {"organization_id": oid}
 
     # Lo de Ana: una regla suya que encontró algo…
-    regla = ana.post(
-        "/watchlist/rules", json={"nombre": "SAP", "keyword": "SAP", "organization_id": oid}
-    )
-    assert regla.status_code == 201, regla.text
-    rule_id = regla.json()["id"]
+    regla = {"nombre": "SAP", "keyword": "SAP", **en}
+    rule_id = exigir(ana.post("/watchlist/rules", json=regla), 201)["id"]
     assert check_rules_and_notify() == 1
     # …y una mención de Bea en el hilo de una oportunidad del equipo.
-    oportunidad = ana.post(
-        "/pursuits", json={"licitacion_id": "EXP-CAMP-SAP", "organization_id": oid}
-    )
-    assert oportunidad.status_code == 201, oportunidad.text
-    pid = oportunidad.json()["id"]
-    comentario = bea.post(
-        f"/pursuits/{pid}/comments",
-        params={"organization_id": oid},
-        json={"body": "@Ana ¿miras la solvencia técnica?"},
-    )
-    assert comentario.status_code == 201, comentario.text
+    pid = abrir_oportunidad(ana, "EXP-CAMP-SAP", oid)["id"]
+    comentario = {"body": "@Ana ¿miras la solvencia técnica?"}
+    exigir(bea.post(f"/pursuits/{pid}/comments", params=en, json=comentario), 201)
     dispatch_pending()
 
-    bandeja = _bandeja(ana, oid)
-    assert bandeja["total"] == 2
-    assert bandeja["sin_leer"] == 2
-    por_tipo = {a["type"].split(":")[0]: a for a in bandeja["items"]}
+    todo = bandeja(ana, oid)
+    assert (todo["total"], todo["sin_leer"]) == (2, 2)
+    por_tipo = {a["type"].split(":")[0]: a for a in todo["items"]}
     assert set(por_tipo) == {"rule_match", "pursuit_mencion"}
     assert por_tipo["rule_match"]["rule_id"] == rule_id
     assert por_tipo["rule_match"]["licitacion_id"] == "EXP-CAMP-SAP"
     # El expediente ya es una oportunidad: la campana enlaza a su ficha.
     assert por_tipo["pursuit_mencion"]["pursuit_id"] == pid
-    assert "EXP-CAMP-MERCADO" not in {a["licitacion_id"] for a in bandeja["items"]}
+    assert "EXP-CAMP-MERCADO" not in {a["licitacion_id"] for a in todo["items"]}
     # El resumen antiguo ya no trae novedades de mercado (campo deprecado).
-    resumen = ana.get("/notifications", params={"organization_id": oid}).json()
-    assert resumen["items"] == []
-    assert resumen["unread_count"] == 0
+    resumen = ana.get("/notifications", params=en).json()
+    assert (resumen["items"], resumen["unread_count"]) == ([], 0)
 
     # Mirar la campana no marca nada.
-    assert _bandeja(ana, oid)["sin_leer"] == 2
+    assert bandeja(ana, oid)["sin_leer"] == 2
 
     # Abrir la mención la marca a ella sola.
     mencion = por_tipo["pursuit_mencion"]["id"]
-    leida = ana.post("/notifications/alerts/read", json={"ids": [mencion], "organization_id": oid})
-    assert leida.status_code == 200, leida.text
-    assert _bandeja(ana, oid)["sin_leer"] == 1
-    assert [a["id"] for a in _bandeja(ana, oid, estado="leidas")["items"]] == [mencion]
-    sin_leer = _bandeja(ana, oid, estado="sin_leer")
-    assert [a["type"] for a in sin_leer["items"]] == ["rule_match"]
+    exigir(ana.post("/notifications/alerts/read", json={"ids": [mencion], **en}))
+    assert bandeja(ana, oid)["sin_leer"] == 1
+    assert [a["id"] for a in bandeja(ana, oid, estado="leidas")["items"]] == [mencion]
+    assert [a["type"] for a in bandeja(ana, oid, estado="sin_leer")["items"]] == ["rule_match"]
 
     # «Ver todas» pagina sin perder ninguna.
-    primera = _bandeja(ana, oid, limit=1)
-    segunda = _bandeja(ana, oid, limit=1, offset=1)
-    assert primera["total"] == segunda["total"] == 2
-    assert {primera["items"][0]["id"], segunda["items"][0]["id"]} == {
-        a["id"] for a in bandeja["items"]
-    }
+    paginas = [bandeja(ana, oid, limit=1), bandeja(ana, oid, limit=1, offset=1)]
+    assert [p["total"] for p in paginas] == [2, 2]
+    assert {p["items"][0]["id"] for p in paginas} == {a["id"] for a in todo["items"]}
 
     # «Silenciar esta regla» con el endpoint de reglas de siempre: deja de avisar.
-    (actual,) = [
-        r
-        for r in ana.get("/watchlist/rules", params={"organization_id": oid}).json()["items"]
-        if r["id"] == rule_id
-    ]
+    actual = _regla(ana, oid, rule_id)
     criterios = (
         "nombre", "keyword", "cpv", "min_importe", "ccaa", "frequency", "tecnologia",
         "organo", "procedimiento", "tipo_contrato", "banda_min", "plazo_min_dias",
         "max_importe", "provincia", "cierre_desde", "cierre_hasta",
     )  # fmt: skip
-    pausada = ana.put(
-        f"/watchlist/rules/{rule_id}",
-        json={**{c: actual[c] for c in criterios}, "active": False, "organization_id": oid},
-    )
-    assert pausada.status_code == 200, pausada.text
-    (despues,) = [
-        r
-        for r in ana.get("/watchlist/rules", params={"organization_id": oid}).json()["items"]
-        if r["id"] == rule_id
-    ]
-    assert despues["active"] is False
-    assert despues["keyword"] == "SAP"
+    pausada = {**{c: actual[c] for c in criterios}, "active": False, **en}
+    exigir(ana.put(f"/watchlist/rules/{rule_id}", json=pausada))
+    despues = _regla(ana, oid, rule_id)
+    assert (despues["active"], despues["keyword"]) == (False, "SAP")
 
     # «Marcar todo como leído» es una acción explícita.
-    todas = ana.post("/notifications/alerts/read", json={"all": True, "organization_id": oid})
-    assert todas.status_code == 200, todas.text
-    assert _bandeja(ana, oid)["sin_leer"] == 0
-    assert _bandeja(ana, oid)["total"] == 2
+    exigir(ana.post("/notifications/alerts/read", json={"all": True, **en}))
+    todo = bandeja(ana, oid)
+    assert (todo["total"], todo["sin_leer"]) == (2, 0)
 
     # La bandeja de Bea es la suya: mencionar no se avisa a quien menciona.
-    assert _bandeja(bea, oid)["total"] == 0
+    assert bandeja(bea, oid)["total"] == 0
 
 
 def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
@@ -164,62 +126,44 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
         )
     sembrar_licitacion("EXP-BANDEJA-PAPEL", "Suministro de papel", **campos)
     ana = abrir_sesion("bandeja-ana@example.com", client, nombre="Ana")
-    oid = ana.post("/organizations", json={"name": "Consultora Bandeja"}).json()["id"]
+    oid = crear_equipo(ana, "Consultora Bandeja")
+    en = {"organization_id": oid}
 
-    def _radar(**params) -> dict:
-        respuesta = ana.get(
-            "/analytics/scoring",
-            params={
-                "organization_id": oid,
-                "exclude_dismissed": True,
-                "de_mis_alertas": True,
-                **params,
-            },
-        )
-        assert respuesta.status_code == 200, respuesta.text
-        return respuesta.json()
+    def _radar(sesion: Sesion = ana, **filtros: Any) -> dict[str, Any]:
+        params = {**en, "exclude_dismissed": True, "de_mis_alertas": True, **filtros}
+        return exigir(sesion.get("/analytics/scoring", params=params))
 
-    def _ids(cuerpo: dict) -> set[str]:
+    def _ids(cuerpo: dict[str, Any]) -> set[str]:
         return {o["id_externo"] for o in cuerpo["opportunities"]}
 
     # Sin reglas no hay alertas, que no es lo mismo que tenerlo todo revisado.
     assert _radar()["reglas_activas"] == 0
     assert "EXP-BANDEJA-PAPEL" in _ids(_radar(de_mis_alertas=False))
 
-    regla = {
-        "nombre": "SAP",
-        "keyword": "SAP",
-        "frequency": "immediate",
-        "organization_id": oid,
-    }
-    creada = ana.post("/watchlist/rules", json=regla)
-    assert creada.status_code == 201, creada.text
+    regla = {"nombre": "SAP", "keyword": "SAP", "frequency": "immediate", **en}
+    rule_id = exigir(ana.post("/watchlist/rules", json=regla), 201)["id"]
     assert check_rules_and_notify() == 1
     dispatch_pending()
 
     # Un disparo, un aviso, con las tres licitaciones dentro.
-    (aviso,) = _bandeja(ana, oid, agrupadas=True)["items"]
+    (aviso,) = bandeja(ana, oid, agrupadas=True)["items"]
     assert aviso["title"] == "3 licitaciones nuevas para «SAP»"
     assert len(aviso["ids"]) == 3
     # Nombra la primera del disparo, que es la publicada más tarde.
     assert aviso["id"] == min(aviso["ids"])
     assert aviso["licitacion_id"] == "EXP-BANDEJA-3"
-    leido = ana.post(
-        "/notifications/alerts/read", json={"ids": aviso["ids"], "organization_id": oid}
-    )
-    assert leido.status_code == 200, leido.text
-    assert _bandeja(ana, oid)["sin_leer"] == 0
+    exigir(ana.post("/notifications/alerts/read", json={"ids": aviso["ids"], **en}))
+    assert bandeja(ana, oid)["sin_leer"] == 0
 
     # La regla recién creada ya cuenta, y solo entra lo suyo.
-    bandeja = _radar()
-    assert bandeja["reglas_activas"] == 1
-    assert _ids(bandeja) == {"EXP-BANDEJA-1", "EXP-BANDEJA-2", "EXP-BANDEJA-3"}
+    por_revisar = _radar()
+    assert por_revisar["reglas_activas"] == 1
+    assert _ids(por_revisar) == {"EXP-BANDEJA-1", "EXP-BANDEJA-2", "EXP-BANDEJA-3"}
 
     # Lo descartado y lo que ya tiene oportunidad salen de la bandeja.
-    ana.post("/radar/dismissals", json={"id_externo": "EXP-BANDEJA-1", "organization_id": oid})
+    ana.post("/radar/dismissals", json={"id_externo": "EXP-BANDEJA-1", **en})
     assert _ids(_radar()) == {"EXP-BANDEJA-2", "EXP-BANDEJA-3"}
-    abierta = ana.post("/pursuits", json={"licitacion_id": "EXP-BANDEJA-2", "organization_id": oid})
-    assert abierta.status_code == 201, abierta.text
+    abrir_oportunidad(ana, "EXP-BANDEJA-2", oid)
     assert _ids(_radar()) == {"EXP-BANDEJA-3"}
 
     # Un aviso nuevo encuentra su licitación en la bandeja, aunque se acabe de mirar.
@@ -231,14 +175,12 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
 
     # La regla es privada: en la misma organización, Bea no tiene alertas.
     bea = abrir_sesion("bandeja-bea@example.com", nombre="Bea")
-    alta = ana.post(f"/organizations/{oid}/members", json={"email": bea.email, "role": "member"})
-    assert alta.status_code == 201, alta.text
-    de_bea = bea.get("/analytics/scoring", params={"organization_id": oid, "de_mis_alertas": True})
-    assert (de_bea.json()["reglas_activas"], _ids(de_bea.json())) == (0, set())
+    invitar(ana, oid, bea, "member")
+    de_bea = _radar(bea)
+    assert (de_bea["reglas_activas"], _ids(de_bea)) == (0, set())
 
     # Con la regla en pausa la bandeja se vacía sin esperar a que caduque la caché.
-    pausada = ana.put(f"/watchlist/rules/{creada.json()['id']}", json={**regla, "active": False})
-    assert pausada.status_code == 200, pausada.text
+    exigir(ana.put(f"/watchlist/rules/{rule_id}", json={**regla, "active": False}))
     assert _radar() == {
         "opportunities": [],
         "total_scored": 0,
@@ -257,12 +199,8 @@ def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     ana = abrir_sesion("equipo-ana@example.com", client, nombre="Ana")
     bea = abrir_sesion("equipo-bea@example.com", nombre="Bea")
     leo = abrir_sesion("equipo-leo@example.com", nombre="Leo")
-    oid = ana.post("/organizations", json={"name": "Equipo SAP"}).json()["id"]
-    for persona in (bea, leo):
-        alta = ana.post(
-            f"/organizations/{oid}/members", json={"email": persona.email, "role": "member"}
-        )
-        assert alta.status_code == 201, alta.text
+    oid = crear_equipo(ana, "Equipo SAP", member=bea)
+    invitar(ana, oid, leo, "member")
 
     ruta = "/watchlist/rules"
     org = {"organization_id": oid}
@@ -299,8 +237,8 @@ def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     assert check_rules_and_notify() == 1
     assert bea.put(equipo, json=alta).status_code == 200
     dispatch_pending()
-    assert _bandeja(bea, oid)["total"] == 0
-    assert _bandeja(leo, oid)["total"] == 0
+    assert bandeja(bea, oid)["total"] == 0
+    assert bandeja(leo, oid)["total"] == 0
 
     assert bea.put(equipo, json=alta).status_code == 200
     assert bea.put(equipo, json={**org, "accion": "asumir"}).status_code == 200
@@ -312,10 +250,10 @@ def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     dispatch_pending()
     assert check_rules_and_notify() == 0
     dispatch_pending()
-    assert _bandeja(ana, oid)["total"] == 3
-    assert _bandeja(bea, oid)["total"] == 2
-    assert _bandeja(bea, bea.organization_id)["total"] == 0
-    assert [a["licitacion_id"] for a in _bandeja(leo, oid)["items"]] == ["URGENTE"]
+    assert bandeja(ana, oid)["total"] == 3
+    assert bandeja(bea, oid)["total"] == 2
+    assert bandeja(bea, bea.organization_id)["total"] == 0
+    assert [a["licitacion_id"] for a in bandeja(leo, oid)["items"]] == ["URGENTE"]
     with connect() as c:
         assert c.execute(
             "SELECT DISTINCT recipient_email FROM pending_digests WHERE entry_id = %s", (rid,)
@@ -331,7 +269,7 @@ def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     assert check_rules_and_notify() == 1
     assert leo.put(equipo, json={**org, "accion": "baja"}).status_code == 200
     dispatch_pending()
-    assert _bandeja(leo, oid)["total"] == 1
+    assert bandeja(leo, oid)["total"] == 1
     assert not estado()["revisada"]
     assert bea.put(equipo, json=revisar).status_code == 409
 
@@ -347,11 +285,8 @@ def test_cu04_alerta_de_equipo_con_consentimiento_y_revision(client, api_db):
     assert bea.put(equipo, json=alta).status_code == 200
     assert bea.put(equipo, json={**org, "accion": "asumir"}).status_code == 200
     for rol in ("viewer", "member"):
-        cambio = ana.put(
-            f"/organizations/{oid}/members/{bea.user_id}",
-            json={"user_id": bea.user_id, "role": rol, "status": "active"},
-        )
-        assert cambio.status_code == 200, cambio.text
+        cambio = {"user_id": bea.user_id, "role": rol, "status": "active"}
+        exigir(ana.put(f"/organizations/{oid}/members/{bea.user_id}", json=cambio))
         assert not estado()["suscrita"] and estado()["responsable_id"] is None
 
 
@@ -364,17 +299,14 @@ def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
 
     ana = abrir_sesion("escalado-ana@example.com", client, nombre="Ana")
     bea = abrir_sesion("escalado-bea@example.com", nombre="Bea")
-    oid = ana.post("/organizations", json={"name": "Equipo de revisión"}).json()["id"]
-    alta = ana.post(f"/organizations/{oid}/members", json={"email": bea.email, "role": "member"})
-    assert alta.status_code == 201, alta.text
+    oid = crear_equipo(ana, "Equipo de revisión", member=bea)
     org = {"organization_id": oid}
     criterios = {**org, "keyword": "SAP", "frequency": "immediate", "visibility": "organization"}
     rid = ana.post("/watchlist/rules", json=criterios).json()["id"]
     regla = f"/watchlist/rules/{rid}"
 
     def participar(persona, accion, codigo=200, **datos):
-        respuesta = persona.put(f"{regla}/equipo", json={**org, "accion": accion, **datos})
-        assert respuesta.status_code == codigo, respuesta.text
+        exigir(persona.put(f"{regla}/equipo", json={**org, "accion": accion, **datos}), codigo)
 
     def estado():
         return bea.get("/watchlist/rules", params=org).json()["items"][0]["equipo"]
@@ -406,7 +338,7 @@ def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
         return [e for e in pending_events() if e["event_type"] == "watchlist_rule.sin_revision"]
 
     def escalados(persona):
-        return [a for a in _bandeja(persona, oid)["items"] if a["type"] == "rule_sin_revision"]
+        return [a for a in bandeja(persona, oid)["items"] if a["type"] == "rule_sin_revision"]
 
     participar(ana, "asumir")
     participar(bea, "escalar", 409)

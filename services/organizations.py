@@ -209,9 +209,7 @@ def upsert_membership(
     organization_id: int,
     body: OrganizationMembershipUpsert,
 ) -> OrganizationMembershipOut:
-    _, role = resolve_organization(user_id, organization_id)
-    if role not in {"owner", "admin"}:
-        raise OrganizationPermissionError("Solo owner o admin puede gestionar miembros.")
+    role = _require_manager(user_id, organization_id)
     if body.role == "owner" and role != "owner":
         raise OrganizationPermissionError("Solo un owner puede asignar otro owner.")
     # Solo cambia a quien ya tiene una fila de membresía en ESTA organización
@@ -574,11 +572,7 @@ def accept_invitation_token(user_id: int, email: str | None, token: str) -> Orga
         raise OrganizationPermissionError(
             "Esta invitación es para otra dirección de correo. Inicia sesión con ella."
         )
-    inv_id = row.get("id")
-    if inv_id is not None:
-        _repo.accept_invitation_by_id(int(inv_id), user_id)
-    else:
-        _repo.accept_invitations_for_email(email, user_id)
+    _repo.accept_invitation_by_id(int(row["id"]), user_id)
     organization = _repo.get_for_user(int(row["organization_id"]), user_id)
     if organization is None:
         raise OrganizationInvitationNotFoundError("La invitación ya no está pendiente.")

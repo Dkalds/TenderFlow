@@ -1,12 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-
 /**
- * Los `?vista=` de Clusters y Proyectos y módulos, retiradas el 2026-12-28: un
- * marcador o un enlace pegado no pasa por ningún redirect, así que es la página
- * la que tiene que entenderlos. Y que cada `?vista=` vigente pinta la suya: una
- * clave sin vista caería en Tiempo sin avisar.
+ * Cada `?vista=` pinta la suya: una clave sin vista caería en Tiempo sin avisar. Los
+ * retirados no pasan por ningún redirect: es la página la que tiene que entenderlos.
  */
+import { expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 
 const consulta = vi.hoisted(() => ({ vista: "" }));
 
@@ -26,33 +23,17 @@ vi.mock("../_components/renovaciones-view", () => ({ default: () => <p>vista ren
 import { SPACE_VIEWS } from "@/lib/space-views";
 import MercadoPage from "../page";
 
-afterEach(cleanup);
-
-describe("MercadoPage", () => {
+it.each([
   // El texto de cada doble es su rótulo de pestaña en minúsculas.
-  it.each(SPACE_VIEWS.mercado)("`?vista=$key` pinta su propia vista", async ({ key, label }) => {
-    consulta.vista = key;
-    render(<MercadoPage />);
+  ...SPACE_VIEWS.mercado.map(({ key, label }) => [key, `vista ${label.toLowerCase()}`, label]),
+  ["clusters", "vista tecnologías", "Tecnologías"],
+  ["proyectos", "vista tecnologías en modulos-sap", "Tecnologías"],
+  ["no-existe", "vista tiempo", "Tiempo"],
+  ["", "vista tiempo", "Tiempo"],
+])("`?vista=%s` abre «%s» con su pestaña marcada", async (vista, texto, pestana) => {
+  consulta.vista = vista;
+  render(<MercadoPage />);
 
-    expect(await screen.findByText(`vista ${label.toLowerCase()}`)).toBeInTheDocument();
-  });
-
-  it.each([
-    ["clusters", "vista tecnologías"],
-    ["proyectos", "vista tecnologías en modulos-sap"],
-    ["tecnologias", "vista tecnologías"],
-  ])("`?vista=%s` abre Tecnologías con su pestaña marcada", async (vista, texto) => {
-    consulta.vista = vista;
-    render(<MercadoPage />);
-
-    expect(await screen.findByText(texto)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Tecnologías" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("sin vista, o con una desconocida, abre Tiempo", async () => {
-    consulta.vista = "no-existe";
-    render(<MercadoPage />);
-
-    expect(await screen.findByText("vista tiempo")).toBeInTheDocument();
-  });
+  expect(await screen.findByText(texto)).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: pestana })).toHaveAttribute("aria-selected", "true");
 });

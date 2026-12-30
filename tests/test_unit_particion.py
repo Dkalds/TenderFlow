@@ -76,46 +76,32 @@ _SUITE = {
 }
 
 
-def _coleccionados(monkeypatch: pytest.MonkeyPatch, raiz: Path, valor: str | None) -> set[str]:
-    """Los ficheros de ``raiz`` que el plugin deja coleccionar con ``TF_PARTE=valor``."""
+@pytest.mark.parametrize(
+    ("valor", "coleccionados"),
+    [
+        ("1/2", {"tests/test_a.py"}),
+        ("2/2", {"tests/test_b.py", "tests/eval/test_c.py"}),
+        (None, set(_SUITE)),
+    ],
+)
+def test_cada_parte_ignora_los_ficheros_de_las_demas(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, valor: str | None, coleccionados: set[str]
+) -> None:
+    # Un fichero que el reparto no conoce corre en todas las partes.
+    desconocido = "tests/otro_test.py"
+    for ruta, codigo in {**_SUITE, desconocido: "def test_x(): ...\n"}.items():
+        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ruta).write_text(codigo, encoding="utf-8")
     if valor is None:
         monkeypatch.delenv(particion.VARIABLE, raising=False)
     else:
         monkeypatch.setenv(particion.VARIABLE, valor)
-    config = SimpleNamespace(stash=pytest.Stash(), rootpath=raiz)
+
+    config = SimpleNamespace(stash=pytest.Stash(), rootpath=tmp_path)
     particion.pytest_configure(config)
-    return {
-        fichero.relative_to(raiz).as_posix()
-        for fichero in raiz.rglob("*.py")
+
+    assert {
+        fichero.relative_to(tmp_path).as_posix()
+        for fichero in tmp_path.rglob("*.py")
         if not particion.pytest_ignore_collect(fichero, config)
-    }
-
-
-@pytest.fixture
-def suite(tmp_path: Path) -> Path:
-    for ruta, codigo in _SUITE.items():
-        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / ruta).write_text(codigo, encoding="utf-8")
-    return tmp_path
-
-
-def test_cada_parte_ignora_los_ficheros_de_las_demas(
-    monkeypatch: pytest.MonkeyPatch, suite: Path
-) -> None:
-    assert _coleccionados(monkeypatch, suite, "1/2") == {"tests/test_a.py"}
-    assert _coleccionados(monkeypatch, suite, "2/2") == {"tests/test_b.py", "tests/eval/test_c.py"}
-
-
-def test_un_fichero_que_el_reparto_no_conoce_corre_en_todas_las_partes(
-    monkeypatch: pytest.MonkeyPatch, suite: Path
-) -> None:
-    (suite / "tests" / "otro_test.py").write_text("def test_x(): ...\n", encoding="utf-8")
-
-    for parte in ("1/2", "2/2"):
-        assert "tests/otro_test.py" in _coleccionados(monkeypatch, suite, parte)
-
-
-def test_sin_tf_parte_no_se_ignora_ningun_fichero(
-    monkeypatch: pytest.MonkeyPatch, suite: Path
-) -> None:
-    assert _coleccionados(monkeypatch, suite, None) == set(_SUITE)
+    } == {*coleccionados, desconocido}

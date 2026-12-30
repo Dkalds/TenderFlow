@@ -20,14 +20,12 @@ import { duracionLegible, hitosDelExpediente, type Hito } from "./ficha-fechas";
 export function FichaCampos({
   licitacion: l,
   variante,
-  className,
 }: {
   licitacion: LicitacionDetail;
   variante: "inspector" | "completa";
-  className?: string;
 }) {
   return (
-    <div className={cn(REJILLA_DATOS, "grid-cols-2", variante === "completa" && "lg:grid-cols-4", className)}>
+    <div className={cn(REJILLA_DATOS, "grid-cols-2", variante === "completa" && "lg:grid-cols-4")}>
       <Fact
         label="Tipo de contrato"
         value={l.tipo_contrato ? <CodigoLegible familia="tipo_contrato" codigo={l.tipo_contrato} /> : null}

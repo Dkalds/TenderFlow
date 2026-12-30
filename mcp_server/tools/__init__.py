@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-__all__ = ["ErrorHerramienta"]
-
 
 class ErrorHerramienta(Exception):
     """Error de una tool con un mensaje y una pista aptos para devolver al LLM."""

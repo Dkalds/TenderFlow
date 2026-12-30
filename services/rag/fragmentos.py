@@ -71,23 +71,15 @@ def _clave_chunk(chunk: dict[str, Any]) -> tuple[object, object]:
 
 def _buscar_chunks_fts(pregunta: str, *, id_externo: str | None, limite: int) -> list[Fragmento]:
     """FTS directo sobre ``documento_chunks`` (con relajación OR si faltan resultados)."""
-    repo = _repo_documentos()
-    buscar = getattr(repo, "search_chunks_fts", None)
-    if buscar is None:
-        return []
-    filas = list(buscar(pregunta, licitacion_id=id_externo, limit=limite))
+    buscar = _repo_documentos().search_chunks_fts
+    filas = buscar(pregunta, licitacion_id=id_externo, limit=limite)
     claves = extract_keywords(pregunta)
     if len(filas) < limite and len(claves) > 1:
         # Si la consulta con todos los términos devolvió menos del límite (o nada),
         # completamos con cualquiera de las palabras clave sin repetir chunks.
         vistos = {_clave_chunk(f) for f in filas}
-        for extra in buscar(" or ".join(claves), licitacion_id=id_externo, limit=limite):
-            clave = _clave_chunk(extra)
-            if clave not in vistos:
-                vistos.add(clave)
-                filas.append(extra)
-                if len(filas) >= limite:
-                    break
+        extra = buscar(" or ".join(claves), licitacion_id=id_externo, limit=limite)
+        filas = filas + [f for f in extra if _clave_chunk(f) not in vistos]
     return [
         _a_fragmento(str(f.get("licitacion_id") or id_externo or ""), f)
         for f in filas[:limite]

@@ -84,7 +84,7 @@ from urllib.parse import urlparse
 
 from config import settings
 from observability import get_logger
-from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.connectors.base import ParsedTender, RawNotice, correr_cli
 from scraper.connectors.sindicacion_placsp import (
     URL_BASE_SINDICACION,
     FeedSindicacionPlacsp,
@@ -93,7 +93,7 @@ from scraper.connectors.sindicacion_placsp import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Iterator
 
     from db.upsert import DocumentoReferencia
     from scraper.connectors.base import ConnectorRunResult
@@ -123,6 +123,8 @@ class PlacspAgregadasConnector(FeedSindicacionPlacsp):
     """Licitaciones TI de las plataformas autonómicas agregadas en PLACSP."""
 
     source_id = SOURCE_ID
+    variable = VARIABLE
+    url_documentada = URL_SINDICACION_1044
 
     def __init__(self, url: str) -> None:
         from scraper.codice_parser import ESQUEMAS_ORGANO_AGREGADAS
@@ -178,17 +180,6 @@ class PlacspAgregadasConnector(FeedSindicacionPlacsp):
 #: como ``licitacionesPerfilesContratanteCompleto3_AAAAMM.zip`` en la 643.
 URL_ZIP_1044 = f"{URL_BASE_SINDICACION}sindicacion_1044/PlataformasAgregadasSinMenores_{{year}}{{month:02d}}.zip"
 
-_TAMANO_LOTE_EXISTENCIA = 500
-
-
-def _ya_existe(id_externo: str) -> bool:
-    from scraper.connectors.placsp import ids_existentes_en_bd
-
-    return bool(ids_existentes_en_bd([id_externo]))
-
-
-_YA_EXISTE_DEFECTO = _ya_existe
-
 
 class PlacspAgregadasHistorico(PlacspAgregadasConnector):
     """Un mes del ZIP de la sindicación 1044: lo que el feed ya no trae.
@@ -203,58 +194,16 @@ class PlacspAgregadasHistorico(PlacspAgregadasConnector):
     ``new_cursor`` es ``None``: el cursor del feed no se toca.
     """
 
-    def __init__(
-        self, year: int, month: int, *, ya_existe: Callable[[str], bool] | None = None
-    ) -> None:
+    def __init__(self, year: int, month: int) -> None:
         super().__init__(URL_SINDICACION_1044)
         self.year = year
         self.month = month
-        self._ya_existe = ya_existe or _ya_existe
-        self._existencia_cache: dict[str, bool] = {}
+        self._existentes: dict[str, bool] = {}
         self.ya_existian = 0
-
-    def _usa_lookup_por_lote(self) -> bool:
-        return self._ya_existe is _YA_EXISTE_DEFECTO and _ya_existe is _YA_EXISTE_DEFECTO
-
-    def _precargar_existencia(self, avisos: Sequence[RawNotice]) -> None:
-        if not avisos or not self._usa_lookup_por_lote():
-            return
-        from scraper.codice_parser import ESQUEMAS_ORGANO_AGREGADAS, clave_de_entry
-        from scraper.connectors.placsp import ids_existentes_en_bd
-
-        pendientes: list[str] = []
-        vistos: set[str] = set()
-        for aviso in avisos:
-            entry, _ = aviso.payload
-            clave = clave_de_entry(entry, prefijo=SOURCE_ID, esquemas=ESQUEMAS_ORGANO_AGREGADAS)
-            if clave is None or clave in self._existencia_cache or clave in vistos:
-                continue
-            vistos.add(clave)
-            pendientes.append(clave)
-        if not pendientes:
-            return
-        presentes = ids_existentes_en_bd(pendientes, tamano_lote=_TAMANO_LOTE_EXISTENCIA)
-        for clave in pendientes:
-            self._existencia_cache[clave] = clave in presentes
-
-    def _existe(self, id_externo: str) -> bool:
-        if not self._usa_lookup_por_lote():
-            comprobador = (
-                self._ya_existe if self._ya_existe is not _YA_EXISTE_DEFECTO else _ya_existe
-            )
-            return comprobador(id_externo)
-        cached = self._existencia_cache.get(id_externo)
-        if cached is not None:
-            return cached
-        from scraper.connectors.placsp import ids_existentes_en_bd
-
-        existe = id_externo in ids_existentes_en_bd([id_externo])
-        self._existencia_cache[id_externo] = existe
-        return existe
 
     def fetch(self, cursor: object) -> Iterator[RawNotice]:
         from scraper.bulk_downloader import download_month, iter_xml_files
-        from scraper.connectors.placsp import _iter_atom_entries
+        from scraper.connectors.placsp import _iter_atom_entries, anotar_existentes
 
         zip_path = download_month(
             self.year, self.month, url_template=URL_ZIP_1044, prefijo=SOURCE_ID
@@ -262,21 +211,18 @@ class PlacspAgregadasHistorico(PlacspAgregadasConnector):
         if zip_path is None:
             log.info("placsp_agregadas_mes_no_publicado", year=self.year, month=self.month)
             return
-        lote: list[RawNotice] = []
-        for nombre, contenido in iter_xml_files(zip_path):
-            for entry, _ in _iter_atom_entries(contenido):
-                lote.append(RawNotice(natural_id=nombre, payload=(entry, None)))
-                if len(lote) >= _TAMANO_LOTE_EXISTENCIA:
-                    self._precargar_existencia(lote)
-                    yield from lote
-                    lote.clear()
-        if lote:
-            self._precargar_existencia(lote)
-            yield from lote
+        avisos = (
+            RawNotice(natural_id=nombre, payload=(entry, None))
+            for nombre, contenido in iter_xml_files(zip_path)
+            for entry, _ in _iter_atom_entries(contenido)
+        )
+        yield from anotar_existentes(avisos, self.clave_de_aviso, self._existentes)
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
+        from scraper.connectors.placsp import ya_existe
+
         parsed = super().parse(raw)
-        if parsed is not None and self._existe(parsed.licitacion.id_externo):
+        if parsed is not None and ya_existe(parsed.licitacion.id_externo, self._existentes):
             self.ya_existian += 1
             return None
         return parsed
@@ -309,18 +255,9 @@ def ejecutar_historico(desde: str, hasta: str) -> list[ConnectorRunResult]:
     ]
 
 
-def ejecutar(*, url: str | None = None) -> ConnectorRunResult | None:
-    """Una pasada incremental; ``None`` si la fuente está apagada (sin URL).
-
-    La usan ``main`` y el carril diario del worker
-    (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD.
-    """
-    return ejecutar_sindicacion(
-        source_id=SOURCE_ID,
-        url=url if url is not None else settings.PLACSP_AGREGADAS_ATOM_URL,
-        variable=VARIABLE,
-        crear=PlacspAgregadasConnector,
-    )
+def ejecutar() -> ConnectorRunResult | None:
+    """La pasada del carril diario del worker (``scheduler/jobs/daily_atom.py``)."""
+    return ejecutar_sindicacion(PlacspAgregadasConnector)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -331,22 +268,9 @@ def main(argv: list[str] | None = None) -> int:
     historico.add_argument("--hasta", help="Último mes, YYYY-MM (por defecto, --desde)")
     args, resto = historico.parse_known_args(argv)
     if args.desde:
-        from db.database import close_pool, init_db
-
-        init_db()
-        try:
-            resultados = ejecutar_historico(args.desde, args.hasta or args.desde)
-        finally:
-            close_pool()
-        return 0 if all(r.errores == 0 for r in resultados) else 1
-    return main_sindicacion(
-        resto,
-        descripcion="Ingesta de las plataformas autonómicas agregadas en PLACSP (sindicación 1044)",
-        source_id=SOURCE_ID,
-        variable=VARIABLE,
-        url_documentada=URL_SINDICACION_1044,
-        crear=PlacspAgregadasConnector,
-    )
+        meses = (args.desde, args.hasta or args.desde)
+        return correr_cli(lambda: {"errores": sum(r.errores for r in ejecutar_historico(*meses))})
+    return main_sindicacion(PlacspAgregadasConnector, resto)
 
 
 if __name__ == "__main__":

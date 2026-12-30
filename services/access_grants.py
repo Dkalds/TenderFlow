@@ -24,8 +24,6 @@ from db import access_grants as _concesiones
 from observability.logging import get_logger
 from shared.auth_core import oauth_email_allowed, oauth_email_parts
 
-__all__ = ["acceso_oauth_permitido", "titular_con_acceso"]
-
 log = get_logger(__name__)
 
 

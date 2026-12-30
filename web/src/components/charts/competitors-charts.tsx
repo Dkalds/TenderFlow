@@ -7,7 +7,6 @@ import {
   LabelList,
   ReferenceArea,
   ReferenceLine,
-  ResponsiveContainer,
   Scatter,
   ScatterChart,
   Tooltip,
@@ -16,12 +15,13 @@ import {
   ZAxis,
 } from "recharts";
 import { ALTO_MAPA_COMPETIDORES } from "@/components/charts/alturas";
-import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
 import { HOLGURA_LOG, ladosDe, sinChoques, type Cuadrante } from "@/components/charts/cuadrantes";
 import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
+import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES } from "@/lib/chart-colors";
+import { chartClickField } from "@/lib/chart-interaction";
 import { cn, formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 /* ── Mapa de competidores ──────────────────────────────────────── */
@@ -38,6 +38,7 @@ export interface PuntoMapaCompetidor {
   etiqueta: string;
   seleccionado: boolean;
   vigilada: boolean;
+  /** Lo que el tooltip cuenta de la empresa, tal cual llegó. */
   empresa: Schemas["CompetitorEntry"];
 }
 
@@ -164,124 +165,118 @@ export function CompetidoresMapaChart({
     dominio && { x: dominio.x, y: [enY(dominio.y[0]), enY(dominio.y[1])] },
   );
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={ALTO_MAPA_COMPETIDORES}>
-        {/* `key`: al cambiar de lente cambian las dos escalas (una es
-            logarítmica); el gráfico se monta de nuevo en vez de interpolar
-            entre dos planos que no tienen nada que ver. */}
-        <ScatterChart key={lente} accessibilityLayer margin={{ top: 12, right: 28, bottom: 26, left: 8 }}>
-          <CartesianGrid vertical={false} />
-          {lente === "precio" ? (
-            <XAxis
-              type="number"
-              dataKey="x"
-              name="Baja media"
-              domain={dominio?.x}
-              tick={{ fontSize: 12 }}
-              tickFormatter={(v: number) => formatPercent(v, 0)}
-            >
-              <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
-            </XAxis>
-          ) : (
-            <XAxis
-              type="number"
-              dataKey="x"
-              name="Órganos"
-              domain={[0, "dataMax"]}
-              allowDecimals={false}
-              tick={{ fontSize: 12 }}
-              tickFormatter={(v: number) => formatNumber(v)}
-            >
-              <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
-            </XAxis>
-          )}
-          {lente === "precio" ? (
-            <YAxis
-              type="number"
-              dataKey="y"
-              name="Importe medio"
-              scale="log"
-              domain={HOLGURA_LOG}
-              allowDataOverflow
-              tick={{ fontSize: 12 }}
-              tickFormatter={(v: number) => formatCompactCurrency(v)}
-              width={72}
-            />
-          ) : (
-            <YAxis
-              type="number"
-              dataKey="y"
-              name="Peso del primer cliente"
-              domain={[0, TECHO_CLIENTES]}
-              ticks={[0, 25, 50, 75, 100]}
-              tick={{ fontSize: 12 }}
-              tickFormatter={(v: number) => formatPercent(v, 0)}
-              width={72}
-            />
-          )}
-          <ZAxis type="number" dataKey="cuota" name="Cuota" range={[50, 520]} />
-          {conMedianas && (
-            <>
-              {CUADRANTES.map((cuadrante) => {
-                const destacado = cuadrante === config.destacado;
-                return (
-                  <ReferenceArea
-                    key={cuadrante}
-                    {...ladosDe(cuadrante, medianaX, medianaY)}
-                    fill={CHART_SERIES[0]}
-                    fillOpacity={destacado ? 0.1 : 0}
-                    stroke="none"
-                    label={{
-                      value: config.cuadrantes[cuadrante],
-                      position: POSICION_ETIQUETA[cuadrante],
-                      offset: 10,
-                      fontSize: 12,
-                      // En móvil los cuatro rótulos se pisan; el que importa va en la leyenda.
-                      className: cn(
-                        "max-sm:hidden",
-                        destacado ? "fill-foreground font-medium" : "fill-muted-foreground",
-                      ),
-                    }}
-                  />
-                );
-              })}
-              <ReferenceLine x={medianaX} strokeDasharray="4 4" className="stroke-muted-foreground" />
-              <ReferenceLine y={medianaY} strokeDasharray="4 4" className="stroke-muted-foreground" />
-            </>
-          )}
-          <Tooltip
-            cursor={{ strokeDasharray: "3 3" }}
-            content={({ payload }) => {
-              if (!payload?.[0]) return null;
-              return <TooltipEmpresa punto={payload[0].payload as PuntoMapaCompetidor} lente={lente} />;
-            }}
-          />
-          <Scatter
-            data={colocados}
-            shape="circle"
-            legendType="none"
-            className="cursor-pointer"
-            // Sin animación de entrada: es una medida, no algo que se mueva.
-            isAnimationActive={false}
-            onClick={(punto: unknown) => {
-              const nodo = punto as { nombre?: string; payload?: { nombre?: string } } | undefined;
-              const nombre = nodo?.nombre ?? nodo?.payload?.nombre;
-              if (nombre) onEmpresaClick(nombre);
-            }}
+    <LienzoGrafico alto={ALTO_MAPA_COMPETIDORES}>
+      {/* `key`: al cambiar de lente cambian las dos escalas (una es
+          logarítmica); el gráfico se monta de nuevo en vez de interpolar
+          entre dos planos que no tienen nada que ver. */}
+      <ScatterChart key={lente} accessibilityLayer margin={{ top: 12, right: 28, bottom: 26, left: 8 }}>
+        <CartesianGrid vertical={false} />
+        {lente === "precio" ? (
+          <XAxis
+            type="number"
+            dataKey="x"
+            name="Baja media"
+            domain={dominio?.x}
+            tick={{ fontSize: 12 }}
+            tickFormatter={(v: number) => formatPercent(v, 0)}
           >
-            <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
-            {puntos.map((punto) => (
-              <Cell
-                key={punto.nombre}
-                fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
-                fillOpacity={punto.seleccionado ? 1 : 0.75}
-                stroke={punto.seleccionado ? "hsl(var(--primary))" : punto.vigilada ? "hsl(var(--foreground))" : "none"}
-                strokeWidth={punto.seleccionado ? 3 : punto.vigilada ? 2 : 0}
-              />
-            ))}
-          </Scatter>
-        </ScatterChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+            <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
+          </XAxis>
+        ) : (
+          <XAxis
+            type="number"
+            dataKey="x"
+            name="Órganos"
+            domain={[0, "dataMax"]}
+            allowDecimals={false}
+            tick={{ fontSize: 12 }}
+            tickFormatter={(v: number) => formatNumber(v)}
+          >
+            <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
+          </XAxis>
+        )}
+        {lente === "precio" ? (
+          <YAxis
+            type="number"
+            dataKey="y"
+            name="Importe medio"
+            scale="log"
+            domain={HOLGURA_LOG}
+            allowDataOverflow
+            tick={{ fontSize: 12 }}
+            tickFormatter={(v: number) => formatCompactCurrency(v)}
+            width={72}
+          />
+        ) : (
+          <YAxis
+            type="number"
+            dataKey="y"
+            name="Peso del primer cliente"
+            domain={[0, TECHO_CLIENTES]}
+            ticks={[0, 25, 50, 75, 100]}
+            tick={{ fontSize: 12 }}
+            tickFormatter={(v: number) => formatPercent(v, 0)}
+            width={72}
+          />
+        )}
+        <ZAxis type="number" dataKey="cuota" name="Cuota" range={[50, 520]} />
+        {conMedianas && (
+          <>
+            {CUADRANTES.map((cuadrante) => {
+              const destacado = cuadrante === config.destacado;
+              return (
+                <ReferenceArea
+                  key={cuadrante}
+                  {...ladosDe(cuadrante, medianaX, medianaY)}
+                  fill={CHART_SERIES[0]}
+                  fillOpacity={destacado ? 0.1 : 0}
+                  stroke="none"
+                  label={{
+                    value: config.cuadrantes[cuadrante],
+                    position: POSICION_ETIQUETA[cuadrante],
+                    offset: 10,
+                    fontSize: 12,
+                    // En móvil los cuatro rótulos se pisan; el que importa va en la leyenda.
+                    className: cn("max-sm:hidden", destacado ? "fill-foreground font-medium" : "fill-muted-foreground"),
+                  }}
+                />
+              );
+            })}
+            <ReferenceLine x={medianaX} strokeDasharray="4 4" className="stroke-muted-foreground" />
+            <ReferenceLine y={medianaY} strokeDasharray="4 4" className="stroke-muted-foreground" />
+          </>
+        )}
+        <Tooltip
+          cursor={{ strokeDasharray: "3 3" }}
+          content={({ payload }) => {
+            if (!payload?.[0]) return null;
+            return <TooltipEmpresa punto={payload[0].payload as PuntoMapaCompetidor} lente={lente} />;
+          }}
+        />
+        <Scatter
+          data={colocados}
+          shape="circle"
+          legendType="none"
+          className="cursor-pointer"
+          // Sin animación de entrada: es una medida, no algo que se mueva.
+          isAnimationActive={false}
+          onClick={(punto: unknown) => {
+            const nombre = chartClickField(punto, "nombre");
+            if (nombre) onEmpresaClick(nombre);
+          }}
+        >
+          <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
+          {puntos.map((punto) => (
+            <Cell
+              key={punto.nombre}
+              fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
+              fillOpacity={punto.seleccionado ? 1 : 0.75}
+              stroke={punto.seleccionado ? "hsl(var(--primary))" : punto.vigilada ? "hsl(var(--foreground))" : "none"}
+              strokeWidth={punto.seleccionado ? 3 : punto.vigilada ? 2 : 0}
+            />
+          ))}
+        </Scatter>
+      </ScatterChart>
+    </LienzoGrafico>
   );
 }

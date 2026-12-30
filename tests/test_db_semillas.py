@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from db.database import connect
 from db.repositories.ml_dataset import filas_entrenamiento_sap
 from db.semillas import (
@@ -13,6 +15,8 @@ from db.semillas import (
 from db.sql_fragments import TECHNOLOGY_OBSERVED_SQL
 from db.upsert import Licitacion, upsert_licitaciones
 from scripts.backfill_universo_negativos import main as backfill_universo_negativos
+
+pytestmark = pytest.mark.usefixtures("tmp_db")
 
 
 def _negativo(id_externo: str) -> tuple[object, ...]:
@@ -42,89 +46,61 @@ def _negativo(id_externo: str) -> tuple[object, ...]:
     )
 
 
-def test_insertar_negativos_no_duplica_y_guarda_la_fecha_de_la_fuente(tmp_db) -> None:
+def _ids(sql: str) -> set[str]:
+    with connect() as c:
+        return {str(f[0]) for f in c.execute(sql).fetchall()}
+
+
+def _en_el_radar() -> set[str]:
+    return _ids(f"SELECT l.id_externo FROM licitaciones l WHERE {TECHNOLOGY_OBSERVED_SQL}")  # noqa: S608 — constante del módulo
+
+
+def test_insertar_negativos_no_duplica_y_escribe_las_sombras_como_el_upsert() -> None:
+    """Sin las sombras de fecha e importe salta el healthcheck."""
     filas = [_negativo("NEG-1"), _negativo("NEG-2")]
 
+    assert insertar_negativos([]) == (0, 0)
     assert insertar_negativos(filas) == (2, 0)
     assert insertar_negativos(filas) == (0, 2)
 
     with connect() as c:
         fila = c.execute(
-            "SELECT fecha_actualizacion_fuente, url, organo_ref_fuente, tecnologia, "
-            "raw_keywords, fecha_extraccion IS NOT NULL "
-            "FROM licitaciones WHERE id_externo = 'NEG-1'"
-        ).fetchone()
-    assert fila[0] == "2026-10-02T09:00:00+02:00"
-    assert fila[1] == "https://contrataciondelestado.es/x"
-    assert fila[2] == "L01280796"
-    assert fila[3] is None
-    assert fila[4] is None
-    assert fila[5] is True
-
-
-def test_insertar_negativos_escribe_las_sombras_como_el_upsert(tmp_db) -> None:
-    # Sin ellas el healthcheck avisa (`licitaciones_sin_sombra_fecha`): el
-    # 2026-11-22 entraron así 701 negativos del entrenamiento SAP.
-    insertar_negativos([_negativo("NEG-1")])
-
-    with connect() as c:
-        fila = c.execute(
-            "SELECT fecha_extraccion = primera_extraccion, "
+            "SELECT fecha_actualizacion_fuente, url, organo_ref_fuente, tecnologia, raw_keywords, "
+            "fecha_extraccion = primera_extraccion, "
             "fecha_extraccion_ts = fecha_extraccion::timestamptz, "
             "fecha_extraccion LIKE '____-__-__T%', "
-            "fecha_actualizacion_fuente_ts, fecha_publicacion_ts IS NOT NULL, importe_num "
+            "fecha_publicacion_ts IS NOT NULL, importe_num, fecha_actualizacion_fuente_ts "
             "FROM licitaciones WHERE id_externo = 'NEG-1'"
         ).fetchone()
-    assert fila[:3] == (True, True, True)
-    assert fila[3].isoformat() == "2026-10-02T07:00:00+00:00"
-    assert fila[4] is True
-    assert fila[5] == 12000.0
+    assert tuple(fila[:3]) == (
+        "2026-10-02T09:00:00+02:00",
+        "https://contrataciondelestado.es/x",
+        "L01280796",
+    )
+    assert tuple(fila[3:10]) == (None, None, True, True, True, True, 12000.0)
+    assert fila[10].isoformat() == "2026-10-02T07:00:00+00:00"
 
 
-def test_insertar_negativos_sin_filas_no_abre_conexion(tmp_db) -> None:
-    assert insertar_negativos([]) == (0, 0)
-
-
-def _en_el_radar() -> set[str]:
-    sql = f"SELECT l.id_externo FROM licitaciones l WHERE {TECHNOLOGY_OBSERVED_SQL}"  # noqa: S608 — constante del módulo
-    with connect() as c:
-        return {str(f[0]) for f in c.execute(sql).fetchall()}
-
-
-def _con_prediccion() -> set[str]:
-    with connect() as c:
-        return {
-            str(f[0]) for f in c.execute("SELECT licitacion_id FROM predicciones_baja").fetchall()
-        }
-
-
-def test_un_negativo_entrena_el_clasificador_pero_no_cuenta_como_tecnologia(tmp_db) -> None:
-    # Sin universo propio, `COALESCE(NULL → technology_observed)` lo contaba como
-    # licitación del radar: 1.211 de las 4.347 que puntuó baja el 2026-12-26.
+def test_un_negativo_entrena_el_clasificador_y_solo_entra_al_radar_si_la_ingesta_lo_reclama() -> (
+    None
+):
     insertar_negativos([_negativo("NEG-1")])
 
     assert _en_el_radar() == set()
     assert [f["id_externo"] for f in filas_entrenamiento_sap()] == ["NEG-1"]
 
-
-def test_la_ingesta_reclama_un_expediente_sembrado(tmp_db) -> None:
-    insertar_negativos([_negativo("NEG-1")])
-
-    upsert_licitaciones(
-        [
-            Licitacion(
-                id_externo="NEG-1",
-                titulo="Mantenimiento SAP",
-                estado="PUB",
-                analysis_universe="technology_observed",
-            )
-        ]
+    reclamado = Licitacion(
+        id_externo="NEG-1",
+        titulo="Mantenimiento SAP",
+        estado="PUB",
+        analysis_universe="technology_observed",
     )
+    upsert_licitaciones([reclamado])
 
     assert _en_el_radar() == {"NEG-1"}
 
 
-def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas(tmp_db) -> None:
+def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas() -> None:
     insertar_negativos([_negativo("NEG-1"), _negativo("NEG-2")])
     upsert_licitaciones(
         [
@@ -148,30 +124,18 @@ def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas(tmp_db) -> No
     assert backfill_universo_negativos(["--aplicar"]) == 0
     assert _en_el_radar() == {"LEG-1", "pscp:1", "CPV-1"}
     # Fuera de la población nadie refrescaría esa predicción.
-    assert _con_prediccion() == {"LEG-1"}
+    assert _ids("SELECT licitacion_id FROM predicciones_baja") == {"LEG-1"}
     assert declarar_universo_negativos(escribir=True) == (0, 0)
 
 
-def test_predicciones_demo_se_actualizan_y_el_reset_las_borra(tmp_db) -> None:
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion) "
-            "VALUES ('SEED-1', 'Demo', 'seed', '2026-01-01')"
-        )
+def test_predicciones_demo_se_actualizan_y_el_reset_las_borra() -> None:
+    upsert_licitaciones([Licitacion(id_externo="SEED-1", titulo="Demo", fuente="seed")])
     upsert_predicciones_demo([("SEED-1", 0.1, 0.2, 0.3, 0, "2026-01-01T00:00:00Z")])
     upsert_predicciones_demo([("SEED-1", 0.2, 0.3, 0.4, 0, "2026-01-02T00:00:00Z")])
 
-    with connect() as c:
-        filas = c.execute(
-            "SELECT p50 FROM predicciones_baja WHERE licitacion_id = 'SEED-1'"
-        ).fetchall()
-    assert [round(float(f[0]), 2) for f in filas] == [0.3]
+    assert _ids("SELECT round(p50::numeric, 2) FROM predicciones_baja") == {"0.30"}
 
     borrar_semilla_dev()
 
-    with connect() as c:
-        quedan = c.execute(
-            "SELECT (SELECT COUNT(*) FROM predicciones_baja), "
-            "(SELECT COUNT(*) FROM licitaciones WHERE fuente = 'seed')"
-        ).fetchone()
-    assert tuple(quedan) == (0, 0)
+    assert _ids("SELECT licitacion_id FROM predicciones_baja") == set()
+    assert _ids("SELECT id_externo FROM licitaciones WHERE fuente = 'seed'") == set()

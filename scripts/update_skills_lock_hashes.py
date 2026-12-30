@@ -14,52 +14,18 @@ Uso: python scripts/update_skills_lock_hashes.py
 
 from __future__ import annotations
 
-import hashlib
 import json
-import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.check_agent_docs import combined_hash, tree_hashes  # noqa: E402
+
 SKILLS = ROOT / ".claude/skills"
 LOCK_PATH = ROOT / "skills-lock.json"
-
-
-def ficheros_versionables(root: Path) -> list[Path]:
-    """Gemelo exacto de ``scripts/check_agent_docs.py::ficheros_versionables``."""
-    try:
-        proc = subprocess.run(
-            ["git", "ls-files", "-z", "-co", "--exclude-standard", "--", "."],  # noqa: S607 -- git del PATH, argumentos fijos
-            cwd=root,
-            capture_output=True,
-            check=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return sorted(path for path in root.rglob("*") if path.is_file())
-    rutas = {root / rel for rel in proc.stdout.decode("utf-8").split("\0") if rel}
-    return sorted(path for path in rutas if path.is_file())
-
-
-def tree_hashes(root: Path) -> dict[str, str]:
-    """Gemelo exacto de ``scripts/check_agent_docs.py::tree_hashes``.
-
-    Los dos tienen que calcular lo mismo o el lock que escribe este script no
-    lo valida aquél. La normalización de finales de línea a LF está explicada
-    allí (``contenido_normalizado``): sin ella el hash depende de cómo hizo el
-    checkout cada máquina, y en Windows el lock quedaba permanentemente
-    «desactualizado» sin que nadie hubiera tocado un skill. Los ficheros
-    ignorados por git (el binario que descarga `impeccable`) no entran.
-    """
-    return {
-        path.relative_to(root).as_posix(): hashlib.sha256(
-            path.read_bytes().replace(b"\r\n", b"\n")
-        ).hexdigest()
-        for path in ficheros_versionables(root)
-    }
-
-
-def combined_hash(file_hashes: dict[str, str]) -> str:
-    manifest = "".join(f"{rel}:{file_hashes[rel]}\n" for rel in sorted(file_hashes))
-    return hashlib.sha256(manifest.encode("utf-8")).hexdigest()
 
 
 def main() -> int:

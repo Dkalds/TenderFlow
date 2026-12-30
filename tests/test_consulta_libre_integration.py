@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -32,12 +31,6 @@ def _err(sql: str, *, clientes: bool = False) -> ErrorConsulta:
     with pytest.raises(ErrorConsulta) as exc:
         ejecutar_select(sql, clientes=clientes)
     return exc.value
-
-
-@pytest.fixture()
-def dos_organizaciones_con_pursuits(tmp_db: tuple[ModuleType, Path]) -> dict[str, int]:
-    db_mod, _ = tmp_db
-    return _sembrar(db_mod)
 
 
 def test_select_devuelve_filas(rol_mcp: str) -> None:
@@ -76,49 +69,72 @@ def test_tope_de_filas(rol_mcp: str) -> None:
 
 # Las tres tablas de casos (esta, ``CODIGO_ESCONDIDO`` y ``NO_CODIGO``) comparten un
 # ``rol_mcp`` cada una: montar el rol cuesta más que las consultas.
-def test_formas_validas_de_select(rol_mcp: str, subtests: pytest.Subtests) -> None:
-    casos: list[tuple[str, list[list[object]]]] = [
-        ("SELECT 1 AS a -- fin", [[1]]),
-        ("SELECT 1 AS a; ", [[1]]),
-        ("SELECT 1 AS a; -- fin", [[1]]),
-        ("SELECT 1 AS a;\n/* fin */\n", [[1]]),
-        ("SELECT 1 AS a -- uno\n; -- dos\n/* tres */ ;", [[1]]),
-        ("WITH x AS (SELECT 2 AS b) SELECT b FROM x", [[2]]),
-        ("SELECT 'abc' LIKE '%b%' AS ok", [[True]]),
+def test_sintaxis_admitida(rol_mcp: str, subtests: pytest.Subtests) -> None:
+    casos: list[tuple[str, object]] = [
+        ("SELECT 1 AS a -- fin", 1),
+        ("SELECT 1 AS a; ", 1),
+        ("SELECT 1 AS a; -- fin", 1),
+        ("SELECT 1 AS a;\n/* fin */\n", 1),
+        ("SELECT 1 AS a -- uno\n; -- dos\n/* tres */ ;", 1),
+        ("WITH x AS (SELECT 2 AS b) SELECT b FROM x", 2),
+        ("SELECT 'abc' LIKE '%b%' AS ok", True),
+        # Exactamente el tope: sin marca de recorte.
+        (f"SELECT repeat('x', {MAX_CHARS_CELDA}) AS t", "x" * MAX_CHARS_CELDA),
     ]
-    for sql, filas in casos:
-        with subtests.test(sql=sql):
-            assert ejecutar_select(sql).filas == filas
+    for sql, valor in casos:
+        with subtests.test(sql=sql[:60]):
+            assert ejecutar_select(sql).filas == [[valor]]
 
 
-def test_varias_sentencias_rechazadas(rol_mcp: str) -> None:
-    err = _err("SELECT 1; DROP TABLE licitaciones")
-    assert err.sqlstate == "42601"
-    assert err.pista
+@pytest.mark.parametrize("clientes", [False, True], ids=["mercado", "clientes"])
+@pytest.mark.parametrize(
+    ("sql", "sqlstates"),
+    [
+        ("SELECT 1; DROP TABLE licitaciones", {"42601"}),
+        (
+            "INSERT INTO licitaciones (id_externo) VALUES ('x') RETURNING 1",
+            {"25006", "42501", "42601"},
+        ),
+        (
+            "WITH i AS (INSERT INTO licitaciones (id_externo) VALUES ('x') RETURNING 1) "
+            "SELECT * FROM i",
+            {"25006", "42501", "0A000"},
+        ),
+        # Parsea dentro del envoltorio y solo falla por ``default_transaction_read_only``.
+        ("SELECT lo_create(0)", {"25006"}),
+        ("SELECT * FROM api_keys", {"42501"}),
+        ("SELECT password_hash FROM users", {"42501"}),
+        ("SELECT * FROM users", {"42501"}),
+        ("SELECT pg_sleep(5)", {"57014"}),
+    ],
+    ids=[
+        "varias_sentencias",
+        "insert",
+        "escritura_en_cte",
+        "funcion_que_escribe",
+        "tabla_oculta",
+        "columna_excluida",
+        "estrella_de_users",
+        "timeout",
+    ],
+)
+def test_lo_prohibido_falla_con_su_sqlstate(
+    rol_mcp: str, sql: str, sqlstates: set[str], clientes: bool
+) -> None:
+    err = _err(sql, clientes=clientes)
+    assert err.sqlstate in sqlstates
+    if len(sqlstates) == 1:
+        assert err.pista
 
 
-def test_escape_del_envoltorio_rechazado(rol_mcp: str, tmp_db: tuple[ModuleType, Path]) -> None:
+def test_escape_del_envoltorio_rechazado(rol_mcp: str, db: ModuleType) -> None:
     """Cerrar el subselect y abrir otro no puede colar una segunda sentencia."""
-    db_mod, _ = tmp_db
     err = _err("SELECT 1) AS x; DROP TABLE licitaciones; SELECT (1")
     assert err.sqlstate == "42601"
     assert "multiple commands" in err.mensaje
     # Nada más allá de una sentencia llegó a ejecutarse.
-    with db_mod.connect() as c:
-        existe = c.execute("SELECT to_regclass('licitaciones')").fetchone()
-        assert existe is not None and existe[0] is not None
-
-
-def test_insert_falla(rol_mcp: str) -> None:
-    err = _err("INSERT INTO licitaciones (id_externo) VALUES ('x') RETURNING 1")
-    assert err.sqlstate in {"25006", "42501", "42601"}
-
-
-def test_funcion_que_escribe_cae_en_solo_lectura(rol_mcp: str) -> None:
-    """Parsea dentro del envoltorio y solo falla por ``default_transaction_read_only``."""
-    err = _err("SELECT lo_create(0)")
-    assert err.sqlstate == "25006"
-    assert err.pista
+    with db.connect() as c:
+        assert c.execute("SELECT to_regclass('licitaciones')").fetchone()[0] is not None
 
 
 @pytest.fixture()
@@ -141,12 +157,11 @@ def _en_el_pool(sql: str) -> tuple[Any, ...]:
 
 
 def test_el_pool_se_recupera_en_cuanto_el_rol_tiene_hueco(
-    rol_mcp: str, tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
+    rol_mcp: str, db: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Con el rol lleno (un deploy) falla; al liberarse, la siguiente consulta entra ya."""
     monkeypatch.setattr(consulta_libre, "_POOL_TIMEOUT", 2.0)
-    db_mod, _ = tmp_db
-    with db_mod.connect() as c:
+    with db.connect() as c:
         c.execute(f'ALTER ROLE "{rol_mcp}" CONNECTION LIMIT 1')
     with psycopg.connect(mcp_database_url()):  # la instancia vieja
         for _ in range(2):  # el pool reintenta a 0, 1, 3 y 7 s: el siguiente queda lejos
@@ -155,100 +170,61 @@ def test_el_pool_se_recupera_en_cuanto_el_rol_tiene_hueco(
     assert ejecutar_select("SELECT 1 AS a").filas == [[1]]
 
 
-def test_set_config_no_sobrevive_al_pool_timeout(una_sola_conexion: None) -> None:
-    """Una consulta no puede debilitar la sesión que usará la siguiente."""
-    primera = _en_el_pool(
-        "SELECT set_config('statement_timeout', '0', false) AS t, pg_backend_pid() AS pid"
-    )
-    assert primera[0] == "0"
-    err = _err("SELECT pg_sleep(5)")
-    assert err.sqlstate == "57014"
-    assert err.pista
-    # Mismo proceso de Postgres: la segunda llamada reutilizó la conexión.
-    segunda = ejecutar_select("SELECT pg_backend_pid() AS pid")
-    assert segunda.filas[0][0] == primera[1]
-
-
-def test_set_config_no_sobrevive_al_pool_solo_lectura(una_sola_conexion: None) -> None:
-    primera = _en_el_pool(
-        "SELECT set_config('default_transaction_read_only', 'off', false) AS v, "
-        "pg_backend_pid() AS pid"
-    )
-    assert primera[0] == "off"
-    err = _err("SELECT lo_create(0)")
-    assert err.sqlstate == "25006"
-    segunda = ejecutar_select("SELECT pg_backend_pid() AS pid")
-    assert segunda.filas[0][0] == primera[1]
-
-
-@pytest.fixture()
-def rol_como_supabase(
-    una_sola_conexion: None, rol_mcp: str, tmp_db: tuple[ModuleType, Path]
+@pytest.mark.parametrize(
+    ("parametro", "debil", "sql", "sqlstate"),
+    [
+        ("statement_timeout", "0", "SELECT pg_sleep(5)", "57014"),
+        ("default_transaction_read_only", "off", "SELECT lo_create(0)", "25006"),
+    ],
+)
+def test_set_config_no_sobrevive_al_pool(
+    una_sola_conexion: None, parametro: str, debil: str, sql: str, sqlstate: str
 ) -> None:
-    """El rol del MCP con ``extra_float_digits = 0``, el valor de Supabase.
+    """Una consulta no puede debilitar la sesión que usará la siguiente."""
+    valor, pid = _en_el_pool(
+        f"SELECT set_config('{parametro}', '{debil}', false), pg_backend_pid()"
+    )
+    assert valor == debil
+    assert _err(sql).sqlstate == sqlstate
+    # Mismo proceso de Postgres: la segunda llamada reutilizó la conexión.
+    assert ejecutar_select("SELECT pg_backend_pid() AS pid").filas == [[pid]]
 
-    En producción el 0 viene del fichero de configuración y el rol puede no
-    tener el ``ALTER ROLE … SET extra_float_digits = 3`` de ``sentencias_rol``;
-    aquí se le pone 0 al rol para que sea el valor por defecto de la sesión (el
-    que restaura ``RESET ALL``) y el ejecutor tenga que corregirlo él solo.
+
+def test_real_exacto_aunque_el_servidor_redondee(
+    una_sola_conexion: None, rol_mcp: str, db: ModuleType
+) -> None:
+    """``11782155::real`` no puede llegar como 11782200 (6 cifras significativas).
+
+    Al rol se le pone ``extra_float_digits = 0``, el valor de Supabase, para que
+    sea el que restaura ``RESET ALL`` y el ejecutor tenga que corregirlo él solo.
     """
-    db_mod, _ = tmp_db
-    with db_mod.connect() as c:
+    with db.connect() as c:
         c.execute(f'ALTER ROLE "{rol_mcp}" SET extra_float_digits = 0')
     consulta_libre.cerrar_pool_mcp()
 
-
-def test_real_exacto_aunque_el_servidor_redondee(rol_como_supabase: None) -> None:
-    """``11782155::real`` no puede llegar como 11782200 (6 cifras significativas)."""
     assert _en_el_pool("SHOW extra_float_digits")[0] == "3"
-    assert ejecutar_select("SELECT 11782155::real AS importe").filas == [[11782155]]
-    # La segunda consulta reutiliza la conexión tras el RESET ALL del pool,
-    # que devuelve el valor por defecto de la sesión (0): sigue exacto.
-    assert ejecutar_select("SELECT 11782155::real AS importe").filas == [[11782155]]
+    # La segunda consulta reutiliza la conexión tras el RESET ALL del pool: sigue exacto.
+    for _ in range(2):
+        assert ejecutar_select("SELECT 11782155::real AS importe").filas == [[11782155]]
     assert _en_el_pool("SHOW extra_float_digits")[0] == "3"
 
 
-def test_escritura_en_cte_falla(rol_mcp: str) -> None:
-    err = _err(
-        "WITH i AS (INSERT INTO licitaciones (id_externo) VALUES ('x') RETURNING 1) SELECT * FROM i"
-    )
-    assert err.sqlstate in {"25006", "42501", "0A000"}
-
-
-@pytest.mark.parametrize("clientes", [False, True])
-def test_tabla_oculta_denegada(rol_mcp: str, clientes: bool) -> None:
-    err = _err("SELECT * FROM api_keys", clientes=clientes)
-    assert err.sqlstate == "42501"
-    assert err.pista
-
-
-def test_columna_excluida_denegada(rol_mcp: str) -> None:
-    assert _err("SELECT password_hash FROM users", clientes=True).sqlstate == "42501"
-
-
-def test_columnas_permitidas_de_users(rol_mcp: str, dos_organizaciones_con_pursuits: Any) -> None:
+def test_lee_lo_de_todas_las_organizaciones_y_las_columnas_permitidas(
+    rol_mcp: str, db: ModuleType
+) -> None:
+    _sembrar(db)
     r = ejecutar_select("SELECT id, email, is_admin FROM users ORDER BY id", clientes=True)
     assert r.columnas == ["id", "email", "is_admin"]
     assert [fila[1] for fila in r.filas] == ["rls-a@example.test", "rls-b@example.test"]
-
-
-def test_select_estrella_de_users_denegado(rol_mcp: str) -> None:
-    assert _err("SELECT * FROM users", clientes=True).sqlstate == "42501"
-
-
-def test_ve_dos_organizaciones(rol_mcp: str, dos_organizaciones_con_pursuits: Any) -> None:
-    r = ejecutar_select("SELECT DISTINCT organization_id FROM pursuits", clientes=True)
-    assert r.n_filas == 2
+    orgs = ejecutar_select("SELECT DISTINCT organization_id FROM pursuits", clientes=True)
+    assert orgs.n_filas == 2
 
 
 def test_el_rol_de_clientes_no_sobrevive_a_su_consulta(
-    rol_mcp: str, dos_organizaciones_con_pursuits: Any, monkeypatch: pytest.MonkeyPatch
+    una_sola_conexion: None, db: ModuleType
 ) -> None:
     """Con una sola conexión en el pool: ni tras un éxito ni tras un error se queda puesto."""
-    from db import consulta_libre
-
-    monkeypatch.setattr(consulta_libre, "_POOL_MAX", 1)
-    consulta_libre.cerrar_pool_mcp()
+    _sembrar(db)
     sql = "SELECT count(*) FROM pursuits"
     assert _err(sql).sqlstate == "42501"
     assert ejecutar_select(sql, clientes=True).n_filas == 1
@@ -271,17 +247,11 @@ def test_tipos_reales(rol_mcp: str) -> None:
         "'NaN'::numeric AS nan, NULL AS nada, 1.50::numeric AS dec, "
         "'[1,2,3]'::vector AS v"
     )
-    fila = r.filas[0]
-    assert fila[0] == {"a": 1}
-    assert fila[1] == [1, 2]
-    assert isinstance(fila[2], str)
-    assert fila[3] is None
-    assert isinstance(fila[4], str)
-    assert fila[5] == "P1D"
-    assert fila[6] is None
-    assert fila[7] is None
-    assert fila[8] == 1.5
-    assert fila[9] is not None
+    ((estructura, array, uuid, binario, ahora, *resto, vector),) = r.filas
+    assert (estructura, array, binario) == ({"a": 1}, [1, 2], None)
+    assert isinstance(uuid, str) and isinstance(ahora, str)
+    assert resto == ["P1D", None, None, 1.5]
+    assert vector is not None
     json.dumps(r.como_dict())
 
 
@@ -293,7 +263,6 @@ def test_sin_url_configurada(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ── Funciones vetadas contra Postgres de verdad (R17) ──────────────────────
-
 
 #: Plantillas en las que, para Postgres, ``{f}(1)`` es **código** aunque un
 #: léxico ingenuo lo crea dentro de un literal o de un comentario.
@@ -338,11 +307,8 @@ def test_nombre_vetado_en_literal_o_comentario_se_ejecuta(
             assert ejecutar_select(plantilla.format(f="pg_advisory_lock")).n_filas == 1
 
 
-def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(
-    rol_mcp: str, tmp_db: tuple[ModuleType, Path]
-) -> None:
+def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(rol_mcp: str, db: ModuleType) -> None:
     """El SQL del LLM no puede tomar el cerrojo con que ``db/audit.py`` serializa ``audit_log``."""
-    db_mod, _ = tmp_db
     clave = "hashtext('tenderflow.audit_log.chain.v1')"
     for sql in (
         f"SELECT pg_advisory_lock({clave}), pg_sleep(0.5)",
@@ -357,12 +323,9 @@ def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(
     # no del schema, así que bajo xdist otro worker que esté escribiendo
     # auditoría lo tiene un instante (#573). Se espera con tope: uno que se
     # hubiera quedado tomado agota el ``lock_timeout`` y el test falla igual.
-    with db_mod.connect() as c:
+    with db.connect() as c:
         c.execute("SET LOCAL lock_timeout = '15s'")
         c.execute(f"SELECT pg_advisory_xact_lock({clave})")
-
-
-# ── Lectura por lotes con cursor de servidor (R19) ─────────────────────────
 
 
 def test_deja_de_leer_cuando_la_respuesta_ya_no_cabe(rol_mcp: str) -> None:
@@ -393,11 +356,6 @@ def test_las_celdas_de_texto_llegan_recortadas_desde_el_servidor(rol_mcp: str) -
     ((largo, n, corto, xml, j),) = r.filas
     assert largo == "x" * MAX_CHARS_CELDA + f"…[+{5_000_000 - MAX_CHARS_CELDA}]"
     assert (n, corto, xml, j) == (7, "corto", "<a/>", {"k": 1})
-
-
-def test_un_texto_de_exactamente_el_tope_no_lleva_marca(rol_mcp: str) -> None:
-    r = ejecutar_select(f"SELECT repeat('x', {MAX_CHARS_CELDA}) AS t")
-    assert r.filas == [["x" * MAX_CHARS_CELDA]]
 
 
 def test_una_estructura_desmedida_llega_recortada_desde_el_servidor(rol_mcp: str) -> None:

@@ -1,11 +1,4 @@
-/**
- * Tests de `_hooks/vigilados.ts`: dónde cae cada movimiento en la ventana de
- * 30 días y qué empresas de la tabla son las que vigilas.
- *
- * Las señales y la actividad las calcula el backend; aquí solo se comprueba la
- * geometría del carril y el cruce por identidad, que es lo que el árbol de
- * render no deja ver.
- */
+/** `_hooks/vigilados.ts`: la geometría del carril de 30 días y el cruce por identidad con la tabla. */
 import { describe, it, expect } from "vitest";
 
 import type { Schemas } from "@/lib/api-types";
@@ -14,9 +7,7 @@ import { carrilesDeVigiladas, esVigilada, idsVigiladas, posicionEnVentana } from
 
 import { ACME, GAMMA, competitor } from "./competidores-fixtures";
 
-type Movimientos = Schemas["MovimientosVigiladasResult"];
-
-const MOVIMIENTOS: Movimientos = {
+const MOVIMIENTOS: Schemas["MovimientosVigiladasResult"] = {
   desde: "2026-09-09",
   dias: 30,
   senales_truncadas: false,
@@ -46,49 +37,30 @@ const MOVIMIENTOS: Movimientos = {
 };
 
 describe("posicionEnVentana", () => {
-  it("la mitad de la ventana cae en el 50 %", () => {
-    expect(posicionEnVentana("2026-09-24", "2026-09-09", 30)).toBe(50);
-  });
-
-  it("el primer día es el 0 y el último el 100", () => {
-    expect(posicionEnVentana("2026-09-09", "2026-09-09", 30)).toBe(0);
-    expect(posicionEnVentana("2026-10-09", "2026-09-09", 30)).toBe(100);
-  });
-
-  it("una fecha fuera de la ventana se queda en el borde, no fuera del carril", () => {
-    expect(posicionEnVentana("2026-08-01", "2026-09-09", 30)).toBe(0);
-    expect(posicionEnVentana("2026-12-01", "2026-09-09", 30)).toBe(100);
-  });
-
-  it("acepta fecha con hora", () => {
-    expect(posicionEnVentana("2026-09-24T10:30:00", "2026-09-09", 30)).toBe(50);
-  });
-
-  it("sin fecha no hay posición", () => {
+  it.each([
+    ["la mitad de la ventana cae en el 50 %", "2026-09-24", 50],
+    ["acepta fecha con hora", "2026-09-24T10:30:00", 50],
+    ["el primer día es el 0", "2026-09-09", 0],
+    ["el último, el 100", "2026-10-09", 100],
+    ["una fecha anterior a la ventana se queda en el borde", "2026-08-01", 0],
+    ["y una posterior, en el otro", "2026-12-01", 100],
     // Una racha no ocurre un día: se lista debajo, no se clava en el carril.
-    expect(posicionEnVentana(null, "2026-09-09", 30)).toBeNull();
-    expect(posicionEnVentana(undefined, "2026-09-09", 30)).toBeNull();
-    expect(posicionEnVentana("no es una fecha", "2026-09-09", 30)).toBeNull();
+    ["sin fecha no hay posición", null, null],
+    ["ni con ella sin definir", undefined, null],
+    ["ni con una ilegible", "no es una fecha", null],
+  ])("%s", (_, fecha, posicion) => {
+    expect(posicionEnVentana(fecha, "2026-09-09", 30)).toBe(posicion);
   });
 });
 
 describe("carrilesDeVigiladas", () => {
-  it("un carril por empresa, en el orden de la API", () => {
-    const carriles = carrilesDeVigiladas(MOVIMIENTOS);
-    expect(carriles.map((c) => c.nombre)).toEqual(["Ejemplo Digital", "Norte Sistemas"]);
-  });
-
-  it("solo clava en el carril las señales con fecha de esa empresa", () => {
-    const [ejemplo, norte] = carrilesDeVigiladas(MOVIMIENTOS);
-    expect(ejemplo.marcas).toEqual([
-      { tipo: "nueva_ccaa", x: 50, titulo: "Ejemplo Digital entra en Galicia", fecha: "2026-09-24" },
+  it("un carril por empresa, con su actividad y solo las señales fechadas", () => {
+    const marca = { tipo: "nueva_ccaa", x: 50, titulo: "Ejemplo Digital entra en Galicia", fecha: "2026-09-24" };
+    expect(carrilesDeVigiladas(MOVIMIENTOS)).toMatchObject([
+      { empresa_id: 7, nombre: "Ejemplo Digital", adjudicaciones: 3, importe: 1_200_000, marcas: [marca] },
+      // La que no se ha movido sigue teniendo carril: se vigila igual.
+      { nombre: "Norte Sistemas", marcas: [] },
     ]);
-    // La que no se ha movido sigue teniendo carril: se vigila igual.
-    expect(norte.marcas).toEqual([]);
-  });
-
-  it("conserva la actividad que manda la API", () => {
-    expect(carrilesDeVigiladas(MOVIMIENTOS)[0]).toMatchObject({ empresa_id: 7, adjudicaciones: 3, importe: 1_200_000 });
   });
 
   it("sin respuesta no hay carriles", () => {
@@ -104,13 +76,12 @@ describe("idsVigiladas y esVigilada", () => {
     expect(idsVigiladas(undefined).size).toBe(0);
   });
 
-  it("cruza por la identidad principal o por cualquiera del grupo", () => {
-    expect(esVigilada(competitor({ nombre: "A", empresa_id: 7 }), ids)).toBe(true);
-    expect(esVigilada(competitor({ nombre: "G", empresa_id: 1, empresa_ids: [1, 8] }), ids)).toBe(true);
-    expect(esVigilada(ACME, ids)).toBe(false);
-  });
-
-  it("una empresa sin identidad en el maestro no puede estar vigilada", () => {
-    expect(esVigilada(GAMMA, ids)).toBe(false);
+  it.each([
+    ["por la identidad principal", competitor({ nombre: "A", empresa_id: 7 }), true],
+    ["por cualquiera del grupo", competitor({ nombre: "G", empresa_id: 1, empresa_ids: [1, 8] }), true],
+    ["no con otra empresa", ACME, false],
+    ["no sin identidad en el maestro", GAMMA, false],
+  ])("cruza %s", (_, empresa, vigilada) => {
+    expect(esVigilada(empresa, ids)).toBe(vigilada);
   });
 });

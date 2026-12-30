@@ -446,18 +446,3 @@ def ejecutar(*, presupuesto_s: float) -> ResumenPasada:
     )
     log.info("consenso_llm_pasada", **counts)
     return counts
-
-
-__all__ = [
-    "COTA_MINIMA",
-    "MIN_POR_CLASE",
-    "Calibracion",
-    "calibracion_vigente",
-    "calibrar",
-    "ejecutar",
-    "ejemplo_sap",
-    "holdout_es_ti",
-    "holdout_sap",
-    "lectura_a",
-    "lectura_b",
-]

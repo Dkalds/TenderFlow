@@ -20,7 +20,6 @@ que es el incidente que en 2026-08 llevó a fijar el límite global en 4.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import ParamSpec, TypeVar
 
 from anyio import CapacityLimiter, fail_after, to_thread
 from fastapi import HTTPException, status
@@ -28,29 +27,7 @@ from fastapi import HTTPException, status
 # Los presupuestos viven en ``shared`` para que ``shared.cache`` pueda usarlos
 # sin importar ``api`` (inversión de capas) y para que ambos caminos compartan
 # el mismo limiter.
-from shared.concurrency import (
-    cpu_limiter,
-    kdf_limiter,
-    llm_limiter,
-    ml_limiter,
-    reset_limiters,
-)
-
-T = TypeVar("T")
-P = ParamSpec("P")
-
-__all__ = [
-    "cpu_limiter",
-    "ml_limiter",
-    "reset_limiters",
-    "run_cpu",
-    "run_db",
-    "run_io",
-    "run_kdf",
-    "run_llm",
-    "run_ml",
-    "run_probe",
-]
+from shared.concurrency import cpu_limiter, kdf_limiter, llm_limiter, ml_limiter
 
 # Los bulkheads de ML y CPU viven en ``shared.concurrency`` porque los comparte
 # ``shared.cache``. El de sondeos se queda aquí: solo lo usa ``/health``, su
@@ -66,7 +43,7 @@ def _get_probe_limiter() -> CapacityLimiter:
     return _PROBE_LIMITER
 
 
-async def run_db(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_db[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn(*args, **kwargs)`` en el threadpool general de anyio.
 
     ``fn`` se ejecuta exactamente una vez: si lanza, la excepción se propaga
@@ -79,7 +56,7 @@ async def run_db(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
-async def run_probe(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_probe[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta un sondeo de salud en un threadpool propio, **abandonable**.
 
     Diferencia esencial con ``run_db``: ``abandon_on_cancel=True``. Por defecto,
@@ -101,7 +78,7 @@ async def run_probe(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     )
 
 
-async def run_io(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_io[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta I/O de red **síncrona** (SMTP, HTTP saliente) en el threadpool.
 
     Mismo mecanismo que ``run_db`` y misma razón —no bloquear el event loop—
@@ -116,12 +93,12 @@ async def run_io(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
-async def run_llm(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_llm[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta una llamada **síncrona** a la IA en su propio threadpool (bulkhead)."""
     return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=llm_limiter())
 
 
-async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_ml[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn(*args, **kwargs)`` en el threadpool ML dedicado (bulkhead).
 
     Usa un :class:`~anyio.CapacityLimiter` para evitar que la inferencia ML
@@ -142,7 +119,7 @@ async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
 _KDF_ESPERA_S = 5.0
 
 
-async def run_kdf(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_kdf[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn`` (que hashea o verifica una contraseña) tras un bulkhead de 3.
 
     Sin él, el login corría en el pool general (24 hilos) y cada hilo reservaba
@@ -168,7 +145,7 @@ async def run_kdf(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         limiter.release()
 
 
-async def run_cpu(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+async def run_cpu[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn`` en el carril CPU-bound (analítica pandas).
 
     Mismo bulkhead que ``run_ml`` pero con su propio presupuesto: la analítica

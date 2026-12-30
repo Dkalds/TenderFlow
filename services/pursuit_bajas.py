@@ -14,7 +14,7 @@ Aquí vive el criterio. El SQL de la referencia sigue en
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -56,16 +56,7 @@ class SegmentoBaja:
         return round(self.baja_propia_pct - self.baja_mercado_pct, 2)
 
     def as_dict(self) -> dict[str, Any]:
-        return {
-            "segmento": self.segmento,
-            "clave": self.clave,
-            "n": self.n,
-            "baja_propia_pct": self.baja_propia_pct,
-            "baja_mercado_pct": self.baja_mercado_pct,
-            "contratos_mercado": self.contratos_mercado,
-            "suficiente": self.suficiente,
-            "delta_pct": self.delta_pct,
-        }
+        return {**asdict(self), "delta_pct": self.delta_pct}
 
 
 def baja_propia_pct(

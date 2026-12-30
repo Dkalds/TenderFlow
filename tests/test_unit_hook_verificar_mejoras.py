@@ -1,28 +1,12 @@
-"""Hook UserPromptSubmit que recuerda verificar una mejora antes de proponerla.
+"""Hook UserPromptSubmit que recuerda verificar una mejora antes de proponerla (AGENTS.md §0)."""
 
-Los prompts de los casos son los de la sesión del 2026-11-07 en la que un
-informe propuso como pendientes cinco cosas hechas (AGENTS.md §0).
-"""
-
-import io
 import json
-import runpy
-from pathlib import Path
-from typing import Any
 
 import pytest
 
+from tests.hooks_comun import lanzar
+
 HOOK = "userprompt_verificar_mejoras.py"
-RAIZ = Path(__file__).resolve().parents[1]
-
-
-def _lanzar(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], entrada: str
-) -> str:
-    monkeypatch.setattr("sys.stdin", io.StringIO(entrada))
-    hook: dict[str, Any] = runpy.run_path(str(RAIZ / ".claude/hooks" / HOOK), run_name="hook")
-    assert hook["main"]() == 0
-    return capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -34,15 +18,12 @@ def _lanzar(
         "Implementa las mejoras pendientes",
     ],
 )
-def test_avisa_cuando_se_piden_mejoras(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], prompt: str
-) -> None:
-    crudo = _lanzar(monkeypatch, capsys, json.dumps({"prompt": prompt}))
+def test_avisa_cuando_se_piden_mejoras(monkeypatch: pytest.MonkeyPatch, prompt: str) -> None:
+    codigo, crudo, _ = lanzar(monkeypatch, HOOK, {"prompt": prompt})
+    assert codigo == 0
     # ASCII puro: en Windows la consola no es UTF-8 y los acentos llegaban rotos.
     assert crudo.isascii()
-    salida = json.loads(crudo)
-
-    contexto = salida["hookSpecificOutput"]
+    contexto = json.loads(crudo)["hookSpecificOutput"]
     assert contexto["hookEventName"] == "UserPromptSubmit"
     assert "make backlog-estado" in contexto["additionalContext"]
     # Llega junto al mensaje del usuario: no puede leerse como la tarea.
@@ -50,16 +31,18 @@ def test_avisa_cuando_se_piden_mejoras(
 
 
 @pytest.mark.parametrize(
-    "prompt", ["Porque fallo el ultimo deploy de render?", "Sigue", "Ya las puse, revisa el log"]
+    "entrada",
+    [
+        {"prompt": "Porque fallo el ultimo deploy de render?"},
+        {"prompt": "Sigue"},
+        {"prompt": "Ya las puse, revisa el log"},
+        "",
+        "no es json",
+        [],
+        {"prompt": 3},
+    ],
 )
-def test_calla_en_lo_demas(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], prompt: str
+def test_calla_en_lo_demas_y_una_entrada_rara_no_rompe_el_turno(
+    monkeypatch: pytest.MonkeyPatch, entrada: object
 ) -> None:
-    assert _lanzar(monkeypatch, capsys, json.dumps({"prompt": prompt})) == ""
-
-
-@pytest.mark.parametrize("entrada", ["", "no es json", "[]", '{"prompt": 3}'])
-def test_una_entrada_rara_no_rompe_el_turno(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], entrada: str
-) -> None:
-    assert _lanzar(monkeypatch, capsys, entrada) == ""
+    assert lanzar(monkeypatch, HOOK, entrada) == (0, "", "")

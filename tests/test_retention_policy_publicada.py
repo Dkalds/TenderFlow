@@ -3,13 +3,6 @@
 Antes de este ítem los plazos vivían en tres sitios que podían divergir sin que
 nada fallara: los argumentos por defecto de `run_retention`, los `--*-days` del
 CLI y el job programado. Ninguno de los tres aparecía en `docs/SECURITY.md`.
-
-Lo que estos tests protegen:
-
-1. Que no vuelva a aparecer un plazo literal en `scheduler/retention.py`.
-2. Que el job, el CLI y la política apliquen los mismos números.
-3. Que el documento publicado no se separe del código que purga.
-4. Que toda tabla purgada tenga fila en la política, y al revés.
 """
 
 from __future__ import annotations
@@ -21,36 +14,28 @@ from pathlib import Path
 
 import pytest
 
-from config.settings import settings
+from config.settings import Settings, settings
+from scheduler import retention
 from scheduler.retention import COLUMNA_FECHA, POLITICA_RETENCION, ReglaRetencion
 
 ROOT = Path(__file__).resolve().parent.parent
-RETENTION_PY = ROOT / "scheduler" / "retention.py"
 
-# Enteros que no son plazos: índices, factores y centinelas. Cualquier otro
-# número en este módulo es sospechoso de ser un plazo escondido.
+# `30` es el factor meses→días de `ReglaRetencion`; el resto, índices y
+# centinelas. Cualquier otro entero es sospechoso de ser un plazo escondido.
 _ENTEROS_PERMITIDOS = frozenset({0, 1, -1, 2, 30})
 
 
 def test_sin_plazos_literales_en_retention() -> None:
-    """Ningún literal numérico grande en `scheduler/retention.py`.
-
-    `30` se permite porque es el factor meses→días de `ReglaRetencion`, no un
-    plazo; `0`, `1`, `-1` y `2` son centinelas e índices.
-    """
-    arbol = ast.parse(RETENTION_PY.read_text(encoding="utf-8"))
-    sospechosos = [
+    arbol = ast.parse((ROOT / "scheduler" / "retention.py").read_text(encoding="utf-8"))
+    enteros = {
         nodo.value
         for nodo in ast.walk(arbol)
-        if isinstance(nodo, ast.Constant)
-        and isinstance(nodo.value, int)
-        and not isinstance(nodo.value, bool)
-        and nodo.value not in _ENTEROS_PERMITIDOS
-    ]
+        if isinstance(nodo, ast.Constant) and type(nodo.value) is int
+    }
+    sospechosos = enteros - _ENTEROS_PERMITIDOS
     assert not sospechosos, (
-        "scheduler/retention.py contiene enteros que parecen plazos: "
-        f"{sorted(set(sospechosos))}. Los plazos van en RETENTION_* "
-        "(config/settings.py) y se declaran en POLITICA_RETENCION."
+        f"scheduler/retention.py contiene enteros que parecen plazos: {sorted(sospechosos)}. "
+        "Los plazos van en RETENTION_* (config/settings.py) y se declaran en POLITICA_RETENCION."
     )
 
 
@@ -60,20 +45,16 @@ def test_toda_tabla_purgada_tiene_politica() -> None:
     Una tabla que se purga sin fila en la política se purgaría sin aparecer en
     `docs/SECURITY.md`; una fila sin tabla publicaría un plazo que nadie aplica.
     """
-    en_politica = {r.tabla for r in POLITICA_RETENCION}
-    purgadas_por_plazo = set(COLUMNA_FECHA)
-    # `failed_extractions`, `rate_limits`, `users` y `documentos` se purgan por
-    # camino propio (DLQ resueltos, ventanas expiradas, altas sin verificar y
-    # binarios del almacén de objetos), así que no están en COLUMNA_FECHA.
+    # Se purgan por camino propio: DLQ resueltos, ventanas expiradas, altas sin
+    # verificar y binarios del almacén de objetos.
     solo_camino_propio = {"failed_extractions", "rate_limits", "users", "documentos"}
 
-    assert purgadas_por_plazo - en_politica == set(), (
-        f"tablas purgadas sin fila en POLITICA_RETENCION: {purgadas_por_plazo - en_politica}"
-    )
-    assert en_politica - purgadas_por_plazo == solo_camino_propio, (
-        "POLITICA_RETENCION declara tablas que nadie purga: "
-        f"{en_politica - purgadas_por_plazo - solo_camino_propio}"
-    )
+    assert not solo_camino_propio & COLUMNA_FECHA.keys()
+    assert {r.tabla for r in POLITICA_RETENCION} == COLUMNA_FECHA.keys() | solo_camino_propio
+
+
+def test_licitaciones_history_se_purga_por_su_fecha_de_captura() -> None:
+    assert COLUMNA_FECHA["licitaciones_history"] == "captured_at"
 
 
 @pytest.mark.parametrize("regla", POLITICA_RETENCION, ids=lambda r: r.tabla)
@@ -109,7 +90,16 @@ def test_env_example_documenta_los_plazos() -> None:
 
 def test_plazo_negativo_se_rechaza() -> None:
     """Un typo en una variable de entorno no puede abrir un `DELETE` sin cota."""
-    from config.settings import Settings
-
     with pytest.raises(ValueError, match="retenci"):
         Settings(RETENTION_AUDIT_LOG_DAYS=-1)  # type: ignore[call-arg]
+
+
+def test_plazo_cero_de_altas_sin_verificar_no_borra_cuentas(monkeypatch) -> None:
+    def _no_debe_llamarse(*_args: object, **_kwargs: object) -> int:
+        raise AssertionError("con plazo 0 no se purgan las altas sin verificar")
+
+    monkeypatch.setattr(settings, "RETENTION_UNVERIFIED_SIGNUP_DAYS", 0)
+    monkeypatch.setattr(retention, "purgar_por_fecha", lambda *_a, **_k: {})
+    monkeypatch.setattr("db.email_verification.delete_stale_unverified", _no_debe_llamarse)
+
+    assert retention.run_retention(apply=True) == {"users": 0}

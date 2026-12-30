@@ -6,12 +6,16 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
-from services.carga_equipo import CargaEquipo, guardar_disponibilidad
-from services.direccion import CuadroDireccion, FeedActividad
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
+from services.carga_equipo import CargaEquipo, carga_del_equipo, guardar_disponibilidad
+from services.direccion import (
+    CuadroDireccion,
+    FeedActividad,
+    actividad_de_organizacion,
+    cuadro_de_direccion,
+)
 from services.plan_capacidad import Disponibilidad, TramoOferta
-from services.pursuits import PursuitValidationError
 from shared.identity import Principal
 
 router = APIRouter()
@@ -43,33 +47,24 @@ async def get_direccion(
     y la diferencia (`anterior`, `delta`). Los datos de preventa, como los
     costes de la oferta, solo se muestran con sesión personal.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        cuadro = await _facade.run_db(
-            _facade.cuadro_de_direccion,
-            int(ctx["user_id"]),
-            organization_id,
-            period_from=period_from,
-            period_to=period_to,
+    cuadro = await run_db(
+        cuadro_de_direccion,
+        int(ctx["user_id"]),
+        organization_id,
+        period_from=period_from,
+        period_to=period_to,
+    )
+    if ctx.get("auth_method") == "api_key":
+        return cuadro.model_copy(
+            update={
+                "preventa": None,
+                "margen_ponderado_eur": None,
+                "con_margen_ponderado": 0,
+                "ofertas_abiertas": 0,
+                "retrospectiva": [],
+            }
         )
-        if ctx.get("auth_method") == "api_key":
-            return cuadro.model_copy(
-                update={
-                    "preventa": None,
-                    "margen_ponderado_eur": None,
-                    "con_margen_ponderado": 0,
-                    "ofertas_abiertas": 0,
-                    "retrospectiva": [],
-                }
-            )
-        return cuadro
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return cuadro
 
 
 @router.get(
@@ -90,8 +85,6 @@ async def get_direccion_carga(
     miembro activo, también los que no tienen nada abierto. Con sesión personal
     incluye planificación y admite simular una oferta sin guardar cambios.
     """
-    from api.routes import pursuits as _facade
-
     personal = ctx.get("auth_method") != "api_key"
 
     def _carga() -> CargaEquipo:
@@ -104,17 +97,14 @@ async def get_direccion_carga(
             simulacion = TramoOferta(
                 user_id=simular_persona, horas=simular_horas, limite=simular_cierre
             )
-        return _facade.carga_del_equipo(
+        return carga_del_equipo(
             int(ctx["user_id"]),
             organization_id,
             incluir_plan=personal,
             simulacion=simulacion,
         )
 
-    try:
-        return await _facade.run_db(_carga)
-    except (OrganizationPermissionError, OrganizationAccessError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(_carga)
 
 
 @router.put(
@@ -127,16 +117,9 @@ async def put_direccion_carga(
     organization_id: int = Query(ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> Disponibilidad:
-    from api.routes import pursuits as _facade
-
     if ctx.get("auth_method") == "api_key":
         raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
-    try:
-        return await _facade.run_db(
-            guardar_disponibilidad, int(ctx["user_id"]), organization_id, body
-        )
-    except (OrganizationPermissionError, OrganizationAccessError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(guardar_disponibilidad, int(ctx["user_id"]), organization_id, body)
 
 
 @router.get(
@@ -163,16 +146,11 @@ async def get_actividad(
     respuesta lo declara (`filtrado_por_rol`) en vez de dejarle creer que no
     ha pasado nada.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.actividad_de_organizacion,
-            int(ctx["user_id"]),
-            organization_id=organization_id,
-            antes_de_id=antes_de_id,
-            solo_usuario=usuario,
-            limit=limit,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        actividad_de_organizacion,
+        int(ctx["user_id"]),
+        organization_id=organization_id,
+        antes_de_id=antes_de_id,
+        solo_usuario=usuario,
+        limit=limit,
+    )

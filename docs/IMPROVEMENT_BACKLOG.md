@@ -49,6 +49,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - Antes de activar Microsoft (aplazado por el plan 2026-10): anotar con fecha el valor de `OAUTH_MICROSOFT_CLIENT_ID` en Render (vacío = apagado), añadir `email` y `xms_edov` como claims opcionales del ID token en Entra ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3) y probar un login real sin `oidc_id_token_email_not_verified` en el log. Sin el claim, nadie entra con Microsoft.
 - Borrar el secret `TEST_PYPI_TOKEN`, si existe: lo usaba solo `release-sdk.yml`, que ya no está. `gh secret delete TEST_PYPI_TOKEN --repo Dkalds/TenderFlow`, y revocar el token en <https://test.pypi.org/manage/account/>.
 - OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento).
+- OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento). Y OK para `.secrets.baseline`, para poner al día `.impeccable/design.json` (paleta anterior a la de `DESIGN.md` del 2026-12-30; solo lo usa el panel en vivo de Impeccable), porque `detect-secrets` toma su huella por secreto: `/impeccable document` y después `detect-secrets scan --baseline .secrets.baseline`.
 
 **Infraestructura y pagos**
 
@@ -345,7 +346,7 @@ _Sin ítems abiertos._
 - **Área:** shared/letras_cambiadas.py, services/rag/fact_sheet.py
 - **Problema:** algunos PDF traían `á→Æ`, `é→Ø`, `ú→œ`, `ñ→æ` e `Í→˝`, y una cita bien escrita no casaba con la página: el hecho se descartaba. En la oportunidad 17 el kit salía sin el DEUC, que el PCAP nombra dos veces. Las citas que sí se guardaron siguen casando; los hechos descartados entonces no vuelven sin re-extraer.
 - **Acceptance criteria:** re-extraídas las fichas de los 176 documentos, o escrito aquí por qué no compensa; en los dos casos el ítem se cierra.
-- **Si reaparece:** la extracción repara todo PDF nuevo con la huella y `make reparar-letras-cambiadas` (sin `APLICAR=1` solo cuenta) arregla lo guardado ([runbook](runbooks/documentos-reencolar.md)).
+- **Si reaparece:** la extracción repara todo PDF nuevo con la huella; el script que reparó lo ya guardado (`scripts/reparar_letras_cambiadas.py`) está retirado y se recupera del historial de git.
 - **Files de partida:** [shared/letras_cambiadas.py](../shared/letras_cambiadas.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py)
 - **Riesgo:** bajo — solo coste de LLM.
 
