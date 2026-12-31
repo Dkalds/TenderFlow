@@ -423,6 +423,8 @@ export const pursuitKeys = {
   licitaciones: (organizationId: OrganizacionDeClave) => ["pursuits", "licitaciones", organizationId] as const,
   detail: (id: string) => ["pursuits", "detail", id] as const,
   metrics: ["pursuits", "metrics"] as const,
+  /** Lo que se mueve en cada oferta abierta y quién la lleva (`GET /pursuits/pulso`). */
+  pulso: (organizationId: OrganizacionDeClave) => ["pursuits", "pulso", organizationId] as const,
   /**
    * Las mismas métricas con el periodo que elige Oportunidades → Resultados
    * (`period_from`/`period_to` de `GET /pursuits/metrics`).

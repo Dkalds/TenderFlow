@@ -37,10 +37,10 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
     await expect(pasos.getByRole("link", { name: new RegExp(titulo) })).toHaveAttribute("href", destino);
   }
 
-  // ── La organización se crea en Equipo › Organización ─────────────────────
+  // ── La organización se crea en Equipo › Empresa ──────────────────────────
   await pasos.getByRole("link", { name: new RegExp(ORGANIZACION) }).click();
   await page.waitForURL((url) => url.pathname === "/equipo" && url.searchParams.get("tab") === "organizacion");
-  await expect(page.getByRole("tab", { name: "Organización" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Empresa" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("group", { name: ORGANIZACION })).toBeVisible();
 
   // ── Sin oportunidades, su paso lleva a buscar licitaciones ───────────────
