@@ -58,49 +58,46 @@ export function VistaPrecio() {
   };
 
   const deMercado = DEL_MERCADO.flatMap((origen) => precio.de(origen) ?? []);
-  const acciones = [
-    ...deMercado.map((una) => (
-      <Button
-        key={una.clave}
-        type="button"
-        variant="outline"
-        aria-pressed={una === parada}
-        onClick={() => elegir(una)}
-        className={cn(
-          "max-md:h-11 max-md:flex-1 max-md:px-2",
-          una === parada && "bg-rail-foreground text-rail hover:bg-rail-foreground hover:text-rail",
-        )}
-      >
-        {nombreDeParada({ ...una, origenes: una.origenes.filter((origen) => origen !== "oferta_prevista") })}
-      </Button>
-    )),
-    ...(editable && parada && !esLaOferta
-      ? [
+  const acciones =
+    deMercado.length > 0 || editable ? (
+      <>
+        {deMercado.map((una) => (
           <Button
-            key="guardar"
+            key={una.clave}
+            type="button"
+            variant="outline"
+            aria-pressed={una === parada}
+            onClick={() => elegir(una)}
+            className={cn(
+              "max-md:h-11 max-md:flex-1 max-md:px-2",
+              una === parada && "bg-rail-foreground text-rail hover:bg-rail-foreground hover:text-rail",
+            )}
+          >
+            {nombreDeParada({ ...una, origenes: una.origenes.filter((origen) => origen !== "oferta_prevista") })}
+          </Button>
+        ))}
+        {editable && parada && !esLaOferta ? (
+          <Button
             type="button"
             disabled={actualizar.isPending}
             onClick={guardar}
             className="max-md:h-11 max-md:basis-full"
           >
             Guardar {formatCurrency(parada.precio_eur)}
-          </Button>,
-        ]
-      : []),
-    ...(editable
-      ? [
+          </Button>
+        ) : null}
+        {editable ? (
           <Button
-            key="otro"
             type="button"
             variant={deMercado.length > 0 ? "ghost" : "outline"}
             className="max-md:h-11"
             onClick={() => abrir("oferta")}
           >
             {pursuit.offer_price_eur == null ? "Escribir un importe" : "Cambiar el importe"}
-          </Button>,
-        ]
-      : []),
-  ];
+          </Button>
+        ) : null}
+      </>
+    ) : undefined;
 
   const perfil = perfilDe(perfilDeBajas(distribucion, fondo));
   const agua = <AguaPrecio presupuesto={presupuesto} costeX={coste?.x ?? null} />;
@@ -140,7 +137,7 @@ export function VistaPrecio() {
             ? `Frente a ${distribucion.n} adjudicaciones parecidas. El río es más ancho donde hay más: mueve la boya.`
             : undefined
         }
-        acciones={acciones.length > 0 ? acciones : undefined}
+        acciones={acciones}
         perfil={perfil}
         frente={frente}
         agua={agua}

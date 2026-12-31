@@ -2,7 +2,6 @@
 
 - **Fecha:** 2026-12-31
 - **Estado:** aprobado por el propietario el 2026-12-31.
-  [Plan](../plans/2026-12-31-ficha-oportunidad-rio.md)
 - **Maqueta:** canvas de Claude Design
   [«Ficha de la oportunidad · propuesta»](https://claude.ai/artifact/9E9tdC557TLzfueCqbNra5)
   (privado, del propietario). Manda en lo visual; donde discrepe de este documento
@@ -104,4 +103,5 @@ Ninguna cifra se calcula en el navegador; del dibujo, solo la geometría.
   tienen nombre accesible, y con movimiento reducido cambia de golpe.
 - Desde `lg`, el río va tumbado; en móvil baja por la izquierda con sus rótulos al lado; en
   tableta quedan la frase y el detalle.
-- Cerrada: la frase dice el resultado y el agua llega al mar; retirada, se corta en el dique.
+- Cerrada: la frase dice el resultado y el agua llega al mar; retirada, se corta en la última
+  fase que pisó (con un No-Go, el dique) y la boya queda en seco sobre «Retirada».

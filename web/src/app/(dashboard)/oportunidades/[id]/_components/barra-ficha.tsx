@@ -56,7 +56,7 @@ function Pestana({
       onKeyDown={onKeyDown}
       onClick={onIr}
       className={cn(
-        "text-tf-meta xl:text-tf-body inline-flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center rounded-md px-1 font-semibold whitespace-nowrap transition-colors lg:min-h-10 lg:px-3 xl:min-h-9 xl:flex-row xl:gap-2",
+        "text-tf-meta xl:text-tf-body inline-flex min-h-12 min-w-0 flex-auto cursor-pointer flex-col items-center justify-center rounded-md px-1 font-semibold whitespace-nowrap transition-colors lg:min-h-10 lg:px-3 xl:min-h-9 xl:flex-row xl:gap-2",
         activa ? "bg-rail-foreground text-rail" : "text-rail-foreground hover:bg-rail",
       )}
     >
@@ -123,7 +123,7 @@ export function BarraFicha({ onConversacion }: { onConversacion: () => void }) {
         ref={ref}
         role="tablist"
         aria-label="Vistas de la oportunidad"
-        className="bg-rail-hover grid flex-none auto-cols-fr grid-flow-col gap-0.5 rounded-xl p-1 max-lg:order-last max-lg:w-full lg:auto-cols-auto"
+        className="bg-rail-hover flex flex-none gap-0.5 rounded-xl p-1 max-lg:order-last max-lg:w-full"
       >
         {VISTAS.map((destino) => (
           <Pestana

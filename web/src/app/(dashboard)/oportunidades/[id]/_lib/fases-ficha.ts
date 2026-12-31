@@ -85,14 +85,18 @@ const FRENTE = { identified: 200, qualifying: 430, go_no_go: DIQUE_FICHA, prepar
 /** Más allá del borde del lienzo: el río entero lleva agua. */
 export const SIN_FRENTE = LIENZO.ancho + 24;
 
-export function frenteDe(status: Pursuit["status"]): number {
+/** Hasta dónde llega el agua: en una retirada, hasta la última fase que pisó. */
+export function frenteDe(pursuit: Pursuit): number {
+  const { status } = pursuit;
   if (status === "won" || status === "lost") return SIN_FRENTE;
-  return status === "withdrawn" ? FRENTE.go_no_go : FRENTE[status];
+  if (status !== "withdrawn") return FRENTE[status];
+  const ultima = FASES.findLast(({ key }) => key !== "cerrada" && pasoPor(pursuit, key))?.key;
+  return ultima && ultima !== "cerrada" ? FRENTE[ultima] : FRENTE.identified;
 }
 
-/** Dónde flota la boya: en su fase y, si está retirada, parada en el dique. */
+/** Dónde flota la boya: siempre sobre el rótulo de su fase; en una retirada, ya en seco. */
 export function boyaDe(status: Pursuit["status"]): number {
-  if (status === "won" || status === "lost") return 1262;
-  if (status === "withdrawn" || status === "go_no_go") return 632;
+  if (esTerminal(status)) return 1262;
+  if (status === "go_no_go") return 632;
   return 133 + 230 * FASES.findIndex(({ key }) => key === status);
 }

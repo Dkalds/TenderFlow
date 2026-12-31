@@ -80,20 +80,19 @@ export function loTuyo({ item, veredicto }: Requisito): string {
 
 /** Con más puentes, el rótulo de cada uno no cabe y se rotula la familia. */
 export const MAX_ROTULADOS = 9;
-/** Lo que ocupa como poco una familia rotulada, por pocos puentes que tenga. */
+/** Lo que una familia rotulada ocupa además de sus puentes, mitad a cada lado. */
 export const HUECO_FAMILIA = 130;
 
 /** El centro de cada puente, por familia. En el mismo orden en que se leen. */
 export function sitiosDePuentes(cuantosPorFamilia: readonly number[]): number[][] {
   const total = cuantosPorFamilia.reduce((suma, n) => suma + n, 0);
-  const minimo = total > MAX_ROTULADOS ? HUECO_FAMILIA : 0;
-  const porPuente = (LIENZO.ancho - minimo * cuantosPorFamilia.length) / total;
+  const hueco = total > MAX_ROTULADOS ? HUECO_FAMILIA : 0;
+  const porPuente = (LIENZO.ancho - hueco * cuantosPorFamilia.length) / total;
   let desde = 0;
   return cuantosPorFamilia.map((n) => {
-    const ancho = minimo + porPuente * n;
-    const sitios = Array.from({ length: n }, (_, i) => desde + (ancho * (i + 0.5)) / n);
-    desde += ancho;
-    return sitios;
+    const primero = desde + hueco / 2;
+    desde += hueco + porPuente * n;
+    return Array.from({ length: n }, (_, i) => primero + porPuente * (i + 0.5));
   });
 }
 

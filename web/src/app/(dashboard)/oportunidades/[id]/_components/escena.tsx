@@ -3,6 +3,7 @@
 import * as React from "react";
 import { MARCO } from "@/components/layout/marco";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { esTerminal } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 import { FraseBanda } from "../../_components/banda";
 import { useAnchosAnimados } from "../../_hooks/use-anchos-animados";
@@ -183,11 +184,12 @@ export function Escena({
         )}
       >
         <div className="min-w-0 lg:max-w-[64%] lg:min-w-[60%]">
-          <FraseBanda {...frase} />
+          {/* Cerrada, ya no espera nada de nadie. */}
+          <FraseBanda {...frase} espera={frase.espera && !esTerminal(pursuit.status)} />
           <h1
             className={cn(
               "text-tf-body mt-2 max-w-[62ch] font-normal wrap-anywhere",
-              vista === "resumen" ? "line-clamp-2 lg:text-tf-lede lg:font-normal" : "text-rail-muted line-clamp-1",
+              vista === "resumen" ? "lg:text-tf-lede line-clamp-2 lg:font-normal" : "text-rail-muted line-clamp-1",
             )}
           >
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}

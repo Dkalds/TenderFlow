@@ -7,7 +7,7 @@ import { usePuedeEscribir } from "@/hooks/use-organization";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { usePursuitCostes } from "@/hooks/use-pursuit-costes";
 import { usePursuitGoNoGo, type PuntuacionGoNoGo } from "@/hooks/use-pursuit-go-no-go";
-import type { Pursuit } from "@/hooks/use-pursuits";
+import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 import { diaCorto } from "../_lib/fases-ficha";
 import { cuantos } from "../_lib/frase-fase";
@@ -81,6 +81,7 @@ export function ParaDecidir() {
   const editable = usePuedeEscribir();
   const tituloId = React.useId();
   const decidida = esDecision(pursuit.decision) ? DECISION[pursuit.decision] : null;
+  const cerrada = esTerminal(pursuit.status);
 
   return (
     <section
@@ -91,7 +92,7 @@ export function ParaDecidir() {
     >
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 md:px-5">
         <h2 id={tituloId} className="font-display text-tf-title font-semibold">
-          {decidida ? "Con qué se decidió" : "Para decidir"}
+          {decidida || cerrada ? "Con qué se decidió" : "Para decidir"}
         </h2>
         {data ? <Recuento data={data} /> : null}
       </div>
@@ -103,6 +104,10 @@ export function ParaDecidir() {
             {pursuit.decision_at ? `, ${diaCorto(pursuit.decision_at)}` : ""}.
           </strong>{" "}
           {pursuit.decision_reason ? <span>{pursuit.decision_reason}</span> : "Sin motivo anotado."}
+        </p>
+      ) : cerrada ? (
+        <p className="border-divider-subtle text-tf-body border-t px-4 py-3 md:px-5">
+          Se cerró sin decidir Go o No-Go.
         </p>
       ) : null}
 
@@ -117,6 +122,11 @@ export function ParaDecidir() {
           onRetry={() => void refetch()}
           className="px-4 md:px-5"
         />
+      ) : cerrada && data.criterios_puntuados === 0 ? (
+        // Cinco filas vacías pedirían puntuar lo que ya se cerró.
+        <p className="border-divider-subtle text-tf-body text-muted-foreground border-t px-4 py-3 md:px-5">
+          No se puntuó ningún criterio.
+        </p>
       ) : (
         <>
           <ul aria-label="Criterios">

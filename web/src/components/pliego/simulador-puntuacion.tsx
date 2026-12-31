@@ -306,7 +306,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {p90 != null && (
                   <button
                     type="button"
-                    className="text-tf-meta text-primary font-medium hover:underline"
+                    className="text-tf-meta text-primary min-h-6 text-left font-medium hover:underline"
                     onClick={() => setRivalTexto(String(Math.round(p90 * 1000) / 10).replace(".", ","))}
                   >
                     Usar como rival el p90 de la baja esperada ({pctDe(p90)})
@@ -315,7 +315,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {bajaIncumbente != null && (
                   <button
                     type="button"
-                    className="text-tf-meta text-primary font-medium hover:underline"
+                    className="text-tf-meta text-primary min-h-6 text-left font-medium hover:underline"
                     onClick={() => setRivalTexto(textoDePorcentaje(bajaIncumbente))}
                   >
                     Usar como rival la baja del incumbente ({formatPercent(bajaIncumbente)})
@@ -324,7 +324,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {bajaGanador != null && (
                   <button
                     type="button"
-                    className="text-tf-meta text-primary font-medium hover:underline"
+                    className="text-tf-meta text-primary min-h-6 text-left font-medium hover:underline"
                     onClick={() => setRivalTexto(textoDePorcentaje(bajaGanador))}
                   >
                     Usar como rival la baja típica del ganador ({formatPercent(bajaGanador)})

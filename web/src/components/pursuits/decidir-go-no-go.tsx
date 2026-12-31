@@ -127,7 +127,7 @@ export function DecidirGoNoGo({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        aria-label={fija ? decisionLabel(fija) : "Decisión"}
+        aria-label={fija ? etiqueta : "Decisión"}
         className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
         // La capa se pinta fuera de la fila pero sus eventos burbujean por el
         // árbol de React hasta ella.
@@ -135,7 +135,7 @@ export function DecidirGoNoGo({
         onDoubleClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={guardar} className="space-y-2">
-          <h3 className="text-tf-body font-semibold">{fija ? decisionLabel(fija) : "Decisión"}</h3>
+          <h3 className="text-tf-body font-semibold">{fija ? etiqueta : "Decisión"}</h3>
           {fija ? null : (
             <div className="flex gap-1.5">
               {OPCIONES.map((opcion) => (

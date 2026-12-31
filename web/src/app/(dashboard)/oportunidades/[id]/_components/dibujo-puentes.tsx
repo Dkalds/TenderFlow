@@ -2,16 +2,8 @@ import { Pista } from "@/components/ui/pista";
 import type { ChecklistVeredicto } from "@/hooks/use-pursuit-checklist";
 import { cn } from "@/lib/utils";
 import { Sitio } from "../../_components/sitio";
-import {
-  HUECO_FAMILIA,
-  loTuyo,
-  MAX_ROTULADOS,
-  sitiosDePuentes,
-  VEREDICTO,
-  type FamiliaEncaje,
-  type Requisito,
-} from "../_lib/encaje";
-import { eje, LIENZO } from "../_lib/rio-ficha";
+import { loTuyo, MAX_ROTULADOS, sitiosDePuentes, VEREDICTO, type FamiliaEncaje, type Requisito } from "../_lib/encaje";
+import { eje, enX } from "../_lib/rio-ficha";
 import { TramoRio } from "./tramo-rio";
 
 const LARGO = 88;
@@ -86,19 +78,13 @@ export function DibujoPuentes({
   return (
     <ul aria-label="Requisitos sobre el río" className="absolute inset-x-0 top-40 bottom-2 flex">
       {familias.map((familia, f) => (
-        <li
-          key={familia.clave}
-          className="relative flex min-w-0"
-          // Los mismos anchos que `sitiosDePuentes`. Solo se pinta en el navegador, con el contraste ya pedido.
-          style={{
-            flexGrow: familia.requisitos.length,
-            flexBasis: rotulados ? 0 : `${(HUECO_FAMILIA / LIENZO.ancho) * 100}%`,
-          }}
-        >
+        <li key={familia.clave} className="contents">
           {rotulados ? null : (
-            <span className="text-tf-meta absolute inset-x-1 top-0 flex h-12 items-end justify-center text-center leading-4 font-semibold text-balance">
-              {familia.etiqueta}
-            </span>
+            <Sitio x={enX((sitios[f][0] + sitios[f][sitios[f].length - 1]) / 2)} y={0}>
+              <span className="text-tf-meta flex h-12 w-[9.6%] flex-none -translate-x-1/2 items-end justify-center text-center leading-4 font-semibold text-balance">
+                {familia.etiqueta}
+              </span>
+            </Sitio>
           )}
           {familia.requisitos.map((requisito, i) => (
             <Pista key={requisito.clave} contenido={rotulados ? null : requisito.item.requisito}>
@@ -108,7 +94,12 @@ export function DibujoPuentes({
                 aria-pressed={requisito.clave === elegido}
                 aria-label={`${requisito.item.requisito}. ${VEREDICTO[requisito.veredicto]}`}
                 onClick={() => elegir(requisito.clave)}
-                className="hover:bg-rail-hover aria-pressed:bg-rail-line pointer-events-auto relative min-w-0 flex-1 basis-0 cursor-pointer rounded-xl transition-colors"
+                className={cn(
+                  "hover:bg-rail-hover aria-pressed:bg-rail-line pointer-events-auto relative min-w-0 flex-1 basis-0 cursor-pointer rounded-xl transition-colors",
+                  // Medio `HUECO_FAMILIA` del lienzo, como en `sitiosDePuentes`.
+                  !rotulados && i === 0 && "ml-[4.82%]",
+                  !rotulados && i === familia.requisitos.length - 1 && "mr-[4.82%]",
+                )}
               >
                 {rotulados ? (
                   <span className="text-tf-meta absolute inset-x-1 top-0 flex h-12 items-end justify-center leading-4 font-semibold">

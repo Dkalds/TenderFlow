@@ -52,7 +52,7 @@ function ElContrato({ licitacion: l }: { licitacion: LicitacionDetail }) {
       </FichaCampos>
       {l.descripcion && !esResumenDeMetadatos(l.descripcion) ? (
         <div className="mt-4">
-          <SectionTitle>Descripción</SectionTitle>
+          <SectionTitle as="h3">Descripción</SectionTitle>
           <p className="text-tf-body max-w-[75ch] text-pretty whitespace-pre-wrap">{l.descripcion}</p>
         </div>
       ) : null}

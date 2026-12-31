@@ -1,9 +1,11 @@
 /** Resumen: dónde está la oportunidad, qué la mueve, con qué se decide y qué falta. */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { diaISO } from "@/lib/utils";
 import { escrituras, respuesta } from "@/test/respuesta-api";
+import { boyaDe, DIQUE_FICHA, frenteDe } from "../_lib/fases-ficha";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -60,6 +62,46 @@ describe("las fases", TEST_LENTO, () => {
     const enlace = screen.queryByRole("link", { name: "Ver el contrato" });
     if (status === "won") expect(enlace).toHaveAttribute("href", "/oportunidades?vista=cartera&obligaciones=9");
     else expect(enlace).toBeNull();
+  });
+
+  it("retirada sin decidir, el agua se queda en la última fase que pisó y no se pide puntuar", async () => {
+    montarFicha({
+      pursuit: { status: "withdrawn", outcome: "cancelled" },
+      api: { [`GET ${FICHA}/go-no-go`]: matriz() },
+    });
+    const decidido = within(await screen.findByRole("region", { name: "Con qué se decidió" }, DESCARGA));
+    expect(decidido.getByText("Se cerró sin decidir Go o No-Go.")).toBeInTheDocument();
+    expect(await decidido.findByText("No se puntuó ningún criterio.")).toBeInTheDocument();
+    expect(decidido.queryByRole("list", { name: "Criterios" })).toBeNull();
+    const fases = within(screen.getByRole("navigation", { name: "Fase de la oportunidad" })).getAllByRole("listitem");
+    expect(fases.map((li) => /\(hecha\)/.test(li.textContent ?? ""))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(fases.at(-1)).toHaveAttribute("aria-current", "step");
+  });
+});
+
+describe("el río de las fases", () => {
+  const pursuit = (cambios: Partial<Pursuit>) =>
+    ({ decision: "pending", events: [], ...cambios }) as unknown as Pursuit;
+
+  it("en una retirada el agua llega hasta donde llegó la oportunidad", () => {
+    const frente = (cambios: Partial<Pursuit>) => frenteDe(pursuit({ status: "withdrawn", ...cambios }));
+    expect(frente({})).toBe(frenteDe(pursuit({ status: "identified" })));
+    expect(frente({ decision: "no_go" })).toBe(DIQUE_FICHA);
+    expect(frente({ decision: "go", submitted_at: "2026-10-05T10:00:00Z" })).toBe(
+      frenteDe(pursuit({ status: "submitted" })),
+    );
+  });
+
+  it("la boya de una cerrada está sobre su rótulo, el último", () => {
+    expect(boyaDe("withdrawn")).toBe(boyaDe("won"));
+    expect(boyaDe("go_no_go")).toBeLessThan(DIQUE_FICHA);
   });
 });
 

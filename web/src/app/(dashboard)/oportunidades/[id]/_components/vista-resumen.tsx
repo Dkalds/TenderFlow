@@ -70,7 +70,7 @@ export function VistaResumen() {
         sub={<Etiquetas pursuit={pursuit} />}
         acciones={<BotonesFase />}
         perfil={CAMINO}
-        frente={frenteDe(pursuit.status)}
+        frente={frenteDe(pursuit)}
         agua={<Dique pursuit={pursuit} />}
         dibujo={<DibujoFases pursuit={pursuit} />}
         tableta={<FasesEnFila pursuit={pursuit} />}
