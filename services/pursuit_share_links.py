@@ -103,7 +103,7 @@ def _a_dto(fila: ShareLinkRow, *, ahora: datetime | None = None) -> EnlaceCompar
     ref = ahora or datetime.now(UTC)
     expira = fila["expires_at"]
     expira_utc = expira if expira.tzinfo is not None else expira.replace(tzinfo=UTC)
-    activo = fila["revoked_at"] is None and expira_utc > ref
+    activo = fila["revoked_at"] is None and expira_utc > ref and fila["autor_en_equipo"]
     return EnlaceCompartidoOut(
         id=int(fila["id"]),
         pursuit_id=int(fila["pursuit_id"]),
