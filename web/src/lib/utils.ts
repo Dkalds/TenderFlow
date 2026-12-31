@@ -340,6 +340,13 @@ export function formatDiaYHora(date: string | Date | null | undefined, locale = 
   return d.toLocaleString(locale, { weekday: "long", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Día de la semana abreviado y número ("vie 9"): la cabecera de un día de agenda. */
+export function formatDiaSemana(date: Date, locale = "es-ES"): string {
+  if (isNaN(date.getTime())) return EMPTY;
+  const dia = date.toLocaleDateString(locale, { weekday: "short" }).replace(/\.$/, "");
+  return `${dia} ${date.getDate()}`;
+}
+
 /** Día de la semana, número y mes abreviados ("jue 15 oct"): la fecha de una fila de agenda. */
 export function formatDiaCorto(date: Date, locale = "es-ES"): string {
   return formatPartesDia(date, { weekday: "short", day: "numeric", month: "short" }, locale);
