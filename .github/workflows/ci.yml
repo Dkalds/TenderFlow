@@ -1021,7 +1021,7 @@ jobs:
           # avanza con la CI en marcha, lo que añade parecería borrado aquí.
           git worktree add --detach /tmp/base HEAD^1
           # El script se ejecuta desde el árbol base, no desde el de la PR: lo
-          # que interesa es el contrato que la base publica hoy. Con su propio
+          # que interesa es el contrato que la base publica. Con su propio
           # entorno: con el de la PR, retirar una dependencia que la base
           # todavía importa tumbaba este paso.
           cd /tmp/base

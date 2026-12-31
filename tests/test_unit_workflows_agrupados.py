@@ -208,7 +208,7 @@ def test_el_contrato_se_compara_con_el_master_de_la_mezcla(tmp_path: Path) -> No
         git add . && git commit -qm base
         git checkout -qb otro && echo despues > contrato && git commit -qam otro
         git update-ref refs/remotes/origin/master otro
-        git checkout -qb pr master && git commit -q --allow-empty -m pr
+        git checkout -qb pr master && echo del_pr > contrato && git commit -qam pr
         git checkout -q --detach master && git merge -q --no-ff -m mezcla pr
     """
     (tmp_path / "repo").mkdir()
@@ -217,7 +217,7 @@ def test_el_contrato_se_compara_con_el_master_de_la_mezcla(tmp_path: Path) -> No
         subprocess.run(
             ["bash", "-euc", orden],
             cwd=tmp_path / "repo",
-            env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+            env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "BASE_REF": "master"},
             check=True,
         )
     assert (tmp_path / "openapi-base.json").read_text(encoding="utf-8") == "antes\n"
