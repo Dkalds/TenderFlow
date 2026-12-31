@@ -223,6 +223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/expedientes/{id_externo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Qué ha pasado con un expediente: fuente, duplicados, documentos, ficha y colas */
+        get: operations["diagnostico_expediente_api_v1_admin_expedientes__id_externo__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pliegos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pliegos de lo que está en plazo: documentos, texto, fichas y por qué fallan */
+        get: operations["resumen_pliegos_api_v1_admin_pliegos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/revision/duplicados": {
         parameters: {
             query?: never;
@@ -423,6 +457,43 @@ export interface paths {
         head?: never;
         /** Cambiar Estado */
         patch: operations["cambiar_estado_api_v1_admin_solicitudes_acceso__solicitud_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/tareas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tareas automáticas y versiones servidas */
+        get: operations["listar_tareas_api_v1_admin_tareas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tareas/{workflow}/lanzar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lanzar a mano una tarea automática
+         * @description También con la clave de API de un administrador: el alcance lo limita la lista cerrada.
+         */
+        post: operations["lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/users": {
@@ -3210,8 +3281,9 @@ export interface paths {
          *     minutos de spinner con la conexión abierta. Aquí la request
          *     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
          *     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
-         *     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
-         *     responde 202 con el mismo ``job_id``.
+         *     y relee la ficha al terminar. Idempotente: con una extracción ya en marcha,
+         *     la haya pedido quien la haya pedido, responde 202 con su estado y no encola
+         *     otra.
          */
         post: operations["extract_tender_fact_sheet_async_api_v1_licitaciones__id_externo__ficha_pliego_extract_async_post"];
         delete?: never;
@@ -6361,8 +6433,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Errores de JavaScript del navegador, agregados
-         * @description Lo que falla en el navegador, con un destino que alguien mira (C2.6).
+         * Errores del navegador y de la API, agregados
+         * @description Lo que falla en el navegador y en la API, con un destino que alguien mira (C2.6).
          *
          *     Hasta 2026-09 esto terminaba en un `log.warning` de Render: no se podía
          *     agregar, nadie lo miraba salvo durante un incidente, y se rotaba a los pocos
@@ -8686,7 +8758,10 @@ export interface components {
         };
         /**
          * ClientErrorRow
-         * @description Un error de cliente agregado por huella (C2.6).
+         * @description Un error del navegador o de la API, agregado por huella (C2.6).
+         *
+         *     Con ``origen`` ``api``, ``ruta`` es método y plantilla, ``mensaje`` la clase de la
+         *     excepción y ``build`` el commit. En los del navegador ``build`` es el digest de Next.
          */
         ClientErrorRow: {
             /** Build */
@@ -10494,6 +10569,20 @@ export interface components {
             resumenes?: number | null;
         };
         /**
+         * DiaDeFichas
+         * @description Un día (hora de Madrid) y un modelo. Con los dos ceros, ninguna ficha es de ese día.
+         */
+        DiaDeFichas: {
+            /** Dia */
+            dia: string;
+            /** Fallidas */
+            fallidas: number;
+            /** Hechas */
+            hechas: number;
+            /** Modelo */
+            modelo?: string | null;
+        };
+        /**
          * DiagnosticoDeEntrada
          * @description Si hoy puede iniciar sesión con lo que tiene, y lo que conviene saber.
          */
@@ -10502,6 +10591,41 @@ export interface components {
             motivos: components["schemas"]["MotivoDeEntrada"][];
             /** Puede Entrar */
             puede_entrar: boolean;
+        };
+        /** DiagnosticoExpediente */
+        DiagnosticoExpediente: {
+            /** Copia De */
+            copia_de: components["schemas"]["ParDuplicado"][];
+            /** Copias */
+            copias: components["schemas"]["ParDuplicado"][];
+            /** Documentos */
+            documentos: components["schemas"]["DocumentosPorEstado"][];
+            /** Empresas En Revision */
+            empresas_en_revision: string[];
+            /** En Plazo */
+            en_plazo: boolean;
+            /** Errores Ingesta */
+            errores_ingesta: components["schemas"]["ErrorDeIngesta"][];
+            /** Estado */
+            estado?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            ficha?: components["schemas"]["FichaDiagnostico"] | null;
+            /** Fuente */
+            fuente: string;
+            /** Id Externo */
+            id_externo: string;
+            organo: components["schemas"]["OrganoDiagnostico"];
+            /** Primera Lectura At */
+            primera_lectura_at?: string | null;
+            /** Reportes Abiertos */
+            reportes_abiertos: components["schemas"]["ReporteDiagnostico"][];
+            /** Tecnologias */
+            tecnologias: components["schemas"]["TecnologiaDetectada"][];
+            /** Titulo */
+            titulo?: string | null;
+            /** Ultima Lectura At */
+            ultima_lectura_at?: string | null;
         };
         /**
          * DiccionarioOut
@@ -10847,6 +10971,15 @@ export interface components {
             /** Uri */
             uri: string;
         };
+        /** DocumentosPorEstado */
+        DocumentosPorEstado: {
+            /** Estado */
+            estado: string;
+            /** Motivo */
+            motivo?: string | null;
+            /** N */
+            n: number;
+        };
         /**
          * DocumentosResult
          * @description Adjuntos (pliegos) de una licitación, sin el texto extraído.
@@ -11031,6 +11164,22 @@ export interface components {
             password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * EmbudoPliegos
+         * @description Expedientes distintos que admiten ofertas hoy, sin duplicados.
+         */
+        EmbudoPliegos: {
+            /** Con Documentos */
+            con_documentos: number;
+            /** Con Ficha */
+            con_ficha: number;
+            /** Con Texto */
+            con_texto: number;
+            /** En Plazo */
+            en_plazo: number;
+            /** Ficha Fallida */
+            ficha_fallida: number;
         };
         /** EmpresaAlias */
         EmpresaAlias: {
@@ -11278,6 +11427,25 @@ export interface components {
             titulo: string;
         };
         /**
+         * EntregaProduccion
+         * @description La última entrega a producción que llegó a arrancar.
+         */
+        EntregaProduccion: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Commit */
+            commit?: string | null;
+            /** En Curso */
+            en_curso: boolean;
+            /** Resultado */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /** Url */
+            url: string;
+        };
+        /**
          * EquipoRegla
          * @description La suscripción propia es privada; la responsabilidad y la revisión son del equipo.
          */
@@ -11300,6 +11468,21 @@ export interface components {
             suscrita: boolean;
             /** Ultimo Aviso */
             ultimo_aviso: number | null;
+        };
+        /** ErrorDeIngesta */
+        ErrorDeIngesta: {
+            /** Agotado */
+            agotado: boolean;
+            /** Error */
+            error: string;
+            /** Fuente */
+            fuente: string;
+            /** Id */
+            id: number;
+            /** Intentos */
+            intentos: number;
+            /** Ultimo Intento At */
+            ultimo_intento_at: string;
         };
         /**
          * ErrorDeValidacion
@@ -11994,6 +12177,21 @@ export interface components {
             oportunidades: components["schemas"]["BloqueOportunidadesCuenta"];
             publicaciones: components["schemas"]["BloquePublicacionesCuenta"];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
+        };
+        /** FichaDiagnostico */
+        FichaDiagnostico: {
+            /** Actualizada At */
+            actualizada_at: string;
+            /** Error */
+            error?: string | null;
+            /** Estado */
+            estado: string;
+            /** Intentos */
+            intentos: number;
+            /** Modelo */
+            modelo?: string | null;
+            /** Motivo */
+            motivo?: string | null;
         };
         /**
          * FichaOrgano
@@ -14021,6 +14219,18 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** MotivoRepetido */
+        MotivoRepetido: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "documento" | "proveedor" | "otro";
+        };
         /**
          * MovimientosVigiladasResult
          * @description Señales y actividad de las empresas vigiladas en los últimos ``dias``.
@@ -15215,6 +15425,15 @@ export interface components {
             /** Top Scored */
             top_scored?: components["schemas"]["TopScored"][];
         };
+        /** OrganoDiagnostico */
+        OrganoDiagnostico: {
+            /** Canonico */
+            canonico?: string | null;
+            /** En Revision */
+            en_revision: boolean;
+            /** Nombre */
+            nombre?: string | null;
+        };
         /**
          * OrganoEntry
          * @description Single organo ranking entry.
@@ -15651,6 +15870,15 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** ParDuplicado */
+        ParDuplicado: {
+            /** Confirmado */
+            confirmado: boolean;
+            /** Id Externo */
+            id_externo: string;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * ParticipacionRegla
@@ -16287,6 +16515,38 @@ export interface components {
             dias_habiles: number;
             /** Vence */
             vence: string;
+        };
+        /**
+         * PliegoSinFicha
+         * @description Un expediente en plazo con documentos y sin ficha que enseñar.
+         */
+        PliegoSinFicha: {
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Intentos */
+            intentos: number;
+            /** Motivo */
+            motivo?: string | null;
+            /** Se Puede Pedir */
+            se_puede_pedir: boolean;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /** PliegosResumen */
+        PliegosResumen: {
+            /** Dias */
+            dias: components["schemas"]["DiaDeFichas"][];
+            embudo: components["schemas"]["EmbudoPliegos"];
+            /** Generado At */
+            generado_at: string;
+            /** Motivos */
+            motivos: components["schemas"]["MotivoRepetido"][];
+            /** Sin Ficha */
+            sin_ficha: components["schemas"]["PliegoSinFicha"][];
+            /** Sin Ficha Total */
+            sin_ficha_total: number;
         };
         /**
          * PrediccionBajaLote
@@ -18113,6 +18373,13 @@ export interface components {
             /** Tipo */
             tipo: string;
         };
+        /** ReporteDiagnostico */
+        ReporteDiagnostico: {
+            /** Creado At */
+            creado_at: string;
+            /** Tipo */
+            tipo: string;
+        };
         /**
          * ReporteRecibido
          * @description Lo que un usuario dijo que estaba mal en un expediente.
@@ -19722,6 +19989,60 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /**
+         * TareaAutomatica
+         * @description Un workflow programado y lo que se sabe de él.
+         */
+        TareaAutomatica: {
+            /**
+             * Atrasada
+             * @description Lleva más de lo esperado sin correr.
+             */
+            atrasada: boolean;
+            /** Cada */
+            cada: string;
+            /** Deshabilitada */
+            deshabilitada: boolean;
+            /** En Curso Desde */
+            en_curso_desde?: string | null;
+            /** Lanzable */
+            lanzable: boolean;
+            /**
+             * Leida
+             * @description False si GitHub no contestó por esta: no se sabe nada más.
+             */
+            leida: boolean;
+            /** Nombre */
+            nombre: string;
+            /** Que Hace */
+            que_hace: string;
+            /**
+             * Resultado
+             * @description `omitida`: se saltaron todas las que se han leído.
+             */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /**
+             * Texto Si Falla
+             * @description Qué decir de un `fallo` que puede no ser de la tarea. Sin él, «Falló».
+             */
+            texto_si_falla?: string | null;
+            /**
+             * Ultima At
+             * @description La última que terminó. Leída y sin fecha: aún no ha corrido.
+             */
+            ultima_at?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Workflow */
+            workflow: string;
+        };
+        /** TareaLanzada */
+        TareaLanzada: {
+            /** Detalle */
+            detalle: string;
+            /** Workflow */
+            workflow: string;
+        };
         /** TareaPlan */
         TareaPlan: {
             /** Cierre */
@@ -19758,6 +20079,23 @@ export interface components {
             dias_antes_limite?: number | null;
             /** Titulo */
             titulo: string;
+        };
+        /** TareasResumen */
+        TareasResumen: {
+            /**
+             * Consultado At
+             * Format: date-time
+             */
+            consultado_at: string;
+            /**
+             * Github
+             * @description `sin_conexion`: falta la credencial. `sin_respuesta`: no contestó o no la aceptó.
+             * @enum {string}
+             */
+            github: "ok" | "sin_conexion" | "sin_respuesta";
+            /** Tareas */
+            tareas: components["schemas"]["TareaAutomatica"][];
+            versiones: components["schemas"]["VersionesServidas"];
         };
         /**
          * TarifaLeida
@@ -19941,6 +20279,13 @@ export interface components {
              * @default 0
              */
             n: number;
+            /** Tecnologia */
+            tecnologia: string;
+        };
+        /** TecnologiaDetectada */
+        TecnologiaDetectada: {
+            /** Senales */
+            senales: ("titulo" | "clasificador" | "palabras_del_pliego" | "ia_del_pliego")[];
             /** Tecnologia */
             tecnologia: string;
         };
@@ -20783,6 +21128,22 @@ export interface components {
             tipo: string;
             /** Uri */
             uri: string;
+        };
+        /**
+         * VersionesServidas
+         * @description Commits cortos. ``None`` es «sin dato», no «al día».
+         */
+        VersionesServidas: {
+            /** Api */
+            api?: string | null;
+            entrega?: components["schemas"]["EntregaProduccion"] | null;
+            /**
+             * Integrado
+             * @description El último commit integrado en `master`.
+             */
+            integrado?: string | null;
+            /** Mcp */
+            mcp?: string | null;
         };
         /**
          * VigenciaDocumento
@@ -22070,6 +22431,101 @@ export interface operations {
             };
         };
     };
+    diagnostico_expediente_api_v1_admin_expedientes__id_externo__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticoExpediente"];
+                };
+            };
+            /** @description No hay ningún expediente con ese identificador */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resumen_pliegos_api_v1_admin_pliegos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PliegosResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listar_duplicados_api_v1_admin_revision_duplicados_get: {
         parameters: {
             query?: {
@@ -22586,6 +23042,137 @@ export interface operations {
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_tareas_api_v1_admin_tareas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareasResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                workflow: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareaLanzada"];
+                };
+            };
+            /** @description No existe o no se lanza desde aquí */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Hay una sin terminar en su cola, o está desactivada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Se intentó lanzar algo de su cola hace menos de un minuto */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description GitHub no responde, o no acepta la credencial o el lanzamiento */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin credencial de GitHub */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38191,6 +38778,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Solo los de la API o solo los del navegador; sin él, todos */
+                origen?: ("api" | "navegador") | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

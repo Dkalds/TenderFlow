@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
+from api import errores_registrados
 from observability.logging import get_logger
 from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
 from services.go_no_go import ChecklistNotFoundError
@@ -486,6 +487,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             path=str(request.url.path),
             error=str(exc),
         )
+        errores_registrados.anotar(request.scope, exc)
         return respuesta_problema(problem_consulta_cancelada(), **{"Retry-After": "30"})
 
     @app.exception_handler(Exception)
@@ -496,4 +498,5 @@ def register_exception_handlers(app: FastAPI) -> None:
             exc_type=type(exc).__name__,
             error=str(exc),
         )
+        errores_registrados.anotar(request.scope, exc)
         return respuesta_problema(problem_500(instance=_instance(request)))

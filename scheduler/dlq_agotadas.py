@@ -35,7 +35,14 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
 from config import settings
-from db.dlq import AgotadaPorCerrar, agotadas_por_cerrar, discard, requeue, ultimas_extracciones
+from db.dlq import (
+    AgotadaPorCerrar,
+    agotadas_por_cerrar,
+    discard,
+    expediente_de_fallo,
+    requeue,
+    ultimas_extracciones,
+)
 from db.repositories.source_health import SourceHealthRepository
 from db.schema_revision import diagnosticar
 from observability.alerts import AlertLevel, notify
@@ -50,7 +57,6 @@ from scraper.connectors.watched_company_awards import AMBITO_HUECO
 from services.auditoria_automatica import EventoAutomatico, registrar
 from shared.audit_events import DLQ_DISCARDED, DLQ_REQUEUED
 from shared.dates import instante_utc
-from shared.identidad_placsp import PREFIJOS_ACOTADOS_POR_ORGANO
 
 log = get_logger(__name__)
 
@@ -59,22 +65,6 @@ log = get_logger(__name__)
 _TOPE = 500
 PRESUPUESTO_S = 45.0
 _ESPERA_PASAJEROS = timedelta(days=1)
-
-
-def _expediente(fila: AgotadaPorCerrar) -> str | None:
-    """``id_externo`` del aviso que falló, si ``payload_ref`` lo da."""
-    ref = str(fila.get("payload_ref") or "")
-    if fila.get("scope") == "adjudicacion":
-        # licitacion_id:nif:importe (db.upsert)
-        partes = ref.rsplit(":", 2)
-        return partes[0] if len(partes) == 3 else None
-    if fila.get("scope") == "parse" and ref:
-        # PLACSP deja la clave entera (``clave_de_aviso`` del conector), o el
-        # ``<updated>`` o el fichero si no la pudo leer: esos no casan con ninguna
-        # fila y la entrada espera al plazo. PSCP y TED dejan el id sin prefijo.
-        es_clave = ref.split(":", 1)[0] in PREFIJOS_ACOTADOS_POR_ORGANO
-        return ref if es_clave else f"{fila['fuente']}:{ref}"
-    return None
 
 
 def _regla(
@@ -92,7 +82,7 @@ def _regla(
     es_hueco = scope.startswith(AMBITO_HUECO)
 
     if scope in AMBITOS_DE_AVISO:
-        escrita = instante_utc(extracciones.get(_expediente(fila) or ""))
+        escrita = instante_utc(extracciones.get(expediente_de_fallo(fila) or ""))
         if escrita is not None and escrita > fallo and not fila["repetida"]:
             return "expediente_presente"
     elif not es_hueco:
@@ -146,7 +136,7 @@ def atender_agotadas() -> dict[str, int]:
         str(f["source"]): instante_utc(f.get("last_success_at"))
         for f in SourceHealthRepository().list_health()
     }
-    extracciones = ultimas_extracciones({e for f in filas if (e := _expediente(f))})
+    extracciones = ultimas_extracciones({e for f in filas if (e := expediente_de_fallo(f))})
     esquema_al_dia = (
         any(f.get("error_type") in ERRORES_DE_ESQUEMA for f in filas)
         and diagnosticar().resultado == "ok"

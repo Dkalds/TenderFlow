@@ -58,7 +58,7 @@ function FilaAviso({ aviso }: { aviso: AvisoVivo }) {
         <p className="text-tf-body font-medium break-words">{aviso.titulo}</p>
         <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-[80ch]">
           {aviso.que_hacer ??
-            "Este aviso todavía no tiene explicación aquí. El detalle está en el registro del chequeo, en GitHub Actions."}
+            "Este aviso todavía no tiene explicación aquí. El detalle está en la última ejecución de «Revisar el sistema», en Ejecuciones."}
         </p>
         <p className="text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="tf-tnum">
@@ -156,8 +156,8 @@ export function AvisosCard() {
             <>
               {chequeo.viejo && (
                 <Aviso tone="warning" title={`El último chequeo es de ${formatRelativeTime(chequeo.comprobado_at)}`}>
-                  Se repite cada seis horas, así que lo de abajo puede no ser lo de ahora. Mira en GitHub Actions si
-                  sigue corriendo.
+                  Se repite cada seis horas, así que lo de abajo puede no ser lo de ahora. Lanza «Revisar el sistema» en
+                  Ejecuciones.
                 </Aviso>
               )}
               {chequeo.parcial && (

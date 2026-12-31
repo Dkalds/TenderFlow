@@ -32,6 +32,7 @@ const ETIQUETAS: Record<string, string> = {
   "user.sessions_revoked": "Cerró las sesiones de una persona",
   "user.login_unlocked": "Quitó un bloqueo de entrada",
   "user.totp_removed": "Quitó una verificación en dos pasos",
+  "task.launched": "Lanzó una tarea automática",
 };
 
 export function etiquetaAccion(eventType: string): string {

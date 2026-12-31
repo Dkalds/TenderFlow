@@ -15,7 +15,7 @@ export const adminKeys = {
   accessGrants: ["admin-access-grants"] as const,
   /** Claves de API de toda la instancia (`/admin/api-keys`), no las de quien mira. */
   apiKeys: ["admin-api-keys"] as const,
-  clientErrors: ["admin-client-errors"] as const,
+  clientErrors: (origen: "api" | "navegador") => ["admin-client-errors", origen] as const,
   cspViolations: ["admin-csp-violations"] as const,
   ejecuciones: ["admin-ejecuciones"] as const,
   dlq: {
@@ -48,6 +48,12 @@ export const adminKeys = {
   altas: ["admin", "altas"] as const,
   /** Correos enviados, fallidos y en espera (`/admin/correos`). */
   correos: ["admin", "correos"] as const,
+  /** Tareas automáticas y versiones servidas (`/admin/tareas`). */
+  tareas: ["admin", "tareas"] as const,
+  /** Documentos y fichas de lo que está en plazo (`/admin/pliegos`). */
+  pliegos: ["admin", "pliegos"] as const,
+  /** Qué ha pasado con un expediente (`/admin/expedientes/{id}`). */
+  expediente: (id: string) => ["admin", "expediente", id] as const,
 };
 
 /** Lista de feature flags del backend. */

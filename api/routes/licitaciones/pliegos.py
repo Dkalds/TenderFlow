@@ -258,8 +258,9 @@ async def extract_tender_fact_sheet_async(
     minutos de spinner con la conexión abierta. Aquí la request
     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
-    y relee la ficha al terminar. Idempotente: con una extracción ya en cola
-    responde 202 con el mismo ``job_id``.
+    y relee la ficha al terminar. Idempotente: con una extracción ya en marcha,
+    la haya pedido quien la haya pedido, responde 202 con su estado y no encola
+    otra.
     """
     from config import settings
     from services.jobs import TIPO_FICHA_PLIEGO, enqueue
@@ -272,6 +273,11 @@ async def extract_tender_fact_sheet_async(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Licitación '{id_externo}' no encontrada.",
         )
+
+    # ``enqueue`` solo mira los trabajos de su organización, y la ficha es de todas.
+    en_marcha = await get_tender_fact_sheet_state(ctx=ctx, id_externo=id_externo)
+    if en_marcha.running:
+        return en_marcha
 
     # Hasta S5 esto era un ``BackgroundTask`` del propio proceso de la API con
     # 30 s de drenado al apagar: un despliegue en mitad de la extracción la

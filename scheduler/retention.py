@@ -170,8 +170,8 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
     ReglaRetencion(
         "client_errors",
         "RETENTION_CLIENT_ERRORS_DAYS",
-        "Huella sin PII de un fallo de JavaScript. No hace falta guardarla más de "
-        "lo que dura investigar una regresión.",
+        "Huella sin PII de un fallo de JavaScript o de la API. No hace falta guardarla "
+        "más de lo que dura investigar una regresión.",
     ),
     # Mismo ajuste que `client_errors`: es el otro informe del navegador que se
     # guarda al lado, sin PII, y sirve para lo mismo (ver qué rompió un cambio).

@@ -362,6 +362,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   correo esta semana, qué espera una decisión suya y cuánto ocupa y crece la base.
 - También en Hoy ve si han entrado las licitaciones de hoy, fuente a fuente y frente a
   lo normal, y qué correos salieron, cuáles fallaron y cuáles siguen en espera.
+- Ve cuándo corrió cada tarea automática y cómo acabó, cuál lleva demasiado sin
+  correr, y lanza una con confirmación. Ve si la API, la web y el MCP sirven el
+  último cambio integrado, y qué falla en la API y en el navegador.
+- Ve cuántos expedientes en plazo tienen ya su ficha y por qué fallan los demás, y
+  adelanta la lectura de uno.
+- Pega el identificador o el enlace de un expediente y ve qué ha pasado con él, con
+  el enlace a donde se decide cada cosa.
 
 ### CU-21 — Descubrir el producto en la web pública
 

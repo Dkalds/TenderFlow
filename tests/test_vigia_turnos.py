@@ -19,6 +19,7 @@ from db.informe_mensual import eventos_desde
 from scheduler import rescate_turnos, vigia_turnos
 from scheduler.rescate_turnos import umbrales_del_vigia
 from scheduler.vigia_turnos import VigiaTurnos
+from shared import github_actions
 
 _AHORA = datetime(2026, 12, 6, 8, 45, tzinfo=UTC)  # el turno de las 08:23, con su gracia vencida
 
@@ -180,7 +181,7 @@ def test_con_token_arranca_y_se_detiene(monkeypatch) -> None:
     ],
 )
 def test_con_que_credencial_entra_en_github(tmp_db, monkeypatch, github, app, esperado) -> None:
-    with patch.object(vigia_turnos, "token_de_instalacion", return_value="de-la-app") as pedir:
+    with patch.object(github_actions, "token_de_instalacion", return_value="de-la-app") as pedir:
         vigia = _arrancar(monkeypatch, **app)
         assert vigia is not None
         vigia.detener()

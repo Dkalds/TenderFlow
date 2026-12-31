@@ -19,6 +19,7 @@ from scheduler import healthcheck
 from scheduler.rescate_turnos import TURNOS
 from services.avisos_operador import DICCIONARIO, VIEJO_TRAS, agrupar_enviados, traducir
 from services.tamano_base import comparar
+from services.tareas_automaticas import TAREAS
 
 AHORA = datetime(2026, 12, 31, 12, tzinfo=UTC)
 
@@ -26,6 +27,7 @@ AHORA = datetime(2026, 12, 31, 12, tzinfo=UTC)
 #: que no esté aquí rompe el test: hay que decir qué códigos produce.
 _PREFIJOS = {
     "clave": ("auditoria", "auditoria_mcp"),
+    "origen": ("client_errors", "errores_api"),
     "resultado": tuple(healthcheck._ACCION_SCHEMA),
 }
 
@@ -77,6 +79,20 @@ def test_todo_codigo_del_healthcheck_tiene_su_explicacion():
 def test_ningun_texto_pide_una_cifra_que_su_codigo_no_trae():
     sin_nada = [c for c, trae in _emitidos().items() if not trae and "{" in DICCIONARIO[c].titulo]
     assert sin_nada == []
+
+
+def test_lo_que_se_lanza_desde_la_consola_no_manda_a_github():
+    flujos = Path(healthcheck.__file__).parents[1] / ".github" / "workflows"
+    en_github = {
+        (flujos / tarea.workflow).read_text(encoding="utf-8").splitlines()[0]: tarea.nombre
+        for tarea in TAREAS
+        if tarea.lanzable
+    }
+    for linea, nombre in en_github.items():
+        # «Scrape PLACSP diario (ATOM live feed + conectores)» se cita sin el paréntesis.
+        titulo = linea.removeprefix("name: ").partition(" (")[0]
+        citan = [c for c, e in DICCIONARIO.items() if f"«{titulo}»" in e.que_hacer]
+        assert titulo == nombre or citan == [], f"{citan}: en la consola es «{nombre}»"
 
 
 @pytest.mark.parametrize(

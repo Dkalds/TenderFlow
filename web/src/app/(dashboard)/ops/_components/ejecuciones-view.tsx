@@ -3,13 +3,14 @@
 /**
  * Ejecuciones — qué pasó con lo que corre solo.
  *
- * Tres bloques, de lo programado a lo que falló y espera a una persona: los
- * pasos del cierre post-ingesta, la cola de trabajo a demanda y la cola de
- * errores de la ingesta (que antes vivía en Administración, entre los usuarios
- * y las claves, y se anunciaba desde otros tres sitios).
+ * De lo programado a lo que falló y espera a una persona: las tareas automáticas,
+ * los pasos del cierre post-ingesta, la cola de trabajo a demanda, hasta dónde
+ * llega la lectura de los pliegos en plazo y la cola de errores de la ingesta (que
+ * antes vivía en Administración, entre los usuarios y las claves, y se anunciaba
+ * desde otros tres sitios).
  *
  * La guarda de administrador viaja con la vista (ver la nota en
- * `administracion-view.tsx`): las tres consultas son de `/admin/*`.
+ * `administracion-view.tsx`): todas las consultas son de `/admin/*`.
  */
 
 import { PanelError } from "@/components/console/panel";
@@ -18,6 +19,8 @@ import { AdminGuard } from "@/components/admin-guard";
 import { useEjecuciones } from "../_hooks/use-ejecuciones";
 import { DlqCard } from "./ejecuciones/dlq-card";
 import { PasosCard } from "./ejecuciones/pasos-card";
+import { PliegosCard } from "./ejecuciones/pliegos-card";
+import { TareasCard } from "./ejecuciones/tareas-card";
 import { TrabajosCard } from "./ejecuciones/trabajos-card";
 
 export default function EjecucionesView() {
@@ -35,6 +38,8 @@ function EjecucionesContent() {
     <div className="space-y-6">
       <h2 className="sr-only">Ejecuciones</h2>
 
+      <TareasCard />
+
       {/* Con la consulta caída no se pinta ninguna tabla: una tabla vacía
           afirmaría que no hay pasos, que es otra cosa. */}
       {error ? (
@@ -50,6 +55,8 @@ function EjecucionesContent() {
           <TrabajosCard resumen={data} />
         </>
       )}
+
+      <PliegosCard />
 
       <DlqCard />
     </div>
