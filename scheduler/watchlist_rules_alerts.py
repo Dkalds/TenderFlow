@@ -37,14 +37,11 @@ from db.repositories.watchlist_rules import (
 from observability import get_logger
 from scheduler.frecuencia_avisos import toca_avisar
 from scheduler.pipeline_pasos import _contar_error
-from services.watchlist_rules import WatchlistRule, matches_since
+from services.watchlist_rules import DIAS_PRIMERA_EVALUACION, WatchlistRule, matches_since
 from shared.dates import instante_utc
 from shared.types import JsonDict
 
 log = get_logger(__name__)
-
-# Ventana inicial cuando la regla nunca notifico.
-_LOOKBACK_DAYS = 30
 
 #: Días que la ventana de búsqueda retrocede sobre la última notificación.
 #:
@@ -96,7 +93,7 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
     """
     now = datetime.now(UTC)
     now_ts = now.isoformat()
-    default_since = (now - timedelta(days=_LOOKBACK_DAYS)).date().isoformat()
+    default_since = (now - timedelta(days=DIAS_PRIMERA_EVALUACION)).date().isoformat()
 
     rules = filas_de_reglas_a_evaluar()
     if not rules:

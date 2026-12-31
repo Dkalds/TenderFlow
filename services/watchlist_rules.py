@@ -32,6 +32,7 @@ from db.repositories.investigador import Ambito
 from db.repositories.licitaciones.filtros import Clausula, tecnologia_en_csv
 from db.repositories.watchlist_rules import (
     FilaRegla,
+    FilaReglaRecibida,
     ValoresRegla,
     actualizar_regla,
     borrar_regla,
@@ -50,6 +51,7 @@ from db.repositories.watchlist_rules import (
     matches_pendientes,
     pausar_reglas_de_usuario,
     plazo_vigente,
+    reglas_que_recibe,
 )
 from db.sql_fragments import (
     FOLD_TABLE,
@@ -94,6 +96,9 @@ MAX_CANDIDATAS_BANDA = 1000
 #: expedientes que nadie cerró en origen: el 2026-12-26 eran dos de cada tres
 #: de los abiertos sin plazo con tecnología, alguno publicado en 2018.
 DIAS_VIGENCIA_SIN_PLAZO = 365
+
+#: Días hacia atrás que mira la primera evaluación de una regla recién creada.
+DIAS_PRIMERA_EVALUACION = 30
 
 
 class WatchlistRule(BaseModel):
@@ -410,6 +415,18 @@ def list_rules(user_id: int, organization_id: int | None = None) -> list[Watchli
     """Reglas de un usuario, más recientes primero."""
     filas = filas_de_reglas(user_id, organization_id)
     return [_fila_a_regla(fila, user_id) for fila in filas]
+
+
+def reglas_recibidas(user_id: int) -> list[tuple[WatchlistRule, FilaReglaRecibida]]:
+    """Las reglas que avisan a esa persona, con la fila que dice desde cuándo.
+
+    En una regla del equipo la banda se mide con el perfil de su dueño, que es con
+    el que la evalúa el job.
+    """
+    return [
+        (_fila_a_regla(fila, user_id if fila["propia"] else None), fila)
+        for fila in reglas_que_recibe(user_id)
+    ]
 
 
 def update_rule(
@@ -830,6 +847,15 @@ class SemanaSerie(TypedDict):
     n: int
 
 
+#: Los criterios que admiten varios valores, con el campo que guarda la lista.
+_LISTA_DE = {
+    "cpv": "cpvs",
+    "ccaa": "ccaas",
+    "provincia": "provincias",
+    "tecnologia": "tecnologias",
+}
+
+
 def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
     nombres = {
         "keyword": "Texto",
@@ -846,11 +872,22 @@ def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
         "cierre_hasta": "Cierre hasta",
         "plazo_min_dias": "Margen mínimo (días)",
         "banda_min": "Banda mínima del Radar",
+        "excluir_organos": "Órganos excluidos",
+        "excluir_cpvs": "CPV excluidos",
+    }
+    varios = {
+        "cpv": rule.cpvs_efectivos,
+        "ccaa": rule.ccaas_efectivas,
+        "provincia": rule.provincias_efectivas,
+        "tecnologia": rule.tecnologias_efectivas,
+        "excluir_organos": rule.excluir_organos,
+        "excluir_cpvs": rule.excluir_cpvs,
     }
     return {
         campo: f"{nombre}: {valor}"
         for campo, nombre in nombres.items()
-        if (valor := getattr(rule, campo)) not in (None, "")
+        if (valor := ", ".join(varios[campo]) if campo in varios else getattr(rule, campo))
+        not in (None, "")
     }
 
 
@@ -859,7 +896,9 @@ def _al_publicarse(rule: WatchlistRule) -> dict[str, Clausula]:
     condiciones: dict[str, Clausula] = {}
     for campo in _criterios_con_nombre(rule):
         if campo not in {"banda_min", "plazo_min_dias"}:
-            criterio = WatchlistRule.model_validate({campo: getattr(rule, campo)})
+            criterio = WatchlistRule.model_validate(
+                {c: getattr(rule, c) for c in (campo, _LISTA_DE.get(campo, campo))}
+            )
             if clausulas := clausulas_criterios(criterio):
                 condiciones[campo] = and_(*clausulas)
     margen = margen_al_publicarse(rule.plazo_min_dias or 0)
@@ -982,7 +1021,7 @@ class RevisionOmitidas(BaseModel):
     media_semanal_simulada: float
 
 
-def _llegada_tardia(fila: JsonDict) -> bool | None:
+def llegada_tardia(fila: JsonDict) -> bool | None:
     llegada = instante_utc(fila["primera_extraccion"])
     cierre = fecha_de_plazo(fila["fecha_limite"])
     if llegada is None or cierre is None:
@@ -995,7 +1034,11 @@ def _llegada_tardia(fila: JsonDict) -> bool | None:
     return hoy_peninsular(llegada) > cierre
 
 
-def _exclusiones(regla: WatchlistRule, ids: list[str]) -> dict[str, tuple[JsonDict, list[str]]]:
+def exclusiones(regla: WatchlistRule, ids: list[str]) -> dict[str, tuple[JsonDict, list[str]]]:
+    """Por qué criterios la regla deja fuera cada expediente; lista vacía si casa.
+
+    Los duplicados y los que no existen no salen en el resultado.
+    """
     condiciones = _al_publicarse(regla)
     nombres = _criterios_con_nombre(regla)
     nombres.setdefault("plazo_min_dias", "Sin plazo válido al publicarse")
@@ -1033,8 +1076,8 @@ def revisar_omitidas(
         adjudicaciones.setdefault(adj["licitacion_id"], adj)
     ids = list(adjudicaciones)
     mismas = clave_predicado_regla(guardada) == clave_predicado_regla(propuesta)
-    actual = _exclusiones(guardada, ids) if ids else {}
-    simulada = actual if mismas or not ids else _exclusiones(propuesta, ids)
+    actual = exclusiones(guardada, ids) if ids else {}
+    simulada = actual if mismas or not ids else exclusiones(propuesta, ids)
     media_actual = media_simulada
     if not mismas:
         media_actual = sum(s["n"] for s in serie_semanal(guardada)) / SEMANAS_PREVIEW
@@ -1045,7 +1088,7 @@ def revisar_omitidas(
             continue
         fila, motivos = actual[lic]
         _, nuevos = simulada[lic]
-        tarde = _llegada_tardia(fila)
+        tarde = llegada_tardia(fila)
         if not motivos and tarde is not True:
             perdidas += bool(nuevos)
             continue
@@ -1101,10 +1144,12 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
     """
     return (
         rule.keyword.lower() if rule.keyword else None,
-        rule.cpv,
+        rule.cpvs_efectivos,
         rule.min_importe,
-        rule.ccaa,
-        rule.tecnologia,
+        rule.ccaas_efectivas,
+        rule.tecnologias_efectivas,
+        tuple(rule.excluir_organos),
+        tuple(rule.excluir_cpvs),
         rule.organo_norm,
         rule.procedimiento.strip() if rule.procedimiento else None,
         rule.tipo_contrato,
@@ -1112,7 +1157,7 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
         (rule.organization_id, rule.usuario_radar) if rule.banda_min else None,
         rule.plazo_min_dias,
         rule.max_importe,
-        rule.provincia,
+        rule.provincias_efectivas,
         rule.cierre_desde,
         rule.cierre_hasta,
     )

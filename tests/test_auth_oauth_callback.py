@@ -90,6 +90,7 @@ def pasos(monkeypatch) -> MagicMock:
     monkeypatch.setattr(auth_routes, "_sync_oauth_admin", doble.admin)
     monkeypatch.setattr(auth_routes, "_activar_invitaciones", doble.invitaciones)
     monkeypatch.setattr(auth_routes, "log_access", doble.acceso)
+    monkeypatch.setattr(auth_routes, "get_users_by_email_ci", lambda *_a, **_kw: [])
     monkeypatch.setattr("db.totp.is_totp_required", doble.mfa)
     monkeypatch.setattr(auth_routes, "_set_session_cookie", doble.sesion)
     monkeypatch.setattr(auth_routes, "run_db", run_inline)
@@ -144,6 +145,15 @@ def test_callback_success_sets_telemetry_cookie_only_without_mfa(monkeypatch, pa
 def test_callback_sin_acceso_redirige_sin_crear_usuario_ni_sesion(monkeypatch, pasos):
     monkeypatch.setattr(auth_routes, "_oauth_access_allowed", AsyncMock(return_value=False))
     _afirma_denegado(_entrar(monkeypatch, "nadie@example.test"), pasos)
+
+
+def test_si_el_rechazo_no_se_puede_auditar_el_callback_redirige_igual(monkeypatch, pasos):
+    monkeypatch.setattr(auth_routes, "_oauth_access_allowed", AsyncMock(return_value=False))
+    caida = MagicMock(side_effect=RuntimeError("database unavailable"))
+    monkeypatch.setattr(auth_routes, "get_users_by_email_ci", caida)
+
+    _afirma_denegado(_entrar(monkeypatch, "nadie@example.test"), pasos)
+    caida.assert_called_once()
 
 
 def test_callback_con_la_tabla_de_concesiones_caida_no_deja_entrar(monkeypatch, pasos):

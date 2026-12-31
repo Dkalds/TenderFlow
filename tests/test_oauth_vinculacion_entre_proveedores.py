@@ -9,10 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import Response
 
+from api.routes.auth import oauth as auth_routes
+from db.repositories.audit import AuditRepository
 from db.users import (
     CuentaDeOtroProveedorError,
     CuentaDesactivadaError,
@@ -110,6 +113,45 @@ def test_el_correo_sale_de_email_y_no_de_preferred_username(entra):
     assert resultado.headers["location"].endswith("/resumen")
     assert _identidad()[1] is None
     assert _identidad("otra@empresa.test")[1] == "microsoft"
+
+
+# ── El rechazo queda en el rastro de la cuenta ──────────────────────────────
+
+
+def _rechazos(user_id: int) -> list[tuple[str | None, str | None]]:
+    filas = AuditRepository().fallos_de_entrada(user_id, limit=5)
+    return [(f["motivo"], f["proveedor"]) for f in filas]
+
+
+def test_entrar_sin_acceso_se_audita_en_la_cuenta_que_existe(entra, monkeypatch, db):
+    uid = create_user(email="Persona@Empresa.test", password_hash=_HASH_LOCAL)
+    monkeypatch.setattr(auth_routes, "_oauth_access_allowed", AsyncMock(return_value=False))
+
+    assert entra().headers["location"].endswith("/login?error=email_not_allowed")
+
+    assert _rechazos(uid) == [("email_not_allowed", "microsoft")]
+    with db.connect_read() as c:
+        detalles = c.execute("SELECT detail FROM audit_log").fetchall()
+    assert CORREO not in str(detalles).lower()
+
+
+def test_un_correo_sin_cuenta_no_escribe_en_la_auditoria(entra, monkeypatch, db):
+    """Sin esto cualquiera con una cuenta de Google podría llenar la tabla."""
+    monkeypatch.setattr(auth_routes, "_oauth_access_allowed", AsyncMock(return_value=False))
+
+    assert entra().headers["location"].endswith("/login?error=email_not_allowed")
+
+    with db.connect_read() as c:
+        assert c.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == 0
+
+
+def test_entrar_en_una_cuenta_desactivada_se_audita(entra):
+    uid = _cuenta_local()
+    deactivate_user(uid)
+
+    assert entra().headers["location"].endswith("/login?error=account_deactivated")
+
+    assert _rechazos(uid) == [("account_deactivated", "microsoft")]
 
 
 # ── La vinculación en `db/users.py` ─────────────────────────────────────────

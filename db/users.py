@@ -375,13 +375,19 @@ def set_admin_by_email(email: str, *, is_admin: bool) -> None:
 
 
 def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[UsuarioListado]:
-    """Devuelve todos los usuarios registrados con su último acceso."""
+    """Devuelve todos los usuarios registrados con su último uso.
+
+    El último uso es lo más reciente entre el inicio de sesión y la última
+    petición de una sesión: esta se renueva sin volver a entrar y dura semanas.
+    """
     with connect_read() as c:
         where = "" if include_deactivated else "WHERE u.deactivated_at IS NULL "
         cur = c.execute(
             "SELECT u.id, u.email, u.display_name, u.oauth_provider, u.is_admin, "
             "       u.created_at, u.deactivated_at, "
-            "       MAX(a.logged_in_at) AS last_access, "
+            "       GREATEST(MAX(a.logged_in_at), "
+            "                (SELECT MAX(se.last_seen_at) FROM sessions se "
+            "                  WHERE se.user_id = u.id)) AS last_access, "
             # La misma clave que `db.email_supresion.hash_de_email`.
             "       (SELECT s.motivo FROM email_supresiones s WHERE s.email_hash = "
             "        encode(sha256(convert_to(lower(btrim(u.email)), 'UTF8')), 'hex')) "
@@ -395,6 +401,17 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[U
             (limit,),
         )
         return typed_rows(UsuarioListado, rows_to_dicts(cur))
+
+
+def ultimo_uso(user_id: int) -> str | None:
+    """El ``last_access`` de :func:`list_users`, para una sola persona."""
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT GREATEST((SELECT MAX(logged_in_at) FROM access_log WHERE user_id = %s), "
+            "                (SELECT MAX(last_seen_at) FROM sessions WHERE user_id = %s))",
+            (user_id, user_id),
+        ).fetchone()
+    return fila[0] if fila else None
 
 
 def deactivate_user(user_id: int) -> None:

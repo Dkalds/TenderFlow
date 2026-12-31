@@ -26,6 +26,11 @@ EOF
 
 ## Levantar uno
 
+El de login por cuenta, y el de los códigos de la verificación en dos pasos, se quitan
+desde la ficha de la persona: `/ops` › Accesos y claves › Usuarios › «Ver ficha» ›
+«Quitar el bloqueo». El de IP y correo no se puede quitar desde ahí: se espera, o se
+borra su clave como abajo.
+
 Las claves son `<cubo>:<hash>`. El login usa dos cubos: `login_fail` (IP y correo) y
 `login_fail_cuenta` (solo el correo; pasados 20 fallos exige una pausa de hasta 2 min
 entre intentos, `api/routes/auth/login.py::_pausa_por_cuenta`). El hash del segundo

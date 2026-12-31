@@ -102,6 +102,15 @@ USER_ADMIN_CHANGED: Final = "user.admin_changed"
 USER_DEACTIVATE: Final = "user.deactivate"
 USER_REACTIVATE: Final = "user.reactivate"
 USER_ANONYMIZE: Final = "user.anonymize"
+#: Un administrador abrió la ficha de una persona, o preguntó por qué no se le
+#: avisó de un expediente. También queda la consulta, no solo lo que se cambia.
+USER_VIEWED: Final = "user.viewed"
+#: El enlace para poner contraseña mandado por un administrador. El detalle dice
+#: si el correo salió; nunca el enlace ni la dirección.
+USER_PASSWORD_LINK_SENT: Final = "user.password_link_sent"  # noqa: S105 — nombre de evento
+USER_SESSIONS_REVOKED: Final = "user.sessions_revoked"
+USER_LOGIN_UNLOCKED: Final = "user.login_unlocked"
+USER_TOTP_REMOVED: Final = "user.totp_removed"
 
 # ── acceso — solicitudes de acceso y concesiones OAuth ─────────────────────
 SOLICITUD_ACCESO_ESTADO: Final = "solicitud_acceso.estado"
@@ -211,7 +220,19 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
     "api_key": frozenset({API_KEY_CREATED, API_KEY_ROTATED, API_KEY_REVOKED}),
     "export": frozenset({EXPORT_DOWNLOADED, EXPORT_CALENDAR_LINK_CREATED}),
     "gdpr": frozenset({GDPR_EXPORT, GDPR_DELETE}),
-    "user": frozenset({USER_ADMIN_CHANGED, USER_DEACTIVATE, USER_REACTIVATE, USER_ANONYMIZE}),
+    "user": frozenset(
+        {
+            USER_ADMIN_CHANGED,
+            USER_DEACTIVATE,
+            USER_REACTIVATE,
+            USER_ANONYMIZE,
+            USER_VIEWED,
+            USER_PASSWORD_LINK_SENT,
+            USER_SESSIONS_REVOKED,
+            USER_LOGIN_UNLOCKED,
+            USER_TOTP_REMOVED,
+        }
+    ),
     "acceso": frozenset({SOLICITUD_ACCESO_ESTADO, ACCESS_GRANT_GRANTED, ACCESS_GRANT_REVOKED}),
     "email": frozenset({EMAIL_SUPPRESSED, EMAIL_SUPPRESSION_LIFTED}),
     "webhook": frozenset(

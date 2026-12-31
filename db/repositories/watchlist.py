@@ -19,6 +19,16 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 
+class ResumenDeUnDia(TypedDict):
+    """Lo que se encoló un día para el correo agrupado de una persona."""
+
+    dia: str
+    frecuencia: str
+    expedientes: int
+    #: De esos, los que siguen sin salir.
+    pendientes: int
+
+
 class PlazoLicitacion(TypedDict):
     """Fechas de una licitación seguida, para los recordatorios de plazo."""
 
@@ -300,6 +310,33 @@ class WatchlistRepository:
                 (inmediatas, semanales, diarias),
             ).fetchone()[0]
         return total
+
+    def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
+        """Avisos agrupados en correo de esa persona, por día en que se encolaron.
+
+        ``desde`` no recorta lo que sigue sin salir: un aviso atascado interesa
+        más cuanto más viejo es.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT LEFT(matched_at, 10) AS dia, frequency AS frecuencia, "
+                "       COUNT(*)::int AS expedientes, "
+                "       COUNT(*) FILTER (WHERE sent = 0)::int AS pendientes "
+                f"FROM pending_digests WHERE {_IDENT} AND (sent = 0 OR matched_at >= %s) "
+                "GROUP BY 1, 2 ORDER BY 1 DESC, 2",
+                (user_id, user_id, desde),
+            )
+            return typed_rows(ResumenDeUnDia, rows_to_dicts(cur))
+
+    def correo_del_expediente(self, user_id: int, licitacion_id: str) -> dict[int, bool]:
+        """Regla → si su correo sobre ese expediente ya no espera en la cola."""
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT entry_id, sent = 1 FROM pending_digests "
+                f"WHERE {_IDENT} AND licitacion_id = %s AND entry_id > 0",
+                (user_id, user_id, licitacion_id),
+            ).fetchall()
+        return {int(regla): bool(salio) for regla, salio in filas}
 
     def mark_digests_sent(self, digest_ids: list[int]) -> None:
         """Marca los digests como enviados."""
