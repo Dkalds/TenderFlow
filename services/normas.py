@@ -12,11 +12,17 @@ si las fichas empiezan a traer otras unidas a una de estas.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from itertools import pairwise
 from typing import NamedTuple
 
 from shared.normalization import fold_text
+
+#: El alcance compara cada requisito de 400 pliegos con todo lo declarado: el mismo
+#: texto vuelve miles de veces. Caben los de una organización.
+_TEXTOS = 4096
+plegar = lru_cache(maxsize=_TEXTOS)(fold_text)
 
 ENS = "ENS"
 NIVELES_ENS: dict[int, str] = {1: "básica", 2: "media", 3: "alta"}
@@ -100,6 +106,7 @@ def _categoria_que_basta(texto: str) -> int | None:
     return (min if eligen else max)(niveles_ens(texto))
 
 
+@lru_cache(maxsize=_TEXTOS)
 def _citas(texto: str) -> list[tuple[int, int, str]]:
     """Dónde empieza y acaba cada norma de un texto ya plegado, y su clave."""
     return sorted(
@@ -118,7 +125,8 @@ def _citas(texto: str) -> list[tuple[int, int, str]]:
     )
 
 
-def _en_vez_de(texto: str) -> dict[str, set[str]]:
+@lru_cache(maxsize=_TEXTOS)
+def _en_vez_de(texto: str) -> Mapping[str, set[str]]:
     """Cada norma que pide un texto ya plegado, con las que valen en su lugar.
 
     Solo aparta EMAS, UNE y PECAL («ISO 14001 o EMAS»): entre dos ISO decide ``basta_una``.
@@ -136,13 +144,14 @@ def _en_vez_de(texto: str) -> dict[str, set[str]]:
     return pide
 
 
-def normas_de(nombre: str) -> list[Norma]:
+@lru_cache(maxsize=_TEXTOS)
+def normas_de(nombre: str) -> tuple[Norma, ...]:
     """Las normas que pide ``nombre``, sin repetir y en su orden."""
-    texto = fold_text(nombre)
-    return [
+    texto = plegar(nombre)
+    return tuple(
         Norma(clave, _categoria_que_basta(texto) if clave == ENS else None)
         for clave in _en_vez_de(texto)
-    ]
+    )
 
 
 def norma_de(nombre: str) -> Norma | None:
@@ -158,7 +167,7 @@ def basta_una(exigida: str) -> bool | None:
     comas («ISO 9001, 14001 o EMAS») o «ISO 9001 y 14001 o ENS» se leen de dos maneras.
     El sí hace cumplir con una sola: solo se da si se entiende el requisito entero.
     """
-    texto = fold_text(exigida).replace("y/o", "o").replace("seguridad (ens)", "seguridad")
+    texto = plegar(exigida).replace("y/o", "o").replace("seguridad (ens)", "seguridad")
     una_de = _UNA_DE_RE.search(texto)
     for inicio, fin, _ in reversed(_citas(texto)):
         texto = f"{texto[:inicio]} N {texto[fin:]}"
@@ -183,11 +192,11 @@ def sin_acreditar(exigida: str, declaradas: Iterable[str]) -> list[Norma]:
     elegir, con una no falta ninguna.
     """
     pide = normas_de(exigida)
-    en_vez = _en_vez_de(fold_text(exigida))
+    en_vez = _en_vez_de(plegar(exigida))
     tiene: dict[str, int] = {}
     for declarada in declaradas:
         niveles = {norma.clave: norma.nivel or 0 for norma in normas_de(declarada)}
-        for _, _, clave in _citas(fold_text(declarada)):
+        for _, _, clave in _citas(plegar(declarada)):
             tiene[clave] = max(tiene.get(clave, 0), niveles.get(clave, 0))
     faltan = [
         norma
@@ -204,7 +213,7 @@ def categoria_en_duda(exigida: str, declaradas: list[str]) -> bool:
 
     «ENS nivel medio en el lote 1 y nivel alto en el lote 2».
     """
-    menor = min(niveles_ens(fold_text(exigida)), default=0)
+    menor = min(niveles_ens(plegar(exigida)), default=0)
     return any(norma.clave == ENS for norma in sin_acreditar(exigida, declaradas)) and any(
         suya.clave == ENS and (suya.nivel or 0) >= menor > 0
         for declarada in declaradas

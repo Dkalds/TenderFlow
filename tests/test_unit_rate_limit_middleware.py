@@ -191,6 +191,8 @@ def test_direcciones_ipv6_de_un_mismo_64_comparten_cubo(limitador: _Limitador) -
         ("/api/v1/licitaciones/123/guion", 10),
         ("/api/v1/licitaciones/123/ficha-pliego/estado", None),
         ("/api/v1/licitaciones/123/guion.pdf", None),
+        ("/api/v1/organizations/7/alcance", 20),
+        ("/api/v1/organizations/7/capabilities", None),
     ],
 )
 def test_que_rutas_son_pesadas(ruta: str, tope: int | None) -> None:

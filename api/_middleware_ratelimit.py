@@ -51,6 +51,9 @@ _HEAVY_ENDPOINT_PATTERNS: tuple[tuple[re.Pattern[str], int], ...] = (
     # así que comparte su tope en vez del default: dejarlo en 120/min convertía
     # el límite de /ask en decorativo (misma capacidad, ruta distinta).
     (re.compile(r"^/api/v1/licitaciones/.+/resumen$"), 10),
+    # El alcance contrasta hasta 400 pliegos con todo lo declarado, en uno de los dos
+    # hilos de CPU que comparten todas las organizaciones.
+    (re.compile(r"^/api/v1/organizations/[^/]+/alcance$"), 20),
     # /models/{name}/activate/{version}
     (re.compile(r"^/api/v1/models/[^/]+/activate/[^/]+$"), 10),
 )
