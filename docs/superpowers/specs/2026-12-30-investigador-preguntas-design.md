@@ -124,6 +124,10 @@ Reglas fijas:
   fecha y los vocabularios. Si la ficha y las frases no coinciden, manda la ficha:
   quien quitó «Defensa» no la recupera al preguntar «¿y solo en Madrid?». Ningún
   texto de pliegos o anuncios entra en este paso.
+- **El código corrige lo que la IA rellena mal a ratos**, mirando la frase: un lugar puesto
+  de organismo («Andalucía»), y lo que nadie ha pedido (fechas, desglose por años, un
+  recuento o una suma en vez del listado, solo las abiertas). Lo que ya estaba en pantalla
+  se respeta. Va por palabras: ante la duda se deja lo que dijo la IA.
 - **Una pregunta completa empieza de cero.** «Proyectos SAP de prestaciones
   sociales» tras «SAP en defensa» no es SAP en defensa: a la IA le llega sola, sin
   ficha ni frases anteriores. Lo decide el código por cómo empieza y qué nombra la

@@ -37,7 +37,7 @@ class ObservabilidadSettings(EntornoSettings):
     VIGIA_TURNOS_APP_ID: str = ""
     VIGIA_TURNOS_APP_PRIVATE_KEY: SecretStr = SecretStr("")
     VIGIA_TURNOS_GITHUB_TOKEN: SecretStr = SecretStr("")
-    VIGIA_TURNOS_REPO: str = "Dkalds/TenderFlow"
+    VIGIA_TURNOS_REPO: str = "Dkalds/Outvey"
     VIGIA_TURNOS_MINUTOS: int = 12
     # Simulacro mensual (scripts/simulacro_restauracion.py): token de la Management
     # API de Supabase, para mirar si sus copias existen y son recientes. Opcional.

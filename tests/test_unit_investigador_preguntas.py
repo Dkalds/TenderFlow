@@ -157,7 +157,7 @@ def test_la_ia_rellena_la_ficha(ia: _Ia) -> None:
 def test_lo_que_sale_mal_se_repite_razonando(ia: _Ia, mala: Eleccion | Exception) -> None:
     ia.eligira = mala
     ia.razonando = Eleccion("buscar", {"salida": "suma_adjudicado"})
-    t = _traducir()
+    t = _traducir("cuánto se ha adjudicado")
     assert t.ficha == Ficha(salida="suma_adjudicado")
     assert ia.razonar == [False, True]
     assert ia.topes == [4, None]
@@ -166,9 +166,18 @@ def test_lo_que_sale_mal_se_repite_razonando(ia: _Ia, mala: Eleccion | Exception
 
 def test_unas_comillas_de_mas_no_invalidan_la_ficha(ia: _Ia) -> None:
     ia.eligira = Eleccion("buscar", {"tecnologias": '["SAP"]', "salida": '"recuento"'})
-    assert _traducir().ficha == Ficha(tecnologias=("SAP",), salida="recuento")
+    assert _traducir("cuántos de SAP").ficha == Ficha(tecnologias=("SAP",), salida="recuento")
     assert ia.razonar == [False]
     ia.eligira = Eleccion("buscar", {"salida": '"recuento'})
+    assert _traducir("otra pregunta").salida == "palabras"
+
+
+def test_una_lista_sin_comillas_vale_si_es_de_uno(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"organos": "[Junta de Andalucía]", "tecnologias": "[SAP]"})
+    assert _traducir().ficha == Ficha(organos=("Junta de Andalucía",), tecnologias=("SAP",))
+    assert ia.razonar == [False]
+    # Con comas no se sabe si es un nombre o son dos.
+    ia.eligira = Eleccion("buscar", {"organos": "[Consejería de Ciencia, Innovación]"})
     assert _traducir("otra pregunta").salida == "palabras"
 
 
@@ -343,6 +352,192 @@ _ABIERTAS_2026: dict[str, object] = {
 def test_publicada_no_quiere_decir_abierta(ia: _Ia, frase: str) -> None:
     ia.eligira = Eleccion("buscar", _ABIERTAS_2026)
     assert _traducir(frase).ficha == Ficha(tecnologias=("SAP",), publicada_desde=date(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    ("frase", "dicho", "queda"),
+    [
+        ("licitaciones de Andalucía", {"organos": ["Andalucía"]}, {"ccaa": ("Andalucía",)}),
+        ("licitaciones en sevilla", {"organos": ["sevilla"]}, {"provincia": ("Sevilla",)}),
+        ("licitaciones en Vizcaya", {"organos": ["Vizcaya"]}, {"provincia": ("Bizkaia",)}),
+        (
+            "contratos del INTA en Madrid",
+            {"organos": ["INTA", "Madrid"], "ccaa": ["Madrid"]},
+            {"organos": ("INTA",), "ccaa": ("Madrid",)},
+        ),
+        (
+            "licitaciones de la Junta de Andalucía",
+            {"organos": ["Junta de Andalucía"]},
+            {"organos": ("Junta de Andalucía",)},
+        ),
+    ],
+)
+def test_un_lugar_no_es_un_organismo(
+    ia: _Ia, frase: str, dicho: dict[str, object], queda: dict[str, Any]
+) -> None:
+    ia.eligira = Eleccion("buscar", dicho)
+    assert _traducir(frase).ficha == Ficha(**queda)
+
+
+_ESTE_ANIO = {"adjudicada_desde": "2026-01-01", "adjudicada_hasta": "2026-12-30"}
+
+
+@pytest.mark.parametrize(
+    ("frase", "dicho"),
+    [
+        ("baja media de los contratos de SAP en defensa", {"salida": "baja_media", **_ESTE_ANIO}),
+        ("cuánto se ha licitado en 2026", {"salida": "suma_presupuesto", "por_anio": True}),
+        ("contratos de SAP con más de un 40 % de baja", {"baja_min": 40, "salida": "recuento"}),
+        ("qué ha ganado Accenture", {"empresas": ["Accenture"], "salida": "suma_adjudicado"}),
+    ],
+)
+def test_se_quita_lo_que_la_ia_pone_sin_que_se_pida(
+    ia: _Ia, frase: str, dicho: dict[str, object]
+) -> None:
+    ia.eligira = Eleccion("buscar", dicho)
+    inventado = {*_ESTE_ANIO, "por_anio"} | (set() if "cuánto" in frase else {"salida"})
+    if dicho["salida"] == "baja_media":
+        inventado -= {"salida"}
+    assert _traducir(frase).ficha == Ficha.model_validate(
+        {k: v for k, v in dicho.items() if k not in inventado}
+    )
+
+
+@pytest.mark.parametrize(
+    ("frase", "dicho"),
+    [
+        ("baja media en ciberseguridad este año", {"salida": "baja_media", **_ESTE_ANIO}),
+        ("contratos adjudicados desde enero", _ESTE_ANIO),
+        ("los últimos contratos de SAP", _ESTE_ANIO),
+        ("contratos de SAP que vencen", {"vence_desde": "2026-12-30"}),
+        ("contratos de SAP en vigor", {"vence_desde": "2026-12-30"}),
+        ("cuántos contratos de SAP hay en vigor", {"salida": "recuento", "vence_desde": HOY}),
+        ("cuántos contratos expiran en breve", {"salida": "recuento", "vence_hasta": HOY}),
+        ("cuánto se gastó en el Q1", {"salida": "suma_adjudicado", **_ESTE_ANIO}),
+        ("¿en qué año se gastó más en SAP?", {"salida": "suma_adjudicado", "por_anio": True}),
+        ("¿ha subido el gasto en SAP?", {"salida": "suma_adjudicado", "por_anio": True}),
+        ("cómo ha cambiado el gasto", {"salida": "suma_adjudicado", "por_anio": True}),
+        ("nº de contratos de SAP", {"salida": "recuento"}),
+        ("coste de los contratos de SAP", {"salida": "suma_adjudicado"}),
+        ("qué se ha pagado a Indra", {"salida": "suma_adjudicado"}),
+        ("evolución de lo gastado en SAP", {"salida": "suma_adjudicado", "por_anio": True}),
+        ("cuánto se licitó en 2025 y en 2026", {"salida": "suma_presupuesto", "por_anio": True}),
+        ("cuánto se licitó cada año", {"salida": "suma_presupuesto", "por_anio": True}),
+        ("número de contratos de SAP", {"salida": "recuento"}),
+        ("gasto de Renfe en SAP", {"salida": "suma_adjudicado"}),
+        ("importe licitado de SAP", {"salida": "suma_presupuesto"}),
+        ("¿cuántos contratos de SAP hay?", {"salida": "recuento"}),
+    ],
+)
+def test_lo_que_se_pide_se_queda(ia: _Ia, frase: str, dicho: dict[str, object]) -> None:
+    ia.eligira = Eleccion("buscar", dicho)
+    assert _traducir(frase).ficha == Ficha.model_validate(dicho)
+
+
+def test_lo_que_ya_estaba_en_pantalla_o_en_las_frases_se_queda(ia: _Ia) -> None:
+    dicho = {"salida": "recuento", "por_anio": True, "tecnologias": ["SAP"], **_ESTE_ANIO}
+    ia.eligira = Eleccion("buscar", dicho)
+    vigente = Ficha.model_validate(dicho)
+    assert _traducir("¿y en Madrid?", ficha=vigente).ficha == vigente
+    anteriores = ("cuántos contratos de SAP se adjudicaron cada año",)
+    assert _traducir("¿y en Sevilla?", anteriores=anteriores).ficha == vigente
+
+
+@pytest.mark.parametrize(
+    ("frase", "quedan"),
+    [
+        ("¿y de Oracle?", ("ORACLE",)),
+        ("¿y de SAP y Oracle?", ("ORACLE", "SAP")),
+        ("añade Oracle", ("ORACLE", "SAP")),
+        ("o de Oracle", ("ORACLE", "SAP")),
+        ("¿y comparado con Oracle?", ("ORACLE", "SAP")),
+    ],
+)
+def test_otra_tecnologia_sustituye_a_la_de_la_pantalla(
+    ia: _Ia, frase: str, quedan: tuple[str, ...]
+) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["ORACLE", "SAP"], "sector": "defensa"})
+    vigente = Ficha(tecnologias=("SAP",), sector="defensa")
+    assert _traducir(frase, ficha=vigente).ficha == Ficha(tecnologias=quedan, sector="defensa")
+
+
+def test_la_tecnologia_que_se_nombra_por_su_marca_se_queda(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["MICROSOFT", "ORACLE"]})
+    ficha = _traducir("¿y Azure y Oracle?", ficha=Ficha(tecnologias=("MICROSOFT",))).ficha
+    assert ficha == Ficha(tecnologias=("MICROSOFT", "ORACLE"))
+
+
+@pytest.mark.parametrize(
+    "ahora",
+    [
+        {"publicada_desde": "2026-01-01", "publicada_hasta": "2026-12-30"},
+        {"adjudicada_desde": "2026-01-01", "adjudicada_hasta": "2026-12-31"},
+    ],
+)
+def test_las_fechas_de_la_pantalla_no_cambian_si_no_se_habla_de_ellas(
+    ia: _Ia, ahora: dict[str, object]
+) -> None:
+    vigente = Ficha.model_validate({"salida": "recuento", **_ESTE_ANIO})
+    ia.eligira = Eleccion("buscar", {"salida": "recuento", "ccaa": ["Madrid"], **ahora})
+    ficha = _traducir("¿y en Madrid?", ficha=vigente).ficha
+    assert ficha == vigente.model_copy(update={"ccaa": ("Madrid",)})
+    ia.eligira = Eleccion("buscar", {"salida": "recuento"})
+    assert _traducir("quita las fechas", ficha=vigente).ficha == Ficha(salida="recuento")
+
+
+def test_de_una_cifra_se_pasa_a_otra(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"salida": "suma_presupuesto"})
+    vigente = Ficha(salida="suma_adjudicado")
+    assert _traducir("¿y lo licitado?", ficha=vigente).ficha == Ficha(salida="suma_presupuesto")
+
+
+def test_las_abiertas_de_las_frases_anteriores_siguen_abiertas(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"salida": "recuento", "situacion": "admite_ofertas"})
+    t = _traducir("¿y cuántas son en Madrid?", anteriores=("licitaciones de SAP abiertas",))
+    assert t.ficha == Ficha(salida="recuento", situacion="admite_ofertas")
+
+
+@pytest.mark.parametrize("lista", ["['INTA']", "[INTA; ADIF]", "[INTA y ADIF]"])
+def test_una_lista_que_no_se_entiende_se_repite(ia: _Ia, lista: str) -> None:
+    ia.eligira = Eleccion("buscar", {"organos": lista})
+    assert _traducir().salida == "palabras"
+    assert len(ia.llamadas) == 2
+
+
+@pytest.mark.parametrize(
+    ("frase", "situacion"),
+    [
+        ("cuántos contratos de SAP hay en Asturias", None),
+        ("cuántas licitaciones de SAP hay abiertas", "admite_ofertas"),
+        ("cuántas licitaciones de SAP hay en curso", "admite_ofertas"),
+        ("cuántas licitaciones de SAP hay en marcha", "admite_ofertas"),
+        ("cuántos concursos abiertos hay", "admite_ofertas"),
+        ("cuántas oportunidades de SAP hay", "admite_ofertas"),
+    ],
+)
+def test_un_recuento_no_es_solo_de_las_abiertas(ia: _Ia, frase: str, situacion: Any) -> None:
+    ia.eligira = Eleccion("buscar", {"salida": "recuento", "situacion": "admite_ofertas"})
+    assert _traducir(frase).ficha == Ficha(salida="recuento", situacion=situacion)
+
+
+def test_las_anuladas_se_fechan_por_su_publicacion(ia: _Ia) -> None:
+    """No tienen fecha de adjudicación: con ese filtro no saldría ninguna."""
+    ia.eligira = Eleccion("buscar", {"situacion": "anulada", **_ESTE_ANIO})
+    assert _traducir("licitaciones anuladas en 2026").ficha == Ficha(
+        situacion="anulada",
+        publicada_desde=date(2026, 1, 1),
+        publicada_hasta=date(2026, 12, 30),
+    )
+    ia.eligira = Eleccion("buscar", {"situacion": "anulada", "salida": "recuento", **_ESTE_ANIO})
+    sin_fecha = Ficha(situacion="anulada", salida="recuento")
+    assert _traducir("cuántas licitaciones anuladas de SAP hay").ficha == sin_fecha
+
+
+def test_una_respuesta_con_etiquetas_se_repite_razonando(ia: _Ia) -> None:
+    """Medido: la lista salió como ``<array>`` y por el camino se perdió la fecha."""
+    ia.eligira = Eleccion("buscar", {"organos": ["<array>\n<item>INTA\n</item>"]})
+    assert _traducir("licitaciones del INTA").salida == "palabras"
+    assert len(ia.llamadas) == 2
 
 
 @pytest.mark.parametrize(

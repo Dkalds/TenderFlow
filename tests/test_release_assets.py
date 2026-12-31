@@ -12,7 +12,7 @@ import requests
 from shared import release_assets
 from shared.ssrf import ResolucionRechazada
 
-_REPO = "Dkalds/TenderFlow"
+_REPO = "Dkalds/Outvey"
 _CDN = "https://release-assets.githubusercontent.com/repos/1/2?token=abc"
 _API = f"https://api.github.com/repos/{_REPO}/releases"
 _URL_TAG = f"{_API}/tags/{release_assets.ML_MODELS_RELEASE_TAG}"
@@ -113,7 +113,7 @@ def test_respuesta_200_directa_tambien_vale(tmp_path) -> None:
 
 @pytest.mark.parametrize(
     "repo",
-    ["Dkalds/TenderFlow?redirect=https://internal.example", "Dkalds/Tender/Flow", "sin-barra"],
+    ["Dkalds/Outvey?redirect=https://internal.example", "Dkalds/Tender/Flow", "sin-barra"],
 )
 def test_repositorio_invalido_no_sale_a_la_red(repo: str, tmp_path) -> None:
     """El repo no puede inyectar rutas ni query en la URL de la GitHub API."""

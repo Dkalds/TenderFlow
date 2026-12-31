@@ -336,7 +336,7 @@ app = FastAPI(
     ],
     contact={
         "name": "Outvey maintainers",
-        "url": "https://github.com/Dkalds/TenderFlow",
+        "url": "https://github.com/Dkalds/Outvey",
     },
     license_info={"name": "MIT"},
     lifespan=lifespan,

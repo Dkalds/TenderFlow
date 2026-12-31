@@ -62,8 +62,8 @@ Node 26 para `web/` (la versión de CI y de `docker/Dockerfile.web`; el repo no
 la fija con `engines`) y Docker para Postgres.
 
 ```bash
-git clone https://github.com/Dkalds/TenderFlow.git
-cd TenderFlow
+git clone https://github.com/Dkalds/Outvey.git
+cd Outvey
 python -m venv .venv
 source .venv/bin/activate           # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt  # trae también lo de producción, como en CI
@@ -256,7 +256,7 @@ graph LR
     API --> Verif["healthcheck · alineación<br/>de schema · smoke"]
     Verif -->|"si pasa"| MCP["Render<br/>tenderflow-mcp"]
     Verif -->|"si falla"| Volver["vuelve al commit<br/>anterior y avisa"]
-    Master -->|"integración Git de Vercel: construye"| Web["Vercel<br/>web"]
+    Entrega -->|"si web/ cambió, pide construirla"| Web["Vercel<br/>web"]
     Verif -->|"si pasa, publica"| Web
     Push -.->|"solo ramas preview/…"| Web
 ```
@@ -275,12 +275,13 @@ graph LR
   avisa si el schema de producción va por detrás del head.
 - **La observabilidad sí se redespliega sola**: su configuración va horneada en
   la imagen, y una regla de alerta editada solo llega con un build nuevo.
-- **La web espera a la API**: Vercel la construye con cada push a `master` y la publica
-  cuando el commit lleva el estado «API lista para la web», que escribe la entrega
-  ([ADR-042](docs/adr/ADR-042-entrega-automatica-tras-ci.md)). Si la entrega falla o está
-  apagada, espera; *Force Promote* en Vercel la publica igual. Solo hay preview de las
-  ramas `preview/…` (`web/vercel.json`): una por push de cada PR agotaba los 100
-  despliegues diarios del plan y dejaba `master` sin publicar.
+- **La web espera a la API**: la entrega pide a Vercel que la construya, solo si `web/`
+  cambió desde la publicada, y Vercel la publica cuando el commit lleva el estado «API
+  lista para la web», que también escribe la entrega
+  ([ADR-042](docs/adr/ADR-042-entrega-automatica-tras-ci.md)). Si la entrega falla,
+  espera; *Force Promote* en Vercel la publica igual. Si se paró o está apagada, la pide
+  `deploy.yml` lanzado a mano. Un push no construye nada, salvo en las ramas `preview/…`
+  (`web/vercel.json`): uno por commit agotaba los 100 despliegues diarios del plan.
 - **Los trabajos a demanda** (por ejemplo la extracción de un pliego) los consume
   un hilo dentro de `tenderflow-api` (`JOBS_CONSUMIDOR_EN_API`). El servicio worker
   de Render se retiró el 2026-10-19; `python -m scheduler.worker` queda para local.

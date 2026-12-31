@@ -7,7 +7,6 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "master": true,
       "preview/**": true
     }
   },

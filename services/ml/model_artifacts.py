@@ -63,7 +63,7 @@ log = get_logger(__name__)
 # (``ml-entrenar.yml`` (modelo ``predictivos``), ``ml-entrenar.yml`` (modelo ``sap``)) y *latest* (``ml-entrenar.yml`` (modelo ``tecnologias``)
 # y los assets de nombre fijo anteriores, como el ``sap_classifier.pkl`` de mayo
 # en ``v1.0.0-models``).
-_RELEASE_REPO = "Dkalds/TenderFlow"
+_RELEASE_REPO = "Dkalds/Outvey"
 _CHUNK = 1 << 20
 # Subcarpeta propia dentro del temp: los artefactos se nombran por el basename
 # del path registrado (``sap_classifier.pkl``, ``baja_model-3fa9c1d2e4b5.pkl``),
