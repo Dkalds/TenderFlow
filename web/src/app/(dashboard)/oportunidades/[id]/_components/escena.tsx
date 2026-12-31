@@ -9,6 +9,7 @@ import { useAnchosAnimados } from "../../_hooks/use-anchos-animados";
 import { SIN_FRENTE } from "../_lib/fases-ficha";
 import type { Frase } from "../_lib/frase-fase";
 import { cauce, LIENZO, terreno, type Perfil } from "../_lib/rio-ficha";
+import { CifrasFicha } from "./cifras-ficha";
 import { useFicha } from "./ficha-contexto";
 
 /** De la orilla al fondo. */
@@ -106,7 +107,6 @@ export function Escena({
   frase,
   sub,
   acciones,
-  cifras,
   perfil,
   frente = SIN_FRENTE,
   agua,
@@ -118,7 +118,6 @@ export function Escena({
   /** Qué se está mirando o de dónde sale, debajo de la frase. */
   sub?: React.ReactNode;
   acciones?: React.ReactNode;
-  cifras?: React.ReactNode;
   perfil: Perfil;
   /** Hasta dónde llega el agua. */
   frente?: number;
@@ -146,7 +145,7 @@ export function Escena({
       <div
         className={cn(
           "relative flex flex-wrap items-start justify-between gap-x-8 gap-y-4 px-4 pt-4 pb-5 md:px-7 lg:min-h-[24.125rem] lg:flex-nowrap",
-          acciones ? "lg:pb-41" : "lg:pb-54",
+          acciones ? "lg:pb-41" : "lg:pb-58",
         )}
       >
         <div className="min-w-0 lg:max-w-[64%]">
@@ -162,7 +161,7 @@ export function Escena({
           {sub ? <div className="text-tf-body mt-1">{sub}</div> : null}
           {acciones ? <div className="mt-3 flex flex-wrap items-center gap-2">{acciones}</div> : null}
         </div>
-        {cifras}
+        <CifrasFicha pursuit={pursuit} />
       </div>
       {ancho ? (
         <div className={cn(LIENZO_AL_PIE, "pointer-events-none")}>{dibujo}</div>

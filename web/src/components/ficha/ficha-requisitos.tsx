@@ -11,7 +11,7 @@ import {
   ListaDeRequisitos,
   Seccion,
 } from "@/components/ficha/requisitos-apartados";
-import { APARTADOS, CRITERIOS, lotesDe, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
+import { APARTADOS, CRITERIOS, lotesDe, sinLoContrastado, type ClaveGrupo } from "@/components/ficha/requisitos-datos";
 import { FuentesDeRequisitos } from "@/components/ficha/requisitos-fuentes";
 import { Indicios } from "@/components/ficha/requisitos-indicios";
 import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
@@ -67,9 +67,12 @@ function Bloque({ titulo, variante, children }: { titulo: string; variante: Vari
 export function FichaRequisitos({
   licitacion: l,
   variante = "inspector",
+  sinContrastados = false,
 }: {
   licitacion: LicitacionDetail;
   variante?: Variante;
+  /** La pantalla ya los compara con tu capacidad en otro sitio: aquí va el resto. */
+  sinContrastados?: boolean;
 }) {
   const id = l.id_externo;
   const { data, isPending, error, refetch } = useCondicionesOficiales(id);
@@ -86,8 +89,11 @@ export function FichaRequisitos({
   const { publicados, delPliego } = lotesDe(l.lotes ?? [], ambitos ?? [], hechos, leidos);
   const citables = { documentos: docs, verCita: setCita };
   const comun = { ambitos, pliego, licitacionId: id, ...citables };
+  const familias = checklist.data?.familias ?? [];
 
-  const conAlgo = APARTADOS.filter((a) => (a.delAnuncio && ambitos) || (hechos && a.delPliego(hechos).length > 0));
+  const conAlgo = (sinContrastados ? sinLoContrastado(APARTADOS, familias, { ambitos, hechos }) : APARTADOS).filter(
+    (a) => (a.delAnuncio && ambitos) || (hechos && a.delPliego(hechos).length > 0),
+  );
   /** Un bloque de listas, con sus columnas; sin nada que listar, ni el título. */
   const bloqueDeListas = (titulo: string, grupo: ClaveGrupo) => {
     const columnas = ([1, 2] as const)
@@ -99,12 +105,7 @@ export function FichaRequisitos({
           {columnas.map((apartados) => (
             <div key={apartados[0]?.columna} className="flex min-w-0 flex-col gap-5">
               {apartados.map((apartado) => (
-                <ListaDeRequisitos
-                  key={apartado.titulo}
-                  apartado={apartado}
-                  familias={checklist.data?.familias ?? []}
-                  {...comun}
-                />
+                <ListaDeRequisitos key={apartado.titulo} apartado={apartado} familias={familias} {...comun} />
               ))}
             </div>
           ))}

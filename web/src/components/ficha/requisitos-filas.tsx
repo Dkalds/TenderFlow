@@ -6,7 +6,7 @@ import { ROTULO_DATO } from "@/components/console/panel";
 import { TextoRecortable } from "@/components/ficha/texto-recortable";
 import { contrasteDe, porPeso } from "@/components/ficha/requisitos-datos";
 import { porcentaje, type Criterio, type Requisito } from "@/components/ficha/requisitos-tipos";
-import { motivoDeItem, veredictoDeItem } from "@/components/pursuits/checklist-familia";
+import { motivoDeItem, veredictoDeItem } from "@/components/pursuits/veredicto-requisito";
 import { Badge } from "@/components/ui/badge";
 import type { ChecklistFamiliaResultado } from "@/hooks/use-pursuit-checklist";
 import type { DocumentoSummary, EvidenceRef } from "@/lib/api-types";

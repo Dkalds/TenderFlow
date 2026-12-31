@@ -1,10 +1,19 @@
 /** Las reglas que juntan anuncio, pliego y contraste en la misma fila. Lo que se pinta lo prueba `ficha-requisitos`. */
 import { describe, expect, it } from "vitest";
 
-import { APARTADOS, contrasteDe, CRITERIOS, porAmbito, porPeso } from "@/components/ficha/requisitos-datos";
+import {
+  APARTADOS,
+  contrasteDe,
+  CRITERIOS,
+  filasContrastables,
+  porAmbito,
+  porPeso,
+  sinLoContrastado,
+} from "@/components/ficha/requisitos-datos";
 import type { Criterio, Requisito } from "@/components/ficha/requisitos-tipos";
 import type { CondicionesAmbito } from "@/hooks/use-condiciones-oficiales";
 import type { ChecklistFamiliaResultado } from "@/hooks/use-pursuit-checklist";
+import type { TenderFactSheet } from "@/lib/api-types";
 
 const lote = (numero: string | null, garantia: number): CondicionesAmbito =>
   ({ lote_numero: numero, lote_titulo: null, garantias: [{ orden: 1, porcentaje: garantia }] }) as CondicionesAmbito;
@@ -105,5 +114,23 @@ describe("contrasteDe", () => {
     const [certificaciones] = familia("no_cumple", "no_cumple");
     const items = certificaciones!.items!.map((item, i) => ({ ...item, motivo: `No llega a ${i}` }));
     expect(contrasteDe(requisito, [{ ...certificaciones!, items }])).toBeNull();
+  });
+
+  it("sin lo contrastado queda el resto, y el apartado que se vacía no dice que falte", () => {
+    const hechos = {
+      certifications: [
+        { name: "ISO 9001", description: "ISO 9001", scope: "company", confidence: 1 },
+        { name: "ISO 14001", description: "ISO 14001", scope: "company", confidence: 1 },
+      ],
+      guarantees: [{ description: "Definitiva del 5 %", confidence: 1 }],
+    } as unknown as TenderFactSheet;
+    const leido = { ambitos: null, hechos };
+    const quedan = (...familias: ChecklistFamiliaResultado[]) =>
+      sinLoContrastado(APARTADOS, familias, leido).flatMap((a) => a.delPliego(hechos).map((fila) => fila.titulo));
+    expect(filasContrastables(leido).map((fila) => fila.titulo)).toEqual(["ISO 9001", "ISO 14001"]);
+    expect(quedan(...familia("cumple"))).toEqual(["Definitiva del 5 %", "ISO 14001"]);
+    const [dos] = familia("cumple", "cumple");
+    dos!.items![1]!.requisito = "ISO 14001";
+    expect(sinLoContrastado(APARTADOS, [dos!], leido).map((a) => a.titulo)).not.toContain("Certificaciones");
   });
 });

@@ -3,7 +3,7 @@
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { SociosUte } from "@/components/competitors/socios-ute";
 import { alPulsarFicha, rutaFicha } from "@/components/ficha/enlace-ficha";
-import { faltaDatoPropio } from "@/components/pursuits/checklist-familia";
+import { faltaDatoPropio } from "@/components/pursuits/veredicto-requisito";
 import { useChecklistLicitacion } from "@/hooks/use-licitacion";
 import { usePipelineAgenda } from "@/hooks/use-pursuits";
 import type { RadarTender } from "@/hooks/use-radar";
