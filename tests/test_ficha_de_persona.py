@@ -331,6 +331,7 @@ def test_quitar_los_dos_pasos_cierra_sus_sesiones_y_avisa_al_titular(admin, corr
     aviso = correos.call_args.kwargs
     assert aviso["to_addr"] == ana.email
     assert "verificación en dos pasos" in aviso["subject"]
+    assert aviso["tipo"] == "contrasena", "si falla, Correos no lo enseña como «Otro»"
     # Sin enlace con token: lo leería también quien controle el buzón.
     assert "token" not in aviso["texto"] + aviso["html"]
     [rastro] = _auditoria("user.totp_removed")

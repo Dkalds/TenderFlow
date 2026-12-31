@@ -16,7 +16,7 @@ import pytest
 from config.settings import jobs_cierre_por_cola
 from scheduler import pipeline_cierre, pipeline_pasos_impl
 from scheduler.pipeline_cierre import _run_post_ingestion_steps
-from scheduler.pipeline_pasos import EnvioDeCorreoFallido
+from scheduler.pipeline_pasos import STEP_ERROR_CORREO, EnvioDeCorreoFallido
 from scheduler.pipeline_runs import (
     CANONICAL_STEPS,
     STEP_DEPS,
@@ -61,6 +61,8 @@ def test_toda_dependencia_es_canonica_y_va_antes_que_su_paso(paso: str, deps) ->
         (STEP_ERROR, ["watchlist_notify"]),
         # Transitivo: un paso saltado por dependencia tampoco dejó su insumo.
         (STEP_SKIPPED_DEP, ["watchlist_notify"]),
+        # El insumo está escrito; lo que no salió fueron sus correos.
+        (STEP_ERROR_CORREO, []),
     ],
 )
 def test_que_estado_de_la_dependencia_arrastra(estado: str, incumplidas: list[str]) -> None:
@@ -104,8 +106,18 @@ def test_con_los_avisos_repartidos_y_el_correo_roto_el_resumen_se_intenta() -> N
         pasos["_run_event_dispatch"].side_effect = EnvioDeCorreoFallido(1, "avisos")
         results = _run_post_ingestion_steps()
 
-    assert (results["event_dispatch"], results["digests"]) == (STEP_ERROR, STEP_OK)
+    assert (results["event_dispatch"], results["digests"]) == (STEP_ERROR_CORREO, STEP_OK)
     assert [c.args[0] for c in notificar.call_args_list] == ["event_dispatch"]
+
+
+def test_si_no_sale_ningun_resumen_se_avisa_sin_poner_la_ingesta_en_rojo() -> None:
+    """``digests`` es bloqueante, pero con un solo resumen en la cola basta una dirección mala."""
+    with _pasos() as (pasos, notificar):
+        pasos["_run_digests"].side_effect = EnvioDeCorreoFallido(1, "resúmenes")
+        resumen = run_post_ingestion_only(via_cola=False)
+
+    assert (resumen["status"], resumen["advisory_failed"]) == ("ok", ["digests"])
+    assert [c.args[0] for c in notificar.call_args_list] == ["digests"]
 
 
 @pytest.mark.parametrize(

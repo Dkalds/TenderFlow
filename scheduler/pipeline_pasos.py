@@ -9,7 +9,6 @@ ejecuciones y ``scripts/check_job_parity.py``.
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from typing import Literal
 
 from observability.errores import ContadorDeErrores
@@ -177,9 +176,14 @@ STEP_TIER: dict[str, StepTier] = {
 #:              apagado, o le falta un insumo declarado (ver ``_run_ml_scoring``).
 #:              **No** es un fallo y no eleva el exit code.
 #: ``error``    el paso lanzó. Eleva el exit code solo si es ``bloqueante``.
+#: ``error_correo``  hizo su trabajo, pero no salió ninguno de sus correos
+#:              (:class:`EnvioDeCorreoFallido`). Avisa como un error; ni arrastra a
+#:              los que dependen de él ni eleva el exit code: con un solo resumen
+#:              en la cola, una dirección mala pondría en rojo toda la ingesta.
 STEP_OK = "ok"
 STEP_SKIPPED = "skipped"
 STEP_ERROR = "error"
+STEP_ERROR_CORREO = "error_correo"
 
 #: El paso no se ejecutó porque un paso del que depende no dejó su insumo
 #: (S5.4). No es ni ``skipped`` (que significa «decidió no hacer nada y está
@@ -237,11 +241,10 @@ def step_tier(name: str) -> StepTier:
 
 
 class EnvioDeCorreoFallido(RuntimeError):
-    """Había correos que enviar y no salió ninguno.
+    """Había correos que enviar y no salió ninguno: el paso termina en ``error_correo``.
 
-    El paso termina en ``error``, pero no arrastra a los que dependen de él: el
-    resto de su trabajo está hecho. Que fallen todos los avisos inmediatos no puede
-    dejar también sin resumen a los demás (ver :func:`dependencias_incumplidas`).
+    El resto de su trabajo está hecho, así que quien depende de él corre igual: que
+    fallen todos los avisos inmediatos no puede dejar también sin resumen a los demás.
     """
 
     def __init__(self, fallidos: int, que: str) -> None:
@@ -249,9 +252,12 @@ class EnvioDeCorreoFallido(RuntimeError):
         self.fallidos = fallidos
 
 
-def dependencias_incumplidas(
-    name: str, resultados: dict[str, str], solo_correo: Collection[str] = ()
-) -> list[str]:
+def estado_del_fallo(exc: Exception) -> str:
+    """Con qué estado queda el paso que lanzó ``exc``."""
+    return STEP_ERROR_CORREO if isinstance(exc, EnvioDeCorreoFallido) else STEP_ERROR
+
+
+def dependencias_incumplidas(name: str, resultados: dict[str, str]) -> list[str]:
     """Dependencias de ``name`` que no dejaron su insumo en esta pasada.
 
     Cuenta como incumplida la que terminó en ``error`` y la que a su vez se
@@ -259,8 +265,7 @@ def dependencias_incumplidas(
     corre, y cualquier paso que dependiera de él tampoco tendría su insumo.
     Un ``skipped`` legítimo —ventana de cadencia, flag apagado— **no** arrastra:
     ese paso decidió no hacer nada y eso es un estado correcto del sistema.
-    Tampoco las de ``solo_correo``: terminaron en ``error`` por
-    :class:`EnvioDeCorreoFallido`, con su insumo ya escrito.
+    Tampoco ``error_correo``: el insumo quedó escrito.
 
     Una dependencia que todavía no se ha ejecutado no cuenta: el orden de
     ``CANONICAL_STEPS`` es la única fuente y ahí las dependencias van antes,
@@ -269,7 +274,7 @@ def dependencias_incumplidas(
     return [
         dep
         for dep in STEP_DEPS.get(name, ())
-        if resultados.get(dep) in (STEP_ERROR, STEP_SKIPPED_DEP) and dep not in solo_correo
+        if resultados.get(dep) in (STEP_ERROR, STEP_SKIPPED_DEP)
     ]
 
 
@@ -283,6 +288,16 @@ def pasos_bloqueantes_fallidos(steps: dict[str, str]) -> list[str]:
         name
         for name, estado in steps.items()
         if estado == STEP_ERROR and STEP_TIER.get(name, "bloqueante") == "bloqueante"
+    ]
+
+
+def pasos_fallidos_sin_bloquear(steps: dict[str, str]) -> list[str]:
+    """Los demás fallos: avisan, pero no ponen la pasada en rojo."""
+    bloqueantes = pasos_bloqueantes_fallidos(steps)
+    return [
+        name
+        for name, estado in steps.items()
+        if estado in (STEP_ERROR, STEP_ERROR_CORREO) and name not in bloqueantes
     ]
 
 

@@ -141,6 +141,7 @@ def avisar_segundo_factor_quitado(email: str) -> bool:
         tags=("dos-pasos-quitada",),
         # Aviso de seguridad: una queja no puede ocultárselo.
         supresion="rebote",
+        tipo="contrasena",
     )
     if not enviado:
         log.warning(

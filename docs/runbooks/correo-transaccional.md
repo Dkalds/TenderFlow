@@ -224,7 +224,7 @@ esto es la lista de lo que tiene que quedar publicado.
   sin destinatario o sin cuerpo). Un `provider` sostenido tras un cambio de
   clave es la firma de una rotación a medias. Solo cubre los procesos
   scrapeables (API y worker).
-- **Consola** (Ops › Estado › Correos, `GET /admin/correos`): lo enviado, lo que
+- **Consola** (Ops › Hoy › Correos, `GET /admin/correos`): lo enviado, lo que
   falló y lo que espera, venga del proceso que venga. Cada correo que no sale deja
   en `ops_events` un `correo_fallido` con `<qué correo era>:<motivo>`, sin
   dirección ni asunto, y se borra a los 30 días.

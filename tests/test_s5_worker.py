@@ -455,7 +455,7 @@ def test_en_la_cola_los_avisos_sin_salir_no_dejan_sin_resumen(tmp_db) -> None:
         dobles["_run_event_dispatch"].side_effect = EnvioDeCorreoFallido(3, "avisos")
         resultados = _cierre_por_cola(lane="daily")
 
-    assert (resultados["event_dispatch"], resultados["digests"]) == ("error", "ok")
+    assert (resultados["event_dispatch"], resultados["digests"]) == ("error_correo", "ok")
     with connect_read() as c:
         (error,) = c.execute("SELECT error_detail FROM jobs WHERE estado = 'failed'").fetchone()
     assert "no salió ningún correo (avisos)" in error

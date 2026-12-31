@@ -80,6 +80,7 @@ from scheduler.pipeline_pasos import (
     StepTier,
     dependencias_incumplidas,
     pasos_bloqueantes_fallidos,
+    pasos_fallidos_sin_bloquear,
     step_tier,
 )
 from scheduler.pipeline_pasos_impl import EVENTO_TECH_SIGNAL_MERGE
@@ -102,6 +103,7 @@ __all__ = [
     "ejecutar_paso_encolado",
     "meses_a_procesar",
     "pasos_bloqueantes_fallidos",
+    "pasos_fallidos_sin_bloquear",
     "run_backfill_pipeline",
     "run_bulk_pipeline",
     "run_daily_pipeline",

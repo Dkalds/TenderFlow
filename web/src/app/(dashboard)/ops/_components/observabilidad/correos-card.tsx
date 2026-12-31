@@ -39,9 +39,9 @@ const TIPO: Record<string, string> = {
 const MOTIVO: Record<string, string> = {
   not_configured: "El envío no está configurado",
   invalid: "Le faltaba el destinatario o el texto",
-  smtp: "El servidor de correo lo rechazó",
+  smtp: "El proveedor de correo lo rechazó",
   recipient_rejected: "La dirección no existe",
-  network: "No se pudo conectar con el servidor de correo",
+  network: "No se pudo conectar con el proveedor de correo",
   provider: "El proveedor respondió con un error",
 };
 
@@ -117,7 +117,7 @@ function PorDia({ resumen }: { resumen: CorreosResumen }) {
         ))}
       </TablaDensa>
       <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
-        «Aceptados» cuenta los correos de cualquier tipo que admitió el servidor de correo; no confirma que llegaran.
+        «Aceptados» cuenta los correos de cualquier tipo que admitió el proveedor; no confirma que llegaran.
         {!resumen.proveedor_informa && " El proveedor no informa de rebotes ni de quejas."}
       </p>
     </div>

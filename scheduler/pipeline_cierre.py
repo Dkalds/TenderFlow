@@ -22,10 +22,11 @@ from scheduler.pipeline_pasos import (
     STEP_SKIPPED,
     STEP_SKIPPED_DEP,
     STEP_TIER,
-    EnvioDeCorreoFallido,
     _contar_error,
     dependencias_incumplidas,
+    estado_del_fallo,
     pasos_bloqueantes_fallidos,
+    pasos_fallidos_sin_bloquear,
     step_tier,
 )
 
@@ -143,20 +144,19 @@ def _run_post_ingestion_steps(*, lane: str = LANE_BULK) -> dict[str, str]:
             que no lo declare no pierda trabajo en silencio.
 
     Returns:
-        Dict ``{step_name: "ok" | "skipped" | "error"}`` con el resultado de
-        cada paso. Un paso que devuelve la cadena ``"skipped"`` se reporta como
+        Dict ``{step_name: "ok" | "skipped" | "error" | "error_correo"}`` con el
+        resultado de cada paso. Un paso que devuelve la cadena ``"skipped"`` se reporta como
         tal (ver ``STEP_SKIPPED``): no hizo trabajo, pero tampoco falló. Los
         demás valores de retorno se ignoran y cuentan como ``"ok"`` — la
         mayoría de pasos no devuelven nada.
     """
     results: dict[str, str] = {}
-    solo_correo: set[str] = set()
     for name in CANONICAL_STEPS:
         # Mismo contrato que la comprobación de implementación: un paso sin
         # severidad declarada no puede ejecutarse, porque nadie habría decidido
         # si su fallo pone el job en rojo.
         step_tier(name)
-        faltan = dependencias_incumplidas(name, results, solo_correo)
+        faltan = dependencias_incumplidas(name, results)
         if faltan:
             log.warning("pipeline_step_skipped_por_dependencia", step=name, dependencias=faltan)
             results[name] = STEP_SKIPPED_DEP
@@ -165,9 +165,7 @@ def _run_post_ingestion_steps(*, lane: str = LANE_BULK) -> dict[str, str]:
             results[name] = ejecutar_paso(name, lane=lane)
         except Exception as exc:
             log.exception("pipeline_step_failed", step=name, tier=STEP_TIER[name])
-            results[name] = STEP_ERROR
-            if isinstance(exc, EnvioDeCorreoFallido):
-                solo_correo.add(name)
+            results[name] = estado_del_fallo(exc)
             # Los advisory notifican igual: dejan de tumbar el job, no de avisar.
             _notify_step_failure(name, exc)
 
@@ -256,7 +254,6 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
         raise ColaNoDisponible(f"no se pudo encolar el cierre: {exc}") from exc
 
     results: dict[str, str] = {}
-    solo_correo: set[str] = set()
     descartados: list[str] = []
     en_curso_al_cortarse: list[str] = []
     # Techo defensivo: además de los propios, el bucle puede encontrarse los
@@ -278,7 +275,7 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
             if job.intentos > 1:
                 en_curso_al_cortarse.append(nombre)
             continue
-        faltan = dependencias_incumplidas(nombre, results, solo_correo)
+        faltan = dependencias_incumplidas(nombre, results)
         if faltan:
             log.warning("pipeline_step_skipped_por_dependencia", step=nombre, dependencias=faltan)
             results[nombre] = STEP_SKIPPED_DEP
@@ -292,9 +289,7 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
                 resultado = ejecutar(job)
         except Exception as exc:
             log.exception("pipeline_step_failed", step=nombre, tier=STEP_TIER.get(nombre))
-            results[nombre] = STEP_ERROR
-            if isinstance(exc, EnvioDeCorreoFallido):
-                solo_correo.add(nombre)
+            results[nombre] = estado_del_fallo(exc)
             fail(job.id, f"{type(exc).__name__}: {exc}", intentos=job.intentos, terminal=True)
             _notify_step_failure(nombre, exc)
             continue
@@ -345,8 +340,9 @@ def run_post_ingestion_only(
 
     Returns:
         Dict con ``steps``, ``status`` (``ok`` si ningún paso **bloqueante**
-        falló), ``advisory_failed`` (los pasos advisory en error, que sí
-        notifican por email pero no degradan la pasada — ver ``STEP_TIER``) y
+        falló), ``advisory_failed`` (los pasos advisory en error y los que solo
+        no pudieron enviar sus correos, que sí notifican por email pero no
+        degradan la pasada — ver ``STEP_TIER``) y
         ``skipped_por_dependencia`` (los que no llegaron a correr porque el paso
         del que dependen no dejó su insumo). Las dos listas van separadas a
         propósito: un advisory en error es «algo que avisar» y un salto por
@@ -375,11 +371,7 @@ def run_post_ingestion_only(
         step_results = {**step_results, **{name: STEP_ERROR for name in ausentes}}
 
     fallidos = pasos_bloqueantes_fallidos(step_results)
-    advisory = [
-        name
-        for name, estado in step_results.items()
-        if estado == STEP_ERROR and name not in fallidos
-    ]
+    advisory = pasos_fallidos_sin_bloquear(step_results)
     saltados = [name for name, estado in step_results.items() if estado == STEP_SKIPPED_DEP]
     if advisory:
         log.warning("pipeline_advisory_steps_failed", failed=advisory)

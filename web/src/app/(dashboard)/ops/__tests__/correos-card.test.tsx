@@ -23,7 +23,7 @@ describe("CorreosCard", () => {
     expect(await screen.findByText(/^1 fuera de plazo · De 2 personas · desde el /)).toBeInTheDocument();
     expect(screen.getByText("Nada en espera")).toBeInTheDocument();
     expect(screen.getByRole("listitem")).toHaveTextContent(
-      "Contraseña · No se pudo conectar con el servidor de correo2 correos · mié 30",
+      "Contraseña · No se pudo conectar con el proveedor de correo2 correos · mié 30",
     );
   });
 
