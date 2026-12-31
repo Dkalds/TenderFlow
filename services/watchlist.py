@@ -18,6 +18,7 @@ _repo = WatchlistRepository()
 query_licitaciones_batch = _repo.query_licitaciones_batch
 load_pending_digests = _repo.load_pending_digests
 mark_digests_sent = _repo.mark_digests_sent
+alguno_enviado = _repo.alguno_enviado
 
 
 def store_pending_digest(

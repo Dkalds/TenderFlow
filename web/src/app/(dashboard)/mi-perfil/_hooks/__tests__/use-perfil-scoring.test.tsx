@@ -4,7 +4,7 @@ import type { Schemas } from "@/lib/api-types";
 import { conProveedores } from "@/test/proveedores";
 import { apiDoble, callMethod } from "@/test/respuesta-api";
 
-const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/lib/toast", () => ({ toast }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => true }));
 
@@ -257,6 +257,14 @@ describe("usePerfilScoring", () => {
       await waitFor(() => expect(vista.result.current.saveMut.isSuccess).toBe(true));
       expect(guardados()).toMatchObject([{ afinidad_keywords: ["sap", "abap"], organization_id: 5 }]);
       await seVeElDeLaOtra(vista);
+
+      // Deshacer y volver a deshacer: el perfil de la 5 ya no se pide, y lo de la caché es viejo.
+      for (const [vez, palabras] of [["sap"], ["sap", "abap"]].entries()) {
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(vez + 1));
+        act(() => toast.success.mock.calls[vez][1].action.onClick());
+        await waitFor(() => expect(guardados()).toHaveLength(vez + 2));
+        expect(guardados()[vez + 1]).toMatchObject({ afinidad_keywords: palabras, organization_id: 5 });
+      }
     });
 
     it("al volver antes de que termine de guardar se ve lo guardado, y no queda nada pendiente", async () => {
@@ -317,11 +325,19 @@ describe("usePerfilScoring", () => {
     const { result } = await montarCargado();
     act(() => result.current.guardarCon({ importe_max: 5e6 }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    const { id: primero } = toast.success.mock.calls[0][1];
+    expect(primero).toBeDefined();
+    // Antes de mandarlo: mientras el servidor contesta también se podría pulsar.
+    let enviados = 0;
+    toast.dismiss.mockImplementationOnce(() => {
+      enviados = guardados().length;
+    });
     act(() => result.current.guardarCon({ importe_max: 6e6 }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+    expect(toast.dismiss).toHaveBeenLastCalledWith(primero);
+    expect(enviados).toBe(1);
 
-    const [primero, segundo] = toast.success.mock.calls.map(([, opciones]) => opciones.id);
-    expect(primero).toBeDefined();
-    expect(segundo).toBe(primero);
+    // Con otro id: Sonner se lleva el aviso que llega con el de uno que se está yendo.
+    expect(toast.success.mock.calls[1][1].id).not.toBe(primero);
   });
 });

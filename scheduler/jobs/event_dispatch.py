@@ -388,14 +388,30 @@ def _le_puede_llegar(relevo: Destinatario, spec: EspecificacionEvento) -> bool:
     return _modo_de_correo(relevo, spec) != "off" and _correo_que_llega(relevo) is not None
 
 
-def _relevo_de_la_fila(fila: JsonDict) -> Destinatario | None:
+def _plazo_de_la_fila(fila: JsonDict) -> tuple[EspecificacionEvento, int, int] | None:
+    """Su tipo, el evento y la organización, si la fila del resumen es un plazo."""
     spec = CATALOGO.get(str(fila.get("evento_tipo")))
     organizacion = _a_int(fila.get("evento_organization_id"))
     if spec is None or not spec.es_plazo or not organizacion:
         return None
-    persona = Destinatario(str(fila["user_key"]), organizacion, _a_int(fila["user_id"]))
-    relevo = _relevo_de(persona)
-    return relevo if relevo is not None and _le_puede_llegar(relevo, spec) else None
+    return spec, -int(fila["entry_id"]) // DIGEST_HUECOS_POR_EVENTO, organizacion
+
+
+def _en_resumen(organization_id: int | None, user_id: int | None) -> str:
+    """Con qué clave se anota un plazo que llegó en un resumen y no al momento."""
+    return f"{organization_id}:{user_id}:resumen"
+
+
+def anotar_plazos_del_resumen(filas: list[JsonDict]) -> None:
+    """Deja escrito a quién le han llegado los plazos de un resumen que ya ha salido.
+
+    Que la fila de la cola conste como enviada no lo dice: también se cierran así las que
+    se descartan, las que se dan por perdidas y las que recibió otra persona.
+    """
+    for fila in filas:
+        if (plazo := _plazo_de_la_fila(fila)) is not None:
+            _, evento_id, organizacion = plazo
+            registrar_entrega(evento_id, "digest", _en_resumen(organizacion, fila["user_id"]))
 
 
 def pasar_plazos_al_relevo(filas: list[JsonDict]) -> list[JsonDict]:
@@ -406,9 +422,6 @@ def pasar_plazos_al_relevo(filas: list[JsonDict]) -> list[JsonDict]:
 
     Quien releva lo recibe una vez aunque también fuera suyo o de otra persona a la que
     releva. ``en_cola`` lleva todas las filas que cubre cada una, con su ``user_key``.
-
-    shortcut: si las dos personas a las que releva salen en pasadas distintas, le llega
-    dos veces; si molesta, anotar la entrega con ``registrar_entrega`` tras el envío.
     """
     from db.repositories.watchlist import WatchlistRepository
 
@@ -418,19 +431,29 @@ def pasar_plazos_al_relevo(filas: list[JsonDict]) -> list[JsonDict]:
     cubiertas: set[int] = set()
     for fila in filas:
         en_cola = {int(fila["id"]): str(fila.get("user_key") or "")}
-        relevo = _relevo_de_la_fila(fila)
-        if relevo is None or relevo.user_id is None:
+        plazo = _plazo_de_la_fila(fila)
+        relevo = (
+            _relevo_de(Destinatario(str(fila["user_key"]), plazo[2], _a_int(fila["user_id"])))
+            if plazo is not None
+            else None
+        )
+        if (
+            plazo is None
+            or relevo is None
+            or relevo.user_id is None
+            or not _le_puede_llegar(relevo, plazo[0])
+        ):
             pasadas.append({**fila, "en_cola": en_cola})
             continue
-        evento_id = -int(fila["entry_id"]) // DIGEST_HUECOS_POR_EVENTO
+        evento_id, organizacion = plazo[1:]
         if ya := cubren.get((evento_id, relevo.user_id)):
             ya.update(en_cola)
             continue
-        recibido, esperan = cola.digests_de_un_evento(evento_id, relevo.user_id)
-        clave = f"{relevo.organization_id}:{relevo.user_id}"
-        if recibido or clave in entregas_registradas(evento_id, "digest"):
+        claves = {f"{organizacion}:{relevo.user_id}", _en_resumen(organizacion, relevo.user_id)}
+        if claves & entregas_registradas(evento_id, "digest"):
             cola.mark_digests_sent(list(en_cola))
             continue
+        esperan = cola.digests_de_un_evento(evento_id, relevo.user_id)
         cubiertas |= esperan.keys()
         en_cola.update(esperan)
         cubren[evento_id, relevo.user_id] = en_cola

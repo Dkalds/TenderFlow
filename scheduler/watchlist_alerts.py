@@ -28,10 +28,11 @@ from db.repositories import notification_settings, uso_diario
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
 from observability.alerts import ResultadoAlerta, enviar_email_transaccional
-from scheduler.jobs.event_dispatch import pasar_plazos_al_relevo
+from scheduler.jobs.event_dispatch import anotar_plazos_del_resumen, pasar_plazos_al_relevo
 from scheduler.pipeline_pasos import EnvioDeCorreoFallido
 from services.entrega_avisos import repartir_cola
 from services.watchlist import (
+    alguno_enviado,
     load_pending_digests,
     mark_digests_sent,
     query_licitaciones_batch,
@@ -409,6 +410,11 @@ def send_pending_digests(
             # No le saldrá nunca: se salta en vez de reintentarse tres días.
             mark_digests_sent(ids_de[recipient])
             continue
+        claves = sorted(claves_de[recipient])
+        if alguno_enviado(ids_de[recipient], user_keys=claves):
+            # El resumen de su hora se ha adelantado: lo que quede sale en la pasada siguiente.
+            reencolar_digests(ids_de[recipient], user_keys=claves)
+            continue
         dominio = recipient.rpartition("@")[2] or "desconocido"
         try:
             enviado = enviar_a(recipient)
@@ -419,11 +425,12 @@ def send_pending_digests(
             enviado = False
         if enviado:
             mark_digests_sent(ids_de[recipient])
+            anotar_plazos_del_resumen(avisos_de.get(recipient, []))
             uso_diario.sumar("resumen_enviado")
             emails_sent += 1
             continue
         fallidos += 1
-        perdidas = reencolar_digests(ids_de[recipient], user_keys=sorted(claves_de[recipient]))
+        perdidas = reencolar_digests(ids_de[recipient], user_keys=claves)
         if perdidas:
             log.warning("watchlist_digest_perdido", recipient_dominio=dominio, filas=perdidas)
 

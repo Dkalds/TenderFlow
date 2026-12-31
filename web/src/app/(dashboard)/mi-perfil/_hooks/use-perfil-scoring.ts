@@ -118,6 +118,19 @@ interface Guardado {
   organizacion: Organizacion;
   /** La carga del formulario de la que salen los valores. Sin ella, «Deshacer». */
   carga?: number;
+  /** Lo que se deshace. En la caché puede no estar: la de otra organización no se refresca. */
+  deshace?: PerfilValores;
+}
+
+/**
+ * El último aviso de guardado. Cada uno lleva su id: Sonner se lleva el que llega con
+ * el de uno que se está yendo. Fuera del hook porque el aviso sobrevive a la pantalla.
+ */
+let avisoDeGuardado = 0;
+const idDelAviso = () => `perfil-guardado-${avisoDeGuardado}`;
+function avisarDeGuardado(opciones: Parameters<typeof toast.success>[1]) {
+  avisoDeGuardado += 1;
+  toast.success("Guardado. Tu Radar ya lo usa.", { ...opciones, id: idDelAviso() });
 }
 
 export function usePerfilScoring() {
@@ -172,9 +185,11 @@ export function usePerfilScoring() {
   const saveMut = useMutation({
     mutationFn: ({ valores: v, organizacion }: Guardado) =>
       apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, organizacion)),
-    onSuccess: (_ok, { valores: guardados, organizacion, carga: cargaGuardada }) => {
+    // El «Deshacer» del guardado anterior se llevaría también este.
+    onMutate: () => toast.dismiss(idDelAviso()),
+    onSuccess: (_ok, { valores: guardados, organizacion, carga: cargaGuardada, deshace }) => {
       const previo = queryClient.getQueryData<UserProfile>(claveDe(organizacion));
-      const antes = previo && estaGuardado(previo) && !previo.inherited ? valoresDe(previo) : null;
+      const antes = deshace ?? (previo && estaGuardado(previo) && !previo.inherited ? valoresDe(previo) : null);
       // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar. Si el
       // formulario se ha vuelto a llenar, lo que tenía al guardar ya no está para comparar.
       if (cargada.current === organizacion) {
@@ -188,11 +203,12 @@ export function usePerfilScoring() {
       // pesos, las palabras y los CPV son la estrategia comercial de quien los
       // pone, no una dimensión de producto.
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
-      toast.success("Guardado. Tu Radar ya lo usa.", {
-        // Sustituye al del guardado anterior: su «Deshacer» se llevaría también este.
-        id: "perfil-guardado",
+      avisarDeGuardado({
         action: antes
-          ? { label: "Deshacer", onClick: () => saveMut.mutate({ valores: antes, organizacion }) }
+          ? {
+              label: "Deshacer",
+              onClick: () => saveMut.mutate({ valores: antes, organizacion, deshace: guardados }),
+            }
           : undefined,
       });
       // La API contesta solo que sí: la fecha, y de quién es, llegan al volver a pedirlo.

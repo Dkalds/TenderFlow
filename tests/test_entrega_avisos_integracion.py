@@ -352,6 +352,57 @@ def test_lo_encolado_que_el_relevo_tambien_recibia_le_llega_una_vez(
     assert _sin_salir() == 0
 
 
+@pytest.mark.parametrize(
+    "caso", ["lo_descarto", "le_llego", "le_llego_a_su_relevo", "relevo_antes_a_otra"]
+)
+def test_que_conste_como_enviado_no_es_que_le_llegara_al_relevo(correos, equipo, caso: str) -> None:
+    ana, luis, org = equipo
+    eva = crear_miembro(org, "eva@example.test")
+    _tarea_que_vence(ana, org, "PLAZO-1", eva if caso == "relevo_antes_a_otra" else luis)
+    dispatch_pending()
+    # Ana espera a otro día, y mientras se resuelve lo de los demás.
+    entrega_avisos.guardar(Entrega(ana, resumen_dias=(hoy_peninsular().isoweekday() % 7 + 1,)))
+    if caso == "lo_descarto":
+        entrega_avisos.guardar(Entrega(luis, resumen_dias=()))
+    if caso == "le_llego_a_su_relevo":
+        _pausar(luis, eva)
+    if caso == "relevo_antes_a_otra":
+        _pausar(eva, luis)
+    send_pending_digests("daily")
+    entrega_avisos.guardar(Entrega(luis, resumen_dias=() if caso == "le_llego" else (1, 2, 3)))
+
+    _pausar(ana, luis)
+    send_pending_digests("daily")
+
+    antes = ["eva@example.test"] if caso == "le_llego_a_su_relevo" else []
+    assert _a(correos) == [*antes, LUIS]
+    assert _sin_salir() == 0
+
+
+def test_si_su_resumen_sale_a_la_vez_el_relevo_no_lo_recibe_dos_veces(correos, equipo) -> None:
+    ana, luis, org = equipo
+    primera = crear_miembro(org, "aaa@example.test")
+    _encolar(primera, "aaa@example.test", "OTRA")
+    _tarea_que_vence(ana, org, "PLAZO-1", luis)
+    dispatch_pending()
+    entrega_avisos.guardar(Entrega(luis))
+    _volver_hoy(luis)
+    _pausar(ana, luis)
+
+    def enviar(**correo: str) -> bool:
+        # Mientras la pasada general va por la primera, sale el resumen de Luis a su hora.
+        if correo["to_addr"] == "aaa@example.test":
+            assert enviar_resumenes_a_su_hora() == 1
+        return True
+
+    correos.side_effect = enviar
+    send_pending_digests("daily")
+    send_pending_digests("immediate")
+
+    assert sorted(_a(correos)) == ["aaa@example.test", LUIS]
+    assert _sin_salir() == 0
+
+
 def test_si_el_correo_al_relevo_falla_y_se_va_el_plazo_vuelve_a_la_persona(correos, equipo) -> None:
     ana, luis, org = equipo
     _tarea_que_vence(ana, org)

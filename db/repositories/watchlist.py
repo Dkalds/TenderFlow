@@ -355,22 +355,26 @@ class WatchlistRepository:
                 (user_id, user_id, digest_ids),
             )
 
-    def digests_de_un_evento(self, evento_id: int, user_id: int) -> tuple[bool, dict[int, str]]:
-        """Si ese evento ya le llegó en un resumen, y sus filas que aún esperan con su clave.
-
-        Lo que se descarta a quien no quiere resumen consta como enviado y no le llegó.
-        """
+    def digests_de_un_evento(self, evento_id: int, user_id: int) -> dict[int, str]:
+        """Las filas de esa persona sobre ese evento que aún esperan, con su ``user_key``."""
         with connect_read() as c:
             filas = c.execute(
-                "SELECT id, user_key, sent = 1, frequency = 'daily' AND EXISTS ("
-                "  SELECT 1 FROM user_notification_settings s "
-                "  WHERE s.user_id = %s AND cardinality(s.resumen_dias) = 0) "
+                f"SELECT id, user_key FROM pending_digests WHERE {_IDENT} AND sent = 0 "
                 # Un rango y no una división: así usa el índice de `entry_id`.
-                f"FROM pending_digests WHERE {_IDENT} AND entry_id BETWEEN %s AND %s",
-                (user_id, user_id, user_id, -(evento_id * 100 + 99), -evento_id * 100),
+                "AND entry_id BETWEEN %s AND %s",
+                (user_id, user_id, -(evento_id * 100 + 99), -evento_id * 100),
             ).fetchall()
-        recibido = any(enviado and not descartado for _, _, enviado, descartado in filas)
-        return recibido, {int(id_): str(clave) for id_, clave, enviado, _ in filas if not enviado}
+        return {int(id_): str(clave) for id_, clave in filas}
+
+    def alguno_enviado(self, digest_ids: list[int], *, user_keys: list[str]) -> bool:
+        """Si otra pasada ya ha cerrado alguna de esas filas."""
+        with connect_read() as c:
+            fila = c.execute(
+                "SELECT 1 FROM pending_digests "
+                "WHERE id = ANY(%s) AND user_key = ANY(%s) AND sent = 1 LIMIT 1",
+                (digest_ids, user_keys),
+            ).fetchone()
+        return fila is not None
 
     def resumenes_por_dia(self, user_id: int, *, desde: str) -> list[ResumenDeUnDia]:
         """Avisos agrupados en correo de esa persona, por día en que se encolaron.

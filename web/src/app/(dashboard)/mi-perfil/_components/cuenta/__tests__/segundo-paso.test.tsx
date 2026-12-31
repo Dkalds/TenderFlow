@@ -143,7 +143,7 @@ describe("con el segundo paso activo", () => {
     await waitFor(() => expect(within(listaDeCodigos()!).getAllByRole("listitem")).toHaveLength(10));
     expect(screen.getByText(/Los códigos que tenías ya no valen/)).toBeInTheDocument();
     // El formulario desaparece: el foco pasa a la acción siguiente, no al `body`.
-    expect(boton("Copiar los diez")).toHaveFocus();
+    await waitFor(() => expect(boton("Copiar los diez")).toHaveFocus());
     expect(api.llamadas(REGENERAR)[0].cuerpo).toEqual({ code: "123456" });
     // El segundo factor sigue activo: no hay sesión que refrescar.
     expect(refresh).not.toHaveBeenCalled();
