@@ -1271,7 +1271,7 @@ def construir_cuadro(
         pipeline_plazo_vencido=pipeline.plazo_vencido,
         objetivo=objetivo,
         cumbre=cumbre_anual(filas, objetivo, pipeline.abiertas, probabilidades, hoy, cliente),
-        gasto_preventa=gasto_preventa(en_ventana, esfuerzos or {}),
+        gasto_preventa=gasto_preventa(en_ventana, esfuerzos or {}, minimo=MINIMO_POR_CORTE),
         probabilidades_etapa=probabilidades,
         historial_publico=historial,
     )

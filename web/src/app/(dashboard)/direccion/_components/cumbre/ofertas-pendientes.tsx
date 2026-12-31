@@ -13,7 +13,7 @@ import { Check } from "lucide-react";
 
 import { medidas } from "@/lib/medidas";
 import { cn, formatNumber } from "@/lib/utils";
-import { dinero, preguntaOfertas, type Montana, type Oferta } from "../../_lib/cumbre";
+import { dinero, preguntaOfertas, sinOfertasQueDibujar, type Montana, type Oferta } from "../../_lib/cumbre";
 import { nombreDe, px } from "./montana";
 
 interface Supuesto {
@@ -59,21 +59,49 @@ export function BloquesOfertas(supuesto: Supuesto) {
   );
 }
 
-/** Las que no se dibujan: las pequeñas y las que se sabrán el año que viene. */
-function Resto({ montana, despues, anio }: { montana: Montana; despues: number; anio: number }) {
+const aOportunidades = (texto: string) => (
+  <>
+    <Link href="/oportunidades" className="hover:text-foreground underline underline-offset-2">
+      {texto}
+    </Link>
+    {". "}
+  </>
+);
+
+/** Las que no se dibujan: las pequeñas, las que no tienen importe y las que se sabrán el año que viene. */
+function Resto({
+  montana,
+  despues,
+  sinImporte,
+  anio,
+}: Pick<Pendientes, "montana" | "despues" | "sinImporte" | "anio">) {
   const { n, importe } = montana.resto;
-  if (n === 0 && despues === 0) return null;
+  if (n === 0 && despues === 0 && sinImporte === 0) return null;
+  const les = sinImporte === 1 ? "le" : "les";
   return (
     <p className="text-tf-meta text-muted-foreground mt-1">
-      {n > 0 ? (
-        <Link href="/oportunidades" className="hover:text-foreground underline underline-offset-2">
-          {`Y ${formatNumber(n)} más, ${dinero(importe)}`}
-        </Link>
-      ) : null}
-      {n > 0 && despues > 0 ? ". " : null}
+      {n > 0 ? aOportunidades(`Y ${formatNumber(n)} más, ${dinero(importe)}`) : null}
+      {sinImporte > 0
+        ? aOportunidades(
+            n + montana.ofertas.length > 0
+              ? `A ${formatNumber(sinImporte)} más ${les} falta el importe`
+              : `Pon${les} el importe`,
+          )
+        : null}
       {despues > 0 ? `${formatNumber(despues)} se ${despues === 1 ? "sabrá" : "sabrán"} en ${anio + 1}.` : null}
     </p>
   );
+}
+
+interface Pendientes extends Supuesto {
+  ganado: number;
+  objetivo: number | null;
+  anio: number;
+  /** Presentadas cuyo resultado se espera para el año que viene. */
+  despues: number;
+  /** Presentadas que no se pueden dibujar porque no tienen importe. */
+  sinImporte: number;
+  onAlternar: (oferta: Oferta) => void;
 }
 
 export function OfertasPendientes({
@@ -83,15 +111,9 @@ export function OfertasPendientes({
   objetivo,
   anio,
   despues,
+  sinImporte,
   onAlternar,
-}: Supuesto & {
-  ganado: number;
-  objetivo: number | null;
-  anio: number;
-  /** Presentadas cuyo resultado se espera para el año que viene. */
-  despues: number;
-  onAlternar: (oferta: Oferta) => void;
-}) {
+}: Pendientes) {
   const suelos = apilar({ montana, elegidas });
   const marcadas = montana.ofertas.filter((oferta) => elegidas.has(oferta.pursuit_id));
   const total = montana.ofertas.reduce((n, oferta) => n + oferta.n, montana.resto.n);
@@ -102,12 +124,10 @@ export function OfertasPendientes({
     >
       <div className="lg:pr-6 lg:pl-4">
         <p aria-live="polite" className="font-display text-tf-title min-h-12 font-semibold text-balance">
-          {total > 0
-            ? preguntaOfertas(total, ganado, objetivo, marcadas)
-            : "Ninguna oferta presentada espera resultado este año."}
+          {total > 0 ? preguntaOfertas(total, ganado, objetivo, marcadas) : sinOfertasQueDibujar(sinImporte)}
         </p>
         <div className="lg:pointer-events-auto">
-          <Resto montana={montana} despues={despues} anio={anio} />
+          <Resto montana={montana} despues={despues} sinImporte={sinImporte} anio={anio} />
         </div>
       </div>
       <ul className="max-lg:mt-3 max-lg:space-y-1.5 lg:absolute lg:inset-x-0 lg:bottom-0">

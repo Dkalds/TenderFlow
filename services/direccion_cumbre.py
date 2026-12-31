@@ -52,10 +52,14 @@ class CumbreAnual(BaseModel):
     presentadas: list[ContratoCumbre] = Field(default_factory=list)
     #: Presentadas cuya adjudicación se prevé para después del 31 de diciembre.
     presentadas_despues: int = Field(default=0, ge=0)
+    #: Presentadas sin precio ofertado ni presupuesto: no se pueden dibujar.
+    presentadas_sin_importe: int = Field(default=0, ge=0)
     #: Lo ganado hasta este mismo día del año pasado. ``None`` si no se registró
-    #: ningún cierre ese año: comparar con un año sin apuntar no diría nada.
+    #: ningún cierre ese año, o si alguna de esas ganadas no tiene importe:
+    #: comparar con un año a medio apuntar no diría nada.
     ganado_hace_un_anio_eur: float | None = Field(default=None, ge=0)
-    #: Lo ganado este año menos lo de hace uno.
+    #: Lo ganado este año menos lo de hace uno. ``None`` también si a alguna de
+    #: este año le falta el importe.
     delta_eur: float | None = None
     #: Ganado más lo previsto con las probabilidades en uso.
     fin_previsto_eur: float = Field(default=0, ge=0)
@@ -74,7 +78,8 @@ class GastoPreventa(BaseModel):
     #: Retiradas, y las desiertas o anuladas: nadie las ganó.
     sin_adjudicar_eur: float = Field(default=0, ge=0)
     total_eur: float = Field(default=0, ge=0)
-    #: Parte del total que se fue en ofertas que no se ganaron. ``None`` sin gasto.
+    #: Parte del total que se fue en ofertas que no se ganaron. ``None`` con menos
+    #: ofertas con coste que el mínimo de los demás cortes.
     parte_sin_ganar: float | None = Field(default=None, ge=0, le=1)
     #: Ganadas y perdidas sin coste registrado: no suman, tampoco como cero.
     sin_coste: int = Field(default=0, ge=0)
@@ -118,18 +123,24 @@ def cumbre_anual(
     ganadas: list[ContratoCumbre] = []
     hace_un_anio = 0.0
     hay_anio_anterior = False
+    #: Años con alguna ganada sin importe hasta este día.
+    incompletos: set[int] = set()
     for fila in filas:
         resultado, cierre = fila.get("outcome"), _dia_de_cierre(fila)
         if resultado not in ("won", "lost") or cierre is None:
             continue
         importe = fila.get("awarded_amount_eur") if resultado == "won" else None
+        a_estas_alturas = (cierre.month, cierre.day) <= (hoy.month, hoy.day)
+        if resultado == "won" and importe is None and a_estas_alturas:
+            incompletos.add(cierre.year)
         if cierre.year == hoy.year and importe is not None:
             ganadas.append(_contrato(fila, float(importe), cierre, cliente))
         elif cierre.year == hoy.year - 1:
             hay_anio_anterior = True
-            if importe is not None and (cierre.month, cierre.day) <= (hoy.month, hoy.day):
+            if importe is not None and a_estas_alturas:
                 hace_un_anio += float(importe)
     ganadas.sort(key=lambda c: (c.fecha or date.min, c.pursuit_id))
+    consta_el_anterior = hay_anio_anterior and hoy.year - 1 not in incompletos
 
     por_id = {fila["pursuit_id"]: fila for fila in filas if fila.get("pursuit_id")}
     enviadas = [a for a in abiertas if a.etapa == "submitted" and a.pursuit_id in por_id]
@@ -157,8 +168,18 @@ def cumbre_anual(
         ganadas=ganadas,
         presentadas=presentadas,
         presentadas_despues=len(enviadas) - len(del_anio),
-        ganado_hace_un_anio_eur=round(hace_un_anio, 2) if hay_anio_anterior else None,
-        delta_eur=round(ganado - hace_un_anio, 2) if hay_anio_anterior else None,
+        presentadas_sin_importe=sum(
+            fila.get("status") == "submitted"
+            and fila.get("offer_price_eur") is None
+            and fila.get("tender_importe") is None
+            for fila in filas
+        ),
+        ganado_hace_un_anio_eur=round(hace_un_anio, 2) if consta_el_anterior else None,
+        delta_eur=(
+            round(ganado - hace_un_anio, 2)
+            if consta_el_anterior and hoy.year not in incompletos
+            else None
+        ),
         fin_previsto_eur=round(ganado + objetivo.previsto_eur, 2),
         fin_historico_eur=(
             round(ganado + con_historico, 2)
@@ -169,17 +190,22 @@ def cumbre_anual(
 
 
 def gasto_preventa(
-    en_ventana: Sequence[MetricRow], esfuerzos: Mapping[int, Esfuerzo]
+    en_ventana: Sequence[MetricRow], esfuerzos: Mapping[int, Esfuerzo], *, minimo: int
 ) -> GastoPreventa:
-    """Reparte el coste de preventa registrado de lo cerrado en la ventana."""
+    """Reparte el coste de preventa registrado de lo cerrado en la ventana.
+
+    Con menos de ``minimo`` ofertas con coste no se dice qué parte se fue en las
+    que no se ganaron.
+    """
     gasto = {"ganadas": Decimal(0), "perdidas": Decimal(0), "sin_adjudicar": Decimal(0)}
-    margen, con_margen, sin_coste = Decimal(0), 0, 0
+    margen, con_margen, con_coste, sin_coste = Decimal(0), 0, 0, 0
     for fila in en_ventana:
         ganada, perdida = fila.get("outcome") == "won", es_perdida(fila)
         registro = esfuerzos.get(fila.get("pursuit_id", 0))
         coste = registro["coste_eur"] if registro else None
         if coste is not None:
             gasto["ganadas" if ganada else "perdidas" if perdida else "sin_adjudicar"] += coste
+            con_coste += 1
         elif ganada or perdida:
             sin_coste += 1
         real = registro["coste_real_eur"] if registro else None
@@ -193,7 +219,9 @@ def gasto_preventa(
         perdidas_eur=float(gasto["perdidas"]),
         sin_adjudicar_eur=float(gasto["sin_adjudicar"]),
         total_eur=float(total),
-        parte_sin_ganar=float((total - gasto["ganadas"]) / total) if total else None,
+        parte_sin_ganar=(
+            float((total - gasto["ganadas"]) / total) if total and con_coste >= minimo else None
+        ),
         sin_coste=sin_coste,
         margen_eur=float(margen) if con_margen else None,
         con_margen=con_margen,

@@ -62,7 +62,7 @@ export function ResultadoView({
   };
   return (
     <>
-      {/* La web se publica antes que la API (ADR-042): sin montaña, la hoja se entiende igual. */}
+      {/* Si la API vuelve a una versión sin montaña (ADR-042), la hoja se entiende igual. */}
       {cumbre && objetivo ? (
         <CumbreDireccion
           cumbre={cumbre}

@@ -87,8 +87,8 @@ export function fraseRadar(cuadro: Cuadro): string {
 }
 
 export function fraseCoste(cuadro: Cuadro): string {
-  const parte = cuadro.gasto_preventa?.parte_sin_ganar;
-  if (parte == null) return "Aún no hay costes apuntados.";
+  const { parte_sin_ganar: parte, total_eur: total } = cuadro.gasto_preventa ?? {};
+  if (parte == null) return total ? "Aún hay pocos costes apuntados para saberlo." : "Aún no hay costes apuntados.";
   const deDiez = Math.round(parte * 10);
   if (deDiez === 0) return "Casi todo se va en ofertas que ganas.";
   if (deDiez === 10) return "Casi todo se va en ofertas que no salen.";
@@ -105,12 +105,12 @@ export function fraseCierres(cuadro: Cuadro, filtro: FiltroCierres): string {
   if (filtro === "sin_coste") {
     return `${cuantos(cuadro.gasto_preventa?.sin_coste ?? 0, "cierre", "cierres")} sin coste apuntado.`;
   }
+  // Con pocas pérdidas no hay reparto por motivo, y las que no lo tienen se cuentan igual.
+  if (filtro === "sin_codificar")
+    return `${cuantos(cuadro.perdidas_sin_motivo, "perdido", "perdidos")} sin motivo apuntado.`;
   if (filtro !== "todos") {
     const n = cuadro.perdidas_por_motivo?.find((motivo) => motivo.motivo === filtro)?.n ?? 0;
-    const perdidosPor = cuantos(n, "perdido", "perdidos");
-    return filtro === "sin_codificar"
-      ? `${perdidosPor} sin motivo apuntado.`
-      : `${perdidosPor} por ${motivoCorto(filtro).toLowerCase()}.`;
+    return `${cuantos(n, "perdido", "perdidos")} por ${motivoCorto(filtro).toLowerCase()}.`;
   }
   if (cuadro.cierres === 0) return "Todavía no se ha cerrado ninguna.";
   return `${cuantos(cuadro.cierres, "cierre", "cierres")}: ${ganados} y ${perdidos}.`;
@@ -133,7 +133,7 @@ export function pasaFiltro(cierre: Cierre, filtro: FiltroCierres): boolean {
 
 export function comoAcabo(cierre: Cierre): string {
   if (cierre.ganada) return "Ganada";
-  return cierre.motivo ? `Perdida, ${motivoCorto(cierre.motivo).toLowerCase()}` : "Falta el motivo";
+  return `Perdida, ${cierre.motivo ? motivoCorto(cierre.motivo).toLowerCase() : "falta el motivo"}`;
 }
 
 /** «8 oct», con el año si no es el de ahora. */

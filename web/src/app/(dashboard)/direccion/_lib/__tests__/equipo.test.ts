@@ -5,6 +5,7 @@ import {
   ALTO_MINIMO,
   bloqueInicial,
   bloquesDe,
+  cabe,
   cierra,
   columnasDe,
   estadoDe,
@@ -24,6 +25,8 @@ const oferta = (pursuit_id: number, horas: number, dias = 10): Oferta => ({
   dias,
   cierre: "2026-10-20",
   tareas: [pursuit_id],
+  caben_en: [],
+  faltarian: 0,
 });
 let id = 0;
 const persona = (nombre: string, disponibles: number | null, horas: number[] = []): Persona => {
@@ -35,17 +38,23 @@ const persona = (nombre: string, disponibles: number | null, horas: number[] = [
     disponibles,
     comprometidas,
     libres: disponibles == null ? null : disponibles - comprometidas,
-    ofertas,
+    ofertas: ofertas.map((suya) => ({
+      ...suya,
+      faltarian: Math.max(0, comprometidas - suya.horas - (disponibles ?? Infinity)),
+    })),
   };
 };
-const proxima = (personas: Persona[], sin_asignar: Oferta[] = []): Proxima => ({
-  semanas: 4,
-  hasta: "2026-11-08",
-  personas,
-  sin_asignar,
-  sin_horas: 0,
-  sin_fecha: 0,
+/** Caben en el mes, pero cierran antes de que dé tiempo. */
+const noLlega = (nombre: string, horas: number, faltan: number) => ({
+  ...persona(nombre, 160, [horas]),
+  libres: -faltan,
 });
+/** Sin plazos de por medio, a cada quien le cabe lo que no pase de sus horas libres. */
+const proxima = (personas: Persona[], sin_asignar: Oferta[] = []): Proxima => {
+  for (const suya of [...personas.flatMap(({ ofertas }) => ofertas), ...sin_asignar])
+    suya.caben_en = personas.filter(({ libres }) => (libres ?? -1) >= suya.horas).map(({ user_id }) => user_id);
+  return { semanas: 4, hasta: "2026-11-08", personas, sin_asignar, sin_horas: 0, sin_fecha: 0 };
+};
 
 describe("el dibujo", () => {
   it("todos a la misma escala, y lo que sobra por arriba también cabe", () => {
@@ -85,9 +94,30 @@ describe("la oferta que se propone mover", () => {
     expect(elegida(proxima([ana, persona("Irene", 50)]))).toBe(48);
   });
 
+  it("si el apuro es de plazo, la que lo quita y no otra más pequeña que cierra después", () => {
+    const ana = { ...persona("Ana", 160, [60, 30]), libres: -20 };
+    ana.ofertas[1].faltarian = 20;
+    expect(elegida(proxima([ana, persona("Irene", 240)]))).toBe(60);
+    // Aunque nadie más pueda con ella: mover la otra no arregla nada.
+    expect(elegida(proxima([ana, persona("Irene", 40)]))).toBe(60);
+  });
+
   it("si nada cabe en nadie propone igualmente la primera, y sin ofertas no propone nada", () => {
     expect(elegida(proxima([persona("Ana", 10, [90, 80])]))).toBe(90);
     expect(elegida(proxima([persona("Ana", 10)]))).toBeUndefined();
+  });
+
+  it("a quién le cabe lo dice el backend: tener horas libres no basta si no llega al plazo", () => {
+    const [ana, irene] = [persona("Ana", 100, [60, 5, 5]), persona("Irene", 100)];
+    const [columna] = columnasDe(proxima([ana, irene]));
+    const [grande, pequenas] = bloquesDe(columna, 100);
+    expect([cabe(irene, grande), cabe(irene, pequenas)]).toEqual([true, true]);
+    ana.ofertas[0].caben_en = [];
+    ana.ofertas[2].caben_en = [];
+    expect([cabe(irene, grande), cabe(irene, pequenas)]).toEqual([false, false]);
+    // Cada una por separado sí, pero no las dos.
+    ana.ofertas[2].caben_en = [irene.user_id];
+    expect(cabe({ ...irene, libres: 8 }, pequenas)).toBe(false);
   });
 });
 
@@ -95,7 +125,11 @@ describe("lo que se dice", () => {
   it.each([
     [[persona("Ana", 100, [148]), persona("Hugo", 140)], "A Ana le sobran 48 horas de trabajo. Hugo está libre."],
     [[persona("Ana", 100, [101])], "A Ana le sobra 1 hora de trabajo."],
-    [[persona("Marta", 100, [112]), persona("Ana", 100, [148])], "A Ana le sobran 48 horas y a Marta, 12."],
+    [[persona("Marta", 100, [112]), persona("Ana", 100, [148])], "A Ana le sobran 48 horas de trabajo y a Marta, 12."],
+    [[persona("Marta", 10, [11]), persona("Ana", 10, [11])], "A Marta le sobra 1 hora de trabajo y a Ana, 1."],
+    [[noLlega("Ana", 60, 20)], "A Ana le faltan 20 horas antes del plazo."],
+    [[noLlega("Ana", 60, 1)], "A Ana le falta 1 hora antes del plazo."],
+    [[noLlega("Ana", 60, 20), persona("Luis", 10, [15])], "A Ana y a Luis no les da tiempo a todo."],
     [["A", "B", "C"].map((nombre) => persona(nombre, 10, [20])), "Tres personas tienen más trabajo del que les cabe."],
     [
       [persona("Ana", 100, [50]), persona("Irene", 9), persona("Hugo", 9)],
@@ -130,6 +164,8 @@ describe("lo que se dice", () => {
       persona("F", null, [10]),
     ].map(estadoDe);
     expect(estados).toEqual(["48 h de más", "Al completo", "20 h libres", "Libre", "No está", "Faltan sus horas"]);
+    // Le caben en el mes, pero no antes de que cierre: el cubo no rebosa y se dice por qué.
+    expect(estadoDe(noLlega("G", 60, 20))).toBe("Faltan 20 h antes del plazo");
     expect(estadoDe(columnasDe(proxima([], [oferta(1, 5)]))[0])).toBe("1 oferta");
     expect([0, 1, 5].map(cierra)).toEqual(["hoy", "mañana", "en 5 días"]);
   });

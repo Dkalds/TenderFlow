@@ -10,7 +10,7 @@ import { dinero, escalaPara, fraccionDelAnio } from "./cumbre";
 export type AnioPublico = Schemas["AnioPublico"];
 type Contrato = Schemas["ContratoPublico"];
 
-export interface EstratoPublico {
+interface EstratoPublico {
   contrato: Contrato;
   importe: number;
   /** De 0 (1 de enero) a 1 (31 de diciembre). */

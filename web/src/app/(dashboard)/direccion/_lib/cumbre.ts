@@ -13,7 +13,7 @@ export type Cumbre = Schemas["CumbreAnual"];
 export type Contrato = Schemas["ContratoCumbre"];
 type Objetivo = Schemas["ObjetivoAnual"];
 
-export const MESES = [
+const MESES = [
   "enero",
   "febrero",
   "marzo",
@@ -32,11 +32,11 @@ export const MESES = [
 const ALTO = 410;
 /** Hasta dónde puede subir lo ganado a principio de año sin tocar la cifra y su botón. */
 const BAJO_LA_CIFRA = 180;
-/** Lo que mide como poco una oferta para leerse y pulsarse (WCAG 2.5.8). */
-const OFERTA_MINIMA = 24;
+/** Lo que mide como poco lo que se pulsa, una oferta o un estrato (WCAG 2.5.8). */
+export const DIANA_MINIMA = 24;
 const OFERTAS_VISIBLES = 6;
 /** Parte del ancho que ocupa el año hasta hoy. Lo demás es el sitio de lo que falta por saber. */
-export const ANCHO_HASTA_HOY = 76;
+const ANCHO_HASTA_HOY = 76;
 
 /** «800.000 €» o «4,4 M €»: los millones, abreviados; por debajo, el importe entero. */
 export function dinero(valor: number): string {
@@ -64,7 +64,7 @@ export function fraccionDelAnio(iso: string): number {
   return (Date.UTC(anio, mes - 1, dia) - inicio) / (Date.UTC(anio + 1, 0, 1) - inicio);
 }
 
-export interface TonoEstrato {
+interface TonoEstrato {
   background: string;
   /** Si encima va la tinta clara. */
   claro: boolean;
@@ -151,11 +151,11 @@ export function levantarMontana(cumbre: Cumbre, objetivo: number | null): Montan
     return estrato;
   });
 
-  const grandes = candidatas.filter((c) => c.importe_eur * escala >= OFERTA_MINIMA);
+  const grandes = candidatas.filter((c) => c.importe_eur * escala >= DIANA_MINIMA);
   const fuera = presentadas.filter((c) => !grandes.includes(c));
   const ofertas: Oferta[] = grandes.map((contrato) => ({ ...contrato, n: 1 }));
   // Las pequeñas, una a una, no se podrían pulsar; juntas son un bloque más.
-  const juntas = fuera.length > 1 && caben(presentadas) && suma(fuera) * escala >= OFERTA_MINIMA;
+  const juntas = fuera.length > 1 && caben(presentadas) && suma(fuera) * escala >= DIANA_MINIMA;
   if (juntas) {
     ofertas.push({
       pursuit_id: GRUPO,
@@ -197,6 +197,13 @@ export function preguntaOfertas(
   if (total === 1) return enJuego ? "Una oferta decide el año. ¿La ganas?" : "Una oferta espera resultado. ¿La ganas?";
   const cuantas = mayuscula(enPalabras(total));
   return `${cuantas} ofertas ${enJuego ? "deciden el año" : "esperan resultado"}. ¿Cuáles ganas?`;
+}
+
+/** Cuando no hay ninguna que dibujar: porque no la hay o porque no tiene importe. */
+export function sinOfertasQueDibujar(sinImporte: number): string {
+  if (sinImporte === 0) return "Ninguna oferta presentada espera resultado este año.";
+  if (sinImporte === 1) return "Una oferta espera resultado y no tiene importe.";
+  return `${mayuscula(enPalabras(sinImporte))} ofertas esperan resultado y no tienen importe.`;
 }
 
 /**

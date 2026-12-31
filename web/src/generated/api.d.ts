@@ -8026,7 +8026,7 @@ export interface components {
         };
         /**
          * CargaProxima
-         * @description Lo que hay que terminar en las próximas semanas, oferta a oferta.
+         * @description Lo que hay que hacer en las próximas semanas, oferta a oferta.
          */
         CargaProxima: {
             /**
@@ -9910,6 +9910,11 @@ export interface components {
              * @default 0
              */
             presentadas_despues: number;
+            /**
+             * Presentadas Sin Importe
+             * @default 0
+             */
+            presentadas_sin_importe: number;
         };
         /** CuotaEmpresa */
         CuotaEmpresa: {
@@ -13934,9 +13939,11 @@ export interface components {
         };
         /**
          * OfertaEnCarga
-         * @description Lo que le queda por hacer a una persona en una oferta.
+         * @description Lo que tiene que hacer una persona en una oferta dentro del horizonte.
          */
         OfertaEnCarga: {
+            /** Caben En */
+            caben_en: number[];
             /**
              * Cierre
              * Format: date
@@ -13946,6 +13953,8 @@ export interface components {
             cliente?: string | null;
             /** Dias */
             dias: number;
+            /** Faltarian */
+            faltarian: number;
             /** Horas */
             horas: number;
             /** Pursuit Id */

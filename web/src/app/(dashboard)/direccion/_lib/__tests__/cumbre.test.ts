@@ -26,6 +26,7 @@ const contrato = (pursuit_id: number, importe_eur: number, fecha: string | null 
 const cumbre = (extra: Partial<Cumbre> = {}): Cumbre => ({
   hoy: "2026-07-01",
   presentadas_despues: 0,
+  presentadas_sin_importe: 0,
   fin_previsto_eur: 0,
   ...extra,
 });

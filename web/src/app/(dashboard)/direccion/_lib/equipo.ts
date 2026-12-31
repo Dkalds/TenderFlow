@@ -78,11 +78,14 @@ export function bloquesDe(columna: Columna, total: number): Bloque[] {
 export const nombreBloque = ({ ofertas }: Bloque) =>
   ofertas.length === 1 ? nombreOferta(ofertas[0]) : `Otras ${formatNumber(ofertas.length)}`;
 
-export const cabe = ({ libres }: Persona, bloque: Bloque) => libres != null && libres >= bloque.horas;
+/** Si le caben antes de su plazo lo dice el backend, oferta a oferta; juntas, tampoco pueden pasar de lo que tiene libre. */
+export const cabe = ({ user_id, libres }: Persona, { ofertas, horas: suyas }: Bloque) =>
+  ofertas.every(({ caben_en }) => caben_en.includes(user_id)) && (libres ?? 0) >= suyas;
 
 /**
  * Lo primero que hay que repartir: lo que no lleva nadie y, si no, de quien va más
- * pasado, la oferta más pequeña que le quita el exceso y cabe en otra persona.
+ * pasado, la oferta que más exceso le quita y cabe en otra persona; a igualdad, la
+ * más pequeña.
  */
 export function bloqueInicial(columnas: Columna[], personas: Persona[], total: number): string | undefined {
   const [nadieOPeor] = columnas
@@ -93,10 +96,15 @@ export function bloqueInicial(columnas: Columna[], personas: Persona[], total: n
   const exceso = -(nadieOPeor.libres ?? 0);
   if (exceso <= 0) return bloques[0].clave;
   const otros = personas.filter(({ user_id }) => user_id !== nadieOPeor.user_id);
-  const posibles = bloques
-    .filter((bloque) => otros.some((persona) => cabe(persona, bloque)))
-    .sort((a, b) => a.horas - b.horas);
-  return (posibles.find((bloque) => bloque.horas >= exceso) ?? posibles.at(-1) ?? bloques[0]).clave;
+  const quita = ({ ofertas }: Bloque) =>
+    Math.min(
+      exceso,
+      ofertas.reduce((total, { faltarian }) => total + exceso - faltarian, 0),
+    );
+  const [mejor] = bloques
+    .filter((bloque) => quita(bloque) > 0 && otros.some((persona) => cabe(persona, bloque)))
+    .sort((a, b) => quita(b) - quita(a) || a.horas - b.horas);
+  return (mejor ?? bloques[0]).clave;
 }
 
 export function cierra(dias: number): string {
@@ -104,11 +112,15 @@ export function cierra(dias: number): string {
   return dias === 1 ? "mañana" : `en ${formatNumber(dias)} días`;
 }
 
+/** Su trabajo cabe en estas semanas pero no llega a un plazo: el cubo no rebosa y hay que decirlo de otra forma. */
+const noLlega = ({ disponibles, libres, ofertas }: Columna) => (libres ?? 0) < 0 && suma(ofertas) <= (disponibles ?? 0);
+
 /** Cómo va cada quien, en dos palabras. */
 export function estadoDe(columna: Columna): string {
   const { user_id, disponibles, libres, ofertas } = columna;
   if (user_id == null) return ofertas.length === 1 ? "1 oferta" : `${formatNumber(ofertas.length)} ofertas`;
   if (disponibles == null || libres == null) return "Faltan sus horas";
+  if (noLlega(columna)) return `Faltan ${formatNumber(-libres)} h antes del plazo`;
   if (libres < 0) return `${formatNumber(-libres)} h de más`;
   if (estaLibre(columna)) return "Libre";
   if (disponibles === 0) return "No está";
@@ -132,14 +144,19 @@ export function fraseEquipo(proxima: Proxima): string {
   pasados.sort((a, b) => (a.libres ?? 0) - (b.libres ?? 0));
   const [peor, segundo] = pasados;
   const deMas = ({ libres }: Persona) => -(libres ?? 0);
+  const sobran = (persona: Persona) => `${deMas(persona) === 1 ? "sobra" : "sobran"} ${horas(deMas(persona))}`;
   if (pasados.length > 2) {
     partes.push(`${mayuscula(enPalabras(pasados.length))} personas tienen más trabajo del que les cabe.`);
+  } else if (segundo && pasados.some(noLlega)) {
+    partes.push(`A ${peor.nombre} y a ${segundo.nombre} no les da tiempo a todo.`);
   } else if (segundo) {
     partes.push(
-      `A ${peor.nombre} le sobran ${horas(deMas(peor))} y a ${segundo.nombre}, ${formatNumber(deMas(segundo))}.`,
+      `A ${peor.nombre} le ${sobran(peor)} de trabajo y a ${segundo.nombre}, ${formatNumber(deMas(segundo))}.`,
     );
+  } else if (peor && noLlega(peor)) {
+    partes.push(`A ${peor.nombre} le ${deMas(peor) === 1 ? "falta" : "faltan"} ${horas(deMas(peor))} antes del plazo.`);
   } else if (peor) {
-    partes.push(`A ${peor.nombre} le ${deMas(peor) === 1 ? "sobra" : "sobran"} ${horas(deMas(peor))} de trabajo.`);
+    partes.push(`A ${peor.nombre} le ${sobran(peor)} de trabajo.`);
   } else if (personas.some(({ disponibles }) => disponibles != null)) {
     partes.push("Nadie va pasado.");
   } else {

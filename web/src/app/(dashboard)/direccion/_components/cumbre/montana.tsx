@@ -16,6 +16,7 @@ import { Flag } from "lucide-react";
 import { medidas } from "@/lib/medidas";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
+  DIANA_MINIMA,
   diaYMes,
   dinero,
   rotulosDeMeses,
@@ -33,17 +34,25 @@ const CON_NOMBRE = 28;
 export const px = (alto: number) => `calc(var(--e) * ${alto.toFixed(1)}px)`;
 export const nombreDe = (contrato: Contrato) => contrato.cliente ?? contrato.titulo;
 
-function EstratoGanado({ estrato, onMirar }: { estrato: Estrato; onMirar: (estrato: Estrato | null) => void }) {
+/**
+ * Se abre desde aquí el que se puede acertar, y solo donde se ve su nombre. Los
+ * demás se dicen igual, y se abren uno a uno en «¿Qué pasó con cada una?».
+ */
+function EstratoGanado({ estrato }: { estrato: Estrato }) {
   const { contrato, tono } = estrato;
-  const detalle = [
+  const texto = [
     nombreDe(contrato),
     contrato.tecnologia,
     formatCurrency(contrato.importe_eur),
     contrato.fecha ? `ganada el ${diaYMes(contrato.fecha)}` : null,
-  ];
+  ]
+    .filter(Boolean)
+    .join(", ");
+  // Dos de separación entre estratos no se pulsan.
+  const pulsable = estrato.alto >= DIANA_MINIMA + 2;
   return (
     <li
-      className="absolute"
+      className="group/estrato absolute"
       ref={medidas({
         // Uno ganado hoy mismo también se ve.
         left: `min(${estrato.inicio.toFixed(4)} * var(--hoy), var(--hoy) - 0.75rem)`,
@@ -52,42 +61,42 @@ function EstratoGanado({ estrato, onMirar }: { estrato: Estrato; onMirar: (estra
         height: `max(1px, ${px(estrato.alto)} - 2px)`,
       })}
     >
-      <Link
-        href={`/oportunidades/${contrato.pursuit_id}`}
-        aria-label={detalle.filter(Boolean).join(", ")}
-        onMouseEnter={() => onMirar(estrato)}
-        onMouseLeave={() => onMirar(null)}
-        onFocus={() => onMirar(estrato)}
-        onBlur={() => onMirar(null)}
-        className={cn(
-          "@container relative block h-full rounded-tl-sm hover:brightness-110 focus-visible:z-10 max-lg:pointer-events-none",
-          tono.claro ? "text-foreground" : "text-rail [--ring:var(--rail)]",
-        )}
+      {pulsable ? (
+        <Link
+          href={`/oportunidades/${contrato.pursuit_id}`}
+          aria-label={texto}
+          className={cn(
+            "@container relative block h-full rounded-tl-sm hover:brightness-110 focus-visible:z-10 max-lg:hidden",
+            tono.claro ? "text-foreground" : "text-rail [--ring:var(--rail)]",
+          )}
+          ref={medidas({ background: tono.background })}
+        >
+          {estrato.alto >= CON_NOMBRE ? (
+            <span className="text-tf-body hidden h-full items-center gap-2 px-3 @min-[6rem]:flex">
+              <span className="min-w-0 truncate font-semibold">{nombreDe(contrato)}</span>
+              <span className="tf-tnum hidden flex-none @min-[14rem]:inline">{dinero(contrato.importe_eur)}</span>
+            </span>
+          ) : null}
+        </Link>
+      ) : null}
+      <span
+        className={cn("block h-full rounded-tl-sm hover:brightness-110", pulsable && "lg:hidden")}
         ref={medidas({ background: tono.background })}
       >
-        {estrato.alto >= CON_NOMBRE ? (
-          <span className="text-tf-body hidden h-full items-center gap-2 px-3 @min-[6rem]:lg:flex">
-            <span className="min-w-0 truncate font-semibold">{nombreDe(contrato)}</span>
-            <span className="tf-tnum hidden flex-none @min-[14rem]:inline">{dinero(contrato.importe_eur)}</span>
-          </span>
-        ) : null}
-      </Link>
+        <span className="sr-only">{texto}</span>
+      </span>
+      <Rotulo contrato={contrato} />
     </li>
   );
 }
 
-/** Quién, cuánto y cuándo del estrato que se mira: los finos no llevan nombre dentro. */
-function Rotulo({ estrato }: { estrato: Estrato }) {
-  const { contrato } = estrato;
+/** Quién, cuánto y cuándo, encima del estrato que se mira: los finos no llevan nombre dentro. */
+function Rotulo({ contrato }: { contrato: Contrato }) {
   const pie = [dinero(contrato.importe_eur), contrato.tecnologia, contrato.fecha ? diaYMes(contrato.fecha) : null];
   return (
     <div
       aria-hidden="true"
-      className="bg-sol-foreground text-tf-body text-foreground pointer-events-none absolute z-30 hidden w-64 rounded-md px-3 py-2 lg:block"
-      ref={medidas({
-        left: `min(${estrato.inicio.toFixed(4)} * var(--hoy), var(--hoy) - 17rem)`,
-        bottom: `calc(${px(estrato.suelo + estrato.alto)} + 0.5rem)`,
-      })}
+      className="bg-sol-foreground text-tf-body text-foreground pointer-events-none absolute bottom-[calc(100%+0.5rem)] left-[min(0px,100%-17rem)] z-30 hidden w-64 rounded-md px-3 py-2 lg:group-focus-within/estrato:block lg:group-hover/estrato:block"
     >
       <p className="truncate font-semibold">{nombreDe(contrato)}</p>
       <p className="tf-tnum text-muted-foreground">{pie.filter(Boolean).join(" · ")}</p>
@@ -145,7 +154,6 @@ export function MontanaDelAnio({
   /** Lo que va a la derecha de hoy, sobre lo ganado. */
   children?: React.ReactNode;
 }) {
-  const [mirado, setMirado] = React.useState<Estrato | null>(null);
   const { altoObjetivo } = montana;
   const pendiente = montana.ofertas.reduce((total, oferta) => total + oferta.importe_eur * montana.escala, 0);
   const cima = Math.max(altoObjetivo ?? 0, montana.altoGanado + pendiente);
@@ -163,7 +171,7 @@ export function MontanaDelAnio({
         {montana.estratos.length > 0 ? (
           <ol aria-label="Contratos ganados este año, del primero al último">
             {montana.estratos.map((estrato) => (
-              <EstratoGanado key={estrato.contrato.pursuit_id} estrato={estrato} onMirar={setMirado} />
+              <EstratoGanado key={estrato.contrato.pursuit_id} estrato={estrato} />
             ))}
           </ol>
         ) : null}
@@ -180,7 +188,6 @@ export function MontanaDelAnio({
             Hoy<span className="max-lg:hidden">, {diaYMes(hoy)}</span>
           </span>
         </div>
-        {mirado ? <Rotulo estrato={mirado} /> : null}
       </div>
       <Calendario meses={rotulosDeMeses(hoy)} />
     </div>

@@ -30,6 +30,7 @@ from services.direccion import (
     intervalo_wilson,
     ventana_anterior,
 )
+from services.direccion_cumbre import GastoPreventa
 from services.direccion_prevision import MINIMO_PROBABILIDAD, objetivo_anual
 from services.pursuits_metricas import MINIMO_PERDIDAS_POR_MOTIVO, RADAR_QUALITY_MINIMO
 from shared.dto import OrganizationSettings
@@ -646,6 +647,22 @@ class TestCumbre:
         con_perdida = _cuadro([_cierre("won", adjudicado=500_000), perdida]).cumbre
         assert con_perdida is not None and con_perdida.ganado_hace_un_anio_eur == 0
 
+    def test_con_una_ganada_sin_importe_no_se_dice_que_vas_por_delante(self) -> None:
+        este = _cierre("won", adjudicado=500_000)
+        anterior = _cierre("won", adjudicado=300_000, closed_at="2025-03-01T08:00:00+00:00")
+        sin_apuntar = _cierre("won", closed_at="2025-04-01T08:00:00+00:00")
+        cumbre = _cuadro([este, anterior, sin_apuntar]).cumbre
+        assert cumbre is not None
+        assert (cumbre.ganado_hace_un_anio_eur, cumbre.delta_eur) == (None, None)
+        # Si falta la de este año, lo de hace uno consta y la diferencia no.
+        cumbre = _cuadro([este, anterior, _cierre("won")]).cumbre
+        assert cumbre is not None
+        assert (cumbre.ganado_hace_un_anio_eur, cumbre.delta_eur) == (300_000, None)
+        # La que se ganó más tarde el año pasado no entra en la comparación.
+        despues = _cierre("won", closed_at="2025-12-01T08:00:00+00:00")
+        cumbre = _cuadro([este, anterior, despues]).cumbre
+        assert cumbre is not None and cumbre.delta_eur == 200_000
+
     def test_solo_se_ofrecen_las_presentadas_que_se_resuelven_este_anio(self) -> None:
         def presentada(pid: int, importe: float | None, plazo: str | None) -> dict[str, Any]:
             return {
@@ -672,7 +689,7 @@ class TestCumbre:
             (5, 50_000),
         ]
         assert cumbre.presentadas[0].fecha == date(2026, 9, 1)
-        assert cumbre.presentadas_despues == 1
+        assert (cumbre.presentadas_despues, cumbre.presentadas_sin_importe) == (1, 1)
 
     def test_como_acabaria_con_lo_supuesto_y_con_lo_observado(self) -> None:
         """Con el histórico, cada etapa medida usa su tasa y las demás se quedan igual."""
@@ -693,12 +710,19 @@ class TestCumbre:
 class TestGastoDePreventa:
     def test_reparte_el_coste_segun_como_acabo(self) -> None:
         ganada = _cierre("won", adjudicado=100_000)
-        perdida = _cierre("lost")
+        perdida, otra_perdida = _cierres(2, "lost")
         desierta = _cierre("lost", motivo="desierto_o_anulado")
         retirada = _cierre("cancelled")
         sin_apuntar = _cierre("lost")
         fuera = _cierre("won", inicio=_dia(2024), adjudicado=100_000)
-        costes = [(ganada, 2_000), (perdida, 5_000), (desierta, 700), (retirada, 300), (fuera, 9)]
+        costes = [
+            (ganada, 2_000),
+            (perdida, 4_000),
+            (otra_perdida, 1_000),
+            (desierta, 700),
+            (retirada, 300),
+            (fuera, 9),
+        ]
         esfuerzos = {
             f["pursuit_id"]: {
                 "pursuit_id": f["pursuit_id"],
@@ -708,15 +732,20 @@ class TestGastoDePreventa:
             }
             for f, coste in costes
         }
-        gasto = construir_cuadro(
-            7,
-            [ganada, perdida, desierta, retirada, sin_apuntar, fuera],  # type: ignore[list-item]  # filas de mentira
-            OrganizationSettings(),
-            ventana=ESTE_ANIO,
-            ahora=AHORA,
-            esfuerzos=esfuerzos,  # type: ignore[arg-type]  # ídem
-        ).gasto_preventa
-        assert gasto is not None
+
+        def gasto_de(*filas: dict[str, Any]) -> GastoPreventa:
+            gasto = construir_cuadro(
+                7,
+                filas,  # type: ignore[arg-type]  # filas de mentira
+                OrganizationSettings(),
+                ventana=ESTE_ANIO,
+                ahora=AHORA,
+                esfuerzos=esfuerzos,  # type: ignore[arg-type]  # ídem
+            ).gasto_preventa
+            assert gasto is not None
+            return gasto
+
+        gasto = gasto_de(ganada, perdida, otra_perdida, desierta, retirada, sin_apuntar, fuera)
         assert (gasto.ganadas_eur, gasto.perdidas_eur, gasto.sin_adjudicar_eur) == (
             2_000,
             5_000,
@@ -724,6 +753,9 @@ class TestGastoDePreventa:
         )
         assert (gasto.total_eur, gasto.parte_sin_ganar, gasto.sin_coste) == (8_000, 0.75, 1)
         assert (gasto.margen_eur, gasto.con_margen) == (20_000, 1)
+        # Con cuatro costes, lo gastado se dice y la parte no: una sola oferta la movería.
+        cuatro = gasto_de(ganada, perdida, otra_perdida, desierta)
+        assert (cuatro.total_eur, cuatro.parte_sin_ganar) == (7_700, None)
 
     def test_sin_coste_registrado_no_hay_reparto(self) -> None:
         gasto = _cuadro(_cierres(2, "lost")).gasto_preventa

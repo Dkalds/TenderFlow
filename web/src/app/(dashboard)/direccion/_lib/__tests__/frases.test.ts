@@ -78,7 +78,15 @@ describe("Detalle", () => {
     const con = (fin_historico_eur: number | null) =>
       llano(
         frasePrevisto(
-          cuadro({ cumbre: { hoy: "", presentadas_despues: 0, fin_previsto_eur: 380_000, fin_historico_eur } }),
+          cuadro({
+            cumbre: {
+              hoy: "",
+              presentadas_despues: 0,
+              presentadas_sin_importe: 0,
+              fin_previsto_eur: 380_000,
+              fin_historico_eur,
+            },
+          }),
         ),
       );
     expect(con(320_000)).toBe("Con tu histórico, el año acaba en 320.000 €, no en 380.000 €.");
@@ -133,6 +141,11 @@ describe("Detalle", () => {
     expect(fraseCoste(cuadro({ gasto_preventa: gasto }))).toBe(frase);
   });
 
+  it("con pocos costes lo dice, en vez de decir que no hay ninguno", () => {
+    const gasto = { parte_sin_ganar: null, total_eur: 900 } as Schemas["GastoPreventa"];
+    expect(fraseCoste(cuadro({ gasto_preventa: gasto }))).toBe("Aún hay pocos costes apuntados para saberlo.");
+  });
+
   it("los cierres se filtran por resultado, por motivo y por si tienen coste", () => {
     const cierre = (extra: Partial<Cierre>) => ({ ganada: false, preventa_eur: 10, ...extra }) as Cierre;
     const precio = cierre({ motivo: "precio" });
@@ -145,7 +158,7 @@ describe("Detalle", () => {
     expect(pasan("sin_coste")).toEqual([false, true, false]);
     expect(pasan("precio")).toEqual([true, false, false]);
     expect(pasan("sin_codificar")).toEqual([false, true, false]);
-    expect([precio, mudo, ganada].map(comoAcabo)).toEqual(["Perdida, precio", "Falta el motivo", "Ganada"]);
+    expect([precio, mudo, ganada].map(comoAcabo)).toEqual(["Perdida, precio", "Perdida, falta el motivo", "Ganada"]);
   });
 
   it("la cifra del filtro es la del backend, no la de la lista recortada", () => {
@@ -153,6 +166,7 @@ describe("Detalle", () => {
       cierres: 12,
       ganadas: 1,
       perdidas: 11,
+      perdidas_sin_motivo: 2,
       perdidas_por_motivo: [
         { motivo: "precio", n: 9, pct: 0.8 },
         { motivo: "sin_codificar", n: 2, pct: 0.2 },
@@ -166,6 +180,10 @@ describe("Detalle", () => {
       "9 perdidos por precio.",
       "2 perdidos sin motivo apuntado.",
     ]);
+    // Por debajo del mínimo no llega el reparto por motivo.
+    expect(fraseCierres(cuadro({ perdidas: 3, perdidas_sin_motivo: 2 }), "sin_codificar")).toBe(
+      "2 perdidos sin motivo apuntado.",
+    );
     expect(fraseCierres(cuadro({}), "todos")).toBe("Todavía no se ha cerrado ninguna.");
   });
 

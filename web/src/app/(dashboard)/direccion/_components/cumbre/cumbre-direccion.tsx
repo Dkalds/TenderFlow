@@ -33,7 +33,7 @@ export const MARCO_CUMBRE =
 /** El sitio de la cifra: encima de la montaña en móvil y a su izquierda, sobre ella, en escritorio. */
 export const SITIO_CIFRA = "relative z-20 px-4 pt-5 pb-2 lg:absolute lg:top-6 lg:left-6 lg:p-0";
 
-export function CifraCumbre({ children }: { children: string }) {
+function CifraCumbre({ children }: { children: string }) {
   return (
     <span
       className="cifra-cumbre font-display tf-tnum -ml-1 block font-semibold whitespace-nowrap"
@@ -122,6 +122,7 @@ export function CumbreDireccion({
           objetivo={meta}
           anio={objetivo.anio}
           despues={cumbre.presentadas_despues}
+          sinImporte={cumbre.presentadas_sin_importe}
           onAlternar={alternar}
         />
       </div>

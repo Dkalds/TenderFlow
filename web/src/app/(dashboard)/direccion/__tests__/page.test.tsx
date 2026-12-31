@@ -62,6 +62,7 @@ const CUMBRE = {
   ganadas: [{ pursuit_id: 1, titulo: "Soporte SAP", cliente: "Renfe", importe_eur: 300000, fecha: "2026-03-01" }],
   presentadas: [{ pursuit_id: 2, titulo: "Mantenimiento", cliente: "Aena", importe_eur: 150000 }],
   presentadas_despues: 0,
+  presentadas_sin_importe: 0,
   fin_previsto_eur: 380000,
   fin_historico_eur: null,
   delta_eur: 50000,
@@ -135,6 +136,26 @@ describe("Dirección › Resultado", () => {
     fireEvent.click(oferta);
     expect(oferta).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/^Con esa, 450\.000\s€\. ¡Llegas!$/)).toBeInTheDocument();
+  });
+
+  it("las presentadas sin importe se dicen: no se dibujan, pero esperan resultado", async () => {
+    pintarCuadro({ cumbre: { ...CUMBRE, presentadas_sin_importe: 2 }, objetivo: OBJETIVO });
+    expect(await screen.findByRole("link", { name: "A 2 más les falta el importe" })).toHaveAttribute(
+      "href",
+      "/oportunidades",
+    );
+    cleanup();
+    pintarCuadro({ cumbre: { ...CUMBRE, presentadas: [], presentadas_sin_importe: 1 }, objetivo: OBJETIVO });
+    expect(await screen.findByText("Una oferta espera resultado y no tiene importe.")).toBeInTheDocument();
+    expect(destino("Ponle el importe")).toBe("/oportunidades");
+  });
+
+  it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
+    const fino = { pursuit_id: 7, titulo: "Licencias", cliente: "Aemet", importe_eur: 2000, fecha: "2026-04-01" };
+    pintarCuadro({ cumbre: { ...CUMBRE, ganadas: [...CUMBRE.ganadas, fino] }, objetivo: OBJETIVO });
+    expect(await screen.findByRole("link", { name: /^Renfe, 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
+    expect(screen.getByText(/^Aemet, 2\.?000\s€, ganada el 1 abr$/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Aemet/ })).toBeNull();
   });
 
   it("la hoja responde cuánto, dónde y por qué no, y cada fila abre su capa de Detalle", async () => {
@@ -661,7 +682,14 @@ describe("Dirección › Equipo", () => {
   });
 
   describe("el reparto", () => {
-    const oferta = (pursuit_id: number, cliente: string, horas: number, dias: number, tareas: number[]) => ({
+    const oferta = (
+      pursuit_id: number,
+      cliente: string,
+      horas: number,
+      dias: number,
+      tareas: number[],
+      caben_en: number[],
+    ) => ({
       pursuit_id,
       cliente,
       titulo: `Servicio para ${cliente}`,
@@ -669,6 +697,8 @@ describe("Dirección › Equipo", () => {
       dias,
       cierre: "2026-10-20",
       tareas,
+      caben_en,
+      faltarian: 0,
     });
     const persona = (
       user_id: number,
@@ -700,10 +730,10 @@ describe("Dirección › Equipo", () => {
       },
       proxima: { semanas: 4, hasta: "2026-11-08", personas, sin_asignar, sin_horas: 2, sin_fecha: 0 },
     });
-    const renfe = oferta(5, "Renfe", 48, 12, [51, 52]);
-    const adif = oferta(6, "Adif", 100, 5, [61]);
+    const renfe = oferta(5, "Renfe", 48, 12, [51, 52], [3]);
+    const adif = oferta(6, "Adif", 100, 5, [61], []);
     const ana = persona(1, "Ana", 100, [adif, renfe]);
-    const marta = persona(2, "Marta", 60, [oferta(8, "Aena", 40, 20, [81])]);
+    const marta = persona(2, "Marta", 60, [oferta(8, "Aena", 40, 20, [81], [3])]);
     const irene = persona(3, "Irene", 100, []);
 
     beforeEach(() => {
