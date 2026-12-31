@@ -15,10 +15,18 @@ const ERROR_DE_NAVEGADOR = {
   origen: "window.onerror",
   ruta: "/radar",
   mensaje: "Cannot read properties of undefined",
-  build: "b1",
+  build: "2338461507",
   ocurrencias: 7,
   primera_vez: "2026-10-07T10:00:00+00:00",
   ultima_vez: "2026-10-08T10:00:00+00:00",
+};
+const ERROR_DE_API = {
+  ...ERROR_DE_NAVEGADOR,
+  fingerprint: "def",
+  origen: "api",
+  ruta: "GET /api/v1/licitaciones/{id}",
+  mensaje: "KeyError",
+  build: "a1b2c3d",
 };
 
 const SANO = {
@@ -34,7 +42,9 @@ const montar = (health: object = SANO, admin = false) =>
   montarOps(
     <ObservabilidadView />,
     (url) => {
-      if (url.startsWith("/api/v1/security/client-errors")) return { items: [ERROR_DE_NAVEGADOR] };
+      if (url.startsWith("/api/v1/security/client-errors")) {
+        return { items: [url.includes("origen=api") ? ERROR_DE_API : ERROR_DE_NAVEGADOR] };
+      }
       if (url.startsWith("/api/v1/admin/avisos")) return { chequeo: null, enviados: [], ventana_dias: 7 };
       if (url.startsWith("/api/v1/admin/base-datos")) return fallo();
       // Lo que pintan lo prueban sus propios tests.
@@ -117,7 +127,20 @@ describe("Ops › Hoy", () => {
     await screen.findByRole("heading", { name: "Licitaciones nuevas" });
     const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     const desde = titulos.indexOf("Licitaciones nuevas");
-    expect(titulos.slice(desde, desde + 3)).toEqual(["Licitaciones nuevas", "Correos", "Errores en el navegador"]);
+    expect(titulos.slice(desde, desde + 3)).toEqual(["Licitaciones nuevas", "Correos", "Errores"]);
+  });
+
+  it("separa los de la API de los del navegador, y solo a los primeros les pone versión", async () => {
+    montar(SANO, true);
+
+    const deLaApi = within(await screen.findByRole("table", { name: "Fallos de la API, agrupados" }));
+    expect(deLaApi.getByText("KeyError")).toBeInTheDocument();
+    expect(deLaApi.getByText("GET /api/v1/licitaciones/{id}")).toBeInTheDocument();
+    expect(deLaApi.getByText(/versión/)).toHaveTextContent("versión a1b2c3d");
+
+    const delNavegador = within(await screen.findByRole("table", { name: "Errores del navegador, agrupados" }));
+    expect(delNavegador.getByText(/referencia/)).toHaveTextContent("2338461507");
+    expect(delNavegador.queryByText(/versión/)).not.toBeInTheDocument();
   });
 
   it("sin permisos no pide nada de administrador", async () => {
@@ -125,7 +148,7 @@ describe("Ops › Hoy", () => {
 
     await screen.findByText("En línea");
     expect(pedidas(fetchMock).filter((url) => /\/(admin|security)\//.test(url))).toEqual([]);
-    expect(screen.queryByText("Errores en el navegador")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Errores" })).not.toBeInTheDocument();
     expect(screen.queryByText("Avisos")).not.toBeInTheDocument();
   });
 });

@@ -587,7 +587,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Contenido previo de cada fila que tocó una reparación masiva: copia nombres y NIF de "
         "adjudicatarios fuera de las tablas donde se corrigen o se borran.",
     ),
-    ("client_errors", _V, _OPS, "Errores del cliente web agrupados por huella."),
+    (
+        "client_errors",
+        _V,
+        _OPS,
+        "Errores del navegador y de la API (`origen` = 'api') agrupados por huella.",
+    ),
     (
         "uso_diario",
         _V,

@@ -51,9 +51,10 @@ class Entrada:
 def _sin_medir(que: str) -> Entrada:
     return Entrada(
         f"No se pudo comprobar {que}",
-        "Suele ser pasajero. Si sigue en el próximo chequeo, mira por qué en el último run de "
-        "«Healthcheck», en GitHub Actions.",
+        "Suele ser pasajero. Si sigue en el próximo chequeo, mira por qué en la última ejecución de "
+        "«Revisar el sistema».",
         "leve",
+        _EJECUCIONES,
     )
 
 
@@ -75,19 +76,22 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     # ── Carga de licitaciones ────────────────────────────────────────────────
     "sin_runs_registrados": Entrada(
         "No consta ninguna carga de licitaciones",
-        "Lanza «Scrape PLACSP diario» en GitHub Actions.",
+        "Lanza «Traer licitaciones» en Ejecuciones.",
         "critica",
+        _EJECUCIONES,
     ),
     "last_run_failed": Entrada(
         "La última carga de licitaciones falló",
-        "Mira el error en el último run de «Scrape PLACSP diario», en GitHub Actions, y vuelve a "
-        "lanzarlo. Si falla tres veces igual, hay que corregirlo.",
+        "Mira el error en la última ejecución de «Traer licitaciones» y vuelve a lanzarla. Si falla "
+        "tres veces igual, hay que corregirlo.",
         "critica",
+        _EJECUCIONES,
     ),
     "last_run_stale": Entrada(
         "No se carga ninguna licitación desde hace {cifra}",
-        "Lanza «Scrape PLACSP diario» en GitHub Actions y comprueba que no esté desactivado.",
+        "Lanza «Traer licitaciones» en Ejecuciones y comprueba que no esté desactivada.",
         "critica",
+        _EJECUCIONES,
     ),
     "dlq_above_threshold": Entrada(
         "Expedientes que no se pudieron leer y esperan otro intento: {cifra}",
@@ -103,14 +107,14 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     # ── Fuentes ──────────────────────────────────────────────────────────────
     "fuente_atrasada": Entrada(
         "Lleva demasiado sin cargarse: {objeto}",
-        "Mira en Datos desde cuándo. Si las demás van bien, el error está en su paso del último run "
-        "de «Scrape PLACSP diario», en GitHub Actions.",
+        "Mira en Datos desde cuándo. Si las demás van bien, el error está en su paso de la última "
+        "ejecución de «Traer licitaciones», en Ejecuciones.",
         enlace=_DATOS,
     ),
     "fuente_sin_registro": Entrada(
         "No se ha cargado nunca: {objeto}",
-        "Busca su paso en el último run de «Scrape PLACSP diario», en GitHub Actions.",
-        enlace=_DATOS,
+        "Busca su paso en la última ejecución de «Traer licitaciones».",
+        enlace=_EJECUCIONES,
     ),
     "fuente_sin_datos_nuevos": Entrada(
         "Se lee sin errores pero no trae nada nuevo: {objeto}",
@@ -132,8 +136,7 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     ),
     "canonicas_vacias": Entrada(
         "La web pública se ha quedado sin licitaciones que enseñar",
-        "Mira en Ejecuciones el paso «aggregates_precompute» y vuelve a lanzar «Scrape PLACSP "
-        "diario» en GitHub Actions.",
+        "Mira en Ejecuciones el paso «aggregates_precompute» y vuelve a lanzar «Traer licitaciones».",
         "critica",
         _EJECUCIONES,
     ),
@@ -150,10 +153,16 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
         "Mira cuáles son en la tarjeta de errores de esta página.",
     ),
     "client_errors_no_medido": _sin_medir("si hay errores en el navegador"),
+    "errores_api_activos": Entrada(
+        "Errores que se repiten en la API: {cifra}",
+        "Mira cuáles son en la tarjeta de errores de esta página.",
+    ),
+    "errores_api_no_medido": _sin_medir("si hay errores en la API"),
     "errores_capturados": Entrada(
         "Un mismo fallo interno se repite: {cifra} veces en seis horas ({objeto})",
-        "Busca ese nombre en el último run de «Scrape PLACSP diario», en GitHub Actions, o en los "
-        "logs de la API, en Render.",
+        "Busca ese nombre en la última ejecución de «Traer licitaciones» o en los logs de la API, en "
+        "Render.",
+        enlace=_EJECUCIONES,
     ),
     # ── Trabajos y tareas ────────────────────────────────────────────────────
     "jobs_atascados": Entrada(
@@ -164,7 +173,8 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     "jobs_atascados_no_medido": _sin_medir("si los trabajos en cola avanzan"),
     "pliegos_sin_trocear": Entrada(
         "Pliegos de licitaciones abiertas que el buscador no ve: {cifra}",
-        "Vuelve a lanzar «Pliegos» en GitHub Actions.",
+        "Vuelve a lanzar «Leer pliegos» en Ejecuciones.",
+        enlace=_EJECUCIONES,
     ),
     "pliegos_sin_trocear_no_medido": _sin_medir("si el buscador ve todos los pliegos"),
     "vigia_turnos_sin_ronda_buena": Entrada(
@@ -177,8 +187,9 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     ),
     "ops_events_sin_eventos_24h": Entrada(
         "Las tareas llevan un día sin dejar rastro",
-        "Mira si «Scrape PLACSP diario» está corriendo en GitHub Actions. Si corre, no consigue "
-        "guardar sus eventos en la base.",
+        "Mira en Ejecuciones si «Traer licitaciones» está corriendo. Si corre, no consigue guardar "
+        "sus eventos en la base.",
+        enlace=_EJECUCIONES,
     ),
     "ops_events_no_medido": _sin_medir("si se repite algún fallo en las tareas o en la base"),
     # ── Correos y alertas ────────────────────────────────────────────────────
@@ -239,7 +250,9 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     ),
     "secretos_edad_actions_sin_medir": Entrada(
         "Hace más de tres días que no se mira si hay claves por cambiar",
-        "Lanza «Custodia de secretos» en GitHub Actions y comprueba que no esté desactivado.",
+        "Mira en Ejecuciones si «Vigilar las claves» falla o está desactivada. Desde aquí no se "
+        "lanza: en GitHub Actions se llama «Custodia de secretos».",
+        enlace=_EJECUCIONES,
     ),
     "secretos_edad_actions_no_medido": _sin_medir("si se vigilan las claves por cambiar"),
     # ── Calidad del dato ─────────────────────────────────────────────────────
@@ -277,24 +290,28 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
     ),
     "writers_high": Entrada(
         "Demasiados procesos guardando a la vez: {cifra} veces en seis horas",
-        "Mira en GitHub Actions qué tareas coinciden y espera a que acaben.",
+        "Mira en Ejecuciones qué tareas coinciden y espera a que acaben.",
         "leve",
+        _EJECUCIONES,
     ),
     "mantenimiento_no_medido": _sin_medir(
         "si se ensayan las copias de seguridad ni si el vigilante de tareas funciona"
     ),
     "simulacro_restauracion_nunca": Entrada(
         "Nunca se ha ensayado recuperar la copia de seguridad",
-        "Lanza «Mantenimiento mensual» en GitHub Actions.",
+        "Lanza «Mantenimiento mensual» en Ejecuciones.",
+        enlace=_EJECUCIONES,
     ),
     "simulacro_restauracion_viejo": Entrada(
         "Hace {cifra} días que no se ensaya recuperar la copia de seguridad",
-        "Lanza «Mantenimiento mensual» en GitHub Actions.",
+        "Lanza «Mantenimiento mensual» en Ejecuciones.",
+        enlace=_EJECUCIONES,
     ),
     "simulacro_restauracion_fallido": Entrada(
         "Falló el último ensayo de recuperar la copia de seguridad",
-        "Mira el error en el último run de «Mantenimiento mensual», en GitHub Actions, y vuelve a "
-        "lanzarlo cuando esté arreglado.",
+        "Mira el error en la última ejecución de «Mantenimiento mensual» y vuelve a lanzarla cuando "
+        "esté arreglado.",
+        enlace=_EJECUCIONES,
     ),
 }
 

@@ -425,6 +425,43 @@ export interface paths {
         patch: operations["cambiar_estado_api_v1_admin_solicitudes_acceso__solicitud_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/tareas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tareas automáticas y versiones servidas */
+        get: operations["listar_tareas_api_v1_admin_tareas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tareas/{workflow}/lanzar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lanzar a mano una tarea automática
+         * @description También con la clave de API de un administrador: el alcance lo limita la lista cerrada.
+         */
+        post: operations["lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -6362,8 +6399,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Errores de JavaScript del navegador, agregados
-         * @description Lo que falla en el navegador, con un destino que alguien mira (C2.6).
+         * Errores del navegador y de la API, agregados
+         * @description Lo que falla en el navegador y en la API, con un destino que alguien mira (C2.6).
          *
          *     Hasta 2026-09 esto terminaba en un `log.warning` de Render: no se podía
          *     agregar, nadie lo miraba salvo durante un incidente, y se rotaba a los pocos
@@ -8687,7 +8724,10 @@ export interface components {
         };
         /**
          * ClientErrorRow
-         * @description Un error de cliente agregado por huella (C2.6).
+         * @description Un error del navegador o de la API, agregado por huella (C2.6).
+         *
+         *     Con ``origen`` ``api``, ``ruta`` es método y plantilla, ``mensaje`` la clase de la
+         *     excepción y ``build`` el commit. En los del navegador ``build`` es el digest de Next.
          */
         ClientErrorRow: {
             /** Build */
@@ -11277,6 +11317,25 @@ export interface components {
             ref: string;
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * EntregaProduccion
+         * @description La última entrega a producción que llegó a arrancar.
+         */
+        EntregaProduccion: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Commit */
+            commit?: string | null;
+            /** En Curso */
+            en_curso: boolean;
+            /** Resultado */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /** Url */
+            url: string;
         };
         /**
          * EquipoRegla
@@ -19725,6 +19784,60 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /**
+         * TareaAutomatica
+         * @description Un workflow programado y lo que se sabe de él.
+         */
+        TareaAutomatica: {
+            /**
+             * Atrasada
+             * @description Lleva más de lo esperado sin correr.
+             */
+            atrasada: boolean;
+            /** Cada */
+            cada: string;
+            /** Deshabilitada */
+            deshabilitada: boolean;
+            /** En Curso Desde */
+            en_curso_desde?: string | null;
+            /** Lanzable */
+            lanzable: boolean;
+            /**
+             * Leida
+             * @description False si GitHub no contestó por esta: no se sabe nada más.
+             */
+            leida: boolean;
+            /** Nombre */
+            nombre: string;
+            /** Que Hace */
+            que_hace: string;
+            /**
+             * Resultado
+             * @description `omitida`: se saltaron todas las que se han leído.
+             */
+            resultado?: ("bien" | "fallo" | "cancelada" | "omitida") | null;
+            /**
+             * Texto Si Falla
+             * @description Qué decir de un `fallo` que puede no ser de la tarea. Sin él, «Falló».
+             */
+            texto_si_falla?: string | null;
+            /**
+             * Ultima At
+             * @description La última que terminó. Leída y sin fecha: aún no ha corrido.
+             */
+            ultima_at?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Workflow */
+            workflow: string;
+        };
+        /** TareaLanzada */
+        TareaLanzada: {
+            /** Detalle */
+            detalle: string;
+            /** Workflow */
+            workflow: string;
+        };
         /** TareaPlan */
         TareaPlan: {
             /** Cierre */
@@ -19761,6 +19874,23 @@ export interface components {
             dias_antes_limite?: number | null;
             /** Titulo */
             titulo: string;
+        };
+        /** TareasResumen */
+        TareasResumen: {
+            /**
+             * Consultado At
+             * Format: date-time
+             */
+            consultado_at: string;
+            /**
+             * Github
+             * @description `sin_conexion`: falta la credencial. `sin_respuesta`: no contestó o no la aceptó.
+             * @enum {string}
+             */
+            github: "ok" | "sin_conexion" | "sin_respuesta";
+            /** Tareas */
+            tareas: components["schemas"]["TareaAutomatica"][];
+            versiones: components["schemas"]["VersionesServidas"];
         };
         /**
          * TarifaLeida
@@ -20818,6 +20948,22 @@ export interface components {
             tipo: string;
             /** Uri */
             uri: string;
+        };
+        /**
+         * VersionesServidas
+         * @description Commits cortos. ``None`` es «sin dato», no «al día».
+         */
+        VersionesServidas: {
+            /** Api */
+            api?: string | null;
+            entrega?: components["schemas"]["EntregaProduccion"] | null;
+            /**
+             * Integrado
+             * @description El último commit integrado en `master`.
+             */
+            integrado?: string | null;
+            /** Mcp */
+            mcp?: string | null;
         };
         /**
          * VigenciaDocumento
@@ -22621,6 +22767,137 @@ export interface operations {
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_tareas_api_v1_admin_tareas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareasResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    lanzar_tarea_api_v1_admin_tareas__workflow__lanzar_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                workflow: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TareaLanzada"];
+                };
+            };
+            /** @description No existe o no se lanza desde aquí */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Hay una sin terminar en su cola, o está desactivada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Se intentó lanzar algo de su cola hace menos de un minuto */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description GitHub no responde, o no acepta la credencial o el lanzamiento */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin credencial de GitHub */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38236,6 +38513,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Solo los de la API o solo los del navegador; sin él, todos */
+                origen?: ("api" | "navegador") | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

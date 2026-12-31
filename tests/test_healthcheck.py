@@ -172,6 +172,21 @@ def test_un_error_de_frontend_que_se_repite_degrada_un_sistema_sano(sano):
     assert result["info"]["client_errors_top"].endswith("/radar · 3 veces")
 
 
+def test_un_error_de_la_api_que_se_repite_lleva_su_propio_aviso(sano):
+    from db.repositories.client_errors import registrar
+
+    for _ in range(2):
+        registrar(mensaje="RuntimeError", ruta="GET /api/v1/x", origen="api", build="abc1234")
+
+    result = run_check()
+
+    assert result["status"] == "degraded", result
+    assert result["warnings"] == ["errores_api_activos:1"]
+    assert {"name": "errores_api_sin_actividad", "ok": False} in result["checks"]
+    assert {"name": "client_errors_sin_actividad", "ok": True} in result["checks"]
+    assert result["info"]["errores_api_top"] == "RuntimeError · GET /api/v1/x · 2 veces"
+
+
 @pytest.mark.parametrize(("veces", "horas"), [(1, 0), (5, 49)], ids=["suelto", "de-anteayer"])
 def test_un_error_de_frontend_suelto_o_que_dejo_de_ocurrir_no_degrada(sano, veces, horas):
     _error_de_frontend(veces)

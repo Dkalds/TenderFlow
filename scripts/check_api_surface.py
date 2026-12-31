@@ -516,6 +516,18 @@ NUEVAS: dict[str, str] = {
         "cuántos correos salieron, rebotaron o esperan, ni ve los que envía la API (contraseñas, "
         "invitaciones); y POST /webhooks/email/{proveedor}, que solo escribe los rebotes."
     ),
+    # ── Tareas automáticas de la consola ────────────────────────────────────
+    "GET /api/v1/admin/tareas": (
+        "Se miró GET /admin/ejecuciones: lee los pasos del cierre de la tabla jobs, y los "
+        "workflows programados (pliegos, revisión, sondeo, mantenimiento) no dejan fila ahí; "
+        "solo lo sabe la API de GitHub, que puede tardar o no contestar. GET /health da el "
+        "commit de la API, pero no el último integrado ni el del MCP con los que compararlo."
+    ),
+    "POST /api/v1/admin/tareas/{workflow}/lanzar": (
+        "Se miró POST /admin/dlq/{id}/reintentar: reencola una extracción fallida para la "
+        "próxima pasada, no lanza ninguna. Ninguna ruta arranca un workflow, y hacerlo a mano "
+        "exigía entrar en GitHub con permiso de escritura sobre el repositorio."
+    ),
 }
 
 

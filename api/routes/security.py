@@ -12,7 +12,7 @@ import base64
 import re
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import httpx2 as httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -483,7 +483,11 @@ async def verify_audit_integrity(
 
 
 class ClientErrorRow(BaseModel):
-    """Un error de cliente agregado por huella (C2.6)."""
+    """Un error del navegador o de la API, agregado por huella (C2.6).
+
+    Con ``origen`` ``api``, ``ruta`` es método y plantilla, ``mensaje`` la clase de la
+    excepción y ``build`` el commit. En los del navegador ``build`` es el digest de Next.
+    """
 
     fingerprint: str
     origen: str | None = None
@@ -501,13 +505,16 @@ class ClientErroresResult(BaseModel):
 
 @router.get(
     "/client-errors",
-    summary="Errores de JavaScript del navegador, agregados",
+    summary="Errores del navegador y de la API, agregados",
 )
 async def list_client_errors(
     limit: int = Query(100, ge=1, le=500),
+    origen: Literal["api", "navegador"] | None = Query(
+        None, description="Solo los de la API o solo los del navegador; sin él, todos"
+    ),
     _ctx: Principal = Depends(require_admin),
 ) -> ClientErroresResult:
-    """Lo que falla en el navegador, con un destino que alguien mira (C2.6).
+    """Lo que falla en el navegador y en la API, con un destino que alguien mira (C2.6).
 
     Hasta 2026-09 esto terminaba en un `log.warning` de Render: no se podía
     agregar, nadie lo miraba salvo durante un incidente, y se rotaba a los pocos
@@ -521,7 +528,7 @@ async def list_client_errors(
     """
     from db.repositories.client_errors import listar
 
-    filas = await run_db(listar, limit=limit)
+    filas = await run_db(listar, limit=limit, fuente=origen)
     return ClientErroresResult(items=[ClientErrorRow(**fila) for fila in filas])
 
 

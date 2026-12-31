@@ -241,6 +241,14 @@ const nextConfig: NextConfig = {
     },
   },
 
+  /**
+   * El commit de este build, para que Ops lo compare con el último integrado. Solo
+   * entra en el código que lo lee (`tareas-card`). Vacío fuera de Vercel.
+   */
+  env: {
+    NEXT_PUBLIC_COMMIT: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "",
+  },
+
   /** Strict React mode for development */
   reactStrictMode: true,
 
