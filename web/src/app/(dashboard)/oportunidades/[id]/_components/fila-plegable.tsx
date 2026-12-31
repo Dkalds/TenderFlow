@@ -16,7 +16,6 @@ export function FilaPlegable({
   abierta,
   onAlternar,
   accion,
-  aviso,
   children,
 }: {
   /** Ancla de `llevarA`: la fila recibe el foco. */
@@ -27,8 +26,6 @@ export function FilaPlegable({
   onAlternar: (abierta: boolean) => void;
   /** Un segundo control de la fila; va al lado del botón y no dentro. */
   accion?: React.ReactNode;
-  /** Lo que tiene que verse también con la fila plegada. */
-  aviso?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const cuerpoId = React.useId();
@@ -61,7 +58,6 @@ export function FilaPlegable({
         </button>
         {accion}
       </div>
-      {aviso}
       {abierta ? (
         <div id={cuerpoId} className="border-divider border-t px-4 py-4 md:px-5">
           {children}

@@ -2,13 +2,7 @@
 
 /**
  * F2.3 — Kit de presentación: qué documentos exige el pliego, en qué sobre, y
- * cuáles están listos. Va en el Resumen de la ficha, debajo del contraste del
- * pliego: lo que se decide y con qué se presenta, en la misma columna.
- *
- * El responsable de cada documento es el de su **tarea** (C6.1): elegir a
- * alguien crea la tarea «Kit: …» o reasigna la que ya había. Así el reparto
- * aparece también en la agenda y en la próxima acción de la oportunidad, y no
- * en una columna del kit que nadie más lee.
+ * cuáles están listos.
  *
  * Sin documentos extraídos el kit está vacío **y lo dice**: nunca propone una
  * lista genérica (un DEUC y una declaración responsable «por defecto» se
@@ -18,47 +12,36 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
-import { KitDocumento } from "@/components/pursuits/kit-documento";
-import { formatDate } from "@/components/pursuits/pursuit-presenters";
-import { SugerenciaBiblioteca } from "@/components/pursuits/sugerencia-biblioteca";
-import { useOrganizationMembers, usePuedeEscribir } from "@/hooks/use-organization";
+import { Panel, PanelEmpty, PanelError, PanelLoading, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
+import { KitFila } from "@/components/pursuits/kit-fila";
+import { KitSobre } from "@/components/pursuits/kit-sobre";
+import { useOrganizationMembers } from "@/hooks/use-organization";
 import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
+import type { EvidenceRef } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 import {
   type ItemKit,
   type KitPresentacion,
   registrarKitAbierto,
   resumenKit,
-  useAsignarKitItem,
-  useMarcarKitItem,
   usePursuitKit,
 } from "@/hooks/use-pursuit-kit";
 
-const SOBRES: Array<{ key: ItemKit["sobre"]; titulo: string }> = [
-  { key: "sobre_a", titulo: "Sobre A" },
-  { key: "sobre_b", titulo: "Sobre B" },
-  { key: "sobre_c", titulo: "Sobre C" },
+/** Lo que va en cada uno es como los reparte la lectura del pliego, no el número que él les ponga. */
+const SOBRES: Array<{ key: ItemKit["sobre"]; letra?: string; titulo: string }> = [
+  { key: "sobre_a", letra: "A", titulo: "Administrativa" },
+  { key: "sobre_b", letra: "B", titulo: "Técnica" },
+  { key: "sobre_c", letra: "C", titulo: "Económica" },
   { key: "otro", titulo: "Otros documentos" },
 ];
 
-const ESTADO_TAREA: Record<string, string> = {
-  pendiente: "tarea pendiente",
-  en_curso: "tarea en curso",
-  hecha: "tarea hecha",
-  descartada: "tarea descartada",
-};
-
-const SIN_RESPONSABLE = "sin-responsable";
+const ANCLA = { id: "ficha-kit", tabIndex: -1, "aria-label": "Kit de presentación" } as const;
 
 export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId: number; organizationId: number }) {
   const { data: kit, isPending, error, refetch } = usePursuitKit(pursuitId);
-  const marcar = useMarcarKitItem(pursuitId);
-  const asignar = useAsignarKitItem(pursuitId);
-  const members = useOrganizationMembers(organizationId).data ?? [];
-  const puedeEscribir = usePuedeEscribir();
+  const miembros = useOrganizationMembers(organizationId).data ?? [];
+  const [cita, setCita] = React.useState<EvidenceRef | null>(null);
 
   const registrado = React.useRef(false);
   React.useEffect(() => {
@@ -70,15 +53,14 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
 
   if (isPending) {
     return (
-      <Panel id="ficha-kit">
+      <Panel {...ANCLA} role="region">
         <PanelLoading height={160} />
       </Panel>
     );
   }
   if (error || !kit) {
     return (
-      <Panel id="ficha-kit">
-        <PanelTitle title="Kit de presentación" />
+      <Panel {...ANCLA} role="region">
         <PanelError
           variant="inline"
           title="No se pudo cargar el kit de presentación"
@@ -89,124 +71,37 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
       </Panel>
     );
   }
-
-  const { listos, total } = resumenKit(kit);
+  if (kit.sin_extraccion || !kit.items?.length) {
+    return (
+      <Panel {...ANCLA} role="region" className="outline-none">
+        <KitSinDocumentos licitacionId={kit.licitacion_id} estadoFicha={kit.estado_ficha} />
+      </Panel>
+    );
+  }
 
   return (
-    // El panel se nombra por su título y es el destino del paso «Documentación
-    // del kit lista».
-    <Panel id="ficha-kit" tabIndex={-1} className="outline-none" aria-labelledby={`kit-${pursuitId}`}>
-      <PanelTitle
-        id={`kit-${pursuitId}`}
-        title="Kit de presentación"
-        hint={total ? `${listos} de ${total} documentos listos` : "Documentos que exige el pliego"}
-      />
-      {kit.sin_extraccion || total === 0 ? (
-        <KitSinDocumentos licitacionId={kit.licitacion_id} estadoFicha={kit.estado_ficha} />
-      ) : (
-        <div className="space-y-4">
-          {SOBRES.map((sobre) => {
-            const items = (kit.items ?? []).filter((item) => item.sobre === sobre.key);
-            if (items.length === 0) return null;
-            return (
-              <section key={sobre.key} aria-label={sobre.titulo}>
-                <h4 className={cn("mb-1.5", ROTULO_DATO)}>{sobre.titulo}</h4>
-                <ul className="divide-divider divide-y">
-                  {items.map((item) => {
-                    const checkId = `kit-${pursuitId}-${item.clave}`;
-                    const selectId = `${checkId}-responsable`;
-                    return (
-                      <li key={item.clave} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-start sm:gap-3">
-                        <div className="flex min-w-0 flex-1 items-start gap-2">
-                          <Checkbox
-                            id={checkId}
-                            className="mt-0.5"
-                            checked={item.listo}
-                            disabled={!puedeEscribir || marcar.isPending}
-                            onCheckedChange={(value) =>
-                              marcar.mutate({ clave: item.clave, listo: value === true, huella: item.huella })
-                            }
-                          />
-                          <div className="min-w-0">
-                            <label htmlFor={checkId} className="text-tf-body leading-snug font-medium">
-                              {item.nombre}
-                            </label>
-                            {item.descripcion ? (
-                              <p className="text-tf-meta text-muted-foreground leading-snug">{item.descripcion}</p>
-                            ) : null}
-                            <p className="text-tf-micro text-muted-foreground">
-                              {item.subsanable === true ? "Subsanable · " : null}
-                              {item.revisar
-                                ? "Revisar: confirma el requisito actual"
-                                : item.listo && item.marcado_en
-                                  ? `Listo desde ${formatDate(item.marcado_en)}`
-                                  : "Pendiente"}
-                              {item.tarea_estado ? ` · ${ESTADO_TAREA[item.tarea_estado] ?? item.tarea_estado}` : null}
-                              {item.tarea_vence ? ` · vence ${formatDate(item.tarea_vence)}` : null}
-                            </p>
-                            {!item.listo && (
-                              <SugerenciaBiblioteca
-                                pursuitId={pursuitId}
-                                organizationId={organizationId}
-                                pedido={item.nombre}
-                              />
-                            )}
-                            {item.plantilla ? (
-                              <KitDocumento
-                                pursuitId={pursuitId}
-                                licitacionId={kit.licitacion_id}
-                                plantilla={item.plantilla}
-                                nombre={item.nombre}
-                              />
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="sm:w-52">
-                          <label htmlFor={selectId} className="sr-only">
-                            Responsable de {item.nombre}
-                          </label>
-                          <Select
-                            value={item.responsable_user_id ? String(item.responsable_user_id) : SIN_RESPONSABLE}
-                            disabled={!puedeEscribir || asignar.isPending}
-                            onValueChange={(value) => {
-                              if (value === SIN_RESPONSABLE) return;
-                              asignar.mutate(
-                                { clave: item.clave, responsable_user_id: Number(value) },
-                                {
-                                  onSuccess: () => toast.success("Responsable asignado: tarea creada"),
-                                },
-                              );
-                            }}
-                          >
-                            <SelectTrigger id={selectId} className="text-tf-meta h-8">
-                              <SelectValue placeholder="Sin responsable" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={SIN_RESPONSABLE} disabled>
-                                Sin responsable
-                              </SelectItem>
-                              {members.map((member) => (
-                                <SelectItem key={member.user_id} value={String(member.user_id)}>
-                                  {member.display_name ?? member.email ?? `Usuario ${member.user_id}`}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            );
-          })}
-          <p className="text-tf-micro text-muted-foreground">
-            Asignar un documento crea una tarea con su nombre. Si la tarea se borra, el documento vuelve a quedar sin
-            responsable.
-          </p>
-        </div>
-      )}
-    </Panel>
+    // El destino del paso «Documentación del kit lista».
+    <section {...ANCLA} className={cn(SUPERFICIE_PANEL, "min-w-0 outline-none")}>
+      {SOBRES.map(({ key, letra, titulo }) => {
+        const items = (kit.items ?? []).filter((item) => item.sobre === key);
+        return items.length === 0 ? null : (
+          <KitSobre key={key} letra={letra} titulo={titulo} {...resumenKit({ ...kit, items })}>
+            {items.map((item) => (
+              <KitFila
+                key={item.clave}
+                item={item}
+                pursuitId={pursuitId}
+                organizationId={organizationId}
+                licitacionId={kit.licitacion_id}
+                miembros={miembros}
+                verCita={setCita}
+              />
+            ))}
+          </KitSobre>
+        );
+      })}
+      <PaginaPliegoDialog licitacionId={kit.licitacion_id} cita={cita} onClose={() => setCita(null)} />
+    </section>
   );
 }
 
@@ -234,7 +129,7 @@ function KitSinDocumentos({
       <PanelEmpty
         size="linea"
         title="La ficha del pliego no recoge documentos exigidos"
-        hint="El kit no propone una lista genérica: revisa el pliego en la pestaña «Pliego» antes de dar la oferta por completa."
+        hint="Aquí no se propone una lista genérica: revisa el pliego en «Encaje» antes de dar la oferta por completa."
       />
     );
   }
@@ -264,7 +159,7 @@ function KitSinDocumentos({
           extrayendo
             ? "Puedes seguir trabajando: el kit aparecerá aquí al terminar."
             : estadoFicha === "fallida"
-              ? "El motivo está en la pestaña «Pliego». Puedes volver a intentarlo."
+              ? "El motivo está en «Encaje». Puedes volver a intentarlo."
               : "Los documentos del kit salen de la ficha del pliego. Extráela para ver qué pide y en qué sobre."
         }
       />

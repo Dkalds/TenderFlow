@@ -91,22 +91,25 @@ const LIENZO_AL_PIE = "absolute inset-x-0 bottom-0 h-[24.125rem]";
 
 /**
  * El mismo río tumbado donde no cabe el lienzo entero: una franja con el agua y
- * lo que va pegado a ella. El lienzo se sale por los lados para no encoger tanto.
+ * lo que va pegado a ella. El lienzo se sale por los lados para no encoger tanto,
+ * salvo que lo de los bordes también cuente (`entera`).
  */
 export function FranjaRio({
   perfil,
   frente = SIN_FRENTE,
   agua,
+  entera = false,
   children,
 }: {
   perfil: Perfil;
   frente?: number;
   agua?: React.ReactNode;
+  entera?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <div className="relative h-53 overflow-hidden">
-      <div className="absolute -top-42 -left-[8%] h-[24.125rem] w-[120%]">
+      <div className={cn("absolute -top-42 h-[24.125rem]", entera ? "inset-x-0" : "-left-[8%] w-[120%]")}>
         <Rio perfil={perfil} frente={frente}>
           {agua}
         </Rio>

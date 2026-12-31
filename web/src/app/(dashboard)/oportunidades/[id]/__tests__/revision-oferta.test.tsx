@@ -9,7 +9,6 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { revision } = vi.hoisted(() => ({
   revision: {
     guardar: vi.fn(),
-    pedido: vi.fn(),
     escribe: true,
     extra: {} as object,
     error: null as Error | null,
@@ -21,27 +20,24 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizationMembers: () => ({ data: [] }),
 }));
 vi.mock("@/hooks/use-pursuit-kit", () => ({
-  useControlOferta: (...args: unknown[]) => {
-    revision.pedido(...args);
-    return {
-      consulta: {
-        error: revision.sinControl,
-        data: revision.sinControl
-          ? undefined
-          : {
-              revision: 3,
-              huella: "a".repeat(64),
-              bloqueos: ["Falta precio"],
-              avisos: [],
-              revisar: true,
-              adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
-              historial: [],
-              ...revision.extra,
-            },
-      },
-      guardar: { mutate: revision.guardar, error: revision.error },
-    };
-  },
+  useControlOferta: () => ({
+    consulta: {
+      error: revision.sinControl,
+      data: revision.sinControl
+        ? undefined
+        : {
+            revision: 3,
+            huella: "a".repeat(64),
+            bloqueos: ["Falta precio"],
+            avisos: [],
+            revisar: true,
+            adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
+            historial: [],
+            ...revision.extra,
+          },
+    },
+    guardar: { mutate: revision.guardar, error: revision.error },
+  }),
 }));
 
 beforeEach(() => {
@@ -94,14 +90,10 @@ describe("Revisión de oferta", () => {
     );
   });
 
-  it("plegada, dice que no se pudo comprobar si el control falla", () => {
+  it("dice que no se pudo revisar si el control falla", () => {
     revision.sinControl = new Error("500");
-    const { rerender } = render(control("preparing", false));
-    expect(screen.getByText(/No se pudo comprobar la revisión/)).toBeInTheDocument();
-    // Fuera de preparación y presentada el control no se pide: no hay nada que avisar.
-    rerender(control("qualifying", false));
-    expect(screen.queryByText(/No se pudo comprobar la revisión/)).not.toBeInTheDocument();
-    expect(revision.pedido).toHaveBeenLastCalledWith(expect.anything(), false);
+    render(control());
+    expect(screen.getByText("No se pudo revisar la oferta")).toBeInTheDocument();
   });
 
   it("lo escrito sobrevive al cambio de fase", () => {
@@ -173,13 +165,10 @@ describe("Revisión de oferta", () => {
     );
   });
 
-  it("plegada, dice cómo está la revisión y qué la bloquea", () => {
+  it("plegada, no monta el formulario", () => {
     render(control("preparing", false));
-    const fila = screen.getByRole("button", {
-      name: /Control de entrega y preventa.*Ha cambiado la oferta/,
-    });
+    const fila = screen.getByRole("button", { name: /Control de entrega y preventa/ });
     expect(fila).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText(/Un bloqueo.*Falta precio/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Horas de preventa")).not.toBeInTheDocument();
     fireEvent.click(fila);
     expect(alternar).toHaveBeenCalledWith(true);
