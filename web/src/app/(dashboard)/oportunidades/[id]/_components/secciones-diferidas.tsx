@@ -12,10 +12,12 @@
 
 import dynamic from "next/dynamic";
 import { toast } from "@/lib/toast";
-import { Panel, PanelLoading } from "@/components/console/panel";
+import { Panel, PanelError, PanelLoading, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { PanelEsqueleto } from "@/components/pursuits/panel-esqueleto";
+import { useLicitacion } from "@/hooks/use-licitacion";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
-import { formatCurrency } from "@/lib/utils";
+import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { cn, formatCurrency } from "@/lib/utils";
 
 /** Los valores de `?tab=`. */
 export const PESTANAS = ["resumen", "expediente", "pliego", "precio", "adjuntos", "conversacion"] as const;
@@ -48,8 +50,8 @@ const ExpedientePanel = dynamic(
   () => import("@/components/pursuits/expediente-panel").then((modulo) => modulo.ExpedientePanel),
   { loading: cargando },
 );
-const TenderFactSheetPanel = dynamic(
-  () => import("@/components/pursuits/tender-fact-sheet").then((modulo) => modulo.TenderFactSheetPanel),
+const FichaRequisitos = dynamic(
+  () => import("@/components/ficha/ficha-requisitos").then((modulo) => modulo.FichaRequisitos),
   { loading: cargando },
 );
 const GuionOfertaPanel = dynamic(
@@ -141,22 +143,35 @@ function PestanaPrecio({ pursuit }: { pursuit: Pursuit }) {
   );
 }
 
+/**
+ * La pestaña Pliego: los mismos Requisitos de la ficha de la licitación, las
+ * preguntas al órgano y el guion. Si se cumplen lo dice el checklist de Resumen.
+ */
+function PestanaPliego({ pursuit }: { pursuit: Pursuit }) {
+  const { data, isPending, error, refetch } = useLicitacion(pursuit.licitacion_id);
+  return (
+    <div className="flex flex-col gap-5">
+      {isPending ? (
+        cargando()
+      ) : error || !data ? (
+        <PanelError title="No se pudieron cargar los requisitos" error={error} onRetry={() => void refetch()} />
+      ) : (
+        // El mismo GET que tipa /detalle: ver `ficha-flotante.tsx`.
+        <FichaRequisitos licitacion={data as LicitacionDetail} variante="completa" />
+      )}
+      <PreguntasOrganoPanel pursuitId={pursuit.id} licitacionId={pursuit.licitacion_id} />
+      <GuionOfertaPanel licitacionId={pursuit.licitacion_id} className={cn(SUPERFICIE_PANEL, "px-4 py-4 md:px-5")} />
+    </div>
+  );
+}
+
 /** El contenido de las pestañas que no son la inicial. */
 export function PestanaDiferida({ tab, pursuit }: { tab: Exclude<TabKey, "resumen">; pursuit: Pursuit }) {
   switch (tab) {
     case "expediente":
       return <ExpedientePanel licitacionId={pursuit.licitacion_id} />;
     case "pliego":
-      return (
-        <>
-          <TenderFactSheetPanel licitacionId={pursuit.licitacion_id} />
-          {/* El mismo aire que deja el guion por encima. */}
-          <div className="mt-5">
-            <PreguntasOrganoPanel pursuitId={pursuit.id} licitacionId={pursuit.licitacion_id} />
-          </div>
-          <GuionOfertaPanel licitacionId={pursuit.licitacion_id} />
-        </>
-      );
+      return <PestanaPliego pursuit={pursuit} />;
     case "precio":
       return <PestanaPrecio pursuit={pursuit} />;
     case "adjuntos":

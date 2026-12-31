@@ -5,9 +5,11 @@ import { ExternalLink } from "lucide-react";
 import { SectionTitle } from "@/components/console/panel";
 import { EventosTimeline } from "@/components/eventos-timeline";
 import { ScoreDesglose } from "@/components/score-desglose";
+import { TextoRecortable } from "@/components/ficha/texto-recortable";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
+import { frasesDelDesglose } from "@/lib/desglose-score";
 import { fuenteLinkLabel } from "@/lib/fuentes";
-import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { esResumenDeMetadatos, type LicitacionDetail } from "@/lib/licitacion-detail";
 import { urlHttp } from "@/lib/url-http";
 import { cn, formatFechaExpediente, formatNumber } from "@/lib/utils";
 
@@ -15,6 +17,32 @@ import { cn, formatFechaExpediente, formatNumber } from "@/lib/utils";
  * Secciones de la ficha que el inspector y la ficha completa pintan igual.
  * Cada una trae su título y sabe callarse cuando no tiene nada que decir.
  */
+
+/**
+ * Dónde vive cada cosa, con los mismos nombres y en el mismo orden en las
+ * pestañas del inspector y en el índice de la ficha completa.
+ */
+export const APARTADOS_DE_FICHA = [
+  { key: "resumen", label: "Resumen" },
+  { key: "requisitos", label: "Requisitos" },
+  { key: "guion", label: "Guion" },
+  { key: "competencia", label: "Competencia" },
+  { key: "documentos", label: "Documentos" },
+] as const;
+
+/**
+ * Los bloques traen su título como rótulo de 13 px en gris, que es lo suyo
+ * dentro de un panel ajeno. En la ficha cada uno es una sección: su `h3` sube
+ * al tamaño de `PanelTitle` y los `h4` quedan como rótulos por debajo.
+ */
+export const TITULOS_DE_SECCION = "[&_h3]:text-tf-lede [&_h3]:text-foreground";
+
+/**
+ * Algunos bloques nacieron para apilarse y traen su margen (`mt-6`, `mb-6`).
+ * Dentro de una sección es un hueco: se anula en el primero y en el último. Si
+ * no pintan nada, tampoco queda el contenedor vacío.
+ */
+export const SIN_MARGEN_PROPIO = "empty:hidden [&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
 
 /**
  * De qué está hecha la puntuación. Las barras son las del Radar
@@ -40,48 +68,35 @@ export function FichaPuntuacion({ licitacion: l }: { licitacion: LicitacionDetai
       >
         Desglose de la puntuación
       </SectionTitle>
-      <ScoreDesglose desglose={l.score_desglose} pesos={l.score_pesos} />
+      <ScoreDesglose
+        desglose={l.score_desglose}
+        pesos={l.score_pesos}
+        explicacion={frasesDelDesglose(l.score_explicacion)}
+      />
     </section>
   );
 }
-
-/** Por encima de esto, el inspector recorta la descripción a cuatro líneas. */
-const DESCRIPCION_LARGA = 320;
 
 export function FichaDescripcion({
   licitacion: l,
   recortar = false,
 }: {
   licitacion: LicitacionDetail;
-  /** En el inspector: cuatro líneas y «Leer completa». */
+  /** En el inspector: tres líneas y «Leer completo». */
   recortar?: boolean;
 }) {
   const id = React.useId();
-  const [abierta, setAbierta] = React.useState(false);
-  const larga = recortar && (l.descripcion?.length ?? 0) > DESCRIPCION_LARGA;
+  const descripcion = l.descripcion && !esResumenDeMetadatos(l.descripcion) ? l.descripcion : null;
   return (
     <section aria-labelledby={id}>
       <SectionTitle as="h3" id={id}>
         Descripción
       </SectionTitle>
-      <p
-        className={cn(
-          "text-tf-body text-muted-foreground leading-relaxed text-pretty whitespace-pre-wrap",
-          larga && !abierta && "line-clamp-4",
-        )}
-      >
-        {l.descripcion || "Sin descripción aparte del título."}
-      </p>
-      {larga && (
-        <button
-          type="button"
-          aria-expanded={abierta}
-          onClick={() => setAbierta((valor) => !valor)}
-          className="text-tf-meta text-primary hover:text-foreground mt-1 rounded-sm font-medium transition-colors"
-        >
-          {abierta ? "Mostrar menos" : "Leer completa"}
-        </button>
-      )}
+      <TextoRecortable
+        texto={descripcion ?? "Sin descripción aparte del título."}
+        recortar={recortar}
+        className="text-tf-body text-muted-foreground max-w-[75ch] leading-relaxed"
+      />
     </section>
   );
 }
@@ -115,19 +130,20 @@ export function FichaFuente({ licitacion: l, className }: { licitacion: Licitaci
 }
 
 /**
- * Qué le ha pasado al expediente: modificaciones, prórrogas, adjudicación. Va
- * junto a los campos y no en su propia pestaña: es lo que dice si el importe o
- * la fecha límite que acabas de leer vienen de una modificación.
- * `EventosTimeline` trae su propio estado de carga, de error y de vacío.
+ * Qué le ha pasado al expediente y qué viene: las fechas publicadas y los
+ * cambios (prórrogas, modificaciones, adjudicación) en una sola línea. Va arriba
+ * del todo, tras la puntuación: es lo que dice si el importe o la fecha límite
+ * que acabas de leer vienen de una modificación. `EventosTimeline` trae su
+ * propio estado de carga, de error y de vacío.
  */
-export function FichaEventos({ licitacionId }: { licitacionId: string }) {
+export function FichaCronologia({ licitacion }: { licitacion: LicitacionDetail }) {
   const id = React.useId();
   return (
     <section aria-labelledby={id}>
       <SectionTitle as="h3" id={id}>
-        Eventos
+        Cronología
       </SectionTitle>
-      <EventosTimeline licitacionId={licitacionId} />
+      <EventosTimeline licitacion={licitacion} />
     </section>
   );
 }

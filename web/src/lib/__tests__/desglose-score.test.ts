@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filasDesglose } from "@/lib/desglose-score";
+import { filasDesglose, frasesDelDesglose } from "@/lib/desglose-score";
 
 describe("filasDesglose", () => {
   it("mide cada dimensión contra su máximo y no contra 100", () => {
@@ -31,4 +31,9 @@ describe("filasDesglose", () => {
     const filas = filasDesglose({ nueva: 3, riesgo: 0, importe: 1 });
     expect(filas.map((f) => f.nombre)).toEqual(["Importe", "Riesgo", "nueva"]);
   });
+});
+
+it("las frases del desglose dejan fuera la del total, que ya dice la cota", () => {
+  expect(frasesDelDesglose(["Puntúa 81 sobre 100.", "Plazo cómodo."])).toEqual(["Plazo cómodo."]);
+  expect(frasesDelDesglose(undefined)).toEqual([]);
 });

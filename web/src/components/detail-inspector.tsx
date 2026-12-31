@@ -4,7 +4,6 @@ import * as React from "react";
 import { Maximize2, X } from "lucide-react";
 import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
-import { TenderFactSheetPanel } from "@/components/pursuits/tender-fact-sheet";
 import { DocumentosBlock } from "@/components/documentos-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { PrediccionBajaBlock } from "@/components/prediccion-baja";
@@ -15,46 +14,48 @@ import { PanelTabs, SectionTitle, panelDePestana } from "@/components/console/pa
 import { FichaAcciones, FichaAvisos, FichaCota, FichaEstado, FichaOrgano } from "@/components/ficha/ficha-cabecera";
 import { FichaCifras } from "@/components/ficha/ficha-cifras";
 import { FichaCampos } from "@/components/ficha/ficha-campos";
+import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
+import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
-import { FichaComoSeAdjudica } from "@/components/ficha/ficha-como-se-adjudica";
 import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
-import { FichaDescripcion, FichaEventos, FichaFuente, FichaPuntuacion } from "@/components/ficha/ficha-secciones";
+import {
+  APARTADOS_DE_FICHA,
+  FichaCronologia,
+  FichaDescripcion,
+  FichaFuente,
+  FichaPuntuacion,
+  SIN_MARGEN_PROPIO,
+  TITULOS_DE_SECCION,
+} from "@/components/ficha/ficha-secciones";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { cn } from "@/lib/utils";
 
 /**
  * Inspector de la licitación — la ficha en el mismo plano que la tabla.
  *
  * Lo que decide si mirar una licitación va arriba y sin pestañas: estado,
- * título, órgano y lugar con la puntuación al lado, las acciones, las cifras
- * (importe, fecha límite, baja y ofertas esperadas) y los avisos del score.
+ * título, órgano y lugar con la puntuación al lado, las acciones (con el guion
+ * de la oferta junto a la principal), las cifras (importe, fecha límite, baja y
+ * ofertas esperadas) y los avisos del score.
  *
- * Bajo las cifras, «Cómo se adjudica»: el reparto de los criterios que publica
- * el anuncio o, sin sus pesos, por qué no lo hay.
+ * Debajo, cinco pestañas. Cada dato vive en una sola, y con el mismo nombre que
+ * su sección de la ficha completa (`APARTADOS_DE_FICHA`):
  *
- * Debajo, cuatro pestañas con lo que antes se apilaba en una:
- *
- * - **Resumen**: los campos, quién lo ganó (si ya tiene adjudicatario), el
- *   desglose de la puntuación, la descripción (recortada), las tecnologías, el
- *   enlace al portal, las modificaciones del contrato (las publicadas y cuánto
- *   amplía ese órgano los suyos) y los eventos.
- * - **Requisitos**: lotes, criterios, garantías y solvencia, siempre los
- *   cuatro: los del anuncio, los del pliego o qué falta para tenerlos. Antes iban dentro de la ficha de los pliegos, en la
- *   pestaña Pliegos, y eran lo último que se veía de lo que decide si te
- *   presentas.
- * - **Competencia**: los admitidos del acuerdo marco o el sistema dinámico
- *   (solo en un marco, un SDA o un contrato basado), competencia esperada,
- *   baja esperada, simulador de puntuación y los expedientes parecidos, que
- *   antes alargaban el Resumen.
- * - **Pliegos**: documentos, lo extraído del pliego (lotes, criterios, ANS,
- *   certificaciones citables) y el guion de oferta que se apoya en ello.
- * - (Hasta 2026-10 había una quinta, **IA**, con su propio chat y su resumen.
- *   Hoy «Preguntar a la IA» de la cabecera abre el asistente único con este
- *   expediente, y el resumen es un turno de esa conversación.)
+ * - **Resumen**: quién lo ganó, si ya tiene adjudicatario; de qué está hecha la
+ *   puntuación y la cronología, que son lo que se viene a mirar; después las
+ *   modificaciones y lo que publica el anuncio.
+ * - **Requisitos**: si los cumples y todo lo que piden, venga del anuncio o del
+ *   pliego. Hasta 2026-12 lo del pliego iba en otra pestaña, y no se sabía en
+ *   cuál mirar.
+ * - **Guion**: qué cubrir en la oferta técnica, criterio a criterio.
+ * - **Competencia**: contra cuántos y contra quién, tu historial con el órgano,
+ *   la baja esperada, el simulador y los expedientes parecidos.
+ * - **Documentos**: los ficheros y qué cambió en ellos.
  *
  * Todo el contenido se desplaza en una sola caja y las pestañas se quedan
  * pegadas arriba: con la cabecera fija, en un portátil de 768 px de alto el
@@ -64,14 +65,21 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * vez, a pantalla entera).
  */
 
-type TabKey = "resumen" | "requisitos" | "competencia" | "pliegos";
+type TabKey = (typeof APARTADOS_DE_FICHA)[number]["key"];
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "resumen", label: "Resumen" },
-  { key: "requisitos", label: "Requisitos" },
-  { key: "competencia", label: "Competencia" },
-  { key: "pliegos", label: "Pliegos" },
-];
+/** Las secciones de una pestaña, una bajo otra y separadas por un filete. */
+function Secciones({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className={cn(
+        TITULOS_DE_SECCION,
+        "[&>*]:border-divider flex flex-col [&>*]:pb-5 [&>*+*]:border-t [&>*+*]:pt-5 [&>*:last-child]:pb-0",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
 
 export function DetailInspector({
   licitacion: l,
@@ -84,10 +92,13 @@ export function DetailInspector({
 }) {
   const [tab, setTab] = React.useState<TabKey>("resumen");
   const idPestanas = React.useId();
+  const caja = React.useRef<HTMLDivElement>(null);
+  const cabecera = React.useRef<HTMLDivElement>(null);
+  const panel = React.useRef<HTMLDivElement>(null);
 
   // Al cambiar de licitación se vuelve a Resumen: dejar abierta la pestaña de
-  // Pliegos de la fila anterior invita a leer el pliego equivocado. /detalle ya
-  // monta una ficha por expediente (`key`); esto cubre a quien la reutilice
+  // Requisitos de la fila anterior invita a leer el pliego equivocado. /detalle
+  // ya monta una ficha por expediente (`key`); esto cubre a quien la reutilice
   // sin `key`. Se deriva durante el render (patrón recomendado por React para
   // un valor externo) en vez de con un efecto, que provocaría un render en
   // cascada.
@@ -96,6 +107,18 @@ export function DetailInspector({
     setPrevId(l.id_externo);
     setTab("resumen");
   }
+
+  // Las pestañas comparten el scroll: sin esto, cambiar a media lectura dejaba
+  // la nueva por la mitad. `traer` la sube bajo la cabecera y le da el foco: es
+  // para quien llega desde un botón de arriba, que si no no vería nada.
+  const irA = (siguiente: TabKey, traer = false) => {
+    setTab(siguiente);
+    requestAnimationFrame(() => {
+      const alto = cabecera.current?.offsetHeight ?? 0;
+      if (caja.current && (traer || caja.current.scrollTop > alto)) caja.current.scrollTop = alto;
+      if (traer) panel.current?.focus({ preventScroll: true });
+    });
+  };
 
   return (
     <aside aria-label="Ficha de la licitación" className="bg-card flex min-h-0 min-w-0 flex-1 flex-col">
@@ -138,8 +161,8 @@ export function DetailInspector({
       {/* Una sola caja con scroll, `relative` para que los `sr-only` y los
           absolutos de dentro no tomen el viewport como bloque contenedor
           (docs/UX_AUDIT.md, «scroll fantasma»). Las pestañas van `sticky`. */}
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-4 px-4 pt-4 pb-4">
+      <div ref={caja} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div ref={cabecera} className="flex flex-col gap-4 px-4 pt-4 pb-4">
           <div className="flex items-start gap-4">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <h2 className="font-display text-tf-title font-semibold text-pretty">{l.titulo ?? l.id_externo}</h2>
@@ -147,32 +170,37 @@ export function DetailInspector({
             </div>
             <FichaCota licitacion={l} />
           </div>
-          <FichaAcciones licitacion={l} />
+          <FichaAcciones licitacion={l} onGuion={() => irA("guion", true)} />
           <FichaCifras licitacion={l} columnas={2} />
           <AvisoSinPerfil signals={l.score_signals} />
           <FichaAvisos flags={l.risk_flags} />
-          <FichaComoSeAdjudica licitacionId={l.id_externo} />
         </div>
 
         <div className="border-divider bg-card sticky top-0 z-10 border-b px-4 pt-2">
           <PanelTabs
-            tabs={TABS}
+            tabs={[...APARTADOS_DE_FICHA]}
             value={tab}
-            onChange={setTab}
+            onChange={irA}
             label="Secciones de la ficha"
             idBase={idPestanas}
             className="border-b-0 pb-2"
           />
         </div>
 
-        {/* El panel lleva foco propio (`panelDePestana`): «Resumen» puede no
+        {/* El panel lleva foco propio (`panelDePestana`): una pestaña puede no
             tener ningún control dentro, y el lector tiene que poder llegar. */}
         <div
+          ref={panel}
           {...panelDePestana(idPestanas, tab)}
-          className="focus-visible:ring-ring px-4 pt-4 pb-6 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          className="focus-visible:ring-ring px-4 pt-5 pb-6 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
         >
           {tab === "resumen" && (
-            <div className="flex flex-col gap-5">
+            <Secciones>
+              <FichaAdjudicatarios licitacion={l} />
+              <FichaPuntuacion licitacion={l} />
+              <FichaCronologia licitacion={l} />
+              {/* Sin modificaciones publicadas ni dato del órgano no pinta nada. */}
+              <FichaModificaciones licitacion={l} variante="inspector" />
               <section aria-labelledby={`${idPestanas}-campos`}>
                 <SectionTitle as="h3" id={`${idPestanas}-campos`}>
                   Lo esencial
@@ -180,34 +208,35 @@ export function DetailInspector({
                 <FichaCampos licitacion={l} variante="inspector" />
                 <FichaFuente licitacion={l} className="mt-3" />
               </section>
-              <FichaAdjudicatarios licitacion={l} />
-              <FichaPuntuacion licitacion={l} />
               <FichaDescripcion licitacion={l} recortar />
-              <div className="[&>*:first-child]:mt-0">
+              <div className={SIN_MARGEN_PROPIO}>
                 <TecnologiasBlock licitacionId={l.id_externo} />
               </div>
-              {/* Lo que el contrato acabó costando, antes de la cronología; sin
-                  modificaciones publicadas ni dato del órgano no pinta nada. */}
-              <FichaModificaciones licitacion={l} variante="inspector" />
-              <div className="border-divider border-t pt-4">
-                <FichaEventos licitacionId={l.id_externo} />
-              </div>
-            </div>
+            </Secciones>
           )}
 
-          {tab === "requisitos" && <FichaRequisitos licitacion={l} />}
+          {tab === "requisitos" && (
+            <Secciones>
+              {/* Primero si cumples, luego qué piden: es la pregunta con la que
+                  se llega aquí. */}
+              <FichaCumplo licitacion={l} />
+              <FichaRequisitos licitacion={l} />
+            </Secciones>
+          )}
+
+          {tab === "guion" && <GuionOfertaPanel licitacionId={l.id_externo} />}
+
           {tab === "competencia" && (
-            <div>
+            <Secciones>
               {/* En un marco, un SDA o un contrato basado compiten los
                   admitidos: va antes que la estimación, como en la ficha
                   completa. En un expediente corriente no pinta nada. */}
-              <div className="mb-5 empty:hidden">
-                <FichaMarco licitacion={l} variante="inspector" />
-              </div>
+              <FichaMarco licitacion={l} variante="inspector" />
               {/* Contra cuántos y contra quién, antes de la baja esperada y del
                   simulador: es el contexto con el que se leen los dos. */}
               <CompetenciaEsperadaBlock licitacionId={l.id_externo} />
-              <div className="mb-4.5 [&>*:first-child]:mt-0">
+              <FichaHistorialPropio licitacionId={l.id_externo} />
+              <div className={SIN_MARGEN_PROPIO}>
                 <PrediccionBajaBlock licitacionId={l.id_externo} />
               </div>
               {/* F2.2 — junto a la baja esperada: es con esa baja con la que se
@@ -215,27 +244,17 @@ export function DetailInspector({
               <SimuladorPuntuacion licitacionId={l.id_externo} />
               {/* Qué más se compra parecido, de cualquier órgano: el contexto
                   del precio, después de las cifras que lo deciden. */}
-              <div className="mt-6">
-                <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />
-              </div>
-            </div>
+              <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />
+            </Secciones>
           )}
 
-          {tab === "pliegos" && (
-            <div className="[&>*:first-child]:mt-0">
+          {tab === "documentos" && (
+            <div className={cn(TITULOS_DE_SECCION, SIN_MARGEN_PROPIO)}>
               {/* `fichaUrl` da salida cuando el enlace directo al adjunto ya no
                   responde (tokens rotativos de PLACSP) y cuando no hay ningún
                   pliego indexado. */}
               <DocumentosBlock licitacionId={l.id_externo} fichaUrl={l.url} />
               <CambiosPliego licitacionId={l.id_externo} />
-              {/* Ficha estructurada (lotes, criterios, ANS, certificaciones…)
-                  con citas verificables; «Extraer ficha» descarga los pliegos
-                  pendientes bajo demanda. */}
-              <div className="mt-6">
-                <TenderFactSheetPanel licitacionId={l.id_externo} conCondiciones={false} />
-              </div>
-              {/* F2.6 — se construye sobre los criterios de esa misma ficha. */}
-              <GuionOfertaPanel licitacionId={l.id_externo} />
             </div>
           )}
         </div>

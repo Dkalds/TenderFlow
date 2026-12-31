@@ -8,12 +8,10 @@ import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters
 import { ScoreDesglose } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
+import { frasesDelDesglose } from "@/lib/desglose-score";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatFechaExpediente } from "@/lib/utils";
 import { RadarDecision } from "./radar-decision";
-
-/** La cifra del total ya la dice la cota de la cabecera, unos píxeles más arriba. */
-const FRASE_DEL_TOTAL = /^Puntúa \d+ sobre 100\.$/;
 
 /**
  * Cuerpo del inspector: el desglose del score, el siguiente paso, los seis datos
@@ -56,7 +54,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       <ScoreDesglose
         desglose={tender.desglose}
         pesos={tender.pesos}
-        explicacion={tender.explicacion?.filter((frase) => !FRASE_DEL_TOTAL.test(frase))}
+        explicacion={frasesDelDesglose(tender.explicacion)}
       />
 
       <div className="bg-primary-hover my-5 rounded-md px-3.5 py-3">
