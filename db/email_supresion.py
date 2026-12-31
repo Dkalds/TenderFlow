@@ -16,15 +16,15 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from datetime import datetime, timedelta
-from typing import Literal, TypeAlias
+from datetime import date, datetime, timedelta
+from typing import Literal, TypeAlias, cast
 
 from psycopg import Connection
 
 from db.audit import log_event
 from db.database import connect, connect_read, now_utc
 from observability.logging import get_logger
-from observability.mailer import MotivoSupresion, register_supresion
+from observability.mailer import EVENTO_CORREO_FALLIDO, MotivoSupresion, register_supresion
 from observability.runtime_metrics import email_bounces_total
 from shared.audit_events import EMAIL_SUPPRESSED
 from shared.tenant_context import tenant_scope
@@ -215,6 +215,44 @@ def recuento_de_eventos(horas: int) -> dict[str, int]:
             (now_utc() - timedelta(hours=horas),),
         ).fetchall()
     return {str(tipo): int(str(n)) for tipo, n in filas}
+
+
+def eventos_por_dia(desde: date) -> tuple[date | None, dict[tuple[date, str], int]]:
+    """``(primer día con envíos apuntados, {(día de Madrid, tipo): n})`` desde ``desde``."""
+    dia = "(created_at AT TIME ZONE 'Europe/Madrid')::date"
+    with connect_read() as connection:
+        primero = connection.execute(
+            f"SELECT min({dia}) FROM email_eventos WHERE tipo = 'enviado'"
+        ).fetchone()
+        filas = connection.execute(
+            f"SELECT {dia}, tipo, count(*) FROM email_eventos "
+            "WHERE created_at >= %s::date - 1 GROUP BY 1, 2",
+            (desde,),
+        ).fetchall()
+    return (
+        None if primero is None else cast("date | None", primero[0]),
+        {(cast(date, d), str(tipo)): int(str(n)) for d, tipo, n in filas},
+    )
+
+
+def fallos_por_dia(desde: date) -> list[tuple[date, str, str, int]]:
+    """``(día de Madrid, tipo de correo, motivo, n)`` de los que no salieron, lo último primero.
+
+    Lo deja el mailer en ``ops_events`` como ``<tipo>:<motivo>``.
+    """
+    with connect_read() as connection:
+        filas = connection.execute(
+            "SELECT (ts::timestamptz AT TIME ZONE 'Europe/Madrid')::date AS dia, "
+            "  split_part(detail, ':', 1), split_part(detail, ':', 2), count(*) "
+            "FROM ops_events WHERE event_type = %s AND ts >= %s "
+            "GROUP BY 1, 2, 3 ORDER BY 1 DESC, 4 DESC, 2, 3",
+            (EVENTO_CORREO_FALLIDO, (desde - timedelta(days=1)).isoformat()),
+        ).fetchall()
+    return [
+        (cast(date, dia), str(tipo), str(motivo), int(str(n)))
+        for dia, tipo, motivo, n in filas
+        if cast(date, dia) >= desde
+    ]
 
 
 register_supresion(

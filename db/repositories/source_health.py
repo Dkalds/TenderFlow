@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
@@ -82,6 +83,23 @@ class SourceHealthRepository:
                 "ORDER BY h.source"
             )
             return rows_to_dicts(cur)
+
+    def altas_por_dia(self, desde: datetime) -> list[tuple[str, date, int]]:
+        """``(fuente, día de Madrid, altas)`` desde ``desde``; un día sin altas no trae fila."""
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT fuente, (primera_extraccion_ts AT TIME ZONE 'Europe/Madrid')::date, "
+                "       COUNT(*) "
+                "FROM licitaciones "
+                "WHERE primera_extraccion_ts >= %s "
+                # Redundante (lo visto por primera vez se extrajo entonces), pero
+                # esta columna sí tiene índice: 0,3 s en vez de 1,7 s. El día de
+                # margen es porque la marca de primera vez se pone segundos después.
+                "  AND fecha_extraccion_ts >= %s "
+                "GROUP BY 1, 2",
+                (desde, desde - timedelta(days=1)),
+            ).fetchall()
+        return [(str(fuente), dia, int(n)) for fuente, dia, n in filas]
 
     def latency_summary(self, *, limit: int = 50_000) -> dict[str, tuple[int, int]]:
         """Conteos ``{fuente: (en_24h, muestra)}`` agregados en SQL sobre las últimas ``limit`` filas."""
