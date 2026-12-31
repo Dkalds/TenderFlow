@@ -96,4 +96,16 @@ describe("BarraAmbitoMovil", () => {
     const hoja = await abrirHoja(montar({ recuento: "—" }).fila);
     expect(hoja.getByRole("button", { name: "Ver resultados" })).toBeInTheDocument();
   });
+
+  it("donde no se cuenta ni se exporta, la fila y la hoja solo acotan", { timeout: 30_000 }, async () => {
+    const { fila } = montar({ recuento: null, extraExport: null });
+    expect(fila).toHaveTextContent(/^Ámbito2Tecnología SAP · CCAA Madrid$/);
+
+    const hoja = await abrirHoja(fila);
+    expect(hoja.getByRole("button", { name: "Vistas" })).toBeInTheDocument();
+    expect(hoja.queryByRole("button", { name: /Exportar/ })).not.toBeInTheDocument();
+    expect(hoja.queryByText(/licitaciones|—/)).not.toBeInTheDocument();
+    fireEvent.click(hoja.getByRole("button", { name: "Ver resultados" }));
+    expect(fila).toHaveAttribute("aria-expanded", "false");
+  });
 });

@@ -25,6 +25,7 @@ import {
   useOrganizationCapabilities,
   useSaveOrganizationCapabilities,
 } from "../_hooks/use-organization-capacidad";
+import { claveReferencia, conLoGuardadoDespues } from "../_lib/borrador";
 import {
   type Certificacion,
   type Facturacion,
@@ -63,7 +64,7 @@ export function OrganizacionCapacidadCard({
 }) {
   const capacidad = useOrganizationCapabilities(organizationId);
   const guardar = useSaveOrganizationCapabilities(organizationId);
-  const [borrador, setBorrador] = React.useState<Borrador | null>(null);
+  const [edicion, setEdicion] = React.useState<{ valores: Borrador; base: Referencia[] } | null>(null);
   const secciones = React.useRef<HTMLDivElement>(null);
 
   const persistido = React.useMemo<Borrador>(() => {
@@ -77,7 +78,19 @@ export function OrganizacionCapacidadCard({
     };
   }, [capacidad.data]);
 
-  const valores = borrador ?? persistido;
+  // De las cuatro familias, las referencias son la que también escribe la importación de una empresa.
+  const valores = edicion
+    ? {
+        ...edicion.valores,
+        referencias: conLoGuardadoDespues(
+          edicion.valores.referencias,
+          edicion.base,
+          persistido.referencias,
+          claveReferencia,
+        ),
+      }
+    : persistido;
+  const setBorrador = (nuevos: Borrador) => setEdicion({ valores: nuevos, base: persistido.referencias });
   const sucio = JSON.stringify(valores) !== JSON.stringify(persistido);
   const faltan = capacidad.data?.campos_incompletos ?? [];
   // eslint-disable-next-line react-hooks/purity -- el año en curso
@@ -93,7 +106,7 @@ export function OrganizacionCapacidadCard({
     }
     try {
       await guardar.mutateAsync(valores as OrganizationCapabilitiesIn);
-      setBorrador(null);
+      setEdicion(null);
       toast.success("Perfil de capacidad guardado");
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).

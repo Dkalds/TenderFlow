@@ -80,7 +80,8 @@ async function expectBasicAccessibility(page: Page): Promise<void> {
           element.getAttribute("aria-label"),
           labelledText,
           labelText,
-          htmlElement.innerText,
+          // Un `<g role="button">` del mapa del Resumen es SVG: no tiene `innerText`.
+          htmlElement.innerText ?? element.textContent,
           input.value && input.type === "submit" ? input.value : "",
         ]
           .filter(Boolean)
@@ -197,7 +198,6 @@ test.describe("Accesibilidad básica con sesión", () => {
   // sin sesión). La ficha de oportunidad no está: la semilla E2E no crea
   // ninguna, y su editor lo cubre `pursuit-editor-esquema.test.tsx`.
   for (const route of [
-    "/resumen",
     "/radar",
     `/detalle?lic=${SEED_LICITACION.id}`,
     "/mi-watchlist",
@@ -215,6 +215,25 @@ test.describe("Accesibilidad básica con sesión", () => {
     test(`${route} conserva landmarks y nombres accesibles`, async ({ page }) => {
       await page.goto(route);
       await expect(page.locator("main#main-content")).toBeVisible({ timeout: 20_000 });
+      await expectBasicAccessibility(page);
+    });
+  }
+
+  // Aparte de las demás porque `main` ya se ve mientras el mapa espera sus
+  // datos: sin esperar a la carta se miraría un esqueleto. Tumbada y de pie, y
+  // con las puertas, que a una cuenta nueva le tapan los primeros pasos.
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`/resumen a ${viewport.width} px conserva landmarks y nombres accesibles`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/resumen");
+      await expect(page.getByRole("group", { name: "Carta de cierres" })).toBeVisible({ timeout: 20_000 });
+      await expectBasicAccessibility(page);
+
+      await page.getByRole("button", { name: "Ocultar los primeros pasos" }).click();
+      await expect(page.getByRole("navigation", { name: "Sigue en" })).toBeVisible();
       await expectBasicAccessibility(page);
     });
   }

@@ -76,7 +76,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // Las dos llevan a la oportunidad (el expediente de la regla ya es una del equipo); la mención, a su hilo.
   await expect(mencion).toHaveAttribute("href", `/oportunidades/${pid}?tab=conversacion`);
   await expect(alerta).toHaveAttribute("href", `/oportunidades/${pid}`);
-  // Solo lo suyo: los expedientes publicados estos días son del Resumen, no de aquí.
+  // Solo lo suyo: los expedientes publicados estos días son de Licitaciones, no de aquí.
   await expect(menu.getByRole("menuitem", { name: /\(sin leer\)/ })).toHaveCount(2);
   await page.keyboard.press("Escape");
   await page.reload();

@@ -19,6 +19,7 @@ from db.repositories.bajas import bajas_de_expedientes
 from db.repositories.kpi_snapshots import read_overview_snapshot_for
 from observability.logging import get_logger
 from services.analytics._comun import to_repo_filters
+from shared.dates import hoy_peninsular
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO
 
 log = get_logger(__name__)
@@ -53,7 +54,7 @@ class ResumenNovedadesResult(BaseModel):
     # parte de las filas es peor que no marcar ninguna, porque la ausencia de
     # marca se lee como "esta no es nueva". Publicando el corte, el cliente
     # compara `fecha_publicacion >= desde` y acierta en todas.
-    # El Resumen siempre recibe uno (la última visita, o el tope de 14 días).
+    # La ruta siempre manda uno (la última visita, o el tope de 14 días).
     # `None` es el resultado vacío por defecto: el cliente entonces no marca
     # nada, que es la salida segura.
     desde: str | None = None
@@ -62,11 +63,8 @@ class ResumenNovedadesResult(BaseModel):
 class AmbitoResumen(BaseModel):
     """El ámbito entero de la barra de filtros, tal como lo aplica el listado.
 
-    ``/resumen/hoy`` y ``/resumen/timeline`` solo declaraban fecha, CCAA y
-    tecnología; el resto del ámbito viajaba en la query y FastAPI lo descartaba
-    sin decir nada. Con un chip de estado o una búsqueda activos, la banda de
-    «Mercado abierto» y las publicaciones contaban otro universo que la tira de
-    contexto de al lado, y la pantalla tenía que avisarlo panel por panel.
+    Un campo de la barra que falte aquí viaja en la query y FastAPI lo descarta
+    sin decir nada: la cifra contaría otro universo que la pantalla.
     """
 
     fecha_desde: date | None = None
@@ -90,21 +88,17 @@ class ResumenHoyResult(BaseModel):
     # OJO con el nombre: aquí "caliente" es **importe ≥ P75, abierta y en
     # plazo**, no la banda `Caliente` del score (≥75 puntos) que enseña el
     # Radar. Son dos preguntas distintas —"cuáles son gordas" frente a "cuáles
-    # merecen mi tiempo"— que compartían nombre. El campo se conserva porque es contrato público; la
-    # UI ya no lo llama "Calientes".
+    # merecen mi tiempo"— que compartían nombre. El campo se conserva porque es contrato público.
     calientes: int = Field(default=0, description=DESCRIPCION_GRANDES_EN_PLAZO)
     vencen_48h: int = 0
     nuevas_24h: int = 0
     total_activas: int = 0
-    # El corte de importe con el que se contó `calientes`, para que la tarjeta
-    # que lo enseña pueda abrir su listado (`importe_min=<p75>&solo_abiertas=true`)
-    # en vez de un listado más ancho que la cifra.
+    # El corte de importe con el que se contó `calientes`, para que quien lo
+    # enseñe pueda abrir su listado (`importe_min=<p75>&solo_abiertas=true`)
+    # en vez de uno más ancho que la cifra.
     #
     # Con ámbito activo es el P75 **del ámbito**: la CTE `p75` de
-    # `aggregates.overview_para_hoy` lo calcula sobre el subconjunto filtrado y
-    # ahora sale de la query. Antes no salía y aquí llegaba `None`, así que con
-    # cualquier chip puesto —el caso normal de quien trabaja una tecnología— la
-    # tarjeta abría un listado más ancho que su cifra.
+    # `aggregates.overview_para_hoy` lo calcula sobre el subconjunto filtrado.
     #
     # `None` solo cuando el ámbito no tiene ningún importe. El consumidor debe
     # tratarlo como "no puedo enlazar exacto", nunca como cero.
@@ -113,8 +107,7 @@ class ResumenHoyResult(BaseModel):
 
 class TimelineScatterFilters(AmbitoResumen):
     #: Reparte las filas por toda la ventana en vez de devolver las más
-    #: recientes. Lo pide la nube de puntos; la tabla de «últimas
-    #: publicaciones» necesita justo lo contrario y por eso es opt-in.
+    #: recientes. Lo pide la nube de puntos de Mercado.
     muestrear: bool = False
 
 
@@ -128,7 +121,7 @@ class TimelineScatterItem(BaseModel):
     tipo_contrato: str | None = None
     ccaa: str | None = None
     #: Fuente de ingesta (`placsp`, `ted`, `pscp`…): de qué portal viene el
-    #: expediente. La tabla «Últimas publicaciones» la enseña como «Origen».
+    #: expediente.
     fuente: str | None = None
     #: Cierre del plazo de presentación, en ISO; null si no consta.
     fecha_limite: str | None = None
@@ -195,7 +188,7 @@ class TopLicitacionesResult(BaseModel):
 
 
 def get_resumen_novedades_desde(
-    desde_iso: str, filters: AmbitoResumen | None = None
+    desde_iso: str, filters: AmbitoResumen | None = None, *, en_plazo: bool = False
 ) -> ResumenNovedadesResult:
     """Licitaciones publicadas desde ``desde_iso``, en el ámbito ``filters``.
 
@@ -203,7 +196,8 @@ def get_resumen_novedades_desde(
     ya resuelto por la ruta: la última visita de ``notification_reads``, la
     misma que usa la banda «desde tu última visita»
     (:func:`services.novedades.corte_ultima_visita`). Sin ``filters``, el
-    mercado entero.
+    mercado entero. ``en_plazo`` deja solo las que cierran hoy o después, con el
+    mismo «hoy» que ``VencimientosKpis.en_plazo``.
 
     Hubo una gemela por ``user_id`` que contaba desde ``users.last_login``,
     una columna que ninguna migración crea: siempre devolvía vacío. El Resumen
@@ -215,6 +209,7 @@ def get_resumen_novedades_desde(
         to_repo_filters(filters) if filters is not None else None,
         desde_iso=desde_iso,
         sample_limit=_NOVEDADES_SAMPLE,
+        cierre_desde_iso=hoy_peninsular().isoformat() if en_plazo else None,
     )
     sample = [ResumenNovedadesSample(**row) for row in rows]
 

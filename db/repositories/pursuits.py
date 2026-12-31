@@ -151,6 +151,8 @@ _AGENDA_COLUMNAS = (
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
     f"{PLAZO_EFECTIVO_SQL} AS tender_deadline, {_PRESUPUESTO_DEL_PURSUIT_SQL} AS importe_eur, "
+    # Un cero es que la fuente no lo dio, no un contrato gratis.
+    f"NULLIF({_IMPORTE_DEL_PURSUIT_SQL}, 0) AS importe_publicado, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.next_action, p.next_action_due, p.version, "
@@ -233,6 +235,7 @@ class AgendaPursuitRow(TypedDict):
     titulo: str
     tender_deadline: str | None
     importe_eur: float | None
+    importe_publicado: float | None
     organo: str | None
     ccaa: str | None
     tecnologia: str | None

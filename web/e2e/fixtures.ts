@@ -35,9 +35,6 @@ export const SEED_LICITACION = {
   tituloRadar: "Implantación de sistema ERP para gestión municipal",
 } as const;
 
-/** Prefijo común a las 15 licitaciones sembradas. */
-export const SEED_PREFIX = "SEED-2026-";
-
 /**
  * Adjudicatarias del seed (`_SAMPLE_ADJUDICACIONES`), una por cada expediente
  * `ADJ`, de mayor a menor importe adjudicado: el orden en que las lista

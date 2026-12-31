@@ -93,7 +93,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     key: "resumen",
     label: "Resumen",
     slug: "resumen",
-    description: "Qué tienes que hacer hoy y qué ha cambiado desde tu última visita.",
+    description: "Qué cierra hoy y en los próximos 30 días, y por dónde seguir.",
     icon: ICONO_ESPACIO.resumen,
     group: "trabajo",
   },

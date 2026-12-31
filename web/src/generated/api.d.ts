@@ -651,7 +651,8 @@ export interface paths {
          *     Cada día cuenta exactamente las licitaciones que devuelve
          *     `GET /licitaciones?cierre_desde=D&cierre_hasta=D` con el mismo ámbito: es
          *     el listado al que enlaza el calendario. Los KPIs (`vencen_hoy`,
-         *     `vencen_7d`, `vencen_resto_mes`) son relativos a hoy, no a la ventana.
+         *     `vencen_7d`, `vencen_resto_mes`, `en_plazo`) son relativos a hoy, no a la
+         *     ventana.
          */
         get: operations["calendario_vencimientos_api_v1_analytics_calendario_vencimientos_get"];
         put?: never;
@@ -911,10 +912,10 @@ export interface paths {
         put?: never;
         /**
          * Marcar todo como visto: la última visita pasa a ser ahora
-         * @description F5.4 — «marcar todo como visto» en la banda del Resumen.
+         * @description F5.4 — «Marcar todo como visto» en la banda de Mi Watchlist.
          *
-         *     La última visita es la lectura más reciente de la campana, y hasta ahora
-         *     solo avanzaba leyendo notificaciones concretas. Esto la mueve a ahora sin
+         *     La última visita es la lectura más reciente de la campana, que avanza
+         *     leyendo notificaciones concretas. Esto la mueve a ahora sin
          *     tocar ninguna: la siguiente lectura de la banda empieza aquí. Es personal
          *     —la marca es del principal, nunca de un parámetro— y no depende de la
          *     organización, igual que la marca que lee el GET.
@@ -938,7 +939,7 @@ export interface paths {
          * @description Para hoy — calientes, vencimientos, nuevas.
          *
          *     Acepta el ámbito entero de la barra de filtros, con la semántica del
-         *     listado (`GET /licitaciones`): la tarjeta y el listado que abre miden lo
+         *     listado (`GET /licitaciones`): la cifra y el listado filtrado igual miden lo
          *     mismo. `vencen_48h` cuenta solo las abiertas, e `importe_p75` es el umbral
          *     del ámbito con el que se contó `calientes`.
          */
@@ -967,8 +968,8 @@ export interface paths {
          *     `desde` coincide con el de esa banda y «marcar todo como visto» mueve las
          *     dos. Sin última visita, el corte es el tope.
          *
-         *     Acepta el ámbito entero de la barra de filtros, como `/resumen/hoy`: es la
-         *     cifra de «Nuevas» de la banda «Mercado abierto». Sin filtros, el mercado
+         *     Acepta el ámbito entero de la barra de filtros: es la cifra de nuevas que el
+         *     Resumen enseña junto a las que están en plazo. Sin filtros, el mercado
          *     entero.
          *
          *     **No se cachea**, por lo mismo que aquella: el corte se mueve con cada
@@ -4323,7 +4324,7 @@ export interface paths {
          * @description Marca novedades del mercado como leídas. Sin consumidor desde el 2026-10-12.
          *
          *     La campana ya no lista novedades: sus alertas se marcan con
-         *     ``POST /notifications/alerts/read``, y la última visita del Resumen con
+         *     ``POST /notifications/alerts/read``, y la última visita se mueve con
          *     ``POST /analytics/resumen/desde-mi-ultima-visita/visto``.
          */
         post: operations["post_mark_read_api_v1_notifications_read_post"];
@@ -8844,8 +8845,8 @@ export interface components {
          * @description Cuántas filas sostienen realmente un porcentaje agregado.
          *
          *     Un porcentaje sin denominador no es un hecho del mercado: es un hecho sobre
-         *     qué filas traen el campo. El caso que motiva este DTO es «oferta única
-         *     93,1 %» en la tira de salud competitiva del Resumen — el numerador cuenta
+         *     qué filas traen el campo. El caso que motivó este DTO fue «oferta única
+         *     93,1 %» como salud competitiva del mercado — el numerador cuenta
          *     ``n_ofertas_recibidas = 1`` y el denominador solo las filas con el campo
          *     informado, y la republicación masiva de PSCP no trae ese campo. Con ese
          *     sesgo de selección el número mide la fuente, no la competencia.
@@ -14594,7 +14595,7 @@ export interface components {
         };
         /**
          * NovedadesDesdeUltimaVisita
-         * @description El diff personal del Resumen.
+         * @description El diff personal de Mi Watchlist.
          */
         NovedadesDesdeUltimaVisita: {
             /** Desde */
@@ -16519,6 +16520,8 @@ export interface components {
             hito?: components["schemas"]["AgendaHito"] | null;
             /** Importe Eur */
             importe_eur: number | null;
+            /** Importe Publicado */
+            importe_publicado?: number | null;
             /**
              * Kind
              * @enum {string}
@@ -21277,8 +21280,14 @@ export interface components {
          */
         VencimientosKpis: {
             /**
+             * En Plazo
+             * @description Cierres de hoy en adelante, sin límite.
+             * @default 0
+             */
+            en_plazo: number;
+            /**
              * Hoy
-             * @description Fecha de referencia (UTC), YYYY-MM-DD.
+             * @description Fecha de referencia (hora peninsular), YYYY-MM-DD.
              */
             hoy: string;
             /**
@@ -21306,6 +21315,12 @@ export interface components {
         VencimientosResult: {
             /** Desde */
             desde: string;
+            /**
+             * Despues
+             * @description Cierres posteriores a `hasta` que aún no han llegado.
+             * @default 0
+             */
+            despues: number;
             /** @description Día de la ventana con más cierres (el primero si hay empate). `null` si la ventana no tiene ninguno. */
             dia_pico?: components["schemas"]["VencimientoDia"] | null;
             /** Dias */
@@ -21319,6 +21334,26 @@ export interface components {
              * @default 0
              */
             total: number;
+            /** @description Los 5 días seguidos de la ventana con más cierres (los primeros si hay empate). `null` si la ventana no tiene ninguno. */
+            tramo_pico?: components["schemas"]["VencimientosTramo"] | null;
+        };
+        /**
+         * VencimientosTramo
+         * @description Días seguidos y lo que cierra en ellos.
+         */
+        VencimientosTramo: {
+            /** Count */
+            count: number;
+            /**
+             * Desde
+             * @description Primer día con cierres del tramo, YYYY-MM-DD.
+             */
+            desde: string;
+            /**
+             * Hasta
+             * @description Último día con cierres del tramo, YYYY-MM-DD.
+             */
+            hasta: string;
         };
         /**
          * VerdadDominio
@@ -23797,6 +23832,12 @@ export interface operations {
                 q?: string | null;
                 /** @description Min tender budget (EUR) */
                 importe_min?: number | null;
+                /** @description Importe de licitación máximo, en euros (inclusive) */
+                importe_max?: number | null;
+                /** @description Provincia (multi-valor, separadas por comas) */
+                provincia?: string | null;
+                /** @description Código CODICE de procedimiento (multi-valor); se compara normalizado */
+                procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
             };
@@ -24531,6 +24572,8 @@ export interface operations {
                 procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
+                /** @description Sólo las que cierran hoy o después */
+                en_plazo?: boolean;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -24647,7 +24690,7 @@ export interface operations {
                 procedimiento?: string | null;
                 /** @description Sólo las que siguen abiertas */
                 solo_abiertas?: boolean;
-                /** @description Reparte las filas por toda la ventana (muestra sistemática) en vez de devolver las más recientes. Lo pide la nube de puntos del Resumen: sin esto, las 1.000 más recientes de una ventana de 30 días son 48 horas de datos. La tabla de últimas publicaciones necesita el orden contrario, así que el reparto es opt-in. */
+                /** @description Reparte las filas por toda la ventana (muestra sistemática) en vez de devolver las más recientes, que es lo que hace si no se pide. Lo pide la nube de puntos de Mercado: sin esto, las 1.000 más recientes de una ventana de 30 días son 48 horas de datos. */
                 muestra?: boolean;
             };
             header?: {
@@ -29435,7 +29478,7 @@ export interface operations {
                 fecha_desde?: string | null;
                 /** @description Fecha publicación hasta (YYYY-MM-DD) */
                 fecha_hasta?: string | null;
-                /** @description Fecha límite de presentación desde (YYYY-MM-DD). Eje distinto de fecha_desde/fecha_hasta, que acotan publicación: éste acota el cierre. Lo pide cualquier superficie que cuente plazos —la tarjeta «Vencen 48h» de /resumen— para poder abrir el listado que enseña justo lo que cuenta. Los expedientes sin plazo publicado quedan fuera en cuanto se usa cualquiera de las dos cotas. */
+                /** @description Fecha límite de presentación desde (YYYY-MM-DD). Eje distinto de fecha_desde/fecha_hasta, que acotan publicación: éste acota el cierre. Lo pide cualquier superficie que cuente plazos —un día del mapa de /resumen— para poder abrir el listado que enseña justo lo que cuenta. Los expedientes sin plazo publicado quedan fuera en cuanto se usa cualquiera de las dos cotas. */
                 cierre_desde?: string | null;
                 /** @description Fecha límite de presentación hasta (YYYY-MM-DD), inclusive el día entero: fecha_limite guarda la hora de cierre, así que la cota incluye los expedientes que cierran ese mismo día a cualquier hora. */
                 cierre_hasta?: string | null;
@@ -29673,6 +29716,8 @@ export interface operations {
                 tipo_contrato?: string | null;
                 /** @description Plazo que vence dentro de N días */
                 dias_restantes_max?: number | null;
+                /** @description Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como máximo). Con los demás filtros dice cuáles de ellos caen dentro. Incluye los que sin este parámetro no se listan: la republicación de otro y lo que queda fuera del universo tecnológico. */
+                ids?: string[] | null;
                 /** @description Sólo expedientes con esta etiqueta de la organización (F1.6), puesta como favorito. Filtra en servidor: el total y las páginas son las del conjunto etiquetado entero, no las de la página que el cliente tenga cargada. */
                 etiqueta?: number | null;
                 /** @description Organización dueña de `etiqueta`; por defecto la personal. Sólo se usa con `etiqueta`: sin ella el listado es el mismo para cualquier organización. */

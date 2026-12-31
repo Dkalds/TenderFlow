@@ -285,35 +285,33 @@ PUT /api/v1/tecnologias/keywords
 PUT /api/v1/watchlist/items/{id_externo:path}/nota
 PUT /api/v1/watchlist/rules/{rule_id}
 
-# ── Candidatas a encoger (2026-12-01): 36; nueve se retiraron el 2026-12-28 y
-# una ya la usa la consola ──
+# ── Candidatas a encoger (2026-12-31): 23 ──
 # Sin consumidor en el repo: ni web/src, mcp_server/, docs/integraciones/, E2E
 # o tests de escenario, ni un enlace que reparta el backend, un sondeo de
 # infraestructura o un tercero declarado. Falta cruzarlas con las llamadas de
 # 30 días; la decisión es del propietario. Entre paréntesis, el router de
 # api/routes/; [pública] = está en api/contrato_publico.py y retirarla pide RFC.
 # Se regenera con: make inventario-uso ARGS="consumidores --bloque"
+# GET /api/v1/analytics/forecast/retendering  (_analytics_forecast)
+# GET /api/v1/analytics/resumen/hoy  (_analytics_resumen)
+# GET /api/v1/analytics/resumen/sankey  (_analytics_resumen)
+# GET /api/v1/analytics/resumen/top  (_analytics_resumen)
+# POST /api/v1/auth/logout-all  (_me_gdpr)
+# GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx  (_pursuits_documentos)
+# PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}  (_pursuits_preguntas)
+# DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}  (_pursuits_tasks)
 # GET /api/v1/analytics/compare-periods  (analytics)
-# GET /api/v1/analytics/forecast/retendering  (analytics)
-# GET /api/v1/analytics/resumen/sankey  (analytics)
-# GET /api/v1/analytics/resumen/top  (analytics)
 # DELETE /api/v1/etiquetas/{etiqueta_id}  (cuentas)
-# GET /api/v1/feedback/asistente/peores  (feedback)
-# GET /api/v1/feedback/asistente/resumen  (feedback)
-# GET /api/v1/health/live  (health)
 # GET /api/v1/jobs/{job_id}  (jobs)
 # GET /api/v1/adjudicaciones  (licitaciones/adjudicaciones)  [pública]
 # POST /api/v1/licitaciones/bulk-get  (licitaciones/listado)  [pública]
-# POST /api/v1/auth/logout-all  (me)
+# GET /api/v1/licitaciones/{id_externo:path}/guion.pdf  (licitaciones/pliegos)
+# GET /api/v1/licitaciones/{id_externo:path}/memoria.docx  (licitaciones/pliegos)
 # GET /api/v1/models/{name}  (models)
 # POST /api/v1/models/{name}/activate/{version}  (models)
 # GET /api/v1/models/{name}/versions  (models)
 # POST /api/v1/notifications/read  (notifications)
-# DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}  (pursuits)
-# GET /api/v1/security/audit/verify  (security)
+# GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/enlace  (organization_documents)
+# GET /api/v1/resoluciones  (resoluciones)  [pública]
 # GET /api/v1/licitaciones/stream  (stream)
-# DELETE /api/v1/tecnologias/keywords  (tecnologias_keywords)
-# GET /api/v1/tecnologias/keywords  (tecnologias_keywords)
-# PUT /api/v1/tecnologias/keywords  (tecnologias_keywords)
-# GET /api/v1/tecnologias/keywords/impacto  (tecnologias_keywords)
-# POST /api/v1/tecnologias/keywords/sembrar  (tecnologias_keywords)
+# POST /api/v1/webhooks/email/{proveedor}  (webhooks_correo)

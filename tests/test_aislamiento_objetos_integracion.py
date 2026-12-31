@@ -78,6 +78,7 @@ _NO_IDENTIFICAN: dict[str, str] = {
     # El resto vale solo para su ruta: el mismo nombre en otra puede ser un objeto.
     "GET /api/v1/analytics/scoring ids": "licitaciones",
     "GET /api/v1/exports/calendario.ics u": "persona del enlace, con firma",
+    "GET /api/v1/licitaciones/cursor ids": "licitaciones",
     "GET /api/v1/licitaciones/{id_externo}/documentos/{documento_id}/paginas/{page_number} fin": (
         "posición en el texto"
     ),

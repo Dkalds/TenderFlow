@@ -49,8 +49,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   clasificados con tecnología.
 - Abre la ficha de uno por su enlace permanente; uno que no existe no rompe la
   página.
-- Desde cualquier lista de la consola (Resumen, Watchlist, Competencia,
-  Órganos, Mercado…) abre la ficha en un panel lateral sin salir de la
+- Desde cualquier lista de la consola (Watchlist, Competencia, Órganos,
+  Mercado…) abre la ficha en un panel lateral sin salir de la
   pantalla, y sigue pulsando otras; Ctrl/⌘-clic la abre en `/detalle`.
 - En la ficha ve quién lo ganó —por lote, con NIF, importe adjudicado y número
   de ofertas—, el contrato anterior del mismo órgano con su incumbente y los
@@ -508,7 +508,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   barra de ámbito, y «Ver todas».
 - Ve solo lo suyo en la organización activa: alertas propias o suscritas, cambios en
   lo que sigue, menciones, tareas y plazos de sus oportunidades y avisos de la
-  organización. Las novedades del mercado no están: son del Resumen.
+  organización. Las novedades del mercado no están: cuántas hay lo dice el
+  Resumen, y cuáles son, Licitaciones.
 - Lo que una regla encuentra de una vez es un solo aviso, con cuántas son; si es
   más de una, abrirlo lleva al Radar con «De mis alertas».
 - Mirar la campana no marca nada; cada aviso se marca al abrirlo, y «Marcar
@@ -581,18 +582,21 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-34 — Arrancar por lo que da valor
 
 - **Quién:** quien entra en una organización recién creada. **Dónde:**
-  `/resumen`, banda «Primeros pasos».
-- Antes de completar el perfil explora licitaciones por criterios manuales o
-  con sugerencias del histórico de una empresa buscada por nombre o NIF.
-  Buscar no declara el NIF de la organización y preparar una alerta no la guarda.
-- Los tres pasos enlazan con abrir la primera oportunidad, crear o revisar la
+  `/resumen`, «Primeros pasos», debajo del mapa de cierres; la búsqueda por
+  empresa o por criterios, en `/equipo?tab=organizacion`.
+- Los tres pasos enlazan con encontrar la primera oportunidad, crear o revisar la
   alerta y completar la capacidad (NIF, certificaciones y facturación). La
   organización personal no declara nada de eso: su paso es crear una de equipo.
 - Cada paso se marca hecho solo, con lo que ya dice la API; lo que no se puede
   comprobar dice «sin comprobar», nunca «pendiente». Quien no gestiona la
   organización no puede leer sus NIFs, así que para esa persona el paso de
   capacidad sale pendiente o sin comprobar, nunca hecho.
-- Con los tres hechos la banda desaparece; también se puede ocultar.
+- Con los tres hechos, los pasos desaparecen; también se pueden ocultar.
+- Mientras la organización, también la personal, no tiene ninguna oportunidad,
+  «Encuentra licitaciones para tu empresa» le deja explorar antes de completar el
+  perfil: por criterios manuales o con sugerencias del histórico de una empresa
+  buscada por nombre o NIF. Buscar no declara el NIF de la organización y
+  preparar una alerta no la guarda.
 
 ### CU-35 — Decidir desde la ficha si se presenta
 
@@ -749,8 +753,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - Un cambio de hora puede renovar el recordatorio aunque se mantenga el día.
   Rige el vencimiento efectivo y no se apilan umbrales ya pasados.
-- **Quién:** equipo de preventa. **Dónde:** Agenda › Pendiente, «Tu día»,
-  campana y calendario suscrito.
+- **Quién:** equipo de preventa. **Dónde:** Agenda › Pendiente, campana y
+  calendario suscrito.
 - Consultas, visita, muestras, subsanación, documentación del adjudicatario,
   garantía y firma salen en la agenda junto a su oportunidad, y cada uno abre la
   página del pliego de la que se leyó.
@@ -929,6 +933,17 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La conexión se ve en Ajustes, con su fecha, y se desconecta ahí. También se corta
   al salir de la organización. Conectar y desconectar quedan en Equipo › Actividad.
 
+### CU-51 — Ver al entrar qué cierra y qué es mío
+
+- **Quién:** cualquier usuario. **Dónde:** Resumen.
+- El titular dice qué le espera, y el mapa coloca lo que está en plazo por los días
+  que le quedan: lo suyo y lo que el Radar le recomienda, con nombre.
+- Elige una licitación o un día, lee lo justo para situarla y sale desde ahí a donde
+  se trabaja: Oportunidades, el Radar o Licitaciones.
+- Los filtros del ámbito acotan el mapa. Lo suyo sigue siendo suyo con ellos puestos.
+- Debajo, cuatro puertas con su cifra: Agenda, Radar, Oportunidades y Licitaciones. A
+  una cuenta nueva, en su lugar, los primeros pasos (CU-34).
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -968,7 +983,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py) (x2)<br>[test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | — | — |
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [test_routes_webhooks.py](../tests/test_routes_webhooks.py)<br>[webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
-| **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
+| **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [descubrir.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/descubrir.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |
 | **CU-35** Decidir desde la ficha si se presenta | [test_escenario_ficha_decidir.py](../tests/test_escenario_ficha_decidir.py) | [recorrido-ficha-decidir.spec.ts](../web/e2e/recorrido-ficha-decidir.spec.ts) | [test_unit_dossier_licitacion.py](../tests/test_unit_dossier_licitacion.py)<br>[requisitos-indicios.test.tsx](../web/src/components/ficha/__tests__/requisitos-indicios.test.tsx) |
 | **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
@@ -985,7 +1000,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 | **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
+| **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 
-**50 casos**, 50 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**51 casos**, 51 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

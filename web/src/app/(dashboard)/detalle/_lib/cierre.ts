@@ -3,8 +3,8 @@
  *
  * No son ámbito global: no las conoce `lib/filters.ts`, no viajan al resto de
  * pantallas ni las pinta la barra de filtros. Son locales de /detalle, como
- * `?lic=`. Existen para que una superficie que cuenta plazos —la tarjeta
- * «Vencen 48h» de /resumen— pueda abrir **exactamente** el subconjunto que
+ * `?lic=`. Existen para que una superficie que cuenta plazos —un día del mapa
+ * de /resumen— pueda abrir **exactamente** el subconjunto que
  * cuenta: el ámbito global sólo sabe acotar por fecha de publicación, así que
  * sin esto el enlace abría el catálogo entero y la cifra prometía algo que el
  * listado no cumplía.

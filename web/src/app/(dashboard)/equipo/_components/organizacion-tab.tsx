@@ -5,7 +5,8 @@
  *
  * - **Con qué te presentas**: identidad fiscal, datos de la oferta, capacidad y
  *   biblioteca. Van juntas porque alimentan lo mismo al otro lado: el checklist
- *   y los documentos de una oportunidad.
+ *   y los documentos de una oportunidad. Mientras no hay ninguna oportunidad,
+ *   también la búsqueda de licitaciones por empresa o por criterios (CU-34).
  * - **Qué puntúas**: las tecnologías que cuentan en el Radar.
  * - **Cómo trabajas**: tareas, probabilidades, los pesos de la matriz go/no-go
  *   (C6.4) y el informe semanal.
@@ -21,8 +22,11 @@
  */
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { PanelEmpty } from "@/components/console/panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
+import { usePursuits } from "@/hooks/use-pursuits";
 import { useSaltoAlPanel } from "../_hooks/use-salto-al-panel";
 import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
@@ -36,6 +40,11 @@ import { PesosGoNoGoCard } from "./pesos-go-no-go-card";
 import { PlantillaTareasCard } from "./plantilla-tareas-card";
 import { ProbabilidadesEtapaCard } from "./probabilidades-etapa-card";
 import { TecnologiasOrganizacionCard } from "./tecnologias-organizacion-card";
+
+// Aparte: solo lo ve quien aún no tiene oportunidades. El hueco, con el alto del formulario.
+const Descubrir = dynamic(() => import("./descubrir"), {
+  loading: () => <Skeleton className="h-15 w-full" />,
+});
 
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   const id = React.useId();
@@ -63,6 +72,13 @@ export function OrganizacionTab({
 }) {
   const contenido = React.useRef<HTMLDivElement>(null);
   useSaltoAlPanel(contenido, organizationId);
+  const sinOportunidades = usePursuits().data?.total === 0;
+  // El panel no espera a su contenido: el primer paso del Resumen salta a él.
+  const descubrir = sinOportunidades && (
+    <PanelAnclado id="encuentra-licitaciones" title="Encuentra licitaciones para tu empresa">
+      <Descubrir canManage={canManage} />
+    </PanelAnclado>
+  );
 
   if (organizationId == null) {
     return (
@@ -73,18 +89,24 @@ export function OrganizacionTab({
     );
   }
   return (
-    <div ref={contenido} className="space-y-8">
+    // Con `key`: lo buscado o a medio editar en una organización no se guarda en otra al cambiar.
+    <div key={organizationId} ref={contenido} className="space-y-8">
       <Seccion titulo="Con qué te presentas">
         {isPersonal ? (
-          <PanelAnclado id="nueva-organizacion" title="Crea tu organización" tono="accent">
-            <p className="text-tf-body text-muted-foreground mb-4 max-w-[62ch]">
-              Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos y
-              el perfil de capacidad se declaran en una organización compartida.
-            </p>
-            <CrearOrganizacion />
-          </PanelAnclado>
+          <>
+            <PanelAnclado id="nueva-organizacion" title="Crea tu organización" tono="accent">
+              <p className="text-tf-body text-muted-foreground mb-4 max-w-[62ch]">
+                Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos
+                y el perfil de capacidad se declaran en una organización compartida.
+              </p>
+              <CrearOrganizacion />
+            </PanelAnclado>
+            {descubrir}
+          </>
         ) : (
           <>
+            {/* Encima de los que rellena: importar una empresa declara su NIF y sus referencias. */}
+            {descubrir}
             <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
             <DatosLicitadorCard organizationId={organizationId} canManage={canManage} />
             <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />

@@ -130,7 +130,7 @@ class KpisOverview(TypedDict):
     organos: int
 
 
-#: Códigos con cubo propio en el embudo del Resumen. AGR, EJEC y CPM entran desde
+#: Códigos con cubo propio en el embudo por estado. AGR, EJEC y CPM entran desde
 #: v91, y no son un detalle: AGR es el 93% del corpus (la publicación agregada
 #: de la PSCP catalana). Sin su cubo, los cinco tramos originales sumaban el 7%
 #: de `total` y el embudo presentaba esa diferencia como si no existiera.
@@ -162,7 +162,7 @@ class CcaaConteoFila(TypedDict):
 
 
 class OverviewMixin:
-    """Overview: KPIs, embudo, mapa por CCAA y la tarjeta «Para hoy»."""
+    """Overview: KPIs, embudo, reparto por CCAA y los contadores «para hoy»."""
 
     # ── Overview ──────────────────────────────────────────────────────────
 
@@ -171,7 +171,7 @@ class OverviewMixin:
     ) -> KpisOverview:
         """total, importe_total, importe_medio, organos_unicos — un SELECT.
 
-        Lee las columnas de siempre, como el resto del Resumen: son las que cubre
+        Lee las columnas de siempre, como el resto del overview: son las que cubre
         ``idx_lic_analitica``. Con las sombras del núcleo tipado, que no están en
         ese índice, la consulta va a la tabla y cuesta el doble.
         """
@@ -313,8 +313,7 @@ class OverviewMixin:
             # Denominadores de la cobertura de `pct_oferta_unica`. Sin ellos,
             # `services/analytics/overview.py` no podía medir sobre cuántas filas
             # está calculando el porcentaje y devolvía cobertura *desconocida*,
-            # con lo que la tira de Salud competitiva del Resumen se abstenía
-            # siempre: la celda quedaba en «—» de forma permanente.
+            # con la que quien lo pinta se abstiene siempre («—»).
             #
             # Los dos números describen la misma base que el porcentaje de
             # arriba: `pct_oferta_unica` divide entre las filas con
@@ -471,7 +470,7 @@ class OverviewMixin:
         """(ccaa, n, importe) por comunidad, de más a menos expedientes.
 
         ``importe`` es ``SUM(importe)`` tal cual: ``NULL`` si ninguna fila de la
-        comunidad trae importe. Una sola agrupación sirve al reparto del Resumen
+        comunidad trae importe. Una sola agrupación sirve al reparto por comunidad
         y a la concentración geográfica de los indicadores de mercado
         (``services.analytics.overview.concentracion_top``), que antes hacía su
         propio ``GROUP BY ccaa`` para quedarse solo con las sumas.
@@ -554,8 +553,9 @@ class OverviewMixin:
         """Expedientes no terminales en toda la tabla, para el snapshot.
 
         Mismo universo de presentación que el listado (ADR-026 D23): el
-        snapshot sirve el total global de ``/resumen`` y tiene que contar lo que
-        la lista enseña, sin las republicaciones ``pending`` y ``confirmed``.
+        snapshot sirve el total global de ``/analytics/resumen/hoy`` y tiene que
+        contar lo que la lista enseña, sin las republicaciones ``pending`` y
+        ``confirmed``.
         """
         sql = (
             f"SELECT COUNT(*) FROM licitaciones WHERE {abierta_sql()} "
@@ -611,19 +611,15 @@ class OverviewMixin:
         otro caso se calcula todo en vivo, que con filtros es la única opción
         correcta.
 
-        ``vencen_48h`` cuenta solo las **abiertas**. Contaba cualquier
-        expediente con el plazo en la ventana, así que una licitación anulada o
-        ya adjudicada con plazo mañana salía en la cola roja del Resumen: algo
-        que exige acción hoy y a lo que ya no se puede presentar nadie. Un plazo
-        sin hora publicada cuenta por días —de hoy a pasado mañana, hoy
-        incluido—, la misma regla que la lista del Resumen
-        (``web/…/resumen/_components/cola-cierre-data.ts``).
+        ``vencen_48h`` cuenta solo las **abiertas**: a una licitación anulada o
+        ya adjudicada con plazo mañana no se puede presentar nadie. Un plazo sin
+        hora publicada cuenta por días, de hoy a pasado mañana, hoy incluido.
 
         ``importe_p75`` es el umbral con el que se contó ``calientes_hoy``: el
         del snapshot en el camino rápido y el de la CTE ``p75`` —el del ámbito
-        filtrado— en el vivo. Sale para que el enlace de la tarjeta pueda cortar
-        por el mismo umbral que produjo la cifra. ``None`` solo cuando el ámbito
-        no tiene ningún importe.
+        filtrado— en el vivo. Sale para que un listado pueda cortar por el mismo
+        umbral que produjo la cifra. ``None`` solo cuando el ámbito no tiene
+        ningún importe.
         """
         if filters.is_empty() and p75 is not None and total_activas is not None:
             return self._para_hoy_fast(

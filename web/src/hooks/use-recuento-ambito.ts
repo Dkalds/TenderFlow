@@ -11,11 +11,10 @@ type Overview = ApiGetResult<"/api/v1/analytics/overview">;
  * que aplican a la página.
  *
  * Clave propia (`analyticsKeys.overview`), no la de los `useFilteredQuery` de
- * las pantallas: la barra vive en el layout y, con la misma clave, le quitaba
- * al Resumen el dato prefetcheado en el render de servidor (el porqué, en
- * `lib/query-keys.ts`). Compartirla tampoco ahorraba la petición allí: medido
- * el 2026-11-26, las de /resumen salían todas de la barra con las dos claves.
- * Sí la comparte con /mercado › órganos, que no prefetchea. No usa
+ * las pantallas: la barra vive en el layout y, con la misma clave, le quitaría
+ * a la pantalla el dato prefetcheado en el render de servidor (el porqué, en
+ * `lib/query-keys.ts`). Sí la comparte con /mercado › órganos, que no
+ * prefetchea. No usa
  * `useFilteredQuery` porque siempre fusiona `useFilterParams()` completo, que
  * es justo lo que la barra recorta.
  */

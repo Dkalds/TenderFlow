@@ -42,8 +42,7 @@
  *
  *   - `GET /api/v1/analytics/compare-periods`  → 0 referencias
  *   - `GET /api/v1/analytics/resumen/sankey`   → 0 referencias
- *   - `GET /api/v1/analytics/resumen/top`      → sólo mencionado en un
- *     comentario de `lib/navigation.ts`, ningún `fetch`
+ *   - `GET /api/v1/analytics/resumen/top`      → 0 referencias
  *
  * "Sin consumidor en el frontend" no es lo mismo que "sin uso" —puede haber
  * clientes externos o trabajos internos—, así que esto es el punto de partida

@@ -65,6 +65,7 @@ incluye. Había 23; hoy una lista con `transform` no pasa `npm run lint`
 | Dropdown / Select / Popover | 150ms | `@utility animate-in/out` |
 | Sheet / Dialog | 300ms enter / 200ms exit (asimétrico); el Sheet con `--ease-drawer` | `data-[state=…]:anim-duration-300`/`-200` |
 | Puerta (login, restablecer, 404): una sola entrada del contenido, la del panel | 200ms | `(publico)/_components/puerta.tsx` |
+| Mapa del Resumen, al filtrar y mientras llega otro ámbito | 200ms, solo `opacity`; puntos, marcas y fondo se pintan en su sitio, sin entrada | `resumen/_components/` (`resumen-view.tsx`, `mapa.tsx`, `marca.tsx`) |
 | Esqueleto de carga (`Skeleton`, `.tf-shimmer`) | barrido de 1,2 s, `linear` | `globals.css` |
 
 Regla: **animaciones de UI se quedan bajo 300ms** (bajo 200ms en la UI

@@ -7,12 +7,12 @@ from pydantic import BaseModel, Field
 # ── «Grandes en plazo» (el campo que se llama `calientes`) ──────────────────
 #
 # Decisión del 2026-09-18 (P3 «Unificar la definición de Calientes»): el
-# contador del Resumen y de la campana **mantiene su heurística de importe** y
-# no adopta la banda `Caliente` del score. Responde a «cuáles son gordas y
-# siguen vivas», que es otra pregunta que «cuáles merecen mi tiempo», y el
-# score ya tiene su superficie (el Radar). La UI lo rotula «Grandes en plazo»
-# desde el 2026-08-12; el nombre del campo se conserva porque es contrato
-# público, y esta descripción es lo que el cliente generado lee en su lugar.
+# contador **mantiene su heurística de importe** y no adopta la banda
+# `Caliente` del score. Responde a «cuáles son gordas y siguen vivas», que es
+# otra pregunta que «cuáles merecen mi tiempo», y el score ya tiene su
+# superficie (el Radar). Ninguna pantalla lo enseña desde el 2026-12-31; el
+# nombre del campo se conserva porque es contrato público, y esta descripción
+# es lo que el cliente generado lee en su lugar.
 DESCRIPCION_GRANDES_EN_PLAZO = (
     "«Grandes en plazo»: licitaciones abiertas, en plazo y con importe ≥ P75 del "
     "ámbito. NO es la banda `Caliente` del score (≥ 75 puntos); el nombre del "
@@ -24,8 +24,8 @@ class CoberturaMetricaDTO(BaseModel):
     """Cuántas filas sostienen realmente un porcentaje agregado.
 
     Un porcentaje sin denominador no es un hecho del mercado: es un hecho sobre
-    qué filas traen el campo. El caso que motiva este DTO es «oferta única
-    93,1 %» en la tira de salud competitiva del Resumen — el numerador cuenta
+    qué filas traen el campo. El caso que motivó este DTO fue «oferta única
+    93,1 %» como salud competitiva del mercado — el numerador cuenta
     ``n_ofertas_recibidas = 1`` y el denominador solo las filas con el campo
     informado, y la republicación masiva de PSCP no trae ese campo. Con ese
     sesgo de selección el número mide la fuente, no la competencia.

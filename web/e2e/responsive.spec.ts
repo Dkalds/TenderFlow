@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { SEED_LICITACION, SEED_PREFIX } from "./fixtures";
+import { SEED_LICITACION } from "./fixtures";
 
 /**
  * Navegación móvil real (cierra el [P1] de docs/IMPROVEMENT_BACKLOG.md).
@@ -270,25 +270,6 @@ test.describe("Móvil (375×812)", () => {
     expect(await estimada.evaluate((el) => el.parentElement!.scrollLeft)).toBe(0);
   });
 
-  test("el Resumen no alarga el documento con los `sr-only` de sus filas", async ({ page }) => {
-    // Las filas del Resumen llevan texto `sr-only` («Nueva desde tu última
-    // visita.», «Oportunidad · Plazo de presentación:»). Sin `relative` en el
-    // cuerpo con scroll colgaban del viewport: a 375×812 el documento medía
-    // 29 px de más. Se espera a una fila real del seed: sin filas no hay nada
-    // que desborde y la medida daría verde en falso.
-    //
-    // `toBeAttached` y no `toBeVisible`: a 375 px la columna del título de la
-    // tabla de publicaciones mide 0 px (es `table-fixed` y las otras seis
-    // columnas, fijas, suman 672), así que Playwright da el enlace por oculto.
-    // Aquí basta con que las filas existan.
-    await page.goto("/resumen");
-    await expect(page.locator(`a[href^="/detalle?lic=${SEED_PREFIX}"]`).first()).toBeAttached({
-      timeout: 20_000,
-    });
-
-    await expectDocumentFitsVertically(page);
-  });
-
   test("el Radar cabe a lo ancho: ni la lista ni la página desbordan", async ({ page }) => {
     await page.goto("/radar");
     // Sin una fila real no hay nada que pueda desbordar y la medida daría verde
@@ -485,6 +466,57 @@ test.describe("Móvil (375×812)", () => {
     expect(desbordeVertical).toBeLessThanOrEqual(1);
     await expectDocumentFits(page);
   });
+});
+
+/**
+ * El Resumen es un mapa con cosas puestas encima en absoluto, y desde `md` la
+ * barra de ámbito flota sobre él. Lo que puede salir mal es que algo se salga de
+ * lado o que una cosa tape a otra. Desde 1024 el mapa va tumbado; por debajo, de
+ * pie.
+ */
+test.describe("Resumen", () => {
+  for (const viewport of [
+    ESCRITORIO,
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`a ${viewport.width} px cabe a lo ancho y se ven la frase, el botón y las puertas`, async ({ page }) => {
+      const expectNadaDesborda = async () => {
+        const desbordeMain = await page.locator("#main-content").evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(desbordeMain).toBeLessThanOrEqual(1);
+        await expectDocumentFits(page);
+        await expectDocumentFitsVertically(page);
+      };
+
+      await page.setViewportSize(viewport);
+      await page.goto("/resumen");
+      // Con la carta puesta: sin ella no hay nada que desborde.
+      await expect(page.getByRole("group", { name: "Carta de cierres" })).toBeVisible({ timeout: 20_000 });
+
+      const titular = page.getByRole("heading", { level: 1 });
+      const barra = page.locator('[data-slot="barra-ambito"]');
+      await expect(titular).toContainText("12 en plazo");
+      await expect(titular).toBeInViewport({ ratio: 1 });
+      await expect(barra.getByRole("button", { name: "Preguntar" })).toBeInViewport({ ratio: 1 });
+      const cajaBarra = (await barra.boundingBox())!;
+      expect((await titular.boundingBox())!.y).toBeGreaterThanOrEqual(cajaBarra.y + cajaBarra.height);
+
+      // `trial`: comprueba que el clic llegaría, o sea, que nada lo tapa.
+      const boton = page.getByRole("link", { name: "Elegir en el Radar" });
+      await expect(boton).toBeInViewport({ ratio: 1 });
+      await boton.click({ trial: true });
+      await expectNadaDesborda();
+
+      // A una cuenta nueva los primeros pasos le ocupan el sitio de las puertas.
+      await page.getByRole("button", { name: "Ocultar los primeros pasos" }).click();
+      const puertas = page.getByRole("navigation", { name: "Sigue en" });
+      for (const destino of ["Agenda", "Radar", "Oportunidades", "Licitaciones"]) {
+        await puertas.getByRole("link", { name: new RegExp(`${destino}$`) }).click({ trial: true });
+      }
+      await expectNadaDesborda();
+    });
+  }
 });
 
 /**
@@ -696,22 +728,25 @@ test.describe("Escritorio (1440×900)", () => {
   });
 
   test("con el ámbito lleno, la barra se desplaza en vez de montar los chips encima", async ({ page }) => {
-    // También en escritorio: con cinco chips en Resumen el contenedor encogía y
-    // los chips tapaban el recuento, «Vistas» y parte de «Buscar». Van seis, y
-    // salen de la URL, no del seed: sobra margen para que la barra no quepa
-    // aunque el recuento y el «sync» midan distinto con otros datos.
+    // También en escritorio: con cinco chips el contenedor encogía y los chips
+    // tapaban el recuento, «Vistas» y parte de «Buscar». Van seis, y salen de la
+    // URL, no del seed: sobra margen para que la barra no quepa aunque el
+    // recuento y el «sync» midan distinto con otros datos. En Licitaciones, que
+    // los aplica todos y lleva la barra entera: la del Resumen va sin recuento
+    // ni «Exportar».
     const ambito = new URLSearchParams({
       q: "mantenimiento evolutivo del ERP",
       ccaa: "Madrid,Galicia,Cantabria",
       tecnologia: "SAP",
       importe_min: "100000",
     });
-    await page.goto(`/resumen?${ambito}`);
+    await page.goto(`/detalle?${ambito}`);
     await expectChipsDelAmbitoSinSolape(page);
     await expectDocumentFits(page);
   });
 
-  // Desde `xl` la ficha se ancla y se lleva 512 px: a la barra le quedan de 676 a 772.
+  // Desde `xl` la ficha se ancla y se lleva 512 px: a la barra le quedan de 676 a
+  // 772. En Mercado, que la abre desde sus listas y tiene «Exportar».
   for (const ancho of [1280, 1366, 1440]) {
     for (const [caso, ambito] of [
       ["sin chips", ""],
@@ -721,7 +756,7 @@ test.describe("Escritorio (1440×900)", () => {
         page,
       }) => {
         await page.setViewportSize({ width: ancho, height: 768 });
-        await page.goto(`/resumen?${ambito}ver=${SEED_LICITACION.id}`);
+        await page.goto(`/mercado?${ambito}ver=${SEED_LICITACION.id}`);
         await expect(page.getByRole("heading", { name: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20_000 });
         // La ficha desplaza la pantalla, no se superpone: si no, no habría barra estrecha que medir.
         const barra = page.locator('[data-slot="barra-ambito"]');
@@ -733,28 +768,19 @@ test.describe("Escritorio (1440×900)", () => {
     }
   }
 
-  // La franja de primer uso del ámbito sale en toda pantalla con ámbito hasta
-  // que se cierra, y el E2E no la cierra. Mientras las pantallas medían `100vh`
-  // menos el cromo que conocían, la franja no entraba en la cuenta y alargaba
-  // el documento su alto (84px a 1366×768 en Resumen y Radar): la rueda sobre
+  // La franja de primer uso del ámbito sale en toda pantalla con ámbito, menos en
+  // el Resumen, hasta que se cierra, y el E2E no la cierra. Mientras las pantallas
+  // medían `100vh` menos el cromo que conocían, la franja no entraba en la cuenta
+  // y alargaba el documento su alto (84px a 1366×768 en el Radar): la rueda sobre
   // la cabecera o el rail bajaba la página entera en la primera visita. Por eso
   // las medidas de alto de escritorio se hacían en Mi Watchlist, que no aplica
   // el ámbito. Cada test comprueba que la franja está: sin ella pasaría en vacío.
   const franjaDePrimerUso = (page: import("@playwright/test").Page) => page.locator('[data-slot="ambito-intro"]');
-  // Que existan las filas del seed, no que se vean: la columna del título de
-  // la tabla de publicaciones puede medir 0 px (ver el Resumen móvil).
-  const filasDelResumen = (page: import("@playwright/test").Page) =>
-    expect(page.locator(`a[href^="/detalle?lic=${SEED_PREFIX}"]`).first()).toBeAttached({
-      timeout: 20_000,
-    });
 
-  test("el Resumen llena el alto que le dejan la franja o los primeros pasos", async ({ page }) => {
+  test("el Resumen llena el alto entero y no lleva la franja, que le taparía el titular", async ({ page }) => {
     await page.goto("/resumen");
-    await filasDelResumen(page);
-    // Con los tres pasos pendientes, la explicación del ámbito va dentro de su
-    // bloque y la franja se retira: nunca salen las dos.
-    const enPasos = page.locator('[data-slot="ambito-en-pasos"]');
-    await expect(franjaDePrimerUso(page).or(enPasos).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole("group", { name: "Carta de cierres" })).toBeVisible({ timeout: 20_000 });
+    await expect(franjaDePrimerUso(page)).toHaveCount(0);
 
     await expectPantallaLlenaElAlto(page);
   });
@@ -777,8 +803,7 @@ test.describe("Escritorio (1440×900)", () => {
 
   test("al cerrar la franja, la pantalla gana exactamente su alto", async ({ page }) => {
     // Lo que demuestra que la pantalla ocupa lo que queda y no un alto
-    // calculado aparte: crece lo que medía la franja, ni más ni menos. En el
-    // Radar, porque en el Resumen los primeros pasos pueden retirarla.
+    // calculado aparte: crece lo que medía la franja, ni más ni menos.
     await page.goto("/radar");
     await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible({ timeout: 20_000 });
     const franja = franjaDePrimerUso(page);

@@ -32,7 +32,8 @@ _CAMPOS_DE_QUERY = {
 @pytest.mark.parametrize(
     ("dependencia", "no_ofrece"),
     [
-        (_filtros_offset, set()),
+        # El listado por offset se retira el 2027-01-15: no estrena filtros.
+        (_filtros_offset, {"ids"}),
         # El cursor nunca ofreció la tecnología predicha.
         (_filtros_cursor, {"tecnologia_predicha", "min_proba_tech"}),
     ],

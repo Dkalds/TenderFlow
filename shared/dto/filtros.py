@@ -44,6 +44,9 @@ class FiltrosLicitacion(BaseModel):
     tramitacion: str | None = None
     tipo_contrato: str | None = None
     dias_restantes_max: int | None = None
+    #: Solo estos ``id_externo``. Una tupla y no la cadena con comas de los demás:
+    #: un número de expediente puede llevar una coma.
+    ids: tuple[str, ...] | None = None
     #: Etiqueta de organización (F1.6) puesta como favorito.
     etiqueta_id: int | None = None
     #: Organización **ya resuelta** dueña de ``etiqueta_id`` (la ruta la valida

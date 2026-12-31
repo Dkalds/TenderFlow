@@ -59,15 +59,18 @@ def novedades(client):
     return _pedir
 
 
-def _publicada(id_externo: str, hace_dias: float, ccaa: str = "Madrid") -> None:
+def _publicada(id_externo: str, hace_dias: float, **campos: Any) -> None:
     fecha = iso(-hace_dias)
     sembrar_licitacion(
         id_externo,
         "Expediente",
-        estado="PUB",
-        fecha_publicacion=fecha,
-        fecha_extraccion=fecha,
-        ccaa=ccaa,
+        **{
+            "estado": "PUB",
+            "fecha_publicacion": fecha,
+            "fecha_extraccion": fecha,
+            "ccaa": "Madrid",
+            **campos,
+        },
     )
 
 
@@ -130,10 +133,35 @@ def test_la_marca_de_otro_usuario_no_cuenta(visitante, novedades):
 
 
 def test_cuenta_dentro_del_ambito(visitante, novedades):
-    """Es la cifra de «Nuevas» en «Mercado abierto»: mide el ámbito de la barra."""
+    """Es la cifra de nuevas del Resumen: mide el ámbito de la barra."""
     cabeceras = visitante("nov-ambito", iso(-1))
     _publicada("NOV-MADRID", 0.25)
     _publicada("NOV-CATALUNA", 0.25, ccaa="Cataluña")
 
     assert novedades(cabeceras)[0] == {"NOV-MADRID", "NOV-CATALUNA"}
     assert novedades(cabeceras, ccaa="Madrid")[0] == {"NOV-MADRID"}
+
+
+def test_en_plazo_son_parte_de_las_que_cuenta_el_calendario(client, visitante, novedades):
+    """El Resumen las dice juntas: «30 en plazo, 2 nuevas»."""
+    from shared.dates import hoy_peninsular
+
+    hoy = hoy_peninsular()
+    cabeceras = visitante("nov-plazo", iso(-1))
+    _publicada("NOV-HOY", 0.25, fecha_limite=hoy.isoformat())
+    _publicada("NOV-LEJOS", 0.25)
+    _publicada("NOV-VENCIDA", 0.25, fecha_limite=(hoy - timedelta(days=1)).isoformat())
+    _publicada("NOV-SIN-PLAZO", 0.25, fecha_limite=None)
+    _publicada("NOV-RESUELTA", 0.25, estado="RES")
+    # Fuera del universo del producto: el calendario no la cuenta.
+    _publicada("NOV-AJENA", 0.25, cpv="45000000", analysis_universe="pscp_observed")
+
+    ids, _ = novedades(cabeceras, solo_abiertas="true", en_plazo="true")
+    calendario = client.get(
+        "/api/v1/analytics/calendario/vencimientos",
+        params={"desde": hoy.isoformat(), "hasta": hoy.isoformat(), "solo_abiertas": "true"},
+        headers=cabeceras,
+    ).json()
+
+    assert ids == {"NOV-HOY", "NOV-LEJOS"}
+    assert calendario["kpis"]["en_plazo"] == len(ids)

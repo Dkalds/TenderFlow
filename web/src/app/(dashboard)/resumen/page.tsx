@@ -4,14 +4,13 @@ import { consultasResumen } from "./_lib/prefetch";
 import { ResumenView } from "./_components/resumen-view";
 
 /**
- * Resumen en servidor: pide el dato de la primera pantalla mientras renderiza
- * y se lo entrega hidratado a `ResumenView`, que es la pantalla de siempre.
+ * Resumen en servidor: pide los cierres de los próximos 30 días mientras renderiza
+ * y se los entrega hidratados a `ResumenView`. El resto depende de la organización
+ * activa y lo pide el navegador (`_lib/prefetch.ts`).
  *
- * Antes esta ruta era `"use client"` entera: el HTML llegaba con esqueletos y
- * las peticiones salían después de hidratar. El ámbito se lee de la URL con la
- * misma derivación que `useFilterParams`, así que un enlace compartido con
- * `?tecnologia=SAP` llega ya con sus cifras. Si la API tarda más que el
- * presupuesto del prefetch, la pantalla se comporta exactamente como antes.
+ * El ámbito se lee de la URL con la misma derivación que `useFilterParams`, así
+ * que un enlace compartido con `?tecnologia=SAP` llega ya con sus cierres. Si la
+ * API tarda más que el presupuesto del prefetch, los pide también el navegador.
  */
 export default async function ResumenPage({ searchParams }: { searchParams: Promise<SearchParamsServidor> }) {
   const filtros = filterParamsFromSearch(await searchParams);
