@@ -258,6 +258,14 @@ def test_sin_base_acreditada_la_oportunidad_conserva_el_importe_publicado(
     assert importes == {("pursuit", None, 250_000.0), ("tarea", 250_000.0, None)}
 
 
+def test_un_importe_cero_es_que_no_se_publico(escenario: _Escenario) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe = 0 WHERE id_externo = %s", (_SAP,))
+
+    publicados = {i: f["importe_publicado"] for i, f in escenario.pursuits().items()}
+    assert (publicados[_SAP], publicados[_MULTI]) == (None, 250_000.0)
+
+
 @pytest.mark.parametrize(
     ("lote", "adjudicaciones", "adjudicatarios"),
     [

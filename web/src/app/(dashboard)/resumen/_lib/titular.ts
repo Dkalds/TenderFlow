@@ -1,6 +1,6 @@
 import { deOrgano } from "@/lib/organo";
 import { formatDia, formatNumber, truncate } from "@/lib/utils";
-import { diaTras, SIN_ORGANO, type Cierre } from "./cierres";
+import { SIN_ORGANO, type Cierre, type DiaDeCierres } from "./cierres";
 
 /** Lo que se mira en la ficha: una licitación con nombre, todo lo de un día o los días con más cierres. */
 export type Seleccion = { tipo: "lic"; id: string } | { tipo: "dia"; dia: number } | { tipo: "tramo" };
@@ -27,7 +27,7 @@ export interface Situacion {
   enPlazo: number;
   cierranHoy: number;
   /** El primer día con cierres pasado hoy, si cae dentro de la carta. */
-  proximoDia: number | null;
+  proximo: DiaDeCierres | null;
   /** El día con más cierres. */
   diaPico: number | null;
   tuyas: readonly Cierre[];
@@ -35,6 +35,8 @@ export interface Situacion {
   despachadaHoy: boolean;
   /** Lo del Radar y, con pocas licitaciones, el resto con nombre. */
   otras: readonly Cierre[];
+  /** El Radar puntúa sin saber a qué se dedica la empresa: no se dice que nada encaje con ella. */
+  sinPerfil: boolean;
   /** La organización no ha abierto nunca una oportunidad. */
   cuentaNueva: boolean;
   /** No se sabe qué hay tuyo: no se afirma que no haya nada. */
@@ -58,16 +60,23 @@ const aLas = (hora: string | null) => (hora ? ` a las ${hora}` : "");
 const de = ({ organo, corto, titulo }: Cierre) =>
   organo === SIN_ORGANO ? `de «${truncate(titulo, 48)}»` : deOrgano(corto);
 const lic = ({ id }: Cierre): Seleccion => ({ tipo: "lic", id });
+/** Lo que no hay con unos filtros puestos puede estar fuera de ellos. */
+const acotar = (conFiltros: boolean, texto: string) =>
+  conFiltros ? `Con estos filtros, ${texto.charAt(0).toLowerCase()}${texto.slice(1)}` : texto;
 
-function deHoy(tuyas: readonly Cierre[], cierranHoy: number): Titular {
+function cualesDeHoy(n: number, total: number, despachadaHoy: boolean): string {
+  // «Una es tuya» no contaría la que ya está presentada, que también lo es.
+  if (despachadaHoy) return n === 1 ? "Te queda una." : `Te quedan ${formatNumber(n)}.`;
+  if (n === total) return n === 1 ? "Es tuya." : "Son tuyas.";
+  return n === 1 ? "Una es tuya." : `${formatNumber(n)} son tuyas.`;
+}
+
+function deHoy(tuyas: readonly Cierre[], { cierranHoy, despachadaHoy }: Situacion): Titular {
   const [primera] = tuyas;
-  const n = tuyas.length;
   // El mercado no cuenta las republicaciones de otra y la agenda sí: puede traer más.
-  const total = Math.max(cierranHoy, n);
-  const cuales =
-    n === total ? (n === 1 ? "Es tuya." : "Son tuyas.") : n === 1 ? "Una es tuya." : `${formatNumber(n)} son tuyas.`;
+  const total = Math.max(cierranHoy, tuyas.length);
   return {
-    lineas: [cierran(total), cuales],
+    lineas: [cierran(total), cualesDeHoy(tuyas.length, total, despachadaHoy)],
     hoyEsTuyo: true,
     texto: primera.porDecidir
       ? `Decide si te presentas a la ${de(primera)}: cierra hoy${aLas(primera.hora)}.`
@@ -79,7 +88,7 @@ function deHoy(tuyas: readonly Cierre[], cierranHoy: number): Titular {
   };
 }
 
-function siguienteTuya({ tuyas, hoy, despachadaHoy }: Situacion): Titular {
+function siguienteTuya({ tuyas, hoy, despachadaHoy, conFiltros }: Situacion): Titular {
   const [primera] = tuyas;
   const juntas = tuyas.filter((t) => t.dias === primera.dias);
   const sinDecidir = juntas.every((t) => t.porDecidir);
@@ -88,45 +97,67 @@ function siguienteTuya({ tuyas, hoy, despachadaHoy }: Situacion): Titular {
   const cuando = `${varias ? "cierran" : "cierra"} el ${diaSemana(primera.dia, hoy)}${varias ? "" : aLas(primera.hora)}`;
   return {
     lineas: [despachadaHoy ? "Hoy, nada más." : "Hoy, nada tuyo.", quedan(primera.dias)],
-    texto: `La ${de(primera)}${otras} ${cuando}${sinDecidir ? ` y ${varias ? "siguen" : "sigue"} sin Go/No-Go` : ""}.`,
+    texto: acotar(
+      conFiltros,
+      `La ${de(primera)}${otras} ${cuando}${sinDecidir ? ` y ${varias ? "siguen" : "sigue"} sin Go/No-Go` : ""}.`,
+    ),
     boton: { texto: primera.porDecidir ? "Decidir Go/No-Go" : "Abrir la oportunidad", href: primera.href },
     seleccion: lic(primera),
     contar: primera.id,
   };
 }
 
-function sinNadaTuyo({ hoy, cierranHoy, proximoDia, otras, despachadaHoy }: Situacion): Titular {
-  // Lo del Radar viene por puntuación: la primera es la que más encaja, no la más próxima.
-  const mejor = otras.find((o) => o.clase === "parati");
+/**
+ * La que cierra antes, si se sabe cuál es: con otra el mismo día, llamar a una «la
+ * siguiente» sería elegirla al azar. Pasada la carta no hay recuento por día: se
+ * sabe solo si todas las que hay en plazo tienen nombre.
+ */
+function laSiguiente({ proximo, otras, enPlazo }: Situacion): Cierre | undefined {
+  if (proximo ? proximo.count > 1 : otras.length < enPlazo) return undefined;
+  const dia = proximo?.dia ?? Math.min(...otras.map(({ dias }) => dias));
+  const deEseDia = otras.filter(({ dias }) => dias === dia);
+  return deEseDia.length === 1 ? deEseDia[0] : undefined;
+}
+
+function sinNadaTuyo(situacion: Situacion): Titular {
+  const { hoy, cierranHoy, proximo, otras, sinPerfil, despachadaHoy, conFiltros } = situacion;
   if (cierranHoy > 0) {
+    // Lo del Radar viene por puntuación: la primera es la mejor, no la más próxima.
+    const mejor = otras.find((o) => o.clase === "parati");
+    const encaja = !sinPerfil && mejor?.banda !== "Descarte";
     return {
       lineas: [cierran(cierranHoy), despachadaHoy ? "Nada más tuyo." : cierranHoy === 1 ? "No es tuya." : "Nada tuyo."],
       texto: mejor
-        ? `La que más encaja contigo es la ${de(mejor)}: cierra ${mejor.dias === 0 ? "hoy" : `el ${diaSemana(mejor.dia, hoy)}`}.`
-        : "Cada curva es un día más de plazo. Busca en el Radar la siguiente a la que presentarte.",
+        ? acotar(
+            conFiltros,
+            `${encaja ? "La que más encaja contigo" : "La de más puntuación en el Radar"} es la ${de(mejor)}: cierra ${mejor.dias === 0 ? "hoy" : `el ${diaSemana(mejor.dia, hoy)}`}.`,
+          )
+        : `${conFiltros ? "Con estos filtros no queda nada tuyo para hoy" : "Cada curva es un día más de plazo"}. Busca en el Radar la siguiente a la que presentarte.`,
       boton: { texto: mejor ? "Verla en el Radar" : "Buscar en el Radar", href: mejor?.href ?? "/radar" },
       seleccion: mejor ? lic(mejor) : { tipo: "dia", dia: 0 },
     };
   }
-  const proximas = otras.filter((o) => o.dias === (proximoDia ?? o.dias));
-  const siguiente = proximas.length ? proximas.reduce((a, b) => (b.dias < a.dias ? b : a)) : undefined;
+  const siguiente = laSiguiente(situacion);
   if (siguiente) {
     return {
       lineas: ["Nada para hoy.", quedan(siguiente.dias)],
-      texto: `La siguiente es la ${de(siguiente)}: cierra el ${diaSemana(siguiente.dia, hoy)}${aLas(siguiente.hora)}.`,
+      texto: acotar(
+        conFiltros,
+        `La siguiente es la ${de(siguiente)}: cierra el ${diaSemana(siguiente.dia, hoy)}${aLas(siguiente.hora)}.`,
+      ),
       boton: { texto: "Ver la licitación", href: siguiente.href },
       seleccion: lic(siguiente),
       contar: siguiente.id,
     };
   }
-  const dia = proximoDia == null ? null : diaTras(hoy, proximoDia);
+  const cuando =
+    proximo &&
+    `${proximo.count === 1 ? "El siguiente cierre es" : "Los siguientes cierres son"} el ${diaSemana(proximo.fecha, hoy)}.`;
   return {
-    lineas: ["Nada para hoy.", proximoDia == null ? "Hay tiempo." : quedan(proximoDia)],
-    texto: dia
-      ? `Los siguientes cierres son el ${diaSemana(dia, hoy)}.`
-      : "Ninguna licitación cierra en los próximos 30 días.",
+    lineas: ["Nada para hoy.", proximo ? quedan(proximo.dia) : "Hay tiempo."],
+    texto: acotar(conFiltros, cuando ?? "Ninguna licitación cierra en los próximos 30 días."),
     boton: { texto: "Buscar en el Radar", href: "/radar" },
-    seleccion: proximoDia == null ? null : { tipo: "dia", dia: proximoDia },
+    seleccion: proximo && { tipo: "dia", dia: proximo.dia },
   };
 }
 
@@ -134,7 +165,7 @@ function sinNadaTuyo({ hoy, cierranHoy, proximoDia, otras, despachadaHoy }: Situ
 export function titularDe(situacion: Situacion): Titular {
   const { enPlazo, cierranHoy, tuyas, cuentaNueva, diaPico, sinAgenda, conFiltros } = situacion;
   const deHoyTuyas = tuyas.filter((t) => t.dias === 0);
-  if (deHoyTuyas.length > 0) return deHoy(deHoyTuyas, cierranHoy);
+  if (deHoyTuyas.length > 0) return deHoy(deHoyTuyas, situacion);
   if (tuyas.length > 0) return siguienteTuya(situacion);
   const alPico: Seleccion | null = diaPico == null ? null : { tipo: "dia", dia: diaPico };
   if (enPlazo === 0) {

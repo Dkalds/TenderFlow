@@ -9,11 +9,12 @@ const NADA_TUYO: Situacion = {
   hoy: HOY,
   enPlazo: 1234,
   cierranHoy: 17,
-  proximoDia: 1,
+  proximo: { dia: 1, fecha: "2027-01-01", count: 6 },
   diaPico: 14,
   tuyas: [],
   despachadaHoy: false,
   otras: [],
+  sinPerfil: false,
   cuentaNueva: false,
   sinAgenda: false,
   conFiltros: false,
@@ -75,6 +76,28 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     { cierranHoy: 0, enPlazo: 0, tuyas: [deHoy(), deHoy({ id: "B" })] },
     {
       lineas: ["Hoy cierran 2.", "Son tuyas."],
+      hoyEsTuyo: true,
+      texto: "Presenta la oferta del Ayuntamiento de Vigo antes de las 14:00.",
+      boton: { texto: "Terminar la oferta", href: "/oportunidades/9" },
+      seleccion: { tipo: "lic", id: "HOY" },
+    },
+  ],
+  [
+    "de las dos tuyas de hoy una ya está presentada: no dice que solo una sea tuya",
+    { cierranHoy: 2, despachadaHoy: true, tuyas: [deHoy()] },
+    {
+      lineas: ["Hoy cierran 2.", "Te queda una."],
+      hoyEsTuyo: true,
+      texto: "Presenta la oferta del Ayuntamiento de Vigo antes de las 14:00.",
+      boton: { texto: "Terminar la oferta", href: "/oportunidades/9" },
+      seleccion: { tipo: "lic", id: "HOY" },
+    },
+  ],
+  [
+    "de lo tuyo de hoy quedan varias por presentar",
+    { despachadaHoy: true, tuyas: [deHoy(), deHoy({ id: "B" })] },
+    {
+      lineas: ["Hoy cierran 17.", "Te quedan 2."],
       hoyEsTuyo: true,
       texto: "Presenta la oferta del Ayuntamiento de Vigo antes de las 14:00.",
       boton: { texto: "Terminar la oferta", href: "/oportunidades/9" },
@@ -158,6 +181,17 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     },
   ],
   [
+    "con filtros, lo tuyo de hoy puede estar fuera de ellos: la frase los nombra",
+    { conFiltros: true, tuyas: [cierre({ hora: "14:00" })] },
+    {
+      lineas: ["Hoy, nada tuyo.", "Quedan 8 días."],
+      texto: "Con estos filtros, la del Ayuntamiento de Vigo cierra el viernes 8 de enero a las 14:00.",
+      boton: { texto: "Abrir la oportunidad", href: "/oportunidades/1" },
+      seleccion: { tipo: "lic", id: "EXP-1" },
+      contar: "EXP-1",
+    },
+  ],
+  [
     "hoy hay cierres, nada tuyo y una recomendación",
     { otras: [recomendada, otra] },
     {
@@ -178,11 +212,42 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     },
   ],
   [
+    "el Radar puntúa sin saber a qué se dedica la empresa: no dice que encaje",
+    { sinPerfil: true, otras: [recomendada] },
+    {
+      lineas: ["Hoy cierran 17.", "Nada tuyo."],
+      texto: "La de más puntuación en el Radar es la de la Universidad de León: cierra el viernes 8 de enero.",
+      boton: { texto: "Verla en el Radar", href: "/radar?fila=RADAR" },
+      seleccion: { tipo: "lic", id: "RADAR" },
+    },
+  ],
+  [
+    "ni siquiera la mejor del Radar encaja, y con filtros puede haber otra mejor fuera de ellos",
+    { conFiltros: true, otras: [{ ...recomendada, banda: "Descarte" }] },
+    {
+      lineas: ["Hoy cierran 17.", "Nada tuyo."],
+      texto:
+        "Con estos filtros, la de más puntuación en el Radar es la de la Universidad de León: cierra el viernes 8 de enero.",
+      boton: { texto: "Verla en el Radar", href: "/radar?fila=RADAR" },
+      seleccion: { tipo: "lic", id: "RADAR" },
+    },
+  ],
+  [
     "hoy hay cierres, nada tuyo y el Radar no recomienda nada",
     { otras: [otra] },
     {
       lineas: ["Hoy cierran 17.", "Nada tuyo."],
       texto: "Cada curva es un día más de plazo. Busca en el Radar la siguiente a la que presentarte.",
+      boton: { texto: "Buscar en el Radar", href: "/radar" },
+      seleccion: { tipo: "dia", dia: 0 },
+    },
+  ],
+  [
+    "con filtros, hoy hay cierres, nada tuyo y el Radar no recomienda nada",
+    { conFiltros: true },
+    {
+      lineas: ["Hoy cierran 17.", "Nada tuyo."],
+      texto: "Con estos filtros no queda nada tuyo para hoy. Busca en el Radar la siguiente a la que presentarte.",
       boton: { texto: "Buscar en el Radar", href: "/radar" },
       seleccion: { tipo: "dia", dia: 0 },
     },
@@ -210,7 +275,7 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
   ],
   [
     "un día tranquilo: hoy no cierra nada y los siguientes no tienen nombre",
-    { cierranHoy: 0, proximoDia: 4, otras: [recomendada] },
+    { cierranHoy: 0, proximo: { dia: 4, fecha: "2027-01-04", count: 3 }, otras: [recomendada] },
     {
       lineas: ["Nada para hoy.", "Quedan 4 días."],
       texto: "Los siguientes cierres son el lunes 4 de enero.",
@@ -219,11 +284,31 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     },
   ],
   [
+    "el siguiente cierre es uno solo y no se sabe cuál, con filtros",
+    { conFiltros: true, cierranHoy: 0, proximo: { dia: 4, fecha: "2027-01-04", count: 1 } },
+    {
+      lineas: ["Nada para hoy.", "Quedan 4 días."],
+      texto: "Con estos filtros, el siguiente cierre es el lunes 4 de enero.",
+      boton: { texto: "Buscar en el Radar", href: "/radar" },
+      seleccion: { tipo: "dia", dia: 4 },
+    },
+  ],
+  [
+    "el día siguiente cierran más que la del Radar: no la llama «la siguiente»",
+    { cierranHoy: 0, proximo: { dia: 8, fecha: "2027-01-08", count: 12 }, otras: [recomendada] },
+    {
+      lineas: ["Nada para hoy.", "Quedan 8 días."],
+      texto: "Los siguientes cierres son el viernes 8 de enero.",
+      boton: { texto: "Buscar en el Radar", href: "/radar" },
+      seleccion: { tipo: "dia", dia: 8 },
+    },
+  ],
+  [
     "hay pocas en plazo y la siguiente tiene nombre",
     {
       enPlazo: 3,
       cierranHoy: 0,
-      proximoDia: 5,
+      proximo: { dia: 5, fecha: "2027-01-05", count: 1 },
       otras: [recomendada, { ...otra, dias: 5, dia: "2027-01-05", hora: "09:00" }],
     },
     {
@@ -239,7 +324,7 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
     {
       enPlazo: 2,
       cierranHoy: 0,
-      proximoDia: null,
+      proximo: null,
       otras: [
         { ...otra, dias: 60, dia: "2027-03-01" },
         { ...recomendada, dias: 45, dia: "2027-02-14" },
@@ -253,19 +338,24 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
       contar: "RADAR",
     },
   ],
-  [
-    "todo lo que está en plazo cierra pasada la carta, y no se sabe qué es",
-    { cierranHoy: 0, proximoDia: null },
+  ...(
+    [
+      ["no se sabe qué es", { otras: [recomendada] }],
+      ["las dos primeras cierran el mismo día", { enPlazo: 2, otras: [recomendada, otra] }],
+    ] as [string, Partial<Situacion>][]
+  ).map(([caso, cambios]): [string, Partial<Situacion>, Titular] => [
+    `todo lo que está en plazo cierra pasada la carta, y ${caso}`,
+    { cierranHoy: 0, proximo: null, ...cambios },
     {
       lineas: ["Nada para hoy.", "Hay tiempo."],
       texto: "Ninguna licitación cierra en los próximos 30 días.",
       boton: { texto: "Buscar en el Radar", href: "/radar" },
       seleccion: null,
     },
-  ],
+  ]),
   [
     "no hay nada en plazo",
-    { enPlazo: 0, cierranHoy: 0, proximoDia: null, diaPico: null },
+    { enPlazo: 0, cierranHoy: 0, proximo: null, diaPico: null },
     {
       lineas: ["Nada en plazo."],
       texto: "Ahora mismo no hay ninguna licitación abierta.",
@@ -275,7 +365,7 @@ const CASOS: [string, Partial<Situacion>, Titular][] = [
   ],
   [
     "los filtros no dejan nada en plazo",
-    { enPlazo: 0, cierranHoy: 0, proximoDia: null, diaPico: null, conFiltros: true, cuentaNueva: true },
+    { enPlazo: 0, cierranHoy: 0, proximo: null, diaPico: null, conFiltros: true, cuentaNueva: true },
     {
       lineas: ["Nada en plazo.", "Filtra menos."],
       texto: "Ninguna licitación abierta cumple los filtros que tienes puestos.",

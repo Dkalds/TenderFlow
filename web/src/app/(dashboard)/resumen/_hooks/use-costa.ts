@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { faltaPerfil } from "@/components/aviso-sin-perfil";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { usePipelineAgenda, usePursuitMetrics } from "@/hooks/use-pursuits";
@@ -72,9 +73,11 @@ export function useCosta() {
   const enAmbito = useEnAmbito([...equipo.ids]);
   const { dentro } = enAmbito;
 
-  const incomprobable = INCOMPROBABLES.some((clave) => clave in ambito);
+  // El Radar se pide con una sola tecnología: con varias, lo mejor de la primera no es lo mejor del ámbito.
+  const incomprobable = tecnologias.length > 1 || INCOMPROBABLES.some((clave) => clave in ambito);
   const puntuadas = radar.data?.items;
-  const { tuyas, paraTi, otras } = useMemo(() => {
+  const { tuyas, despachadas, paraTi, otras } = useMemo(() => {
+    const enElAmbito = ({ id }: { id: string }) => !dentro || dentro.has(id);
     const recomendadas = paraTiDe(puntuadas ?? [], equipo.ids, seguidas, hoy, {
       ccaas,
       importeMin,
@@ -82,7 +85,8 @@ export function useCosta() {
       incomprobable,
     });
     return {
-      tuyas: dentro ? equipo.enPlazo.filter(({ id }) => dentro.has(id)) : equipo.enPlazo,
+      tuyas: equipo.enPlazo.filter(enElAmbito),
+      despachadas: equipo.despachadas.filter(enElAmbito),
       paraTi: recomendadas,
       otras: sonPocas ? otrasDe(lista.data?.items ?? [], equipo.ids, recomendadas, hoy) : [],
     };
@@ -114,11 +118,12 @@ export function useCosta() {
           hoy,
           enPlazo: mercado.kpis.en_plazo,
           cierranHoy: mercado.kpis.vencen_hoy,
-          proximoDia: dias.find(({ dia }) => dia > 0)?.dia ?? null,
+          proximo: dias.find(({ dia }) => dia > 0) ?? null,
           diaPico: mercado.dia_pico ? diasDesde(hoy, mercado.dia_pico.fecha) : null,
           tuyas,
-          despachadaHoy: equipo.despachadas.some(({ id, dias }) => dias === 0 && (!dentro || dentro.has(id))),
+          despachadaHoy: despachadas.some(({ dias }) => dias === 0),
           otras: [...paraTi, ...otras],
+          sinPerfil: faltaPerfil(radar.data?.signals),
           cuentaNueva: reparto.length > 0 && reparto.every(({ n }) => n === 0),
           sinAgenda: !agenda.data || enAmbito.error != null,
           conFiltros: Object.keys(ambito).length > 0,
@@ -129,8 +134,11 @@ export function useCosta() {
     mercado,
     titular,
     dias,
-    /** Todas: en `marcas` solo van las que caben con nombre. */
-    tuyas,
+    /**
+     * A cuántos días cierra cada una del equipo, por su id: también las que ya no esperan
+     * nada de ti y las que no caben con nombre en `marcas`.
+     */
+    delEquipo: new Map([...despachadas, ...tuyas].map(({ id, dias }) => [id, dias])),
     marcas,
     tramo,
     sonPocas,

@@ -28318,7 +28318,7 @@ export interface operations {
                 tipo_contrato?: string | null;
                 /** @description Plazo que vence dentro de N días */
                 dias_restantes_max?: number | null;
-                /** @description Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como máximo). Con los demás filtros dice cuáles de ellos caen dentro, también si son la republicación de otro, que sin este parámetro no se lista. */
+                /** @description Sólo estos `id_externo`, repitiendo el parámetro (`ids=A&ids=B`, 50 como máximo). Con los demás filtros dice cuáles de ellos caen dentro. Incluye los que sin este parámetro no se listan: la republicación de otro y lo que queda fuera del universo tecnológico. */
                 ids?: string[] | null;
                 /** @description Sólo expedientes con esta etiqueta de la organización (F1.6), puesta como favorito. Filtra en servidor: el total y las páginas son las del conjunto etiquetado entero, no las de la página que el cliente tenga cargada. */
                 etiqueta?: number | null;

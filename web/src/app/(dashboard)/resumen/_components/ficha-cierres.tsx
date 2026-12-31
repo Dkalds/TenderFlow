@@ -48,6 +48,32 @@ function Flecha({
   );
 }
 
+/**
+ * Los días con cierres, uno a uno, desde lo que enseñe la ficha: sin ratón, los puntos
+ * del mapa no se pueden pulsar. Van fuera de cada ficha para que, al pasar de una
+ * licitación a un día, el foco siga en la flecha.
+ */
+export function Flechas({
+  de,
+  a,
+  dias,
+  onIr,
+}: {
+  /** El primer y el último día que enseña la ficha. */
+  de: number;
+  a: number;
+  /** Los días con cierres, en orden. */
+  dias: readonly DiaDeCierres[];
+  onIr: (dia: number) => void;
+}) {
+  return (
+    <div className="float-right -mt-1.5 -mr-2.5 flex">
+      <Flecha icono={ChevronLeft} nombre="Día anterior con cierres" a={dias.findLast((d) => d.dia < de)} onIr={onIr} />
+      <Flecha icono={ChevronRight} nombre="Día siguiente con cierres" a={dias.find((d) => d.dia > a)} onIr={onIr} />
+    </div>
+  );
+}
+
 /** Las de más importe de un día. */
 function Mayores({ fecha, cierran, onReintentar }: { fecha: string; cierran: number; onReintentar: () => void }) {
   const scopedHref = useScopedHref();
@@ -90,11 +116,7 @@ function Mayores({ fecha, cierran, onReintentar }: { fecha: string; cierran: num
   );
 }
 
-/**
- * Lo que cierra un día elegido en el mapa, o los días seguidos con más cierres.
- * Una sola ficha para las dos cosas: al pasar de una a otra, las flechas y el
- * foco siguen en su sitio.
- */
+/** Lo que cierra un día elegido en el mapa, o los días seguidos con más cierres. */
 export function FichaCierres({
   tramo: { desde, hasta, count, de, a },
   dias,
@@ -118,21 +140,12 @@ export function FichaCierres({
   const unDia = de === a;
   return (
     <>
-      <div className="-mt-1.5 -mr-2.5 flex items-center">
-        <p className="text-tf-body flex-1 font-semibold">
-          {unDia
-            ? mayuscula(formatDia(desde, { weekday: "long", day: "numeric", month: "long" }))
-            : `Del ${tramoEnPalabras(desde, hasta)}`}
-        </p>
-        <Flecha
-          icono={ChevronLeft}
-          nombre="Día anterior con cierres"
-          a={dias.findLast((d) => d.dia < de)}
-          onIr={onIr}
-        />
-        <Flecha icono={ChevronRight} nombre="Día siguiente con cierres" a={dias.find((d) => d.dia > a)} onIr={onIr} />
-      </div>
-      <h2 ref={titulo} tabIndex={-1} className="font-display text-tf-display mt-0.5 font-semibold outline-none">
+      <p className="text-tf-body flex min-h-6 items-center font-semibold">
+        {unDia
+          ? mayuscula(formatDia(desde, { weekday: "long", day: "numeric", month: "long" }))
+          : `Del ${tramoEnPalabras(desde, hasta)}`}
+      </p>
+      <h2 ref={titulo} tabIndex={-1} className="font-display text-tf-display mt-2 font-semibold outline-none">
         {cuantas(count)}
       </h2>
       <p className="text-tf-body text-muted-foreground mt-0.5">

@@ -13,7 +13,7 @@ import type { LicitacionSummary } from "@/lib/api-types";
 import { conAmbito } from "@/test/con-ambito";
 import { irA } from "@/test/navegacion-superficial";
 import { apiDoble } from "@/test/respuesta-api";
-import { FichaCierres } from "../ficha-cierres";
+import { FichaCierres, Flechas } from "../ficha-cierres";
 
 const LICITACIONES = "GET /api/v1/licitaciones/cursor";
 const FILAS: LicitacionSummary[] = [
@@ -127,11 +127,11 @@ describe("entre los días con cierres", () => {
   const TRAMO = { desde: "2027-01-08", hasta: "2027-01-12", de: 8, a: 12, count: 27 };
 
   it.each([
-    ["un día", { ...TRAMO, hasta: "2027-01-08", a: 8, count: 12 }, 9],
-    ["varios seguidos", TRAMO, 20],
-  ])("desde %s, las flechas van al más próximo de cada lado", (_desde, tramo, siguiente) => {
+    ["un día", 8, 8, 9],
+    ["varios seguidos", 8, 12, 20],
+  ])("desde %s, las flechas van al más próximo de cada lado", (_desde, de, a, siguiente) => {
     const onIr = vi.fn();
-    montar(tramo.count, [200, { items: [] }], "", { tramo, dias: DIAS, onIr });
+    render(<Flechas de={de} a={a} dias={DIAS} onIr={onIr} />);
     fireEvent.click(screen.getByRole("button", { name: "Día anterior con cierres" }));
     fireEvent.click(screen.getByRole("button", { name: "Día siguiente con cierres" }));
     expect(onIr.mock.calls).toEqual([[4], [siguiente]]);

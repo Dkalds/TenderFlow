@@ -8,6 +8,7 @@ import type { Schemas } from "@/lib/api-types";
 import { organizationKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
+import { claveReferencia } from "../_lib/borrador";
 
 type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
 
@@ -124,10 +125,8 @@ export function useImportarEmpresa() {
           `/api/v1/organizations/${organizationId}/capabilities`,
         );
         const previas = capActual.referencias ?? [];
-        const clavesPrevias = new Set(previas.map((r) => r.expediente_id || `${r.organo}:${r.anio}`));
-        const nuevas = propuesta.referencias.filter(
-          (r) => !clavesPrevias.has(r.expediente_id || `${r.organo}:${r.anio}`),
-        );
+        const clavesPrevias = new Set(previas.map(claveReferencia));
+        const nuevas = propuesta.referencias.filter((r) => !clavesPrevias.has(claveReferencia(r)));
         if (nuevas.length > 0) {
           await apiMutate("PUT", `/api/v1/organizations/${organizationId}/capabilities`, {
             certificaciones: capActual.certificaciones ?? [],

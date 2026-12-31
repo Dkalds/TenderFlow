@@ -148,6 +148,13 @@ def test_pedida_por_su_id_una_republicacion_no_se_esconde(corpus: None) -> None:
     assert _ids(_repo.list_cursor(dto, limit=200)) == {"E1"}
 
 
+def test_pedida_por_su_id_una_de_fuera_del_universo_tampoco(corpus: None) -> None:
+    """Una oportunidad se puede abrir desde la ficha de cualquier expediente."""
+    sembrar({"id_externo": "OBRA"}, analysis_universe="pscp_observed", estado="PUB")
+    assert "OBRA" not in _ids(_repo.list_cursor(FiltrosLicitacion(), limit=200))
+    assert _ids(_repo.list_cursor(FiltrosLicitacion(ids=("OBRA",)), limit=200)) == {"OBRA"}
+
+
 @pytest.mark.parametrize(
     ("filtros", "esperados"),
     [

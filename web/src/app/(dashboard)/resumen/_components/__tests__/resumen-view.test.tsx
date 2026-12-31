@@ -408,6 +408,24 @@ describe("los días con cierres", () => {
     expect(tituloFicha()).toBe("15 cierran");
   });
 
+  it("desde la ficha de una licitación también, y el foco se queda en la flecha", async () => {
+    montar();
+    await marca(/^Ayto\. de Vigo/);
+    expect(tituloFicha()).toBe("Soporte del padrón");
+    const siguiente = boton("Día siguiente con cierres");
+    pulsar(siguiente);
+    expect(tituloFicha()).toBe("12 cierran");
+    expect(siguiente).toHaveFocus();
+  });
+
+  it("la que ya está presentada sigue contando como tuya en su día", async () => {
+    const presentada = { ...VIGO, licitacion_id: "EXP-5", pursuit_id: 9, banda: "en_resolucion" };
+    montar({ [AGENDA]: [200, agenda(VIGO, presentada)] });
+    expect(await titular("Hoy cierran 4. Te queda una.")).toBeInTheDocument();
+    fireEvent.click(await marca(HOY));
+    expect(ficha().getByText(/^Hoy, 2 son tuyas/)).toBeInTheDocument();
+  });
+
   it("tocar cerca de un punto elige su día, y en el mar no elige nada", async () => {
     montar();
     await marca(/^Ayto\. de Vigo/);

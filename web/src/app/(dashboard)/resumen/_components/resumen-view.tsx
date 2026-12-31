@@ -13,7 +13,7 @@ import { CARTA, LIENZO, MAPA, RAIZ } from "../_lib/marco";
 import { planificar, type Tramo } from "../_lib/plano";
 import type { Accion, Seleccion } from "../_lib/titular";
 import { FichaLicitacion } from "./ficha";
-import { cuantas, FichaCierres } from "./ficha-cierres";
+import { cuantas, FichaCierres, Flechas } from "./ficha-cierres";
 import { Mapa, type Filtro } from "./mapa";
 import { cuandoCierra } from "./marca";
 import { Portada } from "./portada";
@@ -81,7 +81,7 @@ export function ResumenView() {
   const lienzo = useRef<HTMLDivElement>(null);
   const [elegida, setElegida] = useState<Seleccion | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todo");
-  const { mercado, titular, tuyas, marcas, dias, tramo, hoy, sonPocas } = costa;
+  const { mercado, titular, marcas, dias, tramo, hoy, sonPocas } = costa;
 
   // Un cambio de ámbito puede llevarse lo elegido: se vuelve a lo del titular.
   const sigue =
@@ -120,6 +120,7 @@ export function ResumenView() {
     if (nueva.tipo !== "lic") setFiltro("todo");
     anunciar(enPalabras(nueva, costa));
   };
+  const irAlDia = (dia: number) => elegir({ tipo: "dia", dia });
   const filtrar = (nuevo: Filtro) => {
     setFiltro(nuevo);
     if (nuevo === "todo" || licitacion?.clase === CLASE[nuevo]) return;
@@ -204,6 +205,12 @@ export function ResumenView() {
               elegida && "z-20 @max-4xl:[@media(min-height:40rem)]:sticky @max-4xl:[@media(min-height:40rem)]:bottom-3",
             )}
           >
+            <Flechas
+              de={elegidos?.de ?? licitacion?.dias ?? 0}
+              a={elegidos?.a ?? licitacion?.dias ?? 0}
+              dias={dias}
+              onIr={irAlDia}
+            />
             {licitacion && <FichaLicitacion cierre={licitacion} />}
             {elegidos && mercado && (
               <FichaCierres
@@ -212,10 +219,10 @@ export function ResumenView() {
                 // El mercado no cuenta las republicaciones de otra y la agenda sí: puede traer más.
                 tuyas={Math.min(
                   elegidos.count,
-                  tuyas.filter(({ dias }) => dias >= elegidos.de && dias <= elegidos.a).length,
+                  [...costa.delEquipo.values()].filter((dia) => dia >= elegidos.de && dia <= elegidos.a).length,
                 )}
                 enPlazo={mercado.kpis.en_plazo}
-                onIr={(dia) => elegir({ tipo: "dia", dia })}
+                onIr={irAlDia}
               />
             )}
           </section>

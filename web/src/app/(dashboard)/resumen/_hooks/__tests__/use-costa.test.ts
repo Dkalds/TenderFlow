@@ -127,6 +127,8 @@ describe("«Para ti» no sale del ámbito", () => {
     "estado=PUB",
     "fecha_desde=2026-12-01",
     "fecha_hasta=2026-12-31",
+    // Se pide solo con la primera.
+    "tecnologia=SAP,Oracle",
   ])("con ?%s no recomienda nada: el Radar no filtra por eso", async (filtro) => {
     const { result } = montar({}, `?${filtro}`);
     await listo(result);
@@ -231,6 +233,15 @@ describe("el titular sale de los días del calendario", () => {
     expect(result.current.titular?.lineas[0]).toBe("Hoy cierran 4.");
   });
 
+  it.each([
+    ["con perfil, dice cuál encaja", "organizacion", /^La que más encaja contigo es la/],
+    ["sin perfil, solo cuál puntúa más", "ninguno", /^La de más puntuación en el Radar es la/],
+  ])("%s", async (_caso, afinidad_origen, dice) => {
+    const { result } = montar({ [RADAR]: { ...radar(JAEN), signals: { afinidad_origen, perfil: "ok" } } });
+    await listo(result);
+    expect(result.current.titular?.texto).toMatch(dice);
+  });
+
   it("sin cierres hoy apunta al primer día que los tiene, y no al que más", async () => {
     const calendario = cierres();
     const { result } = montar({
@@ -266,8 +277,10 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
       "?provincia=Jaén&tecnologia=SAP",
     );
     await listo(result);
-    expect(result.current.tuyas.map(({ id }) => id)).toEqual(["EXP-1"]);
+    expect(marcas(result.current, "tuya")).toEqual(["EXP-1"]);
+    // Hay otra que cierra hoy: lo que no se ve es por los filtros, y la frase lo dice.
     expect(result.current.titular?.lineas).toEqual(["Hoy, nada tuyo.", "Quedan 8 días."]);
+    expect(result.current.titular?.texto).toMatch(/^Con estos filtros, /);
     const [pedida] = peticiones(LICITACIONES);
     const { searchParams } = new URL(pedida.split(" ")[1], "http://api");
     expect(searchParams.getAll("ids")).toEqual(["FUERA", "EXP-1"]);
@@ -280,7 +293,7 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
     async (ambito) => {
       const { result, peticiones } = montar({ [AGENDA]: agenda(TUYA) }, ambito);
       await listo(result);
-      expect(result.current.tuyas).toHaveLength(1);
+      expect(marcas(result.current, "tuya")).toHaveLength(1);
       expect(peticiones(LICITACIONES)).toEqual([]);
     },
   );
@@ -311,7 +324,8 @@ describe("lo tuyo, con un filtro que la agenda no aplica", () => {
   it("lo ya presentado que cerraba hoy cuenta como tuyo si cae en el ámbito", async () => {
     const { result } = montar({ [AGENDA]: agenda(presentada) });
     await listo(result);
-    expect(result.current.tuyas).toEqual([]);
+    expect(marcas(result.current, "tuya")).toEqual([]);
+    expect([...result.current.delEquipo]).toEqual([["PRESENTADA", 0]]);
     expect(result.current.titular?.lineas).toEqual(["Hoy cierran 4.", "Nada más tuyo."]);
 
     const fuera = montar({ [AGENDA]: agenda(presentada), [LICITACIONES]: { items: [] } }, "?provincia=Jaén");
