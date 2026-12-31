@@ -27,18 +27,18 @@ from tests.eval.test_eval_rag import _publicar, _reciprocal_rank
 _FIXTURE = Path(__file__).parent / "fixtures" / "eval_preventa.json"
 TOP_K = 10
 
-# ``(MRR, recall@10)`` medidos el 2026-12-26 en Postgres 16 local, truncados a dos
+# ``(MRR, recall@10)`` medidos el 2026-12-31 en Postgres 17 local, truncados a dos
 # decimales: si baja, se mira qué consulta cayó antes de tocarlo.
 SUELOS = {
-    "producto": (0.93, 0.95),
-    "necesidad": (1.0, 0.86),  # «firewall» no casa «firewalls»
+    "producto": (1.0, 0.95),
+    "necesidad": (1.0, 0.89),
     "organo": (1.0, 1.0),
     "lugar": (1.0, 0.83),  # comunidad mal puesta en origen
     "plazo": (0.87, 0.87),
-    "importe": (0.87, 1.0),
-    "catalan": (0.83, 0.72),  # «programari», «fiscalització»
-    "parafrasis": (0.57, 0.38),  # sinónimos y siglas
-    "global": (0.90, 0.83),
+    "importe": (1.0, 1.0),
+    "catalan": (0.83, 0.83),
+    "parafrasis": (0.71, 0.71),  # «helpdesk», «pentesting»
+    "global": (0.94, 0.89),
 }
 
 
