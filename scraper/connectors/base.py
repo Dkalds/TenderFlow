@@ -745,6 +745,7 @@ class _LoteDeIngesta:
         "lotes_por_lic",
         "modificaciones_por_lic",
         "segun_lote",
+        "filas_de_lote",
         "filas_sin_lote",
     )
 
@@ -767,6 +768,10 @@ class _LoteDeIngesta:
         self.adscripciones: list[FilaAdscripcion] = []
         # PSCP: la licitación según cada una de sus filas de lote, si hay varias.
         self.segun_lote: dict[str, list[Licitacion]] = {}
+        # PSCP: todas sus filas de lote, sean de la versión que sean, para comparar el plazo.
+        # shortcut: solo las de esta tanda. Un lote que llegue solo otro día pone el suyo;
+        # mirar los guardados si pasa (2 de 3.449 expedientes con marcas distintas, 0 de TI).
+        self.filas_de_lote: dict[str, list[Licitacion]] = {}
         # Cuántas filas de la versión conservada no dicen de qué lote son.
         self.filas_sin_lote: dict[str, int] = {}
         # Mejor recencia (fecha_actualizacion_fuente) vista por id_externo en TODO
@@ -781,6 +786,8 @@ class _LoteDeIngesta:
         """Mete en el lote la versión de ``parsed``, salvo que ya haya una más reciente."""
         lic_id = parsed.licitacion.id_externo
         recencia = parsed.licitacion.fecha_actualizacion_fuente or ""
+        if parsed.acumular_lotes:
+            self.filas_de_lote.setdefault(lic_id, []).append(parsed.licitacion)
         if _es_reaparicion_mas_vieja(
             recencia, self.mejor_recencia.get(lic_id), stream_asc=self.advances_incrementally
         ):
@@ -852,7 +859,6 @@ class _LoteDeIngesta:
         """
         guardadas = campos_con_historial(self.segun_lote)
         for lic_id, opciones in self.segun_lote.items():
-            _vaciar_plazo_discrepante(opciones)
             if guardada := guardadas.get(lic_id):
                 self.lic_por_id[lic_id] = min(opciones, key=partial(_campos_que_cambian, guardada))
 
@@ -927,6 +933,8 @@ class _LoteDeIngesta:
             self.connector, "repite_filas_sin_lote", False
         ):
             self._quitar_las_repetidas()
+        for filas in self.filas_de_lote.values():
+            _vaciar_plazo_discrepante(filas)
         if self.segun_lote:
             self._elegir_entre_filas_de_lote()
         upsert_result = upsert_licitaciones_with_history(

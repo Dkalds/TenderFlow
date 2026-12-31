@@ -193,6 +193,27 @@ def test_del_plazo_se_guarda_solo_lo_que_dicen_todos_los_lotes(
         ) == [esperado]
 
 
+@pytest.mark.parametrize("nueva", ["row-a", "row-z"])
+def test_dos_lotes_que_se_contradicen_con_marcas_distintas_no_dejan_el_plazo_de_uno(
+    releer: Any, nueva: str
+) -> None:
+    filas = [
+        _lote(n, rid)
+        | {"durada_contracte": f"{n + 1} anys"}
+        | ({":updated_at": "2026-12-20T00:00:00.000Z"} if rid == nueva else {})
+        for n, rid in ((1, "row-a"), (2, "row-z"))
+    ]
+    plazo = "SELECT duracion_valor, fecha_fin FROM licitaciones WHERE id_externo = %s"
+    _ingerido(filas[0])
+
+    releer([filas[0], *_RELLENO, filas[1]])
+    assert _todo(plazo, _ID) == [(None, None)]
+
+    conector = PscpConnector(dataset_id="abcd-1234", session=_SesionConGuion(filas))
+    escribir_relectura(conector, conector.releer([_ID], presupuesto_s=60))
+    assert _todo(plazo, _ID) == [(None, None)]
+
+
 def test_releer_un_expediente_trae_todos_sus_lotes() -> None:
     filas = [_lote(1, "row-a"), _lote(2, "row-z")]
     conector = PscpConnector(dataset_id="abcd-1234", session=_SesionConGuion(filas[::-1]))
