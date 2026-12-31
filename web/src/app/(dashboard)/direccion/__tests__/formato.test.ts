@@ -46,7 +46,7 @@ it("sin ventana no compara; sin base el año pasado, lo dice", () => {
 });
 
 it.each([
-  ["organo", "Ayuntamiento de Soria", "/mercado?vista=organos&organo_q=Ayuntamiento%20de%20Soria"],
+  ["organo", "Ayuntamiento de Soria", "/organos/ficha?organo=Ayuntamiento%20de%20Soria"],
   ["tecnologia", "SAP", "/mercado?vista=tecnologias&tecnologia=SAP"],
   ["tramo_importe", "hasta_100k", null],
   ["organo", "sin clasificar", null],

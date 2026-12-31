@@ -233,9 +233,11 @@ describe("CommandPalette — búsqueda global", () => {
       "/api/v1/search/global",
       expect.objectContaining({ params: { query: { q: "indra", limit: 5, organization_id: 7 } } }),
     );
-    for (const texto of ["Empresas", "Órganos", "12 expedientes", "Oportunidades de tu equipo"]) {
-      expect(screen.getByText(texto)).toBeInTheDocument();
+    // Por su encabezado: «Órganos» es también una página del menú.
+    for (const grupo of ["Empresas", "Órganos", "Oportunidades de tu equipo"]) {
+      expect(screen.getByText(grupo, { selector: "[cmdk-group-heading]" })).toBeInTheDocument();
     }
+    expect(screen.getByText("12 expedientes")).toBeInTheDocument();
 
     pulsar("Indra Soluciones");
     expect(push).toHaveBeenCalledWith("/competencia/empresa/42");
@@ -247,11 +249,11 @@ describe("CommandPalette — búsqueda global", () => {
     expect(abierta()).toBe(false);
   });
 
-  it("un órgano abre el ranking de órganos con el filtro sembrado", async () => {
+  it("un órgano abre su ficha", async () => {
     buscar("madrid", [MADRID]);
 
     fireEvent.click(await screen.findByText(MADRID.titulo));
-    expect(push).toHaveBeenCalledWith(`/mercado?vista=organos&organo_q=${encodeURIComponent(MADRID.titulo)}`);
+    expect(push).toHaveBeenCalledWith(`/organos/ficha?organo=${encodeURIComponent(MADRID.titulo)}`);
   });
 
   describe("expedientes", () => {

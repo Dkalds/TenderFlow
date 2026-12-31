@@ -26,7 +26,6 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "calendario", label: "Calendario", from: "calendario" },
     { key: "geografia", label: "Geografía", from: "geografia" },
     { key: "tecnologias", label: "Tecnologías", from: "tecnologias" },
-    { key: "organos", label: "Órganos", from: "organos" },
   ],
   // 2026-10: Empresas deja de ser espacio. Identidad (maestro canónico, alias)
   // y rendimiento (cuota, rivales) eran dos espacios para la misma empresa, y la
@@ -64,10 +63,13 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "agenda", label: "Pendiente", from: "pipeline-alertas" },
     { key: "renovaciones", label: "Renovaciones", from: "renovaciones" },
   ],
-  // Hasta 2026-12-30 hubo una pestaña «Todos los órganos» (`?vista=mercado`)
-  // que solo contenía un enlace a `Mercado → Órganos`; ahora el enlace va en la
-  // cabecera. Un `?vista=mercado` guardado cae en la única vista, que lo lleva.
-  cuentas: [{ key: "seguidas", label: "Cuentas seguidas" }],
+  // 2026-12-31: un solo sitio para los órganos. Los que seguía el equipo estaban en
+  // Cuentas y el reparto en Mercado, y quien entraba en Cuentas esperaba verlos todos.
+  organos: [
+    { key: "seguidos", label: "Seguidos", from: "cuentas" },
+    { key: "todos", label: "Todos" },
+    { key: "reparto", label: "Reparto del mercado" },
+  ],
   // F4.2: Dirección nació para añadir al embudo los cortes que un owner
   // necesita (win rate por tecnología y órgano, ciclo, motivos de pérdida).
   // Tuvo una vista `embudo` que era sólo un `EmptyState` devolviendo a Mi
@@ -180,6 +182,7 @@ export interface EspacioAbsorbido {
  */
 export const ESPACIOS_ABSORBIDOS: readonly EspacioAbsorbido[] = [
   { slug: "empresas", en: "competencia", vistas: { maestro: "empresas", revision: "revision" } },
+  { slug: "cuentas", en: "organos", vistas: { mercado: "todos" } },
 ];
 
 /**
@@ -200,7 +203,7 @@ export const BUILT_SPACE_ROUTES: readonly string[] = [
   "mi-watchlist",
   "mi-perfil",
   "ajustes",
-  "cuentas",
+  "organos",
   "direccion",
   "equipo",
   "ops",
@@ -210,7 +213,8 @@ export const BUILT_SPACE_ROUTES: readonly string[] = [
 export interface CondicionQuery {
   type: "query";
   key: string;
-  value: string;
+  /** Ausente: con cualquier valor. */
+  value?: string;
 }
 
 export interface LegacyRedirect {
@@ -248,11 +252,28 @@ export const VISTAS_MUDADAS: readonly LegacyRedirect[] = [
  *   (2026-09-24): la ficha de empresa pasa a vivir en el espacio que el rail
  *   marca; `/competidores` era un slug heredado que no era espacio de nadie.
  *   No choca con el redirect de `/competidores`, que es de path exacto.
+ * - `/cuentas/[id]` y `/mercado?vista=organos` → `/organos` (2026-12-31). Con
+ *   `organo_q`, que Next arrastra, se abre la ficha: la página lo lee como el nombre.
+ *   Esa regla va delante de la genérica porque gana la primera que casa.
  */
 export const SUBRUTAS_MOVIDAS: readonly LegacyRedirect[] = [
   {
     source: "/competidores/empresa/:empresaId",
     destination: "/competencia/empresa/:empresaId",
+  },
+  { source: "/cuentas/:id", destination: "/organos/ficha?cuenta=:id" },
+  {
+    source: "/mercado",
+    has: [
+      { type: "query", key: "vista", value: "organos" },
+      { type: "query", key: "organo_q" },
+    ],
+    destination: "/organos/ficha",
+  },
+  {
+    source: "/mercado",
+    has: [{ type: "query", key: "vista", value: "organos" }],
+    destination: "/organos?vista=todos",
   },
 ];
 

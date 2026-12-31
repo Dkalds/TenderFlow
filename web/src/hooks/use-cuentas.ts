@@ -10,46 +10,36 @@
  * entran en los seis meses previos a su fin (`services/avisos_outbox.py`), y
  * entra en el cruce de las alertas de competidores («ha ganado en X, que
  * sigues»). `follows` también admite `target_type='organo'` (ADR-031 §A), pero
- * es personal y nada lo lee: el botón «Seguir» del panel de órgano de Mercado
- * escribía ahí y no avisaba a nadie. Desde 2026-09-25 las dos puertas —ese
- * botón, vía `useSeguimiento`, y /cuentas— pasan por estos hooks. Por eso viven
- * aquí y no en la página: dos mutaciones serían dos formas de medir y de
- * invalidar la misma cosa.
+ * es personal y nada lo lee.
+ *
+ * Aquí se leen y se editan; seguir y dejar de seguir, con su vuelta atrás, van en
+ * `use-seguir-organo.ts`.
  *
  * **Ámbito: la organización activa**, como las etiquetas. Sin
  * `organization_id` el backend resuelve la personal, y una cuenta creada ahí
  * sólo le avisa a quien la creó, que es lo contrario de una decisión de
- * equipo. Es lo que hacía /cuentas hasta 2026-09-25, mientras guardaba las
- * etiquetas de esas mismas cuentas en la organización activa.
+ * equipo.
  *
  * Un `viewer` puede leer pero no escribir: la API responde 403 y el aviso de
  * error enseña su motivo. Las pantallas además esconden lo que no puede hacer
  * (`usePuedeEscribir`).
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "@/lib/toast";
 
-import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
+import { apiGet, apiMutate } from "@/lib/api-client";
 import { conOrganizacion } from "@/lib/utils";
 import type { Schemas } from "@/lib/api-types";
-import { registrarEvento } from "@/lib/analytics";
-import { cuentaKeys, etiquetaKeys } from "@/lib/query-keys";
+import { cuentaKeys } from "@/lib/query-keys";
 import { useDebounce } from "@/hooks/use-debounce";
 import { MIN_LONGITUD_BUSQUEDA } from "@/hooks/use-busqueda-global";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-// Seguir y dejar de seguir un órgano viven en `use-seguir-cuenta.ts` (ver allí
-// por qué); se reexportan para quien gestiona cuentas desde aquí.
-export { useCuentaDeOrgano, useDejarDeSeguirOrgano, useSeguirCuenta } from "@/hooks/use-seguir-cuenta";
-
 export type Cuenta = Schemas["CuentaObjetivo"];
 export type CuentaOrgano = Schemas["CuentaOrgano"];
 export type CuentasResumen = Schemas["CuentasResumen"];
 export type CuentaResumen = Schemas["CuentaResumen"];
-export type FichaCuenta = Schemas["FichaCuenta"];
 export type OrganoCandidato = Schemas["OrganoCandidato"];
-export type AmbitoCifra = Schemas["AmbitoCifra"];
 
 /** La cartera de cuentas de la organización activa, ordenada por nombre. */
 export function useCuentas<T = Cuenta[]>(select?: (cuentas: Cuenta[]) => T) {
@@ -84,20 +74,8 @@ export function useCuentasResumen() {
   });
 }
 
-/** La ficha de una cuenta: sus órganos, publicaciones, vencimientos y oportunidades. */
-export function useFichaCuenta(cuentaId: number | null) {
-  const organizationId = useActiveOrganizationId();
-  return useQuery({
-    queryKey: cuentaKeys.ficha(organizationId, cuentaId ?? 0),
-    queryFn: () => fetchWithAuth<FichaCuenta>(conOrganizacion(`/api/v1/cuentas/${cuentaId}`, organizationId)),
-    enabled: cuentaId != null && cuentaId > 0 && organizacionResuelta(organizationId),
-    staleTime: 60_000,
-    meta: META_ERROR_EN_LINEA,
-  });
-}
-
 /**
- * Órganos reales para el alta de una cuenta, con sus expedientes y la cuenta
+ * Órganos reales para añadir a una cuenta, con sus expedientes y la cuenta
  * que ya tiene cada uno. Es lo que evita la cuenta que no casa con nada: se
  * elige un órgano que existe en vez de escribir un nombre a ciegas.
  *
@@ -136,37 +114,6 @@ export function useBuscarOrganos(termino: string) {
   };
 }
 
-export interface AltaDeCuenta {
-  nombre?: string;
-  organos: string[];
-  nota?: string;
-}
-
-/**
- * Crea una cuenta con uno o varios órganos, todo o nada. El 409 del servidor
- * nombra el conflicto («ya está en la cuenta X», «ya hay una cuenta llamada
- * Y») y es lo que enseña el aviso.
- */
-export function useCrearCuenta() {
-  const qc = useQueryClient();
-  const organizationId = useActiveOrganizationId();
-
-  return useMutation<Cuenta, unknown, AltaDeCuenta>({
-    mutationFn: ({ nombre, organos, nota }) =>
-      apiMutate<Cuenta>("POST", conOrganizacion("/api/v1/cuentas", organizationId), {
-        organos,
-        ...(nombre?.trim() ? { nombre: nombre.trim() } : {}),
-        ...(nota?.trim() ? { nota: nota.trim() } : {}),
-      }),
-    meta: { errorTitle: "No se pudo crear la cuenta" },
-    onSuccess: (cuenta) => {
-      registrarEvento("organo_seguido", { accion: "seguir" });
-      toast.success(`Cuenta «${cuenta.nombre}» creada: avisará a todo el equipo`);
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
-  });
-}
-
 export interface EdicionDeCuenta {
   cuentaId: number;
   nombre?: string;
@@ -197,100 +144,5 @@ export function useAnadirOrganos() {
       apiMutate<Cuenta>("POST", conOrganizacion(`/api/v1/cuentas/${cuentaId}/organos`, organizationId), { organos }),
     meta: { errorTitle: "No se pudieron añadir los órganos" },
     onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
-  });
-}
-
-/** Quita un órgano de una cuenta. El último no se puede quitar (409). */
-export function useQuitarOrgano() {
-  const qc = useQueryClient();
-  const organizationId = useActiveOrganizationId();
-
-  return useMutation<Cuenta, unknown, { cuentaId: number; cuentaOrganoId: number }>({
-    mutationFn: ({ cuentaId, cuentaOrganoId }) =>
-      apiMutate<Cuenta>(
-        "DELETE",
-        conOrganizacion(`/api/v1/cuentas/${cuentaId}/organos/${cuentaOrganoId}`, organizationId),
-      ),
-    meta: { errorTitle: "No se pudo quitar el órgano" },
-    onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
-  });
-}
-
-interface ContextoBaja {
-  lista: Cuenta[] | undefined;
-}
-
-/**
- * Deja de seguir una cuenta, por su id: se lleva sus órganos y sus etiquetas.
- * Cualquier miembro puede, no sólo quien la creó: la cartera es del equipo.
- */
-export function useDejarDeSeguirCuenta() {
-  const qc = useQueryClient();
-  const organizationId = useActiveOrganizationId();
-
-  return useMutation<void, unknown, { id: number }, ContextoBaja>({
-    mutationFn: ({ id }) => apiMutate<void>("DELETE", conOrganizacion(`/api/v1/cuentas/${id}`, organizationId)),
-    onMutate: async ({ id }) => {
-      await qc.cancelQueries({ queryKey: cuentaKeys.all });
-      const claveLista = cuentaKeys.lista(organizationId);
-      const lista = qc.getQueryData<Cuenta[]>(claveLista);
-      qc.setQueryData<Cuenta[]>(claveLista, (vieja) => vieja?.filter((c) => c.id !== id));
-      return { lista };
-    },
-    meta: { errorTitle: "No se pudo dejar de seguir" },
-    onError: (_error, _baja, ctx) => {
-      if (ctx?.lista) qc.setQueryData(cuentaKeys.lista(organizationId), ctx.lista);
-    },
-    onSuccess: () => registrarEvento("organo_seguido", { accion: "dejar_de_seguir" }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
-  });
-}
-
-/** Lo que hace falta para rehacer una cuenta tras «Deshacer». */
-export interface CopiaDeCuenta {
-  nombre: string;
-  organos: string[];
-  nota: string | null;
-  etiquetaIds: number[];
-}
-
-/**
- * «Deshacer» de dejar de seguir: vuelve a crear la cuenta con su nombre, sus
- * órganos y su nota, y le vuelve a poner sus etiquetas.
- *
- * Rehace en vez de retrasar el borrado. Un borrado diferido —esperar a que el
- * aviso se cierre para mandar el DELETE— se pierde si la pestaña se cierra
- * antes, y la lista del equipo diría una cosa y la base otra. La cuenta
- * rehecha tiene otro id; lo que el equipo ve —nombre, órganos, nota,
- * etiquetas— es el mismo.
- */
-export function useRecuperarCuenta() {
-  const qc = useQueryClient();
-  const organizationId = useActiveOrganizationId();
-
-  return useMutation<Cuenta, unknown, CopiaDeCuenta>({
-    mutationFn: async ({ nombre, organos, nota, etiquetaIds }) => {
-      const cuenta = await apiMutate<Cuenta>("POST", conOrganizacion("/api/v1/cuentas", organizationId), {
-        nombre,
-        organos,
-        ...(nota ? { nota } : {}),
-      });
-      for (const etiquetaId of etiquetaIds) {
-        await apiMutate("POST", conOrganizacion("/api/v1/etiquetas/aplicar", organizationId), {
-          etiqueta_id: etiquetaId,
-          objeto_tipo: "cuenta",
-          objeto_id: String(cuenta.id),
-        });
-      }
-      return cuenta;
-    },
-    meta: { errorTitle: "No se pudo recuperar la cuenta" },
-    // Deshace el «dejar de seguir» que ya se midió: sin esto, la cuenta
-    // recuperada contaría como una baja.
-    onSuccess: () => registrarEvento("organo_seguido", { accion: "seguir" }),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: cuentaKeys.all });
-      void qc.invalidateQueries({ queryKey: etiquetaKeys.all });
-    },
   });
 }

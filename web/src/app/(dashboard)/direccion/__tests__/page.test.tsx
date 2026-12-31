@@ -184,7 +184,7 @@ describe("Dirección › Resultado", () => {
     });
 
     expect(await screen.findByText("80 %")).toBeInTheDocument();
-    expect(destino("Ayuntamiento de Madrid")).toBe("/mercado?vista=organos&organo_q=Ayuntamiento%20de%20Madrid");
+    expect(destino("Ayuntamiento de Madrid")).toBe("/organos/ficha?organo=Ayuntamiento%20de%20Madrid");
     expect(screen.getByText(/Por encima de la media/)).toBeInTheDocument();
     expect(screen.getByText(/Margen 49–94 %/)).toBeInTheDocument();
     expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeInTheDocument();

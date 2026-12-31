@@ -20,12 +20,11 @@ describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista, con sus vistas en orden", () => {
     // El contrato de qué vistas tiene cada espacio es este test.
     expect(Object.fromEntries(espacios.map(([slug]) => [slug, clavesDe(slug)]))).toEqual({
-      mercado: ["tiempo", "cpv", "calendario", "geografia", "tecnologias", "organos"],
+      mercado: ["tiempo", "cpv", "calendario", "geografia", "tecnologias"],
+      organos: ["seguidos", "todos", "reparto"],
       competencia: ["competidores", "utes", "empresas", "revision"],
       oportunidades: ["tablero", "cartera", "rendimiento"],
       "mi-pipeline": ["agenda", "renovaciones"],
-      // Con una sola vista no hay pestañas: «Todos los órganos» es un enlace.
-      cuentas: ["seguidas"],
       direccion: ["resultado", "carga", "actividad"],
       ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
       ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],
@@ -33,7 +32,7 @@ describe("SPACE_VIEWS", () => {
     expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.label)).toEqual(["Pendiente", "Renovaciones"]);
   });
 
-  it.each(["cuentas", "direccion", "oportunidades"])("%s no absorbe rutas heredadas", (slug) => {
+  it.each(["direccion", "oportunidades"])("%s no absorbe rutas heredadas", (slug) => {
     expect(SPACE_VIEWS[slug].filter((view) => view.from)).toEqual([]);
   });
 
@@ -63,6 +62,11 @@ describe("ESPACIOS_ABSORBIDOS", () => {
         source: "/empresas",
         has: [{ type: "query", key: "vista", value: "revision" }],
         destination: "/competencia?vista=revision",
+      },
+      {
+        source: "/cuentas",
+        has: [{ type: "query", key: "vista", value: "mercado" }],
+        destination: "/organos?vista=todos",
       },
     ]);
   });
@@ -111,6 +115,7 @@ describe("legacyRedirects", () => {
     ["/active-learning", "/ops?vista=etiquetado"],
     ["/pipeline-alertas", "/mi-pipeline?vista=agenda"],
     ["/empresas", "/competencia?vista=empresas"],
+    ["/cuentas", "/organos?vista=seguidos"],
     // Lleva a exportar y borrar, que es lo que tenía, no a la pestaña «Cuenta».
     ["/mi-cuenta", "/ajustes?vista=privacidad"],
     // Vistas fusionadas: conservan su `?vista=`, que la página resuelve a su sección.
@@ -160,5 +165,60 @@ describe("SUBRUTAS_MOVIDAS", () => {
   it.each(SUBRUTAS_MOVIDAS)("$source no pisa un redirect de vista y va a un espacio construido", (subruta) => {
     expect(legacyRedirects().map((redirect) => redirect.source)).not.toContain(subruta.source);
     expect(BUILT_SPACE_ROUTES).toContain(espacioDe(subruta.destination));
+  });
+});
+
+describe("las direcciones viejas de los órganos", () => {
+  // En el orden en que las emite `next.config.ts`.
+  const reglas = [...redirectsDeEspaciosAbsorbidos(), ...VISTAS_MUDADAS, ...legacyRedirects(), ...SUBRUTAS_MOVIDAS];
+  /** El `/organos` de antes, que un navegador puede tener guardado: era permanente. */
+  const guardada = { source: "/organos", destination: "/mercado?vista=organos" };
+
+  /** Un salto, como lo da Next: la primera regla que casa, con la query de la petición detrás de la del destino. */
+  function salto(url: string, conGuardada: boolean): string | null {
+    const { pathname, search, searchParams } = new URL(url, "https://outvey.test");
+    if (conGuardada && pathname === guardada.source && search === "") return guardada.destination;
+    for (const { source, destination, has = [] } of reglas) {
+      const nombres = [...source.matchAll(/:(\w+)/g)].map(([, nombre]) => nombre);
+      const casa = new RegExp(`^${source.replace(/:\w+/g, "([^/]+)")}$`).exec(pathname);
+      const cumple = has.every(({ key, value }) => {
+        const pedido = searchParams.get(key);
+        return value === undefined ? Boolean(pedido) : pedido === value;
+      });
+      if (!casa || !cumple) continue;
+      const destino = nombres.reduce((ruta, nombre, i) => ruta.replace(`:${nombre}`, casa[i + 1]), destination);
+      const { pathname: ruta, searchParams: suyos } = new URL(destino, "https://outvey.test");
+      const query = new URLSearchParams([...suyos, ...[...searchParams].filter(([clave]) => !suyos.has(clave))]);
+      return `${ruta}${query.size > 0 ? `?${query}` : ""}`;
+    }
+    return null;
+  }
+
+  function recorrido(url: string, conGuardada = false): string[] {
+    const paradas = [url];
+    for (let destino = salto(url, conGuardada); destino; destino = salto(destino, conGuardada)) {
+      paradas.push(destino);
+      if (paradas.length > 5) break;
+    }
+    return paradas;
+  }
+
+  it.each([
+    ["/cuentas", "/organos?vista=seguidos"],
+    ["/cuentas?vista=mercado", "/organos?vista=todos"],
+    ["/cuentas/12", "/organos/ficha?cuenta=12"],
+    ["/mercado?vista=organos", "/organos?vista=todos"],
+    ["/mercado?vista=organos&ccaa=Madrid", "/organos?vista=todos&ccaa=Madrid"],
+    // La ficha lee `organo_q` como el nombre: es lo que llevaban los enlaces de siempre.
+    ["/mercado?vista=organos&organo_q=Aena", "/organos/ficha?vista=organos&organo_q=Aena"],
+    ["/mercado?vista=cpv", null],
+    ["/organos", null],
+    ["/organos/ficha?organo=Aena", null],
+  ])("%s acaba en %s", (vieja, destino) => {
+    expect(recorrido(vieja)).toEqual(destino ? [vieja, destino] : [vieja]);
+  });
+
+  it("con el salto viejo guardado en el navegador, `/organos` llega a la lista y no da vueltas", () => {
+    expect(recorrido("/organos", true)).toEqual(["/organos", "/mercado?vista=organos", "/organos?vista=todos"]);
   });
 });
