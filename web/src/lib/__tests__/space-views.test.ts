@@ -73,13 +73,20 @@ describe("ESPACIOS_ABSORBIDOS", () => {
         has: [{ type: "query", key: "vista", value: "notificaciones" }],
         destination: "/mi-perfil?vista=avisos",
       },
+      {
+        source: "/ajustes",
+        has: [{ type: "query", key: "vista", value: "privacidad" }],
+        destination: "/mi-perfil?vista=privacidad",
+      },
     ]);
   });
 
   it.each(ESPACIOS_ABSORBIDOS)("las vistas de $slug acaban en vistas vivas de $en", ({ slug, en, vistas }) => {
     expect(BUILT_SPACE_ROUTES).not.toContain(slug);
     expect(BUILT_SPACE_ROUTES).toContain(en);
-    expect(clavesDe(en)).toEqual(expect.arrayContaining(Object.values(vistas)));
+    // Una fusionada también vale: la página la resuelve a su sección.
+    const queEntran = [...clavesDe(en), ...(VISTAS_FUSIONADAS[en] ?? []).map(({ key }) => key)];
+    expect(queEntran).toEqual(expect.arrayContaining(Object.values(vistas)));
     // Y la ruta sin `?vista=` también entra, por el `from` de una vista.
     expect(SPACE_VIEWS[en].some((view) => view.from === slug)).toBe(true);
   });

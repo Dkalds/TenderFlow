@@ -167,7 +167,11 @@ export function Conexiones() {
             feed.error && <ErrorDeAccion error={feed.error} accion="crear el enlace" />
           )}
         </Fila>
-        {clientes.error ? (
+        {clientes.isPending ? (
+          <li aria-busy="true" className="py-3">
+            <Skeleton className="h-12 w-full rounded-md" />
+          </li>
+        ) : clientes.error ? (
           <li className="py-3">
             <PanelError
               variant="inline"
@@ -177,7 +181,7 @@ export function Conexiones() {
             />
           </li>
         ) : (
-          clientes.data?.items?.map((cliente) => {
+          clientes.data.items?.map((cliente) => {
             const nombre = cliente.client_name || "Aplicación sin nombre";
             return (
               <Fila

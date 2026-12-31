@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
@@ -54,18 +55,23 @@ export function useBusquedaDeAbiertas(texto: string) {
 export function useAvisarme() {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
-  return useMutation({
+  // El chequeo tarda en enterarse de que ya la tiene: un segundo clic crearía otra igual.
+  const [avisadas, setAvisadas] = useState<readonly string[]>([]);
+  const { mutate } = useMutation({
     mutationFn: (palabra: string) =>
       apiMutate("POST", "/api/v1/watchlist/rules", {
         nombre: palabra,
         keyword: palabra,
         organization_id: organizationId ?? undefined,
       }),
+    onMutate: (palabra) => setAvisadas((otras) => [...otras, palabra]),
     onSuccess: (_, palabra) => {
       void queryClient.invalidateQueries({ queryKey: perfilKeys.calculado });
       void queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
       toast.success(`Te avisaremos cuando salga una con «${palabra}».`);
     },
+    onError: (_, palabra) => setAvisadas((otras) => otras.filter((otra) => otra !== palabra)),
     meta: { errorTitle: "No se pudo crear la alerta" },
   });
+  return { avisadas, avisarme: mutate };
 }

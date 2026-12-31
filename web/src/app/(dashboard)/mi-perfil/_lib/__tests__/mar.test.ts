@@ -16,17 +16,22 @@ describe("el eje del importe", () => {
   it("va de 1.000 € a 100 M €, y cada paso vuelve a su sitio", () => {
     expect(posicionDeImporte(1e3)).toBe(0);
     expect(posicionDeImporte(1e8)).toBe(100);
-    for (const paso of PASOS_IMPORTE.slice(1, -1)) expect(importeEnPosicion(posicionDeImporte(paso))).toBe(paso);
+    for (const paso of PASOS_IMPORTE.slice(1, -1)) {
+      expect(importeEnPosicion(posicionDeImporte(paso), "importe_min")).toBe(paso);
+      expect(importeEnPosicion(posicionDeImporte(paso), "importe_max")).toBe(paso);
+    }
   });
 
-  it("en los extremos no hay límite", () => {
-    expect(importeEnPosicion(0)).toBeNull();
-    expect(importeEnPosicion(100)).toBeNull();
+  it("cada tope se quita en su extremo, y en el contrario se queda en el último paso", () => {
+    expect(importeEnPosicion(0, "importe_min")).toBeNull();
+    expect(importeEnPosicion(100, "importe_max")).toBeNull();
+    expect(importeEnPosicion(100, "importe_min")).toBe(5e7);
+    expect(importeEnPosicion(0, "importe_max")).toBe(2e3);
   });
 
   it("con el teclado salta al paso siguiente, también desde un importe intermedio", () => {
     const desde = (importe: number, signo: 1 | -1) =>
-      importeEnPosicion(posicionVecina(posicionDeImporte(importe), signo));
+      importeEnPosicion(posicionVecina(posicionDeImporte(importe), signo), "importe_max");
     expect(desde(5e4, 1)).toBe(75e3);
     expect(desde(5e4, -1)).toBe(4e4);
     expect(desde(62_000, 1)).toBe(75e3);

@@ -39,7 +39,7 @@ export function DosSemanas({
   relevo: string | null;
 }) {
   const [senalada, setSenalada] = useState(-1);
-  const marcas = useMemo<Marca[]>(() => (repaso ? marcasDe(repaso) : []), [repaso]);
+  const marcas = useMemo<Marca[]>(() => (repaso ? marcasDe(repaso, pausa, relevo) : []), [repaso, pausa, relevo]);
   const alturas = useValoresAnimados(useMemo(() => marcas.map((m) => m.y), [marcas]));
   const sitios = marcas.map(({ x }, i) => ({ x, y: alturas[i] }));
   const trazo = (clase: Marca["clase"]) => trazoDePuntos(sitios.filter((_, i) => marcas[i].clase === clase));

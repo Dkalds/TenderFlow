@@ -5,14 +5,14 @@
  * guardado y borrado.
  *
  * El formulario es react-hook-form con el esquema de `UserProfileBody` (S7.2),
- * reiniciado una vez por respuesta del servidor; `dirty` es lo que saca
- * «Guardar». Sin esa respuesta no hay formulario que enseñar: el PUT reemplaza
- * el perfil entero, y guardar encima de los valores por defecto lo borraría.
+ * que parte de cada respuesta del servidor; `dirty` es lo que saca «Guardar».
+ * Sin esa respuesta no hay formulario que enseñar: el PUT reemplaza el perfil
+ * entero, y guardar encima de los valores por defecto lo borraría.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { toast } from "@/lib/toast";
@@ -31,6 +31,7 @@ export type CuerpoPerfil = Schemas["UserProfileBody"];
 
 /** Valores del formulario: las claves editables de `UserProfileBody` (S7.2). */
 export type PerfilValores = z.input<typeof perfilFormulario>;
+type Campo = keyof PerfilValores;
 
 export const PERFIL_VACIO: PerfilValores = {
   weights: { ...DEFAULT_WEIGHTS, ...PENALIZACIONES },
@@ -82,6 +83,24 @@ export function cuerpoDePerfil(v: PerfilValores, organizationId: number | null |
   };
 }
 
+/** Los campos cambiados desde lo último que se cargó o se guardó. */
+function sinGuardar(form: UseFormReturn<PerfilValores>): Partial<PerfilValores> {
+  return Object.fromEntries(
+    Object.entries(form.getValues()).filter(([campo]) => form.getFieldState(campo as Campo).isDirty),
+  );
+}
+
+/**
+ * Lo guardado pasa a ser `base`, con `cambios` encima. A mano y no con
+ * `keepDirtyValues`, que conserva los valores pero da el formulario por limpio.
+ */
+function partirDe(form: UseFormReturn<PerfilValores>, base: PerfilValores, cambios: Partial<PerfilValores>) {
+  form.reset(base);
+  for (const [campo, valor] of Object.entries(cambios) as [Campo, never][]) {
+    form.setValue(campo, valor, { shouldDirty: true });
+  }
+}
+
 export function usePerfilScoring() {
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
@@ -103,16 +122,20 @@ export function usePerfilScoring() {
   const form = useForm<PerfilValores>({ resolver: zodResolver(perfilFormulario), defaultValues: PERFIL_VACIO });
   const valores = useWatch({ control: form.control }) as PerfilValores;
 
-  // Rellenar formulario cuando llegan datos del servidor; `reset` deja además
-  // esos valores como referencia de «sin cambios» (`isDirty`).
+  // De qué organización es lo que hay en el formulario.
+  const cargada = useRef<number | null | undefined>(undefined);
   useEffect(() => {
     if (!data) return;
-    form.reset(valoresDe(data));
-  }, [data, form]);
+    // Lo que se esté cambiando sigue ahí cuando llega el mismo perfil otra vez: tras
+    // guardar, al reintentar o al volver a la pestaña.
+    const cambios = cargada.current === activeOrganizationId ? sinGuardar(form) : {};
+    cargada.current = activeOrganizationId;
+    partirDe(form, valoresDe(data), cambios);
+  }, [data, form, activeOrganizationId]);
 
   /** Cambia unos campos marcándolos sucios; tras un intento de guardar, revalida. */
   function cambiar(cambios: Partial<PerfilValores>) {
-    for (const [campo, valor] of Object.entries(cambios) as [keyof PerfilValores, never][]) {
+    for (const [campo, valor] of Object.entries(cambios) as [Campo, never][]) {
       form.setValue(campo, valor, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
     }
   }
@@ -131,12 +154,11 @@ export function usePerfilScoring() {
 
   const saveMut = useMutation({
     mutationFn: (v: PerfilValores) =>
-      apiMutate<UserProfile>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, activeOrganizationId)),
-    onSuccess: (guardado) => {
-      // La respuesta es el perfil: volver a pedirlo reiniciaba el formulario
-      // un instante después y se llevaba lo que ya se estuviera cambiando.
+      apiMutate<Schemas["StatusOk"]>("PUT", "/api/v1/me/profile", cuerpoDePerfil(v, activeOrganizationId)),
+    onSuccess: (_ok, guardado) => {
       const antes = data && hasProfile && !inherited ? valoresDe(data) : null;
-      queryClient.setQueryData(clave, guardado);
+      // Lo que se haya cambiado mientras se guardaba sigue encima, y sin guardar.
+      partirDe(form, guardado, form.getValues());
       refrescar();
       // Configuración inicial del perfil: hasta que existe, el Radar puntúa con
       // los pesos genéricos de `settings.SCORING_WEIGHTS` y el orden que ve el
@@ -147,11 +169,19 @@ export function usePerfilScoring() {
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
       toast.success(
         "Guardado. Tu Radar ya lo usa.",
-        antes ? { action: { label: "Deshacer", onClick: () => saveMut.mutate(antes) } } : undefined,
+        antes ? { action: { label: "Deshacer", onClick: () => guardarCon(antes) } } : undefined,
       );
+      // La API contesta solo que sí: la fecha, y de quién es, llegan al volver a pedirlo.
+      return queryClient.invalidateQueries({ queryKey: clave });
     },
     meta: { errorTitle: "No se pudo guardar el perfil" },
   });
+
+  /** Rellena el formulario con otro perfil y lo guarda: el que se propone la primera vez, o el de antes. */
+  function guardarCon(cambios: Partial<PerfilValores>) {
+    cambiar(cambios);
+    saveMut.mutate(form.getValues());
+  }
 
   const deleteMut = useMutation({
     mutationFn: () => apiMutate("DELETE", url),
@@ -209,11 +239,7 @@ export function usePerfilScoring() {
     dirty: form.formState.isDirty,
     /** Valida con el esquema y guarda. */
     guardar: () => void form.handleSubmit((v) => saveMut.mutate(v))(),
-    /** Rellena el formulario con otro perfil y lo guarda: el que se propone la primera vez. */
-    guardarCon: (cambios: Partial<PerfilValores>) => {
-      cambiar(cambios);
-      saveMut.mutate({ ...valores, ...cambios });
-    },
+    guardarCon,
     /** Vuelve a lo último que se cargó o se guardó. */
     descartar: () => form.reset(),
     saveMut,

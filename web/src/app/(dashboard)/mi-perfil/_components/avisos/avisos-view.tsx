@@ -10,6 +10,7 @@
  */
 
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Aviso, Panel, PanelError } from "@/components/console/panel";
 import { FraseBanda } from "@/components/layout/banda";
@@ -60,11 +61,21 @@ function Banda({
     <div className={cn(MARCO, "overflow-hidden")}>
       <div className="px-4 pt-5 pb-6 md:px-7">
         <FraseBanda {...frase} />
-        <p className="text-tf-body text-rail-foreground mt-3 max-w-[66ch] text-pretty">
-          {repaso?.total === 0
-            ? "En las dos últimas semanas no ha salido ninguna que sea para ti."
-            : "Es lo que te habría llegado de tu perfil en las dos últimas semanas."}
-        </p>
+        {repaso && (
+          <p className="text-tf-body text-rail-foreground mt-3 max-w-[66ch] text-pretty">
+            {repaso.total === 0 ? (
+              <>
+                En las dos últimas semanas no ha salido ninguna que sea para ti. Lo decide lo que has puesto en{" "}
+                <Link href="/mi-perfil" className="font-semibold underline underline-offset-2">
+                  Qué busco
+                </Link>
+                .
+              </>
+            ) : (
+              "Es lo que te habría llegado de tu perfil en las dos últimas semanas."
+            )}
+          </p>
+        )}
       </div>
       {!fallo && (
         <DosSemanas repaso={repaso} pausa={Math.max(0, daysLeft(entrega?.pausa_hasta) ?? 0)} relevo={relevo} />

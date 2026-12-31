@@ -40,13 +40,13 @@ export interface Rango {
 export function Mar({
   previa,
   rango,
-  elegida,
+  elegida = null,
   onElegir,
 }: {
   previa: ScoringPreview | undefined;
   rango: Rango;
-  elegida: string | null;
-  onElegir: (licitacionId: string) => void;
+  elegida?: string | null;
+  onElegir?: (licitacionId: string) => void;
 }) {
   const [senalada, setSenalada] = useState(-1);
   // Por id: el mismo punto ocupa siempre el mismo puesto, y al cambiar el perfil se ve cuál sube y cuál se hunde.
@@ -129,7 +129,7 @@ export function Mar({
         preferido={(i) => puntos[i].encaje === "para_ti"}
         senalada={senalada}
         onSenalar={setSenalada}
-        onElegir={(i) => onElegir(puntos[i].id_externo)}
+        onElegir={onElegir && ((i) => onElegir(puntos[i].id_externo))}
       >
         {punto &&
           `${Math.round(punto.score)} puntos, ${punto.importe ? formatCompactCurrency(punto.importe) : "sin importe"}`}
@@ -152,7 +152,8 @@ export function RangoDeImporte({ rango, onCambio }: { rango: Rango; onCambio: (r
 
   const mover = (i: number, posicion: number) => {
     const { importe_min, importe_max } = rango;
-    const nuevo = { importe_min, importe_max, [PULGARES[i].campo]: importeEnPosicion(posicion) };
+    const { campo } = PULGARES[i];
+    const nuevo = { importe_min, importe_max, [campo]: importeEnPosicion(posicion, campo) };
     if ((nuevo.importe_min ?? 0) < (nuevo.importe_max ?? Infinity)) onCambio(nuevo);
   };
 

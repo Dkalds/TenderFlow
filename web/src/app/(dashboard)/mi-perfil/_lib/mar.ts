@@ -24,12 +24,13 @@ export function posicionDeImporte(importe: number): number {
   return Math.min(100, Math.max(0, Math.log10(importe / MINIMO) * 20));
 }
 
-/** El importe de paso más cercano a una posición del eje; los extremos no son un límite (`null`). */
-export function importeEnPosicion(posicion: number): number | null {
-  const paso = PASOS_IMPORTE.reduce((mejor, otro) =>
+/** El importe de paso más cercano a una posición del eje. En su extremo, ese tope no limita nada (`null`). */
+export function importeEnPosicion(posicion: number, tope: "importe_min" | "importe_max"): number | null {
+  const [sinLimite, ajeno] = tope === "importe_min" ? [MINIMO, MAXIMO] : [MAXIMO, MINIMO];
+  const paso = PASOS_IMPORTE.filter((p) => p !== ajeno).reduce((mejor, otro) =>
     Math.abs(posicionDeImporte(otro) - posicion) < Math.abs(posicionDeImporte(mejor) - posicion) ? otro : mejor,
   );
-  return paso === MINIMO || paso === MAXIMO ? null : paso;
+  return paso === sinLimite ? null : paso;
 }
 
 /** El paso siguiente o el anterior a una posición, para mover el deslizador con el teclado. */

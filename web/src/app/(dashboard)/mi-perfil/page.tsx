@@ -5,8 +5,8 @@
  * los ajustes de la persona: los de la organización están en Equipo.
  *
  * El formulario de «Qué busco» vive aquí y no en su vista: cambiar de pestaña no
- * lo pierde, y «Guardar» sigue a la vista desde cualquiera. Avisos y Mi cuenta
- * no tienen botón propio porque cada cambio se guarda al hacerlo.
+ * lo pierde, y «Guardar» sigue a la vista desde cualquiera. En Avisos y en Mi
+ * cuenta cada cosa se guarda en su sitio.
  *
  * El esqueleto va **dentro** de `SpaceShell` y es el mismo que pinta el
  * `loading.tsx` de la ruta: con él fuera, la cabecera del espacio aparecía, se
@@ -40,11 +40,10 @@ const CuentaView = dynamic(() => import("./_components/cuenta/cuenta-view"), {
   loading: () => <VistaMarcoEsqueleto />,
 });
 
-function QueBusco({ perfil }: { perfil: Perfil }) {
-  const [enBlanco, setEnBlanco] = useState(false);
+function QueBusco({ perfil, enBlanco, onEnBlanco }: { perfil: Perfil; enBlanco: boolean; onEnBlanco: () => void }) {
   const { data } = perfil;
   // Manda lo guardado y no lo que hay en pantalla: escribir la primera palabra no cambia de vista.
-  const primeraVez = !enBlanco && !data?.afinidad_keywords?.length && !data?.cpvs?.length;
+  const primeraVez = !enBlanco && !perfil.hasProfile && !perfil.inherited;
   const previa = useVistaPrevia(cuerpoDePerfil(perfil.valores, perfil.organizationId), {
     enabled: data !== undefined && perfil.weightsValid && !primeraVez,
   });
@@ -64,7 +63,7 @@ function QueBusco({ perfil }: { perfil: Perfil }) {
       </div>
     );
   }
-  if (primeraVez) return <PrimeraVez perfil={perfil} onEnBlanco={() => setEnBlanco(true)} />;
+  if (primeraVez) return <PrimeraVez perfil={perfil} onEnBlanco={onEnBlanco} />;
   return <QueBuscoView perfil={perfil} previa={previa} />;
 }
 
@@ -89,6 +88,8 @@ function Acciones({ perfil }: { perfil: Perfil }) {
 
 export default function MiPerfilPage() {
   const perfil = usePerfilScoring();
+  // Aquí por lo mismo que el formulario: al volver de otra pestaña se sigue donde se estaba.
+  const [enBlanco, setEnBlanco] = useState(false);
   const { view, setView } = useSpaceView(SPACE);
   const fusionada = FUSIONADAS.get(useSearchParams().get("vista") ?? "");
   const vista = fusionada?.en ?? view;
@@ -102,7 +103,7 @@ export default function MiPerfilPage() {
       marco
     >
       <AvisoCambiosSinGuardar activo={perfil.dirty} />
-      {vista === "que-busco" && <QueBusco perfil={perfil} />}
+      {vista === "que-busco" && <QueBusco perfil={perfil} enBlanco={enBlanco} onEnBlanco={() => setEnBlanco(true)} />}
       {vista === "avisos" && <AvisosView />}
       {vista === "cuenta" && <CuentaView ancla={fusionada?.ancla} />}
     </SpaceShell>

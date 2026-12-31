@@ -26,6 +26,7 @@ export function Opciones<T extends string>({
       {opciones.map((opcion) => (
         <label
           key={opcion.valor}
+          id={`${nombre}${opcion.valor}`}
           className={cn(
             "text-tf-body has-focus-visible:ring-ring relative flex cursor-pointer items-center transition-colors has-focus-visible:ring-2",
             claseOpcion(opcion.valor === valor),
@@ -33,16 +34,15 @@ export function Opciones<T extends string>({
         >
           <input
             type="radio"
+            aria-labelledby={`${nombre}${opcion.valor}`}
             name={nombre}
             value={opcion.valor}
             checked={opcion.valor === valor}
             onChange={() => onElegir(opcion.valor)}
-            aria-label={opcion.texto}
             className="sr-only"
           />
           {opcion.antes}
-          {opcion.texto}
-          {opcion.despues}
+          {opcion.texto} {opcion.despues}
         </label>
       ))}
     </div>

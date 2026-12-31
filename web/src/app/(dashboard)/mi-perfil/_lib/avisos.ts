@@ -198,8 +198,12 @@ export interface Marca extends Sitio {
   texto: string;
 }
 
+/** Si el plazo cae en la pausa y hay quien la releve. */
+const loRecibeElRelevo = (repaso: Repaso, dia: string, pausa: number, relevo: string | null) =>
+  relevo !== null && diasDesde(repaso.hoy, dia) < pausa;
+
 /** Los avisos, apilados por día a cada lado de la superficie, y los plazos sobre ella. */
-export function marcasDe(repaso: Repaso): Marca[] {
+export function marcasDe(repaso: Repaso, pausa = 0, relevo: string | null = null): Marca[] {
   const puestos = new Map<string, number>();
   const avisos = (repaso.avisos ?? []).map((aviso) => {
     const clase = aviso.salida === "al_momento" ? "momento" : "espera";
@@ -217,13 +221,13 @@ export function marcasDe(repaso: Repaso): Marca[] {
       clase,
       x: xDeDia(diasDesde(repaso.hoy, aviso.dia)),
       y: clase === "momento" ? SUPERFICIE_Y - subida * puesto : SUPERFICIE_Y + 6 + bajada * puesto,
-      texto: `${aviso.organo_contratacion ?? aviso.titulo ?? aviso.id_externo}, ${Math.round(aviso.score)} puntos`,
+      texto: `${aviso.organo_contratacion ?? aviso.titulo ?? aviso.id_externo}, ${Math.round(aviso.score)} puntos, el ${formatDia(aviso.dia, DIA_Y_MES)}`,
     })),
     ...(repaso.plazos ?? []).map((plazo) => ({
       clase: "plazo" as const,
       x: xDeDia(diasDesde(repaso.hoy, plazo.dia)),
       y: SUPERFICIE_Y,
-      texto: `${plazo.organo_contratacion ?? plazo.titulo ?? plazo.id_externo}, plazo el ${formatDia(plazo.dia, DIA_Y_MES)}`,
+      texto: `${plazo.organo_contratacion ?? plazo.titulo ?? plazo.id_externo}, plazo el ${formatDia(plazo.dia, DIA_Y_MES)}${loRecibeElRelevo(repaso, plazo.dia, pausa, relevo) ? `, para ${relevo}` : ""}`,
     })),
   ];
 }
@@ -247,7 +251,7 @@ export function rotulosDePlazos(repaso: Repaso, pausa: number, relevo: string | 
   const hasta = [-Infinity, -Infinity];
   return [...porDia].map(([dia, plazos]) => {
     const d = diasDesde(repaso.hoy, dia);
-    const cuando = relevo && d < pausa ? `para ${relevo}` : formatDia(dia, DIA_Y_MES);
+    const cuando = loRecibeElRelevo(repaso, dia, pausa, relevo) ? `para ${relevo}` : formatDia(dia, DIA_Y_MES);
     const [unico] = plazos;
     const fila = hasta[0] <= d ? 0 : hasta[1] <= d ? 1 : null;
     if (fila !== null) hasta[fila] = d + ANCHO_ROTULO;

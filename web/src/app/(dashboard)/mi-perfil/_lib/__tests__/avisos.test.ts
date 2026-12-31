@@ -118,12 +118,14 @@ describe("lo nuevo que es para ti", () => {
 describe("el dibujo", () => {
   it("pone encima lo que interrumpe, debajo lo que espera, y cada uno en su día", () => {
     const [momento, espera, otra, plazo] = marcasDe(REPASO);
-    expect(momento).toMatchObject({ clase: "momento", x: xDeDia(-1), texto: "Ayuntamiento de Bilbao, 87 puntos" });
+    expect(momento).toMatchObject({ clase: "momento", x: xDeDia(-1) });
+    // El dibujo dice el día con su sitio; la lista que lo sustituye, con palabras.
+    expect(momento.texto).toBe("Ayuntamiento de Bilbao, 87 puntos, el 30 de diciembre");
     expect(momento.y).toBeLessThan(SUPERFICIE_Y);
     expect(espera.y).toBeGreaterThan(SUPERFICIE_Y);
     expect(otra.y).toBeGreaterThan(espera.y);
     // Sin órgano publicado, el título.
-    expect(otra.texto).toBe("Migración del portal, 58 puntos");
+    expect(otra.texto).toMatch(/^Migración del portal, 58 puntos/);
     expect(plazo).toMatchObject({ clase: "plazo", x: xDeDia(8) });
   });
 
@@ -136,6 +138,8 @@ describe("el dibujo", () => {
   it("dice a quién le llega un plazo que cae en la pausa", () => {
     expect(rotulosDePlazos(REPASO, 14, "Marta")[0].detalle).toContain("Marta");
     expect(rotulosDePlazos(REPASO, 0, "Marta")[0].detalle).not.toContain("Marta");
+    expect(marcasDe(REPASO, 14, "Marta").at(-1)?.texto).toMatch(/plazo el 8 de enero, para Marta$/);
+    expect(marcasDe(REPASO, 0, "Marta").at(-1)?.texto).not.toContain("Marta");
   });
 
   it("la superficie se queda quieta mientras dura la pausa", () => {

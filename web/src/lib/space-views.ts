@@ -181,7 +181,7 @@ export const ESPACIOS_ABSORBIDOS: readonly EspacioAbsorbido[] = [
   { slug: "empresas", en: "competencia", vistas: { maestro: "empresas", revision: "revision" } },
   { slug: "cuentas", en: "organos", vistas: { mercado: "todos" } },
   // Las demás de Ajustes son hoy secciones de «Mi cuenta», donde ya lleva su ruta.
-  { slug: "ajustes", en: "mi-perfil", vistas: { notificaciones: "avisos" } },
+  { slug: "ajustes", en: "mi-perfil", vistas: { notificaciones: "avisos", privacidad: "privacidad" } },
 ];
 
 /**

@@ -18,6 +18,7 @@ const TEXTOS = {
   accion: "Añadir o quitar",
   vacio: "ninguna",
 };
+const SIN_CALCULAR = { ...TEXTOS, vacio: "sin calcular" };
 
 /** El mapa la llama de otra forma que los datos (`shared/geo.py`). */
 const comoEnLosDatos = (ccaa: string) => (ccaa === "Islas Baleares" ? "Baleares" : ccaa);
@@ -29,7 +30,7 @@ export function Donde({ perfil, previa }: { perfil: Perfil; previa: ScoringPrevi
   const datos = useMemo(() => {
     const conAlguna = (comunidades ?? []).map((c) => ({ ccaa: c.ccaa, value: c.para_ti }));
     // Las elegidas sin ninguna para ti salen con su cero: que se vea que están puestas.
-    const vacias = ccaa.filter((nombre) => !conAlguna.some((c) => c.ccaa === nombre));
+    const vacias = comunidades ? ccaa.filter((nombre) => !conAlguna.some((c) => c.ccaa === nombre)) : [];
     return [...conAlguna, ...vacias.map((nombre) => ({ ccaa: nombre, value: 0 }))];
   }, [comunidades, ccaa]);
 
@@ -53,7 +54,7 @@ export function Donde({ perfil, previa }: { perfil: Perfil; previa: ScoringPrevi
           data={datos}
           metric="Para ti"
           activas={new Set(ccaa)}
-          textos={TEXTOS}
+          textos={previa ? TEXTOS : SIN_CALCULAR}
           onCcaaClick={(nombre) => perfil.alternarCcaa(comoEnLosDatos(nombre))}
         />
       </div>

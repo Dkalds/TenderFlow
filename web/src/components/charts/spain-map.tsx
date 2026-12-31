@@ -14,7 +14,7 @@ interface CcaaData {
 interface SpainMapProps {
   data: CcaaData[];
   metric?: string;
-  /** Comunidades del ámbito, con el nombre que llevan en `data`. */
+  /** Comunidades del ámbito, con cualquiera de sus grafías. */
   activas?: ReadonlySet<string>;
   onCcaaClick?: (ccaa: string) => void;
   textos?: typeof TEXTOS_FILTRO;
@@ -51,6 +51,7 @@ export const SpainMap = React.memo(function SpainMap({
     }
     return { valores, enDato };
   }, [data]);
+  const enAmbito = new Set([...(activas ?? [])].map(nombreEnMapa));
 
   const centro = senalada ? CENTROS.get(senalada) : undefined;
   const valorSenalado = senalada ? valores.get(senalada) : undefined;
@@ -85,7 +86,7 @@ export const SpainMap = React.memo(function SpainMap({
             }
             const original = enDato.get(nombre) ?? nombre;
             const filtrar = () => onCcaaClick(original);
-            const activa = activas?.has(original) ?? false;
+            const activa = enAmbito.has(nombre);
             return (
               <g
                 key={nombre}

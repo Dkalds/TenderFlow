@@ -231,7 +231,8 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Orilla** (`orilla`): el agua clara sobre el marco. En el Resumen, lo que flota en
   su mapa (los días y las licitaciones); en Oportunidades, el filo de luz del río; en
   las dos, la segunda línea del titular cuando nada espera por ti. En Mi perfil, la
-  superficie del agua y las licitaciones que no son calientes.
+  superficie del agua y las licitaciones que no son para ti; las que sí, y no son
+  calientes, van en `rail-foreground`.
 
 ### Cumbre y estratos (Dirección)
 

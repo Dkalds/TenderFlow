@@ -69,7 +69,7 @@ function Casillas({
             <li key={valor} className="max-w-full">
               <label
                 className={cn(
-                  "text-tf-body has-focus-visible:ring-ring flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2.5 transition-colors has-focus-visible:ring-1",
+                  "text-tf-body has-focus-visible:ring-ring relative flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2.5 transition-colors has-focus-visible:ring-1",
                   marcada
                     ? "border-primary-line bg-primary-selected font-medium"
                     : "border-border text-muted-foreground hover:text-foreground",
@@ -77,7 +77,7 @@ function Casillas({
               >
                 <input
                   type="checkbox"
-                  aria-label={texto}
+                  aria-label={`${texto} ${formatNumber(contratos)} ${contratos === 1 ? "contrato" : "contratos"}`}
                   checked={marcada}
                   onChange={() => onCambio(marcada ? marcadas.filter((m) => m !== valor) : [...marcadas, valor])}
                   className="accent-primary h-4 w-4 flex-none outline-none"
@@ -104,9 +104,10 @@ export function PrimeraVez({ perfil, onEnBlanco }: { perfil: Perfil; onEnBlanco:
   const conContratos = propuesta && propuesta.contratos > 0 ? propuesta : null;
   const marcas = tocadas ?? (conContratos ? marcasDe(conContratos) : SIN_MARCAR);
   const cambiar = (cambios: Partial<Marcas>) => setTocadas({ ...marcas, ...cambios });
-  const previa = useVistaPrevia(cuerpoDePerfil({ ...perfil.valores, ...marcas }, perfil.organizationId), {
+  const vistaPrevia = useVistaPrevia(cuerpoDePerfil({ ...perfil.valores, ...marcas }, perfil.organizationId), {
     enabled: true,
-  }).data;
+  });
+  const previa = vistaPrevia.data;
 
   const guardando = perfil.saveMut.isPending;
   const enBlanco: ReactNode = (
@@ -161,13 +162,23 @@ export function PrimeraVez({ perfil, onEnBlanco }: { perfil: Perfil; onEnBlanco:
             }}
           />
         </div>
-        <Mar previa={previa} rango={marcas} elegida={null} onElegir={() => {}} />
+        <Mar previa={previa} rango={marcas} />
         <div className="px-4 pt-1 pb-8 md:px-7">
           <RangoDeImporte rango={marcas} onCambio={cambiar} />
         </div>
       </div>
 
       <div className="space-y-3 px-4 py-4 md:px-6">
+        {vistaPrevia.error && (
+          <Panel>
+            <PanelError
+              variant="inline"
+              title="No se pudo calcular qué es para ti"
+              error={vistaPrevia.error}
+              onRetry={vistaPrevia.refetch}
+            />
+          </Panel>
+        )}
         {error ? (
           <Panel>
             <PanelError

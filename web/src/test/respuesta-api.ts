@@ -76,13 +76,20 @@ export function escrituras(fetchMock: Mock<typeof fetch>) {
     .map((call) => [callMethod(call), callUrl(call), call[1]?.body && JSON.parse(String(call[1].body))]);
 }
 
+export type Contestacion = [status: number, cuerpo?: unknown];
+
 /**
  * Dobla `fetch` con `[estado, cuerpo]` por «MÉTODO ruta», sin la query, y 404 a
- * lo demás. `respuestas` se puede cambiar después de montar y `llamadas` devuelve
- * lo que se envió a una clave.
+ * lo demás; una función lo decide con el cuerpo que le llega. `respuestas` se puede
+ * cambiar después de montar y `llamadas` devuelve lo que se envió a una clave.
  */
-export function apiDoble(respuestas: Record<string, [status: number, cuerpo?: unknown]>) {
-  const fetchMock = servir((url, metodo) => respuesta(...(respuestas[`${metodo} ${url.split("?")[0]}`] ?? [404, {}])));
+export function apiDoble(respuestas: Record<string, Contestacion | ((cuerpo: unknown) => Contestacion)>) {
+  const fetchMock = servir((url, metodo, init) => {
+    const contesta = respuestas[`${metodo} ${url.split("?")[0]}`] ?? [404, {}];
+    return respuesta(
+      ...(typeof contesta === "function" ? contesta(init?.body && JSON.parse(String(init.body))) : contesta),
+    );
+  });
   const llamadas = (clave: string) =>
     fetchMock.mock.calls
       .filter((call) => `${callMethod(call)} ${callUrl(call).split("?")[0]}` === clave)

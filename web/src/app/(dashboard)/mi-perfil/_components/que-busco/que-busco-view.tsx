@@ -33,14 +33,26 @@ import { Primeras } from "./primeras";
 export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: VistaPrevia }) {
   const [elegida, setElegida] = useState<string | null>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
-  const avisarme = useAvisarme();
+  /** Desde dónde se abrió la ficha: ahí vuelve el foco al cerrarla. */
+  const abridor = useRef<Element | null>(null);
+  const { avisadas, avisarme } = useAvisarme();
   const { valores, data } = perfil;
   const cifras = previa.data;
 
   const elegir = (licitacionId: string) => {
+    const { activeElement } = document;
+    abridor.current = activeElement === document.body ? null : activeElement;
     setElegida(licitacionId);
     const reducido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     cuerpo.current?.scrollTo({ top: 0, behavior: reducido ? "auto" : "smooth" });
+  };
+
+  const cerrar = () => {
+    setElegida(null);
+    // Un resultado del buscador ya no está, y a un punto del mar no se llega con el teclado: al principio de la vista.
+    const vuelta = abridor.current?.isConnected ? (abridor.current as HTMLElement) : cuerpo.current;
+    abridor.current = null;
+    vuelta?.focus({ preventScroll: true });
   };
 
   const arreglar = ({ campo, valor }: Arreglo) => {
@@ -50,7 +62,8 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
       case "cpv":
         return perfil.anadirIntereses({ cpvs: [String(valor)] });
       case "ccaa":
-        return perfil.alternarCcaa(String(valor));
+        // La ficha tarda un instante en saber que ya está puesta: alternarla otra vez la quitaría.
+        return valores.ccaa.includes(String(valor)) ? undefined : perfil.alternarCcaa(String(valor));
       case "excluida":
         return perfil.volverAVer(String(valor));
       default:
@@ -61,11 +74,11 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
   const afinar = (h: Hallazgo) => {
     if (h.codigo === "palabra_amplia") perfil.quitarPalabra(h.termino);
     else if (h.codigo === "importe_max_corto") perfil.cambiar({ importe_max: h.subir_a ?? null });
-    else avisarme.mutate(h.termino);
+    else avisarme(h.termino);
   };
 
   return (
-    <div ref={cuerpo} className="h-full overflow-y-auto">
+    <div ref={cuerpo} tabIndex={-1} className="h-full overflow-y-auto outline-none">
       <div className="relative">
         <div className={MARCO}>
           <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 px-4 pt-5 pb-6 md:px-7">
@@ -90,12 +103,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
         </div>
         {elegida && (
           <div className="max-md:bg-rail max-md:p-4">
-            <Ficha
-              licitacionId={elegida}
-              cuerpo={previa.cuerpo}
-              onArreglar={arreglar}
-              onCerrar={() => setElegida(null)}
-            />
+            <Ficha licitacionId={elegida} cuerpo={previa.cuerpo} onArreglar={arreglar} onCerrar={cerrar} />
           </div>
         )}
       </div>
@@ -108,7 +116,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
           <PanelError
             title="No se pudo actualizar tu perfil"
             error={perfil.errorDeCarga}
-            message="Lo que ves puede no ser lo último que guardaste. Al reintentar se carga lo guardado, y los cambios sin guardar pueden perderse."
+            message="Lo que ves puede no ser lo último que guardaste. Al reintentar se carga, y tus cambios sin guardar siguen aquí."
             onRetry={perfil.reintentarCarga}
           />
         )}
@@ -119,12 +127,7 @@ export function QueBuscoView({ perfil, previa }: { perfil: Perfil; previa: Vista
           </Aviso>
         )}
         {cifras && (
-          <Chequeo
-            hallazgos={cifras.chequeo ?? []}
-            paraTi={cifras.para_ti}
-            avisando={avisarme.isPending ? avisarme.variables : null}
-            onArreglar={afinar}
-          />
+          <Chequeo hallazgos={cifras.chequeo ?? []} paraTi={cifras.para_ti} avisadas={avisadas} onArreglar={afinar} />
         )}
         <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)_23rem]">
           <div className="min-w-0 space-y-3">

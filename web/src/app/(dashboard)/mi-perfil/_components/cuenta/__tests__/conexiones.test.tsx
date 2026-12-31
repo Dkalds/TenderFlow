@@ -156,6 +156,12 @@ describe("Conectar el asistente propio", () => {
     expect(screen.queryByText(/asistente/)).not.toBeInTheDocument();
   });
 
+  it("mientras lo pregunta reserva su sitio en la lista", async () => {
+    const { container } = montar();
+    expect(container.querySelectorAll("li[aria-busy=true]")).toHaveLength(1);
+    await waitFor(() => expect(container.querySelector("li[aria-busy=true]")).toBeNull());
+  });
+
   it.each([
     ["other_provider", /entra con otro proveedor/],
     ["no_google_access", /no tiene concedido ese acceso/],

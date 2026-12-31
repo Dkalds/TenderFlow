@@ -299,9 +299,10 @@ misma banda de pino: una frase que dice cómo está todo, dos o tres cifras y un
   y Mi cuenta. Ajustes desaparece del menú y sus direcciones, también las de los correos
   ya enviados, redirigen por `ESPACIOS_ABSORBIDOS`.
   - Qué busco se guarda con un botón, porque se prueba antes de decidir y el mar enseña
-    el efecto. Avisos y Mi cuenta se guardan al tocar.
+    el efecto. Avisos se guarda al tocar, y Mi cuenta, cada cosa en su sitio.
   - Cada aviso tiene una sola elección, dónde lo ves (al momento, en el resumen, solo en
-    la app o nada), y no un interruptor por canal.
+    la app o nada), y no un interruptor por canal. Los del perfil van juntos y solo
+    eligen qué llega al momento: el resto espera al resumen, o en la app si no lo hay.
   - «Para ti» es lo que tiene una palabra o un CPV del perfil, cae en su zona y en su
     rango y no lleva nada de lo que apartaste. Es un filtro, no una puntuación: la misma
     regla decide los avisos y el botón «Para ti» del Radar (`services/analytics/para_ti.py`).

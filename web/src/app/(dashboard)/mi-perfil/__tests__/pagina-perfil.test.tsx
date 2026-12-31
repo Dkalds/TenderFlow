@@ -15,9 +15,11 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/analytics")>()),
   registrarEvento: vi.fn(),
 }));
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: { user_id: "1" } }) }));
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 7,
+  useOrganizationMembers: () => ({ data: [] }),
   useOrganizations: () => ({ data: [{ id: 7, name: "Equipo", role: "member" }] }),
 }));
 
@@ -29,6 +31,7 @@ import { conProveedores } from "@/test/proveedores";
 import { apiDoble } from "@/test/respuesta-api";
 import { RETRASO_VISTA_PREVIA_MS } from "../_hooks/use-vista-previa";
 import MiPerfilPage from "../page";
+import { perfilEnServidor } from "./perfil-en-servidor";
 
 const PERFIL = "/api/v1/me/profile";
 const PREVIA_RUTA = `POST ${PERFIL}/preview`;
@@ -138,8 +141,7 @@ beforeEach(() => {
   window.localStorage.clear();
   Element.prototype.scrollTo ??= () => {};
   api = apiDoble({
-    [`GET ${PERFIL}`]: [200, PERFIL_PROPIO],
-    [`PUT ${PERFIL}`]: [200, PERFIL_PROPIO],
+    ...perfilEnServidor(PERFIL_PROPIO),
     [`DELETE ${PERFIL}`]: [204],
     [PREVIA_RUTA]: [200, PREVIA],
     [`POST ${PERFIL}/encaje`]: [200, ENCAJE],
@@ -283,11 +285,39 @@ describe("el chequeo", () => {
       keyword: "abap",
       organization_id: 7,
     });
+    // Aunque el chequeo tarde en enterarse, no se crea otra igual.
+    expect(boton(/^Avisarme/)).toBeDisabled();
+  });
+
+  it("si el aviso no se pudo crear, se puede volver a pedir", async () => {
+    api.respuestas[PREVIA_RUTA] = [
+      200,
+      { ...PREVIA, chequeo: [{ codigo: "palabra_sin_abiertas", termino: "abap", cuenta: 4 }] },
+    ];
+    api.respuestas["POST /api/v1/watchlist/rules"] = [500, {}];
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: /^Avisarme/ }, { timeout: 3000 }));
+    await waitFor(() => expect(api.llamadas("POST /api/v1/watchlist/rules")).toHaveLength(1));
+    await waitFor(() => expect(boton(/^Avisarme/)).toBeEnabled());
+  });
+});
+
+describe("dónde", () => {
+  const galicia = () => screen.getByRole("button", { name: /^Galicia: / });
+
+  it("mientras no se sabe cuántas hay, la elegida está puesta y no dice que no hay ninguna", async () => {
+    api.respuestas[`GET ${PERFIL}`] = [200, { ...PERFIL_PROPIO, ccaa: ["Galicia", "Baleares"] }];
+    api.respuestas[PREVIA_RUTA] = [500, {}];
+    montar();
+    await screen.findByText("No se pudo calcular qué es para ti", {}, { timeout: 3000 });
+    expect(galicia()).toHaveAttribute("aria-pressed", "true");
+    expect(galicia()).toHaveAccessibleName(/sin calcular/);
+    expect(screen.getByRole("button", { name: /Baleares: / })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
 describe("¿echas en falta alguna?", () => {
-  it("dice por qué no te llega y el cambio que la trae", async () => {
+  async function buscarEnaire() {
     api.respuestas["GET /api/v1/licitaciones"] = [
       200,
       { items: [{ id_externo: "L9", titulo: "Plataforma de nómina", organo_contratacion: "ENAIRE" }], total: 1 },
@@ -296,8 +326,35 @@ describe("¿echas en falta alguna?", () => {
     await cargado();
     fireEvent.change(screen.getByLabelText("¿Echas en falta alguna?"), { target: { value: "enaire" } });
     fireEvent.click(await screen.findByRole("button", { name: /ENAIRE/ }));
+    return screen.findByRole("dialog", { name: "Por qué es para ti o no" });
+  }
 
+  it("pulsar dos veces en trabajar en su comunidad no la quita", async () => {
+    api.respuestas[`POST ${PERFIL}/encaje`] = [
+      200,
+      { ...ENCAJE, encaje: "zona", arreglo: { campo: "ccaa", valor: "Galicia" } },
+    ];
+    const ficha = await buscarEnaire();
+    const arreglar = await within(ficha).findByRole("button", { name: "Añadirla" });
+    fireEvent.click(arreglar);
+    fireEvent.click(arreglar);
+    expect(screen.getByRole("button", { name: /^Galicia: / })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("al cerrar la ficha, el foco vuelve a la fila que la abrió", async () => {
+    montar();
+    await cargado();
+    const fila = boton(/Ayuntamiento de Vigo/);
+    fila.focus();
+    fireEvent.click(fila);
     const ficha = await screen.findByRole("dialog", { name: "Por qué es para ti o no" });
+    expect(ficha).toHaveFocus();
+    fireEvent.keyDown(ficha, { key: "Escape" });
+    expect(fila).toHaveFocus();
+  });
+
+  it("dice por qué no te llega y el cambio que la trae", async () => {
+    const ficha = await buscarEnaire();
     expect(await within(ficha).findByText("Encaja por sap, pero pasa de tu máximo.")).toBeInTheDocument();
     expect(ficha).toHaveFocus();
     // Se pregunta con el perfil que hay en pantalla.
@@ -310,6 +367,8 @@ describe("¿echas en falta alguna?", () => {
 
     fireEvent.keyDown(ficha, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // El resultado que la abrió ya no está: el foco no se cae al documento.
+    expect(document.body).not.toHaveFocus();
   });
 });
 
@@ -452,7 +511,7 @@ describe("la primera vez", () => {
   };
 
   beforeEach(() => {
-    api.respuestas[`GET ${PERFIL}`] = [200, { inherited: false, visibility: "private" }];
+    Object.assign(api.respuestas, perfilEnServidor({ inherited: false, visibility: "private" }));
     api.respuestas["GET /api/v1/empresas"] = [200, { items: [EMPRESA] }];
   });
   async function elegirEmpresa() {
@@ -463,12 +522,12 @@ describe("la primera vez", () => {
 
   it("lo que ha ganado tu empresa propone el perfil, y se guarda lo que dejas marcado", async () => {
     await elegirEmpresa();
-    expect(await screen.findByRole("checkbox", { name: "sap" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "formación" })).not.toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: "sap 21 contratos" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^formación/ })).not.toBeChecked();
     expect(await screen.findByText(/Lo dicen tus 38 contratos/, {}, { timeout: 3000 })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "formación" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Galicia" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^formación/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Galicia/ }));
     expect(guardados()).toHaveLength(0);
     fireEvent.click(boton("Usar este perfil"));
     await waitFor(() => expect(guardados()).toHaveLength(1));
@@ -480,6 +539,33 @@ describe("la primera vez", () => {
       importe_max: 2_000_000,
       weights: null,
     });
+    // Ya no es la primera vez: sigue en «Qué busco», con lo que ha marcado.
+    expect(await screen.findByRole("button", { name: "Quitar formación" })).toBeInTheDocument();
+    expect(guardar()).not.toBeInTheDocument();
+  });
+
+  it("si no se puede calcular lo que hay para ti, lo dice y se reintenta", async () => {
+    api.respuestas[PREVIA_RUTA] = [500, {}];
+    montar();
+    expect(await screen.findByText("No se pudo calcular qué es para ti", {}, { timeout: 3000 })).toBeInTheDocument();
+    api.respuestas[PREVIA_RUTA] = [200, PREVIA];
+    fireEvent.click(boton("Reintentar"));
+    expect(await screen.findByText(/Hoy hay 583 abiertas/)).toBeInTheDocument();
+  });
+
+  it("quien empieza en blanco y mira otra pestaña vuelve donde estaba", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Empezar en blanco" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Avisos" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Qué busco" }));
+    expect(await screen.findByLabelText("Añade una palabra o un CPV")).toBeInTheDocument();
+  });
+
+  it("un perfil guardado sin palabras no es la primera vez", async () => {
+    api.respuestas[`GET ${PERFIL}`] = [200, { ...PERFIL_PROPIO, afinidad_keywords: [], cpvs: [] }];
+    montar();
+    expect(await screen.findByLabelText("Añade una palabra o un CPV")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Tu empresa o su NIF")).not.toBeInTheDocument();
   });
 
   it("si la empresa no ha ganado nada lo dice y deja empezar en blanco", async () => {

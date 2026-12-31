@@ -58,6 +58,9 @@ test("el perfil guarda una palabra y un peso, los conserva al recargar, filtra e
   const { organo_anula_frecuente: _penalizacion, ...dimensiones } = cuerpo.weights;
   expect(Object.values(dimensiones).reduce((suma, peso) => suma + peso, 0)).toBe(100);
   await expect(guardar).toHaveCount(0);
+  // Lo guardado se queda en pantalla, sin recargar.
+  await expect(chip).toBeVisible();
+  await expect(importe).toContainText(importeNuevo);
 
   // ── Sigue ahí al recargar ────────────────────────────────────────────────
   await page.reload();

@@ -14,6 +14,7 @@ vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
 }));
 
+import { perfilEnServidor } from "../../__tests__/perfil-en-servidor";
 import { hydrateWeights } from "../../_lib/pesos";
 import { cuerpoDePerfil, PERFIL_VACIO, usePerfilScoring } from "../use-perfil-scoring";
 
@@ -33,9 +34,8 @@ const PERFIL: Schemas["UserProfileOut"] = {
 };
 let api: ReturnType<typeof apiDoble>;
 
-/** El GET y el PUT contestan con el perfil, como la API. */
 function montar(perfil: object = PERFIL) {
-  api = apiDoble({ [`GET ${RUTA}`]: [200, perfil], [`PUT ${RUTA}`]: [200, perfil] });
+  api = apiDoble(perfilEnServidor(perfil));
   return renderHook(() => usePerfilScoring(), { wrapper: conProveedores() });
 }
 async function montarCargado() {
@@ -149,11 +149,68 @@ describe("usePerfilScoring", () => {
       organization_id: 5,
     });
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.saveMut.isSuccess).toBe(true));
     const [, { action }] = toast.success.mock.calls[0];
     act(() => action.onClick());
     await waitFor(() => expect(guardados()).toHaveLength(2));
     expect(guardados()[1]).toMatchObject({ afinidad_keywords: ["sap"] });
+    await waitFor(() => expect(result.current.saveMut.isSuccess).toBe(true));
+    expect(result.current).toMatchObject({ dirty: false, valores: { afinidad_keywords: ["sap"] } });
+  });
+
+  it("lo guardado se queda en pantalla, y ya no hay nada que guardar", async () => {
+    const { result } = await montarCargado();
+    act(() => result.current.anadirIntereses({ palabras: ["abap"] }));
+    act(() => result.current.cambiar({ importe_max: 5e6 }));
+    act(() => result.current.guardar());
+
+    await waitFor(() => expect(result.current.saveMut.isSuccess).toBe(true));
+    expect(result.current.data?.afinidad_keywords).toEqual(["sap", "abap"]);
+    expect(result.current).toMatchObject({
+      dirty: false,
+      hasProfile: true,
+      valores: { afinidad_keywords: ["sap", "abap"], excluidas: ["licencias"], importe_max: 5e6 },
+    });
+  });
+
+  it("lo que se cambia mientras se guarda sigue ahí, y sin guardar", async () => {
+    const { result } = await montarCargado();
+    act(() => result.current.guardarCon({ afinidad_keywords: ["sap", "abap"] }));
+    // Antes de que conteste el servidor.
+    act(() => result.current.quitarPalabra("sap"));
+    act(() => result.current.alternarCcaa("Asturias"));
+
+    await waitFor(() => expect(result.current.saveMut.isSuccess).toBe(true));
+    expect(result.current).toMatchObject({
+      dirty: true,
+      valores: { afinidad_keywords: ["abap"], ccaa: ["Galicia", "Asturias"] },
+    });
+    act(() => result.current.descartar());
+    expect(result.current).toMatchObject({
+      dirty: false,
+      valores: { afinidad_keywords: ["sap", "abap"], ccaa: ["Galicia"] },
+    });
+  });
+
+  it("volver a cargarlo trae lo de otra pestaña sin llevarse lo que se está cambiando", async () => {
+    const { result } = await montarCargado();
+    act(() => result.current.quitarPalabra("sap"));
+    api.respuestas[`GET ${RUTA}`] = [200, { ...PERFIL, afinidad_keywords: ["abap"], cpvs: ["48000000"] }];
+    act(() => result.current.reintentarCarga());
+
+    await waitFor(() => expect(result.current.valores.cpvs).toEqual(["48000000"]));
+    expect(result.current).toMatchObject({ dirty: true, valores: { afinidad_keywords: [] } });
+  });
+
+  it("al cambiar de organización se ve su perfil, no lo que se estaba cambiando en la otra", async () => {
+    const { result, rerender } = await montarCargado();
+    act(() => result.current.anadirIntereses({ palabras: ["abap"] }));
+    api.respuestas[`GET ${RUTA}`] = [200, { ...PERFIL, afinidad_keywords: ["oracle"] }];
+    organizacion.actual = 6;
+    rerender();
+
+    await waitFor(() => expect(result.current.valores.afinidad_keywords).toEqual(["oracle"]));
+    expect(result.current.dirty).toBe(false);
   });
 
   it("guardar la primera vez no ofrece deshacer: no había nada", async () => {

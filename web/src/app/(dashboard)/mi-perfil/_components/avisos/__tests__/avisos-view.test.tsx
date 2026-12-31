@@ -72,6 +72,15 @@ describe("lo que te habría llegado", () => {
     montar();
     expect(await screen.findByText("No se pudo repasar lo que te habría llegado")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Lo demás" })).toBeInTheDocument();
+    // Sin repaso no se cuenta qué habría llegado.
+    expect(screen.queryByText(/te habría llegado de tu perfil/)).not.toBeInTheDocument();
+  });
+
+  it("si no ha salido ninguna, lleva a donde se decide cuáles son", async () => {
+    const vacio = { total: 0, al_momento: 0, en_resumen: 0, solo_en_la_app: 0, correos: 0, calientes: 0, avisos: [] };
+    api.respuestas[`GET ${RUTA}/repaso`] = [200, { ...respuestaDeContrato(`${RUTA}/repaso`), ...vacio }];
+    montar();
+    expect(await screen.findByRole("link", { name: "Qué busco" })).toHaveAttribute("href", "/mi-perfil");
   });
 });
 
@@ -79,7 +88,8 @@ describe("lo nuevo que es para ti", () => {
   it("guarda solo el correo que cambia", async () => {
     montar();
     const lo = await tarjeta("Lo nuevo que es para ti");
-    expect(lo.getByRole("radio", { name: /Solo las calientes/ })).toBeChecked();
+    // Con cuántas habrían sido.
+    await waitFor(() => expect(lo.getByRole("radio", { name: "Solo las calientes 1" })).toBeChecked());
     guardado({}, { "perfil.nueva": "immediate" });
     fireEvent.click(lo.getByRole("radio", { name: /Todas/ }));
     expect(await lo.findByText("No queda nada para el resumen.")).toBeInTheDocument();

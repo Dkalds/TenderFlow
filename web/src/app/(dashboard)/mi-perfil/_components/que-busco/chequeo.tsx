@@ -9,13 +9,13 @@ import { textoDeHallazgo, type Hallazgo } from "../../_lib/textos";
 export function Chequeo({
   hallazgos,
   paraTi,
-  avisando,
+  avisadas,
   onArreglar,
 }: {
   hallazgos: readonly Hallazgo[];
   paraTi: number;
-  /** La palabra de la que se está creando el aviso. */
-  avisando: string | null;
+  /** Las palabras de las que ya se ha pedido el aviso. */
+  avisadas: readonly string[];
   onArreglar: (hallazgo: Hallazgo) => void;
 }) {
   const n = hallazgos.length;
@@ -42,7 +42,7 @@ export function Chequeo({
                   variant="outline"
                   className="flex-none"
                   aria-label={`${accion}: ${titulo}`}
-                  disabled={avisando === hallazgo.termino}
+                  disabled={hallazgo.codigo === "palabra_sin_abiertas" && avisadas.includes(hallazgo.termino)}
                   onClick={() => onArreglar(hallazgo)}
                 >
                   {accion}
