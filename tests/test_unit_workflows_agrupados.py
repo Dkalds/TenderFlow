@@ -7,9 +7,11 @@ de casar, una operación no corre nunca, en verde.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from itertools import chain
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -189,3 +191,33 @@ def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:
         return job["container"]["image"], set(re.findall(r"--config=\S+", ordenes))
 
     assert motor_y_reglas("ci.yml") == motor_y_reglas("security.yml")
+
+
+def test_el_contrato_se_compara_con_el_master_de_la_mezcla(tmp_path: Path) -> None:
+    """Lo que otro PR añade a ``master`` con la CI en marcha no es un campo que borre este."""
+    (paso,) = [p for p in pasos(leer("ci.yml")) if p.get("name") == "Export OpenAPI (base)"]
+    # `uv` no instala nada y el Python de la base copia el contrato de su árbol.
+    for nombre, cuerpo in {"uv": "", "venv-base/bin/python": 'cp contrato "$2"'}.items():
+        (tmp_path / nombre).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / nombre).write_text(f"#!/bin/sh\n{cuerpo}\n", encoding="utf-8")
+        (tmp_path / nombre).chmod(0o755)
+    preparar = """
+        git init -q -b master
+        git config user.name t && git config user.email t@example.com
+        echo antes > contrato && touch .python-version
+        git add . && git commit -qm base
+        git checkout -qb otro && echo despues > contrato && git commit -qam otro
+        git update-ref refs/remotes/origin/master otro
+        git checkout -qb pr master && git commit -q --allow-empty -m pr
+        git checkout -q --detach master && git merge -q --no-ff -m mezcla pr
+    """
+    (tmp_path / "repo").mkdir()
+    exportar = paso["run"].replace("/tmp/", f"{tmp_path}/")  # noqa: S108 -- se quita, no se usa
+    for orden in (preparar, exportar):
+        subprocess.run(
+            ["bash", "-euc", orden],
+            cwd=tmp_path / "repo",
+            env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+            check=True,
+        )
+    assert (tmp_path / "openapi-base.json").read_text(encoding="utf-8") == "antes\n"
