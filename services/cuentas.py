@@ -1,16 +1,13 @@
 """F1.5 (cuentas objetivo) y F1.6 (etiquetas de organización).
 
-**Cuentas.** Mercado → Órganos era un corte analítico sin acción: enseñaba
-cuánto licita un órgano y no dejaba hacer nada al respecto. Un comercial que
-trabaja cuentas —no expedientes— no tenía dónde decir «este cliente me
-interesa aunque hoy no publique nada», así que esa lista vivía en su cabeza o
-en una hoja aparte, y con ella se iba cuando se iba él.
+**Cuentas.** En la interfaz, los órganos y clientes que sigue el equipo: quien
+trabaja clientes —no expedientes— dice ahí «este me interesa aunque hoy no
+publique nada».
 
 Una cuenta es el **único** «seguir un órgano» con efectos: avisos de
 publicación nueva y de vencimiento (``services/avisos_outbox.py``) y el cruce
-de las alertas de competidores (``SegmentoRepository``). Por eso el botón
-«Seguir» del panel de órgano de Mercado escribe aquí, igual que el formulario
-de /cuentas. ``follows`` admite ``target_type='organo'`` (ADR-031 §A), pero es
+de las alertas de competidores (``SegmentoRepository``). Por eso todo botón
+«Seguir» de un órgano escribe aquí. ``follows`` admite ``target_type='organo'`` (ADR-031 §A), pero es
 de ámbito **personal** y nada lo lee: seguir por ahí no avisaría a nadie, y la
 cuenta es una decisión de equipo (ADR-030 §D) que no se puede ir con quien la
 creó. Cuando ``follows`` absorba esta tabla (T1), tendrá que saber guardar un
@@ -26,11 +23,11 @@ cuenta; ver ``CuentasRepository.follow``) y la de un cliente con varios
 
 La ficha y el resumen enseñan lo que la cuenta tiene hoy —publicaciones,
 contratos que vencen con su adjudicatario, oportunidades del equipo— y
-declaran en cada bloque su universo y su ventana (ADR-014): el universo
-analítico del producto, sin las fuentes regionales que publican el censo
-completo de su comunidad, que el criterio de F1.5 prohíbe sumar como censo.
-Los avisos ``cuenta.*`` (``services/avisos_outbox.py``) salen del mismo
-universo: avisar de algo que la ficha no enseña manda a buscar lo que no está.
+declaran en cada bloque su universo y su ventana (ADR-014): las licitaciones
+que enseña el producto (``universo_organos_sql``), las mismas que cuenta la
+lista de órganos. Los avisos ``cuenta.*`` (``services/avisos_outbox.py``) salen
+del mismo universo: avisar de algo que la ficha no enseña manda a buscar lo que
+no está.
 
 **Etiquetas (D38).** Libres por organización, hasta treinta, con color,
 aplicables a favoritos, oportunidades y cuentas. El límite no es decorativo:
@@ -99,16 +96,13 @@ MAX_CANDIDATOS = 20
 
 _UNIVERSO_LICITACIONES = (
     "Licitaciones tecnológicas de los órganos de la cuenta, sin duplicados "
-    "confirmados. No suma las fuentes regionales que publican el censo completo "
-    "de su comunidad."
+    "confirmados ni las listas de contratos ya celebrados que publica Cataluña."
 )
 _UNIVERSO_CONTRATOS = (
-    "Contratos adjudicados de los órganos de la cuenta, en el mismo universo que "
+    "Contratos adjudicados de estos órganos, en el mismo universo que "
     "las licitaciones. Un contrato con varios adjudicatarios cuenta una vez."
 )
-_UNIVERSO_OPORTUNIDADES = (
-    "Oportunidades de tu organización sobre expedientes de los órganos de la cuenta."
-)
+_UNIVERSO_OPORTUNIDADES = "Oportunidades de tu organización sobre expedientes de estos órganos."
 
 AMBITO_ABIERTAS = AmbitoCifra(
     universo=_UNIVERSO_LICITACIONES,
@@ -208,11 +202,10 @@ def listar_cuentas(
 ) -> list[CuentaObjetivo]:
     """Las cuentas de la organización; con ``organo``, sólo la que lo contiene.
 
-    El filtro por órgano es la pregunta del botón «Seguir» de Mercado —«¿este
-    órgano ya es de una cuenta?»— y devuelve cero o una: un órgano es de una
-    sola cuenta por organización. Se contesta aquí y no comparando la lista en
-    el cliente porque la identidad del órgano es su nombre plegado, y el
-    plegado vive en ``db/``.
+    El filtro contesta «¿este órgano ya es de una cuenta?» y devuelve cero o una:
+    un órgano es de una sola cuenta por organización. Con solo el nombre no se
+    puede contestar comparando la lista: la identidad del órgano es su nombre
+    plegado, y el plegado vive en ``db/``.
     """
     with alcance_resuelto(user_id, organization_id) as (resuelta, _):
         if organo is not None:
@@ -366,12 +359,12 @@ def dejar_de_seguir(user_id: int, cuenta_id: int, *, organization_id: int | None
 def dejar_de_seguir_organo(
     user_id: int, organo: str, *, organization_id: int | None = None
 ) -> bool:
-    """La inversa de :func:`seguir_organo`: el clic de Mercado que quita la estrella.
+    """La inversa de :func:`seguir_organo`, por el nombre del órgano.
 
     Quita el órgano de su cuenta y, si era el único, la cuenta entera. ``False``
-    si ninguna cuenta de la organización tenía ese órgano. El cliente no puede
-    decidir cuál de los órganos de la cuenta es el del botón sin plegar
-    nombres, y el plegado vive en ``db/``: por eso la baja va por nombre.
+    si ninguna cuenta de la organización tenía ese órgano. Con solo el nombre no se
+    sabe cuál de los órganos de la cuenta es sin plegarlo, y el plegado vive en
+    ``db/``: por eso la baja va por nombre.
     """
     with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _):
         resultado = _cuentas.dejar_organo(organization_id=resuelta, organo_nombre=organo)
@@ -414,13 +407,9 @@ def ficha_cuenta(
             resuelta, cuenta_id, dias=DIAS_PUBLICACIONES, limit=FILAS_POR_BLOQUE
         )
         abiertas = _cuentas.abiertas_de_cuenta(resuelta, cuenta_id)
-        n_contratos, vencimientos = _cuentas.vencimientos_de_cuenta(
-            resuelta, cuenta_id, meses=MESES_VENCIMIENTO, limit=FILAS_POR_BLOQUE
-        )
-        oportunidades = _cuentas.oportunidades_de_cuenta(
-            resuelta, cuenta_id, limit=FILAS_POR_BLOQUE
-        )
-    items_oportunidades = [OportunidadCuenta.model_validate(o) for o in oportunidades]
+        organos = [o["organo_norm"] for o in cuenta["organos"]]
+        vencimientos = bloque_vencimientos(organos, limite=FILAS_POR_BLOQUE)
+        oportunidades = bloque_oportunidades(resuelta, organos, limite=FILAS_POR_BLOQUE)
     return FichaCuenta(
         cuenta=CuentaObjetivo.model_validate(cuenta),
         publicaciones=BloquePublicacionesCuenta(
@@ -430,16 +419,33 @@ def ficha_cuenta(
             abiertas=abiertas,
             ambito_abiertas=AMBITO_ABIERTAS,
         ),
-        vencimientos=BloqueVencimientosCuenta(
-            ambito=AMBITO_VENCEN,
-            total=n_contratos,
-            items=[VencimientoCuenta.model_validate(v) for v in vencimientos],
-        ),
-        oportunidades=BloqueOportunidadesCuenta(
-            ambito=AMBITO_OPORTUNIDADES,
-            activas=sum(1 for o in items_oportunidades if o.activa),
-            items=items_oportunidades,
-        ),
+        vencimientos=vencimientos,
+        oportunidades=oportunidades,
+    )
+
+
+def bloque_vencimientos(organo_norms: Sequence[str], *, limite: int) -> BloqueVencimientosCuenta:
+    """Los contratos de esos órganos que vencen en la ventana, y quién los tiene."""
+    total, filas = _cuentas.vencimientos_de_organos(
+        organo_norms, meses=MESES_VENCIMIENTO, limit=limite
+    )
+    return BloqueVencimientosCuenta(
+        ambito=AMBITO_VENCEN,
+        total=total,
+        items=[VencimientoCuenta.model_validate(v) for v in filas],
+    )
+
+
+def bloque_oportunidades(
+    organization_id: int, organo_norms: Sequence[str], *, limite: int
+) -> BloqueOportunidadesCuenta:
+    """Lo que el equipo tiene con esos órganos. Se llama con el alcance ya resuelto."""
+    items = [
+        OportunidadCuenta.model_validate(o)
+        for o in _cuentas.oportunidades_de_organos(organization_id, organo_norms, limit=limite)
+    ]
+    return BloqueOportunidadesCuenta(
+        ambito=AMBITO_OPORTUNIDADES, activas=sum(o.activa for o in items), items=items
     )
 
 

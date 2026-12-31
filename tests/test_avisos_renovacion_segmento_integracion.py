@@ -146,7 +146,7 @@ def test_el_enlace_filtra_por_el_segmento_de_la_regla(ana):
     productor.emitir_vencimientos_de_segmentos()
 
     ruta = urlparse(_avisos()[0]["enlace"])
-    assert ruta.path == "/mercado"
+    assert ruta.path == "/mi-pipeline"
     assert parse_qs(ruta.query) == {
         "vista": ["renovaciones"],
         "meses": ["12"],

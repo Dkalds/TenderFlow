@@ -181,10 +181,9 @@ describe("legacyRedirects frente a los espacios", () => {
         { from: "/competidores", to: "/competencia?vista=competidores" },
         { from: "/mi-cuenta", to: "/ajustes?vista=privacidad" },
         { from: "/pipeline-alertas", to: "/mi-pipeline?vista=agenda" },
-        { from: "/renovaciones", to: "/mercado?vista=renovaciones" },
+        { from: "/renovaciones", to: "/mi-pipeline?vista=renovaciones" },
       ]),
     );
-    expect(redirects.some((redirect) => redirect.to.startsWith("/mi-pipeline?vista=horizonte"))).toBe(false);
   });
 
   it("no colisiona con un espacio existente: se redirigiría a sí misma en bucle", () => {

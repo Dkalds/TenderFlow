@@ -707,6 +707,27 @@
       "path": "/api/v1/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}",
       "kind": "response",
       "status": "200"
+    },
+    {
+      "fixture": "organo-ficha.json",
+      "method": "GET",
+      "path": "/api/v1/organos/ficha",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "organos-lista.json",
+      "method": "GET",
+      "path": "/api/v1/organos",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "organos-reparto.json",
+      "method": "GET",
+      "path": "/api/v1/organos/reparto",
+      "kind": "response",
+      "status": "200"
     }
   ]
 }

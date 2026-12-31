@@ -14,6 +14,8 @@ from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BASE_DECLARADA_SQL,
+    FECHA_FIN_ORIGEN_SQL,
+    FECHA_FIN_SQL,
     FOLD_TABLE,
     PLAZO_EFECTIVO_SQL,
     PRESUPUESTO_DE_LA_BAJA_SQL,
@@ -127,6 +129,20 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
     "       AND la.numero = p.lote_numero))"
 )
 
+# El contrato que anticipa la oportunidad ``p``: una adjudicación suya que ya
+# constaba cuando se abrió, de un contrato que entonces seguía vivo. Nadie llegó
+# tarde a esa licitación; se espera la siguiente. La comparten la agenda, la
+# ficha y el aviso de cierre por lo mismo que la de arriba. Los instantes son
+# texto ISO en UTC, y uno sin dato no afirma nada. Basta una de las dos fechas:
+# enlazar la adjudicación con su empresa reescribe ``primera_extraccion``
+# (``db.empresas._ENLAZAR_SET``), y a veces no se publica la de adjudicación.
+_CONTRATO_ANTICIPADO_SQL = (
+    "FROM adjudicaciones a WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + " "
+    "AND (a.primera_extraccion <= p.identified_at "
+    "     OR LEFT(a.fecha_adjudicacion, 10) < LEFT(p.identified_at, 10)) "
+    f"AND COALESCE({FECHA_FIN_SQL} >= LEFT(p.identified_at, 10), TRUE)"
+)
+
 _AGENDA_COLUMNAS = (
     "SELECT p.id AS pursuit_id, p.licitacion_id, "
     # Mismo criterio que ``calendar_rows``: dos lotes del mismo expediente son
@@ -142,13 +158,19 @@ _AGENDA_COLUMNAS = (
     # viva una oportunidad sobre una licitación ya adjudicada.
     "l.estado AS tender_estado, "
     "(SELECT string_agg(DISTINCT a.nombre, ', ') FROM adjudicaciones a "
-    " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios "
+    " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios, "
+    "anticipado.origen IS NOT NULL AS anticipada, "
+    "anticipado.fin AS contrato_fin, anticipado.origen AS contrato_fin_origen "
 )
 _AGENDA_FROM = (
     "FROM pursuits p "
     "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
     + _LOTE_DEL_PURSUIT_JOIN
     + "LEFT JOIN users u ON u.id = p.responsible_user_id "
+    # Con varias adjudicaciones manda la que antes acaba.
+    f"LEFT JOIN LATERAL (SELECT {FECHA_FIN_SQL} AS fin, {FECHA_FIN_ORIGEN_SQL} AS origen "
+    + _CONTRATO_ANTICIPADO_SQL
+    + " ORDER BY 1 LIMIT 1) anticipado ON TRUE "
 )
 _AGENDA_SELECT = _AGENDA_COLUMNAS + _AGENDA_FROM
 
@@ -224,6 +246,11 @@ class AgendaPursuitRow(TypedDict):
     version: int
     tender_estado: str | None
     adjudicatarios: str | None
+    #: Se abrió con el contrato ya adjudicado y vivo (``_CONTRATO_ANTICIPADO_SQL``).
+    #: ``contrato_fin`` es cuándo acaba ese contrato.
+    anticipada: bool
+    contrato_fin: str | None
+    contrato_fin_origen: str | None
 
 
 class HitosPursuitRow(AgendaPursuitRow):
@@ -1159,6 +1186,17 @@ class PursuitRepository:
                 (user_id, user_id, user_id, user_id, user_id, user_id),
             )
 
+    def es_anticipada(self, pursuit_id: int) -> bool:
+        """Si la oportunidad se abrió con el contrato ya adjudicado, a la espera del siguiente."""
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT 1 FROM pursuits p "
+                "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                "WHERE p.id = %s AND EXISTS (SELECT 1 " + _CONTRATO_ANTICIPADO_SQL + ")",
+                (pursuit_id,),
+            )
+            return cur.fetchone() is not None
+
     def open_with_award_rows(self, *, limit: int = 500) -> list[OpenWithAwardRow]:
         """Pursuits abiertos con adjudicación publicada **y sin avisar todavía**.
 
@@ -1197,6 +1235,10 @@ class PursuitRepository:
                 "WHERE p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " "
                 "AND EXISTS (SELECT 1 FROM adjudicaciones a "
                 "            WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") "
+                # Quien anticipa ya sabía que estaba adjudicado: el aviso le
+                # pediría cerrar lo que acaba de abrir.
+                "AND (p.status = 'submitted' "
+                "     OR NOT EXISTS (SELECT 1 " + _CONTRATO_ANTICIPADO_SQL + ")) "
                 "AND NOT EXISTS (SELECT 1 FROM domain_events e "
                 "                WHERE e.aggregate_type = 'pursuit' "
                 "                  AND e.aggregate_id = p.id::text "

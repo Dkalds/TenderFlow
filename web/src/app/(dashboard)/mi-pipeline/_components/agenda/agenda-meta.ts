@@ -106,6 +106,24 @@ export function esVentanaAbierta(item: PipelineAgendaItem): boolean {
 }
 
 /**
+ * La oportunidad que se abrió sobre un contrato vivo de otro para llegar a su
+ * relicitación. Su expediente está adjudicado, pero de la vez pasada: no se
+ * llegó tarde a nada. Cuál lo es lo decide la API, que le pone esa fecha.
+ */
+export function esAnticipada(item: PipelineAgendaItem): boolean {
+  return item.kind === "pursuit" && item.due_kind === "relicitacion";
+}
+
+/**
+ * Un contrato propio al que le queda más de un mes para su próxima fecha. No hay
+ * nada que hacer con él y vive en Cartera: uno que acaba en 2029 no es un
+ * compromiso, y listarlo enterraba los que sí.
+ */
+export function aunNoPideNada(item: PipelineAgendaItem): boolean {
+  return item.kind === "contrato" && bandaDe(item) === "despues";
+}
+
+/**
  * El pliego no da el día, da la cuenta («10 días hábiles desde…») y la hizo la
  * API. El aviso lleva borde discontinuo; el texto de la fila dice «Calculada».
  */
@@ -172,7 +190,8 @@ export function esContador(valor: string | null): valor is AgendaContador {
 /**
  * El contrato tiene dos iconos: `Briefcase` cuando lo que vence es el contrato
  * y `RefreshCcw` cuando lo que se abre es su ventana de relicitación — es otra
- * cosa la que hay que hacer, y el icono lo dice antes que el texto.
+ * cosa la que hay que hacer, y el icono lo dice antes que el texto. El segundo
+ * lo comparte con la renovación anticipada, que espera lo mismo de otro.
  *
  * `anidada` es la tarea que va justo debajo de su oportunidad: la flecha dice
  * de quién es sin repetir el título.
@@ -197,7 +216,7 @@ export const ICONOS: Record<IconoAgenda, LucideIcon> = {
 };
 
 export function claseDeIcono(item: PipelineAgendaItem): IconoAgenda {
-  return item.kind === "contrato" && item.due_kind === "relicitacion" ? "relicitacion" : item.kind;
+  return item.due_kind === "relicitacion" ? "relicitacion" : item.kind;
 }
 
 const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
@@ -210,7 +229,8 @@ const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
 };
 
 export function etiquetaKind(item: PipelineAgendaItem): string {
-  if (item.kind === "contrato" && item.due_kind === "relicitacion") return "Relicitación";
+  if (esAnticipada(item)) return "Renovación anticipada";
+  if (item.due_kind === "relicitacion") return "Relicitación";
   return ETIQUETA_POR_KIND[item.kind];
 }
 
@@ -252,28 +272,6 @@ export function destinoDe(item: PipelineAgendaItem): string {
  * aquí y no en el componente porque el gesto (el hook) y el botón lo comparten.
  */
 export const DIAS_POSPONER = 7;
-
-/**
- * Los atajos, con lo que tiene que haber delante para que hagan algo. La barra
- * anunciaba los cinco siempre: en Compromisos, sin tareas ni señales, tres de
- * ellos eran teclas muertas.
- */
-const SHORTCUTS: { key: string; label: string; aplica?: (item: PipelineAgendaItem) => boolean }[] = [
-  { key: "J K", label: "navegar" },
-  { key: "S", label: "abrir oportunidad", aplica: (item) => item.kind === "senal" || item.kind === "renovacion" },
-  { key: "X", label: "descartar", aplica: (item) => item.kind === "senal" },
-  {
-    key: "C",
-    label: "completar tarea",
-    aplica: (item) => item.kind === "tarea" && !esRevisionDeContrato(item),
-  },
-  { key: "⏎", label: "abrir" },
-];
-
-/** Los atajos que hacen algo con las filas que se están viendo. */
-export function atajosPara(items: readonly PipelineAgendaItem[]): { key: string; label: string }[] {
-  return SHORTCUTS.filter((atajo) => !atajo.aplica || items.some(atajo.aplica));
-}
 
 /**
  * Qué filas de un tramo van pegadas a su oportunidad: los plazos del pliego y

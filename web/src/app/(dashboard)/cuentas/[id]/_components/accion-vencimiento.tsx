@@ -11,7 +11,7 @@ import { truncate } from "@/lib/utils";
 type Vencimiento = NonNullable<FichaCuenta["vencimientos"]["items"]>[number];
 
 /**
- * Anticipar la renovación, como en Mercado › Renovaciones, o por qué no hace
+ * Anticipar la renovación, como en Agenda › Renovaciones, o por qué no hace
  * falta: el contrato ya es tuyo o ya tiene oportunidad. Mientras no se sabe no
  * se ofrece; si esas consultas fallan sí, porque el alta es idempotente.
  */

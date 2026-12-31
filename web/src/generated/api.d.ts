@@ -4725,6 +4725,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Todos los órganos, con sus cifras
+         * @description ``total`` son los órganos del ámbito que casan con ``organo_q``.
+         */
+        get: operations["listar_api_v1_organos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organos/ficha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La ficha de un órgano, o del cliente entero si es de uno
+         * @description Cifras por órgano, plazos y vencimientos de los próximos 12 meses, y lo que tu equipo
+         *     tiene con él. Se pide por ``organo`` o por ``cuenta_id``, uno de los dos.
+         */
+        get: operations["ficha_api_v1_organos_ficha_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organos/reparto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cuánto reúnen los diez primeros
+         * @description La concentración del ámbito, por licitaciones y por importe.
+         */
+        get: operations["reparto_api_v1_organos_reparto_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/predicciones/calibracion": {
         parameters: {
             query?: never;
@@ -5147,8 +5208,9 @@ export interface paths {
          *     Cada fila lleva una sola fecha y dice de qué clase es (`due_kind`): plazo
          *     de presentación (`pursuit`, `senal`), vencimiento de una tarea (`tarea`),
          *     inicio de la ventana de relicitación o fin efectivo de un contrato propio
-         *     (`contrato`). Las renovaciones del mercado sólo entran con
-         *     `incluir_mercado=true`.
+         *     (`contrato`). Una oportunidad abierta con el contrato ya adjudicado es una
+         *     renovación anticipada: su `due_kind` es `relicitacion`. Las renovaciones del
+         *     mercado sólo entran con `incluir_mercado=true`.
          *
          *     `banda` es el tramo en el que va la fila: su `urgencia`, salvo cuando el
          *     plazo ya no obliga (`plazo_pasado`: pasó sin oferta; `en_resolucion`: la
@@ -9854,15 +9916,20 @@ export interface components {
         };
         /**
          * CuentaResumen
-         * @description Lo que pasa hoy en una cuenta, en cuatro números.
+         * @description Lo que pasa en una cuenta: cuatro números, sus fechas del año y lo último publicado.
          */
         CuentaResumen: {
             /** Abiertas */
             abiertas: number;
             /** Cuenta Id */
             cuenta_id: number;
+            /** Fechas Fin */
+            fechas_fin?: string[];
             /** Oportunidades Activas */
             oportunidades_activas: number;
+            /** Plazos */
+            plazos?: string[];
+            ultima?: components["schemas"]["UltimaPublicacion"] | null;
             /** Ultima Publicacion */
             ultima_publicacion?: string | null;
             /** Vencen */
@@ -11559,6 +11626,21 @@ export interface components {
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
         };
         /**
+         * FichaOrgano
+         * @description Un órgano, o el cliente entero si es de uno. Las cifras van por órgano, sin sumar.
+         */
+        FichaOrgano: {
+            cuenta: components["schemas"]["CuentaObjetivo"] | null;
+            /** Nombre */
+            nombre: string;
+            oportunidades: components["schemas"]["BloqueOportunidadesCuenta"];
+            /** Organos */
+            organos: components["schemas"]["OrganoCifras"][];
+            /** Plazos */
+            plazos: components["schemas"]["PlazoOrgano"][];
+            vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
+        };
+        /**
          * FilaActaRef
          * @description La fila del acta que una persona confirma como la de su empresa.
          */
@@ -13147,6 +13229,15 @@ export interface components {
             /** Ids */
             ids?: string[];
         };
+        /** MayorAdjudicatario */
+        MayorAdjudicatario: {
+            /** Empresa Id */
+            empresa_id?: number | null;
+            /** Importe */
+            importe: number;
+            /** Nombre */
+            nombre: string;
+        };
         /**
          * McpClientOut
          * @description Un cliente MCP (Claude, un IDE…) con acceso vivo a la cuenta.
@@ -14629,11 +14720,42 @@ export interface components {
             /** Organo Norm */
             organo_norm: string;
         };
+        /**
+         * OrganoCifras
+         * @description Un órgano en su ficha.
+         */
+        OrganoCifras: {
+            /** Abiertas */
+            abiertas: number;
+            /** Adjudicadas Pct */
+            adjudicadas_pct: number | null;
+            /** Ccaa */
+            ccaa: string | null;
+            /** Cuenta Organo Id */
+            cuenta_organo_id: number | null;
+            /** Dias Adjudicar */
+            dias_adjudicar: number | null;
+            /** Importe */
+            importe: number | null;
+            /** Licitaciones */
+            licitaciones: number;
+            /** Organo */
+            organo: string;
+            /** Organo Norm */
+            organo_norm: string;
+            /** Vencen */
+            vencen: number;
+        };
         /** OrganoDetailResult */
         OrganoDetailResult: {
             /** Estacionalidad */
             estacionalidad?: components["schemas"]["Estacionalidad"][];
             kpis?: components["schemas"]["OrganoKpis"];
+            /**
+             * Mayores Adjudicatarios
+             * @description Los que más importe suman, hasta 5.
+             */
+            mayores_adjudicatarios?: components["schemas"]["MayorAdjudicatario"][];
             /**
              * Ranking Corte
              * @description Con `ranking_truncado`, el día de publicación (`YYYY-MM-DD`) a partir del cual (él incluido, hacia atrás) ninguna licitación entra en el ranking. `null` con `ranking_truncado` significa que solo quedaron fuera las que no tienen fecha.
@@ -14645,7 +14767,10 @@ export interface components {
              * @default false
              */
             ranking_truncado: boolean;
-            /** Top Adjudicatarios */
+            /**
+             * Top Adjudicatarios
+             * @description Los que más contratos ganan, hasta 20.
+             */
             top_adjudicatarios?: components["schemas"]["TopAdjudicatario"][];
             /** Top Scored */
             top_scored?: components["schemas"]["TopScored"][];
@@ -14671,6 +14796,28 @@ export interface components {
             pct: number;
             /** Url Perfil */
             url_perfil?: string | null;
+        };
+        /**
+         * OrganoFila
+         * @description Un órgano con las cifras de sus licitaciones.
+         */
+        OrganoFila: {
+            /** Abiertas */
+            abiertas: number;
+            /** Ccaa */
+            ccaa: string | null;
+            /** Importe */
+            importe: number | null;
+            /** Licitaciones */
+            licitaciones: number;
+            /** Organo */
+            organo: string;
+            /** Organo Norm */
+            organo_norm: string;
+            /** Ultima Publicacion */
+            ultima_publicacion: string | null;
+            /** Vencen */
+            vencen: number;
         };
         /** OrganoKpis */
         OrganoKpis: {
@@ -15052,6 +15199,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PaginatedResponse[OrganoFila] */
+        PaginatedResponse_OrganoFila_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["OrganoFila"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
         /**
          * ParticipacionRegla
          * @description Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana.
@@ -15358,8 +15518,9 @@ export interface components {
          *     Cada uno es el número de filas que lo llevan en ``cuenta_en``, y los cuatro
          *     de oportunidades miran solo las que **siguen vivas**: un plazo que pasó sin
          *     oferta cuenta en ``plazo_pasado`` y en ninguno más, y una oferta presentada
-         *     no cuenta en ninguno. Así el número de un contador y las filas que deja al
-         *     pulsarlo son siempre los mismos.
+         *     no cuenta en ninguno. Una renovación anticipada cuenta solo en ``sin_paso``:
+         *     aún no hay pliego que decidir ni oferta que presentar. Así el número de un
+         *     contador y las filas que deja al pulsarlo son siempre los mismos.
          */
         PipelineAgendaContadores: {
             /**
@@ -15405,7 +15566,12 @@ export interface components {
          *       informativo, no como la fecha del compromiso. Lleva además lo que la
          *       ingesta sabe del expediente: ``expediente_estado``,
          *       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
-         *       adjudicatarios en ``adjudicatario``.
+         *       adjudicatarios en ``adjudicatario``. Si se abrió con el contrato ya
+         *       adjudicado es una **renovación anticipada**: ``due_kind`` es
+         *       ``relicitacion``, ``due_date`` el inicio de esa ventana (NULL si no
+         *       consta cuándo acaba el contrato o si ya acabó) y ``adjudicatario`` quien
+         *       lo tiene, y lleva ``fecha_fin_efectiva``, ``fecha_fin_origen`` y la
+         *       ventana. Con la ventana ya abierta va en ``mes``, nunca en ``vencida``.
          *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
          *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
@@ -15628,6 +15794,22 @@ export interface components {
             puede_editar: boolean;
             /** Tareas */
             tareas?: components["schemas"]["TareaPlantilla"][];
+        };
+        /**
+         * PlazoOrgano
+         * @description Una licitación abierta cuyo plazo de ofertas cierra en los próximos 12 meses.
+         */
+        PlazoOrgano: {
+            /** Fecha */
+            fecha: string;
+            /** Importe */
+            importe: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo: string;
+            /** Titulo */
+            titulo: string;
         };
         /**
          * PlazoPreguntas
@@ -16251,6 +16433,11 @@ export interface components {
             /** N Ofertas */
             n_ofertas?: number | null;
             puntuaciones?: components["schemas"]["PuntuacionesActa"] | null;
+            /**
+             * Renovacion Anticipada
+             * @default false
+             */
+            renovacion_anticipada: boolean;
             /** Resultado Sugerido */
             resultado_sugerido?: ("won" | "lost") | null;
         };
@@ -17354,6 +17541,22 @@ export interface components {
             importe_en_juego: number;
             /** Riesgo Alto */
             riesgo_alto: number;
+        };
+        /**
+         * RepartoOrganos
+         * @description Cuánto se concentra lo publicado. Los porcentajes son ``None`` sin nada que repartir.
+         */
+        RepartoOrganos: {
+            /** Importe */
+            importe: number;
+            /** Licitaciones */
+            licitaciones: number;
+            /** Organos */
+            organos: number;
+            /** Top10 Importe */
+            top10_importe: number | null;
+            /** Top10 Licitaciones */
+            top10_licitaciones: number | null;
         };
         /**
          * ReportSchedule
@@ -19830,6 +20033,18 @@ export interface components {
              * @default 0
              */
             importe_total: number;
+        };
+        /**
+         * UltimaPublicacion
+         * @description El expediente con la fecha de publicación más reciente de una cuenta.
+         */
+        UltimaPublicacion: {
+            /** Fecha */
+            fecha: string;
+            /** Id Externo */
+            id_externo: string;
+            /** Titulo */
+            titulo: string;
         };
         /**
          * UserInfo
@@ -22328,6 +22543,8 @@ export interface operations {
                 importe_min?: number | null;
                 /** @description Solo licitaciones que siguen abiertas (no terminales) */
                 solo_abiertas?: boolean;
+                /** @description Cuenta las mismas licitaciones que `/organos/ficha`: cualquier grafía del nombre, sin listas agregadas ni duplicados */
+                como_ficha?: boolean;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -32978,6 +33195,190 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_api_v1_organos_get: {
+        parameters: {
+            query?: {
+                /** @description Parte del nombre del órgano, con o sin tildes */
+                organo_q?: string | null;
+                orden?: "nombre" | "licitaciones" | "importe" | "abiertas" | "vencen" | "publicacion";
+                /** @description De mayor a menor */
+                desc?: boolean;
+                /** @description Free-text search (titulo, organo, id) */
+                q?: string | null;
+                /** @description Publicadas desde (AAAA-MM-DD) */
+                fecha_desde?: string | null;
+                /** @description Publicadas hasta (AAAA-MM-DD) */
+                fecha_hasta?: string | null;
+                /** @description Comunidades, separadas por comas */
+                ccaa?: string | null;
+                /** @description Tecnologías, separadas por comas */
+                tecnologia?: string | null;
+                /** @description Estados, separados por comas */
+                estado?: string | null;
+                /** @description Importe mínimo, en euros */
+                importe_min?: number | null;
+                /** @description Solo licitaciones sin cerrar */
+                solo_abiertas?: boolean;
+                /** @description Tamaño de página (máx. 500). */
+                limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_OrganoFila_"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    ficha_api_v1_organos_ficha_get: {
+        parameters: {
+            query?: {
+                /** @description Nombre completo del órgano; las tildes y las mayúsculas dan igual */
+                organo?: string | null;
+                /** @description En vez de ``organo`` */
+                cuenta_id?: number | null;
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaOrgano"];
+                };
+            };
+            /** @description Ningún órgano se llama así, o la cuenta no es tuya */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    reparto_api_v1_organos_reparto_get: {
+        parameters: {
+            query?: {
+                /** @description Free-text search (titulo, organo, id) */
+                q?: string | null;
+                /** @description Publicadas desde (AAAA-MM-DD) */
+                fecha_desde?: string | null;
+                /** @description Publicadas hasta (AAAA-MM-DD) */
+                fecha_hasta?: string | null;
+                /** @description Comunidades, separadas por comas */
+                ccaa?: string | null;
+                /** @description Tecnologías, separadas por comas */
+                tecnologia?: string | null;
+                /** @description Estados, separados por comas */
+                estado?: string | null;
+                /** @description Importe mínimo, en euros */
+                importe_min?: number | null;
+                /** @description Solo licitaciones sin cerrar */
+                solo_abiertas?: boolean;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepartoOrganos"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

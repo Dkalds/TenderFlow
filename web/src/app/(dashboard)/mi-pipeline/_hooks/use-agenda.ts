@@ -33,6 +33,7 @@ import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { type PipelineAgendaItem, usePipelineAgenda } from "@/hooks/use-pursuits";
 import {
   type AgendaContador,
+  aunNoPideNada,
   type Carril,
   carrilDe,
   claveDe,
@@ -74,7 +75,11 @@ export function useAgenda() {
   const acciones = useAgendaAcciones();
   const { abrir, completarTarea, descartar, seguir } = acciones;
 
-  const todos = React.useMemo(() => data?.items ?? [], [data]);
+  const { todos, contratosLejanos } = React.useMemo(() => {
+    const recibidos = data?.items ?? [];
+    const conAlgoQueHacer = recibidos.filter((item) => !aunNoPideNada(item));
+    return { todos: conAlgoQueHacer, contratosLejanos: recibidos.length - conAlgoQueHacer.length };
+  }, [data]);
   const conteos = React.useMemo(
     () => ({
       compromisos: todos.filter((item) => carrilDe(item) === "compromisos").length,
@@ -196,6 +201,7 @@ export function useAgenda() {
     refetch,
     items,
     conteos,
+    contratosLejanos,
     carril,
     setCarril,
     sinReglas,

@@ -252,6 +252,8 @@ def _adjudicacion_detectada(
         if (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None and fecha <= hoy
     ]
     identidad = identidad_fiscal_o_vacia(organization_id, evento="pursuit_resultado_sugerido_error")
+    status = str(row.get("status"))
+    cierre_pendiente = status not in _ESTADOS_TERMINALES
     return PursuitAdjudicacionDetectada(
         estado_licitacion=licitacion.get("estado"),
         fecha_adjudicacion=max(fechas, default=None),
@@ -260,7 +262,10 @@ def _adjudicacion_detectada(
         importe_sugerido=sugerir_importe(adjudicatarios, identidad),
         n_ofertas=max(ofertas) if ofertas else None,
         resultado_sugerido=sugerir_resultado(adjudicatarios, identidad),
-        cierre_pendiente=str(row.get("status")) not in _ESTADOS_TERMINALES,
+        cierre_pendiente=cierre_pendiente,
+        renovacion_anticipada=(
+            cierre_pendiente and status != "submitted" and _repo.es_anticipada(int(row["id"]))
+        ),
         puntuaciones=_puntuaciones(row, organization_id),
     )
 

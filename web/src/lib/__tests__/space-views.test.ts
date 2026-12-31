@@ -7,6 +7,7 @@ import {
   redirectsDeEspaciosAbsorbidos,
   SUBRUTAS_MOVIDAS,
   VISTAS_FUSIONADAS,
+  VISTAS_MUDADAS,
 } from "@/lib/space-views";
 
 const espacios = Object.entries(SPACE_VIEWS);
@@ -19,17 +20,17 @@ describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista, con sus vistas en orden", () => {
     // El contrato de qué vistas tiene cada espacio es este test.
     expect(Object.fromEntries(espacios.map(([slug]) => [slug, clavesDe(slug)]))).toEqual({
-      mercado: ["tiempo", "cpv", "calendario", "geografia", "tecnologias", "organos", "renovaciones"],
+      mercado: ["tiempo", "cpv", "calendario", "geografia", "tecnologias", "organos"],
       competencia: ["competidores", "utes", "empresas", "revision"],
       oportunidades: ["tablero", "cartera", "rendimiento"],
-      "mi-pipeline": ["agenda"],
+      "mi-pipeline": ["agenda", "renovaciones"],
       // Con una sola vista no hay pestañas: «Todos los órganos» es un enlace.
       cuentas: ["seguidas"],
       direccion: ["resultado", "carga", "detalle"],
       ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
       ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],
     });
-    expect(SPACE_VIEWS.mercado.at(-1)!.label).toBe("Renovaciones");
+    expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.label)).toEqual(["Pendiente", "Renovaciones"]);
   });
 
   it.each(["cuentas", "direccion", "oportunidades"])("%s no absorbe rutas heredadas", (slug) => {
@@ -106,7 +107,7 @@ describe("legacyRedirects", () => {
 
   it.each([
     ["/tendencias", "/mercado?vista=tiempo"],
-    ["/renovaciones", "/mercado?vista=renovaciones"],
+    ["/renovaciones", "/mi-pipeline?vista=renovaciones"],
     ["/active-learning", "/ops?vista=etiquetado"],
     ["/pipeline-alertas", "/mi-pipeline?vista=agenda"],
     ["/empresas", "/competencia?vista=empresas"],
@@ -122,6 +123,28 @@ describe("legacyRedirects", () => {
   it.each(redirects)("$source no se redirige a sí misma, y su espacio está construido", ({ source, destination }) => {
     expect(destination.split("?")[0]).not.toBe(source);
     expect(BUILT_SPACE_ROUTES).toContain(espacioDe(destination));
+  });
+});
+
+describe("VISTAS_MUDADAS", () => {
+  it("el enlace de Renovaciones de cuando vivía en Mercado abre la pestaña de la Agenda", () => {
+    expect(VISTAS_MUDADAS).toEqual([
+      {
+        source: "/mercado",
+        has: [{ type: "query", key: "vista", value: "renovaciones" }],
+        destination: "/mi-pipeline?vista=renovaciones",
+      },
+    ]);
+  });
+
+  it.each(VISTAS_MUDADAS)("$destination existe, y no vuelve a su punto de partida", ({ source, has, destination }) => {
+    const vista = new URLSearchParams(destination.split("?")[1]).get("vista");
+    expect(clavesDe(espacioDe(destination))).toContain(vista);
+    // Ya no es una vista del espacio de origen, o el redirect taparía una pantalla viva.
+    expect(clavesDe(espacioDe(source))).not.toContain(has?.[0].value);
+    // Ni aquí ni en las rutas heredadas sale nada desde el destino.
+    const origenes = [...VISTAS_MUDADAS, ...legacyRedirects(), ...redirectsDeEspaciosAbsorbidos()].map((r) => r.source);
+    expect(origenes).not.toContain(destination.split("?")[0]);
   });
 });
 

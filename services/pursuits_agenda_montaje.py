@@ -68,7 +68,9 @@ def get_agenda(
     - ``pursuit``: el plazo externo de presentación (``tender_deadline``) y
       nada más. Antes ``due_date`` era el mínimo entre ese plazo y
       ``next_action_due``, y quien miraba la fila no sabía si lo que vencía
-      era la licitación o su propia acción; ahora la acción tiene su fila.
+      era la licitación o su propia acción; ahora la acción tiene su fila. Si
+      se abrió con el contrato ya adjudicado, su fecha es el inicio de la
+      ventana de relicitación de ese contrato (``relicitacion``).
     - ``hito``: cada plazo que el pliego fija además del de presentación
       (``hito_pliego``): fin de consultas, visita, garantía definitiva… Su
       fecha es la escrita o la calculada, y ``hito.origen_fecha`` dice cuál;

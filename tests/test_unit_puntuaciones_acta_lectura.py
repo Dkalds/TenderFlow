@@ -427,6 +427,7 @@ def test_la_ficha_lleva_las_puntuaciones_de_su_lote_en_la_adjudicacion(
     puntuaciones = MagicMock(return_value=esperado)
     monkeypatch.setattr(pursuits_mod, "_adj_repo", adjudicaciones)
     monkeypatch.setattr(pursuits_mod, "_lic_repo", licitaciones)
+    monkeypatch.setattr(pursuits_mod._repo, "es_anticipada", lambda _pursuit_id: False)
     monkeypatch.setattr(
         pursuits_mod, "identidad_fiscal_o_vacia", lambda *_a, **_k: IdentidadFiscal()
     )

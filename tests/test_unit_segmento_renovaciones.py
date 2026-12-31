@@ -79,7 +79,7 @@ def test_una_regla_sin_mercado_no_tiene_segmento(criterios):
 
 def test_cada_criterio_del_segmento_viaja_en_el_enlace():
     base = Segmento().ruta(meses=6)
-    assert base == "/mercado?vista=renovaciones&meses=6"
+    assert base == "/mi-pipeline?vista=renovaciones&meses=6"
     lleno = Segmento.de_regla(WatchlistRule.model_validate(_UN_VALOR))
     for campo in dataclasses.fields(Segmento):
         solo = Segmento(**{campo.name: getattr(lleno, campo.name)})
@@ -166,7 +166,7 @@ def _fila(expedientes: range = range(1, 15), titulo: str = "SAP") -> dict[str, A
         "total": len(expedientes),
         "avisados": [[f"EXP-{n}", 6, "2027-06-01"] for n in expedientes],
         "contratos": [_contrato(), _contrato(licitacion_id="EXP-2", titulo="Otro <b>SAP</b>")],
-        "enlace": "/mercado?vista=renovaciones&meses=6&tecnologia=SAP",
+        "enlace": "/mi-pipeline?vista=renovaciones&meses=6&tecnologia=SAP",
     }
     return {
         "evento_tipo": "renovacion.en_segmento",
@@ -194,7 +194,7 @@ def test_cada_regla_tiene_su_bloque_con_el_total_real():
     assert "== Vencen en «SAP» (14) ==" in texto
     assert "… y 12 más." in texto
     assert "Acaba el 01/06/2027 (publicada). Lo tiene Incumbente SA (120.000 € sin IVA)." in texto
-    assert "https://c.test/mercado?vista=renovaciones&meses=6&tecnologia=SAP" in texto
+    assert "https://c.test/mi-pipeline?vista=renovaciones&meses=6&tecnologia=SAP" in texto
     # El importe y el plazo de la licitación son de una convocatoria cerrada.
     assert "fecha límite" not in texto
     assert "base desconocida" not in html
@@ -225,9 +225,9 @@ def test_el_correo_inmediato_enlaza_el_listado_y_respeta_las_lineas():
         cuerpo="Uno\nDos <i>",
         licitacion_id=None,
         base_url="https://c.test",
-        ruta="/mercado?vista=renovaciones&meses=6",
+        ruta="/mi-pipeline?vista=renovaciones&meses=6",
     )
-    assert "https://c.test/mercado?vista=renovaciones&meses=6" in texto
+    assert "https://c.test/mi-pipeline?vista=renovaciones&meses=6" in texto
     assert "Uno<br>Dos &lt;i&gt;" in html
 
 

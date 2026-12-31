@@ -60,6 +60,8 @@ Capa                           Qué guarda                           Quién la i
 (``SignalAwareCache``)         capa de servicios (señales de          escribe la marca al terminar y la
                                scoring)                              siguiente lectura recarga. La marca se
                                                                      repite al acabar los precálculos.
+``services/analytics/``        La lista de órganos de los últimos    La **señal de ingesta** y el día van en
+``organos_lista``              ocho ámbitos, por proceso             la clave; TTL de 10 min.
 ``db/cache_signal``        La marca de tiempo de esa señal       Se **escribe** en la ingesta (event log
                                (event log de Postgres + fichero      de Postgres); las lecturas se memoizan
                                centinela como fallback)              5 s.

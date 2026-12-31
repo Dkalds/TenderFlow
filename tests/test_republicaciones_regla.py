@@ -17,7 +17,11 @@ from sqlalchemy import and_, select
 
 from api.routes.licitaciones import LicitacionDetail
 from db.models import compile_query, licitaciones
-from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
+from db.repositories.aggregates import (
+    LicitacionesFilters,
+    build_licitaciones_where,
+    where_de_organo,
+)
 from db.repositories.licitaciones import LicitacionRepository
 from db.sql_fragments import exclude_duplicados_presentacion_sql, exclude_duplicados_sql
 
@@ -115,8 +119,16 @@ def test_las_superficies_de_presentacion_piden_la_exclusion(metodo: str) -> None
 def test_las_metricas_de_mercado_no_la_piden(metodo: str) -> None:
     """«Métrica cuenta»: la agregación no esconde y el índice v144 la sigue sirviendo."""
     cuerpo = _cuerpo(metodo)
-    assert "_build_where(" in cuerpo
+    # El de un órgano lo arma `where_de_organo`, que tiene su prueba debajo.
+    assert re.search(r"\b(_build_where|where_de_organo)\(", cuerpo)
     assert "presentacion" not in cuerpo
+
+
+@pytest.mark.parametrize("como_ficha", [False, True])
+def test_el_drill_down_de_un_organo_no_esconde_pending(como_ficha: bool) -> None:
+    where, _ = where_de_organo("Aena", LicitacionesFilters(como_ficha=como_ficha))
+    assert "pending" not in where
+    assert ("'confirmed'" in where) is como_ficha
 
 
 def test_el_listado_usa_la_variante_de_presentacion() -> None:

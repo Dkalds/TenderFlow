@@ -128,10 +128,10 @@ _PREFIX_SCOPE_RULES: tuple[_ReglaPrefijo, ...] = (
     # Los pesos del go/no-go son configuración del tablero y se quedan en `pursuits:write`.
     _ReglaPrefijo(("/api/v1/organizations/go-no-go",), "pursuits:read", "pursuits:write"),
     _ReglaPrefijo(("/api/v1/organizations",), "pursuits:read", "organizations:manage"),
-    # `/cuentas` y `/etiquetas` devuelven datos del tablero (`oportunidades`):
-    # no caen en el `data:*` por defecto.
+    # `/cuentas`, `/organos` y `/etiquetas` devuelven datos del tablero
+    # (`oportunidades`): no caen en el `data:*` por defecto.
     _ReglaPrefijo(
-        ("/api/v1/pursuits", "/api/v1/cuentas", "/api/v1/etiquetas"),
+        ("/api/v1/pursuits", "/api/v1/cuentas", "/api/v1/organos", "/api/v1/etiquetas"),
         "pursuits:read",
         "pursuits:write",
     ),

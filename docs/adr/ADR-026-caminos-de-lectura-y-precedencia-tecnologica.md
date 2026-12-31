@@ -492,3 +492,19 @@ inteligencia artificial de EuroHPC (10.000 M€) contaba tres veces.
 
 Implementación: `services.dedupe.emparejar_rectificaciones_ted` y
 `TedConnector.emparejar_rectificaciones`.
+
+## Addendum 2026-12-31 — Las cifras de un órgano salen de lo que enseña el producto
+
+Cuentas y sus avisos contaban con `technology_observed_sql`, para no sumar el censo
+catalán entero que guardaba PSCP. Ese censo ya se purgó: de las 90.529 filas de
+`pscp_observed`, todas menos una entran hoy en `universo_producto_sql`. El filtro
+estrecho solo servía ya para que un órgano catalán dijera una cifra en el listado y
+otra, menor, en su cuenta.
+
+- `universo_organos_sql` es el universo de la lista de órganos, la ficha, el resumen y
+  los avisos: `universo_producto_sql` sin el estado `AGR`.
+- `AGR` queda fuera porque son listas de contratos ya celebrados (69.701 filas), no
+  licitaciones: con ellas, nueve de los diez órganos que más publican serían catalanes,
+  y el primero, la CCMA, con 4.608 de sus 5.163 filas en ese estado.
+- **Efecto:** quien sigue a un órgano catalán ve más licitaciones y recibe avisos de
+  sus publicaciones, que antes no le llegaban.
