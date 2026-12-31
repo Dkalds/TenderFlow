@@ -193,7 +193,7 @@ function FormularioPesos({
         escala de 1 a 5.
       </p>
       {canManage ? (
-        <Button type="submit" size="sm" disabled={guardar.isPending}>
+        <Button type="submit" size="sm" disabled={guardar.isPending || !formulario.formState.isDirty}>
           {guardar.isPending ? "Guardando…" : "Guardar pesos"}
         </Button>
       ) : (

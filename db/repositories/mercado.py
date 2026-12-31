@@ -291,6 +291,9 @@ def concentracion_hhi(
     interpolado son fragmentos de ``db/sql_fragments.py`` y ``round_sql`` sobre
     una expresión constante de aquí.
 
+    Fuera quedan las adjudicaciones sin empresa identificada: agrupadas juntas
+    contarían como una sola empresa, a menudo la mayor del segmento.
+
     No es la única entrada del módulo que elige un fragmento: el ``sort`` del
     listado pasa por su propia whitelist (``_AWARD_SORT_SQL``) y el universo del
     dossier por ``_UNIVERSO_SQL``.
@@ -313,6 +316,7 @@ def concentracion_hhi(
             FROM adjudicaciones a
             JOIN licitaciones l ON l.id_externo = a.licitacion_id
             WHERE a.importe_adjudicado > 0 AND {seg_col} IS NOT NULL
+              AND a.empresa_id IS NOT NULL
               AND {TECHNOLOGY_OBSERVED_SQL}
               AND {exclude_duplicados_sql()}
             GROUP BY segmento, a.empresa_id

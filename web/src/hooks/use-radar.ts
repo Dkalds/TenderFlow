@@ -65,19 +65,29 @@ function refrescarTriaje(qc: QueryClient) {
  * el corte. El backend los excluye antes de ordenar y el hueco lo ocupa la
  * señal siguiente.
  *
+ * Y para lo que ya es una oportunidad del equipo (`exclude_con_oportunidad`):
+ * está decidido y tiene su propia pantalla. `conOportunidad` lo deja dentro, con
+ * su `pursuit_id`, para la vista «Todas».
+ *
  * Con `deMisAlertas` no es una selección del mercado sino una lista que hay que
  * acabar: por eso pide más filas, y `total` dice si aun así se queda corta.
  */
-export function useRadar(tecnologia: string | null = null, soloElegibles = false, deMisAlertas = false) {
+export function useRadar(
+  tecnologia: string | null = null,
+  soloElegibles = false,
+  deMisAlertas = false,
+  { conOportunidad = false, enabled = true }: { conOportunidad?: boolean; enabled?: boolean } = {},
+) {
   const organizationId = useActiveOrganizationId();
   const scoring = useQuery({
-    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas),
+    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles, deMisAlertas, conOportunidad),
     queryFn: async ({ signal }) => {
       const ranking = await apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
             limit: deMisAlertas ? LIMITE_ALERTAS : 24,
             exclude_dismissed: true,
+            exclude_con_oportunidad: !conOportunidad || undefined,
             solo_elegibles: soloElegibles || undefined,
             de_mis_alertas: deMisAlertas || undefined,
             // `null`/`""` no llegan a la URL: sin tecnología seleccionada el
@@ -96,7 +106,7 @@ export function useRadar(tecnologia: string | null = null, soloElegibles = false
     },
     // El ranking se puntúa con los pesos del perfil de la organización activa:
     // pedirlo antes de saber cuál es devuelve el orden de la personal.
-    enabled: organizacionResuelta(organizationId),
+    enabled: enabled && organizacionResuelta(organizationId),
     staleTime: 5 * 60_000,
     // La tecnología es un filtro del ámbito: cambiarla dejaba la bandeja en
     // esqueleto hasta que llegaba el ranking nuevo. Se mantiene el anterior
@@ -143,16 +153,23 @@ const MAX_HIDRATADAS = 200;
 
 type SegmentoPorIds = "dismissed-tenders" | "followed-tenders";
 
-function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enabled: boolean) {
+// `tecnologia` no filtra: puntúa con ella, como el ranking y la ficha de al lado.
+function useScoringPorIds(
+  segmento: SegmentoPorIds,
+  ids: readonly string[],
+  enabled: boolean,
+  tecnologia: string | null,
+) {
   const organizationId = useActiveOrganizationId();
   const visibles = ids.slice(0, MAX_HIDRATADAS);
   const query = useQuery({
-    queryKey: radarKeys.porIds(segmento, organizationId, visibles),
+    queryKey: radarKeys.porIds(segmento, organizationId, visibles, tecnologia),
     queryFn: ({ signal }) =>
       apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
             ids: visibles.join(","),
+            tecnologia: tecnologia ?? undefined,
             organization_id: organizationId ?? undefined,
           },
         },
@@ -163,7 +180,7 @@ function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enab
     // Seguir, dejar de seguir o restaurar cambian los ids, y con ellos la clave:
     // sin esto el segmento pasaba por el esqueleto en cada gesto. Mismo criterio
     // que `useRadar`: sólo dentro de la misma organización (posición 2 de
-    // `radarKeys.porIds`; la 3 son los ids, que es justo lo que cambia).
+    // `radarKeys.porIds`; los ids van detrás, y son justo lo que cambia).
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === organizationId ? previous : undefined,
   });
@@ -178,12 +195,12 @@ function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enab
   };
 }
 
-export function useRadarDismissedTenders(ids: readonly string[], enabled: boolean) {
-  return useScoringPorIds("dismissed-tenders", ids, enabled);
+export function useRadarDismissedTenders(ids: readonly string[], enabled: boolean, tecnologia: string | null = null) {
+  return useScoringPorIds("dismissed-tenders", ids, enabled, tecnologia);
 }
 
-export function useRadarFollowedTenders(ids: readonly string[], enabled: boolean) {
-  return useScoringPorIds("followed-tenders", ids, enabled);
+export function useRadarFollowedTenders(ids: readonly string[], enabled: boolean, tecnologia: string | null = null) {
+  return useScoringPorIds("followed-tenders", ids, enabled, tecnologia);
 }
 
 /** Señales que el usuario descartó, persistidas server-side. */

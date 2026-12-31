@@ -56,7 +56,7 @@ export function WaterfallChart({
               ];
               return (
                 <div role="tooltip" className={CAJA_TOOLTIP}>
-                  <p className="text-foreground mb-1 font-semibold">{formatMonth(d.period)}</p>
+                  <p className="text-foreground mb-1 font-semibold">{formatMonth(d.period, true)}</p>
                   <ul className="space-y-0.5">
                     {filas.map(([nombre, valor, color]) => (
                       <li key={nombre} className="flex items-center gap-2">

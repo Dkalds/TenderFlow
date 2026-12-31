@@ -10,10 +10,10 @@ import { cn } from "@/lib/utils";
  * Todas las variantes de tono son el mismo dibujo: tinte al 10 %, borde al 30 %
  * y texto del tono. `neutral` es la de por defecto.
  *
- * Contraste: en el tema oscuro, `--destructive` sobre su propio tinte baja de
- * 4,5:1 (3,9:1 medido; el token ya está en 4,2:1 sobre la tarjeta, deuda
- * conocida de `contraste-tokens.test.ts`), así que `destructive` pierde el
- * relleno en oscuro y se queda en borde y texto.
+ * Contraste: en el tema oscuro, `--destructive` sobre su propio tinte llega a
+ * 4,5:1 en la tarjeta (`contraste-tokens.test.ts`), pero no en un popover (4,2)
+ * ni en la fila activa de una tabla (3,9), y un badge va en los tres: por eso
+ * `destructive` pierde el relleno en oscuro y se queda en borde y texto.
  */
 const badgeVariants = cva(
   "inline-flex items-center gap-1 whitespace-nowrap rounded-md border font-medium [&_svg]:size-3 [&_svg]:shrink-0",

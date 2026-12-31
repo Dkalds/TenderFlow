@@ -32,6 +32,7 @@ export default function CalendarioView() {
     setModo,
     weeks,
     months,
+    proximos7,
     monthlyData,
     dowData,
     availableYears,
@@ -97,7 +98,7 @@ export default function CalendarioView() {
       {esVencimientos && <CalendarioVencimientosKpis data={vencimientos} isLoading={isLoading} />}
 
       <CalendarioHeatmap weeks={weeks} months={months} selectedYear={selectedYear} modo={modo} isLoading={isLoading}>
-        {esVencimientos && <ProximosSieteDias weeks={weeks} />}
+        {esVencimientos && <ProximosSieteDias dias={proximos7} />}
       </CalendarioHeatmap>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

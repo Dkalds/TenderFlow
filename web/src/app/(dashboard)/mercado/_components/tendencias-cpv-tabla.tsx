@@ -55,8 +55,10 @@ export function TendenciasCpvTabla({
               const color = conSerie ? getSeriesColor(row.indice) : undefined;
               const nombre = (
                 <>
-                  <span className="font-mono">{row.cpv}</span>
-                  {row.label && <span className="text-muted-foreground ml-2 font-sans">{row.label}</span>}
+                  {row.label && <span className="block">{row.label}</span>}
+                  <span className={cn("block font-mono", row.label && "text-tf-meta text-muted-foreground")}>
+                    {row.cpv}
+                  </span>
                 </>
               );
               return (

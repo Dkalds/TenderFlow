@@ -130,8 +130,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   por el embudo hasta ganarla, perderla o retirarla.
 - El embudo solo avanza, un cierre no se reabre, perder exige un motivo
   codificado y ganar, importe o justificación.
-- Marcarla como presentada, desde la ficha o el tablero, pide confirmar la fecha y
-  enseña lo que falta de la entrega sin impedirlo.
+- Marcarla como presentada, desde la ficha o el tablero, pide confirmar la fecha,
+  enseña lo que falta de la entrega sin impedirlo y deja anotar el precio ofertado
+  si no lo tiene.
 - Las cifras del embudo reflejan lo que pasó.
 - Cuando se publica la adjudicación, la ficha propone el cierre por el NIF de la
   organización. Si se persigue un lote, solo cuenta la de ese lote, y el importe
@@ -170,6 +171,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   La planificación usa días laborables de lunes a viernes, no fichajes.
 - Crea tareas con fecha, las reparte y las cierra; el estado de cada una
   persiste.
+- La próxima acción de la oportunidad es su primera tarea abierta: se edita en la
+  ficha, y al completarla se puede deshacer y pasa a serlo la siguiente.
 
 ### CU-08 — Vigilar la cartera y preparar la renovación
 
@@ -193,6 +196,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   la del equipo, que requiere justificación. Puede solicitar revisión ante
   cambios; el Radar no restaura el expediente por su cuenta.
 - Ve los expedientes puntuados, descarta el que no interesa y deja de verlo.
+- Lo que ya es una oportunidad de su organización no vuelve a la Bandeja. En
+  «Todas» y en «Siguiendo» sale con su fase y con «Ver oportunidad».
 - Revisa en un solo sitio lo que encuentran sus alertas y las que comparte su
   organización, como en la Agenda: «De mis alertas» deja las que están
   abiertas, en plazo y sin decidir, encajen o no con su perfil.
@@ -532,8 +537,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Antes de completar el perfil explora licitaciones por criterios manuales o
   con sugerencias del histórico de una empresa buscada por nombre o NIF.
   Buscar no declara el NIF de la organización y preparar una alerta no la guarda.
-- Los tres pasos enlazan con abrir la primera oportunidad, revisar la alerta y
-  completar la capacidad (NIF, certificaciones y facturación).
+- Los tres pasos enlazan con abrir la primera oportunidad, crear o revisar la
+  alerta y completar la capacidad (NIF, certificaciones y facturación). La
+  organización personal no declara nada de eso: su paso es crear una de equipo.
 - Cada paso se marca hecho solo, con lo que ya dice la API; lo que no se puede
   comprobar dice «sin comprobar», nunca «pendiente». Quien no gestiona la
   organización no puede leer sus NIFs, así que para esa persona el paso de
@@ -600,7 +606,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - En Renovaciones, el marco que vence va rotulado como tal: lo que se relicita
   es el marco entero, y cada fila es uno de sus admitidos. Un marco sin
   admitidos publicados —casi todos los sistemas dinámicos— no aparece ahí: el
-  listado es de contratos adjudicados.
+  listado es de contratos adjudicados. La cabecera dice que las fechas se calculan
+  con la duración; solo se marca la que está publicada.
 
 ### CU-37 — Citar los documentos propios de la organización
 
@@ -873,7 +880,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | — |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x2)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) |
+| **CU-10** Priorizar con el Radar | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) (x3) | [test_fichas_del_radar_integracion.py](../tests/test_fichas_del_radar_integracion.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) (x3)<br>[radar-inspector-acciones.test.tsx](../web/src/app/(dashboard)/radar/__tests__/radar-inspector-acciones.test.tsx)<br>[use-radar-consola.test.tsx](../web/src/app/(dashboard)/radar/_hooks/__tests__/use-radar-consola.test.tsx) (x2)<br>[use-radar.test.tsx](../web/src/hooks/__tests__/use-radar.test.tsx) |
 | **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |

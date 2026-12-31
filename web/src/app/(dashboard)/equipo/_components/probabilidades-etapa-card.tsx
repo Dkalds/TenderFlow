@@ -151,7 +151,7 @@ function FormularioProbabilidades({
       </div>
       {canManage ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={guardar.isPending}>
+          <Button type="submit" size="sm" disabled={guardar.isPending || !formulario.formState.isDirty}>
             {guardar.isPending ? "Guardando…" : "Guardar probabilidades"}
           </Button>
           <span className="text-tf-meta text-muted-foreground">

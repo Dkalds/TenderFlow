@@ -24,7 +24,6 @@ el producto estaba mirando.
 from __future__ import annotations
 
 import json
-import textwrap
 from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -75,6 +74,8 @@ class Novedad(BaseModel):
 
     #: Uno de `SUBTIPOS` de `services/avisos.py`, o `pursuit` para el equipo.
     subtipo: str
+    #: Qué ha cambiado. En `pursuit`, el título de la licitación entero, y lo que
+    #: hizo el equipo va en `detalle`.
     titulo: str
     detalle: str | None = None
     #: Expediente al que se refiere, para poder abrirlo.
@@ -270,14 +271,17 @@ def desde_ultima_visita(
     if organization_id is not None:
         try:
             for fila in _repo.pursuits_movidos(organization_id, desde_iso=desde_iso):
-                titulo = str(fila.get("titulo") or fila.get("licitacion_id") or "")
-                fase = str(fila.get("status") or "")
+                fase = _texto(fila.get("fase"))
                 items.append(
                     Novedad(
                         subtipo="pursuit",
-                        titulo=f"Tu equipo movió «{textwrap.shorten(titulo, 70, placeholder='…')}»",
-                        detalle=f"Ahora está en {NOMBRE_FASE.get(fase, fase)}.",
-                        licitacion_id=str(fila.get("licitacion_id") or "") or None,
+                        titulo=str(fila.get("titulo") or fila.get("licitacion_id") or ""),
+                        detalle=(
+                            f"Tu equipo la pasó a {NOMBRE_FASE.get(fase, fase)}."
+                            if fase
+                            else "Tu equipo abrió la oportunidad."
+                        ),
+                        licitacion_id=_texto(fila.get("licitacion_id")),
                         cuando=_cuando_iso(fila.get("created_at")),
                     )
                 )

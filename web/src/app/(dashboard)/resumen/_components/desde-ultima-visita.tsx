@@ -35,11 +35,12 @@ import * as React from "react";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { ChevronRight } from "lucide-react";
 import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { registrarEvento } from "@/lib/analytics";
 import type { Schemas } from "@/lib/api-types";
-import { cn, formatDateTime, formatRelativeTime, truncate } from "@/lib/utils";
+import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
 import { useDesdeUltimaVisita, useMarcarVisto } from "../_hooks/use-desde-ultima-visita";
 import { estiloSubtipo, repartoPorSubtipo, type TramoReparto } from "./novedades-subtipos";
 
@@ -101,7 +102,9 @@ function LineaNovedad({ novedad }: { novedad: Novedad }) {
     <>
       <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="text-tf-body block truncate font-medium">{truncate(novedad.titulo, 110)}</span>
+        <span className="text-tf-body block truncate font-medium">
+          <TituloLicitacion titulo={novedad.titulo} unaLinea="siempre" />
+        </span>
         {novedad.detalle && (
           <span className="text-tf-meta text-muted-foreground block truncate">{novedad.detalle}</span>
         )}

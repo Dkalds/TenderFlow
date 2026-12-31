@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 
 from services.analytics.trends_cpv import TrendsCpvFilters, get_trends_cpv
+from services.classification import CPV_NAMES
 from tests.analitica_comun import sembrar
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
@@ -68,6 +69,21 @@ def test_filtro_fechas():
 
     assert [(r.cpv, r.count) for r in result.top_cpv_by_importe] == [("72000000", 1)]
     assert result.summary.periodo_inicio == "2025-02"
+
+
+def test_la_etiqueta_es_el_nombre_oficial_o_el_propio_codigo():
+    """Nunca el nombre de la familia: presentaría un código desconocido como si fuera ella."""
+    sembrar(
+        *(
+            {"id_externo": f"E{i}", "cpv": cpv, "importe": 1.0, "fecha_publicacion": "2025-01-10"}
+            for i, cpv in enumerate(("48000000", "48000000-8", "48999999"))
+        )
+    )
+
+    etiquetas = {s.cpv: s.label for s in get_trends_cpv(TrendsCpvFilters()).series_by_cpv}
+
+    oficial = CPV_NAMES["48000000"]
+    assert etiquetas == {"48000000": oficial, "48000000-8": oficial, "48999999": "48999999"}
 
 
 def test_sin_licitaciones():

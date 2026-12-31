@@ -96,7 +96,8 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
               aria-label={`Puntuación ${nombre}`}
               className="bg-muted-foreground/15 block h-2.5 w-full rounded-sm"
             >
-              <rect width={`${parte * 100}%`} height="100%" className="fill-primary" />
+              {/* Azul de puntuación, no el verde de acción; `--score-*` y no `--cota-*`, que en oscuro no llega a 3:1 sobre la pista. */}
+              <rect width={`${parte * 100}%`} height="100%" className="fill-[hsl(var(--score-warm))]" />
             </svg>
           )}
           {nota ? (

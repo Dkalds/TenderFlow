@@ -71,6 +71,41 @@ describe("ListadoLicitaciones", () => {
     expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
   });
 
+  describe("con la marca de plazo del endpoint", () => {
+    const fila = (ref: string, extra: Partial<LicitacionPublica>): LicitacionPublica => ({
+      ref,
+      titulo: ref,
+      expediente: ref,
+      fuente: "placsp",
+      ...extra,
+    });
+    const listar = (...licitaciones: LicitacionPublica[]) =>
+      render(<ListadoLicitaciones licitaciones={licitaciones} jsonLdNombre="Hub" />);
+    const grupos = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+
+    it("separa lo que admite ofertas de lo cerrado, y «Publicada» no se repite en lo primero", () => {
+      listar(
+        fila("Abierta", { estado: "PUB", fecha_limite: "2026-09-30", en_plazo: true }),
+        fila("Vencida", { estado: "PUB", fecha_limite: "2026-03-03", en_plazo: false }),
+      );
+
+      expect(grupos()).toEqual(["En plazo", "Cerradas"]);
+      expect(screen.getByRole("heading", { level: 3, name: "Abierta" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /^Abierta/ })).not.toHaveTextContent("Publicada");
+      expect(screen.getByRole("link", { name: /^Vencida/ })).toHaveTextContent("Publicada");
+    });
+
+    it("una publicada sin fecha límite no se da por cerrada", () => {
+      listar(fila("Sin fecha", { estado: "PUB", en_plazo: false }));
+      expect(grupos()).toEqual(["Cerradas o sin plazo publicado"]);
+    });
+
+    it("si a alguna le falta la marca no hay grupos", () => {
+      listar(fila("Una", { en_plazo: true }), fila("Otra", {}));
+      expect(grupos()).toEqual(["Una", "Otra"]);
+    });
+  });
+
   it("omite el chip de plazo cuando el anuncio no trae fecha límite", () => {
     pintar();
     expect(screen.queryByText(/Hasta el|Plazo cerrado/)).not.toBeInTheDocument();

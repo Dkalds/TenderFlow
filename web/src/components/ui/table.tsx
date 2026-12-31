@@ -11,9 +11,36 @@ import { cn } from "@/lib/utils";
  */
 export const CABECERA_COLUMNA = "text-tf-micro font-semibold uppercase tracking-[0.04em] text-muted-foreground";
 
+/**
+ * Una tabla que no cabe tiene que poder desplazarse con el teclado (WCAG 2.1.1).
+ * Solo si desborda: en las demás sería una parada de Tab que no hace nada. Es una
+ * `ref` y no un hook porque una página de servidor importa de este fichero.
+ */
+function enfocableSiDesborda(caja: HTMLDivElement) {
+  const tabla = caja.querySelector("table");
+  const medir = () => {
+    if (caja.scrollWidth <= caja.clientWidth) {
+      for (const atributo of ["tabindex", "role", "aria-label"]) caja.removeAttribute(atributo);
+      return;
+    }
+    caja.tabIndex = 0;
+    caja.setAttribute("role", "region");
+    caja.setAttribute(
+      "aria-label",
+      tabla?.getAttribute("aria-label") || tabla?.caption?.textContent || "Tabla con desplazamiento horizontal",
+    );
+  };
+  medir();
+  if (typeof ResizeObserver === "undefined") return;
+  const observador = new ResizeObserver(medir);
+  observador.observe(caja);
+  if (tabla) observador.observe(tabla);
+  return () => observador.disconnect();
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div className="relative w-full overflow-auto">
+    <div ref={enfocableSiDesborda} className="relative w-full overflow-auto focus-visible:-outline-offset-2">
       <table className={cn("text-tf-body w-full caption-bottom", className)} {...props} />
     </div>
   );

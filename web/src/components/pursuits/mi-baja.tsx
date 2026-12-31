@@ -80,7 +80,7 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
 
       {segmentos.length === 0 ? (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title="Todavía no hay ofertas tuyas con las que comparar"
           hint="Cuentan las oportunidades con oferta prevista sobre expedientes que declaran su presupuesto sin IVA. Cuando las haya, verás aquí tu baja media por CPV y por órgano junto a la del mercado."
         />

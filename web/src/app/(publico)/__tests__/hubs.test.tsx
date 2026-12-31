@@ -48,10 +48,11 @@ function hub<P extends object>(primera: Ruta<P>, paginada: Ruta<P & { pagina: st
 const HUBS = [
   {
     nombre: "por comunidad",
-    ...hub(ccaa, ccaaPaginada, { ccaa: "comunidad-de-madrid" }),
-    url: "/licitaciones/comunidad-de-madrid",
-    filtro: { ccaa: "comunidad-de-madrid" },
-    titulo: "Licitaciones de tecnología en Comunidad de Madrid",
+    ...hub(ccaa, ccaaPaginada, { ccaa: "andalucia" }),
+    url: "/licitaciones/andalucia",
+    filtro: { ccaa: "andalucia" },
+    // El nombre lo da el anuncio: el slug ha perdido la tilde.
+    titulo: "Licitaciones de tecnología en Andalucía",
   },
   {
     nombre: "por CPV",
@@ -71,9 +72,10 @@ const HUBS = [
 ];
 
 /** La API contesta con un listado de `total` anuncios, del que devuelve una fila. */
-function conListado(total: number, organo_contratacion?: string) {
+function conListado(total: number, organo_contratacion?: string, en_plazo?: boolean) {
+  const fila = { ref: "r1", titulo: "Soporte de la plataforma", fuente: "placsp", ccaa: "Andalucía" };
   vi.mocked(listarLicitaciones).mockResolvedValue({
-    items: [{ ref: "r1", titulo: "Soporte de la plataforma", fuente: "placsp", ccaa: "Madrid", organo_contratacion }],
+    items: [{ ...fila, organo_contratacion, en_plazo }],
     total,
   } as Awaited<ReturnType<typeof listarLicitaciones>>);
 }
@@ -97,9 +99,9 @@ const enlace = (name: string) => screen.queryByRole("link", { name });
 beforeEach(() => {
   conListado(250);
   vi.mocked(obtenerHubs).mockResolvedValue({
-    ccaa: [],
-    cpv: [],
-    organo: [{ slug: "consejeria-de-sanidad", nombre: "Consejería de Sanidad", total: 14 }],
+    ccaa: [{ slug: "andalucia", nombre: "Andalucía", total: 250, en_plazo: 34 }],
+    cpv: [{ codigo: "72222300", nombre: "Servicios de TI", total: 250, en_plazo: 34 }],
+    organo: [{ slug: "consejeria-de-sanidad", nombre: "Consejería de Sanidad", total: 250, en_plazo: 34 }],
   });
 });
 
@@ -112,6 +114,25 @@ describe.each(HUBS)("hub $nombre", ({ url, filtro, titulo, rutas, pagina, metada
     expect(enlace("Anterior")).toBeNull();
     expect(enlace("Siguiente")).toHaveAttribute("href", `${url}?p=2`);
     expect(enlace("Siguiente")).toHaveAttribute("rel", "next");
+  });
+
+  it("la cabecera dice cuántas admiten ofertas y cuántas hay contando las cerradas", async () => {
+    render(await pagina());
+
+    expect(screen.getByText("34").parentElement).toHaveTextContent(
+      "34 en plazo · 250 en total, contando las ya cerradas",
+    );
+  });
+
+  it("si el índice no trae el recuento, la cabecera solo da el total", async () => {
+    vi.mocked(obtenerHubs).mockResolvedValue({
+      ccaa: [],
+      cpv: [],
+      organo: [{ slug: "consejeria-de-sanidad", nombre: "Consejería de Sanidad", total: 250 }],
+    });
+    render(await pagina());
+
+    expect(screen.getByText("250").parentElement).toHaveTextContent(/^250 en total, contando las ya cerradas$/);
   });
 
   it("la página 3 pide su tramo y enlaza a sus vecinas por la URL pública", async () => {
@@ -179,7 +200,7 @@ it("el hub CPV también acepta un prefijo: la división entera", async () => {
   render(await cpv.default(pedir({ codigo: "72" })));
   expect(listarLicitaciones).toHaveBeenCalledWith({ cpv: "72", limit: 50, offset: 0 });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-    "Licitaciones CPV 72: servicios de tecnologías de la información",
+    "Licitaciones CPV\u00a072: servicios de tecnologías de la información",
   );
 });
 
@@ -191,9 +212,9 @@ it.each([
   conCpvs([cpvAnuncio, cpv_nombre]);
   render(await cpv.default(pedir({ codigo })));
 
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV ${codigo}`);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV\u00a0${codigo}`);
   expect(screen.getByText("servicios de tecnologías de la información").parentElement).toHaveTextContent(
-    `CPV ${codigo} — servicios de tecnologías de la información—, publicados`,
+    `CPV ${codigo} (división 72, servicios de tecnologías de la información), publicados`,
   );
 });
 
@@ -222,7 +243,7 @@ it.each([
   const { pagina, metadatos } = hub(cpv, cpvPaginada, { codigo: "48820000" });
   render(await pagina());
 
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV 48820000: ${cpv_nombre}`);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV\u00a048820000: ${cpv_nombre}`);
   expect(await metadatos()).toMatchObject({ title, description });
 });
 
@@ -237,10 +258,12 @@ it.each([
 });
 
 it("un órgano bajo el umbral del índice titula con el nombre de su anuncio", async () => {
-  conListado(1, "Ayuntamiento de Sepúlveda");
+  conListado(1, "Ayuntamiento de Sepúlveda", false);
   const { pagina, metadatos } = hub(organo, organoPaginada, { slug: "ayuntamiento-de-sepulveda" });
   render(await pagina());
 
+  // Cabe entero en la página, así que el recuento sale de sus filas.
+  expect(screen.getByText("0").parentElement).toHaveTextContent("0 en plazo · 1 en total, contando las ya cerradas");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Licitaciones de Ayuntamiento de Sepúlveda");
   expect((await metadatos()).alternates?.canonical).toBe("/licitaciones/organo/ayuntamiento-de-sepulveda");
 });

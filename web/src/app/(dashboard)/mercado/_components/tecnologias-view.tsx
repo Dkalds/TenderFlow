@@ -9,6 +9,7 @@
 import { useEffect, type ReactNode } from "react";
 import { PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
+import { cn } from "@/lib/utils";
 
 import { useTecnologiasView } from "../_hooks/use-tecnologias-view";
 import { TecnologiasBarras, TecnologiasEvolucion } from "./tecnologias-graficos";
@@ -48,6 +49,7 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
     detalleError,
     refetchDetalle,
     scoredItems,
+    scoredLoading,
     filter,
     setFilter,
     selectedTech,
@@ -68,6 +70,9 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
     return <PanelError title="No se pudieron cargar las tecnologías" error={error} onRetry={refetch} />;
   }
 
+  // Cargando también ocupa su columna: si no, el gráfico se encogería al llegar.
+  const hayPuntuadas = scoredLoading || scoredItems.length > 0;
+
   return (
     <div className="space-y-4">
       <TitularVista
@@ -80,7 +85,15 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
 
       <TecnologiasKpis data={data} isLoading={isLoading} />
       <TecnologiasCobertura data={data} isLoading={isLoading} />
-      <TecnologiasBarras volumeBar={volumeBar} importeBar={importeBar} isLoading={isLoading} />
+      <div
+        className={cn(
+          "grid grid-cols-1 items-start gap-4",
+          hayPuntuadas && "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]",
+        )}
+      >
+        <TecnologiasBarras volumeBar={volumeBar} importeBar={importeBar} isLoading={isLoading} />
+        {hayPuntuadas && <TecnologiasTopScore items={scoredItems} isLoading={scoredLoading} />}
+      </div>
 
       <Seccion id="tecnologias-evolucion" titulo="Cómo evolucionan">
         <TecnologiasEvolucion
@@ -119,10 +132,7 @@ export default function TecnologiasView({ ancla }: { ancla?: string }) {
         />
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <TecnologiasTabla filas={filteredItems} filter={filter} onFilterChange={setFilter} isLoading={isLoading} />
-          <div className="space-y-4">
-            <TecnologiasModulosSap filas={data?.modulos_sap ?? []} isLoading={isLoading} />
-            {scoredItems.length > 0 && <TecnologiasTopScore items={scoredItems} />}
-          </div>
+          <TecnologiasModulosSap filas={data?.modulos_sap ?? []} isLoading={isLoading} />
         </div>
       </Seccion>
     </div>

@@ -27,6 +27,7 @@ export function GraficoPrevision({ data, enEuros = false }: { data: ForecastRow[
           tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
         />
         <Tooltip
+          labelFormatter={(m) => formatMonth(String(m), true)}
           formatter={(value) =>
             Array.isArray(value) ? value.map((v) => formato(Number(v))).join(" a ") : formato(Number(value))
           }

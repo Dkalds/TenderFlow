@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { useUiStore } from "@/lib/ui-store";
 import { conProveedores } from "@/test/proveedores";
@@ -36,6 +36,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { CommandPalette } from "@/components/command-palette";
 import { toast } from "@/lib/toast";
+import { formatCompactCurrency } from "@/lib/utils";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -61,7 +62,7 @@ function abrir(activos: Record<string, string> = {}) {
   pintar();
 }
 
-const buscador = () => screen.getByPlaceholderText(/Buscar páginas/);
+const buscador = () => screen.getByPlaceholderText("Licitación, órgano, empresa, NIF o página…");
 const teclear = (value: string) => fireEvent.change(buscador(), { target: { value } });
 const pulsar = (texto: string | RegExp) => fireEvent.click(screen.getByText(texto));
 const abierta = () => useUiStore.getState().commandOpen;
@@ -251,6 +252,54 @@ describe("CommandPalette — búsqueda global", () => {
 
     fireEvent.click(await screen.findByText(MADRID.titulo));
     expect(push).toHaveBeenCalledWith(`/mercado?vista=organos&organo_q=${encodeURIComponent(MADRID.titulo)}`);
+  });
+
+  describe("expedientes", () => {
+    const SAP = {
+      tipo: "expediente",
+      id: "EXP/2026 1",
+      titulo: "El objeto del contrato es la contratación del mantenimiento de SAP",
+      subtitulo: "Ayuntamiento de Bilbao",
+      exacto: false,
+    };
+    const fila = async () => (await screen.findByText("mantenimiento de SAP")).closest("[cmdk-item]")!;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-01T10:00:00+01:00"));
+      window.history.replaceState(null, "", "/radar?tecnologia=SAP");
+    });
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    // Dos expedientes de título parecido se distinguen por de quién son, cuánto y hasta cuándo.
+    it.each([
+      ["abierto", { estado: "PUB", fecha_limite: "2026-12-16", importe: 120000 }, "cierra en 15 días"],
+      ["fuera de plazo", { estado: "EV", fecha_limite: "2026-11-28", importe: 120000 }, "venció hace 3 días"],
+      // Manda el estado: una fecha límite futura en algo adjudicado no invita a nada.
+      ["adjudicado", { estado: "ADJ", fecha_limite: "2026-12-16", importe: 120000 }, "Adjudicada"],
+    ])("%s: órgano, importe y situación", async (_caso, datos, situacion) => {
+      buscar("sap", [{ ...SAP, ...datos }]);
+      const texto = (await fila()).textContent;
+      expect(texto).toContain("Ayuntamiento de Bilbao");
+      expect(texto).toContain(formatCompactCurrency(120000));
+      expect(texto).toContain(situacion);
+    });
+
+    it("con una API que aún no manda esos campos enseña el órgano y no inventa nada", async () => {
+      buscar("sap", [SAP]);
+      expect((await fila()).textContent).toMatch(/Ayuntamiento de Bilbao, Expediente$/);
+    });
+
+    it("elegirlo abre su ficha sin salir de la pantalla", async () => {
+      buscar("sap", [SAP]);
+      fireEvent.click(await fila());
+      expect(push).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe("/radar");
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("ver")).toBe(SAP.id);
+      expect(params.get("tecnologia")).toBe("SAP");
+      expect(abierta()).toBe(false);
+    });
   });
 
   it("un NIF exacto abre el perfil sin pasar por la lista", async () => {

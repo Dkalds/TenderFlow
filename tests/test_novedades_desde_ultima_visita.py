@@ -173,23 +173,37 @@ def _abrir_oportunidad(user_id: int, organization_id: int, licitacion_id: str = 
     )
 
 
+def _evento(
+    pursuit_id: int,
+    user_id: int,
+    organization_id: int,
+    cuando: datetime,
+    **cambios: tuple[str | None, str],
+) -> None:
+    """Una edición de ``cuando``, con el payload que escribe el servicio: ``pursuit_events``
+    es append-only, así que no se puede mover una escrita por él."""
+    payload = {"changes": {campo: {"from": de, "to": a} for campo, (de, a) in cambios.items()}}
+    with connect() as c:
+        c.execute(
+            "INSERT INTO pursuit_events "
+            "(pursuit_id, organization_id, event_type, actor_user_id, created_at, payload_json) "
+            "VALUES (%s, %s, 'pursuit.updated', %s, %s, %s)",
+            (pursuit_id, organization_id, user_id, cuando.isoformat(), json.dumps(payload)),
+        )
+
+
 def _evento_fechado(
     user_id: int, organization_id: int, cuando: datetime, licitacion_id: str = _LIC
-) -> None:
-    """Una oportunidad cuyo único movimiento es de ``cuando``: ``pursuit_events`` es
-    append-only, así que no se puede mover uno escrito por el servicio."""
+) -> int:
+    """Una oportunidad cuyo único movimiento es de ``cuando``."""
     with connect() as c:
         pursuit_id = c.execute(
             "INSERT INTO pursuits (organization_id, licitacion_id, responsible_user_id, status) "
             "VALUES (%s, %s, %s, 'qualifying') RETURNING id",
             (organization_id, licitacion_id, user_id),
         ).fetchone()[0]
-        c.execute(
-            "INSERT INTO pursuit_events "
-            "(pursuit_id, organization_id, event_type, actor_user_id, created_at) "
-            "VALUES (%s, %s, 'pursuit.updated', %s, %s)",
-            (pursuit_id, organization_id, user_id, cuando.isoformat()),
-        )
+    _evento(pursuit_id, user_id, organization_id, cuando, status=("identified", "qualifying"))
+    return int(pursuit_id)
 
 
 def _expedientes(resultado: NovedadesDesdeUltimaVisita) -> set[str | None]:
@@ -226,10 +240,34 @@ def test_las_cuatro_fuentes_llegan_fusionadas_y_con_nombre(novedades):
         "plazo_ampliado": "Plazo ampliado al 10/12/2026",
         "documento_nuevo": "Documento nuevo: Pliego técnico (PPT)",
         "recurso": "Recurso estimado",
-        "pursuit": f"Tu equipo movió «Expediente {_LIC}»",
+        "pursuit": f"Expediente {_LIC}",
     }
     pursuit = next(n for n in resultado.items if n.subtipo == "pursuit")
-    assert pursuit.detalle == "Ahora está en Identificada."
+    assert pursuit.detalle == "Tu equipo abrió la oportunidad."
+
+
+def test_una_oportunidad_es_una_novedad_con_su_ultimo_cambio_de_fase(novedades):
+    """Editar un campo no es moverla, y el límite cuenta oportunidades, no eventos."""
+    user_id, org_id = crear_usuario_con_organizacion("equipo@novedades.test")
+    for lic in (_LIC, "NOV-2", "NOV-3"):
+        _licitacion(lic)
+    movida = _evento_fechado(user_id, org_id, _hace(hours=9))
+    _evento(movida, user_id, org_id, _hace(hours=5), status=("qualifying", "lost"))
+    _evento(movida, user_id, org_id, _hace(hours=1), offer_price_eur=(None, "1000"))
+    _evento_fechado(user_id, org_id, _hace(hours=7), "NOV-2")
+    editada = _evento_fechado(user_id, org_id, _hace(days=9), "NOV-3")
+    _evento(editada, user_id, org_id, _hace(hours=2), next_action=(None, "Llamar"))
+
+    resultado = novedades(_hace(days=2), organization_id=org_id)
+
+    assert [(n.titulo, n.detalle) for n in resultado.items] == [
+        (f"Expediente {_LIC}", "Tu equipo la pasó a Perdida."),
+        ("Expediente NOV-2", "Tu equipo la pasó a En cualificación."),
+    ]
+    filas = NovedadesRepository().pursuits_movidos(
+        org_id, desde_iso=_hace(days=2).isoformat(), limit=2
+    )
+    assert [f["licitacion_id"] for f in filas] == [_LIC, "NOV-2"]
 
 
 def test_sin_novedades_la_banda_llega_igual_con_su_corte(novedades):

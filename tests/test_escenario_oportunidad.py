@@ -123,11 +123,18 @@ def test_cu08_cartera_fecha_de_fin_y_renovacion(client, api_db):
     # El mismo expediente no es su propia relicitación.
     exigir(sesion.post(f"{ruta}/renovacion", json={"licitacion_id": "EXP-ESC-CONTRATO"}), 422)
 
+    def en_el_radar() -> dict[str, int | None]:
+        ranking = exigir(sesion.get("/analytics/scoring", params={"limit": 50}))
+        return {o["id_externo"]: o["pursuit_id"] for o in ranking["opportunities"]}
+
+    assert en_el_radar()["EXP-ESC-RELICITA"] is None
+
     relicita = {"licitacion_id": "EXP-ESC-RELICITA"}
     renovacion = sesion.post(f"{ruta}/renovacion", json=relicita)
     assert renovacion.status_code in (200, 201), renovacion.text
     assert renovacion.json()["creada"] is True
     nueva = renovacion.json()["renovacion_pursuit_id"]
+    assert en_el_radar()["EXP-ESC-RELICITA"] == nueva
 
     # Prepararla otra vez devuelve la misma, no una segunda.
     otra_vez = sesion.post(f"{ruta}/renovacion", json=relicita)

@@ -27,7 +27,9 @@ type Vista = "todas" | "nuevas";
  * el techo de `/resumen/timeline`. **Origen** dice de qué portal viene cada
  * expediente (`fuente`, con los nombres de `lib/fuentes`). El importe lleva una
  * barra logarítmica para comparar de un vistazo, y la fecha dice «hoy» y
- * «ayer» con la hora, que es casi todo lo que la tabla enseña.
+ * «ayer» con la hora, que es casi todo lo que la tabla enseña. **Cierra** dice
+ * cuántos días quedan; el estado sale junto al título solo si no es «Publicada»,
+ * que es el de casi todas las filas.
  *
  * **Las filas nuevas** (después de tu última visita) llevan el punto de
  * `esNueva`, con su leyenda en la cabecera cuando hay alguna, y «Nuevas» deja
@@ -66,9 +68,9 @@ export function UltimasPublicaciones() {
   const base = soloNuevas ? nuevas : items;
   const topeAlcanzado = items.length >= TIMELINE_MAX;
 
-  const ordenadas = useMemo(() => ordenarPublicaciones(base, clave, direccion), [base, clave, direccion]);
   // eslint-disable-next-line react-hooks/purity
   const ahora = useMemo(() => new Date(Date.now()), []);
+  const ordenadas = useMemo(() => ordenarPublicaciones(base, clave, direccion, ahora), [base, clave, direccion, ahora]);
 
   // Ordenar por otra columna vuelve a la primera página: «página 3 de otro
   // criterio» no señala las mismas filas.

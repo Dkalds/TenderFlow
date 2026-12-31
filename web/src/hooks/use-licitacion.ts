@@ -22,9 +22,10 @@ import type {
   LicitacionDetail,
   MarcoDeLicitacion,
   NovedadesDeFicha,
+  Schemas,
   SimilaresResult,
 } from "@/lib/api-types";
-import { licitacionKeys } from "@/lib/query-keys";
+import { licitacionKeys, radarKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 const LIMITE_SIMILARES = 5;
@@ -38,6 +39,33 @@ export function useLicitacion(id: string | null) {
     // El expediente cambia con la pasada de ingesta (cada 4 h), no entre
     // pestañas: revalidar en cada foco sería tráfico sin información nueva.
     staleTime: 5 * 60 * 1000,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
+/**
+ * La puntuación de una sola licitación con el perfil de la organización activa
+ * (`GET /analytics/scoring?ids=`), para la ficha abierta fuera de una lista que
+ * ya la traiga. `puntuada` es `null` si el scoring no la conoce.
+ *
+ * Va aparte de la ficha, que no la espera: si falla, la ficha sale sin ella.
+ * `tecnologia` es la que puntúa en la lista de al lado, para que las dos digan lo mismo.
+ */
+export function usePuntuacion(id: string | null, tecnologia?: string) {
+  const organizationId = useActiveOrganizationId();
+  return useQuery({
+    queryKey: radarKeys.scoringBatch(organizationId, id ? [id] : [], tecnologia),
+    queryFn: ({ signal }) =>
+      fetchWithAuth<Schemas["ScoringResult"]>(
+        conOrganizacion("/api/v1/analytics/scoring", organizationId, { ids: id!, ...(tecnologia && { tecnologia }) }),
+        { signal },
+      ),
+    enabled: Boolean(id) && organizacionResuelta(organizationId),
+    staleTime: 5 * 60_000,
+    select: (respuesta) => ({
+      puntuada: respuesta.opportunities?.find((item) => item.id_externo === id) ?? null,
+      signals: respuesta.signals ?? null,
+    }),
     meta: META_ERROR_EN_LINEA,
   });
 }

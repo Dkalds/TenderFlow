@@ -9,11 +9,14 @@ import { ScoreDesglose } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { formatCurrency, formatFechaExpediente } from "@/lib/utils";
+import { formatFechaExpediente } from "@/lib/utils";
 import { RadarDecision } from "./radar-decision";
 
+/** La cifra del total ya la dice la cota de la cabecera, unos píxeles más arriba. */
+const FRASE_DEL_TOTAL = /^Puntúa \d+ sobre 100\.$/;
+
 /**
- * Cuerpo del inspector: el desglose del score, el siguiente paso, los ocho datos
+ * Cuerpo del inspector: el desglose del score, el siguiente paso, los seis datos
  * del anuncio, la línea de tiempo y la competencia esperada. Es la única parte
  * que hace scroll.
  *
@@ -50,7 +53,11 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       <SectionTitle as="h3" hint={<GlosarioHint termino="score" />}>
         Desglose de score
       </SectionTitle>
-      <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} explicacion={tender.explicacion} />
+      <ScoreDesglose
+        desglose={tender.desglose}
+        pesos={tender.pesos}
+        explicacion={tender.explicacion?.filter((frase) => !FRASE_DEL_TOTAL.test(frase))}
+      />
 
       <div className="bg-primary-hover my-5 rounded-md px-3.5 py-3">
         <SectionTitle as="h3" className="mb-1">
@@ -59,9 +66,8 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
         <RadarDecision tender={tender} />
       </div>
 
-      {/* Sin caja: el aire separa los datos, y los dos que deciden van primero. */}
+      {/* Sin caja: el aire separa los datos. El órgano y el importe van en la cabecera. */}
       <div className="mb-6 grid grid-cols-2 gap-x-4 gap-y-3 [&>*]:p-0">
-        <Fact label="Importe" value={tender.importe != null ? formatCurrency(tender.importe) : null} variant="cifra" />
         <Fact
           label="Cierre"
           value={
@@ -71,9 +77,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
               formatFechaExpediente(tender.fecha_limite)
             ) : null
           }
-          variant="cifra"
         />
-        <Fact label="Órgano" value={tender.organo_contratacion} className="col-span-2" />
         <Fact label="Tecnología" value={nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal)} />
         <Fact label="Comunidad" value={tender.ccaa} />
         <Fact label="CPV" value={tender.cpv} variant="codigo" />

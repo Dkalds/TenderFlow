@@ -90,7 +90,7 @@ it("hayNif: hace falta al menos uno", () => {
   expect(hayNif({ organization_id: 1, nifs: [nif] })).toBe(true);
 });
 
-it("hayRegla: el paso es revisarla, así que una regla pausada también cuenta", () => {
+it("hayRegla: una regla pausada también cuenta, porque ya está creada", () => {
   const regla = (active: boolean): WatchlistRuleOut => ({
     id: 1,
     active,

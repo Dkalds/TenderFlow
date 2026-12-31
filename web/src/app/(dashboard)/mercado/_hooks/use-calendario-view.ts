@@ -11,12 +11,10 @@
  *   abre `/detalle?cierre_desde=D&cierre_hasta=D` con el mismo ámbito, así que
  *   la celda es un enlace honesto (ADR-014, patrón 5).
  * - **Publicaciones** (vista secundaria): la serie `group_by=day` de
- *   `/analytics/trends`. Antes se repartía la serie SEMANAL ÷7 con un fudge de
- *   día laborable —el patrón 1 que prohíbe ADR-014—.
+ *   `/analytics/trends`.
  *
- * Lo que se calcula aquí es geometría, no analítica: en qué semana y fila cae
- * cada día del año elegido, y las sumas por mes y día de la semana de esos
- * mismos conteos diarios.
+ * Aquí se calcula geometría, no analítica: dónde cae cada día del año elegido,
+ * y las sumas por mes y día de la semana de esos mismos conteos diarios.
  */
 
 import { useMemo, useState } from "react";
@@ -35,8 +33,7 @@ const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Se
 
 /**
  * Años navegables en la vista de vencimientos: no hay una serie de la que
- * deducirlos sin pedirla entera, y un plazo de presentación rara vez cae a más
- * de un año vista. Un año sin cierres se pinta vacío, no se inventa.
+ * deducirlos sin pedirla entera, y un plazo rara vez cae a más de un año vista.
  */
 const VENCIMIENTOS_ANIOS_ATRAS = 5;
 const VENCIMIENTOS_ANIOS_ADELANTE = 1;
@@ -106,6 +103,27 @@ export function dayMapFromVencimientos(data: VencimientosResponse | undefined): 
     map.set(d.fecha, { count: d.count, importe: d.importe });
   }
   return map;
+}
+
+/** Suma `n` días a una fecha `YYYY-MM-DD` (aritmética en UTC, sin horas). */
+export function sumarDias(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+export interface DiaProximo {
+  fecha: string;
+  count: number;
+}
+
+/** Hoy y los seis días siguientes. Sin la respuesta que los cubre, vacío: un cero diría que se midió. */
+export function sieteDias(hoy: string | undefined, data: VencimientosResponse | undefined): DiaProximo[] {
+  if (!hoy || !data) return [];
+  const porDia = dayMapFromVencimientos(data);
+  return Array.from({ length: 7 }, (_, n) => {
+    const fecha = sumarDias(hoy, n);
+    return { fecha, count: porDia.get(fecha)?.count ?? 0 };
+  });
 }
 
 /** Rejilla semanal Lun→Dom del año, con hoy y los próximos 7 días marcados. */
@@ -210,7 +228,21 @@ export function useCalendarioView() {
     { staleTime: 5 * 60 * 1000, enabled: modo === "publicaciones", meta: META_ERROR_EN_LINEA },
   );
 
+  // «Próximos 7 días» cuenta desde hoy: si alguno cae fuera del año elegido, el rango se pide aparte.
+  const hoy = vencimientos.data?.kpis.hoy;
+  const ultimoDia = hoy && sumarDias(hoy, 6);
+  const fueraDelAnio = [hoy, ultimoDia].some((d) => d && !d.startsWith(`${selectedYear}-`));
+  const rangoSieteDias = useFilteredQuery(
+    ["analytics", "calendario-vencimientos", "siete-dias", hoy ?? ""],
+    "/api/v1/analytics/calendario/vencimientos",
+    { staleTime: 5 * 60 * 1000, enabled: modo === "vencimientos" && fueraDelAnio },
+    { desde: hoy ?? "", hasta: ultimoDia ?? "" },
+  );
+
   const activa = modo === "vencimientos" ? vencimientos : publicaciones;
+  // Mientras llega un año, la consulta sirve el anterior: pintarlo daría por ceros días que no cubre.
+  const deOtroAnio =
+    modo === "vencimientos" && vencimientos.data != null && !vencimientos.data.desde.startsWith(`${selectedYear}-`);
 
   const dayMap = useMemo(
     () =>
@@ -241,6 +273,10 @@ export function useCalendarioView() {
     () => (dayMap.size === 0 ? { weeks: [], months: [] } : buildCalendarGrid(dayMap, selectedYear, new Date())),
     [dayMap, selectedYear],
   );
+  const proximos7 = useMemo(
+    () => sieteDias(hoy, fueraDelAnio ? rangoSieteDias.data : vencimientos.data),
+    [hoy, fueraDelAnio, rangoSieteDias.data, vencimientos.data],
+  );
   const monthlyData = useMemo(() => monthlyFromDays(dayMap, selectedYear), [dayMap, selectedYear]);
   const dowData = useMemo(() => dowFromDays(dayMap, selectedYear), [dayMap, selectedYear]);
 
@@ -249,13 +285,14 @@ export function useCalendarioView() {
     setModo,
     weeks,
     months,
+    proximos7,
     monthlyData,
     dowData,
     availableYears,
     selectedYear,
     setSelectedYear,
     vencimientos: vencimientos.data,
-    isLoading: activa.isLoading,
+    isLoading: activa.isLoading || deOtroAnio,
     error: activa.error,
     /** Reintenta la consulta de la métrica activa (el «Reintentar» del error). */
     refetch: () => void activa.refetch(),

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
 from services.analytics._comun import to_repo_filters
+from services.classification import CPV_NAMES
 from services.precalculo import Precalculo
 
 log = get_logger(__name__)
@@ -43,6 +44,8 @@ class CpvSeriesPoint(BaseModel):
 
 class CpvSeries(BaseModel):
     cpv: str
+    #: Nombre oficial del código, sin repetirlo delante. Fuera del vocabulario es el
+    #: propio código: el nombre de la familia lo presentaría como el exacto.
     label: str
     series: list[CpvSeriesPoint] = Field(default_factory=list)
 
@@ -87,7 +90,9 @@ def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
     ranking: dict[str, CpvImporteRank] = {}
     for r in filas:
         cpv = r["cpv"]
-        by_cpv.setdefault(cpv, CpvSeries(cpv=cpv, label=cpv)).series.append(
+        # Ocho cifras: la fuente publica el código con y sin dígito de control.
+        label = CPV_NAMES.get(cpv[:8], cpv)
+        by_cpv.setdefault(cpv, CpvSeries(cpv=cpv, label=label)).series.append(
             CpvSeriesPoint(period=r["mes"], count=r["count"], importe=float(r["importe"]))
         )
         ranking[cpv] = CpvImporteRank(
@@ -106,7 +111,7 @@ def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
 
 
 TENDENCIAS_CPV = Precalculo(
-    "cm_trends_cpv",
+    "cm_trends_cpv_v2",
     TypeAdapter(TrendsCpvResult),
     lambda: _calcular_tendencias_cpv(TrendsCpvFilters()),
 )

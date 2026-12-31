@@ -6,7 +6,8 @@ import { conProveedores } from "@/test/proveedores";
 vi.mock("@/hooks/use-admin", () => ({ useAdmin: () => false }));
 
 import type { TecnologiasResponse } from "../../_hooks/use-tecnologias-view";
-import { TecnologiasCobertura } from "../tecnologias-kpis";
+import { TecnologiasBarras } from "../tecnologias-graficos";
+import { TecnologiasCobertura, TecnologiasKpis } from "../tecnologias-kpis";
 import { TecnologiasModulosSap } from "../tecnologias-modulos-sap";
 import { TecnologiasTopScore } from "../tecnologias-tablas";
 
@@ -21,6 +22,37 @@ describe("TecnologiasCobertura", () => {
     expect(screen.queryAllByText("Licitaciones con tecnología identificada")).toHaveLength(sePinta ? 1 : 0);
     if (avisa) expect(screen.getByText(/las cifras de esta vista se quedan cortas/)).toBeInTheDocument();
   });
+});
+
+it("TecnologiasKpis da el importe y las adjudicadas de la líder, y sin líder no inventa ceros", () => {
+  const tecnologia = (nombre: string, importe: number, pct_adjudicado: number) => ({
+    tecnologia: nombre,
+    count: 1,
+    importe,
+    importe_medio: importe,
+    pct: 1,
+    pct_adjudicado,
+  });
+  const data = {
+    n_tecnologias: 2,
+    tecnologia_lider: "SAP",
+    tecnologias: [tecnologia("Oracle", 1, 90), tecnologia("SAP", 78_800_000, 20.2)],
+  } as TecnologiasResponse;
+  const { rerender } = render(<TecnologiasKpis data={data} isLoading={false} />);
+  expect(screen.getByText("20,2%")).toBeInTheDocument();
+  expect(screen.getByText(/^78,8/)).toBeInTheDocument();
+  expect(screen.getByText("De las de SAP")).toBeInTheDocument();
+
+  rerender(<TecnologiasKpis data={{ ...data, tecnologia_lider: null, tecnologias: [] }} isLoading={false} />);
+  expect(screen.getAllByText("—")).toHaveLength(2);
+});
+
+it("TecnologiasBarras cambia de licitaciones a importe en el mismo panel, y sin importes lo dice", async () => {
+  const barra = { tecnologia: "SAP", count: 3, importe: 9, importe_medio: 3, pct: 1, pct_adjudicado: 1 };
+  render(<TecnologiasBarras volumeBar={[barra]} importeBar={[]} isLoading={false} />);
+  expect(screen.queryByText("Sin importes")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Importe" }));
+  expect(await screen.findByText("Sin importes")).toBeInTheDocument();
 });
 
 const FILAS = [
@@ -90,6 +122,20 @@ describe("TecnologiasTopScore", () => {
     expect(cota).toHaveAttribute("data-slot", "cota-score");
     expect(cota).toHaveClass("bg-cota-hot");
     expect(cota.parentElement).toHaveTextContent("Puntuación, banda Caliente: 79");
+  });
+
+  it("abre con cinco y enseña el resto a petición", () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      ...OPORTUNIDAD,
+      id_externo: `L-${i}`,
+      titulo: `Contrato ${i}`,
+    }));
+    render(<TecnologiasTopScore items={items} />, { wrapper: conProveedores() });
+    expect(screen.getAllByRole("link")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Ver las 8", expanded: false }));
+    expect(screen.getAllByRole("link")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Ver solo 5", expanded: true }));
+    expect(screen.getAllByRole("link")).toHaveLength(5);
   });
 
   it("sin título, el enlace lleva el expediente", () => {

@@ -103,7 +103,7 @@ export function useTecnologiasView() {
   // Con la organización activa: el score sale de su perfil, y en la clave
   // (los params van en ella) para no servir el de otra al cambiar.
   const organizationId = useActiveOrganizationId();
-  const { data: scoringData } = useFilteredQuery(
+  const { data: scoringData, isLoading: scoredLoading } = useFilteredQuery(
     ["analytics", "scoring", "top20"],
     "/api/v1/analytics/scoring",
     { staleTime: 5 * 60 * 1000, enabled: organizacionResuelta(organizationId) },
@@ -167,6 +167,7 @@ export function useTecnologiasView() {
     detalleError,
     refetchDetalle: () => void refetchDetalle(),
     scoredItems: scoringData?.opportunities ?? [],
+    scoredLoading,
     filter,
     setFilter,
     selectedTech,

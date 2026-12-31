@@ -15,6 +15,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => organizacion.id,
   organizacionResuelta: (id: number | null | undefined) => id !== undefined,
+  useOrganizacionPersonal: () => false,
 }));
 
 import { CompetenciaEsperadaBlock, describirSegmento } from "@/components/competencia-esperada";

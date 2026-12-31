@@ -170,6 +170,13 @@ export function usePuedeEscribir(): boolean {
   return rol !== undefined && rol !== "viewer";
 }
 
+/** ¿La organización activa es la personal? Esa no concurre: ni NIF ni capacidad. */
+export function useOrganizacionPersonal(): boolean {
+  const organizationId = useActiveOrganizationId();
+  const { data } = useOrganizations();
+  return data?.find(({ id }) => id === organizationId)?.is_personal ?? false;
+}
+
 /**
  * Miembros de una organización.
  *

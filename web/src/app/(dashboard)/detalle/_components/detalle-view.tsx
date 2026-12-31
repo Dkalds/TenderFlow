@@ -2,6 +2,7 @@
 
 import { startTransition, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { useDensity } from "@/lib/density";
@@ -13,7 +14,7 @@ import { DetallePie, lineaMostrando } from "./detalle-pie";
 import { DetalleTabla, estadoDeTabla } from "./detalle-tabla";
 import { useBusquedaListado } from "../_hooks/use-busqueda-listado";
 import { useDetalleFavoritos } from "../_hooks/use-detalle-favoritos";
-import { useDetalleQueries, useDetailWithScore } from "../_hooks/use-detalle-queries";
+import { useDetalleQueries, useFichaAbierta } from "../_hooks/use-detalle-queries";
 import { useDetalleRows, useDetalleTableState } from "../_hooks/use-detalle-table";
 import { useDetalleTeclado } from "../_hooks/use-detalle-teclado";
 import { useFiltrosDelListado } from "../_hooks/use-filtros-listado";
@@ -148,21 +149,24 @@ export function DetalleView() {
       cerrarFichaCompleta();
     });
   }, [setDetailId, cerrarTriaje, cerrarFichaCompleta]);
-  // Volver de la ficha completa: al inspector donde lo hay; en móvil, a la tabla.
-  const volverATabla = ficha.enMovil ? closeDetail : cerrarFichaCompleta;
+  // Volver de la ficha completa: a la pantalla desde la que se abrió o, si fue
+  // esta, al inspector donde lo hay; en móvil, a la tabla.
+  const router = useRouter();
+  const { vuelta } = ficha;
+  const volver = vuelta ? () => router.push(vuelta.href) : ficha.enMovil ? closeDetail : cerrarFichaCompleta;
 
   const { cursor, setCursor } = useDetalleTeclado({
     mergedRows,
     detailId,
     showComparator,
     closeComparator,
-    closeDetail: ficha.activa ? volverATabla : closeDetail,
+    closeDetail: ficha.activa ? volver : closeDetail,
     openDetail,
     toggleFavorite: favoritos.toggleFavorite,
     fichaCompleta: ficha.activa,
   });
 
-  const detailWithScore = useDetailWithScore(queries.detailData, filas.scoreMap);
+  const detailWithScore = useFichaAbierta(detailId, queries, filas.scoreMap);
   const estadoTabla = estadoDeTabla({
     ...queries,
     hayFilas: mergedRows.length > 0,
@@ -186,7 +190,8 @@ export function DetalleView() {
               setCursor(paso.indice);
               openDetail(paso.id);
             }}
-            onVolver={volverATabla}
+            rotuloVolver={vuelta?.rotulo}
+            onVolver={volver}
           />
         ) : (
           <>

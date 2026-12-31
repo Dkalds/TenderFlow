@@ -59,11 +59,11 @@ export function SinBaseDireccion({ cuadro }: { cuadro: Cuadro }) {
   return (
     <Panel tono="accent">
       <PanelTitle as="h2" title={`Dirección empieza a publicar con ${minimo} cierres`} />
-      <p className="text-tf-body">
+      <p className="text-tf-body max-w-[80ch]">
         Llevas {formatNumber(cierres)} {cierres === 1 ? "oportunidad cerrada" : "oportunidades cerradas"} como ganada o
         perdida. Con tan pocas, una tasa de éxito diría más del azar que del equipo.
       </p>
-      <p className="text-tf-body text-muted-foreground mt-2">
+      <p className="text-tf-body text-muted-foreground mt-2 max-w-[80ch]">
         {(cuadro.pendientes_resultado ?? 0) > 0
           ? "Cada oferta presentada sin resultado es un cierre que falta: registra cómo acabó y la pantalla se llena sola."
           : "No hay ofertas presentadas esperando resultado: los cierres llegarán al registrar las que se resuelvan."}
@@ -77,7 +77,7 @@ export function PocosCierresEnVentana({ cuadro, onVerHistorico }: { cuadro: Cuad
   const minimo = cuadro.n_minimo ?? 5;
   return (
     <Panel>
-      <p className="text-tf-body">
+      <p className="text-tf-body max-w-[80ch]">
         En este periodo hay {formatNumber(cuadro.cierres ?? 0)} cierres; las tasas por tecnología, importe,
         procedimiento y órgano se publican a partir de {minimo}.
       </p>

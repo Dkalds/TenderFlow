@@ -13,15 +13,16 @@ import Link from "next/link";
 
 import { Panel, ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import { valorOEmpty } from "@/lib/cobertura";
 import { useAdmin } from "@/hooks/use-admin";
 
 import type { TecnologiasResponse } from "../_hooks/use-tecnologias-view";
 
 export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse | undefined; isLoading: boolean }) {
+  const lider = data?.tecnologias?.find((t) => t.tecnologia === data.tecnologia_lider);
   return (
-    // La tecnología líder es el titular de la vista: aquí no se repite.
+    // De la líder, lo que el titular no dice: sus licitaciones y su peso ya van en él.
     <StatStrip columns={4}>
       <StatCell
         destacado
@@ -32,16 +33,17 @@ export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse
         loading={isLoading}
       />
       <StatCell
-        label="Importe medio por tecnología"
-        value={valorOEmpty(data?.importe_medio_global, formatCurrency)}
+        label="Importe"
+        value={valorOEmpty(lider?.importe, formatCompactCurrency)}
+        hint={lider && `En ${lider.tecnologia}`}
         loading={isLoading}
       />
       <StatCell
         // Tras la protagonista quedan dos celdas: sin esto la última ocuparía otra fila entera.
         className="max-md:!col-span-1"
-        label="Tasa de adjudicación"
-        value={valorOEmpty(data?.tasa_adjudicacion_media, formatPercent)}
-        hint="Media por tecnología"
+        label="Adjudicadas"
+        value={valorOEmpty(lider?.pct_adjudicado, formatPercent)}
+        hint={lider && `De las de ${lider.tecnologia}`}
         loading={isLoading}
       />
     </StatStrip>

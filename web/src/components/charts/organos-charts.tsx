@@ -44,9 +44,12 @@ interface AdjudicatarioEntry {
   importe: number;
 }
 
-interface EstacionalidadEntry {
+export interface EstacionalidadEntry {
   mes_numero: number;
+  /** La media redondeada a un entero: solo se pinta si falta `media`. */
   count: number;
+  /** La media sin redondear; una API anterior al campo no la trae. */
+  media?: number | null;
 }
 
 const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -239,18 +242,24 @@ export function OrganosAdjudicatariosChart({ data }: { data: AdjudicatarioEntry[
 
 /* ── Perfil: estacionalidad mensual ────────────────────────────── */
 
+/** La media de licitaciones de cada mes del año: puede traer un decimal y bajar de 1. */
 export function OrganosEstacionalidadChart({ data, height = 200 }: { data: EstacionalidadEntry[]; height?: number }) {
   return (
     <LienzoGrafico alto={height}>
       <BarChart accessibilityLayer data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="mes_numero" tickFormatter={(m: number) => MONTH_LABELS[m - 1] ?? String(m)} />
-        <YAxis width={32} allowDecimals={false} tickCount={4} />
+        <YAxis width={32} tickFormatter={(v: number) => formatNumber(v)} tickCount={4} />
         <Tooltip
           labelFormatter={(m) => MONTH_LABELS[(m as number) - 1] ?? String(m)}
-          formatter={(v) => [formatNumber(v as number), "Licitaciones"]}
+          formatter={(v) => [formatNumber(v as number), "Media de licitaciones"]}
         />
-        <Bar dataKey="count" fill={CHART_SERIES[0]} maxBarSize={24} radius={[4, 4, 0, 0]} />
+        <Bar
+          dataKey={(mes: EstacionalidadEntry) => mes.media ?? mes.count}
+          fill={CHART_SERIES[0]}
+          maxBarSize={24}
+          radius={[4, 4, 0, 0]}
+        />
       </BarChart>
     </LienzoGrafico>
   );

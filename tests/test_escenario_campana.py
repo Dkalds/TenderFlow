@@ -163,8 +163,23 @@ def test_cu10_lo_que_encuentra_una_alerta_se_revisa_en_el_radar(client, api_db):
     # Lo descartado y lo que ya tiene oportunidad salen de la bandeja.
     ana.post("/radar/dismissals", json={"id_externo": "EXP-BANDEJA-1", **en})
     assert _ids(_radar()) == {"EXP-BANDEJA-2", "EXP-BANDEJA-3"}
-    abrir_oportunidad(ana, "EXP-BANDEJA-2", oid)
+    pid = abrir_oportunidad(ana, "EXP-BANDEJA-2", oid)["id"]
     assert _ids(_radar()) == {"EXP-BANDEJA-3"}
+
+    def _fases() -> dict[str, str]:
+        return {
+            o["id_externo"]: o["pursuit_status"]
+            for o in _radar(de_mis_alertas=False)["opportunities"]
+            if o["pursuit_id"] is not None
+        }
+
+    # En el ranking entero sigue estando, con su fase al día, salvo que se pida quitarla.
+    assert _fases() == {"EXP-BANDEJA-2": "identified"}
+    exigir(ana.patch(f"/pursuits/{pid}", params=en, json={"status": "qualifying"}))
+    assert _fases() == {"EXP-BANDEJA-2": "qualifying"}
+    assert _ids(_radar()) == {"EXP-BANDEJA-3"}
+    sin_abiertas = _radar(de_mis_alertas=False, exclude_con_oportunidad=True)
+    assert _ids(sin_abiertas) == {"EXP-BANDEJA-3", "EXP-BANDEJA-PAPEL"}
 
     # Un aviso nuevo encuentra su licitación en la bandeja, aunque se acabe de mirar.
     sembrar_licitacion("EXP-BANDEJA-4", "Soporte SAP del lote 4", **campos)

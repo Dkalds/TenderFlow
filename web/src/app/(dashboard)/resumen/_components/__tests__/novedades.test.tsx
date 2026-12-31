@@ -100,6 +100,25 @@ describe("UltimasPublicaciones", () => {
     expect(screen.queryByText("nuevas desde tu última visita")).not.toBeInTheDocument();
   });
 
+  it("dice cuándo cierra lo que admite oferta, y el estado solo cuando no es «Publicada»", async () => {
+    const abierta = { ...fila("ABIERTA", "2026-09-20T09:00:00+00:00"), fecha_limite: "2099-01-15" };
+    const resuelta = {
+      ...fila("RESUELTA", "2026-09-20T09:00:00+00:00"),
+      estado: "RES",
+      fecha_limite: "2099-01-15",
+    };
+    const tabla = await pintar(abierta, resuelta, VIEJA);
+    const celdas = (id: string) => tabla().getByText(`Expediente ${id}`).closest("tr")!;
+
+    expect(tabla().getByRole("columnheader", { name: /Cierra/ })).toBeInTheDocument();
+    expect(celdas("ABIERTA")).toHaveTextContent(/15 ene 2099\s*\d+ d/);
+    expect(celdas("RESUELTA")).toHaveTextContent(/Resuelta.*15 ene 2099/);
+    expect(celdas("RESUELTA")).not.toHaveTextContent(/2099\s*\d+ d/);
+    // Una API anterior no manda la fecha límite.
+    expect(celdas("VIEJA")).toHaveTextContent("—");
+    expect(tabla().queryByText("Publicada")).not.toBeInTheDocument();
+  });
+
   it("dice de qué portal viene cada expediente", async () => {
     const tabla = await pintar(fila("T1", "2026-09-20T09:00:00+00:00", "ted"), VIEJA);
     expect(tabla().getByRole("columnheader", { name: /Origen/ })).toBeInTheDocument();

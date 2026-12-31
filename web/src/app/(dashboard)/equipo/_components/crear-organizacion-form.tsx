@@ -47,6 +47,9 @@ export function CrearOrganizacionForm({
       await createOrganization.mutateAsync(name);
       toast.success("Organización creada");
       form.reset();
+      // Recién creada le falta todo: a su identidad fiscal, que es lo primero. El
+      // salto y el foco los pone `useSaltoAlPanel` al ver el fragmento.
+      window.history.replaceState(null, "", "/equipo?tab=organizacion#nif");
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
     }

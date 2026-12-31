@@ -68,6 +68,17 @@ it.each(Object.entries(GRAFICOS))("%s: se pinta sin caer en su frontera de error
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("la estacionalidad pinta la media sin redondear, y el entero si la API aún no la trae", () => {
+  const eje = (data: Parameters<typeof OrganosEstacionalidadChart>[0]["data"]) => {
+    const { container, unmount } = render(<OrganosEstacionalidadChart data={data} />);
+    const rotulos = [...container.querySelectorAll(".recharts-yAxis-tick-labels text")].map((t) => t.textContent);
+    unmount();
+    return rotulos.at(-1);
+  };
+  expect(eje([{ mes_numero: 11, count: 0, media: 0.6 }])).toBe("0,6");
+  expect(eje([{ mes_numero: 11, count: 12 }])).toBe("12");
+});
+
 describe("TecnologiasEvolutionChart", () => {
   const data = [
     { mes: "2026-01", Otras: 9, IA: 5, Cloud: 3 },

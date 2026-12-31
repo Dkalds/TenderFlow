@@ -29,7 +29,7 @@ from tests.ml_comun import marcar_duplicado
 from tests.recorridos import insertar
 
 #: Claves de :class:`FilaLicitacionPublica` que no son columnas: el SELECT las calcula.
-_DERIVADAS = ("organo_slug",)
+_DERIVADAS = ("organo_slug", "en_plazo")
 
 _TITULO = "Servicio de mantenimiento de sistemas"
 _DESCRIPCION_LARGA = "d" * 200
@@ -291,9 +291,40 @@ def test_en_plazo_solo_cuenta_lo_publicable_que_aun_admite_ofertas(corpus, repo)
             )
     refrescar_vista_canonicas()
 
-    en_plazo = {h["slug"]: h["total"] for h in repo.en_plazo_por_ccaa()}
+    en_plazo = sorted((h["ccaa_slug"], h["cpv"]) for h in repo.en_plazo())
 
-    assert en_plazo == {"comunidad-de-madrid": 1, "": 1}
+    assert en_plazo == [("", "48000000"), ("comunidad-de-madrid", "72000000")]
+    # Cada anuncio lo dice de sí mismo con el mismo criterio que el recuento.
+    assert {f["id_externo"] for f in repo.listar(limite=200) if f["en_plazo"]} == {"P-01", "P-04"}
+
+
+def test_un_hub_lista_primero_lo_que_admite_ofertas(corpus, repo):
+    """Entre páginas, y por fecha dentro de cada grupo. Sin filtro manda solo la fecha."""
+    futuro = "2099-01-01T14:00:00+01:00"
+    filas = [
+        ("PUB", futuro, "2026-01-05", "P-01"),
+        ("ADJ", futuro, "2026-03-05", "P-02"),
+        ("PUB", futuro, "2026-02-05", "P-03"),
+        ("PUB", "2020-01-01", "2026-04-05", "P-04"),
+        ("PUB", None, "2026-05-05", "P-05"),
+    ]
+    with corpus.connect() as conn:
+        for fila in filas:
+            conn.execute(
+                "UPDATE licitaciones SET estado = %s, fecha_limite = %s, fecha_publicacion = %s "
+                "WHERE id_externo = %s",
+                fila,
+            )
+    refrescar_vista_canonicas()
+
+    madrid = {"ccaa_slug": "comunidad-de-madrid"}
+    assert _ids(repo.listar(**madrid)) == ["P-03", "P-01", "P-02"]
+    paginas = [_ids(repo.listar(**madrid, limite=1, desplazamiento=n)) for n in range(4)]
+    assert paginas == [["P-03"], ["P-01"], ["P-02"], []]
+    # Una página a caballo entre los dos grupos no repite ni se salta ninguno.
+    assert _ids(repo.listar(**madrid, limite=2, desplazamiento=1)) == ["P-01", "P-02"]
+    assert _ids(repo.listar(cpv_prefijo="48")) == ["P-05", "P-04"]
+    assert _ids(repo.listar()) == ["P-05", "P-04", "P-02", "P-03", "P-01"]
 
 
 # Con el órgano por defecto de `sembrar_licitacion` y el mismo mes, CPV y título, dos filas

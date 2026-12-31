@@ -124,10 +124,14 @@ def _score_row_por_filas(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
 
     id_externo = str(row.get("id_externo", ""))
     baja: float | None = ctx.margen_stats.p50_por_licitacion.get(id_externo)
+    # Única diferencia con el código de antes: citaba el origen del lote en cada fila.
+    origen = {"baseline": "sin_predicciones"}.get(ctx.margen_stats.origen, ctx.margen_stats.origen)
     if baja is None and cpv4 is not None:
         baja = ctx.margen_stats.baja_media_por_cpv4.get(cpv4)
+        origen = "baseline"
     if baja is None:
         baja = ctx.margen_stats.baja_media_global
+        origen = "sin_predicciones"
 
     if baja is not None:
         fraccion_margen = 1.0 - min(baja / 0.40, 1.0)
@@ -198,7 +202,7 @@ def _score_row_por_filas(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
             fraccion=fraccion,
             media_ofertas=media_ofertas,
             baja_esperada=baja,
-            margen_origen=ctx.margen_stats.origen,
+            margen_origen=origen,
             afinidad_metodo=ctx.affinity_method,
             risk_flags=tuple(flags),
         )

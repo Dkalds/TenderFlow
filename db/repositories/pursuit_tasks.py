@@ -5,8 +5,11 @@ oferta son cinco o diez acciones con responsables y plazos distintos. Con un
 solo campo, el equipo se organiza fuera del producto o pierde todo menos la
 siguiente.
 
-`next_action` no se retira: se **deriva** de aquí (`siguiente_accion`), así que
-el tablero, la agenda y el ICS siguen leyendo lo que ya leían.
+`next_action` no se retira: se **deriva** de aquí (:func:`derivar_next_action`), así
+que el tablero, la agenda y el ICS siguen leyendo lo que ya leían.
+
+Quien escribe tareas bloquea primero su fila de ``pursuits`` y después las de
+``pursuit_tasks``: en el orden contrario, dos escrituras a la vez se interbloquean.
 """
 
 from __future__ import annotations
@@ -165,6 +168,98 @@ def _validar_dependencias(
         raise ValueError("Completa antes las tareas previas.")
 
 
+def adoptar_accion_manual(
+    conn: _PgConnAdapter,
+    organization_id: int,
+    pursuit_id: int,
+    *,
+    titulo_nuevo: str | None = None,
+) -> str | None:
+    """Convierte en tarea la próxima acción escrita a mano, antes de tocar las tareas.
+
+    Sin tareas abiertas, ``next_action`` es lo que alguien escribió, y la
+    derivación que sigue a la escritura lo sustituiría sin dejar rastro. Conserva
+    su fecha y, si sigue en el equipo, al responsable de la oportunidad.
+
+    Si la tarea que se va a crear (``titulo_nuevo``) es esa misma acción no la
+    repite: devuelve su fecha, para que la tarea la herede si no trae otra.
+    """
+    # Primero el bloqueo y después mirar las tareas: así la segunda de dos altas
+    # a la vez ya ve la tarea que dejó la primera. Se bloquea aunque no haya nada
+    # escrito: si no, quien la escriba ahora la perdería al derivar.
+    accion = conn.execute(
+        "SELECT btrim(next_action), next_action_due FROM pursuits "
+        "WHERE id = %s AND organization_id = %s FOR NO KEY UPDATE",
+        (pursuit_id, organization_id),
+    ).fetchone()
+    if accion is None or not (accion[0] or accion[1]):
+        return None
+    titulo, vence = str(accion[0] or "")[:MAX_TITULO], accion[1]
+    # Solo la fecha, sin texto, no da para una tarea: la hereda la que se crea.
+    repetida = not titulo or (titulo_nuevo or "").strip().casefold() == titulo.casefold()
+    hay_abiertas = conn.execute(
+        "SELECT 1 FROM pursuit_tasks WHERE organization_id = %s AND pursuit_id = %s "
+        "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL LIMIT 1",
+        (organization_id, pursuit_id),
+    ).fetchone()
+    if hay_abiertas is not None:
+        return None
+    if repetida:
+        return None if vence is None else str(vence)
+    ahora = now_utc_iso()
+    conn.execute(
+        "INSERT INTO pursuit_tasks "
+        "(pursuit_id, organization_id, titulo, responsable_user_id, vence, "
+        " estado, created_at, updated_at) "
+        "SELECT p.id, p.organization_id, %s, "
+        "  (SELECT m.user_id FROM organization_memberships m "
+        "   WHERE m.organization_id = p.organization_id AND m.user_id = p.responsible_user_id "
+        "     AND m.status = 'active'), "
+        "  %s, 'pendiente', %s, %s "
+        "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s",
+        (titulo, vence, ahora, ahora, pursuit_id, organization_id),
+    )
+    return None
+
+
+def derivar_next_action(conn: _PgConnAdapter, organization_id: int, pursuit_id: int) -> None:
+    """Refleja en `next_action` la tarea abierta más urgente, o la vacía si no queda.
+
+    Va en la transacción que cambió la tarea: se guardan las dos cosas o ninguna.
+    Por separado, dos cierres a la vez dejaban aquí una tarea ya hecha.
+
+    **No pasa por `PursuitRepository.update()` a propósito**, y las tres
+    diferencias importan:
+
+    - No incrementa `version`. `next_action` deja de ser una decisión del
+      usuario y pasa a ser un campo derivado; hacerlo subir la versión haría
+      que marcar una tarea como hecha provocase un conflicto de concurrencia
+      a quien estuviera editando la oportunidad en otra pestaña.
+    - No escribe en `pursuit_events`. El ledger registra decisiones; un
+      campo recalculado no lo es, y anotarlo llenaría el historial de ruido
+      justo donde se lee la historia de la decisión.
+    - No toca `updated_by_user_id`. Quien cerró una tarea no ha «modificado
+      la oportunidad»: atribuírselo falsearía el rastro.
+    """
+    conn.execute(
+        "SELECT 1 FROM pursuits WHERE id = %s AND organization_id = %s FOR NO KEY UPDATE",
+        (pursuit_id, organization_id),
+    )
+    siguiente = conn.execute(
+        "SELECT titulo, vence FROM pursuit_tasks "
+        "WHERE pursuit_id = %s AND organization_id = %s "
+        "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL "
+        "ORDER BY vence IS NULL, vence, id LIMIT 1",
+        (pursuit_id, organization_id),
+    ).fetchone()
+    titulo, vence = siguiente or (None, None)
+    conn.execute(
+        "UPDATE pursuits SET next_action = %s, next_action_due = %s "
+        "WHERE organization_id = %s AND id = %s",
+        (titulo, vence, organization_id, pursuit_id),
+    )
+
+
 class PursuitTasksRepository:
     """Acceso a ``pursuit_tasks`` (TID251: el SQL de tareas vive solo aquí)."""
 
@@ -184,11 +279,17 @@ class PursuitTasksRepository:
         Devuelve ``None`` si el pursuit no pertenece a la organización: el
         chequeo va en el mismo `INSERT ... SELECT` y no en un `SELECT` previo
         para que no exista una ventana entre comprobar y escribir.
+
+        Si es la primera tarea abierta y había una próxima acción escrita a
+        mano, esa acción pasa también a tarea (:func:`adoptar_accion_manual`).
         """
         ahora = now_utc_iso()
         with connect() as c:
             if dependencias:
                 _validar_dependencias(c, organization_id, pursuit_id, None, dependencias)
+            fecha_manual = adoptar_accion_manual(
+                c, organization_id, pursuit_id, titulo_nuevo=titulo
+            )
             cur = c.execute(
                 "INSERT INTO pursuit_tasks "
                 "(pursuit_id, organization_id, titulo, responsable_user_id, vence, "
@@ -199,7 +300,7 @@ class PursuitTasksRepository:
                 (
                     titulo[:MAX_TITULO],
                     responsable_user_id,
-                    vence,
+                    vence or fecha_manual,
                     horas_estimadas,
                     dependencias or [],
                     ahora,
@@ -209,8 +310,9 @@ class PursuitTasksRepository:
                 ),
             )
             fila = cur.fetchone()
-        if fila is None:
-            return None
+            if fila is None:
+                return None
+            derivar_next_action(c, organization_id, pursuit_id)
         return self.get(organization_id, int(fila[0]))
 
     def get(
@@ -398,23 +500,29 @@ class PursuitTasksRepository:
             return self.get(organization_id, task_id, pursuit_id=pursuit_id)
 
         sets.append("updated_at = %s")
-        params.extend([now_utc_iso(), task_id, organization_id, pursuit_id, pursuit_id])
+        params.extend([now_utc_iso(), task_id, organization_id])
         with connect() as c:
+            # Con esta misma conexión: pedir otra dentro de la transacción gasta dos del pool.
+            suya = c.execute(
+                "SELECT pursuit_id FROM pursuit_tasks WHERE id = %s AND organization_id = %s "
+                "AND (%s::bigint IS NULL OR pursuit_id = %s) AND deleted_at IS NULL",
+                (task_id, organization_id, pursuit_id, pursuit_id),
+            ).fetchone()
+            if suya is None:
+                return None
+            pursuit_id = int(suya[0])
             if dependencias is not None or estado in {"hecha", "en_curso"}:
-                if pursuit_id is None:
-                    actual = self.get(organization_id, task_id)
-                    if not actual:
-                        return None
-                    pursuit_id = actual["pursuit_id"]
                 _validar_dependencias(c, organization_id, pursuit_id, task_id, dependencias, estado)
+            # Reabrir o editar una tarea cerrada también vuelve a derivar `next_action`.
+            adoptar_accion_manual(c, organization_id, pursuit_id)
             cur = c.execute(
                 "UPDATE pursuit_tasks SET " + ", ".join(sets) + " "
-                "WHERE id = %s AND organization_id = %s "
-                "AND (%s::bigint IS NULL OR pursuit_id = %s) AND deleted_at IS NULL",
+                "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL",
                 tuple(params),
             )
             if not getattr(cur, "rowcount", 0):
                 return None
+            derivar_next_action(c, organization_id, pursuit_id)
         return self.get(organization_id, task_id, pursuit_id=pursuit_id)
 
     def delete(self, organization_id: int, task_id: int, *, pursuit_id: int | None = None) -> bool:
@@ -425,39 +533,31 @@ class PursuitTasksRepository:
         compañero la hiciera desaparecer sin que quedara quién ni cuándo.
         """
         with connect() as c:
-            c.execute(
+            oportunidad = c.execute(
                 "SELECT id FROM pursuits WHERE organization_id = %s AND id = ("
                 "SELECT pursuit_id FROM pursuit_tasks WHERE id = %s AND organization_id = %s "
                 "AND deleted_at IS NULL) FOR UPDATE",
                 (organization_id, task_id, organization_id),
-            )
+            ).fetchone()
+            if oportunidad is None or (pursuit_id is not None and oportunidad[0] != pursuit_id):
+                return False
+            pursuit_id = int(oportunidad[0])
+            adoptar_accion_manual(c, organization_id, pursuit_id)
             cur = c.execute(
                 "UPDATE pursuit_tasks SET deleted_at = now() "
-                "WHERE id = %s AND organization_id = %s "
-                "AND (%s::bigint IS NULL OR pursuit_id = %s) AND deleted_at IS NULL RETURNING pursuit_id",
-                (task_id, organization_id, pursuit_id, pursuit_id),
+                "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL",
+                (task_id, organization_id),
             )
-            if not (fila := cur.fetchone()):
+            if not cur.rowcount:
                 return False
             c.execute(
                 "UPDATE pursuit_tasks SET dependencias = array_remove(dependencias, %s), "
                 "updated_at = %s WHERE organization_id = %s AND pursuit_id = %s "
                 "AND %s = ANY(dependencias) AND deleted_at IS NULL",
-                (task_id, now_utc_iso(), organization_id, fila[0], task_id),
+                (task_id, now_utc_iso(), organization_id, pursuit_id, task_id),
             )
+            derivar_next_action(c, organization_id, pursuit_id)
             return True
-
-    def siguiente_accion(self, organization_id: int, pursuit_id: int) -> TareaRow | None:
-        """La tarea abierta más urgente. Es lo que `next_action` pasa a mostrar."""
-        with connect_read() as c:
-            cur = c.execute(
-                _SELECT + " WHERE t.pursuit_id = %s AND t.organization_id = %s "
-                "AND t.estado IN ('pendiente', 'en_curso') AND t.deleted_at IS NULL "
-                "ORDER BY t.vence IS NULL, t.vence, t.id LIMIT 1",
-                (pursuit_id, organization_id),
-            )
-            filas = typed_rows(TareaRow, rows_to_dicts(cur))
-        return filas[0] if filas else None
 
     def vencen_en(self, *, fecha: str) -> list[TareaQueVenceRow]:
         """Tareas abiertas que vencen en ``fecha`` (evento ``pursuit.task_due``).

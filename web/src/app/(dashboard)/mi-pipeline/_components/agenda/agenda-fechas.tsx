@@ -13,10 +13,13 @@
  * que son: una externa y una interna.
  */
 
-import { EMPTY, formatDate } from "@/lib/utils";
+import type * as React from "react";
+import { cn, EMPTY, formatDate } from "@/lib/utils";
 import { SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
+import { claseChip, FORMA_CHIP_PLAZO } from "./agenda-meta";
+import { plazoChip } from "./agenda-texto";
 import { NextActionEditor } from "./next-action-editor";
 
 function Fecha({
@@ -24,11 +27,14 @@ function Fecha({
   duenno,
   valor,
   detalle,
+  children,
 }: {
   label: string;
   duenno: "Externo" | "Interna";
   valor: string | null | undefined;
   detalle?: string | null;
+  /** El chip de los días, junto a la fecha. */
+  children?: React.ReactNode;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-2 py-0.5">
@@ -37,7 +43,7 @@ function Fecha({
         <Badge size="sm">{duenno}</Badge>
       </dt>
       <dd className="min-w-0 text-right">
-        <span className="tf-tnum">{valor ? formatDate(valor) : EMPTY}</span>
+        {children} <span className="tf-tnum">{valor ? formatDate(valor) : EMPTY}</span>
         {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
       </dd>
     </div>
@@ -48,16 +54,16 @@ export function AgendaFechas({
   item,
   enfoque,
   soloPlazo = false,
+  oportunidad,
 }: {
   item: PipelineAgendaItem;
   enfoque: number;
   /** La oportunidad ya no admite oferta: no hay próxima acción que enseñar. */
   soloPlazo?: boolean;
+  /** La fila de la oportunidad de una tarea, si la agenda la trae: es la que lleva el plazo. */
+  oportunidad?: PipelineAgendaItem;
 }) {
   const esTarea = item.kind === "tarea";
-  // En una fila de tarea el `due_date` es el de **esa** tarea; el plazo de
-  // presentación no viaja en ella (lo trae la fila de la oportunidad).
-  const presentacion = esTarea ? null : item.due_date;
   const accion = esTarea ? item.due_date : item.next_action_due;
   const textoAccion = esTarea ? (item.tarea_texto ?? item.next_action) : item.next_action;
 
@@ -65,14 +71,19 @@ export function AgendaFechas({
     <div>
       <SectionTitle>Fechas</SectionTitle>
       <dl className="text-tf-meta mb-2 space-y-0.5">
-        <Fecha label="Presentación" duenno="Externo" valor={presentacion} />
+        {/* En una tarea, sin la fila de su oportunidad no se sabe el plazo: la
+            línea se omite, que un «—» diría que no tiene. */}
+        {esTarea ? (
+          oportunidad?.due_date && (
+            <Fecha label="Presentación" duenno="Externo" valor={oportunidad.due_date}>
+              <span className={cn(FORMA_CHIP_PLAZO, claseChip(oportunidad))}>{plazoChip(oportunidad)}</span>
+            </Fecha>
+          )
+        ) : (
+          <Fecha label="Presentación" duenno="Externo" valor={item.due_date} />
+        )}
         {!soloPlazo && <Fecha label="Próxima acción" duenno="Interna" valor={accion} detalle={textoAccion} />}
       </dl>
-      {esTarea && (
-        <p className="text-tf-micro text-muted-foreground mb-2">
-          El plazo de presentación va en la fila de la oportunidad, no en la de la tarea.
-        </p>
-      )}
       {/* El editor a mano solo sale en la fila de una acción escrita a mano
           (`tarea_id` nulo). En las demás, la próxima acción sale de las tareas
           de abajo: dos formularios seguidos —texto, fecha y botón los dos—

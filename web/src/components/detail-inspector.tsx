@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Maximize2, X } from "lucide-react";
+import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { TenderFactSheetPanel } from "@/components/pursuits/tender-fact-sheet";
 import { DocumentosBlock } from "@/components/documentos-block";
@@ -165,6 +166,7 @@ export function DetailInspector({
           </div>
           <FichaAcciones licitacion={l} />
           <FichaCifras licitacion={l} columnas={2} />
+          <AvisoSinPerfil signals={l.score_signals} />
           <FichaAvisos flags={l.risk_flags} />
           <FichaComoSeAdjudica licitacionId={l.id_externo} />
         </div>

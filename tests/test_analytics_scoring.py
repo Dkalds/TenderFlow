@@ -371,6 +371,109 @@ def test_una_descartada_sigue_saliendo(peticion):
     assert "L001" in {o.id_externo for o in res.opportunities}
 
 
+# ── Lo que ya tiene oportunidad en la organización ──────────────────────────
+
+
+@contextmanager
+def _patch_oportunidades(oportunidades: dict[str, tuple[int, str]]):
+    """La organización tiene estas oportunidades: ``{licitacion_id: (id, fase)}``."""
+    filas = {
+        lic: {"licitacion_id": lic, "id": id_, "status": fase}
+        for lic, (id_, fase) in oportunidades.items()
+    }
+    with (
+        patch(
+            "db.repositories.pursuits.PursuitRepository.licitacion_ids",
+            return_value=set(oportunidades),
+        ),
+        patch.object(sc_mod._repo, "oportunidad_por_ids", return_value=filas) as por_ids,
+    ):
+        yield por_ids
+
+
+def test_lo_que_ya_tiene_oportunidad_sale_antes_del_corte():
+    completo = _puntuar(_rows(30), limit=5)
+    abiertas = {o.id_externo: (i, "lost") for i, o in enumerate(completo.opportunities[:3])}
+
+    with _patch_oportunidades(abiertas):
+        res = _puntuar(_rows(30), limit=5, exclude_con_oportunidad=True, organization_id=7)
+
+    devueltas = {o.id_externo for o in res.opportunities}
+    assert len(devueltas) == 5
+    assert not devueltas & set(abiertas)
+    assert res.total_scored == 27
+
+
+@pytest.mark.parametrize(
+    "peticion",
+    [
+        pytest.param({"organization_id": 7}, id="es_opt_in"),
+        pytest.param({"exclude_con_oportunidad": True}, id="sin_organizacion"),
+        pytest.param(
+            {"exclude_con_oportunidad": True, "organization_id": 7, "ids": ["L001"]},
+            id="por_ids_manda_la_pagina",
+        ),
+    ],
+)
+def test_lo_que_ya_tiene_oportunidad_sigue_saliendo(peticion):
+    with _patch_oportunidades({"L001": (41, "preparing")}):
+        res = _puntuar(_rows(10), limit=50, **peticion)
+    assert "L001" in {o.id_externo for o in res.opportunities}
+
+
+def test_cada_fila_devuelta_dice_su_oportunidad_con_una_sola_consulta():
+    with _patch_oportunidades({"L001": (41, "preparing")}) as por_ids:
+        res = _puntuar(_rows(10), limit=50, organization_id=7)
+
+    por_ids.assert_called_once()
+    assert {
+        o.id_externo: (o.pursuit_id, o.pursuit_status)
+        for o in res.opportunities
+        if o.pursuit_id is not None or o.pursuit_status is not None
+    } == {"L001": (41, "preparing")}
+
+
+def test_si_falla_la_lectura_de_oportunidades_el_ranking_sale_entero():
+    with (
+        patch(
+            "db.repositories.pursuits.PursuitRepository.licitacion_ids",
+            side_effect=RuntimeError("boom"),
+        ),
+        patch.object(sc_mod._repo, "oportunidad_por_ids", side_effect=RuntimeError("boom")),
+    ):
+        res = _puntuar(_rows(10), limit=50, exclude_con_oportunidad=True, organization_id=7)
+
+    assert res.total_scored == len(res.opportunities) == 10
+    assert all(o.pursuit_id is None for o in res.opportunities)
+
+
+def test_cada_fila_cita_de_donde_salio_su_baja():
+    """Con el modelo activo, una fila sin predicción no la atribuye al modelo."""
+    marg = MargenStats(
+        baja_media_por_cpv4={"7200": 0.2, "4800": 0.2},
+        baja_media_global=0.05,
+        status="ok",
+        n_modelo=1,
+    )
+    filas = [_fila("MODELO"), _fila("CPV", cpv="48000000"), _fila("GLOBAL", cpv="33000000")]
+
+    with patch(
+        "services.analytics.scoring_signals._repo_predicciones.baja_p50_por_ids",
+        return_value={"MODELO": 0.1},
+    ):
+        res = _puntuar(filas, marg=marg)
+
+    frases = {
+        o.id_externo: next(f for f in o.explicacion if f.startswith("Baja esperada"))
+        for o in res.opportunities
+    }
+    assert "según el modelo de baja" in frases["MODELO"]
+    assert "según el histórico del CPV" in frases["CPV"]
+    assert frases["GLOBAL"].endswith("según el histórico.")
+    assert res.signals is not None
+    assert res.signals.margen_origen == "modelo"
+
+
 def test_ningun_modulo_que_puntue_usa_keywords_de_vendor():
     """Un ranking que premia decir «sap» en el título deja de ser genérico.
 

@@ -18,7 +18,7 @@ import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatPercent } from "@/lib/utils";
 
-import type { TramoReparto } from "../_hooks/competidores-series";
+import { EMPRESAS_REPARTO, type TramoReparto } from "../_hooks/competidores-series";
 import type { Metrica } from "../_hooks/competidores-types";
 import { Muestra } from "@/components/console/dibujos";
 
@@ -43,6 +43,9 @@ const colorDe = (tramo: TramoReparto, indice: number) => (tramo.esOtros ? COLOR_
 /** Alto de la barra; debajo queda sitio para la marca de la abierta. */
 const ALTO = 60;
 
+/** La rejilla de la leyenda, la misma cargando que con datos: si no, la página salta al llegar. */
+const LEYENDA = "mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5";
+
 export function CompetidoresReparto({
   tramos,
   metrica,
@@ -64,7 +67,16 @@ export function CompetidoresReparto({
         hint={`cuota ${medida} · las primeras y el resto · pulsa una para abrir su perfil`}
       />
       {isLoading ? (
-        <Skeleton className="h-36 w-full" />
+        <>
+          <Skeleton className="h-[4.25rem] w-full" />
+          <div className={LEYENDA}>
+            {Array.from({ length: EMPRESAS_REPARTO + 1 }, (_, i) => (
+              <div key={i} className="text-tf-body py-1 max-md:py-1.5">
+                <Skeleton className="h-[1lh] w-full" />
+              </div>
+            ))}
+          </div>
+        </>
       ) : tramos.length === 0 ? (
         <PanelEmpty
           size="sm"
@@ -118,10 +130,7 @@ export function CompetidoresReparto({
               );
             })}
           </svg>
-          <ul
-            aria-label="Reparto del mercado"
-            className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
-          >
+          <ul aria-label="Reparto del mercado" className={LEYENDA}>
             {tramos.map((tramo, i) => (
               <li key={tramo.nombre} className="text-tf-body flex min-w-0 items-center gap-2">
                 <Muestra color={colorDe(tramo, i)} />

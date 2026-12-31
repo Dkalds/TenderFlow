@@ -63,19 +63,44 @@ describe("salidaDeFase", () => {
     expect(sinKit.hechos).toBe(0);
 
     const conKit = (listos: number) =>
-      paso(salidaDe({ status: "preparing", decision: "go" }, { kit: { listos, total: 3 } }), "kit");
+      paso(
+        salidaDe({ status: "preparing", decision: "go" }, { kit: { listos, total: 3, estado_ficha: "extraida" } }),
+        "kit",
+      );
     expect(conKit(2)).toMatchObject({ hecho: false, detalle: "2 de 3 listos" });
     expect(conKit(3)?.hecho).toBe(true);
   });
 
   it("un pliego sin requisitos extraídos no se cuenta como contraste pendiente", () => {
-    const contraste = (requisitos_extraidos: number, desconocido_extraidos: number) =>
+    const contraste = (requisitos_extraidos: number, desconocido_extraidos: number, ficha_estado = "extracted") =>
       paso(
-        salidaDe({ status: "qualifying" }, { contraste: { requisitos_extraidos, desconocido_extraidos } }),
+        salidaDe(
+          { status: "qualifying" },
+          { contraste: { requisitos_extraidos, desconocido_extraidos, ficha_estado } },
+        ),
         "contraste",
       );
-    expect(contraste(0, 0)).toMatchObject({ hecho: null, detalle: "El pliego no tiene requisitos extraídos" });
+    expect(contraste(0, 0)).toMatchObject({ hecho: null, detalle: "La ficha del pliego no recoge requisitos" });
     expect(contraste(12, 3)).toMatchObject({ hecho: false, detalle: "3 de 12 sin contrastar" });
+  });
+
+  it.each([
+    ["sin_ficha", null, "Aún no se ha leído el pliego"],
+    ["sin_ficha", "pending", "Aún no se ha leído el pliego"],
+    ["fallida", "failed", "La lectura del pliego falló"],
+  ] as const)("un pliego sin leer no se da por vacío (%s, %s)", (estado_ficha, ficha_estado, detalle) => {
+    const kit = { listos: 0, total: 0, estado_ficha };
+    const contraste = { requisitos_extraidos: 0, desconocido_extraidos: 0, ficha_estado };
+    expect(paso(salidaDe({ status: "preparing" }, { kit }), "kit")).toMatchObject({ hecho: null, detalle });
+    expect(paso(salidaDe({ status: "qualifying" }, { contraste }), "contraste")).toMatchObject({ detalle });
+  });
+
+  it("un pliego ya leído del que no salen documentos se dice así", () => {
+    const kit = { listos: 0, total: 0, estado_ficha: "extraida" as const };
+    expect(paso(salidaDe({ status: "preparing" }, { kit }), "kit")).toMatchObject({
+      hecho: null,
+      detalle: "La ficha del pliego no recoge documentos exigidos",
+    });
   });
 
   it.each<[string, Partial<Pursuit>, Record<string, string | undefined>]>([
@@ -107,7 +132,7 @@ describe("salidaDeFase", () => {
   it("arrastra los huecos de las fases anteriores, diciendo de dónde vienen", () => {
     const salida = salidaDe(
       { status: "preparing", decision: "go", decision_reason: "Encaja", offer_price_eur: 2_000_000 },
-      { kit: { listos: 3, total: 3 } },
+      { kit: { listos: 3, total: 3, estado_ficha: "extraida" } },
     );
     // Lo suyo primero; detrás, lo que quedó sin hacer por el camino.
     expect(salida.pasos.slice(0, 2).map((p) => p.clave)).toEqual(["kit", "oferta"]);

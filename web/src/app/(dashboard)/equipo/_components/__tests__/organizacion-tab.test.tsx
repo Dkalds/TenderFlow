@@ -91,8 +91,10 @@ describe("OrganizacionTab", () => {
 
     const enlazados = panelesEnlazados();
     expect(enlazados).toEqual(expect.arrayContaining(["nif", "capacidad", "biblioteca", "pesos", "probabilidades"]));
+    // El alta solo está en la personal.
+    expect(enlazados).toContain("nueva-organizacion");
     // «datos-oferta» lo compone `kit-documento.tsx` y el barrido no lo ve.
-    for (const id of [...enlazados, "datos-oferta"]) {
+    for (const id of [...enlazados.filter((id) => id !== "nueva-organizacion"), "datos-oferta"]) {
       expect(container.querySelector(`#${id}`), id).toHaveAttribute("tabindex", "-1");
     }
   });
@@ -140,9 +142,13 @@ describe("OrganizacionTab", () => {
   });
 
   it("la personal no concurre, pero tiene biblioteca (CU-45), tecnologías e informe", async () => {
-    pintar(VACIA, { isPersonal: true });
+    const { container } = pintar(VACIA, { isPersonal: true });
 
     expect(screen.getByText(/no concurre a licitaciones/i)).toBeInTheDocument();
+    // La salida está aquí mismo: crear la compartida.
+    const alta = container.querySelector<HTMLElement>("#nueva-organizacion")!;
+    expect(alta).toHaveAttribute("tabindex", "-1");
+    expect(within(alta).getByRole("button", { name: /Crear organización/ })).toBeInTheDocument();
     expect(screen.queryByText("Perfil de capacidad")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Biblioteca de documentos" })).toBeInTheDocument();
     // Acotan y resumen el Radar de quien trabaja solo.

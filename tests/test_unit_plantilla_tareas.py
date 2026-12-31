@@ -27,14 +27,13 @@ _METODO = [
 
 @pytest.fixture(autouse=True)
 def dobles(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """Los tres repositorios y ``sincronizar``; la plantilla guardada es ``_METODO``."""
+    """Los tres repositorios; la plantilla guardada es ``_METODO``."""
     d = MagicMock()
     d.plantillas = create_autospec(PlantillasRepository, instance=True)
     d.tareas = create_autospec(PursuitTasksRepository, instance=True)
     d.pursuits = create_autospec(PursuitRepository, instance=True)
     for nombre in ("plantillas", "tareas", "pursuits"):
         monkeypatch.setattr(mod, f"_{nombre}", getattr(d, nombre))
-    monkeypatch.setattr("services.pursuit_tasks.sincronizar_next_action", d.sincronizar)
     _guardada(d, _METODO)
     return d
 
@@ -103,7 +102,6 @@ def test_instanciar_reserva_el_evento_y_crea_las_tareas_con_su_plazo(dobles: Mag
             ("Precio", None),
         ]
     ]
-    dobles.sincronizar.assert_called_once_with(7, 3)
 
 
 def test_con_el_evento_ya_reservado_no_crea_nada(dobles: MagicMock) -> None:

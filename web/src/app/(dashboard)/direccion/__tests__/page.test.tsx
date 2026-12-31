@@ -9,7 +9,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
-const { apiGet, apiMutate, fetchWithAuth, vista, rol } = vi.hoisted(() => ({
+const { apiGet, apiMutate, fetchWithAuth, vista, rol, organizaciones } = vi.hoisted(() => ({
+  organizaciones: { actual: [] as { id: number; is_personal: boolean }[] },
   apiGet: vi.fn(),
   apiMutate: vi.fn(),
   fetchWithAuth: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 21,
+  useOrganizations: () => ({ data: organizaciones.actual }),
   useOrganizationMembers: () => ({ data: [] }),
   useRolActivo: () => rol.actual,
 }));
@@ -81,6 +83,7 @@ afterEach(() => {
   for (const doble of [apiGet, apiMutate, fetchWithAuth]) doble.mockReset();
   vista.actual = "resultado";
   rol.actual = "owner";
+  organizaciones.actual = [];
 });
 
 describe("Dirección › Resultado", () => {
@@ -134,10 +137,10 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByText("+10 pp frente a 30 % hace un año")).toBeInTheDocument();
     expect(screen.getByText("Sin base")).toBeInTheDocument();
     expect(screen.getByText("Sin base: 2 cierre(s) con fechas; hacen falta 5.")).toBeInTheDocument();
-    expect(screen.getByText("Hace un año, sin base (n = 1).")).toBeInTheDocument();
+    expect(screen.getByText("Hace un año, sin base: 1 oportunidad.")).toBeInTheDocument();
     expect(screen.getByText(/50\.000\s€/)).toBeInTheDocument();
     expect(screen.getByText("Foto de hoy: no depende del periodo.")).toBeInTheDocument();
-    expect(screen.getByText(/n = 2 \(mínimo 5\)/)).toBeInTheDocument();
+    expect(screen.getByText("Sobre 2 oportunidades (mínimo 5)")).toBeInTheDocument();
     expect(screen.getAllByText("Cómo se calcula")).toHaveLength(3);
     // El reparto por trimestre vive en Rendimiento, que lo ve todo el equipo. Sin
     // `periodo`: entra en el histórico, la misma foto de hoy que la tarjeta.
@@ -145,6 +148,21 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByRole("link", { name: "Embudo completo en Rendimiento" })).toBeVisible();
     expect(screen.queryByText("Previsión por trimestre")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
+  });
+
+  it("el titular dice de cuántas abiertas sale lo ponderado, y con abiertas sin importe se va al tablero", async () => {
+    const ganado = { clave: "importe_adjudicado", etiqueta: "Importe adjudicado", valor: 310000, unidad: "eur", n: 1 };
+    pintarCuadro({ tarjetas: [ganado, { ...PONDERADO, n: 1 }], pipeline_sin_importe: 9 });
+    expect(await screen.findByRole("heading", { name: /ganados y .* ponderados/ })).toHaveTextContent(
+      /ponderados en 1 oportunidad abierta con importe$/,
+    );
+    expect(destino("Abrir el tablero de Oportunidades")).toBe("/oportunidades");
+    expect(destino("Reparto por trimestre en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
+    cleanup();
+
+    pintarCuadro({ tarjetas: [ganado, PONDERADO], pipeline_sin_importe: 0 });
+    await screen.findByRole("link", { name: "Reparto por trimestre en Rendimiento" });
+    expect(screen.queryByRole("link", { name: "Abrir el tablero de Oportunidades" })).toBeNull();
   });
 
   it("los cortes llevan su posición frente a la media y pliegan lo que no tiene base", async () => {
@@ -273,6 +291,14 @@ describe("Dirección › Resultado", () => {
     pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
     await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
     expect(destino("Declarar el NIF en Equipo")).toBe("/equipo?tab=organizacion#nif");
+    cleanup();
+
+    // La personal no tiene dónde declararlo: se la manda a crear la de equipo.
+    organizaciones.actual = [{ id: 21, is_personal: true }];
+    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
+    await screen.findByRole("link", { name: "Crear la organización en Equipo" });
+    expect(destino("Crear la organización en Equipo")).toBe("/equipo?tab=organizacion#nueva-organizacion");
+    expect(screen.queryByRole("link", { name: "Declarar el NIF en Equipo" })).toBeNull();
   });
 
   it("el objetivo se fija desde la propia cifra, y solo viaja él: lo demás puede haberlo cambiado otro", async () => {

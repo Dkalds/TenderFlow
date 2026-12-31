@@ -62,6 +62,7 @@ from services.analytics._scoring_core import (
 )
 from services.analytics._scoring_models import (
     ElegibilidadEstado,
+    ScoredOpportunity,
     ScoringFilters,
     ScoringPreview,
     ScoringPreviewItem,
@@ -409,6 +410,36 @@ def _sin_descartadas(
     return df, len(descartadas)
 
 
+def _sin_oportunidad(df: pd.DataFrame, organization_id: int) -> pd.DataFrame:
+    """``df`` sin lo que ya tiene oportunidad en la organización, en cualquier estado.
+
+    Si la lectura falla se puntúa el universo entero, como con los descartes.
+    """
+    try:
+        from db.repositories.pursuits import PursuitRepository
+
+        con_oportunidad = PursuitRepository().licitacion_ids(organization_id)
+    except Exception as exc:
+        log.warning("scoring_pursuits_load_error", error=str(exc))
+        return df
+    return df[~df["id_externo"].astype(str).isin(con_oportunidad)]
+
+
+def _anotar_oportunidades(oportunidades: list[ScoredOpportunity], organization_id: int) -> None:
+    """Pone en cada fila devuelta la oportunidad que la organización ya tiene, si la tiene."""
+    try:
+        existentes = _repo.oportunidad_por_ids(
+            organization_id, [o.id_externo for o in oportunidades]
+        )
+    except Exception as exc:
+        log.warning("scoring_pursuits_load_error", error=str(exc))
+        return
+    for oportunidad in oportunidades:
+        if (existente := existentes.get(oportunidad.id_externo)) is not None:
+            oportunidad.pursuit_id = existente["id"]
+            oportunidad.pursuit_status = existente["status"]
+
+
 def _ids_de_mis_alertas(user_id: int, organization_id: int, hoy_iso: str) -> tuple[list[str], int]:
     """Lo que casa con las reglas activas y no tiene oportunidad, y cuántas reglas son.
 
@@ -657,6 +688,12 @@ def get_scoring(
             log.info("analytics_scoring_done", total=0, descartadas=descartadas)
             return ScoringResult(reglas_activas=reglas_activas)
 
+    if filters.exclude_con_oportunidad and organization_id is not None and not filters.ids:
+        df = _sin_oportunidad(df, organization_id)
+        if df.empty:
+            log.info("analytics_scoring_done", total=0)
+            return ScoringResult(reglas_activas=reglas_activas)
+
     # Cargar perfil del usuario si se proporciona
     profile: ScoringProfile | None = None
     profile_status = "ok"
@@ -707,6 +744,8 @@ def get_scoring(
         orden = candidatas[np.argsort(-puntuaciones.score[candidatas], kind="stable")]
         seleccion = orden[: filters.limit]
     scored = _oportunidades(df, puntuaciones, seleccion, elegibilidad_por_id=elegibilidad_por_id)
+    if organization_id is not None:
+        _anotar_oportunidades(scored, organization_id)
 
     result = ScoringResult(
         opportunities=scored,
@@ -727,8 +766,8 @@ def previsualizar_scoring(
 ) -> ScoringPreview:
     """Cómo quedaría el Radar con ``perfil``, sin guardarlo.
 
-    Puntúa dos veces el mismo universo —el del Radar: vivo, en el ámbito de la
-    organización y sin lo descartado— con el perfil de prueba y con el que el
+    Puntúa dos veces el mismo universo —el de la Bandeja: vivo, en el ámbito de la
+    organización, sin lo descartado y sin lo que ya tiene oportunidad— con el perfil de prueba y con el que el
     usuario tiene guardado, y devuelve las primeras de la prueba con el puesto
     que ocupan hoy. Las dos pasadas comparten filas y percentiles: lo único
     que cambia entre ellas es el perfil, que es lo que se quiere medir.
@@ -743,6 +782,8 @@ def previsualizar_scoring(
         return ScoringPreview()
 
     df, _descartadas = _sin_descartadas(_marco_puntuable(rows), user_id, organization_id)
+    if organization_id is not None:
+        df = _sin_oportunidad(df, organization_id)
     if df.empty:
         return ScoringPreview()
 

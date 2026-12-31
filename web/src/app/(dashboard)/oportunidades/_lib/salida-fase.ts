@@ -28,6 +28,8 @@
 
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { esTerminal, type Pursuit, type PursuitStatus } from "@/hooks/use-pursuits";
+import type { Schemas } from "@/lib/api-types";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { motivoBloqueo, siguienteFase } from "./flujo";
 
 /**
@@ -70,8 +72,14 @@ export interface SalidaFase {
  * solo lo extraído: `total_requisitos` cuenta un aviso por familia sin hechos.
  */
 export interface ContextoSalida {
-  kit?: { listos: number; total: number };
-  contraste?: { requisitos_extraidos: number; desconocido_extraidos: number };
+  kit?: { listos: number; total: number; estado_ficha: Schemas["KitPresentacion"]["estado_ficha"] };
+  contraste?: { requisitos_extraidos: number; desconocido_extraidos: number; ficha_estado?: string | null };
+}
+
+/** «No pide nada» (`vacia`) no es «aún no se sabe». El contraste manda el estado crudo; el kit, traducido. */
+function sinNada(estado: string | null | undefined, vacia: string): string {
+  if (!estado || estado === "pending" || estado === "sin_ficha") return "Aún no se ha leído el pliego";
+  return estado === "failed" || estado === "fallida" ? "La lectura del pliego falló" : vacia;
 }
 
 const NOTA_CERRADA =
@@ -85,7 +93,8 @@ function pasoContraste(contraste: ContextoSalida["contraste"]): PasoSalida {
   const base = { clave: "contraste", texto: "Requisitos del pliego contrastados", lugar: "contraste" } as const;
   if (!contraste) return { ...base, hecho: null };
   if (contraste.requisitos_extraidos === 0) {
-    return { ...base, hecho: null, detalle: "El pliego no tiene requisitos extraídos" };
+    const vacia = "La ficha del pliego no recoge requisitos";
+    return { ...base, hecho: null, detalle: sinNada(contraste.ficha_estado, vacia) };
   }
   return {
     ...base,
@@ -101,7 +110,8 @@ function pasoKit(kit: ContextoSalida["kit"]): PasoSalida {
   const base = { clave: "kit", texto: "Documentación del kit lista", lugar: "kit" } as const;
   if (!kit) return { ...base, hecho: null };
   if (kit.total === 0) {
-    return { ...base, hecho: null, detalle: "El pliego no tiene documentos extraídos" };
+    const vacia = "La ficha del pliego no recoge documentos exigidos";
+    return { ...base, hecho: null, detalle: sinNada(kit.estado_ficha, vacia) };
   }
   return { ...base, hecho: kit.listos === kit.total, detalle: `${kit.listos} de ${kit.total} listos` };
 }
@@ -117,6 +127,7 @@ function pasosDeCierre(pursuit: Pursuit): PasoSalida[] {
       clave: "motivo",
       texto: "Motivo del cierre anotado",
       hecho: conTexto(pursuit.outcome_reason_code) || conTexto(pursuit.outcome_reason),
+      detalle: pursuit.outcome_reason_code ? etiquetaMotivo(pursuit.outcome_reason_code) : undefined,
       lugar: "campos",
     },
   ];

@@ -103,7 +103,7 @@ export function PlanEquipo({
           <p>Horas de tareas abiertas frente a las disponibles, hasta el {fecha(plan.hasta)}.</p>
           <details className="text-tf-meta mt-1">
             <summary className="hover:text-foreground cursor-pointer select-none">Cómo se calcula</summary>
-            <p className="mt-1 leading-relaxed">
+            <p className="mt-1 max-w-[80ch] leading-relaxed">
               Las horas se reparten de lunes a viernes, descontando ausencias, desde el cierre hacia atrás. Si hay hora
               de cierre, se reserva hasta la víspera. Las tareas previas terminan antes de que empiece la siguiente.
             </p>

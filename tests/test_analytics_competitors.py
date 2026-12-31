@@ -129,8 +129,28 @@ def test_cobertura_ofertas_a_cero_es_un_dato_medido():
     assert res.pct_oferta_unica == 0.0
 
 
+@pytest.mark.parametrize(
+    ("declarado", "pct", "cobertura"),
+    [
+        pytest.param([0, 0, 1, 0], 25.0, 100.0, id="todas"),
+        # Una pyme de dos que lo declaran: el dato ausente no es «no es pyme».
+        pytest.param([None, 0, 1, None], 50.0, 50.0, id="la-mitad"),
+        pytest.param([None] * 4, None, 0.0, id="ninguna"),
+    ],
+)
+def test_pct_pyme_se_mide_sobre_lo_que_declara_la_fuente(
+    declarado: list[int | None], pct: float | None, cobertura: float
+):
+    filas = [{**fila, "es_pyme": v} for fila, v in zip(_rows(), declarado, strict=True)]
+    res = _competidores(filas)
+    assert (res.pct_pyme_declaradas, res.cobertura_pyme_pct) == (pct, cobertura)
+    # La cifra de siempre no cambia de significado: divide entre todas.
+    assert res.pct_pyme == 25.0 * sum(v or 0 for v in declarado)
+
+
 def test_empty_rows():
     res = _competidores([])
+    assert (res.pct_pyme_declaradas, res.cobertura_pyme_pct) == (None, None)
     assert res.competitors == []
     assert res.total_empresas == 0
     assert res.total_adjudicaciones == 0

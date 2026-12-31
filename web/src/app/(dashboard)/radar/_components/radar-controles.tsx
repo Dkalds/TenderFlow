@@ -31,7 +31,7 @@ export function RadarControles({
   segment,
   onSegment,
   counts,
-  recortado = false,
+  recortadas,
   sort,
   onSort,
   hayCambios,
@@ -48,8 +48,8 @@ export function RadarControles({
   onSegment: (segment: SegmentKey) => void;
   /** `null` = todavía no se sabe; se pinta «—» y no un cero que afirma. */
   counts: Record<SegmentKey, number | null>;
-  /** El ranking tiene más señales que las cargadas: sus dos bandejas cuentan «24+». */
-  recortado?: boolean;
+  /** Las bandejas con más señales que las cargadas: cuentan «24+». */
+  recortadas?: Partial<Record<SegmentKey, boolean>>;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
   /** Una descartada cambió en lo que se pidió vigilar: se marca en su bandeja. */
@@ -157,7 +157,7 @@ export function RadarControles({
                 {/* Una bandeja vacía no pide atención: su cero va sin caja. */}
                 <span className={cn(claseContador(on), !cuenta && "text-muted-foreground bg-transparent px-0")}>
                   {cuenta ?? "—"}
-                  {recortado && !!cuenta && (item.key === "bandeja" || item.key === "todas") && "+"}
+                  {!!cuenta && recortadas?.[item.key] && "+"}
                 </span>
               </button>
             );

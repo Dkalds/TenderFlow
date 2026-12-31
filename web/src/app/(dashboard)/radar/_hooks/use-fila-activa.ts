@@ -17,8 +17,11 @@ const FILA = parseAsString.withDefault("");
  * La fila seleccionada del Radar. Se guarda por id, y no solo por índice,
  * porque la lista se reordena y se refresca; si la fila sale de ella, la activa
  * es la que ocupa su sitio. La primera no se guarda: es la de por defecto.
+ *
+ * La URL no se escribe mientras la lista carga, ni si la fila salió porque se abrió
+ * como oportunidad (`abiertos`): se está yendo a ella y cancelaría esa navegación.
  */
-export function useFilaActiva(rows: RadarTender[], cargando: boolean): FilaActiva {
+export function useFilaActiva(rows: RadarTender[], cargando: boolean, abiertos: readonly string[]): FilaActiva {
   const [fila, setFila] = useEstadoRecordado("fila", FILA);
   const [indice, setIndice] = React.useState(0);
 
@@ -27,7 +30,7 @@ export function useFilaActiva(rows: RadarTender[], cargando: boolean): FilaActiv
   const active: RadarTender | undefined = rows[activeIndex];
 
   if (encontrada >= 0 && encontrada !== indice) setIndice(encontrada);
-  if (fila && encontrada < 0 && active && !cargando) setFila(active.id_externo);
+  if (fila && encontrada < 0 && active && !cargando && !abiertos.includes(fila)) setFila(active.id_externo);
 
   const setSelected = React.useCallback(
     (siguiente: React.SetStateAction<number>) => {

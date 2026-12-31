@@ -155,6 +155,7 @@ def test_la_ficha_lleva_cada_columna_a_su_campo(client):
         "ref": codificar_ref("R-01"),
         "expediente": "R-01",
         "organo_slug": "ayuntamiento-de-segovia",
+        "en_plazo": False,
         "cpv_nombre": "Servicios de mantenimiento y reparación de software",
         # Sin hora ni zona en la fuente, así que sale sin zona: no se inventa UTC.
         "fecha_publicacion": "2026-08-03T00:00:00",
@@ -287,8 +288,10 @@ def test_los_hubs_aplican_el_umbral_de_volumen(client, corpus):
             "en_plazo": 3,
         }
     ]
-    assert [h["codigo"] for h in cuerpo["cpv"]] == ["72000000"]
-    assert [h["slug"] for h in cuerpo["organo"]] == ["ayuntamiento-de-segovia"]
+    assert [(h["codigo"], h["en_plazo"]) for h in cuerpo["cpv"]] == [("72000000", 3)]
+    assert [(h["slug"], h["en_plazo"]) for h in cuerpo["organo"]] == [
+        ("ayuntamiento-de-segovia", 3)
+    ]
     assert cuerpo["organo_slugs"] == ["ayuntamiento-de-segovia", "ayuntamiento-de-sepulveda"]
 
 

@@ -7,6 +7,8 @@
  * (ADR-014).
  */
 
+import { type PlazoVisual, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { estaCerrada } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { daysLeft, EMPTY, formatFechaExpediente, formatHoraMinuto, tieneHora, ZONA_ES } from "@/lib/utils";
 import type { TimelineItem } from "./types";
@@ -28,15 +30,26 @@ export const COLUMNAS: {
   { key: "organo_contratacion", label: "Órgano", ancho: "w-[160px]" },
   { key: "ccaa", label: "CCAA", ancho: "w-[104px]" },
   { key: "tipo_contrato", label: "Tipo", ancho: "w-[96px]" },
-  { key: "importe", label: "Importe", ancho: "w-[184px]", align: "right" },
-  { key: "fecha_publicacion", label: "Fecha", ancho: "w-[96px]" },
-  { key: "estado", label: "Estado", ancho: "w-[112px]" },
-  { key: "fuente", label: "Origen", ancho: "w-[88px]" },
+  { key: "importe", label: "Importe", ancho: "w-[176px]", align: "right" },
+  { key: "fecha_publicacion", label: "Fecha", ancho: "w-[92px]" },
+  { key: "fecha_limite", label: "Cierra", ancho: "w-[152px]" },
+  { key: "fuente", label: "Origen", ancho: "w-[80px]" },
 ];
 
-/** Valor por el que se ordena una celda: el origen, por el nombre que se ve. */
-function valorDeOrden(item: TimelineItem, clave: keyof TimelineItem): string | number | null {
+/** El plazo, si aún se puede presentar oferta: ni resuelta ni con la fecha límite pasada. */
+export function plazoAbierto(item: TimelineItem, ahora: Date): PlazoVisual | null {
+  const plazo = estaCerrada(item.estado) ? null : plazoVisual(item.fecha_limite, ahora.getTime());
+  return plazo?.banda === "pasado" ? null : plazo;
+}
+
+/**
+ * Valor por el que se ordena una celda: el origen, por el nombre que se ve. El
+ * cierre de lo que ya no admite oferta cuenta como vacío: va al final, o «lo que
+ * antes cierra» empezaría por lo cerrado.
+ */
+function valorDeOrden(item: TimelineItem, clave: keyof TimelineItem, ahora: Date): string | number | null {
   if (clave === "fuente") return fuenteOrigen(item.fuente)?.corta ?? null;
+  if (clave === "fecha_limite" && !plazoAbierto(item, ahora)) return null;
   const valor = item[clave];
   return valor ?? null;
 }
@@ -49,11 +62,12 @@ export function ordenarPublicaciones(
   items: readonly TimelineItem[],
   clave: keyof TimelineItem,
   direccion: DireccionOrden,
+  ahora: Date,
 ): TimelineItem[] {
   const signo = direccion === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
-    const izquierda = valorDeOrden(a, clave);
-    const derecha = valorDeOrden(b, clave);
+    const izquierda = valorDeOrden(a, clave, ahora);
+    const derecha = valorDeOrden(b, clave, ahora);
     if (izquierda == null && derecha == null) return 0;
     if (izquierda == null) return 1;
     if (derecha == null) return -1;

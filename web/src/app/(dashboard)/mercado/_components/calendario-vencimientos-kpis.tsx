@@ -16,13 +16,7 @@ import { EnlaceIr, SectionTitle, StatCell, StatStrip } from "@/components/consol
 import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatDate, formatDiaCorto, formatNumber } from "@/lib/utils";
 
-import type { CalendarWeek, VencimientosResponse } from "../_hooks/use-calendario-view";
-
-/** Suma `n` días a una fecha `YYYY-MM-DD` (aritmética en UTC, sin horas). */
-function sumarDias(iso: string, n: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
+import { sumarDias, type DiaProximo, type VencimientosResponse } from "../_hooks/use-calendario-view";
 
 /** Último día del mes de una fecha `YYYY-MM-DD`. */
 function finDeMes(iso: string): string {
@@ -61,7 +55,8 @@ export function CalendarioVencimientosKpis({
   return (
     <StatStrip columns={4}>
       <StatCell
-        destacado
+        // Un cero no merece el foco de la tira.
+        destacado={(kpis?.vencen_hoy ?? 0) > 0}
         className="col-span-2"
         label="Vencen hoy"
         value={formatNumber(kpis?.vencen_hoy ?? 0)}
@@ -95,34 +90,24 @@ export function CalendarioVencimientosKpis({
 const CASILLA = "flex min-h-11 flex-col gap-0.5 rounded-md border px-3 py-2";
 
 /**
- * Los días marcados como «próximos 7» en la rejilla, con sus cierres. La barra
- * mide cada día contra el más cargado de los siete. A final de año la rejilla
- * se acaba antes que los siete días, y se dice.
+ * Hoy y los seis días siguientes, con sus cierres, sea cual sea el año de la
+ * rejilla. La barra mide cada día contra el más cargado de los siete.
  */
-export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
+export function ProximosSieteDias({ dias }: { dias: DiaProximo[] }) {
   const scopedHref = useScopedHref();
-  const dias = weeks
-    .flatMap((w) => w.days)
-    .filter((d): d is NonNullable<typeof d> => d != null && d.proximos7)
-    .sort((a, b) => a.dateStr.localeCompare(b.dateStr));
-
   if (dias.length === 0) return null;
   const maximo = Math.max(1, ...dias.map((d) => d.count));
-  // Si la semana empieza hoy, faltan los del año siguiente; si no, se mira ya el que viene y faltan los de este.
-  const otroAnio = Number(dias[0].dateStr.slice(0, 4)) + (dias[0].esHoy ? 1 : -1);
 
   return (
     <section aria-labelledby="proximos-7-dias" className="border-divider mt-5 border-t pt-4">
-      <SectionTitle id="proximos-7-dias" hint={dias.length < 7 ? `Los demás caen en ${otroAnio}` : undefined}>
-        Próximos 7 días
-      </SectionTitle>
+      <SectionTitle id="proximos-7-dias">Próximos 7 días</SectionTitle>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        {dias.map((d) => {
+        {dias.map((d, i) => {
           // Medianoche local: `new Date("2026-12-21")` a secas es UTC y, al oeste, el día anterior.
-          const dia = formatDiaCorto(new Date(`${d.dateStr}T00:00:00`));
+          const dia = i === 0 ? "Hoy" : formatDiaCorto(new Date(`${d.fecha}T00:00:00`));
           const contenido = (
             <>
-              <span className="text-tf-meta text-muted-foreground">{d.esHoy ? "Hoy" : dia}</span>
+              <span className="text-tf-meta text-muted-foreground">{dia}</span>{" "}
               <span
                 className={cn(
                   "tf-tnum font-display text-tf-title font-semibold",
@@ -140,11 +125,11 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
             </>
           );
           return (
-            <li key={d.dateStr}>
+            <li key={d.fecha}>
               {d.count > 0 ? (
                 <Link
-                  href={scopedHref(cierreHref(d.dateStr, d.dateStr))}
-                  aria-label={`${d.esHoy ? "Hoy" : dia}: ${d.count} cierres. Ver licitaciones`}
+                  href={scopedHref(cierreHref(d.fecha, d.fecha))}
+                  aria-label={`${dia} ${formatNumber(d.count)} ${d.count === 1 ? "cierre" : "cierres"}. Ver licitaciones`}
                   className={cn(
                     CASILLA,
                     "border-divider hover:bg-primary-hover focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none",

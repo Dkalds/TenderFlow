@@ -214,22 +214,37 @@ class NovedadesRepository:
     def pursuits_movidos(
         self, organization_id: int, *, desde_iso: str, limit: int = 30
     ) -> list[dict[str, object]]:
-        """Oportunidades del equipo que cambiaron de estado desde ``desde_iso``.
+        """Oportunidades del equipo abiertas o cambiadas de fase desde ``desde_iso``.
+
+        Una fila por oportunidad, con su último movimiento: ``fase`` es la fase
+        a la que pasó, o ``NULL`` si lo último fue abrirla. El ``LIMIT`` cuenta
+        oportunidades.
 
         Se lee del ledger (`pursuit_events`) y no de `pursuits.updated_at`:
-        lo que interesa es **qué** se movió, y el ledger lo dice; la columna
-        sólo diría que algo se tocó.
+        editar un importe o anotar una pregunta también toca la fila, y eso no
+        es moverla.
         """
         creado = instante_sql("pursuit_events", "created_at", "e")
         with connect_read() as c:
             cur = c.execute(
-                "SELECT e.pursuit_id, e.event_type, e.created_at, e.actor_user_id, "
-                "       p.status, p.licitacion_id, l.titulo "
+                "WITH ultimo AS ("
+                "SELECT DISTINCT ON (e.pursuit_id) e.pursuit_id, e.created_at, "
+                f"      {creado} AS instante, "
+                "       e.payload_json::jsonb #>> '{changes,status,to}' AS fase "
                 "FROM pursuit_events e "
-                "JOIN pursuits p ON p.id = e.pursuit_id "
+                "WHERE e.organization_id = %s "
+                "  AND (e.event_type = 'pursuit.created' "
+                "       OR (e.event_type = 'pursuit.updated' "
+                "           AND e.payload_json::jsonb #>> '{changes,status,to}' "
+                "               <> COALESCE(e.payload_json::jsonb #>> '{changes,status,from}', ''))) "
+                f"AND {creado} >= {param_instante_sql()} "
+                f"ORDER BY e.pursuit_id, {creado} DESC, e.id DESC"
+                ") "
+                "SELECT u.pursuit_id, u.created_at, u.fase, p.licitacion_id, l.titulo "
+                "FROM ultimo u "
+                "JOIN pursuits p ON p.id = u.pursuit_id "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                f"WHERE e.organization_id = %s AND {creado} >= {param_instante_sql()} "
-                f"ORDER BY {creado} DESC "
+                "ORDER BY u.instante DESC "
                 "LIMIT %s",
                 (organization_id, desde_iso, limit),
             )

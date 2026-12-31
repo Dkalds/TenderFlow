@@ -24,10 +24,17 @@ from db.sql_fragments import (
     importe_sql,
     iso_guard,
 )
+from shared.dto.pursuits import PursuitStatus
 from shared.estados import ESTADOS_CERRADOS, abierta_sql_marcadores
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
+
+
+class OportunidadDeLicitacionFila(TypedDict):
+    licitacion_id: str
+    id: int
+    status: PursuitStatus
 
 
 class OrganoKpisFila(TypedDict):
@@ -439,6 +446,27 @@ class ScoringMixin:
         )
         with connect_read() as c:
             return rows_to_dicts(c.execute(sql, ids))
+
+    def oportunidad_por_ids(
+        self, organization_id: int, ids: list[str]
+    ) -> dict[str, OportunidadDeLicitacionFila]:
+        """La oportunidad de la organización sobre cada licitación de ``ids``, si la tiene.
+
+        Con varias (una por lote), la última actualizada: el mismo orden que
+        ``PursuitRepository.list_scoped``, de donde la toma el botón de la ficha.
+        """
+        if not ids:
+            return {}
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT DISTINCT ON (licitacion_id) licitacion_id, id, status "
+                "FROM pursuits "
+                "WHERE organization_id = %s AND licitacion_id = ANY(%s) "
+                "ORDER BY licitacion_id, updated_at DESC, id DESC",
+                (organization_id, ids),
+            )
+            filas = typed_rows(OportunidadDeLicitacionFila, rows_to_dicts(cur))
+        return {fila["licitacion_id"]: fila for fila in filas}
 
     def solvencia_economica_umbrales_por_ids(self, ids: list[str]) -> dict[str, float]:
         """Umbral oficial de volumen anual de negocios por licitación (EUR).

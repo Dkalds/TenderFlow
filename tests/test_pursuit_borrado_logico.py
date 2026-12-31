@@ -129,7 +129,8 @@ def test_la_tarea_borrada_sale_de_todas_sus_lecturas_y_editarla_no_la_resucita(
     assert repo.get(org_id, task_id) is None
     assert repo.list_by_pursuit(org_id, pursuit_id) == []
     assert repo.agenda(org_id) == []
-    assert repo.siguiente_accion(org_id, pursuit_id) is None
+    ficha = PursuitRepository().get(org_id, pursuit_id)
+    assert ficha is not None and (ficha["next_action"], ficha["next_action_due"]) == (None, None)
     # Y el despachador no puede avisar de una tarea que ya nadie ve.
     assert list(repo.vencen_en(fecha="2026-10-01")) == []
 

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import { irA } from "@/test/navegacion-superficial";
-import { EnlaceSieteDias, ProximosSieteDias } from "../calendario-vencimientos-kpis";
+import { CalendarioVencimientosKpis, EnlaceSieteDias, ProximosSieteDias } from "../calendario-vencimientos-kpis";
 
 const kpis = (vencen_7d: number) => ({ hoy: "2026-12-28", vencen_7d, vencen_hoy: 0, vencen_resto_mes: 0 });
 
@@ -29,13 +29,40 @@ describe("EnlaceSieteDias", () => {
   });
 });
 
-describe("ProximosSieteDias a caballo de dos años", () => {
-  const dia = (dateStr: string, esHoy = false) => ({ dateStr, count: 1, esHoy, proximos7: true });
-
-  it("nombra el año donde caen los que faltan, se mire el que acaba o el que empieza", () => {
-    const { rerender } = render(<ProximosSieteDias weeks={[{ days: [dia("2026-12-30", true), dia("2026-12-31")] }]} />);
-    expect(screen.getByText("Los demás caen en 2027")).toBeInTheDocument();
-    rerender(<ProximosSieteDias weeks={[{ days: [dia("2027-01-01"), dia("2027-01-02")] }]} />);
-    expect(screen.getByText("Los demás caen en 2026")).toBeInTheDocument();
+describe("ProximosSieteDias", () => {
+  it("cada día con cierres enlaza a los suyos, también los del año siguiente; el que no tiene, no", () => {
+    render(
+      <ProximosSieteDias
+        dias={[
+          { fecha: "2026-12-31", count: 0 },
+          { fecha: "2027-01-01", count: 1 },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Hoy")).toBeInTheDocument();
+    const enlace = screen.getByRole("link", { name: /ene 1 cierre\. Ver licitaciones$/ });
+    expect(enlace.getAttribute("href")).toContain("cierre_desde=2027-01-01&cierre_hasta=2027-01-01");
   });
+
+  it("sin los siete días no pinta ceros", () => {
+    const { container } = render(<ProximosSieteDias dias={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+it("«Vencen hoy» solo lleva el foco de la tira si vence algo", () => {
+  const data = (vencen_hoy: number) => ({
+    desde: "2026-01-01",
+    hasta: "2026-12-31",
+    dias: [],
+    total: 0,
+    dia_pico: null,
+    kpis: { ...kpis(0), vencen_hoy },
+  });
+  const celda = () => screen.getByText("Vencen hoy").closest(".col-span-2")!;
+  const { rerender } = render(<CalendarioVencimientosKpis data={data(3)} isLoading={false} />);
+  const conFoco = celda().className;
+  rerender(<CalendarioVencimientosKpis data={data(0)} isLoading={false} />);
+  expect(conFoco).toMatch(/\bbg-/);
+  expect(celda().className).not.toBe(conFoco);
 });

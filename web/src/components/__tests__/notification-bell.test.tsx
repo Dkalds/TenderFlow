@@ -105,7 +105,11 @@ describe("NotificationBell — solo lo tuyo", () => {
 
     abrirMenu();
     expect(screen.getByRole("menuitem", { name: /^SAP en Madrid/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: MENCION.title })).toHaveAttribute("href", "/oportunidades/12");
+    // La mención, al hilo donde se escribió.
+    expect(screen.getByRole("menuitem", { name: MENCION.title })).toHaveAttribute(
+      "href",
+      "/oportunidades/12?tab=conversacion",
+    );
     expect(apiMutate).not.toHaveBeenCalled();
 
     expect(screen.queryByText("Nuevas 24h")).not.toBeInTheDocument();

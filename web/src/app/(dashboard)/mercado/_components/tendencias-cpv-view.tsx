@@ -43,7 +43,7 @@ export default function TendenciasCpvView() {
   return (
     <div className="space-y-4">
       <TitularVista
-        titular={isLoading ? null : titularCpv(topCpvs[0])}
+        titular={isLoading ? null : titularCpv(topCpvs[0], cpvTableData[0]?.label)}
         pregunta="Cómo evoluciona el importe de cada CPV"
       />
 

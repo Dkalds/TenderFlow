@@ -109,10 +109,14 @@ export function useImportarEmpresa() {
         const nifsActuales = await fetchWithAuth<Schemas["OrganizationNifsOut"]>(
           `/api/v1/organizations/${organizationId}/nifs`,
         );
-        const lista = unicos([...(nifsActuales.nifs ?? []).map((n) => n.nif), propuesta.nif], 20);
-        await apiMutate("PUT", `/api/v1/organizations/${organizationId}/nifs`, {
-          nifs: lista,
-        });
+        // El PUT reemplaza la lista entera: los que ya había van con su razón social y su «principal».
+        const nifs: Schemas["OrganizationNif"][] = (nifsActuales.nifs ?? []).map(
+          ({ nif, razon_social, principal }) => ({ nif, razon_social, principal }),
+        );
+        if (!nifs.some(({ nif }) => nif === propuesta.nif)) {
+          nifs.push({ nif: propuesta.nif, principal: false });
+          await apiMutate("PUT", `/api/v1/organizations/${organizationId}/nifs`, { nifs });
+        }
       }
 
       if (propuesta.referencias.length > 0) {

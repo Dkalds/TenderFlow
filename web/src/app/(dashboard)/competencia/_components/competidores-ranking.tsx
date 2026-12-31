@@ -41,6 +41,9 @@ const OPCIONES_VISTA: { value: VistaRanking; label: string }[] = [
 /** Cuántas filas enseña el ranking antes de pedir el resto. */
 export const FILAS_RANKING = 12;
 
+/** Por debajo de 1440 px las diez columnas no caben con todas sus barras: sin estas dos, «Comparar» queda a la vista. */
+const BARRA_SI_CABE = "h-1.5 min-w-8 flex-1 max-[90rem]:hidden";
+
 /** Un punto sobre la escala común de la columna: dónde cae esta baja de 0 al tope. */
 function PuntoEnEscala({ valor, tope }: { valor: number; tope: number }) {
   const pct = tope > 0 ? Math.max(0, Math.min(100, (valor / tope) * 100)) : 0;
@@ -160,17 +163,17 @@ export function CompetidoresRanking({
                 <TableRow>
                   <TableHead className="w-10 text-right">N.º</TableHead>
                   <TableHead>Empresa</TableHead>
-                  <TableHead className="w-[17%] whitespace-nowrap">Cuota del importe</TableHead>
+                  <TableHead className="w-[13%] whitespace-nowrap min-[90rem]:w-[17%]">Cuota del importe</TableHead>
                   <TableHead className="text-right">Adjud.</TableHead>
                   <TableHead className="text-right">Importe</TableHead>
-                  <TableHead className="w-[15%] whitespace-nowrap">
+                  <TableHead className="w-[13%] min-[90rem]:w-[15%] min-[90rem]:whitespace-nowrap">
                     Baja media
                     {escalas.baja != null && (
                       <span className="font-normal normal-case"> · de 0 a {formatPercent(escalas.baja, 0)}</span>
                     )}
                   </TableHead>
-                  <TableHead className="w-[10%] whitespace-nowrap">Ofertas / exped.</TableHead>
-                  <TableHead className="w-[12%] whitespace-nowrap">Sin competencia</TableHead>
+                  <TableHead className="min-[90rem]:w-[10%] min-[90rem]:whitespace-nowrap">Ofertas / exped.</TableHead>
+                  <TableHead className="min-[90rem]:w-[12%] min-[90rem]:whitespace-nowrap">Sin competencia</TableHead>
                   <TableHead className="text-right whitespace-nowrap">Última adj.</TableHead>
                   <TableHead>
                     <span className="sr-only">Comparar</span>
@@ -190,7 +193,7 @@ export function CompetidoresRanking({
                       </TableCell>
                       {/* Con tope: el nombre de una UTE ensanchaba la tabla y
                           sacaba del panel las últimas columnas. */}
-                      <TableCell className="max-w-70">
+                      <TableCell className="max-w-60 min-[90rem]:max-w-70">
                         <CompetidorNombre
                           competitor={c}
                           abierta={esAbierta}
@@ -227,7 +230,7 @@ export function CompetidoresRanking({
                             <BarraPct
                               pct={(c.ofertas_medias / escalas.ofertas) * 100}
                               color={SERIES_SOBRIAS[2]}
-                              className="h-1.5 min-w-8 flex-1"
+                              className={BARRA_SI_CABE}
                             />
                             <span className="tf-tnum w-7 shrink-0 text-right">
                               {formatNumber(c.ofertas_medias, "es-ES", { decimales: 1 })}
@@ -242,11 +245,7 @@ export function CompetidoresRanking({
                             «0 %» se leería como «nunca gana sin competencia». */}
                         {c.pct_monopolio != null ? (
                           <div className="flex items-center gap-2">
-                            <BarraPct
-                              pct={c.pct_monopolio}
-                              color={SERIES_SOBRIAS[2]}
-                              className="h-1.5 min-w-8 flex-1"
-                            />
+                            <BarraPct pct={c.pct_monopolio} color={SERIES_SOBRIAS[2]} className={BARRA_SI_CABE} />
                             <span className="tf-tnum w-11 shrink-0 text-right">
                               {formatPercent(c.pct_monopolio, 0)}
                             </span>

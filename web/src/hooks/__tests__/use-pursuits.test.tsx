@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   pursuitKeys,
   useCreatePursuit,
+  useExpedientesAbiertos,
   useLicitacionesConPursuit,
   useMoverPursuit,
   usePipelineAgenda,
@@ -12,7 +13,7 @@ import {
 } from "@/hooks/use-pursuits";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { registrarEvento } from "@/lib/analytics";
-import { fichaKeys, organizationKeys } from "@/lib/query-keys";
+import { fichaKeys, organizationKeys, radarKeys } from "@/lib/query-keys";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import {
   cuerpos,
@@ -53,6 +54,23 @@ describe("listado y mutaciones", () => {
     expect(registrarEvento).toHaveBeenCalledWith("pursuit_creado", { primera_vez: "si" });
   });
 
+  it("el que se abre desde cualquier botón consta mientras se pide y después; el que falla, no", async () => {
+    let responder = (_: unknown) => {};
+    const altas = [new Promise((resolver) => (responder = resolver)), respuesta(403, { detail: "no" })];
+    servir(() => altas.shift(), [org(1)]);
+    const { result } = montar(() => ({ alta: useCreatePursuit(), abiertos: useExpedientesAbiertos() }));
+
+    act(() => result.current.alta.mutate({ licitacion_id: "lic-1" }));
+    await waitFor(() => expect(result.current.abiertos).toEqual(["lic-1"]));
+    await act(async () => responder(pursuit));
+    await waitFor(() => expect(result.current.alta.isSuccess).toBe(true));
+    expect(result.current.abiertos).toEqual(["lic-1"]);
+
+    act(() => result.current.alta.mutate({ licitacion_id: "lic-2" }));
+    await waitFor(() => expect(result.current.alta.isError).toBe(true));
+    expect(result.current.abiertos).toEqual(["lic-1"]);
+  });
+
   it("al abrir, vuelve a preguntar si el pliego de ese expediente se está leyendo", async () => {
     // La ficha desde la que se abre deja `{running: false}` fresco 5 minutos, y el
     // checklist mandaba lanzar la lectura que el alta acababa de encolar.
@@ -78,6 +96,8 @@ describe("listado y mutaciones", () => {
       [...pursuitKeys.agenda, {}, 7],
       [...pursuitKeys.metrics, 7],
       pursuitKeys.cartera(7),
+      // El Radar dice en qué fase va la oportunidad de cada fila.
+      radarKeys.scoring,
     ];
     const ajenas = [[...pursuitKeys.detail("8"), 7], pursuitKeys.adjuntosPolitica, organizationKeys.all];
     const cambiar = lanzar(result.current, { status: "won" as const });
@@ -87,14 +107,35 @@ describe("listado y mutaciones", () => {
     expect(registrarEvento).toHaveBeenCalledWith("pursuit_estado_cambiado", { estado: "won" });
   });
 
-  it("no cuenta como avance del pipeline un PATCH que no toca el estado", async () => {
+  it("un PATCH que no toca el estado no cuenta como avance del pipeline ni relee el Radar", async () => {
     elegirOrganizacion(1);
     servir(() => ({ ...pursuit, offer_price_eur: 1000, version: 2 }), [org(1)]);
 
-    const { result } = montar(() => useUpdatePursuit(1));
-    await result.current.mutateAsync({ offer_price_eur: 1000 });
+    const { client, result } = montar(() => useUpdatePursuit(1));
+    const cambiar = lanzar(result.current, { offer_price_eur: 1000 });
 
+    expect(await invalidadasPor(client, [radarKeys.scoring], cambiar)).toEqual([]);
     expect(registrarEvento).not.toHaveBeenCalled();
+  });
+
+  it("registrar solo el resultado relee el Radar: la API cierra la fase con él", async () => {
+    elegirOrganizacion(1);
+    servir(() => ({ ...pursuit, status: "won", outcome: "won", version: 2 }), [org(1)]);
+
+    const { client, result } = montar(() => useUpdatePursuit(1));
+    const cerrar = lanzar(result.current, { outcome: "won" as const });
+
+    expect(await invalidadasPor(client, [radarKeys.scoring], cerrar)).toEqual([radarKeys.scoring]);
+  });
+
+  it("mover una tarjeta en el tablero también relee el Radar, aunque aplace el resto", async () => {
+    elegirOrganizacion(1);
+    servir(() => ({ ...pursuit, status: "qualifying", version: 2 }), [org(1)]);
+
+    const { client, result } = montar(() => useMoverPursuit({}, { invalidar: false }));
+    const mover = lanzar(result.current, { id: 1, status: "qualifying" as const });
+
+    expect(await invalidadasPor(client, [radarKeys.scoring], mover)).toEqual([radarKeys.scoring]);
   });
 });
 

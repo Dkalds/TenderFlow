@@ -252,6 +252,8 @@ Siguen vigentes D2 a D6, D8 y las reglas de la casa.
   porque en Next gana la query del destino. La pestaña Revisión la ven todos; la API
   impone quién la usa.
 - **Los filtros de la barra de ámbito son de la vista**, no de la unión del espacio.
+  Buscar, Exportar y la campana quedan fuera de la caja que se desplaza, y la barra se
+  compacta por su propio ancho, no por el de la ventana: la ficha anclada la estrecha.
 - **La previsión por trimestre vive en Oportunidades › Rendimiento**, que ve
   cualquier miembro; Dirección enlaza allí. `prevision_trimestral` sigue viajando en
   `CuadroDireccion`: retirarlo es un cambio de contrato.
@@ -298,7 +300,8 @@ debajo de `md`; desde el 2026-12-30 es la misma en todos los anchos. Cómo se hi
   visibles con `inert` cuando el navegador agranda la letra.
 - Tocar una fila lleva a lo que trata: en el Radar por debajo de `md`, a la ficha; en
   la Agenda por debajo de `xl`, a su destino. En el móvil el botón del Radar dice
-  «Abrir oportunidad», porque «Abrir» se leía como abrir la ficha.
+  «Abrir oportunidad», porque «Abrir» se leía como abrir la ficha. Desde `xl` la
+  fila lleva «Ver ficha» y la oportunidad se crea con el botón sólido del inspector.
 
 **Lo que queda**: el móvil apaisado ya mide `md` y recibe el diseño de escritorio con
 375 px de alto, así que el Radar enseña pocas filas. Todo se probó con Chromium

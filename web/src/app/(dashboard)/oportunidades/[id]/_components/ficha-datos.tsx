@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { iniciales, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { useLicitacion } from "@/hooks/use-licitacion";
-import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
+import { esTerminal, faltaPresentar, type Pursuit } from "@/hooks/use-pursuits";
 import { textoAdjudicacion } from "@/lib/adjudicacion-prevista";
 import type { LicitacionDetail } from "@/lib/api-types";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
@@ -62,7 +62,6 @@ export function FichaDatos({
   onEditar?: (campo: CampoDeDatos | null) => void;
 }) {
   const cerrada = esTerminal(pursuit.status);
-  const plazo = plazoVisual(pursuit.tender_deadline);
   const sinImporte = pursuit.offer_price_eur == null;
   const adjudicacion = textoAdjudicacion(pursuit.expected_award);
 
@@ -95,21 +94,7 @@ export function FichaDatos({
           )}
         </Celda>
 
-        <Celda etiqueta="Plazo de presentación">
-          {plazo ? (
-            <span className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className={cn(plazo.banda === "pasado" ? "text-tf-body font-semibold" : CIFRA, tonoPlazo(plazo))}>
-                {plazo.banda === "pasado" ? "Vencido" : `${plazo.dias} d`}
-              </span>
-              <span className="text-muted-foreground text-tf-micro">
-                {plazo.fecha}
-                {plazo.hora && ` · ${plazo.hora} (hora peninsular)`}
-              </span>
-            </span>
-          ) : (
-            <span className="text-tf-body font-medium">Sin fecha límite</span>
-          )}
-        </Celda>
+        <CeldaPlazo pursuit={pursuit} />
 
         <Celda
           etiqueta="Responsable"
@@ -166,6 +151,42 @@ export function FichaDatos({
       </dl>
       <p className="text-muted-foreground text-tf-micro px-1">Actualizada el {formatDate(pursuit.updated_at)}</p>
     </div>
+  );
+}
+
+/**
+ * Cuánto queda para entregar o, si la oferta ya no se prepara, cuándo se
+ * entregó: ahí contar los días, o decir «Vencido», sería una falsa alarma.
+ */
+function CeldaPlazo({ pursuit }: { pursuit: Pursuit }) {
+  const plazo = plazoVisual(pursuit.tender_deadline);
+  const enPlazo = faltaPresentar(pursuit.status);
+
+  if (!enPlazo && pursuit.submitted_at) {
+    return (
+      <Celda etiqueta="Presentada el" pie={plazo ? `Plazo: ${plazo.fecha}` : undefined}>
+        <span className="text-tf-body font-medium">{formatDate(pursuit.submitted_at)}</span>
+      </Celda>
+    );
+  }
+  return (
+    <Celda etiqueta="Plazo de presentación">
+      {!plazo ? (
+        <span className="text-tf-body font-medium">Sin fecha límite</span>
+      ) : !enPlazo ? (
+        <span className="text-tf-body font-medium">{plazo.fecha}</span>
+      ) : (
+        <span className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className={cn(plazo.banda === "pasado" ? "text-tf-body font-semibold" : CIFRA, tonoPlazo(plazo))}>
+            {plazo.banda === "pasado" ? "Vencido" : `${plazo.dias} d`}
+          </span>
+          <span className="text-muted-foreground text-tf-micro">
+            {plazo.fecha}
+            {plazo.hora && ` · ${plazo.hora} (hora peninsular)`}
+          </span>
+        </span>
+      )}
+    </Celda>
   );
 }
 

@@ -229,6 +229,19 @@ def test_hhi_cuenta_contratos_solo_del_universo_observado(tmp_db):
     assert _segmentos(segmentos) == [("48", 1, 3, 10000)]
 
 
+def test_hhi_no_cuenta_como_una_empresa_lo_que_no_tiene_identificada(tmp_db):
+    """Sin enlazar, varias adjudicaciones sumarían una empresa fantasma dominante."""
+    for i, nif in enumerate(("B30001002", "B30001010")):
+        _adjudicar(f"H-ID-{i}", f"Identificada {i} SL", nif, 10_000, cpv="48000000")
+    resolve_all_unlinked()
+    for i in range(3):
+        _adjudicar(f"H-SIN-{i}", f"Desconocida {i}", None, 90_000, cpv="48000000")
+
+    segmentos = concentracion_hhi(segment_by="cpv", min_contratos=1)
+
+    assert _segmentos(segmentos) == [("48", 2, 2, 5000)]
+
+
 @pytest.fixture
 def tres_segmentos(tmp_db) -> list[int]:
     """Tres empresas que ``cpv_prefix``, ``ccaa`` y ``desde`` separan de forma distinta."""

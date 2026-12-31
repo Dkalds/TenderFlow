@@ -7,6 +7,7 @@
  * viene de `GET /pursuits/agenda` (ADR-014). Aquí solo se redacta.
  */
 
+import { separarFormula } from "@/lib/formula-titulo";
 import { EMPTY, formatDate, formatDiaCorto, truncate } from "@/lib/utils";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem, PursuitStatus } from "@/hooks/use-pursuits";
@@ -136,6 +137,11 @@ export function tituloDe(item: PipelineAgendaItem): string {
   return item.titulo ?? item.licitacion_id;
 }
 
+/** Lo que se compra, sin «El objeto del contrato es…»: en una línea, la fórmula la llenaría. */
+function objetoDe(item: PipelineAgendaItem): string {
+  return separarFormula(item.titulo ?? item.licitacion_id).resto;
+}
+
 export function plazoChip(item: PipelineAgendaItem): string {
   // Antes que el tramo, que es el de su oportunidad: «presentada» es de ella.
   if (item.kind === "hito" && item.dias_restantes == null) return "sin fecha";
@@ -220,20 +226,21 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
   }
   if (item.hito) {
     const origen = origenDelHito(item.hito);
-    return anidada ? origen : `${truncate(item.titulo ?? item.licitacion_id, 48)} · ${origen}`;
+    return anidada ? origen : `${truncate(objetoDe(item), 48)} · ${origen}`;
   }
   if (item.kind === "tarea") {
-    if (esRevisionDeContrato(item)) {
-      return `Obligación del contrato «${truncate(item.titulo ?? item.licitacion_id, 48)}»`;
-    }
-    if (anidada) return "Acción de esta oportunidad";
-    // El título de la fila es la tarea, así que aquí va el expediente: sin él,
-    // cuatro «Revisar pliego» seguidas son indistinguibles.
-    partes[0] = `Acción de «${truncate(item.titulo ?? item.licitacion_id, 40)}»`;
+    const esRevision = esRevisionDeContrato(item);
+    if (anidada && !esRevision) return "Acción de esta oportunidad";
+    if (esRevision) partes[0] = "Obligación del contrato";
+    // El título de la fila es la tarea, así que aquí va de quién es: sin el
+    // órgano, cuatro «Revisar pliego» seguidas son indistinguibles.
+    if (item.organo) partes.push(truncate(item.organo, 40));
     // La fase de su oportunidad, sin la coletilla: la decisión es de la
     // oportunidad y se dice en su fila, no en cada tarea suya.
-    const estado = estadoDeFila(item, { sinColetilla: true });
+    const estado = esRevision ? null : estadoDeFila(item, { sinColetilla: true });
     if (estado) partes.push(estado);
+    // Al final y entero: es lo largo, y lo que se pierde cuando la línea no cabe.
+    partes.push(objetoDe(item));
     return partes.join(" · ");
   }
   if (item.kind === "senal") {

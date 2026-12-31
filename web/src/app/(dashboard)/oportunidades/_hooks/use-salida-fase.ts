@@ -37,13 +37,8 @@ export function useSalidaFase(pursuit: Pursuit): SalidaConControl {
 
   return {
     salida: salidaDeFase(pursuit, {
-      kit: resumen,
-      contraste: contraste.data
-        ? {
-            requisitos_extraidos: contraste.data.requisitos_extraidos,
-            desconocido_extraidos: contraste.data.desconocido_extraidos,
-          }
-        : undefined,
+      kit: kit.data && resumen ? { ...resumen, estado_ficha: kit.data.estado_ficha } : undefined,
+      contraste: contraste.data,
     }),
     bloqueos:
       preparando && control.data

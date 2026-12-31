@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _EsfuerzoTarea(BaseModel):
+    # Como `PursuitUpdate`: si no, reenviar la próxima acción derivada parecía un cambio.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     horas_estimadas: float | None = Field(default=None, gt=0, le=10000, multiple_of=0.01)
     dependencias: list[Annotated[int, Field(gt=0, le=2147483647)]] | None = Field(
         default=None, max_length=100, description="Tareas previas de la misma oferta; [] las quita."

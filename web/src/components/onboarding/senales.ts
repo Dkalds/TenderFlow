@@ -32,9 +32,8 @@ export function hayNif(nifs: Schemas["OrganizationNifsOut"]): boolean {
 }
 
 /**
- * El paso es **revisar** la alerta, no crearla (B1 la crea al guardar las
- * tecnologías de la organización): hecho en cuanto hay una regla, también si
- * quien la revisó decidió pausarla.
+ * Hecho en cuanto hay una regla, también la que B1 crea al guardar las
+ * tecnologías de la organización y la que alguien decidió pausar.
  */
 export function hayRegla(reglas: readonly unknown[]): boolean {
   return reglas.length > 0;

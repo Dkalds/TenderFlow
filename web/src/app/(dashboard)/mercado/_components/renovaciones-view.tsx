@@ -62,6 +62,9 @@ export default function RenovacionesView() {
     );
   }
 
+  // Con la ventana vacía, dos ceros y un ranking sin barras repetirían el titular.
+  const hayVencimientos = renovaciones.totales?.contratos_venciendo !== 0;
+
   return (
     <div className="space-y-4">
       <TitularVista
@@ -89,19 +92,7 @@ export default function RenovacionesView() {
 
       <RenovacionesSegmento segmento={renovaciones.segmento} />
 
-      {/* Con la ventana vacía, dos ceros y un ranking sin barras repetirían el titular. */}
-      {renovaciones.totales?.contratos_venciendo !== 0 && (
-        <>
-          <RenovacionesKpis totales={renovaciones.totales} />
-          <RenovacionesCartera
-            meses={renovaciones.meses}
-            topCartera={renovaciones.topCartera}
-            isLoading={renovaciones.resumenLoading}
-            error={renovaciones.resumenError}
-            onRetry={renovaciones.recargarResumen}
-          />
-        </>
-      )}
+      {hayVencimientos && <RenovacionesKpis totales={renovaciones.totales} />}
 
       <RenovacionesLista
         items={renovaciones.items}
@@ -121,6 +112,16 @@ export default function RenovacionesView() {
         onAnticipar={(licitacionId) => void renovaciones.anticipar(licitacionId)}
         onAbrirDetalle={renovaciones.abrirDetalle}
       />
+
+      {hayVencimientos && (
+        <RenovacionesCartera
+          meses={renovaciones.meses}
+          topCartera={renovaciones.topCartera}
+          isLoading={renovaciones.resumenLoading}
+          error={renovaciones.resumenError}
+          onRetry={renovaciones.recargarResumen}
+        />
+      )}
     </div>
   );
 }

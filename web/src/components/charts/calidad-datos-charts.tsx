@@ -50,7 +50,10 @@ export function CalidadTendenciaChart({ data }: { data: CompletitudMesEntry[] })
         <CartesianGrid />
         <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
         <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
-        <Tooltip formatter={(value, name) => [formatPercent(Number(value)), name]} />
+        <Tooltip
+          labelFormatter={(m) => formatMonth(String(m), true)}
+          formatter={(value, name) => [formatPercent(Number(value)), name]}
+        />
         <Legend />
         {TENDENCIA_SERIES.map((s, i) => (
           <Line

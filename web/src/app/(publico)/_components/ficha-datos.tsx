@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { duracionLegible } from "@/components/ficha/ficha-fechas";
 import type { LicitacionPublica } from "@/lib/publico-api";
 import { rutaHubOrgano } from "@/lib/slug";
 import { fechaOpcional } from "./ficha-formato";
@@ -26,8 +27,14 @@ function organo(lic: LicitacionPublica): ReactNode | null {
   );
 }
 
-function codigo(cpv: LicitacionPublica["cpv"]): ReactNode | null {
-  return cpv ? <span className="font-mono">{cpv}</span> : null;
+function codigo(cpv: LicitacionPublica["cpv"], nombre: string | null | undefined): ReactNode | null {
+  if (!cpv) return null;
+  return (
+    <>
+      <span className="font-mono">{cpv}</span>
+      {nombre && ` ${nombre}`}
+    </>
+  );
 }
 
 /**
@@ -38,13 +45,13 @@ function codigo(cpv: LicitacionPublica["cpv"]): ReactNode | null {
 function datosDeAnuncio(lic: LicitacionPublica): Par[] {
   return [
     ["Órgano de contratación", organo(lic)],
-    ["CPV", codigo(lic.cpv)],
+    ["CPV", codigo(lic.cpv, lic.cpv_nombre)],
     ["Tipo de contrato", lic.tipo_contrato ?? null],
     ["Procedimiento", lic.procedimiento ?? null],
     ["Tramitación", lic.tramitacion ?? null],
     ["Inicio de ejecución", fechaOpcional(lic.fecha_inicio)],
     ["Fin de ejecución", fechaOpcional(lic.fecha_fin)],
-    ["Duración", lic.duracion_valor ? `${lic.duracion_valor} ${lic.duracion_unidad ?? ""}`.trim() : null],
+    ["Duración", duracionLegible(lic.duracion_valor, lic.duracion_unidad)],
     ["Provincia", lic.provincia ?? null],
     ["Comunidad autónoma", lic.ccaa ?? null],
   ];

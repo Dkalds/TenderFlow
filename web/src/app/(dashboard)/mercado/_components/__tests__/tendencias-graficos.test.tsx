@@ -11,10 +11,13 @@ vi.mock("recharts", async (importOriginal) => ({
     React.cloneElement(children, { width: 600, height: 300 }),
 }));
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { irA, router } from "@/test/navegacion-superficial";
 import { TendenciasCpvForecast, TendenciasCpvSeries } from "../tendencias-cpv-graficos";
+import { TendenciasCpvSelector } from "../tendencias-cpv-selector";
 import { TendenciasCpvTabla } from "../tendencias-cpv-tabla";
 import { TendenciasAcumulado, TendenciasHistograma, TendenciasVolumen } from "../tendencias-graficos";
+import { TendenciasHeatmap } from "../tendencias-heatmap";
 import { TendenciasKpis } from "../tendencias-kpis";
 
 beforeEach(() => irA("/mercado?ccaa=Madrid"));
@@ -183,6 +186,38 @@ describe("TendenciasCpvForecast", () => {
     render(<TendenciasCpvForecast {...base} data={[]} />);
     expect(screen.getByText(/demasiado corta para prever/)).toBeInTheDocument();
   });
+});
+
+it("cada CPV se elige por su nombre y su código; sin nombre, solo por el código, una vez", () => {
+  const props = { effectiveCpvs: new Set<string>(), onToggle: () => {}, isLoading: false };
+  const allCpvs = [CPVS[0], { cpv: "99999999", label: "99999999" }].map((c) => ({ ...c, series: [] }));
+  render(
+    <TooltipProvider>
+      <TendenciasCpvSelector {...props} allCpvs={allCpvs} />
+    </TooltipProvider>,
+  );
+  const [conNombre, sinNombre] = screen.getAllByRole("button");
+  expect(conNombre).toHaveTextContent(/^Servicios TI\s*72000000$/);
+  expect(sinNombre).toHaveTextContent(/^99999999$/);
+});
+
+it("los gráficos por mes rotulan el tooltip como su eje", () => {
+  const { container } = render(<TendenciasVolumen series={SERIE} isLoading={false} />);
+  fireEvent.focus(container.querySelector(".recharts-surface")!);
+  expect(container.querySelector(".recharts-tooltip-label")).toHaveTextContent("ene 2026");
+});
+
+it("el mapa de calor se abre por el mes más reciente y se desplaza con el teclado", () => {
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+  const heatmapData = { estados: ["PUB"], meses: ["2026-01"], valores: new Map([["2026-01|PUB", 1]]), maxVal: 1 };
+  render(
+    <TooltipProvider>
+      <TendenciasHeatmap heatmapData={heatmapData} isLoading={false} />
+    </TooltipProvider>,
+  );
+  const caja = screen.getByRole("region", { name: "Mapa de calor: licitaciones por mes y estado" });
+  expect(caja).toHaveAttribute("tabindex", "0");
+  expect(caja.scrollLeft).toBe(900);
 });
 
 describe("TendenciasCpvTabla", () => {

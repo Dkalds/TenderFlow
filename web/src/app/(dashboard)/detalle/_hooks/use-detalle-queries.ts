@@ -2,12 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePuntuacion } from "@/hooks/use-licitacion";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
+import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { fetchWithAuth } from "@/lib/api-client";
+import { separarFormula } from "@/lib/formula-titulo";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { analyticsKeys, licitacionKeys, licitacionesKeys } from "@/lib/query-keys";
+import { licitacionKeys, licitacionesKeys, radarKeys } from "@/lib/query-keys";
 import type { LicitacionesCursorPage } from "@/lib/api-types";
-import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { conPuntuacion, type LicitacionDetail } from "@/lib/licitacion-detail";
+import { truncate } from "@/lib/utils";
 import {
   conTotalConocido,
   conjuntoDelListado,
@@ -111,7 +115,7 @@ export function useDetalleQueries({
   const { data: scoring } = useQuery({
     // Con la organización activa, como el Radar: sin ella el backend puntúa con
     // el perfil de la personal y la misma fila salía con otra banda aquí.
-    queryKey: analyticsKeys.scoringBatch(organizationId, pageIds),
+    queryKey: radarKeys.scoringBatch(organizationId, pageIds),
     queryFn: ({ signal }) =>
       fetchWithAuth<ScoringResponse>(`/api/v1/analytics/scoring?${parametrosScoring(pageIds, organizationId)}`, {
         signal,
@@ -119,9 +123,9 @@ export function useDetalleQueries({
     enabled: pageIds.length > 0 && organizacionResuelta(organizationId),
     staleTime: 5 * 60_000,
     // Mismo criterio que `useRadar`: mantener el score previo al paginar, pero
-    // sólo dentro de la misma organización (posición 1 de `scoringBatch`).
+    // sólo dentro de la misma organización (posición 2 de `scoringBatch`).
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === organizationId ? previous : undefined,
+      previousQuery?.queryKey[2] === organizationId ? previous : undefined,
   });
 
   const {
@@ -152,26 +156,35 @@ export function useDetalleQueries({
   };
 }
 
+/** Un título publicado puede pasar de 300 caracteres, y el expediente va detrás. */
+const LARGO_TITULO_PESTANA = 60;
+
+/** «Mantenimiento de la plataforma… · 2026/0410», sin la fórmula administrativa del título. */
+export function tituloDePestana(ficha: LicitacionDetail): string {
+  const expediente = ficha.expediente ?? ficha.id_externo;
+  if (!ficha.titulo) return expediente;
+  return `${truncate(separarFormula(ficha.titulo).resto, LARGO_TITULO_PESTANA)} · ${expediente}`;
+}
+
 /**
- * La ficha con el score que ya tiene la tabla.
+ * La ficha abierta con su puntuación, y su nombre en la pestaña del navegador.
  *
- * `GET /licitaciones/{id}` no devuelve puntuación: sin esta mezcla el inspector
- * mostraría «—» justo en la fila cuyo score el usuario acaba de leer en la
- * tabla.
+ * El score sale de la página de la tabla si la fila está en ella: es el que se
+ * acaba de leer ahí. La que llega por un enlace no suele estar, y entonces se
+ * pide el suyo, sin que la ficha lo espere.
  */
-export function useDetailWithScore(
-  detailData: LicitacionDetail | undefined,
+export function useFichaAbierta(
+  detailId: string | null,
+  { data, isLoading, scoring, detailData }: DetalleQueries,
   scoreMap: Map<string, ScoringItem>,
 ): LicitacionDetail | null {
+  const enPagina = data?.items?.some((fila) => fila.id_externo === detailId) ?? false;
+  const suelta = usePuntuacion(isLoading || enPagina ? null : detailId).data;
+  useTituloPestana(detailData && tituloDePestana(detailData));
   return useMemo<LicitacionDetail | null>(() => {
     if (!detailData) return null;
-    const scored = scoreMap.get(detailData.id_externo);
-    return {
-      ...detailData,
-      score: scored?.score,
-      band: scored?.band ?? null,
-      score_desglose: scored?.desglose,
-      score_pesos: scored?.pesos,
-    } as LicitacionDetail;
-  }, [detailData, scoreMap]);
+    return enPagina
+      ? conPuntuacion(detailData, scoreMap.get(detailData.id_externo), scoring?.signals)
+      : conPuntuacion(detailData, suelta?.puntuada, suelta?.signals);
+  }, [detailData, enPagina, scoreMap, scoring, suelta]);
 }

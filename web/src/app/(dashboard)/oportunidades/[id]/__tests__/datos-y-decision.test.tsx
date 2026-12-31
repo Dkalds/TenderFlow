@@ -22,7 +22,6 @@ vi.mock("@/hooks/use-organization", () => ({
 
 import { DecisionComite } from "../_components/decision-comite";
 import { FichaDatos, type CampoDeDatos } from "../_components/ficha-datos";
-import { ProximaAccion } from "../_components/proxima-accion";
 import { oportunidad } from "../../__tests__/oportunidad";
 
 // Los editores de celda llegan con `next/dynamic` al pulsar el lápiz: el primer
@@ -66,6 +65,30 @@ describe("FichaDatos — el importe de lo que se licita", () => {
     h.licitacion.data = { importe: null, lotes: [] };
     render(<FichaDatos pursuit={oportunidad()} />);
     expect(screen.getByText("Sin importe publicado")).toBeInTheDocument();
+  });
+});
+
+describe("FichaDatos — el plazo de presentación", () => {
+  const VENCIDO = "2024-05-02T12:00:00Z";
+
+  it("mientras se prepara, un plazo pasado es una alarma", () => {
+    render(<FichaDatos pursuit={oportunidad({ status: "preparing", tender_deadline: VENCIDO })} />);
+    expect(screen.getByText("Vencido")).toBeInTheDocument();
+  });
+
+  it.each(["submitted", "won", "lost"] as const)("en «%s» dice cuándo se presentó, con el plazo de nota", (status) => {
+    const submitted_at = "2024-04-30T10:00:00Z";
+    render(<FichaDatos pursuit={oportunidad({ status, tender_deadline: VENCIDO, submitted_at })} />);
+    expect(screen.getByText("Presentada el")).toBeInTheDocument();
+    expect(screen.getByText(/^Plazo: .*2024/)).toBeInTheDocument();
+    expect(screen.queryByText("Vencido")).not.toBeInTheDocument();
+  });
+
+  it("cerrada sin presentarse, el plazo es solo una fecha", () => {
+    render(<FichaDatos pursuit={oportunidad({ status: "withdrawn", tender_deadline: VENCIDO })} />);
+    expect(screen.getByText("Plazo de presentación")).toBeInTheDocument();
+    expect(screen.queryByText("Vencido")).not.toBeInTheDocument();
+    expect(screen.queryByText("Presentada el")).not.toBeInTheDocument();
   });
 });
 
@@ -118,32 +141,22 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
   });
 });
 
-describe("ProximaAccion — abierta desde fuera", () => {
-  it("al abrirse lleva el foco al primer campo, y Escape la cierra", () => {
-    const onEditar = vi.fn();
-    const { rerender } = render(<ProximaAccion pursuit={oportunidad()} editando={false} onEditar={onEditar} />);
-    pulsar("Añadir");
-    expect(onEditar).toHaveBeenLastCalledWith(true);
-
-    rerender(<ProximaAccion pursuit={oportunidad()} editando onEditar={onEditar} />);
-    const campo = screen.getByLabelText("Qué toca hacer");
-    expect(campo).toHaveFocus();
-    fireEvent.keyDown(campo, { key: "Escape" });
-    expect(onEditar).toHaveBeenLastCalledWith(false);
-  });
-});
-
 describe("DecisionComite", () => {
   const motivar = (value: string) =>
     fireEvent.change(screen.getByLabelText("Motivo de la decisión"), { target: { value } });
+  /** Llega en su propio trozo: hasta entonces el botón está, pero desactivado. */
+  const decidirYa = async () => {
+    await waitFor(() => expect(screen.getByRole("button", { name: "Decidir ya" })).toBeEnabled());
+    pulsar("Decidir ya");
+  };
 
-  it("antes de «Decisión» es una línea, y también se puede decidir ya: el GO salta a preparar la oferta", () => {
+  it("antes de «Decisión» es una línea, y también se puede decidir ya: el GO salta a preparar la oferta", async () => {
     render(<DecisionComite pursuit={oportunidad()} />);
     expect(screen.getByText(/Se toma en la fase «Decisión»/)).toBeInTheDocument();
     expect(screen.queryByText("Sin decidir todavía.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "GO" })).not.toBeInTheDocument();
 
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("GO");
     motivar("Encaja con la práctica");
     pulsar("Guardar decisión");
@@ -158,9 +171,9 @@ describe("DecisionComite", () => {
     ["sin_capacidad", "Sin capacidad"],
     // El motivo de la decisión dice lo que se pulsó, no el nombre del informe.
     ["no_presentada", "Se nos pasó"],
-  ])("en un NO-GO basta con marcar la causa (%s)", (codigo, etiqueta) => {
+  ])("en un NO-GO basta con marcar la causa (%s)", async (codigo, etiqueta) => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("NO-GO");
     pulsar(etiqueta);
     pulsar("Guardar decisión");
@@ -171,9 +184,9 @@ describe("DecisionComite", () => {
     );
   });
 
-  it("y el NO-GO anticipado la retira", () => {
+  it("y el NO-GO anticipado la retira", async () => {
     render(<DecisionComite pursuit={oportunidad({ status: "qualifying" })} />);
-    pulsar("Decidir ya");
+    await decidirYa();
     pulsar("NO-GO");
     // «Otro» no explica nada: es la única causa que pide el motivo escrito.
     pulsar("Otro");

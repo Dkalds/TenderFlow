@@ -114,7 +114,7 @@ export function PerdidasDireccion({ cuadro }: { cuadro: Cuadro }) {
         barra="fill-destructive/60"
       />
       {cuadro.desiertas > 0 ? (
-        <p className="text-tf-meta text-muted-foreground mt-3">
+        <p className="text-tf-meta text-muted-foreground mt-3 max-w-[80ch]">
           {cuadro.desiertas === 1
             ? "Otra quedó desierta o se anuló: no la ganó nadie, así que no cuenta como pérdida."
             : `Otras ${formatNumber(cuadro.desiertas)} quedaron desiertas o se anularon: no las ganó nadie, así que no cuentan como pérdida.`}

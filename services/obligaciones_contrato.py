@@ -22,8 +22,8 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -37,7 +37,6 @@ from db.repositories.pursuits import ObligacionEventRow, PursuitRepository
 from observability.logging import get_logger
 from services.cartera import CarteraNoEncontradaError
 from services.organizations import alcance_resuelto, require_active_member
-from services.pursuit_tasks import sincronizar_next_action
 from shared.dates import a_fecha, hoy_peninsular
 from shared.dto import (
     EstadoFichaObligaciones,
@@ -329,15 +328,13 @@ def _comprobar_proxima(organization_id: int, entrada: ProximaRevisionIn) -> None
         raise ObligacionInvalidaError("La próxima revisión no puede ser una fecha pasada.")
 
 
-@contextmanager
-def _cambio(contrato: FilaCartera, user_id: int) -> Iterator[CambioObligaciones]:
+def _cambio(contrato: FilaCartera, user_id: int) -> AbstractContextManager[CambioObligaciones]:
     """Evento y tarea en una transacción, uno detrás de otro por contrato."""
-    organizacion, pursuit_id = contrato["organization_id"], contrato["pursuit_id"]
-    with cambio_en_exclusiva(
-        organization_id=organizacion, pursuit_id=pursuit_id, actor_user_id=user_id
-    ) as cambio:
-        yield cambio
-    sincronizar_next_action(organizacion, pursuit_id)
+    return cambio_en_exclusiva(
+        organization_id=contrato["organization_id"],
+        pursuit_id=contrato["pursuit_id"],
+        actor_user_id=user_id,
+    )
 
 
 def _anotar(

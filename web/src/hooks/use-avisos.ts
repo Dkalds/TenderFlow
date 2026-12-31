@@ -146,11 +146,15 @@ export const TIPO_DOCUMENTACION_CADUCA = "documentacion_caduca";
 /** `type` de «Documento nuevo en un expediente que sigues» (`shared/events.py`). */
 const TIPO_DOCUMENTO_NUEVO = "licitacion_documento_nuevo";
 
+/** `type` de un comentario y de una mención en una oportunidad (`shared/events.py`). */
+const TIPOS_CONVERSACION = ["pursuit_comentada", "pursuit_mencion"];
+
 /**
  * A dónde lleva abrir un aviso, o `null` si no tiene destino propio.
  *
  * Si el expediente ya es una oportunidad del equipo, el destino útil es su
- * ficha —donde está la decisión y el cierre—, no el inspector del catálogo.
+ * ficha —donde está la decisión y el cierre—, no el inspector del catálogo. Un
+ * comentario o una mención se leen en su pestaña «Conversación».
  * `destino` lo trae el aviso que habla de varios contratos (los que vencen en
  * tu segmento): es el listado ya filtrado con el que se escribió.
  * Un documento nuevo es la excepción: lo que se quiere ver es qué cambió, y eso
@@ -163,7 +167,10 @@ export function destinoDeAviso(aviso: Aviso): string | null {
   if (aviso.licitacion_id && aviso.type.startsWith(TIPO_DOCUMENTO_NUEVO)) {
     return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}&ficha=completa#${ANCLA_CAMBIOS}`;
   }
-  if (aviso.pursuit_id != null) return `/oportunidades/${aviso.pursuit_id}`;
+  if (aviso.pursuit_id != null) {
+    const conversacion = TIPOS_CONVERSACION.some((tipo) => aviso.type.startsWith(tipo));
+    return `/oportunidades/${aviso.pursuit_id}${conversacion ? "?tab=conversacion" : ""}`;
+  }
   if (aviso.licitacion_id) return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}`;
   if (aviso.destino) return aviso.destino;
   if (aviso.type.startsWith(TIPO_DOCUMENTACION_CADUCA)) return "/equipo?tab=organizacion#capacidad";

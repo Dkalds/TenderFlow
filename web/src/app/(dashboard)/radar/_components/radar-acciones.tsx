@@ -1,14 +1,38 @@
 "use client";
 
 import { PanelRight, X } from "lucide-react";
+import Link from "next/link";
+import type * as React from "react";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
+import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
- * Acciones de una fila: descartar, seguir, abrir oportunidad y —donde el
- * inspector es un panel, entre `md` y `xl`— ver la ficha.
+ * El botón con texto. En móvil ocupa el resto de la línea: es la acción que se
+ * busca, y el borde derecho es donde cae el pulgar. En la ficha de tableta
+ * (`md`–`lg`) esa línea mide ~600 px: vuelve a su ancho de contenido, agrupado a
+ * la derecha con las demás, y conserva los 36 px de alto táctil. En la tabla, el
+ * tamaño de la consola.
+ *
+ * Tinte al 5 % (10 % en hover) y no al 14/24: el botón vive dentro de la fila
+ * activa, que ya lleva `bg-primary-selected`, y los dos tintes se suman — el
+ * texto quedaba en 4,32:1 (axe, /radar). Con el 6 % eran 4,84 en reposo y 4,58
+ * en hover sobre esa fila; al 5 %, algo más.
+ */
+const PRINCIPAL =
+  "tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro inline-flex h-9 flex-1 items-center justify-center rounded-md border px-2.5 font-semibold whitespace-pre max-sm:px-2 md:flex-none md:px-5 lg:h-6.5 lg:px-2.5";
+
+/**
+ * Acciones de una fila: descartar, seguir y una con texto, que depende de dónde
+ * esté el inspector.
+ *
+ * Anclado (desde `xl`), esa es «Ver ficha»: crear la oportunidad ya es el botón
+ * sólido del inspector, y repetirla en la fila dejaba dos con el mismo efecto y
+ * ninguno para leer. Por debajo es la de la oportunidad —abrirla, o verla si el
+ * equipo ya la tiene— y entre `md` y `xl`, donde el inspector es un panel, un
+ * icono más lo abre.
  *
  * Tienen columna propia y no se superponen a Importe ni a Plazo: al cambiar de
  * fila nada se mueve. En móvil están siempre visibles: revelarlas al
@@ -24,7 +48,7 @@ export function RadarAcciones({
   tender,
   isActive,
   inerte,
-  conFicha,
+  modo,
   onDismiss,
   onFollowed,
   onOpenPursuit,
@@ -34,8 +58,7 @@ export function RadarAcciones({
   isActive: boolean;
   /** Verdadero solo donde el bloque está oculto (`lg:opacity-0`) y no es activo. */
   inerte: boolean;
-  /** Entre `md` y `xl` el inspector es un panel y hace falta un disparador; en móvil lo es la fila entera. */
-  conFicha: boolean;
+  modo: ModoInspector;
   onDismiss: () => void;
   /** Tras alternar «Seguir», con el estado nuevo (el toast con deshacer). */
   onFollowed: (ahoraSigue: boolean) => void;
@@ -43,6 +66,10 @@ export function RadarAcciones({
   onOpenFicha: () => void;
 }) {
   const titulo = tender.titulo ?? tender.id_externo;
+  const verFicha = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    onOpenFicha();
+  };
   return (
     <div
       data-slot="radar-acciones"
@@ -58,7 +85,7 @@ export function RadarAcciones({
         // (ver `radar-fila.tsx`). Sin esto, la capa se comería los clics de
         // «Seguir» y «Descartar», que es el mismo síntoma que tenía el
         // `nested-interactive` de antes por otro motivo.
-        "relative z-10 flex flex-1 items-center justify-end gap-2 max-[389px]:gap-1.5 lg:gap-1.5",
+        "relative z-10 flex flex-1 items-center justify-end gap-2 max-sm:gap-1.5 lg:gap-1.5",
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >
@@ -102,16 +129,13 @@ export function RadarAcciones({
         </TooltipTrigger>
         <TooltipContent>Seguir · S</TooltipContent>
       </Tooltip>
-      {conFicha && (
+      {modo === "sheet" && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
               aria-label={`Ver ficha de ${titulo}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpenFicha();
-              }}
+              onClick={verFicha}
               className="tf-pressable border-border bg-card text-muted-foreground hover:text-foreground grid h-9 w-9 flex-none place-items-center rounded-md border lg:h-6.5 lg:w-6.5"
             >
               <PanelRight className="h-4 w-4 lg:h-3 lg:w-3" aria-hidden="true" />
@@ -120,35 +144,44 @@ export function RadarAcciones({
           <TooltipContent>Ver ficha</TooltipContent>
         </Tooltip>
       )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Abrir oportunidad para el equipo: ${titulo}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpenPursuit();
-            }}
-            // En móvil ocupa el resto de la línea: es la acción
-            // que se busca, y el borde derecho es donde cae el
-            // pulgar. En la ficha de tableta (`md`–`lg`) esa línea
-            // mide ~600 px: vuelve a su ancho de contenido, agrupado
-            // a la derecha con las demás, y conserva los 36 px de
-            // alto táctil. En la tabla, el tamaño de la consola.
-            //
-            // Tinte al 5 % (10 % en hover) y no al 14/24: el botón vive dentro
-            // de la fila activa, que ya lleva `bg-primary-selected`, y los dos tintes
-            // se suman — el texto quedaba en 4,32:1 (axe, /radar). Con el 6 %
-            // eran 4,84 en reposo y 4,58 en hover sobre esa fila; al 5 %, algo más.
-            className="tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro h-9 flex-1 rounded-md border px-2.5 font-semibold whitespace-nowrap max-[389px]:px-2 md:flex-none md:px-5 lg:h-6.5 lg:px-2.5"
-          >
-            {/* En táctil no hay pista que lo aclare, y «Abrir» a secas se leía
-                como «ver»: ahí el botón dice entero lo que crea. */}
-            Abrir<span className="md:hidden"> oportunidad</span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>Abrir oportunidad para el equipo</TooltipContent>
-      </Tooltip>
+      {modo === "anclado" ? (
+        <button type="button" aria-label={`Ver ficha de ${titulo}`} onClick={verFicha} className={PRINCIPAL}>
+          Ver ficha
+        </button>
+      ) : tender.pursuit_id != null ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              href={`/oportunidades/${tender.pursuit_id}`}
+              aria-label={`Ver oportunidad de ${titulo}`}
+              className={PRINCIPAL}
+            >
+              {/* En la tabla la columna es estrecha: la fase va junto al título y la pista lo dice entero. */}
+              Ver<span className="lg:hidden"> oportunidad</span>
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent>Ver oportunidad</TooltipContent>
+        </Tooltip>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Abrir oportunidad para el equipo: ${titulo}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenPursuit();
+              }}
+              className={PRINCIPAL}
+            >
+              {/* En táctil no hay pista que lo aclare, y «Abrir» a secas se leía
+                  como «ver»: ahí el botón dice entero lo que crea. */}
+              Abrir<span className="md:hidden"> oportunidad</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Abrir oportunidad para el equipo</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
 }

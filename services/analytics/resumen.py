@@ -130,6 +130,8 @@ class TimelineScatterItem(BaseModel):
     #: Fuente de ingesta (`placsp`, `ted`, `pscp`…): de qué portal viene el
     #: expediente. La tabla «Últimas publicaciones» la enseña como «Origen».
     fuente: str | None = None
+    #: Cierre del plazo de presentación, en ISO; null si no consta.
+    fecha_limite: str | None = None
 
 
 class TimelineScatterResult(BaseModel):

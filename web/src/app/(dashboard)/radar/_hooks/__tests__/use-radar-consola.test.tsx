@@ -23,8 +23,14 @@ vi.mock("@/lib/toast", () => ({ toast }));
 
 const estado = {
   items: [] as RadarTender[],
+  // Las que ya son oportunidad: solo vienen en el ranking de «Todas».
+  conOportunidad: [] as RadarTender[],
+  total: 0,
+  cargando: false,
   descartadas: [] as string[],
   seguidas: [] as string[],
+  // Los que se están abriendo como oportunidad, desde la lista o desde la ficha.
+  abiertos: [] as string[],
   // Seguidas que no entran en el top-24 del ranking: sólo llegan por `ids=`.
   fueraDelRanking: [] as RadarTender[],
   proximasTotal: 3 as number | null,
@@ -41,9 +47,22 @@ vi.mock("@/hooks/use-radar", async (importOriginal) => {
   });
   return {
     ...(await importOriginal<typeof import("@/hooks/use-radar")>()),
-    useRadar: (tecnologia: string | null) => {
+    useRadar: (
+      tecnologia: string | null,
+      _soloElegibles: boolean,
+      _deMisAlertas: boolean,
+      { conOportunidad = false, enabled = true } = {},
+    ) => {
       estado.tecnologiaPedida = tecnologia;
-      return { data: { items: estado.items, signals: null }, isLoading: false, error: null, refetch: vi.fn() };
+      const items = conOportunidad ? [...estado.items, ...estado.conOportunidad] : estado.items;
+      const total = Math.max(items.length, estado.total);
+      const cargado = enabled && !estado.cargando;
+      return {
+        data: cargado ? { items, total, signals: null } : undefined,
+        isLoading: !cargado,
+        error: null,
+        refetch: vi.fn(),
+      };
     },
     useRadarDismissals: () => ({ data: estado.descartadas }),
     useRadarDismissedTenders: (ids: string[], enabled: boolean) => {
@@ -68,6 +87,7 @@ const createPursuit = vi.fn();
 const useCreatePursuitMock = vi.fn((_meta?: unknown) => ({ mutateAsync: createPursuit, isPending: false }));
 vi.mock("@/hooks/use-pursuits", () => ({
   useCreatePursuit: (meta?: unknown) => useCreatePursuitMock(meta),
+  useExpedientesAbiertos: () => estado.abiertos,
 }));
 
 const setActiveOrganizationId = vi.fn();
@@ -120,7 +140,11 @@ beforeEach(() => {
   ];
   estado.descartadas = ["D"];
   estado.seguidas = ["C"];
+  estado.abiertos = [];
   estado.fueraDelRanking = [];
+  estado.conOportunidad = [];
+  estado.total = 0;
+  estado.cargando = false;
   estado.proximasTotal = 3;
   localStorage.clear();
 });
@@ -136,8 +160,39 @@ describe("useRadarConsola", () => {
 
   it("cuenta cada bandeja: la bandeja excluye descartadas y seguidas", () => {
     const { result, filas } = montar();
-    expect(result.current.counts).toEqual({ bandeja: 2, proximas: 3, siguiendo: 1, descartadas: 1, todas: 4 });
+    expect(result.current.counts).toEqual({ bandeja: 2, proximas: 3, siguiendo: 1, descartadas: 1, todas: null });
     expect(filas()).toEqual(["B", "A"]);
+  });
+
+  it("CU-10: «Todas» suma lo que ya es oportunidad, y su contador sigue sabiéndose al volver", () => {
+    estado.conOportunidad = [tender("E", { score: 99, pursuit_id: 7, pursuit_status: "preparing" })];
+    const { result, filas } = montar();
+    act(() => result.current.setSegment("todas"));
+    expect(filas()).toEqual(["E", "B", "C", "A"]);
+    expect(result.current.counts).toMatchObject({ bandeja: 2, todas: 5 });
+
+    act(() => result.current.setSegment("bandeja"));
+    expect(filas()).toEqual(["B", "A"]);
+    expect(result.current.counts.todas).toBe(5);
+  });
+
+  it("con la bandeja recortada, «Todas» tiene como mínimo las mismas: 4+", () => {
+    estado.total = 90;
+    const { result } = montar();
+    expect(result.current.counts).toMatchObject({ bandeja: 2, todas: 4 });
+    expect(result.current.recortadas).toEqual({ bandeja: true, todas: true });
+  });
+
+  it("«De mis alertas» no trae las que son oportunidad: «Todas» es la misma lista", () => {
+    estado.conOportunidad = [tender("E")];
+    const { result, filas } = montar("?bandeja=todas&alertas=1");
+    expect(filas()).toEqual(["B", "C", "A"]);
+    expect(result.current.counts.todas).toBe(4);
+  });
+
+  it("mientras el ranking carga no afirma un cero", () => {
+    estado.cargando = true;
+    expect(montar().result.current.counts).toMatchObject({ bandeja: null, todas: null });
   });
 
   it("ordena por plazo (sin plazo al final) y por importe", () => {
@@ -205,6 +260,17 @@ describe("useRadarConsola", () => {
       rerender();
       expect(result.current.active?.id_externo).toBe("A");
       await waitFor(() => expect(url()).toContain("fila=A"));
+    });
+
+    it("si salió porque se abrió su oportunidad no: escribir la URL cancelaría la navegación a ella", async () => {
+      const { result, rerender, url } = montarConUrl("?fila=A");
+      // Da igual quién la abra, la lista o la ficha de al lado: el ranking la deja fuera antes de llegar.
+      estado.abiertos = ["A"];
+      estado.items = estado.items.filter((item) => item.id_externo !== "A");
+      rerender();
+      await new Promise((resolver) => setTimeout(resolver, 100));
+      expect(url()).toBe("?fila=A");
+      expect(result.current.active).toBeDefined();
     });
 
     it("sin tocar nada, la URL se queda limpia", async () => {

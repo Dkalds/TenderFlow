@@ -81,10 +81,13 @@ async function expectPantallaLlenaElAlto(page: import("@playwright/test").Page) 
   expect(Math.abs(medida.finVentana)).toBeLessThanOrEqual(1);
 }
 
+/** La parte de la barra de ámbito que se desplaza: Buscar, Exportar y la campana van fuera. */
+const cajaDelAmbito = (page: import("@playwright/test").Page) => page.locator('[data-slot="ambito-desplazable"]');
+
 /**
- * Con la barra de ámbito llena, lo que se desplaza es la barra: el contenedor
- * de chips no encoge por debajo de su contenido. Con `min-w-0` era el único
- * hijo que cedía ancho (sus hermanos son `flex-none`), y los chips y
+ * Con la barra de ámbito llena, lo que se desplaza es la caja del ámbito: el
+ * contenedor de chips no encoge por debajo de su contenido. Con `min-w-0` era el
+ * único hijo que cedía ancho (sus hermanos son `flex-none`), y los chips y
  * «+ Añadir» se le salían por encima de lo que venía detrás.
  */
 async function expectChipsDelAmbitoSinSolape(page: import("@playwright/test").Page) {
@@ -100,10 +103,26 @@ async function expectChipsDelAmbitoSinSolape(page: import("@playwright/test").Pa
   expect(recorte).toBeLessThanOrEqual(1);
   expect(solape).toBeLessThanOrEqual(0.5);
 
-  // Y la barra se desplaza de verdad: si cupiera, no habría nada que encoger y
-  // lo de arriba pasaría en vacío.
-  const desplazamiento = await barra.evaluate((el) => el.scrollWidth - el.clientWidth);
+  // Y se desplaza de verdad: si cupiera, no habría nada que encoger y lo de
+  // arriba pasaría en vacío.
+  const desplazamiento = await cajaDelAmbito(page).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(desplazamiento).toBeGreaterThan(0);
+  await expectUtilidadesALaVista(page);
+}
+
+/** Buscar, Exportar y la campana, enteros dentro de la barra: con la ficha anclada la campana quedaba fuera. */
+async function expectUtilidadesALaVista(page: import("@playwright/test").Page) {
+  const barra = page.locator('[data-slot="barra-ambito"]');
+  // Reintenta: «Exportar» y la campana llegan diferidos y cambian de nodo tras pintar.
+  await expect(async () => {
+    const caja = (await barra.boundingBox())!;
+    for (const nombre of [/^Buscar/, "Exportar ámbito", /^Notificaciones/]) {
+      const boton = await barra.getByRole("button", { name: nombre }).boundingBox({ timeout: 1_000 });
+      expect(boton, String(nombre)).not.toBeNull();
+      expect(boton!.x, String(nombre)).toBeGreaterThanOrEqual(caja.x);
+      expect(boton!.x + boton!.width, String(nombre)).toBeLessThanOrEqual(caja.x + caja.width);
+    }
+  }).toPass({ timeout: 10_000 });
 }
 
 /**
@@ -403,7 +422,7 @@ test.describe("Móvil (375×812)", () => {
     const fila = barra.getByRole("button", { name: /^Ámbito/ });
     await expect(fila).toContainText("Tecnología SAP");
     await expect(fila).toContainText("1 no aplica");
-    expect(await barra.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await cajaDelAmbito(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectDocumentFits(page);
 
     await fila.click();
@@ -426,7 +445,7 @@ test.describe("Móvil (375×812)", () => {
     const barra = page.locator('[data-slot="barra-ambito"]');
     await expect(barra.getByText(/El ámbito global no aplica en esta pantalla/)).toBeVisible();
 
-    const desbordeVertical = await barra.evaluate((el) => el.scrollHeight - el.clientHeight);
+    const desbordeVertical = await cajaDelAmbito(page).evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(desbordeVertical).toBeLessThanOrEqual(1);
     await expectDocumentFits(page);
   });
@@ -449,6 +468,22 @@ test.describe("Poco alto (1100×520)", () => {
     await expect(page.getByRole("tab", { name: "Reglas" })).toBeVisible({ timeout: 20_000 });
 
     await expectDocumentFitsVertically(page);
+  });
+
+  test("el rail trae a la vista el destino activo, por encima del desvanecido", async ({ page }) => {
+    // Ajustes va en el último grupo: a este alto quedaba bajo el pliegue y nada
+    // decía dónde estabas.
+    await page.goto("/ajustes");
+    const activo = page.getByRole("navigation", { name: "Espacios" }).locator('[aria-current="page"]');
+    await expect(activo).toHaveText("Ajustes", { timeout: 20_000 });
+    await expect
+      .poll(() =>
+        activo.evaluate((el) => {
+          const caja = el.parentElement!.getBoundingClientRect();
+          return caja.bottom - 16 - el.getBoundingClientRect().bottom;
+        }),
+      )
+      .toBeGreaterThanOrEqual(-1);
   });
 });
 
@@ -509,7 +544,7 @@ test.describe("Tableta horizontal (1024×768)", () => {
     await expect(fila).toHaveAttribute("data-active", "true");
 
     const acciones = fila.locator('[data-slot="radar-acciones"]');
-    // Sin el cuarto botón la medida pasaría con la columna de 116 px de `xl`.
+    // Sin el cuarto botón la medida pasaría con la columna de 140 px de `xl`.
     await expect(acciones.getByRole("button", { name: /^Ver ficha de / })).toBeVisible();
     // Esperar a que acabe el `slide-in-from-right` de la fila activa: con el
     // `translate` a medias las cajas salen corridas.
@@ -639,6 +674,28 @@ test.describe("Escritorio (1440×900)", () => {
     await expectChipsDelAmbitoSinSolape(page);
     await expectDocumentFits(page);
   });
+
+  // Desde `xl` la ficha se ancla y se lleva 512 px: a la barra le quedan de 676 a 772.
+  for (const ancho of [1280, 1366, 1440]) {
+    for (const [caso, ambito] of [
+      ["sin chips", ""],
+      ["con chips", "ccaa=Madrid,Galicia&tecnologia=SAP&"],
+    ]) {
+      test(`con la ficha anclada a ${ancho} px y ${caso}, Buscar, Exportar y la campana siguen a la vista`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: ancho, height: 768 });
+        await page.goto(`/resumen?${ambito}ver=${SEED_LICITACION.id}`);
+        await expect(page.getByRole("heading", { name: SEED_LICITACION.titulo })).toBeVisible({ timeout: 20_000 });
+        // La ficha desplaza la pantalla, no se superpone: si no, no habría barra estrecha que medir.
+        const barra = page.locator('[data-slot="barra-ambito"]');
+        await expect.poll(async () => (await barra.boundingBox())!.width).toBeLessThan(800);
+
+        await expectUtilidadesALaVista(page);
+        await expectDocumentFits(page);
+      });
+    }
+  }
 
   // La franja de primer uso del ámbito sale en toda pantalla con ámbito hasta
   // que se cierra, y el E2E no la cierra. Mientras las pantallas medían `100vh`

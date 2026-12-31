@@ -162,6 +162,10 @@ class BloquePublicacionesCuenta(BaseModel):
     #: Cuántas hay en la ventana; ``items`` trae las primeras.
     total: int = Field(ge=0)
     items: list[PublicacionCuenta] = Field(default_factory=list)
+    #: Con el plazo de ofertas abierto hoy: el mismo número que la tarjeta de la
+    #: cuenta. No es parte de ``total``, porque no lleva la ventana del bloque.
+    abiertas: int | None = Field(default=None, ge=0)
+    ambito_abiertas: AmbitoCifra | None = None
 
 
 class BloqueVencimientosCuenta(BaseModel):

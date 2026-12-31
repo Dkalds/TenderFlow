@@ -7,13 +7,11 @@
  * **Sigue existiendo aunque ya haya tareas, y no es una duplicación.** Desde
  * C6.1 `next_action` se *deriva* de la tarea abierta más urgente: crear,
  * completar o borrar una tarea la recalcula la API
- * (`services/pursuit_tasks.py`). Pero editarla a mano sigue siendo posible y es
- * lo que sostiene dos casos reales: la oportunidad que todavía no tiene ninguna
- * tarea —escribir aquí el siguiente paso es más barato que abrir una ficha de
- * tarea— y la que necesita una nota que no es una tarea asignable a nadie.
- * Guardar aquí **pisa** el valor derivado hasta que la siguiente tarea lo
- * recalcule; por eso la fila de esa acción manual aparece en la agenda con
- * `tarea_id` nulo.
+ * (`db/repositories/pursuit_tasks.py`). Editarla a mano es para la oportunidad que
+ * todavía no tiene ninguna abierta: escribir aquí el siguiente paso es más
+ * barato que abrir una ficha de tarea, y su fila sale en la agenda con
+ * `tarea_id` nulo. Con tareas abiertas la API responde un conflicto en vez de
+ * pisar lo derivado: lo que se edita entonces es la tarea.
  *
  * Va como componente aparte y montado con `key` por selección/versión: cambiar
  * de fila remonta el editor con el valor del servidor, sin efectos que
@@ -57,7 +55,6 @@ export function NextActionEditor({
    */
   enfoque?: number;
 }) {
-  const updatePursuit = useUpdatePursuit(item.pursuit_id ?? "", { errorTitle: "No se pudo guardar la próxima acción" });
   const pursuitId = item.pursuit_id;
   const [borrador] = React.useState(() => {
     const guardado = pursuitId == null ? undefined : borradores.get(pursuitId);
@@ -66,6 +63,31 @@ export function NextActionEditor({
   const [accion, setAccion] = React.useState(borrador?.accion ?? item.next_action ?? "");
   const [vence, setVence] = React.useState(borrador?.vence ?? item.next_action_due ?? "");
   const actualRef = React.useRef({ accion, vence });
+  const enviadoRef = React.useRef({ accion, vence });
+  /** El valor del servidor sobre el que se escribe: al aceptarse el guardado, el guardado. */
+  const baseRef = React.useRef(baseDe(item));
+  // `alAceptar` del hook y no el `onSuccess` de `mutate`: ése se pierde si la
+  // agenda releída remonta el editor antes de que acaben las demás relecturas.
+  const updatePursuit = useUpdatePursuit(
+    pursuitId ?? "",
+    { errorTitle: "No se pudo guardar la próxima acción" },
+    () => {
+      const enviado = enviadoRef.current;
+      baseRef.current = JSON.stringify([enviado.accion.trim(), enviado.vence]);
+      if (pursuitId != null) {
+        const actual = borradores.get(pursuitId) ?? actualRef.current;
+        if (actual.accion === enviado.accion && actual.vence === enviado.vence) {
+          borradores.delete(pursuitId);
+        } else {
+          // El usuario siguió editando mientras se guardaba: conservamos su
+          // borrador y reanclamos `base` al valor recién guardado para que
+          // sobreviva al remontaje por nueva versión.
+          borradores.set(pursuitId, { ...actual, base: baseRef.current });
+        }
+      }
+      toast.success("Próxima acción guardada");
+    },
+  );
   const campo = React.useRef<HTMLInputElement>(null);
   const accionId = React.useId();
   const venceId = React.useId();
@@ -81,47 +103,19 @@ export function NextActionEditor({
   const recordar = (siguienteAccion: string, siguienteVence: string) => {
     actualRef.current = { accion: siguienteAccion, vence: siguienteVence };
     if (pursuitId == null) return;
-    const limpio = siguienteAccion === (item.next_action ?? "") && siguienteVence === (item.next_action_due ?? "");
-    if (limpio) borradores.delete(pursuitId);
-    else borradores.set(pursuitId, { accion: siguienteAccion, vence: siguienteVence, base: baseDe(item) });
+    const base = baseRef.current;
+    if (JSON.stringify([siguienteAccion, siguienteVence]) === base) borradores.delete(pursuitId);
+    else borradores.set(pursuitId, { accion: siguienteAccion, vence: siguienteVence, base });
   };
 
   const guardar = () => {
     if (item.version == null) return;
-    const enviado = { accion, vence };
-    const siguienteBase = JSON.stringify([accion.trim(), vence]);
-    updatePursuit.mutate(
-      {
-        next_action: accion.trim() || null,
-        next_action_due: vence || null,
-        expected_version: item.version,
-      },
-      {
-        onSuccess: () => {
-          if (pursuitId != null) {
-            const actual = borradores.get(pursuitId);
-            const editadoEnVuelo =
-              actual !== undefined
-                ? actual.accion !== enviado.accion || actual.vence !== enviado.vence
-                : actualRef.current.accion !== enviado.accion || actualRef.current.vence !== enviado.vence;
-            if (!editadoEnVuelo) {
-              borradores.delete(pursuitId);
-            } else {
-              // El usuario siguió editando mientras se guardaba: conservamos su
-              // borrador y reanclamos `base` al valor recién guardado para que
-              // sobreviva al remontaje por nueva versión.
-              const conservar = actual ?? {
-                accion: actualRef.current.accion,
-                vence: actualRef.current.vence,
-                base: siguienteBase,
-              };
-              borradores.set(pursuitId, { ...conservar, base: siguienteBase });
-            }
-          }
-          toast.success("Próxima acción guardada");
-        },
-      },
-    );
+    enviadoRef.current = { accion, vence };
+    updatePursuit.mutate({
+      next_action: accion.trim() || null,
+      next_action_due: vence || null,
+      expected_version: item.version,
+    });
   };
 
   return (

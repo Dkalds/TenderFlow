@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { invalidatePursuits, usePursuit, useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
+import { importeDeTexto } from "@/lib/forms/valores";
 import { descripcionDeConflicto, detalleTecnico, getErrorMessage, META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
@@ -57,7 +58,18 @@ export function DialogoPresentada({
   // puede salir de la lista y cada reintento iría con la versión vieja.
   const detalle = usePursuit(id);
   const pursuit = detalle.data && detalle.data.version >= alAbrir.version ? detalle.data : alAbrir;
-  const { salida, bloqueos, ...lectura } = useSalidaFase(pursuit);
+  // Solo se pide el precio que falta: con uno puesto, sería alargar una confirmación.
+  const faltaPrecio = pursuit.offer_price_eur == null;
+  const [precio, setPrecio] = React.useState("");
+  const importe = faltaPrecio ? importeDeTexto(precio) : null;
+  const errorPrecio =
+    faltaPrecio && precio.trim() !== "" && importe === null
+      ? "Escribe un importe en euros: solo cifras, sin signo negativo."
+      : null;
+  // Con el precio escrito, su paso deja de faltar sin esperar a guardarlo.
+  const { salida, bloqueos, ...lectura } = useSalidaFase(
+    importe === null ? pursuit : { ...pursuit, offer_price_eur: importe },
+  );
   const comprobando = lectura.refrescando || detalle.isFetching;
   const incompleta = lectura.incompleta || detalle.error != null || detalle.isPaused;
   // Lo que haya en caché puede tener minutos, y esto no tiene vuelta atrás: todo
@@ -82,6 +94,7 @@ export function DialogoPresentada({
   const [fecha, setFecha] = React.useState(hoy);
   const [abiertoDesde] = React.useState(disparador);
   const fechaId = React.useId();
+  const precioId = React.useId();
   const descripcionId = React.useId();
 
   const titulo = pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`;
@@ -100,6 +113,7 @@ export function DialogoPresentada({
       await actualizar.mutateAsync({
         status: "submitted",
         fecha_presentacion: fecha,
+        ...(importe === null ? {} : { offer_price_eur: importe }),
         expected_version: pursuit.version,
       });
       onReleida?.(alAbrir.id);
@@ -169,6 +183,26 @@ export function DialogoPresentada({
               />
             </Field>
 
+            {faltaPrecio ? (
+              <Field
+                label="Precio ofertado, sin IVA (€)"
+                htmlFor={precioId}
+                hint="Opcional: también puedes anotarlo después."
+                error={errorPrecio}
+                className="mb-4"
+              >
+                <Input
+                  id={precioId}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="p. ej. 170000"
+                  value={precio}
+                  disabled={actualizar.isPending}
+                  onChange={(event) => setPrecio(event.target.value)}
+                />
+              </Field>
+            ) : null}
+
             <p className="text-muted-foreground text-tf-meta mb-4">
               No se puede deshacer: después solo cabe registrar el resultado o retirarla.
             </p>
@@ -192,7 +226,7 @@ export function DialogoPresentada({
           {movida ? null : (
             <Button
               size="sm"
-              disabled={comprobando || errorFecha !== null}
+              disabled={comprobando || errorFecha !== null || errorPrecio !== null}
               // `aria-disabled` mientras se envía: con `disabled` el foco caería al
               // `body` y, si falla, quien va con teclado tendría que volver a entrar.
               aria-disabled={actualizar.isPending || undefined}
