@@ -465,9 +465,9 @@ class VencimientoVentana(TypedDict):
 def vencimientos_de_la_ventana(*, months_ahead: int) -> list[VencimientoVentana]:
     """**Todos** los contratos que vencen en la ventana, sin tope ni paginación.
 
-    Es el mismo conjunto que :func:`totales_ventana` cuenta: solo expedientes
-    del universo tecnológico con de qué calcular la fecha, del orden de mil al
-    año. El ``LIMIT`` del listado dejaría sin aviso a los últimos.
+    Es el mismo conjunto que :func:`totales_ventana` cuenta: lo que enseña
+    el producto con de qué calcular la fecha, unos 7.200 contratos a un año
+    (2026-12-31). El ``LIMIT`` del listado dejaría sin aviso a los últimos.
     """
     sql = f"""
         SELECT a.licitacion_id,
