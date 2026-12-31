@@ -17,6 +17,7 @@ import services.analytics.scoring as sc_mod
 from services.analytics.scoring import ScoringProfile
 from services.perfil import vista_previa
 from services.perfil.encaje import encaje_de
+from shared.cache import reset_cache
 from tests.test_analytics_scoring import (
     _fila,
     _patch_dismissals,
@@ -257,6 +258,8 @@ def test_una_palabra_con_alerta_no_vuelve_a_pedir_que_la_avises():
 def test_si_no_se_puede_contar_el_ano_la_vista_previa_sale_sin_ese_dato():
     """Recorre un año de anuncios: puede cancelarla el techo de la sentencia."""
     perfil = ScoringProfile(afinidad_keywords=["SAP", "SuccessFactors"])
+    # La cuenta se guarda un día, y otra prueba del mismo proceso puede haberla hecho.
+    reset_cache("perfil")
     with patch(
         "db.repositories.watchlist_rules.contar_matches", side_effect=RuntimeError("cancelada")
     ):

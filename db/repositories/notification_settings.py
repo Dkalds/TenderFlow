@@ -84,8 +84,8 @@ def guardar(entrega: Entrega) -> None:
             "ON CONFLICT (user_id) DO UPDATE SET pausa_hasta = excluded.pausa_hasta, "
             "relevo_user_id = excluded.relevo_user_id, resumen_dias = excluded.resumen_dias, "
             "resumen_hora = excluded.resumen_hora, updated_at = CASE "
-            "  WHEN s.pausa_hasta IS DISTINCT FROM excluded.pausa_hasta THEN now() "
-            "  ELSE s.updated_at END",
+            "  WHEN excluded.pausa_hasta IS NOT DISTINCT FROM s.pausa_hasta THEN s.updated_at "
+            "  ELSE now() END",
             (
                 entrega.user_id,
                 entrega.pausa_hasta,

@@ -362,13 +362,12 @@ class WatchlistRepository:
         """
         with connect_read() as c:
             filas = c.execute(
-                "SELECT pd.id, pd.user_key, pd.sent = 1, "
-                "       pd.frequency = 'daily' AND COALESCE(cardinality(s.resumen_dias), 1) = 0 "
-                "FROM pending_digests pd "
-                "LEFT JOIN user_notification_settings s ON s.user_id = pd.user_id "
+                "SELECT id, user_key, sent = 1, frequency = 'daily' AND EXISTS ("
+                "  SELECT 1 FROM user_notification_settings s "
+                "  WHERE s.user_id = %s AND cardinality(s.resumen_dias) = 0) "
                 # Un rango y no una división: así usa el índice de `entry_id`.
-                "WHERE pd.entry_id BETWEEN %s AND %s AND pd.user_id = %s",
-                (-(evento_id * 100 + 99), -evento_id * 100, user_id),
+                f"FROM pending_digests WHERE {_IDENT} AND entry_id BETWEEN %s AND %s",
+                (user_id, user_id, user_id, -(evento_id * 100 + 99), -evento_id * 100),
             ).fetchall()
         recibido = any(enviado and not descartado for _, _, enviado, descartado in filas)
         return recibido, {int(id_): str(clave) for id_, clave, enviado, _ in filas if not enviado}
