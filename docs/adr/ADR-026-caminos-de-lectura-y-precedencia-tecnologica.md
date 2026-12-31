@@ -515,14 +515,18 @@ otra, menor, en su cuenta.
 avisos, exigía `technology_observed`: ningún contrato de la PSCP salía, tuviera o no
 fecha de fin. Era el resto del filtro que el addendum anterior quitó a órganos y cuentas.
 
-- Pasa a `universo_organos_sql`. `AGR` queda fuera también aquí: son contratos ya
-  celebrados que no se relicitan, y sus 1.878 contratos con fecha de fin por venir
-  serían más del doble que los 789 de la PSCP que sí lo hacen.
+- Pasa a `universo_organos_sql`. `AGR` queda fuera también aquí: son listas de
+  contratos menores, sin licitación detrás que vaya a repetirse, y sus 1.878 contratos
+  con fecha de fin por venir serían más del doble que los otros 789 de la PSCP.
+- Entra también lo demás que enseña el listado (RSS de Galicia y Euskadi, empresas
+  vigiladas con etiqueta): hoy, un contrato.
 - **Efecto:** a un año, de 6.720 a 7.155 contratos. Con la fecha que añade
   `relectura-pscp` entrarán unos 1.900 más.
 - **Avisos:** los de segmento van agrupados, uno por regla cada siete días como mucho,
-  y los de una empresa vigilada solo cuentan lo que cruza los 90 días. Lo que ya estaba
-  dentro no manda un aviso por contrato.
+  y los de una empresa vigilada van en un correo por persona. Ese correo cuenta lo que
+  cruza los 90 días y las adjudicaciones recién vistas, y la relectura hace pasar por
+  recién vistas las que reciben su lote por primera vez. Lo demás que ya estaba dentro
+  de los 90 días entra sin avisar.
 - **Coste:** el predicado repite la exclusión de `AGR` como rangos de `estado` para
   entrar por `idx_estado`. La consulta de un año tarda 585 ms en producción (711 antes);
   sin los rangos, 892.
