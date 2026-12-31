@@ -487,6 +487,7 @@ NUEVAS: dict[str, str] = {
         "Se miró POST /empresas/reviews/{review_id}, que decide una sola: la cola une una "
         "página entera de golpe, y eran hasta 100 peticiones contra un límite de 120 por "
         "minuto. Las que pasaban de ahí se rechazaban, junto con el resto de la pantalla."
+    ),
     "GET /api/v1/admin/users/{user_id}/aviso": (
         "Se miró GET /admin/users/{user_id}, que trae lo que la persona tiene y recibe sin mirar "
         "ningún expediente, y POST /watchlist/rules/preview, que enseña a su dueño lo que una "

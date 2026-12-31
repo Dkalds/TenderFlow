@@ -27,6 +27,11 @@ const ETIQUETAS: Record<string, string> = {
   "dlq.requeued": "Reencoló un error de la ingesta",
   "dlq.discarded": "Descartó un error de la ingesta",
   "audit_chain.acknowledged": "Dio por revisada una rotura de la auditoría",
+  "user.viewed": "Abrió la ficha de una persona",
+  "user.password_link_sent": "Mandó un enlace de contraseña", // pragma: allowlist secret -- texto de pantalla
+  "user.sessions_revoked": "Cerró las sesiones de una persona",
+  "user.login_unlocked": "Quitó un bloqueo de entrada",
+  "user.totp_removed": "Quitó una verificación en dos pasos",
 };
 
 export function etiquetaAccion(eventType: string): string {

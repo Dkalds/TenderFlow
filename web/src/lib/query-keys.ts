@@ -682,6 +682,10 @@ export const adminKeys = {
   votosAsistente: (dias: number) => ["admin", "votos-asistente", dias] as const,
   /** Diccionario de tecnologías con sus keywords (`/tecnologias/keywords`). */
   diccionario: ["admin", "diccionario-tecnologias"] as const,
+  /** La ficha de una persona. Cuelga de `users`: lo que refresca la tabla la refresca también. */
+  fichaUsuario: (userId: number) => ["admin-users", "ficha", userId] as const,
+  /** Por qué a esa persona se le avisó, o no, de un expediente. */
+  avisoDeExpediente: (userId: number, expediente: string) => ["admin", "aviso", userId, expediente] as const,
 };
 
 /** Lista de feature flags del backend. */
