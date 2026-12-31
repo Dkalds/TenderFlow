@@ -16,6 +16,7 @@ import { FuentesDeRequisitos } from "@/components/ficha/requisitos-fuentes";
 import { Indicios } from "@/components/ficha/requisitos-indicios";
 import { EnlaceAlPliego } from "@/components/pliego/enlace-al-pliego";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCondicionesOficiales, type CondicionesOficiales } from "@/hooks/use-condiciones-oficiales";
 import { useChecklistLicitacion } from "@/hooks/use-licitacion";
@@ -101,23 +102,33 @@ export function FichaRequisitos({
   const conAlgo = (sinContrastados ? sinLoContrastado(APARTADOS, familias, { ambitos, hechos }) : APARTADOS).filter(
     (a) => (a.delAnuncio && ambitos) || (hechos && a.delPliego(hechos).length > 0),
   );
-  /** Un bloque de listas, con sus columnas; sin nada que listar, ni el título. */
+  const conFuentes = bloques.includes("fuentes");
+  /** Un bloque de listas, con sus columnas; sin nada que listar, ni el título: lo que falta ya lo dicen las fuentes. */
   const bloqueDeListas = (titulo: string, grupo: ClaveGrupo) => {
     const columnas = ([1, 2] as const)
       .map((columna) => conAlgo.filter((a) => a.grupo === grupo && a.columna === columna))
       .filter((apartados) => apartados.length > 0);
+    if (columnas.length === 0 && conFuentes) return null;
     return (
-      columnas.length > 0 && (
-        <Bloque titulo={titulo} variante={variante}>
-          {columnas.map((apartados) => (
-            <div key={apartados[0]?.columna} className="flex min-w-0 flex-col gap-5">
-              {apartados.map((apartado) => (
-                <ListaDeRequisitos key={apartado.titulo} apartado={apartado} familias={familias} {...comun} />
-              ))}
-            </div>
-          ))}
-        </Bloque>
-      )
+      <Bloque titulo={titulo} variante={variante}>
+        {columnas.length === 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Falta pliego={pliego} licitacionId={id} />
+            {pliego.caida && (
+              <Button type="button" variant="outline" size="sm" onClick={() => void pliego.reintentar()}>
+                Reintentar
+              </Button>
+            )}
+          </div>
+        )}
+        {columnas.map((apartados) => (
+          <div key={apartados[0]?.columna} className="flex min-w-0 flex-col gap-5">
+            {apartados.map((apartado) => (
+              <ListaDeRequisitos key={apartado.titulo} apartado={apartado} familias={familias} {...comun} />
+            ))}
+          </div>
+        ))}
+      </Bloque>
     );
   };
   // Los que publica el anuncio ya dicen en su sitio que faltan, salvo que no se haya podido leer.
@@ -140,7 +151,6 @@ export function FichaRequisitos({
       onRetry={() => void refetch()}
     />
   );
-  const conFuentes = bloques.includes("fuentes");
 
   return (
     <div className={cn("flex flex-col", variante === "completa" ? "gap-5" : "gap-7")}>

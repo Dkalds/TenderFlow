@@ -179,7 +179,7 @@ export function VistaEncaje() {
               licitacion={licitacion}
               variante="completa"
               sinContrastados
-              bloques={["fuentes", "presentarte", "contrato"]}
+              bloques={["fuentes", "presentarte"]}
             />
           </div>
         )}

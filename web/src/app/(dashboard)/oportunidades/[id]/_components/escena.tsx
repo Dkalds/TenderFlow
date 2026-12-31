@@ -178,10 +178,11 @@ export function Escena({
       <div
         className={cn(
           "relative flex flex-wrap items-start justify-between gap-x-8 gap-y-4 px-4 pt-4 pb-5 md:px-7 lg:min-h-[24.125rem] lg:flex-nowrap",
-          rotulado ? "lg:pb-54" : acciones ? "lg:pb-41" : "lg:pb-58",
+          // Por debajo de `xl` la fila de acciones llega hasta el rótulo del dique.
+          rotulado ? "lg:pb-54" : acciones ? "lg:pb-54 xl:pb-41" : "lg:pb-58",
         )}
       >
-        <div className="min-w-0 lg:max-w-[64%]">
+        <div className="min-w-0 lg:max-w-[64%] lg:min-w-[60%]">
           <FraseBanda {...frase} />
           <h1
             className={cn(
