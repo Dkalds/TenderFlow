@@ -12,7 +12,9 @@ from db.database import connect
 from db.radar_dismissals import add as descartar
 from db.repositories.watchlist_rules import marcar_regla_notificada
 from db.users import set_admin
+from scheduler.watchlist_rules_alerts import check_rules_and_notify
 from services.watchlist_rules import WatchlistRule, create_rule
+from shared.public_ref import codificar_ref
 from tests.dedupe_comun import marcar
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import abrir_oportunidad, crear_equipo, exigir, insertar
@@ -171,6 +173,35 @@ def test_si_la_regla_no_ha_corrido_desde_que_entro_saldra_en_la_proxima(admin, a
     assert _unica(admin, ana)[0] == "sin_evaluar"
 
 
+def test_si_se_cerro_antes_de_evaluarse_no_se_promete_que_saldra(admin, ana):
+    _expediente("EXP-1", entro=_hace(days=4), fecha_limite=_hace(days=1))
+    _regla(ana, evaluada=_hace(days=5), frequency="weekly")
+
+    estado, texto = _unica(admin, ana)
+
+    assert estado == "llego_tarde"
+    assert "ya no saldrá" in texto
+
+
+def test_sin_plazo_y_publicado_hace_meses_tampoco_se_promete(admin, ana):
+    """Una carga histórica: casa con la regla, pero la vigilancia no avisa de lo que ya no es noticia."""
+    _expediente("EXP-1", fecha_publicacion=_hace(days=120)[:10], fecha_limite=None)
+    regla = _regla(ana, evaluada=_hace(days=1))
+
+    assert _unica(admin, ana)[0] == "llego_tarde"
+
+    check_rules_and_notify()
+    with connect() as c:
+        assert c.execute("SELECT count(*) FROM domain_events").fetchone()[0] == 0
+    # Lo mismo publicado hace una semana sí sale: es lo que separa los dos textos.
+    _expediente("EXP-2", fecha_publicacion=_hace(days=7)[:10], fecha_limite=None)
+    marcar_regla_notificada(regla, _hace(days=1))
+    assert _unica(admin, ana, "EXP-2")[0] == "sin_evaluar"
+    check_rules_and_notify()
+    with connect() as c:
+        assert c.execute("SELECT count(*) FROM domain_events").fetchone()[0] == 1
+
+
 def test_un_duplicado_se_explica_como_tal(admin, ana, expediente):
     _expediente("EXP-2")
     marcar(expediente, "EXP-2")
@@ -211,6 +242,20 @@ def test_las_reglas_del_equipo_cuentan_solo_si_se_suscribio(admin, ana, expedien
         )
     assert _unica(admin, berta)[0] == "no_urgente"
 
+    # La vigilancia deduplica por la campana de quien creó la regla, no por la suya.
+    _participar("suscribir")
+    with connect() as c:
+        c.execute(
+            "UPDATE watchlist_rule_members SET suscrita_desde = %s WHERE user_id = %s",
+            (_hace(days=30), berta.user_id),
+        )
+    marcar_regla_notificada(regla, _hace(days=2))
+    assert _unica(admin, berta)[0] == "sin_evaluar"
+    _avisar(ana, _regla(ana, nombre="Privada"), expediente)
+    estado, texto = _unica(admin, berta)
+    assert estado == "avisada_por_otra"
+    assert "a quien creó esta regla del equipo" in texto
+
 
 def test_descartado_y_oportunidad_se_dicen_sin_el_motivo(admin, ana, expediente):
     descartar(
@@ -230,9 +275,8 @@ def test_descartado_y_oportunidad_se_dicen_sin_el_motivo(admin, ana, expediente)
     assert "conflictivo" not in r.text
 
 
-def test_vale_la_direccion_de_la_ficha_y_lo_que_no_existe_se_dice(admin, ana, expediente):
-    pegada = "https://app.example/licitaciones/detalle?lic=EXP-1&tab=pliego"
-    existe = _pregunta(admin, ana, f"  {pegada} ")
+def test_vale_la_referencia_de_la_ficha_publica_y_lo_que_no_existe_se_dice(admin, ana, expediente):
+    existe = _pregunta(admin, ana, f"  {codificar_ref(expediente)} ")
     assert (existe["id_externo"], existe["existe"]) == ("EXP-1", True)
     assert existe["entro"] is not None
 

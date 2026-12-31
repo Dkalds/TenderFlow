@@ -242,6 +242,7 @@ def componer_ficha(
     reglas = reglas_que_recibe(user_id)
     activas = sum(1 for regla in reglas if regla["active"])
     sesiones = list_active_sessions(user_id)
+    dos_pasos = has_confirmed_totp(user_id)
     desde = (datetime.now(UTC) - timedelta(days=_DIAS_DE_RESUMENES)).isoformat()
     resumenes = [
         ResumenPorCorreo(**fila)
@@ -256,7 +257,8 @@ def componer_ficha(
             proveedor=user["oauth_provider"],
             verificada=user["email_verified_at"] is not None,
             pausa_s=pausa_s,
-            segundo_factor_s=segundo_factor_s,
+            # Sin el alta confirmada, el login no pide el código: fallarlo no deja a nadie fuera.
+            segundo_factor_s=segundo_factor_s if dos_pasos else 0.0,
             correo_suspendido=correo_suspendido,
         ),
         intentos_fallidos=[
@@ -265,7 +267,7 @@ def componer_ficha(
             )
             for fallo in AuditRepository().fallos_de_entrada(user_id, limit=_ULTIMOS)
         ],
-        verificacion_dos_pasos=has_confirmed_totp(user_id),
+        verificacion_dos_pasos=dos_pasos,
         sesiones_abiertas=len(sesiones),
         ultimo_uso_de_sesion=max((str(s["last_seen_at"]) for s in sesiones), default=None),
         conexiones_mcp=len(listar_sesiones_usuario(user_id)),

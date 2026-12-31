@@ -100,6 +100,31 @@ DIAS_VIGENCIA_SIN_PLAZO = 365
 #: Días hacia atrás que mira la primera evaluación de una regla recién creada.
 DIAS_PRIMERA_EVALUACION = 30
 
+#: Días que la ventana de búsqueda retrocede sobre la última notificación.
+#:
+#: La ventana va por cuándo entró el expediente en la base, así que lo publicado
+#: hace semanas que llega hoy entra sin necesidad de gracia. Los dos días cubren
+#: lo que cambia **después** de entrar: el alta que se confirma mientras el job
+#: ya corre, y la que se clasifica o se corrige en una pasada posterior y hasta
+#: entonces no casaba con la regla. Volver a mirarlos es gratis: el anti-join
+#: contra ``user_notifications`` descarta lo ya avisado.
+_VENTANA_GRACIA_DIAS = 2
+
+
+def buscar_desde(ultima: object, ahora: datetime) -> str:
+    """Fecha desde la que la vigilancia busca: la última notificación menos la gracia.
+
+    Restar :data:`_VENTANA_GRACIA_DIAS` hace que la ventana **se solape a
+    propósito**: el anti-join de :func:`matches_since` descarta lo ya notificado
+    antes de gastar el ``LIMIT``.
+    """
+    evaluada = instante_utc(ultima)
+    if evaluada is None:
+        # Sin marca, o ilegible: se cae al lookback largo en vez de inventar un corte.
+        # Con el anti-join, mirar de más es barato; mirar de menos pierde avisos.
+        return (ahora - timedelta(days=DIAS_PRIMERA_EVALUACION)).date().isoformat()
+    return (evaluada - timedelta(days=_VENTANA_GRACIA_DIAS)).date().isoformat()
+
 
 class WatchlistRule(BaseModel):
     """Regla de seguimiento por criterio. ``id`` es ``None`` hasta persistir."""
@@ -812,6 +837,23 @@ def predicado_de_regla(rule: WatchlistRule, *, hoy_iso: str | None = None) -> li
         return _rule_clauses(rule, hoy_iso=hoy_iso)
     ids = _ids_desde_banda(rule, hoy_iso=hoy_iso)
     return [licitaciones.c.id_externo.in_(ids)] if ids else None
+
+
+def saldria_hoy(rule: WatchlistRule, id_externo: str, *, ultima: object) -> bool:
+    """Si la vigilancia lo sacaría hoy, con ``ultima`` como última evaluación de la regla.
+
+    :func:`exclusiones` mira el día en que se publicó. Esto aplica el corte del job, que
+    además de casar pide que siga en plazo o que se publicara hace poco.
+    """
+    clausulas = predicado_de_regla(rule)
+    return clausulas is not None and bool(
+        matches_pendientes(
+            [*clausulas, licitaciones.c.id_externo == id_externo],
+            [licitaciones.c.id_externo],
+            desde=buscar_desde(ultima, datetime.now(UTC)),
+            limit=1,
+        )
+    )
 
 
 def count_matches(rule: WatchlistRule, *, hoy_iso: str | None = None) -> int:

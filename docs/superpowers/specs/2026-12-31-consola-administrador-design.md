@@ -36,7 +36,8 @@ es la única vista nueva. El resto amplía las que hay.
 **Acciones:** dar acceso sin solicitud y reenviar el aviso; mandar el enlace de contraseña,
 cerrar las sesiones, quitar el bloqueo por intentos y quitar la verificación en dos pasos;
 lanzar una tarea automática de una lista cerrada; apagar la IA; mandar a releer la ficha de
-un pliego. Todas se confirman, se auditan y dicen si salieron.
+un pliego. Todas se confirman y dicen si salieron, y todas se auditan menos la de releer un
+pliego, que usa la ruta de cualquier usuario.
 
 **Fallos que se arreglan de paso**
 

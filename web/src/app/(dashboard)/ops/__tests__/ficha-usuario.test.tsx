@@ -41,7 +41,7 @@ describe("FichaUsuario", () => {
     expect(panel.getByText(/no tiene acceso concedido/)).toBeInTheDocument();
     expect(panel.getByText("Sin acceso concedido (con Google)")).toBeInTheDocument();
     expect(panel.getByText("Miembro · sin tecnologías elegidas · con CPV")).toBeInTheDocument();
-    expect(panel.getByText("2 identificada, 1 presentada")).toBeInTheDocument();
+    expect(panel.getByText("Identificada: 2 · Presentada: 1")).toBeInTheDocument();
     expect(panel.getByText("Resumen diario: 12 expedientes, 3 sin salir")).toBeInTheDocument();
     expect(panel.getByText("Te han asignado una oportunidad")).toBeInTheDocument();
   });

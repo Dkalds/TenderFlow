@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Literal, cast
-from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel
 
@@ -28,9 +27,11 @@ from services.watchlist_rules import (
     exclusiones,
     llegada_tardia,
     reglas_recibidas,
+    saldria_hoy,
 )
 from shared.dates import hoy_peninsular, instante_utc
 from shared.dto import PursuitStatus
+from shared.public_ref import decodificar_ref
 from shared.types import JsonDict
 
 EstadoDeRegla = Literal[
@@ -75,13 +76,13 @@ class AvisoDeExpediente(BaseModel):
     reglas: list[ReglaFrenteAExpediente] = []
 
 
-def id_de_referencia(referencia: str) -> str:
-    """El ``id_externo`` de lo que se pega: el propio id o la dirección de su ficha en Outvey."""
+def id_vigente_de(pedido: str) -> str | None:
+    """Por su identificador, el que tuvo antes de una re-key o la referencia de su ficha pública."""
     # shortcut: un número de expediente suelto no se resuelve, hasta que haya un índice por él.
-    texto = referencia.strip()
-    if texto.startswith(("https://", "http://")):
-        return next(iter(parse_qs(urlsplit(texto).query).get("lic", [])), texto)
-    return texto
+    for candidato in (pedido, decodificar_ref(pedido)):
+        if candidato and (resuelto := resolver_id_licitacion(candidato)) is not None:
+            return resuelto.id_externo
+    return None
 
 
 def _dia(valor: object) -> str:
@@ -160,25 +161,40 @@ def _frente_a(
             "Casa, pero de esta regla del equipo solo pidió lo que cierra en "
             f"{DIAS_CIERRE_PROXIMO} días o menos."
         )
+    # La vigilancia mira lo ya avisado en la campana del dueño, no en la de quien se suscribe.
+    del_dueno = (
+        aviso_de_regla(regla.user_id, lic["id_externo"])
+        if not fila["propia"] and regla.user_id
+        else None
+    )
+    if del_dueno and del_dueno["rule_id"] != fila["id"]:
+        return "avisada_por_otra", (
+            "Casa, pero a quien creó esta regla del equipo ya se le había avisado de este "
+            "expediente por otra, y entonces esta no avisa a nadie más."
+        )
     ultima = instante_utc(fila["last_notified_at"])
     if ultima is None or ultima < entro:
+        # `exclusiones` mira el expediente como estaba al publicarse; la vigilancia, como está hoy.
+        if not saldria_hoy(regla, lic["id_externo"], ultima=ultima):
+            return "llego_tarde", (
+                "Casaba al publicarse, pero ya no saldrá: se cerró, o se publicó hace demasiado, "
+                "antes de que la regla se evaluara."
+            )
         return "sin_evaluar", (
             "Casa, pero la regla no se ha vuelto a evaluar desde que entró: "
             "saldrá en la próxima evaluación."
         )
     return "sin_constancia", (
-        "Hoy casa y no consta ningún aviso. Puede que al entrar no casara: "
-        "la tecnología y otros datos se completan después."
+        "No consta ningún aviso. Al evaluarse la regla puede que aún no casara, porque la "
+        "tecnología y otros datos se completan después, o que ya no estuviera a tiempo."
     )
 
 
 def explicar_aviso(user_id: int, referencia: str) -> AvisoDeExpediente:
     """Qué pasó con ese expediente para esa persona, regla a regla."""
-    pedido = id_de_referencia(referencia)
-    resuelto = resolver_id_licitacion(pedido)
-    lic: JsonDict | None = (
-        LicitacionRepository().get_anuncio(resuelto.id_externo) if resuelto else None
-    )
+    pedido = referencia.strip()
+    vigente = id_vigente_de(pedido)
+    lic: JsonDict | None = LicitacionRepository().get_anuncio(vigente) if vigente else None
     if lic is None:
         return AvisoDeExpediente(id_externo=pedido, existe=False)
     id_externo = str(lic["id_externo"])

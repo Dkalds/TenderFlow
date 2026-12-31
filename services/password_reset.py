@@ -100,7 +100,7 @@ def enviar_enlace_del_administrador(user_id: int, email: str) -> bool:
     raw = secrets.token_urlsafe(32)
     expires_at = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTES)).isoformat()
     return create_reset_token_for_user(
-        user_id, token_hash(raw), expires_at
+        user_id, token_hash(raw), expires_at, gastar_pendientes=True
     ) and send_password_reset_email(
         email,
         raw,

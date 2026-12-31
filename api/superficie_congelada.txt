@@ -285,14 +285,14 @@ PUT /api/v1/tecnologias/keywords
 PUT /api/v1/watchlist/items/{id_externo:path}/nota
 PUT /api/v1/watchlist/rules/{rule_id}
 
-# ── Candidatas a encoger (2026-12-01): 36; nueve se retiraron el 2026-12-28 ──
+# ── Candidatas a encoger (2026-12-01): 36; nueve se retiraron el 2026-12-28 y
+# una ya la usa la consola ──
 # Sin consumidor en el repo: ni web/src, mcp_server/, docs/integraciones/, E2E
 # o tests de escenario, ni un enlace que reparta el backend, un sondeo de
 # infraestructura o un tercero declarado. Falta cruzarlas con las llamadas de
 # 30 días; la decisión es del propietario. Entre paréntesis, el router de
 # api/routes/; [pública] = está en api/contrato_publico.py y retirarla pide RFC.
 # Se regenera con: make inventario-uso ARGS="consumidores --bloque"
-# GET /api/v1/admin/users/{user_id}  (admin_users)
 # GET /api/v1/analytics/compare-periods  (analytics)
 # GET /api/v1/analytics/forecast/retendering  (analytics)
 # GET /api/v1/analytics/resumen/sankey  (analytics)

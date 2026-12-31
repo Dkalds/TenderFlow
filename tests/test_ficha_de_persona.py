@@ -102,12 +102,20 @@ def test_la_ficha_reune_lo_que_tiene_y_lo_que_se_le_mando(admin, con_acceso):
     registrar_entrega(evento, "digest", f"{ana.organization_id}:{ana.user_id}")
     registrar_entrega(evento, "digest", f"{ana.organization_id}:{admin.user_id}")
     ayer = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    # Las 23:30 en UTC ya son del día siguiente en Madrid.
+    enero = "2026-01-01T23:30:00+00:00"
     repo = WatchlistRepository()
-    for lic, cuando in (("EXP-1", ayer), ("EXP-2", ayer), ("EXP-3", "2026-01-01T00:00:00+00:00")):
+    # EXP-1 casa con dos reglas: dos filas, un expediente.
+    for lic, regla, cuando in (
+        ("EXP-1", 7, ayer),
+        ("EXP-1", 8, ayer),
+        ("EXP-2", 7, ayer),
+        ("EXP-3", 7, enero),
+    ):
         repo.store_pending_digest(
             user_key="",
             recipient=ana.email,
-            entry_id=7,
+            entry_id=regla,
             licitacion_id=lic,
             frequency="daily",
             matched_at=cuando,
@@ -138,6 +146,7 @@ def test_la_ficha_reune_lo_que_tiene_y_lo_que_se_le_mando(admin, con_acceso):
     assert len(ficha["ultimos_correos"]) == 1
     # Lo atascado sale aunque sea de hace meses.
     assert [(r["expedientes"], r["pendientes"]) for r in ficha["resumenes"]] == [(2, 1), (1, 1)]
+    assert ficha["resumenes"][-1]["dia"] == "2026-01-02"
     assert ficha["avisos_pendientes"] == 2
     # Ni la IP de la sesión, ni el título de lo que sigue, ni credenciales.
     for secreto in ("203.0.113.7", "Renovación SAP", "password_hash", "token_hash"):
@@ -189,6 +198,7 @@ def test_un_administrador_no_se_aplica_las_acciones_a_si_mismo(admin, accion):
 def test_mandar_el_enlace_de_contrasena_dice_si_salio_y_no_lo_ensena(
     admin, correos, con_acceso, capfd, sale
 ):
+    """CU-20 — desde la ficha le manda el enlace, y con él la persona entra."""
     correos.return_value = sale
     ana = crear_usuario("ana@cliente.example")
     con_acceso.add("ana@cliente.example")
@@ -218,6 +228,24 @@ def test_mandar_el_enlace_de_contrasena_dice_si_salio_y_no_lo_ensena(
         "/api/v1/auth/password-reset/confirm", json={"token": token, "password": PASSWORD}
     )
     assert cambio.status_code == 200, cambio.text
+
+
+def test_mandar_otro_enlace_de_contrasena_anula_el_anterior(admin, correos, con_acceso):
+    ana = crear_usuario("ana@cliente.example")
+    con_acceso.add("ana@cliente.example")
+    for _ in range(2):
+        assert _accion(admin, ana, "send_password_link").status_code == 200
+    tokens = [c.kwargs["texto"].split("#token=")[1].split()[0] for c in correos.call_args_list]
+
+    cliente = TestClient(admin.client.app)
+    estados = [
+        cliente.post(
+            "/api/v1/auth/password-reset/confirm", json={"token": token, "password": PASSWORD}
+        ).status_code
+        for token in tokens
+    ]
+
+    assert estados == [400, 200]
 
 
 def test_el_enlace_de_contrasena_solo_va_a_quien_podria_entrar(admin, correos, con_acceso):
@@ -250,7 +278,9 @@ def test_cerrar_sesiones_echa_a_la_persona_y_no_toca_nada_mas(admin):
 def test_quitar_el_bloqueo_olvida_los_fallos_de_contrasena_y_de_codigo(admin):
     from api.routes.auth.login import _LOGIN_CUENTA_BUCKET, _login_account_key
 
-    ana = crear_usuario("ana@cliente.example")
+    ana = _con_dos_pasos("ana@cliente.example").user_id
+    # Quien falla el código al darse de alta no tiene aún nada que lo deje fuera.
+    bea = crear_usuario("bea@cliente.example")
     for _ in range(25):
         record_failed_login(
             _login_account_key("ana@cliente.example"),
@@ -259,10 +289,13 @@ def test_quitar_el_bloqueo_olvida_los_fallos_de_contrasena_y_de_codigo(admin):
         )
     for _ in range(settings.MFA_MAX_FAILURES):
         record_failed_mfa(ana)
+        record_failed_mfa(bea)
 
-    def _codigos() -> set[str]:
-        entrada = admin.get(f"/admin/users/{ana}").json()["ficha"]["entrada"]
+    def _codigos(persona: int = ana) -> set[str]:
+        entrada = admin.get(f"/admin/users/{persona}").json()["ficha"]["entrada"]
         return {m["codigo"] for m in entrada["motivos"]}
+
+    assert "segundo_factor_bloqueado" not in _codigos(bea)
 
     assert _codigos() >= {"en_pausa", "segundo_factor_bloqueado"}
 
@@ -307,6 +340,23 @@ def test_quitar_los_dos_pasos_cierra_sus_sesiones_y_avisa_al_titular(admin, corr
     # Ya no hay nada que quitar, y no se vuelve a avisar.
     assert _accion(admin, ana.user_id, "remove_totp").status_code == 409
     assert correos.call_count == 1
+
+
+def test_si_quitar_los_dos_pasos_falla_a_mitad_se_puede_repetir(admin, correos, monkeypatch):
+    """Lo irreversible va lo último: sin sesiones cerradas no se queda sin segundo factor."""
+    ana = _con_dos_pasos("ana@cliente.example")
+    with monkeypatch.context() as m:
+        m.setattr(
+            "api.routes.admin_users.revoke_all_sessions", MagicMock(side_effect=OSError("corte"))
+        )
+        with pytest.raises(OSError, match="corte"):
+            _accion(admin, ana.user_id, "remove_totp")
+    assert has_confirmed_totp(ana.user_id)
+    correos.assert_not_called()
+
+    assert _accion(admin, ana.user_id, "remove_totp").status_code == 200
+    assert not has_confirmed_totp(ana.user_id)
+    assert (correos.call_count, len(_auditoria("user.totp_removed"))) == (1, 1)
 
 
 def test_quitar_los_dos_pasos_pide_haber_entrado_hace_poco(admin, correos):

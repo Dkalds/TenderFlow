@@ -315,8 +315,6 @@ def admin_deactivate_user(
             raise HTTPException(
                 status_code=409, detail="Esta cuenta no tiene la verificación en dos pasos."
             )
-        delete_totp(user_id)
-        clear_mfa_attempts(user_id)
     elif body.action != "revoke_sessions":
         raise HTTPException(
             status_code=400, detail=f"Invalid action. Use: {'|'.join(_EVENTO_POR_ACCION)}."
@@ -330,6 +328,9 @@ def admin_deactivate_user(
             detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)
         log.info("admin_user_credentials_revoked", user_id=user_id, **detail)
     if body.action == "remove_totp":
+        # Después de cerrar sesiones: si eso falla, el factor sigue puesto y se puede repetir.
+        delete_totp(user_id)
+        clear_mfa_attempts(user_id)
         correo_enviado = bool(target["email"]) and avisar_segundo_factor_quitado(
             str(target["email"])
         )

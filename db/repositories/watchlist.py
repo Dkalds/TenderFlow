@@ -319,9 +319,11 @@ class WatchlistRepository:
         """
         with connect_read() as c:
             cur = c.execute(
-                "SELECT LEFT(matched_at, 10) AS dia, frequency AS frecuencia, "
-                "       COUNT(*)::int AS expedientes, "
-                "       COUNT(*) FILTER (WHERE sent = 0)::int AS pendientes "
+                "SELECT (nucleo_iso_a_timestamptz(matched_at) AT TIME ZONE 'Europe/Madrid')"
+                "         ::date::text AS dia, frequency AS frecuencia, "
+                # Un expediente que casa con dos reglas son dos filas de la cola.
+                "       COUNT(DISTINCT licitacion_id)::int AS expedientes, "
+                "       COUNT(DISTINCT licitacion_id) FILTER (WHERE sent = 0)::int AS pendientes "
                 f"FROM pending_digests WHERE {_IDENT} AND (sent = 0 OR matched_at >= %s) "
                 "GROUP BY 1, 2 ORDER BY 1 DESC, 2",
                 (user_id, user_id, desde),

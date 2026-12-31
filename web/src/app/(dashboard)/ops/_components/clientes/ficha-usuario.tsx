@@ -91,7 +91,7 @@ function Contenido({ userId }: { userId: number }) {
               <p className="text-tf-body">
                 {anonima
                   ? "Nada: sus datos ya se borraron."
-                  : "La cuenta está desactivada. Reactívala en Administración › Usuarios y podrás ayudarle desde aquí."}
+                  : "La cuenta está desactivada. Reactívala en Accesos y claves › Usuarios y podrás ayudarle desde aquí."}
               </p>
             ) : (
               <FichaAcciones persona={persona} />
@@ -152,7 +152,7 @@ function Entrada({ persona }: { persona: Ficha }) {
 function Configurado({ persona }: { persona: Ficha }) {
   const { ficha } = persona;
   const oportunidades = PURSUIT_STATUSES.filter((estado) => ficha.oportunidades[estado]).map(
-    (estado) => `${formatNumber(ficha.oportunidades[estado])} ${statusLabel(estado).toLowerCase()}`,
+    (estado) => `${statusLabel(estado)}: ${formatNumber(ficha.oportunidades[estado])}`,
   );
   return (
     <section aria-labelledby="ficha-configurado" className="space-y-3">
@@ -187,7 +187,7 @@ function Configurado({ persona }: { persona: Ficha }) {
         <Fact
           className="col-span-2"
           label="Oportunidades de sus organizaciones"
-          value={oportunidades.length > 0 ? oportunidades.join(", ") : "Ninguna"}
+          value={oportunidades.length > 0 ? oportunidades.join(" · ") : "Ninguna"}
         />
       </div>
     </section>
