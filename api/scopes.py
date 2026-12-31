@@ -187,6 +187,7 @@ _RUTAS_PERSONALES: tuple[str, ...] = (
     # Puntúa con el perfil y los descartes de una persona: con la clave del
     # equipo, el ranking cambiaría cada vez que cambiara su responsable.
     "/api/v1/analytics/scoring",
+    "/api/v1/licitaciones/en-plazo",
     # Lee y reescribe el perfil de scoring, que es uno por persona.
     "/api/v1/pursuits/weights-proposal",
     # Incluye lo que cada uno vigila en privado, con su correo.

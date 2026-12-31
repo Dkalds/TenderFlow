@@ -19,7 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { bibliotecaKeys, organizationKeys } from "@/lib/query-keys";
+import { bibliotecaKeys, organizationKeys, radarKeys } from "@/lib/query-keys";
 
 export type OrganizationNifs = Schemas["OrganizationNifsOut"];
 export type OrganizationNifIn = Schemas["OrganizationNif"];
@@ -62,6 +62,8 @@ export function useSaveOrganizationNifs(organizationId: number | null) {
       queryClient.setQueryData(capacidadKeys.nifs(organizationId), data);
       // De los NIF salen las referencias que se proponen y qué documentos se rellenan solos.
       void queryClient.invalidateQueries({ queryKey: capacidadKeys.capabilities(organizationId) });
+      // Con los NIF y la facturación se decide qué licitaciones no se pueden ganar.
+      void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       void queryClient.invalidateQueries({ queryKey: organizationKeys.alcance(organizationId) });
     },
   });
@@ -101,6 +103,7 @@ export function useSaveOrganizationCapabilities(organizationId: number | null) {
       queryClient.setQueryData(capacidadKeys.capabilities(organizationId), data);
       // La biblioteca enlaza sus certificados por el nombre que hay aquí.
       void queryClient.invalidateQueries({ queryKey: bibliotecaKeys.lista(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       return queryClient.invalidateQueries({ queryKey: organizationKeys.alcance(organizationId) });
     },
   });

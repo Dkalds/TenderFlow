@@ -3056,6 +3056,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/en-plazo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Todas las licitaciones abiertas y en plazo, con su Score
+         * @description Lo abierto cuya fecha límite no ha pasado, sin paginar.
+         *
+         *     El Score es el de quien pregunta, con su perfil en la organización activa: el mismo
+         *     que da ``/analytics/scoring``.
+         */
+        get: operations["list_en_plazo_api_v1_licitaciones_en_plazo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/search": {
         parameters: {
             query?: never;
@@ -11854,6 +11877,17 @@ export interface components {
             /** Revisiones Pendientes */
             revisiones_pendientes: number;
         };
+        /** EnPlazoResult */
+        EnPlazoResult: {
+            /** Items */
+            items: components["schemas"]["LicitacionEnPlazo"][];
+            /**
+             * Sin Score
+             * @description No se pudo calcular el Score y la lista va sin él.
+             * @default false
+             */
+            sin_score: boolean;
+        };
         /**
          * EncajeLicitacion
          * @description Por qué una licitación es para ti o no con un perfil.
@@ -14255,6 +14289,54 @@ export interface components {
             url?: string | null;
             /** Valor Estimado */
             valor_estimado?: number | null;
+        };
+        /**
+         * LicitacionEnPlazo
+         * @description Una licitación a la que todavía se puede ofertar.
+         */
+        LicitacionEnPlazo: {
+            /** Band */
+            band?: string | null;
+            /** Ccaa */
+            ccaa?: string | null;
+            /** Cpv */
+            cpv?: string | null;
+            /** Estado */
+            estado?: string | null;
+            /** Expediente */
+            expediente?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Fecha Publicacion */
+            fecha_publicacion?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Importe */
+            importe?: number | null;
+            /** Ml Proba Max */
+            ml_proba_max?: number | null;
+            /** Ml Tech Principal */
+            ml_tech_principal?: string | null;
+            /** Ml Tecnologias */
+            ml_tecnologias?: string | null;
+            /** Organo Contratacion */
+            organo_contratacion?: string | null;
+            /** Procedimiento */
+            procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
+            /** Score */
+            score?: number | null;
+            /** Tecnologia */
+            tecnologia?: string | null;
+            /** Tipo Contrato */
+            tipo_contrato?: string | null;
+            /** Titulo */
+            titulo: string;
+            /** Tramitacion */
+            tramitacion?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /**
          * LicitacionPublica
@@ -31391,6 +31473,60 @@ export interface operations {
                 };
             };
             /** @description API key inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_en_plazo_api_v1_licitaciones_en_plazo_get: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnPlazoResult"];
+                };
+            };
+            /** @description Autenticación inválida */
             401: {
                 headers: {
                     [name: string]: unknown;

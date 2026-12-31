@@ -14,6 +14,7 @@ Las familias
 ------------
 ==================  =====================================================
 ``listado``         Muchos expedientes: offset, cursor, search, bulk-get
+``en_plazo``        Todo lo que se puede licitar hoy, entero y con su Score
 ``ficha``           El expediente: detalle, similares, comparar
 ``documentos``      Adjuntos, páginas de pliego y reporte de dato
 ``pliegos``         Extracción de ficha técnica y guion (caro)
@@ -44,6 +45,7 @@ from api.routes.licitaciones import (
     adjudicaciones,
     analitica,
     documentos,
+    en_plazo,
     ficha,
     listado,
     pliegos,
@@ -64,12 +66,13 @@ from api.routes.licitaciones.modelos import (
 
 router = APIRouter(tags=["licitaciones"])
 
-# El orden **sí** importa, aunque aquí ninguna ruta sea glotona: `listado` va
-# primero porque es quien trae los segmentos fijos (`/cursor`, `/search`,
-# `/bulk-get`), y una ruta fija declarada después de una paramétrica que la
-# cubriera quedaría muerta. Mantenerlo así hace que añadir un endpoint nuevo no
-# obligue a razonar sobre los otros veinte.
+# El orden **sí** importa, aunque aquí ninguna ruta sea glotona: `listado` y
+# `en_plazo` van primero porque son quienes traen los segmentos fijos (`/cursor`,
+# `/search`, `/bulk-get`, `/en-plazo`), y una ruta fija declarada después de una
+# paramétrica que la cubriera quedaría muerta. Mantenerlo así hace que añadir un
+# endpoint nuevo no obligue a razonar sobre los otros veinte.
 router.include_router(listado.router)
+router.include_router(en_plazo.router)
 router.include_router(ficha.router)
 router.include_router(documentos.router)
 router.include_router(pliegos.router)
