@@ -28,20 +28,35 @@ export function Loseta({
   abajo,
   frase,
   tono = "neutro",
+  grande = false,
 }: {
   arriba: string;
   abajo?: string | null;
   frase: string;
   tono?: keyof typeof TONO_LOSETA;
+  /** La de la ficha que se mira, no la de una fila. */
+  grande?: boolean;
 }) {
   return (
-    <p className={cn("grid size-11 flex-none place-content-center rounded-md text-center", TONO_LOSETA[tono])}>
+    <p
+      className={cn(
+        "grid flex-none place-content-center text-center",
+        grande ? "size-20 rounded-xl" : "size-11 rounded-md",
+        TONO_LOSETA[tono],
+      )}
+    >
       <span className="sr-only">{frase}</span>
-      <span aria-hidden="true" className="tf-tnum font-display text-tf-lede leading-tight">
+      <span
+        aria-hidden="true"
+        className={cn("tf-tnum font-display leading-tight", grande ? "text-tf-hero" : "text-tf-lede")}
+      >
         {arriba}
       </span>
       {abajo ? (
-        <span aria-hidden="true" className="tf-tnum text-tf-micro leading-none font-medium">
+        <span
+          aria-hidden="true"
+          className={cn("tf-tnum leading-none font-medium", grande ? "text-tf-body" : "text-tf-micro")}
+        >
           {abajo}
         </span>
       ) : null}
@@ -53,6 +68,39 @@ export function Loseta({
 export function diaYMes(iso: string): { dia: string; mes: string } {
   const dia = iso.length > 10 ? diaISO(new Date(iso)) : iso;
   return { dia: String(Number(dia.slice(8))), mes: formatMonth(dia.slice(0, 7)) };
+}
+
+/** La loseta de un plazo de presentación: el día en que cierra, y en qué tono según lo que falte. */
+export function LosetaFecha({
+  fecha,
+  cerrada = false,
+  grande,
+}: {
+  fecha: string | null | undefined;
+  /** Ya no pide nada (anulada, adjudicada, vencida en una lista): queda la fecha, sin cuenta atrás ni alarma. */
+  cerrada?: boolean;
+  grande?: boolean;
+}) {
+  const plazo = plazoVisual(fecha);
+  if (!plazo || !fecha) return <Loseta arriba={"\u2014"} abajo="plazo" frase="Sin fecha límite" grande={grande} />;
+  const { dia, mes } = diaYMes(fecha);
+  const hora = plazo.hora ? ` a las ${plazo.hora}` : "";
+  if (plazo.banda === "pasado") {
+    const frase = plazo.dias === 0 ? `Venció hoy${hora}` : plazoEnFrase(plazo.dias);
+    return <Loseta arriba={dia} abajo={mes} frase={frase} tono={cerrada ? "neutro" : "pasado"} grande={grande} />;
+  }
+  if (cerrada) return <Loseta arriba={dia} abajo={mes} frase={formatDate(fecha)} grande={grande} />;
+  if (plazo.dias === 0)
+    return <Loseta arriba="Hoy" abajo={plazo.hora} frase={`Cierra hoy${hora}`} tono="hoy" grande={grande} />;
+  return (
+    <Loseta
+      arriba={dia}
+      abajo={mes}
+      frase={`${plazoEnFrase(plazo.dias)}${hora}`}
+      tono={plazo.banda === "critico" || plazo.banda === "alto" ? "cerca" : "neutro"}
+      grande={grande}
+    />
+  );
 }
 
 /** La fecha que manda en cada punto: el plazo, los días que lleva entregada o cuándo se cerró. */
@@ -75,23 +123,7 @@ export function LosetaPlazo({ pursuit }: { pursuit: Pursuit }) {
     );
   }
 
-  const plazo = plazoVisual(pursuit.tender_deadline);
-  if (!plazo || !pursuit.tender_deadline) return <Loseta arriba={"\u2014"} abajo="plazo" frase="Sin fecha límite" />;
-  const { dia, mes } = diaYMes(pursuit.tender_deadline);
-  const hora = plazo.hora ? ` a las ${plazo.hora}` : "";
-  if (plazo.banda === "pasado") {
-    const frase = plazo.dias === 0 ? `Venció hoy${hora}` : plazoEnFrase(plazo.dias);
-    return <Loseta arriba={dia} abajo={mes} frase={frase} tono="pasado" />;
-  }
-  if (plazo.dias === 0) return <Loseta arriba="Hoy" abajo={plazo.hora} frase={`Cierra hoy${hora}`} tono="hoy" />;
-  return (
-    <Loseta
-      arriba={dia}
-      abajo={mes}
-      frase={`${plazoEnFrase(plazo.dias)}${hora}`}
-      tono={plazo.banda === "critico" || plazo.banda === "alto" ? "cerca" : "neutro"}
-    />
-  );
+  return <LosetaFecha fecha={pursuit.tender_deadline} />;
 }
 
 export function AvatarResponsable({ nombre }: { nombre: string | null | undefined }) {

@@ -15,22 +15,17 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
 import { importeDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
-import { apiMutate } from "@/lib/api-client";
-import { primeraVez, registrarEvento } from "@/lib/analytics";
-import { refrescarReglas } from "@/hooks/use-avisos";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
-import { watchlistKeys } from "@/lib/query-keys";
-import { conOrganizacion } from "@/lib/utils";
 import { organizacionResuelta } from "@/hooks/use-organization";
 import { useRadarDismissals } from "@/hooks/use-radar";
 import { formStateToBody, parsePrefill, prefillToFormState, tieneCriterio } from "./use-watchlist-rules";
-import { RULES_KEY, useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
+import { useMutacionesRegla } from "./use-mutaciones-regla";
+import { useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
 import {
   type CriteriosDelPrefill,
   reglaDelAlta,
@@ -84,6 +79,13 @@ export interface MiWatchlistState {
   /** Catálogos CODICE de `/meta/filters`; vacíos si meta falla. */
   catalogos: CatalogosCodificados;
   rules: ApiRule[] | undefined;
+  /** Lo que el ámbito de la organización pide vigilar y ninguna regla cubre, con lo que traería. */
+  sugeridas: ApiRule[];
+  /**
+   * Da de alta reglas ya pensadas (las sugeridas, la de una frase); `true` si entraron
+   * todas. `ruido`: lo que dijo su vista previa, si la hubo.
+   */
+  encender: (cuerpos: RuleBody[], ruido?: "si" | "no") => Promise<boolean>;
   rulesLoading: boolean;
   /**
    * Fallo al leer las reglas. La lista lo pinta en su sitio: sin él, una carga
@@ -95,14 +97,15 @@ export interface MiWatchlistState {
   editingRule: ApiRule | null;
   setEditingRule: (rule: ApiRule | null) => void;
   /** Guarda la edición y cierra el panel solo si el PUT fue bien. */
-  saveEdit: (id: number, body: RuleBody) => void;
+  saveEdit: (id: number, cambio: Partial<RuleBody>) => void;
   savingEdit: boolean;
-  updateRule: (id: number, body: RuleBody) => void;
-  deleteRule: (id: number) => void;
+  updateRule: (id: number, cambio: Partial<RuleBody>) => void;
+  /** `onBorrada`, cuando la lista ya no la trae. */
+  deleteRule: (id: number, onBorrada?: () => void) => void;
   /** Lo que traen las reglas activas, sin lo descartado. */
   combined: ResultadoCombinado[] | undefined;
-  /** Cuántos resultados no se enseñan porque ya se descartaron. */
-  descartadas: number;
+  /** Los resultados que no se enseñan porque ya se descartaron. */
+  descartadas: ResultadoCombinado[];
   matchesLoading: boolean;
   /** Fallaron todas las reglas: no hay nada que enseñar, y no es un vacío. */
   matchesError: unknown;
@@ -113,7 +116,6 @@ export interface MiWatchlistState {
 }
 
 export function useMiWatchlist(): MiWatchlistState {
-  const qc = useQueryClient();
   const searchParams = useSearchParams();
   const [tab, setTab] = usePestana();
 
@@ -139,7 +141,8 @@ export function useMiWatchlist(): MiWatchlistState {
   });
 
   /* ---- Reglas (server-side), de la organización activa ---- */
-  const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
+  const deLaOrganizacion = useReglasDeLaOrganizacion();
+  const { organizationId, reglas, items: rules, sugeridas } = deLaOrganizacion;
   // La edición recuerda en qué organización se abrió: cambiar de organización la
   // cierra, en vez de guardar la regla de un equipo en otro (404).
   const [edicion, setEdicion] = useState<{ rule: ApiRule; organizationId: typeof organizationId } | null>(null);
@@ -148,13 +151,12 @@ export function useMiWatchlist(): MiWatchlistState {
   // `isPending` y no `isLoading`: en el servidor la organización no se sabe y la
   // consulta está retenida, e `isLoading` pintaba «sin reglas» donde el cliente
   // pintaba el esqueleto; React no hidrataba y lo escrito en el formulario se perdía.
-  const { data: rules, isPending: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
+  const { isPending: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
   const activeRules = useMemo(() => activeRulesOf(rules), [rules]);
 
-  // Plegado mientras la persona no diga otra cosa, salvo que no tenga reglas o
-  // venga con una a medio escribir: con reglas, lo primero son sus resultados.
-  const [formElegido, setFormOpen] = useState<boolean | null>(prefill ? true : null);
-  const formOpen = formElegido ?? rules?.length === 0;
+  // El formulario entero es para quien viene con una regla a medio escribir o lo
+  // pide: una regla nueva empieza por una frase (`nueva-por-frase.tsx`).
+  const [formOpen, setFormOpen] = useState(prefill !== null);
 
   /* ---- Catálogos de filtros (best-effort desde meta) ---- */
   // Una sola consulta para CCAA y tecnología: `useMetaFilters` comparte la
@@ -172,46 +174,7 @@ export function useMiWatchlist(): MiWatchlistState {
   const ccaa = useWatch({ control: nuevaForm.control, name: "ccaa" });
   const delPrefill = useCriteriosDelPrefill(prefilled, catalogos.provincia, ccaa);
 
-  /* ---- Mutations ---- */
-  const invalidate = () => refrescarReglas(qc);
-
-  const createMut = useMutation({
-    meta: { errorTitle: "No se pudo crear la regla" },
-    mutationFn: ({ body }: { body: RuleBody; ruido?: "si" | "no" }) =>
-      apiMutate("POST", RULES_KEY, enLaOrganizacion(body)),
-    onSuccess: (_respuesta, { ruido }) => {
-      void invalidate();
-      // Crear la primera regla de vigilancia es la señal de activación del
-      // producto: es el momento en que alguien pasa de mirar el mercado a
-      // pedirle al sistema que lo mire por él. `primeraVez` distingue esa
-      // primera de las siguientes, que es lo que hace medible el embudo de
-      // activación en vez de un contador de uso. Sin propiedades del contenido
-      // de la regla: qué CPV o qué keyword vigila alguien no es una dimensión
-      // de producto, es su estrategia comercial. F5.5: sí viaja si la vista
-      // previa de esta misma regla avisó de ruido (`ruidoAvisado`).
-      registrarEvento("regla_creada", {
-        primera_vez: primeraVez("regla"),
-        ...(ruido ? { ruido_avisado: ruido } : {}),
-      });
-    },
-  });
-  const updateMut = useMutation({
-    meta: { errorTitle: "No se pudo guardar la regla" },
-    mutationFn: ({ id, body }: { id: number; body: RuleBody }) =>
-      apiMutate("PUT", `${RULES_KEY}/${id}`, enLaOrganizacion(body)),
-    onSuccess: () => {
-      // La clave de los resultados son los ids de las reglas, que no cambian al
-      // editar un criterio. Crear y borrar sí la cambian: invalidarlos allí
-      // volvía a pedir la regla recién borrada, y su 404 salía como fallo.
-      void qc.invalidateQueries({ queryKey: watchlistKeys.combinados });
-      return invalidate();
-    },
-  });
-  const deleteMut = useMutation({
-    meta: { errorTitle: "No se pudo borrar la regla" },
-    mutationFn: (id: number) => apiMutate("DELETE", conOrganizacion(`${RULES_KEY}/${id}`, organizationId)),
-    onSuccess: invalidate,
-  });
+  const { crear: createMut, actualizar: updateMut, borrar: deleteMut } = useMutacionesRegla(deLaOrganizacion);
 
   // F5.5 — vista previa de ruido del alta rápida, con el mismo cuerpo que se
   // guardará (`reglaDelAlta`).
@@ -238,12 +201,19 @@ export function useMiWatchlist(): MiWatchlistState {
           nuevaForm.reset(NUEVA_VACIA);
           delPrefill.vaciar();
           previewNueva.reset();
-          // Sigue abierto aunque ya haya reglas: plegarlo se llevaría el foco.
-          setFormOpen(true);
           toast.success("Regla creada");
         },
       },
     );
+  };
+
+  const encender = async (cuerpos: RuleBody[], ruido?: "si" | "no") => {
+    if (!organizacionResuelta(organizationId)) return false;
+    const altas = await Promise.allSettled(cuerpos.map((body) => createMut.mutateAsync({ body, ruido })));
+    const creadas = altas.filter((alta) => alta.status === "fulfilled").length;
+    // De las que fallan avisa ya la mutación.
+    if (creadas) toast.success(creadas === 1 ? "Regla creada" : `${creadas} reglas creadas`);
+    return creadas === cuerpos.length;
   };
 
   /* ---- Resultados de tus reglas (matches reales por regla activa) ---- */
@@ -251,10 +221,13 @@ export function useMiWatchlist(): MiWatchlistState {
   const resultados = consulta.data;
   // Lo descartado —aquí, en el Radar o en la Agenda: es el mismo triaje— no
   // vuelve a salir. Si no se sabe qué hay descartado, se enseña todo.
-  const { data: idsDescartados } = useRadarDismissals();
-  const combined = useMemo(() => {
+  const { data: idsDescartados, isLoading: buscandoDescartes } = useRadarDismissals();
+  const [combined, descartadas] = useMemo(() => {
     const fuera = new Set(idsDescartados);
-    return resultados?.items.filter((item) => !fuera.has(item.id_externo));
+    return [
+      resultados?.items.filter((item) => !fuera.has(item.id_externo)),
+      resultados?.items.filter((item) => fuera.has(item.id_externo)) ?? [],
+    ];
   }, [resultados, idsDescartados]);
 
   return {
@@ -278,20 +251,23 @@ export function useMiWatchlist(): MiWatchlistState {
     tecnologiaList,
     catalogos,
     rules,
+    sugeridas,
+    encender,
     rulesLoading,
     rulesError,
     refetchRules: () => void refetchRulesQuery(),
     activeRules,
     editingRule,
     setEditingRule,
-    saveEdit: (id, body) => updateMut.mutate({ id, body }, { onSuccess: () => setEditingRule(null) }),
+    saveEdit: (id, cambio) => updateMut.mutate({ id, cambio }, { onSuccess: () => setEditingRule(null) }),
     savingEdit: updateMut.isPending,
-    updateRule: (id, body) => updateMut.mutate({ id, body }),
-    deleteRule: (id) => deleteMut.mutate(id),
+    updateRule: (id, cambio) => updateMut.mutate({ id, cambio }),
+    deleteRule: (id, onBorrada) => deleteMut.mutate(id, { onSuccess: onBorrada }),
     combined,
-    descartadas: (resultados?.items.length ?? 0) - (combined?.length ?? 0),
-    // Mientras no se saben las reglas tampoco se sabe si habrá resultados.
-    matchesLoading: rulesLoading || consulta.isLoading,
+    descartadas,
+    // Mientras no se saben las reglas tampoco se sabe si habrá resultados, y sin los
+    // descartes salía un momento lo ya descartado.
+    matchesLoading: rulesLoading || consulta.isLoading || buscandoDescartes,
     matchesError: consulta.error,
     reglasSinRespuesta: resultados?.sinRespuesta ?? 0,
     resultadosRecortados: resultados?.recortada ?? false,

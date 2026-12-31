@@ -4,7 +4,16 @@ import { SPACE_VIEWS } from "@/lib/space-views";
 import { cn } from "@/lib/utils";
 
 /** `SpaceShellEsqueleto` de un espacio con `marco`: las cotas de su cabecera y el cuerpo sin relleno. */
-export function EspacioMarcoEsqueleto({ spaceKey, children }: { spaceKey: string; children: React.ReactNode }) {
+export function EspacioMarcoEsqueleto({
+  spaceKey,
+  pestanas = SPACE_VIEWS[spaceKey]?.length ?? 0,
+  children,
+}: {
+  spaceKey: string;
+  /** Cuántas, si no son vistas del espacio (`pestanas` de `SpaceShell`). */
+  pestanas?: number;
+  children: React.ReactNode;
+}) {
   return (
     <div data-slot="space-shell-esqueleto" className="flex h-full min-h-0 flex-col">
       <div className={cn("flex-none", MARCO)}>
@@ -13,9 +22,9 @@ export function EspacioMarcoEsqueleto({ spaceKey, children }: { spaceKey: string
             <Skeleton className="h-[0.8em] w-36 rounded-sm" />
           </div>
           <div className={PESTANAS_MARCO}>
-            {SPACE_VIEWS[spaceKey].map(({ key }) => (
+            {Array.from({ length: pestanas }, (_, i) => (
               <span
-                key={key}
+                key={i}
                 data-slot="pestana-esqueleto"
                 className="flex h-10 items-center justify-center px-3 max-md:flex-auto md:h-8"
               >

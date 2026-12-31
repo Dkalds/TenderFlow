@@ -2,7 +2,7 @@ import { PRESUPUESTO_RECORRIDO_MS, test, expect } from "./cuenta-desechable";
 import { SEED_LICITACION } from "./fixtures";
 
 /**
- * Una regla de alerta, de la vista previa al borrado, en Mi Watchlist.
+ * Una regla de alerta, de la frase con que se escribe al borrado, en Mi Watchlist.
  *
  * Con cuenta desechable: una regla activa del usuario del seed le llenaría la
  * campana y la Agenda («señales») al resto de la suite.
@@ -11,52 +11,53 @@ import { SEED_LICITACION } from "./fixtures";
 /** Sale en el título de un único expediente del seed: el que el Radar lista. */
 const PALABRA = "ERP";
 
-test("una regla por palabra clave enseña lo que casa, sobrevive a la recarga y se borra", async ({ page }) => {
+test("una regla escrita con palabras enseña lo que casa, sobrevive a la recarga y se borra", async ({ page }) => {
   // CU-04
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS);
   await page.goto("/mi-watchlist");
-  await expect(page.getByRole("heading", { name: "Reglas (0)" })).toBeVisible();
+  // Sin reglas, lo primero es decir qué vigilar.
+  const primerDia = page.getByRole("heading", { name: /Dinos qué vigilar/ });
+  await expect(primerDia).toBeVisible();
 
-  // ── Probarla antes de guardarla ──────────────────────────────────────────
-  await page.getByRole("textbox", { name: "Palabra clave" }).fill(PALABRA);
+  // ── Escribirla y ver qué entraría antes de guardarla ─────────────────────
   const [vistaPrevia] = await Promise.all([
     page.waitForResponse(
       (candidata) =>
         candidata.url().includes("/api/v1/watchlist/rules/preview") && candidata.request().method() === "POST",
     ),
-    page.getByRole("button", { name: "Ver cuántas alertas daría" }).click(),
+    page.getByRole("textbox", { name: "Escríbelo con tus palabras" }).fill(PALABRA),
   ]);
   expect(vistaPrevia.status(), "POST /watchlist/rules/preview").toBe(200);
   const { total } = (await vistaPrevia.json()) as { total: number };
   expect(total, `ningún expediente del seed contiene «${PALABRA}»`).toBeGreaterThan(0);
-  await expect(page.getByText(`${total} licitación(es) coincidirían hoy`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Así entraría hoy: ${total}` })).toBeVisible();
 
-  // ── Guardarla ────────────────────────────────────────────────────────────
+  // ── Encenderla ───────────────────────────────────────────────────────────
   const [alta] = await Promise.all([
     page.waitForResponse(
       (candidata) =>
         /\/api\/v1\/watchlist\/rules(\?|$)/.test(candidata.url()) && candidata.request().method() === "POST",
     ),
-    page.getByRole("button", { name: "Añadir regla" }).click(),
+    page.getByRole("button", { name: "Encender", exact: true }).click(),
   ]);
   expect(alta.status(), "POST /watchlist/rules").toBe(201);
 
-  // Lo que casa es lo que contó la vista previa: la tarjeta de la regla lleva
-  // la misma cifra, y los resultados, el expediente.
+  // Lo que casa es lo que contó la vista previa: la placa de la regla lleva la
+  // misma cifra, y los resultados, el expediente.
   const resultados = page.getByRole("region", { name: "Resultados de tus reglas" });
-  await expect(page.getByRole("heading", { name: "Reglas (1)" })).toBeVisible();
-  const tarjeta = page.getByRole("heading", { level: 3, name: PALABRA, exact: true }).locator("..");
-  await expect(tarjeta.getByText(new RegExp(`^${total} abiertas?$`))).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Vigilamos por ti/ })).toBeVisible();
+  const placa = page.getByRole("button", { name: new RegExp(`^${total} abiertas? de\\s*${PALABRA}`) });
+  await expect(placa).toBeVisible();
   const coincidencia = resultados.getByRole("link", { name: SEED_LICITACION.tituloRadar });
   await expect(coincidencia).toBeVisible();
   await expect(coincidencia).toHaveAttribute("href", `/detalle?lic=${SEED_LICITACION.radarId}`);
 
   // ── Es del servidor, no de la pestaña ────────────────────────────────────
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Reglas (1)" })).toBeVisible();
+  await expect(placa).toBeVisible();
   await expect(coincidencia).toBeVisible();
-  // Con una regla puesta, el alta queda plegada y los resultados van delante.
-  await expect(page.getByRole("textbox", { name: "Palabra clave" })).toHaveCount(0);
+  // Con una regla puesta, el alta se pide aparte y los resultados van delante.
+  await expect(page.getByRole("textbox", { name: "Escríbelo con tus palabras" })).toHaveCount(0);
 
   // ── Decidir desde la lista: guardar en favoritos y descartar ─────────────
   await resultados.getByRole("button", { name: `Guardar en favoritos: ${SEED_LICITACION.tituloRadar}` }).click();
@@ -69,7 +70,7 @@ test("una regla por palabra clave enseña lo que casa, sobrevive a la recarga y 
   await expect(
     page.getByRole("region", { name: "Favoritos" }).getByRole("link", { name: SEED_LICITACION.tituloRadar }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Reglas" }).click();
+  await page.getByRole("tab", { name: /^Vigilancia/ }).click();
 
   await resultados.getByRole("button", { name: `Descartar: ${SEED_LICITACION.tituloRadar}` }).click();
   await expect(coincidencia).toHaveCount(0);
@@ -77,7 +78,8 @@ test("una regla por palabra clave enseña lo que casa, sobrevive a la recarga y 
   await expect(coincidencia).toBeVisible();
 
   // ── Borrarla ─────────────────────────────────────────────────────────────
-  // Pide confirmación, y como es la única activa avisa de que se va el resumen.
+  // En su ficha. Pide confirmación, y como es la única activa avisa de que se va el resumen.
+  await placa.click();
   await page.getByRole("button", { name: "Eliminar regla" }).click();
   await expect(page.getByText("Es tu única regla activa")).toBeVisible();
   const [baja] = await Promise.all([
@@ -89,11 +91,10 @@ test("una regla por palabra clave enseña lo que casa, sobrevive a la recarga y 
   ]);
   expect(baja.ok(), `DELETE de la regla devolvió ${baja.status()}`).toBe(true);
 
-  await expect(page.getByRole("heading", { name: "Reglas (0)" })).toBeVisible();
-  await expect(page.getByText("No tienes reglas de seguimiento configuradas")).toBeVisible();
+  await expect(primerDia).toBeVisible();
   // Sin reglas activas no hay nada que combinar: la sección entera se va.
   await expect(resultados).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Reglas (0)" })).toBeVisible();
+  await expect(primerDia).toBeVisible();
 });

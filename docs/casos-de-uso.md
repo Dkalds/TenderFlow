@@ -62,11 +62,25 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Marca un expediente, le deja una nota y lo recupera en su lista con los datos
   del expediente, ordenada por el plazo que queda. La lista tiene su propio
   enlace (`?tab=favoritos`) y se baja en CSV.
+- Al entrar en la lista ve qué ha cambiado en lo que sigue (otro plazo, otro importe,
+  una adjudicación, un documento nuevo) y qué oportunidades ha movido su equipo, desde
+  la última vez que lo dio por visto y como mucho desde hace 14 días. La fecha se dice,
+  y al marcarlo visto el Resumen también vuelve a contar desde ahí.
 - Su lista es suya: otra persona no la ve. Dejar de seguir lo quita.
 
 ### CU-04 — Vigilar el mercado con una alerta
 
-- **Quién:** comercial. **Dónde:** `/mi-watchlist`, reglas.
+- **Quién:** comercial. **Dónde:** `/mi-watchlist`, Vigilancia.
+- Escribe qué vigilar con sus palabras («SAP en Cataluña de más de 100.000 €») y,
+  mientras escribe, ve qué se ha entendido, qué entraría hoy y cuántas salen por
+  semana. Si lo prefiere la rellena por campos (palabra clave, tecnología, CPV,
+  importe mínimo, comunidad y frecuencia), con lo entendido ya puesto. El resto de
+  criterios se añade al editarla.
+- Si no se entiende nada o la frase se contradice, se lo dice y no crea la regla; y
+  si pide algo que una regla no guarda, también.
+- Enciende con un botón lo que el ámbito de su organización (tecnologías, CPV) pide
+  vigilar y ninguna regla cubre: hasta cuatro el primer día, y una más mientras tenga
+  menos de cinco reglas.
 - «Probar regla» contrasta la propuesta con la guardada en una muestra de
   adjudicaciones recientes. Las exclusiones y recuperaciones son una simulación
   con señales actuales, no una reconstrucción de los envíos históricos.
@@ -89,10 +103,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   entra durante un año desde su publicación.
 - Le avisa de todo lo que entra y cumple, sin tope por pasada, también de lo que
   la fuente publicó hace semanas y llega hoy si sigue en plazo.
-- Los resultados van delante de las reglas, por el plazo que queda, con lo nuevo
-  de la semana marcado y la regla que trajo cada uno. Desde ahí los guarda en
-  favoritos, los descarta (también del Radar, con «Deshacer») o los abre como
-  oportunidad.
+- Lo publicado esta semana que no ha guardado, descartado ni abierto como
+  oportunidad le espera de una en una, lo que antes cierra primero; al resolver
+  una sale la siguiente. Debajo están todos los resultados, por el plazo que
+  queda, con la regla que trajo cada uno.
+- Desde los dos sitios los guarda en favoritos, los descarta (también del Radar,
+  con «Deshacer») o los abre como oportunidad; lo que ya lo es lleva a ella.
+- Ve además los contratos adjudicados que encajan en sus reglas y vencen en doce
+  meses, con quién los tiene. Una fecha de fin calculada se dice que lo es.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
 - Lo que escribe se busca como texto: `%`, `_` y `\` no son comodines.
 - Lo sigue también desde un lector de feeds, con la URL que le da Ajustes ›
@@ -101,11 +119,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   en ella tiene aún una regla, recibe una alerta diaria por cada tecnología
   (hasta cinco), a su nombre y con su correo. La ve, la edita y la borra como
   cualquier otra; volver a guardar el ámbito no la duplica ni la resucita.
-- Borrar una regla pide confirmación en la propia tarjeta, porque no se
+- Borrar una regla pide confirmación en su propia ficha, porque no se
   deshace. Si es su única regla activa, le avisa de que sin ella deja de
   recibir el resumen diario y le ofrece desactivarla en su lugar.
 - Si no le queda ninguna regla activa (las pausó, o dio de baja el correo), la
-  pantalla se lo dice encima de la lista mientras dure.
+  pantalla se lo dice en el titular mientras dure.
 - Quién crea, edita, pausa o borra una regla, y la baja desde el enlace del
   correo, queda en el rastro de auditoría; las de la organización salen en su
   rastro (CU-32).

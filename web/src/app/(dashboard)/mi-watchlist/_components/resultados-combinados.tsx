@@ -1,41 +1,42 @@
 "use client";
 
 /**
- * Lo que traen las reglas activas, ya deduplicado: la bandeja de la pantalla.
- *
- * Es la sección que responde «¿y esto qué me trae?», así que va delante de las
- * reglas. Solo llega lo que sigue a tiempo y sin duplicados (lo decide la API);
- * aquí se ordena, se dice qué regla trajo cada cosa y se hace algo con ella.
+ * Todo lo que traen las reglas activas (o la que se mira a solas), ya sin
+ * duplicados. Solo llega lo que sigue a tiempo (lo decide la API); aquí se ordena,
+ * se dice qué regla trajo cada cosa y se hace algo con ella.
  */
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Aviso } from "@/components/console/aviso";
 import { EnlaceIr, PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import { estadoLabel } from "@/lib/estados";
 import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { MAX_POR_REGLA } from "../_hooks/use-resultados-combinados";
-import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
 import { esNueva, porPlazo, porPublicacion, type ResultadoCombinado } from "../_hooks/watchlist-matches";
 import type { ApiRule } from "../_hooks/watchlist-rule-types";
+import { origenDe } from "../_lib/vigilancia";
 import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
 import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { ListaCargando } from "./lista-cargando";
 
-/** Filas antes de «Ver todas»: con más, las reglas quedaban varias pantallas abajo. */
-const VISIBLES = 15;
+/** Filas antes de «Ver todas»: lo que toca está encima, y con más lo que vence quedaba varias pantallas abajo. */
+const VISIBLES = 8;
+
+const SIN_OPORTUNIDADES: ReadonlyMap<string, Pursuit["id"]> = new Map();
 
 function resumen(resultados: ResultadoCombinado[], descartadas: number): string {
   const nuevas = resultados.filter((r) => esNueva(r.fecha_publicacion)).length;
   return [
-    resultados.length === 1 ? "1 abierta" : `${formatNumber(resultados.length)} abiertas`,
     nuevas > 0 && (nuevas === 1 ? "1 nueva" : `${formatNumber(nuevas)} nuevas`),
     descartadas > 0 && (descartadas === 1 ? "1 descartada" : `${formatNumber(descartadas)} descartadas`),
   ]
@@ -46,6 +47,8 @@ function resumen(resultados: ResultadoCombinado[], descartadas: number): string 
 export function ResultadosCombinados({
   combined,
   reglas = [],
+  soloDe,
+  enJuego = SIN_OPORTUNIDADES,
   descartadas = 0,
   loading,
   error,
@@ -56,6 +59,10 @@ export function ResultadosCombinados({
   combined: ResultadoCombinado[] | undefined;
   /** Las reglas activas, para nombrar la que trajo cada resultado. */
   reglas?: ApiRule[];
+  /** El nombre de la regla que se mira a solas. */
+  soloDe?: string;
+  /** Las que ya son oportunidad, con la suya: en vez de abrirla otra vez, se va a ella. */
+  enJuego?: ReadonlyMap<string, Pursuit["id"]>;
   /** Resultados que no se enseñan porque ya se descartaron. */
   descartadas?: number;
   loading: boolean;
@@ -71,18 +78,24 @@ export function ResultadosCombinados({
     () => [...(combined ?? [])].sort(orden === "plazo" ? (a, b) => porPlazo(a, b) : porPublicacion),
     [combined, orden],
   );
-  const nombres = new Map(reglas.map((r) => [r.id, nombreDeRegla(r) ?? "Regla sin nombre"]));
-  const origen = (fila: ResultadoCombinado) =>
-    fila.reglas
-      .map((id) => nombres.get(id))
-      .filter(Boolean)
-      .join(", ");
+  const origen = origenDe(reglas);
+  // Vacía y con reglas sin responder no es un cero: no se sabe qué traen.
+  const incompleta = sinRespuesta > 0 && filas.length === 0;
+  const sabidas = combined && !loading && !error && !incompleta;
+  const cuantas = recortada
+    ? `las ${formatNumber(filas.length)} más recientes`
+    : filas.length === 1
+      ? "1 abierta"
+      : `${formatNumber(filas.length)} abiertas`;
+  const deTodas = recortada
+    ? `Las ${formatNumber(filas.length)} más recientes de tus reglas`
+    : `${cuantas} en tus reglas`;
 
   return (
     <section aria-label="Resultados de tus reglas">
       <CabeceraLista
-        titulo="Resultados de tus reglas"
-        resumen={combined && !loading ? resumen(combined, descartadas) : undefined}
+        titulo={!sabidas ? "Resultados de tus reglas" : soloDe ? `${soloDe}: ${cuantas}` : deTodas}
+        resumen={sabidas ? resumen(combined, descartadas) : undefined}
         orden={orden}
         onOrden={setOrden}
         recientes="Más recientes"
@@ -100,8 +113,8 @@ export function ResultadosCombinados({
       )}
       {recortada && !error && (
         <Aviso tone="info" className="mb-2">
-          Alguna regla trae más de {MAX_POR_REGLA} licitaciones y aquí están las más recientes. Acótala para verlas
-          todas.
+          {soloDe ? "Esta regla" : "Alguna regla"} trae más de {MAX_POR_REGLA} licitaciones y aquí están las más
+          recientes. Acótala para verlas todas.
         </Aviso>
       )}
       {error ? (
@@ -116,15 +129,25 @@ export function ResultadosCombinados({
       ) : filas.length > 0 ? (
         <ListaResultados
           filas={filas}
+          enJuego={enJuego}
           // Con una sola regla, decir cuál trajo cada fila es repetir su nombre.
-          origen={reglas.length > 1 ? origen : undefined}
+          origen={reglas.length > 1 && !soloDe ? origen : undefined}
           // El motivo que guarda la fila es el de la primera regla que la trajo.
           conBanda={(fila) => Boolean(reglas.find((r) => r.id === fila.reglas[0])?.banda_min)}
         />
+      ) : incompleta ? (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Reintentar
+        </Button>
       ) : descartadas > 0 ? (
         <PanelEmpty
           title="No queda nada por revisar"
-          hint="Ya descartaste todo lo que traen tus reglas. Lo que se publique a partir de ahora aparecerá aquí."
+          hint={`Ya descartaste todo lo que ${soloDe ? "trae esta regla" : "traen tus reglas"}. Lo que se publique a partir de ahora aparecerá aquí.`}
+        />
+      ) : soloDe ? (
+        <PanelEmpty
+          title="Esta regla no trae ninguna licitación abierta"
+          hint="Cuando salga una, aparecerá aquí. Si esperabas alguna, edita la regla y quita o afloja un criterio: el importe mínimo y la comunidad suelen ser los que más recortan."
         />
       ) : (
         // Qué hacer con un vacío (C7.3): cada criterio de una regla
@@ -140,10 +163,12 @@ export function ResultadosCombinados({
 
 function ListaResultados({
   filas,
+  enJuego,
   origen,
   conBanda,
 }: {
   filas: ResultadoCombinado[];
+  enJuego: ReadonlyMap<string, Pursuit["id"]>;
   origen?: (fila: ResultadoCombinado) => string;
   /**
    * La trajo una regla con banda mínima: su motivo dice la banda de la fila. En
@@ -201,17 +226,27 @@ function ListaResultados({
                     </TooltipTrigger>
                     <TooltipContent>Descartar, también en el Radar</TooltipContent>
                   </Tooltip>
-                  <Button
-                    variant="quiet"
-                    size="sm"
-                    // Se enciende con su fila: quince iguales hacían una columna.
-                    className="group-focus-within/fila:border-primary-line group-focus-within/fila:text-primary group-hover/fila:border-primary-line group-hover/fila:text-primary ml-1"
-                    aria-label={`Abrir oportunidad: ${titulo}`}
-                    disabled={abriendo}
-                    onClick={() => abrir(fila)}
-                  >
-                    Abrir oportunidad
-                  </Button>
+                  {enJuego.has(fila.id_externo) ? (
+                    <Link
+                      href={`/oportunidades/${enJuego.get(fila.id_externo)}`}
+                      aria-label={`En juego: ${titulo}`}
+                      className={buttonVariants({ variant: "tinted", size: "sm", className: "ml-1" })}
+                    >
+                      En juego
+                    </Link>
+                  ) : (
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      // Se enciende con su fila: ocho iguales hacían una columna.
+                      className="group-focus-within/fila:border-primary-line group-focus-within/fila:text-primary group-hover/fila:border-primary-line group-hover/fila:text-primary ml-1"
+                      aria-label={`Abrir oportunidad: ${titulo}`}
+                      disabled={abriendo}
+                      onClick={() => abrir(fila)}
+                    >
+                      Abrir oportunidad
+                    </Button>
+                  )}
                 </>
               }
             >

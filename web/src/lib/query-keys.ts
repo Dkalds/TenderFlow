@@ -296,6 +296,11 @@ export const watchlistKeys = {
   combinados: ["watchlist-combined"] as const,
   combined: (organizationId: OrganizacionDeClave, ruleIds: string) =>
     ["watchlist-combined", organizationId, ruleIds] as const,
+  /** Lo que se entiende de una frase y lo que traería hoy, sin guardar nada. */
+  previaDeFrase: (organizationId: OrganizacionDeClave, frase: string) =>
+    ["watchlist-previa", organizationId, frase] as const,
+  /** Contratos de tus reglas que vencen: cuelga de las reglas, y se refresca con ellas. */
+  vencimientos: (organizationId: OrganizacionDeClave) => ["watchlist-rules", organizationId, "vencimientos"] as const,
   /** Empresas seguidas (`GET /competitive/watchlist`). */
   empresas: ["watchlist-empresas"] as const,
 };

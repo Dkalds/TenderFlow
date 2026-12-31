@@ -12,6 +12,10 @@ import type { ApiRule, RuleBody } from "./watchlist-rule-types";
 /** Raíz de los endpoints de reglas (sesión por cookie, como el resto del dash). */
 export const RULES_KEY = "/api/v1/watchlist/rules";
 
+/** `sugeridas` son reglas sin guardar: aún no tienen id. */
+export type ReglasDeLaOrganizacion = { items?: ApiRule[]; sugeridas?: ApiRule[] };
+const SIN_REGLAS: ApiRule[] = [];
+
 export function useEquipoRegla(ruleId: number, organizationId: number) {
   const qc = useQueryClient();
   const org = useOrganizations().data?.find((o) => o.id === organizationId);
@@ -35,19 +39,21 @@ export function useEquipoRegla(ruleId: number, organizationId: number) {
  */
 export function useReglasDeLaOrganizacion() {
   const organizationId = useActiveOrganizationId();
-  const reglas = useQuery<ApiRule[]>({
+  // En caché, la respuesta entera: el onboarding lee la misma clave.
+  const reglas = useQuery<ReglasDeLaOrganizacion>({
     queryKey: watchlistKeys.reglasDe(organizationId),
-    queryFn: async () => {
-      const data = await fetchWithAuth<{ items?: ApiRule[] }>(conOrganizacion(RULES_KEY, organizationId));
-      return data.items ?? [];
-    },
+    queryFn: () => fetchWithAuth(conOrganizacion(RULES_KEY, organizationId)),
     enabled: organizacionResuelta(organizationId),
-    // La lista pinta el fallo en línea (`PanelError`): sin toast encima.
+    // La pantalla pinta el fallo en línea (`PanelError`): sin toast encima.
     meta: META_ERROR_EN_LINEA,
   });
   return {
     organizationId,
     reglas,
+    /** Sin definir mientras no se sabe cuáles hay. */
+    items: reglas.data && (reglas.data.items ?? SIN_REGLAS),
+    /** Lo que el ámbito de la organización pide vigilar y ninguna regla cubre. */
+    sugeridas: reglas.data?.sugeridas ?? SIN_REGLAS,
     /** El cuerpo de un alta o una edición, en la organización activa. */
     enLaOrganizacion: (body: RuleBody) => ({ ...body, organization_id: organizationId ?? undefined }),
   };

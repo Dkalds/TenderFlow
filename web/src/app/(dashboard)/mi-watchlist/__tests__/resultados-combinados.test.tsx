@@ -67,6 +67,21 @@ describe("ResultadosCombinados", () => {
   it("con alguna regla caída avisa de que la lista es parcial", () => {
     pintar({ combined: [], sinRespuesta: 2 });
     expect(screen.getByText(/2 de tus reglas no respondieron/)).toBeInTheDocument();
+    // Vacía y a medias no es un cero: no se sabe qué traen las que faltan.
+    expect(screen.getByRole("heading", { name: "Resultados de tus reglas" })).toBeInTheDocument();
+    expect(screen.queryByText(/Ninguna licitación abierta coincide/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  });
+
+  it("recortada no dice que esas sean todas", () => {
+    pintar({ combined: [resultado("A"), resultado("B")], recortada: true });
+    expect(screen.getByRole("heading", { name: "Las 2 más recientes de tus reglas" })).toBeInTheDocument();
+  });
+
+  it("una regla a solas y vacía habla de ella, no de las demás", () => {
+    pintar({ combined: [], soloDe: "Nube" });
+    expect(screen.getByRole("heading", { name: "Nube: 0 abiertas" })).toBeInTheDocument();
+    expect(screen.getByText("Esta regla no trae ninguna licitación abierta")).toBeInTheDocument();
   });
 
   it("si ya se descartó todo lo dice, en vez de pedir que se aflojen las reglas", () => {
@@ -84,8 +99,9 @@ describe("ResultadosCombinados", () => {
       ],
     });
     expect(titulos()).toEqual(["Expediente cerca", "Expediente lejos", "Expediente sin-fecha"]);
-    expect(screen.getByText("2 d para cierre")).toBeInTheDocument();
-    expect(screen.getByText("Sin fecha límite")).toBeInTheDocument();
+    const [cerca, , sinFecha] = screen.getAllByRole("listitem");
+    expect(cerca).toHaveTextContent("3feb");
+    expect(sinFecha).toHaveTextContent("Sin fecha límite");
     expect(screen.getByRole("link", { name: "Revisarlas en el Radar" })).toHaveAttribute("href", "/radar?alertas=1");
 
     fireEvent.click(screen.getByRole("button", { name: "Más recientes" }));
@@ -106,7 +122,20 @@ describe("ResultadosCombinados", () => {
     // En su propia línea: detrás del órgano, el recorte se la podía comer.
     expect(within(nueva).getByText("Reglas: SAP en Madrid, Infraestructura, cloud y redes")).toBeInTheDocument();
     expect(within(vieja).queryByText("Nueva")).toBeNull();
-    expect(screen.getByText("2 abiertas · 1 nueva · 1 descartada")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 abiertas en tus reglas" })).toBeInTheDocument();
+    expect(screen.getByText("1 nueva · 1 descartada")).toBeInTheDocument();
+  });
+
+  it("con una regla a solas lleva su nombre, y no lo repite en cada fila", () => {
+    pintar({ reglas: REGLAS, soloDe: "SAP en Madrid", combined: [resultado("a")] });
+    expect(screen.getByRole("heading", { name: "SAP en Madrid: 1 abierta" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Regla:/)).toBeNull();
+  });
+
+  it("lo que ya es oportunidad lleva a ella, en vez de abrirla otra vez", () => {
+    pintar({ combined: [resultado("a")], enJuego: new Map([["a", 7]]) });
+    expect(screen.getByRole("link", { name: "En juego: Expediente a" })).toHaveAttribute("href", "/oportunidades/7");
+    expect(screen.queryByRole("button", { name: /Abrir oportunidad/ })).toBeNull();
   });
 
   it("el motivo solo sale cuando dice algo de la fila: la banda, no los criterios de la regla", () => {
@@ -140,9 +169,9 @@ describe("ResultadosCombinados", () => {
     expect(abrir).toHaveBeenCalledWith(fila);
   });
 
-  it("enseña quince y despliega el resto", () => {
+  it("enseña ocho y despliega el resto", () => {
     pintar({ combined: Array.from({ length: 20 }, (_, i) => resultado(String(i))) });
-    expect(screen.getAllByRole("listitem")).toHaveLength(15);
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
     fireEvent.click(screen.getByRole("button", { name: "Ver las 20" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(20);
   });

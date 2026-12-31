@@ -4,35 +4,20 @@
  * Una licitación en las listas de Mi Watchlist: la misma fila para lo que trae
  * una regla y para lo marcado a mano.
  *
- * Desde `lg` los datos van en columnas que casan entre filas. Más estrecha, son
- * una línea encima del título y otra debajo, no una por dato: apilados, cabían
- * dos favoritos por pantalla.
+ * Desde `lg` los datos van en columnas que casan entre filas. Más estrecha, el
+ * importe y las acciones pasan a una línea debajo.
  *
- * El plazo es lo que decide si hay algo que hacer, así que abre la fila, con el
- * mismo chip que la Agenda; la fecha, debajo.
+ * El plazo es lo que decide si hay algo que hacer, así que abre la fila, con la
+ * misma loseta que las oportunidades.
  */
 
 import type { ReactNode } from "react";
-import { FORMA_CHIP_PLAZO } from "@/app/(dashboard)/mi-pipeline/_components/agenda/agenda-meta";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
-import { type BandaPlazo, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { LosetaFecha } from "@/components/pursuits/pursuit-piezas";
+import { plazoEnFrase, plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { estaCerrada } from "@/lib/estados";
-import { cn, formatCurrency, formatDate } from "@/lib/utils";
-
-/** Rojo y ámbar solo en la última semana: con toda la rampa, la columna entera iba de color. */
-const CHIP_PLAZO: Record<BandaPlazo, string> = {
-  critico: "bg-destructive/10 text-destructive",
-  alto: "bg-warning/10 text-warning",
-  medio: "bg-secondary text-foreground/80",
-  holgado: "bg-secondary text-foreground/80",
-  pasado: "bg-muted-foreground/10 text-muted-foreground",
-};
-
-function plazoCorto(dias: number): string {
-  if (dias < 0) return "vencida";
-  return dias === 0 ? "hoy" : `${dias} d`;
-}
+import { formatCurrency } from "@/lib/utils";
 
 export interface LicitacionDeFila {
   id_externo: string;
@@ -51,25 +36,15 @@ export function FilaLicitacion({
   licitacion: LicitacionDeFila;
   /** Bajo el importe: la chapa del estado. */
   estado?: ReactNode;
-  acciones: ReactNode;
+  acciones?: ReactNode;
   /** Bajo el título: órgano, etiquetas, nota… */
   children?: ReactNode;
 }) {
-  const visual = plazoVisual(licitacion.fecha_limite);
-  // Anulada o adjudicada antes de plazo: queda la fecha, no una cuenta atrás.
-  const sinCuenta = visual !== null && visual.dias >= 0 && estaCerrada(licitacion.estado);
-  const plazo = sinCuenta ? null : visual;
+  const plazo = plazoVisual(licitacion.fecha_limite);
+  const vencida = plazo !== null && plazo.dias < 0;
   return (
-    <li className="group/fila flex flex-col gap-2 px-4 py-3 lg:flex-row lg:items-start lg:gap-4">
-      <div className="tf-tnum text-tf-micro text-muted-foreground flex items-center gap-2 lg:w-[88px] lg:flex-none lg:flex-col lg:items-start lg:gap-1">
-        {plazo && (
-          <span className={cn(FORMA_CHIP_PLAZO, CHIP_PLAZO[plazo.banda])}>
-            <span aria-hidden="true">{plazoCorto(plazo.dias)}</span>
-            <span className="sr-only">{plazo.texto}</span>
-          </span>
-        )}
-        <span>{visual ? formatDate(licitacion.fecha_limite) : "Sin fecha límite"}</span>
-      </div>
+    <li className="group/fila flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 lg:flex-nowrap">
+      <LosetaFecha fecha={licitacion.fecha_limite} cerrada={vencida || estaCerrada(licitacion.estado)} />
       <div className="min-w-0 flex-1">
         <EnlaceFicha
           idExterno={licitacion.id_externo}
@@ -79,10 +54,17 @@ export function FilaLicitacion({
         </EnlaceFicha>
         {children}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:contents">
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:contents">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 lg:w-28 lg:flex-none lg:flex-col lg:items-end">
           {licitacion.importe != null && (
             <span className="tf-tnum text-tf-body font-semibold">{formatCurrency(licitacion.importe)}</span>
+          )}
+          {/* La loseta ya lo dice al lector de pantalla; a la vista solo da el día y el mes, sin el año.
+              Una adjudicada dentro de plazo ya no cierra: lo dice su estado. */}
+          {plazo && (vencida || !estaCerrada(licitacion.estado)) && (
+            <span aria-hidden="true" className="tf-tnum text-tf-meta text-muted-foreground">
+              {plazo.banda === "pasado" && !vencida ? "Venció hoy" : plazoEnFrase(plazo.dias)}
+            </span>
           )}
           {estado}
         </div>
