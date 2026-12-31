@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+import zlib
 from datetime import date
 
 import pytest
@@ -9,6 +11,7 @@ import pytest
 from services import lectura_certificado
 from services.lectura_certificado import leer_certificado, leer_pdf
 from services.pdf_tabular import construir_pdf_tabular
+from shared.texto_pdf import MAX_CARACTERES_POR_PAGINA, primeras_paginas
 
 _AEAT = """Agencia Estatal de Administración Tributaria
 CERTIFICADO: Se encuentra al corriente de sus obligaciones tributarias.
@@ -255,6 +258,35 @@ def test_un_rotulo_repetido_miles_de_veces_no_se_recorre_entero():
 def test_un_fichero_que_no_se_puede_leer_no_inventa_nada():
     lectura = leer_pdf(b"%PDF-1.7 roto")
     assert (lectura.tipo, lectura.nombre, lectura.vigente_hasta) == (None, None, None)
+
+
+def _pdf(contenido: bytes) -> bytes:
+    """Una página con ese dibujo. Sin tabla de referencias: PDFium la reconstruye."""
+    dibujo = zlib.compress(contenido)
+    objetos = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Filter/FlateDecode/Length %d>>stream\n%s\nendstream" % (len(dibujo), dibujo),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    cuerpo = b"".join(b"%d 0 obj%s\nendobj\n" % (n, o) for n, o in enumerate(objetos, start=1))
+    return b"%PDF-1.4\n" + cuerpo + b"trailer<</Size 6/Root 1 0 R>>\n%%EOF"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="RLIMIT_AS")
+def test_un_pdf_que_pide_demasiada_memoria_no_se_lee():
+    texto = b"BT /F1 8 Tf 10 10 Td %sET"
+    linea = b"(ISO 9001) Tj "
+    assert leer_pdf(_pdf(texto % linea)).nombre == "ISO 9001"
+    assert leer_pdf(_pdf(texto % (linea * 100_000))).nombre is None
+
+
+def test_de_cada_pagina_se_lee_lo_que_cabe_en_una_pagina():
+    lineas = b"".join(b"1 0 0 1 9 %d Tm (Certificado ISO 9001) Tj " % n for n in range(9, 789, 9))
+    (pagina,) = primeras_paginas(_pdf(b"BT /F1 8 Tf %sET" % (lineas * 20)))
+    assert len(pagina) == MAX_CARACTERES_POR_PAGINA
 
 
 def test_lee_un_pdf_de_verdad():

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import io
 import os
-import sys
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -43,6 +42,7 @@ from scraper._document_extractors import (
     _ruta_segura,
 )
 from scraper._pdf import _extract_pdf_pages_local, faltan_paginas
+from shared.memoria import acotar_memoria
 
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
@@ -170,19 +170,6 @@ def por_piezas(funcion: Callable[..., object], argumentos: tuple[object, ...]) -
         yield resultado
 
 
-def _acotar_memoria() -> None:
-    """Lo que pase del tope falla en este proceso, no en el contenedor."""
-    # OpenBLAS (``openpyxl`` importa ``numpy``) reserva memoria por cada núcleo.
-    os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    if sys.platform == "win32":
-        return
-    import resource
-
-    _, duro = resource.getrlimit(resource.RLIMIT_AS)
-    tope = MAX_MEMORIA_BYTES if duro == resource.RLIM_INFINITY else min(MAX_MEMORIA_BYTES, duro)
-    resource.setrlimit(resource.RLIMIT_AS, (tope, tope))
-
-
 def proceso_de_lectura(
     funcion: Callable[..., object],
     argumentos: tuple[object, ...],
@@ -195,7 +182,9 @@ def proceso_de_lectura(
     sin comprometer al worker que procesa el lote completo.
     """
     try:
-        _acotar_memoria()
+        # OpenBLAS (``openpyxl`` importa ``numpy``) reserva memoria por cada núcleo.
+        os.environ["OPENBLAS_NUM_THREADS"] = "1"
+        acotar_memoria(MAX_MEMORIA_BYTES)
         for pieza in por_piezas(funcion, argumentos):
             conexion.send(("ok", pieza))
         conexion.send(("fin", None))
