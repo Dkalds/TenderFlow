@@ -39,6 +39,7 @@ from db.sql_fragments import (
 from observability.logging import get_logger
 from shared.dates import instante_utc as _instante
 from shared.estados import ESTADOS_CERRADOS, abierta_sql
+from shared.sistema_contratacion import BASADOS
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -544,6 +545,8 @@ class ConvocatoriaPscp(TypedDict):
     id_externo: str
     url: str | None
     condiciones_al_dia: bool
+    #: Contrato basado que aún no dice de qué marco cuelga.
+    falta_marco: bool
 
 
 class ConvocatoriaAndalucia(TypedDict):
@@ -1451,7 +1454,8 @@ class DocumentosRepository:
         ``condiciones_al_dia`` dice si sus criterios, solvencia o garantía, que
         salen de la misma ficha, se leyeron después del último cambio en origen.
         De un expediente cerrado basta con que estén: lo que cambia es su fase,
-        no lo que pedía el anuncio.
+        no lo que pedía el anuncio. ``falta_marco``, que es un contrato basado sin
+        ``marco_ref``, que también sale de ahí: cuenta como una cosa más que falta.
 
         Vigentes (``PUB`` con plazo, :func:`_vigente_sql`): las que no tienen
         documentos o no tienen las condiciones al día y, de las demás, las
@@ -1516,7 +1520,7 @@ class DocumentosRepository:
         )
         with connect_read() as c:
             cur = c.execute(
-                "SELECT l.id_externo, l.url, l.condiciones_al_dia FROM ("
+                "SELECT l.id_externo, l.url, l.condiciones_al_dia, l.falta_marco FROM ("
                 "  SELECT l.id_externo, l.url, l.fecha_pub_d, l.fecha_actualizacion_fuente, "
                 f"  {_plazo_cerca_sql(8)} AS cerca, "
                 f"  {_toca_comprobar_sql('l.documentos_comprobado_at')} AS toca, "
@@ -1524,16 +1528,18 @@ class DocumentosRepository:
                 f"  {reciente} AS reciente, "
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
                 "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos, "
-                f"  ({al_dia}) AS condiciones_al_dia "
+                f"  ({al_dia}) AS condiciones_al_dia, "
+                "  COALESCE(l.sistema_contratacion = ANY(%s) AND l.marco_ref IS NULL, FALSE) "
+                "    AS falta_marco "
                 "  FROM licitaciones l "
                 # Sin COALESCE, `NULL NOT IN (…)` dejaría fuera una fila sin estado.
                 "  WHERE l.fuente = 'pscp' AND COALESCE(l.estado, '') NOT IN ('AGR', 'PRE', 'CPM') "
                 f"  AND {universo_producto_sql('l')}"
                 ") l "
                 "WHERE l.toca AND ((l.vigente AND (l.sin_documentos OR NOT l.condiciones_al_dia OR l.cerca "
-                "    OR l.fecha_pub_d >= current_date - %s::int)) "
+                "    OR l.falta_marco OR l.fecha_pub_d >= current_date - %s::int)) "
                 "OR (NOT l.vigente AND l.reciente "
-                "    AND (l.sin_documentos OR NOT l.condiciones_al_dia) "
+                "    AND (l.sin_documentos OR NOT l.condiciones_al_dia OR l.falta_marco) "
                 "    AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
                 "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed'))) "
                 "ORDER BY l.vigente DESC, (l.vigente AND l.cerca) DESC NULLS LAST, "
@@ -1542,7 +1548,12 @@ class DocumentosRepository:
                 "l.id_externo "
                 "LIMIT %s",
                 # Hasta 50.000: el barrido lee el atraso entero en una sola lista.
-                (*desde, max(0, int(dias_refresco)), max(1, min(int(limit), 50_000))),
+                (
+                    *desde,
+                    list(BASADOS),
+                    max(0, int(dias_refresco)),
+                    max(1, min(int(limit), 50_000)),
+                ),
             )
             return typed_rows(ConvocatoriaPscp, rows_to_dicts(cur))
 

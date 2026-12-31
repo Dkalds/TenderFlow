@@ -241,6 +241,9 @@ PLACSP y TED (`CondicionesOficiales.fuente = "pscp"`).
 - **La adjudicación lleva su lote** (`numero_lot` de su fila) desde el 2026-12-30,
   así que la oportunidad abierta sobre un lote ve que se adjudicó. Las anteriores lo
   reciben con `relectura-pscp`: el 2026-12-31 lo tenían 2 de 88.796.
+- **El marco de un contrato basado** (`marco_ref`) sale de la misma ficha, en la fase
+  que esté. Si sus lotes citan marcos distintos, queda vacío. El dataset dice que es un
+  basado, pero no de cuál.
 - **El importe de un lote** es su presupuesto de licitación sin IVA. Los textos se
   guardan en catalán, como los publica el órgano.
 - **El atraso** (expedientes cerrados antes de esa fecha) lo leen dos pases:

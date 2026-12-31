@@ -14,6 +14,7 @@ Los tests unitarios doblan red y BD; los ``test_integration_*`` van contra Postg
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -28,6 +29,8 @@ from db.database import connect, connect_read
 from db.repositories import dedupe as dedupe_repo
 from db.repositories.documentos import DocumentosRepository
 from db.upsert import (
+    CondicionesCodice,
+    CondicionesDeAviso,
     DocumentoReferencia,
     Licitacion,
     UpsertResult,
@@ -1040,6 +1043,45 @@ def test_completar_pscp_guarda_las_condiciones_que_no_estan_al_dia(
     assert (resumen.candidatas, resumen.con_condiciones) == (1, len(escritas))
 
 
+_SIN_MARCO = {"expedientIdReferencia": None, "codiExpedientReferencia": None}
+_MARCO = {
+    "expedientIdReferencia": "A99FF7CE-d6e4-4908-b23e-5b56c64b29c8",
+    "codiExpedientReferencia": "1431-0003/2025",
+}
+_OTRO_MARCO = {**_MARCO, "codiExpedientReferencia": "21/25"}
+_MARCO_REF = "pscp:a99ff7ce-d6e4-4908-b23e-5b56c64b29c8:1431-0003/2025"
+
+
+@pytest.mark.parametrize(
+    ("basicas", "lotes", "falta", "escritos"),
+    [
+        (_MARCO, [_SIN_MARCO], True, [_MARCO_REF]),
+        (_SIN_MARCO, [_MARCO, _MARCO], True, [_MARCO_REF]),
+        (_SIN_MARCO, [_MARCO, _OTRO_MARCO], True, []),
+        (_SIN_MARCO, [_SIN_MARCO], True, []),
+        # Ya lo tiene, o no es un contrato basado.
+        (_MARCO, [], False, []),
+    ],
+)
+def test_completar_pscp_guarda_el_marco_de_un_basado_sin_anuncio(
+    repo_falso, monkeypatch, basicas, lotes, falta, escritos
+):
+    """El marco va en la fase que enlaza la ficha, aquí la formalización."""
+    repo_falso({"id_externo": "pscp:A", "url": _FICHA_PSCP, "falta_marco": falta})
+    guardadas: list[Any] = []
+    monkeypatch.setattr(dp, "guardar_condiciones_de_avisos", guardadas.extend)
+    monkeypatch.setattr("db.cache_signal.signal_cache_invalidation", lambda: None)
+    publicacion = {"dadesBasiquesPublicacio": basicas, "dadesPublicacioLot": lotes}
+
+    _completar_pscp(
+        obtener=_Portal(
+            json.dumps({"fase": 1000043, "dades": {"publicacio": publicacion}}).encode()
+        )
+    )
+
+    assert [a.marco_ref for a in guardadas] == escritos
+
+
 def test_si_fallan_las_condiciones_los_documentos_se_escriben_igual(repo_falso, monkeypatch):
     repo = repo_falso({"id_externo": _PSCP_1428, "url": _FICHA_PSCP})
     guardar = _Portal(RuntimeError("caída"))
@@ -2030,6 +2072,39 @@ def test_integration_pscp_relee_lo_que_no_tiene_condiciones_al_dia(db) -> None:
         "pscp:SIN-CONDICIONES": False,
         "pscp:CAMBIADA": False,
     }
+
+
+def test_integration_pscp_relee_el_basado_hasta_saber_su_marco(db) -> None:
+    ref = "pscp:a99ff7ce:1431-0003/2025"
+    basado = {**_TIC, "estado": "RES", **_cambio(-1), "sistema_contratacion": "basado_marco"}
+    with connect() as c:
+        _insertar(c, "pscp:BASADO", **basado)
+        _insertar(c, "pscp:NINGUNO", **{**basado, "sistema_contratacion": "ninguno"})
+        for id_externo in ("pscp:BASADO", "pscp:NINGUNO"):
+            _documento(c, id_externo)
+            _condicion(c, id_externo)
+    repo = DocumentosRepository()
+    assert [(f["id_externo"], f["falta_marco"]) for f in repo.pscp_para_documentos()] == [
+        ("pscp:BASADO", True)
+    ]
+
+    aviso = CondicionesDeAviso("pscp:BASADO", CondicionesCodice(), marco_ref=ref)
+    guardar_condiciones_de_avisos([aviso])
+    assert repo.pscp_para_documentos() == []
+
+    # Ni otra lectura de la ficha ni la del dataset, que no lo traen, lo borran.
+    guardar_condiciones_de_avisos([replace(aviso, marco_ref=None)])
+    upsert_licitaciones_with_history(
+        [Licitacion(id_externo="pscp:BASADO", titulo="Suport", estado="RES", fuente="pscp")],
+        source="pscp",
+    )
+    with connect() as c:
+        guardado = c.execute(
+            "SELECT marco_ref, (SELECT count(*) FROM licitacion_solvencia k "
+            "WHERE k.licitacion_id = l.id_externo) FROM licitaciones l "
+            "WHERE id_externo = 'pscp:BASADO'"
+        ).fetchone()
+    assert tuple(guardado) == (ref, 1)
 
 
 def test_integration_pscp_lee_antes_lo_que_no_tiene_condiciones(db) -> None:

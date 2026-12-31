@@ -85,7 +85,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from itertools import groupby
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
@@ -99,9 +99,14 @@ from db.repositories.documentos import (
     DocumentoPendiente,
     Origen,
 )
-from db.upsert import CondicionesDeAviso, DocumentoReferencia, guardar_condiciones_de_avisos
+from db.upsert import (
+    CondicionesCodice,
+    CondicionesDeAviso,
+    DocumentoReferencia,
+    guardar_condiciones_de_avisos,
+)
 from observability import get_logger
-from scraper.pscp_anuncio import leer_anuncio
+from scraper.pscp_anuncio import leer_anuncio, marco_referenciado
 from shared.outbound_http import pinned_https_request
 
 if TYPE_CHECKING:
@@ -262,6 +267,8 @@ class DetallePscp:
     #: ``dades.publicacio`` del anuncio de licitación, de donde salen los criterios,
     #: la solvencia, la garantía y los lotes (``scraper.pscp_anuncio.leer_anuncio``).
     anuncio: dict[str, object] = field(default_factory=dict)
+    #: ``id_externo`` del marco del que cuelga, si es un contrato basado que lo cita.
+    marco_ref: str | None = None
 
 
 def url_api_pscp(url_ficha: str | None) -> str | None:
@@ -461,6 +468,10 @@ def documentos_de_pscp(
     pedir = obtener or (lambda url: _obtener(url, host=_HOST_PSCP))
     datos = json.loads(pedir(api))
     detalle = parse_detalle_pscp(datos)
+    # De la fase que enlaza la ficha: muchos basados no tienen anuncio.
+    dades = datos.get("dades") if isinstance(datos, dict) else None
+    publicacion = dades.get("publicacio") if isinstance(dades, dict) else None
+    marco_ref = marco_referenciado(publicacion) if isinstance(publicacion, dict) else None
     for url in _urls_del_anunci_pscp(api, datos):
         del_anunci = parse_detalle_pscp(json.loads(pedir(url)))
         detalle = DetallePscp(
@@ -468,7 +479,7 @@ def documentos_de_pscp(
             anuncios_ted=list(dict.fromkeys(detalle.anuncios_ted + del_anunci.anuncios_ted)),
             anuncio=del_anunci.anuncio,
         )
-    return detalle
+    return replace(detalle, marco_ref=marco_ref)
 
 
 # ── Andalucía ────────────────────────────────────────────────────────────────
@@ -1140,8 +1151,12 @@ def completar_documentos_pscp(
                 familias = aviso.condiciones
                 if familias.criterios or familias.garantias or familias.solvencia or aviso.lotes:
                     leidas.append(aviso)
-            if len(leidas) >= _LOTE_UPSERT_DOCS:
-                _volcar_condiciones(leidas, resumen)
+        if detalle.marco_ref and fila.get("falta_marco"):
+            leidas.append(
+                CondicionesDeAviso(id_externo, CondicionesCodice(), marco_ref=detalle.marco_ref)
+            )
+        if len(leidas) >= _LOTE_UPSERT_DOCS:
+            _volcar_condiciones(leidas, resumen)
         if detalle.documentos:
             try:
                 # Leída sin error, es la lista entera del anuncio: lo que ya no trae
