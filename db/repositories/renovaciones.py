@@ -445,9 +445,10 @@ def totales_ventana(
         return typed_rows(TotalesVentanaFila, rows_to_dicts(c.execute(sql, params)))
 
 
-# ── Avisos por segmento ───────────────────────────────────────────────────
-# Los lee `services/avisos_renovacion_segmento.py` una vez al día: la ventana
-# entera en una consulta y, aparte, qué regla casa con qué contratos.
+# ── Vencimientos por segmento ─────────────────────────────────────────────
+# La ventana entera en una consulta y, aparte, qué regla casa con qué contratos.
+# La piden `services/avisos_renovacion_segmento.py`, una vez al día, y
+# `services/vencimientos_de_reglas.py`, que la guarda precalculada.
 
 
 class VencimientoVentana(TypedDict):
@@ -462,13 +463,17 @@ class VencimientoVentana(TypedDict):
     fecha_fin_origen: str
 
 
-def vencimientos_de_la_ventana(*, months_ahead: int) -> list[VencimientoVentana]:
+def vencimientos_de_la_ventana(
+    *, months_ahead: int, licitacion_ids: Sequence[str] | None = None
+) -> list[VencimientoVentana]:
     """**Todos** los contratos que vencen en la ventana, sin tope ni paginación.
 
     Es el mismo conjunto que :func:`totales_ventana` cuenta: lo que enseña
     el producto con de qué calcular la fecha, unos 7.200 contratos a un año
     (2026-12-31). El ``LIMIT`` del listado dejaría sin aviso a los últimos.
+    Con ``licitacion_ids``, los de esa lista.
     """
+    suyos = "" if licitacion_ids is None else "AND a.licitacion_id = ANY(%s)"
     sql = f"""
         SELECT a.licitacion_id,
                l.titulo,
@@ -480,12 +485,14 @@ def vencimientos_de_la_ventana(*, months_ahead: int) -> list[VencimientoVentana]
         FROM adjudicaciones a
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-        WHERE {_ventana_sql()}
+        WHERE {_ventana_sql()} {suyos}
         ORDER BY fecha_fin, a.licitacion_id, a.id
     """
-    meses = max(1, min(int(months_ahead), HORIZONTE_RENOVACIONES_MAX_MESES))
+    params: list[object] = [max(1, min(int(months_ahead), HORIZONTE_RENOVACIONES_MAX_MESES))]
+    if licitacion_ids is not None:
+        params.append(list(licitacion_ids))
     with connect_read() as c:
-        return typed_rows(VencimientoVentana, rows_to_dicts(c.execute(sql, [meses])))
+        return typed_rows(VencimientoVentana, rows_to_dicts(c.execute(sql, params)))
 
 
 def casan_con_segmentos(

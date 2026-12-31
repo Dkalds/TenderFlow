@@ -1,0 +1,146 @@
+"""De una frase a una regla de seguimiento: «SAP en Cataluña de más de 100K».
+
+Lee la frase el intérprete del Investigador (``services.investigador.consulta``),
+el mismo que decide qué trae una búsqueda. Lo que añade una regla es la
+tecnología: si la frase nombra una del catálogo se vigila la etiqueta, que casa
+con más anuncios que la palabra, y sale del texto.
+
+Función pura, sin modelo y sin red.
+"""
+
+from __future__ import annotations
+
+import itertools
+import re
+from datetime import date
+
+from pydantic import BaseModel
+
+from config.keywords import TECH_CATEGORIAS, TECH_LABEL_TIPO
+from db.terminos_busqueda import plegar, terminos_de
+from services.investigador.consulta import interpretar
+from services.watchlist_rules import WatchlistRule
+from shared.geo import PROVINCIAS
+
+
+class ReglaDeFrase(BaseModel):
+    """Lo que se entendió, y lo que la frase decía y una regla no sabe guardar."""
+
+    #: ``None`` si no quedó ningún criterio: una regla así avisaría de todo.
+    regla: WatchlistRule | None
+    sin_guardar: list[str]
+
+
+#: Con qué palabras se nombra cada tecnología, plegadas.
+_NOMBRES: dict[str, tuple[str, ...]] = {
+    codigo: (codigo.lower(),)
+    if TECH_LABEL_TIPO[codigo] == "fabricante"
+    else tuple(plegar(t) for t in terminos_de(nombre.split("(")[0]).palabras)
+    for codigo, nombre in TECH_CATEGORIAS.items()
+}
+
+
+#: Nombres de más de una palabra: «salvo Castilla y León» no descarta solo Castilla.
+_COMPUESTOS = sorted(
+    {r"\s+(?:de\s+)?".join(n) for n in _NOMBRES.values() if len(n) > 1}
+    | {plegar(n) for p, d in PROVINCIAS.items() for n in (p, d.ccaa) if " " in n},
+    key=len,
+    reverse=True,
+)
+_UNO = rf"(?:(?:el|la|los|las|de|del|en)\s+)*(?:{'|'.join(_COMPUESTOS)}|[^\s,;.]+)"
+#: Lo que la frase descarta: «sin Oracle ni Salesforce», «excepto Madrid».
+_EXCLUSION_RE = re.compile(
+    r"(?<![a-z0-9])(?:sin(?!\s+(?:adjudicar|publicidad)\b)|excepto|salvo)\s+"
+    rf"{_UNO}(?:\s+ni\s+{_UNO})*"
+)
+#: Lo que hace de dos tecnologías una alternativa.
+_O = r"\s*(?:(?:,|/|\b[yeou]\b)\s*)+(?:de\s+)?"
+
+
+def _tecnologias(frase: str, terminos: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """``(códigos, términos que quedan)``.
+
+    Varias tecnologías de una regla son una alternativa («SAP y Salesforce»), así
+    que un fabricante y una categoría juntos no se suman: «desarrollo Salesforce»
+    es Salesforce con la palabra «desarrollo», no lo uno o lo otro. Y dos que la
+    frase no une con «y», «o» o una coma («SAP con Salesforce») se quedan como
+    palabras, que se piden todas: como alternativa avisarían de más.
+    """
+    plegados = tuple(plegar(t) for t in terminos)
+    sitios = {
+        codigo: i
+        for codigo, nombre in _NOMBRES.items()
+        for i in range(len(terminos))
+        if plegados[i : i + len(nombre)] == nombre
+    }
+    fabricantes = [c for c in sitios if TECH_LABEL_TIPO[c] == "fabricante"]
+    codigos = sorted(fabricantes or sitios, key=sitios.__getitem__)
+    enlazadas = all(
+        re.search(rf"{re.escape(_NOMBRES[a][-1])}{_O}{re.escape(_NOMBRES[b][0])}", plegar(frase))
+        for a, b in itertools.pairwise(codigos)
+    )
+    if not enlazadas:
+        return [], list(terminos)
+    usados = {i for c in codigos for i in range(sitios[c], sitios[c] + len(_NOMBRES[c]))}
+    return codigos, [t for i, t in enumerate(terminos) if i not in usados]
+
+
+def regla_de_frase(frase: str, *, hoy: date | None = None) -> ReglaDeFrase:
+    """La regla que vigila lo que dice ``frase``.
+
+    Las fechas de publicación y «sin adjudicar» se entienden y no se guardan ni se
+    avisan: una regla ya mira solo lo que se publica desde que existe y no se ha
+    adjudicado.
+    """
+    q = interpretar(frase, hoy=hoy)
+    codigos: list[str] = []
+    terminos: list[str] = []
+    sin_guardar: list[str] = []
+    if not q.con_operadores:
+        # Antes de leerla: «salvo en Sevilla» sería una regla de Sevilla.
+        sin_guardar += _EXCLUSION_RE.findall(plegar(frase))
+        pedida = _EXCLUSION_RE.sub(" ", plegar(frase)) if sin_guardar else frase
+        q = interpretar(pedida, hoy=hoy)
+        codigos, quedan = _tecnologias(pedida, q.terminos)
+        # Los dos enlaces que el intérprete deja como palabras.
+        terminos = [t for t in quedan if t not in {"y/o", "e"}]
+    if q.cierre_desde or q.cierre_hasta:
+        # «Esta semana» sería una fecha fija: pasada, la regla no avisaría nunca más.
+        sin_guardar.append("la fecha de cierre")
+    provincias = list(q.provincia)
+    # «Sevilla, Andalucía» es Sevilla.
+    ccaas = [c for c in q.ccaa if c not in {PROVINCIAS[p].ccaa for p in provincias}]
+    if ccaas and provincias:
+        # En una regla se exigen las dos a la vez; en la frase son una alternativa.
+        sin_guardar.append(" o ".join([*ccaas, *provincias]))
+        ccaas, provincias = [], []
+    if len(q.organo) > 1:
+        sin_guardar.append(" o ".join(q.organo))
+    if len(q.procedimiento) > 1:
+        sin_guardar.append("varios procedimientos")
+
+    def uno(valores: tuple[str, ...]) -> str | None:
+        return valores[0] if len(valores) == 1 else None
+
+    criterios: dict[str, object] = {
+        "keyword": (q.texto if q.con_operadores else " ".join(terminos)) or None,
+        # Uno solo va en su campo, que es el que sabe editar el formulario.
+        "tecnologia": codigos[0] if len(codigos) == 1 else None,
+        "tecnologias": codigos if len(codigos) > 1 else [],
+        "ccaa": ccaas[0] if len(ccaas) == 1 else None,
+        "ccaas": ccaas if len(ccaas) > 1 else [],
+        "provincia": provincias[0] if len(provincias) == 1 else None,
+        "provincias": provincias if len(provincias) > 1 else [],
+        "min_importe": q.importe_min,
+        "max_importe": q.importe_max,
+        "procedimiento": uno(q.procedimiento),
+        "organo": uno(q.organo),
+    }
+    hay = any(v not in (None, []) for v in criterios.values())
+    if q.en_plazo:
+        # Después de ``hay``: «licitaciones abiertas» son todas. Sin esto entran
+        # también las que no publican fecha límite.
+        criterios["plazo_min_dias"] = 0
+    return ReglaDeFrase(
+        regla=WatchlistRule.model_validate(criterios) if hay else None, sin_guardar=sin_guardar
+    )

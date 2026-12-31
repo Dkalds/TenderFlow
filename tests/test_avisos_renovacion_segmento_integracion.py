@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -17,10 +18,14 @@ from db.repositories.renovaciones import (
     totales_ventana,
     vencimientos_de_la_ventana,
 )
+from scheduler.kpi_precompute import run_kpi_precompute
 from services import avisos_renovacion_segmento as productor
+from services import segmento_renovaciones as segmentos
+from services import vencimientos_de_reglas as vencimientos
 from services.avisos_outbox import emitir_vencimientos_de_cuentas
 from services.cartera import emitir_avisos_de_fin
 from services.renovaciones_prorroga import sumar_meses
+from services.vencimientos_de_reglas import VENTANA, vencimientos_de_reglas
 from services.watchlist_rules import WatchlistRule, create_rule
 from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
@@ -480,18 +485,68 @@ def test_el_segmento_se_resuelve_en_una_consulta_por_tanda(ana, monkeypatch):
     for cpv in (
         "72",
         "72",
-        *(f"72{i:02d}" for i in range(1, productor.SEGMENTOS_POR_CONSULTA + 1)),
+        *(f"72{i:02d}" for i in range(1, segmentos.SEGMENTOS_POR_CONSULTA + 1)),
     ):
         _regla(*ana, tecnologia="SAP", cpv=cpv)
     tandas: list[int] = []
 
-    def _contar(segmentos, ids):
-        tandas.append(len(segmentos))
-        return casan_con_segmentos(segmentos, ids)
+    def _contar(lote, ids):
+        tandas.append(len(lote))
+        return casan_con_segmentos(lote, ids)
 
-    monkeypatch.setattr(productor, "casan_con_segmentos", _contar)
+    monkeypatch.setattr(segmentos, "casan_con_segmentos", _contar)
     productor.emitir_vencimientos_de_segmentos()
-    assert tandas == [productor.SEGMENTOS_POR_CONSULTA, 1]
+    assert tandas == [segmentos.SEGMENTOS_POR_CONSULTA, 1]
+
+
+def test_las_reglas_juntan_sus_vencimientos_sin_repetir_un_contrato(tmp_db):
+    _contrato("SEG-2", _en_meses(8))
+    # Dos lotes, y solo uno llega al importe de la regla: entra el contrato con los dos.
+    _contrato("SEG-1", _en_meses(5), empresas=(("Una SA", 90_000.0), ("Otra SL", 9_000.0)))
+    _contrato("SEG-BARATO", _en_meses(3), empresas=(("Mini SL", 3_000.0),), ccaa="Galicia")
+    _contrato("SEG-AJENO", _en_meses(4), tecnologia="ORACLE", ccaa="Galicia")
+    reglas = [
+        WatchlistRule(tecnologia="SAP", min_importe=50_000),
+        WatchlistRule(ccaa="Madrid", min_importe=50_000),
+        # Sin mercado: el plazo no dice nada de un contrato que se acaba.
+        WatchlistRule(plazo_min_dias=15),
+    ]
+
+    leidos = vencimientos_de_reglas(reglas, limit=1)
+    assert leidos.total == 2
+    (primero,) = leidos.items
+    assert (primero.licitacion_id, primero.empresas) == ("SEG-1", ["Una SA", "Otra SL"])
+    # Una UTE repite el importe en cada miembro: no se da uno como si fuera el total.
+    assert primero.importe_adjudicado is None
+    assert vencimientos_de_reglas(reglas[2:], limit=1).total == 0
+
+
+def test_los_vencimientos_miran_todos_los_cpv_y_lo_que_la_regla_excluye(tmp_db):
+    _contrato("SEG-72", _en_meses(3), cpv="72260000")
+    _contrato("SEG-48", _en_meses(4), cpv="48000000")
+    _contrato("SEG-50", _en_meses(5), cpv="50000000")
+
+    def _vencen(**criterios: Any) -> list[str]:
+        leidos = vencimientos_de_reglas([WatchlistRule(**criterios)], limit=10)
+        return [v.licitacion_id for v in leidos.items]
+
+    # Varios CPV no caben en el filtro de la pestaña Renovaciones, pero sí aquí.
+    assert _vencen(cpvs=["72", "48"]) == ["SEG-72", "SEG-48"]
+    assert _vencen(tecnologia="SAP", excluir_cpvs=["72"]) == ["SEG-48", "SEG-50"]
+
+
+def test_la_ventana_de_vencimientos_se_lee_precalculada(tmp_db, monkeypatch):
+    _contrato("SEG-1", _en_meses(5))
+    regla = WatchlistRule(tecnologia="SAP")
+    en_vivo = vencimientos_de_reglas([regla], limit=4)
+    run_kpi_precompute()
+
+    def _otra_vez() -> list[tuple[str, float | None]]:
+        raise AssertionError("se recorrió la ventana entera teniéndola guardada")
+
+    monkeypatch.setattr(vencimientos, "VENTANA", replace(VENTANA, calcular=_otra_vez))
+    assert vencimientos_de_reglas([regla], limit=4) == en_vivo
+    assert en_vivo.total == 1
 
 
 def test_la_ventana_del_aviso_es_la_de_la_pantalla(ana):

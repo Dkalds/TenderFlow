@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 
 import pytest
 
+from db.database import connect
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+from tests.recorridos import exigir
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -117,6 +120,79 @@ def test_cu04_regla_de_alerta_de_la_vista_previa_a_los_avisos(client, api_db):
     assert sesion.delete(f"/watchlist/rules/{rid}").status_code == 200
     assert sesion.get("/watchlist/rules").json()["items"] == []
     assert sesion.get(f"/watchlist/rules/{rid}/matches").status_code == 404
+
+
+def test_cu04_de_mi_ambito_a_una_regla_escrita_en_una_frase(client, api_db):
+    """CU-04 — ver qué área nadie mira, escribir la regla y saber qué se acaba en su mercado."""
+    _sembrar_mercado()
+    hoy = date.today()
+    sembrar_licitacion(
+        "EXP-SEG-ACABA",
+        "Soporte SAP",
+        estado="ADJ",
+        ccaa="Madrid",
+        tecnologia="SAP",
+        fecha_limite=None,
+        fecha_fin=(hoy + timedelta(days=90)).isoformat(),
+        analysis_universe="technology_observed",
+    )
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+            " fecha_extraccion) VALUES ('EXP-SEG-ACABA', 'Incumbente SA', 120000, '2026-09-01')"
+        )
+    ana = abrir_sesion("frase@example.com", client)
+    exigir(
+        ana.put(
+            f"/organizations/{ana.organization_id}/settings",
+            json={"tecnologias": ["SAP", "SALESFORCE"]},
+        )
+    )
+    for regla in exigir(ana.get("/watchlist/rules"))["items"]:
+        exigir(ana.delete(f"/watchlist/rules/{regla['id']}"))
+
+    # Nadie mira nada: su ámbito se ofrece entero, con lo que hay abierto en cada área.
+    sin_vigilar = exigir(ana.get("/watchlist/rules"))["sugeridas"]
+    assert {(s["tecnologia"], s["match_count"]) for s in sin_vigilar} == {
+        ("SAP", 1),
+        ("SALESFORCE", 0),
+    }
+    assert exigir(ana.get("/watchlist/rules/vencimientos")) == {"items": [], "total": 0}
+
+    previa = exigir(
+        ana.post("/watchlist/rules/preview", json={"frase": "SAP en Madrid de más de 100K"})
+    )
+    assert (previa["total"], [m["id_externo"] for m in previa["muestra"]]) == (1, ["EXP-SEG-SAP"])
+    assert previa["media_semanal"] == sum(s["n"] for s in previa["serie_semanal"]) / 8
+    criterios = {
+        campo: previa["regla"][campo] for campo in ("keyword", "tecnologia", "ccaa", "min_importe")
+    }
+    assert criterios == {
+        "keyword": None,
+        "tecnologia": "SAP",
+        "ccaa": "Madrid",
+        "min_importe": 100_000.0,
+    }
+
+    # Lo entendido se guarda tal cual, y esa área deja de ofrecerse.
+    exigir(ana.post("/watchlist/rules", json=criterios), 201)
+    listado = exigir(ana.get("/watchlist/rules"))
+    assert [r["match_count"] for r in listado["items"]] == [previa["total"]]
+    assert [s["tecnologia"] for s in listado["sugeridas"]] == ["SALESFORCE"]
+
+    vence = exigir(ana.get("/watchlist/rules/vencimientos"))
+    assert vence["total"] == 1
+    assert (vence["items"][0]["licitacion_id"], vence["items"][0]["empresas"]) == (
+        "EXP-SEG-ACABA",
+        ["Incumbente SA"],
+    )
+
+    # Una frase sin criterios no promete el mercado entero.
+    vacia = exigir(ana.post("/watchlist/rules/preview", json={"frase": "licitaciones"}))
+    assert (vacia["total"], vacia["regla"]) == (0, None)
+    exigir(
+        ana.post("/watchlist/rules/preview", json={"frase": "SAP de más de 500K hasta 100K"}), 422
+    )
 
 
 def test_cu04_simular_omitidas_distingue_llegadas_tardias_y_no_guarda(client, api_db):

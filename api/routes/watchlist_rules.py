@@ -34,12 +34,16 @@ from db.repositories.watchlist_rules import (
     set_rule_email,
 )
 from observability.logging import get_logger
-from services.organizations import claim_legacy_scope
+from services.organizations import claim_legacy_scope, get_settings
+from services.regla_de_frase import regla_de_frase
+from services.vencimientos_de_reglas import VencimientosDeReglas, vencimientos_de_reglas
 from services.watchlist_rules import (
     UMBRAL_RUIDO_SEMANAL,
     Frequency,
     RevisionOmitidas,
+    SemanaSerie,
     WatchlistRule,
+    areas_sin_vigilar,
     comprobar_criterios,
     count_matches,
     count_matches_bounded,
@@ -226,10 +230,17 @@ class WatchlistRuleOut(WatchlistRule):
     equipo: EquipoRegla | None = None
 
 
+class ReglaSugerida(WatchlistRule):
+    """Un área del ámbito de la organización que ninguna regla vigila, lista para crearla."""
+
+    match_count: int  # Acotado, como el de ``WatchlistRuleOut``.
+
+
 class WatchlistRulesResult(BaseModel):
     """Listado de reglas del usuario (contrato tipado del GET)."""
 
     items: list[WatchlistRuleOut]
+    sugeridas: list[ReglaSugerida] = Field(default_factory=list)
 
 
 def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRuleOut]:
@@ -298,6 +309,18 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
     ]
 
 
+def _listado(user_id: int, organization_id: int) -> WatchlistRulesResult:
+    items = _rules_with_counts(user_id, organization_id)
+    areas = areas_sin_vigilar(get_settings(user_id, organization_id), items)
+    return WatchlistRulesResult(
+        items=items,
+        sugeridas=[
+            ReglaSugerida(**area.model_dump(), match_count=n)
+            for area, n in zip(areas, count_matches_bounded(areas), strict=True)
+        ],
+    )
+
+
 @router.get("", summary="Listar reglas del usuario (con conteo real de matches)")
 async def get_rules(
     organization_id: int | None = Query(default=None, ge=1),
@@ -306,8 +329,25 @@ async def get_rules(
     user_id = _user_id(ctx)
     if organization_id is not None:
         await run_db(claim_legacy_scope, user_id)
-    items = await run_db(_rules_with_counts, user_id, ctx["organization_id"])
-    return WatchlistRulesResult(items=items)
+    return await run_db(_listado, user_id, ctx["organization_id"])
+
+
+@router.get(
+    "/vencimientos",
+    summary="Contratos del mercado de tus reglas que se acaban",
+    dependencies=[Depends(techo_sentencia_analitica)],
+)
+async def get_vencimientos(
+    ctx: Principal = Depends(require_organization()),
+    limit: int = Query(default=4, ge=1, le=50),
+) -> VencimientosDeReglas:
+    """Los de los próximos doce meses, sin repetir y lo que antes acaba, primero."""
+
+    def _leer() -> VencimientosDeReglas:
+        reglas = list_rules(_user_id(ctx), ctx["organization_id"])
+        return vencimientos_de_reglas([r for r in reglas if r.active], limit=limit)
+
+    return await run_db(_leer)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Crear una regla")
@@ -525,11 +565,36 @@ class PreviewResult(TotalCount):
     serie_semanal: list[SemanaMatches] = Field(default_factory=list)
     #: El umbral que se aplicó, declarado en vez de repetido en la UI.
     umbral_semanal: int = UMBRAL_RUIDO_SEMANAL
+    #: La media de la serie, que es la que se compara con el umbral.
+    media_semanal: float = 0.0
     #: `True` si la media semanal de la serie supera el umbral. Lo decide el
     #: servidor y no el cliente para que el aviso no dependa de qué pantalla
     #: lo pinte.
     ruido_alto: bool = False
     revision: RevisionOmitidas | None = None
+    #: Con ``frase``: la regla que se entendió, para crearla tal cual. ``None`` si
+    #: la frase no dice ningún criterio.
+    regla: WatchlistRule | None = None
+    #: Lo que la frase dice y una regla no sabe guardar, en palabras.
+    sin_guardar: list[str] = Field(default_factory=list)
+    #: Con ``frase``: las últimas publicadas de las ``total``.
+    muestra: list[WatchlistRuleMatch] = Field(default_factory=list)
+
+
+#: Coincidencias que acompañan a una frase: las que caben dibujadas.
+MUESTRA_PREVIEW = 30
+
+
+class PreviewBody(WatchlistRuleBody):
+    """Los criterios de una regla o la frase de la que salen."""
+
+    frase: str | None = Field(
+        default=None,
+        min_length=1,
+        # El de ``keyword``, donde puede acabar entera.
+        max_length=200,
+        description="«SAP en Cataluña de más de 100K». Con ella los demás criterios se ignoran.",
+    )
 
 
 @router.post(
@@ -538,7 +603,7 @@ class PreviewResult(TotalCount):
     dependencies=[Depends(techo_sentencia_analitica)],
 )
 async def preview_matches(
-    body: WatchlistRuleBody,
+    body: PreviewBody,
     _ctx: Principal = Depends(require_any_auth),
     comparar_regla_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> PreviewResult:
@@ -551,6 +616,11 @@ async def preview_matches(
     """
     ctx = await resolve_organization_ctx(_ctx, body.organization_id)
     user_id, org_id = _user_id(ctx), ctx["organization_id"]
+    if body.frase is not None:
+        try:
+            return await run_db(_previa_de_frase, body.frase)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     regla = body.to_rule().model_copy(update={"organization_id": org_id, "user_id": user_id})
     guardada = None
     if comparar_regla_id is not None:
@@ -566,7 +636,7 @@ async def preview_matches(
     contar = run_cpu if regla.banda_min else run_db
     total = await contar(count_matches, regla)
     serie = await contar(serie_semanal, regla)
-    media = (sum(int(s["n"]) for s in serie) / len(serie)) if serie else 0.0
+    media = _media_semanal(serie)
     revision = None
     if guardada is not None:
         ejecutar = run_cpu if guardada.banda_min or regla.banda_min else run_db
@@ -575,8 +645,37 @@ async def preview_matches(
         total=total,
         serie_semanal=[SemanaMatches(**s) for s in serie],
         umbral_semanal=UMBRAL_RUIDO_SEMANAL,
+        media_semanal=media,
         ruido_alto=media > UMBRAL_RUIDO_SEMANAL,
         revision=revision,
+    )
+
+
+def _media_semanal(serie: list[SemanaSerie]) -> float:
+    return (sum(int(s["n"]) for s in serie) / len(serie)) if serie else 0.0
+
+
+def _previa_de_frase(frase: str) -> PreviewResult:
+    """La regla que sale de una frase, cuántas entrarían hoy y las últimas.
+
+    ``ValueError`` si la frase se contradice («hasta 100K y más de 500K»).
+    """
+    leida = regla_de_frase(frase)
+    regla = leida.regla
+    if regla is None:
+        return PreviewResult(total=0, sin_guardar=leida.sin_guardar)
+    comprobar_criterios(regla)
+    muestra, total = detalle_con_total(regla, MUESTRA_PREVIEW)
+    serie = serie_semanal(regla)
+    media = _media_semanal(serie)
+    return PreviewResult(
+        total=total,
+        serie_semanal=[SemanaMatches(**s) for s in serie],
+        media_semanal=media,
+        ruido_alto=media > UMBRAL_RUIDO_SEMANAL,
+        regla=regla,
+        sin_guardar=leida.sin_guardar,
+        muestra=[WatchlistRuleMatch(**item) for item in muestra],
     )
 
 

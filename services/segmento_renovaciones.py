@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 from sqlalchemy import ColumnElement, and_, bindparam, literal_column, or_
 
 from db.repositories.licitaciones.filtros import Clausula
+from db.repositories.renovaciones import casan_con_segmentos
 from db.sql_fragments import fold_expr
 from db.terminos_busqueda import plegar
 from services.watchlist_rules import WatchlistRule, clausulas_criterios
@@ -46,6 +47,9 @@ CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
         "excluir_cpvs",
     }
 )
+
+#: Segmentos por consulta: acota la sentencia, no el trabajo.
+SEGMENTOS_POR_CONSULTA = 20
 
 #: ``provincia`` → la clave del catálogo que casa con lo escrito («avila» → «Ávila»).
 _PROVINCIA_POR_NOMBRE = {plegar(nombre): nombre for nombre in PROVINCIAS}
@@ -116,6 +120,19 @@ class Segmento:
         """
         return self.min_importe is None and self.max_importe is None and not self.clausulas()
 
+    def en_importe(self, importe: float | None) -> bool:
+        """El filtro de importe de la pantalla: sin importe publicado no se cumple ninguno.
+
+        Un 0 es «no informado» y no cumple un máximo (``db.sql_fragments.importe_hasta_sql``).
+        """
+        if self.min_importe is None and self.max_importe is None:
+            return True
+        if importe is None:
+            return False
+        return (self.min_importe is None or importe >= self.min_importe) and (
+            self.max_importe is None or 0 < importe <= self.max_importe
+        )
+
     @property
     def sin_tecnologias(self) -> Segmento:
         """El mismo sin tecnología, para quien la filtra por su cuenta."""
@@ -157,6 +174,24 @@ class Segmento:
         }
         consulta.update({clave: valor for clave, valor in valores.items() if valor})
         return f"/mi-pipeline?{urlencode(consulta)}"
+
+
+def contratos_por_segmento(
+    segmentos: Sequence[Segmento], ids: Sequence[str]
+) -> dict[Segmento, set[str]]:
+    """Qué contratos de ``ids`` casan con cada segmento, sin mirar el importe."""
+    distintos = list(dict.fromkeys(segmentos))
+    casan = casan_por_tandas([s.clausulas() for s in distintos], ids)
+    return dict(zip(distintos, casan, strict=True))
+
+
+def casan_por_tandas(segmentos: Sequence[Sequence[Clausula]], ids: Sequence[str]) -> list[set[str]]:
+    """``casan_con_segmentos``, de :data:`SEGMENTOS_POR_CONSULTA` en fondo."""
+    return [
+        casados
+        for i in range(0, len(segmentos), SEGMENTOS_POR_CONSULTA)
+        for casados in casan_con_segmentos(segmentos[i : i + SEGMENTOS_POR_CONSULTA], ids)
+    ]
 
 
 def _numero(valor: float | None) -> str | None:
