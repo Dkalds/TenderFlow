@@ -20,17 +20,11 @@ export function SenalesOrgano({ kpis }: { kpis: Schemas["OrganoKpis"] }) {
       valor: formatNumber(kpis.modificadas ?? 0),
       vacio: !kpis.modificadas,
     },
-    {
-      rotulo: "Fin publicado en seis meses",
-      valor: formatNumber(kpis.fin_proximo ?? 0),
-      nota: "No implica renovación",
-      vacio: !kpis.fin_proximo,
-    },
   ];
   return (
-    // Por el ancho de su hueco y no por el de la ventana: en Mercado vive en una columna.
+    // Por el ancho de su hueco y no por el de la ventana: en la ficha del órgano vive en una columna.
     <div className="@container">
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @3xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @3xl:grid-cols-3">
         {senales.map(({ rotulo, valor, nota, vacio }) => (
           <div key={rotulo} className="min-w-0">
             <dt className={ROTULO_DATO}>{rotulo}</dt>

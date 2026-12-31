@@ -223,8 +223,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-11 — Seguir una cuenta objetivo
 
 - El análisis del órgano muestra la cobertura de solvencia, las modificaciones
-  vinculadas, los finales publicados a seis meses y, con cinco pesos conocidos,
-  el peso mediano del precio. Una fecha de fin no anuncia una renovación.
+  vinculadas y, con cinco pesos conocidos, el peso mediano del precio. Una fecha
+  de fin no anuncia una renovación.
 - **Quién:** responsable de cuenta. **Dónde:** `/cuentas`.
 - Busca un órgano, lo convierte en cuenta, la anota y lee su ficha y su
   resumen.
@@ -342,6 +342,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - En Competencia › Revisión ve qué empresas dudosas unió o separó una regla, con
   su motivo, y cambia la que esté mal. Las que esperan las une una a una o todas
   las que se parecen lo bastante, de una vez.
+- Abre la ficha de una persona: si puede entrar y por qué, qué tiene configurado,
+  qué se le ha mandado y por qué no se le avisó de un expediente. Desde ahí le
+  manda un enlace de contraseña, cierra sus sesiones, le quita un bloqueo o la
+  verificación en dos pasos.
 
 ### CU-21 — Descubrir el producto en la web pública
 
@@ -392,23 +396,32 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
 - **Quién:** dirección. **Dónde:** `/direccion`.
-- El margen ponderado solo incluye ofertas abiertas con precio y costes de
-  ejecución; declara cuántas cubre. Los cierres llevan al detalle del acta
-  cuando existe y desglosan adjudicatarios, motivo y saldo conocido.
-- Para las altas del periodo ve la mediana hasta decidir cuando hay muestra,
-  las horas y el coste de preventa con su cobertura y el margen de los contratos
-  con importe y coste de ejecución conocidos. El saldo descuenta la preventa de
-  todas las ofertas solo si se cerraron todas y no faltan cifras. No mide ahorro
-  atribuible al producto. El CSV distingue datos ausentes de ceros registrados.
+- **Resultado** empieza por el año: cuánto lleva ganado, contrato a contrato,
+  frente a su objetivo y al año pasado a estas fechas, y en cuánto acabaría con
+  lo previsto. Marca una oferta presentada y ve cuánto le faltaría si la gana.
+- Debajo, cuánto, dónde y por qué no gana en el periodo, sin contar como pérdida
+  lo que no ganó nadie. Cada fila abre su pregunta en **Detalle**.
+- El primer día elige el objetivo a partir de lo que su NIF ganó el año pasado,
+  según lo publicado, y abre su primera oportunidad del Radar. Con menos de cinco
+  cierres ve cuántos le faltan y apunta cómo acabaron las presentadas; no ve
+  ninguna tasa.
+- **Detalle** responde seis preguntas, una abierta cada vez y con su enlace: si
+  el previsto es fiable, dónde gana, por qué no salen, si acierta el Radar, cuánto
+  cuesta ofertar y qué pasó con cada cierre. Decide si el previsto usa las
+  probabilidades de su histórico, y puede deshacerlo. De un motivo de pérdida pasa
+  a los cierres que lo sostienen, y de cada cierre a su oportunidad.
+- El gasto en preventa se reparte según cómo acabó cada oferta y dice a cuántas
+  les falta el coste. El margen solo cuenta los contratos con importe y coste de
+  ejecución conocidos.
 - Las retiradas del periodo y los descartes permanentes del Radar pueden sugerir
   ajustes con el recuento que los respalda. No cambian pesos ni alertas.
-- Ve la carga por persona y la actividad reciente de las oportunidades de la
-  organización; cada aviso de la carga abre en el tablero las que cuenta.
-- Ve el resultado del periodo sin contar como pérdida lo que no ganó nadie, y
-  se lo lleva en CSV.
-- Fija el objetivo del año y ve cuánto lleva, cuánto prevé el pipeline y cuánto
-  falta; decide si el valor ponderado usa las probabilidades de su histórico.
-- Con pocos cierres registrados ve los contratos publicados a su NIF.
+- **Equipo** enseña las horas de cada persona en las próximas cuatro semanas,
+  oferta a oferta, y las que no lleva nadie. Pasa una oferta a otra persona, con
+  todas sus tareas, y puede deshacerlo. Cada aviso por persona abre en el tablero
+  las oportunidades que cuenta.
+- Se lleva el cuadro en CSV, con el margen y el saldo ponderados y los cierres uno
+  a uno. Distingue datos ausentes de ceros registrados.
+- La actividad reciente está en Equipo › Actividad.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
 
@@ -610,7 +623,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   NIF declarado se le pide declararlo, y si algún admitido se publicó sin NIF
   no se le dice que no está.
 - En un contrato basado ve que lo es y que solo compiten los admitidos del
-  marco. Si la fuente publica cuál es su marco (TED lo hace) y ese marco está
+  marco. Si la fuente publica cuál es su marco (TED y la PSCP lo hacen) y ese marco está
   en el producto, ve cuántos admitidos tiene ese marco —en todos sus lotes: la
   fuente no dice de cuál cuelga el contrato—, si su organización es uno de
   ellos y hasta cuándo vive el marco, con enlace a su ficha. Si el marco se
@@ -914,7 +927,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[test_s3_lotes_api.py](../tests/test_s3_lotes_api.py)<br>[test_s3_pesos_propuestos.py](../tests/test_s3_pesos_propuestos.py)<br>[test_v203_perfil_por_organizacion.py](../tests/test_v203_perfil_por_organizacion.py)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx) |
 | **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x3) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
 | **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [ajustes.spec.ts](../web/e2e/ajustes.spec.ts) | [cambio-contrasena.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-y-accesos.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cuenta-y-accesos.test.tsx)<br>[notificaciones-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/notificaciones-view.test.tsx) |
-| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
+| **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x5) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[test_ficha_de_persona.py](../tests/test_ficha_de_persona.py)<br>[test_unit_admin_revision.py](../tests/test_unit_admin_revision.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | [preguntas-componentes.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/preguntas-componentes.test.tsx)<br>[use-preguntas.test.tsx](../web/src/app/(dashboard)/investigador/__tests__/use-preguntas.test.tsx) |

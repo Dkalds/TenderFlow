@@ -224,8 +224,13 @@ PLACSP y TED (`CondicionesOficiales.fuente = "pscp"`).
 
 - **Del dataset** salen además `procediment` y `tipus_tramitacio`, traducidos a
   su código CODICE, `denominacio` como descripción y `durada_contracte` como
-  duración o fechas. El dataset trae una fila por lote y la licitación guarda una
-  sola duración, así que con lotes no se guarda ninguna.
+  duración o fechas. El dataset trae una fila por lote y la licitación guarda un
+  solo plazo: con lotes se guarda lo que digan igual todos (inicio, fin o duración,
+  cada uno por su lado) y lo demás queda vacío. Medido el 2026-12-31 sobre las 8.641
+  filas canónicas con CPV 48/72, adjudicadas, resueltas o en ejecución desde 2023 y
+  sin fin ni duración: 8.634 siguen en el dataset. De ellas, 8.001 no tienen lotes y
+  traen un plazo legible, que llena la relectura; en 338 los lotes coinciden en todo y
+  en 26, solo en el fin. Las otras 269 no lo traen legible o se contradicen.
 - **Se reescriben solo cuando faltan o la fuente cambió la fila**
   (`condiciones_al_dia`): su fecha de lectura entra en el sellado del go/no-go.
 - **La solvencia de la PSCP no siempre trae el umbral.** Muchos órganos escriben
@@ -233,16 +238,18 @@ PLACSP y TED (`CondicionesOficiales.fuente = "pscp"`).
   importe (son trabajos, veces el presupuesto o un año). El checklist de go/no-go
   usa la económica si cifra el volumen de negocios; la técnica, y la económica sin
   esa cifra, solo si el pliego no da nada de su familia.
-- **La adjudicación no lleva lote.** El dataset da una fila por lote y del
-  expediente se guarda una, así que la oportunidad abierta sobre un lote no se
-  entera por sí sola de que se adjudicó.
+- **La adjudicación lleva su lote** (`numero_lot` de su fila) desde el 2026-12-30,
+  así que la oportunidad abierta sobre un lote ve que se adjudicó. Las anteriores lo
+  reciben con `relectura-pscp`: el 2026-12-31 lo tenían 2 de 88.796.
+- **El marco de un contrato basado** (`marco_ref`) sale de la misma ficha, en la fase
+  que esté. Si sus lotes citan marcos distintos, queda vacío. El dataset dice que es un
+  basado, pero no de cuál.
 - **El importe de un lote** es su presupuesto de licitación sin IVA. Los textos se
   guardan en catalán, como los publica el órgano.
-- **El atraso** (expedientes cerrados antes de esa fecha) lo leen dos pases que
-  lanza el propietario: `python -m scripts.backfill_documentos_pscp --aplicar`
-  para las condiciones y `python -m scraper.connectors.pscp --desde 2000-01-01
-  --solo-cpv 72` para los campos del dataset, solo de las filas con ese CPV: sin
-  filtro recorre el dataset entero, más de 2 h. Las convocatorias vigentes no los
+- **El atraso** (expedientes cerrados antes de esa fecha) lo leen dos pases:
+  `relectura-pscp`, sola los sábados, para los campos del dataset, y `python -m
+  scripts.backfill_documentos_pscp --aplicar`, que lanza el propietario, para las
+  condiciones. Las convocatorias vigentes no los
   necesitan para las condiciones: entran en la pasada diaria.
 
 Medido el 2026-12-25 con 66 fichas reales: 59 traen criterios (50 con el peso del

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from db.repositories.aggregates import AggregateRepository
 from tests.escenarios import abrir_sesion, sembrar_licitacion
 from tests.recorridos import declarar_nif, exigir, sembrar_adjudicacion, sembrar_lote
 
@@ -143,6 +144,21 @@ def test_cu36_acuerdo_marco_en_la_ficha(client, api_db):
     assert con_basados["basados_total"] == 1
     assert [b["licitacion_id"] for b in con_basados["basados"]] == [BASADO_TED]
 
+    # La PSCP también lo publica, con el identificador que lleva la fila de su marco.
+    marco_pscp = "pscp:54375341-9cf5-b603-fd2e-74ab51c2c8de:CTTI-2019-20131"
+    sembrar_licitacion(
+        marco_pscp, "Acord marc", fuente="pscp", estado="EJEC", sistema_contratacion="marco"
+    )
+    _admitir(marco_pscp, "Rival Uno SA", "A28000001")
+    for basado, ref in (("pscp:B1", marco_pscp), ("pscp:B2", "pscp:1be79c99:2021.07")):
+        sembrar_licitacion(
+            basado, "Basat", fuente="pscp", sistema_contratacion="basado_marco", marco_ref=ref
+        )
+    catalan = marco_de("pscp:B1")
+    assert (catalan["marco"]["licitacion_id"], catalan["admitidos_total"]) == (marco_pscp, 1)
+    assert marco_de(marco_pscp)["basados_total"] == 1
+    assert marco_de("pscp:B2")["marco_referencia"] == "PSCP 2021.07"
+
     # La fila citada no consta como marco: se enlaza, pero su adjudicatario no se da por admitido.
     antiguo = marco_de("ted:700002-2026")
     assert antiguo["marco"]["licitacion_id"] == "ted:500000-2025"
@@ -172,3 +188,14 @@ def test_cu36_acuerdo_marco_en_la_ficha(client, api_db):
         if r["licitacion_id"] == MARCO
     ]
     assert del_marco == [("marco", fin)] * 3
+
+
+def test_el_radar_solo_descarta_con_la_lista_de_un_acuerdo_marco(api_db):
+    """De un SDA o de una fila sin sistema no hay lista de admitidos de la que quedar fuera."""
+    for ident, sistema in (("AM", "marco"), ("SDA", "sda"), ("SIN-SISTEMA", None)):
+        sembrar_licitacion(ident, ident, estado="RES", sistema_contratacion=sistema)
+        _admitir(ident, "Rival Uno SA", "A28000001")
+
+    admitidos = AggregateRepository().admitidos_de_marcos(["AM", "SDA", "SIN-SISTEMA"])
+
+    assert admitidos == {"AM": ({"A28000001"}, False)}

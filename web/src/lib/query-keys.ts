@@ -586,10 +586,14 @@ export const cuentaKeys = {
     ["cuentas", "buscar-organos", organizationId, termino] as const,
 };
 
-/** Todos los órganos, se sigan o no: prefijos de `filteredQueryKey`, que añade URL y ámbito. */
+/**
+ * Todos los órganos, se sigan o no. `lista` y `reparto` son prefijos de
+ * `filteredQueryKey`, que añade URL y ámbito; `contratacion` no lleva ámbito.
+ */
 export const organoKeys = {
   lista: ["organos", "lista"] as const,
   reparto: ["organos", "reparto"] as const,
+  contratacion: (organo: string) => ["organos", "contratacion", organo] as const,
 };
 
 /**
@@ -682,6 +686,10 @@ export const adminKeys = {
   votosAsistente: (dias: number) => ["admin", "votos-asistente", dias] as const,
   /** Diccionario de tecnologías con sus keywords (`/tecnologias/keywords`). */
   diccionario: ["admin", "diccionario-tecnologias"] as const,
+  /** La ficha de una persona. Cuelga de `users`: lo que refresca la tabla la refresca también. */
+  fichaUsuario: (userId: number) => ["admin-users", "ficha", userId] as const,
+  /** Por qué a esa persona se le avisó, o no, de un expediente. */
+  avisoDeExpediente: (userId: number, expediente: string) => ["admin", "aviso", userId, expediente] as const,
 };
 
 /** Lista de feature flags del backend. */

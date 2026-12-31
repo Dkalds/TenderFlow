@@ -17,7 +17,7 @@ git log --diff-filter=D --name-only --format=%h -- docs/rfc
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**18 RFC**, de los cuales **12** siguen abiertos. `approved` 5 · `draft` 1 · `implemented` 6 · `partially-implemented` 5 · `review` 1.
+**19 RFC**, de los cuales **13** siguen abiertos. `approved` 6 · `draft` 1 · `implemented` 6 · `partially-implemented` 5 · `review` 1.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -43,6 +43,7 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Lo que la convención de la API dejó congelado: sobres de paginación, `type` de error por condición e idioma de las rutas](2026-11-08-rfc-convencion-api-lo-incompatible.md) | `approved` | 2026-11-08 | — |
 | [Borrar sin preguntar las tablas y columnas que llevan 30 días retiradas](2026-12-30-rfc-borrar-lo-retirado.md) | `approved` | 2026-12-30 | — |
 | [Entrar en la misma cuenta con Google y con Microsoft, vinculando el segundo desde Ajustes](2026-12-30-rfc-vincular-microsoft.md) | `approved` | 2026-12-30 | — |
+| [El administrador puede quitar la verificación en dos pasos, mandar un enlace de contraseña y dar acceso sin solicitud](2026-12-31-rfc-acciones-de-acceso-del-administrador.md) | `approved` | 2026-12-31 | Quitar los dos pasos y mandar el enlace: api/routes/admin_users.py, services/password_reset.py, tests/test_ficha_de_persona.py. Dar acceso sin solicitud va en su propio cambio. |
 | [Retirada de los endpoints antiguos de seguimiento (favoritos, empresas vigiladas y descartes) en favor de `/follows`](2026-09-19-rfc-retirada-endpoints-watchlist.md) | `draft` | 2026-09-19 | — |
 | [Alta con correo y contraseña para quien tiene el acceso concedido](2026-10-21-rfc-alta-con-contrasena-tras-concesion.md) | `implemented` | 2026-10-21 | Revisión `v154_verificacion_email`, `db/email_verification.py`, `services/email_verification.py`, `POST /auth/register` (modo cerrado), `POST /auth/verify-email` y la comprobación de `POST /auth/login` en `api/routes/auth.py`; página `web/src/app/verificar-correo/`. Criterios en `tests/test_auth_alta_cerrada.py` y el recorrido CU-31 en `tests/test_escenario_alta_tras_concesion.py`. Pendiente fuera del código: las credenciales de correo en Render (§7). Revisado el 2026-12-27: la contraseña se elige al abrir el enlace, no en el alta. |
 | [Claves de API de la organización: una integración del equipo no depende de quien la montó](2026-12-26-rfc-claves-de-organizacion.md) | `implemented` | 2026-12-26 | api/routes/organization_api_keys.py, api/scopes.py (ScopeDeOrganizacion), shared/tenant_context.py (limitar_a_organizacion), db/repositories/api_keys.py (traspasar_claves_de_organizacion), tests/test_escenario_claves_de_organizacion.py |

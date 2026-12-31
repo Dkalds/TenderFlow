@@ -217,6 +217,25 @@ def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(equip
         "importe_eur": 100_000,
     }
 
+    # Un contrato de este año cuenta en el historial, pero no en el año pasado.
+    este_anio = datetime.now(UTC).date().isoformat()
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, fecha_adjudicacion, "
+            " importe_adjudicado, fecha_extraccion) "
+            "VALUES ('DIR-2', 'Acme', 'B12345674', %s, 1, %s)",
+            (este_anio, este_anio),
+        )
+    con_el_de_hoy = equipo.cuadro()["historial_publico"]
+    pasado = con_el_de_hoy["anio_anterior"]
+    assert con_el_de_hoy["contratos"] == 3
+    assert (pasado["anio"], pasado["contratos"], pasado["importe_eur"]) == (
+        int(hace_un_anio[:4]),
+        2,
+        150_000,
+    )
+    assert [o["importe_eur"] for o in pasado["objetivos"]] == [150_000, 188_000, 300_000]
+
 
 def test_el_cuadro_lee_todo_con_una_sola_conexion(
     equipo: Equipo, monkeypatch: pytest.MonkeyPatch

@@ -19,6 +19,19 @@ const CUADRO = {
       filas_sin_base: [{ clave: "Segovia", valor: null, n: 1 }],
     },
   ],
+  retrospectiva: [
+    {
+      cliente: "Renfe",
+      titulo: "Soporte SAP",
+      cerrada: "2026-10-08",
+      ganada: false,
+      motivo: "precio",
+      oferta_eur: 90000,
+      preventa_eur: 0,
+      saldo_eur: null,
+    },
+    { cliente: null, titulo: "Portal", cerrada: null, ganada: true, oferta_eur: null, preventa_eur: null },
+  ],
 } as unknown as Schemas["CuadroDireccion"];
 
 describe("filasDelCuadro", () => {
@@ -39,6 +52,15 @@ describe("filasDelCuadro", () => {
     expect(fila("Ciclo")?.[9]).toBe("Sin base: 2 cierre(s).");
     expect(fila("Segovia")?.[2]).toBeNull();
     expect(fila("Segovia")?.[9]).toBe("Sin base: menos de 5 cierres");
+  });
+
+  it("cada cierre lleva su importe y cómo acabó; un gasto de cero sale y uno sin apuntar no", () => {
+    const cierres = filas.filter(([bloque]) => String(bloque).startsWith("Cierre a cierre"));
+    expect(cierres.map((cierre) => [cierre[0], cierre[1], cierre[2], cierre[9]])).toEqual([
+      ["Cierre a cierre · oferta", "Renfe: Soporte SAP", 90000, "Perdida, precio, 2026-10-08"],
+      ["Cierre a cierre · preventa", "Renfe: Soporte SAP", 0, undefined],
+      ["Cierre a cierre · oferta", "Portal", null, "Ganada, sin fecha"],
+    ]);
   });
 
   it("todas las filas tienen las columnas de la cabecera", () => {

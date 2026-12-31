@@ -88,7 +88,7 @@ export function useAdminUsers() {
         display_name: u.display_name ?? "",
         is_admin: !!u.is_admin,
         active: !u.deactivated_at,
-        last_login: u.last_access ?? null,
+        last_login: u.ultimo_uso ?? null,
         created_at: u.created_at ?? null,
         oauth_provider: u.oauth_provider ?? null,
         anonimizada: !!u.deactivated_at && !u.email,

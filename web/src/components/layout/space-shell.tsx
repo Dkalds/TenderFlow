@@ -73,6 +73,7 @@ export function SpaceShell({
   actions,
   marco,
   bleed = marco,
+  pino = false,
   children,
 }: {
   spaceKey: string;
@@ -104,6 +105,12 @@ export function SpaceShell({
    * cuerpo queda como con `bleed`.
    */
   marco?: boolean;
+  /**
+   * La cabecera de siempre con los colores del marco, para un espacio en el que
+   * solo una vista abre con la banda (Dirección): con `marco`, el título y las
+   * pestañas cambiarían de sitio al pasar de una a otra.
+   */
+  pino?: boolean;
   children: React.ReactNode;
 }) {
   const space = CONSOLE_SPACES.find((candidate) => candidate.key === spaceKey);
@@ -196,7 +203,7 @@ export function SpaceShell({
             </div>
           </header>
         ) : (
-          <header className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b")}>
+          <header className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && MARCO)}>
             <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
               {/* La descripción dice qué trabajo resuelve el espacio, no cómo está
                   montada la pantalla. En móvil y con poco alto cede su línea. */}
@@ -232,7 +239,12 @@ export function SpaceShell({
                 "aria-labelledby": idsVista(spaceKey, activa).tab,
               }
             : {})}
-          className={cn("relative min-h-0 flex-1", bleed ? "overflow-hidden" : cn("overflow-y-auto", CUERPO_ESPACIO))}
+          className={cn(
+            "relative min-h-0 flex-1",
+            bleed ? "overflow-hidden" : cn("overflow-y-auto", CUERPO_ESPACIO),
+            // Un píxel por encima de la cabecera: con altos fraccionarios asomaba el fondo claro entre los dos.
+            pino && "-mt-px",
+          )}
         >
           {!bleed && <ScrollEdgeSentinel />}
           {children}

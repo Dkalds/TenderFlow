@@ -7,6 +7,7 @@ exit code, y las ramas degradadas del informe y del mapa de páginas.
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
@@ -100,7 +101,12 @@ def fichas(monkeypatch: pytest.MonkeyPatch, casan: MagicMock, ingest: MagicMock)
         ("services.rag.fact_sheet.DocumentosRepository", documentos),
     ):
         monkeypatch.setattr(destino, lambda doble=doble: doble)
-    monkeypatch.setattr("llm.budget.get_budget_guard", MagicMock())
+    # Como en producción sin Redis: de una en una y solo el lote de siempre.
+    guardia = MagicMock()
+    guardia.spent.return_value = 0.0
+    guardia.compartido.return_value = False
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: guardia)
+    fichas.guardia = guardia
     return fichas
 
 
@@ -184,7 +190,8 @@ def test_tras_tres_respuestas_vacias_sigue_otro_modelo_y_repite_las_tres(
     ]
     assert guardadas == [
         *((i, "failed", True) for i in pendientes[:3]),
-        *((i, "extracted", False) for i in ("EXP-V4", "EXP-V1", "EXP-V2", "EXP-V3")),
+        # Delante de lo que quedaba: son las de más demanda.
+        *((i, "extracted", False) for i in pendientes),
     ]
     assert (counts["procesadas"], counts["error"]) == (4, 3)
 
@@ -205,6 +212,55 @@ def test_agotado_el_tope_de_reloj_no_se_empieza_otra_ficha(
 
     assert extraer.call_count == counts["procesadas"] == 2
     assert (counts["aplazados"], counts["error"]) == (1, 0)
+
+
+def test_con_el_gasto_en_redis_lee_varias_a_la_vez_y_suma_el_extra(
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_HILOS", 2)
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_EXTRA", 3)
+    fichas.guardia.compartido.return_value = True
+    fichas.list_pending_licitaciones.return_value = [f"EXP-{i}" for i in range(4)]
+    juntas = threading.Barrier(2, timeout=10)
+
+    def _lee(*_: Any, **__: Any) -> MagicMock:
+        juntas.wait()  # de una en una se quedaría esperando y acabaría en error
+        return MagicMock()
+
+    with patch("services.rag.fact_sheet.extract_fact_sheet", side_effect=_lee):
+        counts = _run_facts_phase(limit=1)
+
+    assert (counts["procesadas"], counts["error"], counts["aplazados"]) == (4, 0, 0)
+    kwargs = fichas.list_pending_licitaciones.call_args.kwargs
+    assert (kwargs["limit"], kwargs["max_cerradas"]) == (4, 1)
+
+
+@pytest.mark.parametrize("deja_de", ["quedar_medio_mes", "contar_en_redis"])
+def test_el_extra_para_a_medio_mes_y_el_lote_de_siempre_no(
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch, deja_de: str
+) -> None:
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_HILOS", 1)
+    monkeypatch.setattr(settings, "LLM_BUDGET_USD_MONTHLY", 50.0)
+    fichas.guardia.compartido.return_value = True
+
+    def _lee(licitacion_id: str, **_: Any) -> MagicMock:
+        if licitacion_id == "EXP-1" and deja_de == "quedar_medio_mes":
+            fichas.guardia.spent.return_value = 25.0
+        elif licitacion_id == "EXP-1":
+            fichas.guardia.compartido.return_value = False
+        return MagicMock()
+
+    with patch("services.rag.fact_sheet.extract_fact_sheet", side_effect=_lee) as extraer:
+        counts = _run_facts_phase(limit=2)
+
+    assert [c.args[0] for c in extraer.call_args_list] == ["EXP-1", "EXP-2"]
+    assert (counts["procesadas"], counts["aplazados"]) == (2, 1)
+
+
+def test_sin_redis_el_lote_no_crece(fichas: MagicMock) -> None:
+    fichas.list_pending_licitaciones.return_value = []
+    assert _run_facts_phase(limit=3)["presupuesto_compartido"] is False
+    assert fichas.list_pending_licitaciones.call_args.kwargs["limit"] == 3
 
 
 @pytest.mark.parametrize(
@@ -275,6 +331,22 @@ def test_el_workflow_sale_en_rojo_y_la_alerta_dice_por_que(
         assert codigo == 1
         notify.assert_called_once()
         assert dice in notify.call_args.args[2]
+
+
+@pytest.mark.parametrize("compartido", [True, False])
+def test_el_presupuesto_sin_redis_avisa_sin_poner_en_rojo(compartido: bool) -> None:
+    facts = _facts(procesadas=25, presupuesto_compartido=compartido)
+    with (
+        patch("db.database.init_db"),
+        patch.object(
+            documentos_embeddings, "run", return_value={"fetch": _FETCH_SANO, "facts": facts}
+        ),
+        patch("observability.alerts.notify") as notify,
+    ):
+        assert run_cli() == 0
+    assert ["REDIS_URL" in c.args[2] for c in notify.call_args_list] == (
+        [] if compartido else [True]
+    )
 
 
 # ── Ramas degradadas del informe y del mapa de páginas ──────────────────────

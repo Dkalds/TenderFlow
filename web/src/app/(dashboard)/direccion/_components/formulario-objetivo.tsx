@@ -47,7 +47,7 @@ export function FormularioObjetivo({
 
   return (
     <form
-      className="mt-3 max-w-sm space-y-3"
+      className="max-w-sm space-y-3"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

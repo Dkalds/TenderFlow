@@ -134,6 +134,9 @@ def test_las_tres_colas_priorizan_antes_de_limitar(tmp_db):
             extraction_version=_VIGENTE, limit=n, casan_regla=reglas
         )
         assert fichas == orden[:n]
+    # Pasado ese puesto, lo cerrado no hace crecer el lote.
+    assert _pendientes(casan_regla=reglas, max_cerradas=4) == orden[:4]
+    assert _pendientes(casan_regla=reglas, max_cerradas=5) == orden
 
 
 class TestReglasDeVigilancia:

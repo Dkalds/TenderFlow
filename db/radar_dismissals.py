@@ -262,6 +262,23 @@ def delete_all_for_user(user_key: str, *, user_id: int | None = None) -> int:
         return int(cur.rowcount)
 
 
+def descartado_el(
+    id_externo: str, *, user_id: int, organization_ids: Sequence[int]
+) -> datetime | None:
+    """Cuándo lo descartó esa persona o su equipo, si el descarte sigue en pie.
+
+    Sin el motivo: para soporte basta la fecha, y el texto es de quien lo escribió.
+    """
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT MAX(rd.created_at) FROM radar_dismissals rd WHERE rd.id_externo = %s "
+            "AND (rd.user_id = %s OR (rd.user_id IS NULL AND rd.organization_id = ANY(%s))) "
+            f"AND {VIGENTE_SQL}",
+            (id_externo, user_id, list(organization_ids)),
+        ).fetchone()
+    return fila[0] if fila else None
+
+
 def list_ids(*, user_id: int, organization_id: int | None = None) -> list[str]:
     """``id_externo`` descartados **y vigentes**, recientes primero.
 

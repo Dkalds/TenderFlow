@@ -763,9 +763,12 @@ def adjudicaciones_propias_desde(
     empresa_ids: Sequence[int],
     nifs: Sequence[str],
     desde: str,
+    hasta: str | None = None,
     limite: int = 20,
 ) -> list[FilaAdjudicacionPropiaReferencia]:
     """Los expedientes que la organización ganó desde ``desde`` (ISO), uno por fila.
+
+    ``hasta`` (ISO, excluido) acota por arriba: el historial de un año natural.
 
     Es la materia prima de las referencias de solvencia técnica: cada fila
     suma lo adjudicado a la organización en sus lotes del expediente (una
@@ -783,7 +786,8 @@ def adjudicaciones_propias_desde(
         "  FROM adjudicaciones a "
         f"  WHERE (a.empresa_id = ANY(%s) OR {_NIF_NORMALIZADO} = ANY(%s)) "
         f"    AND a.fecha_adjudicacion >= %s AND {iso_guard('a.fecha_adjudicacion')} "
-        f"    AND {exclude_duplicados_sql('a.licitacion_id')} "
+        + ("    AND a.fecha_adjudicacion < %s " if hasta else "")
+        + f"    AND {exclude_duplicados_sql('a.licitacion_id')} "
         "  GROUP BY a.licitacion_id, a.lote_id"
         ") "
         "SELECT p.licitacion_id, "
@@ -800,6 +804,7 @@ def adjudicaciones_propias_desde(
         "ORDER BY importe_adjudicado DESC NULLS LAST, p.licitacion_id "
         "LIMIT %s"
     )
+    fechas = [desde, hasta] if hasta else [desde]
     with connect_read() as c:
-        filas = rows_to_dicts(c.execute(sql, [list(empresa_ids), list(nifs), desde, limite]))
+        filas = rows_to_dicts(c.execute(sql, [list(empresa_ids), list(nifs), *fechas, limite]))
     return cast(list[FilaAdjudicacionPropiaReferencia], filas)

@@ -112,6 +112,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   // El mismo órgano puede ser cuenta de un equipo y no de otro.
   muestra(k.cuentaKeys.deOrgano, [21, "Ayuntamiento de Soria"], [22, "Ayuntamiento de Soria"]),
   muestra(k.cuentaKeys.buscarOrganos, [21, "soria"], [21, "segovia"], [22, "soria"]),
+  muestra(k.organoKeys.contratacion, ["Renfe"], ["Aena"]),
   muestra(k.etiquetaKeys.lista, [21], [22]),
   muestra(k.etiquetaKeys.porObjeto, [21, "oportunidad", ["7"]], [21, "oportunidad", ["8"]], [22, "oportunidad", ["7"]]),
   muestra(k.pursuitCommentKeys.thread, [7], [8]),
@@ -126,6 +127,8 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.adminKeys.solicitudes.vista, ["pendiente"], ["historico"]),
   muestra(k.adminKeys.dlq.estado, ["abiertas"], ["agotadas"]),
   muestra(k.adminKeys.votosAsistente, [30], [7]),
+  muestra(k.adminKeys.fichaUsuario, [7], [8]),
+  muestra(k.adminKeys.avisoDeExpediente, [7, "ES-1"], [7, "ES-2"], [8, "ES-1"]),
   muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
   muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
   muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),
