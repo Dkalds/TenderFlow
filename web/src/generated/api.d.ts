@@ -11252,7 +11252,7 @@ export interface components {
             baja_min?: number | null;
             /**
              * Ccaa
-             * @description Comunidad autónoma.
+             * @description Comunidad autónoma, como lugar. Su gobierno (Junta de Andalucía, Gobierno de Canarias) va en organos.
              * @default []
              */
             ccaa: ("Galicia" | "Asturias" | "Cantabria" | "País Vasco" | "Navarra" | "La Rioja" | "Aragón" | "Madrid" | "Castilla y León" | "Castilla-La Mancha" | "Extremadura" | "Cataluña" | "Comunidad Valenciana" | "Baleares" | "Andalucía" | "Murcia" | "Ceuta" | "Melilla" | "Canarias")[];
