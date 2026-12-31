@@ -576,34 +576,117 @@ def test_toda_tabla_con_organization_id_tiene_decision_rls(db: ModuleType) -> No
 _NO_LEEN_LA_ORGANIZACION: dict[str, str] = {
     "/api/v1/licitaciones": "solo la usa con `etiqueta_id`, y ahí la resuelve",
     "/api/v1/licitaciones/cursor": "solo la usa con `etiqueta_id`, y ahí la resuelve",
-    "/api/v1/exports/download": "solo la usa con `recurso=pursuits` o con etiqueta",
-    "/api/v1/me/notification-preferences": "filtra las preferencias de quien pregunta",
+    "/api/v1/exports/download": (
+        "solo la usa con `recurso=pursuits` o al encolar un PDF, y ahí la resuelve"
+    ),
+    "/api/v1/me/notification-preferences": "lee y guarda las preferencias de quien pregunta",
+}
+
+_FICHERO = {"content": b"%PDF-1.4", "headers": {"X-Filename": "a.pdf"}}
+
+#: Lo que el esquema no dice y la ruta exige antes de mirar la organización.
+_PETICION_VALIDA: dict[str, dict[str, Any]] = {
+    "POST /api/v1/organizations/{organization_id}/transfer-ownership": {
+        "json": {"nuevo_owner_user_id": 999}
+    },
+    "POST /api/v1/organizations/{organization_id}/delete": {"json": {"confirmacion": "BORRAR"}},
+    "POST /api/v1/organizations/{organization_id}/documentos": _FICHERO,
+    "POST /api/v1/pursuits/{pursuit_id}/adjuntos": _FICHERO,
+    "PUT /api/v1/pursuits/{pursuit_id}/kit/control": {"json": {"revision": 1, "huella": "a" * 64}},
+    "POST /api/v1/pursuits/{pursuit_id}/preguntas": {"json": {"texto": "¿Hay visita?"}},
+    "PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}": {"json": {"texto": "¿Hay visita?"}},
+    "PUT /api/v1/pursuits/{pursuit_id}/costes": {"json": {"lineas": [], "expected_version": 1}},
+    "POST /api/v1/cuentas": {"json": {"organo": "x"}},
+    "PATCH /api/v1/cuentas/{cuenta_id}": {"json": {"nombre": "x"}},
+    "GET /api/v1/organos/ficha": {"params": {"organo": "x"}},
+}
+
+#: No contestan 403, con el motivo. Una ruta nueva no entra aquí: se le da una petición válida.
+_OTRA_RESPUESTA: dict[str, str] = {
+    "POST /api/v1/organizations/{organization_id}/leave": "404: no es miembro",
+    "GET /api/v1/watchlist/feed.xml": "401: pide una clave de API, no la sesión",
 }
 
 
+def _cuerpo(esquema: dict[str, Any], modelos: dict[str, Any], ajena: int, campo: str = "") -> Any:
+    """Un valor que cumple el esquema, con ``ajena`` en cada ``organization_id``."""
+    if campo == "organization_id":
+        return ajena
+    if "$ref" in esquema:
+        return _cuerpo(modelos[esquema["$ref"].split("/")[-1]], modelos, ajena, campo)
+    if "const" in esquema:
+        return esquema["const"]
+    if "enum" in esquema:
+        return esquema["enum"][0]
+    for combinado in ("anyOf", "oneOf", "allOf"):
+        if combinado in esquema:
+            return _cuerpo(esquema[combinado][0], modelos, ajena, campo)
+    tipo, formato = esquema.get("type"), esquema.get("format")
+    if tipo == "object":
+        propiedades = esquema.get("properties", {})
+        exigidas = set(esquema.get("required", [])) | ({"organization_id"} & set(propiedades))
+        return {n: _cuerpo(propiedades[n], modelos, ajena, n) for n in exigidas}
+    if tipo == "array":
+        return [_cuerpo(esquema["items"], modelos, ajena)] * max(1, esquema.get("minItems", 0))
+    if tipo in ("integer", "number"):
+        return max(1, esquema.get("minimum", 1))
+    if tipo == "boolean":
+        return True
+    if formato in ("date", "date-time"):
+        return "2026-12-31" + ("T00:00:00Z" if formato == "date-time" else "")
+    if campo == "filters_json":
+        return "{}"
+    if campo == "target_type":
+        return "licitacion"
+    if "email" in campo:
+        return "x@example.com"
+    if "url" in campo:
+        return "https://example.com/h"
+    return "x" * min(max(8, esquema.get("minLength", 1)), esquema.get("maxLength", 8))
+
+
 def test_ninguna_ruta_acepta_la_organizacion_de_otro(client: TestClient, db: ModuleType) -> None:
-    """El id de otra organización en cada ruta que lo admite, por la query o por el path."""
+    """El id de otra organización en cada ruta que lo admite: query, path o cuerpo."""
     intruso, _ = crear_usuario_con_organizacion("rls-intruso@example.test")
     _, ajena = crear_usuario_con_organizacion("rls-victima@example.test")
     esquema = client.app.openapi()
-    abiertas: dict[str, int] = {}
+    modelos = esquema["components"]["schemas"]
+    abiertas: set[str] = set()
+    otras: dict[str, str] = {}
     probadas = 0
     with autenticado_como(_sesion(intruso) | {"authenticated_at": "2999-01-01T00:00:00+00:00"}):
         for ruta, operaciones in esquema["paths"].items():
             for metodo, operacion in operaciones.items():
                 parametros = {p["name"]: p for p in operacion.get("parameters", [])}
-                if "organization_id" not in parametros:
+                contenido = operacion.get("requestBody", {}).get("content", {})
+                cuerpo = None
+                if "application/json" in contenido:
+                    cuerpo = _cuerpo(contenido["application/json"]["schema"], modelos, ajena)
+                if "organization_id" not in parametros and "organization_id" not in str(cuerpo):
                     continue
+                nombre_op = f"{metodo.upper()} {ruta}"
+                valores = {
+                    n: _cuerpo(p["schema"], modelos, ajena, n) for n, p in parametros.items()
+                }
                 query = {
-                    nombre: "xxx"
-                    for nombre, p in parametros.items()
-                    if p["in"] == "query" and p.get("required")
-                } | {"organization_id": ajena}
-                url = re.sub(r"\{\w+\}", "1", ruta.replace("{organization_id}", str(ajena)))
-                respuesta = client.request(metodo, url, params=query)
+                    n: valores[n]
+                    for n, p in parametros.items()
+                    if p["in"] == "query" and (p.get("required") or n == "organization_id")
+                }
+                peticion = {"json": cuerpo} | _PETICION_VALIDA.get(nombre_op, {})
+                if "content" in peticion:
+                    del peticion["json"]
+                respuesta = client.request(
+                    metodo,
+                    re.sub(r"\{(\w+)\}", lambda m, v=valores: str(v[m[1]]), ruta),
+                    **peticion | {"params": query | peticion.get("params", {})},
+                )
                 probadas += 1
                 if respuesta.is_success:
-                    abiertas[ruta] = respuesta.status_code
+                    abiertas.add(ruta)
+                elif respuesta.status_code != 403:
+                    otras[nombre_op] = f"{respuesta.status_code} {respuesta.text[:300]}"
 
     assert probadas > 100, "el recorrido ya no encuentra las rutas"
-    assert set(abiertas) == set(_NO_LEEN_LA_ORGANIZACION), abiertas
+    assert abiertas == set(_NO_LEEN_LA_ORGANIZACION)
+    assert set(otras) == set(_OTRA_RESPUESTA), otras
