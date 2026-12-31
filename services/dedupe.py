@@ -71,7 +71,7 @@ from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
-from shared.dates import a_fecha
+from shared.dates import a_fecha, fecha_de_plazo, hoy_peninsular
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
@@ -685,6 +685,11 @@ class ReferenciaCruzada:
     def vacia(self) -> bool:
         return not self.expediente and not self.id_evl and not self.procedimiento
 
+    @property
+    def completa(self) -> bool:
+        """Salió del aviso, no solo del ``idEvl`` de la URL (:func:`reemparejar_ted_por_id_evl`)."""
+        return bool(self.expediente or self.procedimiento)
+
 
 def uuid_ficha_de_url(url: str | None) -> str | None:
     """UUID de la ficha de ``contractaciopublica.cat`` en *url*, o ``None``.
@@ -835,8 +840,10 @@ def _cita(texto: str | None, referencia: str | None) -> bool:
     tampoco es un número.
     """
     entero, buscado = tramos_expediente(texto or ""), tramos_expediente(referencia or "")
-    n, cifras = len(buscado), sum(tramo.isdigit() for tramo in buscado)
-    if n < 2 or not cifras or n == cifras == 2:
+    n = len(buscado)
+    if n < 2 or (n == 2 and all(tramo.isdigit() for tramo in buscado)):
+        return False
+    if not any(map(str.isdigit, "".join(buscado))):
         return False
     return any(entero[i : i + n] == buscado for i in range(len(entero) - n + 1))
 
@@ -892,8 +899,7 @@ def _gemela_por_valor(
         )
         if titulo is not None and normalize_titulo(candidata.get("titulo")) == titulo:
             return mismo_organo or mismo_plazo or plazo is None or su_plazo is None
-        # Con ``idEvl`` y sin BT-22 no se sabe si el aviso trae número: ``ReferenciaCruzada``
-        # se releyó de la URL (:func:`reemparejar_ted_por_id_evl`).
+        # Con ``idEvl`` la gemela es una fila de PLACSP que aún no ha llegado.
         return mismo_organo and mismo_plazo and not bt22 and not referencia.id_evl
 
     gemelas = [c for c in candidatas if es_gemela(c)]
@@ -974,8 +980,11 @@ def _elegir_canonica_por_referencia(
                 min(mismo_contrato, key=_orden_de_candidata),
                 f"expediente:{referencia.expediente}",
             )
-    if (euros := _en_euros(fila_ted)) is not None and (
-        gemela := _gemela_por_valor(fila_ted, referencia, ajenas(por_valor.get(euros, [])))
+    # Sin el número del aviso se elegiría entre dos lo que con él es una duda.
+    if (
+        referencia.completa
+        and (euros := _en_euros(fila_ted)) is not None
+        and (gemela := _gemela_por_valor(fila_ted, referencia, ajenas(por_valor.get(euros, []))))
     ):
         return gemela, f"{dedupe_repo.CLAVE_POR_VALOR}{euros:.0f}"
     return None
@@ -1011,8 +1020,8 @@ def detect_duplicados_por_referencia(
 
     Una marca ``pending`` previa sin resolver se **promueve**: la evidencia de
     aquí es más fuerte que la clave de reemisión. Una por valor estimado cede ante
-    cualquiera de las otras tres referencias, y se retira si el aviso, con sus
-    referencias completas, ya no tiene pareja. Lo que un humano ya resolvió
+    cualquiera de las otras tres referencias, y se retira si el aviso, aún en plazo y
+    con sus referencias completas, ya no tiene pareja. Lo que un humano ya resolvió
     no se toca (ver :func:`db.repositories.dedupe.marcar_duplicados_por_referencia`).
     """
     result = DedupeResult(fuente=fuente)
@@ -1044,8 +1053,9 @@ def detect_duplicados_por_referencia(
             por_valor=por_valor,
         )
         if elegida is None:
-            # Solo con el ``idEvl`` de la URL no se sabe: el número puede casar.
-            if referencia.expediente or referencia.procedimiento:
+            # Vencido el plazo, que la gemela esté cerrada ya no dice que sea otra.
+            plazo = fecha_de_plazo(fila.get("fecha_limite"))
+            if referencia.completa and (plazo is None or plazo >= hoy_peninsular()):
                 sin_pareja.append(str(fila["id_externo"]))
             continue
         canonica, clave = elegida

@@ -693,6 +693,37 @@ def test_integration_la_pareja_por_valor_se_retira_cuando_deja_de_serlo(db: Any)
     assert marcas()[ted["id_externo"]][0] == "placsp_agregadas:X:2026/003"
 
 
+def test_integration_releer_un_aviso_vencido_no_retira_su_pareja(db: Any) -> None:
+    ted = {**_TED_MISMO_TITULO, "fecha_limite": "2099-01-01"}
+    sembrar(_MISMO_TITULO, ted)
+    _detectar(ted, _SIN_BT22)
+    antes = marcas()
+    assert antes
+    with connect() as c:  # Pasan los meses: TED deja la convocatoria en PUB para siempre.
+        c.execute("UPDATE licitaciones SET fecha_limite = '2026-10-20' WHERE fuente = 'ted'")
+        c.execute("UPDATE licitaciones SET estado = 'RES' WHERE fuente <> 'ted'")
+
+    _detectar(ted, _SIN_BT22)
+
+    assert marcas() == antes
+
+
+def test_integration_con_solo_el_id_evl_de_la_url_no_se_elige_por_valor(db: Any) -> None:
+    """Con su número son dos candidatas; sin él, la pasada por la URL elegiría una."""
+    ted = {**_TED_MISMO_TITULO, "url": _URL_EVL, "fecha_limite": "2099-01-01"}
+    con_su_numero = _agregada("X:9", titulo=f"AMT-2027-0020 {_OTRO}", valor_estimado=965700.0)
+    sembrar(_MISMO_TITULO, con_su_numero, ted)
+
+    _detectar(ted, ReferenciaCruzada(expediente="AMT-2027-0020", id_evl=_EVL))
+    sd.reemparejar_ted_por_id_evl()
+
+    assert marcas() == {}
+
+
+def test_un_numero_con_letras_y_cifras_en_el_mismo_tramo_cuenta() -> None:
+    assert sd._cita("Contrato SUM26/A045 de red", "SUM26/A045")
+
+
 def test_integration_lo_que_decidio_una_persona_no_se_retira(db: Any) -> None:
     ted = {**_TED_MISMO_TITULO, "fecha_limite": "2099-01-01"}
     sembrar(_MISMO_TITULO, ted)
