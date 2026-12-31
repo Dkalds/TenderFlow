@@ -542,7 +542,12 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     enviados = 0
     fallos = 0
     ya_recibido: set[str] | None = None
-    for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
+    siguen = _destinatarios_de_evento(evento)
+    # La posición es la de la lista entera: si dependiera de quién sigue, una baja
+    # entre dos intentos le daría a uno la línea que ya ocupa otro.
+    for posicion, destinatario in enumerate(_destinatarios(evento)):
+        if destinatario not in siguen:
+            continue
         if spec.preferencia_email:
             # Con su propio respaldo (`user_event_prefs` y el defecto del
             # evento): la asignación sale al momento aunque nadie lo haya elegido.

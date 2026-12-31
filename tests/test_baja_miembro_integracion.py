@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from db.database import connect
+from db.events import append_domain_event
 from db.password_reset import (
     consume_reset_token,
     create_reset_token_for_email,
@@ -355,29 +356,23 @@ def test_la_regla_privada_y_la_empresa_vigilada_dejan_de_avisar(equipo, como):
     assert reglas_sin_evaluar(**atrasadas) == 1
 
 
-def test_quien_salio_puede_volver_a_vigilar_la_empresa_por_su_cuenta(equipo):
-    """Hay una fila por persona y empresa: la del equipo anterior no puede bloquearla."""
-    with connect() as c:
-        empresa_id = c.execute(
-            "INSERT INTO empresas (nombre_canonico, created_at, updated_at) "
-            "VALUES ('Rival SL', '2026-09-01', '2026-09-01') RETURNING empresa_id"
-        ).fetchone()[0]
-    personal = int(equipo["repo"].ensure_personal_organization(equipo["miembro"])["id"])
-
-    def vigilar(organization_id: int) -> int | None:
-        entrada = WatchlistEmpresaEntry(
-            user_id=equipo["miembro"],
-            empresa_id=empresa_id,
-            organization_id=organization_id,
-            email="baja-miembro@example.test",
-        )
-        return add_entry(entrada)
-
-    assert vigilar(equipo["organization_id"]) is not None
-    assert vigilar(personal) is None, "sigue en el equipo: ya la vigila"
+def test_una_baja_no_mueve_la_linea_del_resumen_de_los_demas(equipo):
+    """Con dos destinatarios, la línea de cada uno se numera por su sitio en la lista."""
     _sale(equipo)
-    assert vigilar(personal) is not None
-    assert [e["organization_id"] for e in list_all()] == [personal]
+    evento_id = append_domain_event(
+        "pursuit.commented",
+        1,
+        "pursuit",
+        {"licitacion_id": "BAJA-1", "destinatarios": [equipo["miembro"], equipo["owner"]]},
+        organization_id=equipo["organization_id"],
+    )
+
+    event_dispatch.dispatch_pending()
+
+    with connect() as c:
+        filas = c.execute("SELECT user_id, entry_id FROM pending_digests").fetchall()
+    esperada = (equipo["owner"], event_dispatch.entry_id_de_digest(evento_id, 1))
+    assert [tuple(fila) for fila in filas] == [esperada]
 
 
 def test_la_regla_compartida_de_una_cuenta_de_baja_avisa_al_equipo_y_no_a_ella(equipo):

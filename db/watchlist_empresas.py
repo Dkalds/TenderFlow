@@ -114,20 +114,8 @@ class WatchlistEmpresaEntry:
 
 
 def add_entry(entry: WatchlistEmpresaEntry) -> int | None:
-    """Añade una empresa a la watchlist del usuario. Devuelve el id o None si ya existía.
-
-    Una persona tiene una fila por empresa. La que dejó en un equipo del que ya
-    salió no cuenta como existente: ni la ve ni le avisa, y se sustituye.
-    """
+    """Añade una empresa a la watchlist del usuario. Devuelve el id o None si ya existía."""
     with connect() as c:
-        c.execute(
-            f"DELETE FROM watchlist_empresas w WHERE {_IDENT_W} AND w.empresa_id = %s "
-            "AND w.organization_id IS NOT NULL AND NOT EXISTS ("
-            "  SELECT 1 FROM organization_memberships m "
-            "  WHERE m.organization_id = w.organization_id "
-            "    AND m.user_id = %s AND m.status = 'active')",
-            (entry.user_id, entry.user_id, entry.empresa_id, entry.user_id),
-        )
         existing = c.execute(
             f"SELECT id FROM watchlist_empresas WHERE {_IDENT} AND empresa_id = %s",
             (entry.user_id, entry.user_id, entry.empresa_id),
