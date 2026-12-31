@@ -165,6 +165,23 @@ def test_los_overrides_se_exportan_solo_si_estan_definidos() -> None:
             ), f"{nombre}: con {vacia} vacía"
 
 
+def test_quien_recibe_redis_url_recibe_su_contrasena() -> None:
+    """Puede ir aparte de la URL: sin ella el paso no conecta y sigue en verde, sin el dato."""
+    con_redis = [
+        (f"{nombre}: {bloque.get('name', '')}", bloque["env"])
+        for nombre, doc in todos().items()
+        for bloque in (doc, *doc["jobs"].values(), *pasos(doc))
+        if "REDIS_URL" in (bloque.get("env") or {})
+    ]
+    assert con_redis
+    sin_contrasena = [
+        donde
+        for donde, env in con_redis
+        if env.get("REDIS_PASSWORD") != "${{ secrets.REDIS_PASSWORD }}"
+    ]
+    assert not sin_contrasena
+
+
 def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:
     def motor_y_reglas(nombre: str) -> tuple[str, set[str]]:
         job = leer(nombre)["jobs"]["semgrep"]
