@@ -65,24 +65,29 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   await aplicar(prioritaria, "oportunidad", enDiez);
   await aplicar(prioritaria, "oportunidad", enCuarentaYUno);
 
-  // ── Detalle: lo etiquetado «Q4», con su total ────────────────────────────
+  // ── Licitaciones: lo etiquetado «Q4», con su total ───────────────────────
   await page.goto("/detalle");
-  // Una casilla por fila; la de la cabecera (todas) queda fuera del cuerpo.
-  const filas = page.locator("tbody").getByRole("checkbox", { name: /^Seleccionar / });
-  await expect(filas.first()).toBeVisible({ timeout: 20_000 });
-  expect(await filas.count(), "sin filtro, Detalle lista más que lo etiquetado").toBeGreaterThan(2);
+  const titular = page.getByRole("heading", { level: 1 });
+  await expect(titular).toHaveText(/^12 licitaciones abiertas/, { timeout: 20_000 });
 
-  // Con quince expedientes todo cabe en una página: lo que demuestra que filtra
-  // el servidor, y no la página cargada, es la consulta con la etiqueta.
-  const etiquetados = await alServidor(page, "/api/v1/licitaciones/cursor", { etiqueta: String(q4) }, () =>
-    elegir(page, page.getByRole("combobox", { name: "Filtrar por etiqueta" }), "Q4"),
-  );
-  expect(etiquetados, "total del conjunto etiquetado según la API").toBe(2);
-  await expect(filas).toHaveCount(2);
+  // Quién lleva la etiqueta lo dice el servidor: la lista no lo trae.
+  await alServidor(page, "/api/v1/licitaciones/cursor", { etiqueta: String(q4) }, async () => {
+    await page.getByRole("button", { name: "Añadir filtro" }).click();
+    await page.getByRole("button", { name: "Etiqueta" }).click();
+    await page.getByRole("button", { name: "Q4" }).click();
+  });
+  await page.keyboard.press("Escape");
+  // El total es el del conjunto etiquetado, no el de lo que está en plazo.
+  await expect(titular).toHaveText(/^2 licitaciones abiertas/);
   await expect(page.getByRole("checkbox", { name: `Seleccionar ${EN_10_DIAS}` })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: `Seleccionar ${EN_41_DIAS}` })).toBeVisible();
-  // El total es el del conjunto etiquetado, no el del corpus.
-  await expect(page.getByText("Mostrando 1–2 de 2")).toBeVisible();
+
+  // Y se cruza con lo que se escribe, que entra entero en la URL.
+  await page.getByRole("searchbox", { name: "Filtrar escribiendo" }).fill("cierra en 15 días");
+  await page.keyboard.press("Enter");
+  await expect(titular).toHaveText(/^1 licitación abierta/);
+  await expect(page).toHaveURL(new RegExp(`etiqueta=${q4}&cierre_hasta=`));
+  await expect(page.getByRole("checkbox", { name: `Seleccionar ${EN_10_DIAS}` })).toBeVisible();
 
   // ── El tablero: las cuatro, y luego cada filtro ──────────────────────────
   await page.goto("/oportunidades");

@@ -5,7 +5,7 @@ import { EnlaceIr, PanelEmpty } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
-import { hrefHistorico } from "@/lib/modo-licitaciones";
+import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { SHORTCUTS } from "../detalle-columnas";
 import { paramsComunes } from "../../_lib/en-plazo/estado";

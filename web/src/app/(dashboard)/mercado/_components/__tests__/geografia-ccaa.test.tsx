@@ -74,5 +74,5 @@ it("cada provincia enlaza a Detalle con el ámbito activo, menos la comunidad", 
   const href = new URL(enlace.getAttribute("href")!, "http://x");
   expect(href.pathname).toBe("/detalle");
   // Lugo con «ccaa=Andalucía» no devolvería nada.
-  expect(Object.fromEntries(href.searchParams)).toEqual({ provincia: "Lugo", tecnologia: "SAP" });
+  expect(Object.fromEntries(href.searchParams)).toEqual({ provincia: "Lugo", tecnologia: "SAP", historico: "1" });
 });

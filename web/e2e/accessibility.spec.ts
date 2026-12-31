@@ -241,8 +241,32 @@ test.describe("Accesibilidad básica con sesión", () => {
   }
 });
 
+/** Lo que está en plazo, con la lista cargada y los filtros abiertos: `main` ya se ve antes. */
+test.describe("Licitaciones en plazo: la lista y sus filtros", () => {
+  for (const [viewport, abrir] of [
+    [{ width: 1440, height: 900 }, "Añadir filtro"],
+    [{ width: 390, height: 844 }, "Filtros"],
+  ] as const) {
+    test(`a ${viewport.width} px conserva landmarks y nombres accesibles`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/detalle");
+      await expect(page.getByRole("heading", { level: 1, name: /^\d+ licitaciones abiertas/ })).toBeVisible({
+        timeout: 20_000,
+      });
+      await expectBasicAccessibility(page);
+
+      const panel = page.getByRole("dialog");
+      await expect(async () => {
+        await page.getByRole("button", { name: abrir }).first().click();
+        await expect(panel).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
+      await expectBasicAccessibility(page);
+    });
+  }
+});
+
 /**
- * Por debajo de `md` la tabla de /detalle se pinta en tarjetas sin cabecera:
+ * Por debajo de `md` el histórico de /detalle se pinta en tarjetas sin cabecera:
  * cada celda lleva el nombre de su columna para el lector, y «seleccionar
  * todas» vive en la barra de selección. En escritorio, ni lo uno ni lo otro:
  * ya lo dan la cabecera y su casilla, y repetirlo sería ruido.
@@ -250,7 +274,7 @@ test.describe("Accesibilidad básica con sesión", () => {
  * Lo que se comprueba es el árbol de accesibilidad que calcula el navegador,
  * no lo que oye alguien con VoiceOver o TalkBack.
  */
-test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
+test.describe("El histórico: nombres de columna y «seleccionar todas»", () => {
   const COLUMNAS_ROTULADAS = ["Tecnología", "Importe", "Fecha límite", "Estado", "Score"];
   const TODAS = "Seleccionar todas las filas de la página";
 
@@ -269,7 +293,7 @@ test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
     test("cada dato de la tarjeta dice su columna y la barra selecciona la página", async ({ page }) => {
-      await page.goto("/detalle");
+      await page.goto("/detalle?historico=1");
       const fila = page.locator("tbody tr").first();
       await expect(fila).toBeVisible({ timeout: 20_000 });
       for (const columna of COLUMNAS_ROTULADAS) {
@@ -290,7 +314,7 @@ test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
 
   test("en escritorio la cabecera nombra las columnas y no hay rótulos repetidos", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/detalle");
+    await page.goto("/detalle?historico=1");
     const fila = page.locator("tbody tr").first();
     await expect(fila).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("columnheader", { name: /importe/i })).toBeVisible();

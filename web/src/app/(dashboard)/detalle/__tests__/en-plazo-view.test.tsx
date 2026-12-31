@@ -1,5 +1,5 @@
 /**
- * Licitaciones en plazo: que los filtros, el orden, los grupos, la URL y la tabla se
+ * CU-02 — Licitaciones en plazo: que los filtros, el orden, los grupos, la URL y la tabla se
  * muevan juntos. Todo va de verdad (los menús, la lectura de la frase, las consultas)
  * salvo la API y las piezas que ya prueba la ficha.
  */

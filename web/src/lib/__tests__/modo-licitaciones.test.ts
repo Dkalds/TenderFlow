@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hrefEnPlazo, hrefHistorico, pideHistorico } from "../modo-licitaciones";
+import { hrefEnPlazo, hrefHistorico } from "../enlaces-licitaciones";
+import { pideHistorico } from "../modo-licitaciones";
 
 const pide = (query: string) => {
   const search = new URLSearchParams(query);

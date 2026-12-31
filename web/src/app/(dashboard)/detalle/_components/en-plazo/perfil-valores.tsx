@@ -32,9 +32,8 @@ export function PerfilValores({ mesa, d }: { mesa: Mesa; d: Dimension }) {
             key={valor}
             type="button"
             aria-pressed={dentro}
-            aria-label={`${nombre}, ${cuantas(n)}${fuera ? ", fuera de la lista" : ""}`}
             onClick={() => filtrar(conValor(estado.filtros, d, valor, fuera ? "excluye" : "alterna"))}
-            className="group hover:bg-foreground/10 -mx-1.5 block h-6 w-[calc(100%+0.75rem)] rounded-sm px-1.5 text-left transition-colors"
+            className="group hover:bg-foreground/10 relative -mx-1.5 block h-6 w-[calc(100%+0.75rem)] rounded-sm px-1.5 text-left transition-colors"
           >
             <span
               className={cn(
@@ -43,8 +42,13 @@ export function PerfilValores({ mesa, d }: { mesa: Mesa; d: Dimension }) {
                 dentro && "font-semibold",
               )}
             >
-              <span className={cn("min-w-0 flex-1 truncate", fuera && "line-through")}>{nombre}</span>
-              <span className="tf-tnum">{formatNumber(n)}</span>
+              <span className={cn("min-w-0 flex-1 truncate", fuera && "line-through")}>
+                {nombre}
+                <span className="sr-only">{`, ${cuantas(n)}${fuera ? ", fuera de la lista" : ""}`}</span>
+              </span>
+              <span aria-hidden="true" className="tf-tnum">
+                {formatNumber(n)}
+              </span>
             </span>
             <svg aria-hidden="true" width="100%" height="3" className="mt-0.5 block">
               <rect

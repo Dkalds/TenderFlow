@@ -130,7 +130,7 @@ describe("las cifras", () => {
     expect(cifras.queryByRole("link", { name: /Licitaciones/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Buscar sus licitaciones" })).toHaveAttribute(
       "href",
-      `/detalle?q=${encodeURIComponent("Aena. Dirección de Contratación")}`,
+      `/detalle?${new URLSearchParams({ q: "Aena. Dirección de Contratación", historico: "1" })}`,
     );
   });
 

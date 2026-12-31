@@ -6,8 +6,8 @@ import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { CABECERA_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { hrefEnPlazo } from "@/lib/enlaces-licitaciones";
 import { useFilterParams } from "@/lib/filters";
-import { hrefEnPlazo } from "@/lib/modo-licitaciones";
 import { cn } from "@/lib/utils";
 import { ORDENES } from "./detalle-columnas";
 
