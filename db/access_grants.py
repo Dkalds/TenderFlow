@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Literal, TypedDict, cast
 
-from db.audit import registrar_evento
+from db.audit import contar_en_24h, registrar_evento
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -413,7 +413,7 @@ def conceder_invitado_por_regla(
         if (
             total >= max_diarias
             or del_dominio >= max_por_dominio
-            or _por_sus_invitaciones_en_24h(connection, invitado_por) >= max_por_organizacion
+            or _por_sus_invitaciones_en_24h(connection, regla, invitado_por) >= max_por_organizacion
         ):
             return "tope"
         _conceder(
@@ -440,29 +440,21 @@ def _concedidas_en_24h(connection: _PgConnAdapter, regla: str, dominio: str) -> 
     return int(fila[0]), int(fila[1])
 
 
-def _por_sus_invitaciones_en_24h(connection: _PgConnAdapter, invitado_por: _InvitadoPor) -> int:
-    """Cuántas se concedieron en un día por invitar ese equipo o esa persona, lo que sea más.
+def _por_sus_invitaciones_en_24h(
+    connection: _PgConnAdapter, regla: str, invitado_por: _InvitadoPor
+) -> int:
+    """Cuántas concedió ``regla`` en un día por ese equipo o por esa persona, lo que sea más.
 
     Sale de la auditoría de cada concesión (:func:`_conceder`), que sigue ahí
     cuando se borra la organización o la cuenta del invitado; sus invitaciones, no.
     """
-    fila = connection.execute(
-        "SELECT GREATEST("
-        "  count(*) FILTER (WHERE d ->> 'organization_id' = %(organizacion)s), "
-        "  count(*) FILTER (WHERE d ->> 'invited_by_user_id' = %(persona)s)) "
-        "FROM (SELECT split_part(detail, ' | ', 4)::jsonb AS d FROM audit_log "
-        "  WHERE action = %(evento)s AND created_at >= %(desde)s) a",
-        {
-            "organizacion": str(invitado_por["organization_id"]),
-            "persona": str(invitado_por["invited_by_user_id"]),
-            "evento": ACCESS_GRANT_GRANTED,
-            # ``created_at`` es texto ISO en UTC en esa tabla.
-            "desde": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
-        },
-    ).fetchone()
-    if fila is None:
-        raise RuntimeError("No se pudieron contar las concesiones de la regla")
-    return int(fila[0])
+    return max(
+        contar_en_24h(
+            connection, event_type=ACCESS_GRANT_GRANTED, actor=regla, detail={clave: valor}
+        )
+        for clave, valor in invitado_por.items()
+        if valor is not None
+    )
 
 
 def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str) -> bool:
