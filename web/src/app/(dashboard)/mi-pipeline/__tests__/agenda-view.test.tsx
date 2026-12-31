@@ -161,19 +161,32 @@ const CONTRATO_VENTANA = item({
 const CONTRATO_RENOVADO = item({
   ...SIN_OPORTUNIDAD,
   kind: "contrato",
-  urgencia: "despues",
+  urgencia: "mes",
   due_kind: "fin_contrato",
-  due_date: "2027-01-31",
-  dias_restantes: 300,
+  due_date: "2026-09-10",
+  dias_restantes: 28,
   licitacion_id: "CON-2",
   titulo: "Mantenimiento BW AEAT",
   organo: "AEAT",
   pursuit_id: 91,
   cartera_id: 6,
-  fecha_fin_efectiva: "2027-01-31",
+  fecha_fin_efectiva: "2026-09-10",
   fecha_fin_origen: "publicada",
   renovacion_pursuit_id: 123,
   prorrogas_aplicadas: 0,
+});
+
+/** Contrato propio al que le quedan años: su ventana de relicitación no se acerca. */
+const CONTRATO_LEJANO = item({
+  ...CONTRATO_VENTANA,
+  urgencia: "despues",
+  due_date: "2028-03-12",
+  dias_restantes: 577,
+  licitacion_id: "CON-3",
+  titulo: "Puesto de usuario de la Diputación",
+  pursuit_id: 93,
+  cartera_id: 7,
+  fecha_fin_efectiva: "2028-09-12",
 });
 
 /** Contrato de la cartera cuya fuente no publicó ni fecha de fin ni duración. */
@@ -261,6 +274,27 @@ const RESUELTA = item({
 });
 
 const ADJUDICADA_A_INDRA = { expediente_cerrado: true, expediente_estado: "ADJ", adjudicatario: "Indra" };
+
+/** Abierta desde Renovaciones sobre un contrato vivo de otro: se espera su relicitación. */
+const ANTICIPADA = item({
+  ...SIN_ACCION,
+  ...ADJUDICADA_A_INDRA,
+  urgencia: "mes",
+  banda: "mes",
+  due_kind: "relicitacion",
+  due_date: "2026-08-01",
+  dias_restantes: -12,
+  licitacion_id: "EXP-8",
+  pursuit_id: 20,
+  titulo: "Servicio de CAU de la Diputación",
+  status: "identified",
+  decision: "pending",
+  cuenta_en: ["sin_paso"],
+  relicitacion_desde: "2026-08-01",
+  relicitacion_hasta: "2026-11-01",
+  fecha_fin_efectiva: "2027-02-01",
+  fecha_fin_origen: "estimada_inicio",
+});
 
 /** Oferta entregada: el plazo ya no obliga, venza cuando venza. */
 const PRESENTADA = item({
@@ -504,9 +538,10 @@ describe("AgendaView — carriles", () => {
 
 describe("AgendaView — una fila por clase de compromiso", () => {
   it("cada `kind` declara de qué clase es su fecha, y qué día cae", () => {
-    pintar();
+    const lejos = item({ urgencia: "despues", pursuit_id: 12, due_date: "2027-01-31", dias_restantes: 171 });
+    pintar({ items: [item(), TAREA, CONTRATO_VENTANA, CONTRATO_RENOVADO, { ...lejos, organo: "AENA" }] });
 
-    for (const tramo of [/Hoy · 1/, /Próximos 7 días · 1/, /Próximos 30 días · 1/, /Más adelante · 1/]) {
+    for (const tramo of [/Hoy · 1/, /Próximos 7 días · 1/, /Próximos 30 días · 2/, /Más adelante · 1/]) {
       expect(screen.getByText(tramo)).toBeInTheDocument();
     }
     // Oportunidad: plazo externo, estado y responsable.
@@ -1153,6 +1188,92 @@ describe("AgendaView — plazos que ya no obligan", () => {
 
     expect(filas().getByText(aviso)).toBeInTheDocument();
     expect(filas().getByText(linea)).toBeInTheDocument();
+  });
+});
+
+describe("AgendaView — los contratos propios que aún no piden nada (CU-08)", () => {
+  const cartera = () => screen.getByRole("link", { name: "Toda tu cartera" });
+
+  it("no salen ni cuentan: el pie dice cuántos son y lleva a la cartera", () => {
+    pintar({ items: [item(), CONTRATO_LEJANO] });
+
+    expect(screen.queryByText("Puesto de usuario de la Diputación")).toBeNull();
+    expect(screen.queryByText(/Más adelante/)).toBeNull();
+    expect(screen.getByRole("tab", { name: /Compromisos/ })).toHaveTextContent("1");
+    expect(screen.getByText("1 contrato tuyo aún no pide nada.")).toBeInTheDocument();
+    expect(cartera()).toHaveAttribute("href", "/oportunidades?vista=cartera");
+  });
+
+  it("los que ya piden algo siguen ahí: ventana abierta, a menos de un mes y sin fecha de fin", () => {
+    pintar({ items: [{ ...CONTRATO_VENTANA, urgencia: "vencida" }, CONTRATO_RENOVADO, CONTRATO_SIN_FIN] });
+
+    expect(filas().getAllByRole("button", { name: /^(Contrato|Relicitación): / })).toHaveLength(3);
+    expect(screen.queryByText(/aún no piden? nada/)).toBeNull();
+  });
+
+  it("si son los únicos, la agenda vacía lo dice en vez de callarlos", () => {
+    pintar({ items: [CONTRATO_LEJANO, { ...CONTRATO_LEJANO, licitacion_id: "CON-4", cartera_id: 9 }] });
+
+    expect(screen.getByText("Sin compromisos por delante")).toBeInTheDocument();
+    expect(screen.getByText("2 contratos tuyos aún no piden nada.")).toBeInTheDocument();
+    expect(cartera()).toBeInTheDocument();
+  });
+
+  it.each(["?filtro=sin_paso", "?carril=triaje"])("con %s no hay pie: habla de otra lista", (query) => {
+    irA(`/mi-pipeline${query}`);
+    pintar({ items: [SIN_PASO, SENAL, CONTRATO_LEJANO] });
+    expect(screen.queryByText(/aún no pide nada/)).toBeNull();
+  });
+});
+
+describe("AgendaView — la renovación anticipada no es un plazo perdido (CU-43)", () => {
+  it("dice cuándo toca moverse y quién lo tiene, y ofrece apuntar la acción", () => {
+    pintar({ items: [ANTICIPADA] });
+
+    const linea = /^Ventana de relicitación abierta hace 12 d · lo tiene Indra · contrato vence el 1 feb 2027 · /;
+    expect(filas().getByText(linea)).toBeInTheDocument();
+    expect(filas().getByText("abierta")).toBeInTheDocument();
+    expect(filas().queryByText(/Adjudicada a/)).toBeNull();
+    expect(filas().getByRole("button", { name: /^Renovación anticipada: Servicio de CAU/ })).toBeInTheDocument();
+    expect(filas().getByRole("button", { name: "Apuntar acción" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "No nos presentamos" })).toBeNull();
+  });
+
+  it("el inspector enseña la ventana y el fin del contrato, no una presentación", () => {
+    pintar({ items: [ANTICIPADA] });
+
+    expect(inspector().queryByText("Presentación")).toBeNull();
+    expect(inspector().getByText("Relicitación")).toBeInTheDocument();
+    expect(inspector().getByText("hasta el 1 nov 2026")).toBeInTheDocument();
+    expect(inspector().getByText("Fin del contrato")).toBeInTheDocument();
+    expect(inspector().getByText("fecha estimada por duración")).toBeInTheDocument();
+    // Quién lo tiene, sí; que «la licitación» esté adjudicada es de la vez pasada.
+    expect(inspector().getByText("Lo tiene")).toBeInTheDocument();
+    expect(inspector().queryByText("Licitación")).toBeNull();
+  });
+
+  it("su tarea tampoco llama «Presentación» a la ventana", () => {
+    pintar({ items: [{ ...TAREA, pursuit_id: 20 }, ANTICIPADA] });
+
+    expect(inspector().getByRole("heading", { name: /Pedir el certificado/ })).toBeInTheDocument();
+    expect(inspector().queryByText("Presentación")).toBeNull();
+    expect(inspector().getByText("Relicitación")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["sin fecha de fin lo dice", null, "sin fecha de fin publicada"],
+    ["con el contrato terminado no dice que vence", "2026-07-31", "contrato venció el 31 jul 2026"],
+  ])("%s, en vez de una ventana sin día", (_caso, fecha_fin_efectiva, dice) => {
+    const sinVentana = { due_date: null, dias_restantes: null, relicitacion_desde: null, relicitacion_hasta: null };
+    const fin = { fecha_fin_efectiva, fecha_fin_origen: fecha_fin_efectiva ? "real" : "desconocida" };
+    pintar({ items: [{ ...ANTICIPADA, ...sinVentana, ...fin, urgencia: "sin_fecha", banda: "sin_fecha" }] });
+
+    expect(filas().getByText(new RegExp(`^Ventana de relicitación · lo tiene Indra · ${dice} · `))).toBeInTheDocument();
+  });
+
+  it("«Retirar las N» no se la lleva por delante", () => {
+    pintar({ items: [ANTICIPADA, PASADO, PASADO_2] });
+    expect(screen.getByRole("button", { name: "Retirar las 2" })).toBeInTheDocument();
   });
 });
 

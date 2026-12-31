@@ -147,6 +147,15 @@ describe("AdjudicacionDetectada", () => {
     },
   );
 
+  it("una renovación anticipada enseña quién tiene el contrato y no invita a retirarla (CU-43)", () => {
+    montar({ renovacion_anticipada: true }, { status: "identified" });
+    expect(screen.getByRole("heading", { name: "Quién tiene el contrato ahora" })).toBeInTheDocument();
+    expect(screen.getByText("Consultora Uno")).toBeInTheDocument();
+    expect(screen.getByText(/se vuelva a licitar/)).toBeInTheDocument();
+    expect(screen.queryByText(/ya se adjudicó/)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("en una oportunidad ya cerrada la adjudicación es sólo contexto", () => {
     montar({ cierre_pendiente: false }, { status: "won" });
     expect(screen.queryByRole("button")).toBeNull();

@@ -425,6 +425,10 @@ class PursuitAdjudicacionDetectada(BaseModel):
     #: debe proponer el cierre. En un pursuit ya cerrado la adjudicación es
     #: contexto, no una acción pendiente.
     cierre_pendiente: bool
+    #: ``True`` si se abrió con el contrato ya adjudicado y aún no hay oferta:
+    #: la adjudicación es la del contrato vigente y lo que se espera es que se
+    #: vuelva a licitar, así que no hay nada que cerrar ni retirar.
+    renovacion_anticipada: bool = False
     #: Lo que el acta de la mesa puntúa a cada licitador. ``None`` es «el
     #: expediente no tiene acta» (o no se pudo consultar); con acta, ``estado``
     #: dice si ya se leyó y por qué no hay tabla cuando no la hay.

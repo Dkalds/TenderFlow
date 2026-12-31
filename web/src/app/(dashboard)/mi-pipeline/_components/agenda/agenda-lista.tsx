@@ -24,6 +24,10 @@
  * todas lo mismo, y se acumulan: su cabecera ofrece retirarlas juntas, con una
  * sola confirmación que las lista. Actúa sobre lo que se está viendo —con
  * «Solo míos» puesto, solo las mías—, que es lo que el botón tiene debajo.
+ *
+ * **Los contratos propios que aún no piden nada van al pie, contados.** No se
+ * listan (`aunNoPideNada`), pero callarlos haría creer a quien solo tiene de
+ * esos que Outvey no los conoce.
  */
 
 import * as React from "react";
@@ -35,8 +39,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useModoInspector } from "../../../radar/_hooks/use-media-query";
 import type { Agenda } from "../../_hooks/use-agenda";
+import { atajosPara } from "./agenda-atajos";
 import { AgendaFila } from "./agenda-fila";
-import { atajosPara, bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
+import { bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
 import { Kbd } from "@/components/ui/kbd";
 
 const VACIO: Record<Carril, { title: string; hint: string }> = {
@@ -57,7 +62,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
   const rowPad = compact ? "md:py-1.5" : "md:py-2.5";
   // El inspector de la agenda aparece en el mismo `xl` que el del Radar.
   const modo = useModoInspector();
-  const { items, isLoading, activeIndex, carril, filtro } = agenda;
+  const { items, isLoading, activeIndex, carril, filtro, contratosLejanos } = agenda;
   const atajos = atajosPara(items);
   const filtrado = CONTADORES.find((contador) => contador.key === filtro);
 
@@ -255,6 +260,20 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
               </React.Fragment>
             );
           })
+        )}
+        {contratosLejanos > 0 && carril === "compromisos" && !filtrado && (
+          <p
+            className={cn(
+              "text-tf-meta text-muted-foreground flex flex-wrap items-center gap-x-2 px-3 py-2.5 md:px-3.5",
+              // Debajo del vacío, que va centrado; debajo de las filas, a su margen.
+              items.length === 0 && "justify-center",
+            )}
+          >
+            {contratosLejanos === 1
+              ? "1 contrato tuyo aún no pide nada."
+              : `${formatNumber(contratosLejanos)} contratos tuyos aún no piden nada.`}
+            <EnlaceIr href="/oportunidades?vista=cartera">Toda tu cartera</EnlaceIr>
+          </p>
         )}
       </div>
     </section>

@@ -184,23 +184,6 @@ export const SECTIONS: NavSection[] = [
         // `GET /analytics/tecnologias` solo filtra por fechas y CCAA.
         globalFilterKeys: ["fecha", "ccaa"],
       },
-      {
-        // Reestructura 2026-09-20: `/renovaciones` la absorbe Mercado
-        // (`?vista=renovaciones`), no la Agenda.
-        label: "Renovaciones",
-        slug: "renovaciones",
-        description:
-          // «Pipeline comercial» describía la vista cuando vivía en Mi Pipeline;
-          // hoy es un corte de mercado sobre contratos de cualquier
-          // adjudicatario, y lo tuyo sólo se marca.
-          "Contratos de cualquier adjudicatario que vencen pronto: cartera en juego por empresa y riesgo de cambio.",
-        usesGlobalFilters: false,
-        // Los criterios de una regla de Mi Watchlist: el aviso de vencimientos
-        // de un segmento enlaza aquí con ellos puestos. Ni fechas ni estado:
-        // son de la publicación, y esto ya está adjudicado.
-        globalFilterKeys: ["q", "ccaa", "tecnologia", "importe"],
-        optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
-      },
     ],
   },
   {
@@ -229,18 +212,27 @@ export const SECTIONS: NavSection[] = [
     ],
   },
   {
-    // Hasta 2026-09-20 la sección se llamaba «Mi Pipeline» y agrupaba también
-    // `/renovaciones`; el espacio pasó a llamarse «Agenda» (slug `mi-pipeline`
-    // intacto) y las renovaciones son hoy una vista de Mercado.
     label: "Agenda",
     pages: [
       {
         label: "Agenda",
         slug: "pipeline-alertas",
-        description: "Lo que vence pronto: oportunidades con plazo, señales sin triar y renovaciones.",
+        description: "Lo que vence pronto: tus plazos, tus tareas y los avisos sin revisar.",
         usesGlobalFilters: false,
         globalFilterKeys: ["tecnologia", "ccaa"],
         singleValueFilterKeys: ["tecnologia", "ccaa"],
+      },
+      {
+        label: "Renovaciones",
+        slug: "renovaciones",
+        description:
+          "Contratos de cualquier adjudicatario que vencen pronto: cartera en juego por empresa y riesgo de cambio.",
+        usesGlobalFilters: false,
+        // Los criterios de una regla de Mi Watchlist: el aviso de vencimientos
+        // de un segmento enlaza aquí con ellos puestos. Ni fechas ni estado:
+        // son de la publicación, y esto ya está adjudicado.
+        globalFilterKeys: ["q", "ccaa", "tecnologia", "importe"],
+        optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
       },
       {
         label: "Mi Watchlist",
@@ -341,29 +333,21 @@ function paginaDeVista(slug: string, vista: string): NavPage | undefined {
 }
 
 /**
- * Páginas heredadas que un espacio de la consola absorbió (`lib/space-views.ts`).
+ * Página de la que una pantalla toma su contrato de filtros.
  *
- * Un espacio no declara su contrato de filtros a mano: lo hereda de las rutas
- * que agrupa. Si ninguna de ellas consumía el ámbito —el caso de Ops y Admin—
- * el espacio tampoco lo consume, y la barra de ámbito no aparece fingiendo que
- * filtra algo.
- *
- * Con `vista`, manda la de esa vista si tiene página propia: la unión del
- * espacio ofrecía en Mercado › Renovaciones los seis controles cuando aplica
- * uno, y en Competencia › Empresas un ámbito que el maestro no lee. Sin vista,
- * o con una que no hereda ninguna página, la unión de siempre.
+ * Un espacio no lo declara a mano: lo hereda de la ruta que absorbió la vista que
+ * se mira (`lib/space-views.ts`). Sin `vista`, o con una que no hereda ninguna
+ * página, vale la primera, que es la que se abre: con la unión de todas, la
+ * Agenda ofrecía en Pendiente la búsqueda y el importe, que solo aplica
+ * Renovaciones.
  */
-function absorbedPages(slug: string, vista?: string | null): NavPage[] {
-  const views = SPACE_VIEWS[slug];
-  if (!views) return [];
-  const propia = vista ? paginaDeVista(slug, vista) : undefined;
-  if (propia) return [propia];
-  const pages: NavPage[] = [];
-  for (const view of views) {
-    const page = view.from ? findPage(view.from) : undefined;
-    if (page) pages.push(page);
-  }
-  return pages;
+function paginaDe(slug: string, vista?: string | null): NavPage | undefined {
+  const entrada = SPACE_VIEWS[slug]?.[0]?.key;
+  return (
+    findPage(slug) ??
+    (vista ? paginaDeVista(slug, vista) : undefined) ??
+    (entrada ? paginaDeVista(slug, entrada) : undefined)
+  );
 }
 
 /**
@@ -386,27 +370,14 @@ const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion", "ajustes"
 /**
  * Whether the page at `pathname` consumes the global filter state.
  * Rutas desconocidas devuelven `true` (comportamiento histórico). `vista` es
- * el `?vista=` de un espacio: ver `absorbedPages`.
+ * el `?vista=` de un espacio: ver `paginaDe`.
  */
 export function pathUsesGlobalFilters(pathname: string, vista?: string | null): boolean {
   const slug = pathname.replace(/^\//, "").split("/")[0];
   if (ESPACIOS_SIN_AMBITO.has(slug)) return false;
-  const page = findPage(slug);
-  if (page) return page.usesGlobalFilters !== false;
-
-  const absorbed = absorbedPages(slug, vista);
-  // Unión: basta con que una de las vistas del espacio use el ámbito para que
-  // el espacio lo use. Si el espacio no agrupa nada conocido, se mantiene el
-  // comportamiento histórico de las rutas desconocidas.
-  if (absorbed.length) return absorbed.some((item) => item.usesGlobalFilters !== false);
-  return true;
+  return paginaDe(slug, vista)?.usesGlobalFilters !== false;
 }
 
-/**
- * Subconjunto de filtros globales que la página aplica, o `null` cuando la
- * página consume todos (comportamiento por defecto). La GlobalFilterBar usa
- * esto para renderizar solo los controles relevantes.
- */
 /**
  * Subrutas con su propio contrato de filtros. La ficha de empresa traduce CCAA,
  * tecnología, importe mínimo y fechas (`company-profile.tsx`); heredaba el del
@@ -416,41 +387,22 @@ const SUBRUTAS_CON_FILTROS: ReadonlyArray<readonly [string, GlobalFilterKey[]]> 
   ["/competencia/empresa/", ["fecha", "ccaa", "tecnologia", "importe"]],
 ];
 
+/**
+ * Subconjunto de filtros globales que la página aplica, o `null` cuando la
+ * página consume todos (comportamiento por defecto). La GlobalFilterBar usa
+ * esto para renderizar solo los controles relevantes.
+ */
 export function pageGlobalFilterKeys(pathname: string, vista?: string | null): GlobalFilterKey[] | null {
   const subruta = SUBRUTAS_CON_FILTROS.find(([prefijo]) => pathname.startsWith(prefijo));
   if (subruta) return subruta[1];
   const slug = pathname.replace(/^\//, "").split("/")[0];
-  const page = findPage(slug);
-  if (page) return page.globalFilterKeys ?? null;
-
-  // Una vista que no lee el ámbito (Competencia › Empresas) no aporta filtros
-  // a la unión; contarla como «todos» devolvía la barra entera en el espacio.
-  const absorbed = absorbedPages(slug, vista).filter(
-    (item) => item.usesGlobalFilters !== false || item.globalFilterKeys,
-  );
-  if (!absorbed.length) return null;
-  // Si alguna vista del espacio consume todos los filtros, el espacio también:
-  // recortar la barra al subconjunto de otra vista escondería un control que
-  // esa vista sí aplica.
-  if (absorbed.some((item) => !item.globalFilterKeys)) return null;
-  const union = new Set<GlobalFilterKey>();
-  for (const item of absorbed) for (const key of item.globalFilterKeys ?? []) union.add(key);
-  return [...union];
+  return paginaDe(slug, vista)?.globalFilterKeys ?? null;
 }
 
-/**
- * Filtros opt-in ({@link FILTROS_OPT_IN}) que la página aplica. Un espacio sin
- * vista solo ofrece los que aplican **todas** las rutas que absorbe: con la
- * unión, `/mercado` (que abre Tiempo) pintaría los de Renovaciones sin usarlos.
- */
+/** Filtros opt-in ({@link FILTROS_OPT_IN}) que la página aplica. */
 export function pageOptInFilterKeys(pathname: string, vista?: string | null): GlobalFilterKey[] {
   const slug = pathname.replace(/^\//, "").split("/")[0];
-  const page = findPage(slug);
-  if (page) return page.optInFilterKeys ?? [];
-  const absorbidas = absorbedPages(slug, vista);
-  return FILTROS_OPT_IN.filter(
-    (clave) => absorbidas.length > 0 && absorbidas.every((item) => item.optInFilterKeys?.includes(clave)),
-  );
+  return paginaDe(slug, vista)?.optInFilterKeys ?? [];
 }
 
 /** ¿La vista resalta la comunidad del ámbito en vez de recortar por ella? (`NavPage.resaltaCcaa`). */

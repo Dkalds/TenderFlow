@@ -27,14 +27,6 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "geografia", label: "Geografía", from: "geografia" },
     { key: "tecnologias", label: "Tecnologías", from: "tecnologias" },
     { key: "organos", label: "Órganos", from: "organos" },
-    // Reestructura 2026-09-20 («un espacio, una pregunta»): las renovaciones
-    // son una pregunta de mercado —qué contratos ajenos vencen y quién los
-    // defiende—, no un compromiso personal, así que la pantalla de
-    // `/renovaciones` (hasta entonces «Horizonte» de Mi Pipeline) vive aquí.
-    // Absorbe la ruta heredada, de modo que `/renovaciones` redirige a
-    // `/mercado?vista=renovaciones`; el `?vista=horizonte` viejo lo reenvía la
-    // página de `/mi-pipeline`.
-    { key: "renovaciones", label: "Renovaciones", from: "renovaciones" },
   ],
   // 2026-10: Empresas deja de ser espacio. Identidad (maestro canónico, alias)
   // y rendimiento (cuota, rivales) eran dos espacios para la misma empresa, y la
@@ -63,14 +55,15 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "cartera", label: "Contratos" },
     { key: "rendimiento", label: "Resultados" },
   ],
-  // Rediseño 2026-08: la agenda absorbe pipeline-alertas. Reestructura
-  // 2026-09-20: el espacio se llama «Agenda» y responde una sola pregunta
-  // —qué se me muere si hoy no hago nada—, así que ésta es su única vista.
-  // El `key`/slug `mi-pipeline` se conserva para no romper URLs ni
-  // telemetría. Los `?vista=` heredados los resuelve la página del espacio:
-  // `pipeline` es un alias de la agenda; `embudo`, `cartera`, `horizonte` y
-  // `renovaciones` reenvían al espacio donde vive hoy cada vista.
-  "mi-pipeline": [{ key: "agenda", label: "Agenda", from: "pipeline-alertas" }],
+  // Una sola Agenda (2026-12-31): lo pendiente y los contratos del mercado que
+  // vencen responden los dos a «qué viene», y con uno aquí y el otro en Mercado
+  // había que mirar dos sitios que parecían decir lo mismo. El slug `mi-pipeline`
+  // y la clave `agenda` se conservan para no romper URLs ni telemetría. `embudo`
+  // y `cartera` los reenvía la página del espacio a Oportunidades.
+  "mi-pipeline": [
+    { key: "agenda", label: "Pendiente", from: "pipeline-alertas" },
+    { key: "renovaciones", label: "Renovaciones", from: "renovaciones" },
+  ],
   // Hasta 2026-12-30 hubo una pestaña «Todos los órganos» (`?vista=mercado`)
   // que solo contenía un enlace a `Mercado → Órganos`; ahora el enlace va en la
   // cabecera. Un `?vista=mercado` guardado cae en la única vista, que lo lleva.
@@ -158,6 +151,11 @@ export const VISTAS_FUSIONADAS: Record<string, VistaFusionada[]> = {
     { key: "webhooks", from: "webhooks", en: "administracion", ancla: "webhooks" },
   ],
   ajustes: [{ key: "sesiones", en: "seguridad", ancla: "sesiones" }],
+  // Los nombres que tuvieron las dos vistas de la Agenda en Mi Pipeline.
+  "mi-pipeline": [
+    { key: "pipeline", en: "agenda" },
+    { key: "horizonte", en: "renovaciones" },
+  ],
 };
 
 /** Un espacio entero que pasó a ser vistas de otro. */
@@ -223,10 +221,21 @@ export interface LegacyRedirect {
 }
 
 /**
- * Redirects de ruta heredada → vista del espacio, sólo para los espacios ya
- * construidos. Next.js arrastra la query entrante, así que un enlace con
- * filtros (`/tendencias?ccaa=Madrid`) llega al espacio con su ámbito intacto.
+ * Vistas que cambiaron de espacio, con su `?vista=` de entonces.
+ *
+ * La ruta heredada la cubre el `from` de la vista en su sitio nuevo; esto cubre
+ * los enlaces que ya apuntaban al espacio anterior (avisos y correos enviados,
+ * marcadores). Next arrastra el resto de la query y, en `vista`, gana la del
+ * destino.
  */
+export const VISTAS_MUDADAS: readonly LegacyRedirect[] = [
+  {
+    source: "/mercado",
+    has: [{ type: "query", key: "vista", value: "renovaciones" }],
+    destination: "/mi-pipeline?vista=renovaciones",
+  },
+];
+
 /**
  * Subrutas que cambiaron de sitio y conservan su parámetro.
  *
@@ -247,6 +256,11 @@ export const SUBRUTAS_MOVIDAS: readonly LegacyRedirect[] = [
   },
 ];
 
+/**
+ * Redirects de ruta heredada → vista del espacio, sólo para los espacios ya
+ * construidos. Next.js arrastra la query entrante, así que un enlace con
+ * filtros (`/tendencias?ccaa=Madrid`) llega al espacio con su ámbito intacto.
+ */
 export function legacyRedirects(): LegacyRedirect[] {
   return Object.entries(SPACE_VIEWS)
     .filter(([slug]) => BUILT_SPACE_ROUTES.includes(slug))

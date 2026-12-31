@@ -209,7 +209,11 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       aria-labelledby="adjudicacion-detectada-titulo"
     >
       <h2 id="adjudicacion-detectada-titulo" className="font-display text-tf-lede mb-2.5 font-semibold">
-        {pursuit.lote_numero != null ? "Este lote ya se adjudicó" : "Este expediente ya se adjudicó"}
+        {adjudicacion.renovacion_anticipada
+          ? "Quién tiene el contrato ahora"
+          : pursuit.lote_numero != null
+            ? "Este lote ya se adjudicó"
+            : "Este expediente ya se adjudicó"}
       </h2>
 
       <ul className="mb-3 space-y-1.5">
@@ -322,6 +326,11 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
             </div>
           )}
         </div>
+      ) : adjudicacion.renovacion_anticipada ? (
+        // Se abrió para esto: ni se llegó tarde ni hay nada que retirar.
+        <p className="text-tf-meta text-muted-foreground">
+          Es una renovación anticipada: toca prepararse para cuando se vuelva a licitar.
+        </p>
       ) : adjudicacion.cierre_pendiente ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">

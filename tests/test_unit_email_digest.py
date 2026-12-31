@@ -212,7 +212,7 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
         es_aviso=True,
         licitaciones=[{**_LIC, "id_externo": ""}],  # sin expediente: va al anuncio oficial
         url_baja=f"{_SITIO}/baja-aviso?t=1",
-        url_listado=f"{_SITIO}/mercado?vista=renovaciones",
+        url_listado=f"{_SITIO}/mi-pipeline?vista=renovaciones",
     )
     marca = marca_de_correo("resumen", "daily", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
     texto, html = render_digest(
@@ -230,7 +230,7 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
         f"{_SITIO}/radar?alertas=1&{m}.radar",
         f"{_SITIO}/mi-watchlist?{m}.reglas",
         f"{_SITIO}/ajustes?vista=notificaciones&{m}.ajustes",
-        f"{_SITIO}/mercado?vista=renovaciones&{m}.segmento",
+        f"{_SITIO}/mi-pipeline?vista=renovaciones&{m}.segmento",
         "https://contrataciondelestado.es/x",
         f"{_SITIO}/baja-aviso?t=1",
         f"{_SITIO}/baja?t=2",

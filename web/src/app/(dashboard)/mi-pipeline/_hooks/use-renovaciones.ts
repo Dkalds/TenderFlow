@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Datos, corte y acciones de la vista Renovaciones de Mercado.
+ * Datos, corte y acciones de la pestaña Renovaciones de la Agenda.
  *
  * Los KPIs son totales del dataset completo servidos por el backend y la tabla
  * es el top-N que el SQL ya devuelve ordenado por oportunidad (ADR-014). En el
@@ -99,8 +99,8 @@ export function useRenovaciones() {
   const { valor: empresaSearch, cambiar: setEmpresaSearch } = useValorDiferido(urlBusqueda, escribirBusquedaUrl, 300);
 
   // Anticipar: abre un pursuit sobre el contrato que vence, antes de que la
-  // relicitación se publique. Mismo flujo de creación que el Radar; la Agenda
-  // (`/mi-pipeline`) deja de listar la renovación en cuanto existe el pursuit.
+  // relicitación se publique. Mismo flujo de creación que el Radar; Pendiente
+  // deja de listar la renovación en cuanto existe el pursuit.
   const createPursuit = useCreatePursuit({ errorTitle: "No se pudo anticipar la renovación" });
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
   const anticipar = React.useCallback(

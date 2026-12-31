@@ -15,7 +15,7 @@ const BASE: Aviso = {
   pursuit_id: null,
   read: false,
 };
-const RENOVACIONES = "/mercado?vista=renovaciones&meses=6&tecnologia=SAP";
+const RENOVACIONES = "/mi-pipeline?vista=renovaciones&meses=6&tecnologia=SAP";
 
 describe("destinoDeAviso", () => {
   it.each<[string, Partial<Aviso>, string | null]>([
