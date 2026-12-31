@@ -175,11 +175,12 @@ def test_timeline_une_hitos_implicitos_y_eventos(db):
 
 
 def test_timeline_da_cada_duracion_en_la_unidad_que_tenia(db):
-    """Si cambian los dos, el evento solo guarda los números: la unidad sale del historial."""
+    """El evento solo guarda los números. El último cambio no tiene snapshot
+    siguiente: su unidad es la de la fila actual."""
     upsert(duracion_valor=24.0, duracion_unidad="MON")
     upsert(duracion_valor=3.0, duracion_unidad="ANN")
-    upsert(duracion_valor=4.0, duracion_unidad="ANN")
-    upsert(duracion_valor=4.0, duracion_unidad="ANN", importe=90000.0)
+    upsert(duracion_valor=3.0, duracion_unidad="ANN", importe=90000.0)
+    upsert(duracion_valor=48.0, duracion_unidad="MON", importe=90000.0)
     derive_new_events()
 
     filas = [
@@ -189,8 +190,8 @@ def test_timeline_da_cada_duracion_en_la_unidad_que_tenia(db):
     ]
     assert filas == [
         ("duracion_valor", "24.0", "MON", "3.0", "ANN"),
-        ("duracion_valor", "3.0", "ANN", "4.0", "ANN"),
         ("importe", "100000.0", None, "90000.0", None),
+        ("duracion_valor", "3.0", "ANN", "48.0", "MON"),
     ]
 
 

@@ -209,8 +209,8 @@ type ItemContrastado = NonNullable<ChecklistFamiliaResultado["items"]>[number];
 
 /**
  * El veredicto de un requisito, buscado por el texto con el que lo nombra la
- * API. Dos requisitos con el mismo nombre y veredicto distinto no se reparten a
- * ojo: ninguno lo lleva.
+ * API. Dos requisitos con el mismo nombre y distinto veredicto o motivo no se
+ * reparten a ojo: ninguno lo lleva.
  */
 export function contrasteDe(
   requisito: Requisito,
@@ -222,5 +222,6 @@ export function contrasteDe(
     (item) => item.requisito === contraste.texto,
   );
   const [primero] = iguales;
-  return primero && iguales.every((item) => item.veredicto === primero.veredicto) ? primero : null;
+  if (!primero) return null;
+  return iguales.every((i) => i.veredicto === primero.veredicto && i.motivo === primero.motivo) ? primero : null;
 }

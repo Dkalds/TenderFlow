@@ -114,8 +114,14 @@ export function FichaRequisitos({
   };
   // Los que publica el anuncio ya dicen en su sitio que faltan, salvo que no se haya podido leer.
   const enSuSitio = (a: { delAnuncio?: unknown }) => a.delAnuncio != null && (ambitos != null || isPending);
+  const hayLotes = publicados.length > 0 || delPliego.length > 0;
   const sinLocalizar = hechos
-    ? [CRITERIOS, ...APARTADOS].filter((a) => !enSuSitio(a) && a.delPliego(hechos).length === 0)
+    ? [
+        ...(hayLotes || error == null ? [] : ["Lotes"]),
+        ...[CRITERIOS, ...APARTADOS]
+          .filter((a) => !enSuSitio(a) && a.delPliego(hechos).length === 0)
+          .map((a) => a.titulo),
+      ]
     : [];
 
   return (
@@ -137,7 +143,7 @@ export function FichaRequisitos({
         {data && <Indicios indicios={data.indicios ?? []} plazo={data.plazo_recurso ?? null} />}
         {/* «Sin división en lotes» solo se dice con las respuestas delante:
             mientras cargan o si fallan, no se sabe. */}
-        {(publicados.length > 0 || delPliego.length > 0 || error == null) && (
+        {(hayLotes || error == null) && (
           <Seccion titulo="Lotes" origen={publicados.length === 0 && delPliego.length > 0 ? pliego.origen : undefined}>
             {publicados.length > 0 ? (
               <>
@@ -183,8 +189,7 @@ export function FichaRequisitos({
         <div className="flex flex-col gap-3">
           {sinLocalizar.length > 0 && (
             <p className="text-tf-meta text-muted-foreground text-pretty">
-              No localizado con certeza en el pliego: {sinLocalizar.map((a) => a.titulo).join(" · ")}.{" "}
-              <EnlaceAlPliego licitacionId={id} />
+              No localizado con certeza en el pliego: {sinLocalizar.join(" · ")}. <EnlaceAlPliego licitacionId={id} />
             </p>
           )}
           {/* El de la ficha servida: en una republicación, el expediente original. */}

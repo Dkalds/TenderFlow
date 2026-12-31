@@ -226,7 +226,7 @@ describe("FichaRequisitos", () => {
     });
     const pie = await screen.findByText(/^No localizado con certeza en el pliego:/);
     await screen.findByText("Garantía definitiva del 5 %");
-    expect(pie).toHaveTextContent(/Criterios de adjudicación · Solvencia · Certificaciones/);
+    expect(pie).toHaveTextContent(/Lotes · Criterios de adjudicación · Solvencia · Certificaciones/);
     expect(pie).not.toHaveTextContent(/Garantías/);
   });
 

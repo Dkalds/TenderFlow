@@ -100,4 +100,10 @@ describe("contrasteDe", () => {
     expect(contrasteDe(requisito, familia("cumple", "no_cumple"))).toBeNull();
     expect(contrasteDe({ ...requisito, contraste: undefined }, familia("cumple"))).toBeNull();
   });
+
+  it("ni con el mismo veredicto por motivos distintos: uno leería el del otro", () => {
+    const [certificaciones] = familia("no_cumple", "no_cumple");
+    const items = certificaciones!.items!.map((item, i) => ({ ...item, motivo: `No llega a ${i}` }));
+    expect(contrasteDe(requisito, [{ ...certificaciones!, items }])).toBeNull();
+  });
 });
