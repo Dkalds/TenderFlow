@@ -224,7 +224,7 @@ def test_las_entradas_agotadas_no_cuentan_para_el_umbral_de_la_dlq(tmp_db):
             created_at=ahora,
             exhausted_at=ahora,
         )
-    insertar("failed_extractions", fuente="tacrc", created_at=ahora)
+    insertar("failed_extractions", fuente="pscp", created_at=ahora)
 
     result = run_check(dlq_threshold=5)
 

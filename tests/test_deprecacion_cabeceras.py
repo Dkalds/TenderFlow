@@ -17,11 +17,12 @@ from fastapi.testclient import TestClient
 
 from api.errors import DEPRECATION_WINDOW_DAYS, deprecate_route, sunset_anunciado
 
-_ENERO, _FEBRERO = date(2027, 1, 15), date(2027, 2, 1)
+_ENERO, _FEBRERO, _ABRIL = date(2027, 1, 15), date(2027, 2, 1), date(2027, 4, 1)
 
 #: Apagado que cada operación deprecada tiene que anunciar. Fuente: las RFC de
-#: retirada (``docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md`` y
-#: ``docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md``).
+#: retirada (``docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md``,
+#: ``docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md`` y
+#: ``docs/rfc/2026-12-31-rfc-retirada-tacrc.md``).
 _SUNSET_ESPERADO: dict[tuple[str, str], date] = {
     ("get", "/api/v1/licitaciones"): _ENERO,
     ("get", "/api/v1/analytics/resumen/sankey"): _ENERO,
@@ -30,10 +31,12 @@ _SUNSET_ESPERADO: dict[tuple[str, str], date] = {
     ("get", "/api/v1/analytics/forecast/retendering"): _FEBRERO,
     ("post", "/api/v1/notifications/read"): _FEBRERO,
     ("get", "/api/v1/licitaciones/stream"): _FEBRERO,
+    ("get", "/api/v1/resoluciones"): _ABRIL,
 }
 _SUNSET_HTTP = {
     _ENERO: "Fri, 15 Jan 2027 00:00:00 GMT",
     _FEBRERO: "Mon, 01 Feb 2027 00:00:00 GMT",
+    _ABRIL: "Thu, 01 Apr 2027 00:00:00 GMT",
 }
 
 
@@ -101,6 +104,7 @@ _RENOVACIONES = '</api/v1/competitive/renovaciones>; rel="successor-version"'
 _ALERTAS = '</api/v1/notifications/alerts/read>; rel="successor-version"'
 _ANALITICA = '<docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md>; rel="deprecation"'
 _CAMPANA = '<docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md>; rel="deprecation"'
+_TACRC = '<docs/rfc/2026-12-31-rfc-retirada-tacrc.md>; rel="deprecation"'
 
 
 @pytest.mark.parametrize(
@@ -113,6 +117,7 @@ _CAMPANA = '<docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md>; rel=
         ("get", "/api/v1/analytics/forecast/retendering", {}, [_RENOVACIONES, _CAMPANA]),
         ("post", "/api/v1/notifications/read", {"json": {"ids": []}}, [_ALERTAS, _CAMPANA]),
         ("get", "/api/v1/licitaciones/stream", {}, [_CURSOR, _CAMPANA]),
+        ("get", "/api/v1/resoluciones", {}, [_TACRC]),
     ],
 )
 def test_la_ruta_deprecada_envia_sus_cabeceras(
@@ -137,3 +142,24 @@ def test_la_ruta_deprecada_envia_sus_cabeceras(
         assert respuesta.headers["Deprecation"] == "true"
         assert respuesta.headers["Sunset"] == _SUNSET_HTTP[_SUNSET_ESPERADO[metodo, ruta]]
         assert respuesta.headers["Link"].split(", ") == enlaces
+
+
+def test_resoluciones_sigue_sirviendo_lo_guardado_hasta_su_apagado(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    """Sin conector, lo que ya había sigue respondiendo con su filtro por sentido."""
+    from db.database import connect
+
+    with connect() as c:
+        for numero, sentido in (("123/2026", "estimado"), ("124/2026", "desestimado")):
+            c.execute(
+                "INSERT INTO resoluciones_recurso (tribunal, numero_resolucion, fecha, sentido, "
+                " fecha_extraccion) VALUES ('TACRC', %s, '2026-06-25', %s, '2026-06-26')",
+                (numero, sentido),
+            )
+
+    def pedir(sentido: str) -> Any:
+        return client.get("/api/v1/resoluciones", params={"sentido": sentido}, headers=auth)
+
+    assert [r["numero_resolucion"] for r in pedir("estimado").json()["items"]] == ["123/2026"]
+    assert pedir("inventado").status_code == 422

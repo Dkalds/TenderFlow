@@ -228,11 +228,19 @@ def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshne
     Cada fuente registrada se mide contra su propio ``max_lag_hours``, el mismo
     que usa ``scheduler/healthcheck.py`` para avisar: con un umbral único el
     panel marcaba degradada una RSS semanal que el healthcheck daba por buena.
-    ``degraded_after_hours`` queda para las fuentes sin registro.
+    ``degraded_after_hours`` queda para las fuentes sin registro. Una retirada no
+    sale: su última fila se queda en la tabla y contaría como degradada siempre.
     """
     from shared.fuentes import REGISTERED_SOURCES_BY_ID
 
-    rows = SourceHealthRepository().list_health()
+    retiradas = {
+        fuente_id
+        for fuente_id, reg in REGISTERED_SOURCES_BY_ID.items()
+        if reg.estado == "fuera_de_alcance"
+    }
+    rows = [
+        row for row in SourceHealthRepository().list_health() if str(row["source"]) not in retiradas
+    ]
     resumen_latencia = LATENCIA.obtener()
     max_lag_por_fuente = {
         fuente_id: float(reg.max_lag_hours) for fuente_id, reg in REGISTERED_SOURCES_BY_ID.items()

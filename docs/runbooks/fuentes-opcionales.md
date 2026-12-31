@@ -11,7 +11,6 @@ fila: sin ella constarían como «sin registro».
 | Fuente | Variable | Para encenderla | Por defecto |
 |---|---|---|---|
 | `pscp` | `PSCP_DATASET_ID` | id del dataset Socrata (`scripts/probe_pscp.py`) | lo decide la variable de repo |
-| `tacrc` | `TACRC_INDEX_URL` | índice del Pleno, o el índice completo por años (abajo) | lo decide la variable de repo (ver la nota) |
 | `placsp_agregadas` | `PLACSP_AGREGADAS_ATOM_URL` | `URL_SINDICACION_1044` de `scraper/connectors/placsp_agregadas.py` | **encendida** desde el 2026-11-04 (la URL es el valor por defecto de `config/settings.py`; el workflow solo la pisa si la variable de repo está definida); `off` la apaga |
 | `placsp_menores` | `PLACSP_MENORES_ATOM_URL` | `URL_SINDICACION_1143` de `scraper/connectors/placsp_menores.py` | **apagada** (vacía en `config/settings.py`) |
 | `placsp_consultas` | `PLACSP_CONSULTAS_ATOM_URL` | `URL_SINDICACION_1403` de `scraper/connectors/placsp_consultas.py` | **encendida** desde el 2026-12-30, igual que agregadas; `off` la apaga |
@@ -22,11 +21,6 @@ worker ([cutover-cron-al-worker.md](cutover-cron-al-worker.md)), además como
 variable de entorno del servicio worker en Render. Apagar es vaciarla, salvo
 `placsp_agregadas` y `placsp_consultas`: su URL va por defecto, así que una variable
 vacía las deja encendidas y se apagan con el valor `off` (en `vars.` y en Render).
-
-Ojo con TACRC: en Actions, la variable de repo sin definir llega vacía y apaga
-la fuente; en el worker, sin variable manda el valor por defecto de
-`config/settings.py` (el índice del Pleno), así que allí corre. Por eso el
-valor por defecto no se cambió al añadir el índice completo.
 
 ## Sindicaciones de PLACSP: agregadas (1044) y contratos menores (1143)
 
@@ -145,32 +139,6 @@ activo). Con `PLACSP_CONSULTAS_ATOM_URL=off` escribe `disabled` y termina en 0.
 entran en el universo puntuable del Radar: su plazo es para responder a la
 consulta, no para ofertar, y va en `descripcion`, no en `fecha_limite`. Los
 documentos de la consulta (`GeneralDocument`) no se guardan todavía.
-
-## TACRC: el índice completo
-
-El índice del Pleno trae 19 resoluciones doctrinales (2026-10-24; la más reciente
-de junio de 2026). El tribunal dicta ~1.900 al año y su índice completo **no es
-accesible de forma anónima**. Comprobado el 2026-10-24:
-
-- La candidata `URL_BIBLIOTECA_RESOLUCIONES` (API REST de SharePoint,
-  `/tacrc/_api/web/GetFolderByServerRelativeUrl(...)/Files`) está **refutada**:
-  esa y cualquier otra ruta `/_api/` del sitio responden `302` a
-  `/es-es/Paginas/pagenotfound.aspx` (no 401/403: `requests` la sigue y llega un
-  200 con HTML; `fetch_index` ahora lo trata como error). La vista de lista
-  (`/tacrc/resoluciones/` → `/TACRC/Forms/Todos.aspx`) también.
-- Los PDF sí se sirven por su ruta exacta (200), pero nada los enumera.
-- El buscador (`BuscadordeResoluciones.aspx`) hace `POST` a
-  `serviciostelematicos.hacienda.gob.es/MINHAC_SP_PUBLIC_SERVICES/api/MinhacSearchController/GetResultsForFilter`
-  con un token de Cloudflare Turnstile (según su `TACRCSearcher.js`). No se llamó:
-  no se esquiva una verificación anti-bot.
-
-Qué queda: dejar `TACRC_INDEX_URL` como está (el índice del Pleno, validado con
-`python -m scraper.connectors.tacrc --check`: 19 resoluciones) y pedir a Hacienda
-un listado abierto —un feed, un CSV o un acceso a la API—. La maquinaria para un
-índice por años (`{anio}`, `--desde-anio`, listado JSON de SharePoint) sigue en el
-conector para ese día; con un listado así, el procedimiento sería: validar con
-`--check --url "<plantilla>"`, cargar el histórico una vez con `--desde-anio 2010`
-desde una máquina con `DATABASE_URL`, y fijar `TACRC_INDEX_URL` con la plantilla.
 
 ## El respaldo del feed principal: ZIP mensual cuando el ATOM no avanza
 

@@ -480,7 +480,7 @@ def test_un_digest_solo_de_avisos_no_ofrece_pausar_las_reglas(tmp_db, monkeypatc
         evento = c.execute(
             "INSERT INTO domain_events "
             "(event_type, aggregate_type, aggregate_id, payload_json, created_at) VALUES "
-            "('licitacion.recurso', 'licitacion', 'LIC-AV-1', '{\"subtipo\": \"recurso\"}', "
+            "('licitacion.cambiada', 'licitacion', 'LIC-AV-1', '{\"subtipo\": \"anulado\"}', "
             "'2024-01-01') "
             "RETURNING id"
         ).fetchone()[0]

@@ -321,10 +321,10 @@ def run_post_ingestion_only(
 
     ``scrape-daily.yml`` corría ``run_update --daily`` —ingesta PLACSP *más*
     toda la secuencia canónica— y solo entonces lanzaba TED, Galicia, Euskadi,
-    adjudicaciones vigiladas, PSCP y TACRC. O sea que el refresco de
+    adjudicaciones vigiladas y PSCP. O sea que el refresco de
     ``licitaciones_canonicas``, los KPIs precalculados y la evaluación de las
-    reglas de vigilancia ocurrían antes de que cinco de las siete fuentes
-    hubieran ingerido nada: su corpus del ciclo no entraba en la superficie
+    reglas de vigilancia ocurrían antes de que casi ninguna fuente
+    hubiera ingerido nada: su corpus del ciclo no entraba en la superficie
     pública, ni en los agregados, ni en las alertas hasta cuatro horas después.
     El contrato de ``db/repositories/publico.py`` dice que la vista se refresca
     «al final de la pasada de ingesta»; esta función es lo que hace que sea

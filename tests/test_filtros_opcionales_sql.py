@@ -14,9 +14,9 @@ import pytest
 
 import db.database as db_mod
 from db.repositories.product_metrics import ProductMetricsRepository
+from db.resoluciones import listar_resoluciones
 from services.competitive.bajas import bajas_agregadas
 from services.competitive.renovaciones import proximas_renovaciones
-from services.resoluciones import resoluciones
 from tests.analitica_comun import dia
 from tests.test_competitive import insert_contract, resolve
 
@@ -43,7 +43,8 @@ def test_proximas_renovaciones_descarta_tecnologias_vacias():
 
 
 def test_resoluciones_con_organo_sentido_y_desde():
-    assert resoluciones(organo="Ministerio", sentido="ESTIMADO", desde="2026-01-01") == []
+    filtros = {"organo": "Ministerio", "sentido": "estimado", "licitacion_id": "NO-ESTA"}
+    assert listar_resoluciones(**filtros, desde="2026-01-01") == []
 
 
 def test_pursuit_rows_acota_por_periodo():

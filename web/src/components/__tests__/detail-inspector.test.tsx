@@ -117,7 +117,6 @@ const RESPUESTAS: [string, unknown][] = [
       marco_referencia: "TED 601173-2023",
     },
   ],
-  ["/resoluciones", { items: [] }],
   ["/ficha-pliego", new ApiError(404, "sin ficha")],
 ];
 
@@ -210,10 +209,10 @@ describe("DetailInspector", () => {
     expect(await screen.findByText("~4")).toBeInTheDocument();
   });
 
-  it("reparte el resto en cinco pestañas; en un expediente corriente, Competencia no pide el marco", async () => {
+  it("reparte el resto en cuatro pestañas; en un expediente corriente, Competencia no pide el marco", async () => {
     pintar();
     const pestanas = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(pestanas).toEqual(["Resumen", "Requisitos", "Competencia", "Pliegos", "Recursos"]);
+    expect(pestanas).toEqual(["Resumen", "Requisitos", "Competencia", "Pliegos"]);
 
     abrirPestana("Competencia");
     expect(screen.getByRole("tab", { name: "Competencia" })).toHaveAttribute("aria-selected", "true");

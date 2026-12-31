@@ -6,12 +6,12 @@ nuevos del corpus— y eso responde a otra pregunta: qué hay de nuevo en el
 mundo, no qué ha pasado con **mis** expedientes, **mis** pliegos y el pipeline
 de **mi equipo**.
 
-Cuatro fuentes, un solo diff
-----------------------------
-Cambios en lo seguido (F5.3, ya nombrados), documentos nuevos (F5.1), recursos
-resueltos (F5.2) y oportunidades del equipo que se movieron. Se fusionan y se
-ordenan por fecha, porque el usuario piensa en «qué ha pasado», no en «qué ha
-pasado en cada una de las cuatro tablas».
+Tres fuentes, un solo diff
+--------------------------
+Cambios en lo seguido (F5.3, ya nombrados), documentos nuevos (F5.1) y
+oportunidades del equipo que se movieron. Se fusionan y se ordenan por fecha,
+porque el usuario piensa en «qué ha pasado», no en «qué ha pasado en cada una
+de las tres tablas».
 
 Cero ítems no es una banda vacía
 --------------------------------
@@ -37,7 +37,6 @@ from observability.logging import get_logger
 from services.avisos import (
     Aviso,
     aviso_documento_nuevo,
-    aviso_recurso,
     clasificar_cambio,
     rellena_un_hueco,
 )
@@ -256,18 +255,6 @@ def desde_ultima_visita(
     except Exception:
         log.warning("novedades_documentos_error", exc_info=True)
 
-    try:
-        for fila in _repo.recursos_en_seguidos(user_id=user_id, desde_iso=desde_iso):
-            items.append(
-                _a_novedad(
-                    aviso_recurso(_texto(fila.get("sentido"))),
-                    _texto(fila.get("licitacion_id")),
-                    fila.get("llegada"),
-                )
-            )
-    except Exception:
-        log.warning("novedades_recursos_error", exc_info=True)
-
     if organization_id is not None:
         try:
             for fila in _repo.pursuits_movidos(organization_id, desde_iso=desde_iso):
@@ -355,14 +342,5 @@ def _novedades_de_ficha(licitacion_id: str, *, desde_iso: str, limit: int) -> li
             )
     except Exception:
         log.warning("novedades_ficha_documentos_error", exc_info=True)
-    try:
-        for fila in _repo.recursos_de(licitacion_id, desde_iso=desde_iso):
-            items.append(
-                _a_novedad(
-                    aviso_recurso(_texto(fila.get("sentido"))), licitacion_id, fila.get("llegada")
-                )
-            )
-    except Exception:
-        log.warning("novedades_ficha_recursos_error", exc_info=True)
 
     return _mas_recientes(items, limit)

@@ -3,9 +3,9 @@
 Es la misma pasada que ``.github/workflows/scrape-daily.yml``, paso a paso, para
 que el plano de cron del worker (ADR-033) pueda sustituir al workflow 1:1. Hasta
 2026-10 este job solo llamaba a ``run_daily_pipeline()`` —PLACSP más el cierre—
-y los seis conectores multi-fuente existían únicamente como steps del workflow:
+y los conectores multi-fuente existían únicamente como steps del workflow:
 apagarlo en el cutover habría dejado de ingerir TED, Galicia, Euskadi, las
-adjudicaciones vigiladas, PSCP y TACRC sin que nada fallara.
+adjudicaciones vigiladas y PSCP sin que nada fallara.
 
 Lo que conserva del workflow, y cómo:
 
@@ -81,7 +81,6 @@ CONECTORES: tuple[Conector, ...] = (
     Conector("euskadi", "scraper.connectors.euskadi", 5 * 60),
     Conector("watched_awards", "scraper.connectors.watched_company_awards", 5 * 60),
     Conector("pscp", "scraper.connectors.pscp", 10 * 60),
-    Conector("tacrc", "scraper.connectors.tacrc", 10 * 60),
     # Sin su variable de URL, o con `off`, declaran `disabled` y terminan al
     # momento (`scraper.connectors.sindicacion_placsp`).
     Conector("placsp_agregadas", "scraper.connectors.placsp_agregadas", 10 * 60),

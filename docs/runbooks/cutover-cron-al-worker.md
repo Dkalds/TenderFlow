@@ -122,7 +122,7 @@ fila):
 | `EMAIL_BACKEND`, `EMAIL_FROM`, `EMAIL_FROM_NAME` y la clave de su proveedor | solo si la API las tiene | `tenderflow-api`. Sin ellas los digests salen por SMTP con `ALERT_SMTP_USER` de remitente, que es lo que hacía Actions |
 | `ALERT_MIN_LEVEL` | solo si está definida en Actions | GitHub → Settings → Variables → Actions |
 | `GITHUB_TOKEN` | token *fine-grained* solo sobre `Dkalds/Outvey`, con `Contents: Read-only` y nada más | <https://github.com/settings/personal-access-tokens/new> (no `settings/keys`, que son deploy keys SSH). El scoring descarga el modelo de la Release `ml-models`; sin token, la llamada va anónima y degrada a baseline. Al caducar pasa lo mismo, y avisa por correo: apuntá la fecha. *Actions: write* no sirve de nada aquí: el paso semanal de aprendizaje activo solo puede lanzar `ml-entrenar.yml` (modelo `sap`) dentro de Actions (necesita también `GITHUB_REPOSITORY` y `GITHUB_REF_NAME`), y en el worker avisa por correo para lanzarlo a mano |
-| `PSCP_DATASET_ID`, `TACRC_INDEX_URL` | los de Actions | GitHub → Settings → Variables. Sin ellas la fuente se declara `disabled` |
+| `PSCP_DATASET_ID` | el de Actions | GitHub → Settings → Variables. Sin él la fuente se declara `disabled` |
 | `PSCP_APP_TOKEN` | el token de Socrata | La cuenta de datos abiertos de Catalunya (el secret de GitHub no se puede leer) |
 | `LLM_TECH_LABELING_ENABLED`, `LLM_TECH_LABELING_MODEL`, `LLM_TECH_LABELING_BATCH`, `LLM_TECH_FEEDBACK_ENABLED` | solo las que estén definidas en Actions | GitHub → Settings → Variables. Si no están, manda el default del código, como en Actions |
 | `SCHEDULER_PLANE` | **no la pongas todavía** | Es el paso 4 |
@@ -215,10 +215,12 @@ Una vez por turno:
 1. **La pasada corre cada 4 h.** Un `daily_atom_pasada_completada` cada ~4 h,
    con `conectores` en `success` o con un motivo que ya se conocía (PSCP agota
    a veces su presupuesto hacia las 09:00 UTC; ya pasaba en Actions).
-2. **Las siete fuentes siguen entrando:**
+2. **Las fuentes siguen entrando** (la fila de `tacrc` es historial: se retiró el
+   2026-12-31):
    ```sql
    SELECT source, status, last_started_at, last_success_at
    FROM source_ingestion_health
+   WHERE source <> 'tacrc'
    ORDER BY last_success_at DESC NULLS LAST;
    ```
    `last_success_at` avanza en todas las que no estén `disabled`. El

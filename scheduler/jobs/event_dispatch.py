@@ -208,7 +208,7 @@ def _destinatario_desde_seguidor(
     # y su alerta sale sólo con clave.
     bruto = _a_int(fila.get("user_id"))
     if not user_key:
-        # Los productores nuevos (F1.5, F3.4, F5.1, F5.2) mandan sólo el
+        # Los productores nuevos (F1.5, F3.4, F5.1) mandan sólo el
         # ``user_id`` (ADR-030): la traducción a la clave de la bandeja
         # vive aquí, en el único sitio que ya la hacía para ``pursuit.*``.
         if bruto is None:
@@ -334,7 +334,6 @@ _DISCRIMINANTES: dict[str, tuple[str, ...]] = {
     "pursuit.mentioned": ("comment_id",),
     "pursuit.cartera_vence": ("cartera_id", "meses", "fecha_fin"),
     "licitacion.documento_nuevo": ("documento_id",),
-    "licitacion.recurso": ("resolucion_id",),
     # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
     "licitacion.reporte_resuelto": ("reporte_id", "estado"),
     "competidor.adjudicacion_en_mi_segmento": ("empresa_id",),
@@ -1237,7 +1236,7 @@ def run() -> int:
             log.info("event_dispatch_tareas_que_vencen", emitidos=emitidos)
     except Exception:
         log.warning("event_dispatch_tareas_que_vencen_failed", exc_info=True)
-    # F1.5, F5.1 y F5.2: tampoco son mutaciones de nadie —un documento nuevo
+    # F1.5 y F5.1: tampoco son mutaciones de nadie —un documento nuevo
     # lo trae la ingesta, un contrato entra solo en su ventana de vencimiento—
     # así que se derivan aquí, con cursor, igual que las tareas que vencen.
     # `emitir_avisos` aísla cada productor: uno roto no para a los demás.

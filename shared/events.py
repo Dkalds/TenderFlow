@@ -248,20 +248,6 @@ CATALOGO: dict[str, EspecificacionEvento] = {
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Publican un documento nuevo",
         ),
-        # F5.2. Lo emite `services/avisos_outbox.emitir_recursos` con el cursor
-        # de `resoluciones_recurso.id`. `sentido` puede llegar `None` cuando el
-        # tribunal no lo publica: el aviso sale igual, sin el sentido.
-        EspecificacionEvento(
-            "licitacion.recurso",
-            "Recurso sobre un expediente que sigues",
-            ("id_externo", "sentido", "resolucion_id"),
-            ("in_app", "digest", "webhook"),
-            tipo_notificacion="licitacion_recurso",
-            preferencia_email=True,
-            clave_ajustes="licitacion.recurso",
-            grupo_ajustes=_SEGUIDOS,
-            etiqueta_ajustes="Se resuelve un recurso",
-        ),
         # Lo emite `services/reportes_dato.cerrar` cuando un «este dato está mal»
         # se cierra. Solo la campana de quien lo envió: ni al equipo ni a sus
         # integraciones les sirve.

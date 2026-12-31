@@ -208,6 +208,15 @@ class TestCola:
         notify.assert_called_once()
         assert "apagada" in notify.call_args.args[2]
 
+    def test_un_fallo_de_una_fuente_retirada_se_cierra_sin_avisar(self, notify: MagicMock) -> None:
+        """Agotada, ``dlq_agotadas`` la devolvería a la cola cada día y avisaría cada vez."""
+        dlq.record_failure(None, "tacrc", ERROR, scope="fetch")
+
+        assert dlq_retry.retry_failed_extractions() == 1
+        assert dlq.list_unresolved() == []
+        assert dlq.list_exhausted() == []
+        notify.assert_not_called()
+
     def test_una_sola_pasada_por_conector_resuelve_todas_sus_entradas(
         self, run_connector: MagicMock
     ) -> None:
@@ -260,11 +269,6 @@ def test_cada_fuente_corre_su_conector_y_sus_errores_son_un_fallo(
 
     assert [dispatch_retry(fuente, "fetch") for _ in range(2)] == [True, False]
     assert [type(c.args[0]).__name__ for c in run_connector.call_args_list] == [clase, clase]
-
-
-def test_tacrc_corre_su_propia_pasada() -> None:
-    with patch("scraper.connectors.tacrc.run", side_effect=[{"errores": 0}, {"errores": 2}]):
-        assert [dispatch_retry("tacrc", "fetch") for _ in range(2)] == [True, False]
 
 
 @pytest.mark.parametrize("modulo", ["placsp_agregadas", "placsp_menores", "placsp_consultas"])

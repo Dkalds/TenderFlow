@@ -120,11 +120,6 @@ export const eventosKeys = {
   byLicitacion: (licitacionId: string) => ["eventos", licitacionId] as const,
 };
 
-export const resolucionesKeys = {
-  all: ["resoluciones"] as const,
-  byLicitacion: (licitacionId: string) => ["resoluciones", licitacionId] as const,
-};
-
 export const tecnologiasKeys = {
   all: ["tecnologias"] as const,
   byLicitacion: (licitacionId: string) => ["tecnologias", licitacionId] as const,

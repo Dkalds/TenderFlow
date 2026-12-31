@@ -67,6 +67,16 @@ describe("CoberturaDeclarada", () => {
     expect(screen.queryByText(/ni se ingiere ni se vigila/)).toBeNull();
   });
 
+  it("a una fuente retirada no le declara un margen de frescura", async () => {
+    const retirada = { ...COBERTURA.fuentes[0], estado: "fuera_de_alcance" as const };
+    vi.mocked(obtenerCobertura).mockResolvedValue({ ...COBERTURA, fuentes: [retirada, COBERTURA.fuentes[1]] });
+    render(await CoberturaDeclarada());
+
+    expect(screen.getAllByText("Fuera de alcance")).toHaveLength(2);
+    expect(screen.queryByText(/36/)).toBeNull();
+    expect(screen.getByText(/168/)).toBeInTheDocument();
+  });
+
   it("dice que falta el inventario en vez de pintar una lista vacía", async () => {
     vi.mocked(obtenerCobertura).mockResolvedValue(null);
     render(await CoberturaDeclarada());

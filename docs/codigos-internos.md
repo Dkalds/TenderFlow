@@ -236,7 +236,7 @@ las rutas de cuenta, e identidad de la exportación y el borrado RGPD.
 | `F4.5` | Actividad de la organización |
 | `F4.6` | Plantillas de tareas por etapa |
 | `F5.1` | Aviso de documentos nuevos en expedientes seguidos |
-| `F5.2` | Recursos y resoluciones sobre expedientes seguidos |
+| `F5.2` | Recursos y resoluciones sobre expedientes seguidos (retirado el 2026-12-31) |
 | `F5.3` | Avisos con nombre: anulación, desierto, ampliación de plazo, corrección de importe |
 | `F5.4` | «Qué cambió desde tu última visita» |
 | `F5.5` | Reglas con vista previa de ruido |

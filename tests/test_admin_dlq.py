@@ -201,7 +201,7 @@ def test_el_resumen_por_error_cuenta_abiertas_y_agotadas(tmp_db):
     _registrar("placsp", KeyError("a"))
     dlq.mark_exhausted(_registrar("pscp", KeyError("b")))
     _registrar("ted", TimeoutError("c"))
-    dlq.mark_resolved(_registrar("tacrc", ValueError("d")))
+    dlq.mark_resolved(_registrar("galicia_rss", ValueError("d")))
 
     # El más frecuente primero: es por donde se empieza a mirar.
     resumen = [

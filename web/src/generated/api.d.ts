@@ -1994,7 +1994,14 @@ export interface paths {
         /** Cola de empresas dudosas */
         get: operations["pending_reviews_api_v1_empresas_reviews_get"];
         put?: never;
-        post?: never;
+        /**
+         * Resolver varias entradas de la cola con la misma decisión
+         * @description Aplica la misma decisión a cada revisión, como `POST /reviews/{review_id}`.
+         *
+         *     Cada una se guarda por separado: si alguna falla, la respuesta es un error, las
+         *     demás quedan decididas y ella sigue en la cola. Repetir la petición es seguro.
+         */
+        post: operations["resolve_reviews_api_v1_empresas_reviews_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6072,7 +6079,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Resoluciones de recursos contractuales (TACRC) */
+        /**
+         * [DEPRECADO 2027-04-01] Resoluciones de recursos contractuales (TACRC)
+         * @deprecated
+         * @description Resoluciones ingeridas hasta el 2026-12-31. No entran nuevas y no tiene sucesora.
+         */
         get: operations["get_resoluciones_api_v1_resoluciones_get"];
         put?: never;
         post?: never;
@@ -17637,6 +17648,32 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ReviewsDecision */
+        ReviewsDecision: {
+            /**
+             * Accept
+             * @description True: el alias pertenece al candidato. False: es una empresa distinta (se crea nueva).
+             */
+            accept: boolean;
+            /**
+             * Ids
+             * @description Revisiones a las que se aplica la misma decisión: hasta una página de la cola.
+             */
+            ids: number[];
+        };
+        /**
+         * ReviewsResolved
+         * @description Qué revisiones del lote se decidieron ahora y cuáles ya no se podían decidir.
+         */
+        ReviewsResolved: {
+            /**
+             * Omitidas
+             * @description Inexistentes o ya resueltas por una persona.
+             */
+            omitidas: number[];
+            /** Resueltas */
+            resueltas: number[];
+        };
         /** RevisionAnterior */
         RevisionAnterior: {
             /** Actor User Id */
@@ -25479,6 +25516,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedResponse_EmpresaReviewItem_"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resolve_reviews_api_v1_empresas_reviews_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewsDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewsResolved"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

@@ -20,7 +20,6 @@ export const TIPO_EVENTO_LABELS: Record<string, string> = {
   prorroga: "Prórroga",
   anulacion: "Anulación",
   cambio_estado: "Cambio de estado",
-  recurso: "Recurso",
 };
 
 /** Un tono por familia de hecho: el mismo en el chip y en el punto. */
@@ -32,7 +31,6 @@ const TIPO_VARIANTS: Record<string, NonNullable<BadgeProps["variant"]>> = {
   prorroga: "warning",
   anulacion: "destructive",
   cambio_estado: "neutral",
-  recurso: "destructive",
 };
 
 const TIPO_DOT: Record<string, string> = {
@@ -43,7 +41,6 @@ const TIPO_DOT: Record<string, string> = {
   prorroga: "bg-warning",
   anulacion: "bg-destructive",
   cambio_estado: "bg-muted-foreground",
-  recurso: "bg-destructive",
 };
 
 export function EventosTimeline({ licitacionId }: { licitacionId: string }) {
@@ -78,7 +75,7 @@ export function EventosTimeline({ licitacionId }: { licitacionId: string }) {
         size="sm"
         className="py-0"
         title="Sin eventos registrados"
-        hint="No consta ninguna adjudicación, modificación, prórroga ni recurso de este contrato."
+        hint="No consta ninguna adjudicación, modificación ni prórroga de este contrato."
       />
     );
   }
