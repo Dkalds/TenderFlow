@@ -96,7 +96,7 @@ export function Tecnologia({
   activo,
   onToggle,
 }: {
-  row: MergedRow;
+  row: Pick<MergedRow, "tecnologia" | "ml_tech_principal">;
   activo: boolean;
   onToggle: (tecnologia: string) => void;
 }) {

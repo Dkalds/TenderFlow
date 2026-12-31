@@ -1,0 +1,113 @@
+"use client";
+
+import { TituloLicitacion } from "@/components/titulo-licitacion";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn, formatCompactCurrency } from "@/lib/utils";
+import { SIN_DATO } from "../../_lib/en-plazo/filtros";
+import { PAGINA } from "../../_hooks/use-lista-en-plazo";
+import { Estrella, Plazo, Puntuacion, Valor } from "./celdas";
+import { Nueva, type PropsFila } from "./fila";
+import { ResumenGrupo, VerMas } from "./resumen-grupo";
+import type { PropsLista } from "./tabla";
+
+function Tarjeta({ fila, indice, abierta, marcada, cursor, nueva, onAbrir, onMarcar, ...util }: PropsFila) {
+  const { lic, id, valores } = fila;
+  const tecnologias = valores.tecnologia.filter((valor) => valor !== SIN_DATO).slice(0, 2);
+  return (
+    <li
+      data-detalle-row={cursor ? "cursor" : undefined}
+      className={cn(
+        "border-divider-subtle relative flex gap-2 border-b py-3 pr-4 pl-2",
+        abierta ? "bg-primary-selected" : marcada && "bg-primary-hover",
+      )}
+    >
+      <div className="relative z-10 flex w-9 flex-none flex-col items-center gap-4 pt-1">
+        <Checkbox
+          className="diana-tactil relative block h-4 w-4"
+          aria-label={`Seleccionar ${lic.titulo}`}
+          checked={marcada}
+          onCheckedChange={() => onMarcar(id)}
+        />
+        <Estrella id={id} />
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-start gap-3">
+          <h3 className="text-tf-body min-w-0 flex-1 leading-snug font-medium">
+            {/* La tarjeta entera abre la ficha; los valores y las casillas quedan por encima. */}
+            <button
+              type="button"
+              onClick={() => onAbrir(indice, id)}
+              className="line-clamp-2 text-left after:absolute after:inset-0 after:content-['']"
+            >
+              <TituloLicitacion titulo={lic.titulo} />
+            </button>
+          </h3>
+          {nueva && <Nueva />}
+          <Puntuacion fila={fila} />
+        </div>
+        <p className="text-tf-meta text-muted-foreground truncate">{lic.organo_contratacion}</p>
+        <div className="text-tf-meta flex items-baseline gap-x-3">
+          <span className="tf-tnum text-tf-body font-semibold">
+            {lic.importe == null ? "Sin importe" : formatCompactCurrency(lic.importe)}
+          </span>
+          <span className="whitespace-nowrap">
+            <Plazo fecha={lic.fecha_limite} compacta />
+          </span>
+          {tecnologias.map((valor) => (
+            <Valor
+              key={valor}
+              d="tecnologia"
+              valor={valor}
+              className="diana-tactil text-muted-foreground relative z-10"
+              {...util}
+            />
+          ))}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** La misma lista en el móvil: una tarjeta por licitación, con los mismos grupos. */
+export function TarjetasEnPlazo({ mesa, lista, detailId, cursor, marcadas, esNueva, onAbrir, onMarcar }: PropsLista) {
+  return (
+    <div className={cn("bg-card", mesa.buscando && "opacity-60", marcadas.size > 0 && "pb-32")}>
+      {lista.tramos.map((tramo) => (
+        <section key={tramo.grupo?.clave ?? ""}>
+          {tramo.grupo && (
+            <h2 className="border-divider bg-secondary border-b">
+              <ResumenGrupo
+                grupo={tramo.grupo}
+                plegado={tramo.plegado}
+                hoy={mesa.hoy}
+                onPlegar={() => lista.plegar(tramo.grupo!.clave, !tramo.plegado)}
+              />
+            </h2>
+          )}
+          <ul>
+            {tramo.filas.map((fila, i) => (
+              <Tarjeta
+                key={fila.id}
+                fila={fila}
+                indice={tramo.desde + i}
+                abierta={fila.id === detailId}
+                marcada={marcadas.has(fila.id)}
+                cursor={tramo.desde + i === cursor}
+                nueva={esNueva(fila)}
+                onAbrir={onAbrir}
+                onMarcar={onMarcar}
+                rotulo={mesa.rotulo}
+                abrir={mesa.abrir}
+              />
+            ))}
+          </ul>
+          {!tramo.plegado && tramo.quedan > 0 && (
+            <div className="p-4 text-center">
+              <VerMas tramo={tramo} paso={PAGINA} onVerMas={lista.verMas} />
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}

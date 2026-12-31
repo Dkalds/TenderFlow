@@ -1,0 +1,89 @@
+"use client";
+
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useDeleteView, useSavedViews, useSaveView } from "@/lib/saved-views";
+import { consultaDe, estadoDeVista, vistaDeEstado } from "../../_lib/en-plazo/estado";
+import type { Mesa } from "../../_hooks/use-mesa";
+import { FileteMenu, OpcionMenu } from "./menu-columna";
+
+/**
+ * Las vistas con nombre: guardan los filtros, el orden, el grupo y las columnas. Guardar
+ * con un nombre que ya existe la actualiza. Son las mismas vistas del resto de la consola:
+ * las de antes, que solo traían el ámbito, se abren igual.
+ */
+export function MenuVistas({ mesa }: { mesa: Mesa }) {
+  const { estado, cambiar, cerrar } = mesa;
+  const { data: guardadas = [], isLoading } = useSavedViews();
+  const guardar = useSaveView();
+  const eliminar = useDeleteView();
+  const [nombre, setNombre] = useState("");
+  const limpio = nombre.trim();
+  const yaExiste = guardadas.some((v) => v.name === limpio);
+  const ahora = consultaDe(estado);
+  // Una vista de una versión que no se entiende no se ofrece: abrirla no haría nada.
+  const vistas = guardadas.flatMap(({ id, name, filters_json }) => {
+    const suya = estadoDeVista(filters_json);
+    return suya ? [{ id, name, suya, puesta: consultaDe(suya) === ahora }] : [];
+  });
+
+  return (
+    <div>
+      <h2 className="text-tf-body px-2 pb-2 font-semibold">Vistas guardadas</h2>
+      <form
+        className="flex items-center gap-1.5 px-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (limpio) {
+            guardar.mutate({ name: limpio, filters_json: vistaDeEstado(estado) }, { onSuccess: () => setNombre("") });
+          }
+        }}
+      >
+        <Input
+          value={nombre}
+          maxLength={80}
+          onChange={(event) => setNombre(event.target.value)}
+          placeholder="Nombre para lo que ves ahora"
+          aria-label="Nombre de la vista"
+          className="h-8 px-2"
+        />
+        <Button type="submit" size="sm" disabled={!limpio || guardar.isPending}>
+          {yaExiste ? "Actualizar" : "Guardar"}
+        </Button>
+      </form>
+      <FileteMenu />
+      {vistas.length === 0 && (
+        <p className="text-tf-meta text-muted-foreground px-2 py-1">
+          {isLoading ? "Cargando…" : "Aún no has guardado ninguna."}
+        </p>
+      )}
+      <ul>
+        {vistas.map(({ id, name, suya, puesta }) => (
+          <li key={id} className="flex items-center gap-1">
+            <OpcionMenu
+              puesta={puesta}
+              onClick={() => {
+                cerrar();
+                cambiar(suya);
+              }}
+            >
+              {name}
+            </OpcionMenu>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              aria-label={`Eliminar la vista ${name}`}
+              disabled={eliminar.isPending}
+              onClick={() => eliminar.mutate(id)}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

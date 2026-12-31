@@ -9,8 +9,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 import { servir } from "@/test/respuesta-api";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { tituloDePestana, useDetalleQueries } from "../_hooks/use-detalle-queries";
+import { useDetalleQueries } from "../_hooks/use-detalle-queries";
 import { useDetalleTableState } from "../_hooks/use-detalle-table";
+import { tituloDePestana } from "../_hooks/use-ficha-abierta";
 import { row } from "./detalle-fixtures";
 
 /** Los parámetros de cada listado pedido, en orden. */
@@ -38,7 +39,7 @@ beforeEach(() => {
 /** Estado de la tabla y consultas, cableados como en la página. */
 function useListado(filterParams: Record<string, string>) {
   const tabla = useDetalleTableState({ filterParams, q: "" });
-  const queries = useDetalleQueries({ queryParams: tabla.queryParams, detailId: null });
+  const queries = useDetalleQueries({ queryParams: tabla.queryParams });
   const { registrarSiguiente } = tabla;
   const siguiente = queries.isPlaceholderData ? undefined : queries.data?.next_cursor;
   React.useEffect(

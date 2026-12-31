@@ -1,11 +1,23 @@
 "use client";
 
 import { Suspense } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ConsoleRail } from "@/components/layout/console-rail";
 import { BarraInferior } from "@/components/layout/barra-inferior";
 import { ScopeBar } from "@/components/layout/scope-bar";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ScrollEdgeProvider } from "@/components/layout/scroll-edge";
+import { pideHistorico } from "@/lib/modo-licitaciones";
+
+/**
+ * La barra de ámbito, menos en lo que está en plazo de Licitaciones: allí los filtros son
+ * los de la tabla, y su banda ocupa este sitio con la campana y las vistas.
+ */
+function BarraDeAmbito() {
+  const ruta = usePathname();
+  const search = useSearchParams();
+  return ruta === "/detalle" && !pideHistorico((param) => search.get(param)) ? null : <ScopeBar />;
+}
 
 /**
  * Marco del dashboard — rail de 92 px (icono y nombre de cada espacio) + barra
@@ -76,7 +88,7 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
           {/* El hueco de carga tampoco lleva borde: el estado inicial es "en el
               tope", y ahí no hay nada debajo que separar. */}
           <Suspense fallback={<div className="h-[52px] flex-none" />}>
-            <ScopeBar />
+            <BarraDeAmbito />
           </Suspense>
 
           {/* La pantalla gobierna su propio espacio, sin contenedor centrado ni

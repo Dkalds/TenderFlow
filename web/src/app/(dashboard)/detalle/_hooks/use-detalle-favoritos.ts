@@ -46,8 +46,9 @@ export function useDetalleFavoritos(): DetalleFavoritos {
 
   const [visitaGuardada] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
   // El servidor no sabe cuándo fue la última visita: hasta hidratar, ninguna
-  // fila se anuncia como nueva.
-  const lastViewed = useHidratado() ? visitaGuardada : Infinity;
+  // fila se anuncia como nueva. Tampoco en la primera visita: marcarlas todas no
+  // distingue ninguna.
+  const lastViewed = useHidratado() && visitaGuardada ? visitaGuardada : Infinity;
   useEffect(() => {
     setJSON(LAST_VIEWED_KEY, Date.now());
   }, []);

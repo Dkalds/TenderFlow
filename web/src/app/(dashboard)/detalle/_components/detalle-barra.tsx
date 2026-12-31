@@ -6,7 +6,8 @@ import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { CABECERA_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useWithFilters } from "@/lib/filters";
+import { useFilterParams } from "@/lib/filters";
+import { hrefEnPlazo } from "@/lib/modo-licitaciones";
 import { cn } from "@/lib/utils";
 import { ORDENES } from "./detalle-columnas";
 
@@ -47,7 +48,7 @@ export function DetalleBarra({
   /** F1.6 — filtro por etiqueta de favorito, sobre el listado entero (CU-28). */
   etiqueta?: { filtro: string; setFiltro: (filtro: string) => void };
 }) {
-  const withFilters = useWithFilters();
+  const enPlazo = hrefEnPlazo(useFilterParams());
   return (
     <header className={cn(CABECERA_ESPACIO, "border-divider flex-none border-b pb-3")}>
       <div className="min-w-0 flex-1 basis-48">
@@ -55,9 +56,9 @@ export function DetalleBarra({
           Licitaciones
         </h1>
         <p className="text-tf-body text-muted-foreground hidden items-baseline gap-2 whitespace-nowrap md:flex [@media(max-height:42rem)]:hidden">
-          <span className="truncate">Todas las del ámbito.</span>
-          <EnlaceIr href={withFilters("/radar")} className="flex-none">
-            Las mejor puntuadas
+          <span className="truncate">Todo el histórico del ámbito, también las cerradas.</span>
+          <EnlaceIr href={enPlazo} className="flex-none">
+            Solo las que están en plazo
           </EnlaceIr>
         </p>
       </div>
