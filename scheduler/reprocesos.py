@@ -538,7 +538,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=0,
         trozo=_rectificaciones_ted,
         regla=("services.dedupe:emparejar_rectificaciones_ted",),
-        huella="70f37c81cf8915be",  # pragma: allowlist secret
+        huella="a8dfe09b3bc14e5f",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="adscripcion-organos",

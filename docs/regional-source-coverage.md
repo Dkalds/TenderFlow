@@ -170,6 +170,14 @@ en su `robots.txt` (`Disallow: /`; `/contratos?` y `/medias/`), y Euskadi,
 Galicia, La Rioja, la PSCP por perfil y el portal de la Comisión no dan el
 expediente por su número en una petición.
 
+Desde el 2026-12-31 un aviso TED encuentra también a su pareja por el valor estimado,
+cuando el comprador numera distinto en cada sitio
+([ADR-026](adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)). Eso quita el
+duplicado, pero solo trae pliegos si la pareja los tiene. De las filas agregadas de la
+base tenían ese día pliego administrativo o técnico 1.572 de 1.700 en Cataluña, 758 de
+853 en Euskadi, 339 de 353 en Madrid, 61 de 624 en Andalucía, 10 de 194 en Navarra y
+ninguna en Galicia (222) ni en La Rioja (25).
+
 Los pliegos que registra los descarga y extrae la misma pasada, ya cerrada
 (`scraper.documentos_plataforma.descargar_pliegos`), el administrativo y el
 técnico por delante de los anexos y con presupuesto de tiempo: lo que no cabe

@@ -34,6 +34,7 @@ from shared.identidad_placsp import (
     expediente_natural_sql,
     expediente_sin_codigo_entidad,
     expediente_sin_codigo_entidad_sql,
+    tramos_expediente,
 )
 from tests.codice_comun import entry, entry_real
 from tests.dedupe_comun import marcas, sembrar
@@ -132,6 +133,12 @@ _SIN_CODIGO_DE_ENTIDAD = {
 )
 def test_forma_del_expediente(funcion: Callable[[str], str], valor: str, esperado: str) -> None:
     assert funcion(valor) == esperado
+
+
+def test_los_tramos_no_dependen_de_separadores_ni_de_ceros() -> None:
+    assert tramos_expediente("CONTR 2026 0000028355") == ("CONTR", "2026", "28355")
+    assert tramos_expediente("contr/2026/28355") == ("CONTR", "2026", "28355")
+    assert tramos_expediente("L-000") == ("L", "0")
 
 
 @pytest.mark.parametrize(
