@@ -89,6 +89,33 @@ function Rio({ perfil, frente, children }: { perfil: Perfil; frente: number; chi
 /** El alto de `LIENZO`, pegado al pie de la escena. */
 const LIENZO_AL_PIE = "absolute inset-x-0 bottom-0 h-[24.125rem]";
 
+/**
+ * El mismo río tumbado donde no cabe el lienzo entero: una franja con el agua y
+ * lo que va pegado a ella. El lienzo se sale por los lados para no encoger tanto.
+ */
+export function FranjaRio({
+  perfil,
+  frente = SIN_FRENTE,
+  agua,
+  children,
+}: {
+  perfil: Perfil;
+  frente?: number;
+  agua?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="relative h-53 overflow-hidden">
+      <div className="absolute -top-42 -left-[8%] h-[24.125rem] w-[120%]">
+        <Rio perfil={perfil} frente={frente}>
+          {agua}
+        </Rio>
+        <div className="pointer-events-none absolute inset-0">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** Lo que manda a la izquierda y lo que lo acompaña a la derecha; por debajo de `xl`, uno tras otro. */
 export const DOS_COLUMNAS = "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_23.25rem]";
 
@@ -111,6 +138,7 @@ export function Escena({
   frente = SIN_FRENTE,
   agua,
   dibujo,
+  rotulado = false,
   tableta: enTableta,
   estrecho,
 }: {
@@ -125,6 +153,8 @@ export function Escena({
   agua?: React.ReactNode;
   /** Rótulos y controles sobre el río tumbado. */
   dibujo?: React.ReactNode;
+  /** El dibujo lleva rótulos por encima del agua también bajo las acciones: les guarda el sitio. */
+  rotulado?: boolean;
   /** Lo que en tableta no puede faltar aunque no haya dibujo. */
   tableta?: React.ReactNode;
   estrecho?: React.ReactNode;
@@ -145,7 +175,7 @@ export function Escena({
       <div
         className={cn(
           "relative flex flex-wrap items-start justify-between gap-x-8 gap-y-4 px-4 pt-4 pb-5 md:px-7 lg:min-h-[24.125rem] lg:flex-nowrap",
-          acciones ? "lg:pb-41" : "lg:pb-58",
+          rotulado ? "lg:pb-54" : acciones ? "lg:pb-41" : "lg:pb-58",
         )}
       >
         <div className="min-w-0 lg:max-w-[64%]">

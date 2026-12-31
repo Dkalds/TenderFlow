@@ -175,7 +175,12 @@ export function VistaEncaje() {
         ) : (
           <div id={contraste && !hay ? ANCLA : undefined} tabIndex={-1} className="outline-none">
             {/* El mismo GET que tipa /detalle: ver `ficha-flotante.tsx`. */}
-            <FichaRequisitos licitacion={licitacion} variante="completa" sinContrastados />
+            <FichaRequisitos
+              licitacion={licitacion}
+              variante="completa"
+              sinContrastados
+              bloques={["fuentes", "presentarte", "contrato"]}
+            />
           </div>
         )}
       </Detalle>

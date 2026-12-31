@@ -27,6 +27,10 @@ import { useLecturaDelPliego } from "./use-lectura-del-pliego";
 
 type Variante = "inspector" | "completa";
 
+/** De dónde sale todo y en qué lotes se parte, y los tres grupos de lo que piden. */
+type BloqueRequisitos = "fuentes" | "ganar" | ClaveGrupo;
+const BLOQUES: readonly BloqueRequisitos[] = ["fuentes", "ganar", "presentarte", "contrato"];
+
 /** En la ficha completa cada bloque es su propia hoja; en el inspector los separa el aire. */
 const HOJA = `${SUPERFICIE_PANEL} px-4 py-4 md:px-5`;
 
@@ -68,11 +72,14 @@ export function FichaRequisitos({
   licitacion: l,
   variante = "inspector",
   sinContrastados = false,
+  bloques = BLOQUES,
 }: {
   licitacion: LicitacionDetail;
   variante?: Variante;
   /** La pantalla ya los compara con tu capacidad en otro sitio: aquí va el resto. */
   sinContrastados?: boolean;
+  /** Cuáles enseña, si la pantalla los reparte: la ficha de la oportunidad pone cada uno en su vista. */
+  bloques?: readonly BloqueRequisitos[];
 }) {
   const id = l.id_externo;
   const { data, isPending, error, refetch } = useCondicionesOficiales(id);
@@ -125,48 +132,58 @@ export function FichaRequisitos({
       ]
     : [];
 
+  const fallo = error != null && !data && (
+    <PanelError
+      variant="inline"
+      title="No se pudo leer la publicación oficial"
+      error={error}
+      onRetry={() => void refetch()}
+    />
+  );
+  const conFuentes = bloques.includes("fuentes");
+
   return (
     <div className={cn("flex flex-col", variante === "completa" ? "gap-5" : "gap-7")}>
-      <div className={cn("flex flex-col gap-4", variante === "completa" && HOJA)}>
-        {/* En el inspector la pestaña ya lleva este nombre. */}
-        {variante === "completa" && (
-          <PanelTitle as="h3" title="Requisitos" hint="Lo que piden el anuncio y el pliego" className="-mb-1" />
-        )}
-        <FuentesDeRequisitos anuncio={data} licitacionId={id} />
-        {error != null && !data && (
-          <PanelError
-            variant="inline"
-            title="No se pudo leer la publicación oficial"
-            error={error}
-            onRetry={() => void refetch()}
-          />
-        )}
-        {data && <Indicios indicios={data.indicios ?? []} plazo={data.plazo_recurso ?? null} />}
-        {/* «Sin división en lotes» solo se dice con las respuestas delante:
-            mientras cargan o si fallan, no se sabe. */}
-        {(hayLotes || error == null) && (
-          <Seccion titulo="Lotes" origen={publicados.length === 0 && delPliego.length > 0 ? pliego.origen : undefined}>
-            {publicados.length > 0 ? (
-              <>
-                <ListaDeFilas items={publicados} familias={[]} {...citables} />
-                {delPliego.length > 0 && (
-                  <DetalleDelPliego n={delPliego.length}>
-                    <ListaDeFilas items={delPliego} familias={[]} {...citables} />
-                  </DetalleDelPliego>
-                )}
-              </>
-            ) : delPliego.length > 0 ? (
-              <ListaDeFilas items={delPliego} familias={[]} {...citables} />
-            ) : isPending || pliego.isPending ? (
-              <Skeleton className="h-5 w-2/3" />
-            ) : leidos ? (
-              <p className="text-tf-body text-muted-foreground">Un solo contrato, sin división en lotes.</p>
-            ) : (
-              <Falta pliego={pliego} licitacionId={id} />
-            )}
-          </Seccion>
-        )}
-      </div>
+      {!conFuentes ? (
+        fallo && <div className={cn(variante === "completa" && HOJA)}>{fallo}</div>
+      ) : (
+        <div className={cn("flex flex-col gap-4", variante === "completa" && HOJA)}>
+          {/* En el inspector la pestaña ya lleva este nombre. */}
+          {variante === "completa" && (
+            <PanelTitle as="h3" title="Requisitos" hint="Lo que piden el anuncio y el pliego" className="-mb-1" />
+          )}
+          <FuentesDeRequisitos anuncio={data} licitacionId={id} />
+          {fallo}
+          {data && <Indicios indicios={data.indicios ?? []} plazo={data.plazo_recurso ?? null} />}
+          {/* «Sin división en lotes» solo se dice con las respuestas delante:
+              mientras cargan o si fallan, no se sabe. */}
+          {(hayLotes || error == null) && (
+            <Seccion
+              titulo="Lotes"
+              origen={publicados.length === 0 && delPliego.length > 0 ? pliego.origen : undefined}
+            >
+              {publicados.length > 0 ? (
+                <>
+                  <ListaDeFilas items={publicados} familias={[]} {...citables} />
+                  {delPliego.length > 0 && (
+                    <DetalleDelPliego n={delPliego.length}>
+                      <ListaDeFilas items={delPliego} familias={[]} {...citables} />
+                    </DetalleDelPliego>
+                  )}
+                </>
+              ) : delPliego.length > 0 ? (
+                <ListaDeFilas items={delPliego} familias={[]} {...citables} />
+              ) : isPending || pliego.isPending ? (
+                <Skeleton className="h-5 w-2/3" />
+              ) : leidos ? (
+                <p className="text-tf-body text-muted-foreground">Un solo contrato, sin división en lotes.</p>
+              ) : (
+                <Falta pliego={pliego} licitacionId={id} />
+              )}
+            </Seccion>
+          )}
+        </div>
+      )}
 
       {isPending ? (
         <div className="space-y-2" aria-hidden="true">
@@ -176,17 +193,17 @@ export function FichaRequisitos({
         </div>
       ) : (
         <>
-          {(ambitos || (hechos?.award_criteria ?? []).length > 0) && (
+          {bloques.includes("ganar") && (ambitos || (hechos?.award_criteria ?? []).length > 0) && (
             <Bloque titulo="Con qué se gana" variante={variante}>
               <Criterios {...comun} />
             </Bloque>
           )}
-          {bloqueDeListas("Para presentarte", "presentarte")}
-          {bloqueDeListas("Durante el contrato", "contrato")}
+          {bloques.includes("presentarte") && bloqueDeListas("Para presentarte", "presentarte")}
+          {bloques.includes("contrato") && bloqueDeListas("Durante el contrato", "contrato")}
         </>
       )}
 
-      {hechos && (
+      {conFuentes && hechos && (
         <div className="flex flex-col gap-3">
           {sinLocalizar.length > 0 && (
             <p className="text-tf-meta text-muted-foreground text-pretty">

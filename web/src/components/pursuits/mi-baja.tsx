@@ -16,7 +16,7 @@
  * `services/pursuit_bajas.py`).
  */
 
-import { Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
+import { PanelEmpty, PanelError, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Th } from "@/components/ui/table";
@@ -47,22 +47,20 @@ export function ordenarSegmentos(segmentos: MiBajaSegmento[], organo: string | n
   return [...segmentos.filter(esDeEsteOrgano), ...segmentos.filter((s) => !esDeEsteOrgano(s))];
 }
 
-export function MiBajaPanel({ organo }: { organo?: string | null }) {
+/** El cuerpo, sin tarjeta ni título: los pone el desplegable de la vista Precio. */
+export function MiBaja({ organo }: { organo?: string | null }) {
   const { data, isPending, error, refetch } = useMiBaja();
 
   if (isPending) return <Skeleton className="h-40 w-full rounded-xl" />;
 
   if (error) {
     return (
-      <Panel>
-        <PanelTitle title="Tu baja frente al mercado" />
-        <PanelError
-          variant="inline"
-          title="No se pudo calcular tu baja frente al mercado"
-          error={error}
-          onRetry={() => void refetch()}
-        />
-      </Panel>
+      <PanelError
+        variant="inline"
+        title="No se pudo calcular tu baja frente al mercado"
+        error={error}
+        onRetry={() => void refetch()}
+      />
     );
   }
 
@@ -70,9 +68,7 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
   const propio = plegar(organo);
 
   return (
-    <Panel>
-      <PanelTitle title="Tu baja frente al mercado" className="mb-1" />
-      {/* La base de la cifra: en su línea, que el `hint` en móvil se recorta. */}
+    <>
       <p className="text-tf-meta text-muted-foreground mb-3">
         Sin IVA · {data.ofertas_consideradas}{" "}
         {data.ofertas_consideradas === 1 ? "oferta presentada" : "ofertas presentadas"}
@@ -152,6 +148,6 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
           </p>
         </>
       )}
-    </Panel>
+    </>
   );
 }
