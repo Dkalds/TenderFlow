@@ -35,7 +35,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from db.audit import log_event
@@ -45,6 +45,7 @@ from db.repositories.organization_capabilities import (
     PerfilCapacidad,
 )
 from db.repositories.organization_nifs import OrganizationNifRepository
+from services.alcance import AlcanceEmpresa, alcance_de
 from services.documentacion_caducidad import vigencias
 from services.go_no_go import GoNoGoChecklist, build_checklist
 from services.normalization import clasificar_nif, normalize_nif
@@ -300,6 +301,24 @@ async def get_organization_capabilities(
     # sin pasar por `_organizacion_gestionada`.
     resuelto = await resolve_organization_ctx(ctx, organization_id)
     return await run_db(_leer_capacidad, int(resuelto["organization_id"]))
+
+
+@router.get(
+    "/organizations/{organization_id}/alcance",
+    response_model=AlcanceEmpresa,
+    summary="A cuántos concursos abiertos llega la organización y qué le abriría más",
+)
+async def get_organization_alcance(
+    organization_id: int,
+    ctx: Principal = Depends(require_any_auth),
+) -> AlcanceEmpresa:
+    """Los concursos de su ámbito contrastados con su capacidad declarada.
+
+    La misma lectura abierta a cualquier miembro que el perfil: es ese perfil,
+    contado en concursos.
+    """
+    resuelto = await resolve_organization_ctx(ctx, organization_id)
+    return await run_cpu(alcance_de, int(resuelto["organization_id"]))
 
 
 @router.put(

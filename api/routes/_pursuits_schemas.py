@@ -145,9 +145,11 @@ class GoNoGoWeightsOut(BaseModel):
 
 
 class GoNoGoWeightsIn(BaseModel):
-    """Pesos por criterio. Los ausentes conservan su valor guardado."""
+    """Pesos por criterio y corte. Lo ausente conserva su valor guardado."""
 
     pesos: dict[str, float]
+    #: Desde qué media se recomienda ir, en la escala de las puntuaciones.
+    umbral: float | None = Field(default=None, ge=1, le=5)
 
 
 class GoNoGoScoreIn(BaseModel):

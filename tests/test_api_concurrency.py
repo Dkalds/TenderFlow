@@ -20,7 +20,7 @@ def test_run_db_ejecuta_una_vez_y_devuelve_el_resultado() -> None:
     trabajo.assert_called_once_with()
 
 
-@pytest.mark.parametrize("ejecutor", ["run_db", "run_ml", "run_cpu"])
+@pytest.mark.parametrize("ejecutor", ["run_db", "run_ml", "run_cpu", "run_pdf"])
 def test_una_excepcion_se_propaga_sin_reintento(ejecutor: str) -> None:
     lanzada = LookupError("mensaje original")
     trabajo = MagicMock(side_effect=lanzada)

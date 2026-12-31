@@ -182,3 +182,5 @@ codos
 continuos
 nieve
 torpedos
+emision
+momentos

@@ -43,6 +43,7 @@ y el modelo con su explicación solo para las que se devuelven.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -377,6 +378,33 @@ def _ambito_como_filtros(
         procedimientos_excluidos=",".join(excluidos) or None,
         tipos_organo=",".join(tipos) or None,
     )
+
+
+def universo_de_la_organizacion(
+    organization_id: int, *, hoy_iso: str, nifs: set[str]
+) -> tuple[Sequence[Mapping[str, object]], dict[str, str]]:
+    """El universo del Radar en su ámbito, sin puntuar, y a qué marcos no la admitieron.
+
+    Lo segundo es ``{id_externo: motivo}``, con la misma evidencia que la señal de
+    elegibilidad de la bandeja.
+    """
+    filas = _repo.scoring_candidates(
+        hoy_iso=hoy_iso, filters=_ambito_como_filtros(organization_id, None)
+    )
+    marcos = sorted({str(fila["marco_ref"]) for fila in filas if fila.get("marco_ref")})
+    elegibilidad = evaluar_elegibilidad_lote(
+        pd.DataFrame(filas),
+        nifs_org=nifs,
+        # La solvencia no entra: aquí solo se pregunta por la admisión en el marco.
+        mejor_facturacion=None,
+        umbrales_economicos={},
+        admitidos_marcos=_repo.admitidos_de_marcos(marcos),
+    )
+    return filas, {
+        lic: motivos[0]
+        for lic, (estado, motivos) in elegibilidad.items()
+        if estado == "no_elegible"
+    }
 
 
 def _marco_puntuable(rows: list[dict[str, Any]]) -> pd.DataFrame:

@@ -49,7 +49,7 @@ const pesoTexto = z.string().check(
 );
 
 /** `api/routes/pursuits.py::GoNoGoWeightsIn`: un peso por criterio. */
-const pesosGoNoGo = esquemaDeDto("GoNoGoWeightsIn")({ pesos: z.record(z.string(), pesoTexto) }, []);
+const pesosGoNoGo = esquemaDeDto("GoNoGoWeightsIn")({ pesos: z.record(z.string(), pesoTexto) }, ["umbral"]);
 
 const TODOS_A_CERO = "Al menos un criterio tiene que pesar algo: con todos a cero la matriz no puede recomendar.";
 

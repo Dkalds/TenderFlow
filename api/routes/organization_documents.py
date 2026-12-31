@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 
-from api.concurrency import run_db
+from api.concurrency import run_db, run_pdf
 from api.routes._ficheros import (
     NombreDeFichero,
     errores_de_fichero,
@@ -25,7 +25,10 @@ from api.routes._ficheros import (
 )
 from api.routes._pursuits_schemas import PursuitAttachmentLink
 from api.routes.dual_auth import require_any_auth
+from api.tenancy import resolve_organization_ctx
 from services import biblioteca
+from services.lectura_certificado import LecturaCertificado, leer_pdf
+from services.pursuit_attachments import validar
 from shared.dto import DocumentoBibliotecaIn, DocumentoBibliotecaOut, TipoDocumentoBiblioteca
 from shared.identity import Principal
 
@@ -95,6 +98,36 @@ async def post_documento(
     if documento is None:  # pragma: no cover — borrado entre la escritura y la lectura
         raise HTTPException(status_code=404, detail=_NO_ESTA)
     return documento
+
+
+@router.post(
+    "/lectura",
+    response_model=LecturaCertificado,
+    responses={
+        403: {"description": "No perteneces a esa organización o eres viewer"},
+        413: {"description": "Supera el tope por fichero"},
+        415: {"description": "No es un PDF"},
+    },
+)
+async def post_lectura_de_documento(
+    request: Request,
+    organization_id: int,
+    ctx: Principal = Depends(require_any_auth),
+) -> LecturaCertificado:
+    """Lee de un PDF qué certificado es y hasta cuándo vale. **No guarda nada.**
+
+    Es lo que rellena el formulario antes de confirmar. Si el PDF no se deja leer
+    (escaneado, con contraseña), responde con todo en ``null``.
+    """
+    await resolve_organization_ctx(ctx, organization_id, write=True)
+    content_type, datos = await leer_fichero(request)
+
+    def _leer() -> LecturaCertificado:
+        validar(filename="certificado.pdf", content_type=content_type, size_bytes=len(datos))
+        return leer_pdf(datos)
+
+    with errores_de_fichero():
+        return await run_pdf(_leer)
 
 
 @router.patch("/{documento_id}", response_model=DocumentoBibliotecaOut)

@@ -50,6 +50,21 @@ class OrganizationCreate(BaseModel):
     name: SafeStr = Field(min_length=1, max_length=200)
 
 
+class OrganizationRelevo(BaseModel):
+    """Una oferta que cambia de manos con la baja de alguien, o con su vuelta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pursuit_id: int = Field(ge=1)
+    #: En la baja, quien sigue con ella; al deshacerla, quien la devuelve.
+    con_user_id: int = Field(ge=1)
+    #: ``False``: la oferta es de otra persona y aquí solo pasan las tareas.
+    responsable: bool = True
+    #: ``None``: todas las que tenga abiertas en esa oferta. Al deshacer van las
+    #: que pasaron, para no llevarse las que la otra persona ya tenía.
+    tarea_ids: list[int] | None = Field(default=None, max_length=500)
+
+
 class OrganizationMembershipUpsert(BaseModel):
     """Alta o cambio de rol/estado de un miembro existente."""
 
@@ -58,6 +73,8 @@ class OrganizationMembershipUpsert(BaseModel):
     user_id: int = Field(ge=1)
     role: OrganizationRole = "member"
     status: OrganizationMembershipStatus = "active"
+    #: Quién sigue con lo suyo. Se guarda en la misma transacción que la baja.
+    relevos: list[OrganizationRelevo] = Field(default_factory=list, max_length=500)
 
 
 class OrganizationMemberInvite(BaseModel):

@@ -1,6 +1,6 @@
 """Escenarios de gobierno de la organización: cómo decide y qué quedó escrito.
 
-Son lo que la consola hace desde Equipo › Organización (los pesos del go/no-go)
+Son lo que la consola hace desde Equipo › Método (los pesos del go/no-go)
 y Equipo › Actividad (el rastro).
 """
 
@@ -55,6 +55,67 @@ def test_cu06_los_pesos_de_la_organizacion_cambian_la_recomendacion(client, api_
 
     recalculada = duena.get(matriz, params=en).json()
     assert (recalculada["total"], recalculada["recomendacion"]) == (3.25, "go")
+
+
+def test_cu06_el_ensayo_avisa_si_no_caben_todas_las_ofertas(client, api_db, monkeypatch):
+    """CU-06 — con más ofertas por decidir de las que se ensayan, lo dice."""
+    duena = abrir_sesion("truncado-duena@example.com", client)
+    oid = crear_equipo(duena, "Preventa con Muchas")
+    for ref in ("EXP-TR-1", "EXP-TR-2"):
+        sembrar_licitacion(ref, f"Soporte {ref}")
+        abrir_oportunidad(duena, ref, oid)
+
+    def ensayar():
+        en = {"organization_id": oid}
+        return exigir(duena.post("/organizations/go-no-go/efecto", params=en, json={"pesos": {}}))
+
+    todas = ensayar()
+    assert (len(todas["ofertas"]), todas["truncado"]) == (2, False)
+    monkeypatch.setattr("services.go_no_go_puntuacion._MAX_OFERTAS_EFECTO", 1)
+    recortadas = ensayar()
+    assert (len(recortadas["ofertas"]), recortadas["truncado"]) == (1, True)
+
+
+def test_cu06_se_ve_el_efecto_antes_de_guardar_el_corte(client, api_db):
+    """CU-06 — ensayar pesos y corte dice qué ofertas pasarían, y no guarda nada."""
+    duena = abrir_sesion("efecto-duena@example.com", client)
+    oid = crear_equipo(duena, "Preventa de Efectos")
+    en = {"organization_id": oid}
+    ids = {}
+    for ref in ("EXP-EF-1", "EXP-EF-2", "EXP-EF-3"):
+        sembrar_licitacion(ref, f"Soporte {ref}")
+        ids[ref] = abrir_oportunidad(duena, ref, oid)["id"]
+    for ref, puntuacion in (("EXP-EF-1", 3), ("EXP-EF-2", 5)):
+        voto = {"criterio": "encaje", "puntuacion": puntuacion}
+        exigir(duena.put(f"/pursuits/{ids[ref]}/go-no-go", params=en, json=voto))
+
+    efecto = "/organizations/go-no-go/efecto"
+    hoy = exigir(duena.post(efecto, params=en, json={"pesos": {}}))
+    # De mayor a menor, y al final la que nadie ha puntuado, que no cuenta como suspensa.
+    assert [(o["pursuit_id"], o["total"]) for o in hoy["ofertas"]] == [
+        (ids["EXP-EF-2"], 5.0),
+        (ids["EXP-EF-1"], 3.0),
+        (ids["EXP-EF-3"], None),
+    ]
+    assert (hoy["umbral"], hoy["puntuadas"], hoy["pasan"]) == (3.0, 2, 2)
+
+    exigente = {"pesos": {}, "umbral": 4}
+    assert exigir(duena.post(efecto, params=en, json=exigente))["pasan"] == 1
+    assert exigir(duena.get(_PESOS, params=en))["umbral"] == 3
+    ajena = abrir_sesion("efecto-ajena@example.com")
+    exigir(ajena.post(efecto, params=en, json={"pesos": {}}), 403)
+
+    # Guardado, el corte manda también en la matriz de cada oportunidad.
+    assert exigir(duena.put(_PESOS, params=en, json=exigente))["umbral"] == 4
+    matriz = exigir(duena.get(f"/pursuits/{ids['EXP-EF-1']}/go-no-go", params=en))
+    assert (matriz["umbral"], matriz["recomendacion"]) == (4, "no_go")
+
+    # Un peso negativo se ensaya como se guardaría: cero, y cuenta solo el otro criterio.
+    voto = {"criterio": "rentabilidad", "puntuacion": 1}
+    exigir(duena.put(f"/pursuits/{ids['EXP-EF-2']}/go-no-go", params=en, json=voto))
+    ensayo = exigir(duena.post(efecto, params=en, json={"pesos": {"encaje": -3}}))
+    totales = {o["pursuit_id"]: o["total"] for o in ensayo["ofertas"]}
+    assert totales[ids["EXP-EF-2"]] == 1.0
 
 
 def test_cu32_rastro_de_la_organizacion_filtrar_paginar_y_exportar(client, api_db):

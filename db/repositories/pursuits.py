@@ -474,8 +474,73 @@ class PursuitConcurrencyError(RuntimeError):
     """Lo leído ya no vale: cambió la versión, o la próxima acción sale de una tarea."""
 
 
+class Relevo(TypedDict):
+    """Lo que pasa de ``de_user_id`` a ``a_user_id`` en una oportunidad."""
+
+    pursuit_id: int
+    de_user_id: int
+    a_user_id: int
+    #: Pasa también la oportunidad, y no solo sus tareas.
+    responsable: bool
+    #: ``None``: todas las abiertas.
+    tarea_ids: list[int] | None
+
+
 class PursuitRepository:
     """Queries de pursuits siempre limitadas por ``organization_id``."""
+
+    @classmethod
+    def relevar(
+        cls,
+        conn: _PgConnAdapter,
+        organization_id: int,
+        relevos: Sequence[Relevo],
+        *,
+        actor_user_id: int,
+    ) -> None:
+        """Pasa oportunidades y tareas abiertas de una persona a otra, en ``conn``.
+
+        Lo que ya no sea de ``de_user_id`` se queda como está: alguien lo
+        reasignó entre que se eligió el relevo y se guardó.
+        """
+        now = now_utc_iso()
+        for relevo in relevos:
+            de, a, pursuit_id = relevo["de_user_id"], relevo["a_user_id"], relevo["pursuit_id"]
+            conn.execute(
+                "UPDATE pursuit_tasks SET responsable_user_id = %s, updated_at = %s "
+                "WHERE organization_id = %s AND pursuit_id = %s AND responsable_user_id = %s "
+                "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL "
+                "AND (%s::bigint[] IS NULL OR id = ANY(%s::bigint[]))",
+                (a, now, organization_id, pursuit_id, de, relevo["tarea_ids"], relevo["tarea_ids"]),
+            )
+            if not relevo["responsable"]:
+                continue
+            fila = conn.execute(
+                "UPDATE pursuits SET responsible_user_id = %s, updated_by_user_id = %s, "
+                "updated_at = %s, version = version + 1 "
+                "WHERE organization_id = %s AND id = %s AND responsible_user_id = %s "
+                "RETURNING version",
+                (a, actor_user_id, now, organization_id, pursuit_id, de),
+            ).fetchone()
+            if fila is None:
+                continue
+            cls._append_event(
+                conn,
+                pursuit_id=pursuit_id,
+                organization_id=organization_id,
+                event_type="pursuit.updated",
+                actor_user_id=actor_user_id,
+                payload={
+                    "changes": {"responsible_user_id": {"from": de, "to": a}},
+                    "from_version": int(fila[0]) - 1,
+                    "to_version": int(fila[0]),
+                },
+                idempotency_key=None,
+                created_at=now,
+            )
+            actual = cls._get_scoped(conn, organization_id, pursuit_id=pursuit_id)
+            if actual is not None:
+                cls._emitir_asignacion(conn, actual, actor_user_id=actor_user_id)
 
     def licitacion_exists(self, licitacion_id: str) -> bool:
         with connect_read() as conn:
