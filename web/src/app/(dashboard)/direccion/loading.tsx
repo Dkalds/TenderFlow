@@ -8,7 +8,7 @@ import { DireccionEsqueleto } from "./_components/direccion-esqueleto";
  */
 export default function DireccionLoading() {
   return (
-    <SpaceShellEsqueleto spaceKey="direccion">
+    <SpaceShellEsqueleto spaceKey="direccion" pino>
       <DireccionEsqueleto />
     </SpaceShellEsqueleto>
   );

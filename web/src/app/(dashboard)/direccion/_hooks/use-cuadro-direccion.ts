@@ -21,10 +21,10 @@ import { periodoDeUrl, rangoDePeriodo, type PeriodoClave } from "@/lib/periodo";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { pursuitKeys } from "@/lib/query-keys";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import { PERIODO_DIRECCION } from "../_lib/capas";
 
-export const PERIODO_DIRECCION: PeriodoClave = "12m";
-
-export function useCuadroDireccion(organizationId: OrganizacionActiva) {
+/** `activo`: lo comparten Resultado y Detalle; Equipo y quien no tiene permiso no lo piden. */
+export function useCuadroDireccion(organizationId: OrganizacionActiva, activo = true) {
   const params = useSearchParams();
   const periodo = periodoDeUrl(params.get("periodo"), PERIODO_DIRECCION);
   // `rangoDePeriodo` trunca al día: la clave es la misma toda la sesión aunque
@@ -54,7 +54,7 @@ export function useCuadroDireccion(organizationId: OrganizacionActiva) {
       }),
     // Sin `organization_id` el backend resuelve la organización **personal**, y
     // las oportunidades viven en la del equipo: no se pregunta antes de saberla.
-    enabled: organizacionResuelta(organizationId),
+    enabled: activo && organizacionResuelta(organizationId),
     // Al cambiar de periodo se queda la ventana anterior a la vista hasta que
     // llega la nueva, en vez de volver al esqueleto; al cambiar de
     // organización, no: enseñaría las cifras de otro equipo.

@@ -1,51 +1,47 @@
 "use client";
 
 /**
- * F4.2 — Dirección: resultados, carga y actividad del equipo.
+ * F4.2 — Dirección: si llegas al objetivo, quién va pasado de trabajo y por qué.
  *
- * El Embudo son tres barras y cuatro cifras. Con eso un propietario no puede
- * responder ninguna de las preguntas que se hace: dónde ganamos, dónde
- * perdemos, cuánto tarda el ciclo, si vamos mejor o peor y quién tiene qué
- * encima de la mesa. El embudo vive en Oportunidades → Rendimiento (por
- * cohorte de altas); Dirección mira los **cierres** de un periodo frente al
- * mismo periodo de hace un año.
+ * El embudo vive en Oportunidades → Rendimiento, por cohorte de altas; Dirección
+ * mira los **cierres** de un periodo frente al mismo periodo de hace un año.
  *
  * Tres vistas, en `?vista=` como el resto de espacios:
- * - **Resultado** (`_components/resultado-view.tsx`): cifras con su periodo
- *   anterior, previsión, pérdidas, cortes, Radar y lo que falta registrar.
- * - **Carga del equipo** (`_components/carga-equipo.tsx`).
- * - **Actividad del equipo**, el mismo feed que Equipo → Actividad.
- *
- * Cada vista pide sólo lo suyo. Antes la página pedía el cuadro entero también
- * para la pestaña de actividad, la tenía esperando a esa consulta —la más
- * pesada del espacio— y, si fallaba, la actividad tampoco se veía.
+ * - **Resultado** (`_components/resultado-view.tsx`): el año dibujado y tres
+ *   respuestas.
+ * - **Equipo** (`_components/carga-equipo.tsx`), con su propia consulta.
+ * - **Detalle** (`_components/detalle-view.tsx`): seis preguntas, con el mismo
+ *   cuadro que Resultado.
  *
  * La regla de la pantalla: **ninguna cifra se publica por debajo del mínimo**.
- * El backend devuelve `valor: null` con su `n`, y aquí se enseña el hueco con
- * el motivo. Una tasa de éxito del 100 % sobre dos cierres, en la pantalla que
- * mira dirección, es peor que un hueco: el hueco se pregunta, el número se cree.
+ * El backend devuelve `valor: null` con su `n`, y aquí se dice cuántos cierres
+ * faltan. Una tasa de éxito del 100 % sobre dos cierres, en la pantalla que mira
+ * dirección, es peor que un hueco: el hueco se pregunta, el número se cree.
  */
 import dynamic from "next/dynamic";
 
+import { PanelError } from "@/components/console/panel";
+import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveOrganizationId, useRolActivo } from "@/hooks/use-organization";
+import { ApiError } from "@/lib/api-client";
 import { CONSOLE_SPACES, ROLES_GESTION } from "@/lib/console-spaces";
+import { DireccionEsqueleto } from "./_components/direccion-esqueleto";
 import { ResultadoView } from "./_components/resultado-view";
 import { SinPermisoDireccion } from "./_components/sin-permiso";
+import { useCuadroDireccion } from "./_hooks/use-cuadro-direccion";
+import { sinOportunidades } from "./_lib/sin-oportunidades";
 
-// Sólo Resultado se ve al entrar. Carga y Actividad viajan aparte, como las
-// pestañas secundarias de Equipo: la ruta tiene un techo de First Load JS
-// (`web/bundle-budget.json`) y la tabla, el selector y el feed no hacen falta
-// para la primera pantalla.
+// Solo Resultado se ve al entrar: la ruta tiene un techo de First Load JS
+// (`web/bundle-budget.json`).
 const loading = () => <Skeleton className="h-80 w-full rounded-xl" />;
 const CargaEquipoView = dynamic(() => import("./_components/carga-equipo").then((modulo) => modulo.CargaEquipoView), {
   loading,
 });
-const ActividadEquipo = dynamic(
-  () => import("./_components/actividad-equipo").then((modulo) => modulo.ActividadEquipo),
-  { loading },
-);
+const DetalleView = dynamic(() => import("./_components/detalle-view").then((modulo) => modulo.DetalleView), {
+  loading,
+});
 
 const SPACE = CONSOLE_SPACES.find((space) => space.key === "direccion")!;
 
@@ -56,24 +52,53 @@ export default function DireccionPage() {
   const organizationId = useActiveOrganizationId();
   // Con el rol ya conocido, un `member` no lanza consultas que van a dar 403:
   // ve el aviso en las tres vistas. Mientras no se sabe, las vistas piden y el
-  // 403 del backend dice lo mismo.
+  // 403 del backend dice lo mismo. Los roles son los mismos con los que el rail
+  // decide si enseña el espacio (`ROLES_GESTION`).
   const rol = useRolActivo();
-  // Los roles son los mismos con los que el rail decide si enseña el espacio
-  // (`ROLES_GESTION`): el permiso lo impone la API, esto evita pedir lo que va
-  // a dar 403.
   const sinPermiso = rol !== undefined && !ROLES_GESTION.has(rol);
+  const enEquipo = vista === "carga";
+  const cuadro = useCuadroDireccion(organizationId, !sinPermiso && !enEquipo);
+  // 403 es «tu rol no llega»; cualquier otro fallo es un fallo. Enseñarlo todo
+  // como problema de permisos mandaba a un propietario a pelearse con un rol
+  // correcto mientras la API estaba caída, y hacía invisible la caída.
+  const prohibido = cuadro.error instanceof ApiError && cuadro.error.status === 403;
+
+  const cuerpo = () => {
+    if (sinPermiso || (!enEquipo && prohibido)) return <SinPermisoDireccion />;
+    if (enEquipo) return <CargaEquipoView organizationId={organizationId} />;
+    if (cuadro.isError) {
+      return (
+        <PanelError
+          title="No se ha podido cargar Dirección"
+          error={cuadro.error}
+          onRetry={() => void cuadro.refetch()}
+        />
+      );
+    }
+    if (cuadro.isPending) return vista === "detalle" ? loading() : <DireccionEsqueleto />;
+    if (vista === "detalle") return <DetalleView cuadro={cuadro.data} actualizando={cuadro.isPlaceholderData} />;
+    return (
+      <ResultadoView
+        cuadro={cuadro.data}
+        periodo={cuadro.periodo}
+        onPeriodo={cuadro.cambiarPeriodo}
+        actualizando={cuadro.isPlaceholderData}
+      />
+    );
+  };
+  // En Detalle manda sobre las seis capas; en Resultado, solo sobre la hoja, y va en ella.
+  const conPeriodo = vista === "detalle" && cuadro.data && !sinOportunidades(cuadro.data);
 
   return (
-    <SpaceShell spaceKey="direccion" view={vista} onViewChange={setVista}>
-      {sinPermiso ? (
-        <SinPermisoDireccion />
-      ) : vista === "actividad" ? (
-        <ActividadEquipo organizationId={organizationId} />
-      ) : vista === "carga" ? (
-        <CargaEquipoView organizationId={organizationId} />
-      ) : (
-        <ResultadoView organizationId={organizationId} />
-      )}
+    <SpaceShell
+      spaceKey="direccion"
+      view={vista}
+      onViewChange={setVista}
+      // A ras de la montaña: sin ella (error, permisos) la cabecera es la de siempre.
+      pino={vista === "resultado" && !sinPermiso && !cuadro.isError}
+      actions={conPeriodo ? <PeriodoSelector periodo={cuadro.periodo} onChange={cuadro.cambiarPeriodo} /> : undefined}
+    >
+      {cuerpo()}
     </SpaceShell>
   );
 }

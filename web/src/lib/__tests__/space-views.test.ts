@@ -25,7 +25,7 @@ describe("SPACE_VIEWS", () => {
       "mi-pipeline": ["agenda"],
       // Con una sola vista no hay pestañas: «Todos los órganos» es un enlace.
       cuentas: ["seguidas"],
-      direccion: ["resultado", "carga", "actividad"],
+      direccion: ["resultado", "carga", "detalle"],
       ajustes: ["cuenta", "seguridad", "notificaciones", "claves", "privacidad"],
       ops: ["observabilidad", "ejecuciones", "calidad", "etiquetado", "administracion"],
     });
@@ -132,6 +132,16 @@ describe("SUBRUTAS_MOVIDAS", () => {
       source: "/competidores/empresa/:empresaId",
       destination: "/competencia/empresa/:empresaId",
     });
+  });
+
+  it("la actividad que estuvo en Dirección lleva a la de Equipo, y las demás vistas se quedan", () => {
+    expect(SUBRUTAS_MOVIDAS.filter(({ source }) => source === "/direccion")).toEqual([
+      {
+        source: "/direccion",
+        has: [{ type: "query", key: "vista", value: "actividad" }],
+        destination: "/equipo?tab=actividad",
+      },
+    ]);
   });
 
   it.each(SUBRUTAS_MOVIDAS)("$source no pisa un redirect de vista y va a un espacio construido", (subruta) => {
