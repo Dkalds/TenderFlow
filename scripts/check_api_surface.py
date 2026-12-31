@@ -544,6 +544,12 @@ NUEVAS: dict[str, str] = {
         "sin topes ni cuentas) y GET /models/{name}/versions (los modelos propios de ML, no "
         "los de lenguaje): ninguno dice cuánto se ha gastado ni qué modelo hace cada tarea."
     ),
+    "GET /api/v1/admin/organizaciones": (
+        "Se miró GET /organizations, que solo lista las de quien pregunta; GET /admin/users, que "
+        "da personas y su último inicio de sesión, no organizaciones; y GET /pursuits/metrics y "
+        "/direccion, que miran una organización por dentro. Ninguna dice qué cliente se ha "
+        "parado, en qué paso se quedó ni si el piloto cumple su criterio de salida."
+    ),
 }
 
 

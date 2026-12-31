@@ -13,6 +13,7 @@ from db.database import connect, connect_read, now_utc, now_utc_iso
 from db.mcp_oauth import revocar_de_usuario_en
 from db.repositories.api_keys import traspasar_claves_de_organizacion
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.sql_fragments import instante_sql
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -101,13 +102,34 @@ class Invitacion(TypedDict):
     revoked_at: datetime | None
 
 
-class OrganizacionParaAlerta(TypedDict):
-    """Una fila de :meth:`OrganizationRepository.para_alerta_por_defecto`."""
+class ResumenOrganizacion(TypedDict):
+    """Una fila de :meth:`OrganizationRepository.resumen_por_organizacion`."""
 
     id: int
-    settings_json: str | None
+    name: str
+    is_personal: bool
+    created_at: str
+    settings: dict[str, object]
     owner_user_id: int | None
+    invitaciones: int
+    #: De cualquier miembro, activas o no.
     tiene_reglas: bool
+    reglas_activas: int
+    #: Alta de la regla activa más antigua.
+    regla_activa_desde: str | None
+    #: Licitaciones distintas que sus reglas avisaron en la ventana.
+    avisos: int
+    #: De ellas, las que alguien abrió como oportunidad o descartó.
+    avisos_usados: int
+
+
+def _ajustes(crudo: object) -> dict[str, object]:
+    """``settings_json`` deserializado; ``{}`` si está vacío o corrupto."""
+    try:
+        parsed = json.loads(str(crudo or "{}"))
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 class OrganizationRepository:
@@ -586,13 +608,7 @@ class OrganizationRepository:
                 "SELECT settings_json FROM organizations WHERE id = %s",
                 (organization_id,),
             ).fetchone()
-        if row is None or not row[0]:
-            return {}
-        try:
-            parsed = json.loads(str(row[0]))
-        except (json.JSONDecodeError, TypeError):
-            return {}
-        return parsed if isinstance(parsed, dict) else {}
+        return _ajustes(row[0]) if row is not None else {}
 
     def update_settings(
         self,
@@ -632,41 +648,57 @@ class OrganizationRepository:
             )
         return merged
 
-    def para_alerta_por_defecto(self) -> list[OrganizacionParaAlerta]:
-        """Cada organización con lo que hace falta para darle su alerta por defecto.
+    def resumen_por_organizacion(self, *, dias_avisos: int = 30) -> list[ResumenOrganizacion]:
+        """Todas las organizaciones con su configuración, sus reglas y sus avisos.
 
-        Una fila por organización (:class:`OrganizacionParaAlerta`). El owner es
+        Una fila por organización (:class:`ResumenOrganizacion`). El owner es
         el de membresía activa más antigua (una organización tiene uno, pero el
         traspaso deja un instante con dos filas y el orden lo hace
         determinista). ``tiene_reglas`` cuenta las de cualquier miembro: es la
         misma condición que comprueba
         ``db.repositories.watchlist_rules.crear_reglas_por_defecto`` bajo
-        cerrojo, aquí solo para contar sin escribir.
+        cerrojo, aquí solo para contar sin escribir. Los avisos se cuentan por
+        licitación: en un equipo, la misma llega a cada miembro.
 
-        La consume ``scripts/crear_alertas_por_defecto.py`` (B1 del plan
-        2026-10).
+        Cruza organizaciones a propósito: la consumen el panel de clientes del
+        administrador y ``scripts/crear_alertas_por_defecto.py``.
         """
+        creado = instante_sql("user_notifications", "created_at", "n", tipada=True)
         with connect_read() as conn:
             cur = conn.execute(
-                "SELECT o.id, o.settings_json, "
+                "SELECT o.id, o.name, o.is_personal, o.created_at, o.settings_json, "
                 "  (SELECT m.user_id FROM organization_memberships m "
                 "    WHERE m.organization_id = o.id AND m.role = 'owner' "
                 "      AND m.status = 'active' "
                 "    ORDER BY m.created_at, m.user_id LIMIT 1) AS owner_user_id, "
-                "  EXISTS (SELECT 1 FROM watchlist_rules r "
-                "           WHERE r.organization_id = o.id) AS tiene_reglas "
-                "FROM organizations o ORDER BY o.id"
+                "  (SELECT COUNT(*) FROM organization_invitations i "
+                "    WHERE i.organization_id = o.id AND i.accepted_at IS NULL "
+                "      AND i.revoked_at IS NULL AND i.expires_at > now()) AS invitaciones, "
+                "  r.organization_id IS NOT NULL AS tiene_reglas, "
+                "  COALESCE(r.activas, 0) AS reglas_activas, r.activa_desde AS regla_activa_desde, "
+                "  COALESCE(a.avisos, 0) AS avisos, COALESCE(a.usados, 0) AS avisos_usados "
+                "FROM organizations o "
+                "LEFT JOIN (SELECT organization_id, COUNT(*) FILTER (WHERE active = 1) AS activas, "
+                "                  MIN(created_at) FILTER (WHERE active = 1) AS activa_desde "
+                "             FROM watchlist_rules GROUP BY organization_id) r "
+                "       ON r.organization_id = o.id "
+                "LEFT JOIN (SELECT n.organization_id, COUNT(*) AS avisos, COUNT(*) FILTER (WHERE "
+                "    EXISTS (SELECT 1 FROM pursuits p WHERE p.organization_id = n.organization_id "
+                "             AND p.licitacion_id = n.licitacion_id) "
+                "    OR EXISTS (SELECT 1 FROM radar_dismissals d "
+                "                WHERE d.organization_id = n.organization_id "
+                "                  AND d.id_externo = n.licitacion_id)) AS usados "
+                "    FROM (SELECT DISTINCT n.organization_id, n.licitacion_id "
+                "            FROM user_notifications n WHERE n.type = 'rule_match' "
+                f"             AND {creado} >= now() - make_interval(days => %s)) n "
+                "    GROUP BY n.organization_id) a ON a.organization_id = o.id "
+                "ORDER BY o.id",
+                (dias_avisos,),
             )
             filas = rows_to_dicts(cur)
-        return [
-            OrganizacionParaAlerta(
-                id=int(f["id"]),
-                settings_json=str(f["settings_json"]) if f["settings_json"] else None,
-                owner_user_id=int(f["owner_user_id"]) if f["owner_user_id"] is not None else None,
-                tiene_reglas=bool(f["tiene_reglas"]),
-            )
-            for f in filas
-        ]
+        return typed_rows(
+            ResumenOrganizacion, [{**f, "settings": _ajustes(f["settings_json"])} for f in filas]
+        )
 
     def scope_coverage(self) -> dict[str, int]:
         """Filas totales y sin ``organization_id`` en las tablas escopadas (v64).

@@ -1,0 +1,72 @@
+{
+  "resumen": { "total": 2, "activas": 1, "paradas": 1, "dias_activa": 7, "dias_parada": 14, "dias_avisos": 30 },
+  "piloto": {
+    "esta_semana": 2,
+    "organizaciones_objetivo": 5,
+    "racha": 1,
+    "semanas_objetivo": 4,
+    "semanas": [
+      { "desde": "2026-11-09", "organizaciones": 0 },
+      { "desde": "2026-11-16", "organizaciones": 1 },
+      { "desde": "2026-11-23", "organizaciones": 1 },
+      { "desde": "2026-11-30", "organizaciones": 3 },
+      { "desde": "2026-12-07", "organizaciones": 4 },
+      { "desde": "2026-12-14", "organizaciones": 4 },
+      { "desde": "2026-12-21", "organizaciones": 5 },
+      { "desde": "2026-12-28", "organizaciones": 2 }
+    ]
+  },
+  "organizaciones": [
+    {
+      "id": 7,
+      "nombre": "Zeta Consultoría",
+      "personal": false,
+      "interna": false,
+      "propietario_id": 2,
+      "propietario": "Ana Ruiz",
+      "miembros": [
+        { "user_id": 2, "nombre": "Ana Ruiz", "rol": "owner", "ultimo_uso": "2026-12-15T09:00:00+00:00" },
+        { "user_id": 3, "nombre": "luis@zeta.es", "rol": "member", "ultimo_uso": null }
+      ],
+      "invitaciones": 1,
+      "ultima_actividad": "2026-12-15T09:00:00+00:00",
+      "paso": "en_uso",
+      "senales": ["16 días sin que entre nadie", "retiró 16 de 22 oportunidades"],
+      "tiene_ambito": true,
+      "reglas_activas": 1,
+      "avisos": 12,
+      "avisos_usados": 1,
+      "oportunidades": { "abiertas": 4, "presentadas": 1, "ganadas": 1, "perdidas": 0, "retiradas": 16 },
+      "retiradas_por_motivo": [
+        { "motivo": "no_encaja", "n": 14 },
+        { "motivo": "sin_codificar", "n": 2 }
+      ],
+      "acciones": [0, 0, 1, 3, 4, 2, 1, 0]
+    },
+    {
+      "id": 8,
+      "nombre": "Alfa Sistemas",
+      "personal": true,
+      "interna": false,
+      "propietario_id": 4,
+      "propietario": "Marta Gil",
+      "miembros": [{ "user_id": 4, "nombre": "Marta Gil", "rol": "owner", "ultimo_uso": "2026-12-30T10:00:00+00:00" }],
+      "invitaciones": 0,
+      "ultima_actividad": "2026-12-30T10:00:00+00:00",
+      "paso": "sin_tecnologias",
+      "senales": [],
+      "tiene_ambito": false,
+      "reglas_activas": 0,
+      "avisos": 0,
+      "avisos_usados": 0,
+      "oportunidades": { "abiertas": 0, "presentadas": 0, "ganadas": 0, "perdidas": 0, "retiradas": 0 },
+      "retiradas_por_motivo": [],
+      "acciones": [0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  ],
+  "limite": 200,
+  "truncado": false,
+  "sin_abrir": [{ "user_id": 9, "nombre": "nuevo@beta.es", "rol": null, "ultimo_uso": null }],
+  "omitidas": 1,
+  "generado_at": "2026-12-31T12:00:00+00:00"
+}
