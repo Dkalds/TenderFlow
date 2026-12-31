@@ -147,6 +147,8 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
   muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
   muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),
+  muestra(k.gobiernoOrgKeys.efectoGoNoGo, [21, "a"], [21, "b"], [22, "a"]),
+  muestra(k.reportScheduleKeys.vistaPrevia, [21], [22]),
   muestra(k.gobiernoOrgKeys.auditoria, [21, "2026-10-01", null], [21, "2026-11-01", null], [22, "2026-10-01", null]),
   muestra(k.reportScheduleKeys.detail, [21], [22]),
 ]);

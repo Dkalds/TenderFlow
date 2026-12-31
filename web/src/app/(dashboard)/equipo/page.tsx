@@ -9,8 +9,10 @@
  * quienes pueden crear un webhook que manda datos del equipo fuera del producto.
  */
 
+import * as React from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import type { Guardia } from "@/components/aviso-cambios-sin-guardar";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { SpaceShell } from "@/components/layout/space-shell";
@@ -31,10 +33,9 @@ const SelectorOrganizacion = dynamic(
 const EmpresaView = dynamic(() => import("./_components/empresa/empresa-view").then((modulo) => modulo.EmpresaView), {
   loading,
 });
-const OrganizacionTab = dynamic(
-  () => import("./_components/organizacion-tab").then((modulo) => modulo.OrganizacionTab),
-  { loading },
-);
+const MetodoView = dynamic(() => import("./_components/metodo/metodo-view").then((modulo) => modulo.MetodoView), {
+  loading,
+});
 const WebhooksEquipoView = dynamic(
   () => import("../ops/_components/webhooks-view").then((modulo) => modulo.WebhooksEquipoView),
   { loading },
@@ -99,16 +100,20 @@ export default function EquipoPage() {
   // se vuelve a la primera, que es la que `SpaceShell` marca.
   const pestana = pestanas.find(({ key }) => key === pedida)?.key ?? "miembros";
 
+  // Lo que se ensaya en Método y no se ha guardado se pierde al dejarlo: se pregunta antes.
+  const guardia: Guardia = React.useRef(null);
+  const salir = (irse: () => void) => (guardia.current ? guardia.current(irse) : irse());
+
   return (
     <SpaceShell
       spaceKey="equipo"
       marco
       pestanas={pestanas}
       view={pestana}
-      onViewChange={abrirPestana}
+      onViewChange={(clave) => (clave === pestana ? undefined : salir(() => abrirPestana(clave)))}
       actions={
         <div className="w-40 md:w-64">
-          <SelectorOrganizacion />
+          <SelectorOrganizacion alCambiar={salir} />
         </div>
       }
     >
@@ -134,11 +139,12 @@ export default function EquipoPage() {
         />
       ) : pestana === "organizacion" ? (
         <EmpresaView key={organizacion.id} organizacion={organizacion} canManage={canManage} />
+      ) : pestana === "metodo" ? (
+        // `key`: lo que se ensaya para un equipo no puede seguir en pantalla al pasar a otro.
+        <MetodoView key={organizacion.id} organizacion={organizacion} canManage={canManage} guardia={guardia} />
       ) : (
         <div className="h-full space-y-5 overflow-y-auto p-4 md:p-6">
-          {pestana === "metodo" ? (
-            <OrganizacionTab organizationId={organizacion.id} canManage={canManage} isPersonal={isPersonal} />
-          ) : pestana === "actividad" ? (
+          {pestana === "actividad" ? (
             <>
               <ActividadEquipo organizationId={organizationId} />
               {canManage && <AuditoriaOrganizacionCard organizationId={organizacion.id} />}

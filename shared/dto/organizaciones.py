@@ -296,6 +296,23 @@ class ReportScheduleOut(ReportSchedule):
     ultimo_estado: str | None = None
 
 
+class VistaInformeOut(BaseModel):
+    """Lo que contaría el informe semanal si saliera ahora."""
+
+    organization_id: int = Field(ge=1)
+    abiertas: int = Field(ge=0)
+    #: Con un plazo dentro del horizonte del informe (``dias_vencimiento``).
+    vencen: int = Field(ge=0)
+    dias_vencimiento: int = Field(ge=1)
+    nuevas: int = Field(ge=0)
+    ganadas: int = Field(ge=0)
+    importe_ganado: float = Field(ge=0)
+    perdidas: int = Field(ge=0)
+    desiertas: int = Field(ge=0)
+    #: Sin nada que contar: esa semana no se envía.
+    vacio: bool
+
+
 class OrganizationSettingsOut(OrganizationSettings):
     """Configuración leída, con la organización a la que pertenece."""
 

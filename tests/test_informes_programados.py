@@ -23,6 +23,7 @@ from observability.mailer import (
 )
 from scheduler.jobs.informes_programados import TIPO_AVISO, _destinatarios, ejecutar
 from services.informes import DIAS_VENCIMIENTO, construir, render_html, render_pdf
+from shared.dates import hoy_peninsular
 from shared.dto import ReportScheduleOut
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import exigir, insertar
@@ -436,6 +437,30 @@ def test_la_programacion_se_lee_se_guarda_y_se_relee(
     assert {campo: releida[campo] for campo in nueva} == nueva
     # Las columnas internas del repositorio (`id`, `created_at`…) no salen.
     assert set(releida) == set(ReportScheduleOut.model_fields)
+
+
+def test_la_vista_previa_cuenta_lo_que_saldria_ahora_y_no_envia(
+    ruta: tuple[Any, str], equipo: tuple[int, int], enviar: MagicMock
+) -> None:
+    cliente, url = ruta
+    assert exigir(cliente.get(f"{url}/vista-previa"))["vacio"] is True
+
+    dentro = hoy_peninsular() + timedelta(days=3)
+    _pursuit(equipo, "INF-CERCA", fecha_limite=dentro)
+    _pursuit(equipo, "INF-LEJOS", fecha_limite=dentro + timedelta(days=30))
+    vista = exigir(cliente.get(f"{url}/vista-previa"))
+    assert (vista["abiertas"], vista["vencen"], vista["vacio"]) == (2, 1, False)
+    # Mirarlo no lo manda ni lo da por enviado.
+    enviar.assert_not_called()
+    assert exigir(cliente.get(url))["ultimo_envio_at"] is None
+
+
+def test_la_vista_previa_es_de_quien_administra(client: Any, equipo: tuple[int, int]) -> None:
+    miembro = crear_usuario("miembro@example.test")
+    OrganizationRepository().add_membership(equipo[1], miembro, "member")
+    with autenticado_como(principal_de_sesion(miembro, email="miembro@example.test")):
+        url = f"/api/v1/organizations/{equipo[1]}/report-schedule/vista-previa"
+        exigir(client.get(url), 403)
 
 
 def test_un_campo_inventado_en_el_put_es_un_422(ruta: tuple[Any, str]) -> None:

@@ -5087,6 +5087,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organization_id}/report-schedule/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que contaría el informe semanal si saliera ahora (owner/admin)
+         * @description Las cifras del correo, sin enviarlo ni sellar la semana.
+         */
+        get: operations["get_report_preview_api_v1_organizations__organization_id__report_schedule_vista_previa_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organization_id}/settings": {
         parameters: {
             query?: never;
@@ -18870,6 +18890,10 @@ export interface components {
              * @default 0
              */
             pipeline_plazo_vencido: number;
+            /** Pipeline Por Etapa */
+            pipeline_por_etapa?: {
+                [key: string]: number;
+            };
             /**
              * Pipeline Sin Importe
              * @default 0
@@ -22876,6 +22900,32 @@ export interface components {
         VisitaMarcada: {
             /** Visto En */
             visto_en: string;
+        };
+        /**
+         * VistaInformeOut
+         * @description Lo que contaría el informe semanal si saliera ahora.
+         */
+        VistaInformeOut: {
+            /** Abiertas */
+            abiertas: number;
+            /** Desiertas */
+            desiertas: number;
+            /** Dias Vencimiento */
+            dias_vencimiento: number;
+            /** Ganadas */
+            ganadas: number;
+            /** Importe Ganado */
+            importe_ganado: number;
+            /** Nuevas */
+            nuevas: number;
+            /** Organization Id */
+            organization_id: number;
+            /** Perdidas */
+            perdidas: number;
+            /** Vacio */
+            vacio: boolean;
+            /** Vencen */
+            vencen: number;
         };
         /**
          * WatchlistEmpresaItem
@@ -36727,6 +36777,50 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_report_preview_api_v1_organizations__organization_id__report_schedule_vista_previa_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaInformeOut"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

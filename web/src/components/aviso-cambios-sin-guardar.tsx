@@ -13,12 +13,12 @@
  *   llegue al `Link`, que no navega si el evento ya viene cancelado— y se
  *   pregunta con un diálogo propio.
  *
- * No cubre lo que navega sin enlace: la paleta de comandos, el botón de atrás
- * o el cambio de organización activa. Mientras `activo` sea falso no escucha
- * nada.
+ * Lo que cambia de pantalla sin enlace, como una pestaña, se cubre pidiéndoselo a
+ * `guardia`. Quedan fuera la paleta de comandos, el botón de atrás y la organización
+ * que se cambia desde el menú de cuenta. Mientras `activo` sea falso no escucha nada.
  */
 
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useImperativeHandle, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
@@ -43,9 +43,17 @@ function destinoInterno(evento: MouseEvent): string | null {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-export function AvisoCambiosSinGuardar({ activo }: { activo: boolean }) {
+/** Con cambios pendientes, a quién se le pasa cómo irse para que pregunte antes; sin ellos, `null`. */
+export type Guardia = RefObject<((irse: () => void) => void) | null>;
+
+export function AvisoCambiosSinGuardar({ activo, guardia }: { activo: boolean; guardia?: Guardia }) {
   const router = useRouter();
-  const [destino, setDestino] = useState<string | null>(null);
+  const [irse, setIrse] = useState<(() => void) | null>(null);
+  useImperativeHandle<Guardia["current"], Guardia["current"]>(
+    guardia,
+    () => (activo ? (como) => setIrse(() => como) : null),
+    [activo],
+  );
 
   useEffect(() => {
     if (!activo) return;
@@ -55,7 +63,7 @@ export function AvisoCambiosSinGuardar({ activo }: { activo: boolean }) {
       const interno = destinoInterno(evento);
       if (interno == null) return;
       evento.preventDefault();
-      setDestino(interno);
+      setIrse(() => () => router.push(interno));
     };
     window.addEventListener("beforeunload", alCerrar);
     document.addEventListener("click", alPulsar, true);
@@ -63,16 +71,16 @@ export function AvisoCambiosSinGuardar({ activo }: { activo: boolean }) {
       window.removeEventListener("beforeunload", alCerrar);
       document.removeEventListener("click", alPulsar, true);
     };
-  }, [activo]);
+  }, [activo, router]);
 
-  if (destino == null) return null;
+  if (irse == null) return null;
 
   return (
     <DialogoCambiosSinGuardar
-      onQuedarse={() => setDestino(null)}
+      onQuedarse={() => setIrse(null)}
       onSalir={() => {
-        setDestino(null);
-        router.push(destino);
+        setIrse(null);
+        irse();
       }}
     />
   );

@@ -693,6 +693,9 @@ export const gobiernoOrgKeys = {
   all: ["gobierno-organizacion"] as const,
   pesosGoNoGo: (organizationId: OrganizacionDeClave) =>
     ["gobierno-organizacion", "pesos-go-no-go", organizationId] as const,
+  /** `ensayo`: los pesos y el corte que se prueban, ya en JSON. */
+  efectoGoNoGo: (organizationId: OrganizacionDeClave, ensayo: string) =>
+    ["gobierno-organizacion", "efecto-go-no-go", organizationId, ensayo] as const,
   auditoria: (organizationId: OrganizacionDeClave, desde: string | null, hasta: string | null) =>
     ["gobierno-organizacion", "auditoria", organizationId, desde, hasta] as const,
 };
@@ -701,4 +704,5 @@ export const gobiernoOrgKeys = {
 export const reportScheduleKeys = {
   all: ["report-schedule"] as const,
   detail: (organizationId: OrganizacionDeClave) => ["report-schedule", organizationId] as const,
+  vistaPrevia: (organizationId: OrganizacionDeClave) => ["report-schedule", organizationId, "vista-previa"] as const,
 };
