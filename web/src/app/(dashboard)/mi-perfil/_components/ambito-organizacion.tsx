@@ -3,7 +3,7 @@
 /**
  * Qué familias puntúa el Radar por decisión de la organización, en una línea.
  *
- * Elegirlas es un ajuste del equipo y vive en Equipo › Organización. Aquí se
+ * Elegirlas es un ajuste del equipo y vive en Equipo › Empresa. Aquí se
  * dejan a la vista porque acotan el universo sobre el que actúa todo lo demás
  * de esta página: unos pesos impecables no encuentran licitaciones de una
  * tecnología que la organización dejó fuera.
@@ -37,9 +37,7 @@ export function AmbitoOrganizacion() {
           )}
         </span>
       )}
-      <EnlaceIr href="/equipo?tab=organizacion#tecnologias">
-        Tecnologías e informe semanal, en Equipo › Organización
-      </EnlaceIr>
+      <EnlaceIr href="/equipo?tab=organizacion#tecnologias">Cambiarlas en Equipo › Empresa</EnlaceIr>
     </p>
   );
 }

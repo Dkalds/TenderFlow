@@ -174,7 +174,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   tiene su organización, entero, roto o sin comprobar, y la misma lista escrita: «cumple», «no cumple» o «desconocido», con la cita del
   pliego. Nunca «cumple» sin cita; cuando lo que falta es el dato de su
   organización, el requisito lo dice y lleva a completarlo en Equipo ›
-  Organización.
+  Empresa.
 - Una certificación vigente hoy que caduca antes de la fecha límite de
   presentación sale «no cumple», con las dos fechas: la solvencia se acredita a
   esa fecha, y así hay tiempo de renovarla.
@@ -527,7 +527,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-26 — Salir, traspasar o borrar una organización
 
 - **Quién:** miembros y propietaria del equipo. **Dónde:** Equipo ›
-  Organización.
+  Personas.
 - Un miembro sale y deja de verla; la propietaria no puede salir sin
   traspasarla antes, y el motivo se lo dice.
 - La propietaria traspasa la propiedad a otro miembro activo y queda como
@@ -582,7 +582,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-30 — Tener al día la documentación acreditativa
 
 - **Quién:** propietario o administrador de la organización. **Dónde:**
-  Equipo › Organización, perfil de capacidad.
+  Equipo › Empresa.
 - Declara cada documento con su tipo —certificación técnica, o documentación
   administrativa: corriente con la AEAT y con la Seguridad Social, ROLECE,
   clasificación— y hasta cuándo vale.
@@ -617,7 +617,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-32 — Revisar y exportar lo que cambió en la organización
 
 - **Quién:** propietario o administrador de la organización. **Dónde:**
-  Equipo › Actividad, rastro de auditoría.
+  Equipo › Actividad, «Lo que ha cambiado en el equipo».
 - Ve, del más reciente al más antiguo, quién entró y salió del equipo, los
   cambios de rol, de configuración, de capacidad y de pesos del go/no-go, y
   qué adjuntos se permitió citar o se dejó de permitir (CU-37), con quién lo
@@ -885,7 +885,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-45 — Guardar una vez los documentos que se repiten en cada oferta
 
-- **Quién:** equipo de preventa. **Dónde:** Equipo › Organización, «Biblioteca de
+- **Quién:** equipo de preventa. **Dónde:** Equipo › Empresa, «Biblioteca de
   documentos», y la ficha de la oportunidad.
 - Sube certificados, currículos y memorias con su tipo y su vigencia, los filtra,
   los corrige y los descarga. Lo caducado y lo que caduca pronto se avisa.
@@ -913,7 +913,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   en la biblioteca. Activada la doble revisión, una segunda persona debe
   validar la misma versión; una excepción no sustituye esa validación.
 - **Quién:** quien administra la organización, una vez; después, quien prepara la
-  oferta. **Dónde:** Equipo › Organización, y el kit de presentación, en la
+  oferta. **Dónde:** Equipo › Empresa, y el kit de presentación, en la
   vista Oferta de la oportunidad.
 - Guarda una vez el domicilio, el contacto, si es pyme y quién firma. El DNI de
   quien firma no se guarda.
@@ -1024,6 +1024,20 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Ve qué papel habrá caducado cuando cierre una oferta que está preparando.
 - Sin tecnologías en su ámbito no se cuenta nada: se le pide elegirlas.
 
+### CU-53 — Dar de alta tu empresa con su NIF
+
+- **Quién:** quien solo tiene su espacio personal, o quiere otra organización.
+  **Dónde:** Equipo › Empresa.
+- Escribe el NIF y ve el nombre de la empresa y lo que ha ganado. Hasta que la
+  confirma no se crea nada; el nombre se puede cambiar antes, no después.
+- Al confirmarla, la organización nace con ese NIF y, de sus contratos, con sus
+  tecnologías, sus comunidades y sus referencias.
+- Si con ese NIF no hay contratos ganados, o no quiere darlo, basta el nombre.
+- Invita ahí mismo a su equipo pegando los correos, o lo deja para luego. Si uno
+  falla, dice por qué y se queda para corregirlo.
+- Si los contratos no se pueden guardar, lo dice y se reintenta sin crear la
+  organización otra vez.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -1082,7 +1096,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py)<br>[conexiones.test.tsx](../web/src/app/(dashboard)/mi-perfil/_components/cuenta/__tests__/conexiones.test.tsx) |
 | **CU-51** Ver al entrar qué cierra y qué es mío | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | — |
 | **CU-52** Saber a cuántos concursos llega tu empresa | [test_escenario_alcance_empresa.py](../tests/test_escenario_alcance_empresa.py) | — | [empresa-view.test.tsx](../web/src/app/(dashboard)/equipo/_components/empresa/__tests__/empresa-view.test.tsx)<br>[alcance.test.ts](../web/src/app/(dashboard)/equipo/_lib/__tests__/alcance.test.ts) |
+| **CU-53** Dar de alta tu empresa con su NIF | — | [recorrido-primer-dia.spec.ts](../web/e2e/recorrido-primer-dia.spec.ts) | [primer-dia.test.tsx](../web/src/app/(dashboard)/equipo/_components/primer-dia/__tests__/primer-dia.test.tsx) |
 
-**52 casos**, 52 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**53 casos**, 53 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

@@ -129,7 +129,8 @@ export default function EquipoPage() {
           onCrearOtra={() => abrirPestana("organizacion", "#nueva-organizacion")}
         />
       ) : pestana === "organizacion" ? (
-        <EmpresaView key={organizacion.id} organizacion={organizacion} canManage={canManage} />
+        // Sin `key`: El primer día crea la empresa, que pasa a ser la activa, y sigue en pantalla.
+        <EmpresaView organizacion={organizacion} canManage={canManage} onPersonas={() => abrirPestana("miembros")} />
       ) : pestana === "metodo" ? (
         // `key`: lo que se ensaya para un equipo no puede seguir en pantalla al pasar a otro.
         <MetodoView key={organizacion.id} organizacion={organizacion} canManage={canManage} guardia={guardia} />

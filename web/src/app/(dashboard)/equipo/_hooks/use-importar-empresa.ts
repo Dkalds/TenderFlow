@@ -9,11 +9,13 @@ import { organizationKeys, pursuitKeys, radarKeys, watchlistKeys } from "@/lib/q
 import { toast } from "@/lib/toast";
 import type { EmpresaRow } from "../../competencia/_hooks/use-maestro";
 import { claveReferencia } from "../_lib/borrador";
+import { torresDe } from "../_lib/primer-dia";
 
 type Adjudicacion = Schemas["CompetitiveCompanyAwardDTO"];
 
 export interface PropuestaImportacion {
   nif: string | null;
+  razon_social?: string | null;
   tecnologias: string[];
   cpvs: string[];
   ccaas: string[];
@@ -33,10 +35,7 @@ function unicos(valores: (string | null | undefined)[], tope: number): string[] 
 /** Construye la propuesta de perfil desde el histórico real de adjudicaciones. Pura. */
 export function construirPropuestaEmpresa(empresa: EmpresaRow, historial: Adjudicacion[]): PropuestaImportacion {
   const anioActual = new Date().getUTCFullYear();
-  const tecnologias = unicos(
-    historial.flatMap((f) => f.tecnologia?.split(",") ?? []),
-    5,
-  );
+  const tecnologias = torresDe(historial).map(({ tecnologia }) => tecnologia);
   const cpvs = unicos(
     historial.map((f) => prefijoCpv(f.cpv)),
     5,
@@ -65,6 +64,7 @@ export function construirPropuestaEmpresa(empresa: EmpresaRow, historial: Adjudi
   }
   return {
     nif: empresa.nif_canonico?.trim() || null,
+    razon_social: empresa.nombre_canonico,
     tecnologias,
     cpvs,
     ccaas,
@@ -78,14 +78,20 @@ export function construirPropuestaEmpresa(empresa: EmpresaRow, historial: Adjudi
  * Usa los endpoints existentes de ajustes, NIFs y capacidad: al guardar
  * `tecnologias`/`cpvs` en `/settings`, el backend dispara además
  * `asegurar_alerta_por_defecto` (B1) si la organización aún no tiene reglas.
+ *
+ * Va a la organización activa. `organizationId` nombra otra: la recién creada, que
+ * este hook aún no conoce cuando se le pide importar.
  */
 export function useImportarEmpresa() {
   const queryClient = useQueryClient();
-  const organizationId = useActiveOrganizationId();
+  const activa = useActiveOrganizationId();
 
   return useMutation({
     meta: { errorTitle: "No se pudo importar el perfil de la empresa" },
-    mutationFn: async (propuesta: PropuestaImportacion) => {
+    mutationFn: async ({
+      organizationId = activa,
+      ...propuesta
+    }: PropuestaImportacion & { organizationId?: number | null }) => {
       if (typeof organizationId !== "number") {
         throw new Error("No hay organización activa para guardar el perfil.");
       }
@@ -115,7 +121,8 @@ export function useImportarEmpresa() {
           ({ nif, razon_social, principal }) => ({ nif, razon_social, principal }),
         );
         if (!nifs.some(({ nif }) => nif === propuesta.nif)) {
-          nifs.push({ nif: propuesta.nif, principal: false });
+          // El primero es con el que se presenta: sin marcarlo, un segundo NIF dejaría los documentos sin razón social.
+          nifs.push({ nif: propuesta.nif, razon_social: propuesta.razon_social, principal: nifs.length === 0 });
           await apiMutate("PUT", `/api/v1/organizations/${organizationId}/nifs`, { nifs });
         }
       }
@@ -139,7 +146,7 @@ export function useImportarEmpresa() {
       return propuesta;
     },
     // También si falla: son varias escrituras y las primeras pueden haber entrado.
-    onSettled: () => {
+    onSettled: (_propuesta, _error, { organizationId = activa }) => {
       if (typeof organizationId !== "number") return;
       void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
       // Los paneles de debajo guardan la lista entera: con la de antes, borrarían lo importado.

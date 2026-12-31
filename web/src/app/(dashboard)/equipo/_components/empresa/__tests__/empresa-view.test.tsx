@@ -87,7 +87,9 @@ let fetchMock: ReturnType<typeof servir>;
 function pintar(cambios: Partial<Organization> = {}) {
   const organizacion = { ...ACME, ...cambios };
   const canManage = organizacion.role === "owner" || organizacion.role === "admin";
-  render(<EmpresaView organizacion={organizacion} canManage={canManage} />, { wrapper: conProveedores() });
+  render(<EmpresaView organizacion={organizacion} canManage={canManage} onPersonas={vi.fn()} />, {
+    wrapper: conProveedores(),
+  });
 }
 const titular = () => screen.findByRole("heading", { name: /^Puedes presentarte/ });
 const enviadas = () => pedidas(fetchMock).filter((peticion) => !peticion.startsWith("GET"));

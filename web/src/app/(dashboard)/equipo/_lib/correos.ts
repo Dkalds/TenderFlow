@@ -24,6 +24,17 @@ export function correosDe(texto: string, equipo: readonly { email?: string | nul
 export const contarFallos = (fallos: ResultadoInvitar["fallos"]) =>
   fallos.map(({ correo, motivo }) => `No se pudo invitar a ${correo}: ${motivo}`).join(" ");
 
+/** Suma otra tanda. De quien se repite vale lo último: el correo que no salía pudo salir después. */
+export function sumarInvitadas(antes: Invitadas, ultima: Invitadas): Invitadas {
+  const repetidos = new Set([...ultima.entran, ...ultima.invitados]);
+  const siguen = (correos: string[]) => correos.filter((correo) => !repetidos.has(correo));
+  return {
+    entran: [...siguen(antes.entran), ...ultima.entran],
+    invitados: [...siguen(antes.invitados), ...ultima.invitados],
+    sinCorreo: [...siguen(antes.sinCorreo), ...ultima.sinCorreo],
+  };
+}
+
 /** Lo que pasó con ellos: quién tiene un enlace en su correo, a quién no le llegó y quién está ya dentro. */
 export function contarInvitadas({ entran, invitados, sinCorreo }: Invitadas): string {
   const enviadas = invitados.filter((correo) => !sinCorreo.includes(correo));
@@ -35,7 +46,7 @@ export function contarInvitadas({ entran, invitados, sinCorreo }: Invitadas): st
         : "",
     // Esperar no arregla una dirección que rebota: por eso manda a comprobarla antes.
     sinCorreo.length
-      ? `La invitación está creada, pero el correo no salió para ${sinCorreo.join(", ")}. Comprueba la dirección: si está bien, prueba más tarde con «Reenviar»; si sigue sin salir, invita a esa persona con otro correo.`
+      ? `La invitación está creada, pero el correo no salió para ${sinCorreo.join(", ")}. Comprueba la dirección: si está bien, prueba más tarde con «Reenviar» en su ficha de Personas; si sigue sin salir, invita a esa persona con otro correo.`
       : "",
     entran.length === 1
       ? `${entran[0]} ya tenía cuenta: está en el equipo.`

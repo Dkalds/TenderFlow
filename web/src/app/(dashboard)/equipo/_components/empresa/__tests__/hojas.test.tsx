@@ -32,6 +32,7 @@ function pintar(ancla: string, cambios: Partial<Organization> = {}) {
     <EmpresaView
       organizacion={organizacion}
       canManage={organizacion.role === "owner" || organizacion.role === "admin"}
+      onPersonas={vi.fn()}
     />
   );
   const { rerender } = render(vista({ ...ACME, ...cambios }), { wrapper: conProveedores() });
@@ -130,7 +131,7 @@ describe("en el espacio personal", () => {
 
   it("un enlace a los datos de la empresa lleva a crearla, no a una hoja que no tiene", async () => {
     pintar("nif", { is_personal: true });
-    expect(await screen.findByRole("heading", { name: /^¿Con qué empresa te presentas\?/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^¿Cuál es el NIF de tu empresa\?/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

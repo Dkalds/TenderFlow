@@ -103,6 +103,16 @@ describe("useImportarEmpresa", () => {
     expect(await importar({ nif: NIF_PREVIO.nif })).toEqual([]);
   });
 
+  it("la recién creada lo recibe en la suya aunque la activa sea otra, y su primer NIF es el principal", async () => {
+    const api = servir(() => ({ organization_id: 9, nifs: [] }));
+    const { result } = renderHook(() => useImportarEmpresa(), { wrapper: conProveedores() });
+    const nuevo = { nif: "B87654321", razon_social: "Nueva SL" }; // pragma: allowlist secret
+    await act(() => result.current.mutateAsync({ ...VACIA, ...nuevo, organizationId: 9 }));
+    expect(escrituras(api)).toEqual([
+      ["PUT", "/api/v1/organizations/9/nifs", { nifs: [{ ...nuevo, principal: true }] }],
+    ]);
+  });
+
   it("si todas las referencias estaban ya, no reescribe el perfil", async () => {
     expect(await importar({ referencias: [PREVIA] })).toEqual([]);
   });
@@ -137,7 +147,8 @@ describe("construirPropuestaEmpresa", () => {
   }
 
   it("propone como referencia lo adjudicado en los últimos tres años, una vez por expediente", () => {
-    const propuesta = construirPropuestaEmpresa({ nif_canonico: " B12345678 " } as EmpresaRow, [
+    const empresa = { nif_canonico: " B12345678 ", nombre_canonico: "ACME SL" } as EmpresaRow;
+    const propuesta = construirPropuestaEmpresa(empresa, [
       adjudicacion("RECIENTE", "2026-02-01"),
       adjudicacion("RECIENTE", "2026-02-01"),
       adjudicacion("JUSTA", "2023-01-10"),
@@ -147,6 +158,7 @@ describe("construirPropuestaEmpresa", () => {
 
     expect(propuesta).toEqual({
       nif: "B12345678", // pragma: allowlist secret
+      razon_social: "ACME SL",
       tecnologias: ["SAP", "ORACLE"],
       cpvs: ["72"],
       ccaas: ["Madrid"],

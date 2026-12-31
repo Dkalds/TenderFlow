@@ -211,7 +211,7 @@ function DesdeEmpresa({ empresa, canManage }: { empresa: EmpresaRow; canManage: 
 }
 
 /**
- * Lo de dentro de «Encuentra licitaciones para tu empresa»; el panel lo pone `organizacion-tab.tsx`.
+ * Lo de dentro de «Encuentra licitaciones para tu empresa»; el título lo pone `empresa/primeras-licitaciones.tsx`.
  * Buscar puede cualquiera; guardar la empresa en la organización, solo quien la gestiona.
  */
 export default function Descubrir({ canManage }: { canManage: boolean }) {

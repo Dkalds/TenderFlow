@@ -100,7 +100,10 @@ aunque la duración/curva difiera.
 directos de un contenedor. Es CSS puro (no JS): un contenedor con la clase,
 hijos con `animate-in fade-in-0 slide-in-from-bottom-2`. Solo para lo que se
 ve una vez por visita: el hero de la portada
-(`(publico)/_components/landing-hero.tsx`). **No se usa en el dashboard**:
+(`(publico)/_components/landing-hero.tsx`). **No se usa en el dashboard**, con una
+excepción: en el alta de una empresa (`equipo/_components/primer-dia/calle.tsx`) sus
+torres suben del suelo una vez, en 500 ms, al encontrar lo que ha ganado. Se ve una
+vez por empresa y las cifras son texto. En lo demás,
 escalonar KPIs, tarjetas o filas que se consultan a diario anima justo el dato
 que se vino a leer. El componente `Stagger` (`components/motion.tsx`) se retiró
 el 2026-09-26 con su único consumidor, la tira de KPIs de Competencia.
@@ -126,7 +129,8 @@ no se aplican aquí, y no es un olvido:
 
 - `emil-design-eng` («Everything entering at once → 30–80ms stagger») e
   `improve-animations`: en la consola las filas, los KPI y los paneles
-  aparecen a la vez. El stagger solo vive en el hero de la portada.
+  aparecen a la vez. El stagger solo vive en el hero de la portada y en el alta de
+  una empresa.
 - `apple-design` §14 pide suavizar el salto de brillo al cambiar entre claro y
   oscuro. Los dos `ThemeProvider` (`components/providers.tsx` y
   `app/(publico)/layout.tsx`) usan `disableTransitionOnChange`: el cambio es
