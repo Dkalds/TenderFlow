@@ -60,19 +60,6 @@ _FUERA: dict[str, tuple[set[str], str]] = {
     "/api/v1/competitive/empresas/": ({"empresa_id", "empresa_key"}, "dato público del mercado"),
     "/api/v1/analytics/": ({"organo"}, "dato público del mercado"),
     "/api/v1/models/": ({"name", "version"}, "versión de un modelo"),
-    "/api/v1/admin/": (
-        {
-            "user_id",
-            "key_id",
-            "solicitud_id",
-            "grant_id",
-            "failure_id",
-            "id_externo",
-            "revision_id",
-            "reporte_id",
-        },
-        "solo administración de la plataforma, que ve todas las organizaciones",
-    ),
     "/api/v1/auth/oauth/": ({"provider"}, "proveedor de identidad"),
     "/api/v1/webhooks/email/": ({"proveedor"}, "proveedor de correo, con firma propia"),
     "/api/v1/pursuits/compartido/": ({"token"}, "el enlace es la credencial"),
@@ -443,10 +430,19 @@ def test_ninguna_ruta_abre_el_objeto_de_otra_organizacion(
     for modulo in ("services.biblioteca", "services.pursuit_attachments"):
         monkeypatch.setattr(f"{modulo}.verificar_descarga", lambda *_, **__: True)
     a, b = _sembrar("A", client), _sembrar("B")
-    operaciones = [op for op in _operaciones(client) if op.parametros and not _excluida(op)]
-    assert len(operaciones) > 70, "el recorrido ya no encuentra las rutas"
     filas = Filas(a)
     fallos = []
+    operaciones = []
+    for op in _operaciones(client):
+        if op.ruta.startswith("/api/v1/admin/"):
+            # Administración ve todas las organizaciones: lo que cuenta es que B no entre.
+            respuesta = _pedir(b.duena, op, dict.fromkeys(op.parametros, 1), b.oid)
+            if respuesta.status_code != 403:
+                fallos.append((op.nombre, respuesta.status_code, respuesta.text[:200]))
+        elif op.parametros and not _excluida(op):
+            operaciones.append(op)
+    assert not fallos, fallos
+    assert len(operaciones) > 70, "el recorrido ya no encuentra las rutas"
 
     def rechazada(caso: str, op: Operacion, respuesta: Any) -> None:
         cambiadas = filas.cambiadas()
@@ -838,6 +834,7 @@ def test_ningun_campo_admite_el_objeto_de_otra_organizacion(
     a, b = _sembrar("A", client), _sembrar("B")
     sembrar_licitacion("EXP-NUEVO", "Otra", fecha_limite=_LEJOS)
     modelos = client.app.openapi()["components"]["schemas"]
+    # Sin administración, donde B no entra, ni acceso, que no recibe objetos de cliente.
     operaciones = {
         op.nombre: op
         for op in _operaciones(client)
