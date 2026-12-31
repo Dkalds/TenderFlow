@@ -35,7 +35,7 @@ import {
 } from "./use-preview-regla";
 import { activeRulesOf, type ResultadoCombinado } from "./watchlist-matches";
 import { useResultadosCombinados } from "./use-resultados-combinados";
-import { type WatchlistTab, useAvisoBajaCorreos, usePestana } from "./use-url-watchlist";
+import { type WatchlistTab, usePestana } from "./use-url-watchlist";
 import { ccaaOptions } from "./watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, RuleBody } from "./watchlist-rule-types";
 
@@ -118,8 +118,6 @@ export interface MiWatchlistState {
 export function useMiWatchlist(): MiWatchlistState {
   const searchParams = useSearchParams();
   const [tab, setTab] = usePestana();
-
-  useAvisoBajaCorreos();
 
   // Prefill desde la command palette: "Crear regla de watchlist con estos
   // filtros" navega aquí con ?prefill=<filterParams JSON-encoded>. Se lee

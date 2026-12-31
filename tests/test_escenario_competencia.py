@@ -105,9 +105,16 @@ def test_cu18_darse_de_baja_del_correo_de_empresas_vigiladas(client, api_db, mon
 
     # Desde el correo, en un navegador donde nadie ha entrado.
     ruta = url.removeprefix("https://app.example.test")
-    pulsado = navegador().get(ruta, follow_redirects=False)
+    sin_sesion = navegador()
+    pulsado = sin_sesion.get(ruta, follow_redirects=False)
     assert pulsado.status_code == 303, pulsado.text
+    # Abrirlo solo lleva a la página que pregunta: también lo abren los filtros de correo.
+    consulta = ruta.partition("?")[2]
+    assert pulsado.headers["location"] == f"https://app.example.test/baja-correo?{consulta}"
+    assert sesion.get("/me/notification-preferences").json()["items"] == []
 
+    # Su botón, y el «un clic» del cliente de correo, son este POST.
+    exigir(sin_sesion.post(ruta))
     ajustes = sesion.get("/me/notification-preferences").json()
     assert [(p["tipo"], p["canal"], p["frecuencia"]) for p in ajustes["items"]] == [
         ("empresas_vigiladas", "email", "off")

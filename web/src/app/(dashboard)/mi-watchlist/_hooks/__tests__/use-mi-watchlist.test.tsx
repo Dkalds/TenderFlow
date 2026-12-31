@@ -52,20 +52,6 @@ const cuerpoDe = (metodo: string, final?: string) => peticion(metodo, final)![2]
 const coincidenciasPedidas = () => fetchMock.mock.calls.map(callUrl).filter((u) => u.includes("/matches"));
 
 describe("useMiWatchlist", () => {
-  it("al volver de la baja de correos avisa de cuántas reglas se pausaron y limpia la URL", async () => {
-    irA("/mi-watchlist?baja=3");
-    montar();
-    await waitFor(() => expect(toast.info).toHaveBeenCalledTimes(1));
-    expect(toast.info.mock.calls[0][0]).toContain("3 regla(s) en pausa");
-    expect(router.replace).toHaveBeenCalledWith("/mi-watchlist", { scroll: false });
-  });
-
-  it("sin reglas que pausar lo dice en vez de inventarse un número", async () => {
-    irA("/mi-watchlist?baja=0");
-    montar();
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith("No había reglas activas que pausar."));
-  });
-
   it("pide coincidencias solo de las reglas activas, y una que falla no tumba a las demás", async () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.combined).toBeDefined());

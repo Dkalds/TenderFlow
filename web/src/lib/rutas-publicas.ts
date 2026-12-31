@@ -168,8 +168,8 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     sitemap: null,
   },
   {
-    // Confirma la baja de un correo: quien quiere dejar de recibirlo no quiere
-    // antes iniciar sesión. Dinámica (lee `searchParams`).
+    // Destino del enlace de baja del pie de los correos: quien quiere dejar de
+    // recibirlos no quiere antes iniciar sesión. Dinámica (lee `searchParams`).
     ruta: "/baja-correo",
     coincidencia: "exacta",
     prerenderizada: false,

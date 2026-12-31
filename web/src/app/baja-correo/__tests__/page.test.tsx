@@ -1,6 +1,6 @@
 /**
- * `/baja-correo?…`, con los datos firmados del enlace de un correo. Abrirla no da de
- * baja: lo hace el botón.
+ * El enlace de baja de un correo (`/baja-correo?…`, adonde redirige la API). Abrirlo
+ * no da de baja: lo hace el botón.
  */
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";

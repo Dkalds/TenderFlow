@@ -35,6 +35,7 @@ from db.repositories.watchlist_rules import (
     set_rule_email,
 )
 from observability.logging import get_logger
+from services.app_urls import url_de_confirmar_baja
 from services.organizations import claim_legacy_scope, get_settings
 from services.regla_de_frase import regla_de_frase
 from services.vencimientos_de_reglas import VencimientosDeReglas, vencimientos_de_reglas
@@ -711,50 +712,38 @@ def _previa_de_frase(frase: str) -> PreviewResult:
 
 @router.get(
     "/baja",
-    response_model=StatusOk,
-    summary="Pausar todas las reglas desde el enlace del pie de un digest",
-    responses={
-        303: {"description": "Redirige a Mi Watchlist con las reglas ya pausadas"},
-        403: {"description": "Firma inválida"},
-    },
+    response_class=RedirectResponse,
+    status_code=status.HTTP_303_SEE_OTHER,
+    summary="Ir a la página que confirma la baja de las alertas",
 )
-async def baja_alertas(
+def baja_alertas(
     k: str = Query(..., min_length=8, max_length=64, description="Clave firmada del destinatario"),
     t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
-) -> RedirectResponse | StatusOk:
-    """Pausa las reglas de quien pulsa el enlace de baja del digest.
+) -> RedirectResponse:
+    """Destino del enlace del pie del digest: no cambia nada, lleva a confirmarlo.
 
-    Sin sesión a propósito: quien quiere dejar de recibir correo no quiere
-    antes hacer login. Lo que autoriza es la firma HMAC de la clave (ver
-    ``services/email_digest.py``). No borra nada —las reglas quedan en pausa
-    y se reactivan desde Mi Watchlist— y por eso, cuando se conoce el sitio,
-    responde con una redirección a esa pantalla en vez de con JSON.
+    Los filtros de correo abren los enlaces antes que la persona, así que la baja
+    la hace el ``POST``, con el botón de esa página. Sin sesión a propósito: quien
+    quiere dejar de recibir correo no quiere antes hacer login.
     """
-    valida, pausadas, destino = await run_db(_pausar_por_enlace, k, t)
-    if not valida:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
-    log.info("watchlist_rules_baja", clave=k[:8], pausadas=pausadas)
-    if destino:
-        return RedirectResponse(destino, status_code=status.HTTP_303_SEE_OTHER)
-    return StatusOk(status="ok")
+    return RedirectResponse(
+        url_de_confirmar_baja({"k": k, "t": t}), status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
-def _pausar_por_enlace(k: str, t: str) -> tuple[bool, int, str | None]:
-    """Verificación, pausa y destino en un solo salto al threadpool.
+def _pausar_por_enlace(k: str, t: str) -> tuple[bool, int]:
+    """Verificación y pausa en un solo salto al threadpool.
 
     La verificación de la firma es HMAC (CPU) y la pausa es una escritura:
     las dos fuera de ``run_db`` correrían en el event loop. Devuelve
-    ``(firma_valida, reglas_pausadas, destino)`` en vez de lanzar, porque
-    ``HTTPException`` pertenece al handler y no al trabajo despachado. La
-    comparten el GET (la persona que pulsa el enlace del pie) y el POST (el
-    cliente de correo que ejecuta la baja en un clic).
+    ``(firma_valida, reglas_pausadas)`` en vez de lanzar, porque
+    ``HTTPException`` pertenece al handler y no al trabajo despachado.
     """
-    from services.app_urls import url_absoluta
     from services.email_digest import verificar_token_de_baja
     from services.watchlist_rules import deactivate_all_for_user
 
     if not verificar_token_de_baja(k, t):
-        return False, 0, None
+        return False, 0
     pausadas = deactivate_all_for_user(k)
     # Sin sesión ni organización: la firma autoriza a la clave, que es el actor.
     log_event(
@@ -762,20 +751,23 @@ def _pausar_por_enlace(k: str, t: str) -> tuple[bool, int, str | None]:
         actor=k,
         detail={"pausadas": pausadas, "via": "enlace_de_baja"},
     )
-    return True, pausadas, url_absoluta(f"/mi-watchlist?baja={pausadas}")
+    return True, pausadas
 
 
 @router.post(
     "/baja",
     response_model=StatusOk,
-    summary="Baja en un clic desde el cliente de correo (RFC 8058)",
+    summary="Pausar todas las reglas de quien recibió el enlace (y RFC 8058)",
     responses={403: {"description": "Firma inválida"}},
 )
 async def baja_alertas_un_clic(
     k: str = Query(..., min_length=8, max_length=64, description="Clave firmada del destinatario"),
     t: str = Query(..., min_length=8, max_length=200, description="Firma HMAC (kid.sig)"),
 ) -> StatusOk:
-    """La misma baja que el GET, para el POST que hace el cliente de correo.
+    """Pausa las reglas: el botón de ``/baja-correo`` o el cliente de correo.
+
+    Sin sesión: autoriza la firma HMAC de la clave (``services/email_digest.py``).
+    No borra nada, las reglas se reactivan desde Mi Watchlist.
 
     Los digests salen con ``List-Unsubscribe: <esta URL>`` y
     ``List-Unsubscribe-Post: List-Unsubscribe=One-Click``
@@ -783,10 +775,9 @@ async def baja_alertas_un_clic(
     con un ``POST`` a la URL, cuerpo ``List-Unsubscribe=One-Click`` y sin
     cookies ni sesión; RFC 8058 exige responder 2xx y **no** redirigir, porque
     el cliente de correo no sigue la redirección y daría la baja por fallida.
-    Autoriza lo mismo que el GET: la firma HMAC de la clave.
     """
-    valida, pausadas, _destino = await run_db(_pausar_por_enlace, k, t)
+    valida, pausadas = await run_db(_pausar_por_enlace, k, t)
     if not valida:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Enlace no válido.")
-    log.info("watchlist_rules_baja_un_clic", clave=k[:8], pausadas=pausadas)
+    log.info("watchlist_rules_baja", clave=k[:8], pausadas=pausadas)
     return StatusOk(status="ok")

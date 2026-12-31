@@ -496,7 +496,7 @@ def _pulsar_baja(user_id: int, tipo: str, *, firmado_para: str) -> bool:
 
     token = token_de_baja_de_tipo(user_id, firmado_para)
     assert token is not None
-    return _apagar_por_enlace(user_id, tipo, token)[0]
+    return _apagar_por_enlace(user_id, tipo, token)
 
 
 def test_la_baja_apaga_el_informe_global_y_por_organizacion_y_nada_mas(
