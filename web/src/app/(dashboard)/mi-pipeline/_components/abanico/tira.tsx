@@ -128,7 +128,7 @@ export function TiraDia({
             ? "flex-none cursor-default items-end gap-4 p-4"
             : "min-h-14 flex-1 items-center gap-3 px-3.5 py-2 transition-colors @5xl/abanico:min-h-0 @5xl/abanico:flex-col @5xl/abanico:px-0.5 @5xl/abanico:py-3.5",
           // Su texto es rojo: con más rojo debajo baja de 4,5:1, así que se aclara.
-          !abierta && (tira.clave === "atrasado" ? "hover:bg-card/50" : "hover:bg-current/6"),
+          !abierta && (tira.clave === "atrasado" ? "hover:bg-card" : "hover:bg-current/6"),
         )}
       >
         <span className="sr-only">

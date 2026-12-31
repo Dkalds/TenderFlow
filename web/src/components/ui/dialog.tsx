@@ -39,14 +39,12 @@ function DialogContent({
   className,
   children,
   sinOrigen,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   /** A dónde va el foco si lo que se hizo en el diálogo quitó de la pantalla el botón que lo abrió. */
   sinOrigen?: () => HTMLElement | null | undefined;
 }) {
-  const origen = React.useRef<Element | null>(null);
+  const origen = React.useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -56,18 +54,12 @@ function DialogContent({
           "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
-        onOpenAutoFocus={(event) => {
-          origen.current = document.activeElement;
-          onOpenAutoFocus?.(event);
+        onOpenAutoFocus={() => {
+          origen.current = document.activeElement as HTMLElement | null;
         }}
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event);
-          if (event.defaultPrevented) return;
+        onCloseAutoFocus={() => {
           const antes = origen.current;
-          const destino = antes?.isConnected && antes !== document.body ? antes : sinOrigen?.();
-          if (!(destino instanceof HTMLElement)) return;
-          event.preventDefault();
-          destino.focus();
+          (antes?.isConnected && antes !== document.body ? antes : sinOrigen?.())?.focus();
         }}
         {...props}
       >
