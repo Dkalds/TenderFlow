@@ -135,6 +135,7 @@ async def get_repaso_de_avisos(
 @router.post(
     "/me/notification-preferences/prueba",
     summary="Enviarme un resumen de prueba",
+    dependencies=[Depends(techo_sentencia_analitica)],
     responses={
         409: {"description": "En dos semanas no le habría llegado ningún aviso"},
         429: {"description": "Demasiadas pruebas en la última hora"},
@@ -152,7 +153,8 @@ async def post_resumen_de_prueba(
     )
     if not permitido:
         raise HTTPException(status_code=429, detail="Ya te has enviado varios. Prueba en una hora.")
-    enviado = await run_io(enviar_prueba, user_id, organization_id)
+    repaso = await run_cpu(lambda: repasar(user_id, organization_id))
+    enviado = await run_io(enviar_prueba, user_id, organization_id, repaso.avisos)
     if enviado is None:
         raise HTTPException(
             status_code=409,

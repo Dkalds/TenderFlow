@@ -98,6 +98,44 @@ def test_el_patron_no_casa(keyword: str, texto: str) -> None:
     assert not patron_de_keywords([keyword]).search(texto), (keyword, texto)
 
 
+@pytest.mark.parametrize(
+    ("escrita", "vale_por"),
+    [
+        ("- sap", "sap"),
+        (" .- sap -. ", "sap"),
+        ("\u00b4sap", "sap"),
+        ("- .net", ".net"),
+        ("sap --- fi", "sap - fi"),
+        ("sap\u00b7\u00b7fi", "sap - fi"),
+        ("sap -.-.- fi", "sap -.- fi"),
+    ],
+)
+def test_los_separadores_de_mas_no_cuentan(escrita: str, vale_por: str) -> None:
+    assert con_limites(escrita) == con_limites(vale_por)
+
+
+def test_una_racha_casa_con_cualquier_separador_pero_no_cruza_frases() -> None:
+    patron = patron_de_keywords(["sap - fi"])
+    casan = ("SAP - FI", "SAP FI", "SAP-FI", "SAP \u00b7 FI", "SAPFI", "SAP. Fi")
+    assert [t for t in casan if patron.search(t)] == [
+        "SAP - FI",
+        "SAP FI",
+        "SAP-FI",
+        "SAP \u00b7 FI",
+    ]
+
+
+def test_una_keyword_sin_letras_ni_cifras_no_casa_con_nada() -> None:
+    sueltas = ["--", " - ", "\uff9e", "\u0301", "_"]
+    assert patron_de_keywords(sueltas).pattern == patron_de_keywords([]).pattern
+    # El límite y la inicial salen de la keyword plegada, que es la que se busca.
+    assert patron_de_keywords(["\uff9e[b", "\uff9e\\c", "sap"]).findall("sap [b \\c") == [
+        "sap",
+        "[b",
+        "\\c",
+    ]
+
+
 def _alternancia_plana(keywords: Iterable[str]) -> re.Pattern[str]:
     """El patrón sin agrupar, de la keyword más larga a la más corta: la referencia."""
     ordenadas = sorted(dict.fromkeys(keywords), key=lambda k: len(plegar(k)), reverse=True)
