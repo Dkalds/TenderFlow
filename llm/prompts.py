@@ -334,8 +334,10 @@ _OPTIONAL_DOC_FIELDS = (
 # cierre podría cerrar el sandbox e inyectar instrucciones fuera de él (prompt
 # injection por delimitador falsificable). Case-insensitive: el modelo no
 # distingue mayúsculas en los tags.
+# Un solo cuantificador entre `<` y el nombre: con dos, miles de espacios seguidos
+# en un pliego cuestan tiempo cuadrático.
 _SANDBOX_DELIMITER_RE = re.compile(
-    r"<\s*/?\s*(?:fuentes_no_confiables|pregunta_usuario)\b", re.IGNORECASE
+    r"<[\s/]*(?:fuentes_no_confiables|pregunta_usuario)\b", re.IGNORECASE
 )
 
 

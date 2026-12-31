@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 
 import pytest
@@ -171,7 +172,13 @@ def test_context_block_neutralizes_delimiters_in_all_fields() -> None:
 )
 def test_un_delimitador_anidado_o_con_espacios_no_se_reconstruye(texto: str) -> None:
     block = _bloque({"id_externo": "X", "titulo": "Obra", "chunks": [{"texto": texto}]})
-    assert not re.search(r"<\s*/?\s*(fuentes_no_confiables|pregunta_usuario)", block, re.I)
+    assert not re.search(r"<[\s/]*(fuentes_no_confiables|pregunta_usuario)", block, re.I)
+
+
+def test_un_texto_con_muchos_espacios_no_bloquea_el_prompt() -> None:
+    inicio = time.perf_counter()
+    _bloque({"id_externo": "X", "titulo": "Obra", "chunks": [{"texto": "<" + " " * 55_000}]})
+    assert time.perf_counter() - inicio < 5  # con coste cuadrático pasaba de 20 s
 
 
 # ── sanitize_history ──
