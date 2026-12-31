@@ -161,6 +161,19 @@ describe("el marco y las cotas", () => {
     expect(ratioContraste(color("claro", token), color("claro", superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 
+  // Dirección › Detalle: los cuatro primeros estratos cambian con el tema; el quinto
+  // y el rail llevan `dark` en los dos.
+  it.each(["claro", "oscuro"] as const)("el texto pasa 4,5:1 sobre los estratos de Detalle, tema %s", (tema) => {
+    for (const estrato of ["estrato-1", "estrato-2", "estrato-3", "estrato-4"]) {
+      const medido = ratioContraste(color(tema, "foreground"), color(tema, estrato));
+      expect(medido, estrato).toBeGreaterThanOrEqual(AA_TEXTO);
+    }
+    for (const estrato of ["estrato-5", "rail", "cumbre-base", "cumbre-oferta", "cumbre-meses"]) {
+      const medido = ratioContraste(color("oscuro", "foreground"), color("claro", estrato));
+      expect(medido, estrato).toBeGreaterThanOrEqual(AA_TEXTO);
+    }
+  });
+
   it.each(["cota-hot", "cota-warm", "cota-cold", "cota-skip"])(
     "--%s-foreground pasa 4,5:1 sobre su cota en los dos temas",
     (cota) => {

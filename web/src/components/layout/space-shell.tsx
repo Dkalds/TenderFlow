@@ -7,7 +7,7 @@ import { registrarEvento } from "@/lib/analytics";
 import { CONSOLE_SPACES, type ConsoleSpace } from "@/lib/console-spaces";
 import { claseContador, claseVista, useTeclasPestanas } from "@/components/console/pestanas";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import { CABECERA_ESPACIO, CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
+import { CABECERA_DE_PINO, CABECERA_ESPACIO, CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 
 /**
@@ -71,6 +71,7 @@ export function SpaceShell({
   viewBadges,
   actions,
   bleed,
+  pino = false,
   children,
 }: {
   spaceKey: string;
@@ -96,6 +97,8 @@ export function SpaceShell({
    * y cada columna hace su propio scroll.
    */
   bleed?: boolean;
+  /** La cabecera sobre pino, a ras de una pantalla que empieza con ese bloque (Dirección). */
+  pino?: boolean;
   children: React.ReactNode;
 }) {
   const space = CONSOLE_SPACES.find((candidate) => candidate.key === spaceKey);
@@ -128,7 +131,9 @@ export function SpaceShell({
             es la base de las pestañas y, con `bleed`, el corte con una tabla
             pegada. Sin ninguna de las dos no hay línea: el separador es el
             borde de scroll y en el tope no hay ninguno (apple-design §12). */}
-        <header className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b")}>
+        <header
+          className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && CABECERA_DE_PINO)}
+        >
           <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
             {/* La descripción dice qué trabajo resuelve el espacio, no cómo está
                 montada la pantalla. En móvil y con poco alto cede su línea. */}
@@ -204,7 +209,12 @@ export function SpaceShell({
                 "aria-labelledby": idsVista(spaceKey, activa).tab,
               }
             : {})}
-          className={cn("relative min-h-0 flex-1", bleed ? "overflow-hidden" : cn("overflow-y-auto", CUERPO_ESPACIO))}
+          className={cn(
+            "relative min-h-0 flex-1",
+            bleed ? "overflow-hidden" : cn("overflow-y-auto", CUERPO_ESPACIO),
+            // Un píxel por encima de la cabecera: con altos fraccionarios asomaba el fondo claro entre los dos.
+            pino && "-mt-px",
+          )}
         >
           {!bleed && <ScrollEdgeSentinel />}
           {children}

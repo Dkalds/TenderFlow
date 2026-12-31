@@ -32,8 +32,8 @@
  *
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
- * pino en oscuro, con el amarillo `--sol` solo para el sitio donde estás; y la
- * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
+ * pino en oscuro, con el amarillo `--sol` para el sitio donde estás (y, en
+ * Dirección, para el día en que estás); y la puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
  * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
  * series con el contraste medido. Si cambia la paleta, cambia también este
  * párrafo: un comentario que describe otra manda a buscar el token equivocado.
@@ -89,14 +89,34 @@
     --radius: 0.625rem;
 
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
-     * destino en reposo y `sol` el del destino activo y su anillo de foco. El
-     * amarillo no se usa en ningún otro sitio de la consola: si aparece, dice
-     * «estás aquí». */
+     * destino en reposo y `sol` el del destino activo y su anillo de foco. Fuera
+     * del marco, el amarillo solo sale en Dirección y dice lo mismo en el
+     * tiempo: hoy, y lo que hoy no espera. */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;
     --rail-muted: 150 12% 70%;
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
+
+    /* La cumbre de Dirección, siempre sobre `rail` y en los dos temas: cada
+     * contrato ganado es un estrato que se aclara al subir (de honda a cima);
+     * `base` es lo ganado a la derecha de hoy, `oferta` lo que falta por saber y
+     * `meses` la franja del calendario. La rampa salta el tramo en el que ni la
+     * tinta clara ni la oscura llegan a 4,5:1 (`direccion/_lib/cumbre.ts`). */
+    --cumbre-honda: 164 68% 22%;
+    --cumbre-media: 154 54% 56%;
+    --cumbre-cima: 152 56% 82%;
+    --cumbre-base: 166 51% 15%;
+    --cumbre-oferta: 165 41% 19%;
+    --cumbre-meses: 165 61% 9%;
+
+    /* Los estratos de Dirección › Detalle, de arriba abajo. El último es `rail`,
+     * y el quinto lleva `dark`: por eso no se redefine en el tema oscuro. */
+    --estrato-1: 152 52% 89%;
+    --estrato-2: 152 53% 80%;
+    --estrato-3: 154 54% 66%;
+    --estrato-4: 154 54% 56%;
+    --estrato-5: 163 64% 23%;
 
     /* La puntuación como profundidad: relleno y tinta de la cota (`console/chip-banda.tsx`).
      * Un solo tono, y más intenso es mejor: fosa, mar abierto, orilla y arena. Ni
@@ -198,6 +218,11 @@
     --cota-cold-foreground: 210 60% 88%;
     --cota-skip: 176 10% 22%;
     --cota-skip-foreground: 176 10% 76%;
+
+    --estrato-1: 165 30% 14%;
+    --estrato-2: 165 36% 16%;
+    --estrato-3: 165 44% 18%;
+    --estrato-4: 164 54% 20%;
 
     --shadow-ink: 168 40% 2%;
 
@@ -322,6 +347,17 @@
   --color-rail-hover: hsl(var(--rail-foreground) / 0.1);
   --color-sol: hsl(var(--sol));
   --color-sol-foreground: hsl(var(--sol-foreground));
+  --color-cumbre-honda: hsl(var(--cumbre-honda));
+  --color-cumbre-media: hsl(var(--cumbre-media));
+  --color-cumbre-cima: hsl(var(--cumbre-cima));
+  --color-cumbre-base: hsl(var(--cumbre-base));
+  --color-cumbre-oferta: hsl(var(--cumbre-oferta));
+  --color-cumbre-meses: hsl(var(--cumbre-meses));
+  --color-estrato-1: hsl(var(--estrato-1));
+  --color-estrato-2: hsl(var(--estrato-2));
+  --color-estrato-3: hsl(var(--estrato-3));
+  --color-estrato-4: hsl(var(--estrato-4));
+  --color-estrato-5: hsl(var(--estrato-5));
   --color-cota-hot: hsl(var(--cota-hot));
   --color-cota-hot-foreground: hsl(var(--cota-hot-foreground));
   --color-cota-warm: hsl(var(--cota-warm));
@@ -580,6 +616,21 @@
       height: max(100%, 2.75rem);
       translate: -50% -50%;
     }
+  }
+}
+
+/*
+ * La cifra del año en Dirección: la única de la consola por encima de `tf-hero`.
+ * `--largo` son sus caracteres: «3,1 M €» sale a la talla entera y «12,4 M €» o
+ * «310 mil €» bajan lo justo para no salirse de su columna.
+ */
+@utility cifra-cumbre {
+  font-size: min(6rem, calc(40rem / var(--largo, 7)));
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+
+  @media (width >= 64rem) {
+    font-size: min(9.875rem, 11vw, calc(64rem / var(--largo, 7)));
   }
 }
 

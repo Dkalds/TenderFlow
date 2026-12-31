@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 export const CABECERA_ESPACIO =
   "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 md:px-6 md:pt-4 [@media(max-height:42rem)]:pt-2";
 export const CUERPO_ESPACIO = "px-4 pt-4 pb-8 md:px-6 md:pt-5";
+/** Con los tokens del tema oscuro en los dos temas, como la banda de pino de la portada. */
+export const CABECERA_DE_PINO = "dark bg-rail text-foreground [--ring:var(--sol)]";
 
 /**
  * Esqueleto de ruta de un espacio: la cabecera de `SpaceShell` y su cuerpo, con
@@ -25,17 +27,20 @@ export function SpaceShellEsqueleto({
   spaceKey,
   pestanas = SPACE_VIEWS[spaceKey]?.length ?? 0,
   bleed,
+  pino = false,
   children,
 }: {
   spaceKey: string;
   pestanas?: number;
   bleed?: boolean;
+  /** La cabecera de pino de `SpaceShell`. */
+  pino?: boolean;
   children: React.ReactNode;
 }) {
   const conPestanas = pestanas > 1;
   return (
     <div data-slot="space-shell-esqueleto" className="flex h-full min-h-0 flex-col">
-      <div className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b")}>
+      <div className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && CABECERA_DE_PINO)}>
         <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
           {/* El alto lo ponen las líneas de texto que va a haber (título y, desde
               `md`, descripción), con la barra gris centrada en cada una. */}

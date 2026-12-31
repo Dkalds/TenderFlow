@@ -184,7 +184,7 @@ en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.
-- Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.
+- Verde pino para actuar; sol para decir «estás aquí»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -207,7 +207,22 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Rocío** y **musgo** (`rail-foreground`, `rail-muted`): texto e iconos sobre el
   marco, activo y en reposo.
 - **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás y
-  el anillo de foco dentro del marco. Fuera del marco y de la portada no se usa.
+  el anillo de foco dentro del marco. Fuera del marco y de la portada solo sale en
+  Dirección, donde dice lo mismo en el tiempo: la línea de hoy, las ofertas que
+  llevan tiempo sin resultado, las que cierran en siete días o menos y el objetivo
+  elegido.
+
+### Cumbre y estratos (Dirección)
+
+- **La cumbre** (`cumbre-*`, siempre sobre `rail`): el año como una montaña. Cada
+  contrato ganado es un estrato que se aclara al subir, de `honda` a `cima`; lo que
+  aún no se sabe va en `oferta`, sin rellenar. La rampa se salta el tramo en el que
+  ninguna tinta llega a 4,5:1.
+- **Los estratos** (`estrato-1` … `estrato-5` y, el último, `rail`): las seis
+  preguntas de Detalle, de la más clara a la más honda. El tono dice a qué altura
+  estás, no puntúa nada.
+- `cifra-cumbre` es la única cifra por encima de `tf-hero`: una por pantalla, la del
+  año, y encoge con sus caracteres para no salirse.
 
 ### Cota (la puntuación como profundidad)
 
@@ -254,7 +269,8 @@ rampa de cota la única de puntuación. Ningún botón va en color de cota y nin
 banda en verde de acción.
 
 **The One Sun Rule.** El sol aparece una vez por pantalla, en el marco, y dice
-dónde estás.
+dónde estás. Dirección es la única excepción, y ahí dice cuándo: hoy, lo que no
+espera y hasta dónde quieres llegar. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
