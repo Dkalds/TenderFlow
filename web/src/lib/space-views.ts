@@ -48,10 +48,12 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // ponderado, pérdidas por motivo). Las dos últimas venían de Mi Pipeline;
   // sus `?vista=` viejos (`cartera`, `embudo`) los reenvía aquella página.
   // Ninguna absorbe ruta heredada: siempre fueron vistas de un espacio.
+  // 2026-12-31: las etiquetas dicen qué hay dentro, no cómo está pintado. Los
+  // `key` se quedan: son la URL, los enlaces guardados y la serie de analítica.
   oportunidades: [
-    { key: "tablero", label: "Tablero" },
-    { key: "cartera", label: "Cartera" },
-    { key: "rendimiento", label: "Rendimiento" },
+    { key: "tablero", label: "En juego" },
+    { key: "cartera", label: "Contratos" },
+    { key: "rendimiento", label: "Resultados" },
   ],
   // Una sola Agenda (2026-12-31): lo pendiente y los contratos del mercado que
   // vencen responden los dos a «qué viene», y con uno aquí y el otro en Mercado
@@ -70,7 +72,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // necesita (win rate por tecnología y órgano, ciclo, motivos de pérdida).
   // Tuvo una vista `embudo` que era sólo un `EmptyState` devolviendo a Mi
   // Pipeline; la reestructura 2026-09-20 la retiró —no tenía funcionalidad—
-  // y el embudo vive en `Oportunidades → Rendimiento`.
+  // y el embudo vive en `Oportunidades → Resultados`.
   // Resultado dice si llegas al objetivo; Equipo, quién va pasado de horas en las
   // próximas semanas (el `key` sigue siendo `carga`: es la URL y la serie de
   // `espacio_abierto`); Detalle, las preguntas que piden mirar los números con

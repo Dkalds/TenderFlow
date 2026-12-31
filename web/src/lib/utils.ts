@@ -338,6 +338,13 @@ export function formatDiaCorto(date: Date, locale = "es-ES"): string {
   return date.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
 }
 
+/** Un día `AAAA-MM-DD` dentro de una frase («8 de enero»), cuando el año se sobreentiende. */
+export function formatDiaYMes(dia: string, locale = "es-ES"): string {
+  const d = new Date(epochDelDia(dia));
+  if (isNaN(d.getTime())) return EMPTY;
+  return d.toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
+}
+
 /** Hora y minutos ("09:05"), sin segundos: la hora de una publicación de hoy o de ayer. */
 export function formatHoraMinuto(date: string | Date | null | undefined, locale = "es-ES", timeZone?: string): string {
   if (!date) return EMPTY;

@@ -536,7 +536,7 @@ describe("Dirección › Detalle", () => {
       "¿Acierta el Radar?Aún no se sabe: la diferencia puede ser azar.",
     );
     expect(screen.queryByText(/más se sabrá/)).toBeNull();
-    expect(destino("Ver el embudo en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
+    expect(destino("Ver el embudo en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
   });
 });
 

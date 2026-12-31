@@ -5,10 +5,13 @@ import { toast } from "@/lib/toast";
 import { ApiError } from "@/lib/api-client";
 import { useMoverPursuit } from "@/hooks/use-pursuits";
 import type { Pursuit, PursuitStatus, UpdatePursuitInput } from "@/hooks/use-pursuits";
+import { cambioDeDecision, type Decision } from "@/components/pursuits/decidir-go-no-go";
 import { FASES, faseDe, type FaseKey } from "../_lib/fases";
 import { bloqueoDeFase } from "../_lib/flujo";
 
-function tituloDe(pursuit: Pursuit): string {
+export type Tablero = ReturnType<typeof useTablero>;
+
+export function tituloDe(pursuit: Pursuit): string {
   return pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`;
 }
 
@@ -53,6 +56,9 @@ export function useTablero() {
   const [columnaActiva, setColumnaActiva] = React.useState<FaseKey | null>(null);
   const [cierre, setCierre] = React.useState<Pursuit | null>(null);
   const [presentando, setPresentando] = React.useState<Pursuit | null>(null);
+  const [decidiendoId, setDecidiendoId] = React.useState<number | null>(null);
+  /** La tarjeta que lleva el anillo: la que se acaba de mover o se señaló en el río. */
+  const [elegidaId, setElegidaId] = React.useState<number | null>(null);
 
   const quitarOverride = React.useCallback((id: number) => {
     setOverrides((previo) => {
@@ -65,6 +71,7 @@ export function useTablero() {
   const aplicar = React.useCallback(
     async (pursuit: Pursuit, cambios: UpdatePursuitInput & { status: PursuitStatus }) => {
       setOverrides((previo) => ({ ...previo, [String(pursuit.id)]: cambios.status }));
+      setElegidaId(pursuit.id);
       try {
         await mover.mutateAsync({ id: pursuit.id, ...cambios });
         quitarOverride(pursuit.id);
@@ -106,6 +113,32 @@ export function useTablero() {
     [aplicar, overrides],
   );
 
+  /**
+   * El Go y el No-Go no se pintan por adelantado: la tarjeta saltaría de columna
+   * con la capa abierta y, si el servidor lo rechaza, se perdería el motivo
+   * escrito.
+   */
+  const decidir = React.useCallback(
+    async (pursuit: Pursuit, tomada: Decision, alGuardar: () => void) => {
+      setDecidiendoId(pursuit.id);
+      try {
+        await mover.mutateAsync({ id: pursuit.id, ...cambioDeDecision(tomada, pursuit.version) });
+        alGuardar();
+        setElegidaId(pursuit.id);
+        toast.success(
+          tomada.decision === "go"
+            ? `«${tituloDe(pursuit)}» pasa a ${nombreFase("preparing")}`
+            : `«${tituloDe(pursuit)}» queda retirada`,
+        );
+      } catch {
+        // El aviso es el global de mutaciones; la capa sigue abierta con lo escrito.
+      } finally {
+        setDecidiendoId(null);
+      }
+    },
+    [mover],
+  );
+
   const confirmarCierre = React.useCallback(
     (cambios: UpdatePursuitInput & { status: PursuitStatus }) => {
       const pursuit = cierre;
@@ -134,6 +167,10 @@ export function useTablero() {
     sobrevolar: setColumnaActiva,
     salirDe: (key: FaseKey) => setColumnaActiva((actual) => (actual === key ? null : actual)),
     moverA,
+    decidir,
+    decidiendoId,
+    elegidaId,
+    elegir: setElegidaId,
     cancelarCierre: () => setCierre(null),
     confirmarCierre,
     presentando,

@@ -3,7 +3,7 @@
 /**
  * El cuadro de Dirección para la organización activa y la ventana de la URL.
  *
- * El periodo vive en `?periodo=`, como en Rendimiento: una ventana concreta se
+ * El periodo vive en `?periodo=`, como en Resultados: una ventana concreta se
  * comparte y sobrevive a la recarga. Se escribe con `reemplazarQuery`
  * (`lib/url-superficial.ts`), sin navegar: ningún Server Component lee
  * `periodo`. Dirección entra por «12 meses» y no por el histórico porque su

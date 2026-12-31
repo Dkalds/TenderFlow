@@ -124,7 +124,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     label: "Oportunidades",
     slug: "oportunidades",
     description: "Las licitaciones que persigue tu equipo, de la decisión al contrato.",
-    terminos: "pipeline tablero fases cartera rendimiento go no-go pursuits",
+    terminos: "pipeline tablero fases cartera contratos rendimiento resultados go no-go pursuits",
     icon: ICONO_ESPACIO.oportunidades,
     group: "trabajo",
     views: SPACE_VIEWS.oportunidades,

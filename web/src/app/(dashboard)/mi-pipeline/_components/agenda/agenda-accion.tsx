@@ -180,19 +180,14 @@ export function AgendaAccion({
     // preparado la renovación todavía» (ver `_contrato_item`).
     if (item.due_kind === "relicitacion" && item.cartera_id != null) {
       return (
-        <span
-          // El diálogo trae su propio disparador (el mismo `Button` `sm`), con
-          // el margen superior que pide la tarjeta de Cartera; aquí sobra. No
-          // se detiene la propagación: que pulsarlo seleccione además la fila
-          // es lo que el usuario espera, y el diálogo se abre igual.
-          className="contents [&_button]:mt-0"
-        >
-          <PrepararRenovacion
-            carteraId={item.cartera_id}
-            licitacionVigente={item.licitacion_id}
-            titulo={tituloDe(item)}
-          />
-        </span>
+        // El diálogo trae su propio disparador (el mismo `Button` `sm`). No se
+        // detiene la propagación: que pulsarlo seleccione además la fila es lo
+        // que el usuario espera, y el diálogo se abre igual.
+        <PrepararRenovacion
+          carteraId={item.cartera_id}
+          licitacionVigente={item.licitacion_id}
+          titulo={tituloDe(item)}
+        />
       );
     }
     if (item.fecha_fin_efectiva == null && item.cartera_id != null) {

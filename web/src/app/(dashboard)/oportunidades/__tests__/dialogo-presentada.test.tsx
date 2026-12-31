@@ -3,13 +3,14 @@
  * arrastre y por «Mover a». La API va doblada en `fetch` y los hooks son los de
  * verdad. El camino de la ficha está en `[id]/__tests__/path-y-salida.test.tsx`.
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { onlineManager, QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
+import { conPantalla } from "@/test/pantalla";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { callMethod, callUrl, respuesta } from "@/test/respuesta-api";
 import TableroView from "../_components/tablero-view";
@@ -28,6 +29,7 @@ const OFERTA = {
   organization_id: 7,
   licitacion_id: "EXP-1",
   tender_title: "Soporte SAP",
+  tender_organo: "Ayuntamiento",
   tender_deadline: null,
   responsible_user_id: 5,
   next_action: "Cerrar el sobre",
@@ -109,7 +111,7 @@ function montar({
   render(
     <QueryClientProvider client={cliente}>
       <TooltipProvider>
-        <TableroView filtros={FILTROS_VACIOS} onCambiar={vi.fn()} onLimpiar={vi.fn()} />
+        <TableroView filtros={FILTROS_VACIOS} onLimpiar={vi.fn()} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -134,6 +136,8 @@ const enFase = (nombre: string) => within(screen.getByRole("region", { name: nom
 beforeAll(async () => {
   await import("../_components/dialogo-presentada");
 }, 120_000);
+
+beforeEach(() => conPantalla(1440));
 
 afterEach(() => {
   cleanup();

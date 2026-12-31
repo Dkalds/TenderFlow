@@ -7,7 +7,8 @@ import { registrarEvento } from "@/lib/analytics";
 import { CONSOLE_SPACES, type ConsoleSpace } from "@/lib/console-spaces";
 import { claseContador, claseVista, useTeclasPestanas } from "@/components/console/pestanas";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import { CABECERA_DE_PINO, CABECERA_ESPACIO, CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
+import { CABECERA_MARCO, claseVistaMarco, MARCO, PESTANAS_MARCO } from "@/components/layout/marco";
+import { CABECERA_ESPACIO, CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 
 /**
@@ -70,7 +71,8 @@ export function SpaceShell({
   onViewChange,
   viewBadges,
   actions,
-  bleed,
+  marco,
+  bleed = marco,
   pino = false,
   children,
 }: {
@@ -97,7 +99,17 @@ export function SpaceShell({
    * y cada columna hace su propio scroll.
    */
   bleed?: boolean;
-  /** La cabecera sobre pino, a ras de una pantalla que empieza con ese bloque (Dirección). */
+  /**
+   * La cabecera va sobre el marco, en una fila y sin descripción, para una
+   * pantalla que abre con su propia banda de marco: se leen como una sola. El
+   * cuerpo queda como con `bleed`.
+   */
+  marco?: boolean;
+  /**
+   * La cabecera de siempre con los colores del marco, para un espacio en el que
+   * solo una vista abre con la banda (Dirección): con `marco`, el título y las
+   * pestañas cambiarían de sitio al pasar de una a otra.
+   */
   pino?: boolean;
   children: React.ReactNode;
 }) {
@@ -118,6 +130,51 @@ export function SpaceShell({
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activa, refPestanas]);
 
+  const lista = conPestanas && (
+    // Teclado del patrón de pestañas de WAI-ARIA (flechas, Inicio, Fin;
+    // solo la activa en el orden de tabulación). Si no caben, se
+    // desplaza la fila de pestañas y no la cabecera entera.
+    <div
+      ref={refPestanas}
+      role="tablist"
+      aria-label={`Vistas de ${space?.label}`}
+      className={cn(
+        "flex [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        marco ? PESTANAS_MARCO : "max-md:desvanecer-derecha -mb-px gap-1 px-1 max-md:pr-8 md:px-3",
+      )}
+    >
+      {views.map((item) => {
+        const on = item.key === activa;
+        const ids = idsVista(spaceKey, item.key);
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            id={ids.tab}
+            aria-selected={on}
+            // Solo la activa: el cuerpo es el panel de la vista que se ve.
+            aria-controls={on ? ids.panel : undefined}
+            tabIndex={on ? 0 : -1}
+            onKeyDown={onKeyDown}
+            onClick={() => onViewChange?.(item.key)}
+            className={marco ? claseVistaMarco(on) : claseVista(on)}
+          >
+            {item.label}
+            {/* El espacio separa etiqueta y recuento en el nombre
+                accesible («Revisión 3», no «Revisión3»). */}
+            {viewBadges?.[item.key] != null && (
+              <>
+                {" "}
+                <span className={marco ? "tf-tnum" : claseContador(on)}>{viewBadges[item.key]}</span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   // Proveedor propio del borde de scroll. El shell ocupa el alto entero bajo la
   // barra de ámbito y el que scrollea es su cuerpo, no `#main-content`: el
   // centinela del marco no sale nunca de vista en estas pantallas, así que el
@@ -131,65 +188,38 @@ export function SpaceShell({
             es la base de las pestañas y, con `bleed`, el corte con una tabla
             pegada. Sin ninguna de las dos no hay línea: el separador es el
             borde de scroll y en el tope no hay ninguno (apple-design §12). */}
-        <header
-          className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && CABECERA_DE_PINO)}
-        >
-          <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
-            {/* La descripción dice qué trabajo resuelve el espacio, no cómo está
-                montada la pantalla. En móvil y con poco alto cede su línea. */}
-            <div className="min-w-0 flex-1 basis-48">
-              <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
-                {space?.label}
-              </h1>
-              <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
-                {space?.description}
-              </p>
+        {marco ? (
+          <header className={cn("flex-none", MARCO)}>
+            <div className={CABECERA_MARCO}>
+              <h1 className="font-display text-tf-title min-w-0 truncate font-semibold">{space?.label}</h1>
+              {lista}
+              {/* En móvil van junto al título; las que piden una fila entera se
+                  marcan con `data-fila-propia` y pasan debajo de las pestañas. */}
+              {actions && (
+                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-md:has-data-[fila-propia]:order-last max-md:has-data-[fila-propia]:ml-0">
+                  {actions}
+                </div>
+              )}
             </div>
-            {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
-          </div>
-
-          {conPestanas && (
-            // Teclado del patrón de pestañas de WAI-ARIA (flechas, Inicio, Fin;
-            // solo la activa en el orden de tabulación). Si no caben, se
-            // desplaza la fila de pestañas y no la cabecera entera.
-            <div
-              ref={refPestanas}
-              role="tablist"
-              aria-label={`Vistas de ${space?.label}`}
-              className="max-md:desvanecer-derecha -mb-px flex [scrollbar-width:none] gap-1 overflow-x-auto px-1 max-md:pr-8 md:px-3 [&::-webkit-scrollbar]:hidden"
-            >
-              {views.map((item) => {
-                const on = item.key === activa;
-                const ids = idsVista(spaceKey, item.key);
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="tab"
-                    id={ids.tab}
-                    aria-selected={on}
-                    // Solo la activa: el cuerpo es el panel de la vista que se ve.
-                    aria-controls={on ? ids.panel : undefined}
-                    tabIndex={on ? 0 : -1}
-                    onKeyDown={onKeyDown}
-                    onClick={() => onViewChange?.(item.key)}
-                    className={claseVista(on)}
-                  >
-                    {item.label}
-                    {/* El espacio separa etiqueta y recuento en el nombre
-                        accesible («Revisión 3», no «Revisión3»). */}
-                    {viewBadges?.[item.key] != null && (
-                      <>
-                        {" "}
-                        <span className={claseContador(on)}>{viewBadges[item.key]}</span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
+          </header>
+        ) : (
+          <header className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b", pino && MARCO)}>
+            <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
+              {/* La descripción dice qué trabajo resuelve el espacio, no cómo está
+                  montada la pantalla. En móvil y con poco alto cede su línea. */}
+              <div className="min-w-0 flex-1 basis-48">
+                <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
+                  {space?.label}
+                </h1>
+                <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
+                  {space?.description}
+                </p>
+              </div>
+              {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
             </div>
-          )}
-        </header>
+            {lista}
+          </header>
+        )}
         {!bleed && <ScrollEdgeDelProveedor />}
 
         {/* `relative` en las dos variantes. Sin un ancestro posicionado, los

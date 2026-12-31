@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { iniciales, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { useLicitacion } from "@/hooks/use-licitacion";
 import { esTerminal, faltaPresentar, type Pursuit } from "@/hooks/use-pursuits";
-import { textoAdjudicacion } from "@/lib/adjudicacion-prevista";
+import { textoAdjudicacion } from "@/lib/adjudicacion-explicada";
 import type { LicitacionDetail } from "@/lib/api-types";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 import { BotonEditar } from "./boton-editar";

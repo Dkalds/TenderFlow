@@ -18,7 +18,7 @@ número se cree.
 
 La ventana es de cierres, no de altas
 -------------------------------------
-Rendimiento (Oportunidades) recorta por ``identified_at``: es una cohorte, y
+Resultados (Oportunidades) recorta por ``identified_at``: es una cohorte, y
 responde «cómo va lo que entró en el periodo». Dirección responde «qué
 resultados tuvimos en el periodo», y eso se cuenta por **fecha de cierre**,
 igual que el informe semanal (``services/informes.py``). Una oportunidad que
@@ -463,7 +463,7 @@ class CuadroDireccion(BaseModel):
     pendientes_resultado: int = Field(default=0, ge=0)
     pendientes_resultado_muestra: list[OportunidadPendiente] = Field(default_factory=list)
     #: Precisión del Radar por banda de entrada, sobre las oportunidades
-    #: **abiertas** en la ventana (cohorte, como en Rendimiento). `None` cuando
+    #: **abiertas** en la ventana (cohorte, como en Resultados). `None` cuando
     #: ninguna lleva banda sellada: no se midió, no «acierta el 0 %».
     radar_quality: RadarQuality | None = None
     #: ¿La precisión baja de banda en banda? `True` si la primera banda con base
@@ -475,7 +475,7 @@ class CuadroDireccion(BaseModel):
     #: y sin ellos la cifra no es reproducible (ADR-014).
     probabilidades_etapa_usadas: dict[str, int] = Field(default_factory=dict)
     #: Valor ponderado repartido por trimestre de adjudicación prevista,
-    #: `{"2026-Q4": 340000.0}`. Es la misma cifra que Rendimiento.
+    #: `{"2026-Q4": 340000.0}`. Es la misma cifra que Resultados.
     prevision_trimestral: dict[str, float] = Field(default_factory=dict)
     #: Abiertas sin importe publicado: no entran en el valor ponderado.
     pipeline_sin_importe: int = Field(default=0, ge=0)
@@ -821,7 +821,7 @@ def cortes_de_direccion(cerradas: Sequence[MetricRow], media: float | None) -> l
 def _tarjeta_valor_ponderado(pipeline: PipelinePonderado) -> TarjetaMetrica:
     """El pipeline abierto en euros, ponderado por etapa.
 
-    Es la misma cifra que Oportunidades → Rendimiento (`pipeline_value_eur`),
+    Es la misma cifra que Oportunidades → Resultados (`pipeline_value_eur`),
     sacada de la misma función: dos pantallas con dos valores del pipeline
     serían dos pipelines.
     """

@@ -11,7 +11,7 @@
  *
  * Fue una franja encima de la lista. Está en el pie, junto a «las mejor
  * puntuadas», porque se consulta de vez en cuando y no en cada triaje; el
- * cuadro por banda es además un panel de Oportunidades › Rendimiento.
+ * cuadro por banda es además un panel de Oportunidades › Resultados.
  *
  * Sin ninguna banda sellada no hay botón: un hueco es mejor que una frase
  * que no informa.

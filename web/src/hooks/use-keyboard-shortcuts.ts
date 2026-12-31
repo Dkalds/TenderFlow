@@ -84,6 +84,9 @@ export function useKeyboardShortcuts() {
           const buscador = document.querySelector<HTMLInputElement>(
             "[data-search-input] input, input[data-search-input]",
           );
+          // Donde el buscador va dentro de una capa cerrada, la abre su botón.
+          const abre = buscador ? null : document.querySelector<HTMLElement>("[data-search-opener]");
+          if (abre) return abre.click();
           buscador?.focus();
           // Sin buscador en la página, o con uno que no admite foco, la paleta.
           if (!buscador || document.activeElement !== buscador) useUiStore.getState().setCommandOpen(true);

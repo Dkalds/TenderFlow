@@ -146,7 +146,7 @@ export function AvisosPersona({ carga }: { carga: Schemas["CargaEquipo"] }) {
   return (
     <>
       <p className="text-tf-body text-muted-foreground max-w-[80ch]">
-        El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el tablero.
+        El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre las suyas en Oportunidades.
       </p>
       <Table className="max-md:block" aria-label="Avisos por persona">
         <TableHeader className="max-md:hidden">

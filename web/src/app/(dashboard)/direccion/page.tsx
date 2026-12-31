@@ -3,7 +3,7 @@
 /**
  * F4.2 — Dirección: si llegas al objetivo, quién va pasado de trabajo y por qué.
  *
- * El embudo vive en Oportunidades → Rendimiento, por cohorte de altas; Dirección
+ * El embudo vive en Oportunidades → Resultados, por cohorte de altas; Dirección
  * mira los **cierres** de un periodo frente al mismo periodo de hace un año.
  *
  * Tres vistas, en `?vista=` como el resto de espacios:

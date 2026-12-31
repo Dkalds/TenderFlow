@@ -68,14 +68,14 @@ export const ACCIONES: { value: FiltrosTablero["accion"]; label: string }[] = [
   { value: "vencida", label: "Acción vencida" },
 ];
 
+/** Cuántos filtros están puestos. */
+export function cuantosFiltros({ q, ...resto }: FiltrosTablero): number {
+  const claves = Object.keys(resto) as (keyof FiltrosEnUrl)[];
+  return (q.trim() ? 1 : 0) + claves.filter((clave) => resto[clave] !== FILTROS_VACIOS[clave]).length;
+}
+
 export function hayFiltros(filtros: FiltrosTablero): boolean {
-  return (
-    filtros.q.trim() !== "" ||
-    filtros.etiqueta !== TODAS_LAS_ETIQUETAS ||
-    filtros.responsable !== TODOS_LOS_RESPONSABLES ||
-    filtros.plazo !== "todos" ||
-    filtros.accion !== "todas"
-  );
+  return cuantosFiltros(filtros) > 0;
 }
 
 /** Los parámetros de `GET /pursuits` para estos filtros. Lo que no filtra no viaja. */

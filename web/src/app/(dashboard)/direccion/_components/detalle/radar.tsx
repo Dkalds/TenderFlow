@@ -26,7 +26,7 @@ export function RadarLateral({ recomendaciones = [] }: { recomendaciones?: strin
     <>
       <p className="text-tf-body">La nota que les puso el Radar al abrirlas, contra lo que pasó después.</p>
       <Link href="/oportunidades?vista=rendimiento" className={ENLACE_CAPA}>
-        Ver el embudo en Rendimiento
+        Ver el embudo en Oportunidades
       </Link>
       {recomendaciones.length > 0 ? (
         <div className="text-tf-body">
