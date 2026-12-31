@@ -26,7 +26,7 @@ const DialogoCierre = dynamic(() => import("./dialogo-cierre").then((modulo) => 
 const DialogoPresentada = dynamic(() => import("./dialogo-presentada").then((modulo) => modulo.DialogoPresentada), {
   ssr: false,
 });
-import { Recuadro } from "./banda";
+import { Recuadro } from "@/components/layout/banda";
 import { EnJuegoAncho } from "./en-juego/en-juego-ancho";
 import { EnJuegoEstrecho } from "./en-juego/en-juego-estrecho";
 import type { Boya } from "./en-juego/rio-dibujo";

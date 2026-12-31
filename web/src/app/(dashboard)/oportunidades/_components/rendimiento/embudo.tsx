@@ -8,10 +8,11 @@
  */
 import * as React from "react";
 import Link from "next/link";
+import { Sitio } from "@/components/console/sitio";
 import { MARCO } from "@/components/layout/marco";
 import { Pista } from "@/components/ui/pista";
+import { useValoresAnimados } from "@/hooks/use-valores-animados";
 import { cn, formatNumber } from "@/lib/utils";
-import { useAnchosAnimados } from "../../_hooks/use-anchos-animados";
 import type { Embudo } from "../../_lib/embudo";
 import {
   ALTO_MOVIL,
@@ -28,14 +29,13 @@ import {
   SITIOS,
   SITIOS_MOVIL,
 } from "../../_lib/rio-resultados";
-import { Sitio } from "../sitio";
 import type { CausaCierre } from "./por-que";
 
 const LISTA = "Dónde ha acabado cada oportunidad";
 
 function useBrazos(embudo: Embudo, lienzo: "ancho" | "movil"): Brazos {
   const { enJuego, esperan, ganadas, perdidas, retiradas } = brazosDe(embudo, lienzo);
-  const pintados = useAnchosAnimados([enJuego, esperan, ganadas, perdidas, retiradas]);
+  const pintados = useValoresAnimados([enJuego, esperan, ganadas, perdidas, retiradas]);
   return {
     enJuego: pintados[0],
     esperan: pintados[1],

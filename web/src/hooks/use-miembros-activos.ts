@@ -2,7 +2,7 @@
 
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 
-/** A quién se le puede filtrar el tablero: los miembros activos, con el nombre que se lee. */
+/** Los miembros activos de la organización, con el nombre que se lee. */
 export function useMiembrosActivos(): { id: string; nombre: string }[] {
   return (useOrganizationMembers(useActiveOrganizationId()).data ?? [])
     .filter((miembro) => miembro.status === "active")

@@ -18,6 +18,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { CifraBanda, CifrasBanda, FraseBanda, Recuadro } from "@/components/layout/banda";
 import { MARCO } from "@/components/layout/marco";
 import { VistaMarcoEsqueleto } from "@/components/layout/marco-esqueleto";
 import { buttonVariants } from "@/components/ui/button";
@@ -28,7 +29,6 @@ import { PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo } from "@/lib/periodo
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import { useMetricasPeriodo } from "../_hooks/use-metricas-periodo";
 import { cabeceraResultados, duracion, embudoDe } from "../_lib/embudo";
-import { CifraBanda, CifrasBanda, FraseBanda, Recuadro } from "./banda";
 import { AciertoRadar } from "./rendimiento/acierto-radar";
 import { EmbudoAncho, EmbudoEstrecho } from "./rendimiento/embudo";
 import { type CausaCierre, causaDeEntrada, PorQue } from "./rendimiento/por-que";

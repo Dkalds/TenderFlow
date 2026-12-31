@@ -5,9 +5,9 @@
  * `GET /pursuits/cartera/resumen` y no de sumar la lista (ADR-014): qué es un
  * contrato vivo es una regla de la API.
  */
+import { CifraBanda, CifrasBanda, FraseBanda } from "@/components/layout/banda";
 import { Button } from "@/components/ui/button";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
-import { CifraBanda, CifrasBanda, FraseBanda } from "../banda";
 import type { DatosContratos } from "../cartera-view";
 
 export function ContratosTitular({ datos }: { datos: DatosContratos }) {

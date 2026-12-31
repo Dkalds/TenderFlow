@@ -6,7 +6,7 @@ import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useMiembrosActivos } from "../_hooks/use-miembros-activos";
+import { useMiembrosActivos } from "@/hooks/use-miembros-activos";
 import {
   ACCIONES,
   FILTROS_VACIOS,
