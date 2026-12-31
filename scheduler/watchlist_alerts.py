@@ -413,7 +413,7 @@ def send_pending_digests(
         claves = sorted(claves_de[recipient])
         if alguno_enviado(ids_de[recipient], user_keys=claves):
             # El resumen de su hora se ha adelantado: lo que quede sale en la pasada siguiente.
-            reencolar_digests(ids_de[recipient], user_keys=claves)
+            reencolar_digests(ids_de[recipient], user_keys=claves, fallo=False)
             continue
         dominio = recipient.rpartition("@")[2] or "desconocido"
         try:

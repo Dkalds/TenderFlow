@@ -403,6 +403,51 @@ def test_si_su_resumen_sale_a_la_vez_el_relevo_no_lo_recibe_dos_veces(correos, e
     assert _sin_salir() == 0
 
 
+def test_lo_que_se_aplaza_porque_su_resumen_se_ha_adelantado_no_caduca(correos, equipo) -> None:
+    ana, luis, org = equipo
+    primera = crear_miembro(org, "aaa@example.test")
+    for frecuencia in ("daily", "immediate"):
+        _encolar(primera, "aaa@example.test", f"OTRA-{frecuencia}", frecuencia)
+    _tarea_que_vence(ana, org, "PLAZO-1", luis)
+    dispatch_pending()
+    # Esta coincidencia lleva en la cola más de lo que se reintenta un correo que falla.
+    _encolar(luis, LUIS, "VIEJA", "immediate", datetime.now(UTC) - timedelta(days=5))
+    with connect() as c:
+        c.execute("UPDATE pending_digests SET frequency = 'immediate' WHERE user_id = %s", (ana,))
+    entrega_avisos.guardar(Entrega(luis))
+    _volver_hoy(luis)
+    _pausar(ana, luis)
+
+    def enviar(**correo: str) -> bool:
+        if correo["to_addr"] == "aaa@example.test" and _a(correos).count(LUIS) == 0:
+            assert enviar_resumenes_a_su_hora() == 1
+        return True
+
+    correos.side_effect = enviar
+    send_pending_digests("immediate")
+    assert _a(correos) == ["aaa@example.test", LUIS]
+
+    send_pending_digests("immediate")
+    assert _a(correos) == ["aaa@example.test", LUIS, LUIS]
+    assert "VIEJA" in correos.call_args.kwargs["texto"]
+
+
+def test_el_reintento_del_evento_no_repite_a_quien_le_llego_en_el_resumen(correos, equipo) -> None:
+    ana, luis, org = equipo
+    eva = crear_miembro(org, "eva@example.test")
+    _al_momento(eva)
+    correos.return_value = False
+    _tarea_que_vence(ana, org, "PLAZO-1", eva)
+    dispatch_pending()
+    correos.reset_mock()
+    correos.return_value = True
+
+    _pausar(ana, luis)
+    assert send_pending_digests("daily") == 1
+    dispatch_pending()
+    assert _a(correos) == [LUIS, "eva@example.test"]
+
+
 def test_si_el_correo_al_relevo_falla_y_se_va_el_plazo_vuelve_a_la_persona(correos, equipo) -> None:
     ana, luis, org = equipo
     _tarea_que_vence(ana, org)

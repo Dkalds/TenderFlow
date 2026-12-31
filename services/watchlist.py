@@ -70,14 +70,17 @@ def store_pending_digests(
 PLAZO_REINTENTO_DIGEST = timedelta(days=3)
 
 
-def reencolar_digests(digest_ids: list[int], *, user_keys: list[str]) -> int:
-    """Deja un resumen fallido para la pasada siguiente; devuelve las filas dadas por perdidas."""
+def reencolar_digests(digest_ids: list[int], *, user_keys: list[str], fallo: bool = True) -> int:
+    """Deja un resumen para la pasada siguiente; devuelve las filas dadas por perdidas.
+
+    Sin ``fallo`` no se da ninguna: no se ha llegado a intentar.
+    """
     ahora = datetime.now(UTC)
     return _repo.reencolar_digests(
         digest_ids,
         user_keys=user_keys,
         ahora=ahora.isoformat(),
-        perdidos_desde=(ahora - PLAZO_REINTENTO_DIGEST).isoformat(),
+        perdidos_desde=(ahora - PLAZO_REINTENTO_DIGEST).isoformat() if fallo else None,
     )
 
 

@@ -417,7 +417,7 @@ class WatchlistRepository:
             )
 
     def reencolar_digests(
-        self, digest_ids: list[int], *, user_keys: list[str], ahora: str, perdidos_desde: str
+        self, digest_ids: list[int], *, user_keys: list[str], ahora: str, perdidos_desde: str | None
     ) -> int:
         """Deja para la pasada siguiente las filas de un correo que no salió.
 
@@ -428,7 +428,7 @@ class WatchlistRepository:
         esperando su primer intento.
 
         Las que ya estaban en ``immediate`` desde antes de ``perdidos_desde`` se
-        dan por perdidas (``sent = 1``). Devuelve cuántas.
+        dan por perdidas (``sent = 1``); con ``None``, ninguna. Devuelve cuántas.
 
         ``user_keys`` son las de las propias filas: un mismo buzón puede tener
         varias tras un cambio de correo.

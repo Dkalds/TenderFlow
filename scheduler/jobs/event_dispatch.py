@@ -770,7 +770,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             continue
         if ya_recibido is None:
             ya_recibido = entregas_registradas(int(evento["id"]), "digest")
-        if clave in ya_recibido:
+        en_resumen = _en_resumen(destinatario.organization_id, destinatario.user_id)
+        if clave in ya_recibido or en_resumen in ya_recibido:
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
         base_url = frontend_base_url()
