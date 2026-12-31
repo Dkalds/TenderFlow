@@ -150,6 +150,13 @@ class ScoringResult(BaseModel):
             "alertas, no que este todo revisado. null sin ese filtro."
         ),
     )
+    terminos_perfil: int | None = Field(
+        default=None,
+        description=(
+            "Con `para_ti`, cuantas palabras y CPV tiene el perfil: 0 dice que no hay con que "
+            "elegir, no que este todo revisado. null sin ese filtro o si no se pudo leer el perfil."
+        ),
+    )
 
 
 ElegibilidadEstado = Literal["sin_impedimentos", "revisar", "no_elegible", "desconocido"]

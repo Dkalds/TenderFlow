@@ -229,7 +229,7 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
         f"{_FICHA}&desde=resumen&intencion=descartar&{m}.descartar",
         f"{_SITIO}/radar?alertas=1&{m}.radar",
         f"{_SITIO}/mi-watchlist?{m}.reglas",
-        f"{_SITIO}/ajustes?vista=notificaciones&{m}.ajustes",
+        f"{_SITIO}/mi-perfil?vista=avisos&{m}.ajustes",
         f"{_SITIO}/mi-pipeline?vista=renovaciones&{m}.segmento",
         "https://contrataciondelestado.es/x",
         f"{_SITIO}/baja-aviso?t=1",
@@ -256,7 +256,7 @@ def test_el_correo_de_un_aviso_marca_su_enlace_y_el_de_ajustes() -> None:
         )
         assert f"\n{enlace}\n" in texto
         assert enlace in unescape(html)
-        assert "/ajustes?vista=notificaciones&correo=aviso.2026123007-42.ajustes" in texto
+        assert "/mi-perfil?vista=avisos&correo=aviso.2026123007-42.ajustes" in texto
         assert f"{_SITIO}/baja?t=1\n" in texto
 
 

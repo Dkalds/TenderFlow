@@ -661,6 +661,16 @@ def get_scoring(
     # En modo page-aligned (`ids`) se traen exactamente esas filas, cualquiera
     # sea su estado y su plazo, para no romper el alineado con el listado.
     hoy_iso = pd.Timestamp.now("UTC").strftime("%Y-%m-%d")
+    profile: ScoringProfile | None = None
+    profile_status = "ok"
+    if user_id is not None:
+        profile, profile_status = _perfil_guardado(organization_id, user_id)
+    para_ti = (profile or ScoringProfile()) if filters.para_ti and not filters.ids else None
+    terminos_perfil: int | None = None
+    # Con el perfil ilegible se queda en `null`: un 0 diría que no lo ha rellenado.
+    if para_ti and profile_status == "ok":
+        terminos_perfil = len(para_ti.afinidad_keywords or ()) + len(para_ti.cpvs or ())
+
     reglas_activas: int | None = None
     if filters.ids:
         rows = _repo.licitaciones_by_ids([str(i) for i in filters.ids])
@@ -680,9 +690,10 @@ def get_scoring(
             solo_ids=filters.entre,
         )
 
+    vacio = ScoringResult(reglas_activas=reglas_activas, terminos_perfil=terminos_perfil)
     if not rows:
         log.info("analytics_scoring_done", total=0)
-        return ScoringResult(reglas_activas=reglas_activas)
+        return vacio
 
     df = _marco_puntuable(rows)
 
@@ -693,29 +704,23 @@ def get_scoring(
         df, descartadas = _sin_descartadas(df, user_id, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0, descartadas=descartadas)
-            return ScoringResult(reglas_activas=reglas_activas)
+            return vacio
 
     if filters.exclude_con_oportunidad and organization_id is not None and not filters.ids:
         df = _sin_oportunidad(df, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0)
-            return ScoringResult(reglas_activas=reglas_activas)
-
-    # Cargar perfil del usuario si se proporciona
-    profile: ScoringProfile | None = None
-    profile_status = "ok"
-    if user_id is not None:
-        profile, profile_status = _perfil_guardado(organization_id, user_id)
+            return vacio
 
     # Lo que la persona no quiere ver sale antes de ordenar, como los descartes.
     # Ni en modo ids (manda el listado) ni en «de mis alertas»: ahí ya se avisó.
     if not filters.ids and not filters.de_mis_alertas:
         df = sin_excluidas(df, profile)
-    if filters.para_ti and not filters.ids:
-        df = df[clasificar(df, profile or ScoringProfile()).para_ti]
+    if para_ti:
+        df = df[clasificar(df, para_ti).para_ti]
     if df.empty:
         log.info("analytics_scoring_done", total=0)
-        return ScoringResult(reglas_activas=reglas_activas)
+        return vacio
 
     # Construir contexto inmutable (P10/P90 del universo vivo vía SQL cacheado
     # + señales + settings/perfil). Los percentiles se calculan en Postgres
@@ -769,6 +774,7 @@ def get_scoring(
         total_scored=total,
         signals=_build_signals_health(ctx, profile_status),
         reglas_activas=reglas_activas,
+        terminos_perfil=terminos_perfil,
     )
     log.info("analytics_scoring_done", total=total, devueltas=len(scored))
     return result

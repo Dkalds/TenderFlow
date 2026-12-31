@@ -1,7 +1,7 @@
 """Sub-rutas de la cuenta propia: quién soy, cómo entro y qué clientes MCP tengo.
 
 ``GET /auth/me`` ya da nombre y correo, pero lo pide el marco en cada carga y no
-dice cómo entra la persona. Eso solo lo mira Ajustes, así que va aparte en vez
+dice cómo entra la persona. Eso solo lo mira Mi perfil, así que va aparte en vez
 de engordar la lectura más caliente de la sesión.
 """
 
@@ -30,7 +30,7 @@ router = APIRouter()
 
 
 class MyAccountOut(BaseModel):
-    """Los datos de la cuenta que se enseñan y editan en Ajustes, pestaña Cuenta."""
+    """Los datos de la cuenta que se enseñan y editan en Mi perfil, pestaña Mi cuenta."""
 
     email: str | None = None
     display_name: str | None = None

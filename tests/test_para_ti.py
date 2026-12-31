@@ -107,3 +107,23 @@ def test_el_radar_solo_con_lo_que_es_para_ti() -> None:
         "SAP"
     ]
     assert _radar(None, para_ti=True) == []
+
+
+@pytest.mark.parametrize(
+    ("perfil", "filtros", "terminos"),
+    [
+        pytest.param({"afinidad_keywords": ["sap"], "cpvs": ["72", "48"]}, {}, 3, id="los_cuenta"),
+        pytest.param(None, {}, 0, id="sin_perfil_no_hay_con_que_elegir"),
+        pytest.param(RuntimeError("bd"), {}, None, id="ilegible_no_es_vacio"),
+        pytest.param({"afinidad_keywords": ["sap"]}, {"para_ti": False}, None, id="sin_el_filtro"),
+        pytest.param({"afinidad_keywords": ["sap"]}, {"ids": ["X"]}, None, id="por_ids"),
+    ],
+)
+def test_la_bandeja_vacia_sabe_si_el_perfil_tiene_terminos(
+    perfil: Any, filtros: dict[str, Any], terminos: int | None
+) -> None:
+    leido = {"side_effect": perfil} if isinstance(perfil, Exception) else {"return_value": perfil}
+    with patch("db.repositories.user_profiles.get_user_profile", **leido):
+        for filas in ([], [_fila("OTRA", titulo="Jardines")]):
+            res = _puntuar(filas, organization_id=7, user_id=1, **{"para_ti": True} | filtros)
+            assert res.terminos_perfil == terminos

@@ -694,7 +694,7 @@ def render_digest(
             f'style="{ESTILO_ENLACE}">Gestionar mis reglas</a></p>'
         )
         if any(not b.de_regla for b in bloques):
-            ajustes = _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes")
+            ajustes = _marcar(f"{base_url}/mi-perfil?vista=avisos", marca, "ajustes")
             texto.append(f"Elegir qué avisos recibo: {ajustes}")
             partes_html.append(
                 f'<p><a href="{html.escape(ajustes, quote=True)}" '
@@ -883,10 +883,8 @@ def render_evento(
     texto = [titulo, "", cuerpo]
     if enlace:
         texto.extend(["", enlace])
-    donde = "Ajustes, pestaña Notificaciones"
-    ajustes = (
-        _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes") if base_url else None
-    )
+    donde = "Mi perfil, pestaña Avisos"
+    ajustes = _marcar(f"{base_url}/mi-perfil?vista=avisos", marca, "ajustes") if base_url else None
     texto.extend(["", f"Elige qué avisos recibes en {donde}{f': {ajustes}' if ajustes else ''}."])
     if url_baja:
         texto.append(f"Dejar de recibir este aviso por correo: {url_baja}")

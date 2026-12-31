@@ -104,8 +104,8 @@ class EspecificacionEvento:
             despachador lee ahí la frecuencia de ``in_app`` y ``email``: un aviso
             que el usuario apagó en Ajustes no puede seguir llegando porque el
             despachador mire otra tabla.
-        grupo_ajustes: Epígrafe bajo el que Ajustes pinta el aviso.
-        etiqueta_ajustes: Cómo lo llama Ajustes, desde quien lo recibe.
+        grupo_ajustes: Epígrafe bajo el que lo pintan los Avisos de «Mi perfil».
+        etiqueta_ajustes: Cómo se llama ahí, desde quien lo recibe.
         email_por_defecto: Frecuencia del correo de quien no ha elegido nada.
         webhook_en_ajustes: El canal ``webhook`` también lee ``clave_ajustes``,
             con otra regla porque el destino es de la organización: deja de
@@ -133,7 +133,7 @@ class EspecificacionEvento:
     es_plazo: bool = False
 
 
-# Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
+# Epígrafes de la pestaña Avisos de Mi perfil, en el orden en que se pintan.
 _PERFIL = "Lo nuevo que es para ti"
 _OPORTUNIDADES = "Tus oportunidades"
 _SEGUIDOS = "Expedientes que sigues"

@@ -850,7 +850,7 @@ def borrar_organizacion(
     if _repo.es_personal(organization_id):
         raise OrganizationLifecycleError(
             "La organización personal no se borra: si lo que quieres es irte, "
-            "borra tu cuenta desde Ajustes, en Datos y cuenta."
+            "borra tu cuenta desde Mi perfil, en Mi cuenta."
         )
 
     # Los binarios del bucket, ANTES de borrar la fila: el `ON DELETE CASCADE`
