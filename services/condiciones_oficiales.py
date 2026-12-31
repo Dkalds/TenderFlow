@@ -296,8 +296,13 @@ def plazo_recurso_especial(
     publicada = fecha_del_anuncio(fecha_publicacion, tipos_anuncio)
     if publicada is None:
         return None
+    try:
+        vence = sumar_dias_habiles(publicada, _DIAS_RECURSO)
+    except OverflowError:
+        # Se lee en lote: una fecha en el borde del calendario no corta el resto.
+        return None
     return PlazoRecursoEspecial(
-        vence=sumar_dias_habiles(publicada, _DIAS_RECURSO).isoformat(),
+        vence=vence.isoformat(),
         desde=publicada.isoformat(),
         dias_habiles=_DIAS_RECURSO,
         base_legal=(

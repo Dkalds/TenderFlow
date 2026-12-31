@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 
 from db.database import connect
+from db.repositories import watchlist_rules as repo
 from db.repositories.audit import AuditRepository
+from db.repositories.organizations import OrganizationRepository
 from services.email_digest import token_de_baja
-from services.watchlist_rules import WatchlistRule, comprobar_criterios, create_rule, list_rules
+from services.watchlist_rules import (
+    WatchlistRule,
+    asegurar_alerta_por_defecto,
+    comprobar_criterios,
+    create_rule,
+    list_rules,
+)
+from shared.dto import OrganizationSettings
 from tests.recorridos import exigir
 from tests.usuarios import crear_usuario
 
@@ -68,6 +79,131 @@ def test_update_guarda_la_visibilidad_y_sin_ella_la_conserva(client, auth):
 
 def test_update_inexistente_404(client, auth):
     exigir(client.put(f"{_RUTA}/9999", json={"keyword": "x"}, headers=auth), 404)
+
+
+def _duena_y_tope(client, auth, monkeypatch, tope: int) -> tuple[int, int]:
+    """El tope rebajado, y una regla ya creada: ``(persona, id de la regla)``."""
+    monkeypatch.setattr(repo, "MAX_REGLAS_POR_PERSONA", tope, raising=False)
+    rid = exigir(client.post(_RUTA, json={"keyword": "SAP"}, headers=auth), 201)["id"]
+    with connect() as c:
+        [persona] = c.execute(
+            "SELECT user_id FROM watchlist_rules WHERE id = %s", (rid,)
+        ).fetchone()
+    return int(persona), rid
+
+
+def test_el_tope_de_reglas_es_por_persona_y_suma_sus_organizaciones(client, auth, monkeypatch):
+    persona, rid = _duena_y_tope(client, auth, monkeypatch, 2)
+    otra_org = OrganizationRepository().create_organization("Segunda", persona)["id"]
+    en_la_otra = {"keyword": "SAP", "organization_id": otra_org}
+    exigir(client.post(_RUTA, json=en_la_otra, headers=auth), 201)
+
+    rechazo = exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 409)
+    assert "2 reglas" in rechazo["detail"]
+    # Una pausada ocupa sitio, y el tope no impide editar ni volver a encender lo que ya hay.
+    for activa in (False, True):
+        cambio = {"keyword": "SAP", "active": activa}
+        exigir(client.put(f"{_RUTA}/{rid}", json=cambio, headers=auth))
+        exigir(client.post(_RUTA, json=en_la_otra, headers=auth), 409)
+    # A nadie más le quita sitio.
+    assert create_rule(crear_usuario("otra@example.test"), WatchlistRule(keyword="SAP"))
+
+    exigir(client.delete(f"{_RUTA}/{rid}", headers=auth))
+    exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 201)
+
+
+@pytest.mark.parametrize("cambio", [{"role": "viewer"}, {"status": "suspended"}])
+def test_el_tope_cuenta_las_reglas_que_la_persona_puede_borrar(client, auth, monkeypatch, cambio):
+    persona, _ = _duena_y_tope(client, auth, monkeypatch, 2)
+    organizaciones = OrganizationRepository()
+    equipo = organizaciones.create_organization("Equipo", crear_usuario("jefa@example.test"))["id"]
+    membresia = {"role": "member", "status": "active"}
+    organizaciones.add_membership(equipo, persona, **membresia)
+    create_rule(persona, WatchlistRule(keyword="SAP"), organization_id=equipo)
+    exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 409)
+
+    organizaciones.add_membership(equipo, persona, **membresia | cambio)
+    exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 201)
+
+
+def test_se_evaluan_como_mucho_las_del_tope_y_antes_las_que_cuentan(tmp_db, monkeypatch):
+    """Las que la persona solo puede leer ocupan el sitio que dejen las suyas."""
+    monkeypatch.setattr(repo, "MAX_REGLAS_POR_PERSONA", 2)
+    organizaciones = OrganizationRepository()
+    persona, jefa = (crear_usuario(f"{n}@example.test") for n in ("persona", "jefa"))
+
+    def en_equipo(nombre: str, dueno: int = persona, **regla: Any) -> list[int]:
+        equipo = organizaciones.create_organization(nombre, jefa)["id"]
+        organizaciones.add_membership(equipo, persona, role="member", status="active")
+        ids = [
+            create_rule(dueno, WatchlistRule(keyword=k, **regla), organization_id=equipo)
+            for k in ("SAP", "ERP")
+        ]
+        organizaciones.add_membership(equipo, persona, role="viewer", status="active")
+        return ids
+
+    def evaluadas() -> set[int]:
+        a_evaluar = {int(r["id"]) for r in repo.filas_de_reglas_a_evaluar()}
+        assert a_evaluar == {r["id"] for r in repo.filas_de_reglas_activas()}
+        futuro = dict.fromkeys(("inmediatas", "diarias", "semanales"), "2999-01-01")
+        assert repo.reglas_sin_evaluar(**futuro) == len(a_evaluar)
+        return a_evaluar
+
+    primeras = en_equipo("Primera")
+    en_equipo("Segunda")
+    assert evaluadas() == set(primeras)
+    # Una en pausa no ocupa sitio, y las de otra persona no compiten con estas.
+    en_equipo("Tercera", active=False)
+    ajenas = en_equipo("Cuarta", jefa)
+    assert evaluadas() == {*primeras, *ajenas}
+
+    propia = create_rule(persona, WatchlistRule(keyword="CRM"))
+    assert evaluadas() == {primeras[0], propia, *ajenas}
+    # La alerta por defecto va aparte, también aquí.
+    suya = int(organizaciones.create_organization("Con ámbito", persona)["id"])
+    ambito = OrganizationSettings(tecnologias=["SAP"])
+    por_defecto = asegurar_alerta_por_defecto(suya, persona, ambito)
+    assert por_defecto and evaluadas() == {primeras[0], propia, *ajenas, *por_defecto}
+
+
+def test_por_encima_del_tope_una_pausada_no_se_vuelve_a_encender(client, auth, monkeypatch):
+    """Encender una regla exige que quepa en el tope; editarla en pausa, no."""
+    _, rid = _duena_y_tope(client, auth, monkeypatch, 2)
+    exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 201)
+    pausa = {"keyword": "SAP", "active": False}
+    exigir(client.put(f"{_RUTA}/{rid}", json=pausa, headers=auth))
+
+    monkeypatch.setattr(repo, "MAX_REGLAS_POR_PERSONA", 1)
+    exigir(client.put(f"{_RUTA}/{rid}", json=pausa | {"active": True}, headers=auth), 409)
+    exigir(client.put(f"{_RUTA}/{rid}", json=pausa | {"keyword": "HANA"}, headers=auth))
+
+
+def test_la_alerta_por_defecto_no_gasta_el_tope(client, auth, monkeypatch):
+    persona, _ = _duena_y_tope(client, auth, monkeypatch, 2)
+    org = int(OrganizationRepository().create_organization("Con ámbito", persona)["id"])
+    ambito = OrganizationSettings(tecnologias=["SAP", "ORACLE", "SALESFORCE"])
+    assert len(asegurar_alerta_por_defecto(org, persona, ambito)) == 3
+
+    exigir(client.post(_RUTA, json={"keyword": "ERP"}, headers=auth), 201)
+    exigir(client.post(_RUTA, json={"keyword": "CRM"}, headers=auth), 409)
+
+
+def test_dos_altas_a_la_vez_no_pasan_del_tope(tmp_db, monkeypatch):
+    monkeypatch.setattr(repo, "MAX_REGLAS_POR_PERSONA", 3, raising=False)
+    persona = crear_usuario("prisas@example.test")
+    salida = threading.Barrier(8)
+
+    def alta(n: int) -> bool:
+        salida.wait(timeout=10)
+        try:
+            return bool(create_rule(persona, WatchlistRule(keyword=f"SAP {n}")))
+        except Exception as exc:
+            assert "3 reglas" in str(exc)
+            return False
+
+    with ThreadPoolExecutor(8) as hilos:
+        assert sum(hilos.map(alta, range(8))) == 3
+    assert len(list_rules(persona)) == 3
 
 
 def test_importe_maximo_provincia_y_cierre_van_y_vuelven(client, auth):

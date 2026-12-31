@@ -8,7 +8,7 @@ prórroga mueve la fecha de fin, la renovación se crea una vez y los avisos no 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +19,13 @@ from fastapi.testclient import TestClient
 from db.database import connect
 from db.repositories.cartera import CarteraRepository
 from db.repositories.organizations import OrganizationRepository
+from scheduler.pipeline_pasos_impl import _run_cartera_avisos
 from services.cartera import EVENTO_CARTERA_VENCE, emitir_avisos_de_fin, sincronizar_cartera
 from services.pursuits import create_pursuit
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar
 from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 _GANADA = "LIC-ESCR-GANADA"
@@ -195,6 +198,58 @@ def test_los_avisos_no_se_repiten(equipo: _Equipo) -> None:
     (evento,) = get_events("contrato_cartera", fila["id"], event_type=EVENTO_CARTERA_VENCE)
     assert evento["payload"]["meses"] == 3
     assert evento["payload"]["destinatarios"] == [equipo.owner]
+
+
+@pytest.mark.parametrize(
+    "duracion",
+    [
+        {"duracion_valor": 9_000.0, "duracion_unidad": "ANN", "fecha_inicio": "2025-03-01"},
+        {"duracion_valor": 48.0, "duracion_unidad": "MON", "fecha_inicio": "9999-01-01"},
+    ],
+    ids=["duracion-imposible", "inicio-en-el-borde"],
+)
+def test_una_duracion_imposible_no_deja_sin_avisos_a_las_demas_organizaciones(
+    equipo: _Equipo, duracion: dict[str, Any]
+) -> None:
+    _, otra = equipo.entrar("otra-cartera@example.test")
+    fin = (hoy_peninsular() + timedelta(days=25)).isoformat()
+    for organizacion, licitacion, campos in (
+        (equipo.organizacion, _GANADA, duracion),
+        (otra, _AJENA, {"fecha_fin": fin}),
+    ):
+        sembrar_licitacion(licitacion, "Contrato", **campos)
+        insertar(
+            "pursuits",
+            organization_id=organizacion,
+            licitacion_id=licitacion,
+            responsible_user_id=equipo.owner,
+            status="won",
+            created_at="2025-01-01",
+            updated_at="2025-01-01",
+            version=1,
+        )
+
+    assert _run_cartera_avisos() == "ok"
+
+    with connect() as conn:
+        avisadas = conn.execute(
+            "SELECT organization_id FROM domain_events WHERE event_type = %s",
+            (EVENTO_CARTERA_VENCE,),
+        ).fetchall()
+    assert [int(f[0]) for f in avisadas] == [otra]
+    # El contrato sin fecha calculable entra igual, sin fecha de fin.
+    [fila] = CarteraRepository().list_for_organization(equipo.organizacion)
+    assert _fin(dict(fila)) == (None, None)
+
+
+def test_un_fin_publicado_en_el_borde_del_calendario_no_rompe_la_cartera(equipo: _Equipo) -> None:
+    assert _fin(equipo.ganar(fecha_fin="0001-01-01")) == ("0001-01-01", "publicada")
+
+    respuesta = equipo.pedir("GET", "cartera")
+
+    assert respuesta.status_code == 200, respuesta.text
+    [contrato] = respuesta.json()
+    assert contrato["relicitacion_desde"] is None
 
 
 def test_la_fecha_puesta_a_mano_da_ventana_y_sobrevive_a_la_resincronizacion(

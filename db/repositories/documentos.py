@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, NotRequired, TypedDict
@@ -161,6 +161,50 @@ _DEMANDA_SQL: Final = (
     f"OR (l.fecha_limite_ts IS NULL AND {iso_guard('l.fecha_limite')} "
     "AND l.fecha_limite >= to_char(current_date, 'YYYY-MM-DD'))) THEN 4 ELSE 5 END"
 )
+
+#: Qué expedientes abiertos busca con sus reglas cada organización (``None``, una regla
+#: sin organización): ``services.watchlist_rules.abiertas_por_organizacion``.
+CasanRegla = Mapping[str, Collection[int | None]]
+
+
+#: Detrás de ``WITH cola AS (…),``: los primeros ``LIMIT`` de la cola, sin que una
+#: organización llene el lote. La cola trae ``licitacion_id``, ``demanda`` y ``puesto``, el
+#: orden sin reparto y sin empates. En los niveles que dependen de alguien sale lo primero
+#: de cada organización, luego lo segundo de cada una, y así; lo que quieren varias, en el
+#: mejor de sus turnos. Favorito y regla comparten nivel. En el resto solo cuenta
+#: ``puesto``. ``salida`` numera el resultado. Los parámetros, los de
+#: :func:`parametros_de_turnos`, van detrás de los de la cola.
+POR_TURNOS_SQL: Final = (
+    "interes AS ("
+    "  SELECT licitacion_id, organization_id, min(demanda) AS demanda, "
+    "         CASE WHEN demanda = 2 THEN 1 ELSE demanda END AS nivel "
+    "  FROM (SELECT licitacion_id, organization_id, "
+    "               CASE WHEN status = 'preparing' THEN -1 ELSE 0 END AS demanda "
+    "        FROM pursuits WHERE status NOT IN ('won', 'lost', 'withdrawn') "
+    "        UNION ALL SELECT id_externo, organization_id, 1 FROM watchlist_items "
+    "        UNION ALL SELECT r.licitacion_id, r.organization_id, 2 "
+    "        FROM unnest(%s::text[], %s::int[]) AS r(licitacion_id, organization_id)) todo "
+    "  GROUP BY 1, 2, 4"
+    "), turnos AS ("
+    "  SELECT puesto, min(turno) AS turno FROM ("
+    "    SELECT q.puesto, row_number() OVER ("
+    "      PARTITION BY i.nivel, i.organization_id ORDER BY i.demanda, q.puesto) AS turno "
+    "    FROM cola q JOIN interes i ON i.licitacion_id = q.licitacion_id "
+    "      AND i.nivel = CASE WHEN q.demanda = 2 THEN 1 ELSE q.demanda END) t "
+    "  GROUP BY puesto"
+    ") SELECT cola.*, row_number() OVER ("
+    "    ORDER BY CASE WHEN demanda = 2 THEN 1 ELSE demanda END, turno, puesto) AS salida "
+    "  FROM cola LEFT JOIN turnos USING (puesto) ORDER BY salida LIMIT %s"
+)
+
+
+def parametros_de_turnos(
+    casan_regla: CasanRegla, limit: int
+) -> tuple[list[str], list[int | None], int]:
+    """Los parámetros que añade :data:`POR_TURNOS_SQL`."""
+    pares = [(lic, org) for lic, orgs in casan_regla.items() for org in orgs]
+    return [lic for lic, _ in pares], [org for _, org in pares], limit
+
 
 #: Nivel de :data:`_DEMANDA_SQL` de lo que ya no está en juego. Sin vector: el
 #: índice tiene que caber en memoria (v236) y ese pliego se encuentra por texto.
@@ -1136,15 +1180,16 @@ class DocumentosRepository:
         return len(ids)
 
     def list_pendientes(
-        self, limit: int = 100, *, casan_regla: Sequence[str] = ()
+        self, limit: int = 100, *, casan_regla: CasanRegla | None = None
     ) -> list[DocumentoPendiente]:
         """Documentos con ``status='pending'``, priorizados por relevancia.
 
         El backlog (155.000 documentos el 2026-11-09, 89.000 de ellos
         ``additional``) se drena por lotes diarios pequeños frente al feed
         PLACSP diario, así que el orden decide qué se procesa primero:
-        0. En preparación, otras oportunidades abiertas, favoritos, coincidencias
-           de alertas activas y demás expedientes abiertos con plazo.
+        0. En preparación, otras oportunidades abiertas, favoritos y coincidencias
+           de alertas activas, por turnos de organización (:data:`POR_TURNOS_SQL`),
+           y demás expedientes abiertos con plazo.
         1. PCAP y PPT (``legal``, ``technical``) antes que los anexos
            (``additional``): son lo que se lee, se busca y alimenta la ficha.
            El anuncio TED es ``additional`` sin ser un anexo
@@ -1175,6 +1220,27 @@ class DocumentosRepository:
         solo se descargan cuando alguien las pide por su tipo, no en la pasada
         nocturna (spec de las puntuaciones del acta, §3.3).
         """
+        casan_regla = casan_regla or {}
+        cola = (
+            "SELECT id, licitacion_id, demanda, row_number() OVER (ORDER BY demanda, "
+            "  pliego DESC, tecnologia DESC, ml DESC, created_at DESC, id DESC) AS puesto "
+            "FROM (SELECT d.id, d.licitacion_id, d.created_at, "
+            # PCAP y PPT antes que anexos: con un lote por noche, el
+            # 2026-11-09 esperaban 66.000 detrás de una cola que los
+            # mezclaba con 89.000 `additional` por fecha de alta.
+            "  (d.tipo IN ('legal', 'technical') "
+            "   OR starts_with(coalesce(d.source_hash, ''), %s)) AS pliego, "
+            "  (l.tecnologia IS NOT NULL AND l.tecnologia != '') AS tecnologia, "
+            "  (l.ml_tecnologias IS NOT NULL AND l.ml_tecnologias != '') AS ml, "
+            f"  {_DEMANDA_SQL} AS demanda "
+            "  FROM documentos d "
+            "  JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+            "  WHERE d.status = 'pending' "
+            # Las actas no se descargan en la pasada nocturna (spec §3.3), ni
+            # lo que la fuente ya retiró.
+            "  AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+            f"  AND NOT {_sin_publicar_sql()}) candidatos"
+        )
         with connect_read() as c:
             cur = c.execute(
                 # ``blob_key``/``source_hash`` viajan con la fila porque el
@@ -1183,29 +1249,13 @@ class DocumentosRepository:
                 # una consulta extra por documento multiplicaría por dos los
                 # viajes del lote.
                 "SELECT d.id, d.licitacion_id, d.tipo, d.uri, d.filename, "
-                "d.content_type, d.size_bytes, d.source_hash, d.blob_key, "
-                f"{_DEMANDA_SQL} AS demanda "
-                "FROM documentos d "
-                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.status = 'pending' "
-                # Las actas no se descargan en la pasada nocturna (spec §3.3), ni
-                # lo que la fuente ya retiró.
-                "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
-                f"AND NOT {_sin_publicar_sql()} "
-                "ORDER BY demanda, "
-                # PCAP y PPT antes que anexos: con un lote por noche, el
-                # 2026-11-09 esperaban 66.000 detrás de una cola que los
-                # mezclaba con 89.000 `additional` por fecha de alta.
-                "(d.tipo IN ('legal', 'technical') "
-                " OR starts_with(coalesce(d.source_hash, ''), %s)) DESC, "
-                "(l.tecnologia IS NOT NULL AND l.tecnologia != '') DESC, "
-                "(l.ml_tecnologias IS NOT NULL AND l.ml_tecnologias != '') DESC, "
-                "d.created_at DESC, d.id DESC "
-                "LIMIT %s",
+                "d.content_type, d.size_bytes, d.source_hash, d.blob_key, lote.demanda "
+                f"FROM (WITH cola AS ({cola}), {POR_TURNOS_SQL}) lote "
+                "JOIN documentos d ON d.id = lote.id ORDER BY lote.salida",
                 (
-                    list(casan_regla),
                     PREFIJO_HASH_ANUNCIO_TED,
-                    max(1, min(int(limit), 10_000)),
+                    list(casan_regla),
+                    *parametros_de_turnos(casan_regla, max(1, min(int(limit), 10_000))),
                 ),
             )
             rows = rows_to_dicts(cur)
@@ -2154,7 +2204,7 @@ class DocumentosRepository:
     # ── documento_chunks (F8: chunking + embeddings) ────────────────────
 
     def list_extracted_without_chunks(
-        self, limit: int = 50, *, casan_regla: Sequence[str] = ()
+        self, limit: int = 50, *, casan_regla: CasanRegla | None = None
     ) -> list[DocumentoPorTrocear]:
         """Documentos con texto extraído que aún no tienen chunks generados.
 
@@ -2165,8 +2215,8 @@ class DocumentosRepository:
         (`NOT EXISTS`): un documento ya chunkeado nunca vuelve a aparecer
         aquí, así que el job nunca reprocesa trabajo ya hecho.
 
-        Primero lo que alguien mira o puede ofertar (:data:`_DEMANDA_SQL`) y,
-        dentro, lo más reciente. Hasta el 2026-12-25 salía por antigüedad, con
+        Primero lo que alguien mira o puede ofertar (:data:`_DEMANDA_SQL`, por
+        turnos de organización) y, dentro, lo más reciente. Hasta el 2026-12-25 salía por antigüedad, con
         más entradas que salidas: nada descargado desde el 28 de septiembre
         llegó a tener chunks.
 
@@ -2176,7 +2226,7 @@ class DocumentosRepository:
         return self._por_trocear(
             "NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)",
             limit,
-            casan_regla,
+            casan_regla or {},
         )
 
     def list_chunks_sin_vector(self, limit: int = 50) -> list[DocumentoPorTrocear]:
@@ -2195,23 +2245,30 @@ class DocumentosRepository:
         )
 
     def _por_trocear(
-        self, condicion: str, limit: int, casan_regla: Sequence[str] | None = None
+        self, condicion: str, limit: int, casan_regla: CasanRegla | None = None
     ) -> list[DocumentoPorTrocear]:
         """Pliegos extraídos que cumplen *condicion* (SQL constante de esta clase).
 
         Sin ``casan_regla`` es la cola del vector, que deja fuera el histórico.
         """
         en_juego = "" if casan_regla is not None else f"WHERE demanda < {_FUERA_DE_JUEGO} "
+        cola = (
+            "SELECT id, licitacion_id, demanda, "
+            "  row_number() OVER (ORDER BY demanda, updated_at DESC, id DESC) AS puesto FROM ("
+            f"SELECT d.id, d.licitacion_id, d.updated_at, {_DEMANDA_SQL} AS demanda "
+            "FROM documentos d "
+            "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+            "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+            f"AND {condicion}) candidatos {en_juego}"
+        )
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id, licitacion_id, demanda FROM ("
-                f"SELECT d.id, d.licitacion_id, d.updated_at, {_DEMANDA_SQL} AS demanda "
-                "FROM documentos d "
-                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
-                f"AND {condicion}) cola {en_juego}"
-                "ORDER BY demanda, updated_at DESC, id DESC LIMIT %s",
-                (list(casan_regla or ()), max(1, min(int(limit), 10_000))),
+                "SELECT id, licitacion_id, demanda "
+                f"FROM (WITH cola AS ({cola}), {POR_TURNOS_SQL}) lote ORDER BY salida",
+                (
+                    list(casan_regla or {}),
+                    *parametros_de_turnos(casan_regla or {}, max(1, min(int(limit), 10_000))),
+                ),
             )
             rows = rows_to_dicts(cur)
             fase = "troceado" if casan_regla is not None else "vector"

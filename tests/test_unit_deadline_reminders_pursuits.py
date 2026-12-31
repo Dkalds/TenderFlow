@@ -128,6 +128,7 @@ def test_accion_para_hoy_solo_dispara_la_ventana_hoy(outbox: Any) -> None:
     [escrito] = _pursuits(outbox, next_action="Llamar al órgano", next_action_due=_en(0))
     assert escrito["aviso"] == _aviso("accion_0", 0)
     assert "hoy" in escrito["aviso_titulo"] and escrito["titulo"] == "Llamar al órgano"
+    assert escrito["vence"] == _en(0)
 
 
 def test_dos_lotes_no_se_pisan_y_no_se_avisa_tras_el_cierre(
@@ -170,6 +171,7 @@ def test_de_madrugada_el_dia_es_el_peninsular(outbox: Any, reloj: Callable[[str]
     escritos = _pursuits(
         outbox, fecha_limite="2026-07-17", next_action="Llamar", next_action_due="2026-07-15"
     )
+    assert [e["vence"] for e in escritos] == ["2026-07-17", "2026-07-15"]
     por_aviso = {e["aviso"]: e["aviso_titulo"] for e in escritos}
     assert por_aviso["deadline_7:2026-07-17:o7"] == "Plazo de presentación en 2 días"
     assert por_aviso["accion_0:2026-07-15:o7"] == "Próxima acción hoy"
@@ -191,6 +193,30 @@ def test_sin_destinatario_o_sin_fecha_util_no_hay_aviso(
     assert _pursuits(outbox, **campos) == []
 
 
+@pytest.mark.parametrize(
+    "ilegible",
+    [
+        pytest.param({"fecha_limite": "9999-12-31T23:30:00+00:00"}, id="plazo-en-el-borde"),
+        # Lo que no se sepa preparar por cualquier otro motivo tampoco.
+        pytest.param({"organization_id": "no-es-un-id"}, id="fila-sin-preparar"),
+    ],
+)
+def test_una_oportunidad_ilegible_no_tapa_a_las_demas(
+    outbox: Any, ilegible: dict[str, Any]
+) -> None:
+    [escrito] = _pursuits(
+        outbox, {"pursuit_id": 1} | ilegible, {"pursuit_id": 2, "fecha_limite": _en(1)}
+    )
+    assert escrito["aviso"] == _aviso("deadline_1", 1)
+
+
+def test_un_plazo_en_el_borde_del_calendario_no_tapa_los_otros_del_usuario(outbox: Any) -> None:
+    [escrito] = _favoritos(
+        outbox, [(1, "A", 7)], fecha_limite="9999-12-31T23:30:00+00:00", fecha_fin=_en(1)
+    )
+    assert escrito["aviso"] == _aviso("renovacion_1", 1)
+
+
 def test_lo_ya_emitido_no_se_vuelve_a_emitir(outbox: Any) -> None:
     outbox.ya.side_effect = lambda _tipo, _agregado, claves: set(claves)
     assert _pursuits(outbox, fecha_limite=_en(1)) == []
@@ -210,7 +236,9 @@ def test_plazo_de_recurso_con_indicios_avisa_solo_en_la_ventana_mas_cercana(
     escritos = _pursuits(outbox, fecha_limite=_en(limite))
     deadlines = [_aviso(v, limite) for v in ventanas]
     assert _avisos(escritos) == [*deadlines, _aviso("recurso_1", 1)]
-    assert all(_en(1) in e["detalle"] for e in escritos if e["aviso"].startswith("recurso_"))
+    [recurso] = [e for e in escritos if e["aviso"].startswith("recurso_")]
+    assert _en(1) in recurso["detalle"]
+    assert recurso["vence"] == _en(1)
 
 
 @pytest.mark.parametrize(
@@ -366,6 +394,8 @@ def test_el_recordatorio_del_radar_nombra_al_seguidor_por_id(
     ((tipo, clave, payload, organization_id),) = emitir.call_args.args[0]
     assert (tipo, organization_id) == ("plazo.recordatorio", 7)
     assert clave == "radar_recordatorio:2026-11-22T08:00:00+00:00:o7:EXP-1:5:7"
+    # Sale cuando el aplazamiento ya terminó, y tarde sigue sirviendo.
+    assert payload["vence"] is None
     assert payload["seguidores"] == [{"user_id": 5, "organization_id": 7}]
 
 

@@ -27,6 +27,21 @@ FUENTE_LEGADO = "human"
 FUENTES_HUMANAS: tuple[str, ...] = (FUENTE_LEGADO, FUENTE_REVISION_TI)
 
 
+#: Reportes de dato que una persona puede tener abiertos a la vez: la mitad de lo que
+#: cabe en una pasada de ``reportes_dato``, que los va cerrando.
+MAX_REPORTES_ABIERTOS = 25
+
+
+class TopeDeReportesAlcanzado(Exception):
+    """La persona ya tiene abiertos los reportes que caben."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            f"Tienes {MAX_REPORTES_ABIERTOS} reportes sin resolver, que es el máximo. "
+            "Podrás enviar más cuando se contrasten."
+        )
+
+
 class EstadisticasFeedback(TypedDict):
     """Conteos de ``ml_feedback``; los ``SUM`` son ``NULL`` con la tabla vacía."""
 
@@ -112,7 +127,6 @@ class FeedbackRepository:
         model_version: int | None = None,
         user_id: int | None = None,
         source: str = "human",
-        reporte_huella: str | None = None,
     ) -> str:
         """Inserta feedback y devuelve el timestamp de creación.
 
@@ -137,8 +151,8 @@ class FeedbackRepository:
             c.execute(
                 "INSERT INTO ml_feedback "
                 "(expediente, relevante, nota, tecnologia, tecnologias_secundarias, "
-                "model_version, user_id, source, created_at, reporte_huella) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "model_version, user_id, source, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     expediente,
                     1 if relevante else 0,
@@ -149,8 +163,69 @@ class FeedbackRepository:
                     user_id,
                     source,
                     now,
-                    reporte_huella,
                 ),
+            )
+        return now
+
+    def insertar_reporte(
+        self,
+        *,
+        expediente: str,
+        prefijo: str,
+        tipo: str,
+        nota: str,
+        user_id: int | None,
+        huella: str | None,
+    ) -> str:
+        """Guarda un reporte de dato y devuelve cuándo se creó.
+
+        Si esa persona ya tiene abierto el mismo, devuelve aquel y le añade el
+        comentario nuevo; si el dato cambió desde entonces, pasa a ser un reporte de lo
+        que hay ahora. Salvo el de duplicado: lo que cambia ahí es nuestra decisión sobre
+        él. Los que envía una clave sin persona no se juntan: pueden ser de gente
+        distinta. Lanza :class:`TopeDeReportesAlcanzado` si no caben más.
+        """
+        source = f"{prefijo}{tipo}"
+        now = now_utc_iso()
+        with connect() as c:
+            # Dura lo que la transacción: dos altas a la vez no se ven al contar.
+            c.execute(
+                "SELECT pg_advisory_xact_lock(hashtext('tope_reportes:' || %s))",
+                (str(user_id),),
+            )
+            if user_id is not None:
+                abierto = c.execute(
+                    "UPDATE ml_feedback SET nota = CASE WHEN position(%s IN nota) > 0 THEN nota "
+                    "  ELSE left(concat_ws(E'\\n', NULLIF(nota, ''), %s::text), 2000) END "
+                    "WHERE user_id = %s AND expediente = %s AND source = %s "
+                    "  AND reporte_estado IS NULL RETURNING created_at",
+                    (nota, nota, user_id, expediente, source),
+                ).fetchone()
+                if abierto is not None and tipo != "duplicado":
+                    renovado = c.execute(
+                        "UPDATE ml_feedback "
+                        "SET created_at = %s, reporte_huella = %s, reporte_intentos = 0 "
+                        "WHERE user_id = %s AND expediente = %s AND source = %s "
+                        "  AND reporte_estado IS NULL AND reporte_huella IS DISTINCT FROM %s "
+                        "RETURNING created_at",
+                        (now, huella, user_id, expediente, source, huella),
+                    ).fetchone()
+                    abierto = renovado or abierto
+                if abierto is not None:
+                    return str(abierto[0])
+            fila = c.execute(
+                "SELECT COUNT(*) FROM ml_feedback "
+                "WHERE (user_id = %s OR (%s::int IS NULL AND user_id IS NULL)) "
+                "  AND source LIKE %s AND reporte_estado IS NULL",
+                (user_id, user_id, f"{prefijo}%"),
+            ).fetchone()
+            if fila and int(fila[0]) >= MAX_REPORTES_ABIERTOS:
+                raise TopeDeReportesAlcanzado
+            c.execute(
+                "INSERT INTO ml_feedback "
+                "(expediente, relevante, nota, user_id, source, created_at, reporte_huella) "
+                "VALUES (%s, 0, %s, %s, %s, %s, %s)",
+                (expediente, nota, user_id, source, now, huella),
             )
         return now
 
@@ -328,7 +403,8 @@ class FeedbackRepository:
             return typed_rows(ReporteDato, rows_to_dicts(cur))
 
     def reportes_por_contrastar(self, *, prefijo: str, limit: int) -> list[ReporteAbierto]:
-        """Los reportes abiertos, primero los que menos se han intentado."""
+        """Los reportes abiertos, por turnos de persona; de cada una, primero los que
+        menos se han intentado. Los de claves sin persona comparten turno."""
         with connect_read() as c:
             cur = c.execute(
                 "SELECT f.id, f.expediente, substr(f.source, %s) AS tipo, f.created_at, "
@@ -336,7 +412,9 @@ class FeedbackRepository:
                 "       l.titulo "
                 "FROM ml_feedback f LEFT JOIN licitaciones l ON l.id_externo = f.expediente "
                 "WHERE f.source LIKE %s AND f.reporte_estado IS NULL "
-                "ORDER BY f.reporte_intentos, f.created_at, f.id LIMIT %s",
+                "ORDER BY row_number() OVER ("
+                "  PARTITION BY f.user_id ORDER BY f.reporte_intentos, f.created_at, f.id"
+                "), f.reporte_intentos, f.created_at, f.id LIMIT %s",
                 (len(prefijo) + 1, f"{prefijo}%", limit),
             )
             return typed_rows(ReporteAbierto, rows_to_dicts(cur))
@@ -374,22 +452,33 @@ class FeedbackRepository:
                 (huella, reporte_id),
             )
 
-    def anotar_intento(self, reporte_id: int) -> None:
-        """Se intentó contrastar y la fuente aún no dice nada."""
+    def anotar_intento(self, reporte_id: int, *, creado_en: str) -> None:
+        """Se intentó contrastar y la fuente aún no dice nada.
+
+        ``creado_en`` es el del reporte leído, como en :meth:`cerrar_reporte`.
+        """
         with connect() as c:
             c.execute(
-                "UPDATE ml_feedback SET reporte_intentos = reporte_intentos + 1 WHERE id = %s",
-                (reporte_id,),
+                "UPDATE ml_feedback SET reporte_intentos = reporte_intentos + 1 "
+                "WHERE id = %s AND created_at = %s",
+                (reporte_id, creado_en),
             )
 
     def cerrar_reporte(
-        self, reporte_id: int, *, prefijo: str, estado: str, resuelto_por: str
+        self,
+        reporte_id: int,
+        *,
+        prefijo: str,
+        estado: str,
+        resuelto_por: str,
+        creado_en: str | None = None,
     ) -> ReporteAbierto | None:
         """Cierra un reporte y lo devuelve, o ``None`` si no se podía.
 
         Una regla (``resuelto_por='auto:…'``) solo cierra lo que está abierto;
         una persona, además, cambia lo que cerró una regla. Lo que decidió otra
-        persona no se reabre.
+        persona no se reabre. Con ``creado_en``, solo si sigue siendo el reporte que
+        se leyó: repetirlo sobre otro dato lo renueva (:meth:`insertar_reporte`).
         """
         cambiable = "f.reporte_estado IS NULL"
         if not resuelto_por.startswith(PREFIJO_AUTO):
@@ -399,6 +488,7 @@ class FeedbackRepository:
                 "UPDATE ml_feedback f SET reporte_estado = %s, reporte_resuelto_por = %s, "
                 " reporte_resuelto_en = %s "
                 f"WHERE f.id = %s AND f.source LIKE %s AND {cambiable} "
+                "  AND f.created_at = COALESCE(%s, f.created_at) "
                 "RETURNING f.id, f.expediente, substr(f.source, %s) AS tipo, f.created_at, "
                 " f.user_id, f.reporte_intentos AS intentos, f.reporte_huella AS huella, "
                 " (SELECT l.titulo FROM licitaciones l WHERE l.id_externo = f.expediente) "
@@ -409,6 +499,7 @@ class FeedbackRepository:
                     now_utc_iso(),
                     reporte_id,
                     f"{prefijo}%",
+                    creado_en,
                     len(prefijo) + 1,
                 ),
             )

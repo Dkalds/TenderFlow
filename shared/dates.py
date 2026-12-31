@@ -87,7 +87,7 @@ def to_iso_datetime(raw_date: str | None, raw_time: str | None = None) -> str | 
 
     Si falta ``raw_time`` o no es parseable, devuelve solo la fecha (mismo
     comportamiento que ``to_iso_date``) en vez de asumir una hora que la
-    fuente no publicó.
+    fuente no publicó. También si en UTC se sale del calendario.
     """
     date_part = to_iso_date(raw_date)
     if not date_part:
@@ -102,7 +102,7 @@ def to_iso_datetime(raw_date: str | None, raw_time: str | None = None) -> str | 
         else:
             dt = datetime.fromisoformat(f"{date_part}T{time_part}").replace(tzinfo=_MADRID_TZ)
             dt = dt.astimezone(UTC)
-    except ValueError:
+    except (ValueError, OverflowError):
         _log.debug("tender_deadline_time_unparseable", raw_date=raw_date, raw_time=raw_time)
         return date_part
     return dt.isoformat()
@@ -124,20 +124,36 @@ def instante_utc(valor: object) -> datetime | None:
             return None
     else:
         return None
-    return momento.replace(tzinfo=UTC) if momento.tzinfo is None else momento.astimezone(UTC)
+    if momento.tzinfo is None:
+        return momento.replace(tzinfo=UTC)
+    try:
+        return momento.astimezone(UTC)
+    except OverflowError:
+        return None
 
 
 def instante_de_plazo(valor: object) -> datetime | None:
-    """Solo horas con zona explícita. Una fecha que pasó por un DTO puede traer 00:00 sin zona."""
+    """Solo horas con zona explícita. Una fecha que pasó por un DTO puede traer 00:00 sin zona.
+
+    ``None`` si en UTC o en la península se sale del calendario: queda el día,
+    y quien recibe un instante puede pasarlo a la hora peninsular sin mirar más.
+    """
     if isinstance(valor, datetime):
-        return valor.astimezone(UTC) if valor.tzinfo is not None else None
-    if not isinstance(valor, str) or len(valor.strip()) <= 10:
+        momento = valor
+    elif isinstance(valor, str) and len(valor.strip()) > 10:
+        try:
+            momento = datetime.fromisoformat(valor.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if momento.tzinfo is None:
         return None
     try:
-        momento = datetime.fromisoformat(valor.strip())
-    except ValueError:
+        momento.astimezone(_MADRID_TZ)
+        return momento.astimezone(UTC)
+    except OverflowError:
         return None
-    return momento.astimezone(UTC) if momento.tzinfo is not None else None
 
 
 class PlazoPresentacion(NamedTuple):
@@ -187,7 +203,10 @@ def hora_local_de_plazo(valor: object) -> str | None:
         return None
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=UTC)
-    local = momento.astimezone(_MADRID_TZ)
+    try:
+        local = momento.astimezone(_MADRID_TZ)
+    except OverflowError:
+        return None
     if local.date().isoformat() != texto[:10]:
         return None
     return local.strftime("%H:%M")

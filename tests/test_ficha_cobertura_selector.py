@@ -18,9 +18,11 @@ from db.database import DocumentoReferencia, connect
 from db.repositories.documentos import DocumentosRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from scheduler.jobs import documentos_embeddings
 from services import watchlist_rules
 from services.watchlist_rules import (
     WatchlistRule,
+    abiertas_por_organizacion,
     create_rule,
     ids_abiertas_que_casan,
     reglas_activas,
@@ -65,12 +67,21 @@ def _sembrar(
     repo.mark_extracted(int(doc["id"]), texto="pliego", sha256=id_externo, pages=["pliego"])
 
 
-def _favorito(id_externo: str) -> None:
+def _favorito(id_externo: str, organization_id: int | None = None) -> None:
     with connect() as c:
         c.execute(
             "INSERT INTO watchlist_items (user_key, user_id, id_externo, organization_id) "
-            "VALUES ('alguien', NULL, %s, NULL)",
-            (id_externo,),
+            "VALUES ('alguien', NULL, %s, %s)",
+            (id_externo, organization_id),
+        )
+
+
+def _oportunidad(id_externo: str, organization_id: int) -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO pursuits (organization_id, licitacion_id, status) "
+            "VALUES (%s, %s, 'qualifying')",
+            (organization_id, id_externo),
         )
 
 
@@ -124,7 +135,7 @@ def test_las_tres_colas_priorizan_antes_de_limitar(tmp_db):
                 (org, lic, estado),
             )
 
-    reglas = ["X-REGLA"]
+    reglas = {"X-REGLA": {org}}
     for n in (1, 3, 4, 5):
         pendientes = docs.list_pendientes(n, casan_regla=reglas)
         assert [d["licitacion_id"] for d in pendientes] == orden[:n]
@@ -137,6 +148,51 @@ def test_las_tres_colas_priorizan_antes_de_limitar(tmp_db):
     # Pasado ese puesto, lo cerrado no hace crecer el lote.
     assert _pendientes(casan_regla=reglas, max_cerradas=4) == orden[:4]
     assert _pendientes(casan_regla=reglas, max_cerradas=5) == orden
+
+
+@pytest.mark.parametrize("volumen", ["regla_amplia", "favoritos", "oportunidades"])
+def test_el_volumen_de_una_organizacion_no_saca_del_lote_a_las_demas(tmp_db, volumen):
+    """Lo que buscan las dos sale una vez, en el turno de quien lo tiene más arriba."""
+    una, org_una = crear_usuario_con_organizacion("una@example.test")
+    otra, org_otra = crear_usuario_con_organizacion("otra@example.test")
+    docs = DocumentosRepository()
+    # Con el orden de siempre es el último en las tres colas: el más antiguo y el de id mayor.
+    lics = ["Z-BACKUP", *(f"MUCHAS-{n}" for n in range(5))]
+    for lic in lics:
+        _sembrar(lic, titulo="Servicio de backup" if lic == "Z-BACKUP" else "Contrato")
+        docs.upsert_meta(
+            lic, [DocumentoReferencia(tipo="technical", uri=f"https://example.test/{lic}-ppt.pdf")]
+        )
+    if volumen == "regla_amplia":
+        create_rule(una, WatchlistRule(), organization_id=org_una)
+    for lic in lics[1:]:
+        if volumen == "favoritos":
+            _favorito(lic, org_una)
+        elif volumen == "oportunidades":
+            _oportunidad(lic, org_una)
+    if volumen == "oportunidades":
+        _oportunidad("Z-BACKUP", org_otra)
+    else:
+        create_rule(otra, WatchlistRule(keyword="backup"), organization_id=org_otra)
+
+    casan = documentos_embeddings._abiertas_que_casan_reglas()
+    colas = [
+        [d["licitacion_id"] for d in docs.list_pendientes(limite, casan_regla=casan)]
+        for limite in (2, 50)
+    ]
+    colas += [
+        [d["licitacion_id"] for d in docs.list_extracted_without_chunks(limite, casan_regla=casan)]
+        for limite in (2, 50)
+    ]
+    colas += [
+        TenderFactSheetsRepository().list_pending_licitaciones(
+            extraction_version=_VIGENTE, limit=limite, casan_regla=casan
+        )
+        for limite in (2, 50)
+    ]
+    for lote, entera in zip(colas[::2], colas[1::2], strict=True):
+        assert "Z-BACKUP" in lote
+        assert sorted(entera) == sorted(lics)
 
 
 class TestReglasDeVigilancia:
@@ -195,7 +251,7 @@ class TestReglasDeVigilancia:
             ids_abiertas_que_casan(reglas, estricta=True)
 
     def test_lo_que_casa_va_tras_el_favorito_y_antes_del_resto(self, corpus):
-        pendientes = _pendientes(casan_regla=["PRI-REGLA"])
+        pendientes = _pendientes(casan_regla={"PRI-REGLA": {None}})
 
         assert pendientes[:2] == ["PRI-FAVORITA", "PRI-REGLA"]
         assert set(pendientes[2:]) == {"PRI-OTRA", "PRI-CERRADA", "PRI-VENCIDA"}
@@ -218,6 +274,16 @@ class TestReglasDeVigilancia:
 
         assert [r.keyword for r in reglas_activas()] == ["backup"]
         assert ids_abiertas_que_casan() == ["PRI-REGLA"]
+
+    def test_lo_que_casa_dice_de_que_organizaciones_son_las_reglas(self, corpus):
+        """La misma regla en dos organizaciones es de las dos, aunque se evalúe una vez."""
+        reglas = [
+            WatchlistRule(keyword="backup", organization_id=1),
+            WatchlistRule(keyword="backup", organization_id=2),
+            WatchlistRule(keyword="mobiliario"),
+        ]
+
+        assert abiertas_por_organizacion(reglas) == {"PRI-REGLA": {1, 2}, "PRI-OTRA": {None}}
 
 
 class TestEncajeTecnologico:

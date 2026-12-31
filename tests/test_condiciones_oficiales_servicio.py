@@ -375,6 +375,7 @@ def test_servicios_por_encima_de_100_000_tienen_plazo_aunque_el_tipo_venga_en_ca
         pytest.param(None, 900_000.0, "2026-03-27", "ES30", _ANUNCIOS, id="sin-tipo"),
         pytest.param("2", None, "2026-03-27", "ES30", _ANUNCIOS, id="sin-valor-estimado"),
         pytest.param("2", 900_000.0, "no-es-fecha", "ES30", _ANUNCIOS, id="fecha-ilegible"),
+        pytest.param("2", 900_000.0, "9999-12-31", "ES30", _ANUNCIOS, id="fuera-del-calendario"),
         pytest.param("2", 900_000.0, "2026-03-27", "ES220", _ANUNCIOS, id="navarra"),
         # La fecha guardada sería la del anuncio previo, meses antes.
         pytest.param(

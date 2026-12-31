@@ -38,11 +38,11 @@ class _Outbox:
         self.reclamos: set[tuple[int, str]] = set()
         self.completados: set[tuple[int, str]] = set()
 
-    def pending_events(self, limit: int, *, tras_id: int = 0) -> list[dict[str, Any]]:
+    def pending_events(self, limit: int, *, salvo: Collection[int] = ()) -> list[dict[str, Any]]:
         return [
             dict(self.eventos[i])
             for i in sorted(self.eventos)
-            if i > tras_id and i not in self.despachados
+            if i not in salvo and i not in self.despachados
         ][:limit]
 
     def claim_channel(self, event_id: int, canal: str) -> bool:

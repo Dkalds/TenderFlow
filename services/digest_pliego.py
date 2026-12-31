@@ -61,6 +61,7 @@ from services.rag.ficha_vigente import fichas_vigentes
 from services.watchlist import load_pending_digests
 from shared.dates import fecha_de_plazo
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
+from shared.turnos import por_turnos
 
 log = get_logger(__name__)
 
@@ -215,17 +216,30 @@ def encolar_fichas(ids: list[str], *, desde: int = 0, anticipada: bool = False) 
 
 
 def pedir_fichas_que_faltan() -> list[int]:
-    """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene."""
-    casadas = {
-        str(fila["licitacion_id"]): fila
+    """Encola la ficha de lo que saldrá en el resumen diario y aún no la tiene.
+
+    El cupo va por turnos de organización; en cada una, primero lo que cierra antes.
+    """
+    casadas = [
+        fila
         for fila in load_pending_digests("daily")
         # Las de `entry_id` negativo son avisos sobre algo que ya se sigue.
         if int(fila["entry_id"]) > 0
-    }
-    faltan = primero_lo_que_cierra([casadas[lic] for lic in sin_ficha(list(casadas))])
-    trabajos = encolar_fichas(
-        [str(fila["licitacion_id"]) for fila in faltan[:MAX_FICHAS_POR_PASADA]]
+    ]
+    hacen_falta = set(sin_ficha(list({str(fila["licitacion_id"]): None for fila in casadas})))
+    # Una fila por organización y licitación: dos personas de una no le dan dos turnos.
+    por_cerrar = primero_lo_que_cierra(
+        list(
+            {
+                (fila["rule_organization_id"], fila["licitacion_id"]): fila
+                for fila in casadas
+                if str(fila["licitacion_id"]) in hacen_falta
+            }.values()
+        )
     )
+    repartidas = por_turnos(por_cerrar, lambda fila: fila["rule_organization_id"])
+    faltan = list(dict.fromkeys(str(fila["licitacion_id"]) for fila in repartidas))
+    trabajos = encolar_fichas(faltan[:MAX_FICHAS_POR_PASADA])
     if trabajos:
         log.info("digest_fichas_pedidas", pedidas=len(trabajos), faltan=len(faltan))
     return trabajos

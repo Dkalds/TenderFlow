@@ -9,7 +9,13 @@ from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.repositories.documentos import _sin_publicar_sql, registrar_demanda
+from db.repositories.documentos import (
+    POR_TURNOS_SQL,
+    CasanRegla,
+    _sin_publicar_sql,
+    parametros_de_turnos,
+    registrar_demanda,
+)
 from db.repositories.publico import _EN_PLAZO_SQL
 from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
@@ -176,7 +182,7 @@ class TenderFactSheetsRepository:
         *,
         extraction_version: str,
         limit: int = 20,
-        casan_regla: Sequence[str] = (),
+        casan_regla: CasanRegla | None = None,
         reintento_dias: int = 7,
         max_intentos: int = 3,
         max_cerradas: int | None = None,
@@ -223,9 +229,14 @@ class TenderFactSheetsRepository:
         encaja con las tecnologías de alguna organización (3), abierta con
         plazo (4) y el resto (5). ``casan_regla`` son los ``id_externo``
         abiertos con plazo vigente que casan con alguna regla de vigilancia
-        activa (D52 del plan 2026-10). Llegan ya calculados porque el casado
-        vive en ``services/watchlist_rules.py`` y ``db/`` no puede importarlo:
-        aquí solo se ordena con ellos.
+        activa (D52 del plan 2026-10), con las organizaciones de esas reglas.
+        Llegan ya calculados porque el casado vive en
+        ``services/watchlist_rules.py`` y ``db/`` no puede importarlo: aquí solo
+        se ordena con ellos.
+
+        Del -1 al 2 el lote va por **turnos de organización**
+        (:data:`db.repositories.documentos.POR_TURNOS_SQL`), con favoritos y
+        reglas en la misma ronda: el volumen de una no deja a las demás sin ficha.
 
         El **encaje tecnológico** es el del Radar: algún código de
         ``OrganizationSettings.tecnologias`` está en el CSV de ``tecnologia``
@@ -255,8 +266,9 @@ class TenderFactSheetsRepository:
             "AND d.tipo <> 'acta' AND k.intentada_at < "
             "GREATEST(nucleo_iso_a_timestamptz(d.updated_at), d.retirado_at))"
         )
+        casan_regla = casan_regla or {}
         with connect_read() as c:
-            rows = c.execute(
+            cola = (
                 "WITH tecnologias_org AS ("
                 # Todas las tecnologías declaradas por alguna organización, en
                 # un array. `pg_input_is_valid` dentro del CASE: un
@@ -339,7 +351,17 @@ class TenderFactSheetsRepository:
                 "       ELSE 5 END AS demanda "
                 "  FROM base b CROSS JOIN tecnologias_org tec_org"
                 ") "
-                "SELECT licitacion_id, demanda FROM clasificados k "
+                # tech_priority solo desempata dentro del tier 0 (nunca-intentadas):
+                # en tier 1/2 debe ser updated_at ASC puro, o un backlog de failed/
+                # stale tech-relevantes por encima del límite del batch deja
+                # bloqueadas para siempre justo las licitaciones sin ninguna señal
+                # de tecnología todavía -- las que este selector existe para descubrir.
+                # `demanda` va antes que el tier: una ficha stale de una oportunidad
+                # abierta importa más que una nunca intentada que nadie mira.
+                "SELECT licitacion_id, demanda, row_number() OVER (ORDER BY demanda, tier, "
+                "  CASE WHEN tier = 0 THEN tech_priority ELSE 0 END, updated_at ASC, "
+                "  licitacion_id) AS puesto "
+                "FROM clasificados k "
                 # Con fallo de documentos, o con el tope de intentos alcanzado
                 # sea cual sea el fallo, solo vuelve si cambió algún documento.
                 "WHERE k.tier = 0 OR ((k.tier = 1 OR k.abierta OR k.demanda <= 1) AND CASE "
@@ -348,17 +370,11 @@ class TenderFactSheetsRepository:
                 "    OR COALESCE(k.relectura_intentada_at, '-infinity') < %s::timestamptz "
                 "  WHEN k.extraction_version != %s THEN TRUE "
                 "  ELSE k.error_detail LIKE ANY(%s::text[]) AND k.updated_at < %s "
-                "END) "
-                # tech_priority solo desempata dentro del tier 0 (nunca-intentadas):
-                # en tier 1/2 debe ser updated_at ASC puro, o un backlog de failed/
-                # stale tech-relevantes por encima del límite del batch deja
-                # bloqueadas para siempre justo las licitaciones sin ninguna señal
-                # de tecnología todavía -- las que este selector existe para descubrir.
-                # `demanda` va antes que el tier: una ficha stale de una oportunidad
-                # abierta importa más que una nunca intentada que nadie mira.
-                "ORDER BY demanda, tier, CASE WHEN tier = 0 THEN tech_priority ELSE 0 END, "
-                "updated_at ASC, licitacion_id "
-                "LIMIT %s",
+                "END)"
+            )
+            rows = c.execute(
+                "SELECT licitacion_id, demanda "
+                f"FROM (WITH cola AS ({cola}), {POR_TURNOS_SQL}) lote ORDER BY salida",
                 (
                     hoy_iso,
                     extraction_version,
@@ -369,7 +385,7 @@ class TenderFactSheetsRepository:
                     extraction_version,
                     _patrones_like(FALLOS_DEL_PROVEEDOR),
                     corte_reintento,
-                    max(1, min(int(limit), 200)),
+                    *parametros_de_turnos(casan_regla, max(1, min(int(limit), 200))),
                 ),
             ).fetchall()
             if max_cerradas is not None:

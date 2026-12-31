@@ -222,8 +222,9 @@ alguna organización** y después cualquier otra abierta con plazo, antes que lo
 cerrado; y una ficha `failed` solo vuelve al lote si su licitación sigue
 abierta (o tiene oportunidad o favorito) y el fallo puede no repetirse: una vez
 por versión del extractor, cuando cambian los documentos si el fallo era de
-ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Cambia
-qué fichas se pagan, no cuántas.
+ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Oportunidades,
+favoritos y reglas se reparten por turnos de organización: en cada ronda, lo primero
+de cada una. Cambia qué fichas se pagan, no cuántas.
 
 Desde el 2026-12-30 el cierre de cada pasada pide además la ficha de lo que
 saldrá en el resumen diario y aún no la tiene

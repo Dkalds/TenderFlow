@@ -130,24 +130,27 @@ def fin_efectivo(
     Sin ninguna de las dos no se devuelve nada. Un contrato sin fecha de fin
     entra en la cartera igualmente —existe— pero sin ventana de aviso, y eso es
     preferible a asignarle un año por defecto que luego nadie recordará que se
-    inventó aquí.
+    inventó aquí. Lo mismo si la suma se sale del calendario.
     """
     base = a_fecha(fecha_fin_publicada)
     origen = "publicada" if base is not None else None
 
-    if base is None:
-        inicio = a_fecha(fecha_inicio)
-        meses = _meses_de_duracion(duracion_valor, duracion_unidad)
-        if inicio is not None and meses:
-            base = _desplazar_meses(inicio, meses)
-            origen = "duracion"
+    try:
+        if base is None:
+            inicio = a_fecha(fecha_inicio)
+            meses = _meses_de_duracion(duracion_valor, duracion_unidad)
+            if inicio is not None and meses:
+                base = _desplazar_meses(inicio, meses)
+                origen = "duracion"
 
-    if base is None:
+        if base is None:
+            return None, None
+
+        if prorrogas_meses > 0:
+            base = _desplazar_meses(base, prorrogas_meses)
+            origen = "prorroga"
+    except (ValueError, OverflowError):
         return None, None
-
-    if prorrogas_meses > 0:
-        base = _desplazar_meses(base, prorrogas_meses)
-        origen = "prorroga"
 
     return base.isoformat(), origen
 
@@ -180,8 +183,12 @@ def ventana_relicitacion(fecha_fin: object) -> tuple[str | None, str | None]:
     fin = a_fecha(fecha_fin)
     if fin is None:
         return None, None
-    desde = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[0])
-    hasta = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[1])
+    try:
+        desde = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[0])
+        hasta = _desplazar_meses(fin, -MESES_ANTES_RELICITACION[1])
+    except ValueError:
+        # Un fin en los primeros meses del año 1 no tiene seis meses antes.
+        return None, None
     return desde.isoformat(), hasta.isoformat()
 
 
@@ -454,6 +461,8 @@ class ResumenSincronizacion(BaseModel):
     manuales: int = 0
     #: Contratos sin fecha de fin de ninguna clase. Entran igual, sin aviso.
     sin_fecha: int = 0
+    #: Los que no se pudieron preparar o escribir: solo cuentan aquí y en ``ganadas``.
+    fallidos: int = 0
     dry_run: bool = True
 
 
@@ -464,11 +473,21 @@ def sincronizar_cartera(*, dry_run: bool = True) -> ResumenSincronizacion:
     resincronización: una prórroga que ``contract_events`` registra después
     de ganar mueve ``licitaciones.fecha_fin``, y esta pasada la lleva a la
     cartera. Una segunda ejecución seguida no escribe nada.
+
+    Recorre las de todas las organizaciones: la que falla se cuenta en
+    ``fallidos`` y las demás siguen.
     """
     resumen = ResumenSincronizacion(dry_run=dry_run)
     for fila in _repo.fuentes_ganadas():
         resumen.ganadas += 1
-        accion, contrato = accion_para(fila)
+        try:
+            accion, contrato = accion_para(fila)
+            if accion in ("nuevo", "actualizado") and not dry_run:
+                _repo.upsert(**contrato)
+        except Exception:
+            resumen.fallidos += 1
+            log.warning("cartera_contrato_fallido", pursuit_id=fila["pursuit_id"], exc_info=True)
+            continue
         if contrato["fecha_fin_efectiva"] is None:
             resumen.sin_fecha += 1
         if accion == "sin_cambios":
@@ -481,8 +500,6 @@ def sincronizar_cartera(*, dry_run: bool = True) -> ResumenSincronizacion:
             resumen.nuevos += 1
         else:
             resumen.actualizados += 1
-        if not dry_run:
-            _repo.upsert(**contrato)
     return resumen
 
 
@@ -559,6 +576,7 @@ def emitir_avisos_de_fin(hoy: date | None = None) -> int:
                 "cartera_id": cartera_id,
                 "meses": meses,
                 "fecha_fin": fin,
+                "vence": fin,
                 "titulo": titulo,
                 "organo_contratacion": contrato.get("organo_contratacion"),
                 "renovacion_pursuit_id": contrato.get("renovacion_pursuit_id"),

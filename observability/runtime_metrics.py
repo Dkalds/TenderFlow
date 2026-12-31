@@ -286,13 +286,13 @@ email_bounces_total = Counter(
 # `errores_capturados`) solo para los dos que corren en la API.
 scraper_conector_errores_total = Counter(
     "scraper_conector_errores_total",
-    "Errores capturados sin propagar en scraper/connectors/base.py, por paso",
+    "Errores capturados sin propagar al correr un conector y derivar sus eventos, por paso",
     ["paso"],
 )
 
 pipeline_runs_errores_total = Counter(
     "pipeline_runs_errores_total",
-    "Errores capturados sin propagar en scheduler/pipeline_runs.py, por paso",
+    "Errores capturados sin propagar en la pasada de la pipeline y sus avisos, por paso",
     ["paso"],
 )
 

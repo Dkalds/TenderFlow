@@ -51,7 +51,7 @@ import contextvars
 import threading
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
@@ -64,6 +64,7 @@ from observability.runtime_metrics import documentos_embeddings_errores_total
 
 if TYPE_CHECKING:
     from db.repositories.documentos import (
+        CasanRegla,
         DocumentoPendiente,
         DocumentoPorTrocear,
         DocumentosRepository,
@@ -161,7 +162,7 @@ def _run_fetch_phase(
     limit: int = _FETCH_BATCH_SIZE,
     max_seconds: float | None = None,
     *,
-    casan_regla: Sequence[str] = (),
+    casan_regla: CasanRegla | None = None,
 ) -> dict[str, int]:
     """Descarga + extrae texto de documentos ``pending``, por lotes.
 
@@ -430,7 +431,7 @@ def _run_chunk_phase(
     limit: int = _CHUNK_BATCH_SIZE,
     max_seconds: float | None = None,
     *,
-    casan_regla: Sequence[str] = (),
+    casan_regla: CasanRegla | None = None,
 ) -> dict[str, int]:
     """Trocea los documentos ``extracted`` y guarda el texto, sin su vector.
 
@@ -526,26 +527,26 @@ def _run_embed_phase(
     return counts
 
 
-def _abiertas_que_casan_reglas() -> list[str]:
-    """Lo abierto con plazo que casa con alguna regla de vigilancia activa.
+def _abiertas_que_casan_reglas() -> CasanRegla:
+    """Lo abierto con plazo que casa con alguna regla de vigilancia activa, y de quién es.
 
     Se calcula una vez por pasada para descarga, troceado y ficha. Si falla,
     las tres fases siguen con las demás prioridades.
     """
-    from services.watchlist_rules import ids_abiertas_que_casan
+    from services.watchlist_rules import abiertas_por_organizacion
 
     try:
-        return ids_abiertas_que_casan()
+        return abiertas_por_organizacion()
     except Exception as exc:
         log.warning("documentos_facts_rule_match_failed", error=str(exc), exc_info=True)
-        return []
+        return {}
 
 
 def _run_facts_phase(
     limit: int = _FACTS_BATCH_SIZE,
     max_seconds: float | None = None,
     *,
-    casan_regla: Sequence[str] | None = None,
+    casan_regla: CasanRegla | None = None,
     relectura: bool = False,
 ) -> dict[str, Any]:
     """Extrae fichas tipadas; fail-open por licitación y con gate de gasto.

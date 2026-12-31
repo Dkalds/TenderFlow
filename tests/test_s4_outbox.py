@@ -6,12 +6,13 @@ interrumpir el reparto a mitad no duplica lo ya entregado.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from functools import partial
 from typing import Any
 
 import pytest
 
-from db.database import connect
+from db.database import connect, now_utc
 from db.events import (
     append_domain_event,
     append_event,
@@ -25,6 +26,7 @@ from db.events import (
 from db.repositories.pursuits import PursuitRepository
 from db.repositories.webhooks import WebhookRepository
 from scheduler.jobs import event_dispatch
+from shared.dates import hoy_peninsular
 from shared.events import PayloadIncompleto, TipoDeEventoDesconocido
 from tests.escenarios import sembrar_licitacion
 from tests.usuarios import crear_usuario_con_organizacion
@@ -186,6 +188,105 @@ def test_run_para_al_agotar_el_presupuesto(pasada, monkeypatch):
     monkeypatch.setattr(event_dispatch, "PRESUPUESTO_PASADA_S", 0)
     assert pasada() == 3
     assert count_pending_events() == 5
+
+
+def _encolar_oportunidades(organization_id: int | None, cuantas: int, *, horas: int = 0) -> None:
+    creado = (now_utc() - timedelta(hours=horas)).isoformat()
+    with connect() as c:
+        for i in range(cuantas):
+            event_id = append_domain_event(
+                "pursuit.created",
+                i,
+                "pursuit",
+                {**_PAYLOAD_CREADA, "organization_id": organization_id},
+                organization_id=organization_id,
+                conn=c,
+            )
+            c.execute("UPDATE domain_events SET created_at=%s WHERE id=%s", (creado, event_id))
+
+
+@pytest.fixture()
+def repartidos(tmp_db, monkeypatch) -> list[int | None]:
+    """De qué organización es cada evento que sale, en orden."""
+    salidos: list[int | None] = []
+    monkeypatch.setattr(
+        event_dispatch,
+        "_canal_webhook",
+        lambda evento, _sp: salidos.append(evento["organization_id"]) or 1,
+    )
+    monkeypatch.setattr(event_dispatch, "_canal_cache", lambda: None)
+    return salidos
+
+
+def test_cada_organizacion_tiene_su_turno_en_el_lote(repartidos):
+    """Los eventos sin organización (``None``) también tienen el suyo."""
+    _encolar_oportunidades(7, 20)
+    _encolar_oportunidades(8, 1)
+    _encolar_oportunidades(None, 1)
+
+    primera = event_dispatch.dispatch_pending(5)
+
+    assert repartidos == [7, 8, None, 7, 7]
+    assert (primera.procesados, primera.quedan) == (5, True)
+
+
+def test_los_lotes_seguidos_no_se_saltan_ni_repiten_eventos(repartidos):
+    _encolar_oportunidades(7, 8)
+    _encolar_oportunidades(8, 3)
+
+    resultado = event_dispatch.dispatch_pending(4)
+    while resultado.quedan:
+        event_dispatch.dispatch_pending(4, continuar=resultado)
+
+    assert sorted(repartidos) == [7] * 8 + [8] * 3
+    assert (resultado.procesados, count_pending_events()) == (11, 0)
+
+
+def test_lo_que_nunca_tuvo_un_intento_no_caduca_a_las_48_horas(repartidos):
+    """No llegó tarde por un canal roto: no le tocó. Pasados siete días ya no es noticia."""
+    _encolar_oportunidades(7, 1, horas=72)
+    _encolar_oportunidades(8, 1, horas=24 * 8)
+
+    resultado = event_dispatch.dispatch_pending(max_age_hours=48)
+
+    assert repartidos == [7]
+    assert (resultado.procesados, resultado.caducados) == (1, 1)
+
+
+def test_lo_que_ya_se_intento_si_caduca_a_las_48_horas(repartidos):
+    _encolar_oportunidades(7, 1, horas=72)
+    (evento,) = pending_events()
+    assert claim_channel(evento["id"], "in_app")
+
+    assert event_dispatch.dispatch_pending(max_age_hours=48).caducados == 1
+    assert repartidos == []
+
+
+@pytest.mark.parametrize(
+    ("faltan", "caduca"), [(-2, True), (0, True), (1, True), (2, False), (28, False), (None, False)]
+)
+def test_el_aviso_de_un_plazo_caduca_a_las_48_horas_si_su_fecha_esta_encima(
+    repartidos, faltan, caduca
+):
+    """Con margen, o sin fecha, llegar tarde es mejor que no llegar."""
+    vence = None if faltan is None else (hoy_peninsular() + timedelta(days=faltan)).isoformat()
+    with connect() as c:
+        for horas in (72, 1):
+            event_id = append_event(
+                "plazo.recordatorio", "x", "licitacion", {"vence": vence}, organization_id=7, conn=c
+            )
+            creado = (now_utc() - timedelta(hours=horas)).isoformat()
+            c.execute("UPDATE domain_events SET created_at=%s WHERE id=%s", (creado, event_id))
+        # Un payload ilegible no impide caducar los demás.
+        roto = append_event("cache.invalidated", "global", "cache", {}, conn=c)
+        c.execute(
+            "UPDATE domain_events SET created_at = %s, payload_json = 'no es JSON' WHERE id = %s",
+            ((now_utc() - timedelta(hours=72)).isoformat(), roto),
+        )
+
+    assert event_dispatch.dispatch_pending(max_age_hours=48).caducados == int(caduca)
+    # El reciente sale siempre.
+    assert repartidos == [7] * (1 if caduca else 2)
 
 
 def test_el_despachador_saca_de_la_cola_los_eventos_sin_canal(tmp_db):

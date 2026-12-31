@@ -178,6 +178,17 @@ def test_sin_ancla_no_se_calcula() -> None:
     assert pp.calcular(regla, pp.Anclas(presentacion=date(2026, 6, 15))) is None
 
 
+@pytest.mark.parametrize("unidad", ["naturales", "habiles"])
+@pytest.mark.parametrize(
+    ("sentido", "ancla"), [("despues", date(9999, 12, 31)), ("antes", date(1, 1, 1))]
+)
+def test_un_plazo_que_se_sale_del_calendario_no_se_calcula(
+    unidad: Any, sentido: Any, ancla: date
+) -> None:
+    regla = pp.ReglaRelativa(10, unidad, sentido, "presentacion")
+    assert pp.calcular(regla, pp.Anclas(presentacion=ancla)) is None
+
+
 def test_contar_dias_habiles_hacia_atras_es_el_inverso() -> None:
     # Del martes 8 de diciembre (festivo) hacia atrás: lunes 7, viernes 4.
     assert sumar_dias_habiles(date(2026, 12, 9), -2) == date(2026, 12, 4)

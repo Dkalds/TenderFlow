@@ -34,6 +34,10 @@ UNIDAD_A_MESES: Final[dict[str, float]] = {
     "HUR": 1.0 / 730.0,
 }
 
+#: Cien años. Ningún contrato público dura más: por encima es un dato mal
+#: rellenado en la fuente, y sumarlo a una fecha se sale del calendario.
+MESES_MAXIMOS: Final = 1200.0
+
 #: Sinónimos en castellano que aparecen en filas cargadas a mano o por
 #: conectores que no son CODICE. Se aceptan por prefijo y en minúsculas.
 #: No sustituyen al código: lo complementan.
@@ -73,16 +77,19 @@ def meses_de(valor: object, unidad: str | None) -> float | None:
     ``valor`` se acepta como ``object`` porque llega de una fila cruda: la
     columna es numérica pero los conectores han escrito cadenas, y forzar al
     llamante a convertir antes es pedirle que repita este mismo ``try``.
+
+    Tampoco es una duración lo que no es positivo, no es finito o pasa de
+    :data:`MESES_MAXIMOS`.
     """
     if valor is None or isinstance(valor, bool):
         return None
     try:
         cantidad = float(valor)  # type: ignore[arg-type]  # el try es la comprobación
-    except (TypeError, ValueError):
-        return None
-    if cantidad <= 0:
+    except (TypeError, ValueError, OverflowError):
         return None
     codigo = codigo_de_unidad(unidad)
     if codigo is None:
         return None
-    return cantidad * UNIDAD_A_MESES[codigo]
+    meses = cantidad * UNIDAD_A_MESES[codigo]
+    # Con NaN las dos comparaciones son falsas.
+    return meses if 0 < meses <= MESES_MAXIMOS else None

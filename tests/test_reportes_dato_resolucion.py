@@ -214,6 +214,73 @@ def test_si_la_fuente_publica_lo_mismo_se_cierra(fuente: _Fuente, id_externo: st
     assert _estados() == [("coincide_con_la_fuente", "auto:la_fuente_dice_lo_mismo")]
 
 
+def test_repetir_el_reporte_de_un_dato_que_cambio_contrasta_el_dato_nuevo(fuente: _Fuente) -> None:
+    """Lo que se contrasta es lo que la persona vio la última vez, no lo de la primera."""
+    user_id, _ = crear_usuario_con_organizacion("repite@example.test")
+    _reportar(TED_ID, "importe", user_id)
+    _sql("UPDATE ml_feedback SET reporte_intentos = 6")
+    fuente.ted[0]["estimated-value-proc"] = "250000"
+    _sql("UPDATE licitaciones SET importe = 250000, valor_estimado = 250000")
+    _reportar(TED_ID, "importe", user_id)
+
+    paso.resolver_reportes(presupuesto_s=30)
+
+    assert _estados() == [("coincide_con_la_fuente", "auto:la_fuente_dice_lo_mismo")]
+    # Los intentos eran del dato anterior.
+    assert _sql("SELECT reporte_intentos FROM ml_feedback") == [(0,)]
+
+
+def test_repetir_un_reporte_de_duplicado_no_descarta_lo_que_ya_se_decidio(fuente: _Fuente) -> None:
+    user_id, _ = crear_usuario_con_organizacion("repite@example.test")
+    _reportar(TED_ID, "duplicado", user_id)
+    paso.resolver_reportes(presupuesto_s=30)
+    abierto = _sql("SELECT created_at, reporte_huella, reporte_intentos FROM ml_feedback")
+    _sql(
+        "INSERT INTO licitaciones_duplicados "
+        "(licitacion_id, canonical_id, clave_match, confianza, status) "
+        "VALUES (%s, %s, 'x', 1, 'confirmed')",
+        TED_ID,
+        PSCP_ID,
+    )
+    comentario = "Es el mismo que el otro."
+    registrar_reporte(id_externo=TED_ID, tipo="duplicado", comentario=comentario, user_id=user_id)
+
+    assert _sql("SELECT created_at, reporte_huella, reporte_intentos FROM ml_feedback") == abierto
+    assert _sql("SELECT nota FROM ml_feedback") == [(comentario,)]
+    paso.resolver_reportes(presupuesto_s=30)
+    assert _estados() == [("corregido", "auto:duplicado_confirmado")]
+
+
+@pytest.mark.parametrize("publica", ["250000", None], ids=["la-fuente-corrige", "la-fuente-calla"])
+def test_un_reporte_repetido_durante_la_pasada_espera_a_la_siguiente(
+    fuente: _Fuente, monkeypatch: pytest.MonkeyPatch, publica: str | None
+) -> None:
+    """El veredicto es del dato que se leyó al empezar, no del que se reporta después."""
+    user_id, _ = crear_usuario_con_organizacion("repite@example.test")
+    _reportar(TED_ID, "importe", user_id)
+    fuente.caida = publica is None
+    fuente.ted[0]["estimated-value-proc"] = publica
+    releer = paso._releer
+
+    def _releer_y_repetir(*args: Any) -> int:
+        releidos = releer(*args)
+        _sql("UPDATE licitaciones SET importe = 250000, valor_estimado = 250000")
+        _reportar(TED_ID, "importe", user_id)
+        return releidos
+
+    monkeypatch.setattr(paso, "_releer", _releer_y_repetir)
+    paso.resolver_reportes(presupuesto_s=30)
+
+    abierto = "SELECT reporte_estado, reporte_intentos FROM ml_feedback"
+    assert _sql(abierto) == [(None, 0)]
+
+    monkeypatch.setattr(paso, "_releer", releer)
+    fuente.caida = False
+    fuente.ted[0]["estimated-value-proc"] = "250000"
+    paso.resolver_reportes(presupuesto_s=30)
+    assert _estados() == [("coincide_con_la_fuente", "auto:la_fuente_dice_lo_mismo")]
+
+
 def test_si_ted_publica_otra_cosa_se_corrige_por_el_upsert(fuente: _Fuente) -> None:
     _sql("UPDATE licitaciones SET ccaa = 'Aragón' WHERE id_externo = %s", TED_ID)
     _sql(
@@ -319,6 +386,36 @@ def test_sin_presupuesto_no_se_pide_nada(fuente: _Fuente) -> None:
 
     assert fuente.peticiones == 0
     assert _estados() == [(None, None)]
+
+
+def test_cada_persona_tiene_su_turno_en_la_pasada(
+    fuente: _Fuente, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """También el que ya lleva un intento, y los que envió una clave sin persona."""
+    monkeypatch.setattr(paso, "_MAX_POR_PASADA", 3)
+    fuente.caida = True
+    una, otra = (crear_usuario_con_organizacion(f"{n}@example.test")[0] for n in ("una", "otra"))
+    _reportar(TED_ID, "importe", otra)
+    _reportar(TED_ID, "importe")
+    paso.resolver_reportes(presupuesto_s=30)
+    for tipo in ("importe", "ccaa", "adjudicatario"):
+        _reportar(TED_ID, tipo, una)
+
+    paso.resolver_reportes(presupuesto_s=30)
+
+    intentos = "SELECT user_id, reporte_intentos FROM ml_feedback ORDER BY id"
+    assert _sql(intentos) == [(otra, 2), (None, 2), (una, 1), (una, 0), (una, 0)]
+
+
+def test_el_aviso_al_propietario_lleva_cada_reporte_en_una_linea(
+    fuente: _Fuente, avisos: list[str]
+) -> None:
+    _reportar("REP\notra línea", "importe")
+
+    paso.resolver_reportes(presupuesto_s=30)
+
+    (aviso,) = avisos
+    assert aviso.splitlines()[-1] == "- importe · REP otra línea"
 
 
 def test_un_reporte_anterior_a_v210_se_contrasta_con_el_dato_de_hoy(fuente: _Fuente) -> None:

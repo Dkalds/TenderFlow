@@ -75,6 +75,9 @@ def test_avisa_a_quien_puede_renovar_una_vez_por_umbral(equipo):
     assert {s["user_id"] for s in aeat["seguidores"]} == {equipo["owner"], equipo["admin"]}
     assert por_documento["Seguridad Social"]["umbral"] == 0
     assert por_documento["Seguridad Social"]["aviso_titulo"] == "Ha caducado"
+    # «Ha caducado» sigue siendo verdad aunque llegue tarde: no tiene fecha tope.
+    assert aeat["vence"] == _en(20).isoformat()
+    assert por_documento["Seguridad Social"]["vence"] is None
 
     # Cada día corre otra vez; nada nuevo que decir.
     assert emitir_avisos_de_caducidad(HOY) == 0

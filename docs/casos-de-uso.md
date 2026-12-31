@@ -101,6 +101,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Prueba una regla antes de guardarla, y lo que después casa es lo que la vista
   previa contó.
 - Una regla necesita un criterio, el que sea: vale solo la tecnología.
+- Caben 50 por persona entre todas sus organizaciones, en pausa incluidas; al llegar se le
+  dice que borre alguna.
 - La afina con importe mínimo y máximo, comunidad, provincia y ventana de cierre,
   entre otros. Un rango al revés no se guarda, y una ventana de cierre que ya
   pasó se dice en la regla: no volverá a avisar.

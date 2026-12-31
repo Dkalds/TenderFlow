@@ -11,7 +11,7 @@ Paso ``reportes_dato`` del cierre, una vez al día. Por cada reporte abierto:
 
 PLACSP y el resto no se pueden leer por expediente (``robots.txt`` de PLACSP
 excluye las fichas y el ZIP mensual no cabe en un cierre): el reporte espera a que
-la ingesta normal vuelva a traer la fila. Si en :data:`MAX_INTENTOS` días no pasa,
+la ingesta normal vuelva a traer la fila. Si en :data:`MAX_INTENTOS` intentos no pasa,
 o lo que trae no aclara el reporte, se cierra ``no_contrastable``.
 
 De los ``no_contrastable`` se avisa al propietario: son los únicos que piden que
@@ -51,10 +51,11 @@ log = get_logger(__name__)
 
 _repo = FeedbackRepository()
 
-#: Una pasada al día: una semana esperando a que la fuente vuelva a hablar.
+#: Una pasada al día: al menos una semana esperando a que la fuente vuelva a hablar.
 MAX_INTENTOS: Final = 7
 
-#: Reportes por pasada. El 2026-12-26 había dos en total.
+#: Reportes por pasada, repartidos por turnos entre quienes los enviaron. El 2026-12-26
+#: había dos en total.
 _MAX_POR_PASADA: Final = 50
 
 #: Lo que se lee de la fuente. ``duplicado`` lo decide la cola de duplicados.
@@ -112,7 +113,7 @@ def _completar_huella(reporte: ReporteAbierto, datos: DatosReportables | None) -
 def _resolver_uno(
     reporte: ReporteAbierto, huella_reportada: str | None, datos: DatosReportables | None
 ) -> str | None:
-    """Cierra el reporte o anota el intento; en qué quedó, o ``None`` si otro lo cerró."""
+    """Cierra el reporte o anota el intento; en qué quedó, o ``None`` si ya no es el leído."""
     veredicto = contrastar(
         reporte["tipo"],
         creado_en=reporte["created_at"],
@@ -121,11 +122,14 @@ def _resolver_uno(
     )
     if veredicto is None:
         if reporte["intentos"] + 1 < MAX_INTENTOS:
-            _repo.anotar_intento(reporte["id"])
+            _repo.anotar_intento(reporte["id"], creado_en=reporte["created_at"])
             return "abierto"
         veredicto = Resolucion(NO_CONTRASTABLE, "intentos_agotados")
     cerrado = cerrar(
-        reporte["id"], estado=veredicto.estado, resuelto_por=f"{PREFIJO_AUTO}{veredicto.regla}"
+        reporte["id"],
+        estado=veredicto.estado,
+        resuelto_por=f"{PREFIJO_AUTO}{veredicto.regla}",
+        creado_en=reporte["created_at"],
     )
     return veredicto.estado if cerrado else None
 
@@ -170,7 +174,9 @@ def resolver_reportes(
             continue
         resumen.por_estado[estado] += 1
         if estado == NO_CONTRASTABLE:
-            sin_contrastar.append(f"- {reporte['tipo']} · {reporte['expediente']}")
+            # Una línea por reporte.
+            expediente = " ".join(reporte["expediente"].split())
+            sin_contrastar.append(f"- {reporte['tipo']} · {expediente}")
     if sin_contrastar:
         notify(
             "warn",

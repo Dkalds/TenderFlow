@@ -13,7 +13,7 @@ import pytest
 from config import settings
 from db import webhooks as wh
 from db.database import connect
-from db.repositories.webhooks import WebhookRepository, pendientes_de_reintento
+from db.repositories.webhooks import WebhookRepository, crear_entrega, pendientes_de_reintento
 from shared import crypto
 
 _CLAVE = "clave-maestra-de-prueba-32-caracteres!!"  # pragma: allowlist secret
@@ -143,6 +143,28 @@ def test_sin_lista_de_hosts_no_sale_nada_en_produccion(post, monkeypatch, entorn
     post.assert_not_called()
     # Tampoco queda en cola: el reintento la sacaría después.
     assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == []
+
+
+def test_los_reintentos_van_por_turnos_de_organizacion():
+    primero, _ = _crear(organization_id=11)
+    segundo, _ = _crear(organization_id=11)
+    ajeno, _ = _crear(organization_id=12)
+    for minuto, webhook_id in enumerate((primero, primero, segundo, ajeno)):
+        crear_entrega(
+            webhook_id=webhook_id,
+            event_type="watchlist_match",
+            payload_json="{}",
+            delivery_uid=f"uid-{minuto}",
+            estado="pending",
+            status_code=503,
+            success=False,
+            proximo_intento=f"2026-12-01T00:0{minuto}:00+00:00",
+            error=None,
+        )
+
+    lote = pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00", limit=2)
+
+    assert [entrega["webhook_id"] for entrega in lote] == [primero, ajeno]
 
 
 def test_el_reintento_reenvia_la_misma_entrega_con_su_sello_original(post, monkeypatch):

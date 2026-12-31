@@ -17,20 +17,26 @@ además por ``(user_id, licitacion_id, type)`` (v162).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from db.events import agregados_con_evento, append_domain_event
-from db.repositories.pursuits import PursuitRepository
+from db.repositories.pursuits import DeadlineRow, PursuitRepository
 from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
+from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
+from observability.runtime_metrics import pipeline_runs_errores_total
 from services.avisos import texto_plazo
 from services.condiciones_oficiales import condiciones_oficiales_de
 from services.plazos_pursuits import hitos_pendientes
 from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo, plazo_presentacion
 
 log = get_logger(__name__)
+_contar_error = ContadorDeErrores("pipeline_runs", pipeline_runs_errores_total)
+#: El mismo paso con el que la pipeline cuenta un fallo de este módulo entero.
+_PASO = "recordatorios_plazo"
 
 #: El SQL de favoritos y plazos vive en el repositorio (ADR-022).
 _repo_watchlist = WatchlistRepository()
@@ -62,6 +68,20 @@ _PlazosRecurso = dict[str, date | None]
 _Candidato = tuple[str, str, dict[str, Any], int]
 
 
+@contextmanager
+def _fallo_contado() -> Iterator[None]:
+    """Cuenta el fallo y lo deja pasar.
+
+    :func:`check_all_users_deadlines` no propaga ninguno: sin contarlos aquí, un
+    bloque que falla en cada pasada no llegaría al healthcheck.
+    """
+    try:
+        yield
+    except Exception:
+        _contar_error(_PASO)
+        raise
+
+
 def _ventana(dias: int, ventanas: list[int]) -> int | None:
     return min((w for w in ventanas if 0 <= dias <= w), default=None)
 
@@ -79,13 +99,15 @@ def _candidato(
     aviso_titulo: str,
     detalle: str,
     user_id: int,
+    dia: date | None,
     vence: date | None = None,
     fecha_fin: str | None = None,
 ) -> _Candidato:
     """Un recordatorio listo para el outbox.
 
     La clave es la misma identidad que la alerta: aviso, expediente, persona y
-    organización.
+    organización. ``dia`` es el del vencimiento, y sin él el aviso vale aunque
+    llegue tarde (``event_dispatch.caducar_viejos``).
     """
     if vence is not None:
         # El índice único de la campana no incluye la organización.
@@ -99,6 +121,7 @@ def _candidato(
         "titulo": titulo,
         "aviso_titulo": aviso_titulo,
         "detalle": detalle,
+        "vence": dia.isoformat() if dia else None,
         "organization_id": organization_id,
         "seguidores": [seguidor],
     }
@@ -125,6 +148,7 @@ def _emitir(candidatos: list[_Candidato]) -> int:
             except Exception as exc:
                 # Van todos los usuarios en el mismo lote: un evento que la base
                 # rechaza no puede dejar sin aviso a los que vienen detrás.
+                _contar_error(_PASO)
                 log.warning("recordatorio_emitir_error", clave=clave, error=str(exc)[:200])
                 continue
             ya.add(clave)
@@ -152,6 +176,7 @@ def _precargar_recurso(lic_ids: Iterable[str], plazos: _PlazosRecurso) -> None:
     try:
         condiciones = condiciones_oficiales_de(faltan)
     except Exception as exc:
+        _contar_error(_PASO)
         log.warning("recurso_plazo_error", licitaciones=len(faltan), error=str(exc)[:200])
         condiciones = {}
     for lic in faltan:
@@ -189,6 +214,7 @@ def _candidatos_recurso(
     return [
         _candidato(
             aviso=f"recurso_{ventana}{sufijo}",
+            dia=vence,
             vence=vence,
             lic_id=lic_id,
             organization_id=organization_id,
@@ -265,6 +291,7 @@ def _candidatos_plazo(
     return [
         _candidato(
             aviso=f"{prefijo}_{ventana}{sufijo}",
+            dia=plazo.fecha,
             vence=instante_de_plazo(valor) or plazo.fecha,
             lic_id=lic_id,
             organization_id=organization_id,
@@ -277,6 +304,7 @@ def _candidatos_plazo(
     ]
 
 
+@_fallo_contado()
 def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
     """Emite los recordatorios de plazo de los favoritos de esos usuarios.
 
@@ -310,6 +338,7 @@ def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
         try:
             candidatos += _candidatos_favoritos(user_id, del_usuario, lics, hoy, plazos)
         except Exception as exc:
+            _contar_error(_PASO)
             log.warning("deadline_check_error", user_id=user_id, error=str(exc))
 
     written = _emitir(candidatos)
@@ -361,6 +390,7 @@ def _dias_hasta(raw: object, hoy: date) -> int | None:
     return (dia - hoy).days if dia else None
 
 
+@_fallo_contado()
 def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
     """Recordatorios para los pursuits abiertos con responsable.
 
@@ -394,53 +424,12 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
     )
     candidatos: list[_Candidato] = []
     for row in rows:
-        email = row.get("responsible_email")
-        responsable = row.get("responsible_user_id")
-        if not email or responsable is None:
-            continue
-        lic_id = str(row["licitacion_id"])
-        titulo = str(row.get("titulo") or lic_id)
-        organization_id = int(row["organization_id"])
-        sufijo = f"_p{row['pursuit_id']}" if row.get("lote_numero") is not None else ""
-        candidatos += _candidatos_recurso(
-            lic_id,
-            fecha_publicacion=row.get("fecha_publicacion"),
-            organization_id=organization_id,
-            titulo=titulo,
-            user_id=int(responsable),
-            hoy=hoy,
-            plazos=plazos,
-            sufijo=sufijo,
-        )
-
-        # Las ventanas filtran el resto: lo publicado hace poco entra en la
-        # consulta aunque su presentación quede más allá de 30 días.
-        candidatos += _candidatos_plazo(
-            row.get("fecha_limite"),
-            lic_id=lic_id,
-            organization_id=organization_id,
-            titulo=titulo,
-            user_id=responsable,
-            hoy=hoy,
-            sufijo=sufijo,
-        )
-        vence = a_fecha(row.get("next_action_due"))
-        if vence is None:
-            continue
-        dias = (vence - hoy).days
-        ventana = _ventana(dias, _ACCION_WINDOWS)
-        if ventana is not None:
-            candidatos.append(
-                _candidato(
-                    aviso=f"accion_{ventana}{sufijo}",
-                    vence=vence,
-                    lic_id=lic_id,
-                    organization_id=organization_id,
-                    titulo=str(row.get("next_action") or "Próxima acción")[:80],
-                    aviso_titulo=f"Próxima acción {_cuando(dias)}",
-                    detalle=f"Vence el {vence.isoformat()}. {titulo}",
-                    user_id=responsable,
-                )
+        try:
+            candidatos += _candidatos_pursuit(row, hoy, plazos)
+        except Exception as exc:
+            _contar_error(_PASO)
+            log.warning(
+                "pursuit_deadline_row_error", pursuit_id=row["pursuit_id"], error=str(exc)[:200]
             )
     written = _emitir(candidatos)
     if written:
@@ -448,6 +437,61 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
     return written
 
 
+def _candidatos_pursuit(row: DeadlineRow, hoy: date, plazos: _PlazosRecurso) -> list[_Candidato]:
+    """Los recordatorios de una oportunidad: recurso, presentación y próxima acción."""
+    email = row.get("responsible_email")
+    responsable = row.get("responsible_user_id")
+    if not email or responsable is None:
+        return []
+    lic_id = str(row["licitacion_id"])
+    titulo = str(row.get("titulo") or lic_id)
+    organization_id = int(row["organization_id"])
+    sufijo = f"_p{row['pursuit_id']}" if row.get("lote_numero") is not None else ""
+    candidatos = _candidatos_recurso(
+        lic_id,
+        fecha_publicacion=row.get("fecha_publicacion"),
+        organization_id=organization_id,
+        titulo=titulo,
+        user_id=int(responsable),
+        hoy=hoy,
+        plazos=plazos,
+        sufijo=sufijo,
+    )
+
+    # Las ventanas filtran el resto: lo publicado hace poco entra en la
+    # consulta aunque su presentación quede más allá de 30 días.
+    candidatos += _candidatos_plazo(
+        row.get("fecha_limite"),
+        lic_id=lic_id,
+        organization_id=organization_id,
+        titulo=titulo,
+        user_id=responsable,
+        hoy=hoy,
+        sufijo=sufijo,
+    )
+    vence = a_fecha(row.get("next_action_due"))
+    if vence is None:
+        return candidatos
+    dias = (vence - hoy).days
+    ventana = _ventana(dias, _ACCION_WINDOWS)
+    if ventana is not None:
+        candidatos.append(
+            _candidato(
+                aviso=f"accion_{ventana}{sufijo}",
+                dia=vence,
+                vence=vence,
+                lic_id=lic_id,
+                organization_id=organization_id,
+                titulo=str(row.get("next_action") or "Próxima acción")[:80],
+                aviso_titulo=f"Próxima acción {_cuando(dias)}",
+                detalle=f"Vence el {vence.isoformat()}. {titulo}",
+                user_id=responsable,
+            )
+        )
+    return candidatos
+
+
+@_fallo_contado()
 def check_hitos_del_pliego() -> int:
     """Recordatorios de los demás plazos que fija el pliego, a 7 y 1 días.
 
@@ -479,6 +523,7 @@ def check_hitos_del_pliego() -> int:
         candidatos.append(
             _candidato(
                 aviso=f"hito_{cual}_{ventana}{sufijo}",
+                dia=hito.fecha,
                 lic_id=fila["licitacion_id"],
                 organization_id=fila["organization_id"],
                 titulo=titulo[:80],
@@ -523,6 +568,7 @@ def check_all_users_deadlines() -> int:
     return total
 
 
+@_fallo_contado()
 def check_radar_postponements() -> int:
     """F5.6 — avisa de los aplazamientos del Radar que vencen.
 
@@ -548,6 +594,7 @@ def check_radar_postponements() -> int:
     try:
         vencidos = radar_dismissals.pospuestos_vencidos(desde_iso=desde)
     except Exception as exc:
+        _contar_error(_PASO)
         log.warning("radar_postponement_query_error", error=str(exc)[:200])
         return 0
 
@@ -567,6 +614,7 @@ def check_radar_postponements() -> int:
         candidatos.append(
             _candidato(
                 aviso="radar_recordatorio",
+                dia=None,
                 vence=vencimiento,
                 lic_id=str(fila["id_externo"]),
                 organization_id=int(organization_id),

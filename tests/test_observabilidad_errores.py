@@ -25,6 +25,7 @@ from observability.runtime_metrics import db_connection_errores_total
 from scheduler import pipeline_cierre, pipeline_pasos_impl
 from scheduler.jobs import documentos_embeddings
 from scraper.connectors import base
+from services import deadline_reminders as recordatorios
 
 _RULES = Path(__file__).resolve().parent.parent / "observability" / "alert_rules.yml"
 
@@ -206,6 +207,31 @@ def test_un_aviso_roto_deja_correr_a_los_demas(monkeypatch: pytest.MonkeyPatch, 
             pipeline_pasos_impl._run_watchlist_notify()
 
     assert corridos == [nombre for nombre in _AVISOS if nombre != paso]
+
+
+def test_los_recordatorios_que_fallan_por_dentro_cuentan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``check_all_users_deadlines`` no propaga: sin contarlos, el healthcheck no los vería."""
+    monkeypatch.setattr(recordatorios._repo_watchlist, "usuarios_con_favoritos", lambda: [1])
+    monkeypatch.setattr(recordatorios._repo_watchlist, "favoritos_con_organizacion", _roto)
+    monkeypatch.setattr(recordatorios.PursuitRepository, "deadline_rows", _roto)
+    monkeypatch.setattr(recordatorios, "hitos_pendientes", _roto)
+    monkeypatch.setattr("db.radar_dismissals.pospuestos_vencidos", _roto)
+
+    with cuenta("pipeline_runs", "recordatorios_plazo", veces=4):
+        assert recordatorios.check_all_users_deadlines() == 0
+
+
+def test_una_oportunidad_sin_preparar_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
+    fila = {
+        "pursuit_id": 1,
+        "organization_id": "no-es-un-id",
+        "licitacion_id": "LIC-1",
+        "responsible_user_id": 3,
+        "responsible_email": "ana@example.com",
+    }
+    monkeypatch.setattr(recordatorios.PursuitRepository, "deadline_rows", lambda *_, **__: [fila])
+    with cuenta("pipeline_runs", "recordatorios_plazo"):
+        assert recordatorios.check_pursuit_deadlines() == 0
 
 
 def test_el_aviso_de_un_paso_roto_que_no_sale_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,6 +10,7 @@ import pytest
 from db.database import connect
 from db.repositories.pursuits import PursuitRepository
 from services.deadline_reminders import check_hitos_del_pliego
+from services.plazos_pliego import hitos_del_pliego
 from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.recorridos import (
@@ -49,11 +50,12 @@ def _calendario(sesion: Sesion) -> str:
     return str(ics.text.replace("\r\n ", ""))
 
 
-def _avisos() -> list[str]:
+def _avisos(campo: str = "aviso") -> list[str]:
     with connect() as c:
         filas = c.execute(
-            "SELECT payload_json::jsonb ->> 'aviso' FROM domain_events "
-            "WHERE event_type = 'plazo.recordatorio' ORDER BY id"
+            "SELECT payload_json::jsonb ->> %s FROM domain_events "
+            "WHERE event_type = 'plazo.recordatorio' ORDER BY id",
+            (campo,),
         ).fetchall()
     return [str(f[0]) for f in filas]
 
@@ -115,6 +117,7 @@ def test_cu42_los_plazos_del_pliego_llegan_a_la_agenda_al_aviso_y_al_calendario(
         f"hito_visita-{visita.isoformat()}_1",
         f"hito_consultas-{calculado['due_date']}_7",
     ]
+    assert _avisos("vence") == [visita.isoformat(), calculado["due_date"]]
     assert check_hitos_del_pliego() == 0
 
     # Calendario suscrito: los dos con fecha; el calculado lo dice en el título.
@@ -140,6 +143,53 @@ def test_cu42_los_plazos_del_pliego_llegan_a_la_agenda_al_aviso_y_al_calendario(
     # Y perdida, ninguno.
     mover(sesion, pursuit_id, status="lost", outcome_reason_code="precio")
     assert _hitos(sesion) == {}
+
+
+@pytest.mark.parametrize("motivo", ["fecha-en-el-borde", "ficha-que-no-se-lee"])
+def test_cu42_un_expediente_sin_calcular_no_deja_sin_aviso_a_otra_organizacion(
+    sesion, monkeypatch, motivo
+):
+    """CU-42 — se recorren las oportunidades de todas las organizaciones en una pasada."""
+    hoy = hoy_peninsular()
+    visita = hoy + timedelta(days=1)
+    otra = abrir_sesion("otra-plazos@example.com")
+    borde = "9999-12-31" if motivo == "fecha-en-el-borde" else (hoy + timedelta(9)).isoformat()
+    for quien, lic, limite, plazo in (
+        (
+            sesion,
+            "EXP-BORDE",
+            borde,
+            ("Muestras", "10 días naturales desde la finalización del plazo de presentación"),
+        ),
+        (
+            otra,
+            "EXP-SANO",
+            (hoy + timedelta(12)).isoformat(),
+            ("Visita a las instalaciones", f"Visita el {visita:%d/%m/%Y}", visita),
+        ),
+    ):
+        sembrar_licitacion(lic, "Servicio", fecha_limite=limite)
+        doc = sembrar_documento(lic, uri=f"https://placsp.example/{lic}.pdf")
+        sembrar_ficha(lic, critical_deadlines=[_plazo(doc, *plazo)])
+        abrir_oportunidad(quien, lic)
+    if motivo == "ficha-que-no-se-lee":
+
+        def _falla_una(hechos, anclas, **kwargs):
+            if anclas.presentacion == date.fromisoformat(borde):
+                raise RuntimeError("no se sabe leer")
+            return hitos_del_pliego(hechos, anclas, **kwargs)
+
+        monkeypatch.setattr("services.plazos_pursuits.hitos_del_pliego", _falla_una)
+
+    assert check_hitos_del_pliego() == 1
+    assert _avisos() == [f"hito_visita-{visita.isoformat()}_1"]
+
+    # Y la agenda de quien tiene ese expediente responde: el plazo, sin fecha.
+    if motivo == "fecha-en-el-borde":
+        [hito] = _hitos(sesion).values()
+        assert hito["due_date"] is None
+    else:
+        assert _hitos(sesion) == {}
 
 
 def test_cu42_ganada_la_garantia_se_cuenta_desde_la_adjudicacion(sesion):

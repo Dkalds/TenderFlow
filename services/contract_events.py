@@ -57,8 +57,10 @@ from db.contrato_eventos import (
 )
 from db.database import get_cursor, set_cursor
 from db.events import append_domain_event, seguidores_de_licitaciones
+from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
-from services.avisos import clasificar_cambio, rellena_un_hueco
+from observability.runtime_metrics import scraper_conector_errores_total
+from services.avisos import aviso_generico, clasificar_cambio, rellena_un_hueco
 from shared.dates import instante_de_plazo
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
@@ -69,6 +71,9 @@ if TYPE_CHECKING:
     from db.events import Seguidor
 
 log = get_logger(__name__)
+_contar_error = ContadorDeErrores("scraper_conector", scraper_conector_errores_total)
+#: El mismo paso con el que la ingesta cuenta un fallo de este módulo entero.
+_PASO = "eventos_contrato"
 
 
 # ---------------------------------------------------------------------------
@@ -161,16 +166,26 @@ def _cambios_seguidos_reales(
             continue
         valor_antes = antes.get(campo)
         valor_despues = despues.get(campo)
-        if (
-            campo == "fecha_limite"
-            and (instante := instante_de_plazo(valor_antes))
-            and instante == instante_de_plazo(valor_despues)
-        ):
-            continue
-        if values_equal(valor_antes, valor_despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
+        if _mismo_valor(campo, valor_antes, valor_despues):
             continue
         valores[campo] = {"antes": valor_antes, "despues": valor_despues}
     return valores
+
+
+def _mismo_valor(campo: str, antes: object, despues: object) -> bool:
+    try:
+        if (
+            campo == "fecha_limite"
+            and (instante := instante_de_plazo(antes))
+            and instante == instante_de_plazo(despues)
+        ):
+            return True
+        return values_equal(antes, despues, rel_tol=FLOAT_REL_TOL_HISTORIAL)
+    except Exception:
+        # Ante la duda se avisa: el historial ya dice que el campo cambió.
+        _contar_error(_PASO)
+        log.warning("contract_events_comparacion_fallida", campo=campo, exc_info=True)
+        return False
 
 
 def _emitir_cambio_seguido(
@@ -228,7 +243,14 @@ def _emitir_cambio_seguido(
     # Mi Watchlist llaman igual a lo mismo. Se clasifica sobre los campos con
     # cambio real (`valores`), no sobre `changed`, para que un campo que la
     # fuente reescribió con el mismo valor no gane el titular.
-    aviso = clasificar_cambio(antes, despues, sorted(valores))
+    try:
+        aviso = clasificar_cambio(antes, despues, sorted(valores))
+    except Exception:
+        # Sin titular propio, pero avisado: el lote lleva los expedientes que
+        # siguen todas las organizaciones y no puede pararse en uno.
+        _contar_error(_PASO)
+        log.warning("contract_events_aviso_sin_clasificar", id_externo=id_externo, exc_info=True)
+        aviso = aviso_generico(valores)
     # Un evento por organización, con solo sus seguidores (como
     # `services/avisos_outbox`). Con uno solo y sin dueño, el webhook de cada
     # organización recibía los seguidores de todas las demás.
@@ -433,7 +455,9 @@ def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
     last_id = int((cursor or {}).get("last_entry_id") or 0)
 
     # El lote entero —eventos y avisos del outbox— va en una transacción, que
-    # abre `db/` (ADR-022); el cursor avanza después, solo si hubo commit.
+    # abre `db/` (ADR-022); el cursor avanza después, solo si hubo commit. Lo que
+    # falla al clasificar una fila se cuenta y no lo revierte; lo que falla al
+    # leer o escribir, sí.
     def _derivar_lote(c: _PgConnAdapter) -> tuple[int, int, int, int] | None:
         rows = historial_pendiente(c, last_id, batch_size)
         if not rows:
@@ -511,13 +535,23 @@ def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
                     # `_classify` compara la duración entera (valor y unidad):
                     # el cambio de los dos campos es un solo evento, no dos.
                     continue
-                evento = _classify(
-                    campo,
-                    snapshot.get(campo),
-                    despues_state.get(campo),
-                    antes_estado=snapshot,
-                    despues_estado=despues_state,
-                )
+                try:
+                    evento = _classify(
+                        campo,
+                        snapshot.get(campo),
+                        despues_state.get(campo),
+                        antes_estado=snapshot,
+                        despues_estado=despues_state,
+                    )
+                except Exception:
+                    _contar_error(_PASO)
+                    log.warning(
+                        "contract_events_sin_clasificar",
+                        id_externo=ext_id,
+                        campo=campo,
+                        exc_info=True,
+                    )
+                    continue
                 if evento is None:
                     continue
                 tipo, delta, detalle = evento

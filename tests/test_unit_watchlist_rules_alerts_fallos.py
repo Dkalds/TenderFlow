@@ -71,6 +71,7 @@ def _pasada(
 
     dobles = {
         "filas_de_reglas_a_evaluar": lambda: filas,
+        "get_cursor": lambda _fuente: None,
         "agregados_pendientes": lambda *_: {en_cola},
         "matches_since": lambda *_, **__: [{"id_externo": lic_id} for lic_id in casan],
         "append_domain_event": emitir,

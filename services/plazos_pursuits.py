@@ -15,7 +15,9 @@ from pydantic import ValidationError
 
 from db.repositories.pursuits import HitosPursuitRow, PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
+from observability.runtime_metrics import pipeline_runs_errores_total
 from services.condiciones_oficiales import fecha_del_anuncio
 from services.dedupe import expedientes_del_pliego
 from services.plazos_pliego import Anclas, HitoPliego, hitos_del_pliego, pendientes
@@ -30,6 +32,7 @@ from shared.dto import AgendaBanda, AgendaHito, PipelineAgendaItem
 from shared.tender_facts import DeadlineFact
 
 log = get_logger(__name__)
+_contar_error = ContadorDeErrores("pipeline_runs", pipeline_runs_errores_total)
 
 #: Cuánto tiempo tras ganar se siguen enseñando los plazos del adjudicatario:
 #: cubre los 15 días hábiles de la formalización y algo de retraso.
@@ -98,27 +101,48 @@ def _hitos_de(filas: Sequence[HitosPursuitRow], hoy: date) -> Iterator[HitoDePur
         if expediente not in leidos:
             continue
         crudos, retirados = leidos[expediente]
-        plazo = plazo_presentacion(fila["tender_deadline"], hoy=hoy)
-        limite = plazo.fecha
-        dias = (limite - hoy).days if limite is not None else None
-        cerrado = _expediente_cerrado(fila["tender_estado"], fila["adjudicatarios"])
-        estado = fila["status"]
-        banda: AgendaBanda = (
-            "sin_fecha"
-            if estado == "won"
-            else _banda_de_pursuit(estado, dias, cerrado=cerrado or plazo.vencido)
-        )
-        hitos = hitos_del_pliego(
-            _hechos_validos(expediente, crudos),
-            Anclas(
-                presentacion=limite,
-                publicacion=fecha_del_anuncio(fila["fecha_publicacion"], fila["tipos_anuncio"]),
-                adjudicacion=a_fecha(fila["fecha_adjudicacion"]),
-            ),
-            documentos_retirados=retirados,
-        )
-        for hito in pendientes(hitos, hoy=hoy, estado=estado, presentable=banda != "plazo_pasado"):
-            yield HitoDePursuit(fila, hito, expediente, banda)
+        try:
+            hitos = _hitos_de_fila(fila, expediente, crudos, retirados, hoy)
+        except Exception:
+            # Los recordatorios recorren las oportunidades de todas las
+            # organizaciones. El ``yield`` queda fuera: lo que falle en quien
+            # consume no es de esta fila.
+            _contar_error("hitos_pliego")
+            log.warning("hitos_pliego_fila_fallida", pursuit_id=fila["pursuit_id"], exc_info=True)
+            continue
+        yield from hitos
+
+
+def _hitos_de_fila(
+    fila: HitosPursuitRow,
+    expediente: str,
+    crudos: Sequence[object],
+    retirados: frozenset[int],
+    hoy: date,
+) -> list[HitoDePursuit]:
+    plazo = plazo_presentacion(fila["tender_deadline"], hoy=hoy)
+    limite = plazo.fecha
+    dias = (limite - hoy).days if limite is not None else None
+    cerrado = _expediente_cerrado(fila["tender_estado"], fila["adjudicatarios"])
+    estado = fila["status"]
+    banda: AgendaBanda = (
+        "sin_fecha"
+        if estado == "won"
+        else _banda_de_pursuit(estado, dias, cerrado=cerrado or plazo.vencido)
+    )
+    hitos = hitos_del_pliego(
+        _hechos_validos(expediente, crudos),
+        Anclas(
+            presentacion=limite,
+            publicacion=fecha_del_anuncio(fila["fecha_publicacion"], fila["tipos_anuncio"]),
+            adjudicacion=a_fecha(fila["fecha_adjudicacion"]),
+        ),
+        documentos_retirados=retirados,
+    )
+    return [
+        HitoDePursuit(fila, hito, expediente, banda)
+        for hito in pendientes(hitos, hoy=hoy, estado=estado, presentable=banda != "plazo_pasado")
+    ]
 
 
 def agenda_hitos(hitos: Iterable[HitoDePursuit], hoy: date) -> list[PipelineAgendaItem]:

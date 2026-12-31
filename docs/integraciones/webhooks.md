@@ -279,10 +279,10 @@ es el **opt-out unánime**:
   entrega); el despachador lo registra en el log como
   `event_dispatch_webhook_apagado_en_ajustes`.
 
-**Eventos viejos.** El despachador no entrega eventos con más de
-`EVENT_DISPATCH_MAX_AGE_HOURS` horas (48 por defecto): si el reparto estuvo
-parado, lo acumulado caduca sin salir en vez de llegar de golpe. Un receptor
-no recibirá nunca un aviso de hace una semana.
+**Eventos viejos.** Un evento que se atascó a medias, o que avisa de algo que vence mañana
+o antes (`vence`), caduca a las `EVENT_DISPATCH_MAX_AGE_HOURS` horas (48 por defecto), y
+otro al que no le ha llegado el turno, a los siete días: salvo las alertas de reglas, que no
+caducan, un receptor no recibirá un aviso de hace más de una semana.
 
 ## Caducidad de la documentación acreditativa
 
