@@ -31,7 +31,7 @@ import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { cn } from "@/lib/utils";
 
-import { EditarCuentaDialog } from "../_components/editar-cuenta-dialog";
+import { EditarCuentaDialog } from "../../organos/ficha/_components/editar-cuenta-dialog";
 import { useBajaConDeshacer } from "../_hooks/use-baja-con-deshacer";
 import { AnalisisOrgano } from "./_components/analisis-organo";
 import { BloqueOportunidades, BloquePublicaciones, BloqueVencimientos } from "./_components/bloques";

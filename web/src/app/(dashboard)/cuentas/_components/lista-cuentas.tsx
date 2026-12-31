@@ -33,7 +33,7 @@ import {
 } from "@/hooks/use-cuentas";
 import { cn, EMPTY, formatDate, formatNumber } from "@/lib/utils";
 
-import { EditarCuentaDialog } from "./editar-cuenta-dialog";
+import { EditarCuentaDialog } from "../../organos/ficha/_components/editar-cuenta-dialog";
 import { ListaCuentasEsqueleto, REJILLA_CUENTAS } from "./lista-cuentas-esqueleto";
 import { useBajaConDeshacer } from "../_hooks/use-baja-con-deshacer";
 

@@ -24,7 +24,7 @@ import type { PursuitStatus } from "@/hooks/use-pursuits";
 import type { AmbitoCifra, CuentaOrgano, FichaCuenta } from "@/hooks/use-cuentas";
 import { cn, diaISO, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
-import { AccionVencimiento } from "./accion-vencimiento";
+import { AccionVencimiento } from "../../../organos/ficha/_components/accion-vencimiento";
 
 /** Cuántas publicaciones se ven antes de «Ver»: las 20 que llegan eran dos pantallas. */
 const PUBLICACIONES_A_LA_VISTA = 6;

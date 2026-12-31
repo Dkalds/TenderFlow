@@ -24,28 +24,13 @@ import { ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { celdaSaludPorPct } from "@/lib/cobertura";
-import { EMPTY, formatCurrency, formatNumber } from "@/lib/utils";
+import { EMPTY, formatCurrency, formatNumber, MESES_LARGOS } from "@/lib/utils";
 
 import { mesPico, type EstacionalidadPoint } from "../_hooks/competidores-series";
 import type { CompetitorsData } from "../_hooks/competidores-types";
 import { etiquetaHhi } from "../_hooks/mercado-segmentos";
 import { BarraPct } from "@/components/console/dibujos";
 import { ReglaHhi } from "./regla-hhi";
-
-const MESES_LARGOS = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-];
 
 /** Adjudicaciones por mes del año, con el mes de más actividad en primario. */
 function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoading: boolean }) {

@@ -225,7 +225,7 @@ describe("FichaCuentaPage", () => {
 
     const cabecera = within(screen.getByRole("banner"));
     expect(cabecera.queryByRole("button", { name: /Editar|Dejar de seguir/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Añadir|Quitar|Anticipar|^Etiquetas$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Añadir|Quitar|Crear oportunidad|^Etiquetas$/ })).toBeNull();
     expect(screen.getByText("Mantenimiento ERP")).toBeInTheDocument();
   });
 
@@ -250,14 +250,14 @@ describe("FichaCuentaPage", () => {
     expect(screen.queryByText(/abiertas? hoy/)).toBeNull();
   });
 
-  it("anticipa la renovación de un contrato que vence", () => {
+  it("crea la oportunidad de un contrato que vence", () => {
     render(<FichaCuentaPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Anticipar la renovación de Mantenimiento ERP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Crear oportunidad para la renovación de Mantenimiento ERP" }));
     expect(estado.abrir).toHaveBeenCalledWith("MAD-VENCE");
   });
 
   it("lo que ya es del equipo se marca en vez de anticiparse, y la cartera manda", () => {
-    const anticipar = () => screen.queryByRole("button", { name: /Anticipar/ });
+    const anticipar = () => screen.queryByRole("button", { name: /Crear oportunidad/ });
     estado.conPursuit = { data: new Map([["MAD-VENCE", 7]]), isPending: false };
     render(<FichaCuentaPage />);
     expect(screen.getByRole("link", { name: "Ver oportunidad" })).toHaveAttribute("href", "/oportunidades/7");
@@ -274,7 +274,7 @@ describe("FichaCuentaPage", () => {
   it("no ofrece anticipar mientras no sabe si el contrato ya es del equipo", () => {
     estado.cartera = { isPending: true };
     render(<FichaCuentaPage />);
-    expect(screen.queryByRole("button", { name: /Anticipar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Crear oportunidad/ })).toBeNull();
   });
 
   it("la pestaña lleva el nombre de la cuenta", () => {

@@ -29,7 +29,7 @@ describe("UsuariosCard", () => {
 
     expect(yo.getByText("Tu cuenta")).toBeInTheDocument();
     expect(yo.getByText("Contraseña")).toBeInTheDocument();
-    expect(yo.queryByRole("button")).not.toBeInTheDocument();
+    expect(yo.getAllByRole("button").map((b) => b.textContent)).toEqual(["Ver ficha"]);
 
     expect(ana.getByText("Google")).toBeInTheDocument();
     expect(ana.queryByRole("button", { name: /Anonimizar/ })).not.toBeInTheDocument();
@@ -67,10 +67,29 @@ describe("UsuariosCard", () => {
     expect(escrituras(fetchMock)).toEqual([]);
   });
 
-  it("una cuenta anonimizada se nombra por su número y no ofrece acciones", async () => {
+  it("una cuenta anonimizada se nombra por su número y solo ofrece su ficha", async () => {
     montar([{ ...(USUARIOS as object[])[2], id: 8, email: null, display_name: null }]);
 
-    expect((await fila("Cuenta anonimizada #8")).queryByRole("button")).not.toBeInTheDocument();
+    const botones = (await fila("Cuenta anonimizada #8")).getAllByRole("button");
+    expect(botones.map((b) => b.textContent)).toEqual(["Ver ficha"]);
+  });
+
+  it("«Ver ficha» pide la de esa persona, y al cerrarla no queda abierta", async () => {
+    const fetchMock = montarOps(
+      <UsuariosCard />,
+      (url) =>
+        url.startsWith("/api/v1/admin/users/2") ? respuestaDeContrato("/api/v1/admin/users/{user_id}") : USUARIOS,
+      true,
+    );
+    const ana = await fila("ana@tf.es");
+    expect(pedidas(fetchMock)).not.toContain("/api/v1/admin/users/2");
+
+    fireEvent.click(ana.getByRole("button", { name: "Ver ficha de ana@tf.es" }));
+    const panel = await screen.findByRole("dialog", { name: "Ana" });
+    expect(within(panel).getByText("No puede entrar")).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("dice a quién no se le escribe y por qué, y deja volver a escribirle", async () => {

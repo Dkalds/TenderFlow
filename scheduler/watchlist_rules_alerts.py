@@ -25,7 +25,7 @@ tabla ``watchlist_rules`` (RFC ux-mi-watchlist, increment 4).
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from db.events import agregados_pendientes, append_domain_event
@@ -37,24 +37,10 @@ from db.repositories.watchlist_rules import (
 from observability import get_logger
 from scheduler.frecuencia_avisos import toca_avisar
 from scheduler.pipeline_pasos import _contar_error
-from services.watchlist_rules import WatchlistRule, matches_since
-from shared.dates import instante_utc
+from services.watchlist_rules import WatchlistRule, buscar_desde, matches_since
 from shared.types import JsonDict
 
 log = get_logger(__name__)
-
-# Ventana inicial cuando la regla nunca notifico.
-_LOOKBACK_DAYS = 30
-
-#: Días que la ventana de búsqueda retrocede sobre la última notificación.
-#:
-#: La ventana va por cuándo entró el expediente en la base, así que lo publicado
-#: hace semanas que llega hoy entra sin necesidad de gracia. Los dos días cubren
-#: lo que cambia **después** de entrar: el alta que se confirma mientras el job
-#: ya corre, y la que se clasifica o se corrige en una pasada posterior y hasta
-#: entonces no casaba con la regla. Volver a mirarlos es gratis: el anti-join
-#: contra ``user_notifications`` descarta lo ya avisado.
-_VENTANA_GRACIA_DIAS = 2
 
 #: Coincidencias por evento. No es un tope: una regla con más emite varios.
 #: Acota el cuerpo del webhook y las filas de campana de cada reparto.
@@ -63,24 +49,6 @@ _TAMANO_PAGINA = 500
 #: El evento de una regla con matches nuevos, con la regla como agregado.
 _EVENTO = "watchlist_rule.matched"
 _AGREGADO = "watchlist_rule"
-
-
-def _since_date(row: dict[str, Any], default_since: str) -> str:
-    """Fecha desde la que buscar matches: la última notificación menos la gracia.
-
-    Restar :data:`_VENTANA_GRACIA_DIAS` hace que la ventana **se solape a
-    propósito**: el anti-join de ``matches_since`` descarta lo ya notificado
-    antes de gastar el ``LIMIT``.
-    """
-    last = row.get("last_notified_at")
-    if not last:
-        return default_since
-    ultimo = instante_utc(last)
-    if ultimo is None:
-        # Marca ilegible: se cae al lookback largo en vez de inventar un corte.
-        # Con el anti-join, mirar de más es barato; mirar de menos pierde avisos.
-        return default_since
-    return (ultimo - timedelta(days=_VENTANA_GRACIA_DIAS)).date().isoformat()
 
 
 def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
@@ -95,8 +63,6 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
         Numero de reglas que emitieron su ``watchlist_rule.matched``.
     """
     now = datetime.now(UTC)
-    now_ts = now.isoformat()
-    default_since = (now - timedelta(days=_LOOKBACK_DAYS)).date().isoformat()
 
     rules = filas_de_reglas_a_evaluar()
     if not rules:
@@ -109,7 +75,7 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
     fallos = 0
     for row in tocan:
         try:
-            alerted += _evaluar_regla(row, now_ts, default_since, tamano_pagina, en_cola)
+            alerted += _evaluar_regla(row, now, tamano_pagina, en_cola)
         except Exception:
             # Una regla que falla no puede bloquear a las demás. Su ventana no
             # avanzó (ver `_evaluar_regla`), así que la siguiente pasada la
@@ -132,8 +98,7 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
 
 def _evaluar_regla(
     row: JsonDict,
-    now_ts: str,
-    default_since: str,
+    now: datetime,
     tamano_pagina: int,
     en_cola: set[str],
 ) -> bool:
@@ -168,7 +133,7 @@ def _evaluar_regla(
         return False
     rule = _row_to_rule(row)
     user_id = int(raw_user_id)
-    since = _since_date(row, default_since)
+    since = buscar_desde(row.get("last_notified_at"), now)
     total = 0
     ultimo: str | None = None
     while True:
@@ -183,7 +148,7 @@ def _evaluar_regla(
     # La ventana se mueve aunque no haya matches, para no re-escanear. Es
     # seguro justo porque el corte ya no es lo que decide qué es nuevo: la
     # ventana se solapa y la deduplicación la hace el anti-join.
-    marcar_regla_notificada(rule_id, now_ts)
+    marcar_regla_notificada(rule_id, now.isoformat())
     if total:
         log.info("watchlist_rule_alert", rule_id=rule_id, total=total)
     return total > 0

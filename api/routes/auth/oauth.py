@@ -32,6 +32,7 @@ from db.users import (
     CuentaDesactivadaError,
     admin_granted_by,
     get_or_create_oauth_user,
+    get_users_by_email_ci,
     is_admin,
     log_access,
     set_admin,
@@ -427,6 +428,38 @@ def _oauth_error_redirect(frontend_url: str, error: str, provider: str = "google
     return redirect
 
 
+async def _auditar_rechazo(
+    proveedor: str, motivo: str, *, email: str = "", user_id: int | None = None
+) -> None:
+    """``auth.login_failed`` en el rastro de la cuenta a la que se le negó la entrada.
+
+    Sin ``user_id`` se busca por el correo que acredita el proveedor. Si no hay
+    cuenta no se escribe nada, como en ``login.py``: la auditoría serializa cada
+    escritura y no puede alimentarla cualquiera desde fuera. El correo no va al
+    detalle. No lanza: el callback tiene que acabar siempre en un redirect.
+    """
+
+    def _escribir() -> None:
+        afectada = user_id
+        if afectada is None:
+            cuentas = get_users_by_email_ci(email, include_deactivated=True) if email else []
+            if not cuentas:
+                return
+            afectada = cuentas[0]["id"]
+        log_event(
+            event_type=AUTH_LOGIN_FAILED,
+            user_id=afectada,
+            outcome="failure",
+            resource=f"user:{afectada}",
+            detail={"reason": motivo, "provider": proveedor},
+        )
+
+    try:
+        await run_db(_escribir)
+    except Exception:
+        log.warning("oauth_rejection_audit_error", provider=proveedor, exc_info=True)
+
+
 async def _oauth_callback_impl(
     provider: _OAuthProvider,
     *,
@@ -513,6 +546,7 @@ async def _oauth_callback_impl(
     email: str = _email_from_claims(claims, provider.claims_de_correo)
     if not email or not await _oauth_access_allowed(email):
         log.warning("oauth_email_not_allowed", provider=provider.name)
+        await _auditar_rechazo(provider.name, "email_not_allowed", email=email)
         return _oauth_error_redirect(frontend_url, "email_not_allowed", provider.name)
 
     from db.totp import is_totp_required
@@ -563,6 +597,7 @@ async def _oauth_callback_impl(
             provider=provider.name,
             user_id=inactiva.user_id,
         )
+        await _auditar_rechazo(provider.name, "account_deactivated", user_id=inactiva.user_id)
         return _oauth_error_redirect(frontend_url, "account_deactivated", provider.name)
     log.info("oauth_login_success", user_id=user_id, provider=provider.name)
 

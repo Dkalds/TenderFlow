@@ -10,11 +10,16 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from api.routes.dual_auth import id_del_actor, require_admin
+from api.concurrency import run_cpu
+from api.routes.auth.login import pausa_de_la_cuenta, quitar_pausa_de_la_cuenta
+from api.routes.dual_auth import id_del_actor, require_admin, require_recent_session
+from config import settings
 from db.audit import log_event
-from db.email_supresion import levantar
+from db.email_supresion import levantar, motivo_de_supresion
 from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
+from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out
 from db.sessions import revoke_all_sessions
+from db.totp import delete_totp, has_confirmed_totp
 from db.users import (
     UsuarioListado,
     UsuarioPorId,
@@ -23,16 +28,26 @@ from db.users import (
     list_users,
     reactivate_user,
     set_admin,
+    ultimo_uso,
 )
 from observability.logging import get_logger
 from services import biblioteca
+from services.access_grants import acceso_oauth_permitido
+from services.aviso_no_recibido import AvisoDeExpediente, explicar_aviso
+from services.ficha_usuario import FichaUsuario, componer_ficha
 from services.gdpr import anonymize_account, revoke_all_api_keys_for_user
+from services.password_reset import avisar_segundo_factor_quitado, enviar_enlace_del_administrador
 from shared.audit_events import (
     EMAIL_SUPPRESSION_LIFTED,
     USER_ADMIN_CHANGED,
     USER_ANONYMIZE,
     USER_DEACTIVATE,
+    USER_LOGIN_UNLOCKED,
+    USER_PASSWORD_LINK_SENT,
     USER_REACTIVATE,
+    USER_SESSIONS_REVOKED,
+    USER_TOTP_REMOVED,
+    USER_VIEWED,
 )
 from shared.dto import MAX_PAGE_LIMIT, StatusOk
 from shared.identity import Principal
@@ -49,6 +64,10 @@ _EVENTO_POR_ACCION: dict[str, str] = {
     "reactivate": USER_REACTIVATE,
     "anonymize": USER_ANONYMIZE,
     "restore_email": EMAIL_SUPPRESSION_LIFTED,
+    "send_password_link": USER_PASSWORD_LINK_SENT,
+    "revoke_sessions": USER_SESSIONS_REVOKED,
+    "unlock_login": USER_LOGIN_UNLOCKED,
+    "remove_totp": USER_TOTP_REMOVED,
 }
 
 
@@ -57,7 +76,7 @@ class SetAdminBody(BaseModel):
 
 
 class DeactivateBody(BaseModel):
-    action: str  # "deactivate" | "reactivate" | "anonymize" | "restore_email"
+    action: str  # una clave de `_EVENTO_POR_ACCION`
 
 
 class AdminUserOut(BaseModel):
@@ -70,10 +89,19 @@ class AdminUserOut(BaseModel):
     is_admin: bool = False
     created_at: str | None = None
     deactivated_at: str | None = None
+    #: Último inicio de sesión; solo en el listado.
     last_access: str | None = None
+    #: Cuenta además las peticiones de una sesión que se renueva sin volver a entrar.
+    ultimo_uso: str | None = None
     #: Por qué no se le escribe: su dirección rebotó o marcó un correo como no
-    #: deseado. Solo lo rellena el listado.
+    #: deseado.
     correo_suspendido: Literal["rebote", "queja"] | None = None
+
+
+class AdminUserDetalle(AdminUserOut):
+    """Una persona del listado con lo que hace falta para atenderla."""
+
+    ficha: FichaUsuario
 
 
 class AdminUserAction(BaseModel):
@@ -81,19 +109,18 @@ class AdminUserAction(BaseModel):
 
     status: str
     action: str
+    #: Si salió el correo de la acción; ``None`` en las que no mandan ninguno.
+    correo_enviado: bool | None = None
 
 
 def _safe_user(
     user: UsuarioPorId | UsuarioListado,
     *,
     last_access: str | None = None,
+    ultimo_uso: str | None = None,
     correo_suspendido: Literal["rebote", "queja"] | None = None,
 ) -> AdminUserOut:
-    """Solo las columnas de ``AdminUserOut``: el hash y el ``sub`` no salen nunca.
-
-    ``last_access`` y ``correo_suspendido`` los trae solo el listado, que cruza
-    ``access_log`` y ``email_supresiones``.
-    """
+    """Solo las columnas de ``AdminUserOut``: el hash y el ``sub`` no salen nunca."""
     return AdminUserOut(
         id=user["id"],
         email=user["email"],
@@ -103,6 +130,7 @@ def _safe_user(
         created_at=user["created_at"],
         deactivated_at=user["deactivated_at"],
         last_access=last_access,
+        ultimo_uso=ultimo_uso,
         correo_suspendido=correo_suspendido,
     )
 
@@ -123,7 +151,10 @@ def admin_list_users(
     """Lista todos los usuarios (solo admin)."""
     return [
         _safe_user(
-            user, last_access=user["last_access"], correo_suspendido=user["correo_suspendido"]
+            user,
+            last_access=user["last_access"],
+            ultimo_uso=user["ultimo_uso"],
+            correo_suspendido=user["correo_suspendido"],
         )
         for user in list_users(limit=limit, include_deactivated=include_deactivated)
     ]
@@ -133,12 +164,58 @@ def admin_list_users(
 def admin_get_user(
     user_id: int,
     admin: Principal = Depends(require_admin),
-) -> AdminUserOut:
-    """Detalle de un usuario (incluye desactivados)."""
+) -> AdminUserDetalle:
+    """La ficha de una persona (también desactivada). Abrirla queda en la auditoría."""
+    user = _persona_consultada(user_id, admin, vista="ficha")
+    email = user["email"]
+    suspendido = motivo_de_supresion(email) if email else None
+    bloqueada, espera = is_mfa_locked_out(
+        user_id,
+        max_attempts=settings.MFA_MAX_FAILURES,
+        window_seconds=float(settings.MFA_FAILURE_WINDOW_SECONDS),
+    )
+    return AdminUserDetalle(
+        **_safe_user(
+            user, ultimo_uso=ultimo_uso(user_id), correo_suspendido=suspendido
+        ).model_dump(),
+        ficha=componer_ficha(
+            user,
+            pausa_s=pausa_de_la_cuenta(email) if email else 0.0,
+            segundo_factor_s=espera if bloqueada else 0.0,
+            correo_suspendido=suspendido,
+        ),
+    )
+
+
+@router.get("/{user_id}/aviso")
+async def admin_aviso_de_expediente(
+    user_id: int,
+    expediente: str = Query(min_length=1, max_length=1000),
+    admin: Principal = Depends(require_admin),
+) -> AvisoDeExpediente:
+    """Por qué a esa persona se le avisó, o no, de un expediente, regla a regla."""
+
+    def _explicar() -> AvisoDeExpediente:
+        _persona_consultada(user_id, admin, vista="aviso")
+        return explicar_aviso(user_id, expediente)
+
+    # Una regla con banda mínima puntúa con pandas, y aquí no se sabe si la hay hasta leerlas.
+    return await run_cpu(_explicar)
+
+
+def _persona_consultada(user_id: int, admin: Principal, *, vista: str) -> UsuarioPorId:
+    """La persona, dejando dicho quién la miró: la ficha cruza lo que hace en el producto."""
     user = get_user_by_id(user_id, include_deactivated=True)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found.")
-    return _safe_user(user)
+    log_event(
+        event_type=USER_VIEWED,
+        actor=str(admin.get("user_id", "")),
+        user_id=id_del_actor(admin),
+        resource=f"user:{user_id}",
+        detail={"vista": vista},
+    )
+    return user
 
 
 @router.put("/{user_id}/admin")
@@ -173,13 +250,38 @@ def admin_set_admin(
     return StatusOk(status="ok")
 
 
+async def _admin_de_la_accion(
+    body: DeactivateBody, admin: Principal = Depends(require_admin)
+) -> Principal:
+    """Quitar un segundo factor pide además haber entrado hace poco, como quitarse el propio."""
+    if body.action == "remove_totp":
+        return await require_recent_session()(admin)
+    return admin
+
+
+def _mandar_enlace_de_contrasena(target: UsuarioPorId) -> bool:
+    """La regla de siempre: una contraseña solo para quien podría entrar con ella."""
+    email = target["email"]
+    if not email or target["deactivated_at"] is not None:
+        raise HTTPException(
+            status_code=409, detail="La cuenta está desactivada: reactívala antes de escribirle."
+        )
+    if not target["is_admin"] and not acceso_oauth_permitido(email):
+        raise HTTPException(
+            status_code=409,
+            detail="Su correo no tiene acceso concedido, y sin él la contraseña no le "
+            "dejaría entrar. Se concede desde su petición, en «Solicitudes de acceso».",
+        )
+    return enviar_enlace_del_administrador(target["id"], email)
+
+
 @router.post("/{user_id}/deactivate")
 def admin_deactivate_user(
     user_id: int,
     body: DeactivateBody,
-    admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(_admin_de_la_accion),
 ) -> AdminUserAction:
-    """Desactivar, reactivar o anonimizar un usuario, o volver a escribirle.
+    """Acciones del administrador sobre la cuenta de otra persona (RFC 2026-12-31).
 
     Dar de baja o anonimizar revoca además sesiones y API keys ya emitidas: el
     soft-delete de ``users`` solo impide autenticaciones nuevas, así que sin
@@ -189,11 +291,12 @@ def admin_deactivate_user(
     hay credencial que invalidar.
     """
     if user_id == admin.get("user_id"):
-        raise HTTPException(status_code=400, detail="Cannot deactivate yourself.")
+        raise HTTPException(status_code=400, detail="No puedes hacer esto con tu propia cuenta.")
     target = get_user_by_id(user_id, include_deactivated=True)
     if target is None:
         raise HTTPException(status_code=404, detail="User not found.")
 
+    correo_enviado: bool | None = None
     if body.action == "deactivate":
         deactivate_user(user_id)
     elif body.action == "reactivate":
@@ -210,25 +313,38 @@ def admin_deactivate_user(
             raise HTTPException(
                 status_code=409, detail="El correo de esta cuenta no está suspendido."
             )
-    else:
+    elif body.action == "send_password_link":
+        correo_enviado = _mandar_enlace_de_contrasena(target)
+    elif body.action == "unlock_login":
+        if target["email"]:
+            quitar_pausa_de_la_cuenta(target["email"])
+        clear_mfa_attempts(user_id)
+    elif body.action == "remove_totp":
+        if not has_confirmed_totp(user_id):
+            raise HTTPException(
+                status_code=409, detail="Esta cuenta no tiene la verificación en dos pasos."
+            )
+    elif body.action != "revoke_sessions":
         raise HTTPException(
-            status_code=400,
-            detail="Invalid action. Use: deactivate|reactivate|anonymize|restore_email.",
+            status_code=400, detail=f"Invalid action. Use: {'|'.join(_EVENTO_POR_ACCION)}."
         )
 
     detail: dict[str, Any] = {"action": body.action}
-    if body.action in ("deactivate", "anonymize"):
+    if body.action in ("deactivate", "anonymize", "revoke_sessions", "remove_totp"):
         detail["sessions_revoked"] = revoke_all_sessions(user_id)
-        detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)
         detail["mcp_tokens_revoked"] = revocar_tokens_mcp(user_id)
-        log.info(
-            "admin_user_credentials_revoked",
-            user_id=user_id,
-            action=body.action,
-            sessions_revoked=detail["sessions_revoked"],
-            api_keys_revoked=detail["api_keys_revoked"],
-            mcp_tokens_revoked=detail["mcp_tokens_revoked"],
+        if body.action in ("deactivate", "anonymize"):
+            detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)
+        log.info("admin_user_credentials_revoked", user_id=user_id, **detail)
+    if body.action == "remove_totp":
+        # Después de cerrar sesiones: si eso falla, el factor sigue puesto y se puede repetir.
+        delete_totp(user_id)
+        clear_mfa_attempts(user_id)
+        correo_enviado = bool(target["email"]) and avisar_segundo_factor_quitado(
+            str(target["email"])
         )
+    if correo_enviado is not None:
+        detail["email_sent"] = correo_enviado
     if body.action == "anonymize" and (sin_borrar := biblioteca.purgar_personal(user_id)):
         # Lo que el almacén no dejó borrar; repetir esta misma acción lo reintenta.
         detail["documentos_sin_borrar"] = sin_borrar
@@ -240,4 +356,4 @@ def admin_deactivate_user(
         resource=f"user:{user_id}",
         detail=detail,
     )
-    return AdminUserAction(status="ok", action=body.action)
+    return AdminUserAction(status="ok", action=body.action, correo_enviado=correo_enviado)

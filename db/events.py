@@ -482,6 +482,29 @@ def registrar_entrega(event_id: int, canal: Canal, destinatario: str) -> None:
         )
 
 
+class EnvioDeEvento(TypedDict):
+    """Un evento que salió por correo a una persona: cuándo y de qué tipo."""
+
+    cuando: str
+    tipo: str
+
+
+def envios_por_correo(user_id: int, *, limit: int) -> list[EnvioDeEvento]:
+    """Los últimos eventos que se mandaron por correo a esa persona nada más pasar.
+
+    Los que esperan a un resumen no pasan por aquí: están en ``pending_digests``.
+    """
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT d.completed_at AS cuando, e.event_type AS tipo "
+            "FROM domain_event_dispatches d JOIN domain_events e ON e.id = d.event_id "
+            "WHERE starts_with(d.canal, 'digest:') AND split_part(d.canal, ':', 3) = %s "
+            "ORDER BY d.id DESC LIMIT %s",
+            (str(user_id), limit),
+        )
+        return typed_rows(EnvioDeEvento, rows_to_dicts(cur))
+
+
 def _reabrir_caducados(conn: _PgConnAdapter, ahora_iso: str) -> int:
     """Reabre eventos con algún canal cuyo lease caducó sin completarse (``v195``).
 

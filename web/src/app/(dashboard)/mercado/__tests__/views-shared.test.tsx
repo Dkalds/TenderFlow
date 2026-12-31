@@ -32,7 +32,7 @@ describe("vistas de Mercado", () => {
     // El redirect es lo que mantiene vivo un marcador de `/geografia`…
     expect(redirects.get(`/${ruta}`)).toBe(`/mercado?vista=${vista}`);
     // …y gana siempre: un `page.tsx` a su sombra se compilaría sin ejecutarse nunca.
-    expect(existsSync(path.join(DASHBOARD_DIR, ruta))).toBe(false);
+    expect(existsSync(path.join(DASHBOARD_DIR, ruta, "page.tsx"))).toBe(false);
   });
 
   it("cada vista del espacio declara la ruta que absorbe", () => {

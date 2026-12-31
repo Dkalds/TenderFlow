@@ -91,6 +91,64 @@ def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
         log.error("first_password_link_failed", exc_info=True)
 
 
+def enviar_enlace_del_administrador(user_id: int, email: str) -> bool:
+    """El enlace de contraseña que manda soporte; dice si el correo salió.
+
+    El token solo existe dentro del correo: quien lo pide no lo ve nunca, ni en la
+    respuesta ni en los logs.
+    """
+    raw = secrets.token_urlsafe(32)
+    expires_at = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTES)).isoformat()
+    return create_reset_token_for_user(
+        user_id, token_hash(raw), expires_at, gastar_pendientes=True
+    ) and send_password_reset_email(
+        email,
+        raw,
+        asunto="Elige tu contraseña de Outvey",
+        motivo="Te lo manda el administrador de Outvey para que puedas entrar en tu cuenta: "
+        "con este enlace eliges tu contraseña.",
+        accion="Elegir contraseña",
+    )
+
+
+def avisar_segundo_factor_quitado(email: str) -> bool:
+    """Avisa al titular de que soporte le ha quitado la verificación en dos pasos.
+
+    Sin token, como :func:`send_password_changed_email`: si no lo pidió, quien esté
+    suplantándole ante soporte puede controlar también el buzón.
+    """
+    cuando = datetime.now(UTC).strftime("%d/%m/%Y a las %H:%M (UTC)")
+    enlace = url_absoluta("/restablecer-contrasena")
+    parrafos = [
+        "El administrador de Outvey ha quitado la verificación en dos pasos de tu cuenta "
+        f"el {cuando} y ha cerrado tus sesiones.",
+        "Si lo pediste tú, entra y vuelve a activarla en Ajustes.",
+        "Si no lo pediste, cambia ahora tu contraseña y vuelve a activarla.",
+    ]
+    boton = (
+        f'<p><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">Cambiar contraseña</a></p>'
+        if enlace
+        else ""
+    )
+    enviado = enviar_email_transaccional(
+        to_addr=email,
+        subject="Se ha quitado la verificación en dos pasos de tu cuenta de Outvey",
+        texto="\n\n".join([*parrafos, *([enlace] if enlace else []), "— Outvey"]),
+        html=abrir_documento(max_ancho=600)
+        + "".join(f"<p>{html.escape(p)}</p>" for p in parrafos)
+        + boton
+        + CERRAR_DOCUMENTO,
+        tags=("dos-pasos-quitada",),
+        # Aviso de seguridad: una queja no puede ocultárselo.
+        supresion="rebote",
+    )
+    if not enviado:
+        log.warning(
+            "totp_removed_email", sent=False, domain=email.rpartition("@")[2] or "desconocido"
+        )
+    return enviado
+
+
 def send_password_reset_email(
     email: str,
     token: str,

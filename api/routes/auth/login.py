@@ -110,6 +110,30 @@ def _pausa_por_cuenta(fallos: int, desde_el_ultimo: float) -> float:
     return max(0.0, pausa - desde_el_ultimo)
 
 
+def pausa_de_la_cuenta(email: str) -> float:
+    """Segundos que esa cuenta tiene que esperar ahora mismo; para la ficha del administrador."""
+    from db.rate_limits import fallos_recientes
+
+    return _pausa_por_cuenta(
+        *fallos_recientes(
+            _login_account_key(email),
+            bucket=_LOGIN_CUENTA_BUCKET,
+            window_seconds=_LOGIN_CUENTA_VENTANA_S,
+        )
+    )
+
+
+def quitar_pausa_de_la_cuenta(email: str) -> None:
+    """Olvida los fallos de contraseña de esa cuenta.
+
+    El tope por (IP, correo) sigue: su clave lleva la IP, que no se guarda en ningún
+    sitio, y caduca solo a los cinco minutos.
+    """
+    from db.rate_limits import clear_login_attempts
+
+    clear_login_attempts(_login_account_key(email), bucket=_LOGIN_CUENTA_BUCKET)
+
+
 # ---------------------------------------------------------------------------
 # Request / response models
 # ---------------------------------------------------------------------------

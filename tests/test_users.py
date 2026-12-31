@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from db.database import connect, now_utc_iso
+from db.sessions import create_session
 from db.users import (
     anonymize_user,
     deactivate_user,
@@ -18,6 +19,7 @@ from db.users import (
     log_access,
     reactivate_user,
     set_admin,
+    ultimo_uso,
 )
 from db.watchlist import list_entries_por_clave
 from shared.identity import user_key_from_email
@@ -81,6 +83,30 @@ class TestListUsers:
         assert usuarios[ids[4]]["last_access"] is not None
         assert usuarios[ids[0]]["last_access"] is None
         assert len(list_users(limit=2)) == 2
+
+    def test_el_ultimo_uso_cuenta_la_sesion_que_se_renueva_sin_volver_a_entrar(self):
+        renueva, entra_hoy = _cuenta("renueva"), _cuenta("entra")
+        for uid in (renueva, entra_hoy):
+            create_session(uid)
+            log_access(auth_method="google", user_id=uid)
+        with connect() as c:
+            c.execute(
+                "UPDATE access_log SET logged_in_at = '2026-11-01T09:00:00+00:00' "
+                "WHERE user_id = %s",
+                (renueva,),
+            )
+            c.execute(
+                "UPDATE sessions SET last_seen_at = '2999-01-01T09:00:00+00:00' WHERE user_id = %s",
+                (renueva,),
+            )
+
+        usuarios = list_users()
+
+        assert [u["id"] for u in usuarios] == [renueva, entra_hoy]
+        assert usuarios[0]["last_access"] == "2026-11-01T09:00:00+00:00"
+        assert usuarios[0]["ultimo_uso"] == "2999-01-01T09:00:00+00:00"
+        assert ultimo_uso(renueva) == usuarios[0]["ultimo_uso"]
+        assert ultimo_uso(_cuenta("nunca")) is None
 
 
 def test_la_baja_oculta_la_cuenta_conserva_sus_accesos_y_se_revierte():
