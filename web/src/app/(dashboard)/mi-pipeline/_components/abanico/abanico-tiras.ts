@@ -11,7 +11,7 @@ import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { type AgendaContador, bandaDe, esAnticipada } from "../agenda/agenda-meta";
 
 /** Días que tienen tira propia. */
-const DIAS_CON_TIRA = 15;
+export const DIAS_CON_TIRA = 15;
 /** Hasta dónde llega la tira que los sigue; más allá, «Más adelante». */
 export const DIAS_QUINCENA = 30;
 
@@ -122,14 +122,15 @@ export function ocupada(tira: Tira): boolean {
   return tira.compromisos.length > 0 || tira.segundo.length > 0;
 }
 
-/** Cuántas cosas son, contando lo que cuelga de cada una. */
-export function cuantos(compromisos: readonly Compromiso[]): number {
-  return compromisos.reduce((total, { cuelgan }) => total + 1 + cuelgan.length, 0);
+/** Cuántas cosas son, contando lo que cuelga de cada una; con un contador, cuántas de ellas cuentan. */
+export function cuantos(compromisos: readonly Compromiso[], filtro: AgendaContador | null = null): number {
+  const todas = compromisos.flatMap(({ item, cuelgan }) => [item, ...cuelgan]);
+  return filtro ? todas.filter(({ cuenta_en }) => cuenta_en?.includes(filtro)).length : todas.length;
 }
 
 /** Si el compromiso, o algo que cuelga de él, está en ese contador. Lo dice la API (`cuenta_en`). */
-export function cuentaEn({ item, cuelgan }: Compromiso, filtro: AgendaContador): boolean {
-  return [item, ...cuelgan].some(({ cuenta_en }) => cuenta_en?.includes(filtro));
+export function cuentaEn(compromiso: Compromiso, filtro: AgendaContador): boolean {
+  return cuantos([compromiso], filtro) > 0;
 }
 
 /**

@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useModoInspector } from "../../../radar/_hooks/use-media-query";
 import type { Agenda } from "../../_hooks/use-agenda";
+import { accionesDe } from "./acciones-fila";
 import { atajosPara } from "./agenda-atajos";
 import { AgendaFila } from "./agenda-fila";
 import { bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
@@ -234,27 +235,12 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                     filtro={filtro}
                     onSeleccionar={() => agenda.setSelected(index)}
                     onLeer={modo === "anclado" ? undefined : () => agenda.leer(item)}
-                    acciones={{
-                      onAbrir: () => agenda.abrir(item),
-                      onSeguir: () => void agenda.seguir(item),
-                      onDescartar: () => agenda.descartar(item),
-                      onCompletar: () => agenda.completarTarea(item),
-                      onVerCita: () => agenda.verCita(item),
-                      onEditarAccion: () => {
-                        // El editor está en el inspector; sin él, en su ficha.
-                        if (modo !== "anclado") return agenda.leer(item);
-                        agenda.setSelected(index);
-                        agenda.editarAccion(item);
-                      },
-                      onVerRenovacion: agenda.verRenovacion,
-                      onRetirar: () => agenda.pedirRetirada([item]),
-                      onApuntarAccion: (accion, alGuardar) => agenda.apuntarAccion(item, accion, alGuardar),
-                      apuntando: agenda.apuntando,
-                      onDecidir: (decision, alGuardar) => agenda.decidir(item, decision, alGuardar),
-                      decidiendo: agenda.decidiendo,
-                      onFijarFechaFin: (fecha, alGuardar) => agenda.fijarFechaFin(item, fecha, alGuardar),
-                      guardandoFechaFin: agenda.guardandoFechaFin,
-                    }}
+                    acciones={accionesDe(agenda, item, () => {
+                      // El editor está en el inspector; sin él, en su ficha.
+                      if (modo !== "anclado") return agenda.leer(item);
+                      agenda.setSelected(index);
+                      agenda.editarAccion(item);
+                    })}
                   />
                 ))}
               </React.Fragment>

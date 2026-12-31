@@ -14,7 +14,7 @@
  */
 
 import * as React from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, type ButtonProps, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -32,7 +32,7 @@ export function FechaFinContrato({
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (fecha: string, alGuardar: () => void) => void;
-  variant?: "outline" | "tinted" | "quiet";
+  variant?: ButtonProps["variant"];
 }) {
   const previa = inicial ? inicial.slice(0, 10) : "";
   const [abierto, setAbierto] = React.useState(false);

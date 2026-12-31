@@ -17,7 +17,7 @@
  */
 
 import * as React from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, type ButtonProps, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -32,7 +32,7 @@ export function ApuntarAccion({
   guardando,
   onGuardar,
 }: {
-  variant: "tinted" | "quiet";
+  variant: ButtonProps["variant"];
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (accion: AccionApuntada, alGuardar: () => void) => void;
