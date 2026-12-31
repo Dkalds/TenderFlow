@@ -71,13 +71,14 @@ export function tieneCriterio(form: RuleFormState): boolean {
 /**
  * Cómo se llama una regla: su nombre o, si no tiene, su primer criterio con
  * texto. Las reglas guardadas antes de 2026-12 llevan de nombre el código de la
- * tecnología («CLOUD_INFRA»): ése no cuenta como nombre.
+ * tecnología («CLOUD_INFRA»), y las que nacen del ámbito de la organización,
+ * «Alerta por defecto · SAP»: no dicen nada que no diga el criterio.
  */
 export function nombreDeRegla(
   regla: Partial<Pick<ApiRule, "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "provincia" | "ccaa">>,
 ): string | null {
   return (
-    (regla.nombre !== regla.tecnologia && regla.nombre) ||
+    (regla.nombre !== regla.tecnologia && !regla.nombre?.startsWith("Alerta por defecto") && regla.nombre) ||
     regla.keyword ||
     regla.organo ||
     nombreTecnologia(regla.tecnologia) ||

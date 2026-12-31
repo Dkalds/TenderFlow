@@ -322,11 +322,12 @@ las series categóricas que de verdad necesitan distinguirse.
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
-**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay cuatro excepciones.
+**The One Sun Rule.** El sol va en el marco y dice dónde estás. Hay cinco excepciones.
 En el Resumen es hoy (la línea del mapa) y lo tuyo que cierra hoy. En Oportunidades
 dice qué espera por ti (si no espera nada, no sale), por qué pierdes y dónde cae hoy
 en el eje de los contratos. En Dirección dice cuándo: hoy, lo que no espera y hasta
-dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. No decora.
+dónde quieres llegar. En la Agenda, qué es hoy y qué está por decidir. En Mi Watchlist
+es la luz del faro: lo que se vigila y lo que falta por mirar. No decora.
 
 **The One Grey Family Rule.** Un solo gris, con un punto de verde, en todo el
 producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de
@@ -354,7 +355,8 @@ Resumen; el lint bloquea `text-[Npx]`. La superficie pública trabaja con
 - **Portada** (`text-tf-portada`, 36-78 px, Archivo): el titular del Resumen.
 - **Cifra** (`text-tf-cifra`, 42-64 px, Archivo): la cifra de cada puerta del Resumen.
 - **Titular** (`text-tf-titular`, 46 px, Archivo): la frase que abre la banda de
-  Oportunidades, desde `md` y con alto de sobra; si no, `text-tf-hero`.
+  Oportunidades y la de Mi Watchlist, desde `md` y con alto de sobra; si no,
+  `text-tf-hero`. Al escribir una regla, también cuántas hay abiertas.
 - **Display** (`text-tf-hero`, 32 px, Archivo): titular de portada, cifra única y la
   cuenta de cada fase en Oportunidades.
 - **Page title** (`text-tf-display`, 26 px, Archivo): el `h1` de cada espacio desde
@@ -398,7 +400,7 @@ conservan su scroll interno.
 - **Cabecera de espacio** (`SpaceShell`): título y descripción a la izquierda,
   acciones a la derecha y, debajo, las vistas como pestañas con subrayado. El
   esqueleto usa las mismas constantes (`CABECERA_ESPACIO`, `CUERPO_ESPACIO`). Con
-  `marco` (solo Oportunidades), la cabecera va sobre el pino, en una fila y sin
+  `marco` (Oportunidades y Mi Watchlist), la cabecera va sobre el pino, en una fila y sin
   descripción, y se lee como una sola pieza con la banda que abre la vista. Dentro
   mandan los tokens del tema oscuro (`MARCO`): ahí no van láminas claras.
 - **Un foco por pantalla**: lo primero que se lee es más grande que lo demás. Una

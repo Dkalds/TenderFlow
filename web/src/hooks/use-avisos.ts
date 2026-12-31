@@ -254,7 +254,10 @@ export async function cambiarActivaRegla(
 /** Tras pausar o reactivar: Mi Watchlist y el onboarding leen el mismo listado, y el Radar filtra con él. */
 export function refrescarReglas(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
-  return queryClient.invalidateQueries({ queryKey: watchlistKeys.rules });
+  // Se espera a la lista y no a lo que cuelga de ella (lo que vence): si tarda, retenía el siguiente cambio.
+  const esLista = ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey.length === 2;
+  void queryClient.invalidateQueries({ queryKey: watchlistKeys.rules, predicate: (q) => !esLista(q) });
+  return queryClient.invalidateQueries({ queryKey: watchlistKeys.rules, predicate: esLista });
 }
 
 /**

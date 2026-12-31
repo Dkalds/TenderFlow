@@ -21,7 +21,7 @@ import type { ApiRule, ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watc
 
 export type PreviewRegla = Schemas["PreviewResult"];
 
-const PREVIEW_URL = "/api/v1/watchlist/rules/preview";
+export const PREVIEW_URL = "/api/v1/watchlist/rules/preview";
 
 export function usePreviewRegla(organizationId?: number | null, rule?: ApiRule) {
   const url = rule ? `${PREVIEW_URL}?comparar_regla_id=${rule.id}` : PREVIEW_URL;

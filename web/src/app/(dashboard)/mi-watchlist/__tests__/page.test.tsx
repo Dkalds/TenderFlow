@@ -14,6 +14,9 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
 }));
 
 import MiWatchlistPage from "@/app/(dashboard)/mi-watchlist/page";
+// La página los carga aparte: aquí ya están, para que el primer test no espere a compilarlos.
+import "@/app/(dashboard)/mi-watchlist/_components/vigilancia";
+import "@/app/(dashboard)/mi-watchlist/_components/nueva-por-frase";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
@@ -106,29 +109,27 @@ beforeEach(() => {
   useOrganizationStore.setState({ ultimaPorDefecto: undefined });
 });
 
-it("cada tarjeta dice a qué correo avisa, o que solo avisa en la aplicación", async () => {
-  montar([RULE, { ...RULE, id: 43, email: null }]);
+/** La placa de una regla en el faro: pulsarla abre su ficha. */
+const placa = (nombre: string) => screen.findByRole("button", { name: new RegExp(`abiertas de\\s*${nombre}`) });
 
-  expect(await screen.findByText("user@example.com")).toBeInTheDocument();
+it("la ficha de cada regla dice a qué correo avisa, o que solo avisa en la aplicación", async () => {
+  montar([RULE, { ...RULE, id: 43, nombre: "Nube", email: null }]);
+
+  fireEvent.click(await placa("SAP en Madrid"));
+  expect(screen.getByText("user@example.com")).toBeInTheDocument();
+  fireEvent.click(await placa("Nube"));
   expect(screen.getByText("Solo notificaciones en Outvey")).toBeInTheDocument();
-});
-
-it("lo que ha cambiado en lo que sigues va encima de las dos pestañas, sin volver a montarse", async () => {
-  montar();
-  const cambios = await screen.findByRole("region", { name: /^Sin cambios en lo que sigues/ });
-
-  fireEvent.click(screen.getByRole("tab", { name: "Favoritos" }));
-  const vacio = await screen.findByText("No tienes licitaciones marcadas como favoritas");
-  expect(cambios).toBeInTheDocument();
-  expect(cambios.compareDocumentPosition(vacio)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(screen.queryByText("user@example.com")).toBeNull();
 });
 
 describe("Nueva regla", () => {
-  /** Con reglas creadas, el alta nace plegada en cuanto se sabe que las hay. */
+  /** Una regla nueva se escribe con una frase; de ahí se pasa al formulario con todos los criterios. */
   async function abrirAlta(estadoOrganizaciones?: number) {
     montar([RULE], estadoOrganizaciones);
-    await screen.findByRole("heading", { name: "Reglas (1)" });
-    fireEvent.click(screen.getByRole("button", { name: "Nueva regla de seguimiento" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nueva regla" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Rellenar por campos/ }));
+    // El botón pulsado ya no está: el foco pasa al panel que ha abierto.
+    expect(await screen.findByRole("region", { name: "Nueva regla de seguimiento" })).toHaveFocus();
     return screen.findByLabelText("Palabra clave");
   }
 
@@ -194,6 +195,7 @@ describe("Nueva regla", () => {
 describe("Editar regla", { timeout: 20_000 }, () => {
   async function abrirEdicion(cambios: Partial<Record<keyof typeof RULE, null>> = {}) {
     montar([{ ...RULE, ...cambios }]);
+    fireEvent.click(await placa("SAP en Madrid"));
     const editar = await screen.findByRole("button", { name: "Editar regla" });
     act(() => editar.focus());
     fireEvent.click(editar);
@@ -414,7 +416,7 @@ describe("Alta desde el Investigador", () => {
 
   it("si el prefill llega con la pantalla ya abierta, el alta se abre con él", async () => {
     montar();
-    await screen.findByText("Reglas (1)");
+    await placa("SAP en Madrid");
     expect(screen.queryByLabelText(/Palabra clave/)).toBeNull();
 
     act(() => llegarCon(PREFILL));

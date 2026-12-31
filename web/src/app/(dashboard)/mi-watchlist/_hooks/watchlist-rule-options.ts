@@ -79,6 +79,13 @@ export const FREQ_LABEL: Record<Frequency, string> = {
   weekly: "Semanal",
 };
 
+/** Las mismas, en el conmutador y en la placa de la regla: caben en una palabra o tres. */
+export const FREQ_CORTA: { value: Frequency; label: string }[] = [
+  { value: "immediate", label: "Cada 4 horas" },
+  { value: "daily", label: "Diaria" },
+  { value: "weekly", label: "Semanal" },
+];
+
 /**
  * Bandas del Radar como umbral mínimo. El texto explica lo que el nombre de la
  * banda no dice: elegir una acota además al universo puntuable —abiertas y en

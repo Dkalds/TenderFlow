@@ -60,7 +60,7 @@ export function useSpaceView(space: ConsoleSpace): {
 function sinCambio() {}
 
 /** Ids que unen cada pestaña de vista con el cuerpo del espacio. */
-function idsVista(spaceKey: string, vista: string) {
+export function idsVista(spaceKey: string, vista: string) {
   return { tab: `vistas-${spaceKey}-tab-${vista}`, panel: `vistas-${spaceKey}-panel` };
 }
 

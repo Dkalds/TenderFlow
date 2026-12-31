@@ -23,7 +23,7 @@ export function useAccionesResultado() {
 
   return {
     abriendo: crear.isPending,
-    abrir: ({ id_externo }: MatchItem) =>
+    abrir: ({ id_externo }: Pick<MatchItem, "id_externo">) =>
       crear.mutate(
         { licitacion_id: id_externo },
         {

@@ -10,10 +10,12 @@ vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
 // El PUT fallido avisa por el aviso global de mutaciones.
 vi.mock("@/lib/toast", () => ({ toast }));
-vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => true }));
+const { registrarEvento } = vi.hoisted(() => ({ registrarEvento: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ registrarEvento, primeraVez: () => true }));
 
 import { irA, router } from "@/test/navegacion-superficial";
 import { useMiWatchlist } from "../use-mi-watchlist";
+import { ruleToBody } from "../use-watchlist-rules";
 import { useOrganizationStore } from "@/lib/organization-store";
 
 const REGLAS = "/api/v1/watchlist/rules";
@@ -88,6 +90,42 @@ describe("useMiWatchlist", () => {
     putOk = true;
     act(() => result.current.saveEdit(1, regla(1) as never));
     await waitFor(() => expect(result.current.editingRule).toBeNull());
+  });
+
+  it("dos cambios seguidos en la misma regla no se pisan", async () => {
+    // Como la API: el PUT guarda la regla entera, y la lista la devuelve ya cambiada.
+    fetchMock = servir((url, metodo, init) => {
+      if (metodo === "PUT") {
+        const [primera, ...resto] = (cuerpos[REGLAS] as { items: ReturnType<typeof regla>[] }).items;
+        cuerpos[REGLAS] = { items: [{ ...primera, ...JSON.parse(String(init?.body)) }, ...resto] };
+        return {};
+      }
+      return cuerpos[url.split("?")[0]] ?? {};
+    });
+    const { result } = montar();
+    await waitFor(() => expect(result.current.rules).toBeDefined());
+
+    act(() => result.current.updateRule(1, { active: false }));
+    act(() => result.current.updateRule(1, { frequency: "weekly" }));
+    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(2));
+    expect(escrituras(fetchMock)[1][2]).toMatchObject({ active: false, frequency: "weekly" });
+  });
+
+  it("encender una regla no termina hasta que la lista la trae: el botón no se vuelve a ofrecer", async () => {
+    const { result } = montar();
+    await waitFor(() => expect(result.current.rules).toHaveLength(3));
+    let contestar = (_lista: unknown) => {};
+    const lista = new Promise((resolve) => (contestar = resolve));
+    fetchMock = servir((url, metodo) => (url === REGLAS && metodo === "GET" ? lista : {}));
+    const terminada = vi.fn();
+    act(() => void result.current.encender([ruleToBody(regla(4))], "si").then(terminada));
+    // Creada y con la lista pedida otra vez, pero sin contestar.
+    await waitFor(() => expect(fetchMock.mock.calls.map(callUrl).filter((url) => url === REGLAS)).toHaveLength(2));
+    expect(terminada).not.toHaveBeenCalled();
+    act(() => contestar({ items: [regla(1), regla(2, false), regla(3), regla(4)] }));
+    await waitFor(() => expect(terminada).toHaveBeenCalledWith(true));
+    expect(result.current.rules).toHaveLength(4);
+    expect(registrarEvento).toHaveBeenCalledWith("regla_creada", { primera_vez: true, ruido_avisado: "si" });
   });
 
   it("con un equipo activo, lista, edita, borra y busca coincidencias en ese equipo", async () => {
@@ -195,7 +233,7 @@ describe("useMiWatchlist", () => {
   it("lo descartado no vuelve a salir, y se dice cuánto falta", async () => {
     cuerpos["/api/v1/radar/dismissals"] = { ids: ["A", "Z"] };
     const { result } = montar();
-    await waitFor(() => expect(result.current.descartadas).toBe(1));
+    await waitFor(() => expect(result.current.descartadas).toHaveLength(1));
     expect(result.current.combined?.map((m) => m.id_externo)).toEqual(["B"]);
   });
 });

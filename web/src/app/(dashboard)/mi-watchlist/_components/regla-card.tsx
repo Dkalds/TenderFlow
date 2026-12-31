@@ -17,38 +17,19 @@
  */
 
 import { useRef, useState } from "react";
-import type * as React from "react";
 import { Mail, Pencil, Trash2 } from "lucide-react";
-import { Aviso, Panel } from "@/components/console/panel";
+import { Aviso, Panel, Segmented } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, formatCurrency } from "@/lib/utils";
-import { nombreDeRegla, ruleToBody } from "../_hooks/use-watchlist-rules";
+import { cn } from "@/lib/utils";
+import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
 import { formatMatchCount } from "../_hooks/watchlist-matches";
-import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel, textoCierre } from "../_hooks/watchlist-rule-options";
-import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
+import { FREQ_CORTA, FREQ_LABEL } from "../_hooks/watchlist-rule-options";
+import type { ApiRule, CatalogosCodificados, RuleBody } from "../_hooks/watchlist-rule-types";
+import { CriteriosDeRegla } from "./criterios-regla";
 import { EquipoRegla } from "./equipo-regla";
-
-/**
- * Un criterio de la regla, en su chapa. `obvio`: el valor se entiende solo («Madrid»,
- * «Contrato menor») y el rótulo queda para el lector de pantalla.
- */
-function Criterio({ label, obvio, children }: { label: string; obvio?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="bg-secondary text-tf-meta flex min-h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5">
-      <dt className={obvio ? "sr-only" : "text-muted-foreground flex-none"}>{label}</dt>
-      <dd className="min-w-0 font-medium break-words">{children}</dd>
-    </div>
-  );
-}
-
-/** La etiqueta de un código CODICE; el código, si el catálogo no lo trae. */
-function etiquetaDe(catalogo: OpcionCodificada[] | undefined, codigo: string): string {
-  return catalogo?.find((o) => o.codigo === codigo)?.etiqueta ?? codigo;
-}
 
 export function ReglaCard({
   rule,
@@ -63,7 +44,7 @@ export function ReglaCard({
   catalogos?: CatalogosCodificados;
   /** Es la única regla activa de la persona: sin ella no le llega el resumen. */
   ultimaActiva?: boolean;
-  onUpdate: (id: number, body: RuleBody) => void;
+  onUpdate: (id: number, cambio: Partial<RuleBody>) => void;
   onEdit: (rule: ApiRule) => void;
   onDelete: (id: number) => void;
 }) {
@@ -77,8 +58,7 @@ export function ReglaCard({
   };
   const nombre = nombreDeRegla(rule) ?? "Regla";
   const propia = rule.visibility !== "organization" || rule.equipo?.propia;
-  const cierre = textoCierre(rule.cierre_desde, rule.cierre_hasta);
-  const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
+  const alternar = () => onUpdate(rule.id, { active: !rule.active });
   // La pausa se dice con texto gris y su chapa, no con opacidad: al 50 % nada
   // de la tarjeta llegaba al contraste AA.
   const apagada = !rule.active && "text-muted-foreground";
@@ -164,7 +144,7 @@ export function ReglaCard({
               variant="destructive"
               size="sm"
               onClick={() => {
-                setConfirmando(false);
+                cerrarAviso();
                 onDelete(rule.id);
               }}
             >
@@ -188,77 +168,31 @@ export function ReglaCard({
           </div>
         </Aviso>
       )}
-      <dl className={cn("flex flex-wrap gap-1.5", apagada)}>
-        {rule.keyword && <Criterio label="Palabra clave">{rule.keyword}</Criterio>}
-        {rule.tecnologia && <Criterio label="Tecnología">{nombreTecnologia(rule.tecnologia)}</Criterio>}
-        {rule.organo && (
-          <Criterio obvio label="Órgano">
-            {rule.organo}
-          </Criterio>
-        )}
-        {rule.cpv && (
-          <Criterio label="CPV">
-            <span className="font-mono">{rule.cpv}</span>
-          </Criterio>
-        )}
-        {rule.min_importe != null && (
-          <Criterio label="Desde">
-            <span className="tf-tnum">{formatCurrency(rule.min_importe)}</span>
-          </Criterio>
-        )}
-        {rule.max_importe != null && (
-          <Criterio label="Hasta">
-            <span className="tf-tnum">{formatCurrency(rule.max_importe)}</span>
-          </Criterio>
-        )}
-        {rule.ccaa && (
-          <Criterio obvio label="Comunidad">
-            {ccaaLabel(rule.ccaa)}
-          </Criterio>
-        )}
-        {rule.provincia && <Criterio label="Provincia">{rule.provincia}</Criterio>}
-        {rule.procedimiento && (
-          <Criterio obvio label="Procedimiento">
-            {etiquetaDe(catalogos?.procedimiento, rule.procedimiento)}
-          </Criterio>
-        )}
-        {rule.tipo_contrato && (
-          <Criterio obvio label="Contrato">
-            {etiquetaDe(catalogos?.tipo_contrato, rule.tipo_contrato)}
-          </Criterio>
-        )}
-        {rule.banda_min && (
-          <Criterio label={rule.visibility === "organization" ? "Banda corporativa" : "Banda de tu Radar"}>
-            {BANDA_OPTIONS.find((o) => o.value === rule.banda_min)?.label ?? rule.banda_min}
-          </Criterio>
-        )}
-        {rule.plazo_min_dias != null && (
-          <Criterio label="Plazo mínimo">
-            <span className="tf-tnum">{rule.plazo_min_dias} días</span>
-          </Criterio>
-        )}
-        {cierre && (
-          <Criterio label="Cierre">
-            <span className="tf-tnum">{cierre}</span>
-          </Criterio>
-        )}
-      </dl>
+      <CriteriosDeRegla rule={rule} catalogos={catalogos} className={cn(apagada)} />
       {/* Cuándo y por dónde avisa no filtra nada: va aparte de los criterios. */}
-      <p className="text-tf-meta text-muted-foreground mt-3 flex items-center gap-1.5">
-        <Mail className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-        <span className="flex-none">{FREQ_LABEL[rule.frequency]}</span>
-        {propia && (
+      <div className="text-tf-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {propia ? (
           <>
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en Outvey"}</span>
+            <Segmented
+              aria-label="Cada cuánto te avisamos"
+              value={rule.frequency}
+              onChange={(frequency) => onUpdate(rule.id, { frequency })}
+              options={FREQ_CORTA}
+            />
+            <p className="flex min-w-0 items-center gap-1.5">
+              <Mail className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+              <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en Outvey"}</span>
+            </p>
           </>
+        ) : (
+          <p>{FREQ_LABEL[rule.frequency]}</p>
         )}
-      </p>
+      </div>
       {rule.organization_id != null && (
         <EquipoRegla
           rule={rule}
           organizationId={rule.organization_id}
-          onVisibility={(visibility) => onUpdate(rule.id, ruleToBody(rule, { visibility }))}
+          onVisibility={(visibility) => onUpdate(rule.id, { visibility })}
         />
       )}
     </Panel>
