@@ -4,7 +4,7 @@
   "display_name": "Ana",
   "is_admin": false,
   "deactivated_at": null,
-  "last_access": "2026-12-30T09:15:00+00:00",
+  "ultimo_uso": "2026-12-30T09:15:00+00:00",
   "created_at": "2026-02-03T09:00:00+00:00",
   "oauth_provider": "google",
   "correo_suspendido": null,
@@ -14,7 +14,7 @@
       "motivos": [
         {
           "codigo": "sin_acceso",
-          "texto": "Su correo no tiene acceso concedido. Dáselo en «Solicitudes de acceso»."
+          "texto": "Su correo no tiene acceso concedido. Se concede desde su petición, en «Solicitudes de acceso»."
         }
       ]
     },

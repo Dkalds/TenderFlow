@@ -63,6 +63,7 @@ def test_listar_devuelve_los_usuarios(client):
         "created_at": "2026-01-01",
         "deactivated_at": None,
         "last_access": None,
+        "ultimo_uso": "2026-02-01",
         "oauth_provider": "google",
         "correo_suspendido": "queja",
     }
@@ -71,6 +72,7 @@ def test_listar_devuelve_los_usuarios(client):
     assert resp.status_code == 200
     assert resp.json()[0]["email"] == "a@b.com"
     assert resp.json()[0]["correo_suspendido"] == "queja"
+    assert resp.json()[0]["ultimo_uso"] == "2026-02-01"
 
 
 def test_dar_de_baja_revoca_las_credenciales_y_se_audita(client, cuenta):

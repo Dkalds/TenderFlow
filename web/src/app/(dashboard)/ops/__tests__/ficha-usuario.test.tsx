@@ -58,7 +58,7 @@ describe("FichaUsuario", () => {
           ultimos_correos: [],
           resumenes: [],
         }),
-        last_access: null,
+        ultimo_uso: null,
       },
     });
     const panel = within(await screen.findByRole("dialog", { name: "Ana" }));
@@ -106,8 +106,16 @@ describe("por qué no se le avisó", () => {
     );
   });
 
+  it("de la dirección de una ficha saca el identificador", async () => {
+    const fetchMock = montar();
+    await preguntar("https://app.example/licitaciones/detalle?lic=EXP-1&tab=pliego");
+
+    await screen.findByText("No casa por: CPV: 30000000.");
+    expect(pedidas(fetchMock)).toContain(`${RUTA}/aviso?expediente=EXP-1`);
+  });
+
   it.each([
-    ["el expediente no existe", { ...AVISO, existe: false }, /no está en Outvey/],
+    ["el expediente no existe", { ...AVISO, existe: false }, /No encontramos ese expediente/],
     ["no tiene reglas", { ...AVISO, reglas: [] }, /No tiene ninguna regla que le avise/],
   ])("dice cuando %s", async (_caso, aviso, frase) => {
     montar({ aviso });

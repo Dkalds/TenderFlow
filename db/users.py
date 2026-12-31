@@ -69,6 +69,8 @@ class UsuarioListado(TypedDict):
     created_at: str
     deactivated_at: str | None
     last_access: str | None
+    #: Lo más reciente entre ese acceso y la última petición de una sesión.
+    ultimo_uso: str | None
     #: Motivo por el que no se le escribe (``email_supresiones``), o ``None``.
     correo_suspendido: MotivoSupresion | None
 
@@ -385,9 +387,10 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[U
         cur = c.execute(
             "SELECT u.id, u.email, u.display_name, u.oauth_provider, u.is_admin, "
             "       u.created_at, u.deactivated_at, "
+            "       MAX(a.logged_in_at) AS last_access, "
             "       GREATEST(MAX(a.logged_in_at), "
             "                (SELECT MAX(se.last_seen_at) FROM sessions se "
-            "                  WHERE se.user_id = u.id)) AS last_access, "
+            "                  WHERE se.user_id = u.id)) AS ultimo_uso, "
             # La misma clave que `db.email_supresion.hash_de_email`.
             "       (SELECT s.motivo FROM email_supresiones s WHERE s.email_hash = "
             "        encode(sha256(convert_to(lower(btrim(u.email)), 'UTF8')), 'hex')) "
@@ -396,7 +399,7 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[U
             "LEFT JOIN access_log a ON a.user_id = u.id "
             f"{where}"
             "GROUP BY u.id "
-            "ORDER BY last_access DESC NULLS LAST "
+            "ORDER BY ultimo_uso DESC NULLS LAST "
             "LIMIT %s",
             (limit,),
         )
@@ -404,7 +407,7 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[U
 
 
 def ultimo_uso(user_id: int) -> str | None:
-    """El ``last_access`` de :func:`list_users`, para una sola persona."""
+    """El de :func:`list_users`, para una sola persona."""
     with connect_read() as c:
         fila = c.execute(
             "SELECT GREATEST((SELECT MAX(logged_in_at) FROM access_log WHERE user_id = %s), "

@@ -342,7 +342,6 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - En Competencia › Revisión ve qué empresas dudosas unió o separó una regla, con
   su motivo, y cambia la que esté mal. Las que esperan las une una a una o todas
   las que se parecen lo bastante, de una vez.
-  su motivo, y cambia la que esté mal.
 - Abre la ficha de una persona: si puede entrar y por qué, qué tiene configurado,
   qué se le ha mandado y por qué no se le avisó de un expediente. Desde ahí le
   manda un enlace de contraseña, cierra sus sesiones, le quita un bloqueo o la

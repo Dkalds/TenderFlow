@@ -103,8 +103,9 @@ class TestListUsers:
         usuarios = list_users()
 
         assert [u["id"] for u in usuarios] == [renueva, entra_hoy]
-        assert usuarios[0]["last_access"] == "2999-01-01T09:00:00+00:00"
-        assert ultimo_uso(renueva) == usuarios[0]["last_access"]
+        assert usuarios[0]["last_access"] == "2026-11-01T09:00:00+00:00"
+        assert usuarios[0]["ultimo_uso"] == "2999-01-01T09:00:00+00:00"
+        assert ultimo_uso(renueva) == usuarios[0]["ultimo_uso"]
         assert ultimo_uso(_cuenta("nunca")) is None
 
 

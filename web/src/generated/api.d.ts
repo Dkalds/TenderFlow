@@ -7187,6 +7187,8 @@ export interface components {
             last_access?: string | null;
             /** Oauth Provider */
             oauth_provider?: string | null;
+            /** Ultimo Uso */
+            ultimo_uso?: string | null;
         };
         /**
          * AdminUserOut
@@ -7214,6 +7216,8 @@ export interface components {
             last_access?: string | null;
             /** Oauth Provider */
             oauth_provider?: string | null;
+            /** Ultimo Uso */
+            ultimo_uso?: string | null;
         };
         /**
          * AdmitidoMarco

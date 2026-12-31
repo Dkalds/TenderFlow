@@ -25,7 +25,8 @@ const HECHO: Record<AccionDeCuenta, [string, string?]> = {
 };
 
 const SI_NO_SALE: Partial<Record<AccionDeCuenta, string>> = {
-  send_password_link: "Revisa la configuración de correo y vuelve a mandarlo.", // pragma: allowlist secret -- texto de pantalla
+  send_password_link:
+    "Si su correo está suspendido, pulsa antes «Volver a escribir»; si no, revisa la configuración de correo.", // pragma: allowlist secret -- texto de pantalla
   remove_totp: "Avisa tú a esa persona por otro medio.",
 };
 

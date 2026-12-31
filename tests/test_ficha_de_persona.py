@@ -129,7 +129,7 @@ def test_la_ficha_reune_lo_que_tiene_y_lo_que_se_le_mando(admin, con_acceso):
 
     assert respuesta.status_code == 200, respuesta.text
     datos = respuesta.json()
-    assert datos["last_access"] is not None
+    assert datos["ultimo_uso"] is not None
     ficha = datos["ficha"]
     # Sin concesión no entra: es la misma función que decide el login.
     assert ficha["entrada"]["puede_entrar"] is False
@@ -166,7 +166,7 @@ def test_la_ficha_de_quien_nunca_ha_hecho_nada_no_inventa_fechas(admin):
 
     datos = admin.get(f"/admin/users/{nadie}").json()
 
-    assert datos["last_access"] is None
+    assert datos["ultimo_uso"] is None
     ficha = datos["ficha"]
     for campo in ("ultimo_uso_de_sesion", "ultimo_aviso_en_campana"):
         assert ficha[campo] is None

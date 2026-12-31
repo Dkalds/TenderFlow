@@ -151,16 +151,6 @@ def _frente_a(
             f"Casa, pero la regla se creó el {_dia(creada)} y una regla nueva solo mira "
             f"los {DIAS_PRIMERA_EVALUACION} días anteriores."
         )
-    if not fila["propia"] and fila["suscrita_desde"] and entro < fila["suscrita_desde"]:
-        return "regla_posterior", (
-            f"Casa, pero se suscribió a esta regla del equipo el {_dia(fila['suscrita_desde'])}, "
-            "cuando el expediente ya había entrado."
-        )
-    if fila["solo_urgentes"] and not cierra_pronto(lic, hoy_peninsular(entro)):
-        return "no_urgente", (
-            "Casa, pero de esta regla del equipo solo pidió lo que cierra en "
-            f"{DIAS_CIERRE_PROXIMO} días o menos."
-        )
     # La vigilancia mira lo ya avisado en la campana del dueño, no en la de quien se suscribe.
     del_dueno = (
         aviso_de_regla(regla.user_id, lic["id_externo"])
@@ -180,9 +170,26 @@ def _frente_a(
                 "Casaba al publicarse, pero ya no saldrá: se cerró, o se publicó hace demasiado, "
                 "antes de que la regla se evaluara."
             )
+        # El reparto mira la suscripción y la urgencia al evaluar la regla, no al entrar el expediente.
+        condicion = (
+            f", si entonces cierra en {DIAS_CIERRE_PROXIMO} días o menos: de esta regla del equipo "
+            "solo pidió eso."
+            if fila["solo_urgentes"]
+            else "."
+        )
         return "sin_evaluar", (
             "Casa, pero la regla no se ha vuelto a evaluar desde que entró: "
-            "saldrá en la próxima evaluación."
+            f"saldrá en la próxima evaluación{condicion}"
+        )
+    if not fila["propia"] and fila["suscrita_desde"] and entro < fila["suscrita_desde"]:
+        return "regla_posterior", (
+            f"Casa, pero se suscribió a esta regla del equipo el {_dia(fila['suscrita_desde'])}, "
+            "cuando el expediente ya había entrado."
+        )
+    if fila["solo_urgentes"] and not cierra_pronto(lic, hoy_peninsular(entro)):
+        return "no_urgente", (
+            "Casa, pero de esta regla del equipo solo pidió lo que cierra en "
+            f"{DIAS_CIERRE_PROXIMO} días o menos."
         )
     return "sin_constancia", (
         "No consta ningún aviso. Al evaluarse la regla puede que aún no casara, porque la "

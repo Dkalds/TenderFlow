@@ -10,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu
 from api.routes.auth.login import pausa_de_la_cuenta, quitar_pausa_de_la_cuenta
 from api.routes.dual_auth import id_del_actor, require_admin, require_recent_session
 from config import settings
@@ -89,7 +89,10 @@ class AdminUserOut(BaseModel):
     is_admin: bool = False
     created_at: str | None = None
     deactivated_at: str | None = None
+    #: Último inicio de sesión; solo en el listado.
     last_access: str | None = None
+    #: Cuenta además las peticiones de una sesión que se renueva sin volver a entrar.
+    ultimo_uso: str | None = None
     #: Por qué no se le escribe: su dirección rebotó o marcó un correo como no
     #: deseado.
     correo_suspendido: Literal["rebote", "queja"] | None = None
@@ -114,6 +117,7 @@ def _safe_user(
     user: UsuarioPorId | UsuarioListado,
     *,
     last_access: str | None = None,
+    ultimo_uso: str | None = None,
     correo_suspendido: Literal["rebote", "queja"] | None = None,
 ) -> AdminUserOut:
     """Solo las columnas de ``AdminUserOut``: el hash y el ``sub`` no salen nunca."""
@@ -126,6 +130,7 @@ def _safe_user(
         created_at=user["created_at"],
         deactivated_at=user["deactivated_at"],
         last_access=last_access,
+        ultimo_uso=ultimo_uso,
         correo_suspendido=correo_suspendido,
     )
 
@@ -146,7 +151,10 @@ def admin_list_users(
     """Lista todos los usuarios (solo admin)."""
     return [
         _safe_user(
-            user, last_access=user["last_access"], correo_suspendido=user["correo_suspendido"]
+            user,
+            last_access=user["last_access"],
+            ultimo_uso=user["ultimo_uso"],
+            correo_suspendido=user["correo_suspendido"],
         )
         for user in list_users(limit=limit, include_deactivated=include_deactivated)
     ]
@@ -168,7 +176,7 @@ def admin_get_user(
     )
     return AdminUserDetalle(
         **_safe_user(
-            user, last_access=ultimo_uso(user_id), correo_suspendido=suspendido
+            user, ultimo_uso=ultimo_uso(user_id), correo_suspendido=suspendido
         ).model_dump(),
         ficha=componer_ficha(
             user,
@@ -191,7 +199,8 @@ async def admin_aviso_de_expediente(
         _persona_consultada(user_id, admin, vista="aviso")
         return explicar_aviso(user_id, expediente)
 
-    return await run_db(_explicar)
+    # Una regla con banda mínima puntúa con pandas, y aquí no se sabe si la hay hasta leerlas.
+    return await run_cpu(_explicar)
 
 
 def _persona_consultada(user_id: int, admin: Principal, *, vista: str) -> UsuarioPorId:
@@ -261,7 +270,7 @@ def _mandar_enlace_de_contrasena(target: UsuarioPorId) -> bool:
         raise HTTPException(
             status_code=409,
             detail="Su correo no tiene acceso concedido, y sin él la contraseña no le "
-            "dejaría entrar. Dale acceso primero.",
+            "dejaría entrar. Se concede desde su petición, en «Solicitudes de acceso».",
         )
     return enviar_enlace_del_administrador(target["id"], email)
 

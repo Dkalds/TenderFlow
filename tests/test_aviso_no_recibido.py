@@ -12,6 +12,7 @@ from db.database import connect
 from db.radar_dismissals import add as descartar
 from db.repositories.watchlist_rules import marcar_regla_notificada
 from db.users import set_admin
+from scheduler.jobs.event_dispatch import dispatch_pending
 from scheduler.watchlist_rules_alerts import check_rules_and_notify
 from services.watchlist_rules import WatchlistRule, create_rule
 from shared.public_ref import codificar_ref
@@ -255,6 +256,31 @@ def test_las_reglas_del_equipo_cuentan_solo_si_se_suscribio(admin, ana, expedien
     estado, texto = _unica(admin, berta)
     assert estado == "avisada_por_otra"
     assert "a quien creó esta regla del equipo" in texto
+
+
+@pytest.mark.parametrize("accion", ["suscribir", "urgentes"])
+def test_lo_que_aun_va_a_llegar_por_el_equipo_no_se_da_por_perdido(admin, ana, accion):
+    """El reparto mira la suscripción y la urgencia al evaluar la regla, no al entrar el expediente."""
+    _expediente("EXP-1", entro=_hace(days=5), fecha_limite=_hace(days=-4))
+    berta = abrir_sesion("berta@cliente.example")
+    equipo = crear_equipo(ana, "Preventa", member=berta)
+    regla = create_rule(
+        ana.user_id,
+        WatchlistRule(nombre="Del equipo", **_SAP),
+        organization_id=equipo,
+        visibility="organization",
+    )
+    marcar_regla_notificada(regla, _hace(days=6))
+    cuerpo = {"organization_id": equipo, "accion": accion}
+    exigir(berta.put(f"/watchlist/rules/{regla}/equipo", json=cuerpo))
+
+    estado, texto = _unica(admin, berta)
+
+    assert estado == "sin_evaluar"
+    assert ("si entonces cierra en" in texto) == (accion == "urgentes")
+    check_rules_and_notify()
+    dispatch_pending()
+    assert _unica(admin, berta)[0] == "avisada"
 
 
 def test_descartado_y_oportunidad_se_dicen_sin_el_motivo(admin, ana, expediente):

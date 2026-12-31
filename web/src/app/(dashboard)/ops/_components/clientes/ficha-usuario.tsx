@@ -134,7 +134,7 @@ function Entrada({ persona }: { persona: Ficha }) {
       <div className={cn(REJILLA_DATOS, "grid-cols-2")}>
         <Fact
           label="Último uso"
-          value={persona.last_access ? formatDateTime(persona.last_access) : "No consta ninguno"}
+          value={persona.ultimo_uso ? formatDateTime(persona.ultimo_uso) : "No consta ninguno"}
         />
         <Fact label="Sesiones abiertas" variant="cifra" value={formatNumber(ficha.sesiones_abiertas)} />
         <Fact label="Verificación en dos pasos" value={ficha.verificacion_dos_pasos ? "Activada" : "Sin activar"} />

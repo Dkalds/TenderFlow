@@ -149,7 +149,8 @@ def diagnosticar_entrada(
         motivos.append(
             MotivoDeEntrada(
                 codigo="sin_acceso",
-                texto="Su correo no tiene acceso concedido. Dáselo en «Solicitudes de acceso».",
+                texto="Su correo no tiene acceso concedido. Se concede desde su petición, en "
+                "«Solicitudes de acceso».",
             )
         )
     elif proveedor and not concedido:

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useAvisoDeExpediente, type AvisoDeExpediente } from "../../_hooks/use-ficha-usuario";
+import { idDeLoPegado } from "../../_lib/expediente-pegado";
 
 /** «Era para mí y no me avisasteis»: qué hizo cada regla de esa persona con un expediente. */
 export function FichaAviso({ userId }: { userId: number }) {
@@ -23,7 +24,7 @@ export function FichaAviso({ userId }: { userId: number }) {
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          setBuscado(texto.trim());
+          setBuscado(idDeLoPegado(texto));
         }}
       >
         <Field
@@ -59,7 +60,7 @@ function Resultado({ aviso }: { aviso: AvisoDeExpediente }) {
   if (!aviso.existe) {
     return (
       <p role="status" className="text-tf-body">
-        Ese expediente no está en Outvey: nadie ha podido recibir un aviso suyo.
+        No encontramos ese expediente. Pega la dirección de su ficha o su identificador completo.
       </p>
     );
   }
