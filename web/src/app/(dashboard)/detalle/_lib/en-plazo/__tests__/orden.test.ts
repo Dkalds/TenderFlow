@@ -32,7 +32,10 @@ describe("ordenar", () => {
       { por: "score", desc: false },
     ] as const;
     expect(ids(ordenar(FILAS, orden, rotulo))).toBe("acbd");
-    const empate = [fila("z", { score: 50, fecha_limite: "2027-02-01" }), fila("y", { score: 50, fecha_limite: "2027-01-01" })];
+    const empate = [
+      fila("z", { score: 50, fecha_limite: "2027-02-01" }),
+      fila("y", { score: 50, fecha_limite: "2027-01-01" }),
+    ];
     expect(ids(ordenar(empate, ORDEN_INICIAL, rotulo))).toBe("yz");
   });
 

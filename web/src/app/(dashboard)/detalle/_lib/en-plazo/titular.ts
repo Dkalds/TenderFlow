@@ -95,7 +95,9 @@ export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string 
   const [desde, hasta] = tramo;
   if (m === "cierre") return rango(tramo, hoy, "hoy");
   if (m === "publicacion") {
-    return desde === hoy && hasta == null ? "hoy" : rango([desde, hasta != null && hasta >= hoy ? null : hasta], hoy, "hoy");
+    return desde === hoy && hasta == null
+      ? "hoy"
+      : rango([desde, hasta != null && hasta >= hoy ? null : hasta], hoy, "hoy");
   }
   if (m === "score") {
     if (hasta == null) return `${desde} o más`;

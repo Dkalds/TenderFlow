@@ -2,14 +2,7 @@
  * Los repartos que van en la cabecera de cada columna: cuántas licitaciones hay por
  * valor y por tramo, con los demás filtros puestos. Funciones puras, sin React.
  */
-import {
-  pasa,
-  type Dimension,
-  type Fila,
-  type Filtros,
-  type Magnitud,
-  type Tramo,
-} from "./filtros";
+import { pasa, type Dimension, type Fila, type Filtros, type Magnitud, type Tramo } from "./filtros";
 
 export interface ValorDeColumna {
   valor: string;
@@ -44,7 +37,10 @@ export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension
 
 /** Los que caben en la cabecera: los primeros, y los que llevan filtro aunque no lo sean. */
 export function valoresALaVista(valores: readonly ValorDeColumna[], caben: number): ValorDeColumna[] {
-  const conFiltro = valores.slice(caben).filter((v) => v.dentro || v.fuera).slice(0, caben);
+  const conFiltro = valores
+    .slice(caben)
+    .filter((v) => v.dentro || v.fuera)
+    .slice(0, caben);
   return [...valores.slice(0, caben - conFiltro.length), ...conFiltro];
 }
 
@@ -64,21 +60,14 @@ export interface Escala {
 }
 
 const iguales = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
-const CORTES_IMPORTE = [
-  0, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, Infinity,
-];
+const CORTES_IMPORTE = [0, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, Infinity];
 const DIAS_CIERRE = 38;
 /** El ancho del «después», en días: lo justo para poder pulsarlo. */
 const ANCHO_RESTO = 6;
 const DIAS_PUBLICACION = [-42, -35, -28, -21, -18, -15, -12, -9, -7, -5, -3, -1, 1];
 
 /** La escala de cada columna. `hoy` va en días desde 1970; `rotuloDia` escribe «15 ene». */
-export function escalaDe(
-  m: Magnitud,
-  hoy: number,
-  filas: readonly Fila[],
-  rotuloDia: (dia: number) => string,
-): Escala {
+export function escalaDe(m: Magnitud, hoy: number, filas: readonly Fila[], rotuloDia: (dia: number) => string): Escala {
   if (m === "importe") {
     const xs = iguales(CORTES_IMPORTE.length - 1);
     return {

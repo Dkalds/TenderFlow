@@ -43,7 +43,9 @@ export function escribirOrden(orden: readonly Orden[]): string {
 export function leerOrden(texto: string | null | undefined, columnas: readonly ColumnaTabla[]): readonly Orden[] {
   const orden = (texto ?? "").split(",").flatMap((trozo): Orden[] => {
     const [por, sentido] = trozo.split(".");
-    return (columnas as readonly string[]).includes(por) ? [{ por: por as ColumnaTabla, desc: sentido === "desc" }] : [];
+    return (columnas as readonly string[]).includes(por)
+      ? [{ por: por as ColumnaTabla, desc: sentido === "desc" }]
+      : [];
   });
   return orden.length ? orden : ORDEN_INICIAL;
 }

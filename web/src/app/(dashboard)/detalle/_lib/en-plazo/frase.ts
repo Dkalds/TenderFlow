@@ -74,7 +74,8 @@ const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) 
 const primerDiaDeMes = (anio: number, mes: number) => Date.UTC(anio, mes, 1) / 86_400_000;
 
 /** Lo que niega al nombre que lleva detrás, con los artículos que caben entre medias. */
-const NIEGA = /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no)\s+(?:(?:de|en|del|la|el|los|las|sean|nada)\s+)*$/;
+const NIEGA =
+  /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no)\s+(?:(?:de|en|del|la|el|los|las|sean|nada)\s+)*$/;
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|la|el|los|las|en)[\s,;]+)*$/;
 
@@ -121,9 +122,12 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   comer("(?:las )?calientes?", () => {
     filtros.tramos.score = [75, null];
   });
-  comer("(?:que )?(?:cierran? |cierren? )?(?:en |dentro de )?(?:los )?(?:proximos )?(\\d{1,3}) (dias?|semanas?)", (n, u) => {
-    cierre(null, hoy + Number(n) * (u.startsWith("s") ? 7 : 1));
-  });
+  comer(
+    "(?:que )?(?:cierran? |cierren? )?(?:en |dentro de )?(?:los )?(?:proximos )?(\\d{1,3}) (dias?|semanas?)",
+    (n, u) => {
+      cierre(null, hoy + Number(n) * (u.startsWith("s") ? 7 : 1));
+    },
+  );
   comer("(?:que )?(?:cierran? |cierren? )?hoy", () => cierre(null, hoy));
   comer("(?:que )?(?:cierran? |cierren? )?manana", () => cierre(hoy + 1, hoy + 1));
   comer("(?:que )?(?:cierran? |cierren? )?(?:en )?esta semana", () => cierre(null, finDeSemana(hoy)));
@@ -183,7 +187,7 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
     }
   }
   let leidos: Filtros = filtros;
-  let previo: { d: Dimension; fin: number; fuera: boolean } | null = null;
+  let previo = null as { d: Dimension; fin: number; fuera: boolean } | null;
   for (const { d, valor, inicio, fin } of vistos.sort((a, b) => a.inicio - b.inicio)) {
     const siguen: boolean = previo?.d === d && previo.fuera && ENLACE.test(resto.slice(previo.fin, inicio));
     const fuera: boolean = siguen || NIEGA.test(resto.slice(previo?.fin ?? 0, inicio));

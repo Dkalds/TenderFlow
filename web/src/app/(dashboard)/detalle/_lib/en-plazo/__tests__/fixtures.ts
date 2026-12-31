@@ -22,7 +22,13 @@ export const FILAS: readonly Fila[] = [
     score: 80,
     band: "Caliente",
   }),
-  fila("b", { tecnologia: "SAP", ccaa: "Comunidad de Madrid", importe: 250_000, fecha_limite: "2027-01-12", score: 60 }),
+  fila("b", {
+    tecnologia: "SAP",
+    ccaa: "Comunidad de Madrid",
+    importe: 250_000,
+    fecha_limite: "2027-01-12",
+    score: 60,
+  }),
   fila("c", { tecnologia: "MICROSOFT", ccaa: "Cataluña", importe: null, fecha_limite: "2027-03-02", score: null }),
   fila("d", { tecnologia: null, ccaa: null, importe: 5_000, fecha_limite: "2026-12-31T22:30:00Z", score: 40 }),
 ];

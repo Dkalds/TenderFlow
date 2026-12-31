@@ -11,15 +11,7 @@ import { importeDeUrl } from "@/lib/filter-params";
 import { diaISO } from "@/lib/utils";
 
 /** Columnas que se filtran eligiendo valores, dentro o fuera. */
-export const DIMENSIONES = [
-  "tecnologia",
-  "ccaa",
-  "organo",
-  "tipo",
-  "procedimiento",
-  "estado",
-  "provincia",
-] as const;
+export const DIMENSIONES = ["tecnologia", "ccaa", "organo", "tipo", "procedimiento", "estado", "provincia"] as const;
 /** Columnas que se filtran con un tramo. */
 export const MAGNITUDES = ["importe", "cierre", "score", "publicacion"] as const;
 
