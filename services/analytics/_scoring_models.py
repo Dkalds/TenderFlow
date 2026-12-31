@@ -168,6 +168,14 @@ _COLUMNAS_TEXTO = (
 )
 
 
+def banda_concurrible(banda: str, score: float, elegibilidad: str) -> str:
+    """Nunca «Caliente» un expediente en el que la organización no puede concurrir por
+    marco o solvencia oficial."""
+    if elegibilidad != "no_elegible" or banda != "Caliente":
+        return banda
+    return "Atractiva" if score >= 50 else "Tibia"
+
+
 def _oportunidades(
     df: pd.DataFrame,
     puntuaciones: _Puntuaciones,
@@ -197,16 +205,11 @@ def _oportunidades(
         fila = puntuaciones.fila(i)
         id_ext = puntuaciones.ids[i]
         estado_eleg, motivos_eleg = mapa_eleg.get(id_ext, ("desconocido", []))
-        banda = fila.band
         flags = list(fila.flags)
         explicacion = list(fila.explicacion)
         if estado_eleg == "no_elegible":
             if "no_elegible" not in flags:
                 flags.append("no_elegible")
-            # Nunca presentar como «Caliente» un expediente en el que la
-            # organización no puede concurrir por marco o solvencia oficial.
-            if banda == "Caliente":
-                banda = "Atractiva" if fila.score >= 50 else "Tibia"
             explicacion = [*motivos_eleg, *explicacion]
         oportunidades.append(
             ScoredOpportunity.model_validate(
@@ -216,7 +219,7 @@ def _oportunidades(
                     # Un 0 lleva `sin_importe`: enseñarlo como «0 €» lo contradiría.
                     "importe": importe if importe > 0 else None,
                     "score": fila.score,
-                    "band": banda,
+                    "band": banda_concurrible(fila.band, fila.score, estado_eleg),
                     "risk_flags": flags,
                     "desglose": fila.desglose,
                     "pesos": puntuaciones.pesos,

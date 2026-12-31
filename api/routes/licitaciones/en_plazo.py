@@ -8,13 +8,14 @@ una página, esos repartos serían los de la página y no los del mercado (ADR-0
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from api.cache_http import cache_response
 from api.routes.licitaciones._base import _lic_repo
 from api.routes.licitaciones.modelos import LicitacionSummary
 from api.tenancy import require_organization
 from db.connection import lecturas_agrupadas
+from db.sql_fragments import normaliza_codigo
 from observability.logging import get_logger
 from services.analytics.scoring import puntuar_lista
 from shared.dates import hoy_peninsular
@@ -39,6 +40,13 @@ class LicitacionEnPlazo(LicitacionSummary):
 
 class EnPlazoResult(BaseModel):
     items: list[LicitacionEnPlazo]
+    sin_score: bool = Field(
+        default=False, description="No se pudo calcular el Score y la lista va sin él."
+    )
+
+
+def _con_score(resultado: object) -> bool:
+    return isinstance(resultado, EnPlazoResult) and not resultado.sin_score
 
 
 @router.get(
@@ -47,7 +55,7 @@ class EnPlazoResult(BaseModel):
     summary="Todas las licitaciones abiertas y en plazo, con su Score",
     responses={401: {"description": "Autenticación inválida"}},
 )
-@cache_response(ttl=300, cpu_bound=True)
+@cache_response(ttl=300, cpu_bound=True, guardar_si=_con_score)
 def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazoResult:
     """Lo abierto cuya fecha límite no ha pasado, sin paginar.
 
@@ -56,6 +64,7 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
     """
     with lecturas_agrupadas():
         filas = _lic_repo.list_en_plazo(hoy_peninsular())
+        sin_score = False
         try:
             puntos = puntuar_lista(
                 [f["id_externo"] for f in filas],
@@ -65,7 +74,7 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
         except Exception:
             # Sin Score la lista sigue sirviendo para buscar y filtrar.
             log.exception("en_plazo_sin_score", filas=len(filas))
-            puntos = {}
+            puntos, sin_score = {}, True
     items = []
     for f in filas:
         score, band = puntos.get(f["id_externo"], (None, None))
@@ -73,10 +82,13 @@ def list_en_plazo(_user: Principal = Depends(require_organization())) -> EnPlazo
             LicitacionEnPlazo.model_validate(
                 {
                     **f,
+                    # Un 0 es que no se publicó, como en el ranking y en los filtros.
+                    "importe": f["importe"] or None,
+                    "procedimiento": f["procedimiento"] and normaliza_codigo(f["procedimiento"]),
                     "tipo_contrato": codigo_tipo_contrato(f["tipo_contrato"]),
                     "score": score,
                     "band": band,
                 }
             )
         )
-    return EnPlazoResult(items=items)
+    return EnPlazoResult(items=items, sin_score=sin_score)

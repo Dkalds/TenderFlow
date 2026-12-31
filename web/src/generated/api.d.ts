@@ -11861,6 +11861,12 @@ export interface components {
         EnPlazoResult: {
             /** Items */
             items: components["schemas"]["LicitacionEnPlazo"][];
+            /**
+             * Sin Score
+             * @description No se pudo calcular el Score y la lista va sin él.
+             * @default false
+             */
+            sin_score: boolean;
         };
         /**
          * EncajeLicitacion

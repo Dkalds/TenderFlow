@@ -314,8 +314,12 @@ def cache_response(
     cpu_bound: bool = False,
     user_scoped: bool = True,
     hasta_ingesta: bool = False,
+    guardar_si: Callable[[object], bool] | None = None,
 ) -> Callable[[Callable[P, object]], Callable[P, Awaitable[object]]]:
     """Decorador que cachea respuestas de endpoints FastAPI.
+
+    ``guardar_si`` decide con el resultado si se guarda: una respuesta a la que
+    le falta algo por un fallo de un momento se sirve, pero no se repite.
 
     ``hasta_ingesta`` mete la señal de ingesta (``db.cache_signal``) en la
     clave: en cuanto entran datos nuevos la entrada anterior deja de servirse,
@@ -391,8 +395,9 @@ def cache_response(
                     result = await asincrona(*args, **kwargs)
                     nueva = await anyio.to_thread.run_sync(serializador, result)
 
-                indices = _indices_de_peticion(func.__name__, kwargs, user_scoped=user_scoped)
-                await cache.aset_respuesta(cache_key, nueva, ttl, indices)
+                if guardar_si is None or guardar_si(result):
+                    indices = _indices_de_peticion(func.__name__, kwargs, user_scoped=user_scoped)
+                    await cache.aset_respuesta(cache_key, nueva, ttl, indices)
 
             if temporal is None:
                 return result
