@@ -83,8 +83,8 @@ class MarcoDeLicitacion(BaseModel):
     licitacion_id: str
     #: ``None`` si la fuente no dice qué sistema de contratación es.
     sistema: SistemaContratacion | None = None
-    #: ``False`` si la organización no ha declarado ningún NIF: sin él no se
-    #: puede decir si está entre los admitidos.
+    #: ``False`` si la organización no ha declarado ningún NIF, o si quien pregunta es
+    #: una clave sin ``pursuits:read``: no se dice si está entre los admitidos.
     identidad_conocida: bool
     #: Solo en un basado: su marco, si la fuente lo publica y está en el producto.
     marco: MarcoEnlazado | None = None

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
-from typing import Any, TypeAlias, TypedDict
+from typing import Any, NotRequired, TypeAlias, TypedDict
 
 from psycopg import Connection
 
@@ -16,13 +16,14 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.pursuits import PursuitRepository, Relevo
 from db.sql_fragments import instante_sql
 from observability.logging import get_logger
+from shared.tenant_context import tenant_scope
 
 log = get_logger(__name__)
 
 #: Las filas de ``connect()``: tuplas, como en el resto de ``db/``.
 _Conexion: TypeAlias = Connection[tuple[object, ...]]
 
-#: Roles que crean webhooks e invitaciones (:meth:`_retirar_huellas_de_gestor`).
+#: Roles que crean webhooks e invitaciones (:meth:`retirar_huellas_de_gestor`).
 _GESTORES = frozenset({"owner", "admin"})
 
 #: Tablas con ``organization_id`` (v64) que nacieron con el scope ``user_key``.
@@ -36,6 +37,22 @@ _TABLAS_ESCOPADAS = (
     "user_notifications",
 )
 
+#: Tablas con ``organization_id`` y sin FK en cascada a ``organizations``: las
+#: vacía :meth:`OrganizationRepository.borrar`.
+_TABLAS_SIN_CASCADA = (
+    "contratos_cartera",
+    "cuenta_organos",
+    "cuentas_objetivo",
+    "domain_events",
+    "etiquetas",
+    "etiquetas_aplicadas",
+    "notification_preferences",
+    "plantillas_aplicadas",
+    "plantillas_organizacion",
+    "radar_dismissals",
+    "webhooks",
+)
+
 #: Nombre con el que queda la organización personal de una cuenta anonimizada.
 NOMBRE_ORGANIZACION_ELIMINADA = "Cuenta eliminada"
 
@@ -46,6 +63,15 @@ NOMBRE_ORGANIZACION_ELIMINADA = "Cuenta eliminada"
 _INVITATION_COLUMNS = (
     "id, organization_id, email, role, invited_by_user_id, created_at, "
     "expires_at, accepted_at, accepted_user_id, revoked_at"
+)
+
+#: Quien firmó la invitación sigue gestionando el equipo. Se comprueba al canjear, y
+#: no solo al darle de baja, para que ningún camino de salida deje una entrada abierta.
+_EMISOR_GESTIONA = (
+    "EXISTS (SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id "
+    "WHERE m.organization_id = organization_invitations.organization_id "
+    "AND m.user_id = organization_invitations.invited_by_user_id "
+    "AND m.status = 'active' AND m.role IN ('owner', 'admin') AND u.deactivated_at IS NULL)"
 )
 
 
@@ -102,6 +128,8 @@ class Invitacion(TypedDict):
     accepted_at: datetime | None
     accepted_user_id: int | None
     revoked_at: datetime | None
+    #: ``_EMISOR_GESTIONA``; solo la trae :meth:`OrganizationRepository.list_invitations`.
+    emisor_gestiona: NotRequired[bool]
 
 
 class ResumenOrganizacion(TypedDict):
@@ -280,7 +308,7 @@ class OrganizationRepository:
                 self._retirar_huellas(conn, organization_id, user_id, baja=status != "active")
             elif previo and str(previo[0]) in _GESTORES and role not in _GESTORES:
                 # Degradado a `member`: deja de gestionar webhooks e invitaciones.
-                self._retirar_huellas_de_gestor(conn, organization_id, user_id)
+                self.retirar_huellas_de_gestor(conn, user_id, organization_id)
             if relevos:
                 PursuitRepository.relevar(
                     conn, organization_id, relevos, actor_user_id=invited_by_user_id or user_id
@@ -471,7 +499,8 @@ class OrganizationRepository:
     def list_invitations(self, organization_id: int) -> list[Invitacion]:
         """Invitaciones pendientes de la organización, la más reciente primero."""
         sql = (
-            f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations "
+            f"SELECT {_INVITATION_COLUMNS}, {_EMISOR_GESTIONA} AS emisor_gestiona "
+            "FROM organization_invitations "
             "WHERE organization_id = %s AND accepted_at IS NULL AND revoked_at IS NULL "
             "ORDER BY created_at DESC, id DESC"
         )
@@ -491,14 +520,15 @@ class OrganizationRepository:
     def get_pending_invitation_by_token(self, token_hash: str) -> Invitacion | None:
         """Invitación viva y sin caducar que corresponde a ese token.
 
-        Una fila aceptada, revocada o caducada devuelve ``None``: el «un solo
-        uso» del token es esta condición, no la firma del token.
+        Una fila aceptada, revocada, caducada o de alguien que ya no gestiona el
+        equipo devuelve ``None``: el «un solo uso» del token es esta condición,
+        no la firma del token.
         """
         with connect_read() as conn:
             cur = conn.execute(
                 f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations "
                 "WHERE token_hash = %s AND accepted_at IS NULL "
-                "AND revoked_at IS NULL AND expires_at > %s",
+                f"AND revoked_at IS NULL AND expires_at > %s AND {_EMISOR_GESTIONA}",
                 (token_hash, now_utc()),
             )
             rows = typed_rows(Invitacion, rows_to_dicts(cur))
@@ -540,8 +570,8 @@ class OrganizationRepository:
             )
             # Una invitación vieja puede bajar de rol a quien ya era admin.
             if cur.rowcount and invitacion["role"] != "admin":
-                OrganizationRepository._retirar_huellas_de_gestor(
-                    conn, invitacion["organization_id"], user_id
+                OrganizationRepository.retirar_huellas_de_gestor(
+                    conn, user_id, invitacion["organization_id"]
                 )
             cur = conn.execute(
                 "UPDATE organization_invitations "
@@ -559,7 +589,7 @@ class OrganizationRepository:
             cur = conn.execute(
                 f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations "
                 "WHERE id = %s AND accepted_at IS NULL "
-                "AND revoked_at IS NULL AND expires_at > %s FOR UPDATE",
+                f"AND revoked_at IS NULL AND expires_at > %s AND {_EMISOR_GESTIONA} FOR UPDATE",
                 (invitation_id, now),
             )
             pendientes = typed_rows(Invitacion, rows_to_dicts(cur))
@@ -582,7 +612,7 @@ class OrganizationRepository:
             cur = conn.execute(
                 f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations "
                 "WHERE lower(email) = lower(%s) AND accepted_at IS NULL "
-                "AND revoked_at IS NULL AND expires_at > %s "
+                f"AND revoked_at IS NULL AND expires_at > %s AND {_EMISOR_GESTIONA} "
                 "ORDER BY id FOR UPDATE",
                 (email, now),
             )
@@ -808,6 +838,9 @@ class OrganizationRepository:
         Las invitaciones pendientes a su correo se anonimizan en la misma
         operación: si no, el derecho al olvido dejaría su dirección escrita en
         una tabla que nadie mira hasta que alguien abre ``/equipo``.
+
+        De su organización personal se quita lo que la identifica: el nombre, los
+        ajustes (con los datos del licitador), los NIF y el informe programado.
         """
         self.anonymize_invitations_for_user(user_id)
         with connect() as conn:
@@ -815,10 +848,25 @@ class OrganizationRepository:
             # correo o el nombre de quien ejerce el olvido seguían en claro en
             # `organizations.name` (y en backups, métricas y consultas MCP).
             conn.execute(
-                "UPDATE organizations SET name = %s, updated_at = %s "
+                "UPDATE organizations SET name = %s, settings_json = '{}', updated_at = %s "
                 "WHERE personal_owner_user_id = %s AND is_personal",
                 (NOMBRE_ORGANIZACION_ELIMINADA, now_utc_iso(), user_id),
             )
+            for tabla in ("organization_nifs", "organization_report_schedules"):
+                conn.execute(
+                    f"DELETE FROM {tabla} WHERE organization_id IN (SELECT id "
+                    "FROM organizations WHERE personal_owner_user_id = %s AND is_personal)",
+                    (user_id,),
+                )
+            # Lo mismo que al salir. Donde ya estaba de baja se retiró entonces, y lo
+            # que un owner reactivara después es del equipo.
+            activas = conn.execute(
+                "SELECT organization_id FROM organization_memberships "
+                "WHERE user_id = %s AND status = 'active' ORDER BY organization_id",
+                (user_id,),
+            ).fetchall()
+            for (organization_id,) in activas:
+                self._retirar_huellas(conn, organization_id, user_id, baja=True)
             traspasar_claves_de_organizacion(conn, user_id)
             conn.execute(
                 "DELETE FROM organization_memberships WHERE user_id = %s",
@@ -828,7 +876,7 @@ class OrganizationRepository:
     def organizaciones_con_unico_owner(self, user_id: int) -> list[str]:
         """Nombres de las organizaciones compartidas que se quedarían sin owner.
 
-        Las personales no cuentan: son suyas y desaparecen con él. Borrar la
+        Las personales no cuentan: son suyas y se vacían con su cuenta. Borrar la
         cuenta de quien es el único owner de un espacio compartido deja ese
         espacio sin quien lo administre.
         """
@@ -839,8 +887,9 @@ class OrganizationRepository:
                 "WHERE m.user_id = %s AND m.role = 'owner' AND m.status = 'active' "
                 "AND NOT o.is_personal "
                 "AND NOT EXISTS (SELECT 1 FROM organization_memberships x "
+                "                JOIN users u ON u.id = x.user_id "
                 "                WHERE x.organization_id = m.organization_id "
-                "                AND x.user_id <> m.user_id "
+                "                AND x.user_id <> m.user_id AND u.deactivated_at IS NULL "
                 "                AND x.role = 'owner' AND x.status = 'active') "
                 "ORDER BY m.organization_id",
                 (user_id,),
@@ -883,6 +932,27 @@ class OrganizationRepository:
         with connect_read() as conn:
             return self._personal_for_user(conn, user_id)
 
+    def exportar_personal(self, user_id: int) -> list[dict[str, object]]:
+        """Los ajustes, los NIF y el informe programado de su organización personal.
+
+        Lo que :meth:`anonymize_memberships` le quita. De una compartida no sale nada:
+        su identidad fiscal es de la empresa.
+        """
+        from db.repositories import report_schedules
+        from db.repositories.organization_nifs import OrganizationNifRepository
+
+        organizacion = self.personal_de(user_id)
+        if organizacion is None:
+            return []
+        return [
+            {
+                "id": organizacion,
+                "ajustes": self.get_settings(organizacion),
+                "nifs": OrganizationNifRepository().list_for_organization(organizacion),
+                "informe_programado": report_schedules.get(organizacion),
+            }
+        ]
+
     def es_personal(self, organization_id: int) -> bool:
         """¿Es la organización personal de alguien?
 
@@ -904,10 +974,10 @@ class OrganizationRepository:
         puede administrar nadie. Si el `UPDATE` de destino falla, el de origen
         se deshace con él.
 
-        Devuelve `False` si el destino no es miembro activo — invitar y
-        traspasar son cosas distintas, y hacerlas de una convertiría un error de
-        tipeo en el email en una organización cuyo owner no existe — o si quien
-        traspasa ya no es el owner.
+        Devuelve `False` si el destino no es miembro activo con la cuenta abierta
+        — invitar y traspasar son cosas distintas, y hacerlas de una convertiría
+        un error de tipeo en el email en una organización cuyo owner no existe —
+        o si quien traspasa ya no es el owner.
 
         Las dos cosas se comprueban **dentro** de la transacción, con las dos
         filas bloqueadas: el servicio ya lo miró antes, pero entre esa lectura y
@@ -918,9 +988,11 @@ class OrganizationRepository:
         """
         with connect() as c:
             filas = c.execute(
-                "SELECT user_id, role FROM organization_memberships "
-                "WHERE organization_id = %s AND user_id IN (%s, %s) AND status = 'active' "
-                "ORDER BY user_id FOR UPDATE",
+                "SELECT m.user_id, m.role FROM organization_memberships m "
+                "JOIN users u ON u.id = m.user_id "
+                "WHERE m.organization_id = %s AND m.user_id IN (%s, %s) "
+                "AND m.status = 'active' AND u.deactivated_at IS NULL "
+                "ORDER BY m.user_id FOR UPDATE OF m",
                 (organization_id, de_user_id, a_user_id),
             ).fetchall()
             roles = {int(fila[0]): str(fila[1]) for fila in filas}
@@ -963,23 +1035,30 @@ class OrganizationRepository:
             return salio
 
     @staticmethod
-    def _retirar_huellas_de_gestor(conn: _Conexion, organization_id: int, user_id: int) -> None:
+    def retirar_huellas_de_gestor(
+        conn: _Conexion, user_id: int, organization_id: int | None = None
+    ) -> None:
         """Retira lo que exige rol `owner`/`admin` (webhooks e invitaciones pendientes).
 
         Las claves de API de la organización no se retiran: pasan a otro
-        responsable (ADR-030 §D).
+        responsable (ADR-030 §D). Sin ``organization_id``, en todas: es lo que
+        hace el cierre de la cuenta (``db.users``). Los webhooks, solo donde sigue
+        siendo miembro: donde ya salió se apagaron entonces, y uno activo es que un
+        owner lo revisó y lo reactivó.
         """
         traspasar_claves_de_organizacion(conn, user_id, organization_id)
         conn.execute(
-            "UPDATE webhooks SET active = 0 "
-            "WHERE organization_id = %s AND created_by = %s AND active = 1",
-            (organization_id, user_id),
+            "UPDATE webhooks w SET active = 0 WHERE w.created_by = %s AND w.active = 1 "
+            "AND (w.organization_id = %s OR (%s::integer IS NULL AND EXISTS ("
+            "SELECT 1 FROM organization_memberships m WHERE m.user_id = w.created_by "
+            "AND m.organization_id = w.organization_id AND m.status = 'active')))",
+            (user_id, organization_id, organization_id),
         )
         conn.execute(
             "UPDATE organization_invitations SET revoked_at = %s "
-            "WHERE organization_id = %s AND invited_by_user_id = %s "
-            "AND accepted_at IS NULL AND revoked_at IS NULL",
-            (now_utc(), organization_id, user_id),
+            "WHERE invited_by_user_id = %s AND accepted_at IS NULL AND revoked_at IS NULL "
+            "AND (%s::integer IS NULL OR organization_id = %s)",
+            (now_utc(), user_id, organization_id, organization_id),
         )
 
     @classmethod
@@ -1017,7 +1096,7 @@ class OrganizationRepository:
             "AND (user_id = %s OR rule_id IN (SELECT id FROM retiradas))",
             (baja, organization_id, user_id, organization_id, user_id),
         )
-        cls._retirar_huellas_de_gestor(conn, organization_id, user_id)
+        cls.retirar_huellas_de_gestor(conn, user_id, organization_id)
         conn.execute(
             "UPDATE user_profiles SET visibility = 'private' "
             "WHERE organization_id = %s AND user_id = %s AND visibility = 'organization'",
@@ -1103,13 +1182,17 @@ class OrganizationRepository:
         return conteos
 
     def borrar(self, organization_id: int) -> bool:
-        """Borra la organización. El `ON DELETE CASCADE` se lleva lo suyo.
+        """Borra la organización y todo lo suyo, en una transacción.
 
         Lo que cae con ella es **dato corporativo** (ADR-030 §D): oportunidades,
         comentarios, capacidades, claves de organización. También cae lo que cada
         miembro guardó en ella —perfil de scoring, favoritos, reglas—, por la
-        misma FK.
+        misma FK. Las tablas que no la tienen se vacían aquí: sus cuentas con las
+        notas, etiquetas y cartera quedaban sin dueño, y su webhook seguía
+        recibiendo avisos sin que nadie pudiera apagarlo.
         """
-        with connect() as c:
+        with tenant_scope(organization_id), connect() as c:
+            for tabla in _TABLAS_SIN_CASCADA:
+                c.execute(f"DELETE FROM {tabla} WHERE organization_id = %s", (organization_id,))
             cur = c.execute("DELETE FROM organizations WHERE id = %s", (organization_id,))
             return bool(getattr(cur, "rowcount", 0))

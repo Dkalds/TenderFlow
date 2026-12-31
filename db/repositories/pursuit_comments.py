@@ -6,6 +6,7 @@ from typing import TypedDict
 
 from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
+from db.notifications import quitar_extracto_de_mencion
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
@@ -125,6 +126,10 @@ class PursuitCommentRepository:
 
         El `deleted_at IS NULL` del `WHERE` hace la operación idempotente:
         borrar dos veces devuelve `False` la segunda, igual que antes.
+
+        El extracto que llevan los avisos de mención se quita en la misma
+        transacción, también el del evento que aún espera reparto: el aviso
+        queda, con el expediente en el lugar del texto.
         """
         with connect() as conn:
             cur = conn.execute(
@@ -133,7 +138,16 @@ class PursuitCommentRepository:
                 "AND deleted_at IS NULL",
                 (organization_id, pursuit_id, comment_id),
             )
-            return int(getattr(cur, "rowcount", 0) or 0) > 0
+            if not cur.rowcount:
+                return False
+            conn.execute(
+                "UPDATE domain_events SET payload_json = (payload_json::jsonb - 'detalle')::text "
+                "WHERE aggregate_type = 'pursuit_comment' AND aggregate_id = %s "
+                "AND event_type = 'pursuit.mentioned'",
+                (str(comment_id),),
+            )
+            quitar_extracto_de_mencion(conn, comment_id, organization_id)
+            return True
 
     def export_for_user(self, user_id: int) -> list[dict[str, object]]:
         """Comentarios escritos por el usuario (portabilidad RGPD)."""

@@ -18,6 +18,7 @@
  */
 
 import { useMemo, useState } from "react";
+import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
 import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,7 +75,8 @@ export function UsuariosCard() {
 
   const userColumns = useMemo<DataTableColumnDef<UserRow>[]>(() => {
     const ejecutar = (accion: Accion, usuario: UserRow) => {
-      const alAcabar = { onSettled: () => setConfirmando(null) };
+      // Si falla, la confirmación sigue abierta con el motivo al lado.
+      const alAcabar = { onSuccess: () => setConfirmando(null) };
       if (accion === "rol") {
         toggleAdmin.mutate({ id: usuario.id, is_admin: !usuario.is_admin }, alAcabar);
         return;
@@ -162,6 +164,7 @@ export function UsuariosCard() {
           const armada = confirmando?.id === usuario.id ? confirmando.accion : null;
           if (armada) {
             const que = verbo(armada, usuario).toLowerCase();
+            const fallo = (armada === "rol" ? toggleAdmin : cambiarAcceso).error;
             return (
               <div className="flex flex-wrap items-center justify-end gap-1.5">
                 {armada === "anonimizar" && (
@@ -181,6 +184,11 @@ export function UsuariosCard() {
                 <Button variant="ghost" size="sm" onClick={() => setConfirmando(null)}>
                   Cancelar
                 </Button>
+                {fallo && (
+                  <div className="max-w-md basis-full text-left whitespace-normal">
+                    <ErrorDeAccion error={fallo} accion={`${que} a ${usuario.email}`} />
+                  </div>
+                )}
               </div>
             );
           }
@@ -203,7 +211,11 @@ export function UsuariosCard() {
                   size="sm"
                   disabled={ocupado}
                   aria-label={`${verbo(accion, usuario)} a ${usuario.email}`}
-                  onClick={() => setConfirmando({ id: usuario.id, accion })}
+                  onClick={() => {
+                    toggleAdmin.reset();
+                    cambiarAcceso.reset();
+                    setConfirmando({ id: usuario.id, accion });
+                  }}
                 >
                   {verbo(accion, usuario)}
                 </Button>
@@ -254,9 +266,10 @@ export function UsuariosCard() {
             </p>
           )}
           <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
-            Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API, y se puede reactivar.
-            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre. A quien le rebota el correo o
-            lo marca como no deseado se le deja de escribir; «Volver a escribir» lo deshace.
+            Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API, y le quita el rol de
+            administrador. Se puede reactivar, pero sin ese rol; si su correo sigue en OAUTH_ADMIN_EMAILS, lo recupera
+            al entrar con Google. Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre. A quien
+            le rebota el correo o lo marca como no deseado se le deja de escribir; «Volver a escribir» lo deshace.
           </p>
         </>
       )}

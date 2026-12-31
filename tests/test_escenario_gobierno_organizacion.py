@@ -158,5 +158,18 @@ def test_cu32_rastro_de_la_organizacion_filtrar_paginar_y_exportar(client, api_d
     (fila,) = csv.DictReader(io.StringIO(descarga.text.lstrip("\ufeff")), delimiter=";")
     assert fila["event_type"] == "go_no_go.weights_updated"
 
+    # Llevarse el tablero también deja rastro, con quién lo hizo. Lo que exporta de
+    # su organización personal no es del equipo.
+    en = {"organization_id": oid}
+    assert colega.get("/exports/crm", params=en).status_code == 200
+    csv_del_tablero = {**en, "recurso": "pursuits", "format": "csv"}
+    assert colega.get("/exports/download", params=csv_del_tablero).status_code == 200
+    assert colega.get("/exports/crm").status_code == 200
+    descargas = duena.get(rastro, params={"limit": 3}).json()["items"]
+    assert [(e["event_type"], e["actor_user_id"]) for e in descargas[:2]] == [
+        ("export.downloaded", colega.user_id)
+    ] * 2
+    assert descargas[2]["event_type"] == "go_no_go.weights_updated"
+
     # Un miembro que no administra no lo lee.
     exigir(colega.get(rastro), 403)

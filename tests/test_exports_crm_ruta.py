@@ -104,6 +104,7 @@ def test_la_ruta_devuelve_el_csv_y_audita_formato_crm() -> None:
             "services.exports_crm.render_crm_export", return_value=(csv_crm([_fila()]), 1)
         ) as render,
         patch.object(exports_mod, "log_event") as auditado,
+        patch("api.tenancy.resolve_organization", return_value=(7, "member")),
     ):
         respuesta = asyncio.run(
             exports_mod.download_crm(
@@ -120,11 +121,16 @@ def test_la_ruta_devuelve_el_csv_y_audita_formato_crm() -> None:
     assert "oportunidades_crm_" in respuesta.headers["content-disposition"]
     assert _leer(respuesta.body)[0]["external_id"] == "ES-1"
     assert auditado.call_args.kwargs["detail"]["format"] == "crm"
+    assert auditado.call_args.kwargs["resource"] == "org:7"
 
 
 def test_sin_membresia_es_un_403(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(app.dependency_overrides, require_any_auth, lambda: {"user_id": 3})
     sin_acceso = OrganizationAccessError("No perteneces a esa organización.")
-    with patch("services.exports_crm.render_crm_export", side_effect=sin_acceso):
+    with (
+        patch("api.tenancy.resolve_organization", side_effect=sin_acceso),
+        patch("services.exports_crm.render_crm_export") as render,
+    ):
         respuesta = TestClient(app).get("/api/v1/exports/crm", params={"organization_id": 99})
     assert respuesta.status_code == 403
+    render.assert_not_called()

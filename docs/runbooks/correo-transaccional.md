@@ -245,7 +245,8 @@ esto es la lista de lo que tiene que quedar publicado.
   `email_producto_sent|failed|network_error`, `watchlist_digest_sent`. Todos
   llevan `backend` y `provider_id`. Ninguno lleva la dirección completa de una
   persona (dominio solo) ni la clave del ESP (`EMAIL_API_KEY` está en la lista
-  de redacción de `observability/logging.py`).
+  de redacción de `observability/logging.py`). En GitHub Actions, cuyo log es
+  público, tampoco salen el dominio ni el asunto: se siguen por `provider_id`.
 - **Resumen que no sale** (`watchlist_digest_sent` con `enviado=false`, o
   `watchlist_digest_fallo` si algo lanzó): solo ese destinatario se reintenta
   en la pasada siguiente, durante tres días. Después sus filas se dan por

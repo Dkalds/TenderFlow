@@ -602,3 +602,25 @@ def test_recorrido_completo_por_http(client, monkeypatch: pytest.MonkeyPatch):
     exigir(client.post(_LOGIN, json={"email": email, "password": _SIN_ESPECIAL}))
     # Y el enlace no sirve una segunda vez.
     exigir(client.post(_CONFIRM, json={"token": token, "password": _NEW_PASSWORD}), 400)
+
+
+def test_restablecer_la_contrasena_quita_la_pausa_de_la_cuenta(client):
+    """El titular en pausa entra en cuanto estrena contraseña; sin su enlace, la pausa sigue."""
+    from api.routes.auth import login as ruta_login
+    from db.rate_limits import record_failed_login
+    from tests.recorridos import exigir
+
+    email = "En.Pausa@example.com"
+    _insertar_token(_crear_cuenta(email), _TOKEN)
+    for _ in range(ruta_login._LOGIN_CUENTA_UMBRAL):  # desde otras IP: ninguna es la del titular
+        record_failed_login(
+            ruta_login._login_account_key(email),
+            bucket=ruta_login._LOGIN_CUENTA_BUCKET,
+            window_seconds=ruta_login._LOGIN_CUENTA_VENTANA_S,
+        )
+    with _cuota(True):
+        exigir(client.post(_CONFIRM, json={"token": "x" * 43, "password": _NEW_PASSWORD}), 400)
+        exigir(client.post(_LOGIN, json={"email": email, "password": _OLD_PASSWORD}), 429)
+        exigir(client.post(_CONFIRM, json={"token": _TOKEN, "password": _NEW_PASSWORD}))
+
+    exigir(client.post(_LOGIN, json={"email": email, "password": _NEW_PASSWORD}))

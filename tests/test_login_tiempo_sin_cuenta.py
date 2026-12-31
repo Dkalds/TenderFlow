@@ -1,7 +1,8 @@
-"""El login gasta el mismo KDF exista o no la cuenta: el tiempo no delata qué correos la tienen.
+"""El login hace el mismo trabajo exista o no la cuenta: el tiempo no delata qué correos la tienen.
 
 No se mide el tiempo (sería frágil en CI): se cuenta que cada rama llama una vez a
-``PasswordHasher.verify`` y con un hash de los parámetros de una cuenta recién creada.
+``PasswordHasher.verify``, con un hash de los parámetros de una cuenta recién creada, y que
+todas hacen las mismas consultas.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from fastapi import HTTPException, Response
 from starlette.requests import Request
 
 from api.routes.auth import login as auth
+from db.connection import _PgConnAdapter
+from db.users import create_user
 from shared.auth_core import hash_password, verify_password_against_dummy
 
 _CORREO = "ana@example.com"
@@ -90,3 +93,35 @@ def test_con_cuenta_y_contrasena_mala_se_verifica_una_sola_vez(hashes_verificado
 
     assert rechazo.status_code == 401
     assert hashes_verificados == [real]
+
+
+@pytest.mark.parametrize("en_pausa", [False, True], ids=["sin-pausa", "en-pausa"])
+def test_el_login_hace_las_mismas_consultas_haya_o_no_cuenta(
+    client, kdf_barato, monkeypatch, en_pausa
+):
+    """Contra Postgres, y también con el correo escrito con otra capitalización."""
+    if en_pausa:
+        monkeypatch.setattr(auth, "_pausa_por_cuenta", lambda *_: 60.0)
+    create_user(email=_CORREO, password_hash=hash_password("la-buena-de-verdad-1234"))
+    # La auditoría de una contraseña mala sale con la respuesta ya en camino.
+    monkeypatch.setattr(auth, "_auditar_fallo_despues", lambda _user_id: None)
+    ejecutar = _PgConnAdapter.execute
+    vistas: list[str] = []
+
+    def _espia(self: _PgConnAdapter, sql: str, params: Any = None) -> _PgConnAdapter:
+        vistas.append(sql)
+        return ejecutar(self, sql, params)
+
+    monkeypatch.setattr(_PgConnAdapter, "execute", _espia)
+
+    def _sentencias(correo: str) -> list[str]:
+        vistas.clear()
+        rechazo = client.post("/api/v1/auth/login", json={"email": correo, "password": _CONTRASENA})
+        assert rechazo.status_code == (429 if en_pausa else 401)
+        return list(vistas)
+
+    sin_cuenta = _sentencias("nadie@example.com")
+
+    assert any("FROM sessions" in sql for sql in sin_cuenta) is en_pausa
+    assert _sentencias(_CORREO) == sin_cuenta
+    assert _sentencias("Ana@example.com") == sin_cuenta

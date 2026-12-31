@@ -14,6 +14,7 @@ from api.routes.auth.comun import (
     _password_reset_rate_allowed,
     require_csrf,
 )
+from api.routes.auth.login import quitar_pausa_de_la_cuenta
 from config.password_policy import check_account_password
 from db.audit import log_event
 from db.users import get_user_by_id
@@ -122,20 +123,24 @@ async def confirm_password_reset(
         resource=f"user:{user_id}",
     )
     log.info("password_reset_completed", user_id=user_id)
-    await run_db(_activar_invitaciones_de, user_id)
+    await run_db(_reconocer_al_titular, user_id)
     _avisar_contrasena_cambiada(background_tasks, user_id)
     return StatusOk(status="ok")
 
 
-def _activar_invitaciones_de(user_id: int) -> None:
-    """Activa las invitaciones pendientes: abrir el enlace demuestra el buzón.
+def _reconocer_al_titular(user_id: int) -> None:
+    """Quita la pausa del login y activa las invitaciones: abrir el enlace demuestra el buzón.
 
-    Un alta sin activar también puede salir por aquí. **Nunca lanza**: la contraseña ya cambió y el enlace está
-    gastado, así que un error aquí diría que falló algo que sí se hizo.
+    Un alta sin activar también puede salir por aquí. **Nunca lanza**: la contraseña ya cambió
+    y el enlace está gastado, así que un error aquí diría que falló algo que sí se hizo.
     """
     try:
         cuenta = get_user_by_id(user_id)
-        _activar_invitaciones(user_id, cuenta["email"] if cuenta else None)
+        email = cuenta["email"] if cuenta else None
+        if email:
+            # Lo primero: un fallo de las invitaciones no puede dejar al titular en pausa.
+            quitar_pausa_de_la_cuenta(email)
+        _activar_invitaciones(user_id, email)
     except Exception:
         log.error("password_reset_invites_failed", user_id=user_id, exc_info=True)
 
@@ -290,7 +295,7 @@ async def change_password(
         clear_login_attempts(clave_bloqueo, bucket=_CAMBIO_BUCKET_FALLOS)
         return claves
 
-    claves_revocadas = await run_db(_cambiar)
+    claves_revocadas = await run_kdf(_cambiar)
     await run_db(
         log_event,
         event_type=AUTH_PASSWORD_CHANGED,

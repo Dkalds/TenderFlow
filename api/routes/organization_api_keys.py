@@ -118,6 +118,7 @@ async def list_organization_api_keys(
     responses={
         201: {"description": "Clave creada. El secreto solo se muestra aquí."},
         403: {"description": "Sesión no reciente, sin rol owner/admin u organización personal"},
+        409: {"description": "La organización ya tiene el máximo de claves activas"},
         422: {"description": "Permiso desconocido o caducidad fuera del rango permitido"},
     },
 )
@@ -194,6 +195,7 @@ async def revoke_organization_api_key(
     responses={
         403: {"description": "Sesión no reciente, o sin rol owner/admin"},
         404: {"description": "La clave no existe, no está viva o no es de esta organización"},
+        409: {"description": "La organización ya tiene el máximo de claves activas"},
     },
 )
 async def rotate_organization_api_key(

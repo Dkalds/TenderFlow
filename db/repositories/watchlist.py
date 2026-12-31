@@ -74,13 +74,16 @@ class WatchlistRepository:
 
     # ── Recordatorios de plazos (``services/deadline_reminders.py``) ─────────
     # Bajaron aquí desde ese servicio el 2026-10-25 (ADR-022, ratchet TID251).
-    # Devuelven tuplas y no dicts porque el servicio solo necesita dos columnas
+    # Devuelven tuplas y no dicts porque el servicio solo necesita unas columnas
     # y decide qué hacer con las filas sin organización (ver su docstring).
 
     def favoritos_con_organizacion(
         self, user_ids: Sequence[int]
-    ) -> list[tuple[int, str, int | None]]:
-        """``(user_id, id_externo, organization_id)`` de los favoritos de esos usuarios.
+    ) -> list[tuple[int, str, int | None, bool]]:
+        """``(user_id, id_externo, organization_id, compartido)`` de esos usuarios.
+
+        Sin los de quien ya no puede entrar en la organización del favorito: no
+        lo ve ni lo puede borrar, y seguiría avisando para siempre.
 
         Una sola sentencia para todos: el job de recordatorios leía usuario a
         usuario. Es el predicado de ``_IDENT`` en lote: la fila es del usuario
@@ -97,17 +100,22 @@ class WatchlistRepository:
         ids = list(user_ids)
         with connect_read() as c:
             filas = c.execute(
-                "SELECT user_id, id_externo, organization_id FROM watchlist_items "
-                "WHERE user_id = ANY(%s::integer[]) "
-                "UNION ALL "
-                "SELECT u.id, w.id_externo, w.organization_id "
-                "FROM (SELECT id, clave_legada_de_usuario(id) AS clave "
-                "      FROM unnest(%s::integer[]) AS t(id)) u "
-                "JOIN watchlist_items w ON w.user_id IS NULL AND w.user_key = u.clave",
+                "SELECT f.user_id, f.id_externo, f.organization_id, f.visibility = 'organization' "
+                "FROM (SELECT user_id, id_externo, organization_id, visibility "
+                "      FROM watchlist_items WHERE user_id = ANY(%s::integer[]) "
+                "      UNION ALL "
+                "      SELECT u.id, w.id_externo, w.organization_id, w.visibility "
+                "      FROM (SELECT id, clave_legada_de_usuario(id) AS clave "
+                "            FROM unnest(%s::integer[]) AS t(id)) u "
+                "      JOIN watchlist_items w ON w.user_id IS NULL AND w.user_key = u.clave) f "
+                "WHERE f.organization_id IS NULL OR EXISTS ("
+                "  SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id "
+                "  WHERE m.organization_id = f.organization_id AND m.user_id = f.user_id "
+                "    AND m.status = 'active' AND u.deactivated_at IS NULL)",
                 (ids, ids),
             ).fetchall()
         return [
-            (int(fila[0]), str(fila[1]), None if fila[2] is None else int(fila[2]))
+            (int(fila[0]), str(fila[1]), None if fila[2] is None else int(fila[2]), bool(fila[3]))
             for fila in filas
         ]
 
@@ -268,7 +276,8 @@ class WatchlistRepository:
         ``rule_organization_id`` es la organización de la regla: contra su
         capacidad se calcula el checklist que el correo enseña (B3). Por eso antes
         de leer se descartan los avisos encolados de quien salió de esa
-        organización o tiene la cuenta de baja: se dan por enviados.
+        organización o tiene la cuenta de baja, y los que perdieron su evento
+        porque la organización se borró: se dan por enviados.
         """
         with connect() as c:
             c.execute(
@@ -276,6 +285,8 @@ class WatchlistRepository:
                 "WHERE pd.sent = 0 AND pd.frequency = %s AND ("
                 "  EXISTS (SELECT 1 FROM users u "
                 "          WHERE u.id = pd.user_id AND u.deactivated_at IS NOT NULL) "
+                "  OR (pd.entry_id < 0 AND NOT EXISTS (SELECT 1 FROM domain_events de "
+                "          WHERE de.id = (-pd.entry_id) / 100)) "
                 "  OR EXISTS (SELECT 1 FROM ("
                 "      SELECT r.organization_id FROM watchlist_rules r "
                 "       WHERE r.id = pd.entry_id AND r.user_id = pd.user_id "

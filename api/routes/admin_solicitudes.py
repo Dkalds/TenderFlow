@@ -1,7 +1,8 @@
 """Admin endpoints — cola de solicitudes de acceso llegadas desde la landing.
 
 Requiere autenticación dual (sesión o API key) + is_admin, como el resto de
-``/admin``; dar acceso, además, una sesión reciente. Aquí llega lo que no concedió sola la regla del correo corporativo
+``/admin``; dar acceso, además, la sesión reciente de una persona, porque
+sobrevive a revocar la clave. Aquí llega lo que no concedió sola la regla del correo corporativo
 (``services/concesion_automatica.py``), y desde aquí se revoca también lo que sí
 concedió. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
 **conceder** el acceso —``conceder`` en el PATCH escribe una concesión en
@@ -37,7 +38,7 @@ from pydantic import BaseModel, Field
 
 from api.concurrency import run_db, run_io
 from api.routes.auth.comun import _oauth_access_allowed
-from api.routes.dual_auth import id_del_actor, require_admin, require_recent_session
+from api.routes.dual_auth import administrador_en_persona, id_del_actor, require_admin
 from db.access_grants import (
     AccessGrantKind,
     ConcesionInvalida,
@@ -176,15 +177,11 @@ class InvitadoSinEntrarOut(BaseModel):
     decision_previa: DecisionPrevia | None = None
 
 
-async def _admin_que_da_acceso(admin: Principal = Depends(require_admin)) -> Principal:
-    """Dar acceso pide haber entrado hace poco: no basta una sesión olvidada ni una clave."""
-    return await require_recent_session()(admin)
-
-
 async def _admin_del_cambio(
     body: EstadoBody, admin: Principal = Depends(require_admin)
 ) -> Principal:
-    return await _admin_que_da_acceso(admin) if body.conceder is not None else admin
+    """Descartar no abre nada: solo conceder pide haber entrado hace poco."""
+    return await administrador_en_persona(admin) if body.conceder is not None else admin
 
 
 @router.get("", response_model=list[SolicitudAccesoOut])
@@ -234,7 +231,6 @@ async def cambiar_estado(
                 return False, None, None
             previa = {
                 "email": granted["email"],
-                "empresa": granted["empresa"],
                 "estado": granted["previous_state"],
             }
             actualizada = True
@@ -287,9 +283,7 @@ async def cambiar_estado(
     # El correo va fuera del `run_db`: es I/O de red con su propio timeout, y
     # meterlo en el salto de base de datos retendría una conexión del pool
     # mientras habla un SMTP.
-    empresa_valor = previa.get("empresa")
-    empresa = str(empresa_valor) if empresa_valor else None
-    notificado = await run_io(notificar_acceso_concedido, email=email, empresa=empresa)
+    notificado = await run_io(notificar_acceso_concedido, email=email)
     return CambioEstadoOut(status="ok", notificado=notificado, grant_id=grant_id)
 
 
@@ -305,7 +299,7 @@ async def listar_grants(
 @router.post("/grants", response_model=CambioEstadoOut, status_code=201)
 async def conceder_sin_solicitud(
     body: ConcesionBody,
-    admin: Principal = Depends(_admin_que_da_acceso),
+    admin: Principal = Depends(administrador_en_persona),
 ) -> CambioEstadoOut:
     """Da acceso a un correo o a un dominio sin que haya una solicitud.
 
@@ -328,13 +322,12 @@ async def conceder_sin_solicitud(
         if concedida == "ya_activa" and body.kind == "email":
             detalle += " Si no le llegó el correo, usa «Reenviar aviso»."
         raise HTTPException(status_code=409, detail=detalle)
-    grant = concedida["grant"]
     notificado = (
-        await run_io(notificar_acceso_concedido, email=grant["value"], empresa=concedida["empresa"])
-        if grant["kind"] == "email"
+        await run_io(notificar_acceso_concedido, email=concedida["value"])
+        if concedida["kind"] == "email"
         else None
     )
-    return CambioEstadoOut(notificado=notificado, grant_id=grant["id"])
+    return CambioEstadoOut(notificado=notificado, grant_id=concedida["id"])
 
 
 @router.post("/grants/{grant_id}/aviso", response_model=CambioEstadoOut)

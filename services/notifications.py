@@ -23,7 +23,7 @@ from typing import Literal
 
 # ADR-024: la ruta de notificaciones llama directamente a ``db.notifications``
 # para CRUD simple. ``get_user_alerts`` se conserva mientras lo importen desde
-# aquí ``services/gdpr.py`` y tests de integración.
+# aquí tests de integración.
 from db.notifications import alertas_de_usuario as get_user_alerts
 from db.notifications import leer_modo_email as _leer_modo_email
 from observability.logging import get_logger

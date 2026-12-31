@@ -96,6 +96,7 @@ class _Regla:
         self.id = str(regla.id)
         self.user_id = user_id
         self.organization_id = organization_id
+        self.compartida = regla.visibility == "organization"
         self.segmento = Segmento.de_regla(regla)
         self.nombre = regla.nombre or self.segmento.describir()
 
@@ -311,6 +312,8 @@ def _emitir(regla: _Regla, contratos: list[ContratoQueVence]) -> None:
                 [c["licitacion_id"], c["ventana_meses"], c["fecha_fin"]] for c in contratos
             ],
             "organization_id": regla.organization_id,
+            # El despachador no manda al webhook del equipo lo que no la lleva.
+            "regla_compartida": regla.compartida,
             "seguidores": [{"user_id": regla.user_id, "organization_id": regla.organization_id}],
         },
         organization_id=regla.organization_id,

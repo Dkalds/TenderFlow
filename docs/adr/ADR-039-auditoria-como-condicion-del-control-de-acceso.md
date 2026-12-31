@@ -56,3 +56,10 @@ el dato en ningún sitio.
   escribe con el mismo código (`db.audit._escribir`) que las demás.
 - Las filas de `access_grants` revocadas antes de v171 tienen `revoked_by`
   `NULL`: no se sabe quién las revocó.
+
+## Revisión 2027-01-01: al borrar una cuenta manda el borrado
+
+Borrar o anonimizar una cuenta retira su concesión por email
+(`db.access_grants.olvidar_correo`) y la audita después del commit, sin lanzar:
+que falle la auditoría no puede impedir un borrado. Esa fila queda sin dirección
+y con `revoked_by` `NULL`, porque no la revocó nadie: se fue con la cuenta.

@@ -58,13 +58,13 @@ def cursores(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, Any]]:
 
 _SEGUIDORES = {
     "EXP-1": [
-        {"organization_id": 1, "user_id": 10},
-        {"organization_id": 1, "user_id": 11},
-        {"organization_id": 2, "user_id": 20},
-        {"organization_id": None, "user_id": 30},
+        {"organization_id": 1, "user_id": 10, "privado": True},
+        {"organization_id": 1, "user_id": 11, "privado": False},
+        {"organization_id": 2, "user_id": 20, "privado": True},
+        {"organization_id": None, "user_id": 30, "privado": True},
         # Favorito legado cuya clave no es de nadie: sin id no hay a quién avisar, y su
         # organización no recibe el evento ni el webhook.
-        {"organization_id": 3, "user_id": None},
+        {"organization_id": 3, "user_id": None, "privado": False},
     ],
     "EXP-2": [],
 }
@@ -137,6 +137,8 @@ def test_un_documento_nuevo_avisa_una_vez_por_organizacion_seguidora(
     assert de_org1["payload"]["aviso_titulo"] == "Documento nuevo: Pliego técnico (PPT)"
     # Cada organización sólo ve a sus seguidores, y nadie sin organización.
     assert {s["user_id"] for s in de_org1["payload"]["seguidores"]} == {10, 11}
+    # En la 2 solo lo sigue alguien en privado: es suyo, no del equipo.
+    assert {e["organization_id"] for e in eventos if e["payload"].get("personal")} == {2}
     # El expediente sin seguidores no emite, pero el cursor sí lo deja atrás.
     assert cursores[avisos_outbox.CURSOR_DOCUMENTOS]["last_entry_id"] == "7"
 

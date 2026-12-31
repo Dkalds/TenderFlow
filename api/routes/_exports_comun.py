@@ -2,30 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-
-from fastapi import HTTPException, status
 from fastapi.responses import Response
-
-from api.scopes import has_scope
-
-
-def _exigir_lectura_del_tablero(user: Mapping[str, object]) -> None:
-    """Una API key que exporta el tablero necesita además `pursuits:read`.
-
-    `/exports` solo pide `exports:read` (`api/scopes.py`), pero
-    `?recurso=pursuits` y `/exports/crm` devuelven el pipeline entero que
-    `/pursuits` protege con `pursuits:read`: sin esto, `exports:read` saltaba
-    esa protección. Las sesiones no pasan por aquí: no llevan scopes.
-    """
-    scopes = user.get("scopes")
-    if user.get("auth_method") == "api_key" and not (
-        isinstance(scopes, Iterable) and has_scope(scopes, "pursuits:read")
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso denegado. Exportar el tablero requiere también el scope pursuits:read.",
-        )
 
 
 def _adjunto(contenido: bytes, media_type: str, filename: str) -> Response:

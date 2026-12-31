@@ -1,4 +1,4 @@
-"""Piezas comunes del HTML de los correos: el marco, los botones, las filas y los plurales.
+"""Piezas comunes de los correos: el marco, los botones, las filas, los plurales y los nombres.
 
 Cada correo decide en su módulo qué cuenta (no hay motor de plantillas), pero
 cómo se ve no puede divergir entre ellos: vive aquí. Las piezas escapan el
@@ -18,8 +18,10 @@ comprueba ``tests/test_unit_email_html.py``. El verde claro de la marca
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from html import escape
+from unicodedata import normalize
 
 #: Texto principal.
 TINTA = "#0B1312"
@@ -53,10 +55,35 @@ _MESES = (
     *("julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"),
 )
 
+#: Lo que un cliente de correo vuelve pulsable: un esquema, un dominio o la ruta de uno
+#: de una letra. «S.L.», «S.Coop.Mad.» y lo que acaba en letra latina con tilde no lo son.
+#: De las cooperativas, solo las terminaciones que no existen como dominio.
+_DIRECCION_WEB = re.compile(
+    r"://|[\w-]{2,}\.(?!(?i:(?<=\bS\.Coop\.)(?:Mad|And|Galega))\b)(?!\w*[À-ɏ])[^\W\d_]{2,}"
+    r"|\w\.[^\W\d_]{2,}[/:?#]"
+)
+_UN_CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
 
 def contar(n: int, singular: str, plural: str) -> str:
     """``"1 solicitud"`` / ``"3 solicitudes"``: el número con su palabra concordada."""
     return f"{n} {singular if n == 1 else plural}"
+
+
+def nombre_en_correo(nombre: str) -> str:
+    """El nombre que escribió alguien, en una línea y sin controles; vacío si lleva una web.
+
+    Para el asunto y el texto de un correo que sale con nuestro remitente a gente de
+    fuera. Un nombre que es un correo sí vale: la organización personal de quien no dio
+    el suyo se llama así.
+    """
+    visible = "".join(c for c in nombre if c.isprintable() or c.isspace())
+    limpio = " ".join(visible.split())
+    # Un punto de ancho completo o ideográfico también separa un dominio.
+    leido = normalize("NFKC", limpio).replace("。", ".")
+    if _DIRECCION_WEB.search(leido) and not _UN_CORREO.fullmatch(leido):
+        return ""
+    return limpio
 
 
 def fecha_legible(fecha: date, hoy: date) -> str:

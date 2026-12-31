@@ -9,12 +9,28 @@ describe("sinQuery", () => {
     ["https://outvey.example/mercado?tecnologia=SAP&organo=Acme#fila", "https://outvey.example/mercado"],
     ["/radar#detalle", "/radar"],
     ["/oportunidades/42", "/oportunidades/42"],
+    ["https://outvey.example/compartido/SECRETO?x=1", "https://outvey.example/compartido/[token]"],
+    ["/api/v1/pursuits/compartido/SECRETO", "/api/v1/pursuits/compartido/[token]"],
   ])("%s queda en %s", (url, limpia) => {
     expect(sinQuery(url)).toBe(limpia);
   });
 });
 
 describe("limpiarEvento", () => {
+  it("el enlace del dossier compartido no viaja en ningún campo", () => {
+    const pagina = "https://outvey.example/compartido/SECRETO";
+    const evento = limpiar({
+      transaction: "/compartido/SECRETO",
+      request: { url: pagina, headers: { Referer: pagina } },
+      contexts: { nextjs: { request_path: "/compartido/SECRETO" } },
+      exception: {
+        // Un script incrustado en la página tiene por fichero la propia página.
+        values: [{ value: `falló ${pagina}`, stacktrace: { frames: [{ filename: pagina }, { function: "f" }] } }, {}],
+      },
+    });
+    expect(JSON.stringify(evento)).not.toContain("SECRETO");
+  });
+
   it("la URL y el Referer viajan sin query", () => {
     const { request } = limpiar({
       request: {

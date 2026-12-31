@@ -18,7 +18,7 @@ from api.routes._analytics_deprecadas import _DEPRECADA_D19
 from api.routes._analytics_filtros import ImporteMax, Procedimiento, Provincia, Texto
 from api.routes.dual_auth import require_any_auth
 from api.routes.dual_auth import require_any_auth as require_analytics_auth
-from api.tenancy import resolve_organization_ctx
+from api.tenancy import exigir_lectura_del_tablero, resolve_organization_ctx
 from db.connection import lecturas_agrupadas
 from db.notifications import get_last_seen_ts, marcar_visita
 from services.analytics.resumen import (
@@ -133,6 +133,7 @@ async def resumen_desde_ultima_visita(
     # organización por defecto», y por eso no se resuelve nada en ese caso.
     resuelta: int | None = None
     if organization_id is not None:
+        exigir_lectura_del_tablero(ctx)
         ambito = await resolve_organization_ctx(ctx, organization_id)
         resuelta = int(ambito["organization_id"])
 

@@ -90,6 +90,10 @@ CADENAS: Final = (CADENA_GENERAL, CADENA_MCP)
 #: ``log_action`` ya trata como best-effort y deja en el log), no la API.
 _AUDIT_LOCK_TIMEOUT_MS = 2000
 
+#: ``hash_version`` de las filas firmadas con ``AUDIT_HMAC_KEY``. Las anteriores a la
+#: clave llevan SHA-256 a secas, y solo valen al principio de la cadena.
+_VERSION_FIRMADA = "hmac-sha256-v1"
+
 #: Filas por lote al verificar la cadena (paginación por clave dentro de un snapshot).
 _VERIFY_BATCH = 2000
 
@@ -197,10 +201,21 @@ def _guardar_estado(
     )
 
 
-def _assert_or_bootstrap_chain_state(
-    connection: _PgConnAdapter, cadena: Cadena
-) -> tuple[str, int, bool]:
-    """Return a verified ``(head_hash, count, state_exists)`` tuple.
+def _sin_estrenar(connection: _PgConnAdapter, cadena: Cadena) -> bool:
+    """¿Nunca se ha escrito en ``cadena``? Solo entonces puede faltar su cabecera firmada."""
+    row = connection.execute(
+        f"SELECT NOT EXISTS (SELECT 1 FROM {cadena.tabla}) AND NOT EXISTS "
+        "(SELECT 1 FROM audit_chain_state WHERE chain_name IN (%s, %s))",
+        (cadena.purga, cadena.reconocida),
+    ).fetchone()
+    return bool(row and row[0])
+
+
+def _assert_or_bootstrap_chain_state(connection: _PgConnAdapter, cadena: Cadena) -> tuple[str, int]:
+    """Return a verified ``(head_hash, count)`` tuple.
+
+    Sin cabecera firmada solo se empieza de cero si la cadena está por estrenar; si
+    no, es una rotura, y de ahí se sale con :func:`reconocer_rotura`.
 
     Camino caliente (estado ya presente): **no** recuenta ``audit_log``. La
     cardinalidad vive firmada con HMAC en ``audit_chain_state.entry_count``, así
@@ -215,25 +230,22 @@ def _assert_or_bootstrap_chain_state(
     disponible en :func:`verify_hash_chain`.
     """
     state_row = _leer_estado(connection, cadena.tabla)
+    if state_row is None:
+        if not _sin_estrenar(connection, cadena):
+            raise RuntimeError(f"audit chain signed header is missing for {cadena.tabla}")
+        return "genesis", 0
+
     tail_row = connection.execute(
         f"SELECT this_hash FROM {cadena.tabla} ORDER BY id DESC LIMIT 1"
     ).fetchone()
     current_head = str(tail_row[0]) if tail_row and tail_row[0] else "genesis"
-
-    if state_row is None:
-        # Bootstrap único (aún no hay fila de estado): aquí sí recontamos, una
-        # sola vez, para sembrar el ``entry_count`` firmado inicial.
-        count_row = connection.execute(f"SELECT COUNT(*) FROM {cadena.tabla}").fetchone()
-        # Las filas ya purgadas siguen contando en la cardinalidad de la cadena.
-        purgadas = _read_purge_anchor(connection, cadena)[1]
-        return current_head, (int(count_row[0]) if count_row else 0) + purgadas, False
 
     stored_head, stored_count, stored_signature = state_row
     if not hmac.compare_digest(stored_signature, _state_hmac(cadena, stored_head, stored_count)):
         raise RuntimeError("audit chain state signature mismatch")
     if stored_head != current_head:
         raise RuntimeError(f"audit chain head/state does not match {cadena.tabla}")
-    return stored_head, stored_count, True
+    return stored_head, stored_count
 
 
 def _eslabon(
@@ -266,13 +278,13 @@ def _escribir(
     """
     now = now_utc_iso()
     _serialize_audit_chain_write(c, cadena)
-    prev_hash, entry_count, _ = _assert_or_bootstrap_chain_state(c, cadena)
+    prev_hash, entry_count = _assert_or_bootstrap_chain_state(c, cadena)
     this_hash = cadena.firmar(_eslabon(prev_hash, user_key, session_hash, action, detail, now))
     c.execute(
         f"INSERT INTO {cadena.tabla} "
         "(user_key, session_hash, action, detail, created_at, prev_hash, "
         " this_hash, hash_version, user_id) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, 'hmac-sha256-v1', %s)",
+        f"VALUES (%s, %s, %s, %s, %s, %s, %s, '{_VERSION_FIRMADA}', %s)",
         (user_key, session_hash, action, detail, now, prev_hash, this_hash, user_id),
     )
     total = entry_count + 1
@@ -512,6 +524,10 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
     ``filas vivas + filas purgadas``. Tras una rotura reconocida arranca en la
     fila hasta la que se investigó (:func:`reconocer_rotura`).
 
+    Que falte la cabecera firmada es una rotura salvo que la cadena esté por
+    estrenar, y tras la primera fila firmada no vale ninguna de otra versión ni
+    sin hash.
+
     Returns:
         dict con ``valid`` (bool), ``checked`` (int filas), ``first_tampered_id``
         (int o None) y ``error`` (str o None); íntegra a partir de una rotura
@@ -532,8 +548,12 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                     reconocida = _leer_reconocida(c, cadena)
                 except RuntimeError:
                     return _resultado("Firma del reconocimiento de una rotura no coincide")
-                total_row = c.execute(f"SELECT COUNT(*) FROM {cadena.tabla}").fetchone()
-                total_count = int(total_row[0]) if total_row else 0
+                sin_cabecera = state_row is None and not _sin_estrenar(c, cadena)
+                total_row = c.execute(
+                    f"SELECT COUNT(*), MIN(id) FILTER (WHERE hash_version = %s) FROM {cadena.tabla}",
+                    (_VERSION_FIRMADA,),
+                ).fetchone()
+                total_count, primera_firmada = total_row or (0, None)
 
                 checked = 0
                 last_id = 0
@@ -557,6 +577,9 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                         break
                     last_id = int(rows[-1][0])
                     for row_id, *contenido, prev_hash, stored, hash_version in rows:
+                        firmada = hash_version == _VERSION_FIRMADA and stored is not None
+                        if not firmada and primera_firmada and row_id > primera_firmada:
+                            return _resultado(f"Fila sin firmar id={row_id}", checked, row_id)
                         if stored is None:
                             continue  # Filas anteriores a migración 26 — skip
 
@@ -566,7 +589,7 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                                 f"Cadena interrumpida en fila id={row_id}", checked, row_id
                             )
                         chain_data = _eslabon(actual_prev, *(campo or "" for campo in contenido))
-                        if hash_version == "hmac-sha256-v1":
+                        if firmada:
                             expected = cadena.firmar(chain_data)
                         else:
                             expected = hashlib.sha256(chain_data.encode()).hexdigest()
@@ -584,6 +607,8 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                     # abierta; el pool la revierte (y avisa) o la descarta.
                     log.debug("audit_verify_rollback_failed", exc_info=True)
 
+        if sin_cabecera:
+            return _resultado(f"Falta la cabecera firmada de {cadena.tabla}", checked)
         if state_row is not None:
             state_head, state_count, state_signature = state_row
             firma = _state_hmac(cadena, state_head, state_count)
@@ -629,7 +654,7 @@ def purgar_extremo_antiguo(cutoff: str, *, apply: bool, cadena: Cadena = CADENA_
     """
     tabla = cadena.tabla
     with connect() as c:
-        anchor_hash, already_purged = _read_purge_anchor(c, cadena, for_update=apply)
+        anchor_hash = _read_purge_anchor(c, cadena, for_update=apply)[0]
         newer = c.execute(
             f"SELECT MIN(id) FROM {tabla} WHERE created_at >= %s", (cutoff,)
         ).fetchone()
@@ -666,14 +691,9 @@ def purgar_extremo_antiguo(cutoff: str, *, apply: bool, cadena: Cadena = CADENA_
         # tienen que ser del mismo instante. El candado cae con el commit, justo
         # después (esta conexión es solo de la purga de esta cadena).
         _serialize_audit_chain_write(c, cadena)
-        _head, total_ever, state_exists = _assert_or_bootstrap_chain_state(c, cadena)
+        total_ever = _assert_or_bootstrap_chain_state(c, cadena)[1]
         live_row = c.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()
-        # Sin cabecera firmada no hay total histórico contra el que calcular.
-        purged_total = (
-            total_ever - (int(live_row[0]) if live_row else 0)
-            if state_exists
-            else already_purged + count
-        )
+        purged_total = total_ever - (int(live_row[0]) if live_row else 0)
         firma = _purge_hmac(cadena, new_anchor, purged_total)
         _guardar_estado(c, cadena.purga, new_anchor, purged_total, firma)
         return count

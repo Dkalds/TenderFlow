@@ -182,8 +182,8 @@ def diagnosticar_entrada(
         motivos.append(
             MotivoDeEntrada(
                 codigo="en_pausa",
-                texto="Ha fallado tantas veces la contraseña que tiene que esperar entre intentos "
-                f"(ahora, {_espera(pausa_s)}).",
+                texto="Hay tantos intentos fallidos con su correo que, desde una red en la que no "
+                f"haya entrado antes, tiene que esperar entre intentos (ahora, {_espera(pausa_s)}).",
             )
         )
     if segundo_factor_s > 0:

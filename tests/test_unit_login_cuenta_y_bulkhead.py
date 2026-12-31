@@ -9,6 +9,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,7 +25,7 @@ import api.concurrency as concurrencia
 from api import cupo_busqueda
 from api.app import app
 from api.routes import stream
-from api.routes.auth import contrasena, registro
+from api.routes.auth import contrasena, registro, totp
 from api.routes.auth import login as auth
 from api.routes.dual_auth import require_any_auth
 from config import settings
@@ -157,6 +158,7 @@ def _login(
     log_event = MagicMock()
     with (
         patch.object(auth, "get_user_by_email", return_value=usuario),
+        patch.object(auth, "ips_de_sesiones", return_value=set()),
         patch.object(auth, "log_event", log_event),
         patch.object(auth, "verify_password", _verifica),
         patch.object(auth, "verify_password_against_dummy", _ficticia),
@@ -392,6 +394,149 @@ def test_run_kdf_saturado_responde_503_con_retry_after_sin_ejecutar_nada(
     assert rechazo.status_code == 503
     assert rechazo.headers is not None and rechazo.headers["Retry-After"] == "5"
     assert llamadas == []
+
+
+_SESION: Any = {"user_id": 7, "session_token": "t", "mfa_required": False}
+_ALTA = registro.RegisterRequest(email=_CORREO, password="-".join(("Alta", "Nueva", "2026")))
+_DEL_MOVIL = totp.TotpCodeRequest(code="123456")
+_DE_RECUPERACION = totp.TotpCodeRequest(code="0123456789abcdef")
+
+
+@pytest.mark.parametrize(
+    ("llamada", "estado"),
+    [
+        pytest.param(
+            lambda: contrasena.change_password(
+                contrasena.PasswordChangeRequest(
+                    current_password=_CONTRASENA, new_password=_ALTA.password
+                ),
+                BackgroundTasks(),
+                _SESION,
+            ),
+            503,
+            id="cambiar-la-contrasena",
+        ),
+        pytest.param(
+            lambda: registro.register(_ALTA, Response(), _peticion(), BackgroundTasks()),
+            503,
+            id="alta-abierta",
+        ),
+        pytest.param(
+            lambda: totp.confirm_totp(_DEL_MOVIL, Response(), _SESION), 503, id="activar-el-segundo"
+        ),
+        pytest.param(
+            lambda: totp.regenerate_recovery_codes(_DEL_MOVIL, Response(), _SESION),
+            503,
+            id="codigos-nuevos",
+        ),
+        pytest.param(
+            lambda: totp.verify_totp_login(_DE_RECUPERACION, _SESION), 503, id="entrar-recuperacion"
+        ),
+        pytest.param(
+            lambda: totp.remove_totp(_DE_RECUPERACION, _SESION), 503, id="quitar-recuperacion"
+        ),
+        # El código del autenticador no se compara con argon2: no espera hueco.
+        pytest.param(lambda: totp.verify_totp_login(_DEL_MOVIL, _SESION), 429, id="entrar-movil"),
+        pytest.param(lambda: totp.remove_totp(_DEL_MOVIL, _SESION), 429, id="quitar-movil"),
+    ],
+)
+def test_con_el_kdf_saturado_lo_que_calcula_un_argon2_responde_503(
+    kdf_ocupado: Callable[[], Awaitable[None]],
+    llamada: Callable[[], Awaitable[Any]],
+    estado: int,
+) -> None:
+    """Contraseñas y códigos de recuperación comparten los huecos del login."""
+
+    async def main() -> None:
+        await kdf_ocupado()
+        await llamada()
+
+    with (
+        patch.object(registro, "_registro_abierto", return_value=True),
+        patch.object(registro, "get_user_by_email", return_value=_USUARIO),
+        # Si la ruta no espera hueco, contesta que hay demasiados intentos.
+        patch("db.rate_limits.record_failed_login"),
+        patch("db.rate_limits.is_login_locked_out", return_value=(True, 10.0)),
+        patch("db.rate_limits.is_mfa_locked_out", return_value=(True, 10.0)),
+        pytest.raises(HTTPException) as exc,
+    ):
+        asyncio.run(main())
+
+    assert exc.value.status_code == estado
+
+
+@pytest.fixture()
+def altas(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """El alta de producción sin BD ni correo, con un argon2 que espera a que se abra la puerta."""
+    espia = SimpleNamespace(en_curso=0, maximo=0, guardadas=[], puerta=threading.Event())
+    cerrojo = threading.Lock()
+
+    def _hash(_: object, password: str) -> str:
+        with cerrojo:
+            espia.en_curso += 1
+            espia.maximo = max(espia.maximo, espia.en_curso)
+        espia.puerta.wait()
+        with cerrojo:
+            espia.en_curso -= 1
+        return f"hash de {password}"
+
+    def _guardar(**datos: Any) -> tuple[str, int]:
+        espia.guardadas.append((datos["password_hash"], kdf_limiter().borrowed_tokens))
+        return "created", 7
+
+    async def _pedir() -> None:
+        tareas = BackgroundTasks()
+        respuesta = await registro.register(_ALTA, Response(), _peticion(), tareas)
+        assert isinstance(respuesta, Response) and respuesta.status_code == 202
+        await tareas()
+
+    espia.pedir = _pedir
+    monkeypatch.setattr("argon2.PasswordHasher.hash", _hash)
+    monkeypatch.setattr(registro, "_registro_abierto", lambda: False)
+    monkeypatch.setattr(registro, "_password_reset_rate_allowed", AsyncMock(return_value=True))
+    monkeypatch.setattr(registro, "_oauth_access_allowed", AsyncMock(return_value=True))
+    monkeypatch.setattr("services.email_verification.register_unverified", _guardar)
+    monkeypatch.setattr("services.email_verification.log_event", MagicMock())
+    monkeypatch.setattr("services.email_verification.send_verification_email", MagicMock())
+    return espia
+
+
+def test_doce_altas_a_la_vez_respetan_el_cupo_y_no_dejan_a_un_login_esperando(altas: Any) -> None:
+    async def main() -> None:
+        en_segundo_plano = [asyncio.create_task(altas.pedir()) for _ in range(12)]
+        while not altas.en_curso:
+            await asyncio.sleep(0.01)
+        try:
+            await concurrencia.run_kdf(lambda: None)  # un login, con las doce en la cola
+        finally:
+            altas.puerta.set()
+        await asyncio.gather(*en_segundo_plano)
+
+    with patch.object(concurrencia, "_KDF_ESPERA_S", 0.5):
+        asyncio.run(main())
+
+    assert altas.maximo <= KDF_TOKENS
+    assert len(altas.guardadas) == 12
+
+
+def test_un_alta_espera_su_hueco_sin_plazo_y_lo_devuelve_antes_de_guardar(
+    altas: Any, kdf_ocupado: Callable[[], Awaitable[None]]
+) -> None:
+    """Su respuesta ya salió: un 503 no llegaría a nadie y la persona se quedaría sin correo."""
+    altas.puerta.set()
+
+    async def main() -> None:
+        await kdf_ocupado()
+        alta = asyncio.create_task(altas.pedir())
+        await asyncio.sleep(3 * concurrencia._KDF_ESPERA_S)
+        assert altas.maximo == 0, "hashea sin esperar hueco"
+        for i in range(KDF_TOKENS):
+            kdf_limiter().release_on_behalf_of(f"ocupante-{i}")
+        await alta
+
+    asyncio.run(main())
+
+    assert altas.guardadas == [(f"hash de {_ALTA.password}", 0)]
 
 
 # ── Streams SSE ──────────────────────────────────────────────────────────────

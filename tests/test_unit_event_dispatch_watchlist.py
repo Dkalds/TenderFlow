@@ -197,6 +197,7 @@ def _cuerpos_de_webhook(
         "secret": "s",  # pragma: allowlist secret -- literal de test
         "event_types": ["*"],
         "formato": formato,
+        "organization_id": evento["organization_id"],
     }
     monkeypatch.setattr(
         "db.repositories.webhooks.WebhookRepository.list_active_subscribers",
@@ -226,15 +227,20 @@ def test_el_webhook_de_la_regla_no_recibe_su_correo(
     assert "regla_compartida" not in cuerpo["data"]
 
 
-def test_una_regla_privada_no_sale_por_webhook_ni_al_cambiar_la_visibilidad(
-    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+@pytest.mark.parametrize("personal", [False, True])
+def test_una_regla_privada_solo_sale_por_el_webhook_de_la_organizacion_personal(
+    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any], personal: bool
 ) -> None:
+    """También la que era privada al evaluarse o ha dejado de ser compartida."""
+    monkeypatch.setattr(
+        "db.repositories.organizations.OrganizationRepository.es_personal", lambda *_: personal
+    )
     regla["visibility"] = "organization"
     evento = _evento_regla()
-    assert not _cuerpos_de_webhook(monkeypatch, evento)
+    assert len(_cuerpos_de_webhook(monkeypatch, evento)) == personal
     evento["payload"]["regla_compartida"] = True
     regla["visibility"] = "private"
-    assert not _cuerpos_de_webhook(monkeypatch, evento)
+    assert len(_cuerpos_de_webhook(monkeypatch, evento)) == personal
 
 
 # ── watchlist_match: la watchlist de instancia ───────────────────────────────

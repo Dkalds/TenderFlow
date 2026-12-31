@@ -92,6 +92,8 @@ API_KEY_REVOKED: Final = "api_key.revoked"
 # ── export.* — salida de datos ─────────────────────────────────────────────
 EXPORT_DOWNLOADED: Final = "export.downloaded"
 EXPORT_CALENDAR_LINK_CREATED: Final = "export.calendar_link_created"
+#: Un enlace de comité: abre sin sesión la oportunidad de una organización.
+EXPORT_SHARE_LINK_CREATED: Final = "export.share_link_created"
 
 # ── gdpr.* — derechos del interesado ───────────────────────────────────────
 GDPR_EXPORT: Final = "gdpr.export"
@@ -223,7 +225,9 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
         }
     ),
     "api_key": frozenset({API_KEY_CREATED, API_KEY_ROTATED, API_KEY_REVOKED}),
-    "export": frozenset({EXPORT_DOWNLOADED, EXPORT_CALENDAR_LINK_CREATED}),
+    "export": frozenset(
+        {EXPORT_DOWNLOADED, EXPORT_CALENDAR_LINK_CREATED, EXPORT_SHARE_LINK_CREATED}
+    ),
     "gdpr": frozenset({GDPR_EXPORT, GDPR_DELETE}),
     "user": frozenset(
         {

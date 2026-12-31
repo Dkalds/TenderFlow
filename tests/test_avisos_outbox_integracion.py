@@ -159,6 +159,34 @@ def test_la_cola_acumulada_no_se_entrega_y_lo_reciente_si(tmp_db, correo, monkey
     assert count_pending_events() == 0
 
 
+@pytest.mark.parametrize(("hace_horas", "por_webhook"), [(47, True), (49, False)])
+def test_lo_que_no_caduca_deja_de_salir_por_webhook_al_pasar_la_antiguedad_maxima(
+    tmp_db, monkeypatch, hace_horas, por_webhook
+):
+    """La campana y el correo de una alerta salen aunque sea tarde; el webhook, no."""
+    event_id = append_domain_event(
+        "watchlist_rule.matched",
+        5,
+        "watchlist_rule",
+        {"rule_id": 5, "user_key": "clave", "total_matches": 1, "licitaciones": ["L1"]},
+        organization_id=7,
+    )
+    with connect() as c:
+        c.execute(
+            "UPDATE domain_events SET created_at = %s WHERE id = %s",
+            (_hace(hours=hace_horas), event_id),
+        )
+    canales: list[str] = []
+    monkeypatch.setattr(
+        event_dispatch, "_despachar_canal", lambda canal, *_resto: canales.append(canal)
+    )
+
+    assert event_dispatch.dispatch_pending(max_age_hours=48).procesados == 1
+
+    assert canales == ["in_app", "digest", *(["webhook"] if por_webhook else [])]
+    assert count_pending_events() == 0
+
+
 @pytest.fixture()
 def seguidora(tmp_db) -> tuple[int, int]:
     """``(user_id, org_id)`` de quien sigue el expediente, con el cursor de documentos a cero."""

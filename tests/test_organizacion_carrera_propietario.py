@@ -19,6 +19,8 @@ import pytest
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
+from db.users import deactivate_user
+from services.organizations import OrganizationMemberNotFoundError, transferir_propiedad
 from tests.usuarios import crear_usuario
 
 
@@ -174,6 +176,19 @@ def test_quien_ya_traspaso_no_traspasa_otra_vez(equipo: Equipo) -> None:
         equipo.org, de_user_id=equipo.propietaria, a_user_id=tercera
     )
     assert _propietarios(equipo) == {equipo.socio}
+
+
+def test_la_propiedad_no_se_traspasa_a_una_cuenta_desactivada(equipo: Equipo) -> None:
+    """Desactivar la cuenta deja la membresía activa: se mira también la cuenta."""
+    deactivate_user(equipo.socio)
+
+    with pytest.raises(OrganizationMemberNotFoundError):
+        transferir_propiedad(
+            organization_id=equipo.org,
+            actor_user_id=equipo.propietaria,
+            nuevo_owner_user_id=equipo.socio,
+        )
+    assert _propietarios(equipo) == {equipo.propietaria}
 
 
 @pytest.mark.parametrize(("rol", "estado"), [("member", "active"), ("owner", "revoked")])

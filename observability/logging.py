@@ -79,6 +79,12 @@ _SENSITIVE_KEYS = frozenset(
 # Authentication and operational logs are broadly accessible during an
 # incident. They must not become a secondary database of personal data.
 _PERSONAL_KEYS = frozenset({"email", "recipient", "recipients"})
+# A quién se escribe, de qué, y a qué empresas vigila. En Render ayuda a diagnosticar un
+# correo que no llega; en GitHub Actions, donde corre el cierre de la pasada, el log lo lee
+# cualquiera porque el repositorio es público, y diría quién es cliente y en qué trabaja.
+_CUSTOMER_KEYS = frozenset(
+    {"to", "to_dominio", "recipient_dominio", "domain", "dominio", "subject", "nifs"}
+)
 _EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![\w.-])")
 # `#` además de `?` y `&`: el enlace de recuperación de contraseña lleva el
 # token en el fragmento (`…/restablecer-contrasena#token=…`) para que el
@@ -88,6 +94,9 @@ _URL_QUERY_SECRET_RE = re.compile(
     r"([?&#](?:access_)?(?:token|api[_-]?key|secret|signature|sig|password|auth|[tku])=)[^&#\s]+",
     re.IGNORECASE,
 )
+# El enlace del dossier de comité lleva su token en la ruta, en la web
+# (`/compartido/…`) y en la API (`/api/v1/pursuits/compartido/…`).
+_RUTA_CON_TOKEN_RE = re.compile(r"(/compartido/)[^/?#\s\"]+")
 
 _REDACTED = "***REDACTED***"
 
@@ -109,6 +118,15 @@ _ACCESS_LOG_QUERY_SECRET_RE = re.compile(
 # Cache de valores sensibles — se actualiza una única vez en configure_logging().
 # Evita leer os.environ en cada evento de log.
 _cached_sensitive_values: set[str] = set()
+_redacted_keys = _SENSITIVE_KEYS | _PERSONAL_KEYS
+
+
+def _load_redacted_keys() -> frozenset[str]:
+    """Las claves que se redactan aquí: en un workflow, también las de clientes."""
+    import os
+
+    propias = _SENSITIVE_KEYS | _PERSONAL_KEYS
+    return propias | _CUSTOMER_KEYS if os.environ.get("GITHUB_ACTIONS") == "true" else propias
 
 
 def _load_sensitive_values() -> set[str]:
@@ -132,7 +150,7 @@ def _redact_secrets(
     evitar llamadas repetidas a os.environ en cada evento de log.
     """
     for key, value in list(event_dict.items()):
-        if key.lower() in _SENSITIVE_KEYS or key.lower() in _PERSONAL_KEYS:
+        if key.lower() in _redacted_keys:
             event_dict[key] = _REDACTED
         elif isinstance(value, str):
             exacto = value in _cached_sensitive_values
@@ -144,9 +162,9 @@ def redact_text(value: str) -> str:
     """Redacta un texto libre con las mismas reglas que los valores de un evento.
 
     Valores de las variables sensibles, contraseñas de DSN, correos y secretos
-    en la query o el fragmento de una URL. Es lo que hace :func:`_redact_secrets`
-    con cada cadena del evento, y lo que hace :class:`_RedactingFormatter` con
-    las trazas que imprime `logging`.
+    en la query o el fragmento de una URL, o en la ruta si es la de un dossier
+    compartido. Es lo que hace :func:`_redact_secrets` con cada cadena del evento,
+    y lo que hace :class:`_RedactingFormatter` con las trazas que imprime `logging`.
     """
     # Sustituir cualquier ocurrencia incrustada de un valor sensible (e.g. URLs con token)
     redacted = value
@@ -158,6 +176,7 @@ def redact_text(value: str) -> str:
     # Errores de proveedores y URLs de callback pueden incluir tanto emails
     # como tokens en query string; el log conserva el contexto no sensible.
     redacted = _EMAIL_RE.sub("<email-redacted>", redacted)
+    redacted = _RUTA_CON_TOKEN_RE.sub(r"\1" + _REDACTED, redacted)
     return _URL_QUERY_SECRET_RE.sub(r"\1" + _REDACTED, redacted)
 
 
@@ -200,8 +219,10 @@ def redact_query_credentials(text: str) -> str:
     """Sustituye el valor de los parámetros credenciales de una URL por ``[REDACTED]``.
 
     ``/callback?state=abc&code=xyz&scope=email`` →
-    ``/callback?state=[REDACTED]&code=[REDACTED]&scope=email``.
+    ``/callback?state=[REDACTED]&code=[REDACTED]&scope=email``. También el token
+    que el dossier compartido lleva en la ruta.
     """
+    text = _RUTA_CON_TOKEN_RE.sub(r"\1[REDACTED]", text)
     return _ACCESS_LOG_QUERY_SECRET_RE.sub(r"\1[REDACTED]", text)
 
 
@@ -257,8 +278,9 @@ def configure_logging(
     Idempotente: llamar múltiples veces es seguro.
     Actualiza el cache de valores sensibles para el processor de redacción.
     """
-    global _cached_sensitive_values
+    global _cached_sensitive_values, _redacted_keys
     _cached_sensitive_values = _load_sensitive_values()
+    _redacted_keys = _load_redacted_keys()
     if json_logs is None:
         json_logs = _detect_json_default()
 

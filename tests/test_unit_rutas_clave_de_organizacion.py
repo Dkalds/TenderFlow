@@ -27,7 +27,7 @@ def test_toda_ruta_alcanzable_esta_revisada() -> None:
         for path, operaciones in app.openapi()["paths"].items()
         for metodo in operaciones
         if required_scope_for_request(metodo.upper(), path) in permitidos
-        and abierta_a_clave_de_organizacion(path)
+        and abierta_a_clave_de_organizacion(metodo.upper(), path)
     }
     revisadas = set(_REVISADAS.read_text(encoding="utf-8").split())
 

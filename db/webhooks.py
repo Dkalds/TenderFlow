@@ -62,11 +62,19 @@ _MAX_FAILURES_BEFORE_DISABLE = 10
 
 
 def _allowed_webhook_hosts() -> frozenset[str]:
+    """Hosts a los que puede salir un webhook; vacío, cualquiera público.
+
+    En prod y staging, sin la lista lanza ``ValueError``: no sale ninguno.
+    """
     from config.settings import settings
 
-    return frozenset(
+    hosts = frozenset(
         host.strip() for host in settings.WEBHOOK_ALLOWED_HOSTS.split(",") if host.strip()
     )
+    if settings.ENV in ("prod", "staging") and not hosts:
+        log.error("webhook_sin_lista_de_destinos")
+        raise ValueError("WEBHOOK_ALLOWED_HOSTS no está configurado")
+    return hosts
 
 
 def _resolve_secret(webhook_id: int, stored_secret: str) -> str:
@@ -74,12 +82,13 @@ def _resolve_secret(webhook_id: int, stored_secret: str) -> str:
 
     Si el secreto almacenado es el sentinel de derivación, re-deriva desde
     la clave maestra. Si es un secreto legacy en texto plano, lo usa tal cual.
+
+    Sin clave maestra lanza ``ValueError``: solo sale lo que el receptor puede validar.
     """
     if is_derived_secret(stored_secret):
         master_key = _get_webhook_master_key()
         if not master_key:
             log.error("webhook_no_master_key", webhook_id=webhook_id)
-            return stored_secret
         return resolve_derived_secret(master_key, webhook_id, stored_secret)
     return stored_secret
 
@@ -209,14 +218,15 @@ def entregar_firmado(
     llama) y ``momento_iso`` es el instante que va dentro del cuerpo: el mismo
     sella ``X-Webhook-Timestamp`` y la fila, para que el reintento vuelva a
     firmar exactamente lo mismo. Devuelve si el primer intento fue 2xx.
+
+    Lanza ``ValueError`` si a este proceso le falta la lista de destinos o la
+    clave de firma: no es un fallo del receptor, y el evento queda pendiente
+    para una pasada que las tenga.
     """
-    from config.settings import settings
     from shared.webhook_retry import decidir
 
     hosts = _allowed_webhook_hosts() if allowed_hosts is None else allowed_hosts
     try:
-        if settings.ENV in ("prod", "staging") and not hosts:
-            raise ValueError("WEBHOOK_ALLOWED_HOSTS no está configurado")
         validate_outbound_url(url, allowed_hosts=hosts or None)
     except ValueError as exc:
         # Un bloqueo SSRF no se reintenta: el destino no va a dejar de ser
@@ -275,17 +285,25 @@ def reenviar(entrega: EntregaPendiente) -> bool:
     wid = int(entrega["webhook_id"])
     entrega_id = int(entrega["id"])
     with connect() as c:
-        fila = c.execute("SELECT url, secret FROM webhooks WHERE id = %s", (wid,)).fetchone()
-    if fila is None:
-        marcar_para_reintento(
-            entrega_id, estado="failed", proximo_intento=None, error="webhook borrado"
-        )
+        fila = c.execute(
+            "SELECT url, secret, active FROM webhooks WHERE id = %s", (wid,)
+        ).fetchone()
+    if fila is None or not fila[2]:
+        motivo = "webhook borrado" if fila is None else "webhook desactivado"
+        marcar_para_reintento(entrega_id, estado="failed", proximo_intento=None, error=motivo)
         return False
 
     url, stored_secret = fila[0], fila[1]
     body = cast(str, entrega["payload_json"]).encode("utf-8")
     try:
         allowed_hosts = _allowed_webhook_hosts()
+        secret = _resolve_secret(wid, stored_secret)
+    except ValueError:
+        # Falla este proceso, no el receptor: la entrega sigue pendiente y sin gastar
+        # intento hasta que tenga la lista de hosts y la clave.
+        return False
+
+    try:
         validate_outbound_url(url, allowed_hosts=allowed_hosts or None)
     except ValueError as exc:
         # Definitivo, no pendiente: reencolarlo repetiría el mismo rechazo cada
@@ -296,7 +314,7 @@ def reenviar(entrega: EntregaPendiente) -> bool:
         return False
 
     headers = _cabeceras(
-        secret=_resolve_secret(wid, stored_secret),
+        secret=secret,
         body=body,
         event_type=entrega["event_type"],
         delivery_uid=cast(str, entrega["delivery_uid"]),

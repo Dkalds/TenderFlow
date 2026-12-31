@@ -74,18 +74,26 @@ def test_csp_report_guarda_cada_campo_en_su_columna(client, campos: tuple[str, .
     assert creado
 
 
-def test_csp_report_no_guarda_lo_que_la_direccion_lleva_tras_la_ruta(client, log):
-    # Ahí viajan la pregunta del Investigador y los enlaces de un solo uso.
-    pagina = "https://app.example/investigador"
-    con_query = f"{pagina}?consulta=SAP+en+defensa#x"
-    reporte = dict.fromkeys(("blocked-uri", "document-uri", "source-file"), con_query)
+@pytest.mark.parametrize(
+    ("direccion", "guardada"),
+    [
+        # Tras la ruta viajan la pregunta del Investigador y los enlaces de un solo uso.
+        ("/investigador?consulta=SAP+en+SECRETO#x", "/investigador"),
+        # El del dossier de comité lleva el token en la propia ruta.
+        ("/compartido/SECRETO", "/compartido/***REDACTED***"),
+    ],
+    ids=["query", "token-en-la-ruta"],
+)
+def test_csp_report_no_guarda_lo_secreto_de_la_direccion(client, log, direccion, guardada):
+    app = "https://app.example"
+    reporte = dict.fromkeys(("blocked-uri", "document-uri", "source-file"), f"{app}{direccion}")
 
     assert client.post(_CSP, json={"csp-report": reporte}).status_code == 204
 
     fila = _filas("SELECT blocked_uri, document_uri, source_file FROM csp_violations")
-    assert [tuple(f) for f in fila] == [(pagina, pagina, pagina)]
+    assert [tuple(f) for f in fila] == [(f"{app}{guardada}",) * 3]
     log.warning.assert_called_once()
-    assert "defensa" not in str(log.warning.call_args)
+    assert "SECRETO" not in str(log.warning.call_args)
 
 
 def test_csp_report_invalido_se_descarta_en_silencio(client):
@@ -137,6 +145,11 @@ _VALIDO = {
             {"path": "/mercado?empresa=Acme+SL&email=persona@example.com#seccion"},
             {"path": "/mercado"},
             id="ruta con query",
+        ),
+        pytest.param(
+            {"path": "/compartido/SECRETO"},
+            {"path": "/compartido/***REDACTED***"},
+            id="ruta con token",
         ),
         # Una URL absoluta puede traer credenciales en el userinfo: se tira entera.
         pytest.param({"path": "https://u:x@evil.example/x"}, {"path": ""}, id="ruta absoluta"),

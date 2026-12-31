@@ -29,6 +29,7 @@ class TestExportDelTablero:
     def render(self, monkeypatch: pytest.MonkeyPatch) -> Mock:
         render = Mock(return_value=(b"id,titulo\n1,Uno\n", "text/csv", 1))
         monkeypatch.setattr("services.exports.render_pursuits_export", render)
+        monkeypatch.setattr("api.tenancy.resolve_organization", lambda *a, **k: (7, "member"))
         return render
 
     def test_el_tablero_no_se_exporta_en_pdf(self, client: TestClient) -> None:
@@ -49,9 +50,13 @@ class TestExportDelTablero:
         pedido = {"status": "ganada", "responsible_user_id": 9, "limit": 25}
         assert pedido.items() <= render.call_args.kwargs.items()
 
-    def test_sin_acceso_a_la_organizacion_es_403(self, client: TestClient, render: Mock) -> None:
-        render.side_effect = OrganizationAccessError("no sos miembro")
+    def test_sin_acceso_a_la_organizacion_es_403(
+        self, client: TestClient, render: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sin_acceso = Mock(side_effect=OrganizationAccessError("no sos miembro"))
+        monkeypatch.setattr("api.tenancy.resolve_organization", sin_acceso)
         assert client.get(f"{self.RUTA}&format=csv").status_code == 403
+        render.assert_not_called()
 
 
 class TestReentregaDeWebhook:
@@ -63,7 +68,7 @@ class TestReentregaDeWebhook:
     def repo(self, monkeypatch: pytest.MonkeyPatch) -> Mock:
         """La organización activa se resuelve a la 7, y el webhook es suyo."""
         repo = Mock()
-        repo.get_by_id.return_value = {"id": 1}
+        repo.get_by_id.return_value = {"id": 1, "active": 1}
         monkeypatch.setattr("api.tenancy.resolve_organization", lambda *a, **k: (7, "owner"))
         monkeypatch.setattr("api.routes.webhooks.log_event", Mock())
         monkeypatch.setattr("api.routes.webhooks._repo", repo)

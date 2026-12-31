@@ -371,7 +371,7 @@ def test_el_correo_del_alta_sale_aunque_la_direccion_este_en_la_lista(api_db, sm
     )
     registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["cris@cliente.example"])
 
-    email_verification.process_registration("cris@cliente.example", "La-de-Cris-2026", None)
+    email_verification.process_registration("cris@cliente.example", "hash-de-cris", None)
 
     assert smtp.sendmail.called
     assert esta_suprimida("cris@cliente.example"), "enviar no basta: hay que abrirlo"

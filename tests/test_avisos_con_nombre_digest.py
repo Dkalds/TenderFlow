@@ -56,7 +56,7 @@ def _emitir_cambio(
             antes=antes,
             despues=despues,
             changed=changed,
-            seguidores=[{"organization_id": 1, "user_id": 5}],
+            seguidores=[{"organization_id": 1, "user_id": 5, "privado": False}],
         )
     assert emitido is append.called
     return append.call_args.args[3] if emitido else None
@@ -285,7 +285,12 @@ def append(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return doble
 
 
-_VIGILADA = {"empresa_id": 7, "nombre_canonico": "Rival SA", "organization_id": 3}
+_VIGILADA = {
+    "empresa_id": 7,
+    "nombre_canonico": "Rival SA",
+    "organization_id": 3,
+    "visibility": "organization",
+}
 
 
 def _en_segmento(licitacion_id: str) -> dict[str, Any]:

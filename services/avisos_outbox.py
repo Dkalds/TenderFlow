@@ -27,7 +27,6 @@ Tres reglas comunes:
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -40,7 +39,7 @@ from db.events import (
 from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository
 from observability.logging import get_logger
-from services.avisos import aviso_documento_nuevo
+from services.avisos import aviso_documento_nuevo, destino_por_organizacion
 from services.avisos_perfil import emitir_nuevas_para_ti
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
@@ -91,38 +90,6 @@ class ResumenAvisos:
         return sum(asdict(self).values())
 
 
-# ── Seguidores ───────────────────────────────────────────────────────────────
-
-
-def _seguidores_por_expediente(
-    ids_externos: Collection[str],
-) -> dict[str, list[dict[str, int]]]:
-    """Quién sigue cada expediente del lote, listo para el payload.
-
-    Pasa las filas de ``seguidores_de_licitaciones`` tal cual (organización e id
-    de usuario, del favorito o del responsable de la oportunidad): el
-    despachador resuelve el resto. Se descartan las que no tienen organización,
-    que no tendrían bandeja donde caer, y las que no tienen id (un favorito
-    legado cuya clave no es de nadie), igual que en ``licitacion.cambiada``
-    (``services/contract_events.py``): sin nadie a quien avisar, esa
-    organización no recibe el evento ni su webhook.
-    """
-    # Sin deduplicar: el ``UNION`` de la consulta ya da una fila por persona y
-    # organización.
-    return {
-        id_externo: [
-            {"organization_id": fila["organization_id"], "user_id": fila["user_id"]}
-            for fila in filas
-            if fila["organization_id"] and fila["user_id"] is not None
-        ]
-        for id_externo, filas in seguidores_de_licitaciones(ids_externos).items()
-    }
-
-
-def _organizaciones(seguidores: list[dict[str, int]]) -> list[int]:
-    return sorted({f["organization_id"] for f in seguidores})
-
-
 def _cursor_entero(fuente: str) -> int | None:
     cursor = get_cursor(fuente)
     if cursor is None or cursor.get("last_entry_id") in (None, ""):
@@ -159,13 +126,13 @@ def emitir_documentos_nuevos() -> int:
     filas = _avisos.documentos_nuevos_seguidos(
         desde_id=desde, hasta_id=hasta, limit=LOTE_DOCUMENTOS
     )
-    por_expediente = _seguidores_por_expediente({str(f["licitacion_id"]) for f in filas})
+    por_expediente = seguidores_de_licitaciones({str(f["licitacion_id"]) for f in filas})
     emitidos = 0
     for fila in filas:
         id_externo = str(fila["licitacion_id"])
         aviso = aviso_documento_nuevo(fila.get("tipo"))
-        seguidores = por_expediente.get(id_externo, [])
-        for organization_id in _organizaciones(seguidores):
+        destinos = destino_por_organizacion(por_expediente.get(id_externo, []))
+        for organization_id, destino in destinos.items():
             append_domain_event(
                 "licitacion.documento_nuevo",
                 id_externo,
@@ -180,10 +147,7 @@ def emitir_documentos_nuevos() -> int:
                     "subtipo": aviso.subtipo,
                     "aviso_titulo": aviso.titulo,
                     "aviso_detalle": aviso.detalle,
-                    "organization_id": organization_id,
-                    "seguidores": [
-                        f for f in seguidores if f["organization_id"] == organization_id
-                    ],
+                    **destino,
                 },
                 organization_id=organization_id,
             )

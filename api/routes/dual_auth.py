@@ -195,3 +195,13 @@ def require_recent_session() -> Callable[..., Awaitable[Principal]]:
 
     _dependency.__name__ = "require_recent_session"
     return _dependency
+
+
+async def administrador_en_persona(admin: Principal = Depends(require_admin)) -> Principal:
+    """Lo que sobrevive a revocar una clave, o no se deshace, pide haber entrado hace poco."""
+    if admin.get("auth_method") != "session":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta acción solo se hace con la sesión de una persona, no con una clave.",
+        )
+    return await require_recent_session()(admin)

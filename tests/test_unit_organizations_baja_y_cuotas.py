@@ -20,6 +20,7 @@ import services.organizations as svc
 from api.app import app
 from api.routes.dual_auth import require_any_auth
 from shared.dto import OrganizationMembershipUpsert
+from tests.recorridos import Buzon
 
 _AHORA = datetime(2026, 11, 1, tzinfo=UTC)
 _CORREO = "otra@example.test"
@@ -229,6 +230,35 @@ def test_la_ruta_de_alta_responde_429_si_se_alcanza_la_cuota(
     assert f"máximo de {svc.MAX_ORGANIZACIONES_CREADAS}" in respuesta.json()["detail"]
 
 
+# ── El correo de la invitación ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("nombre", "asunto", "en_la_frase"),
+    [
+        pytest.param("Cliente S.L.", "Cliente S.L.", "«Cliente S.L.»", id="corriente"),
+        pytest.param("Equipo\r\n\tNorte\x07", "Equipo Norte", "«Equipo Norte»", id="varias-lineas"),
+        pytest.param(
+            "Equipo ejemplo.test/a", "una organización", "una organización", id="direccion-web"
+        ),
+    ],
+)
+def test_la_invitacion_nombra_a_la_organizacion_en_una_linea_y_sin_direcciones_web(
+    monkeypatch: pytest.MonkeyPatch, nombre: str, asunto: str, en_la_frase: str
+) -> None:
+    buzon = Buzon()
+    monkeypatch.setattr("observability.alerts.enviar_email_transaccional", buzon)
+    monkeypatch.setattr("config.settings.CORS_ALLOWED_ORIGINS", "https://app.example")
+
+    assert svc._send_invitation_email(_CORREO, nombre, "tok")
+
+    [correo] = buzon.enviados
+    assert correo["subject"] == f"Te han invitado a {asunto} en Outvey"
+    frase = f"Te han invitado a unirte a {en_la_frase} en Outvey."
+    assert correo["texto"].splitlines()[0] == frase
+    assert frase in correo["html"]
+
+
 # ── Lo que deja quien se va ──────────────────────────────────────────────────
 
 
@@ -275,7 +305,7 @@ def test_salir_desactiva_webhooks_revoca_invitaciones_y_retira_el_perfil_compart
     ]
     webhooks, invitaciones, perfil = list(conexion.escrito.values())[3:]
     assert "created_by = %s" in webhooks[0]
-    assert webhooks[1] == (5, 42)
+    assert webhooks[1] == (42, 5, 5)
     assert "invited_by_user_id = %s" in invitaciones[0]
     assert "accepted_at IS NULL" in invitaciones[0]
     assert "visibility = 'private'" in perfil[0]

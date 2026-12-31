@@ -174,8 +174,8 @@ la misma `DATABASE_URL`.
 ## 6. Errores de autenticación en cascada
 
 **Síntomas:** varias personas no pueden entrar. En los logs de la API,
-`login_cuenta_en_pausa` (la cuenta acumula fallos desde varias IP),
-`login_failed` con su `reason`, o `is_login_lockout_db_error`.
+`login_cuenta_en_pausa` (la cuenta acumula fallos, desde una IP o desde varias, y
+alguien prueba desde una red en la que esa cuenta no había entrado), `login_failed` con su `reason`, o `is_login_lockout_db_error`.
 
 **Diagnóstico:**
 
@@ -188,7 +188,9 @@ la misma `DATABASE_URL`.
   ([ip-del-cliente.md](ip-del-cliente.md)).
 
 **Resolución:** los bloqueos por fallos caducan solos (5 min por IP y correo, 1 h por
-cuenta). Para levantar uno antes, [rate-limit-reset.md](rate-limit-reset.md).
+cuenta). Si la pausa de una cuenta no se va, alguien sigue probando
+contraseñas: su titular entra desde su red de siempre, con Google si lo usa, o tras
+restablecer la contraseña. Para levantar uno antes, [rate-limit-reset.md](rate-limit-reset.md).
 
 ---
 
@@ -231,8 +233,9 @@ los dos sitios, Render y GitHub.
 ## 8. Cadena de auditoría rota
 
 **Síntoma:** correo «Cadena de auditoría rota en la fila id=N», o
-`auditoria_rota:N` en el healthcheck (`auditoria_rota:cabecera` si lo que no casa
-es la cabecera firmada o el ancla de purga). `auditoria_mcp_rota:N` es lo mismo en la
+`auditoria_rota:N` en el healthcheck (`auditoria_rota:cabecera` si lo que falta o no
+casa es la cabecera firmada, o si no casa el ancla de purga). Mientras la cabecera no
+cuadre no se escribe ningún evento más. `auditoria_mcp_rota:N` es lo mismo en la
 cadena del MCP, `mcp_audit_log`: se añade `--cadena mcp` a los comandos de abajo. Con
 su cabecera rota el MCP de administración no entrega ninguna respuesta hasta que se
 reconozca, porque no puede dejar rastro.

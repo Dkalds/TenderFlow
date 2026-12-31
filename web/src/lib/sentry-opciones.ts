@@ -13,7 +13,8 @@
  *
  * - La query string. El ámbito de una pantalla vive ahí y lleva nombres de
  *   empresa e identificadores; se recorta de la URL del evento, del `Referer` y
- *   de las migas de navegación y de red.
+ *   de las migas de navegación y de red. Tampoco el token del dossier compartido,
+ *   que va en la ruta.
  * - Cookies y cuerpo de la petición, y de las cabeceras todas menos tres
  *   (`host`, `user-agent` y `referer`). Es una lista de las que pasan y no de
  *   las que se quitan: en servidor el evento trae las de la petición entera,
@@ -34,6 +35,8 @@
  * configuración.
  */
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+// Relativa: este fichero lo carga también `next.config.ts`, fuera del bundle.
+import { rutaSinToken } from "./ruta-sin-token";
 
 export const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() || undefined;
 
@@ -50,9 +53,9 @@ export const RUTA_TUNEL_SENTRY = "/monitoring";
 
 const CABECERAS_PERMITIDAS = new Set(["host", "user-agent", "referer"]);
 
-/** La URL sin query ni fragmento. */
+/** La URL sin query ni fragmento, ni el token que el dossier compartido lleva en la ruta. */
 export function sinQuery(url: string): string {
-  return url.replace(/[?#].*$/, "");
+  return rutaSinToken(url.replace(/[?#].*$/, ""));
 }
 
 export function limpiarEvento(event: ErrorEvent): ErrorEvent {
@@ -74,6 +77,14 @@ export function limpiarEvento(event: ErrorEvent): ErrorEvent {
   // El SDK de Next apunta aquí la ruta pedida al servidor, con su query.
   const next = event.contexts?.nextjs;
   if (next && typeof next.request_path === "string") next.request_path = sinQuery(next.request_path);
+  if (event.transaction) event.transaction = sinQuery(event.transaction);
+  for (const excepcion of event.exception?.values ?? []) {
+    if (excepcion.value) excepcion.value = rutaSinToken(excepcion.value);
+    // El fichero de un script incrustado en la página es la dirección de la página.
+    for (const marco of excepcion.stacktrace?.frames ?? []) {
+      if (marco.filename) marco.filename = rutaSinToken(marco.filename);
+    }
+  }
   return event;
 }
 

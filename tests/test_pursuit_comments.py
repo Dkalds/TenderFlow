@@ -8,8 +8,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from db.database import connect_read
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_comments import PursuitCommentRepository
+from scheduler.jobs.event_dispatch import dispatch_pending
 from services.gdpr import anonymize_user_data, export_collaboration_data
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import exigir
@@ -151,6 +153,33 @@ def test_only_the_author_or_a_moderator_can_delete(equipo: Equipo, hilo: str) ->
     quedan = equipo.pedir("owner", "GET", hilo)
     assert [item["id"] for item in quedan["items"]] == [del_owner]
     assert equipo.pedir("owner", "GET", f"/{quedan['pursuit_id']}")["comments_count"] == 1
+
+
+@pytest.mark.parametrize("ya_repartido", [True, False])
+def test_deleting_a_comment_removes_its_text_from_the_notices(
+    equipo: Equipo, hilo: str, ya_repartido: bool
+) -> None:
+    """Quien fue mencionado conserva el aviso, no lo que decía un comentario borrado."""
+
+    def avisos() -> list[tuple[Any, ...]]:
+        with connect_read() as c:
+            return c.execute(
+                "SELECT user_id, body FROM user_notifications ORDER BY type"
+            ).fetchall()
+
+    borrado, vigente = (
+        equipo.comentar("owner", hilo, f"@member {texto}")["id"] for texto in ("uno", "dos")
+    )
+    if ya_repartido:
+        dispatch_pending()
+        assert [tuple(fila)[1] for fila in avisos()] == ["@member uno", "@member dos"]
+
+    equipo.pedir("owner", "DELETE", f"{hilo}/{borrado}", 204)
+    dispatch_pending()
+
+    assert vigente > borrado
+    member = equipo.ids["member"]
+    assert [tuple(f) for f in avisos()] == [(member, "LIC-COMMENTS"), (member, "@member dos")]
 
 
 def test_a_comment_cannot_be_deleted_through_another_pursuit(equipo: Equipo, hilo: str) -> None:

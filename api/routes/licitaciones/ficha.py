@@ -34,6 +34,7 @@ from api.routes.licitaciones.modelos import (
     LicitacionDetail,
     LoteOut,
 )
+from api.scopes import lee_el_tablero
 from api.tenancy import require_organization
 from db.repositories import dedupe as _dedupe_repo
 from db.repositories.adjudicaciones import AdjudicacionFichaRow
@@ -369,10 +370,13 @@ async def get_marco(
     """Los admitidos de un marco o un SDA, su vigencia y si tu organización está entre ellos.
 
     En un contrato basado son los de su marco, cuando la fuente publica cuál es
-    y está en el producto; si no, van sin dato. Ver `services/marcos.py`.
+    y está en el producto; si no, van sin dato. A una clave de API sin
+    `pursuits:read` no se le dice cuál es tu organización. Ver `services/marcos.py`.
     """
     resultado = await run_db(
-        marco_de_licitacion, id_externo, organization_id=int(_ctx["organization_id"])
+        marco_de_licitacion,
+        id_externo,
+        organization_id=int(_ctx["organization_id"]) if lee_el_tablero(_ctx) else None,
     )
     if resultado is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")

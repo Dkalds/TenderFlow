@@ -22,7 +22,7 @@ from api.routes._analytics_deprecadas import _DEPRECADA_D19
 from api.routes._analytics_filtros import ImporteMax, Procedimiento, Provincia, Texto
 from api.routes.dual_auth import require_any_auth as require_analytics_auth
 from api.techo_analitica import techo_sentencia_analitica
-from api.tenancy import require_organization
+from api.tenancy import alcanza_el_tablero, exigir_lectura_del_tablero, require_organization
 from db.connection import lecturas_agrupadas
 from services.analytics.compare import CompareFilters, CompareResult, get_compare_periods
 from services.analytics.competitors import (
@@ -362,6 +362,7 @@ def scoring(
         ),
     ),
     _user: Principal = Depends(require_organization()),
+    con_tablero: bool = Depends(alcanza_el_tablero),
 ) -> ScoringResult:
     """Opportunity scoring — ranked by commercial potential, or page-aligned by ids.
 
@@ -371,7 +372,12 @@ def scoring(
     En modo top-N el universo son las oportunidades vivas (estado no terminal y
     plazo por vencer); ``tecnologia`` lo acota antes de ordenar y cortar, para
     que el top-N sea el de esa tecnología y no el global filtrado después.
+
+    Una clave de API sin ``pursuits:read`` recibe el ranking sin la oportunidad ni la
+    elegibilidad de cada fila, y los filtros que salen de ellas le responden 403.
     """
+    if solo_elegibles or de_mis_alertas or exclude_con_oportunidad:
+        exigir_lectura_del_tablero(_user)
     id_list = _parse_scoring_ids(ids)
     filters = ScoringFilters(
         min_score=min_score,
@@ -391,6 +397,7 @@ def scoring(
             filters,
             organization_id=int(_user["organization_id"]),
             user_id=int(_user["user_id"]),
+            con_tablero=con_tablero,
         )
 
 
