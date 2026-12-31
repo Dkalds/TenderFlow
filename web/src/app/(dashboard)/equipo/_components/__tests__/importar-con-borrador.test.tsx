@@ -7,8 +7,8 @@ import { expect, it, vi } from "vitest";
 import { conProveedores } from "@/test/proveedores";
 import { cuerpos, respuesta, servir } from "@/test/respuesta-api";
 import { useImportarEmpresa } from "../../_hooks/use-importar-empresa";
-import { OrganizacionCapacidadCard } from "../organizacion-capacidad-card";
-import { OrganizacionNifsCard } from "../organizacion-nifs-card";
+import { EditorCapacidad } from "../empresa/editor-capacidad";
+import { EditorNifs } from "../empresa/editor-nifs";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => 7 }));
@@ -35,8 +35,8 @@ function Importar() {
   return <button onClick={() => importar.mutate(propuesta)}>Importar</button>;
 }
 
-/** Los dos paneles y la importación, contra una API que recuerda lo que se le guarda, salvo en `rechaza`. */
-function pintar(rechaza?: string) {
+/** Un editor y la importación, contra una API que recuerda lo que se le guarda, salvo en `rechaza`. */
+function pintar(editor: React.ReactNode, rechaza?: string) {
   const guardado: Record<string, object> = {
     nifs: { nifs: [{ nif: NIF, razon_social: "Acme", principal: true }] },
     capabilities: { referencias: [referencia("AEAT", 2024), referencia("SEPE", 2023)] },
@@ -50,21 +50,22 @@ function pintar(rechaza?: string) {
   render(
     <>
       <Importar />
-      <OrganizacionNifsCard organizationId={7} canManage />
-      <OrganizacionCapacidadCard organizationId={7} canManage />
+      {editor}
     </>,
     { wrapper: conProveedores() },
   );
   const ultimo = () => cuerpos(api, "PUT").at(-1);
   return { api, ultimo };
 }
+const NIFS = <EditorNifs organizationId={7} canManage onGuardado={vi.fn()} />;
+const CONTRATOS = <EditorCapacidad organizationId={7} familia="referencias" onGuardado={vi.fn()} />;
 const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
 
 it.each([
   ["entera", undefined],
   ["a medias, porque falla la capacidad", "capabilities"],
 ])("los NIF guardados con un borrador abierto llevan también el importado: %s", async (_caso, rechaza) => {
-  const { api, ultimo } = pintar(rechaza);
+  const { api, ultimo } = pintar(NIFS, rechaza);
   fireEvent.change(await screen.findByLabelText("Razón social"), { target: { value: "Acme SL" } });
   pulsar("Importar");
   expect(await screen.findByDisplayValue(NIF_IMPORTADO)).toBeInTheDocument();
@@ -81,7 +82,7 @@ it.each([
 });
 
 it("escrito a mano el mismo NIF que se importa, no se guarda dos veces", async () => {
-  const { api, ultimo } = pintar();
+  const { api, ultimo } = pintar(NIFS);
   await screen.findByDisplayValue(NIF);
   pulsar("Añadir NIF");
   fireEvent.change(screen.getAllByLabelText("NIF / CIF")[1], { target: { value: "a-87.654.321" } });
@@ -94,14 +95,14 @@ it("escrito a mano el mismo NIF que se importa, no se guarda dos veces", async (
 });
 
 it("las referencias guardadas con un borrador abierto llevan las importadas y no la que se quitó", async () => {
-  const { api, ultimo } = pintar();
+  const { api, ultimo } = pintar(CONTRATOS);
   await screen.findByDisplayValue("SEPE");
-  pulsar("Quitar fila 2 de Referencias de contratos");
+  pulsar("Quitar fila 2 de contratos");
   pulsar("Importar");
   expect(await screen.findByDisplayValue("SESCAM")).toBeInTheDocument();
 
   const antes = cuerpos(api, "PUT").length;
-  pulsar("Guardar perfil");
+  pulsar("Guardar");
   await waitFor(() => expect(cuerpos(api, "PUT")).toHaveLength(antes + 1));
   expect(ultimo()).toHaveProperty("referencias", [referencia("AEAT", 2024), referencia("SESCAM", 2025)]);
 });

@@ -20,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { Schemas } from "@/lib/api-types";
 import { datosLicitador } from "@/lib/forms/esquemas";
-import { PanelAnclado } from "./panel-anclado";
 
 type DatosLicitador = Schemas["DatosLicitador"];
 type CampoTexto = Exclude<keyof DatosLicitador, "pyme">;
@@ -43,32 +42,34 @@ function valoresDe(datos: DatosLicitador | null | undefined): Valores {
   };
 }
 
-export function DatosLicitadorCard({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
+export function EditorDatos({
+  organizationId,
+  canManage,
+  onGuardado,
+}: {
+  organizationId: number;
+  canManage: boolean;
+  onGuardado: () => void;
+}) {
   const { data, isLoading, error, refetch } = useOrganizationSettings(organizationId);
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (error || !data)
+    return (
+      <PanelError
+        variant="inline"
+        title="No se pudieron cargar los datos para los documentos"
+        error={error ?? undefined}
+        onRetry={() => void refetch()}
+      />
+    );
   return (
-    <PanelAnclado id="datos-oferta" title="Datos para los documentos de la oferta">
-      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
-        Con ellos se rellenan el DEUC, la declaración responsable y la oferta económica desde el kit de cada
-        oportunidad. Los ve todo el equipo. El DNI de quien firma no se guarda: se escribe en cada documento.
-      </p>
-      {isLoading ? (
-        <Skeleton className="h-40 w-full" />
-      ) : error || !data ? (
-        <PanelError
-          variant="inline"
-          title="No se pudieron cargar los datos para los documentos"
-          error={error ?? undefined}
-          onRetry={() => void refetch()}
-        />
-      ) : (
-        <Formulario
-          key={JSON.stringify(data.datos_licitador ?? null)}
-          organizationId={organizationId}
-          datos={data.datos_licitador}
-          canManage={canManage}
-        />
-      )}
-    </PanelAnclado>
+    <Formulario
+      key={JSON.stringify(data.datos_licitador ?? null)}
+      organizationId={organizationId}
+      datos={data.datos_licitador}
+      canManage={canManage}
+      onGuardado={onGuardado}
+    />
   );
 }
 
@@ -76,10 +77,12 @@ function Formulario({
   organizationId,
   datos,
   canManage,
+  onGuardado,
 }: {
   organizationId: number;
   datos: DatosLicitador | null | undefined;
   canManage: boolean;
+  onGuardado: () => void;
 }) {
   const guardar = useUpdateOrganizationSettings(organizationId);
   const { register, control, handleSubmit, formState } = useForm<Valores>({
@@ -93,6 +96,7 @@ function Formulario({
       // Los vacíos los convierte la API en «sin dato».
       await guardar.mutateAsync({ datos_licitador: { ...textos, pyme: pyme === "" ? null : pyme === "si" } });
       toast.success("Datos guardados. Los documentos del kit ya los usan.");
+      onGuardado();
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
     }

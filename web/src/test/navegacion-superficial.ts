@@ -67,13 +67,14 @@ export function useRouter(): typeof router {
   return router;
 }
 
+/** Como Next, estrena objeto con cada URL: también cuando solo cambia el fragmento. */
 export function useSearchParams(): URLSearchParams {
-  const search = React.useSyncExternalStore(
+  const url = React.useSyncExternalStore(
     suscribir,
-    () => window.location.search,
+    () => window.location.href,
     () => "",
   );
-  return React.useMemo(() => new URLSearchParams(search), [search]);
+  return React.useMemo(() => new URLSearchParams(url && new URL(url).search), [url]);
 }
 
 export function usePathname(): string {

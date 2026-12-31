@@ -17,7 +17,7 @@ function montar(selected: string[] = [], props: Partial<ComponentProps<typeof Mu
       {...props}
     />,
   );
-  return screen.getByLabelText("Comunidad autónoma");
+  return screen.getByRole("button", { name: /^Comunidad autónoma: / });
 }
 const opcion = (name: string) => screen.queryByRole("option", { name });
 
@@ -25,8 +25,10 @@ describe("MultiSelect", () => {
   it.each([
     ["el placeholder sin selección", [], "Añadir CCAA…"],
     ["cuántas hay seleccionadas", ["Cataluña", "País Vasco"], "2 seleccionadas"],
-  ])("el disparador enseña %s", (_caso, selected, texto) => {
-    expect(montar(selected)).toHaveTextContent(texto);
+  ])("el disparador enseña %s, y lo dice en su nombre", (_caso, selected, texto) => {
+    const disparador = montar(selected);
+    expect(disparador).toHaveTextContent(texto);
+    expect(disparador).toHaveAccessibleName(`Comunidad autónoma: ${texto}`);
   });
 
   it.each([

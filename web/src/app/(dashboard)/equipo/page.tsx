@@ -19,7 +19,7 @@ import { useHidratado } from "@/hooks/use-hidratado";
 import { useActiveOrganizationId, useOrganizations } from "@/hooks/use-organization";
 import { queryActual } from "@/lib/url-superficial";
 import { PersonasView } from "./_components/personas/personas-view";
-import { PANELES_DE_METODO } from "./_lib/pestanas";
+import { paradaDe } from "./_lib/pestanas";
 
 // Solo Personas se ve al entrar: las demás no viajan en el First Load.
 const loading = () => <VistaMarcoEsqueleto />;
@@ -28,6 +28,9 @@ const SelectorOrganizacion = dynamic(
   () => import("@/components/layout/selector-organizacion").then((modulo) => modulo.SelectorOrganizacion),
   { ssr: false, loading: () => <Skeleton className="h-9 w-full rounded-md" /> },
 );
+const EmpresaView = dynamic(() => import("./_components/empresa/empresa-view").then((modulo) => modulo.EmpresaView), {
+  loading,
+});
 const OrganizacionTab = dynamic(
   () => import("./_components/organizacion-tab").then((modulo) => modulo.OrganizacionTab),
   { loading },
@@ -89,7 +92,7 @@ export default function EquipoPage() {
 
   // Método era parte de «Organización»: sus enlaces llegan con la pestaña antigua.
   const pedida =
-    hidratado && params.get("tab") === "organizacion" && PANELES_DE_METODO.includes(window.location.hash.slice(1))
+    hidratado && params.get("tab") === "organizacion" && paradaDe(window.location.hash.slice(1))
       ? "metodo"
       : params.get("tab");
   // Al pasar a una organización donde no se gestiona, «Conexiones» deja de existir:
@@ -129,15 +132,12 @@ export default function EquipoPage() {
           canManage={canManage}
           onCrearOtra={() => abrirPestana("organizacion", "#nueva-organizacion")}
         />
+      ) : pestana === "organizacion" ? (
+        <EmpresaView key={organizacion.id} organizacion={organizacion} canManage={canManage} />
       ) : (
         <div className="h-full space-y-5 overflow-y-auto p-4 md:p-6">
-          {pestana === "organizacion" || pestana === "metodo" ? (
-            <OrganizacionTab
-              organizationId={organizationId}
-              canManage={canManage}
-              isPersonal={isPersonal}
-              organizacion={organizacion}
-            />
+          {pestana === "metodo" ? (
+            <OrganizacionTab organizationId={organizacion.id} canManage={canManage} isPersonal={isPersonal} />
           ) : pestana === "actividad" ? (
             <>
               <ActividadEquipo organizationId={organizationId} />
