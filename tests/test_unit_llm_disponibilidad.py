@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 import pytest
@@ -65,6 +66,18 @@ def test_tres_respuestas_vacias_seguidas_pasan_al_siguiente(sondeos) -> None:
         anotar_respuesta(DEFAULT_MODEL, vacia=True)
         assert modelo_servido(DEFAULT_MODEL) == DEFAULT_MODEL
     anotar_respuesta(DEFAULT_MODEL, vacia=True)
+    assert modelo_servido(DEFAULT_MODEL) == FALLBACK_MODELS[1]
+
+
+def test_las_vacias_que_coinciden_cuentan_como_una(sondeos) -> None:
+    """Cuatro fichas a la vez en un corte de segundos no son cuatro noches caído."""
+    sondeos({})
+    empezaron = time.monotonic()
+    for _ in range(4):
+        anotar_respuesta(DEFAULT_MODEL, vacia=True, desde=empezaron)
+    assert modelo_servido(DEFAULT_MODEL) == DEFAULT_MODEL
+    for _ in range(2):
+        anotar_respuesta(DEFAULT_MODEL, vacia=True, desde=time.monotonic())
     assert modelo_servido(DEFAULT_MODEL) == FALLBACK_MODELS[1]
 
 

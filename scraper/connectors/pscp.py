@@ -154,7 +154,7 @@ _PERIODE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) a (\d{2})/(\d{2})/(\d{4})")
 # vacía es el caso de tres de cada cuatro filas y no afirma nada.
 #
 # De qué marco cuelga un basado no está en el dataset: va en el JSON de cada
-# fase (``expedientIdReferencia``), que este conector no lee.
+# fase, que lee ``scraper.pscp_anuncio.marco_referenciado``.
 _SISTEMA_CONTRATACION: dict[str, SistemaContratacion] = {
     "acord marc": "marco",
     "sistema dinàmic d'adquisició": "sda",
@@ -371,14 +371,13 @@ def _vigencia(record: dict[str, object]) -> _Vigencia:
     """Duración o periodo del contrato, en las columnas de ``Licitacion``.
 
     El dataset trae una fila por lote y la licitación guarda una sola duración:
-    en 718 de 7.711 expedientes con lotes (2026-12-25) no coincide entre ellos,
-    y quedaría la de uno cualquiera. Por eso, con lote no se guarda ninguna.
+    si los lotes no dicen lo mismo, ``_LoteDeIngesta`` la deja vacía.
 
     shortcut: «8 mesos 7 dies» no cabe en una sola unidad sin redondear y se
     queda sin duración; guardar las dos partes si alguien la echa en falta.
     """
     texto = _text(record, "duracion")
-    if texto is None or _text(record, "lote") is not None:
+    if texto is None:
         return {}
     if periodo := _PERIODE.fullmatch(texto):
         d1, m1, a1, d2, m2, a2 = periodo.groups()

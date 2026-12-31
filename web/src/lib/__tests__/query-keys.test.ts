@@ -127,6 +127,8 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.adminKeys.solicitudes.vista, ["pendiente"], ["historico"]),
   muestra(k.adminKeys.dlq.estado, ["abiertas"], ["agotadas"]),
   muestra(k.adminKeys.votosAsistente, [30], [7]),
+  muestra(k.adminKeys.fichaUsuario, [7], [8]),
+  muestra(k.adminKeys.avisoDeExpediente, [7, "ES-1"], [7, "ES-2"], [8, "ES-1"]),
   muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
   muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
   muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),

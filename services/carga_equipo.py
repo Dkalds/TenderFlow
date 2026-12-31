@@ -29,7 +29,14 @@ from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
 from services.organizations import OrganizationAccessError
-from services.plan_capacidad import Disponibilidad, PlanCapacidad, TramoOferta, planificar
+from services.plan_capacidad import (
+    CargaProxima,
+    Disponibilidad,
+    PlanCapacidad,
+    TramoOferta,
+    carga_proxima,
+    planificar,
+)
 from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 
 #: Horizonte de «plazo próximo». Catorce días, el mismo que el informe semanal
@@ -86,6 +93,8 @@ class CargaEquipo(BaseModel):
     #: calculó sobre las primeras: las cifras son un mínimo, no el total.
     truncado: bool = False
     plan: PlanCapacidad | None = None
+    #: El plan de las próximas semanas por persona y oferta. Llega con `plan`.
+    proxima: CargaProxima | None = None
 
 
 def construir_carga(
@@ -205,4 +214,7 @@ def carga_del_equipo(
             titulos = {f["pursuit_id"]: f["titulo"] for f in filas}
             for tarea in carga.plan.tareas:
                 tarea.oportunidad = titulos[tarea.pursuit_id]
+            carga.proxima = carga_proxima(
+                carga.plan, carga.hoy, {f["pursuit_id"]: (f["titulo"], f["organo"]) for f in filas}
+            )
         return carga

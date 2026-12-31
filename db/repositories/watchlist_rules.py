@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, NotRequired, TypedDict
 
 from psycopg import Connection
@@ -907,6 +907,41 @@ def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[Fi
                 (organization_id, user_id, user_id),
             )
         return typed_rows(FilaRegla, rows_to_dicts(cur))
+
+
+class FilaReglaRecibida(FilaRegla):
+    """Una regla que avisa a una persona: suya, o de su equipo si se suscribió."""
+
+    created_at: str
+    #: Última evaluación, casara algo o no; no es la fecha del último aviso.
+    last_notified_at: str | None
+    email: str | None
+    propia: bool
+    #: Solo en las del equipo.
+    suscrita_desde: datetime | None
+    solo_urgentes: bool | None
+
+
+def reglas_que_recibe(user_id: int) -> list[FilaReglaRecibida]:
+    """Las reglas que avisan a esa persona, activas o en pausa, más recientes primero.
+
+    Una regla compartida solo llega a quien se suscribió y sigue en la
+    organización; verla en la lista del equipo no basta para recibir sus avisos.
+    """
+    with connect_read() as c:
+        cur = c.execute(
+            f"SELECT {_COLS_REGLA}, user_id, created_at, last_notified_at, email, "
+            f"{_IDENT} AS propia, s.suscrita_desde, s.solo_urgentes "
+            "FROM watchlist_rules LEFT JOIN ("
+            "  SELECT wm.rule_id, wm.suscrita_desde, wm.solo_urgentes "
+            "  FROM watchlist_rule_members wm JOIN organization_memberships m "
+            "  ON m.organization_id = wm.organization_id AND m.user_id = wm.user_id "
+            "  WHERE wm.user_id = %s AND m.status = 'active') s ON s.rule_id = id "
+            f"WHERE {_IDENT} OR (s.rule_id IS NOT NULL AND visibility = 'organization') "
+            "ORDER BY created_at DESC, id DESC",
+            (user_id, user_id, user_id, user_id, user_id),
+        )
+        return typed_rows(FilaReglaRecibida, rows_to_dicts(cur))
 
 
 def filas_de_reglas_activas() -> list[FilaRegla]:
