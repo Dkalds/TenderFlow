@@ -14,11 +14,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.concurrency import run_cpu, run_db
+from api.cupo_busqueda import cupo_de_busqueda, techo_segun_texto
 from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
@@ -527,8 +528,13 @@ async def delete_rule_route(
     return StatusOk(status="ok")
 
 
-@router.get("/{rule_id}/matches", summary="Licitaciones que coinciden con una regla")
+@router.get(
+    "/{rule_id}/matches",
+    summary="Licitaciones que coinciden con una regla",
+    dependencies=[Depends(techo_sentencia_analitica)],
+)
 async def get_rule_matches(
+    request: Request,
     rule_id: int,
     ctx: Principal = Depends(require_organization()),
     limit: int = Query(default=50, ge=1, le=200),
@@ -539,7 +545,8 @@ async def get_rule_matches(
     if rule is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
     ejecutar = run_cpu if rule.banda_min else run_db
-    items, total = await ejecutar(detalle_con_total, rule, limit)
+    async with cupo_de_busqueda(request, ctx, rule.keyword):
+        items, total = await ejecutar(detalle_con_total, rule, limit)
     return WatchlistRuleMatchesResult(
         items=[WatchlistRuleMatch(**item) for item in items], total=total
     )
@@ -603,6 +610,7 @@ class PreviewBody(WatchlistRuleBody):
     dependencies=[Depends(techo_sentencia_analitica)],
 )
 async def preview_matches(
+    request: Request,
     body: PreviewBody,
     _ctx: Principal = Depends(require_any_auth),
     comparar_regla_id: Annotated[int | None, Query(ge=1)] = None,
@@ -615,21 +623,29 @@ async def preview_matches(
     a llegar?»—: esa es la serie, que cuenta por semana de publicación.
     """
     ctx = await resolve_organization_ctx(_ctx, body.organization_id)
-    user_id, org_id = _user_id(ctx), ctx["organization_id"]
-    if body.frase is not None:
+    textos, guardada = [body.frase or body.keyword], None
+    if body.frase is None and comparar_regla_id is not None:
+        visibles = await run_db(list_rules, _user_id(ctx), ctx["organization_id"])
+        guardada = next((r for r in visibles if r.id == comparar_regla_id), None)
+        if guardada is None:
+            raise HTTPException(status_code=404, detail="Regla no encontrada.")
+        textos.append(guardada.keyword)
+    async with cupo_de_busqueda(request, ctx, *textos):
+        if body.frase is None:
+            return await _previa_de_criterios(body, ctx, guardada)
         try:
             return await run_db(_previa_de_frase, body.frase)
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+
+async def _previa_de_criterios(
+    body: PreviewBody, ctx: Principal, guardada: WatchlistRule | None
+) -> PreviewResult:
+    user_id, org_id = _user_id(ctx), ctx["organization_id"]
     regla = body.to_rule().model_copy(update={"organization_id": org_id, "user_id": user_id})
-    guardada = None
-    if comparar_regla_id is not None:
-        visibles = await run_db(list_rules, user_id, org_id)
-        guardada = next((r for r in visibles if r.id == comparar_regla_id), None)
-        if guardada is None:
-            raise HTTPException(status_code=404, detail="Regla no encontrada.")
-        if "visibility" not in body.model_fields_set:
-            regla.visibility = guardada.visibility
+    if guardada is not None and "visibility" not in body.model_fields_set:
+        regla.visibility = guardada.visibility
     # Con `banda_min` el conteo puntúa el universo con el scorer del Radar
     # (pandas): va al carril de CPU, como el ranking y el preview del perfil, y
     # no al pool general que comparten las lecturas baratas.
@@ -665,6 +681,8 @@ def _previa_de_frase(frase: str) -> PreviewResult:
     if regla is None:
         return PreviewResult(total=0, sin_guardar=leida.sin_guardar)
     comprobar_criterios(regla)
+    if regla.keyword:
+        techo_segun_texto(regla.keyword)
     muestra, total = detalle_con_total(regla, MUESTRA_PREVIEW)
     serie = serie_semanal(regla)
     media = _media_semanal(serie)

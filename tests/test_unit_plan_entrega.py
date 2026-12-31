@@ -5,6 +5,7 @@ Sin red ni base de datos: GitHub, la API y ``alembic_version`` son dobles.
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ import pytest
 from scheduler import reprocesos
 from scripts import avisar_entrega, esperar_plano_de_datos, plan_entrega, smoke_prod
 from scripts.clasificar_migracion import Veredicto
+from tests.workflows_comun import runs_de_github
 
 _REPO = Path(__file__).resolve().parents[1]
 _NUEVO = "a" * 40
@@ -243,11 +245,18 @@ def test_espera_un_hueco_hasta_que_vence_el_plazo(
 
 def test_una_pasada_retenida_por_concurrency_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
     """Está en ``pending``, que un filtro ``queued``/``in_progress`` no devuelve."""
-    respuesta = (
-        '{"workflow_runs": [{"name": "p", "status": "pending", "html_url": "u"},'
-        ' {"name": "p", "status": "completed", "html_url": "v"}]}'
+    # Los de un PR no cuentan.
+    ajeno = {"name": "p", "status": "pending", "html_url": "w", "event": "pull_request"}
+    runs = [
+        *[ajeno] * 100,
+        {"name": "p", "status": "pending", "html_url": "u"},
+        {"name": "p", "status": "completed", "html_url": "v"},
+    ]
+    monkeypatch.setattr(
+        esperar_plano_de_datos,
+        "salida",
+        lambda *orden: json.dumps(runs_de_github(orden[-1], runs)),
     )
-    monkeypatch.setattr(esperar_plano_de_datos, "salida", lambda *_o: respuesta)
     assert set(esperar_plano_de_datos.pasadas_en_curso("o/r")) == {"p (pending): u"}
 
 

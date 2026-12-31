@@ -84,9 +84,15 @@ def commit_servido(base: str) -> str | None:
     return commit if commit not in ("", "unknown") else None
 
 
+#: El evento con el que cada workflow despliega. Se filtra en la petición: solo cuentan
+#: los runs de ese evento.
+_EVENTO = {"entrega.yml": "workflow_run", "deploy.yml": "workflow_dispatch"}
+
+
 def runs(repo: str, workflow: str, filtro: str = "") -> list[Objeto]:
-    """Los últimos runs de un workflow, del más nuevo al más viejo."""
-    ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?per_page={_RUNS}{filtro}"
+    """Los últimos runs con los que un workflow despliega, del más nuevo al más viejo."""
+    consulta = f"per_page={_RUNS}&event={_EVENTO[workflow]}{filtro}"
+    ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?{consulta}"
     return list(json.loads(salida("gh", "api", ruta))["workflow_runs"])
 
 
@@ -118,7 +124,7 @@ class Intento:
 
 def ultimo_intento(repo: str) -> Intento | None:
     """El último commit mandado a producción, por la entrega o a mano."""
-    candidatos = runs(repo, "entrega.yml") + runs(repo, "deploy.yml", "&event=workflow_dispatch")
+    candidatos = runs(repo, "entrega.yml") + runs(repo, "deploy.yml")
     candidatos.sort(key=lambda r: str(r["run_started_at"]), reverse=True)
     for run in candidatos:
         if run["status"] != "completed" or run["conclusion"] == "skipped":
@@ -145,7 +151,7 @@ def web_publicada(repo: str) -> str | None:
 def desplegado_a_mano(repo: str, desde: str) -> str | None:
     """URL de un ``deploy.yml`` lanzado a mano después de ``desde`` (ISO 8601)."""
     limite = datetime.fromisoformat(desde)
-    for run in runs(repo, "deploy.yml", "&event=workflow_dispatch"):
+    for run in runs(repo, "deploy.yml"):
         if datetime.fromisoformat(run["created_at"]) >= limite:
             return str(run["html_url"])
     return None
@@ -161,8 +167,7 @@ def en_produccion_desde(repo: str, dias: int, ahora: datetime) -> list[str] | No
     """
     limite = ahora - timedelta(days=dias)
     hasta = f"&created=%3C%3D{limite:%Y-%m-%dT%H:%M:%SZ}"
-    a_mano = "&event=workflow_dispatch"
-    previos = runs(repo, "entrega.yml", hasta) + runs(repo, "deploy.yml", a_mano + hasta)
+    previos = runs(repo, "entrega.yml", hasta) + runs(repo, "deploy.yml", hasta)
     previos.sort(key=lambda r: str(r["run_started_at"]), reverse=True)
     for run in previos:
         job = job_que_desplego(jobs(repo, run["id"]))
@@ -173,7 +178,7 @@ def en_produccion_desde(repo: str, dias: int, ahora: datetime) -> list[str] | No
         ):
             posteriores = [
                 r
-                for r in runs(repo, "deploy.yml", a_mano)
+                for r in runs(repo, "deploy.yml")
                 if datetime.fromisoformat(r["created_at"]) > limite
             ]
             return [_commit_de(r) for r in (run, *posteriores)]

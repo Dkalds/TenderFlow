@@ -111,9 +111,25 @@ describe("csvCell / neutralizarFormula", () => {
     },
   );
 
-  it.each(["", "Obras", "a=b", "1,5", "x -y", "https://x.example/?a=1"])("no toca el texto normal: %j", (texto) => {
-    expect(neutralizarFormula(texto)).toBe(texto);
+  // Los mismos casos que `tests/test_exports.py`, el CSV del servidor.
+  it.each([
+    ["\uff1d1+1", "'\uff1d1+1"],
+    ["\uff0b1", "'\uff0b1"],
+    ["\uff0d1", "'\uff0d1"],
+    ["\uff20SUM(A1)", "'\uff20SUM(A1)"],
+    ["\u0002=1+1", "'=1+1"],
+    ["\u000b=1+1", "'\n=1+1"],
+    ["Soporte\u000bSAP\u0002", "Soporte\nSAP"],
+  ])("trata %j como el CSV del servidor", (texto, esperado) => {
+    expect(neutralizarFormula(texto)).toBe(esperado);
   });
+
+  it.each(["", "Obras", "Avión \u{1f6e9}", "a=b", "1,5", "x -y", "https://x.example/?a=1"])(
+    "no toca el texto normal: %j",
+    (texto) => {
+      expect(neutralizarFormula(texto)).toBe(texto);
+    },
+  );
 
   it.each([
     ['di "hola"', '"di ""hola"""'],

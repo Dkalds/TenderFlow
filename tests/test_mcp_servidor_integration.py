@@ -83,7 +83,7 @@ class Admin:
         return resultado["content"][0]["text"]
 
 
-def _alta_admin(email: str) -> tuple[int, str]:
+def _alta_admin(email: str, resource: str | None = f"{URL_PUBLICA}/mcp") -> tuple[int, str]:
     """``(user_id, access token)`` de una administradora con concesión de acceso."""
     user_id = crear_usuario(email)
     set_admin(user_id, True, granted_by="panel")
@@ -96,7 +96,7 @@ def _alta_admin(email: str) -> tuple[int, str]:
         user_id=user_id,
         family_id=None,
         scopes=["tenderflow:leer"],
-        datos={"resource": f"{URL_PUBLICA}/mcp"},
+        datos={"resource": resource},
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     return user_id, token
@@ -151,11 +151,22 @@ def test_token_de_quien_dejo_de_ser_admin_rechazado(http: TestClient) -> None:
     assert _pedir(http, token, "initialize", INICIAL).status_code == 401
 
 
+@pytest.mark.parametrize("resource", [None, "https://otro.example/mcp"])
+def test_token_que_no_se_pidio_para_este_servidor_rechazado(
+    http: TestClient, resource: str | None
+) -> None:
+    _, token = _alta_admin("eva@empresa.example", resource)
+    assert _pedir(http, token, "initialize", INICIAL).status_code == 401
+
+
 def test_metadatos_oauth_publicados(http: TestClient) -> None:
     servidor = http.get("/.well-known/oauth-authorization-server").json()
     assert servidor["registration_endpoint"] == f"{URL_PUBLICA}/register"
     assert servidor["revocation_endpoint"] == f"{URL_PUBLICA}/revoke"
     assert servidor["scopes_supported"] == ["tenderflow:leer"]
+    # Los metadatos anuncian el `iss` de cada vuelta y su valor (RFC 9207).
+    assert servidor["issuer"] == URL_PUBLICA
+    assert servidor["authorization_response_iss_parameter_supported"] is True
     recurso = exigir(http.get("/.well-known/oauth-protected-resource/mcp"))
     assert recurso["resource"] == f"{URL_PUBLICA}/mcp"
     assert recurso["authorization_servers"] == [URL_PUBLICA]
@@ -294,8 +305,9 @@ def test_argumentos_fuera_de_esquema_son_error_compacto(admin: Admin) -> None:
 
 
 def test_ficha_inexistente_trae_pista(admin: Admin) -> None:
-    # Exactamente "{mensaje}\nPista: {pista}", sin el prefijo "Error executing tool" del SDK.
+    # La marca y "{mensaje}\nPista: {pista}", sin el prefijo "Error executing tool" del SDK.
     assert admin.error("ficha_licitacion", id_externo="NO-EXISTE") == (
+        "contenido_no_confiable: true\n"
         "No existe la licitación 'NO-EXISTE'.\nPista: búscala con buscar_licitaciones"
     )
 

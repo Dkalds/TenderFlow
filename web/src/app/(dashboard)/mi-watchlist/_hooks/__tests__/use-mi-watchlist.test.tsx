@@ -76,6 +76,24 @@ describe("useMiWatchlist", () => {
     expect(result.current.combined?.map((m) => m.id_externo)).toEqual(["A", "B"]);
   });
 
+  it("con muchas reglas pide las coincidencias de cinco en cinco y las junta todas", async () => {
+    let abrir = () => {};
+    const puerta = new Promise<void>((resolve) => (abrir = resolve));
+    fetchMock = servir(async (url) => {
+      if (!url.includes("/matches")) return { items: Array.from({ length: 45 }, (_, i) => regla(i + 1)) };
+      await puerta;
+      const id = url.match(/rules\/(\d+)\//)![1];
+      return { items: [{ id_externo: id, titulo: id }], total: 1 };
+    });
+    const { result } = montar();
+    await waitFor(() => expect(coincidenciasPedidas().length).toBeGreaterThan(0));
+    expect(coincidenciasPedidas()).toHaveLength(5);
+
+    act(abrir);
+    await waitFor(() => expect(result.current.combined).toHaveLength(45));
+    expect(coincidenciasPedidas()).toHaveLength(45);
+  });
+
   it("guardar la edición cierra el panel solo si el PUT fue bien", async () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.rules).toBeDefined());

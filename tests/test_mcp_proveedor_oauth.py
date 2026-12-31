@@ -42,6 +42,7 @@ from mcp_server.auth.proveedor import (
     ErrorConsentimiento,
     ProveedorOutvey,
 )
+from mcp_server.perfiles import url_mcp_cliente
 from shared.auth_core import generate_oauth_state
 from tests.mcp_comun import (
     ESTADO,
@@ -571,6 +572,21 @@ async def test_refresh_de_otro_cliente_o_desconocido_no_existe(flujo: Flujo) -> 
     assert await flujo.refresco(t) is not None
 
 
+@pytest.mark.parametrize(
+    "resource",
+    [None, "https://otro.example/mcp", url_mcp_cliente()],
+    ids=["sin_resource", "otro_servidor", "otro_perfil"],
+)
+async def test_un_refresh_que_no_es_para_este_servidor_pide_entrar_de_nuevo(
+    flujo: Flujo, mundo: Mundo, resource: str | None
+) -> None:
+    """Lo que saliera de él se rechazaría en ``/mcp``: el cliente no saldría de los 401."""
+    t = await flujo.tokens()
+    assert await flujo.refresco(t) is not None
+    mundo.almacen.tokens[hash_token(t.refresh_token)]["datos"]["resource"] = resource
+    assert await flujo.refresco(t) is None
+
+
 async def test_el_access_caduca_en_1h_y_el_refresh_a_los_30_dias(
     flujo: Flujo, mundo: Mundo
 ) -> None:
@@ -894,6 +910,22 @@ async def test_authorize_por_el_sdk_manda_la_cookie_que_liga_el_login_al_navegad
         assert r.headers["set-cookie"].startswith(f"{modulo.COOKIE_LOGIN}={ligadura};")
         # Una petición rechazada (cliente que no existe) no fija cookie alguna.
         assert "set-cookie" not in (await _authorize(http, "no-existe")).headers
+
+
+async def test_un_fallo_al_guardar_la_peticion_vuelve_al_cliente_con_su_error_y_el_iss(
+    proveedor: ProveedorOutvey, mundo: Mundo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _falla(*_: object, **__: object) -> None:
+        raise RuntimeError("base caída")
+
+    async with _por_el_sdk(proveedor) as http:
+        client_id = (await http.post("/register", json=_REGISTRO_PUBLICO)).json()["client_id"]
+        monkeypatch.setattr(mundo.almacen, "guardar_token", _falla)
+        r = await _authorize(http, client_id)
+    q = query(r.headers["location"])
+    assert (q["error"], q["state"]) == ("server_error", ESTADO)
+    assert q.get("iss") == RESOURCE.removesuffix("/mcp")
+    assert "set-cookie" not in r.headers
 
 
 async def test_cliente_confidencial_sin_secreto_en_el_almacen(

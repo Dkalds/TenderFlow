@@ -16,10 +16,10 @@ import zipfile
 from collections.abc import Iterable, Sequence
 from html import escape
 
+from shared.export_safety import quitar_no_xml
+
 CONTENT_TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-#: Lo que XML 1.0 no admite ni escapado. El texto de un PDF lo trae a veces.
-_NO_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 _HUECO = re.compile(r"(\[Completar: [^\]]*\])")
 
 _NS_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -109,7 +109,7 @@ _ESTILOS = (
 
 def _limpio(texto: str) -> str:
     """El texto en una línea, sin lo que XML no admite y con ``&<>`` escapados."""
-    return escape(" ".join(_NO_XML.sub("", texto).split()), quote=False)
+    return escape(" ".join(quitar_no_xml(texto).split()), quote=False)
 
 
 def hueco(que: str) -> str:

@@ -22,6 +22,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.concurrency import run_db
+from api.cupo_busqueda import con_cupo_de_busqueda, cupo_de_busqueda
 from api.errors import deprecate_route
 from api.pagination import PageParams, pagina
 from api.routes.dual_auth import require_any_auth
@@ -332,6 +333,7 @@ def _orden_del_cursor(
 
 @router.get(
     "/licitaciones",
+    dependencies=[Depends(con_cupo_de_busqueda)],
     response_model=Pagina[LicitacionSummary],
     summary="[DEPRECADO 2027-01-15] Listado paginado de licitaciones (offset)",
     deprecated=True,
@@ -396,6 +398,7 @@ async def list_licitaciones(
 
 @router.get(
     "/licitaciones/cursor",
+    dependencies=[Depends(con_cupo_de_busqueda)],
     response_model=CursorPaginatedResponseWithTotal[LicitacionSummary],
     summary="Listado con paginación por cursor (recomendado)",
     responses={
@@ -506,8 +509,9 @@ class SearchRequest(BaseModel):
     responses={401: {"description": "API key inválida"}, 422: {"description": "Body inválido"}},
 )
 async def search_licitaciones(
+    request: Request,
     body: SearchRequest,
-    _ctx: Principal = Depends(require_any_auth),
+    ctx: Principal = Depends(require_any_auth),
 ) -> Pagina[LicitacionSummary]:
     """Búsqueda con criterios complejos que no caben en query string.
 
@@ -537,7 +541,8 @@ async def search_licitaciones(
         # Validar en el hilo, no en el event loop (hasta 500 filas).
         return [LicitacionSummary.model_validate(d) for d in filas], total
 
-    items, total = await run_db(_run)
+    async with cupo_de_busqueda(request, ctx, body.q):
+        items, total = await run_db(_run)
 
     return Pagina[LicitacionSummary](
         total=total,

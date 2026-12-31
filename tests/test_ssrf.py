@@ -78,19 +78,51 @@ class TestValidateOutboundUrl:
 
     @pytest.mark.parametrize(
         "direccion",
-        ["::ffff:10.0.0.7", "169.254.169.254", "::1", "100.64.0.1"],
-        ids=["ipv4_en_ipv6", "metadatos_de_la_nube", "loopback_ipv6", "cgnat"],
+        [
+            "::ffff:10.0.0.7",
+            "64:ff9b::a9fe:a9fe",
+            "fec0::1",
+            "169.254.169.254",
+            "::1",
+            "100.64.0.1",
+            "::127.0.0.1",
+            "::ffff:0:127.0.0.1",
+            "ff0e::1",
+            "224.0.0.1",
+            "64:ff9b::e000:1",
+            "4000::1",
+        ],
+        ids=[
+            "ipv4_en_ipv6",
+            "ipv4_tras_nat64",
+            "ipv6_de_sitio",
+            "metadatos_de_la_nube",
+            "loopback_ipv6",
+            "cgnat",
+            "ipv4_compatible",
+            "ipv4_traducida",
+            "multicast_ipv6",
+            "multicast_ipv4",
+            "multicast_tras_nat64",
+            "ipv6_sin_asignar",
+        ],
     )
     def test_un_nombre_que_resuelve_a_una_direccion_interna_se_rechaza(
         self, monkeypatch, direccion
     ):
-        monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda *_a, **_k: [(socket.AF_UNSPEC, socket.SOCK_STREAM, 6, "", (direccion, 0))],
-        )
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _respuesta(direccion))
         with pytest.raises(ResolucionRechazada):
             validate_outbound_url("https://example.com/x")
+
+    @pytest.mark.parametrize(
+        "direccion",
+        ["140.82.121.6", "2606:4700::6810:84e5", "2a00:1450:4003:80a::200e", "64:ff9b::8c52:7906"],
+        ids=["ipv4", "ipv6_de_arin", "ipv6_de_ripe", "ipv4_publica_tras_nat64"],
+    )
+    def test_un_nombre_que_resuelve_a_una_direccion_publica_se_admite(self, monkeypatch, direccion):
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _respuesta(direccion))
+        destino = resolve_pinned_https_target("https://example.com/x")
+        assert destino.address == direccion
 
     @pytest.mark.parametrize("validar", [validate_outbound_url, resolve_pinned_https_target])
     def test_la_ip_no_global_va_al_log_y_no_al_mensaje(self, monkeypatch, validar):

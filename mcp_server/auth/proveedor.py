@@ -92,6 +92,7 @@ from mcp_server.perfiles import (
     concesion_de_datos,
     perfil_pedido,
     url_mcp_cliente,
+    url_publica,
 )
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
@@ -362,6 +363,14 @@ def ligadura_de_consentimiento(token: str) -> str:
     """
     clave = settings.SIGNING_KEY.get_secret_value().encode()
     return hmac.new(clave, f"mcp-consent:{token}".encode(), hashlib.sha256).hexdigest()
+
+
+def vuelta_al_cliente(destino: str, **respuesta: str | None) -> str:
+    """La redirección al cliente. Toda vuelta identifica al servidor que contesta.
+
+    Es el ``iss`` de la RFC 9207, con el valor de ``issuer`` en los metadatos.
+    """
+    return construct_redirect_uri(destino, **respuesta, iss=url_publica())
 
 
 def _es_loopback(uri: str) -> bool:
@@ -796,7 +805,11 @@ class ProveedorOutvey(
         scopes = params.scopes
         if scopes is None:
             scopes = client.scope.split() if client.scope else []
-        perfil = perfil_pedido(params.resource, scopes)
+        perfil = perfil_pedido(params.resource)
+        if perfil is None:
+            raise AuthorizeError(
+                "invalid_target", "`resource` tiene que ser la URL de este servidor MCP."
+            )
         if perfil == "cliente":
             if not self._clientes_habilitados():
                 raise AuthorizeError(
@@ -819,9 +832,6 @@ class ProveedorOutvey(
         nonce = oauth_state_nonce(state)
         if nonce is None:  # pragma: no cover — generate_oauth_state siempre lo trae
             raise AuthorizeError("server_error", "state sin nonce")
-        cajon = ligadura_navegador.get()
-        if cajon is not None:
-            cajon["valor"] = ligadura_de_login(nonce)
         await _en_hilo(
             self._almacen.guardar_token,
             nonce,
@@ -833,7 +843,12 @@ class ProveedorOutvey(
             datos=datos,
             expires_at=self._caduca(TTL_PENDIENTE),
         )
-        return self._google.url_autorizacion(state)
+        destino = self._google.url_autorizacion(state)
+        # Lo último: con ``valor`` puesto, el middleware da por hecha la ida a Google.
+        cajon = ligadura_navegador.get()
+        if cajon is not None:
+            cajon["valor"] = ligadura_de_login(nonce)
+        return destino
 
     async def iniciar_consentimiento(
         self, state: str, code: str | None, error: str | None
@@ -874,7 +889,7 @@ class ProveedorOutvey(
             if email is not None:
                 detalle["email"] = email
             await self._auditar("mcp.login_denegado", None, detalle)
-            return construct_redirect_uri(destino, error="access_denied", state=params.state)
+            return vuelta_al_cliente(destino, error="access_denied", state=params.state)
 
         if error is not None or not code:
             return await _denegar("google")
@@ -1016,7 +1031,7 @@ class ProveedorOutvey(
                     "invalid_request", "petición de autorización caducada o ya usada"
                 )
             await self._auditar("mcp.consentimiento_denegado", user_id, {"client_id": client_id})
-            return construct_redirect_uri(destino, error="access_denied", state=params.state)
+            return vuelta_al_cliente(destino, error="access_denied", state=params.state)
 
         concesion = Concesion()
         if perfil == "cliente":
@@ -1077,7 +1092,7 @@ class ProveedorOutvey(
                 user_id,
                 {"motivo": "sin_permiso", "client_id": client_id},
             )
-            return construct_redirect_uri(destino, error="access_denied", state=params.state)
+            return vuelta_al_cliente(destino, error="access_denied", state=params.state)
 
         codigo = secrets.token_urlsafe(32)
         await _en_hilo(
@@ -1103,7 +1118,7 @@ class ProveedorOutvey(
             user_id,
             {"client_id": client_id, "totp": requiere_totp, **concesion.como_auditoria()},
         )
-        return construct_redirect_uri(destino, code=codigo, state=params.state)
+        return vuelta_al_cliente(destino, code=codigo, state=params.state)
 
     # -- código de autorización ------------------------------------------
 
@@ -1199,6 +1214,9 @@ class ProveedorOutvey(
         if (
             user_id is None
             or concesion is None
+            # `/mcp` rechazaría el access que saliera de él y el cliente volvería a
+            # refrescar: denegarlo aquí es lo que le hace pedir login.
+            or perfil_pedido(datos.get("resource")) != concesion.perfil
             or not await self._sigue_autorizado(user_id, concesion)
         ):
             return None

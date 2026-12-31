@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 import requests
@@ -16,11 +17,16 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from pydantic import SecretStr
 
 from config import settings
+from scheduler.jobs.informe_mensual import _WORKFLOWS_CARGADOS
+from scripts.esperar_plano_de_datos import PLANO_DE_DATOS
+from services.tareas_automaticas import TAREAS
 from shared import github_actions
 from shared.ssrf import ResolucionRechazada
+from tests.workflows_comun import leer, runs_de_github
 
 _API = "https://api.github.com/repos/Dkalds/Outvey/actions/workflows"
 _CAIDO = OSError("DNS caído")
+_UNO = {"id": 1, "status": "completed", "created_at": "2026-12-04T01:00:00Z"}
 
 
 @pytest.fixture
@@ -57,7 +63,7 @@ class _Respuesta:
 def _llamar(funcion: str, respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMock]:
     """El resultado de ``github_actions.<funcion>`` y las peticiones que hizo.
 
-    ``respuestas``: una lista en orden, o una excepción para todas.
+    ``respuestas``: una lista en orden, una función o una excepción para todas.
     """
     argumentos = {
         "repo": "Dkalds/Outvey",
@@ -69,6 +75,23 @@ def _llamar(funcion: str, respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMoc
     posicionales = argumentos.pop("repo"), argumentos.pop("workflow")
     with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as request:
         return getattr(github_actions, funcion)(*posicionales, **argumentos), request
+
+
+def _con_runs(*runs: dict[str, Any], jobs: Any = ()) -> Any:
+    """GitHub con esos runs, del más nuevo al más viejo, y los jobs de cada uno en orden."""
+    de_cada_run = iter(jobs)
+
+    def contestar(_metodo: str, url: str, **_kwargs: Any) -> _Respuesta:
+        if url.endswith("/jobs"):
+            return _Respuesta(200, {"jobs": next(de_cada_run)})
+        return _Respuesta(200, runs_de_github(url, list(runs)))
+
+    return contestar
+
+
+def _pedido(request: MagicMock) -> list[dict[str, str]]:
+    """Los filtros de cada petición de runs, en orden."""
+    return [dict(parse_qsl(urlsplit(c.args[1]).query)) for c in request.call_args_list]
 
 
 def _lanzar(respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMock]:
@@ -187,7 +210,10 @@ def test_sin_token_no_sale_a_la_red(funcion: str, resultado: bool | None) -> Non
         ("ultimo_run", [_Respuesta(404)]),
         ("ultimo_run", _CAIDO),
         ("ultimo_run", [_Respuesta(200, {"otra": "cosa"})]),
-        ("ultimo_run", [_Respuesta(200, {"total_count": 0, "workflow_runs": []})]),
+        ("ultimo_run", _con_runs()),
+        # Con un evento sin contestar no se sabe si el último es el del otro.
+        ("ultimo_run", [_Respuesta(200, {"total_count": 1, "workflow_runs": [_UNO]}), _CAIDO]),
+        ("listar_runs", [_Respuesta(200, {"total_count": 1, "workflow_runs": [_UNO]}), _CAIDO]),
         ("workflow_activo", [_Respuesta(404)]),
         ("workflow_activo", _CAIDO),
         ("workflow_activo", [_Respuesta(200, {})]),
@@ -220,18 +246,60 @@ def test_un_token_con_salto_de_linea_no_llega_a_la_cabecera() -> None:
 def test_runs_sin_terminar_cuenta_los_que_no_han_acabado(
     estados: list[str], esperados: int
 ) -> None:
-    cuerpo = {"workflow_runs": [{"status": e} for e in estados]}
-    assert _llamar("runs_sin_terminar", [_Respuesta(200, cuerpo)])[0] == esperados
+    runs = [_UNO | {"status": e} for e in estados]
+    assert _llamar("runs_sin_terminar", _con_runs(*runs))[0] == esperados
 
 
-def test_ultimo_run_lee_la_fecha_de_creacion_del_mas_reciente() -> None:
-    cuerpo = {"total_count": 9, "workflow_runs": [{"created_at": "2026-12-04T01:16:29Z"}]}
+@pytest.mark.parametrize("evento", ["pull_request", "pull_request_review"])
+def test_los_runs_que_lanza_un_pr_no_cuentan_por_muchos_que_sean(evento: str) -> None:
+    """La última pasada, la lista y el recuento son los del trabajo programado."""
+    ajeno = {"event": evento, "status": "in_progress", "created_at": "2026-12-05T01:00:00Z"}
+    propio = {"event": "schedule", "status": "pending", "created_at": "2026-12-04T01:00:00Z"}
+    github = _con_runs(*[ajeno] * 100, propio)
 
-    cuando, request = _llamar("ultimo_run", [_Respuesta(200, cuerpo)])
+    assert _llamar("ultimo_run", github)[0] == datetime(2026, 12, 4, 1, tzinfo=UTC)
+    assert _llamar("listar_runs", github)[0] == (1, [propio])
+    assert _llamar("runs_sin_terminar", github)[0] == 1
+
+
+def test_un_workflow_que_solo_corrio_un_pr_esta_sin_estrenar() -> None:
+    """``rescatar`` cuenta entonces el plazo desde su alta."""
+    ajeno = _UNO | {"event": "pull_request"}
+    assert _llamar("listar_runs", _con_runs(ajeno), cuantos=1)[0] == (0, [])
+
+
+def test_se_piden_los_eventos_con_los_que_corre_cada_workflow() -> None:
+    """Ni uno de menos ni uno de más: cada evento es una petición a la API."""
+    leidos = {
+        *PLANO_DE_DATOS,
+        *_WORKFLOWS_CARGADOS,
+        *(w for t in TAREAS for w in (t.workflow, *t.comparte_cola_con)),
+        "entrega.yml",
+        "smoke.yml",
+    }
+    for workflow in leidos:
+        assert set(github_actions.eventos_de(workflow)) == set(leer(workflow)[True]), workflow
+
+
+def test_ultimo_run_es_el_mas_reciente_de_todos_los_eventos() -> None:
+    a_mano = {"event": "workflow_dispatch", "created_at": "2026-12-04T01:16:29Z"}
+    del_cron = {"event": "schedule", "created_at": "2026-12-03T20:23:00Z"}
+
+    cuando, request = _llamar("ultimo_run", _con_runs(a_mano, del_cron))
 
     assert cuando == datetime(2026, 12, 4, 1, 16, 29, tzinfo=UTC)
-    assert request.call_args.args == ("GET", f"{_API}/scrape-daily.yml/runs?per_page=1")
+    assert request.call_args.args[1].startswith(f"{_API}/scrape-daily.yml/runs?")
+    assert {p["event"] for p in _pedido(request)} == {"schedule", "workflow_dispatch"}
     assert request.call_args.kwargs["allowed_hosts"] == frozenset({"api.github.com"})
+
+
+def test_listar_runs_ordena_los_de_todos_los_eventos() -> None:
+    runs = [
+        {"id": i, "event": evento, "created_at": f"2026-12-0{i}T01:00:00Z"}
+        for i, evento in ((4, "workflow_run"), (3, "schedule"), (2, "workflow_run"))
+    ]
+    github = _con_runs(*runs)
+    assert _llamar("listar_runs", github, workflow="ml-scoring.yml")[0] == (3, runs)
 
 
 def _jobs(a: str | None, b: str | None) -> list[dict[str, str | None]]:
@@ -253,11 +321,7 @@ def _jobs(a: str | None, b: str | None) -> list[dict[str, str | None]]:
 def test_ultimo_run_por_job_ignora_los_runs_que_lo_saltaron(jobs_por_run: Any, dia: int) -> None:
     """Dos runs, el más nuevo del día 20 y el otro del 19."""
     runs = [{"id": 20 - i, "created_at": f"2026-12-{20 - i}T03:10:00Z"} for i in range(2)]
-    respuestas = [
-        _Respuesta(200, {"workflow_runs": runs}),
-        *(_Respuesta(200, {"jobs": jobs}) for jobs in jobs_por_run),
-    ]
-    cuando, _ = _llamar("ultimo_run", respuestas, job="B")
+    cuando, _ = _llamar("ultimo_run", _con_runs(*runs, jobs=jobs_por_run), job="B")
     assert cuando == datetime(2026, 12, dia, 3, 10, tzinfo=UTC)
 
 
@@ -294,25 +358,23 @@ def test_workflow_creado_lee_la_fecha_de_alta() -> None:
 
 
 def test_listar_runs_filtra_por_fecha_y_conclusion() -> None:
-    run = {"id": 7, "conclusion": "success"}
+    bien, mal = _UNO | {"conclusion": "success"}, _UNO | {"conclusion": "failure"}
     leido, request = _llamar(
         "listar_runs",
-        [_Respuesta(200, {"total_count": 42, "workflow_runs": [run]})],
+        _con_runs(mal, *[bien] * 42),
         cuantos=1,
         desde=datetime(2026, 12, 1, tzinfo=UTC),
         conclusion="success",
     )
-    assert leido == (42, [run])
-    assert request.call_args.args[1] == (
-        f"{_API}/scrape-daily.yml/runs"
-        "?per_page=1&page=1&created=%3E%3D2026-12-01T00%3A00%3A00Z&status=success"
-    )
+    assert leido == (42, [bien])
+    comunes = {"per_page": "1", "page": "1", "status": "success"}
+    comunes["created"] = ">=2026-12-01T00:00:00Z"
+    assert _pedido(request) == [comunes | {"event": e} for e in ("schedule", "workflow_dispatch")]
 
 
 def test_listar_runs_puede_quedarse_con_los_push_a_una_rama() -> None:
-    vacio = _Respuesta(200, {"total_count": 0, "workflow_runs": []})
-    _, request = _llamar("listar_runs", [vacio], cuantos=1, push_a="master")
-    assert request.call_args.args[1].endswith("?per_page=1&page=1&branch=master&event=push")
+    _, request = _llamar("listar_runs", _con_runs(), cuantos=1, push_a="master")
+    assert _pedido(request) == [{"per_page": "1", "page": "1", "branch": "master", "event": "push"}]
 
 
 def test_workflows_activos_los_lee_todos_de_una_vez() -> None:
@@ -361,9 +423,8 @@ def test_con_que_credencial_se_entra(
 
 
 def test_listar_runs_distingue_ninguno_de_no_se_sabe() -> None:
-    ninguno = _Respuesta(200, {"total_count": 0, "workflow_runs": []})
-    assert _llamar("listar_runs", [ninguno])[0] == (0, [])
-    assert _llamar("listar_runs", [ninguno], repo="no-es-un-repo")[0] is None
+    assert _llamar("listar_runs", _con_runs())[0] == (0, [])
+    assert _llamar("listar_runs", _con_runs(), repo="no-es-un-repo")[0] is None
 
 
 # --- token_de_instalacion: entrar como GitHub App ---------------------------

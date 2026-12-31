@@ -10,8 +10,8 @@ cooldown (``dedup_key``/``cooldown_s``), apoyada en ``db.job_locks``.
 
 Variables de entorno necesarias para el backend ``smtp`` (el default):
 
-- ``ALERT_EMAIL_TO``       : destinatario, p.ej. dkalitovicsd@gmail.com
-- ``ALERT_SMTP_USER``      : cuenta remitente, p.ej. dkalitovicsd@gmail.com
+- ``ALERT_EMAIL_TO``       : destinatario, p.ej. avisos@example.com
+- ``ALERT_SMTP_USER``      : cuenta remitente, p.ej. avisos@example.com
 - ``ALERT_SMTP_PASSWORD``  : contraseña de aplicación de Google (16 chars)
 - ``ALERT_SMTP_HOST``      : servidor SMTP  (default: smtp.gmail.com)
 - ``ALERT_SMTP_PORT``      : puerto STARTTLS (default: 587)

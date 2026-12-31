@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from scheduler import reprocesos
+from shared.github_actions import eventos_de
 from shared.reparaciones import REPARACIONES
-from tests.workflows_comun import leer, todos
+from tests.workflows_comun import leer, runs_de_github, todos
 
 
 @pytest.fixture()
@@ -132,6 +138,49 @@ def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
         puerta = leer(propio)["jobs"]["puerta"]
         (bucle,) = re.findall(r"for wf in (.+?); do", puerta["steps"][0]["run"])
         assert set(bucle.split()) == del_grupo - {propio}
+        (eventos,) = re.findall(r"for evento in (.+?); do", puerta["steps"][0]["run"])
+        assert set(eventos.split()) == {e for w in bucle.split() for e in eventos_de(w)}
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="el paso filtra con jq")
+@pytest.mark.parametrize("nombre", ["reprocesos.yml", "relectura-pscp.yml"])
+@pytest.mark.parametrize(
+    ("evento", "estado", "libre"),
+    [
+        ("schedule", "pending", "false"),
+        ("workflow_dispatch", "in_progress", "false"),
+        ("schedule", "completed", "true"),
+        ("pull_request", "in_progress", "true"),
+    ],
+)
+def test_la_puerta_cede_solo_a_una_ingesta_propia(
+    tmp_path: Path, nombre: str, evento: str, estado: str, libre: str
+) -> None:
+    """Corre el paso de verdad: solo cuentan los runs por cron o a mano."""
+    runs = [{"event": "pull_request", "status": "completed"}] * 100
+    runs.append({"event": evento, "status": estado})
+    for tipo in ("schedule", "workflow_dispatch", "todos"):
+        ruta = "x?per_page=20" + ("" if tipo == "todos" else f"&event={tipo}")
+        (tmp_path / tipo).write_text(json.dumps(runs_de_github(ruta, runs)), encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text(
+        '#!/bin/sh\ncase "$2" in *event=*) f=${2##*event=};; *) f=todos;; esac\n'
+        f'jq "$4" "{tmp_path}/$f"\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    (paso,) = leer(nombre)["jobs"]["puerta"]["steps"]
+    subprocess.run(
+        ["bash", "-c", paso["run"]],
+        check=True,
+        capture_output=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "REPO": "o/r",
+            "GITHUB_OUTPUT": str(tmp_path / "salida"),
+        },
+    )
+    assert (tmp_path / "salida").read_text(encoding="utf-8") == f"libre={libre}\n"
 
 
 @pytest.mark.parametrize(

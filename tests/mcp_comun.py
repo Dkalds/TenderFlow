@@ -24,7 +24,8 @@ from mcp_server.auth.google import IdentidadGoogle
 from mcp_server.auth.proveedor import ConsentimientoPendiente, ProveedorOutvey
 
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
-RESOURCE = "https://mcp.outvey.example/mcp"
+#: ``/mcp`` de un servidor sin ``MCP_PUBLIC_URL``, que es como corren estos tests.
+RESOURCE = "http://localhost:8080/mcp"
 ESTADO = "estado-del-cliente"
 
 
@@ -306,7 +307,10 @@ class Flujo:
         if isinstance(vuelta, ConsentimientoPendiente):
             vuelta = await self.proveedor.confirmar_consentimiento(vuelta.token, aprobar=aprobar)
         assert vuelta.startswith(REDIRECT + "?")
-        return query(vuelta)
+        respuesta = query(vuelta)
+        # Toda vuelta dice qué servidor la firma (RFC 9207), también la que trae un error.
+        assert respuesta.pop("iss") == RESOURCE.removesuffix("/mcp")
+        return respuesta
 
     async def cargar_codigo(self, codigo: str) -> AuthorizationCode:
         cargado = await self.proveedor.load_authorization_code(self.cliente, codigo)

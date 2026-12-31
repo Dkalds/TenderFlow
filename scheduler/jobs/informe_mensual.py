@@ -144,7 +144,7 @@ def _runs_desde(
         if leidos is None:
             return None
         runs += leidos[1]
-        if len(leidos[1]) < 100:
+        if pagina * 100 >= leidos[0]:
             break
     return runs
 

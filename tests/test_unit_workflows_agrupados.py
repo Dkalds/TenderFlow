@@ -84,6 +84,14 @@ def test_los_cron_de_ml_no_caen_dentro_de_una_pasada_de_scrape(nombre: str) -> N
     assert not choques
 
 
+def test_el_scoring_solo_sigue_a_una_ingesta_de_este_repo() -> None:
+    """Terminada con éxito, de este repo y que no sea de un PR."""
+    condicion = leer("ml-scoring.yml")["jobs"]["scoring"]["if"]
+    assert "github.event.workflow_run.conclusion == 'success'" in condicion
+    assert "github.event.workflow_run.event != 'pull_request'" in condicion
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condicion
+
+
 def _glob_de_github(patron: str) -> re.Pattern[str]:
     """El patrón de ``on.workflow_run.workflows`` como lo lee GitHub.
 

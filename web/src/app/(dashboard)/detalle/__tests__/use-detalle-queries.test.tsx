@@ -6,8 +6,11 @@
 import * as React from "react";
 import { beforeEach, expect, it } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { crearQueryClient } from "@/components/providers";
+import { ApiError } from "@/lib/api-client";
+import { TIPO_CONSULTA_CANCELADA } from "@/lib/query-feedback";
 import { conProveedores } from "@/test/proveedores";
-import { servir } from "@/test/respuesta-api";
+import { apiResponde, pedidas, servir } from "@/test/respuesta-api";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { useDetalleQueries } from "../_hooks/use-detalle-queries";
 import { useDetalleTableState } from "../_hooks/use-detalle-table";
@@ -87,6 +90,16 @@ it("cambiar los filtros vuelve a pedir el total, y el anterior no se arrastra", 
   expect(result.current.queries.data?.total).toBe(40);
   expect(listados.at(-1)!.get("ccaa")).toBe("MD");
   vuelveAContar();
+});
+
+it("un listado cortado por tiempo lo dice a la primera, sin repetir la consulta", async () => {
+  const api = apiResponde(503, { type: TIPO_CONSULTA_CANCELADA, detail: "Acota los filtros." });
+  const { result } = renderHook(() => useDetalleQueries({ queryParams: { q: "ia" } }), {
+    wrapper: conProveedores(crearQueryClient()),
+  });
+
+  await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+  expect(pedidas(api, "/licitaciones/cursor")).toHaveLength(1);
 });
 
 it.each([

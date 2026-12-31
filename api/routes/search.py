@@ -49,10 +49,12 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from psycopg.errors import QueryCanceled
 from pydantic import BaseModel, Field, field_validator
 
 from api.concurrency import run_db, run_ml
+from api.cupo_busqueda import con_cupo_de_busqueda, cupo_de_busqueda
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from observability.logging import get_logger
@@ -366,6 +368,7 @@ class SemanticSearchResponse(BaseModel):
     ),
 )
 async def semantic_search(
+    request: Request,
     body: SemanticSearchRequest,
     ctx: Principal = Depends(require_any_auth),
 ) -> SemanticSearchResponse:
@@ -400,16 +403,19 @@ async def semantic_search(
     try:
         # El texto es una consulta a la base y va a su pool. En el de ML, de dos
         # huecos, dos búsquedas a la vez hacían esperar a la tercera.
-        resultado, falta_significado = await run_db(_texto)
-        if falta_significado:
-            resultado = await run_ml(
-                busqueda.completar_con_significado,
-                resultado,
-                consulta,
-                ambito,
-                pedidos,
-                alpha=body.alpha,
-            )
+        async with cupo_de_busqueda(request, ctx, body.q):
+            resultado, falta_significado = await run_db(_texto)
+            if falta_significado:
+                resultado = await run_ml(
+                    busqueda.completar_con_significado,
+                    resultado,
+                    consulta,
+                    ambito,
+                    pedidos,
+                    alpha=body.alpha,
+                )
+    except (HTTPException, QueryCanceled):
+        raise  # El 429 del cupo y el 503 ``query-timeout`` ya dicen qué pasó.
     except Exception as exc:
         log.error("semantic_search.failed", error=str(exc), q_len=len(body.q))
         raise HTTPException(
@@ -462,6 +468,7 @@ async def semantic_search(
 
 @router.get(
     "/search/global",
+    dependencies=[Depends(con_cupo_de_busqueda)],
     summary="Búsqueda unificada para la paleta: expedientes, empresas, órganos y oportunidades",
     responses={
         401: {"description": "Autenticación inválida"},

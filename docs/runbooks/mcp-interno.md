@@ -320,7 +320,9 @@ de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
 | Render marca el deploy como fallido tras un health check | `/healthz` responde 421/404, o el arranque abortó por configuración | Logs del arranque. Un 421 ahí es que el validador de `Host` alcanza la ruta: es un cambio de código |
 | claude.ai: «Tenderflow wasn't connected. If you didn't cancel the sign-in, ask your Tenderflow admin for access.» En los logs, `GET /oauth/google/callback` → `302` y **ningún** `POST /token` después | El login se denegó (`access_denied`) o la persona pulsó «Cancelar» (`mcp.consentimiento_denegado`). `mcp_audit_log` trae `mcp.login_denegado` con `motivo`: `fuera_de_allowlist` (allowlist **del servicio MCP** o `access_grants`), `no_admin`, `sin_usuario_activo` o `cuenta_de_otro_proveedor` (ligada a otro proveedor o a otro `sub` de Google, ADR-037) | `SELECT detail, created_at FROM mcp_audit_log WHERE action IN ('mcp.login_denegado', 'mcp.totp_fallido') ORDER BY id DESC LIMIT 5`. Para `fuera_de_allowlist`, añadir el correo a `OAUTH_ALLOWED_EMAILS` en `tenderflow-mcp` y reintentar tras el redeploy |
 | La pantalla de consentimiento responde `503` o `429` | `503`: cuenta con TOTP y falta `TOTP_ENCRYPTION_KEY` (`mcp.totp_fallido`, motivo `sin_clave`). `429`: demasiados intentos de MFA (motivo `bloqueado`) o de autorización | Poner la clave, o esperar |
-| El cliente da vueltas pidiendo login (**401 en bucle**) | (a) la persona ya no es admin/activa o no pasa la allowlist; (b) el token es de otro `MCP_PUBLIC_URL`/servicio; (c) `SIGNING_KEY` cambió y el `client_secret` de los clientes, derivado de ella, ya no vale en `/token` | Mirar `mcp.login_denegado`. Quitar y volver a añadir el conector; si cambió `SIGNING_KEY`, todas las personas |
+| El cliente da vueltas pidiendo login (**401 en bucle**) | (a) la persona ya no es admin/activa o no pasa la allowlist; (b) el token es de otro `MCP_PUBLIC_URL`/servicio; (c) `SIGNING_KEY` cambió y el `client_secret` de los clientes, derivado de ella, ya no vale en `/token`; (d) el conector se dio de alta sin `resource`: su token no vale en `/mcp` y su refresh responde `invalid_grant`, así que el cliente pide login una vez y, si no lo pide, se queda aquí | Mirar `mcp.login_denegado`. Quitar y volver a añadir el conector; si cambió `SIGNING_KEY`, todas las personas |
+| `/authorize` vuelve al cliente con `error=invalid_target` | El `resource` de la petición falta o no es la URL de este servicio (`MCP_PUBLIC_URL` más `/mcp` o `/equipo/mcp`): el conector apunta a otro host, o el cliente no implementa RFC 8707 | Dar de alta el conector con la URL exacta. Un cliente que no manda `resource` no sirve |
+| El cliente se queja de que el `iss` no coincide («iss mismatch») | El cliente leyó los metadatos de otro servidor, o de este por otra dirección: `iss` e `issuer` son siempre `MCP_PUBLIC_URL` (RFC 9207) | Dar de alta el conector con la URL exacta. Si el conector es de otro proveedor, no autorizarlo |
 | El callback muestra «No se pudo completar el inicio de sesión: El inicio de sesión no empezó en este navegador.» (400) | Falta la cookie `mcp_login` que fija `/authorize`: el login se abrió en otro navegador o perfil, la URL la pasó otra persona, o el navegador bloquea cookies. En los logs, `mcp_oauth_callback_sin_ligadura` | Conectar desde el mismo navegador donde se pulsa «Conectar», sin copiar la URL de Google |
 | `redirect_uri_mismatch` en Google | El paso 2 no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI` | Corregir en Google Cloud o en la variable |
 | El registro del cliente falla (`invalid_redirect_uri` en `/register`) | Un cliente con callback propio (ChatGPT) | Añadirlo a `MCP_REDIRECT_URIS_EXTRA` (paso 4) |
@@ -352,7 +354,9 @@ de sesión de la API, ni al revés. Las filas anteriores siguen en `audit_log`
 **En administración, sin rastro no hay respuesta**: si la fila no se puede escribir, la
 tool devuelve un error en vez del resultado. En el perfil de cliente se entrega y queda
 en el log. `created_at` es texto ISO; `detail` es JSON en texto, y
-en las llamadas lleva `args`, `n_filas`, `duracion_ms` y `error`. Acciones:
+en las llamadas lleva `args`, `n_filas`, `duracion_ms` y `error`. `args.sql` y
+`args.motivo` van enteros; si los demás argumentos no caben (`MAX_CHARS_DETALLE` en
+`mcp_server/envoltura.py`), quedan recortados en `args.otros`. Acciones:
 `mcp.<tool>` (por llamada), `mcp.login_ok`, `mcp.login_denegado`,
 `mcp.consentimiento_denegado`, `mcp.totp_fallido`, `mcp.token_emitido`,
 `mcp.token_rotado`, `mcp.token_revocado`, `mcp.refresh_reutilizado`,
@@ -522,8 +526,10 @@ reconoce.
   30 días sin ningún token. Un refresh rotado hace más de 30 días se rechaza como
   desconocido, sin revocar la familia.
 - **Celdas enormes de `consultar_sql`**: llegan recortadas desde Postgres
-  (`db.consulta_libre.envolver_con_recorte`), también `json`/`jsonb` y arrays (con la
-  marca `…[+N]`); los `bytea` no se transfieren.
+  (`db.consulta_libre.envolver_con_recorte`) con la marca `…[+N]`, sea cual sea su tipo.
+  Solo pasan tal cual los de tamaño fijo (`OIDS_TAMANO_FIJO`: enteros, `float`, fechas,
+  `uuid`…); un `json`/`jsonb` o un array, si no pasa de 100 000 caracteres; los `bytea`
+  no se transfieren. El plan de `solo_plan` se lee línea a línea y cada una se recorta.
 - **El `client_secret` del DCR no se guarda**: es
   `HMAC-SHA256(SIGNING_KEY, client_id)`. Por eso rotar `SIGNING_KEY` obliga a volver
   a añadir todos los conectores.

@@ -19,7 +19,6 @@ from db.consulta_libre import (
     MAX_CHARS_ESTRUCTURA,
     MAX_CHARS_SQL,
     OID_BYTEA,
-    OIDS_SIN_TOPE_A_TEXTO,
     PISTAS,
     TOPE_SENTENCIA_POR_DEFECTO_MS,
     ErrorConsulta,
@@ -81,6 +80,24 @@ def test_normalizar_rechaza_largo() -> None:
         normalizar_sql("SELECT " + "1," * 10_001 + "1")
     assert exc.value.sqlstate is None
     assert str(MAX_CHARS_SQL) in exc.value.mensaje or "20" in exc.value.mensaje
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["SELECT 1)", "SELECT 1) AS a, (SELECT 2", "SELECT ')' /* ( */ ) AS a, (SELECT 2 -- )"],
+)
+def test_normalizar_rechaza_un_parentesis_que_nadie_abrio(sql: str) -> None:
+    with pytest.raises(ErrorConsulta) as exc:
+        normalizar_sql(sql)
+    assert (exc.value.sqlstate, exc.value.pista) == ("42601", PISTAS["42601"])
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["SELECT ((1)), (SELECT 2)", "SELECT ')', $$)$$, 1 AS \")\"", "SELECT 1 /* ) */ -- )"],
+)
+def test_normalizar_admite_parentesis_equilibrados_o_en_un_literal(sql: str) -> None:
+    assert normalizar_sql(sql) == sql
 
 
 @pytest.mark.parametrize(
@@ -394,9 +411,16 @@ def test_envolver_con_recorte_no_transfiere_los_bytea() -> None:
     assert sql.endswith(") AS q(c0, c1) LIMIT %s")
 
 
-@pytest.mark.parametrize("oid", sorted(OIDS_SIN_TOPE_A_TEXTO))
+@pytest.mark.parametrize(
+    "oid",
+    [
+        *(1560, 1562, 3614, 3615, 4072, 2249),  # bit, varbit, tsvector, tsquery, jsonpath, record
+        *(1042, 1790, 1700, 3904),  # char(n), refcursor, numeric, int4range
+        99_999,  # el tipo fila de una tabla, un enum, `vector`: su OID cambia en cada base
+    ],
+)
 def test_envolver_con_recorte_acota_en_el_servidor_los_tipos_sin_tope(oid: int) -> None:
-    """``tsvector``, ``bit varying``, ``record``...: texto recortado en Postgres, no en Python."""
+    """Lo que no tiene un tamaño fijo se recorta en Postgres, no en Python."""
     sql, recortadas = envolver_con_recorte("SELECT x FROM t", [oid])
     assert recortadas == {0}
     assert sql.startswith("SELECT CASE WHEN length(q.c0::text) > 1000 ")

@@ -303,6 +303,17 @@ def test_el_tablero_junta_tareas_y_versiones(
     assert ci.kwargs["push_a"] == "master"
 
 
+def test_una_ejecucion_vieja_de_otro_evento_no_pone_la_tarea_en_atraso(github: _GitHub) -> None:
+    """Entre los veinte últimos del cron y una lanzada a mano hace un mes hay otras sin leer."""
+    leidos = [*(_run(h / 5, "skipped") for h in range(20)), _run(720)]
+    github.listar.side_effect = lambda *_a, **_k: (900, leidos)
+
+    por_workflow = {t.tarea.workflow: t for t in tareas.tablero().tareas}
+
+    estado = por_workflow["ml-scoring.yml"]
+    assert (estado.resultado, estado.atrasada) == ("omitida", False)
+
+
 def test_sin_credencial_se_dice_y_no_se_pregunta(
     github: _GitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

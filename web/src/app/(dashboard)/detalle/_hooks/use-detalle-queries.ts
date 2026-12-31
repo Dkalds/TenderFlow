@@ -62,8 +62,6 @@ export function useDetalleQueries({ queryParams }: { queryParams: Record<string,
     placeholderData: (previous) => previous,
     // La tabla pinta el fallo en su sitio (`PanelError`): sin toast encima.
     meta: META_ERROR_EN_LINEA,
-    retry: 2,
-    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10000),
   });
 
   // Sólo la primera página trae `total`; se recuerda por conjunto para el «de

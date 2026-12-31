@@ -1,4 +1,4 @@
-"""``POST /watchlist/rules/preview``: techo de sentencia y carril de CPU.
+"""``POST /watchlist/rules/preview``: techo de sentencia, cupo y carril de CPU.
 
 El preview cuenta sobre el corpus entero y lo puede pedir cualquier rol: cuelga del techo
 ``API_ANALYTICS_STATEMENT_TIMEOUT_MS``, y con ``banda_min``, que puntúa con pandas, va al
@@ -8,12 +8,18 @@ carril de CPU.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from api.routes import watchlist_rules as ruta
 from api.techo_analitica import techo_sentencia_analitica
+
+#: Una petición con el cliente todavía al otro lado.
+_PETICION = MagicMock(is_disconnected=AsyncMock(return_value=False))
 
 
 def test_el_preview_cuelga_del_techo_de_sentencia_analitica() -> None:
@@ -59,10 +65,34 @@ def test_el_conteo_y_la_serie_van_al_carril_de_cpu_solo_con_banda(
     usados: list[str], banda: dict[str, Any], carril: str
 ) -> None:
     cuerpo = ruta.PreviewBody(keyword="sap", **banda)
-    resultado = asyncio.run(ruta.preview_matches(cuerpo, _ctx={}))
+    resultado = asyncio.run(ruta.preview_matches(_PETICION, cuerpo, _ctx={}))
 
     assert resultado.total == 7
     assert usados == [f"{carril}:count_matches", f"{carril}:serie_semanal"]
+
+
+@pytest.mark.parametrize(
+    ("criterios", "texto"),
+    [({"keyword": "sap"}, "sap"), ({"frase": "SAP en Madrid"}, "SAP en Madrid"), ({}, None)],
+)
+def test_la_vista_previa_cuenta_dentro_del_cupo_de_busquedas_de_la_cuenta(
+    usados: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    criterios: dict[str, str],
+    texto: str | None,
+) -> None:
+    @contextlib.asynccontextmanager
+    async def cupo(_: Any, ctx: Any, q: str | None) -> AsyncIterator[None]:
+        usados.append(f"cupo de {ctx['user_id']}: {q}")
+        yield
+        usados.append("hueco libre")
+
+    monkeypatch.setattr(ruta, "cupo_de_busqueda", cupo)
+    monkeypatch.setattr(ruta, "detalle_con_total", lambda *_: ([], 0))
+    asyncio.run(ruta.preview_matches(_PETICION, ruta.PreviewBody(**criterios), _ctx={}))
+
+    assert len(usados) > 2
+    assert (usados[0], usados[-1]) == (f"cupo de 2: {texto}", "hueco libre")
 
 
 def test_la_simulacion_hereda_el_criterio_corporativo_de_la_regla(
@@ -78,5 +108,5 @@ def test_la_simulacion_hereda_el_criterio_corporativo_de_la_regla(
 
     monkeypatch.setattr(ruta, "revisar_omitidas", revisar)
     cuerpo = ruta.PreviewBody(banda_min="Tibia")
-    asyncio.run(ruta.preview_matches(cuerpo, _ctx={}, comparar_regla_id=14))
+    asyncio.run(ruta.preview_matches(_PETICION, cuerpo, _ctx={}, comparar_regla_id=14))
     assert usados[-1] == "cpu:revisar"

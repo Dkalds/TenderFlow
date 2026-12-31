@@ -13,6 +13,7 @@ import secrets
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from psycopg.errors import InsufficientPrivilege
@@ -26,7 +27,7 @@ from mcp_server.catalogo import sentencias_grants_servicio, sentencias_rol_servi
 from mcp_server.perfiles import HERRAMIENTAS_POR_PERFIL
 from services.auth import validar_api_key_metricas
 from shared.tenant_context import tenant_scope
-from tests.asistente import URL_MCP, Asistente, servidor_mcp
+from tests.asistente import REDIRECT, URL_MCP, Asistente, servidor_mcp
 from tests.claves import clave_de_prueba, dueno_de_prueba
 from tests.concesiones import conceder
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
@@ -278,6 +279,19 @@ def test_registrarse_o_autorizar_como_administrador_no_sirve_sin_serlo(mundo: Mu
     assert vuelta.status_code == 200 and "Conectar tu asistente" in vuelta.text
     # Lo que sale sin que la persona lo haya escrito en una oportunidad también se avisa.
     assert "Tus alertas activas y las que comparte tu equipo" in vuelta.text
+
+
+@pytest.mark.parametrize("recurso", [None, "https://otro.example/mcp"])
+def test_no_se_llega_a_google_sin_un_destino_de_este_servidor(
+    mundo: Mundo, recurso: str | None
+) -> None:
+    a = Asistente(mundo.http)
+    assert a.registrar().status_code == 201
+    ida, _ = a.autorizar(mundo.miembro.email, recurso=recurso)
+    destino = ida.headers["location"]
+    assert destino.startswith(f"{REDIRECT}?") and "error=invalid_target" in destino
+    # El error lo redirige el SDK, y también tiene que decir quién contesta (RFC 9207).
+    assert parse_qs(urlsplit(destino).query)["iss"] == [URL_MCP]
 
 
 @pytest.mark.parametrize("eleccion", ["ajena", "ninguna"])

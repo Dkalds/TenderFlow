@@ -23,6 +23,12 @@ DNS_REBINDING_SUFFIXES = (
     ".traefik.me",
 )
 
+#: Traducción a IPv4 (RFC 6052): los últimos 32 bits son la IPv4 de destino.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+
+#: El único bloque del que IANA reparte IPv6 públicas.
+_IPV6_PUBLICA = ipaddress.IPv6Network("2000::/3")
+
 #: En algunos runners de Actions el DNS del proceso da 127.0.0.2, un proxy de
 #: salida de GitHub (actions/runner-images#15583), y todos los intentos de ese
 #: run dan lo mismo. systemd-resolved, en la misma máquina, da la IP pública, que
@@ -41,14 +47,19 @@ class PinnedHttpsTarget:
 
 
 def _is_public_address(raw: str) -> bool:
-    """Acepta exclusivamente direcciones globales, normalizando IPv4-mapped IPv6."""
+    """Acepta solo direcciones globales; una IPv4 escrita en IPv6 se juzga como IPv4."""
     try:
         address = ipaddress.ip_address(raw)
     except ValueError:
         return False
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-        address = address.ipv4_mapped
-    return address.is_global
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            address = address.ipv4_mapped
+        elif address in _NAT64:
+            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        elif address not in _IPV6_PUBLICA:
+            return False
+    return address.is_global and not address.is_multicast
 
 
 class ResolucionRechazada(ValueError):

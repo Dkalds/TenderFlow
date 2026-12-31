@@ -7,7 +7,7 @@ Qué ``source`` sale por cada camino y qué recibe cada motor. Las piezas suelta
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import anyio
 import psycopg
@@ -105,7 +105,8 @@ def motor(monkeypatch: pytest.MonkeyPatch) -> _MotorFalso:
 def _buscar(q: str = "sap", **body: Any) -> SemanticSearchResponse:
     # El dict es lo que inyectaría ``require_any_auth``.
     ctx = {"user_id": "test", "email": "ana@example.com"}
-    return anyio.run(ruta.semantic_search, SemanticSearchRequest(q=q, **body), ctx)
+    peticion = MagicMock(is_disconnected=AsyncMock(return_value=False))
+    return anyio.run(ruta.semantic_search, peticion, SemanticSearchRequest(q=q, **body), ctx)
 
 
 @pytest.mark.parametrize(

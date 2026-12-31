@@ -38,13 +38,16 @@ jobs:
         run: |
           set -euo pipefail
           for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml reprocesos.yml; do
-            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20" \
-              --jq '[.workflow_runs[] | select(.status != "completed")] | length')
-            if [ "$n" != "0" ]; then
-              echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. La relectura queda para el sábado que viene, o se lanza a mano cuando termine."
-              echo "libre=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            # Una ingesta corre por cron o a mano: solo cuentan los runs de esos eventos.
+            for evento in schedule workflow_dispatch; do
+              n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20&event=$evento" \
+                --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+              if [ "$n" != "0" ]; then
+                echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. La relectura queda para el sábado que viene, o se lanza a mano cuando termine."
+                echo "libre=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
           done
           echo "libre=true" >> "$GITHUB_OUTPUT"
 

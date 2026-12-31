@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
+from api.cupo_busqueda import con_cupo_de_busqueda
 from api.routes._analytics_deprecadas import _DEPRECADA_D19
 from api.routes._analytics_filtros import ImporteMax, Procedimiento, Provincia, Texto
 from api.routes.dual_auth import require_any_auth
@@ -49,7 +50,11 @@ from shared.identity import Principal
 router = APIRouter()
 
 
-@router.get("/resumen/novedades", response_model=ResumenNovedadesResult)
+@router.get(
+    "/resumen/novedades",
+    response_model=ResumenNovedadesResult,
+    dependencies=[Depends(con_cupo_de_busqueda)],
+)
 async def resumen_novedades(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),

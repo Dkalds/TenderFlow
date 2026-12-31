@@ -12,6 +12,7 @@ from typing import Any
 
 from db.repositories.watchlist import WatchlistRepository
 from shared.dates import instante_utc
+from shared.export_safety import quitar_no_xml
 from shared.numeric import formatear_euros
 
 _repo = WatchlistRepository()
@@ -193,4 +194,5 @@ def generate_atom_feed(
         parts.append("  </entry>")
 
     parts.append("</feed>")
-    return "\n".join(parts)
+    # El feed es XML válido, traiga lo que traiga el texto de la fuente.
+    return quitar_no_xml("\n".join(parts))

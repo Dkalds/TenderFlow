@@ -16,6 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.cache_http import cache_response
+from api.cupo_busqueda import con_cupo_tras_la_cache
 from api.routes import _analytics_forecast, _analytics_resumen
 from api.routes._analytics_deprecadas import _DEPRECADA_D19
 from api.routes._analytics_filtros import ImporteMax, Procedimiento, Provincia, Texto
@@ -67,7 +68,7 @@ from shared.identity import Principal
 router = APIRouter(
     prefix="/analytics",
     tags=["analytics"],
-    dependencies=[Depends(techo_sentencia_analitica)],
+    dependencies=[Depends(techo_sentencia_analitica), Depends(con_cupo_tras_la_cache)],
 )
 
 

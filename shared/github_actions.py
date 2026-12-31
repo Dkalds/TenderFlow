@@ -159,9 +159,9 @@ def credencial_de_actions() -> CredencialDeActions | None:
     return CredencialDeActions(repo, "token", lambda: token) if token else None
 
 
-#: Runs que mira :func:`ultimo_run` al buscar por job. Cada uno cuesta una
+#: Runs que mira :func:`ultimo_run`. Al buscar por job cada uno cuesta una
 #: petición, y se para en el primero que lo corrió.
-_RUNS_POR_JOB = 20
+_RUNS = 20
 
 
 def _corrio_job(repo: str, run_id: int, job: str, token: str) -> bool:
@@ -183,35 +183,23 @@ def job_acabo_bien(repo: str, run_id: int, job: str, *, token: str) -> bool:
         return False
 
 
-def ultimo_run(repo: str, workflow: str, *, token: str, job: str | None = None) -> datetime | None:
-    """Cuándo se creó el run más reciente de ``workflow``, de cualquier evento y estado.
+#: Los eventos con los que corre un workflow que no es de cron y a mano.
+_EVENTOS = {
+    "entrega.yml": ("workflow_run",),
+    "etiquetas-tecnologia.yml": ("workflow_dispatch",),
+    "ml-scoring.yml": ("schedule", "workflow_dispatch", "workflow_run"),
+    "operaciones-datos.yml": ("workflow_dispatch",),
+    "scrape-bulk.yml": ("workflow_dispatch",),
+}
 
-    ``job`` (su ``name:``) busca el más reciente en el que ese job no se saltó,
-    para un workflow que elige uno por entrada: la API no dice con qué entradas
-    se lanzó un run. Si ninguno de los últimos ``_RUNS_POR_JOB`` lo corrió,
-    devuelve la fecha del más viejo de ellos: desde entonces, al menos, no corre.
 
-    ``None`` si no se puede saber (sin token, argumentos que no encajan, fallo
-    de red o un workflow sin ningún run). Nunca lanza, como :func:`dispatch_workflow`.
+def eventos_de(workflow: str) -> tuple[str, ...]:
+    """Los eventos por los que se piden los runs de ``workflow``.
+
+    Son los del trabajo programado; los de un PR no cuentan. Se filtra en la
+    petición, así que tampoco ocupan la página ni entran en el total.
     """
-    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
-        log.warning("github_actions.ultimo_run_argumentos", repository=repo, workflow=workflow)
-        return None
-    try:
-        cuantos = _RUNS_POR_JOB if job else 1
-        cuerpo = json.loads(
-            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?per_page={cuantos}", token)
-        )
-        runs = cuerpo["workflow_runs"]
-        if not runs:
-            return None
-        elegido = runs[0]
-        if job:
-            elegido = next((r for r in runs if _corrio_job(repo, r["id"], job, token)), runs[-1])
-        return datetime.fromisoformat(elegido["created_at"])
-    except Exception as exc:
-        log.warning("github_actions.ultimo_run_failed", workflow=workflow, error=str(exc))
-        return None
+    return _EVENTOS.get(workflow, ("schedule", "workflow_dispatch"))
 
 
 class RunDeWorkflow(TypedDict):
@@ -227,6 +215,60 @@ class RunDeWorkflow(TypedDict):
     html_url: str
 
 
+def _runs_por_evento(
+    repo: str,
+    workflow: str,
+    token: str,
+    filtros: Mapping[str, str | int],
+    eventos: tuple[str, ...] | None = None,
+) -> tuple[int, list[RunDeWorkflow]]:
+    """``(total, runs)`` con una petición por evento, del más reciente al más viejo.
+
+    Trae una página de cada uno. Lanza si alguna falla: con una a medias, el último
+    run podría ser el que falta.
+    """
+    total = 0
+    runs: list[RunDeWorkflow] = []
+    for evento in eventos or eventos_de(workflow):
+        consulta = urlencode({**filtros, "event": evento})
+        ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?{consulta}"
+        cuerpo = json.loads(_leer(ruta, token))
+        total += int(cuerpo["total_count"])
+        runs += cuerpo["workflow_runs"]
+    # ISO 8601 en UTC y sin decimales: el orden del texto es el del tiempo.
+    return total, sorted(runs, key=lambda r: r["created_at"], reverse=True)
+
+
+def ultimo_run(repo: str, workflow: str, *, token: str, job: str | None = None) -> datetime | None:
+    """Cuándo se creó el run más reciente de ``workflow``, en cualquier estado.
+
+    Los de un PR no cuentan (:func:`eventos_de`).
+
+    ``job`` (su ``name:``) busca el más reciente en el que ese job no se saltó,
+    para un workflow que elige uno por entrada: la API no dice con qué entradas
+    se lanzó un run. Si ninguno de los últimos ``_RUNS`` lo corrió,
+    devuelve la fecha del más viejo de ellos: desde entonces, al menos, no corre.
+
+    ``None`` si no se puede saber (sin token, argumentos que no encajan, fallo
+    de red o un workflow sin ningún run). Nunca lanza, como :func:`dispatch_workflow`.
+    """
+    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
+        log.warning("github_actions.ultimo_run_argumentos", repository=repo, workflow=workflow)
+        return None
+    try:
+        # Más atrás de los ``_RUNS`` primeros puede haber huecos de un evento sin leer.
+        runs = _runs_por_evento(repo, workflow, token, {"per_page": _RUNS})[1][:_RUNS]
+        if not runs:
+            return None
+        elegido = runs[0]
+        if job:
+            elegido = next((r for r in runs if _corrio_job(repo, r["id"], job, token)), runs[-1])
+        return datetime.fromisoformat(elegido["created_at"])
+    except Exception as exc:
+        log.warning("github_actions.ultimo_run_failed", workflow=workflow, error=str(exc))
+        return None
+
+
 def listar_runs(
     repo: str,
     workflow: str,
@@ -240,9 +282,10 @@ def listar_runs(
 ) -> tuple[int, list[RunDeWorkflow]] | None:
     """``(total que casan, los de esta página)``, del más reciente al más viejo.
 
-    ``push_a`` deja solo los que lanzó un push a esa rama. ``None`` si no se puede
-    saber; con ``(0, [])`` GitHub contestó que no hay ninguno, que es lo que
-    :func:`ultimo_run` no distingue. Nunca lanza.
+    La página trae hasta ``cuantos`` de cada evento (:func:`eventos_de`); los de un PR no
+    salen ni en ella ni en el total. ``push_a`` deja solo los que lanzó un push a esa
+    rama. ``None`` si no se puede saber; con ``(0, [])`` GitHub contestó que no hay
+    ninguno, que es lo que :func:`ultimo_run` no distingue. Nunca lanza.
     """
     if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
         log.warning("github_actions.listar_runs_argumentos", repository=repo, workflow=workflow)
@@ -253,12 +296,9 @@ def listar_runs(
     if conclusion is not None:
         filtros["status"] = conclusion
     if push_a is not None:
-        filtros |= {"branch": push_a, "event": "push"}
+        filtros["branch"] = push_a
     try:
-        cuerpo = json.loads(
-            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?{urlencode(filtros)}", token)
-        )
-        return int(cuerpo["total_count"]), list(cuerpo["workflow_runs"])
+        return _runs_por_evento(repo, workflow, token, filtros, ("push",) if push_a else None)
     except Exception as exc:
         log.warning("github_actions.listar_runs_failed", workflow=workflow, error=str(exc))
         return None
@@ -313,18 +353,17 @@ def workflow_creado(repo: str, workflow: str, *, token: str) -> datetime | None:
 
 
 def runs_sin_terminar(repo: str, workflow: str, *, token: str) -> int | None:
-    """Cuántos de los últimos 20 runs de ``workflow`` están en curso o en cola.
+    """Cuántos de los últimos 20 runs de cada evento de ``workflow`` siguen en curso o en cola.
 
     Cuenta todo lo que no es ``completed``: un run que espera su grupo de
-    ``concurrency`` está en ``pending``, no en ``queued``. ``None`` si no se
-    puede saber. Nunca lanza.
+    ``concurrency`` está en ``pending``, no en ``queued``. Los de un PR no
+    cuentan. ``None`` si no se puede saber. Nunca lanza.
     """
     if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
         log.warning("github_actions.runs_argumentos", repository=repo, workflow=workflow)
         return None
     try:
-        ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=20"
-        runs = json.loads(_leer(ruta, token))["workflow_runs"]
+        _, runs = _runs_por_evento(repo, workflow, token, {"per_page": 20})
         return len([r for r in runs if r["status"] != "completed"])
     except Exception as exc:
         log.warning("github_actions.runs_failed", workflow=workflow, error=str(exc))
