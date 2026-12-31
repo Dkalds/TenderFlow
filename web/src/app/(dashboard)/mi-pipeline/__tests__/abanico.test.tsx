@@ -402,7 +402,7 @@ describe("Abanico — el pie y el paso a la lista", () => {
         .getAllByRole("listitem")
         .map((una) => una.textContent),
     ).toEqual(["Oferta", "Tarea o plazo"]);
-    expect(pie().getByRole("link", { name: "Toda tu cartera" })).toHaveAttribute(
+    expect(pie().getByRole("link", { name: "Todos tus contratos" })).toHaveAttribute(
       "href",
       "/oportunidades?vista=cartera",
     );

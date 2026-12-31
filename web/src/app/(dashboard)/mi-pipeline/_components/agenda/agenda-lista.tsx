@@ -270,7 +270,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             {contratosLejanos === 1
               ? "1 contrato tuyo aún no pide nada."
               : `${formatNumber(contratosLejanos)} contratos tuyos aún no piden nada.`}
-            <EnlaceIr href="/oportunidades?vista=cartera">Toda tu cartera</EnlaceIr>
+            <EnlaceIr href="/oportunidades?vista=cartera">Todos tus contratos</EnlaceIr>
           </p>
         )}
       </div>

@@ -1193,7 +1193,7 @@ describe("AgendaView — plazos que ya no obligan", () => {
 });
 
 describe("AgendaView — los contratos propios que aún no piden nada (CU-08)", () => {
-  const cartera = () => screen.getByRole("link", { name: "Toda tu cartera" });
+  const cartera = () => screen.getByRole("link", { name: "Todos tus contratos" });
 
   it("no salen ni cuentan: el pie dice cuántos son y lleva a la cartera", () => {
     pintar({ items: [item(), CONTRATO_LEJANO] });

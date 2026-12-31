@@ -195,7 +195,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   renovación está preparada, o sin fecha de fin. Los demás se cuentan al pie,
   con un enlace a la cartera entera.
 - Esos contratos van en una cinta bajo los días, el que antes acaba primero, y
-  al abrir uno salen su ficha y «Preparar renovación».
+  al abrir uno salen su ficha y «Preparar renovación». Los que no tienen fecha de
+  fin van en «Sin fecha», donde se les pone.
 
 ### CU-09 — Guardar una vista del ámbito
 

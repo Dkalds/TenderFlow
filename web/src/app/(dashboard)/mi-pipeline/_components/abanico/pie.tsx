@@ -41,7 +41,7 @@ export function Pie({ agenda }: { agenda: Agenda }) {
               : `${formatNumber(contratosLejanos)} contratos tuyos aún no piden nada.`}
           </span>
         )}
-        <EnlaceIr href="/oportunidades?vista=cartera">Toda tu cartera</EnlaceIr>
+        <EnlaceIr href="/oportunidades?vista=cartera">Todos tus contratos</EnlaceIr>
         {agenda.sinReglas && <EnlaceIr href="/mi-watchlist">Crea tu primera regla</EnlaceIr>}
         {conteos.triaje > 0 && (
           <Button type="button" variant="outline" size="sm" onClick={() => agenda.setCarril("triaje")}>
