@@ -18,9 +18,11 @@ import {
 } from "../_hooks/use-review-queue";
 
 const { apiMutate, fetchWithAuth } = vi.hoisted(() => ({
-  apiMutate: vi.fn().mockResolvedValue({}),
+  apiMutate: vi.fn().mockResolvedValue({ resueltas: [], omitidas: [] }),
   fetchWithAuth: vi.fn(),
 }));
+
+const RUTA = "/api/v1/empresas/reviews";
 
 // `ApiError` y los mensajes por estado son los reales: el error de la cola los enseña.
 vi.mock("@/lib/api-client", async (importOriginal) => ({
@@ -87,7 +89,7 @@ function ColaEnVivo() {
 }
 
 /** El hook con «Deshacer» a mano: en la app lo ofrece el toast, no la cola. */
-function ColaConDeshacer({ onCommitError }: { onCommitError?: () => void }) {
+function ColaConDeshacer({ onCommitError }: { onCommitError?: (mensaje: string) => void }) {
   const { items, decidir, deshacer } = useReviewQueue({ enabled: true, onCommitError });
   return (
     <>
@@ -120,7 +122,7 @@ it.each([
 describe("ventana de deshacer", () => {
   const PRIMERA = "INDRA SISTEMAS S.A";
 
-  async function decidirLaPrimera(onCommitError?: () => void) {
+  async function decidirLaPrimera(onCommitError?: (mensaje: string) => void) {
     const { unmount } = pintar(<ColaConDeshacer onCommitError={onCommitError} />);
     await screen.findByText(PRIMERA);
     pulsar("Unir la primera");
@@ -141,7 +143,18 @@ describe("ventana de deshacer", () => {
   it("salir de la pantalla dentro del plazo manda la decisión, no la pierde", async () => {
     const unmount = await decidirLaPrimera();
     unmount();
-    expect(apiMutate.mock.calls).toEqual([["POST", "/api/v1/empresas/reviews/1", { accept: true }]]);
+    expect(apiMutate.mock.calls).toEqual([["POST", RUTA, { ids: [1], accept: true }]]);
+  });
+
+  it("si otra persona la decidió antes, se dice y la fila no vuelve", async () => {
+    const onCommitError = vi.fn();
+    await decidirLaPrimera(onCommitError);
+    apiMutate.mockResolvedValueOnce({ resueltas: [], omitidas: [1] });
+
+    await act(cerrarVentana);
+
+    expect(onCommitError.mock.calls).toEqual([["Una empresa ya estaba decidida · se queda como estaba"]]);
+    expect(screen.queryByText(PRIMERA)).toBeNull();
   });
 
   it("si la escritura falla, la fila vuelve y se avisa una vez", async () => {
@@ -171,7 +184,7 @@ describe("cola de revisión", () => {
     expect(apiMutate).not.toHaveBeenCalled();
 
     await cerrarVentana();
-    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: true });
+    expect(apiMutate).toHaveBeenCalledWith("POST", RUTA, { ids: [1], accept: true });
   });
 
   it("«Unir los ≥ 90 %» pide confirmación antes de tocar el lote", async () => {
@@ -186,7 +199,8 @@ describe("cola de revisión", () => {
 
     pulsar("Unir todos");
     await cerrarVentana();
-    expect(apiMutate).toHaveBeenCalledTimes(2);
+    // El lote es una petición: con una por fila, una página agotaba el límite por minuto.
+    expect(apiMutate.mock.calls).toEqual([["POST", RUTA, { ids: [1, 3], accept: true }]]);
   });
 
   it("cancelar el lote no decide nada", async () => {
@@ -236,7 +250,7 @@ describe("cola de revisión", () => {
     expect(screen.getAllByRole("button", { name: "Unir" })).toHaveLength(2);
     pulsar("Separar");
     await cerrarVentana();
-    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: false });
+    expect(apiMutate).toHaveBeenCalledWith("POST", RUTA, { ids: [1], accept: false });
   });
 
   it("todas las decisiones automáticas se alcanzan: total real, páginas y solo lo que se unió", async () => {

@@ -12,7 +12,7 @@ import { empresasKeys } from "@/lib/query-keys";
  * ya decidió una regla.
  *
  * Lo que decide una persona no tiene inverso en la API: `POST
- * /empresas/reviews/{id}` vincula las adjudicaciones del alias, recalcula el
+ * /empresas/reviews` vincula las adjudicaciones del alias, recalcula el
  * importe resuelto y, con él, las cuotas de Competencia. Solo se deshace por esa
  * vía lo que decidió una regla, y al hacerlo ya cuenta como decisión de persona.
  *
@@ -39,13 +39,18 @@ interface DecisionPendiente {
  */
 export type EstadoRevision = "pendientes" | "automaticas" | "unidas" | "separadas";
 
-/** Filas por página de la cola. */
+/** Filas por página de la cola, y tope de `ids` que admite la API en una decisión. */
 export const REVISIONES_POR_PAGINA = 100;
 
 export type ConfidenceFilter = "all" | "safe" | "doubt";
 
 /** Umbral por encima del cual un match se considera seguro. */
 export const SAFE_SCORE = 0.9;
+
+const mensajeOmitidas = (n: number) =>
+  n === 1
+    ? "Una empresa ya estaba decidida · se queda como estaba"
+    : `${n} empresas ya estaban decididas · se quedan como estaban`;
 
 export function useReviewQueue({
   enabled,
@@ -54,8 +59,8 @@ export function useReviewQueue({
 }: {
   enabled: boolean;
   estado?: EstadoRevision;
-  /** La escritura diferida falló: la fila vuelve a la cola y hay que decirlo. */
-  onCommitError?: () => void;
+  /** La escritura diferida no salió, o no entera: hay que decirlo con este mensaje. */
+  onCommitError?: (mensaje: string) => void;
 }) {
   const queryClient = useQueryClient();
   // La página es de una parte de la cola: al cambiar de parte se empieza por la primera.
@@ -100,15 +105,20 @@ export function useReviewQueue({
     pendiente.current = null;
     if (!enVuelo) return;
     try {
-      await Promise.all(
-        enVuelo.ids.map((id) => apiMutate("POST", `/api/v1/empresas/reviews/${id}`, { accept: enVuelo.accept })),
-      );
+      // Todas en una petición: una por fila agotaba el límite por minuto y
+      // dejaba sin guardar las últimas.
+      const { omitidas } = await apiMutate<Schemas["ReviewsResolved"]>("POST", "/api/v1/empresas/reviews", enVuelo);
+      if (omitidas.length) onCommitError?.(mensajeOmitidas(omitidas.length));
     } catch {
       // La fila ya había salido de la cola al decidir. Si la escritura falla,
       // vuelve: dejarla fuera daría por resuelto un match que sigue pendiente,
       // y esa mentira sólo se descubre al recargar.
       setDecididos((previos) => previos.filter((id) => !enVuelo.ids.includes(id)));
-      onCommitError?.();
+      onCommitError?.(
+        enVuelo.ids.length === 1
+          ? "No se pudo guardar la decisión · la fila vuelve a la cola"
+          : "No se pudieron guardar todas las decisiones · las que faltan vuelven a la cola",
+      );
     }
     invalidar();
   }, [invalidar, onCommitError]);

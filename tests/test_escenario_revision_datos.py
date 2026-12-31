@@ -224,6 +224,87 @@ def test_cu20_el_administrador_deshace_lo_que_decidio_una_regla(client, api_db):
     assert admin.post(ruta, json={"accept": False}).status_code == 404
 
 
+def test_cu20_una_pagina_entera_de_la_cola_se_decide_de_una_vez(client, api_db):
+    """CU-20 — decidir en bloque es una petición, no una por empresa."""
+    from db.empresas import create_empresa, enqueue_review
+
+    curiosa = abrir_sesion("curiosa-lote@example.com", client)
+    admin = _abrir_admin("admin-lote@example.com", nombre="Alba Admin")
+    with connect() as c:
+        for n in range(100):
+            enqueue_review(
+                c,
+                nombre_original=f"EMPRESA {n} SA",
+                alias_normalizado=f"empresa {n} sa",
+                nif=None,
+                candidato_empresa_id=create_empresa(c, nombre_canonico=f"Empresa {n} SL"),
+                score=0.95,
+            )
+    ids = [r["id"] for r in admin.get("/empresas/reviews").json()["items"]]
+    assert len(ids) == 100
+
+    lote = {"ids": ids, "accept": True}
+    assert curiosa.post("/empresas/reviews", json=lote).status_code == 403
+    for fuera_de_rango in ([], [*ids, 1]):
+        r = admin.post("/empresas/reviews", json={"ids": fuera_de_rango, "accept": True})
+        assert r.status_code == 422
+
+    # Una ya la decidió alguien: no estropea las demás, y se dice cuál.
+    assert admin.post(f"/empresas/reviews/{ids[0]}", json={"accept": False}).status_code == 200
+    r = admin.post("/empresas/reviews", json=lote)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"resueltas": ids[1:], "omitidas": ids[:1]}
+    assert admin.get("/empresas/reviews").json()["total"] == 0
+
+    # Cada decisión deja su propio apunte, como si se hubiera tomado sola.
+    rastro = admin.get("/admin/auditoria", params={"limit": 200}).json()["items"]
+    assert sum(e["event_type"] == "empresa.review_resolved" for e in rastro) == 100
+
+
+@pytest.mark.parametrize(
+    ("fallan", "quedan"),
+    [
+        pytest.param({1}, {1}, id="una_no_frena_a_las_de_detras"),
+        pytest.param({0, 1, 2, 3, 4, 5}, {0, 1, 2, 3, 4, 5}, id="si_no_responde_la_bd_se_para"),
+    ],
+)
+def test_cu20_lo_que_falla_en_un_lote_sigue_en_la_cola(client, api_db, monkeypatch, fallan, quedan):
+    """CU-20 — se guarda lo que se puede, y lo que no, se dice y se queda esperando."""
+    from api.routes import empresas as ruta
+    from db.empresas import create_empresa, enqueue_review
+
+    admin = _abrir_admin("admin-fallo@example.com")
+    with connect() as c:
+        for n in range(6):
+            enqueue_review(
+                c,
+                nombre_original=f"EMPRESA {n} SA",
+                alias_normalizado=f"empresa {n} sa",
+                nif=None,
+                candidato_empresa_id=create_empresa(c, nombre_canonico=f"Empresa {n} SL"),
+                score=0.95,
+            )
+    ids = [r["id"] for r in admin.get("/empresas/reviews").json()["items"]]
+
+    intentadas, invalidadas, de_verdad = [], [], ruta.apply_review
+
+    def con_fallos(review_id, **kw):
+        intentadas.append(review_id)
+        if ids.index(review_id) in fallan:
+            raise RuntimeError("fila imposible")
+        return de_verdad(review_id, **kw)
+
+    monkeypatch.setattr(ruta, "apply_review", con_fallos)
+    monkeypatch.setattr(ruta, "invalidate_function", lambda *a: invalidadas.append(a))
+    with pytest.raises(RuntimeError, match="fila imposible"):
+        admin.post("/empresas/reviews", json={"ids": ids, "accept": True})
+
+    en_cola = {ids.index(r["id"]) for r in admin.get("/empresas/reviews").json()["items"]}
+    assert en_cola == quedan
+    assert len(intentadas) == (6 if len(fallan) == 1 else 3)
+    assert invalidadas == [("analytics", "get_perfil")]
+
+
 @pytest.fixture
 def diccionario_limpio():
     """El diccionario vigente se memoiza en proceso: no puede salir de este test."""
