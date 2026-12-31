@@ -62,6 +62,7 @@ async def get_direccion(
                 "con_margen_ponderado": 0,
                 "ofertas_abiertas": 0,
                 "retrospectiva": [],
+                "gasto_preventa": None,
             }
         )
     return cuadro
