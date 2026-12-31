@@ -1,8 +1,8 @@
 # Una sola Agenda, dibujada como un abanico: diseño
 
 - **Fecha:** 2026-12-31
-- **Estado:** dirección visual aprobada por el propietario el 2026-12-31 («Seguir
-  con el abanico»); este documento, pendiente de su visto bueno
+- **Estado:** aprobado por el propietario el 2026-12-31. Entrega 1:
+  [plan](../plans/2026-12-31-agenda-1-una-sola-agenda.md)
 - **Maqueta:** canvas de Claude Design
   [«Agenda y Renovaciones · propuesta»](https://claude.ai/artifact/HzSrwdQLTBmrBNnfstW3zt)
   (privado, del propietario). Manda en lo visual; donde discrepe de este documento
