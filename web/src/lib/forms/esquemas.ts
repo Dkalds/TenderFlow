@@ -170,14 +170,6 @@ export const perfilFormulario = perfil.esquema.check(
 
 /* ------------------------------------------------------------------ Equipo */
 
-/** `shared/dto.py::OrganizationCreate` (`min_length=1, max_length=200`). */
-export const organizacion = esquemaDeDto("OrganizationCreate")(
-  {
-    name: z.string().check(z.trim(), z.minLength(1, "Escribe un nombre."), z.maxLength(200, "Máximo 200 caracteres.")),
-  },
-  [],
-);
-
 const ROLES_INVITABLES = [
   "admin",
   "member",
@@ -214,7 +206,7 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
     "procedimientos_excluidos",
     // Se fija en Dirección, junto a la cifra que se compara con él.
     "objetivo_anual_eur",
-    // Tiene su propia tarjeta en Equipo › Organización.
+    // Tiene su propia hoja en Equipo › Empresa.
     "datos_licitador",
   ],
 );
@@ -326,7 +318,7 @@ export const webhook = esquemaDeDto("WebhookCreate")(
         z.startsWith("https://", "La URL debe empezar por https://"),
         z.maxLength(500, "Máximo 500 caracteres."),
       ),
-    event_types: z.array(z.string()),
+    event_types: z.array(z.string()).check(z.minLength(1, "Elige al menos un aviso.")),
     formato: z.enum(FORMATOS),
   },
   // La organización es la que se está mirando en la consola.
@@ -376,7 +368,6 @@ export const CONTRATOS_DE_FORMULARIO: Readonly<Record<string, ContratoDto>> = {
   regla: regla.contrato,
   nuevaRegla: nuevaRegla.contrato,
   perfil: perfil.contrato,
-  organizacion: organizacion.contrato,
   misDatos: misDatos.contrato,
   claveDeOrganizacion: claveDeOrganizacion.contrato,
   invitacion: invitacion.contrato,

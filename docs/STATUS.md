@@ -367,6 +367,7 @@ Línea base congelada: **278** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
 | GET | `/api/v1/organizations/{organization_id}/report-schedule` |
 | PUT | `/api/v1/organizations/{organization_id}/report-schedule` |
+| GET | `/api/v1/organizations/{organization_id}/report-schedule/vista-previa` |
 | GET | `/api/v1/organizations/{organization_id}/settings` |
 | PUT | `/api/v1/organizations/{organization_id}/settings` |
 | POST | `/api/v1/organizations/{organization_id}/transfer-ownership` |

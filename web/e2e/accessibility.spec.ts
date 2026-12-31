@@ -212,6 +212,10 @@ test.describe("Accesibilidad básica con sesión", () => {
     "/mi-perfil?vista=avisos",
     "/mi-perfil?vista=cuenta",
     "/equipo",
+    "/equipo?tab=organizacion#tecnologias",
+    "/equipo?tab=metodo#informe",
+    "/equipo?tab=actividad",
+    "/equipo?tab=integraciones",
     "/ops",
   ]) {
     test(`${route} conserva landmarks y nombres accesibles`, async ({ page }) => {

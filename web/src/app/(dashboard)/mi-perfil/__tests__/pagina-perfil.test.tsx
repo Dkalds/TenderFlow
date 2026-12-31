@@ -172,7 +172,7 @@ describe("qué hay en la página", () => {
     montar();
     await cargado();
     expect(await screen.findByText("SAP, Oracle")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Equipo › Organización/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Equipo › Empresa/ })).toHaveAttribute(
       "href",
       "/equipo?tab=organizacion#tecnologias",
     );
@@ -483,7 +483,7 @@ describe("nada se pierde ni se borra sin avisar", () => {
     montar();
     await cargado();
     ensuciar();
-    const enlace = screen.getByRole("link", { name: /Equipo › Organización/ });
+    const enlace = screen.getByRole("link", { name: /Equipo › Empresa/ });
     const clic = createEvent.click(enlace, { button: 0 });
     fireEvent(enlace, clic);
     expect(clic.defaultPrevented).toBe(true);

@@ -331,6 +331,13 @@
       "status": "200"
     },
     {
+      "fixture": "report-schedule-vista-previa.json",
+      "method": "GET",
+      "path": "/api/v1/organizations/{organization_id}/report-schedule/vista-previa",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "etiquetas-list.json",
       "method": "GET",
       "path": "/api/v1/etiquetas",

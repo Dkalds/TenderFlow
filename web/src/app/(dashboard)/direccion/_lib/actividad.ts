@@ -15,6 +15,12 @@ import { etiquetaMotivo } from "@/lib/motivos-perdida";
 
 export type Cambio = Schemas["CambioActividad"];
 
+/** De quién se mira la actividad: `?persona=7` → 7; cualquier otra cosa, de todo el equipo. */
+export function personaDeUrl(valor: string | null): number | null {
+  const id = valor != null ? Number(valor) : Number.NaN;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /**
  * Tipos del ledger `pursuit_events`, como verbo. Un tipo que no esté aquí se
  * enseña tal cual en vez de descartarse: un evento nuevo tiene que verse,

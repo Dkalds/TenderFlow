@@ -4,14 +4,8 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
-import type {
-  OrganizationMemberInvite,
-  OrganizationMembershipOut,
-  OrganizationMembershipUpsert,
-  OrganizationSummary,
-  Schemas,
-} from "@/lib/api-types";
-import { organizationKeys } from "@/lib/claves-raiz";
+import type { OrganizationMembershipOut, OrganizationMembershipUpsert, OrganizationSummary } from "@/lib/api-types";
+import { organizationKeys, PURSUITS_RAIZ } from "@/lib/claves-raiz";
 import { useOrganizationStore } from "@/lib/organization-store";
 
 // El store y `olvidarOrganizacionPorDefecto` viven en `lib/organization-store.ts`
@@ -22,7 +16,6 @@ export { olvidarOrganizacionPorDefecto, useOrganizationStore } from "@/lib/organ
 /** Nombres locales estables sobre los schemas generados (ver lib/api-types.ts). */
 export type Organization = OrganizationSummary;
 export type OrganizationMember = OrganizationMembershipOut;
-export type AddOrganizationMemberInput = OrganizationMemberInvite;
 export type UpdateOrganizationMemberInput = OrganizationMembershipUpsert;
 export type OrganizationRole = OrganizationSummary["role"];
 export type OrganizationMembershipStatus = OrganizationMembershipOut["status"];
@@ -181,9 +174,8 @@ export function useOrganizacionPersonal(): boolean {
 /**
  * Miembros de una organización.
  *
- * Tiene siete consumidores y solo dos pintan el fallo en línea (`MiembrosCard`
- * y `CicloOrganizacion`, en pestañas distintas de /equipo, que Radix monta de
- * una en una). Los demás son selectores y nombres —responsable de una
+ * Solo la vista de Personas y `CicloOrganizacion`, en /equipo, pintan el fallo
+ * en línea. Los demás son selectores y nombres —responsable de una
  * oportunidad, filtro del tablero, autores de la auditoría— para los que el
  * toast global es el único aviso: silenciar la consulta entera los dejaría
  * mudos. Por eso el silencio lo pide quien pinta el error, con
@@ -219,26 +211,19 @@ export function useCreateOrganization() {
   });
 }
 
-export function useAddOrganizationMember(organizationId: OrganizacionActiva) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "No se pudo añadir el miembro" },
-    mutationFn: (input: AddOrganizationMemberInput) =>
-      apiMutate<OrganizationMember | Schemas["OrganizationInvitationOut"]>(
-        "POST",
-        `/api/v1/organizations/${organizationId}/members`,
-        input,
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: organizationKeys.members(organizationId) }),
-  });
-}
-
 export function useUpdateOrganizationMember(organizationId: OrganizacionActiva) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "No se pudo cambiar el miembro" },
     mutationFn: (input: UpdateOrganizationMemberInput) =>
       apiMutate<OrganizationMember>("PUT", `/api/v1/organizations/${organizationId}/members/${input.user_id}`, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: organizationKeys.members(organizationId) }),
+    onSuccess: (_, { relevos }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: organizationKeys.members(organizationId) }),
+        // El rol de quien mira sale de la lista de organizaciones: puede haberse cambiado el suyo.
+        queryClient.invalidateQueries({ queryKey: organizationKeys.all, exact: true }),
+        // Con relevos cambian de manos ofertas y tareas.
+        relevos?.length ? queryClient.invalidateQueries({ queryKey: PURSUITS_RAIZ }) : null,
+      ]),
   });
 }

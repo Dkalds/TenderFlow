@@ -90,7 +90,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
   });
 
   it("la comprobación muerde: importar un formulario de verdad sí los carga", async () => {
-    await import("@/app/(dashboard)/equipo/_components/crear-organizacion-form");
+    await import("@/app/(dashboard)/equipo/_components/conexiones/formulario-llave");
     expect(FORMULARIOS.filter((modulo) => cargados.has(modulo))).toEqual(FORMULARIOS);
   });
 });

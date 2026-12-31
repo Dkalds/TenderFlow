@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -243,9 +244,10 @@ class TestRunEmbedPhase:
             _extraido(repo, licitacion_id)
         _run_chunk_phase()
         real = encode.side_effect
+        turnos = itertools.count()  # `call_count` puede ir ya por 2: van a la vez
 
         def _falla_el_primero(textos: Any, **_k: Any) -> Any:
-            if encode.call_count == 1:
+            if next(turnos) == 0:
                 raise RuntimeError("modelo no disponible")
             return real(textos)
 

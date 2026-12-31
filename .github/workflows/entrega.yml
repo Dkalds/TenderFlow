@@ -141,7 +141,7 @@ jobs:
     with:
       mode: ${{ needs.plan.outputs.modo_bd }}
       commit: ${{ github.event.workflow_run.head_sha }}
-      # Más que una pasada entera de scrape (165 min de tope).
+      # Más que la pasada más larga (`pliegos.yml`, 190 min de tope).
       esperar_min: 240
       planificada: ${{ needs.plan.outputs.hora }}
     secrets:

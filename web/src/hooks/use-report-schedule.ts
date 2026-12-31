@@ -45,6 +45,18 @@ export function useReportSchedule(organizationId: OrganizacionActiva) {
   });
 }
 
+/** Lo que contaría el informe si saliera ahora, con las mismas cuentas que el correo. */
+export function useVistaPreviaInforme(organizationId: OrganizacionActiva, enabled: boolean) {
+  return useQuery({
+    queryKey: reportScheduleKeys.vistaPrevia(organizationId),
+    queryFn: () =>
+      fetchWithAuth<Schemas["VistaInformeOut"]>(`/api/v1/organizations/${organizationId}/report-schedule/vista-previa`),
+    enabled: organizationId != null && enabled,
+    staleTime: 60_000,
+    meta: { silent: true },
+  });
+}
+
 export type GuardarProgramacion = Schemas["ReportSchedule"];
 
 export function useGuardarReportSchedule(organizationId: OrganizacionActiva) {

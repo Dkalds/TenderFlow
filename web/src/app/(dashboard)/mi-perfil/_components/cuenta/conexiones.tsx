@@ -240,7 +240,7 @@ export function Conexiones() {
         )}
       </ul>
       <p className="mt-3">
-        <EnlaceIr href="/equipo?tab=integraciones">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
+        <EnlaceIr href="/equipo?tab=integraciones">Las claves de tu organización, en Equipo › Conexiones</EnlaceIr>
       </p>
     </Panel>
   );

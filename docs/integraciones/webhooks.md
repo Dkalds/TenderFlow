@@ -33,7 +33,7 @@ propio.
 
 ### Crear un webhook con cada plantilla
 
-Desde la vista de webhooks de `/ops` (selector «formato» del alta) o por API.
+Desde Equipo › Conexiones, eligiendo a dónde llega, o por API.
 El `organization_id` es opcional: sin él, el webhook es de tu organización
 personal. `event_types` acepta tipos del catálogo y comodines (`*`,
 `pursuit.*`, `licitacion.*`…).

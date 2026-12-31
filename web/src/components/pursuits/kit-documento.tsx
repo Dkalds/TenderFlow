@@ -37,7 +37,7 @@ const LUGARES: ReadonlyArray<{ donde: HuecoDocumento["donde"]; titulo: string }>
   { donde: "documento", titulo: "A mano, en el Word" },
 ];
 
-/** El panel de Equipo › Organización donde se rellena cada grupo. */
+/** La hoja de Equipo › Empresa donde se rellena cada grupo. */
 const PANEL: Partial<Record<HuecoDocumento["donde"], string>> = {
   identidad_fiscal: "nif",
   organizacion: "datos-oferta",

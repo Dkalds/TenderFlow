@@ -33,8 +33,8 @@
  * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
  * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
  * pino en oscuro, con el amarillo `--sol` para lo que te toca: el sitio donde
- * estás y, en la costa del Resumen, las bandas de Oportunidades y Dirección y la
- * Agenda, lo que espera por ti y el día en que estás; en Oportunidades el dinero corre como un
+ * estás y, en la costa del Resumen, las bandas de Oportunidades, Dirección y Equipo y
+ * la Agenda, lo que espera por ti y el día en que estás; en Oportunidades el dinero corre como un
  * río (`--rio-*`) y en Dirección sube como una montaña (`--cumbre-*`); y la
  * puntuación se pinta como la profundidad del mar (`--cota-*`, `--score-*`): un
  * solo azul que se hace más hondo cuanto más vale. Encima, una rampa semántica y una paleta de
@@ -94,8 +94,8 @@
     /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
      * destino en reposo y `sol` el del destino activo y su anillo de foco. El
      * amarillo dice «estás aquí» en el marco y, en el Resumen, Oportunidades,
-     * Dirección y la Agenda, «esto te espera» y «es hoy» (la decisión pendiente, lo
-     * que cierra). `orilla` es el agua clara: el filo de luz del río y lo que flota
+     * Dirección, Equipo y la Agenda, «esto te espera» y «es hoy» (la decisión
+     * pendiente, lo que cierra). `orilla` es el agua clara: el filo de luz del río y lo que flota
      * en la costa. */
     --rail: 166 58% 11%;
     --rail-foreground: 140 16% 90%;

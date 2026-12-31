@@ -55,12 +55,17 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   await expect(avisos.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
 
   // ── Actividad del equipo ─────────────────────────────────────────────────
+  const pulso = await conRespuesta(page, "/api/v1/pursuits/pulso", () => page.goto("/direccion?vista=actividad"));
+  expect(pulso.status(), "GET /pursuits/pulso").toBe(200);
+  await expect(page).toHaveURL(/\/equipo\?.*tab=actividad/);
+  // Sin oportunidades todavía, la vista lo dice en vez de quedarse en blanco.
+  await expect(page.getByText("Cada oferta que abras saldrá aquí.")).toBeVisible();
+
+  // El listado de cada movimiento se pide al abrirlo.
   const actividad = await conRespuesta(page, "/api/v1/pursuits/actividad", () =>
-    page.goto("/direccion?vista=actividad"),
+    page.getByRole("button", { name: "Ver todos" }).click(),
   );
   expect(actividad.status(), "GET /pursuits/actividad").toBe(200);
-  await expect(page).toHaveURL(/\/equipo\?.*tab=actividad/);
   await expect(page.getByText("No se ha podido cargar la actividad")).toHaveCount(0);
-  // Sin oportunidades todavía, la vista lo dice en vez de quedarse en blanco.
   await expect(page.getByText("Sin actividad", { exact: true })).toBeVisible();
 });

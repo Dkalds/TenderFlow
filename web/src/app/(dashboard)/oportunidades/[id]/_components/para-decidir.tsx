@@ -148,7 +148,7 @@ export function ParaDecidir() {
                   ? `Sale Go desde ${formatNumber(data.umbral, "es-ES", { decimales: 1 })}.`
                   : `Provisional: ${data.criterios_puntuados} de ${data.criterios.length} criterios puntuados. Sale Go desde ${formatNumber(data.umbral, "es-ES", { decimales: 1 })}.`}
             </p>
-            <EnlaceIr href="/equipo?tab=organizacion#pesos">Pesos de los criterios</EnlaceIr>
+            <EnlaceIr href="/equipo?tab=metodo#pesos">Pesos de los criterios</EnlaceIr>
           </div>
           {data.discrepa && decidida && esDecision(data.recomendacion) ? (
             <div className="px-4 pb-4 md:px-5">

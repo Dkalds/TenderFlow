@@ -107,6 +107,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.pursuitKeys.miBaja, [21], [null]),
   muestra(k.pursuitKeys.direccion, [21], [null]),
   muestra(k.pursuitKeys.direccionCarga, [21], [null]),
+  muestra(k.pursuitKeys.pulso, [21], [22]),
   muestra(k.pursuitKeys.actividad, [21, null], [21, 7], [22, null]),
   muestra(k.pursuitKeys.kits, [7], [8]),
   muestra(k.pursuitKeys.kit, [7, 21], [7, 22]),
@@ -129,6 +130,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.organizationKeys.plantillaTareas, [1], [2]),
   muestra(k.organizationKeys.nifs, [1], [2]),
   muestra(k.organizationKeys.capabilities, [1], [2]),
+  muestra(k.organizationKeys.alcance, [1], [2]),
   muestra(k.perfilKeys.preview, [1, "{}"], [2, "{}"]),
   // El cuerpo ya lleva la organización.
   muestra(k.perfilKeys.encaje, ['{"organization_id":1}', "ES-1"], ['{"organization_id":2}', "ES-1"], ["{}", "ES-2"]),
@@ -136,6 +138,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.perfilKeys.propuesta, [7], [8]),
   muestra(k.perfilKeys.empresas, ["indra"], ["ibermatica"]),
   muestra(k.feedbackKeys.queue, ["uncertainty"], ["random"]),
+  muestra(k.webhookKeys.deEquipo, [3], [4]),
   muestra(k.webhookKeys.deliveries, [3], [null]),
   muestra(k.adminKeys.solicitudes.vista, ["pendiente"], ["historico"]),
   muestra(k.adminKeys.dlq.estado, ["abiertas"], ["agotadas"]),
@@ -147,6 +150,8 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
   muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
   muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),
+  muestra(k.gobiernoOrgKeys.efectoGoNoGo, [21, "a"], [21, "b"], [22, "a"]),
+  muestra(k.reportScheduleKeys.vistaPrevia, [21], [22]),
   muestra(k.gobiernoOrgKeys.auditoria, [21, "2026-10-01", null], [21, "2026-11-01", null], [22, "2026-10-01", null]),
   muestra(k.reportScheduleKeys.detail, [21], [22]),
 ]);

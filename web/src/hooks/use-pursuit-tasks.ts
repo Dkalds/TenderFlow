@@ -87,6 +87,7 @@ function invalidarTareas(queryClient: ReturnType<typeof useQueryClient>, pursuit
     queryClient.invalidateQueries({ queryKey: pursuitKeys.lists }),
     queryClient.invalidateQueries({ queryKey: pursuitKeys.agenda }),
     queryClient.invalidateQueries({ queryKey: pursuitKeys.direccionCargaTodas }),
+    queryClient.invalidateQueries({ queryKey: pursuitKeys.pulsoTodos }),
   ]);
 }
 

@@ -40,10 +40,15 @@ const rutaAdjudicaciones = (empresaId: number, params: string) =>
   `/api/v1/competitive/empresas/${empresaId}/adjudicaciones?${params}`;
 
 /** Una página de adjudicaciones; `params` ya lleva filtros, orden, `limit` y `offset`. */
-export function useAdjudicacionesEmpresa(empresaId: number, params: string) {
+export function useAdjudicacionesEmpresa(
+  empresaId: number,
+  params: string,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery<CompanyAwardsData>({
     queryKey: competitiveKeys.companyAwards(empresaId, params),
     queryFn: () => fetchWithAuth(rutaAdjudicaciones(empresaId, params)),
+    enabled,
     placeholderData: keepPreviousData,
     // El fallo se dice en la tabla (PanelError), no como «no hay adjudicaciones».
     meta: META_ERROR_EN_LINEA,

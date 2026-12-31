@@ -119,7 +119,7 @@ pero no sustituye a esto.
   aviso «ML scoring degradado a baseline» hasta que se migre. Es el
   comportamiento de siempre ante un artefacto que no casa, no uno nuevo.
 - **Migrar ya no puede hacerse a ciegas.** Antes, con la BD por detrás no
-  escribía nadie; ahora hay pasadas de código viejo de hasta 165 min, y migrar a
+  escribía nadie; ahora hay pasadas de código viejo de hasta 190 min, y migrar a
   mitad de una la deja escribiendo sobre el esquema nuevo (el caso `ahead`). El
   modo `apply` de `migrate.yml` falla si hay una pasada de `scrape-daily`,
   `scrape-bulk`, `operaciones-datos`, `reprocesos`, `ml-scoring` o `pliegos` en curso o en cola. Un grupo

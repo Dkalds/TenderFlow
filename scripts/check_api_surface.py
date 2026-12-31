@@ -451,6 +451,11 @@ NUEVAS: dict[str, str] = {
         "/pursuits/{id}/go-no-go, que puntúa una con los pesos guardados. Ensayar unos pesos "
         "sobre todas las que están por decidir no lo hacía ninguna."
     ),
+    "GET /api/v1/organizations/{organization_id}/report-schedule/vista-previa": (
+        "Se miró GET /organizations/{id}/report-schedule, que dice cuándo sale y a quién, y GET "
+        "/pursuits/metrics, que no separa lo de la semana ni cuenta los plazos por delante. "
+        "Encender un correo sin saber qué va a contar es encenderlo a ciegas."
+    ),
     # ── Biblioteca de documentos de la organización (CU-45) ─────────────────
     "GET /api/v1/organizations/{organization_id}/documentos": (
         "Se miró GET /pursuits/{id}/adjuntos, que cuelga de una oportunidad y muere con "

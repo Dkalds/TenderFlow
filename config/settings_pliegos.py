@@ -91,7 +91,11 @@ class PliegosSettings(BaseSettings):
     # documentos) y en 5 min cabían más de 100.000 fragmentos; a los pliegos en
     # juego les faltaban unos 180.000 vectores.
     PLIEGO_CHUNK_MAX_SECONDS: int = 300
-    PLIEGO_EMBED_MAX_SECONDS: int = 600
+    # 600 → 1200 el 2026-12-31: quedaban unos 204.000 fragmentos en juego sin vector y
+    # entran de 10.000 a 20.000 al día. Con el modelo a 40 por segundo, lo más lento
+    # medido, son 48.000 por noche: de cinco a siete noches; con 600 s, más de diez. Al
+    # ponerse al día la fase acaba antes sola.
+    PLIEGO_EMBED_MAX_SECONDS: int = 1200
     # 30 min desde tender-facts-v6 (2026-09-28): con contexto de ~16k tokens y
     # salida de hasta 8k, cada ficha tarda de 40 a 110 s, y los 10 min de antes
     # solo daban para 6-10 fichas por noche frente a un lote de 25.

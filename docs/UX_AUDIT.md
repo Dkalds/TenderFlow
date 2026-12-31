@@ -179,8 +179,8 @@ código citan estos números.
     dice la distancia a la orilla, y el sol marca lo tuyo que cierra hoy.
 20. **Adónde lleva un clic**: si el perfil que abre queda fuera de la vista, la
     página va hasta él y al cerrarlo el foco vuelve (`useSaltoAlPerfil`). Un enlace
-    a un ajuste de Equipo lleva al panel con su fragmento (`PanelAnclado`:
-    `/equipo?tab=organizacion#nif`), no a la portada del espacio.
+    a un ajuste de Equipo abre su hoja con su fragmento (`equipo/_lib/editores.ts`:
+    `/equipo?tab=organizacion#nif`), no la portada del espacio.
 21. **Marcar presentada** pide siempre confirmación, desde la ficha, el arrastre y
     «Mover a», porque la fase no tiene vuelta atrás.
 
@@ -202,12 +202,6 @@ Corren en el job `frontend` de CI y en local con `npm run lint` y `npm run test`
   entera**: una restricción nueva se añade a la constante, no a un bloque.
 - El test de voz deja fuera a propósito `lib/` y `(publico)`, donde «servidor» es a
   veces el dato exacto que hay que dar.
-
-### Lo que queda
-
-- `equipo/_components/` conserva dos cajas de borde discontinuo en formularios
-  (`anadir-miembro-form.tsx` y `miembros-card.tsx`). La regla 10 solo las prohíbe en
-  los vacíos; queda a criterio del dueño.
 
 ## Un acento, una tinta (2026-12-05)
 

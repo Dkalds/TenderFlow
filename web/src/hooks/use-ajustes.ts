@@ -207,7 +207,7 @@ export function useRevocarClave(organizationId?: number) {
           : `/api/v1/organizations/${organizationId}/api-keys/${keyId}`,
       ),
     onSuccess: () => {
-      toast.success("Clave revocada");
+      toast.success("Clave retirada");
       void queryClient.invalidateQueries({ queryKey: ajustesKeys.claves });
     },
     meta: META_ERROR_EN_LINEA,

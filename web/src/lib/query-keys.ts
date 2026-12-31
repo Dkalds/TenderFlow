@@ -427,6 +427,10 @@ export const pursuitKeys = {
   licitaciones: (organizationId: OrganizacionDeClave) => ["pursuits", "licitaciones", organizationId] as const,
   detail: (id: string) => ["pursuits", "detail", id] as const,
   metrics: ["pursuits", "metrics"] as const,
+  /** Prefijo de `pulso`: lo cambia cualquier escritura en una oferta, sus tareas o su hilo. */
+  pulsoTodos: ["pursuits", "pulso"] as const,
+  /** Lo que se mueve en cada oferta abierta y quién la lleva (`GET /pursuits/pulso`). */
+  pulso: (organizationId: OrganizacionDeClave) => ["pursuits", "pulso", organizationId] as const,
   /**
    * Las mismas métricas con el periodo que elige Oportunidades → Resultados
    * (`period_from`/`period_to` de `GET /pursuits/metrics`).
@@ -670,6 +674,7 @@ export const feedbackKeys = {
 
 export const webhookKeys = {
   all: ["webhooks"] as const,
+  deEquipo: (organizationId: number) => ["webhooks", "organizacion", organizationId] as const,
   eventTypes: ["webhooks", "event-types"] as const,
   deliveries: (webhookId: number | null) => ["webhooks", "deliveries", webhookId] as const,
 };
@@ -695,6 +700,9 @@ export const gobiernoOrgKeys = {
   all: ["gobierno-organizacion"] as const,
   pesosGoNoGo: (organizationId: OrganizacionDeClave) =>
     ["gobierno-organizacion", "pesos-go-no-go", organizationId] as const,
+  /** `ensayo`: los pesos y el corte que se prueban, ya en JSON. */
+  efectoGoNoGo: (organizationId: OrganizacionDeClave, ensayo: string) =>
+    ["gobierno-organizacion", "efecto-go-no-go", organizationId, ensayo] as const,
   auditoria: (organizationId: OrganizacionDeClave, desde: string | null, hasta: string | null) =>
     ["gobierno-organizacion", "auditoria", organizationId, desde, hasta] as const,
 };
@@ -703,4 +711,5 @@ export const gobiernoOrgKeys = {
 export const reportScheduleKeys = {
   all: ["report-schedule"] as const,
   detail: (organizationId: OrganizacionDeClave) => ["report-schedule", organizationId] as const,
+  vistaPrevia: (organizationId: OrganizacionDeClave) => ["report-schedule", organizationId, "vista-previa"] as const,
 };

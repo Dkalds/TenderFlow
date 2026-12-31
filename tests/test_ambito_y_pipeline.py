@@ -154,6 +154,7 @@ class TestValorPonderado:
         pipeline = _valor_ponderado([ofertada, solo_oferta], OrganizationSettings())
         assert pipeline.valor == 54_000.0
         assert (pipeline.con_importe, pipeline.con_oferta, pipeline.sin_importe) == (2, 2, 0)
+        assert pipeline.por_etapa == {"submitted": 90_000.0}
 
     def test_sin_presentar_con_el_plazo_pasado_no_se_puede_ganar(self) -> None:
         """Una identificada vencida de 1 M€ sumaba 100.000 € para siempre."""
@@ -165,6 +166,12 @@ class TestValorPonderado:
         pipeline = _valor_ponderado(rows, OrganizationSettings(), date(2026, 12, 26))
         assert pipeline.valor == 160_000.0
         assert pipeline.plazo_vencido == 1
+        # Con sus probabilidades, el reparto por etapa da la misma cifra.
+        assert pipeline.por_etapa == {"identified": 1_000_000.0, "submitted": 100_000.0}
+        assert pipeline.valor == sum(
+            importe * pipeline.probabilidades[etapa] / 100
+            for etapa, importe in pipeline.por_etapa.items()
+        )
 
     def test_prevision_por_trimestre(self) -> None:
         pipeline = _valor_ponderado(
