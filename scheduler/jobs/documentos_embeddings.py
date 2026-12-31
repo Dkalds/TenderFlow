@@ -48,6 +48,7 @@ modo que una fase lenta no deja sin turno a las que van detrás.
 from __future__ import annotations
 
 import contextvars
+import threading
 import time
 from collections import Counter, deque
 from collections.abc import Callable, Mapping, Sequence
@@ -547,6 +548,11 @@ def _run_facts_phase(
     más repite, por fecha de cierre (``list_relecturas``), y para al gastar medio
     presupuesto del mes.
 
+    Mientras el gasto conste en Redis y no llegue a ese medio mes
+    (``queda_medio_mes``), se leen ``PLIEGO_FACTS_HILOS`` a la vez y el lote suma
+    ``PLIEGO_FACTS_EXTRA`` abiertas. Si no consta, solo ``limit``, de una en una,
+    y ninguna relectura: el tope mensual no frenaría nada.
+
     ``max_seconds`` acota la fase por reloj (``_presupuesto_agotado``): las
     licitaciones que no caben se cuentan en ``aplazados`` y siguen pendientes.
     """
@@ -564,7 +570,7 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
-    from llm.budget import medio_mes_gastado
+    from llm.budget import get_budget_guard, queda_medio_mes
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from services.modelos_llm import modelo_para
     from services.rag.fact_sheet import (
@@ -575,6 +581,8 @@ def _run_facts_phase(
     )
     from services.tech_signal import ingest_llm_technologies
 
+    con_margen = queda_medio_mes()
+    counts["presupuesto_compartido"] = get_budget_guard().compartido()
     repo = TenderFactSheetsRepository()
     if relectura:
         pendientes = repo.list_relecturas(
@@ -586,72 +594,104 @@ def _run_facts_phase(
         counts["casan_regla"] = len(casan_regla)
         pendientes = repo.list_pending_licitaciones(
             extraction_version=pregunta_vigente().version,
-            limit=limit,
+            limit=limit + (settings.PLIEGO_FACTS_EXTRA if con_margen else 0),
             casan_regla=casan_regla,
             reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
+            max_cerradas=limit,
         )
-    del_lote = len(pendientes)
+    cola = deque(pendientes)
+    # Solo se leen con medio presupuesto del mes por delante.
+    condicionadas = set(pendientes if relectura else pendientes[limit:])
     de_partida = modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) if pendientes else None
     sin_respuesta: list[str] = []
+    repetidas: set[str] = set()
+    cerrojo = threading.Lock()  # ``counts`` y las listas de arriba son de todos los hilos
+    cortado = threading.Event()
     inicio = time.monotonic()
-    for posicion, licitacion_id in enumerate(pendientes):
-        if _presupuesto_agotado(inicio, max_seconds) or (relectura and medio_mes_gastado()):
-            counts["aplazados"] = len(pendientes) - posicion
-            log.info(
-                "documentos_facts_budget_exhausted",
-                procesadas=counts["procesadas"],
-                aplazados=counts["aplazados"],
-                max_seconds=max_seconds,
-            )
-            break
-        try:
-            record = extract_fact_sheet(
-                licitacion_id,
-                model=settings.PLIEGO_FACTS_MODEL,
-            )
-        except (LLMAuthError, LLMModelUnavailableError, SinSegundoLectorError) as exc:
-            # Del run #50 (2026-08-31) al #60 (2026-09-10) cada licitación del
-            # lote repitió el mismo 401 y quedó con su ficha en `failed`, que la
-            # manda al final de la cola de pendientes; el run #72 (2026-09-22)
-            # hizo lo mismo con un modelo retirado. Cortando aquí solo paga una.
-            counts["error"] += 1
-            auth = isinstance(exc, LLMAuthError)
-            counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
-            log.error(
-                f"documentos_facts_{'auth_rejected' if auth else 'model_unavailable'}",
-                licitacion_id=licitacion_id,
-                pendientes_sin_procesar=len(pendientes) - posicion,
-                error=str(exc),
-            )
-            break
-        except Exception as exc:
-            counts["error"] += 1
-            _contar_error("facts")
-            log.warning(
-                "documentos_facts_failed",
-                licitacion_id=licitacion_id,
-                error=str(exc),
-                exc_info=True,
-            )
-            # Las que gastaron las respuestas vacías hasta el relevo son las de
-            # más demanda: se repiten una vez, al final, con el modelo que sirve.
-            if isinstance(exc, RespuestaVaciaError) and posicion < del_lote:
-                sin_respuesta.append(licitacion_id)
-                if modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) != de_partida:
-                    pendientes.extend(sin_respuesta)
-                    sin_respuesta.clear()
-            continue
-        counts["procesadas"] += 1
-        try:
-            ingest_llm_technologies(record)
-        except Exception as exc:
-            _contar_error("facts_tecnologias")
-            log.warning(
-                "documentos_facts_tech_ingest_failed",
-                licitacion_id=licitacion_id,
-                error=str(exc),
-                exc_info=True,
-            )
+
+    def _leer_cola() -> None:
+        while cola and not cortado.is_set() and not _presupuesto_agotado(inicio, max_seconds):
+            try:
+                licitacion_id = cola.popleft()
+            except IndexError:  # otro hilo se llevó la última
+                return
+            if licitacion_id in condicionadas and not queda_medio_mes():
+                cola.appendleft(licitacion_id)
+                return
+            try:
+                record = extract_fact_sheet(
+                    licitacion_id,
+                    model=settings.PLIEGO_FACTS_MODEL,
+                )
+            except (LLMAuthError, LLMModelUnavailableError, SinSegundoLectorError) as exc:
+                # Del run #50 (2026-08-31) al #60 (2026-09-10) cada licitación del
+                # lote repitió el mismo 401 y quedó con su ficha en `failed`, que la
+                # manda al final de la cola de pendientes; el run #72 (2026-09-22)
+                # hizo lo mismo con un modelo retirado. Cortando aquí solo pagan las
+                # que ya estaban en marcha.
+                cortado.set()
+                auth = isinstance(exc, LLMAuthError)
+                with cerrojo:
+                    counts["error"] += 1
+                    counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
+                log.error(
+                    f"documentos_facts_{'auth_rejected' if auth else 'model_unavailable'}",
+                    licitacion_id=licitacion_id,
+                    pendientes_sin_procesar=len(cola),
+                    error=str(exc),
+                )
+                return
+            except Exception as exc:
+                _contar_error("facts")
+                log.warning(
+                    "documentos_facts_failed",
+                    licitacion_id=licitacion_id,
+                    error=str(exc),
+                    exc_info=True,
+                )
+                # Las que gastaron las respuestas vacías hasta el relevo son las de
+                # más demanda: se repiten una vez, al final, con el modelo que sirve.
+                vacia = isinstance(exc, RespuestaVaciaError)
+                relevado = (
+                    vacia and modelo_para("fichas", settings.PLIEGO_FACTS_MODEL) != de_partida
+                )
+                with cerrojo:
+                    counts["error"] += 1
+                    if vacia and licitacion_id not in repetidas:
+                        repetidas.add(licitacion_id)
+                        sin_respuesta.append(licitacion_id)
+                    if relevado:
+                        cola.extend(sin_respuesta)
+                        sin_respuesta.clear()
+                continue
+            with cerrojo:
+                counts["procesadas"] += 1
+            try:
+                ingest_llm_technologies(record)
+            except Exception as exc:
+                _contar_error("facts_tecnologias")
+                log.warning(
+                    "documentos_facts_tech_ingest_failed",
+                    licitacion_id=licitacion_id,
+                    error=str(exc),
+                    exc_info=True,
+                )
+
+    hilos = max(1, settings.PLIEGO_FACTS_HILOS) if con_margen else 1
+    with ThreadPoolExecutor(max_workers=hilos, thread_name_prefix="facts") as pool:
+        # Con el contexto del job: sin él los logs de cada hilo perderían su run.
+        tandas = [pool.submit(contextvars.copy_context().run, _leer_cola) for _ in range(hilos)]
+        for tanda in tandas:
+            tanda.result()
+
+    if cola and not cortado.is_set():
+        counts["aplazados"] = len(cola)
+        log.info(
+            "documentos_facts_budget_exhausted",
+            procesadas=counts["procesadas"],
+            aplazados=counts["aplazados"],
+            max_seconds=max_seconds,
+        )
     return counts
 
 
@@ -1028,6 +1068,25 @@ def _alertar_fichas_fallidas(facts: Mapping[str, object]) -> None:
     )
 
 
+def _alertar_presupuesto_sin_redis() -> None:
+    """Avisa, una vez por semana, de que el tope de gasto de IA no acumula entre noches.
+
+    Del 22 al 29 de diciembre de 2026, al menos, el secret ``REDIS_URL`` llevaba a
+    ``localhost`` y solo lo decía un warning del log, con el run en verde.
+    """
+    from observability.alerts import notify
+
+    notify(
+        "warn",
+        "Pliegos: el gasto de IA no llega a Redis",
+        "El presupuesto del mes empieza de cero en cada pasada, así que hoy solo se ha "
+        "leído el lote mínimo de fichas y ninguna relectura. Revisa los secrets REDIS_URL "
+        "y REDIS_PASSWORD de GitHub Actions: tienen que ser los mismos que usa la API.",
+        dedup_key="pliegos:presupuesto_sin_redis",
+        cooldown_s=7 * 86400,
+    )
+
+
 def run_cli() -> int:
     """Corre el job y falla si el lote entero de fetch o de fichas se cayó.
 
@@ -1073,6 +1132,8 @@ def run_cli() -> int:
     if facts_failed_systemically(facts):
         _alertar_fichas_fallidas(facts)
         fallo = True
+    if facts.get("presupuesto_compartido") is False:
+        _alertar_presupuesto_sin_redis()
 
     return 1 if fallo else 0
 
