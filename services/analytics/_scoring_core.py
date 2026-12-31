@@ -85,6 +85,10 @@ class ScoringProfile:
     cpvs: list[str] | None = None
     importe_min: float | None = None
     importe_max: float | None = None
+    # Los dos siguientes no puntúan: deciden si una licitación es para ti
+    # (``services.analytics.para_ti``).
+    ccaa: list[str] | None = None
+    excluidas: list[str] | None = None
 
 
 @dataclass(frozen=True)

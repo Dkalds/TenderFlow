@@ -71,6 +71,7 @@ from services.analytics._scoring_models import (
     _oportunidades,
 )
 from services.analytics.affinity import resolve_portfolio, score_affinity_batch
+from services.analytics.para_ti import clasificar, sin_excluidas
 from services.analytics.scoring_signals import (
     ImportePercentiles,
     MargenStats,
@@ -489,6 +490,8 @@ def _perfil_guardado(
             cpvs=raw_profile.get("cpvs"),
             importe_min=raw_profile.get("importe_min"),
             importe_max=raw_profile.get("importe_max"),
+            ccaa=raw_profile.get("ccaa"),
+            excluidas=raw_profile.get("excluidas"),
         ),
         "ok",
     )
@@ -703,6 +706,16 @@ def get_scoring(
     profile_status = "ok"
     if user_id is not None:
         profile, profile_status = _perfil_guardado(organization_id, user_id)
+
+    # Lo que la persona no quiere ver sale antes de ordenar, como los descartes.
+    # Ni en modo ids (manda el listado) ni en «de mis alertas»: ahí ya se avisó.
+    if not filters.ids and not filters.de_mis_alertas:
+        df = sin_excluidas(df, profile)
+    if filters.para_ti and not filters.ids:
+        df = df[clasificar(df, profile or ScoringProfile()).para_ti]
+    if df.empty:
+        log.info("analytics_scoring_done", total=0)
+        return ScoringResult(reglas_activas=reglas_activas)
 
     # Construir contexto inmutable (P10/P90 del universo vivo vía SQL cacheado
     # + señales + settings/perfil). Los percentiles se calculan en Postgres

@@ -42,6 +42,9 @@ class ScoringFilters(BaseModel):
     # cualquier estado, ANTES de ordenar y cortar. Se ignora sin organización y
     # en modo ids.
     exclude_con_oportunidad: bool = False
+    # Solo lo que encaja con el perfil (`services.analytics.para_ti`). Sin
+    # palabras ni CPV en el perfil no encaja ninguna. Se ignora en modo ids.
+    para_ti: bool = False
 
 
 class ScoredOpportunity(BaseModel):

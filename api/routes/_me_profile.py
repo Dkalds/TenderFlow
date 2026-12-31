@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
@@ -45,12 +45,29 @@ class UserProfileBody(BaseModel):
     # NULL. La similitud por CPV de la afinidad (1.0 exacto / 0.8 si cae dentro
     # de lo que cubre el código) nunca llegó a activarse en producción.
     cpvs: list[str] | None = None
+    ccaa: list[Annotated[str, Field(max_length=80)]] | None = Field(
+        default=None, max_length=25, description="Dónde trabajas. Vacío: toda España"
+    )
+    excluidas: list[str] | None = Field(
+        default=None, description="Lo que lleva una de estas palabras no llega al Radar"
+    )
     importe_min: float | None = None
     importe_max: float | None = None
     organization_id: int | None = None
     visibility: Literal["private", "organization"] = "private"
 
-    @field_validator("afinidad_keywords")
+    def perfil(self) -> ScoringProfile:
+        return ScoringProfile(
+            weights=self.weights,
+            afinidad_keywords=self.afinidad_keywords,
+            cpvs=self.cpvs,
+            importe_min=self.importe_min,
+            importe_max=self.importe_max,
+            ccaa=self.ccaa,
+            excluidas=self.excluidas,
+        )
+
+    @field_validator("afinidad_keywords", "excluidas")
     @classmethod
     def _acotar_keywords(cls, value: list[str] | None) -> list[str] | None:
         """Tope de la lista y de cada keyword (``services.analytics.affinity``).
@@ -131,6 +148,8 @@ async def put_profile(
             "weights": body.weights,
             "afinidad_keywords": body.afinidad_keywords,
             "cpvs": body.cpvs,
+            "ccaa": body.ccaa,
+            "excluidas": body.excluidas,
             "importe_min": body.importe_min,
             "importe_max": body.importe_max,
         },
@@ -190,13 +209,7 @@ async def preview_profile(
 
     def _calcular() -> ScoringPreview:
         return previsualizar_scoring(
-            ScoringProfile(
-                weights=body.weights,
-                afinidad_keywords=body.afinidad_keywords,
-                cpvs=body.cpvs,
-                importe_min=body.importe_min,
-                importe_max=body.importe_max,
-            ),
+            body.perfil(),
             organization_id=organization_id,
             user_id=user_id,
             limit=limit,

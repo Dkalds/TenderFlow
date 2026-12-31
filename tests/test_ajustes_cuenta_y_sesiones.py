@@ -64,12 +64,34 @@ def test_cambiar_el_nombre(client):
     assert cambiada.json() == {
         "email": "mi-nombre@example.com",
         "display_name": "Ana Pérez",
+        "cargo": None,
         "has_password": True,
         "oauth_provider": None,
     }
     assert sesion.get("/me/account").json()["display_name"] == "Ana Pérez"
     for malo in ("   ", "x" * 101):
         assert sesion.patch("/me/account", json={"display_name": malo}).status_code == 422
+
+
+def test_el_cargo_se_ve_en_el_equipo_y_cambiar_el_nombre_no_lo_toca(client):
+    sesion = abrir_sesion("mi-cargo@example.com", client)
+
+    puesto = sesion.patch(
+        "/me/account", json={"display_name": "Ana", "cargo": "  Responsable de  preventa "}
+    )
+    assert puesto.json()["cargo"] == "Responsable de preventa"
+    organizacion = sesion.get("/organizations").json()[0]["id"]
+    (miembro,) = sesion.get(f"/organizations/{organizacion}/members").json()
+    assert miembro["cargo"] == "Responsable de preventa"
+
+    # Un cliente que no conoce el campo no lo borra; mandarlo vacío, sí.
+    assert sesion.patch("/me/account", json={"display_name": "Eva"}).json()["cargo"] == (
+        "Responsable de preventa"
+    )
+    quitado = sesion.patch("/me/account", json={"display_name": "Eva", "cargo": " "})
+    assert quitado.json()["cargo"] is None
+    largo = {"display_name": "Eva", "cargo": "x" * 101}
+    assert sesion.patch("/me/account", json=largo).status_code == 422
 
 
 def _conectar_cliente(user_id: int, familia: str, nombre: str) -> str:

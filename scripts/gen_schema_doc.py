@@ -165,6 +165,7 @@ _FAMILIAS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "radar_dismissals",
             "notification_reads",
             "user_notifications",
+            "user_notification_settings",
             "pending_digests",
         ),
         ("watchlist_", "webhook"),

@@ -35,7 +35,7 @@ _IDENT = "(user_id = %s OR (user_key = %s AND (user_id IS NULL OR %s::int IS NUL
 _PROFILE_COLS = (
     "SELECT user_key, weights_json, afinidad_keywords_json, "
     "cpvs_json, ccaa_json, importe_min, importe_max, updated_at, "
-    "organization_id, visibility, user_id FROM user_profiles "
+    "organization_id, visibility, user_id, excluidas_json FROM user_profiles "
 )
 
 
@@ -88,11 +88,18 @@ def _row_to_profile(row: Any) -> dict[str, Any] | None:
         "organization_id",
         "visibility",
         "user_id",
+        "excluidas_json",
     ]
     raw = dict(zip(cols, row, strict=False))
     # Deserializar JSON columns
     result: dict[str, Any] = {"user_key": raw["user_key"], "updated_at": raw["updated_at"]}
-    for json_col in ("weights_json", "afinidad_keywords_json", "cpvs_json", "ccaa_json"):
+    for json_col in (
+        "weights_json",
+        "afinidad_keywords_json",
+        "cpvs_json",
+        "ccaa_json",
+        "excluidas_json",
+    ):
         key = json_col.replace("_json", "")
         try:
             result[key] = json.loads(raw[json_col]) if raw[json_col] else None
@@ -125,6 +132,7 @@ def upsert_user_profile(
     afinidad = profile.get("afinidad_keywords")
     cpvs = profile.get("cpvs")
     ccaas = profile.get("ccaa")
+    excluidas = profile.get("excluidas")
     importe_min = profile.get("importe_min")
     importe_max = profile.get("importe_max")
     valores = (
@@ -132,6 +140,7 @@ def upsert_user_profile(
         json.dumps(afinidad) if afinidad is not None else None,
         json.dumps(cpvs) if cpvs is not None else None,
         json.dumps(ccaas) if ccaas is not None else None,
+        json.dumps(excluidas) if excluidas is not None else None,
         importe_min,
         importe_max,
         now_utc_iso(),
@@ -142,14 +151,15 @@ def upsert_user_profile(
     with connect() as c:
         c.execute(
             "INSERT INTO user_profiles "
-            "(weights_json, afinidad_keywords_json, cpvs_json, ccaa_json, "
+            "(weights_json, afinidad_keywords_json, cpvs_json, ccaa_json, excluidas_json, "
             " importe_min, importe_max, updated_at, organization_id, visibility, user_id) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "ON CONFLICT(user_id, organization_id) DO UPDATE SET "
             "weights_json = excluded.weights_json, "
             "afinidad_keywords_json = excluded.afinidad_keywords_json, "
             "cpvs_json = excluded.cpvs_json, "
             "ccaa_json = excluded.ccaa_json, "
+            "excluidas_json = excluded.excluidas_json, "
             "importe_min = excluded.importe_min, "
             "importe_max = excluded.importe_max, "
             "updated_at = excluded.updated_at, "

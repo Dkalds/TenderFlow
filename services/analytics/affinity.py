@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import infer_dtype
 
+from config.keywords import patron_de_keywords
 from observability.logging import get_logger
 from shared.dto import OrganizationCapabilities
 
@@ -231,15 +232,11 @@ def _keyword_pattern(keywords: tuple[str, ...]) -> re.Pattern[str] | None:
     El fallback comparaba con ``in``: "sap" daba positivo dentro de
     "pasaporte" y "erp" dentro de "superposición", así que la afinidad —cuyo
     peso por defecto es 15— premiaba coincidencias que no existen. Es el mismo
-    patrón que ya usa ``scraper/filters.py`` para decidir qué entra a la BD.
+    patrón con el que ``scraper/filters.py`` decide qué entra a la BD y
+    ``para_ti`` qué encaja: sin tildes, con plurales y con palabras como «C++».
     """
     limpias = [kw.strip() for kw in keywords if kw.strip()]
-    if not limpias:
-        return None
-    return re.compile(
-        r"\b(" + "|".join(re.escape(kw) for kw in limpias) + r")\b",
-        flags=re.IGNORECASE,
-    )
+    return patron_de_keywords(limpias) if limpias else None
 
 
 def _fallback_score(

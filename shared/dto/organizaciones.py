@@ -38,6 +38,7 @@ class OrganizationMembershipOut(BaseModel):
     created_at: PgDateTime
     updated_at: PgDateTime
     display_name: str | None = None
+    cargo: str | None = None
     email: str | None = None
 
 

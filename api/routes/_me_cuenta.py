@@ -18,7 +18,7 @@ from api.routes.dual_auth import id_del_actor, require_any_auth, require_recent_
 from config.settings import mcp_cliente_url
 from db.audit import log_event
 from db.mcp_oauth import listar_sesiones_usuario, revocar_familia_de_usuario
-from db.users import get_user_by_id, set_display_name
+from db.users import get_user_by_id, set_cargo, set_display_name
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
 from shared.audit_events import AUTH_MCP_CLIENT_REVOKED, ORG_MCP_CLIENT_DISCONNECTED
@@ -34,6 +34,7 @@ class MyAccountOut(BaseModel):
 
     email: str | None = None
     display_name: str | None = None
+    cargo: str | None = Field(default=None, description="El que ve su equipo")
     has_password: bool = Field(description="Si puede entrar con correo y contraseña")
     oauth_provider: str | None = Field(
         default=None, description="Proveedor vinculado (`google`, `microsoft`); `null` si ninguno"
@@ -44,6 +45,11 @@ class MyAccountUpdate(BaseModel):
     """Lo editable de la cuenta. El correo no: es con lo que se entra."""
 
     display_name: SafeStr = Field(max_length=100)
+    cargo: SafeStr | None = Field(
+        default=None,
+        max_length=100,
+        description="Vacío lo quita. Si no viaja, se queda como estaba",
+    )
 
     @field_validator("display_name")
     @classmethod
@@ -52,6 +58,11 @@ class MyAccountUpdate(BaseModel):
         if not limpio:
             raise ValueError("El nombre no puede quedar vacío.")
         return limpio
+
+    @field_validator("cargo")
+    @classmethod
+    def _cargo_limpio(cls, valor: str | None) -> str | None:
+        return " ".join((valor or "").split()) or None
 
 
 class McpClientOut(BaseModel):
@@ -100,6 +111,7 @@ def _leer_cuenta(user_id: int) -> MyAccountOut:
     return MyAccountOut(
         email=fila["email"],
         display_name=fila["display_name"],
+        cargo=fila["cargo"],
         has_password=bool(fila["password_hash"]),
         oauth_provider=fila["oauth_provider"],
     )
@@ -117,20 +129,22 @@ async def get_my_account(ctx: Principal = Depends(require_any_auth)) -> MyAccoun
 
 @router.patch(
     "/me/account",
-    summary="Cambiar mi nombre",
+    summary="Cambiar mi nombre y mi cargo",
     responses={404: {"description": "La cuenta no existe o está dada de baja"}},
 )
 async def update_my_account(
     body: MyAccountUpdate,
     ctx: Principal = Depends(require_any_auth),
 ) -> MyAccountOut:
-    """Cambia el nombre con el que el equipo ve a la persona.
+    """Cambia el nombre y el cargo con los que el equipo ve a la persona.
 
     Entrar después con Google o Microsoft no lo pisa: el proveedor solo rellena
     el nombre de una cuenta que no lo tiene.
     """
     user_id = int(ctx["user_id"])
     await run_db(set_display_name, user_id, body.display_name)
+    if "cargo" in body.model_fields_set:
+        await run_db(set_cargo, user_id, body.cargo)
     return await run_db(_leer_cuenta, user_id)
 
 

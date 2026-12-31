@@ -546,6 +546,8 @@ class UserProfileOut(BaseModel):
     weights: dict[str, int] | None = None
     afinidad_keywords: list[str] | None = None
     cpvs: list[str] | None = None
+    ccaa: list[str] | None = None
+    excluidas: list[str] | None = None
     importe_min: float | None = None
     importe_max: float | None = None
     updated_at: str | None = None
@@ -576,6 +578,8 @@ async def get_profile(
         weights=raw.get("weights"),
         afinidad_keywords=raw.get("afinidad_keywords"),
         cpvs=raw.get("cpvs"),
+        ccaa=raw.get("ccaa"),
+        excluidas=raw.get("excluidas"),
         importe_min=raw.get("importe_min"),
         importe_max=raw.get("importe_max"),
         updated_at=raw.get("updated_at"),
