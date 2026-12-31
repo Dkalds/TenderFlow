@@ -27,3 +27,6 @@ implementación ya ejecutado se borra; queda en el historial de git.
 
 - [superpowers/specs/2026-10-15-mcp-interno-design.md](../superpowers/specs/2026-10-15-mcp-interno-design.md) —
   diseño del MCP interno.
+- [superpowers/specs/2026-12-31-consola-administrador-design.md](../superpowers/specs/2026-12-31-consola-administrador-design.md) —
+  la consola del administrador: qué está roto, si ha entrado el dato y cómo van los
+  clientes, sin salir de `/ops`.

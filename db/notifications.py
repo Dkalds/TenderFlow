@@ -31,7 +31,7 @@ from collections.abc import Sequence
 from typing import Any, Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import instante_plazo_sql, instante_sql
 
 #: Predicado de identidad dual. Parámetros: ``(user_id, user_key, user_id)``;
@@ -426,6 +426,34 @@ def _ambito(user_id: int, organization_id: int | None) -> tuple[str, tuple[int, 
     if organization_id is None:
         return "", (user_id, user_id)
     return " AND n.organization_id = %s", (user_id, user_id, organization_id)
+
+
+class AvisoDeRegla(TypedDict):
+    """El aviso de la campana que una regla dejó sobre un expediente."""
+
+    cuando: str
+    rule_id: int | None
+
+
+def ultimo_aviso(user_id: int) -> str | None:
+    """Cuándo le entró a esa persona lo último que tiene en la campana."""
+    with connect_read() as c:
+        fila = c.execute(
+            f"SELECT MAX(created_at) FROM user_notifications WHERE {_IDENT_ID}", (user_id, user_id)
+        ).fetchone()
+    return fila[0] if fila else None
+
+
+def aviso_de_regla(user_id: int, licitacion_id: str) -> AvisoDeRegla | None:
+    """El aviso por regla de ese expediente. Hay uno por persona, casen las reglas que casen."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT created_at AS cuando, rule_id FROM user_notifications "
+            f"WHERE {_IDENT_ID} AND licitacion_id = %s AND type = 'rule_match' "
+            "ORDER BY created_at LIMIT 1",
+            (user_id, user_id, licitacion_id),
+        )
+        return next(iter(typed_rows(AvisoDeRegla, rows_to_dicts(cur))), None)
 
 
 class PaginaAlertas(TypedDict):

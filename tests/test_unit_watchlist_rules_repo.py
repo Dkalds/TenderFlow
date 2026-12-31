@@ -56,6 +56,21 @@ def test_una_regla_compartida_no_se_lista_como_privada() -> None:
     assert privada.equipo is None
 
 
+def test_dos_reglas_que_solo_difieren_en_una_lista_no_comparten_resultados() -> None:
+    """Con la misma huella, la segunda enseñaba los expedientes de la primera."""
+    regla, clave = watchlist_rules.WatchlistRule, watchlist_rules.clave_predicado_regla
+    for lista in (
+        "cpvs",
+        "ccaas",
+        "provincias",
+        "tecnologias",
+        "excluir_cpvs",
+        "excluir_organos",
+    ):
+        assert clave(regla(**{lista: ["a", "b"]})) != clave(regla(**{lista: ["a", "c"]})), lista
+    assert clave(regla(cpv="72")) == clave(regla(cpvs=["72"]))
+
+
 def test_el_feed_agenda_y_job_no_comparten_perfil_entre_ambitos() -> None:
     filas = [_fila(v, banda_min="Tibia", user_id=3) for v in ("private", "organization")]
     with patch.object(watchlist_rules, "filas_de_reglas", return_value=filas):

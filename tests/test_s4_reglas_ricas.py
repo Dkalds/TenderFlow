@@ -17,14 +17,15 @@ from db.database import connect, connect_read
 from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
-    _llegada_tardia,
     clausulas_criterios,
     count_matches,
     count_matches_bounded,
     create_rule,
     detalle_con_total,
+    exclusiones,
     list_matches,
     list_rules,
+    llegada_tardia,
     matches_since,
     serie_semanal,
     update_rule,
@@ -173,7 +174,31 @@ def test_una_exclusion_quita_lo_suyo_y_conserva_lo_que_no_trae_el_dato(
 )
 def test_llegada_tardia(llegada: str | None, cierre: str | None, tardia: bool | None) -> None:
     """Lo que no se puede saber da ``None``: ni culpa a la ingesta ni la exime."""
-    assert _llegada_tardia({"primera_extraccion": llegada, "fecha_limite": cierre}) is tardia
+    assert llegada_tardia({"primera_extraccion": llegada, "fecha_limite": cierre}) is tardia
+
+
+@pytest.mark.parametrize(
+    ("criterios", "motivos"),
+    [
+        ({"ccaas": ["Galicia", "Madrid"]}, []),
+        ({"ccaas": ["Galicia", "Asturias"]}, ["Comunidad: Galicia, Asturias"]),
+        ({"ccaa": "Galicia", "ccaas": ["Madrid"]}, []),
+        ({"cpvs": ["301", "48"]}, ["CPV: 301, 48"]),
+        ({"tecnologias": ["ORACLE", "SAP"]}, []),
+        ({"provincias": ["Lugo", "Ourense"]}, ["Provincia: Lugo, Ourense"]),
+        ({"excluir_cpvs": ["72"]}, ["CPV excluidos: 72"]),
+        (
+            {"excluir_organos": ["Ayuntamiento de Alcañiz"]},
+            ["Órganos excluidos: Ayuntamiento de Alcañiz"],
+        ),
+    ],
+)
+def test_las_exclusiones_miran_las_listas_de_la_regla(
+    criterios: dict[str, Any], motivos: list[str]
+) -> None:
+    """Una regla de varias comunidades salía como si no filtrara por ninguna."""
+    [(_, resultado)] = exclusiones(WatchlistRule(**criterios), [_MADRID]).values()
+    assert resultado == motivos
 
 
 def test_el_cierre_intradia_se_aplica_antes_de_contar_listar_o_avisar() -> None:

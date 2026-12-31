@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Usuarios de la instancia: cómo entran, rol, estado y último acceso, con las
- * decisiones que se pueden tomar sobre cada uno —el rol de administrador, el
- * acceso y, sobre una cuenta ya desactivada, borrar sus datos personales.
+ * Usuarios de la instancia: cómo entran, rol, estado y último uso, con su ficha
+ * y las decisiones que se pueden tomar sobre cada uno —el rol de administrador,
+ * el acceso y, sobre una cuenta ya desactivada, borrar sus datos personales.
  *
  * Todas piden confirmación en la propia fila. Dar el rol de administrador se
  * ejecutaba al primer clic; es la acción con más alcance de la pantalla y era
@@ -11,7 +11,7 @@
  * cuenta ya está desactivada —dos decisiones separadas— y su confirmación dice
  * qué se pierde.
  *
- * Tu propia fila no ofrece ninguna: la API rechaza que alguien se quite el rol
+ * Tu propia fila solo abre la ficha: la API rechaza que alguien se quite el rol
  * o se desactive a sí mismo, y un botón que siempre responde con un error no es
  * una opción, es una trampa. Una cuenta anonimizada tampoco: no queda correo ni
  * contraseña con los que volver a entrar.
@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { LIMITE_USUARIOS, useAdminUsers, type UserRow } from "../../_hooks/use-admin-users";
+import { FichaUsuario } from "../clientes/ficha-usuario";
 
 type Accion = "rol" | "acceso" | "anonimizar" | "correo";
 
@@ -61,6 +62,7 @@ export function UsuariosCard() {
   // Una sola confirmación armada en toda la tabla.
   const [confirmando, setConfirmando] = useState<{ id: number; accion: Accion } | null>(null);
   const [busqueda, setBusqueda] = useState("");
+  const [ficha, setFicha] = useState<number | null>(null);
   const ocupado = toggleAdmin.isPending || cambiarAcceso.isPending;
   const miId = user?.user_id;
 
@@ -149,7 +151,7 @@ export function UsuariosCard() {
       },
       {
         accessorKey: "last_login",
-        header: "Último acceso",
+        header: "Último uso",
         cell: ({ getValue }) => <Fecha valor={getValue<string | null>()} />,
       },
       {
@@ -157,10 +159,6 @@ export function UsuariosCard() {
         header: () => <span className="sr-only">Acciones</span>,
         cell: ({ row }) => {
           const usuario = row.original;
-          if (usuario.anonimizada) return null;
-          if (usuario.id === miId) {
-            return <div className="text-tf-meta text-muted-foreground text-right">Tu cuenta</div>;
-          }
           const armada = confirmando?.id === usuario.id ? confirmando.accion : null;
           if (armada) {
             const que = verbo(armada, usuario).toLowerCase();
@@ -186,9 +184,19 @@ export function UsuariosCard() {
               </div>
             );
           }
+          const mia = usuario.id === miId;
           return (
             <div className="flex items-center justify-end gap-1">
-              {accionesDe(usuario).map((accion) => (
+              {mia && <span className="text-tf-meta text-muted-foreground">Tu cuenta</span>}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Ver ficha de ${usuario.email || `la cuenta anonimizada #${usuario.id}`}`}
+                onClick={() => setFicha(usuario.id)}
+              >
+                Ver ficha
+              </Button>
+              {(mia || usuario.anonimizada ? [] : accionesDe(usuario)).map((accion) => (
                 <Button
                   key={accion}
                   variant="ghost"
@@ -210,7 +218,7 @@ export function UsuariosCard() {
 
   return (
     <Panel>
-      <PanelTitle as="h2" title="Usuarios" hint="Cómo entra, rol, estado y último acceso de cada persona" />
+      <PanelTitle as="h2" title="Usuarios" hint="Cómo entra, rol, estado y último uso de cada persona" />
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -252,6 +260,7 @@ export function UsuariosCard() {
           </p>
         </>
       )}
+      <FichaUsuario userId={ficha} onClose={() => setFicha(null)} />
     </Panel>
   );
 }

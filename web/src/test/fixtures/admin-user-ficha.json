@@ -1,0 +1,45 @@
+{
+  "id": 2,
+  "email": "ana@tf.es",
+  "display_name": "Ana",
+  "is_admin": false,
+  "deactivated_at": null,
+  "ultimo_uso": "2026-12-30T09:15:00+00:00",
+  "created_at": "2026-02-03T09:00:00+00:00",
+  "oauth_provider": "google",
+  "correo_suspendido": null,
+  "ficha": {
+    "entrada": {
+      "puede_entrar": false,
+      "motivos": [
+        {
+          "codigo": "sin_acceso",
+          "texto": "Su correo no tiene acceso concedido. Se concede desde su petición, en «Solicitudes de acceso»."
+        }
+      ]
+    },
+    "intentos_fallidos": [{ "cuando": "2026-12-30T18:00:00+00:00", "texto": "Sin acceso concedido (con Google)" }],
+    "verificacion_dos_pasos": true,
+    "sesiones_abiertas": 1,
+    "ultimo_uso_de_sesion": "2026-12-30T09:15:00+00:00",
+    "conexiones_mcp": 0,
+    "organizaciones": [
+      { "id": 5, "nombre": "Ana", "personal": true, "rol": "owner", "tiene_tecnologias": true, "tiene_cpv": false },
+      {
+        "id": 9,
+        "nombre": "Preventa",
+        "personal": false,
+        "rol": "member",
+        "tiene_tecnologias": false,
+        "tiene_cpv": true
+      }
+    ],
+    "reglas_activas": 3,
+    "reglas_en_pausa": 1,
+    "oportunidades": { "submitted": 1, "identified": 2 },
+    "ultimo_aviso_en_campana": "2026-12-29T07:00:00+00:00",
+    "ultimos_correos": [{ "cuando": "2026-12-28T10:00:00+00:00", "texto": "Te han asignado una oportunidad" }],
+    "resumenes": [{ "dia": "2026-12-29", "frecuencia": "daily", "expedientes": 12, "pendientes": 3 }],
+    "avisos_pendientes": 3
+  }
+}
