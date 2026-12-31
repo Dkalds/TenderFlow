@@ -80,10 +80,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       // las pantallas miden `h-full`. `relative`, como toda caja con scroll del
       // dashboard: un absoluto sin ancestro posicionado —un `sr-only`— tomaría
       // el viewport como bloque contenedor, `main` no lo recortaría y alargaría
-      // el documento. En el Resumen, el `scroll-pt` es de la barra que flota
-      // encima y el `scroll-pb` de la ficha, que en una pantalla estrecha se
-      // pega abajo: sin ellos, lo enfocado con el teclado quedaría debajo.
-      className="relative min-h-0 flex-1 overflow-auto md:has-[[data-carta]]:scroll-pt-16 [@media(min-height:40rem)]:has-[[data-ficha-pegada]]:scroll-pb-80"
+      // el documento.
+      className="scroll-del-mapa relative min-h-0 flex-1 overflow-auto"
     >
       {/* Primero de todo: es el centinela que decide si el cromo de arriba
           dibuja su borde. Tiene que ser el primer hijo del contenedor con

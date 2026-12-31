@@ -11,17 +11,6 @@ import { cn } from "@/lib/utils";
  */
 const CABECERA = "@container/barra flex h-[52px] flex-none items-center gap-2 bg-background max-md:h-12";
 
-/** En el Resumen la barra es del mapa: lleva los colores del marco. */
-const DEL_MAPA =
-  "dark bg-background text-foreground [--background:var(--rail)] [--ring:var(--sol)] md:[&_[data-slot=ambito-desplazable]]:pl-7";
-
-/**
- * Y desde `md` flota sobre él. Solo mientras el mapa existe (`data-carta`): si la
- * pantalla falla, el aviso de error no queda debajo.
- */
-const FLOTA =
-  "md:[body:has([data-carta])_&]:absolute md:[body:has([data-carta])_&]:inset-x-0 md:[body:has([data-carta])_&]:top-0 md:[body:has([data-carta])_&]:bg-transparent";
-
 /** La caja de la barra de ámbito: su fila, lo que cuelga de ella y el borde con lo que se desplaza. */
 export function MarcoAmbito({
   delMapa,
@@ -43,14 +32,10 @@ export function MarcoAmbito({
   // desplazado por debajo de la barra.
   const scrolled = useScrollEdgeState();
   return (
-    <div className={cn("relative z-30 flex-none", delMapa && DEL_MAPA, flota && FLOTA)}>
+    <div className={cn("relative z-30 flex-none", delMapa && "barra-del-mapa dark", flota && "flota-en-mapa")}>
       <header
         data-slot="barra-ambito"
-        className={cn(
-          CABECERA,
-          soloDesdeMd && "max-md:hidden",
-          flota && !scrolled && "md:[body:has([data-carta])_&]:bg-transparent",
-        )}
+        className={cn(CABECERA, soloDesdeMd && "max-md:hidden", flota && !scrolled && "transparente-en-mapa")}
       >
         {children}
       </header>

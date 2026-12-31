@@ -385,17 +385,18 @@ describe("ScopeBar — en el Resumen", () => {
 
   it("solo flota mientras el mapa existe: si la pantalla falla, el aviso no queda debajo", () => {
     const { container } = montar({ ruta: "/resumen" });
-    expect(container.firstElementChild).toHaveClass("relative", "md:[body:has([data-carta])_&]:absolute");
-    expect(container.querySelector("header")).toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+    // La condición (`data-carta`) está en las dos utilidades de `globals.css`.
+    expect(container.firstElementChild).toHaveClass("relative", "flota-en-mapa");
+    expect(container.querySelector("header")).toHaveClass("transparente-en-mapa");
   });
 
   it("con una fuente parada deja de flotar: su aviso taparía el titular", () => {
     const { container } = montar({ ruta: "/resumen", paradas: [{ nombre: "PLACSP", ultimo_dato: "2026-12-24" }] });
     expect(screen.getByText(/Los datos de PLACSP llegan hasta/)).toBeInTheDocument();
     // Sigue con los colores del mapa.
-    expect(container.firstElementChild).toHaveClass("relative", "dark");
-    expect(container.firstElementChild).not.toHaveClass("md:[body:has([data-carta])_&]:absolute");
-    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+    expect(container.firstElementChild).toHaveClass("relative", "dark", "barra-del-mapa");
+    expect(container.firstElementChild).not.toHaveClass("flota-en-mapa");
+    expect(container.querySelector("header")).not.toHaveClass("transparente-en-mapa");
   });
 
   it("recupera su fondo en cuanto algo se desplaza por debajo", () => {
@@ -417,8 +418,8 @@ describe("ScopeBar — en el Resumen", () => {
       { wrapper: TooltipProvider },
     );
     vi.unstubAllGlobals();
-    expect(container.firstElementChild).toHaveClass("md:[body:has([data-carta])_&]:absolute");
-    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+    expect(container.firstElementChild).toHaveClass("flota-en-mapa");
+    expect(container.querySelector("header")).not.toHaveClass("transparente-en-mapa");
   });
 
   it("no explica el ámbito a quien empieza; la siguiente pantalla sí, y ahí la barra es la de siempre", () => {
@@ -433,7 +434,7 @@ describe("ScopeBar — en el Resumen", () => {
     expect(boton("Exportar ámbito")).toBeInTheDocument();
     sinBoton("Preguntar");
     expect(estado.overviewEnabled).toBe(true);
-    expect(container.querySelector("header")).not.toHaveClass("md:[body:has([data-carta])_&]:bg-transparent");
+    expect(container.querySelector("header")).not.toHaveClass("transparente-en-mapa");
   });
 });
 

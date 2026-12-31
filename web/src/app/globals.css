@@ -572,6 +572,56 @@
 }
 
 /*
+ * El mapa del Resumen dentro del marco. Va aquí y no en clases sueltas porque el
+ * marco lo descargan todas las pantallas, y las clases viajan en su JavaScript.
+ *
+ * La barra de ámbito lleva los colores del mapa (con `dark`) y desde `md` flota
+ * sobre él, transparente. Solo mientras el mapa existe (`data-carta`): si la
+ * pantalla falla, el aviso de error no queda debajo.
+ */
+@utility barra-del-mapa {
+  --background: var(--rail);
+  --ring: var(--sol);
+  @apply bg-background text-foreground;
+  @variant md {
+    [data-slot="ambito-desplazable"] {
+      padding-left: 1.75rem;
+    }
+  }
+}
+@utility flota-en-mapa {
+  @variant md {
+    body:has([data-carta]) & {
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      background-color: transparent;
+    }
+  }
+}
+@utility transparente-en-mapa {
+  @variant md {
+    body:has([data-carta]) & {
+      background-color: transparent;
+    }
+  }
+}
+/* En `#main-content`, para que lo enfocado con el teclado no quede debajo de la
+ * barra que flota arriba ni de la ficha, que en una pantalla estrecha se pega abajo. */
+@utility scroll-del-mapa {
+  @variant md {
+    &:has([data-carta]) {
+      scroll-padding-top: 4rem;
+    }
+  }
+  @media (min-height: 40rem) {
+    &:has([data-ficha-pegada]) {
+      scroll-padding-bottom: 20rem;
+    }
+  }
+}
+
+/*
  * Diana táctil: con un puntero grueso (dedo), el área que recibe el toque mide
  * al menos 44 × 44 px aunque el control se pinte más pequeño. Un `::after`
  * transparente centrado sobre el control, así que no mueve nada del diseño ni
