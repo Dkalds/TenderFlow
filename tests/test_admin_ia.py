@@ -108,7 +108,7 @@ def test_dice_que_modelo_hace_cada_tarea_y_que_saco(admin: Any, guard: BudgetGua
 
 
 def test_el_boton_apaga_la_ia_y_la_vuelve_a_encender(admin: Any, guard: BudgetGuard) -> None:
-    """Con la bandera real: quien la lee es el registro que hace ``db/connection.py``."""
+    """CU-20 — con la bandera real: quien la lee es el registro que hace ``db/connection.py``."""
 
     def _poner(apagada: bool) -> None:
         cuerpo = {"flags": [{"flag": FLAG_IA_APAGADA, "enabled": apagada, "rollout_pct": 100}]}

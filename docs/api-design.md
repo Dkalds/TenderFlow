@@ -187,9 +187,10 @@ El 422 añade `errors`, un elemento por campo (`ErrorDeValidacion`: `loc`,
   que inventa FastAPI (`HTTPValidationError`, `{"detail": [...]}`), una forma
   que la API nunca emitía.
 - **Tipos con significado propio** para el cliente: `query-timeout` (503, no
-  reintentar) y `reauthentication-required` (403 que se arregla volviendo a
-  entrar). El `type` y el `title` de cada código salen de `_TIPOS`, en el mismo
-  módulo.
+  reintentar), `reauthentication-required` (403 que se arregla volviendo a
+  entrar) e `ia-apagada` (429 que no es un tope de quien pregunta: la apagó el
+  administrador). El `type` y el `title` de cada código salen de `_TIPOS`, en el
+  mismo módulo.
 
 ### Paginación: `limit`/`offset` y `Pagina[T]`
 

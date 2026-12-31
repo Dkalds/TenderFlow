@@ -6,7 +6,7 @@
  * `ia_apagada`, la misma que sale en Feature flags.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarraPct } from "@/components/console/dibujos";
 import { Aviso, Panel, PanelError, PanelTitle, SectionTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
@@ -102,6 +102,11 @@ function notaDeModelo(modelo: ModeloDeTarea): string {
 export function IaCard() {
   const { data: ia, isLoading, error, refetch } = useIa();
   const [pedido, setPedido] = useState<keyof typeof CAMBIO | null>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
+  // El botón que se pulsó ya no está: el foco pasa a la salida segura.
+  useEffect(() => {
+    if (pedido) cancelar.current?.focus();
+  }, [pedido]);
   const guardar = useGuardarFeatureFlags();
   const corta = ia?.modo === "corta";
 
@@ -120,16 +125,16 @@ export function IaCard() {
           )
         }
       />
-      {error ? (
+      {error && (
         <PanelError
           variant="inline"
-          title="No se pudo cargar el gasto de la IA"
+          title={ia ? "No se pudo actualizar: lo que ves puede ser antiguo" : "No se pudo cargar el gasto de la IA"}
           error={error}
           onRetry={() => void refetch()}
         />
-      ) : isLoading || !ia ? (
-        <Skeleton className="h-48 w-full" />
-      ) : (
+      )}
+      {isLoading && <Skeleton className="h-48 w-full" />}
+      {ia && (
         <div className="space-y-5">
           {pedido ? (
             <Aviso
@@ -149,7 +154,13 @@ export function IaCard() {
                   >
                     {CAMBIO[pedido].si}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setPedido(null)}>
+                  <Button
+                    ref={cancelar}
+                    size="sm"
+                    variant="ghost"
+                    disabled={guardar.isPending}
+                    onClick={() => setPedido(null)}
+                  >
                     Cancelar
                   </Button>
                 </div>

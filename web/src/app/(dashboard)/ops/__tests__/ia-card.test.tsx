@@ -93,6 +93,7 @@ describe("IaCard", () => {
 
     await pulsar("Apagar la IA");
     expect(screen.getByRole("alert")).toHaveTextContent(/Dejan de funcionar el asistente, los resúmenes/);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
     await pulsar("Cancelar");
     expect(escrituras(fetchMock)).toEqual([]);
 
@@ -122,5 +123,22 @@ describe("IaCard", () => {
 
     expect(await screen.findByText("No se pudo cargar el gasto de la IA")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /la IA|encender/ })).not.toBeInTheDocument();
+  });
+
+  it("si la lectura falla después de apagarla, avisa de que lo que se ve es antiguo", async () => {
+    const caida = await fallo();
+    let leida = false;
+    montarOps(<IaCard />, (_url, metodo) => {
+      if (metodo === "PUT") return { status: "ok" };
+      if (leida) return caida;
+      leida = true;
+      return IA;
+    });
+
+    await pulsar("Apagar la IA");
+    await pulsar("Sí, apagar");
+
+    expect(await screen.findByText("No se pudo actualizar: lo que ves puede ser antiguo")).toBeInTheDocument();
+    expect(screen.getByText("3,20 US$")).toBeInTheDocument();
   });
 });

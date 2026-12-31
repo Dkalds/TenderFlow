@@ -120,6 +120,17 @@ def test_si_no_sale_ningun_resumen_se_avisa_sin_poner_la_ingesta_en_rojo() -> No
     assert [c.args[0] for c in notificar.call_args_list] == ["digests"]
 
 
+@pytest.mark.parametrize("paso", ["llm_tech_labeling", "llm_consenso"])
+def test_con_la_ia_apagada_no_se_gasta_la_ventana_del_dia(monkeypatch, paso: str) -> None:
+    monkeypatch.setattr("config.settings.LLM_CONSENSO_ENABLED", True)
+    monkeypatch.setattr("llm.budget.get_budget_guard", lambda: MagicMock(ia_apagada=lambda: True))
+    periodico = MagicMock()
+    monkeypatch.setattr(pipeline_pasos_impl, "_run_periodic", periodico)
+
+    assert getattr(pipeline_pasos_impl, f"_run_{paso}")() == STEP_SKIPPED
+    periodico.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("rotos", "estado", "advisory", "saltados"),
     [
