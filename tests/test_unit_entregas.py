@@ -30,6 +30,11 @@ class _GitHub:
         self.jobs: dict[int, list[dict[str, Any]]] = {}
         self.anotaciones: dict[int, list[str]] = {}
         self.punta = ""
+        self.webs: list[tuple[str, str]] = []
+
+    def web(self, commit: str, estado: str = "success") -> None:
+        """Un despliegue de producción de Vercel, más nuevo que los anteriores."""
+        self.webs.insert(0, (commit, estado))
 
     def run(self, workflow: str, commit: str, jobs: list[dict[str, Any]], **campos: Any) -> int:
         """Añade un run más nuevo que los anteriores; devuelve su id."""
@@ -54,6 +59,10 @@ class _GitHub:
         if orden[0] == "git":
             return f"{self.punta}\trefs/heads/master\n"
         partes = orden[2].split("?")[0].split("/")
+        if partes[3:] == ["deployments"]:
+            return json.dumps([{"id": i, "sha": sha} for i, (sha, _) in enumerate(self.webs)])
+        if partes[3] == "deployments":
+            return json.dumps([{"state": self.webs[int(partes[4])][1]}])
         if partes[4] == "workflows":
             return json.dumps({"workflow_runs": self.runs.get(partes[5], [])})
         if partes[3] == "check-runs":
@@ -186,6 +195,59 @@ def test_un_deploy_que_render_no_acepto_no_cuenta_como_retirado(github, commits,
     github.run("entrega.yml", b, rechazado, conclusion="failure")
 
     assert planificar(c, servido=a).accion == "entregar"
+
+
+# Pedir la web a Vercel
+
+
+@pytest.fixture
+def pide_web(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., bool]:
+    """Si entregar ``commit`` pide la web, con el plan que se le diga."""
+    original = plan_entrega.rutas_cambiadas
+    monkeypatch.setattr(plan_entrega, "rutas_cambiadas", partial(original, raiz=tmp_path))
+    monkeypatch.setattr(plan_entrega, "sin_configurar", lambda _e: [])
+    monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    def _pide(capsys: Any, commit: str, accion: str = "nada", web: bool = True) -> bool:
+        plan = plan_entrega.Plan(accion, "motivo", web=web)
+        monkeypatch.setattr(plan_entrega, "planificar", lambda _c, _b: (plan, []))
+        plan_entrega.main(["--commit", commit])
+        salida = dict(linea.split("=", 1) for linea in capsys.readouterr().out.splitlines())
+        return {"true": True, "false": False}[salida["pedir_web"]]
+
+    return _pide
+
+
+def test_la_web_se_pide_solo_si_cambio_desde_la_publicada(github, commits, pide_web, capsys):
+    a, b, c, d = commits("web/a.ts", "services/b.py", "web/ñ.ts", "docs/x.md")
+    github.web(a)
+    assert pide_web(capsys, a) is False
+    assert pide_web(capsys, b) is False
+    assert pide_web(capsys, c) is True
+    # La de C no llegó a publicarse: la pide el siguiente, aunque no toque la web.
+    github.web(c, "failure")
+    assert pide_web(capsys, d) is True
+    github.web(c)
+    assert pide_web(capsys, d) is False
+
+
+def test_la_web_se_pide_mientras_se_despliega_la_api_y_no_si_no_va_a_publicarse(
+    github, commits, pide_web, capsys
+):
+    a, b = commits("services/a.py", "web/b.ts")
+    github.web(a)
+    assert pide_web(capsys, b, "entregar", web=False) is True
+    # Parada, superada o tras una vuelta atrás: gastaría un despliegue que nadie vería.
+    assert pide_web(capsys, b, "parar", web=False) is False
+    assert pide_web(capsys, b, "nada", web=False) is False
+
+
+def test_sin_saber_que_web_esta_publicada_se_pide(monkeypatch, github, commits, pide_web, capsys):
+    (a,) = commits("services/a.py")
+    assert pide_web(capsys, a) is True  # ninguna publicada
+    monkeypatch.setattr(entregas, "salida", _sin_github)
+    assert pide_web(capsys, a) is True
 
 
 def test_sin_poder_leer_el_historial_no_se_despliega(monkeypatch, commits, planificar):

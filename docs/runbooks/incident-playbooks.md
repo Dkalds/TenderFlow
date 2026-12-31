@@ -50,7 +50,9 @@ el MCP `Tenderflow`.
    web» en el commit: lo escribe la entrega y Vercel no publica sin él (*Force Promote*
    la publica igual). Si una pantalla falla al llamar a un endpoint nuevo, comprobá que ese
    estado sigue elegido en Vercel → *Deployment Checks*: sin él, la web se publica al
-   fusionar, **antes** que la API.
+   fusionar, **antes** que la API. Si el commit tiene el estado `Vercel` en rojo con
+   «Deployment rate limited», se agotó el cupo de 100 despliegues al día: con el secret
+   `VERCEL_DEPLOY_HOOK_URL` la entrega siguiente vuelve a pedir la web.
 
 **Resolución:**
 

@@ -21,6 +21,8 @@ stdout, para ``$GITHUB_OUTPUT``:
   compara justo antes de desplegar;
 - ``web``: ``true`` si no hay nada que desplegar y la web de este commit ya puede
   publicarse. Si hay deploy, lo dice ``deploy.yml`` al verificarlo;
+- ``pedir_web``: ``true`` si ``web/`` cambió desde la web publicada, para pedir a
+  Vercel que la construya mientras se despliega la API;
 - ``motivo``: una línea, para el aviso.
 
 Exit 1 solo con ``parar``: el run queda en rojo y ``avisar`` manda el correo.
@@ -49,6 +51,7 @@ from scripts.entregas import (  # noqa: E402
     commit_servido,
     punta_de_master,
     ultimo_intento,
+    web_publicada,
 )
 from scripts.esperar_deploy import mismo_commit  # noqa: E402
 
@@ -148,8 +151,12 @@ def rutas_cambiadas(desde: str, hasta: str, raiz: Path = _REPO_ROOT) -> list[str
     try:
         return subprocess.run(
             # `--no-renames`: sin detección de renombres basta con los árboles, que es
-            # lo que trae el checkout `blob:none`.
-            ["git", "-C", str(raiz), "diff", "--name-only", "--no-renames", desde, hasta, "--"],  # noqa: S607
+            # lo que trae el checkout `blob:none`. `quotepath`: sin él, una ruta con
+            # acentos sale entre comillas y no empieza por su carpeta.
+            [
+                *("git", "-C", str(raiz), "-c", "core.quotepath=off"),
+                *("diff", "--name-only", "--no-renames", desde, hasta, "--"),
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -220,6 +227,21 @@ def planificar(commit: str, base: str) -> tuple[Plan, list[Veredicto]]:
     return plan, [v for v in veredictos if v.revision in (pendientes or ())]
 
 
+def web_sin_publicar(commit: str) -> bool:
+    """Si ``web/`` cambió desde la que está en producción. Sin saberlo, sí.
+
+    Se compara con lo publicado y no con el push: una web que Vercel rechazó o que
+    esperaba a una API que no llegó la pide la entrega siguiente.
+    """
+    try:
+        publicada = web_publicada(os.environ["GITHUB_REPOSITORY"])
+    except (subprocess.SubprocessError, ValueError, KeyError) as exc:
+        anotar("warning", "No se sabe qué web está publicada", type(exc).__name__)
+        return True
+    cambiados = rutas_cambiadas(publicada, commit) if publicada else None
+    return cambiados is None or any(ruta.startswith("web/") for ruta in cambiados)
+
+
 def sin_configurar(entorno: Mapping[str, str]) -> list[str]:
     """Lo que falta para poder entregar. ``TIENE_*`` llega como booleano, no el secreto."""
     faltan = [n for n in ("DATABASE_URL", "SMOKE_BASE_URL") if not entorno.get(n)]
@@ -260,6 +282,9 @@ def main(argv: list[str] | None = None) -> int:
         with Path(destino).open("a", encoding="utf-8") as f:
             f.write(resumen(plan, veredictos))
     print(f"web={str(plan.web).lower()}")
+    # Si este commit no va a publicar su web, construirla gastaría cupo para nada.
+    pedir_web = (plan.accion == "entregar" or plan.web) and web_sin_publicar(args.commit)
+    print(f"pedir_web={str(pedir_web).lower()}")
     for campo in ("accion", "modo_bd", "anterior", "servido", "motivo"):
         print(f"{campo}={' '.join(getattr(plan, campo).split())}")
     if plan.accion == "parar":
