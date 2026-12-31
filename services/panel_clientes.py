@@ -75,18 +75,19 @@ class OrganizacionCliente(BaseModel):
     propietario: str | None
     miembros: list[PersonaCliente]
     invitaciones: int = Field(ge=0)
+    #: Sin la de los administradores de la plataforma, salvo si es ``interna``.
     ultima_actividad: str | None
     paso: Paso
     #: Frases con su dato; vacía si nada llama la atención.
     senales: list[str]
     tiene_ambito: bool
     reglas_activas: int = Field(ge=0)
-    #: Licitaciones avisadas en la ventana, y cuántas se abrieron o se descartaron.
+    #: Licitaciones que sus alertas dejaron en la campana, y cuántas se abrieron o se descartaron.
     avisos: int = Field(ge=0)
     avisos_usados: int = Field(ge=0)
     oportunidades: OportunidadesCliente
     retiradas_por_motivo: list[MotivoRetirada]
-    #: Acciones de valor de cada semana de ``piloto.semanas``, en el mismo orden.
+    #: Acciones de valor de cada semana de ``piloto.semanas``, con la misma salvedad que el uso.
     acciones: list[int]
 
 
@@ -124,7 +125,7 @@ class PanelClientes(BaseModel):
     truncado: bool
     #: Cuentas sin ninguna organización: se crea al abrir la consola por primera vez.
     sin_abrir: list[PersonaCliente]
-    #: Cuentas cerradas y espacios personales vacíos de quien ya trabaja en un equipo.
+    #: Cuentas cerradas y espacios personales sin oportunidades de quien ya está en un equipo.
     omitidas: int = Field(ge=0)
     generado_at: str
 
@@ -144,10 +145,12 @@ def _paso(
 def _dias_sin_entrar(ultima: datetime | None, creada: datetime | None, ahora: datetime) -> int:
     """Días sin que entre nadie; sin acceso registrado, desde el alta.
 
-    Sin registro no se puede afirmar más de lo que ``access_log`` conserva.
+    Sin registro no se puede afirmar más de lo que ``access_log`` conserva; con
+    el ajuste a 0 no se borra nada y no hay tope.
     """
-    desde = ultima or creada or ahora
-    return min((ahora - desde).days, settings.RETENTION_ACCESS_LOG_DAYS)
+    dias = (ahora - (ultima or creada or ahora)).days
+    conservados = settings.RETENTION_ACCESS_LOG_DAYS
+    return min(dias, conservados) if conservados > 0 else dias
 
 
 def _senales(
@@ -163,7 +166,9 @@ def _senales(
     if fila["avisos"] >= AVISOS_MUCHOS and not fila["avisos_usados"]:
         senales.append(f"{fila['avisos']} avisos en {DIAS_AVISOS} días y no usó ninguno")
     activa_desde = instante_utc(fila["regla_activa_desde"])
-    if not fila["avisos"] and activa_desde and (ahora - activa_desde).days >= DIAS_AVISOS:
+    # La campana guarda cada licitación una vez por persona, quizá a nombre de otra organización.
+    sin_avisos = not fila["avisos"] and not fila["algun_miembro_avisado"]
+    if sin_avisos and activa_desde and (ahora - activa_desde).days >= DIAS_AVISOS:
         senales.append(f"tiene alertas activas y ningún aviso en {DIAS_AVISOS} días")
     return senales
 
@@ -243,7 +248,12 @@ def componer(
         fases[op["organization_id"]][casilla] += 1
         if casilla == "retiradas":
             motivos[op["organization_id"]][op["outcome_reason_code"] or SIN_CODIFICAR] += 1
-    hechas = {(a["organization_id"], a["semana"]): a["acciones"] for a in acciones}
+    hechas = Counter(
+        {
+            (a["organization_id"], a["semana"], a["de_administrador"]): a["acciones"]
+            for a in acciones
+        }
+    )
     en_equipo = {
         persona["user_id"]
         for org in organizaciones
@@ -257,17 +267,21 @@ def componer(
     activas = paradas = omitidas = 0
     for org in organizaciones:
         gente, fase = miembros[org["id"]], fases[org["id"]]
-        vacia = not fase and not org["reglas_activas"]
-        if not gente or (org["is_personal"] and vacia and org["owner_user_id"] in en_equipo):
+        # Tener una alerta no cuenta como trabajo: al guardar tecnologías se crea sola.
+        if not gente or (org["is_personal"] and not fase and org["owner_user_id"] in en_equipo):
             omitidas += 1
             continue
         propietario = next((p for p in gente if p["user_id"] == org["owner_user_id"]), None)
         interna = bool(propietario and propietario["is_admin"])
-        ultima = max(filter(None, (instante_utc(p["ultimo_uso"]) for p in gente)), default=None)
+        usos = (instante_utc(p["ultimo_uso"]) for p in gente if interna or not p["is_admin"])
+        ultima = max(filter(None, usos), default=None)
         dias = _dias_sin_entrar(ultima, instante_utc(org["created_at"]), ahora)
         ajustes = ajustes_guardados(org["settings"], org["id"])
         tiene_ambito = bool(ajustes.tecnologias or ajustes.cpvs)
-        semanas = [hechas.get((org["id"], dia), 0) for dia in lunes]
+        semanas = [
+            hechas[org["id"], dia, False] + (hechas[org["id"], dia, True] if interna else 0)
+            for dia in lunes
+        ]
         if not interna:
             activas += ultima is not None and ahora - ultima < timedelta(days=DIAS_ACTIVA)
             paradas += dias >= DIAS_PARADA

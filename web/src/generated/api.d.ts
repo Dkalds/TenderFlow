@@ -257,6 +257,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/organizaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organizaciones: en qué paso están, sus señales y el piloto */
+        get: operations["panel_de_organizaciones_api_v1_admin_organizaciones_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/pliegos": {
         parameters: {
             query?: never;
@@ -14315,6 +14332,13 @@ export interface components {
              */
             origen: "documento" | "proveedor" | "otro";
         };
+        /** MotivoRetirada */
+        MotivoRetirada: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+        };
         /**
          * MovimientosVigiladasResult
          * @description Señales y actividad de las empresas vigiladas en los últimos ``dias``.
@@ -14892,6 +14916,34 @@ export interface components {
             /** Titulo */
             titulo?: string | null;
         };
+        /** OportunidadesCliente */
+        OportunidadesCliente: {
+            /**
+             * Abiertas
+             * @default 0
+             */
+            abiertas: number;
+            /**
+             * Ganadas
+             * @default 0
+             */
+            ganadas: number;
+            /**
+             * Perdidas
+             * @default 0
+             */
+            perdidas: number;
+            /**
+             * Presentadas
+             * @default 0
+             */
+            presentadas: number;
+            /**
+             * Retiradas
+             * @default 0
+             */
+            retiradas: number;
+        };
         /**
          * OportunidadesConOrgano
          * @description Cómo acabaron las oportunidades de la organización con este órgano.
@@ -14905,6 +14957,47 @@ export interface components {
             presentadas: number;
             /** Total */
             total: number;
+        };
+        /** OrganizacionCliente */
+        OrganizacionCliente: {
+            /** Acciones */
+            acciones: number[];
+            /** Avisos */
+            avisos: number;
+            /** Avisos Usados */
+            avisos_usados: number;
+            /** Id */
+            id: number;
+            /** Interna */
+            interna: boolean;
+            /** Invitaciones */
+            invitaciones: number;
+            /** Miembros */
+            miembros: components["schemas"]["PersonaCliente"][];
+            /** Nombre */
+            nombre: string;
+            oportunidades: components["schemas"]["OportunidadesCliente"];
+            /**
+             * Paso
+             * @enum {string}
+             */
+            paso: "sin_entrar" | "sin_tecnologias" | "sin_avisos" | "sin_oportunidades" | "en_uso";
+            /** Personal */
+            personal: boolean;
+            /** Propietario */
+            propietario: string | null;
+            /** Propietario Id */
+            propietario_id: number | null;
+            /** Reglas Activas */
+            reglas_activas: number;
+            /** Retiradas Por Motivo */
+            retiradas_por_motivo: components["schemas"]["MotivoRetirada"][];
+            /** Senales */
+            senales: string[];
+            /** Tiene Ambito */
+            tiene_ambito: boolean;
+            /** Ultima Actividad */
+            ultima_actividad: string | null;
         };
         /** OrganizacionDeFicha */
         OrganizacionDeFicha: {
@@ -15955,6 +16048,26 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PanelClientes */
+        PanelClientes: {
+            /** Generado At */
+            generado_at: string;
+            /**
+             * Limite
+             * @default 200
+             */
+            limite: number;
+            /** Omitidas */
+            omitidas: number;
+            /** Organizaciones */
+            organizaciones: components["schemas"]["OrganizacionCliente"][];
+            piloto: components["schemas"]["PilotoClientes"];
+            resumen: components["schemas"]["ResumenClientes"];
+            /** Sin Abrir */
+            sin_abrir: components["schemas"]["PersonaCliente"][];
+            /** Truncado */
+            truncado: boolean;
+        };
         /** ParDuplicado */
         ParDuplicado: {
             /** Confirmado */
@@ -16114,6 +16227,17 @@ export interface components {
              */
             total: number;
         };
+        /** PersonaCliente */
+        PersonaCliente: {
+            /** Nombre */
+            nombre: string | null;
+            /** Rol */
+            rol: string | null;
+            /** Ultimo Uso */
+            ultimo_uso: string | null;
+            /** User Id */
+            user_id: number;
+        };
         /** PersonaEnCarga */
         PersonaEnCarga: {
             /** Comprometidas */
@@ -16262,6 +16386,25 @@ export interface components {
              * @enum {string}
              */
             visibility: "private" | "organization";
+        };
+        /** PilotoClientes */
+        PilotoClientes: {
+            /** Esta Semana */
+            esta_semana: number;
+            /**
+             * Organizaciones Objetivo
+             * @default 5
+             */
+            organizaciones_objetivo: number;
+            /** Racha */
+            racha: number;
+            /** Semanas */
+            semanas: components["schemas"]["SemanaPiloto"][];
+            /**
+             * Semanas Objetivo
+             * @default 4
+             */
+            semanas_objetivo: number;
         };
         /**
          * PipelineAgendaContadores
@@ -18701,6 +18844,30 @@ export interface components {
             /** Cambiado */
             cambiado: boolean;
         };
+        /** ResumenClientes */
+        ResumenClientes: {
+            /** Activas */
+            activas: number;
+            /**
+             * Dias Activa
+             * @default 7
+             */
+            dias_activa: number;
+            /**
+             * Dias Avisos
+             * @default 30
+             */
+            dias_avisos: number;
+            /**
+             * Dias Parada
+             * @default 14
+             */
+            dias_parada: number;
+            /** Paradas */
+            paradas: number;
+            /** Total */
+            total: number;
+        };
         /**
          * ResumenCoste
          * @description Los totales. ``total_eur`` es también el precio de equilibrio, sin IVA.
@@ -19480,6 +19647,16 @@ export interface components {
             n: number;
             /** Semana */
             semana: string;
+        };
+        /** SemanaPiloto */
+        SemanaPiloto: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Organizaciones */
+            organizaciones: number;
         };
         /**
          * SemanticHit
@@ -22588,6 +22765,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EstadoIA"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    panel_de_organizaciones_api_v1_admin_organizaciones_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelClientes"];
+                };
+            };
+            /** @description Requiere permisos de administrador */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

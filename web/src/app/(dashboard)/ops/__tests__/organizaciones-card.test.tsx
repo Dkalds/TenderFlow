@@ -28,6 +28,18 @@ describe("OrganizacionesCard", () => {
     expect(screen.getByText("0, 1, 1, 3, 4, 4, 5, 2")).toBeInTheDocument();
   });
 
+  it("las notas dicen qué cuenta el piloto, qué no llega a contar y qué es un aviso", async () => {
+    montar();
+    await boton("Zeta Consultoría");
+
+    const piloto = screen.getByText(/El piloto cumple cuando/);
+    expect(piloto).toHaveTextContent("Cuenta abrir una oportunidad, moverla o trabajar en ella.");
+    expect(piloto).toHaveTextContent("no queda registrado: la cifra puede quedarse corta");
+    expect(piloto).not.toHaveTextContent("descartar");
+    expect(screen.getByText(/en la organización de un cliente no cuenta/)).toBeInTheDocument();
+    expect(screen.getByText(/ya tenía por otra de sus organizaciones cuenta solo en esa/)).toBeInTheDocument();
+  });
+
   it("cada fila dice en qué paso está y sus señales, en el orden que manda la API", async () => {
     montar();
     const fila = within((await boton("Zeta Consultoría")).closest("tr")!);
@@ -65,6 +77,7 @@ describe("OrganizacionesCard", () => {
     expect(screen.getByText("No encaja").nextSibling).toHaveTextContent("14");
     expect(screen.getByText("Sin codificar").nextSibling).toHaveTextContent("2");
     expect(screen.getByText("1 invitación pendiente")).toBeInTheDocument();
+    expect(screen.getByText("Avisos en la campana en 30 días").nextSibling).toHaveTextContent("12");
     // Sin acceso guardado no se afirma que nunca entrara.
     expect(screen.getByText("luis@zeta.es").closest("li")).toHaveTextContent("Miembro · Sin registro");
 

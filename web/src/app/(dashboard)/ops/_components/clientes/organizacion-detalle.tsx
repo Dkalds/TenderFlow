@@ -115,8 +115,8 @@ export function OrganizacionDetalle({
         <SectionTitle>Avisos y uso</SectionTitle>
         <dl className="space-y-1">
           <Dato etiqueta="Alertas activas" valor={org.reglas_activas} />
-          <Dato etiqueta={`Licitaciones avisadas en ${diasAvisos} días`} valor={org.avisos} />
-          <Dato etiqueta="De ellas, abiertas o descartadas" valor={org.avisos_usados} />
+          <Dato etiqueta={`Avisos en la campana en ${diasAvisos} días`} valor={org.avisos} />
+          <Dato etiqueta="De ellos, abiertos o descartados" valor={org.avisos_usados} />
           <Dato etiqueta="Acciones esta semana" valor={org.acciones.at(-1) ?? 0} />
           <Dato
             etiqueta={`Acciones en las ${org.acciones.length} últimas semanas`}

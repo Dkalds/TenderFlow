@@ -40,6 +40,7 @@ def _org(id_: int = 1, **campos: Any) -> dict[str, Any]:
         "regla_activa_desde": _hace(90),
         "avisos": 8,
         "avisos_usados": 2,
+        "algun_miembro_avisado": False,
         **campos,
     }
 
@@ -69,13 +70,19 @@ def _panel(
     personas: list[dict[str, Any]] | None = None,
     ops: list[dict[str, Any]] | None = None,
     acciones: list[tuple[int, date]] | None = None,
+    de_administrador: bool = False,
 ) -> PanelClientes:
     return componer(
         orgs,  # type: ignore[arg-type]  # filas de doble, con la forma del SELECT
         [_persona(o["id"]) for o in orgs] if personas is None else personas,  # type: ignore[arg-type]  # ídem
         ops or [],
         [
-            {"organization_id": org, "semana": semana, "acciones": 1}
+            {
+                "organization_id": org,
+                "semana": semana,
+                "de_administrador": de_administrador,
+                "acciones": 1,
+            }
             for org, semana in acciones or []
         ],
         ahora=AHORA,
@@ -130,6 +137,8 @@ def test_el_paso_es_lo_primero_que_falta(org, uso, ops, paso):
         ({"avisos": 19, "avisos_usados": 0}, _hace(0), {}, []),
         ({"avisos": 40, "avisos_usados": 1}, _hace(0), {}, []),
         ({"avisos": 0}, _hace(0), {}, ["tiene alertas activas y ningún aviso en 30 días"]),
+        # Le llegó por la alerta de otra de sus organizaciones.
+        ({"avisos": 0, "algun_miembro_avisado": True}, _hace(0), {}, []),
         # Una alerta recién creada aún no ha tenido tiempo de avisar.
         ({"avisos": 0, "regla_activa_desde": _hace(29)}, _hace(0), {}, []),
         ({"avisos": 0, "reglas_activas": 0, "regla_activa_desde": None}, _hace(0), {}, []),
@@ -138,6 +147,16 @@ def test_el_paso_es_lo_primero_que_falta(org, uso, ops, paso):
 def test_una_senal_lleva_su_dato_y_salta_en_su_umbral(org, uso, ops, senales):
     fila = _una(_org(**org), [_persona(ultimo_uso=uso)], _ops(**ops))
     assert fila.senales == senales
+
+
+@pytest.mark.parametrize(("conserva", "dias"), [(180, 180), (0, 400)])
+def test_los_dias_se_topan_en_lo_que_se_conserva_y_cero_es_que_no_se_borra(
+    monkeypatch, conserva, dias
+):
+    monkeypatch.setattr(panel_mod.settings, "RETENTION_ACCESS_LOG_DAYS", conserva)
+    panel = _panel([_org()], [_persona(ultimo_uso=_hace(400))])
+    assert panel.organizaciones[0].senales == [f"{dias} días sin que entre nadie"]
+    assert panel.resumen.paradas == 1
 
 
 def test_las_oportunidades_se_reparten_por_estado_y_las_retiradas_por_motivo():
@@ -198,8 +217,38 @@ def test_la_del_administrador_se_ensena_al_final_y_no_cuenta():
     assert panel.piloto.esta_semana == 1
 
 
-def test_el_espacio_personal_vacio_de_quien_trabaja_en_un_equipo_no_sale():
-    personal = _org(2, is_personal=True, owner_user_id=10, reglas_activas=0, settings={})
+def test_lo_que_hace_un_administrador_en_la_organizacion_de_un_cliente_no_es_uso_del_cliente():
+    gente = [
+        _persona(ultimo_uso=_hace(60)),
+        _persona(user_id=99, role="member", is_admin=1, ultimo_uso=_hace(0.1)),
+    ]
+    panel = _panel([_org()], gente, acciones=[(1, LUNES)], de_administrador=True)
+    [fila] = panel.organizaciones
+    assert (fila.ultima_actividad, fila.senales) == (_hace(60), ["60 días sin que entre nadie"])
+    assert (panel.resumen.activas, panel.resumen.paradas) == (0, 1)
+    assert (panel.piloto.esta_semana, fila.acciones[-1]) == (0, 0)
+
+    # En la suya, su uso es el que hay.
+    [suya] = _panel(
+        [_org()],
+        [_persona(is_admin=1, ultimo_uso=_hace(2))],
+        acciones=[(1, LUNES)],
+        de_administrador=True,
+    ).organizaciones
+    assert (suya.ultima_actividad, suya.acciones[-1]) == (_hace(2), 1)
+
+
+@pytest.mark.parametrize(
+    "ajustes",
+    [
+        {"reglas_activas": 0, "settings": {}},
+        # Guardar tecnologías crea la alerta sola: tenerla no es haber trabajado en él.
+        {"reglas_activas": 1, "settings": {"tecnologias": ["SAP"]}},
+    ],
+    ids=["sin_configurar", "con_alerta_por_defecto"],
+)
+def test_el_espacio_personal_vacio_de_quien_trabaja_en_un_equipo_no_sale(ajustes):
+    personal = _org(2, is_personal=True, owner_user_id=10, **ajustes)
     personas = [_persona(1), _persona(2, user_id=10)]
 
     vacio = _panel([_org(1), personal], personas)
@@ -366,7 +415,8 @@ def test_reune_lo_que_cada_organizacion_ha_dejado_escrito(api_db):
     assert fila["ultima_actividad"][:10] == datetime.now(UTC).date().isoformat()
     assert (fila["paso"], fila["invitaciones"], fila["reglas_activas"]) == ("en_uso", 1, 2)
     assert (fila["avisos"], fila["avisos_usados"]) == (3, 2)
-    assert fila["acciones"] == [0, 0, 0, 0, 0, 0, 0, 2]
+    # Abrir la oportunidad; el descarte del Radar no es una acción de valor del plan.
+    assert fila["acciones"] == [0, 0, 0, 0, 0, 0, 0, 1]
     assert [p["user_id"] for p in cuerpo["sin_abrir"]] == [nueva]
     assert cuerpo["piloto"]["esta_semana"] == 1
 
@@ -375,17 +425,29 @@ def test_reune_lo_que_cada_organizacion_ha_dejado_escrito(api_db):
 
 
 def test_la_semana_empieza_el_lunes_a_medianoche_de_la_peninsula(tmp_db):
-    from db import radar_dismissals
     from db.repositories.organizations import OrganizationRepository
     from db.repositories.product_metrics import ProductMetricsRepository
+    from db.users import set_admin
+    from tests.escenarios import sembrar_licitacion
 
-    owner = crear_usuario("lunes@example.test")
+    owner, admin = crear_usuario("lunes@example.test"), crear_usuario("admin@example.test")
+    set_admin(admin, True)
     org = int(OrganizationRepository().create_organization("Equipo", owner)["id"])
-    for id_, instante in (("A", "2026-12-27T22:30:00+00:00"), ("B", "2026-12-27T23:30:00+00:00")):
-        radar_dismissals.add(id_, user_id=owner, organization_id=org)
+    sembrar_licitacion("EXP", "Soporte SAP")
+    _ejecutar("INSERT INTO pursuits (organization_id, licitacion_id) VALUES (%s, 'EXP')", org)
+
+    def mover(actor: int, instante: str) -> None:
+        # A mano: el historial de una oportunidad no deja cambiar la fecha de lo ya escrito.
         _ejecutar(
-            "UPDATE radar_dismissals SET created_at = %s WHERE id_externo = %s", instante, id_
+            "INSERT INTO pursuit_events (pursuit_id, organization_id, event_type, actor_user_id, "
+            " payload_json, created_at) "
+            "SELECT id, organization_id, 'pursuit.updated', %s, '{}', %s FROM pursuits",
+            actor,
+            instante,
         )
+
+    mover(owner, "2026-12-27T22:30:00+00:00")
+    mover(owner, "2026-12-27T23:30:00+00:00")
 
     metricas = ProductMetricsRepository()
     assert {f["semana"] for f in metricas.acciones_por_semana(LUNES - timedelta(weeks=1))} == {
@@ -394,6 +456,43 @@ def test_la_semana_empieza_el_lunes_a_medianoche_de_la_peninsula(tmp_db):
     }
     # El corte también es peninsular.
     assert [f["acciones"] for f in metricas.acciones_por_semana(LUNES)] == [1]
+
+    # Lo de un administrador de la plataforma llega aparte.
+    mover(admin, "2026-12-28T10:00:00+00:00")
+    assert {f["de_administrador"]: f["acciones"] for f in metricas.acciones_por_semana(LUNES)} == {
+        False: 1,
+        True: 1,
+    }
+
+
+def test_el_aviso_que_ya_llego_por_otra_organizacion_cuenta_como_recibido(tmp_db):
+    from db.notifications import insert_user_notifications
+    from db.repositories.organizations import OrganizationRepository
+
+    repo = OrganizationRepository()
+    ana, eva = crear_usuario("ana@example.test"), crear_usuario("eva@example.test")
+    personal = int(repo.ensure_personal_organization(ana)["id"])
+    equipo = int(repo.create_organization("Equipo", ana)["id"])
+    sin_avisos = int(repo.create_organization("Otra", eva)["id"])
+
+    def avisar(expediente: str, persona: int, org: int, **cuando: str) -> int:
+        return insert_user_notifications(
+            type_="rule_match",
+            title="t",
+            filas=[(expediente, None)],
+            organization_id=org,
+            user_id=persona,
+            **cuando,
+        )
+
+    assert avisar("EXP", ana, personal) == 1
+    # La misma licitación por la regla del equipo no deja otra fila.
+    assert avisar("EXP", ana, equipo) == 0
+    avisar("VIEJA", eva, sin_avisos, created_at="2026-01-01T00:00:00+00:00")
+
+    assert {
+        f["id"]: (f["avisos"], f["algun_miembro_avisado"]) for f in repo.resumen_por_organizacion()
+    } == {personal: (1, True), equipo: (0, True), sin_avisos: (0, False)}
 
 
 def test_una_peticion_acotada_a_una_organizacion_sigue_viendo_todas(tmp_db, monkeypatch):

@@ -27,6 +27,8 @@ class AccionesSemana(TypedDict):
 
     organization_id: int
     semana: date
+    #: Si las hizo un administrador de la plataforma, que también puede ser miembro.
+    de_administrador: bool
     acciones: int
 
 
@@ -79,8 +81,8 @@ class ProductMetricsRepository:
         """Cada cuenta viva, una vez por organización, con su último uso.
 
         El último uso es el más reciente entre la última petición de sus
-        sesiones y su último inicio de sesión: las sesiones cerradas o caducadas
-        se purgan y entonces solo queda el inicio, 180 días.
+        sesiones y su último inicio de sesión. Una sesión cerrada se purga esa
+        noche, y las caducadas a los 30 días: entonces solo queda el inicio, 180 días.
         """
         with connect_read() as conn:
             cur = conn.execute(
@@ -100,21 +102,22 @@ class ProductMetricsRepository:
     def acciones_por_semana(self, desde: date) -> list[AccionesSemana]:
         """Acciones de valor por organización y semana ISO peninsular desde ``desde``.
 
-        Cuenta lo que alguien hizo con una oportunidad y los descartes del Radar.
-        ``checklist_evaluated`` queda fuera: lo escribe la API al abrir la pestaña
-        Decisión, y eso es una visita.
+        Cuenta lo que alguien hizo con una oportunidad: de lo que el plan del
+        piloto (§5) llama acción de valor, es lo que queda escrito. Un descarte
+        del Radar no está en esa definición. ``checklist_evaluated`` queda fuera:
+        lo escribe la API al abrir la pestaña Decisión, y eso es una visita.
         """
         instante = instante_sql("pursuit_events", "created_at", "e", tipada=True)
         with connect_read() as conn:
             cur = conn.execute(
                 "WITH acciones AS ("
-                f"  SELECT e.organization_id, {instante} AT TIME ZONE 'Europe/Madrid' AS momento "
-                "    FROM pursuit_events e WHERE e.event_type <> 'checklist_evaluated' "
-                "  UNION ALL "
-                "  SELECT d.organization_id, d.created_at AT TIME ZONE 'Europe/Madrid' "
-                "    FROM radar_dismissals d WHERE d.organization_id IS NOT NULL) "
+                f"  SELECT e.organization_id, {instante} AT TIME ZONE 'Europe/Madrid' AS momento, "
+                "         COALESCE(u.is_admin, 0) = 1 AS de_administrador "
+                "    FROM pursuit_events e LEFT JOIN users u ON u.id = e.actor_user_id "
+                "   WHERE e.event_type <> 'checklist_evaluated') "
                 "SELECT organization_id, date_trunc('week', momento)::date AS semana, "
-                "  COUNT(*) AS acciones FROM acciones WHERE momento >= %s GROUP BY 1, 2",
+                "  de_administrador, COUNT(*) AS acciones "
+                "FROM acciones WHERE momento >= %s GROUP BY 1, 2, 3",
                 (desde,),
             )
             return typed_rows(AccionesSemana, rows_to_dicts(cur))

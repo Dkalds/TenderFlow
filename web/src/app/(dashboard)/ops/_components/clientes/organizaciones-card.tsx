@@ -58,18 +58,25 @@ function Notas({ panel: { piloto, resumen, omitidas } }: { panel: PanelClientes 
     <div className="text-tf-meta text-muted-foreground mt-6 max-w-prose space-y-2">
       <p>
         El piloto cumple cuando al menos {piloto.organizaciones_objetivo} organizaciones, las mismas, usan Outvey{" "}
-        {piloto.semanas_objetivo} semanas seguidas. Cuenta mover una oportunidad o descartar una licitación; entrar a
-        mirar, no. Organizaciones que lo hicieron en cada una de las {piloto.semanas.length} últimas semanas, hasta
-        esta: <span className="tf-tnum">{piloto.semanas.map((semana) => semana.organizaciones).join(", ")}</span>.
+        {piloto.semanas_objetivo} semanas seguidas. Cuenta abrir una oportunidad, moverla o trabajar en ella. Abrir una
+        ficha desde el resumen también debería contar, pero no queda registrado: la cifra puede quedarse corta.
+        Organizaciones que cumplieron en cada una de las {piloto.semanas.length} últimas semanas, hasta esta:{" "}
+        <span className="tf-tnum">{piloto.semanas.map((semana) => semana.organizaciones).join(", ")}</span>.
       </p>
       <p>
-        Los avisos son licitaciones distintas de los últimos {resumen.dias_avisos} días; usado es que alguien la abrió
-        como oportunidad o la descartó. «Sin registro» es que no queda ningún acceso guardado: los antiguos se borran.
+        Lo que hace un administrador de Outvey en la organización de un cliente no cuenta, ni como último uso ni para el
+        piloto. De quien cierra la sesión solo queda el día en que entró, así que su último uso pudo ser posterior. «Sin
+        registro» es que no queda ningún acceso guardado: los antiguos se borran.
+      </p>
+      <p>
+        Los avisos son licitaciones distintas que las alertas de la organización dejaron en la campana en los últimos{" "}
+        {resumen.dias_avisos} días. La que alguien ya tenía por otra de sus organizaciones cuenta solo en esa. Usado es
+        que alguien la abrió como oportunidad o la descartó.
       </p>
       {omitidas > 0 && (
         <p>
           {contar(omitidas, "organización no sale", "organizaciones no salen")} en la lista: son cuentas cerradas o
-          espacios personales vacíos de quien ya trabaja en un equipo.
+          espacios personales sin oportunidades de quien ya está en un equipo.
         </p>
       )}
     </div>

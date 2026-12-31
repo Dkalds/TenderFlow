@@ -117,10 +117,12 @@ class ResumenOrganizacion(TypedDict):
     reglas_activas: int
     #: Alta de la regla activa más antigua.
     regla_activa_desde: str | None
-    #: Licitaciones distintas que sus reglas avisaron en la ventana.
+    #: Licitaciones distintas en la campana a su nombre; la repetida consta en la que avisó antes.
     avisos: int
     #: De ellas, las que alguien abrió como oportunidad o descartó.
     avisos_usados: int
+    #: Si a algún miembro le llegó un aviso de regla en la ventana, por la organización que sea.
+    algun_miembro_avisado: bool
 
 
 def _ajustes(crudo: object) -> dict[str, object]:
@@ -676,7 +678,13 @@ class OrganizationRepository:
                 "      AND i.revoked_at IS NULL AND i.expires_at > now()) AS invitaciones, "
                 "  r.organization_id IS NOT NULL AS tiene_reglas, "
                 "  COALESCE(r.activas, 0) AS reglas_activas, r.activa_desde AS regla_activa_desde, "
-                "  COALESCE(a.avisos, 0) AS avisos, COALESCE(a.usados, 0) AS avisos_usados "
+                "  COALESCE(a.avisos, 0) AS avisos, COALESCE(a.usados, 0) AS avisos_usados, "
+                "  EXISTS (SELECT 1 FROM organization_memberships m "
+                "            JOIN user_notifications n ON n.user_id = m.user_id "
+                "           WHERE m.organization_id = o.id AND m.status = 'active' "
+                "             AND n.type = 'rule_match' "
+                f"            AND {creado} >= now() - make_interval(days => %s)) "
+                "    AS algun_miembro_avisado "
                 "FROM organizations o "
                 "LEFT JOIN (SELECT organization_id, COUNT(*) FILTER (WHERE active = 1) AS activas, "
                 "                  MIN(created_at) FILTER (WHERE active = 1) AS activa_desde "
@@ -693,7 +701,7 @@ class OrganizationRepository:
                 f"             AND {creado} >= now() - make_interval(days => %s)) n "
                 "    GROUP BY n.organization_id) a ON a.organization_id = o.id "
                 "ORDER BY o.id",
-                (dias_avisos,),
+                (dias_avisos, dias_avisos),
             )
             filas = rows_to_dicts(cur)
         return typed_rows(
