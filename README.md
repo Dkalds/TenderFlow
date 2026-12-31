@@ -293,7 +293,7 @@ Procedimientos de operación e incidentes en [docs/runbooks/](docs/runbooks/READ
 ## Estructura del proyecto
 
 ```
-TenderFlow/
+Outvey/
 ├── config/              Settings (pydantic-settings), semilla de keywords, constantes PLACSP
 ├── observability/       Structlog, métricas Prometheus, alertas, Sentry, dashboards Grafana
 ├── shared/              Utilidades sin lógica de negocio: auth_core, dto (contrato API↔web), csrf,
