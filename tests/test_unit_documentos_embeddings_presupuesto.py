@@ -6,8 +6,11 @@ secuencia fija de lecturas.
 
 from __future__ import annotations
 
+import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -28,6 +31,7 @@ from scheduler.jobs.documentos_embeddings import (
     _run_fetch_phase,
     _run_tech_signal_phase,
 )
+from services import embeddings
 
 
 @pytest.fixture()
@@ -221,6 +225,11 @@ def repo_embed() -> Iterator[MagicMock]:
 
 
 class TestEmbedConTope:
+    @pytest.fixture(autouse=True)
+    def un_hilo(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """El reloj de estos tests es una secuencia fija."""
+        monkeypatch.setattr(documentos_embeddings, "_HILOS_DOCUMENTOS", 1)
+
     def test_agotado_el_tope_quedan_para_el_lote_siguiente(self, repo_embed, reloj) -> None:
         repo_embed.list_chunks_sin_vector.return_value = _docs(1, 2, 3)
         reloj(0.0, 0.0, 950.0)
@@ -242,6 +251,41 @@ class TestEmbedConTope:
         assert counts["documentos_procesados"] == 1
         assert (counts["reembebidos"], counts["aplazados"]) == (0, 2)
 
+    def test_pone_vectores_a_varios_documentos_a_la_vez(self, repo_embed, monkeypatch) -> None:
+        """En serie la CPU esperaba parada a la red: 15 vectores por segundo el 2026-12-31."""
+        monkeypatch.setattr(documentos_embeddings, "_HILOS_DOCUMENTOS", 4)
+        barrera = threading.Barrier(4, timeout=5)
+
+        def guardar(_id: int, embeddings: Any, **_k: Any) -> int:
+            barrera.wait()  # de uno en uno no se llenaría y todos acabarían en error
+            return len(embeddings)
+
+        repo_embed.list_chunks_sin_vector.return_value = _docs(*range(8))
+        repo_embed.guardar_vectores.side_effect = guardar
+
+        counts = _run_embed_phase(limit=8)
+
+        assert (counts["documentos_procesados"], counts["error"]) == (8, 0)
+
+
+def test_varios_hilos_cargan_el_modelo_una_sola_vez(monkeypatch) -> None:
+    cargas: list[str] = []
+
+    def _cargar(nombre: str) -> SimpleNamespace:
+        cargas.append(nombre)
+        time.sleep(0.05)  # lo justo para que los demás hilos lleguen a pedirlo
+        return SimpleNamespace(encode=lambda textos, **_k: np.zeros((len(textos), 4)))
+
+    falso = SimpleNamespace(SentenceTransformer=_cargar)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", falso)
+    embeddings._load_model.cache_clear()
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: embeddings.encode_texts(["pliego"]), range(4)))
+    finally:
+        embeddings._load_model.cache_clear()
+    assert len(cargas) == 1
+
 
 class TestChunkConTope:
     def test_un_documento_ilegible_no_corta_el_lote_y_el_tope_aplaza(
@@ -249,7 +293,7 @@ class TestChunkConTope:
     ) -> None:
         repo_embed.list_extracted_without_chunks.return_value = _docs(1, 2, 3)
         repo_embed.get.side_effect = [RuntimeError("fila rota"), {"texto": "palabra " * 500}]
-        monkeypatch.setattr(documentos_embeddings, "_CHUNK_HILOS", 1)
+        monkeypatch.setattr(documentos_embeddings, "_HILOS_DOCUMENTOS", 1)
         reloj(0.0, 0.0, 10.0, 301.0)
 
         counts = _run_chunk_phase(limit=3, max_seconds=300)
@@ -274,7 +318,7 @@ class TestChunkConTope:
 
     def test_trocea_varios_documentos_a_la_vez_y_suma_todos(self, repo_embed) -> None:
         """De uno en uno, la barrera no se llenaría y todos acabarían en error."""
-        hilos = documentos_embeddings._CHUNK_HILOS
+        hilos = documentos_embeddings._HILOS_DOCUMENTOS
         barrera = threading.Barrier(hilos, timeout=5)
 
         def leer(_id: int) -> dict[str, str]:

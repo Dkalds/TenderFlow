@@ -382,7 +382,7 @@ jobs:
           echo "Nada se ha modificado: este job corrió en modo 'plan'."
 
       # Con una migración pendiente, el plano de datos corre el último commit
-      # compatible con la BD (ADR-041) y no se para: una pasada de hasta 165 min
+      # compatible con la BD (ADR-041) y no se para: una pasada de hasta 190 min
       # puede estar a medias. Migrar entonces deja ese código viejo escribiendo
       # sobre el esquema nuevo con el preflight ya pasado (el caso `ahead`).
       # Ningún grupo de `concurrency` lo cubre: `migrate.yml` no puede estar

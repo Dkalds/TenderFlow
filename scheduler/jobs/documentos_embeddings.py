@@ -78,10 +78,12 @@ _contar_error = ContadorDeErrores("documentos_embeddings", documentos_embeddings
 
 _FETCH_BATCH_SIZE = 50
 _CHUNK_BATCH_SIZE = 500
-#: Documentos que se trocean a la vez. En serie, el 2026-12-25 cupieron 249 en
-#: 5 min mientras la descarga traía 2.156. Más hilos apenas ayudan: cada pool
-#: tiene 5 conexiones (``DB_POOL_SIZE``).
-_CHUNK_HILOS = 8
+#: Documentos que se trocean, o a los que se pone vector, a la vez. En serie, el
+#: 2026-12-25 cupieron 249 troceados en 5 min mientras la descarga traía 2.156, y el
+#: 12-31, 171 con vector en 10: de 2 a 3 s cada uno esperando a la red entre el runner
+#: (Wyoming) y la base (París). Más hilos apenas ayudan: cada pool tiene 5 conexiones
+#: (``DB_POOL_SIZE``) y con 8 el modelo ya ocupa los 4 núcleos.
+_HILOS_DOCUMENTOS = 8
 _EMBED_BATCH_SIZE = 50
 _FACTS_BATCH_SIZE = 10
 _TECH_SIGNAL_BATCH_SIZE = 500
@@ -347,23 +349,63 @@ def _embeber(repo: DocumentosRepository, documento_id: int) -> int:
 def _embeber_documentos(
     repo: DocumentosRepository,
     candidatos: list[DocumentoPorTrocear],
-    counts: dict[str, int],
     *,
-    inicio: float | None = None,
-    max_seconds: float | None = None,
-    con_vector: bool = True,
-) -> None:
+    inicio: float,
+    max_seconds: float | None,
+    con_vector: bool,
+) -> dict[str, int]:
     """Pone el vector a los chunks de cada documento del lote; sin él, los trocea.
 
-    Con ``max_seconds``, deja de empezar documentos cuando el reloj de la fase
-    (que arrancó en ``inicio``) se agota, y suma los que faltan a
-    ``counts["aplazados"]``.
+    Con :data:`_HILOS_DOCUMENTOS` hilos: casi todo el tiempo es esperar a la BD. Con
+    ``max_seconds``, dejan de empezar documentos cuando el reloj de la fase (que
+    arrancó en ``inicio``) se agota, y los que faltan se cuentan en ``aplazados``.
     """
+    # Uno de cada N por hilo: todos empiezan por lo más pedido. Cada hilo lleva
+    # su cuenta, porque ``+=`` sobre un dict compartido pierde sumas.
+    partes = [
+        {
+            "documentos_procesados": 0,
+            "chunks_creados": 0,
+            "sin_texto": 0,
+            "error": 0,
+            "aplazados": 0,
+        }
+        for _ in range(_HILOS_DOCUMENTOS)
+    ]
+    with ThreadPoolExecutor(max_workers=_HILOS_DOCUMENTOS, thread_name_prefix="chunk") as pool:
+        tandas = [
+            # Con el contexto del job: sin él los logs de cada hilo perderían su run.
+            pool.submit(
+                contextvars.copy_context().run,
+                _embeber_tanda,
+                repo,
+                candidatos[i::_HILOS_DOCUMENTOS],
+                parte,
+                inicio=inicio,
+                max_seconds=max_seconds,
+                con_vector=con_vector,
+            )
+            for i, parte in enumerate(partes)
+        ]
+        for tanda in tandas:
+            tanda.result()
+    return {clave: sum(parte[clave] for parte in partes) for clave in partes[0]}
+
+
+def _embeber_tanda(
+    repo: DocumentosRepository,
+    candidatos: list[DocumentoPorTrocear],
+    counts: dict[str, int],
+    *,
+    inicio: float,
+    max_seconds: float | None,
+    con_vector: bool,
+) -> None:
+    """Un hilo de :func:`_embeber_documentos`: su parte del lote, sumada en ``counts``."""
     from observability.runtime_metrics import documento_chunks_total
 
-    arranque = time.monotonic() if inicio is None else inicio
     for posicion, doc in enumerate(candidatos):
-        if _presupuesto_agotado(arranque, max_seconds):
+        if _presupuesto_agotado(inicio, max_seconds):
             counts["aplazados"] += len(candidatos) - posicion
             return
         try:
@@ -398,44 +440,14 @@ def _run_chunk_phase(
     2026-12-24— con 100 documentos nuevos por noche: del 28 de septiembre al 25
     de diciembre de 2026 no se hizo buscable ninguno de los que entraban. No
     necesita el extra ``[ml]``.
-
-    Con :data:`_CHUNK_HILOS` hilos: casi todo el tiempo es esperar a la BD.
     """
     from db.repositories.documentos import DocumentosRepository
 
     repo = DocumentosRepository()
     candidatos = repo.list_extracted_without_chunks(limit=limit, casan_regla=casan_regla)
-    inicio = time.monotonic()
-    # Uno de cada N por hilo: todos empiezan por lo más pedido. Cada hilo lleva
-    # su cuenta, porque ``+=`` sobre un dict compartido pierde sumas.
-    partes = [
-        {
-            "documentos_procesados": 0,
-            "chunks_creados": 0,
-            "sin_texto": 0,
-            "error": 0,
-            "aplazados": 0,
-        }
-        for _ in range(_CHUNK_HILOS)
-    ]
-    with ThreadPoolExecutor(max_workers=_CHUNK_HILOS, thread_name_prefix="chunk") as pool:
-        tandas = [
-            # Con el contexto del job: sin él los logs de cada hilo perderían su run.
-            pool.submit(
-                contextvars.copy_context().run,
-                _embeber_documentos,
-                repo,
-                candidatos[i::_CHUNK_HILOS],
-                parte,
-                inicio=inicio,
-                max_seconds=max_seconds,
-                con_vector=False,
-            )
-            for i, parte in enumerate(partes)
-        ]
-        for tanda in tandas:
-            tanda.result()
-    return {clave: sum(parte[clave] for parte in partes) for clave in partes[0]}
+    return _embeber_documentos(
+        repo, candidatos, inicio=time.monotonic(), max_seconds=max_seconds, con_vector=False
+    )
 
 
 def _run_embed_phase(
@@ -498,10 +510,12 @@ def _run_embed_phase(
         return counts
 
     inicio = time.monotonic()
-    _embeber_documentos(repo, candidatos, counts, inicio=inicio, max_seconds=max_seconds)
-    antes = counts["documentos_procesados"]
-    _embeber_documentos(repo, obsoletos, counts, inicio=inicio, max_seconds=max_seconds)
-    counts["reembebidos"] = counts["documentos_procesados"] - antes
+    nuevos, viejos = (
+        _embeber_documentos(repo, cola, inicio=inicio, max_seconds=max_seconds, con_vector=True)
+        for cola in (candidatos, obsoletos)
+    )
+    counts |= {clave: nuevos[clave] + viejos[clave] for clave in nuevos}
+    counts["reembebidos"] = viejos["documentos_procesados"]
     if counts["aplazados"]:
         log.info(
             "documentos_embed_budget_exhausted",
