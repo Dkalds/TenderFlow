@@ -9,7 +9,7 @@ export function AjustesSugeridos({ recomendaciones }: { recomendaciones: string[
           <li key={r}>{r}</li>
         ))}
       </ul>
-      <Link className="text-primary hover:underline" href="/mi-perfil">
+      <Link className="mt-1 inline-block underline underline-offset-2 hover:decoration-2" href="/mi-perfil">
         Revisar perfil y pesos del Radar
       </Link>
     </>

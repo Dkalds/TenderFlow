@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,6 +31,8 @@ _ETAPAS: tuple[str, ...] = tuple(PROBABILIDADES_ETAPA_DEFAULT)
 #: Años de adjudicaciones publicadas que se enseñan mientras no hay cierres.
 ANIOS_HISTORIAL = 3
 MUESTRA_HISTORIAL = 5
+#: Contratos del año pasado que se dibujan uno a uno. Con más, un estrato no se ve.
+MUESTRA_ANIO = 60
 
 
 class ObjetivoAnual(BaseModel):
@@ -81,6 +84,28 @@ class ContratoPublico(BaseModel):
     importe_eur: float | None = None
 
 
+class ObjetivoSugerido(BaseModel):
+    """Una cifra de partida para el objetivo, a partir de lo ganado el año pasado."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    clave: Literal["igual", "un_cuarto_mas", "doble"]
+    importe_eur: float = Field(gt=0)
+
+
+class AnioPublico(BaseModel):
+    """El último año natural completo según lo publicado, contrato a contrato."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    anio: int
+    contratos: int = Field(default=0, ge=0)
+    importe_eur: float = Field(default=0, ge=0)
+    #: Los de más importe (hasta ``MUESTRA_ANIO``), por fecha de adjudicación.
+    muestra: list[ContratoPublico] = Field(default_factory=list)
+    objetivos: list[ObjetivoSugerido] = Field(default_factory=list)
+
+
 class HistorialPublico(BaseModel):
     """Lo que se sabe de la organización por las adjudicaciones publicadas.
 
@@ -97,6 +122,8 @@ class HistorialPublico(BaseModel):
     importe_eur: float = Field(default=0, ge=0)
     #: Los de más importe.
     muestra: list[ContratoPublico] = Field(default_factory=list)
+    #: Con qué compararse al fijar el primer objetivo. ``None`` sin NIF declarado.
+    anio_anterior: AnioPublico | None = None
 
 
 def objetivo_anual(
@@ -173,25 +200,61 @@ def probabilidades_observadas(
     ]
 
 
+def _contrato_publico(fila: FilaAdjudicacionPropiaReferencia) -> ContratoPublico:
+    importe = fila["importe_adjudicado"]
+    return ContratoPublico(
+        licitacion_id=str(fila["licitacion_id"]),
+        organo=str(fila["organo"]),
+        fecha=(a_fecha(fila["fecha_adjudicacion"]) or date.min).isoformat(),
+        importe_eur=float(importe) if importe is not None else None,
+    )
+
+
+def _totales(filas: Sequence[FilaAdjudicacionPropiaReferencia]) -> tuple[int, float]:
+    """Expedientes e importe del conjunto entero: van repetidos en cada fila."""
+    if not filas:
+        return 0, 0.0
+    return int(filas[0]["total_expedientes"]), round(float(filas[0]["total_importe"] or 0), 2)
+
+
 def construir_historial(
-    filas: Sequence[FilaAdjudicacionPropiaReferencia], *, nifs: int, desde: str
+    filas: Sequence[FilaAdjudicacionPropiaReferencia],
+    *,
+    nifs: int,
+    desde: str,
+    anio_anterior: AnioPublico | None = None,
 ) -> HistorialPublico:
     """El historial publicado a partir de las adjudicaciones propias, ya ordenadas."""
-    primera = filas[0] if filas else None
+    contratos, importe = _totales(filas)
     return HistorialPublico(
         nifs=nifs,
         desde=desde,
-        contratos=int(primera["total_expedientes"]) if primera else 0,
-        importe_eur=round(float(primera["total_importe"] or 0), 2) if primera else 0,
-        muestra=[
-            ContratoPublico(
-                licitacion_id=str(fila["licitacion_id"]),
-                organo=str(fila["organo"]),
-                fecha=(a_fecha(fila["fecha_adjudicacion"]) or date.min).isoformat(),
-                importe_eur=(
-                    float(importe) if (importe := fila["importe_adjudicado"]) is not None else None
-                ),
-            )
-            for fila in filas[:MUESTRA_HISTORIAL]
+        contratos=contratos,
+        importe_eur=importe,
+        muestra=[_contrato_publico(fila) for fila in filas[:MUESTRA_HISTORIAL]],
+        anio_anterior=anio_anterior,
+    )
+
+
+def construir_anio_publico(
+    filas: Sequence[FilaAdjudicacionPropiaReferencia], anio: int
+) -> AnioPublico:
+    """El año natural ``anio`` a partir de sus adjudicaciones, con objetivos de partida."""
+    contratos, importe = _totales(filas)
+    factores: tuple[tuple[Literal["igual", "un_cuarto_mas", "doble"], float], ...] = (
+        ("igual", 1),
+        ("un_cuarto_mas", 1.25),
+        ("doble", 2),
+    )
+    return AnioPublico(
+        anio=anio,
+        contratos=contratos,
+        importe_eur=importe,
+        muestra=sorted((_contrato_publico(fila) for fila in filas), key=lambda c: c.fecha),
+        # Tres cifras significativas: un objetivo se dice redondo.
+        objetivos=[
+            ObjetivoSugerido(clave=clave, importe_eur=float(f"{importe * factor:.3g}"))
+            for clave, factor in factores
+            if importe > 0
         ],
     )

@@ -1,19 +1,20 @@
 /**
  * Dirección: qué pide cada vista y cómo enseña lo que llega. Las cifras llegan
- * hechas: la pantalla pinta valor, diferencia y nota, y por debajo del mínimo
- * el hueco, nunca un número.
+ * hechas: la pantalla las coloca y las dice, y por debajo del mínimo cuenta
+ * cuántos cierres faltan, nunca un número.
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
-const { apiGet, apiMutate, fetchWithAuth, vista, rol, organizaciones } = vi.hoisted(() => ({
+const { apiGet, apiMutate, fetchWithAuth, exito, vista, rol, organizaciones } = vi.hoisted(() => ({
   organizaciones: { actual: [] as { id: number; is_personal: boolean }[] },
   apiGet: vi.fn(),
   apiMutate: vi.fn(),
   fetchWithAuth: vi.fn(),
+  exito: vi.fn(),
   vista: { actual: "resultado" },
   rol: { actual: "owner" },
 }));
@@ -24,7 +25,7 @@ vi.mock("@/lib/api-client", async (original) => ({
   apiMutate,
   fetchWithAuth,
 }));
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: exito, error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 21,
@@ -34,7 +35,12 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 vi.mock("@/components/layout/space-shell", () => ({
   useSpaceView: () => ({ view: vista.actual, setView: vi.fn() }),
-  SpaceShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SpaceShell: ({ actions, children }: { actions?: React.ReactNode; children: React.ReactNode }) => (
+    <div>
+      {actions}
+      {children}
+    </div>
+  ),
 }));
 
 import DireccionPage from "@/app/(dashboard)/direccion/page";
@@ -42,45 +48,63 @@ import { ApiError } from "@/lib/api-client";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
 
-const PONDERADO = {
-  clave: "valor_ponderado",
-  etiqueta: "Valor ponderado del pipeline",
-  valor: 50000,
-  unidad: "eur",
-  n: 3,
-  depende_del_periodo: false,
+const OBJETIVO = {
+  anio: 2026,
+  objetivo_eur: null,
+  ganado_eur: 300000,
+  ganadas_sin_importe: 0,
+  previsto_eur: 0,
+  falta_eur: null,
+  pct: null,
+};
+const CUMBRE = {
+  hoy: "2026-10-15",
+  ganadas: [{ pursuit_id: 1, titulo: "Soporte SAP", cliente: "Renfe", importe_eur: 300000, fecha: "2026-03-01" }],
+  presentadas: [{ pursuit_id: 2, titulo: "Mantenimiento", cliente: "Aena", importe_eur: 150000 }],
+  presentadas_despues: 0,
+  presentadas_sin_importe: 0,
+  fin_previsto_eur: 380000,
+  fin_historico_eur: null,
+  delta_eur: 50000,
+};
+/** Cuadro con base de sobra, salvo lo que cambie `extra`. */
+const CUADRO = {
+  organization_id: 21,
+  periodo_desde: "2025-10-09T00:00:00Z",
+  anterior_desde: "2024-10-09T00:00:00Z",
+  n_minimo: 5,
+  cierres: 12,
+  ganadas: 5,
+  cierres_historico: 30,
+  perdidas: 0,
+  perdidas_n_minimo: 5,
+  perdidas_sin_motivo: 0,
+  pendientes_resultado: 0,
+  pipeline_sin_importe: 0,
+  desiertas: 0,
+  retiradas: 0,
+  radar_quality: null,
 };
 
-/** Pinta el cuadro con base de sobra, salvo lo que cambie `extra`. */
+/** Contesta el cuadro a su ruta y, a lo demás (las señales del Radar), una lista vacía. */
 function pintarCuadro(extra: Record<string, unknown> = {}) {
-  apiGet.mockResolvedValue({
-    organization_id: 21,
-    periodo_desde: "2025-10-09T00:00:00Z",
-    anterior_desde: "2024-10-09T00:00:00Z",
-    n_minimo: 5,
-    cierres: 12,
-    cierres_historico: 30,
-    perdidas: 0,
-    perdidas_n_minimo: 5,
-    pendientes_resultado: 0,
-    desiertas: 0,
-    retiradas: 0,
-    radar_quality: null,
-    ...extra,
-  });
+  apiGet.mockImplementation((ruta: string) =>
+    Promise.resolve(ruta === "/api/v1/pursuits/direccion" ? { ...CUADRO, ...extra } : { opportunities: [], items: [] }),
+  );
   return renderPage();
 }
 
 const renderPage = () => render(<DireccionPage />, { wrapper: conProveedores() });
 const llamadasA = (ruta: string) => apiGet.mock.calls.filter(([path]) => path === ruta);
-const destino = (nombre: string) => screen.getByRole("link", { name: nombre }).getAttribute("href");
+const destino = (nombre: string | RegExp) => screen.getByRole("link", { name: nombre }).getAttribute("href");
+const boton = (name: string | RegExp) => screen.getByRole("button", { name });
 
 beforeEach(() => {
   irA("/direccion");
 });
 
 afterEach(() => {
-  for (const doble of [apiGet, apiMutate, fetchWithAuth]) doble.mockReset();
+  for (const doble of [apiGet, apiMutate, fetchWithAuth, exito]) doble.mockReset();
   vista.actual = "resultado";
   rol.actual = "owner";
   organizaciones.actual = [];
@@ -91,103 +115,97 @@ describe("Dirección › Resultado", () => {
     pintarCuadro();
     const consultas = () => llamadasA("/api/v1/pursuits/direccion").map(([, opciones]) => opciones.params.query);
 
-    expect(await screen.findByText(/frente al mismo periodo de hace un año/)).toBeInTheDocument();
+    const historico = await screen.findByRole("button", { name: "Histórico" });
     expect(consultas()[0].organization_id).toBe(21);
     expect(consultas()[0].period_from).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00/);
     expect(consultas()[0].period_to).toBeUndefined();
 
-    fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+    fireEvent.click(historico);
     await waitFor(() => expect(window.location.search).toBe("?periodo=historico"));
     await waitFor(() => expect(consultas().at(-1).period_from).toBeUndefined());
   });
 
-  it("enseña la cifra con su diferencia y, sin base, la nota en vez de un número", async () => {
-    pintarCuadro({
-      tarjetas: [
-        {
-          clave: "tasa_exito",
-          etiqueta: "Tasa de éxito",
-          valor: 0.4,
-          unidad: "pct",
-          n: 12,
-          n_minimo: 5,
-          anterior: 0.3,
-          n_anterior: 9,
-          delta: 0.1,
-          mejor_si: "sube",
-        },
-        {
-          clave: "ciclo_dias",
-          etiqueta: "Ciclo de identificada a cerrada (mediana)",
-          valor: null,
-          unidad: "dias",
-          n: 2,
-          n_minimo: 5,
-          n_anterior: 1,
-          anterior: null,
-          mejor_si: "baja",
-          nota: "Sin base: 2 cierre(s) con fechas; hacen falta 5.",
-        },
-        PONDERADO,
-      ],
-      prevision_trimestral: { "2026-Q4": 30000, "2027-Q1": 20000 },
-    });
+  it("la cabecera dice lo ganado, cómo va y en qué acabaría, y marcar una oferta responde «¿y si la ganas?»", async () => {
+    pintarCuadro({ cumbre: CUMBRE, objetivo: { ...OBJETIVO, objetivo_eur: 400000 } });
 
-    expect(await screen.findByText("40 %")).toBeInTheDocument();
-    expect(screen.getByText("+10 pp frente a 30 % hace un año")).toBeInTheDocument();
-    expect(screen.getByText("Sin base")).toBeInTheDocument();
-    expect(screen.getByText("Sin base: 2 cierre(s) con fechas; hacen falta 5.")).toBeInTheDocument();
-    expect(screen.getByText("Hace un año, sin base: 1 oportunidad.")).toBeInTheDocument();
-    expect(screen.getByText(/50\.000\s€/)).toBeInTheDocument();
-    expect(screen.getByText("Foto de hoy: no depende del periodo.")).toBeInTheDocument();
-    expect(screen.getByText("Sobre 2 oportunidades (mínimo 5)")).toBeInTheDocument();
-    expect(screen.getAllByText("Cómo se calcula")).toHaveLength(3);
-    // El reparto por trimestre vive en Oportunidades, que lo ve todo el equipo. Sin
-    // `periodo`: entra en el histórico, la misma foto de hoy que la tarjeta.
-    expect(destino("Reparto por trimestre en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
-    expect(screen.getByRole("link", { name: "Embudo completo en Oportunidades" })).toBeVisible();
-    expect(screen.queryByText("Previsión por trimestre")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
-  });
-
-  it("el titular dice de cuántas abiertas sale lo ponderado, y con abiertas sin importe se va a Oportunidades", async () => {
-    const ganado = { clave: "importe_adjudicado", etiqueta: "Importe adjudicado", valor: 310000, unidad: "eur", n: 1 };
-    pintarCuadro({ tarjetas: [ganado, { ...PONDERADO, n: 1 }], pipeline_sin_importe: 9 });
-    expect(await screen.findByRole("heading", { name: /ganados y .* ponderados/ })).toHaveTextContent(
-      /ponderados en 1 oportunidad abierta con importe$/,
+    expect(await screen.findByRole("heading", { name: /^300\.000\s€ ganados de 400\.000\s€/ })).toHaveTextContent(
+      /Vas 50\.000\s€ por delante de 2025, pero lo previsto te deja en 380\.000\s€\.$/,
     );
-    expect(destino("Abrir Oportunidades")).toBe("/oportunidades");
-    expect(destino("Reparto por trimestre en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
-    cleanup();
-
-    pintarCuadro({ tarjetas: [ganado, PONDERADO], pipeline_sin_importe: 0 });
-    await screen.findByRole("link", { name: "Reparto por trimestre en Oportunidades" });
-    expect(screen.queryByRole("link", { name: "Abrir Oportunidades" })).toBeNull();
+    const oferta = boton(/¿Y si ganas Aena\? 150\.000\s€/);
+    expect(screen.getByText("Una oferta decide el año. ¿La ganas?")).toBeInTheDocument();
+    fireEvent.click(oferta);
+    expect(oferta).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/^Con esa, 450\.000\s€\. ¡Llegas!$/)).toBeInTheDocument();
   });
 
-  it("los cortes llevan su posición frente a la media y pliegan lo que no tiene base", async () => {
-    const madrid = { valor: 0.8, n: 10, intervalo_bajo: 0.49, intervalo_alto: 0.94, posicion: "por_encima" };
+  it("las presentadas sin importe se dicen: no se dibujan, pero esperan resultado", async () => {
+    pintarCuadro({ cumbre: { ...CUMBRE, presentadas_sin_importe: 2 }, objetivo: OBJETIVO });
+    expect(await screen.findByRole("link", { name: "A 2 más les falta el importe" })).toHaveAttribute(
+      "href",
+      "/oportunidades",
+    );
+    cleanup();
+    pintarCuadro({ cumbre: { ...CUMBRE, presentadas: [], presentadas_sin_importe: 1 }, objetivo: OBJETIVO });
+    expect(await screen.findByText("Una oferta espera resultado y no tiene importe.")).toBeInTheDocument();
+    expect(destino("Ponle el importe")).toBe("/oportunidades");
+  });
+
+  it("un contrato demasiado fino para pulsarlo se dice igual, sin ser un enlace", async () => {
+    const fino = { pursuit_id: 7, titulo: "Licencias", cliente: "Aemet", importe_eur: 2000, fecha: "2026-04-01" };
+    pintarCuadro({ cumbre: { ...CUMBRE, ganadas: [...CUMBRE.ganadas, fino] }, objetivo: OBJETIVO });
+    expect(await screen.findByRole("link", { name: /^Renfe, 300\.000/ })).toHaveAttribute("href", "/oportunidades/1");
+    expect(screen.getByText(/^Aemet, 2\.?000\s€, ganada el 1 abr$/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Aemet/ })).toBeNull();
+  });
+
+  it("la hoja responde cuánto, dónde y por qué no, y cada fila abre su capa de Detalle", async () => {
+    irA("/direccion?periodo=anio");
+    const sap = { clave: "SAP", valor: 0.8, n: 5, ganadas: 4, intervalo_bajo: 0.6, posicion: "por_encima" };
     pintarCuadro({
-      cortes: [
-        {
-          clave: "organo",
-          titulo: "Órgano",
-          media: 0.4,
-          filas: [{ clave: "Ayuntamiento de Madrid", ...madrid }],
-          filas_sin_base: [
-            { clave: "Diputación de Soria", n: 2 },
-            { clave: "Ayuntamiento de Segovia", n: 1 },
-          ],
-          cierres_sin_base: 3,
-        },
+      ganadas_anterior: 3,
+      cierres_anterior: 9,
+      perdidas: 7,
+      tarjetas: [{ clave: "tasa_exito", etiqueta: "Tasa de éxito", valor: 5 / 12, unidad: "pct", n: 12 }],
+      cortes: [{ clave: "tecnologia", titulo: "Tecnología", media: 0.4, filas: [sap] }],
+      perdidas_por_motivo: [
+        { motivo: "precio", n: 5, pct: 5 / 7 },
+        { motivo: "sin_codificar", n: 2, pct: 2 / 7 },
       ],
     });
 
-    expect(await screen.findByText("80 %")).toBeInTheDocument();
-    expect(destino("Ayuntamiento de Madrid")).toBe("/organos/ficha?organo=Ayuntamiento%20de%20Madrid");
-    expect(screen.getByText(/Por encima de la media/)).toBeInTheDocument();
-    expect(screen.getByText(/Margen 49–94 %/)).toBeInTheDocument();
-    expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ganas 4 de cada 10" })).toBeInTheDocument();
+    expect(screen.getByText("5 de 12 cerradas este año. Hace un año, 3 de 9.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tu fuerte es SAP." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Más de la mitad se te va por precio" })).toBeInTheDocument();
+    expect(destino(/^SAP/)).toBe("/direccion?vista=detalle&capa=donde&periodo=anio");
+    expect(destino(/^Precio/)).toBe("/direccion?vista=detalle&capa=perdidas&periodo=anio");
+    expect(destino("¿Te fías del previsto?")).toBe("/direccion?vista=detalle&capa=previsto&periodo=anio");
+  });
+
+  it("las que esperan resultado se abren desde la cabecera y se cierran con el diálogo del tablero", async () => {
+    fetchWithAuth.mockResolvedValue({
+      id: 7,
+      version: 3,
+      status: "submitted",
+      outcome: "pending",
+      titulo: "Soporte SAP",
+    });
+    pintarCuadro({
+      cumbre: CUMBRE,
+      objetivo: OBJETIVO,
+      pendientes_resultado: 1,
+      pendientes_resultado_muestra: [
+        { pursuit_id: 7, licitacion_id: "ES-7", titulo: "Soporte SAP", desde: "2026-05-01", dias: 160 },
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: /oferta sin resultado desde mayo: apúntalo/ }));
+    expect(await screen.findByRole("heading", { name: "¿Qué pasó con esta oferta?" })).toHaveFocus();
+    fireEvent.click(boton("La perdí"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(fetchWithAuth.mock.calls[0][0]).toBe("/api/v1/pursuits/7?organization_id=21");
+    // Abrir el diálogo no cierra nada: falta el motivo.
+    expect(apiMutate).not.toHaveBeenCalled();
   });
 
   describe("sin ninguna oportunidad", () => {
@@ -202,39 +220,68 @@ describe("Dirección › Resultado", () => {
     /** Lo que manda la API para una organización recién creada. */
     const VACIO = {
       cierres: 0,
+      ganadas: 0,
       cierres_historico: 0,
-      pipeline_sin_importe: 0,
       pipeline_plazo_vencido: 0,
-      tarjetas: [{ ...PONDERADO, valor: null, n: 0, nota: "Sin base: no hay oportunidades abiertas." }],
+      tarjetas: [{ clave: "valor_ponderado", etiqueta: "Valor ponderado", unidad: "eur", valor: null, n: 0 }],
       probabilidades_etapa: [etapa("identified", 10), etapa("submitted", 60)],
-      objetivo: {
-        anio: 2026,
-        objetivo_eur: null,
-        ganado_eur: 0,
-        ganadas_sin_importe: 0,
-        previsto_eur: 0,
-        falta_eur: null,
-        pct: null,
-      },
+      objetivo: { ...OBJETIVO, ganado_eur: 0 },
     };
+    const SIN_NIF = { nifs: 0, desde: "2023-10-09", contratos: 0, importe_eur: 0, muestra: [] };
 
-    it("es un solo vacío con el primer paso, y deja lo que ya se puede usar", async () => {
+    it("empieza por el objetivo y la primera oportunidad, y deja lo que ya se puede usar", async () => {
       pintarCuadro({
         ...VACIO,
-        historial_publico: { nifs: 0, desde: "2023-10-09", contratos: 0, importe_eur: 0, muestra: [] },
+        historial_publico: SIN_NIF,
         recomendaciones: ["Revisa los pesos en Mi perfil."],
       });
 
-      expect(await screen.findByText("Todavía no hay resultados que medir")).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "¿Hasta dónde quieres llegar?" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Con cinco cierres sabrás cuánto ganas" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Abre tu primera oportunidad" })).toBeInTheDocument();
       expect(destino("Ir al Radar")).toBe("/radar");
-      expect(screen.queryByText("Sin base")).toBeNull();
-      expect(screen.queryByText("Dirección empieza a publicar con 5 cierres")).toBeNull();
       expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
 
-      expect(screen.getByRole("link", { name: "Declarar el NIF en Equipo" })).toBeInTheDocument();
-      expect(screen.getByText("Revisa los pesos en Mi perfil.")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Fijar el objetivo del año" }));
+      expect(screen.getByRole("link", { name: "Declarar el NIF" })).toBeInTheDocument();
+      expect(screen.getByText(/Revisa los pesos en/)).toBeInTheDocument();
+      fireEvent.click(boton("Fijar el objetivo del año"));
       expect(await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)")).toBeInTheDocument();
+    });
+
+    it("con el NIF declarado propone objetivos sobre lo ganado el año pasado, y elegir uno lo guarda", async () => {
+      apiMutate.mockResolvedValue({ organization_id: 21, objetivo_anual_eur: 1250000 });
+      pintarCuadro({
+        ...VACIO,
+        historial_publico: {
+          ...SIN_NIF,
+          nifs: 1,
+          contratos: 4,
+          importe_eur: 1000000,
+          anio_anterior: {
+            anio: 2025,
+            contratos: 4,
+            importe_eur: 1000000,
+            muestra: [{ licitacion_id: "ES/7", organo: "Renfe", fecha: "2025-02-01", importe_eur: 400000 }],
+            objetivos: [{ clave: "un_cuarto_mas", importe_eur: 1250000 }],
+          },
+        },
+      });
+
+      expect(await screen.findByText(/^En 2025 ganaste 1 M\s?€ en 4 contratos/)).toBeInTheDocument();
+      fireEvent.click(boton(/^Un 25 % más/));
+      await waitFor(() =>
+        expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
+          objetivo_anual_eur: 1250000,
+        }),
+      );
+    });
+
+    it("Detalle no abre seis capas vacías: manda a empezar por el objetivo", async () => {
+      vista.actual = "detalle";
+      pintarCuadro(VACIO);
+      expect(await screen.findByText("Todavía no hay resultados que mirar")).toBeInTheDocument();
+      expect(destino("Empezar por el objetivo")).toBe("/direccion");
+      expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
     });
 
     it.each([
@@ -244,84 +291,74 @@ describe("Dirección › Resultado", () => {
         "una retirada fuera del periodo",
         { probabilidades_etapa: [etapa("identified", 10, 1), etapa("submitted", 60)] },
       ],
-    ])("con %s ya no es ese vacío", async (_caso, extra) => {
+    ])("con %s ya no es el primer día", async (_caso, extra) => {
       pintarCuadro({ ...VACIO, ...extra });
 
-      expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeInTheDocument();
-      expect(screen.queryByText("Todavía no hay resultados que medir")).toBeNull();
+      expect(await screen.findByRole("heading", { name: "Con cinco cierres sabrás cuánto ganas" })).toBeInTheDocument();
+      expect(screen.queryByText("¿Hasta dónde quieres llegar?")).toBeNull();
+      expect(screen.queryByText("Abre tu primera oportunidad")).toBeNull();
     });
   });
 
-  it("sin base en el histórico da un solo aviso con lo que falta registrar, y la cifra del pipeline", async () => {
+  it("sin base en el histórico cuenta los cierres que faltan y pide los resultados que los darían", async () => {
     pintarCuadro({
-      cierres: 1,
+      cierres: 2,
       cierres_historico: 2,
+      probabilidades_etapa: [{ etapa: "identified", usada: 10, observada: null, n: 2, ganadas: 1, n_minimo: 10 }],
       pendientes_resultado: 1,
       pendientes_resultado_muestra: [
         { pursuit_id: 7, licitacion_id: "ES-7", titulo: "Soporte SAP", desde: "2026-05-01", dias: 160 },
       ],
-      tarjetas: [PONDERADO],
-      prevision_trimestral: { "2026-Q4": 50000 },
+      cumbre: { ...CUMBRE, presentadas: [] },
+      objetivo: OBJETIVO,
     });
 
-    expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Te faltan tres cierres para saber cuánto ganas" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Llevas 1 ganada y 1 perdida\./)).toBeInTheDocument();
     expect(destino("Soporte SAP")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Reparto por trimestre en Oportunidades" })).toBeInTheDocument();
-    for (const ausente of ["Dónde ganamos", "Por qué perdemos", "Previsión por trimestre"]) {
-      expect(screen.queryByText(ausente)).toBeNull();
-    }
+    // Ni tasas, ni en qué acabaría el año, ni un periodo que cambiar.
+    expect(screen.queryByText(/de cada 10/)).toBeNull();
+    expect(screen.queryByText(/lo previsto/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
   });
 
-  it("sin base enseña las desiertas y lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
-    const historial = {
-      nifs: 1,
-      desde: "2023-10-09",
-      contratos: 7,
-      importe_eur: 900000,
-      muestra: [{ licitacion_id: "ES/7", organo: "Diputación de Soria", fecha: "2025-02-01", importe_eur: 400000 }],
-    };
+  it("sin base enseña lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
+    const historial = { nifs: 1, desde: "2023-10-09", contratos: 7, importe_eur: 900000, muestra: [] };
     const sinBase = { cierres: 0, cierres_historico: 0 };
-    pintarCuadro({ ...sinBase, desiertas: 2, historial_publico: historial });
-    expect(await screen.findByText(/no sale una tasa de éxito/)).toBeInTheDocument();
-    expect(destino("Diputación de Soria")).toBe("/detalle?lic=ES%2F7");
-    expect(screen.getByText(/Otras 2 quedaron desiertas/)).toBeInTheDocument();
+    pintarCuadro({ ...sinBase, historial_publico: historial });
+    // Y que de ahí no sale cuánto gana: las derrotas no se publican.
+    expect(await screen.findByText(/^Desde 2023 has ganado 7 contratos por 900\.000\s€/)).toHaveTextContent(
+      /no cuentan para saber cuánto ganas\.$/,
+    );
     cleanup();
 
-    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
-    await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
-    expect(destino("Declarar el NIF en Equipo")).toBe("/equipo?tab=organizacion#nif");
+    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0 } });
+    await screen.findByRole("link", { name: "Declarar el NIF" });
+    expect(destino("Declarar el NIF")).toBe("/equipo?tab=organizacion#nif");
     cleanup();
 
     // La personal no tiene dónde declararlo: se la manda a crear la de equipo.
     organizaciones.actual = [{ id: 21, is_personal: true }];
-    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
-    await screen.findByRole("link", { name: "Crear la organización en Equipo" });
-    expect(destino("Crear la organización en Equipo")).toBe("/equipo?tab=organizacion#nueva-organizacion");
-    expect(screen.queryByRole("link", { name: "Declarar el NIF en Equipo" })).toBeNull();
+    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0 } });
+    await screen.findByRole("link", { name: "Crear la organización" });
+    expect(destino("Crear la organización")).toBe("/equipo?tab=organizacion#nueva-organizacion");
+    expect(screen.queryByRole("link", { name: "Declarar el NIF" })).toBeNull();
   });
 
   it("el objetivo se fija desde la propia cifra, y solo viaja él: lo demás puede haberlo cambiado otro", async () => {
     fetchWithAuth.mockResolvedValue({ organization_id: 21, tecnologias: ["SAP"] });
     apiMutate.mockResolvedValue({ organization_id: 21 });
-    pintarCuadro({
-      objetivo: {
-        anio: 2026,
-        objetivo_eur: null,
-        ganado_eur: 300000,
-        ganadas_sin_importe: 0,
-        previsto_eur: 0,
-        falta_eur: null,
-        pct: null,
-      },
-    });
+    pintarCuadro({ cumbre: CUMBRE, objetivo: OBJETIVO });
 
     fireEvent.click(await screen.findByRole("button", { name: "Fijar el objetivo del año" }));
     const campo = await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)");
     fireEvent.change(campo, { target: { value: "1.500.000" } });
     // Lo que se ha entendido, a la vista antes de guardar.
     expect(screen.getByText(/1\.500\.000\s€ al año/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Guardar objetivo" }));
+    fireEvent.click(boton("Guardar objetivo"));
 
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
@@ -330,62 +367,11 @@ describe("Dirección › Resultado", () => {
     );
   });
 
-  it("las probabilidades observadas no se aplican solas, y al usarlas no se tocan las que no tienen base", async () => {
-    const base = { ganadas: 6, n_minimo: 10 };
-    fetchWithAuth.mockResolvedValue({ organization_id: 21, probabilidades_etapa: { identified: 5 } });
-    apiMutate.mockResolvedValue({ organization_id: 21 });
-    pintarCuadro({
-      probabilidades_etapa: [
-        { ...base, etapa: "preparing", usada: 35, observada: 24, n: 25 },
-        { ...base, etapa: "submitted", usada: 60, observada: null, n: 8 },
-      ],
-    });
-
-    expect(await screen.findByText("Sin base (8/10)")).toBeInTheDocument();
-    expect(apiMutate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Usar las de tu histórico" }));
-    await waitFor(() =>
-      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
-        probabilidades_etapa: { identified: 5, preparing: 24 },
-      }),
-    );
-  });
-
-  it("cuenta aparte lo que no ganó nadie y lo que se dejó a medias", async () => {
-    pintarCuadro({
-      perdidas: 2,
-      desiertas: 3,
-      retiradas: 6,
-      retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }],
-    });
-
-    expect(await screen.findByText(/Otras 3 quedaron desiertas o se anularon/)).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Retiradas por motivo" })).toHaveTextContent("Sin capacidad");
-  });
-
-  it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {
-    const banda = { abiertas: 10, resueltas: 10, suficiente: true };
-    pintarCuadro({
-      radar_ordena_bien: null,
-      radar_quality: {
-        minimo_por_banda: 5,
-        pursuits_con_banda: 20,
-        pursuits_total: 20,
-        bandas: [
-          { ...banda, banda: "Caliente", ganadas: 6, perdidas: 4, precision: 0.6 },
-          { ...banda, banda: "Tibia", ganadas: 5, perdidas: 5, precision: 0.5 },
-        ],
-      },
-    });
-
-    expect(await screen.findByText(/puede ser azar/)).toBeInTheDocument();
-    expect(screen.queryByText(/hacen falta al menos dos bandas/)).toBeNull();
-  });
-
   it("con base en el histórico pero no en el periodo ofrece el histórico", async () => {
     pintarCuadro({ cierres: 2 });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Ver el histórico (30 cierres)" }));
+    expect(await screen.findByText("Solo hay 2 cierres en los últimos 12 meses")).toBeInTheDocument();
+    fireEvent.click(boton("Ver el histórico (30 cierres)"));
     await waitFor(() => expect(window.location.search).toBe("?periodo=historico"));
   });
 
@@ -404,20 +390,157 @@ describe("Dirección › Resultado", () => {
   });
 });
 
-describe("Dirección › otras vistas", () => {
-  it("Actividad pide sólo el feed: ni espera al cuadro ni cae con él", async () => {
-    vista.actual = "actividad";
-    apiGet.mockImplementation((path: string) =>
-      path === "/api/v1/pursuits/actividad"
-        ? Promise.resolve({ organization_id: 21, items: [], siguiente_cursor: null, filtrado_por_rol: false })
-        : Promise.reject(new ApiError(500, "caído")),
-    );
-    renderPage();
+describe("Dirección › Detalle", () => {
+  /** Abre Detalle por la capa pedida. */
+  const pintarCapa = (capa: string, extra: Record<string, unknown>) => {
+    vista.actual = "detalle";
+    irA(`/direccion?vista=detalle&capa=${capa}`);
+    return pintarCuadro(extra);
+  };
 
-    expect(await screen.findByText("Sin actividad")).toBeInTheDocument();
-    expect(llamadasA("/api/v1/pursuits/direccion")).toHaveLength(0);
+  it("las seis preguntas van con su respuesta, hay una abierta y la elegida queda en la URL", async () => {
+    vista.actual = "detalle";
+    irA("/direccion?vista=detalle");
+    pintarCuadro({ perdidas: 2 });
+
+    const previsto = await screen.findByRole("button", { name: /¿Te fías del previsto\?/ });
+    expect(previsto).toHaveAttribute("aria-expanded", "true");
+    expect(boton("Histórico")).toBeInTheDocument();
+    const cierres = boton(/¿Qué pasó con cada una\?/);
+    expect(cierres).toHaveTextContent("12 cierres: 5 ganados y 2 perdidos.");
+    expect(cierres).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(cierres);
+    await waitFor(() => expect(cierres).toHaveAttribute("aria-expanded", "true"));
+    expect(window.location.search).toBe("?vista=detalle&capa=cierres");
+    expect(previsto).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("las probabilidades observadas no se aplican solas, y al usarlas no se tocan las que no tienen base", async () => {
+    const base = { ganadas: 6, n_minimo: 10 };
+    fetchWithAuth.mockResolvedValue({ organization_id: 21, probabilidades_etapa: { identified: 5 } });
+    apiMutate.mockResolvedValue({ organization_id: 21 });
+    pintarCapa("previsto", {
+      probabilidades_etapa: [
+        { ...base, etapa: "preparing", usada: 35, observada: 24, n: 25 },
+        { ...base, etapa: "submitted", usada: 60, observada: null, n: 8 },
+      ],
+    });
+
+    expect(await screen.findByText("Faltan 2 cierres")).toBeInTheDocument();
+    expect(apiMutate).not.toHaveBeenCalled();
+    fireEvent.click(boton("Usar tu histórico"));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
+        probabilidades_etapa: { identified: 5, preparing: 24 },
+      }),
+    );
+    // Cambia el previsto de todo el equipo: se puede volver atrás.
+    expect(await screen.findByRole("button", { name: "Deshacer" })).toBeInTheDocument();
+  });
+
+  it("los cortes llevan su posición frente a la media, su margen y aparte lo que no tiene base", async () => {
+    const madrid = {
+      valor: 0.8,
+      n: 10,
+      ganadas: 8,
+      intervalo_bajo: 0.49,
+      intervalo_alto: 0.94,
+      posicion: "por_encima",
+    };
+    pintarCapa("donde", {
+      cortes: [
+        {
+          clave: "organo",
+          titulo: "Órgano",
+          media: 0.4,
+          filas: [{ clave: "Ayuntamiento de Madrid", ...madrid }],
+          filas_sin_base: [
+            { clave: "Diputación de Soria", n: 2, ganadas: 1 },
+            { clave: "Ayuntamiento de Segovia", n: 1, ganadas: 0 },
+          ],
+          cierres_sin_base: 3,
+        },
+      ],
+    });
+
+    const fila = (await screen.findByRole("list", { name: "Cuánto ganas por cliente" })).firstElementChild!;
+    expect(destino("Ayuntamiento de Madrid")).toBe("/organos/ficha?organo=Ayuntamiento%20de%20Madrid");
+    expect(fila).toHaveTextContent("8 de 10");
+    expect(fila).toHaveTextContent("Por encima de tu media: margen 49–94 %");
+    expect(screen.getByText("Tu media, 40 %")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Con menos de 5 cierres: Diputación de Soria, 1 de 2; Ayuntamiento de Segovia, 0 de 1\.$/),
+    ).toBeInTheDocument();
+  });
+
+  it("cuenta aparte lo que no ganó nadie y lo que se dejó a medias", async () => {
+    pintarCapa("perdidas", {
+      perdidas: 2,
+      desiertas: 3,
+      retiradas: 6,
+      retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }],
+    });
+
+    const monton = async (nombre: string) =>
+      (await screen.findByRole("heading", { name: nombre })).closest("section") as HTMLElement;
+    expect(await monton("Te la ganaron, 2")).toHaveTextContent("Con 5 pérdidas verás el reparto por motivo.");
+    expect(await monton("Te retiraste, 6")).toHaveTextContent("Sin capacidad");
+    expect(await monton("Desiertas")).toHaveTextContent("3Nadie ganó");
+    expect(boton(/¿Por qué no salen\?/)).toHaveTextContent("Te retiraste de 6. En 6 faltaba equipo.");
+    expect(destino("Ver el equipo")).toBe("/direccion?vista=carga");
+  });
+
+  it("un motivo de pérdida abre los cierres que lo sostienen, ya filtrados y con el foco en ellos", async () => {
+    const cierre = { ganada: false, cerrada: "2026-10-08", oferta_eur: 1000, preventa_eur: null };
+    pintarCapa("perdidas", {
+      perdidas: 5,
+      perdidas_por_motivo: [
+        { motivo: "precio", n: 4, pct: 0.8 },
+        { motivo: "tecnica", n: 1, pct: 0.2 },
+      ],
+      retrospectiva: [
+        { ...cierre, pursuit_id: 1, titulo: "Uno", motivo: "precio" },
+        { ...cierre, pursuit_id: 2, titulo: "Dos", motivo: "tecnica" },
+        { ...cierre, pursuit_id: 3, titulo: "Tres", motivo: null, ganada: true },
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Precio, 4. Ver cuáles" }));
+    const cierres = boton(/¿Qué pasó con cada una\?/);
+    await waitFor(() => expect(cierres).toHaveFocus());
+    expect(cierres).toHaveTextContent("4 perdidos por precio.");
+    expect(screen.getByRole("link", { name: "Uno" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Dos" })).toBeNull();
+    fireEvent.click(boton(/^Ganados/));
+    expect(screen.getByRole("link", { name: "Tres" })).toHaveAttribute("href", "/oportunidades/3");
+  });
+
+  it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {
+    const banda = { abiertas: 10, resueltas: 10, suficiente: true };
+    pintarCapa("radar", {
+      radar_ordena_bien: null,
+      radar_quality: {
+        minimo_por_banda: 5,
+        pursuits_con_banda: 20,
+        pursuits_total: 20,
+        bandas: [
+          { ...banda, banda: "Caliente", ganadas: 6, perdidas: 4, precision: 0.6 },
+          { ...banda, banda: "Tibia", ganadas: 5, perdidas: 5, precision: 0.5 },
+        ],
+      },
+    });
+
+    // Con su respuesta entera: ni «faltan cierres» ni un «sí».
+    expect(await screen.findByRole("button", { name: /¿Acierta el Radar\?/ })).toHaveTextContent(
+      "¿Acierta el Radar?Aún no se sabe: la diferencia puede ser azar.",
+    );
+    expect(screen.queryByText(/más se sabrá/)).toBeNull();
+    expect(destino("Ver el embudo en Oportunidades")).toBe("/oportunidades?vista=rendimiento");
+  });
+});
+
+describe("Dirección › Equipo", () => {
   it("guarda disponibilidad y simula sin crear tareas ni alterar el plan", async () => {
     vista.actual = "carga";
     const persona = {
@@ -443,7 +566,7 @@ describe("Dirección › otras vistas", () => {
     };
     apiGet.mockResolvedValue(carga);
     renderPage();
-    expect(await screen.findByText("1 oportunidad abierta hoy")).toBeInTheDocument();
+    expect(await screen.findByText("1 oportunidad abierta hoy, persona a persona")).toBeInTheDocument();
     expect(destino("Redactar memoria · Soporte SAP")).toBe("/oportunidades/6#tareas-oferta");
     expect(screen.getByRole("table", { name: "Horas planificadas y disponibles por semana" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: /7 h sin encajar/ })).toHaveClass("bg-warning/15");
@@ -451,7 +574,7 @@ describe("Dirección › otras vistas", () => {
     fireEvent.change(screen.getByLabelText("Día de ausencia"), { target: { value: "2026-10-14" } });
     const datos = { user_id: 1, horas_semanales: 30, ausencias: ["2026-10-14"] };
     apiMutate.mockResolvedValue(datos);
-    fireEvent.click(screen.getByRole("button", { name: "Guardar disponibilidad" }));
+    fireEvent.click(boton("Guardar disponibilidad"));
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/pursuits/direccion/carga?organization_id=21", datos),
     );
@@ -462,7 +585,7 @@ describe("Dirección › otras vistas", () => {
     });
     fireEvent.change(screen.getByLabelText("Horas de la nueva oferta"), { target: { value: "5" } });
     fireEvent.change(screen.getByLabelText("Último día de trabajo"), { target: { value: "2026-10-09" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simular oferta" }));
+    fireEvent.click(boton("Simular oferta"));
     expect(await screen.findByText(/3 h sin encajar/)).toBeInTheDocument();
     expect(apiGet).toHaveBeenLastCalledWith("/api/v1/pursuits/direccion/carga", {
       params: { query: { organization_id: 21, simular_persona: 1, simular_horas: 5, simular_cierre: "2026-10-09" } },
@@ -497,7 +620,7 @@ describe("Dirección › otras vistas", () => {
     expect(screen.queryByText(/Sin asignación activa/)).toBeNull();
   });
 
-  it("Carga del equipo pide la carga y enseña una fila por persona", async () => {
+  it("los avisos llevan una fila por persona, y cada uno abre en el tablero lo que cuenta", async () => {
     vista.actual = "carga";
     const libre = {
       abiertas: 0,
@@ -543,7 +666,7 @@ describe("Dirección › otras vistas", () => {
     renderPage();
 
     expect(await screen.findByText("Luis Pérez")).toBeInTheDocument();
-    expect(screen.getByText("3 oportunidades abiertas hoy")).toBeInTheDocument();
+    expect(screen.getByText("3 oportunidades abiertas hoy, persona a persona")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Plazo en 14 días" })).toBeInTheDocument();
     // Cada aviso abre en el tablero las oportunidades que cuenta.
     expect(destino("Ana López")).toBe("/oportunidades?responsable=1");
@@ -555,6 +678,156 @@ describe("Dirección › otras vistas", () => {
     expect(screen.getByText(/250/)).toBeInTheDocument();
     expect(llamadasA("/api/v1/pursuits/direccion/carga")[0][1]).toEqual({
       params: { query: { organization_id: 21 } },
+    });
+  });
+
+  describe("el reparto", () => {
+    const oferta = (
+      pursuit_id: number,
+      cliente: string,
+      horas: number,
+      dias: number,
+      tareas: number[],
+      caben_en: number[],
+    ) => ({
+      pursuit_id,
+      cliente,
+      titulo: `Servicio para ${cliente}`,
+      horas,
+      dias,
+      cierre: "2026-10-20",
+      tareas,
+      caben_en,
+      faltarian: 0,
+    });
+    const persona = (
+      user_id: number,
+      nombre: string,
+      disponibles: number | null,
+      ofertas: ReturnType<typeof oferta>[],
+    ) => {
+      const comprometidas = ofertas.reduce((total, { horas }) => total + horas, 0);
+      const libres = disponibles == null ? null : disponibles - comprometidas;
+      return { user_id, nombre, disponibles, comprometidas, libres, ofertas };
+    };
+    const conReparto = (personas: ReturnType<typeof persona>[], sin_asignar: ReturnType<typeof oferta>[] = []) => ({
+      organization_id: 21,
+      hoy: "2026-10-09",
+      horizonte_dias: 14,
+      total_abiertas: 3,
+      responsables: [],
+      plan: {
+        hasta: "2026-12-27",
+        personas: personas.map(({ user_id, nombre }) => ({
+          user_id,
+          nombre,
+          horas_semanales: 35,
+          ausencias: [],
+          semanas: [],
+        })),
+        tareas: [],
+        simulacion: null,
+      },
+      proxima: { semanas: 4, hasta: "2026-11-08", personas, sin_asignar, sin_horas: 2, sin_fecha: 0 },
+    });
+    const renfe = oferta(5, "Renfe", 48, 12, [51, 52], [3]);
+    const adif = oferta(6, "Adif", 100, 5, [61], []);
+    const ana = persona(1, "Ana", 100, [adif, renfe]);
+    const marta = persona(2, "Marta", 60, [oferta(8, "Aena", 40, 20, [81], [3])]);
+    const irene = persona(3, "Irene", 100, []);
+
+    beforeEach(() => {
+      vista.actual = "carga";
+    });
+
+    it("dice a quién le sobra, propone lo que cabe en otra persona y pasa todas sus tareas, con vuelta atrás", async () => {
+      apiGet.mockResolvedValue(conReparto([ana, marta, irene]));
+      apiMutate.mockResolvedValue({});
+      renderPage();
+
+      expect(
+        await screen.findByRole("heading", { name: "A Ana le sobran 48 horas de trabajo. Irene está libre." }),
+      ).toBeInTheDocument();
+      // La que le quita el exceso, no la de Adif: elegida de entrada.
+      expect(boton("Renfe, 48 horas, cierra en 12 días. La lleva Ana")).toHaveAttribute("aria-pressed", "true");
+      expect(boton("Marta, no le cabe. Pasar igualmente")).toBeEnabled();
+
+      const tras = conReparto([persona(1, "Ana", 100, [adif]), marta, persona(3, "Irene", 100, [renfe])]);
+      apiGet.mockResolvedValue(tras);
+      fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(exito).toHaveBeenCalledWith("Renfe: ahora la lleva Irene", expect.anything()));
+      expect(apiMutate.mock.calls.map(([metodo, ruta]) => `${metodo} ${ruta.split("?")[0]}`)).toEqual([
+        "PATCH /api/v1/pursuits/5/tasks/51",
+        "PATCH /api/v1/pursuits/5/tasks/52",
+      ]);
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ responsable_user_id: 3 });
+      expect(await screen.findByRole("button", { name: /^Renfe.*La lleva Irene$/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      apiMutate.mockClear();
+      exito.mock.calls[0][1].action.onClick();
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(2));
+      expect(apiMutate.mock.calls[1][2]).toMatchObject({ responsable_user_id: 1 });
+    });
+
+    it("si una tarea no pasa, para ahí y no lo da por hecho", async () => {
+      apiGet.mockResolvedValue(conReparto([ana, irene]));
+      apiMutate.mockRejectedValue(new ApiError(409, "Conflict"));
+      renderPage();
+
+      fireEvent.click(within(await screen.findByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(apiMutate).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole("group", { name: "Pasar esta oferta a" }))
+            .getByText("Irene")
+            .closest("button"),
+        ).toBeEnabled(),
+      );
+      expect(apiMutate).toHaveBeenCalledTimes(1);
+      expect(exito).not.toHaveBeenCalled();
+    });
+
+    it("lo que no lleva nadie va primero, y deshacer lo deja sin nadie otra vez", async () => {
+      apiGet.mockResolvedValue(conReparto([irene], [renfe]));
+      apiMutate.mockResolvedValue({});
+      renderPage();
+
+      expect(
+        await screen.findByRole("heading", {
+          name: "Nadie va pasado. Una oferta no la lleva nadie. Irene está libre.",
+        }),
+      ).toBeInTheDocument();
+      const [primera] = screen.getAllByRole("heading", { level: 3 });
+      expect(primera).toHaveTextContent("Sin asignar");
+      fireEvent.click(within(screen.getByRole("group", { name: "Pasar esta oferta a" })).getByText("Irene"));
+      await waitFor(() => expect(exito).toHaveBeenCalled());
+      apiMutate.mockClear();
+      exito.mock.calls[0][1].action.onClick();
+      await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(2));
+      expect(apiMutate.mock.calls[0][2]).toMatchObject({ limpiar_responsable: true });
+    });
+
+    it("a quien no ha puesto sus horas se le abren sin buscarlas, y dice qué tareas no suman", async () => {
+      apiGet.mockResolvedValue(conReparto([irene, persona(4, "Pablo", null, [renfe])]));
+      renderPage();
+
+      expect(await screen.findByText("Hay tareas que no suman: 2 sin horas")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Persona")).toBeNull();
+      fireEvent.click(boton("Faltan sus horas"));
+      expect(await screen.findByRole("combobox", { name: "Persona" })).toHaveTextContent("Pablo");
+    });
+
+    it("sin horas de nadie ni trabajo no dibuja cubos vacíos: dice por dónde empezar", async () => {
+      apiGet.mockResolvedValue(conReparto([persona(1, "Ana", null, [])]));
+      renderPage();
+
+      expect(await screen.findByText("Aún no hay horas que repartir.")).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Reparto por persona" })).toBeNull();
+      fireEvent.click(boton("Poner las horas"));
+      expect(await screen.findByRole("combobox", { name: "Persona" })).toBeInTheDocument();
     });
   });
 });
