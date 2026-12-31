@@ -495,8 +495,8 @@ def create_invitation(
         invited_by_user_id=user_id,
         expires_at=datetime.now(UTC) + timedelta(days=INVITATION_TTL_DAYS),
     )
-    _send_invitation_email(email, str(organization["name"]), token)
-    return _to_invitation_dto(row)
+    enviado = _send_invitation_email(email, str(organization["name"]), token)
+    return _to_invitation_dto(row).model_copy(update={"email_sent": enviado})
 
 
 def list_invitations(user_id: int, organization_id: int) -> list[OrganizationInvitationOut]:

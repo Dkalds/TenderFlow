@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const { crear, anadir } = vi.hoisted(() => ({ crear: vi.fn(), anadir: vi.fn() }));
 vi.mock("@/hooks/use-organization", () => ({
@@ -78,5 +78,19 @@ describe("AnadirMiembroForm", () => {
 
     await waitFor(() => expect(anadir).toHaveBeenCalledWith({ email: "ana@example.test", role: "member" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(aviso));
+  });
+
+  it("si el correo de la invitación no salió, lo dice y manda a «Reenviar»", async () => {
+    vi.mocked(toast.success).mockClear();
+    anadir.mockResolvedValue({ id: 3, email_sent: false });
+    render(<AnadirMiembroForm organizationId={7} />);
+    enviarCorreo("ana@example.test");
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith("Invitación creada, pero el correo no salió", {
+        description: expect.stringContaining("«Reenviar»"),
+      }),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

@@ -34,8 +34,14 @@ export function InvitacionesPendientes({ organizationId, canManage }: { organiza
 
   const reenviar = async (invitation: OrganizationInvitation) => {
     try {
-      await resend.mutateAsync(invitation.id);
-      toast.success("Invitación reenviada");
+      const { email_sent } = await resend.mutateAsync(invitation.id);
+      if (email_sent === false) {
+        toast.warning("El correo no salió", {
+          description: "La invitación sigue pendiente: vuelve a pulsar «Reenviar» dentro de un rato.",
+        });
+      } else {
+        toast.success("Invitación reenviada");
+      }
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
     }

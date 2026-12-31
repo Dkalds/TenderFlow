@@ -37,8 +37,15 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
       // invitación pendiente (no la tenía). `id` solo existe en la segunda:
       // es lo que distingue las dos ramas sin inventar un campo discriminador.
       const resultado = await addMember.mutateAsync(valores);
-      const invitado = resultado != null && "id" in resultado;
-      toast.success(invitado ? "Invitación enviada por correo" : "Miembro añadido");
+      if (resultado == null || !("id" in resultado)) {
+        toast.success("Miembro añadido");
+      } else if (resultado.email_sent === false) {
+        toast.warning("Invitación creada, pero el correo no salió", {
+          description: "Pulsa «Reenviar» en Invitaciones pendientes para intentarlo otra vez.",
+        });
+      } else {
+        toast.success("Invitación enviada por correo");
+      }
       form.reset();
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).
@@ -91,6 +98,12 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
       <p className={cn("w-full", AYUDA_CAMPO)}>
         Si la persona ya tiene cuenta, entra al equipo en el acto. Si no, recibe una invitación por correo que caduca a
         los 7 días.
+      </p>
+      {/* Igual para todos: decir si esta dirección en concreto tiene acceso
+          dejaría a cualquiera sondear qué empresas son clientes. */}
+      <p className={cn("w-full", AYUDA_CAMPO)}>
+        Para crear su cuenta, esa dirección necesita además acceso a Outvey. Si al entrar le dice que no lo tiene, puede
+        pedirlo desde la portada con ese mismo correo.
       </p>
     </form>
   );
