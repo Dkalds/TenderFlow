@@ -34,6 +34,7 @@ from scheduler.jobs import event_dispatch
 from services.cartera import emitir_avisos_de_fin
 from services.deadline_reminders import check_pursuit_deadlines
 from services.pursuit_awards import _destinatarios as destinatarios_de_adjudicacion
+from services.pursuit_share_links import crear_enlace, leer_dossier_compartido, listar_enlaces
 from shared.dates import hoy_peninsular
 from tests.escenarios import sembrar_licitacion
 from tests.recorridos import insertar
@@ -186,6 +187,26 @@ def _oportunidad(equipo: dict, id_externo: str, **campos: object) -> int:
 
 def _sale(equipo: dict) -> None:
     assert equipo["repo"].salir(equipo["organization_id"], equipo["miembro"]) is True
+
+
+@pytest.mark.parametrize("como", ["sale", "cuenta_de_baja"])
+def test_el_enlace_de_comite_se_cierra_cuando_se_va_quien_lo_creo(equipo, como):
+    en = {"organization_id": equipo["organization_id"]}
+    pursuit_id = _oportunidad(equipo, "BAJA-ENL", status="preparing")
+    suyo, del_owner = (
+        crear_enlace(equipo[quien], pursuit_id, **en).token for quien in ("miembro", "owner")
+    )
+    assert leer_dossier_compartido(suyo) is not None
+
+    if como == "sale":
+        _sale(equipo)
+    else:
+        deactivate_user(equipo["miembro"])
+
+    assert leer_dossier_compartido(suyo) is None
+    assert leer_dossier_compartido(del_owner) is not None
+    listado = listar_enlaces(equipo["owner"], pursuit_id, **en)
+    assert [enlace.activo for enlace in listado] == [True, False]
 
 
 def test_el_informe_semanal_no_llega_a_quien_salio_ni_a_una_cuenta_de_baja(equipo):
