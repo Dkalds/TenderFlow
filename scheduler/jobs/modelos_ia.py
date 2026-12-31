@@ -32,7 +32,7 @@ from config import settings
 from db import registros_mantenimiento as registros
 from db.repositories import modelos_llm as repo
 from db.repositories.modelos_llm import Evaluacion, Tarea
-from llm.budget import LLMBudgetExceeded, get_budget_guard
+from llm.budget import IAApagada, LLMBudgetExceeded, get_budget_guard
 from llm.catalogo import candidatos, es_candidato
 from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
 from llm.disponibilidad import sondear
@@ -231,7 +231,7 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
     """Una pasada. Nunca lanza por lo que responda NVIDIA: queda en ``corte``."""
     pasada = _Pasada(max_segundos)
     corte: str | None = None
-    avisar = False
+    avisar = apagada = False
     if not provider_key_available("nvidia"):
         corte, avisar = "falta NVIDIA_API_KEY", True
     else:
@@ -242,18 +242,20 @@ def run(*, max_segundos: float = 4200.0) -> Resumen:
             except _Corte as exc:
                 corte, avisar = corte or str(exc), avisar or exc.avisar
             except LLMBudgetExceeded as exc:
-                corte = corte or f"presupuesto {exc.window} agotado"
+                corte, apagada = corte or exc.motivo, isinstance(exc, IAApagada)
 
     titulares = {f.tarea: f for f in repo.listar() if f.titular_desde and f.estado == "apto"}
     sin_titular: list[str] = [tarea for tarea, _ in _TAREAS if tarea not in titulares]
+    # Un corte sigue mañana mientras queden modelos por estrenar; si no, está atascada.
+    # Con la IA apagada a propósito no hay nada que mirar.
+    atascada = bool(sin_titular) and not apagada and (corte is None or not pasada.estrenos)
     resumen: Resumen = {
         "probados": pasada.probados,
         "relevos": pasada.relevos,
         "degradadas": sorted(t for t, f in titulares.items() if modelos_llm.degradado(f)),
         "sin_titular": sin_titular,
         "corte": corte or pasada.pendiente,
-        # Un corte sigue mañana mientras queden modelos por estrenar; si no, está atascada.
-        "avisar": avisar or (bool(sin_titular) and (corte is None or not pasada.estrenos)),
+        "avisar": avisar or atascada,
     }
     record_event(
         EVENTO, value=float(len(sin_titular)), detail=json.dumps(resumen, ensure_ascii=False)

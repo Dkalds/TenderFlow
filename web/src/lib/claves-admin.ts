@@ -54,6 +54,8 @@ export const adminKeys = {
   pliegos: ["admin", "pliegos"] as const,
   /** Qué ha pasado con un expediente (`/admin/expedientes/{id}`). */
   expediente: (id: string) => ["admin", "expediente", id] as const,
+  /** Gasto de la IA, topes y modelo de cada tarea (`/admin/ia`). */
+  ia: ["admin", "ia"] as const,
 };
 
 /** Lista de feature flags del backend. */

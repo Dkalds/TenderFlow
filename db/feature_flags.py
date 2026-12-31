@@ -31,6 +31,10 @@ FLAG_BUSQUEDA_SEMANTICA = "busqueda_semantica"
 #: (``services.investigador.preguntas``).
 FLAG_PREGUNTAS_INVESTIGADOR = "investigador_preguntas"
 
+#: Encendida, no se llama a ningún modelo de lenguaje: la mira
+#: ``llm.budget.BudgetGuard.check``, por donde pasan todas las llamadas.
+FLAG_IA_APAGADA = "ia_apagada"
+
 #: Flags que el código consulta, con la descripción que ve Administración.
 #: Una flag sin fila está apagada (``is_enabled`` → False), pero sin fila
 #: tampoco aparecía en la lista de Administración, así que no había forma de
@@ -59,6 +63,11 @@ FLAGS_DECLARADAS: dict[str, str] = {
     "nucleo_tipado_lectura": (
         "Licitaciones: listado, Radar y páginas públicas leen fechas e importe de las "
         "columnas nuevas. Se enciende y apaga sola según la comprobación diaria."
+    ),
+    FLAG_IA_APAGADA: (
+        "Apaga la IA en toda la plataforma: con esto activo, ni el asistente ni los trabajos "
+        "automáticos la usan. Solo cuenta al 100 % y tarda hasta un minuto en notarse. El "
+        "botón y el gasto están en Ejecuciones."
     ),
 }
 

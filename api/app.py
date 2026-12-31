@@ -52,6 +52,7 @@ from api.routes.admin_correos import router as admin_correos_router
 from api.routes.admin_dlq import router as admin_dlq_router
 from api.routes.admin_ejecuciones import router as admin_ejecuciones_router
 from api.routes.admin_expedientes import router as admin_expedientes_router
+from api.routes.admin_ia import router as admin_ia_router
 from api.routes.admin_pliegos import router as admin_pliegos_router
 from api.routes.admin_revision import router as admin_revision_router
 from api.routes.admin_solicitudes import router as admin_solicitudes_router
@@ -551,6 +552,7 @@ if not _ES_WORKER:
     app.include_router(admin_auditoria_router, prefix="/api/v1")
     app.include_router(admin_dlq_router, prefix="/api/v1")
     app.include_router(admin_ejecuciones_router, prefix="/api/v1")
+    app.include_router(admin_ia_router, prefix="/api/v1")
     app.include_router(admin_revision_router, prefix="/api/v1")
     app.include_router(admin_avisos_router, prefix="/api/v1")
     app.include_router(admin_base_datos_router, prefix="/api/v1")

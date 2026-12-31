@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from config.settings import settings
+from llm.budget import IAApagada
 from llm.client import MAX_INTERNAL_QUESTION_LEN, _validate_request
 from scheduler.worker import ejecutar_puntuaciones_acta
 from services.jobs import TIPO_PUNTUACIONES_ACTA, TIPOS_A_DEMANDA, Job, JobSinReintento
@@ -498,3 +499,9 @@ def test_worker_relanza_el_error_y_solo_cuenta_el_del_ultimo_intento(
 
     guardado = entorno.guardado()
     assert (guardado["status"], guardado["cuenta_intento"]) == ("error", cuenta)
+
+
+def test_worker_con_la_ia_apagada_ni_falla_ni_toca_el_expediente(entorno: _Entorno) -> None:
+    entorno.llamar.side_effect = IAApagada()
+    assert ejecutar_puntuaciones_acta(_job(3)) == {"licitacion_id": _LIC, "status": "omitida"}
+    entorno.repo.guardar.assert_not_called()

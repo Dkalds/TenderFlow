@@ -36,6 +36,7 @@ import psycopg
 from pydantic import SecretStr
 
 from config import settings
+from llm.budget import register_lector_ia_apagada
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.ops_events import PgConnectKwargs, register_pg_config
@@ -1225,3 +1226,14 @@ def _registrar_colaboradores_observability() -> None:
 
 
 _registrar_colaboradores_observability()
+
+
+def _ia_apagada() -> bool:
+    # Diferido: ``db.feature_flags`` importa este módulo.
+    from db.feature_flags import FLAG_IA_APAGADA, is_enabled
+
+    return is_enabled(FLAG_IA_APAGADA)
+
+
+# Aquí, y no en cada arranque: la API, el worker y los jobs de Actions abren la BD.
+register_lector_ia_apagada(_ia_apagada)

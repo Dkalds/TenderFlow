@@ -65,8 +65,8 @@ const montar = (ejecuciones: unknown = resumen(1, [ROTO, ...SIN_FALLO]), admin =
     <EjecucionesView />,
     (url) => {
       if (url.startsWith("/api/v1/admin/ejecuciones")) return ejecuciones;
-      // Las tareas automáticas tienen su propio test: aquí, sin llegar.
-      if (url.startsWith("/api/v1/admin/tareas")) return colgada();
+      // Las tareas, los pliegos y la IA tienen su propio test: aquí, sin llegar.
+      if (/\/admin\/(tareas|pliegos|ia)/.test(url)) return colgada();
       if (!url.startsWith("/api/v1/admin/dlq")) return {};
       return { estado: "abiertas", items: [], resumen: [], resumen_errores: [] };
     },

@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AdminGuard } from "@/components/admin-guard";
 import { useEjecuciones } from "../_hooks/use-ejecuciones";
 import { DlqCard } from "./ejecuciones/dlq-card";
+import { IaCard } from "./ejecuciones/ia-card";
 import { PasosCard } from "./ejecuciones/pasos-card";
 import { PliegosCard } from "./ejecuciones/pliegos-card";
 import { TareasCard } from "./ejecuciones/tareas-card";
@@ -59,6 +60,9 @@ function EjecucionesContent() {
       <PliegosCard />
 
       <DlqCard />
+
+      {/* Aparte de los bloques de arriba: lo que gasta la IA que usan, y cómo apagarla. */}
+      <IaCard />
     </div>
   );
 }

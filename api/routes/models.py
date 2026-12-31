@@ -74,11 +74,9 @@ def activate_model_version(
 ) -> ModelActivated:
     """Activa la ``version`` indicada. Requiere ser administrador.
 
-    Antes exigía ``require_scope("admin")``, que solo entiende de API keys: un
-    administrador con sesión de navegador no podía activar ni revertir un
-    modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
-    API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
-    si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
+    La consola no tiene botón para esto: se llama a mano, con la sesión de un
+    administrador o con una API key. ``require_any_auth`` solo marca la key
+    ``is_admin`` si su dueño lo es *y* lleva scope ``admin`` o ``*``.
 
     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
     una versión las lee cualquier usuario por los dos GET de arriba.

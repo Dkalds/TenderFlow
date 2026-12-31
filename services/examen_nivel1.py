@@ -156,7 +156,7 @@ class Lector:
                 self._mudos = 0
                 return a, b
         except LLMBudgetExceeded as exc:
-            raise Corte(f"presupuesto {exc.window} agotado") from exc
+            raise Corte(exc.motivo) from exc
         except LLMAuthError as exc:
             raise Corte("NVIDIA rechaza la clave", avisar=True) from exc
         except LLMModelUnavailableError as exc:

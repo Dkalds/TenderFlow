@@ -8,6 +8,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -833,3 +834,13 @@ def test_flag(monkeypatch: pytest.MonkeyPatch, fallo: bool) -> None:
     monkeypatch.setattr(preguntas, "is_enabled", is_enabled)
     assert preguntas.preguntas_activas("ana@example.com") is not fallo
     assert vistos == [("investigador_preguntas", "ana@example.com")]
+
+
+def test_con_la_ia_apagada_el_investigador_busca_por_palabras(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(preguntas, "is_enabled", lambda *_a, **_k: True)
+    monkeypatch.setattr(
+        preguntas, "get_budget_guard", lambda: SimpleNamespace(ia_apagada=lambda: True)
+    )
+    assert preguntas.preguntas_activas("ana@example.com") is False

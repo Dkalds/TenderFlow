@@ -123,6 +123,10 @@ pliegos) salen por el plano A, como aviso `errores_capturados:<modulo>:<paso>:<n
 healthcheck (check `ops_events_errores_capturados`), con el mismo umbral en 6 h. El
 traceback está en el log del proceso, con el evento del paso y `exc_info`.
 
+**Gasto de IA.** `LLMBudgetExceeded` cuenta los cortes y tampoco sale sin Prometheus. El
+correo del 80 % y el del tope agotado los manda `llm/budget.py` por el plano A, uno por día
+o por mes. Cómo ver el gasto y apagar la IA: [COSTES.md §5](../COSTES.md#5-llm).
+
 **Ritmo del correo**: agrupado por `alertname` + `severity`, `group_wait` 30 s,
 `group_interval` 5 m y `repeat_interval` **4 h** mientras la alerta siga viva.
 

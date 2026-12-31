@@ -34,7 +34,7 @@ from config.keywords import (
 from db.feature_flags import FLAG_PREGUNTAS_INVESTIGADOR, is_enabled
 from db.repositories import investigador_ficha as repo
 from db.repositories.organo_adscripcion import ministerios
-from llm.budget import LLMBudgetExceeded
+from llm.budget import LLMBudgetExceeded, get_budget_guard
 from llm.herramientas import Eleccion, Herramienta, SinEleccion, elegir_herramienta
 from llm.prompts import ChatMessage
 from observability.logging import get_logger
@@ -163,7 +163,12 @@ _cerrojo = threading.Lock()
 
 
 def preguntas_activas(user_email: str | None) -> bool:
-    """Si quien pregunta tiene encendida ``investigador_preguntas``. Ante un fallo, no."""
+    """Si quien pregunta tiene encendida ``investigador_preguntas``. Ante un fallo, no.
+
+    Con la IA apagada tampoco: el Investigador busca por palabras.
+    """
+    if get_budget_guard().ia_apagada():
+        return False
     try:
         return is_enabled(FLAG_PREGUNTAS_INVESTIGADOR, user_email=user_email)
     except Exception:

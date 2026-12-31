@@ -369,6 +369,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   adelanta la lectura de uno.
 - Pega el identificador o el enlace de un expediente y ve qué ha pasado con él, con
   el enlace a donde se decide cada cosa.
+- Ve cuánto gasta la IA contra sus topes, quién la usa más hoy y qué modelo hace
+  cada tarea, y la apaga o la vuelve a encender para todos, con confirmación.
 
 ### CU-21 — Descubrir el producto en la web pública
 

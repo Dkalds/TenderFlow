@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from llm.budget import IAApagada
 from llm.json_utils import extract_json_object_admitiendo_corte
 from llm.providers import LLMModelUnavailableError
 from scheduler import worker as worker_mod
@@ -134,6 +135,21 @@ def test_el_handler_de_la_ficha_solo_pide_reintento_si_puede_servir(
         worker_mod.ejecutar_ficha_pliego(jobs._a_job(_fila()))
 
     assert isinstance(error.value, JobSinReintento) is (not reintentable)
+
+
+def test_con_la_ia_apagada_la_ficha_automatica_se_omite_y_la_pedida_dice_por_que() -> None:
+    """Sin descargar el pliego ni dejar la ficha en ``failed``: volver a encenderla basta."""
+    with (
+        patch.object(fs, "run_background_extraction") as extraer,
+        patch.object(fs, "get_fact_sheet", return_value=None),
+        patch("llm.budget.BudgetGuard.check", side_effect=IAApagada()),
+    ):
+        automatica = worker_mod.ejecutar_ficha_pliego(jobs._a_job(_fila()))
+        with pytest.raises(JobSinReintento, match="apagada por el administrador"):
+            worker_mod.ejecutar_ficha_pliego(jobs._a_job(_fila() | {"organization_id": 3}))
+
+    assert automatica == {"licitacion_id": "EXP-1", "omitida": True}
+    extraer.assert_not_called()
 
 
 @pytest.mark.parametrize(
