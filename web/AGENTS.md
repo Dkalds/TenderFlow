@@ -21,7 +21,7 @@ analítica.** Detalle completo, anti-patrones y checklist en
 2. **El estado de usuario es server-side.** Reglas/alertas/destacados/vistas
    guardadas persisten en servidor; `localStorage` solo caché o migración one-shot.
 3. **Sin hardcode que el backend/entorno deben proveer.** Listas (flags, usuarios),
-   URLs (Grafana) y datos vienen de API/config. Prohibido `MOCK_*`/`LOCAL_*`/
+   URLs y datos vienen de API/config. Prohibido `MOCK_*`/`LOCAL_*`/
    `localhost` en datos renderizados.
 
 Verificado por `make check-frontend-invariants` (`scripts/check_frontend_invariants.py

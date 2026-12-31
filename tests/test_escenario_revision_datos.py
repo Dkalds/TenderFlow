@@ -11,6 +11,9 @@ from datetime import date
 import pytest
 
 from db.database import connect
+from db.repositories.base import PREFIJO_AUTO
+from db.repositories.feedback import FeedbackRepository
+from services.reportes_dato import NO_CONTRASTABLE, PREFIJO_SOURCE
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -171,6 +174,25 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert (reporte["licitacion_id"], reporte["tipo"]) == ("EXP-REV-A", "importe")
     assert reporte["comentario"] == "El importe lleva IVA."
     assert reporte["titulo"] == "Soporte SAP del servicio de salud A"
+
+    # Solo le espera a él si la regla se rindió sin poder contrastarlo, y hasta que decide.
+    def cuentas() -> tuple[int, int]:
+        leido = admin.get("/admin/revision/reportes").json()
+        return leido["abiertos"], leido["por_decidir"]
+
+    assert cuentas() == (1, 0)
+    FeedbackRepository().cerrar_reporte(
+        reporte["id"],
+        prefijo=PREFIJO_SOURCE,
+        estado=NO_CONTRASTABLE,
+        resuelto_por=f"{PREFIJO_AUTO}intentos_agotados",
+    )
+    assert cuentas() == (0, 1)
+    decidido = admin.post(
+        f"/admin/revision/reportes/{reporte['id']}/resolver", json={"aceptar": True}
+    )
+    assert decidido.status_code == 200, decidido.text
+    assert cuentas() == (0, 0)
 
     # El panel de verdad del dato dice qué sección está fuera de su umbral.
     verdad = admin.get("/admin/revision/verdad")

@@ -349,6 +349,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   qué se le ha mandado y por qué no se le avisó de un expediente. Desde ahí le
   manda un enlace de contraseña, cierra sus sesiones, le quita un bloqueo o la
   verificación en dos pasos.
+- En Hoy ve qué falla en este momento, desde cuándo y qué hacer, qué se avisó por
+  correo esta semana, qué espera una decisión suya y cuánto ocupa y crece la base.
 
 ### CU-21 — Descubrir el producto en la web pública
 

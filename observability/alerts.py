@@ -29,6 +29,7 @@ Cómo obtener la contraseña de aplicación de Gmail
 
 from __future__ import annotations
 
+import json
 import textwrap
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -37,6 +38,7 @@ from html import escape as _escape_html
 from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from observability.logging import get_logger
+from observability.ops_events import record_event
 
 if TYPE_CHECKING:
     from observability.mailer import RespetoSupresion
@@ -100,6 +102,10 @@ def register_cooldown_locks(
 #: el correo no salió, también cuando no hay buzón configurado; el porqué lo cuentan el
 #: log de :func:`_entregar_email` y ``alert_delivery_failed_total``.
 ResultadoAlerta = Literal["enviada", "fallida", "suprimida_nivel", "suprimida_cooldown"]
+
+#: Evento de ``ops_events`` de cada aviso al operador; su ``detail`` es
+#: ``{nivel, titulo, clave, resultado}``. Lo lee ``services/avisos_operador.py``.
+AVISO_OPERADOR: Final = "aviso_operador"
 
 # Deduplicación de ``notify(dedup_key=..., cooldown_s=...)`` sin tabla nueva:
 # reutiliza ``db.job_locks`` con el truco de
@@ -474,6 +480,24 @@ def cerrar_ventanas(dedup_keys: Iterable[str]) -> None:
         log.warning("alert_cooldown_release_failed", locks=len(nombres), error=str(exc))
 
 
+def _guardar_aviso(
+    level: AlertLevel, title: str, claves: Sequence[str], resultado: ResultadoAlerta
+) -> None:
+    """Deja el aviso en ``ops_events``, sin su cuerpo ni su contexto."""
+    record_event(
+        AVISO_OPERADOR,
+        detail=json.dumps(
+            {
+                "nivel": level.name.lower(),
+                "titulo": title,
+                "clave": ",".join(claves) or None,
+                "resultado": resultado,
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+
 def notify(
     level: AlertLevel | str,
     title: str,
@@ -518,6 +542,10 @@ def notify(
 
     Devuelve lo que pasó (:data:`ResultadoAlerta`). Los llamantes de siempre lo
     ignoran; los monitores lo publican en su resultado.
+
+    Lo que pasa el filtro de nivel queda además en ``ops_events``
+    (:data:`AVISO_OPERADOR`), salga o no el correo. Con ``to_addr`` no: ese correo es
+    de una persona y su título habla de sus reglas.
     """
     if isinstance(level, str):
         level = _LEVEL_NAMES.get(level.lower(), AlertLevel.WARN)
@@ -526,6 +554,8 @@ def notify(
         return "suprimida_nivel"
 
     claves = [dedup_key] if isinstance(dedup_key, str) else list(dedup_key or ())
+    # Con ``cuerpo_en_log=False`` la clave nombra lo mismo que el cuerpo calla.
+    claves_visibles = claves if cuerpo_en_log else []
     ventanas: list[str] = []
     if claves and cooldown_s:
         locks = _cooldown_locks
@@ -549,6 +579,8 @@ def notify(
                         cooldown_s=cooldown_s,
                         alert_title=title,
                     )
+                    if to_addr is None:
+                        _guardar_aviso(level, title, claves_visibles, "suprimida_cooldown")
                     return "suprimida_cooldown"
 
     log.log(
@@ -568,4 +600,7 @@ def notify(
     if not entregada:
         for ventana in ventanas:
             _soltar_ventana(ventana)
-    return "enviada" if entregada else "fallida"
+    resultado: ResultadoAlerta = "enviada" if entregada else "fallida"
+    if to_addr is None:
+        _guardar_aviso(level, title, claves_visibles, resultado)
+    return resultado

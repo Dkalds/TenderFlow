@@ -101,7 +101,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "claves", label: "Claves de API" },
     { key: "privacidad", label: "Privacidad", from: "mi-cuenta" },
   ],
-  // Reagrupación 2026-10: el orden es el del turno de guardia —¿responde?,
+  // Reagrupación 2026-10: el orden es el del turno de guardia —¿falla algo?,
   // ¿corrió?, ¿llegó bien el dato?— y al final lo que no es vigilancia sino
   // trabajo (etiquetar) y gobierno (quién entra, qué está encendido).
   //
@@ -112,7 +112,7 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // `webhooks` dejaron de ser vistas: en producción eran una fila y ninguna.
   // Viven dentro de `administracion` y siguen entrando — `VISTAS_FUSIONADAS`.
   ops: [
-    { key: "observabilidad", label: "Estado", from: "observabilidad" },
+    { key: "observabilidad", label: "Hoy", from: "observabilidad" },
     { key: "ejecuciones", label: "Ejecuciones" },
     { key: "calidad", label: "Datos", from: "calidad-datos" },
     { key: "etiquetado", label: "Etiquetado", from: "active-learning" },

@@ -45,6 +45,11 @@ PREGUNTA_FICHAS: Final = "pregunta_fichas"
 #: Cuántos pesos oficiales traen las fichas guardadas y, además de las cifras, qué hechos
 #: contradicen al anuncio, con su expediente; el periodo es la semana ISO.
 CALIDAD_FICHAS: Final = "calidad_fichas"
+#: Lo que encontró el último healthcheck: estado y avisos vivos, cada uno con su clave
+#: sin cifra, la cifra y desde cuándo. Solo se guarda el último (:data:`ULTIMA`).
+CHEQUEO: Final = "chequeo"
+#: Bytes de la base y de sus tablas mayores; el periodo es el día.
+TAMANO_BASE: Final = "tamano_base"
 
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45
@@ -52,7 +57,7 @@ SIMULACRO_MAX_DIAS: Final = 45
 #: Desde cuándo hay simulacro: sin ninguno bueno, los días se cuentan desde aquí.
 SIMULACRO_DESDE: Final = datetime(2026, 12, 26, tzinfo=UTC)
 
-#: Periodo de un tipo que solo guarda su última marca (el vigía de turnos).
+#: Periodo de un tipo que solo guarda su última marca (el vigía de turnos, el chequeo).
 ULTIMA: Final = "ultima"
 
 #: Su última ronda fallida, aparte: no pisa la fecha de la última buena.
