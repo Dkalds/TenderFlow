@@ -352,10 +352,12 @@ def test_sin_la_tabla_el_healthcheck_sigue(tmp_db) -> None:
         c.execute("ALTER TABLE registros_mantenimiento RENAME TO otra")
     try:
         info: dict[str, object] = {}
+        avisos: list[str] = []
         with connect() as c:
-            healthcheck._incorporar_mantenimiento(c, [], [], info, hay_corpus=True)
+            healthcheck._incorporar_mantenimiento(c, [], avisos, info, hay_corpus=True)
             assert c.execute("SELECT 1").fetchone()[0] == 1
         assert "mantenimiento_error" in info
+        assert avisos == ["mantenimiento_no_medido"]
     finally:
         with connect() as c:
             c.execute("ALTER TABLE otra RENAME TO registros_mantenimiento")

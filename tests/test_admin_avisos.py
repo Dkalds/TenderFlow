@@ -24,7 +24,7 @@ def admin(client):
         yield client
 
 
-def _resultado(hora: str, *avisos: str, errores: tuple[str, ...] = (), **info: str) -> dict:
+def _resultado(hora: str, *avisos: str, errores: tuple[str, ...] = (), **info: Any) -> dict:
     return {
         "status": "critical" if errores else "degraded" if avisos else "healthy",
         "checked_at": f"2026-12-30T{hora}:00+00:00",
@@ -109,7 +109,44 @@ def test_no_guarda_nada_del_detalle_del_informe(admin):
                 "critico": False,
             }
         ],
+        "desde": {"jobs_atascados": "2026-12-30T06:00:00+00:00"},
     }
+
+
+@pytest.mark.parametrize(
+    ("a_medias", "sigue_desde"),
+    [
+        ({"avisos": ("fuentes_frescura_no_medida",)}, "06:00"),
+        ({"medicion_error": "UndefinedColumn"}, "06:00"),
+        # Medido y ausente: se arregló, y si vuelve es otro fallo.
+        ({}, "18:00"),
+    ],
+    ids=["una-sin-medir", "chequeo-parcial", "arreglado"],
+)
+def test_un_chequeo_que_no_pudo_medirlo_no_reinicia_el_desde(admin, a_medias, sigue_desde):
+    healthcheck.guardar(_resultado("06:00", "fuente_atrasada:ted"))
+    healthcheck.guardar(_resultado("12:00", *a_medias.pop("avisos", ()), **a_medias))
+    healthcheck.guardar(_resultado("18:00", "fuente_atrasada:ted"))
+
+    [aviso] = admin.get(AVISOS).json()["chequeo"]["avisos"]
+
+    assert aviso["desde"][11:16] == sigue_desde
+
+
+def test_lo_que_el_correo_ya_calla_sigue_saliendo_mientras_falle(admin):
+    healthcheck.guardar(
+        _resultado(
+            "06:00",
+            fuentes_frescura={
+                "atrasadas_ya_avisadas": ["ted"],
+                "lotes_interrumpidos_ya_avisados": ["bulk_202611"],
+            },
+        )
+    )
+
+    avisos = admin.get(AVISOS).json()["chequeo"]["avisos"]
+
+    assert {a["codigo"] for a in avisos} == {"fuente_atrasada", "lote_interrumpido"}
 
 
 def test_si_no_se_puede_guardar_el_vigilante_sigue(tmp_db, monkeypatch):

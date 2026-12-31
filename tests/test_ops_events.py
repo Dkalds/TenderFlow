@@ -90,6 +90,17 @@ def test_los_avisos_del_propio_chequeo_no_tapan_el_silencio(con_corpus):
     assert not any(w.startswith("errores_capturados") for w in result["warnings"])
 
 
+def test_si_no_se_pueden_leer_se_dice_que_no_se_midio(tmp_db, monkeypatch):
+    """Sin el aviso, el chequeo salía en verde sin haber mirado los fallos repetidos."""
+
+    def _caida(*_a: object) -> None:
+        raise RuntimeError("la base no contesta")
+
+    monkeypatch.setattr("scheduler.healthcheck.sql.ops_events_por_tipo", _caida)
+
+    assert "ops_events_no_medido" in _check()["warnings"]
+
+
 @pytest.mark.schema_propio  # tira `ops_events`
 def test_la_tabla_ausente_se_informa_y_no_rompe(tmp_db):
     with connect() as c:

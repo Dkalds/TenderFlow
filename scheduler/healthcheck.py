@@ -648,6 +648,7 @@ def _incorporar_secretos_de_actions(warnings: list[str], info: dict[str, object]
         vistas = [e["comprobada_en"] for e in edades() if e["plano"] == "actions"]
     except Exception as exc:
         info["secretos_edad_actions_error"] = redact_dsn(str(exc))[:200]
+        warnings.append("secretos_edad_actions_no_medido")
         return
     if vistas and max(vistas) < datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS):
         warnings.append("secretos_edad_actions_sin_medir")
@@ -1030,6 +1031,7 @@ def _incorporar_ops_events(
                 checks.append({"name": f"ops_events_{check}", "ok": True})
         else:
             info["ops_events_error"] = str(exc)[:200]
+            warnings.append("ops_events_no_medido")
 
 
 #: Qué hacer con cada desalineamiento, en el correo del aviso.
@@ -1097,6 +1099,7 @@ def _incorporar_mantenimiento(
         with contextlib.suppress(Exception):
             c.rollback()
         info["mantenimiento_error"] = str(exc)[:200]
+        warnings.append("mantenimiento_no_medido")
         return
     ahora = datetime.now(UTC)
 
@@ -1314,29 +1317,44 @@ def _guardar_chequeo(result: dict[str, Any]) -> None:
     """Guarda el estado y los avisos vivos, con la fecha en que apareció cada uno."""
     comprobado_at = str(result["checked_at"])
     anterior = registros.leer(registros.CHEQUEO, registros.ULTIMA)
-    previos = anterior.datos.get("avisos", []) if anterior else []
-    desde = {a["clave"]: a["desde"] for a in previos}
+    desde: dict[str, str] = anterior.datos.get("desde", {}) if anterior else {}
+    # Con el schema por detrás, parte de las mediciones no llegó a hacerse.
+    parcial = "medicion_error" in result["info"]
     avisos: list[dict[str, object]] = []
-    for tipo in ("errors", "warnings"):
-        for aviso in result[tipo]:
+    vistos: dict[str, str] = {}
+    # El correo las calla al segundo día; la consola dice lo que falla ahora.
+    fuentes = result["info"].get("fuentes_frescura", {})
+    calladas = [f"fuente_atrasada:{s}" for s in fuentes.get("atrasadas_ya_avisadas", ())]
+    calladas += [
+        f"lote_interrumpido:{s}" for s in fuentes.get("lotes_interrumpidos_ya_avisados", ())
+    ]
+    for tipo, lista in (("errors", result["errors"]), ("warnings", result["warnings"] + calladas)):
+        for aviso in lista:
             clave, cifra = _partir_aviso(aviso)
+            vistos[clave] = desde.get(clave, comprobado_at)
             avisos.append(
                 {
                     "clave": clave,
                     "cifra": cifra,
-                    "desde": desde.get(clave, comprobado_at),
+                    "desde": vistos[clave],
                     "critico": tipo == "errors",
                 }
             )
+    # Lo que no se midió no está arreglado: si vuelve a salir, sigue siendo el mismo.
+    # shortcut: conserva el «desde» de todos, no solo del bloque sin medir; separarlos si uno
+    # queda semanas sin medirse y un fallo ya arreglado reaparece con la fecha antigua.
+    a_medias = parcial or any(
+        "_no_medid" in aviso or aviso == "schema_sin_verificar" for aviso in result["warnings"]
+    )
     registros.registrar(
         registros.CHEQUEO,
         registros.ULTIMA,
         ok=result["status"] == "healthy",
         datos={
             "estado": result["status"],
-            # Con el schema por detrás, parte de las mediciones no llegó a hacerse.
-            "parcial": "medicion_error" in result["info"],
+            "parcial": parcial,
             "avisos": avisos,
+            "desde": {**desde, **vistos} if a_medias else vistos,
         },
     )
 

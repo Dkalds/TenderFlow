@@ -184,6 +184,7 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
         "Mira si «Scrape PLACSP diario» está corriendo en GitHub Actions. Si corre, no consigue "
         "guardar sus eventos en la base.",
     ),
+    "ops_events_no_medido": _sin_medir("si se repite algún fallo en las tareas o en la base"),
     # ── Correos y alertas ────────────────────────────────────────────────────
     "reglas_sin_evaluar": Entrada(
         "Alertas de clientes que no se han revisado a su hora: {cifra}",
@@ -244,6 +245,7 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
         "Hace más de tres días que no se mira si hay claves por cambiar",
         "Lanza «Custodia de secretos» en GitHub Actions y comprueba que no esté desactivado.",
     ),
+    "secretos_edad_actions_no_medido": _sin_medir("si se vigilan las claves por cambiar"),
     # ── Calidad del dato ─────────────────────────────────────────────────────
     "ted_esperando_placsp": Entrada(
         "Anuncios europeos que esperan su expediente de PLACSP: {cifra}",
@@ -281,6 +283,9 @@ DICCIONARIO: Final[dict[str, Entrada]] = {
         "Demasiados procesos guardando a la vez: {cifra} veces en seis horas",
         "Mira en GitHub Actions qué tareas coinciden y espera a que acaben.",
         "leve",
+    ),
+    "mantenimiento_no_medido": _sin_medir(
+        "si se ensayan las copias de seguridad ni si el vigilante de tareas funciona"
     ),
     "simulacro_restauracion_nunca": Entrada(
         "Nunca se ha ensayado recuperar la copia de seguridad",
