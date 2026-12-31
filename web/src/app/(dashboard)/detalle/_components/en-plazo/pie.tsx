@@ -9,10 +9,10 @@ import { hrefHistorico } from "@/lib/enlaces-licitaciones";
 import { formatNumber } from "@/lib/utils";
 import { SHORTCUTS } from "../detalle-columnas";
 import { paramsComunes } from "../../_lib/en-plazo/estado";
-import { escribirFiltros, pasa, puestos, SIN_FILTROS, sinPuesto } from "../../_lib/en-plazo/filtros";
+import { escribirFiltros, pasa, puestos, SIN_FILTROS, sinPuesto, type Filtros } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar } from "../../_lib/en-plazo/orden";
-import { trozos } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
+import { enfocarTitular, useTrozos } from "./titular";
 
 /** Debajo de la lista: hasta dónde llega, de cuándo es y dónde están las que ya cerraron. */
 export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: number; cuantas: number }) {
@@ -38,23 +38,33 @@ export function PieEnPlazo({ mesa, visibles, cuantas }: { mesa: Mesa; visibles: 
   );
 }
 
+/** De estos filtros, los que sabe guardar un aviso (el formulario de Mi Watchlist). */
+const DE_UN_AVISO = new Set(["q", "tecnologia", "ccaa", "provincia", "procedimiento", "importe_min", "importe_max"]);
+
 /** Ninguna casa: se dice qué filtro quitar y cuántas saldrían, y se ofrece un aviso o mirar en las cerradas. */
 export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
-  const { estado, filtrar, rotulo, hoy, todas, filas } = mesa;
-  const { filtros } = estado;
-  const salidas = trozos(filtros, rotulo, hoy)
+  const { filtros, todas, filas } = mesa;
+  const filtrar = (nuevos: Filtros) => {
+    enfocarTitular();
+    mesa.filtrar(nuevos);
+  };
+  const salidas = useTrozos(mesa)
     .map((trozo) => {
       const resto = sinPuesto(filtros, trozo);
-      // `filas` son las que casan con el texto: quitar el texto las recupera todas.
-      const n = (trozo.de === "q" ? todas : filas).filter((fila) => pasa(fila, resto)).length;
-      return { trozo, resto, n };
+      const buscado = trozo.de === "q" || trozo.de === "etiqueta";
+      // Con texto y etiqueta a la vez el servidor dice cuáles cumplen los dos: cuántas
+      // quedan con uno solo no se sabe sin volver a preguntar, y se ofrece sin cifra.
+      if (buscado && filtros.q && filtros.etiqueta) return { trozo, resto, n: null };
+      // `filas` son las que casan con el texto o la etiqueta: quitarlo las recupera todas.
+      return { trozo, resto, n: (buscado ? todas : filas).filter((fila) => pasa(fila, resto)).length };
     })
-    .filter(({ n }) => n > 0);
+    .filter(({ n }) => n !== 0);
   const comunes = paramsComunes(filtros);
-  // Un aviso admite un valor por criterio y no entiende lo excluido ni el Score: si algo se quedara fuera, avisaría de otra cosa.
+  // Un aviso admite un valor por criterio, y no lo excluido ni el Score: si algo se quedara fuera, avisaría de otra cosa.
   const escritos = Object.values(escribirFiltros(filtros)).filter(Boolean);
   const avisable =
-    escritos.length === Object.keys(comunes).length && !Object.values(comunes).some((v) => v.includes(","));
+    escritos.length === Object.keys(comunes).length &&
+    Object.entries(comunes).every(([param, valor]) => DE_UN_AVISO.has(param) && !valor.includes(","));
   if (puestos(filtros).length === 0) {
     return (
       <PanelEmpty
@@ -72,7 +82,7 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
     <PanelEmpty
       className="py-16"
       title="Ninguna licitación abierta cumple todo eso"
-      hint={salidas.length > 0 ? "Quitando uno de los filtros sí hay." : undefined}
+      hint={salidas.some(({ n }) => n) ? "Quitando uno de los filtros sí hay." : undefined}
       action={
         <div className="flex flex-wrap justify-center gap-2">
           {salidas.map(({ trozo, resto, n }) => (
@@ -82,7 +92,8 @@ export function VacioEnPlazo({ mesa }: { mesa: Mesa }) {
               size="sm"
               onClick={() => filtrar(resto)}
             >
-              Quitar «{`${trozo.union} ${trozo.texto}`.trim()}»<span className="text-primary">{contar(n)}</span>
+              Quitar «{`${trozo.union} ${trozo.texto}`.trim()}»
+              {n != null && <span className="text-primary">{contar(n)}</span>}
             </Button>
           ))}
           <Button variant="outline" size="sm" onClick={() => filtrar(SIN_FILTROS)}>

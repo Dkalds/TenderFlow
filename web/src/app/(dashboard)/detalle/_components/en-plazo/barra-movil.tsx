@@ -59,7 +59,7 @@ export function BarraMovil({ mesa, cuantas, onExportar }: { mesa: Mesa; cuantas:
         size="icon"
         className="h-11 w-11"
         aria-label="Exportar la lista"
-        disabled={!cuantas}
+        disabled={!cuantas || mesa.buscando}
         onClick={onExportar}
       >
         <Download aria-hidden="true" />

@@ -87,10 +87,12 @@ export function MenuColumna({
   mesa,
   columna,
   soloFiltro,
+  ocultable,
 }: {
   mesa: Mesa;
   columna: ColumnaTabla;
   soloFiltro?: boolean;
+  ocultable: boolean;
 }) {
   const { estado, cambiar, filtrar, cerrar } = mesa;
   // La columna «Licitación» filtra por el tipo de contrato, que es lo que lleva debajo del título.
@@ -117,7 +119,7 @@ export function MenuColumna({
         </>
       )}
       <FiltroDeColumna mesa={mesa} columna={filtro} />
-      {!soloFiltro && (agrupable || columna !== "titulo") && (
+      {!soloFiltro && (agrupable || ocultable) && (
         <>
           <FileteMenu />
           {agrupable && (
@@ -129,7 +131,7 @@ export function MenuColumna({
               Agrupar por {NOMBRE_COLUMNA[filtro].toLowerCase()}
             </OpcionMenu>
           )}
-          {columna !== "titulo" && (
+          {ocultable && (
             <OpcionMenu
               icono={<EyeOff aria-hidden="true" />}
               onClick={() => {

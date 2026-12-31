@@ -16,16 +16,12 @@ import { EnlaceIr, SectionTitle, StatCell, StatStrip } from "@/components/consol
 import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatDate, formatDiaCorto, formatNumber } from "@/lib/utils";
 
-import { sumarDias, type DiaProximo, type VencimientosResponse } from "../_hooks/use-calendario-view";
+import { cierreHref, sumarDias, type DiaProximo, type VencimientosResponse } from "../_hooks/use-calendario-view";
 
 /** Último día del mes de una fecha `YYYY-MM-DD`. */
 function finDeMes(iso: string): string {
   const [y, m] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-}
-
-function cierreHref(desde: string, hasta: string): string {
-  return `/detalle?cierre_desde=${desde}&cierre_hasta=${hasta}`;
 }
 
 /** Al listado de lo que cuenta el titular de la vista: hoy y los seis días siguientes. */

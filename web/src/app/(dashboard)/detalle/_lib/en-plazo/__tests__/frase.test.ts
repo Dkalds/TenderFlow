@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { conTramo, conValor, diaDeNumero, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
+import { conTramo, conValor, diaDeNumero, MAGNITUDES, SIN_DATO, SIN_FILTROS, type Filtros } from "../filtros";
 import { leerFrase, sumarLectura, terminosDe } from "../frase";
-import { trozos } from "../titular";
+import { tramoEnPalabras, trozos } from "../titular";
 import { HOY, rotulo } from "./fixtures";
 
 const uno = (valor: string, nombre = valor) => ({ valor, nombre });
@@ -41,6 +41,27 @@ describe("leer una frase", () => {
     expect(lee("SAP pero no Oracle").filtros.cortes.tecnologia).toEqual({ si: ["SAP"], no: ["ORACLE"] });
   });
 
+  it.each([
+    "que no sea de SAP",
+    "que no sean SAP",
+    "no quiero SAP",
+    "no quiero ver SAP",
+    "que no incluya SAP",
+    "no me interesa SAP",
+    "nada de SAP",
+  ])("«%s» lo deja fuera, y no busca esas palabras", (frase) => {
+    const { cortes, q } = lee(frase).filtros;
+    expect(cortes.tecnologia).toEqual({ si: [], no: ["SAP"] });
+    expect(q).toBe("");
+  });
+
+  it("«que no esté en Madrid» deja fuera Madrid", () => {
+    expect(lee("SAP que no esté en Madrid").filtros).toMatchObject({
+      q: "",
+      cortes: { tecnologia: { si: ["SAP"], no: [] }, ccaa: { si: [], no: ["Comunidad de Madrid"] } },
+    });
+  });
+
   it("el nombre más largo gana: el Ayuntamiento de Madrid no es Madrid", () => {
     const { organo, ccaa } = lee("ayuntamiento de madrid").filtros.cortes;
     expect([organo.si, ccaa.si]).toEqual([["Ayuntamiento de Madrid"], []]);
@@ -66,6 +87,9 @@ describe("leer una frase", () => {
     ["en febrero", ["2027-02-01", "2027-02-28"]],
     ["desde el 3 de enero hasta el 9 de enero", ["2027-01-03", "2027-01-09"]],
     ["después del 15 de marzo", ["2027-03-15", null]],
+    // Antes de hoy no hay nada en plazo: es el del año que viene, como con cualquier día pasado.
+    ["antes del 31 de diciembre", [null, "2027-12-30"]],
+    ["antes del 1 de enero", [null, "2026-12-31"]],
   ])("el plazo de «%s»", (frase, esperado) => expect(cierre(frase)).toEqual(esperado));
 
   it("lo que no entiende se busca como texto, con sus tildes", () => {
@@ -95,6 +119,12 @@ describe("el titular", () => {
   it("dice menos de lo que se arrastra y hasta lo que se escribe", () => {
     expect(enPalabras(conTramo(SIN_FILTROS, "importe", [null, 199_999.99]))).toBe("de menos de 200 mil €");
     expect(enPalabras(conTramo(SIN_FILTROS, "importe", [123_456, null]))).toBe("de 123.456 € o más");
+  });
+
+  it("un tramo abierto por los dos lados no acota, y «hasta hoy» no es «hoy»", () => {
+    for (const m of MAGNITUDES) expect(tramoEnPalabras(m, [null, null], HOY)).toBe("sin acotar");
+    expect(enPalabras(conTramo(SIN_FILTROS, "publicacion", [null, HOY]))).toBe("publicadas hasta el 31 dic");
+    expect(enPalabras(conTramo(SIN_FILTROS, "publicacion", [HOY, HOY]))).toBe("publicadas hoy");
   });
 
   it("abrevia las listas largas y nombra lo que no trae dato", () => {

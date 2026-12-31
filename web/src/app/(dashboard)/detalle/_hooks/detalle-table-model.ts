@@ -237,6 +237,8 @@ export function pageWindowFor(pageIndex: number, totalPages: number, alcanzables
   return pages;
 }
 
+export type LicitacionParaCsv = LicitacionSummary & { score?: number | null };
+
 const CSV_HEADERS = [
   "id_externo",
   "titulo",
@@ -247,7 +249,9 @@ const CSV_HEADERS = [
   "ccaa",
   "cpv",
   "tecnologia",
-] as const satisfies readonly (keyof LicitacionSummary)[];
+  "fecha_limite",
+  "score",
+] as const satisfies readonly (keyof LicitacionParaCsv)[];
 
 /**
  * CSV de las filas exportadas, con comillas escapadas al estilo RFC 4180 y los
@@ -260,7 +264,7 @@ const CSV_HEADERS = [
  * fila entera en una columna. No usa `csvBlob` de `lib/export` porque este
  * módulo corre también en el prefetch de servidor y aquél arrastra Sonner.
  */
-export function buildCsv(rows: LicitacionSummary[]): string {
+export function buildCsv(rows: LicitacionParaCsv[]): string {
   return [
     CSV_HEADERS.join(";"),
     ...rows.map((row) =>

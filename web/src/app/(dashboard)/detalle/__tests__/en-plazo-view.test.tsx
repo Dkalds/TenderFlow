@@ -73,6 +73,7 @@ const ITEMS = [
 
 let items = ITEMS;
 let enPlazo: () => unknown;
+let buscar: (params: URLSearchParams) => unknown;
 let api: ReturnType<typeof servir>;
 
 function pintar(searchParams = "") {
@@ -115,14 +116,16 @@ beforeEach(() => {
   localStorage.clear();
   items = ITEMS;
   enPlazo = () => ({ items, total: items.length });
+  buscar = (params) => {
+    // Dos páginas, para comprobar que el texto sigue los cursores hasta el final.
+    const segunda = params.has("cursor");
+    return { items: [{ id_externo: segunda ? "c" : "b" }], has_more: !segunda, next_cursor: segunda ? null : "2" };
+  };
   api = servir((ruta) => {
     const { pathname, searchParams } = new URL(ruta, "http://x");
     if (pathname.endsWith("/licitaciones/en-plazo")) return enPlazo();
-    if (pathname.endsWith("/licitaciones/cursor")) {
-      // Dos páginas, para comprobar que el texto sigue los cursores hasta el final.
-      const segunda = searchParams.has("cursor");
-      return { items: [{ id_externo: segunda ? "c" : "b" }], has_more: !segunda, next_cursor: segunda ? null : "2" };
-    }
+    if (pathname.endsWith("/licitaciones/cursor")) return buscar(searchParams);
+    if (pathname.endsWith("/etiquetas")) return [{ id: 7, nombre: "Urgente", color: "#dc2626" }];
     const id = /\/licitaciones\/([^/]+)$/.exec(pathname)?.[1];
     return id ? { ...ITEMS.find((item) => item.id_externo === id), id_externo: id } : [];
   });
@@ -237,6 +240,50 @@ describe("EnPlazoView: filtrar", () => {
     await enUrl("score_min=95");
     expect(await boton("Rehacer")).toBeDisabled();
   });
+
+  it("tocar un extremo del reparto no redondea el importe escrito a mano en el otro", async () => {
+    const enUrl = pintar("?importe_min=60000&importe_max=333333");
+    await titular(/^2 /);
+    const reparto = screen.getByRole("group", { name: /^Importe: / });
+    vi.spyOn(reparto, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    vi.spyOn(reparto, "setPointerCapture").mockImplementation(() => undefined);
+    const hasta = screen.getByRole("slider", { name: "Importe, hasta" });
+    const x = Number.parseFloat(hasta.getAttribute("x1") ?? hasta.getAttribute("x") ?? "0") * 10;
+    // Cogerlo y soltarlo sin moverlo no es acotar.
+    fireEvent.pointerDown(reparto, { button: 0, clientX: x });
+    fireEvent.pointerUp(reparto);
+    await enUrl("");
+    fireEvent.keyDown(hasta, { key: "End" });
+    await enUrl("importe_min=60000");
+  });
+
+  it("un cierre anterior a hoy se avisa y no se aplica: saldría de la lista en plazo", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Menú de Cierre");
+    const menu = await screen.findByRole("dialog", { name: "Columna Cierre" });
+    const hasta = within(menu).getByLabelText("Hasta");
+    fireEvent.change(hasta, { target: { value: "2026-12-01" } });
+    fireEvent.keyDown(hasta, { key: "Enter" });
+    expect(hasta).toBeInvalid();
+    expect(hasta).toHaveAccessibleDescription("Ese día ya pasó");
+    await titular(/^3 licitaciones abiertas$/);
+
+    fireEvent.change(hasta, { target: { value: "2027-01-05" } });
+    fireEvent.keyDown(hasta, { key: "Enter" });
+    expect(hasta).toBeValid();
+    await enUrl("cierre_hasta=2027-01-05");
+  });
+
+  it("cerrar el menú aplica lo que se acaba de escribir", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Menú de Importe");
+    const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
+    fireEvent.change(within(menu).getByLabelText("Desde"), { target: { value: "200.000" } });
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await enUrl("importe_min=200000");
+  });
 });
 
 describe("EnPlazoView: ordenar, agrupar y columnas", () => {
@@ -311,6 +358,10 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent(REDES);
     expect(screen.queryByRole("columnheader", { name: /Tecnología/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Columnas" })).not.toBeInTheDocument();
+    // Las columnas son fijas: ocultar una no haría nada a la vista.
+    await pulsar("Menú de Importe");
+    const menu = await screen.findByRole("dialog", { name: "Columna Importe" });
+    expect(within(menu).queryByRole("button", { name: "Ocultar la columna" })).not.toBeInTheDocument();
   });
 
   it("lo marcado se conserva al filtrar, y se sigue en bloque", async () => {
@@ -331,7 +382,9 @@ describe("EnPlazoView: fichas, selección y exportar", () => {
     await titular(/^2 /);
     fireEvent.click(screen.getAllByRole("button", { name: "Exportar la lista" })[0]);
     await waitFor(() => expect(descargar).toHaveBeenCalled());
-    expect(descargar.mock.calls[0][0].map((lic) => lic.id_externo)).toEqual(["b", "c"]);
+    const [filas, nombre] = descargar.mock.calls[0];
+    expect(filas.map((lic) => lic.id_externo)).toEqual(["b", "c"]);
+    expect(nombre).toBe("licitaciones_en_plazo");
   });
 
   it("solo son nuevas las publicadas desde la última visita; en la primera, ninguna", async () => {
@@ -364,12 +417,46 @@ describe("EnPlazoView: cuando no hay lista", () => {
     await pulsar(/^Quitar «en Cataluña»\s*1 licitación$/);
     await titular(/^1 licitación abierta de Microsoft/);
     await enUrl("tecnologia=MICROSOFT");
+    // El botón pulsado ya no está: el foco no puede quedarse en ninguna parte.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
-  it("no ofrece un aviso que no sabría lo que se ha excluido", async () => {
-    pintar("?ccaa=Cataluña&sin_tecnologia=SAP");
-    expect(await screen.findByText("Ninguna licitación abierta cumple todo eso")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Avísame cuando salga una" })).not.toBeInTheDocument();
+  it("con texto y etiqueta a la vez ofrece quitar cada uno, sin una cifra que no se sabe", async () => {
+    items = [ITEMS[0]];
+    pintar("?q=campus&etiqueta=7");
+    const vacio = (await screen.findByText("Ninguna licitación abierta cumple todo eso")).parentElement!;
+    expect(await boton("Quitar «con tu etiqueta Urgente»", vacio)).toBeInTheDocument();
+    expect(await boton("Quitar «que hablan de «campus»»", vacio)).toBeInTheDocument();
+    expect(screen.queryByText("Quitando uno de los filtros sí hay.")).not.toBeInTheDocument();
+  });
+
+  it.each(["sin_tecnologia=SAP", "fecha_desde=2026-12-31&tecnologia=ORACLE"])(
+    "no ofrece un aviso que no sabría guardar «%s»",
+    async (filtro) => {
+      pintar(`?ccaa=Cataluña&${filtro}`);
+      expect(await screen.findByText("Ninguna licitación abierta cumple todo eso")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Avísame cuando salga una" })).not.toBeInTheDocument();
+    },
+  );
+
+  it("si falla la búsqueda no enseña ni exporta las que no se sabe si casan", async () => {
+    buscar = () => respuesta(503, { detail: "Base de datos ocupada" });
+    pintar("?q=campus");
+    expect(await screen.findByText("No hemos podido cargar las licitaciones en plazo")).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /Soporte SAP/ })).not.toBeInTheDocument();
+    for (const exportar of screen.getAllByRole("button", { name: "Exportar la lista" }))
+      expect(exportar).toBeDisabled();
+  });
+
+  it("sin Score, la lista está entera, lo dice y se vuelve a pedir", async () => {
+    enPlazo = () => ({ items, total: items.length, sin_score: true });
+    pintar();
+    await titular(/^3 /);
+    const aviso = screen.getByText("No hemos podido calcular el Score.");
+    enPlazo = () => ({ items, total: items.length, sin_score: false });
+    await pulsar("Reintentar");
+    await waitFor(() => expect(aviso).not.toBeInTheDocument());
+    expect(titulos()).toHaveLength(3);
   });
 
   it("si falla lo dice y se reintenta", async () => {
@@ -402,5 +489,16 @@ describe("EnPlazoView: en el móvil", () => {
     await enUrl("orden=importe.desc&ccaa=Madrid");
     expect(await boton("Filtros (1)")).toBeInTheDocument();
     expect(titulos()).toEqual([REDES, OFIMATICA]);
+  });
+
+  it("las etiquetas del equipo también se eligen en la hoja de filtros", async () => {
+    const enUrl = pintar();
+    await titular(/^3 /);
+    await pulsar("Filtros");
+    const hoja = await screen.findByRole("dialog");
+    await pulsar("Etiqueta", hoja);
+    await pulsar("Urgente", hoja);
+    await enUrl("etiqueta=7");
+    expect(await boton(/^Etiqueta\s*Urgente$/, hoja)).toBeInTheDocument();
   });
 });

@@ -28,7 +28,7 @@ import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import { mismosFiltros, VISTAS } from "../../_lib/en-plazo/vistas";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { CampoFrase } from "./campo-frase";
-import { Titular, TrozosMovil } from "./titular";
+import { enfocarTitular, Titular, TrozosMovil } from "./titular";
 
 /** Las vistas fijas y, detrás, las que se han guardado con nombre. */
 function Vistas({ mesa }: { mesa: Mesa }) {
@@ -127,7 +127,7 @@ export function Banda({
   onPerfiles: () => void;
   onExportar: () => void;
 }) {
-  const { estado, filtrar, deshacer, rehacer, abrir, cargando } = mesa;
+  const { estado, filtrar, deshacer, rehacer, abrir, cargando, buscando } = mesa;
   const { compact, toggleCompact } = useDensity();
   return (
     <header className={cn(MARCO, "@container/banda relative z-20 flex-none")}>
@@ -155,7 +155,15 @@ export function Banda({
             Añadir filtro
           </Button>
           {puestos(estado.filtros).length > 0 && (
-            <Button variant="ghost" size="sm" className="md:h-8" onClick={() => filtrar(SIN_FILTROS)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="md:h-8"
+              onClick={() => {
+                enfocarTitular();
+                filtrar(SIN_FILTROS);
+              }}
+            >
               <X aria-hidden="true" />
               Quitar todos
             </Button>
@@ -199,7 +207,12 @@ export function Banda({
             nombre={compact ? "Filas cómodas" : "Filas compactas"}
             onClick={toggleCompact}
           />
-          <BotonIcono icono={Download} nombre="Exportar la lista" disabled={!cuantas} onClick={onExportar} />
+          <BotonIcono
+            icono={Download}
+            nombre="Exportar la lista"
+            disabled={!cuantas || buscando}
+            onClick={onExportar}
+          />
         </div>
       </div>
       <TrozosMovil mesa={mesa} />

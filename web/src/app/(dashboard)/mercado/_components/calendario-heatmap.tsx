@@ -28,7 +28,7 @@ import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 import {
   DAY_LABELS,
-  diaHref,
+  cierreHref,
   type CalendarioModo,
   type CalendarWeek,
   type DayCell,
@@ -98,7 +98,7 @@ function Celda({
     return (
       <Pista contenido={etiqueta}>
         <Link
-          href={scopedHref(diaHref(cell.dateStr))}
+          href={scopedHref(cierreHref(cell.dateStr))}
           tabIndex={-1}
           aria-label={`${etiqueta}. Ver licitaciones`}
           className={cn(clases, "transition-opacity hover:opacity-75")}

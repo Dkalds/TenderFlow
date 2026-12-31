@@ -27,10 +27,23 @@ function nombreDe(contenido: Contenido): string {
   }
 }
 
-function Cuerpo({ mesa, contenido }: { mesa: Mesa; contenido: Contenido }) {
+interface PropsEmergente {
+  mesa: Mesa;
+  /** Con la ficha al lado las columnas son fijas: no se ofrece ocultarlas. */
+  conFicha: boolean;
+}
+
+function Cuerpo({ mesa, conFicha, contenido }: PropsEmergente & { contenido: Contenido }) {
   switch (contenido.tipo) {
     case "columna":
-      return <MenuColumna mesa={mesa} columna={contenido.columna} soloFiltro={contenido.soloFiltro} />;
+      return (
+        <MenuColumna
+          mesa={mesa}
+          columna={contenido.columna}
+          soloFiltro={contenido.soloFiltro}
+          ocultable={!conFicha && contenido.columna !== "titulo"}
+        />
+      );
     case "valor":
       return <MenuValor mesa={mesa} d={contenido.d} valor={contenido.valor} />;
     case "anadir":
@@ -50,7 +63,7 @@ function Cuerpo({ mesa, contenido }: { mesa: Mesa; contenido: Contenido }) {
  * El único popover de la lista, anclado a lo que se pulsó. Uno y no uno por botón: hay
  * cientos de celdas pulsables, y así Radix y los menús llegan la primera vez que se abre algo.
  */
-export function EmergenteEnPlazo({ mesa }: { mesa: Mesa }) {
+export function EmergenteEnPlazo({ mesa, conFicha }: PropsEmergente) {
   const { emergente, cerrar } = mesa;
   const ancla = emergente?.ancla;
   // Filtrar puede quitar de la pantalla justo lo que se pulsó: el popover se queda donde estaba.
@@ -78,7 +91,7 @@ export function EmergenteEnPlazo({ mesa }: { mesa: Mesa }) {
           if (ancla.isConnected) ancla.focus({ preventScroll: true });
         }}
       >
-        <Cuerpo mesa={mesa} contenido={emergente.contenido} />
+        <Cuerpo mesa={mesa} conFicha={conFicha} contenido={emergente.contenido} />
       </PopoverContent>
     </Popover>
   );

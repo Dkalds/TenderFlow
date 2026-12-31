@@ -13,7 +13,13 @@ function editorDe({ de }: Trozo): Contenido | null {
   return de === "etiqueta" ? { tipo: "etiqueta" } : { tipo: "columna", columna: de, soloFiltro: true };
 }
 
-function useTrozos({ filtros, rotulo, hoy }: Mesa): Trozo[] {
+const ID_TITULAR = "titular-en-plazo";
+
+/** Quien quita un filtro se queda sin el botón que ha pulsado: el foco va a lo que dice qué queda. */
+export const enfocarTitular = () => document.getElementById(ID_TITULAR)?.focus({ preventScroll: true });
+
+/** Los filtros puestos, en palabras y con el nombre de la etiqueta en vez de su número. */
+export function useTrozos({ filtros, rotulo, hoy }: Mesa): Trozo[] {
   const etiquetas = useEtiquetas().data;
   return trozos(filtros, rotulo, hoy).map((trozo) =>
     trozo.de === "etiqueta"
@@ -27,7 +33,10 @@ function Quitar({ mesa, trozo, className }: { mesa: Mesa; trozo: Trozo; classNam
     <button
       type="button"
       aria-label={`Quitar «${trozo.union} ${trozo.texto}»`}
-      onClick={() => mesa.filtrar(sinPuesto(mesa.estado.filtros, trozo))}
+      onClick={() => {
+        enfocarTitular();
+        mesa.filtrar(sinPuesto(mesa.estado.filtros, trozo));
+      }}
       className={cn("tf-pressable text-rail-muted hover:text-rail-foreground rounded-sm", className)}
     >
       <X aria-hidden="true" className="h-4 w-4" />
@@ -44,9 +53,11 @@ export function Titular({ mesa, cuantas }: { mesa: Mesa; cuantas: number }) {
   const lista = useTrozos(mesa);
   return (
     <h1
+      id={ID_TITULAR}
+      tabIndex={-1}
       aria-busy={mesa.cargando || mesa.buscando}
       className={cn(
-        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold max-md:truncate",
+        "font-display text-tf-title min-w-0 flex-1 basis-96 leading-tight font-semibold outline-none max-md:truncate",
         // Con muchos filtros, más pequeño: el titular no puede comerse la tabla que titula.
         lista.length < 3 && "md:text-tf-display",
       )}

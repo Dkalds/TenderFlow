@@ -19,15 +19,17 @@ export interface ValorDeColumna {
  * así la lista no cambia de orden mientras se marca, y se acierta en el siguiente.
  */
 export function valoresDe(filas: readonly Fila[], filtros: Filtros, d: Dimension): ValorDeColumna[] {
+  const { si, no } = filtros.cortes[d];
   const cuenta = new Map<string, { n: number; total: number }>();
   for (const fila of filas) {
-    const cuenta1 = pasa(fila, filtros, d) ? 1 : 0;
+    const pasaLosDemas = pasa(fila, filtros, d);
     for (const valor of fila.valores[d]) {
       const previo = cuenta.get(valor) ?? { n: 0, total: 0 };
-      cuenta.set(valor, { n: previo.n + cuenta1, total: previo.total + 1 });
+      // Con dos tecnologías, la que está fuera se lleva la licitación aunque se elija la otra.
+      const saldria = pasaLosDemas && !fila.valores[d].some((otro) => otro !== valor && no.includes(otro));
+      cuenta.set(valor, { n: previo.n + (saldria ? 1 : 0), total: previo.total + 1 });
     }
   }
-  const { si, no } = filtros.cortes[d];
   // Un valor elegido que hoy no tiene ninguna sigue en la lista: si no, no habría dónde quitarlo.
   for (const valor of [...si, ...no]) if (!cuenta.has(valor)) cuenta.set(valor, { n: 0, total: 0 });
   return [...cuenta]
@@ -146,6 +148,17 @@ export function casillasDe(escala: Escala, [desde, hasta]: Tramo): readonly [num
   const a = desde == null ? 0 : Math.max(0, casillaDe(escala, desde));
   const b = hasta == null ? ultima : Math.max(0, casillaDe(escala, hasta));
   return [a, Math.max(a, b)];
+}
+
+/**
+ * El filtro al llevar a `casilla` uno de sus extremos (0, desde; 1, hasta). El otro se
+ * queda como está: puede venir escrito («hasta 130.000 €») y no coincidir con un tramo.
+ */
+export function tramoMovido(escala: Escala, tramo: Tramo, extremo: 0 | 1, casilla: number): Tramo {
+  const [a, b] = casillasDe(escala, tramo) ?? [0, escala.cortes.length - 2];
+  if (extremo === 0)
+    return casilla > b ? tramoEntre(escala, b, casilla) : [tramoEntre(escala, casilla, b)[0], tramo[1]];
+  return casilla < a ? tramoEntre(escala, casilla, a) : [tramo[0], tramoEntre(escala, a, casilla)[1]];
 }
 
 export interface Reparto {

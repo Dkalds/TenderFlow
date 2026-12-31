@@ -82,8 +82,7 @@ export function rotuloDia(dia: number, hoy: number): string {
   return Math.abs(dia - hoy) > 300 ? `${texto} ${iso.slice(0, 4)}` : texto;
 }
 
-function rango([desde, hasta]: Tramo, hoy: number, hoySolo: string): string {
-  if (hasta === hoy && (desde == null || desde <= hoy)) return hoySolo;
+function rango([desde, hasta]: Tramo, hoy: number): string {
   if (desde == null) return `hasta el ${rotuloDia(hasta!, hoy)}`;
   if (hasta == null) return `desde el ${rotuloDia(desde, hoy)}`;
   if (desde === hasta) return `el ${rotuloDia(desde, hoy)}`;
@@ -93,11 +92,13 @@ function rango([desde, hasta]: Tramo, hoy: number, hoySolo: string): string {
 /** Un tramo en palabras: «100 mil € o más», «del 4 ene al 10 ene», «50 o más». */
 export function tramoEnPalabras(m: Magnitud, tramo: Tramo, hoy: number): string {
   const [desde, hasta] = tramo;
-  if (m === "cierre") return rango(tramo, hoy, "hoy");
+  if (desde == null && hasta == null) return "sin acotar";
+  // Aquí nada cierra antes de hoy: «hasta hoy» es hoy.
+  if (m === "cierre") return hasta === hoy ? "hoy" : rango(tramo, hoy);
   if (m === "publicacion") {
-    return desde === hoy && hasta == null
-      ? "hoy"
-      : rango([desde, hasta != null && hasta >= hoy ? null : hasta], hoy, "hoy");
+    // Nada se publica mañana: con un «desde», llegar hasta hoy es no tener tope.
+    const tope = desde != null && hasta != null && hasta >= hoy ? null : hasta;
+    return desde === hoy && tope == null ? "hoy" : rango([desde, tope], hoy);
   }
   if (m === "score") {
     if (hasta == null) return `${desde} o más`;

@@ -2,8 +2,16 @@
 
 import * as React from "react";
 import { cn, formatNumber } from "@/lib/utils";
-import { conTramo, type Magnitud } from "../../_lib/en-plazo/filtros";
-import { casillaDe, casillasDe, escalaDe, repartoDe, tramoEntre, type Escala } from "../../_lib/en-plazo/repartos";
+import { conTramo, type Magnitud, type Tramo } from "../../_lib/en-plazo/filtros";
+import {
+  casillaDe,
+  casillasDe,
+  escalaDe,
+  repartoDe,
+  tramoEntre,
+  tramoMovido,
+  type Escala,
+} from "../../_lib/en-plazo/repartos";
 import { NOMBRE_COLUMNA, rotuloDia, tramoEnPalabras } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 
@@ -66,7 +74,9 @@ function Tirador({
         if (!paso) return;
         event.preventDefault();
         event.stopPropagation();
-        onMover(Math.max(topes[0], Math.min(topes[1], valor + paso)));
+        const casilla = Math.max(topes[0], Math.min(topes[1], valor + paso));
+        // En el tope no se mueve: aplicarlo redondearía lo que se hubiera escrito a mano.
+        if (casilla !== valor) onMover(casilla);
       }}
     >
       <g className={cn("transition-opacity", !puesto && "opacity-45 group-focus-visible:opacity-100")}>
@@ -116,47 +126,46 @@ export function PerfilTramo({
   const escala = React.useMemo(() => escalaDe(m, hoy, todas, (dia) => rotuloDia(dia, hoy)), [m, hoy, todas]);
   const { total, ahora } = React.useMemo(() => repartoDe(filas, filtros, m, escala), [filas, filtros, m, escala]);
   const [encima, setEncima] = React.useState<number | null>(null);
-  /** El arrastre en curso: el extremo que no se mueve, dónde va el otro y si al soltar se quita. */
-  const gesto = React.useRef<{ fija: number; en: number; soltar: boolean } | null>(null);
+  /** El arrastre en curso: por qué casilla va, el filtro que deja cada una y el que quedaría al soltar. */
+  const gesto = React.useRef<{ i: number; lleva: (i: number) => Tramo; deja: Tramo | null } | null>(null);
 
   const { xs, ejes, resto } = escala;
   const ultima = total.length - 1;
-  const elegidas = casillasDe(escala, filtros.tramos[m]);
+  const tramo = filtros.tramos[m];
+  const elegidas = casillasDe(escala, tramo);
   const [a, b] = elegidas ?? [0, ultima];
   // El último tramo del cierre junta meses: se dibuja aparte para que no aplaste a los días.
   const seguidas = resto ? ultima : ultima + 1;
   const maximo = Math.max(1, ...total.slice(0, seguidas));
   const color = m === "score" ? "fill-cota-warm" : "fill-primary";
-  const palabras = (i: number, j: number) => tramoEnPalabras(m, tramoEntre(escala, i, j), hoy);
-  const con = (i: number, j: number) => conTramo(estado.filtros, m, tramoEntre(escala, i, j));
+  const palabras = (cual: Tramo) => tramoEnPalabras(m, cual, hoy);
+  const con = (cual: Tramo) => conTramo(estado.filtros, m, cual);
 
   const baja = (event: React.PointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
     const { x, ancho, i } = bajoElPuntero(escala, event);
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (elegidas) {
-      const [lejosDeA, lejosDeB] = [Math.abs(x - xs[a]) * ancho, Math.abs(x - xs[b + 1]) * ancho];
-      if (holgado || Math.min(lejosDeA, lejosDeB) < 12) {
-        gesto.current = lejosDeA < lejosDeB ? { fija: b, en: a, soltar: false } : { fija: a, en: b, soltar: false };
-        return;
-      }
-    }
-    // Pulsar otra vez el único tramo elegido lo quita.
-    gesto.current = { fija: i, en: i, soltar: elegidas != null && a === i && b === i };
-    probar(con(i, i));
+    const lejos = [xs[a], xs[b + 1]].map((extremo) => (elegidas ? Math.abs(x - extremo) * ancho : Infinity));
+    const cerca = Math.min(...lejos) < 12;
+    const tirador = elegidas && (holgado || cerca) ? (lejos[0] < lejos[1] ? 0 : 1) : null;
+    const lleva = (j: number) => (tirador == null ? tramoEntre(escala, i, j) : tramoMovido(escala, tramo, tirador, j));
+    // Soltar sin haber movido quita el único tramo elegido, y a un tirador lo deja donde estaba.
+    const unico = elegidas != null && a === i && b === i;
+    gesto.current = { i, lleva, deja: unico ? [null, null] : cerca ? null : lleva(i) };
+    if (!unico && !cerca) probar(con(lleva(i)));
   };
   const mueve = (event: React.PointerEvent<SVGSVGElement>) => {
     const { i } = bajoElPuntero(escala, event);
     if (i !== encima) setEncima(i);
-    if (!gesto.current || gesto.current.en === i) return;
-    gesto.current = { fija: gesto.current.fija, en: i, soltar: false };
-    probar(con(gesto.current.fija, i));
+    if (!gesto.current || gesto.current.i === i) return;
+    const { lleva } = gesto.current;
+    gesto.current = { i, lleva, deja: lleva(i) };
+    probar(con(lleva(i)));
   };
   const sube = () => {
-    if (!gesto.current) return;
-    const { fija, en, soltar } = gesto.current;
+    const deja = gesto.current?.deja;
     gesto.current = null;
-    filtrar(soltar ? conTramo(estado.filtros, m, [null, null]) : con(fija, en));
+    if (deja) filtrar(con(deja));
   };
 
   const capas = (clase: string) => (
@@ -182,7 +191,7 @@ export function PerfilTramo({
         width="100%"
         height={ALTO}
         role="group"
-        aria-label={`${NOMBRE_COLUMNA[m]}: ${elegidas ? palabras(a, b) : "sin acotar"}`}
+        aria-label={`${NOMBRE_COLUMNA[m]}: ${palabras(tramo)}`}
         className="block cursor-crosshair touch-pan-y overflow-visible select-none"
         onPointerDown={baja}
         onPointerMove={mueve}
@@ -240,25 +249,26 @@ export function PerfilTramo({
           puesto={elegidas != null}
           nombre={`${NOMBRE_COLUMNA[m]}, desde`}
           valor={a}
-          texto={palabras(a, ultima)}
+          texto={palabras([tramo[0], null])}
           topes={[0, b]}
-          onMover={(i) => filtrar(con(i, b))}
+          onMover={(i) => filtrar(con(tramoMovido(escala, tramo, 0, i)))}
         />
         <Tirador
           x={xs[b + 1]}
           puesto={elegidas != null}
           nombre={`${NOMBRE_COLUMNA[m]}, hasta`}
           valor={b}
-          texto={palabras(0, b)}
+          texto={palabras([null, tramo[1]])}
           topes={[a, ultima]}
-          onMover={(i) => filtrar(con(a, i))}
+          onMover={(i) => filtrar(con(tramoMovido(escala, tramo, 1, i)))}
         />
       </svg>
       {/* La línea de abajo dice los cortes o, con el puntero encima, qué hay en ese tramo. */}
       <div aria-hidden="true" className="tf-tnum text-tf-micro text-muted-foreground @container relative mt-1 h-4">
         {encima != null ? (
           <p className="text-foreground truncate">
-            <strong className="font-semibold">{formatNumber(ahora[encima])}</strong> {palabras(encima, encima)}
+            <strong className="font-semibold">{formatNumber(ahora[encima])}</strong>{" "}
+            {palabras(tramoEntre(escala, encima, encima))}
           </p>
         ) : (
           <svg width="100%" height="16" className="block overflow-visible">

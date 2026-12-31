@@ -98,8 +98,6 @@ export const licitacionesKeys = {
   cierres: (params: Record<string, string>) => ["licitaciones", "cierres", params] as const,
   /** Cuáles de unas licitaciones dadas cumplen los filtros (la misma ruta, con `ids`). */
   enAmbito: (consulta: string) => ["licitaciones", "en-ambito", consulta] as const,
-  /** Todas las que se pueden licitar hoy, con su Score para la organización (`GET /licitaciones/en-plazo`). */
-  enPlazo: (organizationId: OrganizacionDeClave) => ["licitaciones", "en-plazo", organizationId] as const,
   /** Cuáles de las que están en plazo casan con un texto o una etiqueta: solo sus ids. */
   enPlazoConTexto: (consulta: string) => ["licitaciones", "en-plazo-con-texto", consulta] as const,
 };
@@ -228,6 +226,8 @@ export const radarKeys = {
    */
   scoringBatch: (organizationId: OrganizacionDeClave, ids: readonly string[], tecnologia?: string) =>
     ["radar", "scoring", organizationId, "batch", ids, tecnologia ?? null] as const,
+  /** Todo lo que se puede licitar hoy (`GET /licitaciones/en-plazo`). Trae el Score: lo que lo cambia la deja vieja. */
+  enPlazo: (organizationId: OrganizacionDeClave) => ["radar", "scoring", organizationId, "en-plazo"] as const,
   scopedScoring: (
     organizationId: OrganizacionDeClave,
     tecnologia: string | null,

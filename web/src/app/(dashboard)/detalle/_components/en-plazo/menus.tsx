@@ -48,24 +48,28 @@ export function MenuValor({ mesa, d, valor }: { mesa: Mesa; d: Dimension; valor:
 }
 
 /** Las etiquetas de la organización: el filtro es uno, así que elegir otra la cambia. */
-export function MenuEtiqueta({ mesa }: { mesa: Mesa }) {
+export function ListaEtiquetas({ mesa }: { mesa: Mesa }) {
   const { estado, filtrar } = mesa;
   const etiquetas = useEtiquetas().data ?? [];
+  return etiquetas.map(({ id, nombre }) => {
+    const puesta = estado.filtros.etiqueta === String(id);
+    return (
+      <OpcionMenu
+        key={id}
+        puesta={puesta}
+        onClick={() => filtrar({ ...estado.filtros, etiqueta: puesta ? "" : String(id) })}
+      >
+        {nombre}
+      </OpcionMenu>
+    );
+  });
+}
+
+export function MenuEtiqueta({ mesa }: { mesa: Mesa }) {
   return (
     <div>
       <h2 className="text-tf-body px-2 pb-1 font-semibold">Etiqueta</h2>
-      {etiquetas.map(({ id, nombre }) => {
-        const puesta = estado.filtros.etiqueta === String(id);
-        return (
-          <OpcionMenu
-            key={id}
-            puesta={puesta}
-            onClick={() => filtrar({ ...estado.filtros, etiqueta: puesta ? "" : String(id) })}
-          >
-            {nombre}
-          </OpcionMenu>
-        );
-      })}
+      <ListaEtiquetas mesa={mesa} />
     </div>
   );
 }

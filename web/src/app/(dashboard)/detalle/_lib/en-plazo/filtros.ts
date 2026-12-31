@@ -226,6 +226,8 @@ const separador = (d: Dimension) => (d === "organo" ? "|" : ",");
 /** Columnas en las que se eligió «sin dato»: va aparte porque el resto de la consola lee `ccaa` tal cual. */
 const PARAM_VACIOS = "vacios";
 const PARAM_SIN_IMPORTE = "sin_importe";
+/** El tope de `q` en la API: con uno más, la búsqueda entera se rechaza. */
+export const MAX_TEXTO = 200;
 
 export const PARAMETROS_FILTROS: readonly string[] = [
   "q",
@@ -259,9 +261,10 @@ export function leerFiltros(leer: (param: string) => string | null | undefined):
       return [m, [leerMedida(m, leer(a)), leerMedida(m, leer(b))]];
     }),
   ) as Record<Magnitud, Tramo>;
+  const etiqueta = leer("etiqueta") ?? "";
   return {
-    q: leer("q") ?? "",
-    etiqueta: leer("etiqueta") ?? "",
+    q: (leer("q") ?? "").slice(0, MAX_TEXTO),
+    etiqueta: /^\d+$/.test(etiqueta) ? etiqueta : "",
     cortes,
     tramos,
     conSinImporte: leer(PARAM_SIN_IMPORTE) === "1",

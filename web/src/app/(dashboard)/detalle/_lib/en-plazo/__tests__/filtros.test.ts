@@ -14,7 +14,7 @@ import {
   type Columna,
   type Filtros,
 } from "../filtros";
-import { casillasDe, escalaDe, repartoDe, tramoEntre, valoresALaVista, valoresDe } from "../repartos";
+import { casillasDe, escalaDe, repartoDe, tramoEntre, tramoMovido, valoresALaVista, valoresDe } from "../repartos";
 import { FILAS, HOY, ids } from "./fixtures";
 
 const quedan = (filtros: Filtros, salvo?: Columna) => ids(FILAS.filter((f) => pasa(f, filtros, salvo)));
@@ -68,7 +68,7 @@ describe("la URL", () => {
     f = conValor(f, "ccaa", SIN_DATO, "alterna");
     f = conValor(f, "ccaa", "Madrid", "excluye");
     f = conTramo(f, "cierre", [HOY, HOY + 7]);
-    f = { ...conTramo(f, "importe", [null, 199_999.99]), conSinImporte: true, q: "licencias", etiqueta: "Ana" };
+    f = { ...conTramo(f, "importe", [null, 199_999.99]), conSinImporte: true, q: "licencias", etiqueta: "7" };
     const params = escribirFiltros(f);
     expect(Object.keys(params).sort()).toEqual([...PARAMETROS_FILTROS].sort());
     expect(params).toMatchObject({ ccaa: null, vacios: "ccaa", sin_ccaa: "Madrid", cierre_hasta: "2027-01-07" });
@@ -83,6 +83,11 @@ describe("la URL", () => {
   it("ignora lo que no es una cifra ni una fecha", () => {
     expect(deUrl("importe_min=abc&score_max=-3&cierre_desde=2027-02-31&fecha_desde=ayer")).toEqual(SIN_FILTROS);
   });
+
+  it("no le pide al servidor lo que rechazaría: una etiqueta que no es un número o un texto larguísimo", () => {
+    expect(deUrl("etiqueta=abc")).toEqual(SIN_FILTROS);
+    expect(deUrl(`q=${"a".repeat(300)}`).q).toHaveLength(200);
+  });
 });
 
 describe("los repartos de la cabecera", () => {
@@ -90,6 +95,24 @@ describe("los repartos de la cabecera", () => {
     const f = conValor(conValor(SIN_FILTROS, "tecnologia", "SAP", "solo"), "ccaa", "Cataluña", "solo");
     const tecnologias = Object.fromEntries(valoresDe(FILAS, f, "tecnologia").map((v) => [v.valor, [v.n, v.total]]));
     expect(tecnologias).toEqual({ SAP: [1, 2], ORACLE: [1, 1], MICROSOFT: [1, 1], [SIN_DATO]: [0, 1] });
+  });
+
+  it("lo excluido en la misma columna sí cuenta: dice las que saldrían al pulsar", () => {
+    const f = conValor(SIN_FILTROS, "tecnologia", "ORACLE", "excluye");
+    const sap = valoresDe(FILAS, f, "tecnologia").find((v) => v.valor === "SAP")!;
+    expect(sap.n).toBe(quedan(conValor(f, "tecnologia", "SAP", "alterna")).length);
+    // El excluido dice las que volverían.
+    expect(valoresDe(FILAS, f, "tecnologia").find((v) => v.valor === "ORACLE")!.n).toBe(1);
+  });
+
+  it("mover un extremo no redondea el otro, que puede venir escrito a mano", () => {
+    const escala = escalaDe("importe", HOY, FILAS, String);
+    const escrito = [60_000, 130_000] as const; // tramos 5 (50 a 100 mil) y 6 (100 a 200 mil)
+    expect(tramoMovido(escala, escrito, 1, 7)).toEqual([60_000, 499_999.99]);
+    expect(tramoMovido(escala, escrito, 0, 3)).toEqual([10_000, 130_000]);
+    // Al cruzarse, se dan la vuelta.
+    expect(tramoMovido(escala, escrito, 0, 8)).toEqual([100_000, 999_999.99]);
+    expect(tramoMovido(escala, [null, null], 0, 6)).toEqual([100_000, null]);
   });
 
   it("los valores no cambian de orden al filtrar, y el elegido se ve aunque sea el último", () => {

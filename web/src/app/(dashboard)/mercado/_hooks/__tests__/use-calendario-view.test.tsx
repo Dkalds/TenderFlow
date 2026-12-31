@@ -13,7 +13,7 @@ import {
   buildCalendarGrid,
   dayMapFromTrends,
   dayMapFromVencimientos,
-  diaHref,
+  cierreHref,
   dowFromDays,
   monthlyFromDays,
   useCalendarioView,
@@ -146,8 +146,8 @@ describe("derivaciones del calendario", () => {
     expect(months[0].label).toBe("Ene");
   });
 
-  it("cada día enlaza al listado de lo que cierra ese día", () => {
-    expect(diaHref("2026-03-02")).toBe("/detalle?cierre_desde=2026-03-02&cierre_hasta=2026-03-02");
+  it("cada día enlaza al histórico, que tiene todo lo que cuenta: también lo anulado antes de cerrar", () => {
+    expect(cierreHref("2099-03-02")).toBe("/detalle?cierre_desde=2099-03-02&cierre_hasta=2099-03-02&historico=1");
   });
 
   it("la serie de publicaciones descarta periodos que no son días", () => {

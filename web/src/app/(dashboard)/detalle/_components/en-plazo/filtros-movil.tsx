@@ -4,12 +4,15 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useEtiquetas } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
-import { filtrada, SIN_FILTROS, type Columna } from "../../_lib/en-plazo/filtros";
+import { SIN_FILTROS, type Columna } from "../../_lib/en-plazo/filtros";
 import { cuantas as contar, GRUPOS } from "../../_lib/en-plazo/orden";
-import { NOMBRE_COLUMNA, trozos } from "../../_lib/en-plazo/titular";
+import { NOMBRE_COLUMNA } from "../../_lib/en-plazo/titular";
 import type { Mesa } from "../../_hooks/use-mesa";
 import { FiltroDeColumna } from "./menu-columna";
+import { ListaEtiquetas } from "./menus";
+import { useTrozos } from "./titular";
 
 /** Primero lo que más se toca. */
 const COLUMNAS: readonly Columna[] = [
@@ -26,11 +29,56 @@ const COLUMNAS: readonly Columna[] = [
   "publicacion",
 ];
 
+/** Un filtro de la hoja: su nombre, lo que tiene puesto y, desplegado, con qué se cambia. */
+function Seccion({
+  nombre,
+  puesto,
+  abierta,
+  onAlternar,
+  children,
+}: {
+  nombre: string;
+  puesto: string;
+  abierta: boolean;
+  onAlternar: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="border-divider border-t">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={abierta}
+          onClick={onAlternar}
+          className="text-tf-body flex min-h-12 w-full items-center gap-3 text-left font-medium"
+        >
+          {nombre}
+          <span className="text-primary min-w-0 flex-1 truncate text-right font-normal">{puesto}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn("text-muted-foreground h-4 w-4 transition-transform", abierta && "rotate-180")}
+          />
+        </button>
+      </h3>
+      {abierta && <div className="pb-4">{children}</div>}
+    </section>
+  );
+}
+
 /** Todos los filtros en una hoja: cada columna se despliega con su reparto o su lista de valores. */
 export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas: number; onCerrar: () => void }) {
-  const { estado, filtrar, cambiar, rotulo, hoy } = mesa;
-  const [desplegada, setDesplegada] = useState<Columna | null>("tecnologia");
-  const puestos = trozos(estado.filtros, rotulo, hoy);
+  const { estado, filtrar, cambiar } = mesa;
+  const [desplegada, setDesplegada] = useState<Columna | "etiqueta" | null>("tecnologia");
+  const puestos = useTrozos(mesa);
+  const hayEtiquetas = (useEtiquetas().data ?? []).length > 0;
+  const seccion = (de: Columna | "etiqueta") => ({
+    puesto: puestos
+      .filter((trozo) => trozo.de === de)
+      .map((trozo) => trozo.texto)
+      .join(", "),
+    abierta: desplegada === de,
+    onAlternar: () => setDesplegada(desplegada === de ? null : de),
+  });
   return (
     <Sheet open onOpenChange={(abierta) => !abierta && onCerrar()}>
       <SheetContent
@@ -55,41 +103,16 @@ export function FiltrosMovil({ mesa, cuantas, onCerrar }: { mesa: Mesa; cuantas:
               ))}
             </select>
           </label>
-          {COLUMNAS.map((columna) => {
-            const abierta = desplegada === columna;
-            const valor = puestos.filter((trozo) => trozo.de === columna).map((trozo) => trozo.texto);
-            return (
-              <section key={columna} className="border-divider border-t">
-                <h3>
-                  <button
-                    type="button"
-                    aria-expanded={abierta}
-                    onClick={() => setDesplegada(abierta ? null : columna)}
-                    className="text-tf-body flex min-h-12 w-full items-center gap-3 text-left font-medium"
-                  >
-                    {NOMBRE_COLUMNA[columna]}
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate text-right font-normal",
-                        filtrada(estado.filtros, columna) ? "text-primary" : "text-muted-foreground",
-                      )}
-                    >
-                      {valor.join(", ")}
-                    </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={cn("text-muted-foreground h-4 w-4 transition-transform", abierta && "rotate-180")}
-                    />
-                  </button>
-                </h3>
-                {abierta && (
-                  <div className="pb-4">
-                    <FiltroDeColumna mesa={mesa} columna={columna} />
-                  </div>
-                )}
-              </section>
-            );
-          })}
+          {COLUMNAS.map((columna) => (
+            <Seccion key={columna} nombre={NOMBRE_COLUMNA[columna]} {...seccion(columna)}>
+              <FiltroDeColumna mesa={mesa} columna={columna} />
+            </Seccion>
+          ))}
+          {hayEtiquetas && (
+            <Seccion nombre="Etiqueta" {...seccion("etiqueta")}>
+              <ListaEtiquetas mesa={mesa} />
+            </Seccion>
+          )}
         </div>
         <div className="border-divider flex flex-none gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <Button

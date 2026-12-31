@@ -118,12 +118,13 @@ export function vistaDeEstado(estado: Estado): string {
 
 /** La vista guardada, o `null` si no se entiende. Las de antes solo traen el ámbito: orden y columnas, los de entrada. */
 export function estadoDeVista(json: string): Estado | null {
-  let vista: VistaGuardada;
+  let vista: VistaGuardada | null;
   try {
-    vista = JSON.parse(json) as VistaGuardada;
+    vista = JSON.parse(json) as VistaGuardada | null;
   } catch {
     return null;
   }
+  if (!vista) return null;
   if (typeof vista.consulta === "string") return estadoDeConsulta(vista.consulta);
   const params = filtersToParams({
     q: vista.q ?? "",

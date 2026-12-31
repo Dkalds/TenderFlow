@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useEffectEvent, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -44,30 +44,49 @@ function atajos(m: Magnitud, hoy: number): readonly (readonly [string, Tramo])[]
 
 const acotado = (texto: string) => (texto === "" ? null : Math.max(0, Math.min(100, Number(texto))));
 
+/** Un año a medio escribir («0002» camino de 2027) es una fecha válida para el navegador. */
+const PRIMER_DIA = diaNumero("2000-01-01")!;
+
 function Extremo({
   m,
   rotulo,
   valor,
+  hoy,
   onCambiar,
 }: {
   m: Magnitud;
   rotulo: "Desde" | "Hasta";
   valor: number | null;
+  hoy: number;
   onCambiar: (valor: number | null) => void;
 }) {
   const id = useId();
+  // En plazo nada cierra antes de hoy: aplicarlo cambiaría esta lista por la de las cerradas.
+  const primero = m === "cierre" ? hoy : m === "publicacion" ? PRIMER_DIA : 0;
   // Al dejar de teclear: por tecla, «100000» eran seis filtros y seis pasos que deshacer.
-  const campo = useValorDiferido(valor, onCambiar, 400);
+  const campo = useValorDiferido(valor, (v) => (v == null || v >= primero ? onCambiar(v) : undefined), 400);
+  const aplicar = () => campo.aplicarYa(campo.valor);
+  // Cerrar el menú antes de que venza la espera no puede perder lo escrito.
+  const alCerrar = useEffectEvent(aplicar);
+  useEffect(() => () => alCerrar(), []);
+  const comunes = {
+    id,
+    onBlur: aplicar,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === "Enter") aplicar();
+    },
+  };
+  const pasado = m === "cierre" && campo.valor != null && campo.valor >= PRIMER_DIA && campo.valor < hoy;
   return (
     <div className="min-w-0 flex-1">
       <label htmlFor={id} className="text-tf-micro text-muted-foreground mb-1 block">
         {rotulo}
       </label>
       {m === "importe" ? (
-        <InputImporte id={id} valor={campo.valor} onCambiar={campo.cambiar} placeholder="€" className="h-8 px-2" />
+        <InputImporte {...comunes} valor={campo.valor} onCambiar={campo.cambiar} placeholder="€" className="h-8 px-2" />
       ) : m === "score" ? (
         <Input
-          id={id}
+          {...comunes}
           type="number"
           min={0}
           max={100}
@@ -77,12 +96,19 @@ function Extremo({
         />
       ) : (
         <Input
-          id={id}
+          {...comunes}
           type="date"
           value={campo.valor == null ? "" : diaDeNumero(campo.valor)}
           onChange={(event) => campo.cambiar(diaNumero(event.target.value))}
-          className="h-8 px-2"
+          aria-invalid={pasado || undefined}
+          aria-describedby={pasado ? `${id}-pasado` : undefined}
+          className="aria-invalid:border-destructive h-8 px-2"
         />
+      )}
+      {pasado && (
+        <p id={`${id}-pasado`} className="text-tf-micro text-destructive mt-1">
+          Ese día ya pasó
+        </p>
       )}
     </div>
   );
@@ -120,12 +146,14 @@ export function EditorTramo({ mesa, m, className }: { mesa: Mesa; m: Magnitud; c
         <Extremo
           m={m}
           rotulo="Desde"
+          hoy={hoy}
           valor={desde}
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [v, hasta]))}
         />
         <Extremo
           m={m}
           rotulo="Hasta"
+          hoy={hoy}
           valor={hasta}
           onCambiar={(v) => filtrar(conTramo(estado.filtros, m, [desde, v]))}
         />

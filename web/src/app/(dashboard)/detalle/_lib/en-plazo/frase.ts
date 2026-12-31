@@ -73,9 +73,9 @@ const esImporte = (v: number, unidad: string | undefined) => Number.isFinite(v) 
 
 const primerDiaDeMes = (anio: number, mes: number) => Date.UTC(anio, mes, 1) / 86_400_000;
 
-/** Lo que niega al nombre que lleva detrás, con los artículos que caben entre medias. */
+/** Lo que niega al nombre que lleva detrás, con lo que cabe entre medias: «no quiero ver nada de SAP». */
 const NIEGA =
-  /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no)\s+(?:(?:de|en|del|la|el|los|las|sean|nada)\s+)*$/;
+  /(?<![a-z])(sin|menos|excepto|salvo|fuera|quitando|quita|ni|no|nada)\s+(?:(?:de|en|del|la|el|los|las|nada|sean?|esten?|quiero|ver|me|interesan?|incluyan?)\s+)*$/;
 /** Lo que puede ir entre dos nombres de una misma lista: «sin SAP, Oracle ni Sage». */
 const ENLACE = /^[\s,;]*(?:(?:y|e|o|u|ni|de|del|la|el|los|las|en)[\s,;]+)*$/;
 
@@ -83,7 +83,8 @@ const PALABRAS_VACIAS = new Set(
   (
     "de del la el los las en y e o u ni con que para por a al un una unos unas mas menos sin no solo solamente " +
     "excepto salvo fuera quitando quita licitaciones licitacion concursos concurso contratos contrato abiertas abiertos " +
-    "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sean nada busco quiero dame ver"
+    "euros eur € cierran cierren cierra cierre plazo antes hasta desde sobre entre tambien sea sean este esten " +
+    "nada busco quiero dame ver me interesa interesan incluya incluyan"
   ).split(" "),
 );
 
@@ -143,16 +144,17 @@ export function leerFrase(frase: string, terminos: readonly Termino[], hoy: numb
   comer("(?:que )?(?:cierran? |cierren? )?(?:en )?este mes", () => mes(0));
   comer("(?:que )?(?:cierran? |cierren? )?(?:en )?(?:el )?(?:mes que viene|proximo mes)", () => mes(1));
   // «Antes del 20 de enero» y «desde el 3 de febrero», las dos si vienen las dos.
-  const conDia = (patron: string, poner: (dia: number) => void) =>
+  const conDia = (patron: string, poner: (dia: number) => void, primero = hoy) =>
     comer(`(?:que )?(?:cierran? |cierren? )?${patron} (\\d{1,2})(?: de)? ${MES}`, (d, nombre) => {
       const m = numeroMes(nombre);
       let dia = primerDiaDeMes(anio, m) + Number(d) - 1;
       // Los plazos miran adelante: un día que ya pasó es el del año que viene.
-      if (dia < hoy) dia = primerDiaDeMes(anio + 1, m) + Number(d) - 1;
+      if (dia < primero) dia = primerDiaDeMes(anio + 1, m) + Number(d) - 1;
       poner(dia);
     });
   conDia("(?:desde el|a partir del|despues del)", (dia) => cierre(dia, null));
-  conDia("antes del", (dia) => cierre(filtros.tramos.cierre[0], dia - 1));
+  // «Antes del» día de hoy ya no queda nada en plazo.
+  conDia("antes del", (dia) => cierre(filtros.tramos.cierre[0], dia - 1), hoy + 1);
   conDia("(?:hasta el|como tarde el)", (dia) => cierre(filtros.tramos.cierre[0], dia));
   conDia("el", (dia) => cierre(dia, dia));
   comer(`(?:que )?(?:cierran? |cierren? )?en ${MES}`, (nombre) => {

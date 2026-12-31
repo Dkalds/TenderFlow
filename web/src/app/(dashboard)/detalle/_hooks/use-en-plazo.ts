@@ -6,23 +6,26 @@ import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organ
 import { fetchWithAuth } from "@/lib/api-client";
 import type { LicitacionesCursorPage, Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { licitacionesKeys } from "@/lib/query-keys";
+import { licitacionesKeys, radarKeys } from "@/lib/query-keys";
 import { conOrganizacion, diaISO } from "@/lib/utils";
 import { aFila, type Fila } from "../_lib/en-plazo/filtros";
 
 export interface EnPlazo {
   /** Todas las que se pueden licitar hoy. */
   todas: readonly Fila[];
-  /** Las de `todas` que casan con el texto y la etiqueta: sobre ellas filtra la pantalla. */
+  /** Las de `todas` que casan con el texto y la etiqueta: sobre ellas filtra la pantalla. Si no se sabe cuáles, ninguna. */
   filas: readonly Fila[];
   cargando: boolean;
   /** La búsqueda por texto está en vuelo: `filas` es todavía la de antes. */
   buscando: boolean;
   error: unknown;
   reintentar: () => void;
+  /** Vuelve a pedir la lista porque ha llegado sin Score; con él, `null`. */
+  volverAPuntuar: (() => void) | null;
 }
 
 const SIN_FILAS: readonly Fila[] = [];
+const NINGUNO: readonly string[] = [];
 
 /** Los ids que casan, siguiendo los cursores: el listado da 500 por página y aquí hacen falta todos. */
 async function idsQueCasan(consulta: string, signal: AbortSignal): Promise<string[]> {
@@ -48,7 +51,7 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
   const organizationId = useActiveOrganizationId();
   const resuelta = organizacionResuelta(organizationId);
   const lista = useQuery({
-    queryKey: licitacionesKeys.enPlazo(organizationId),
+    queryKey: radarKeys.enPlazo(organizationId),
     queryFn: ({ signal }) =>
       fetchWithAuth<Schemas["EnPlazoResult"]>(conOrganizacion("/api/v1/licitaciones/en-plazo", organizationId), {
         signal,
@@ -77,7 +80,7 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
 
   const items = lista.data?.items;
   const todas = useMemo(() => items?.map(aFila) ?? SIN_FILAS, [items]);
-  const ids = buscar ? texto.data : undefined;
+  const ids = buscar ? (texto.data ?? (texto.error ? NINGUNO : undefined)) : undefined;
   const filas = useMemo(() => {
     if (!ids) return todas;
     const casan = new Set(ids);
@@ -93,5 +96,6 @@ export function useEnPlazo({ q, etiqueta }: { q: string; etiqueta: string }): En
     buscando: buscar && (texto.isPending || texto.isPlaceholderData) && !texto.error,
     error: falla?.error ?? null,
     reintentar: () => void falla?.refetch(),
+    volverAPuntuar: lista.data?.sin_score ? () => void lista.refetch() : null,
   };
 }

@@ -3,8 +3,9 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelError } from "@/components/console/panel";
-import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
+import { FranjaAviso, FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
 import { useAnnounceOnChange } from "@/components/live-region";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useDensity } from "@/lib/density";
@@ -123,10 +124,15 @@ export function EnPlazoView() {
     [lastViewed],
   );
 
-  useAnnounceOnChange(mesa.cargando || mesa.buscando ? null : contar(filtradas.length));
+  useAnnounceOnChange(mesa.cargando || mesa.buscando || mesa.error != null ? null : contar(filtradas.length));
 
   const exportar = () =>
-    void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(filtradas.map((fila) => fila.lic)));
+    void import("./detalle-seleccion").then((modulo) =>
+      modulo.descargarSeleccion(
+        filtradas.map((fila) => fila.lic),
+        "licitaciones_en_plazo",
+      ),
+    );
   const conFicha = modo === "anclado" && detailId != null && (abierta.licitacion != null || !abierta.error);
   const propsLista = { mesa, lista, detailId, cursor, marcadas, esNueva, onAbrir: irA, onMarcar: marcar };
 
@@ -158,6 +164,15 @@ export function EnPlazoView() {
         />
         <BarraMovil mesa={mesa} cuantas={filtradas.length} onExportar={exportar} />
         <FranjaFuentesParadas fuentes={fuentesParadas} />
+        {mesa.volverAPuntuar && (
+          <FranjaAviso>
+            <span className="font-medium">No hemos podido calcular el Score.</span> Están todas las licitaciones, sin
+            él.{" "}
+            <Button variant="link" size="xs" className="h-auto p-0" onClick={mesa.volverAPuntuar}>
+              Reintentar
+            </Button>
+          </FranjaAviso>
+        )}
         {/* En móvil baja la pantalla entera: la lista mide lo que miden sus tarjetas, con el pie detrás. */}
         <div className="relative flex-1 max-md:shrink-0 max-md:basis-auto md:min-h-0 md:overflow-auto">
           {mesa.error != null ? (
@@ -190,7 +205,7 @@ export function EnPlazoView() {
           <PieEnPlazo mesa={mesa} visibles={visibles.length} cuantas={filtradas.length} />
         )}
       </section>
-      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} />}
+      {mesa.emergente && <EmergenteEnPlazo mesa={mesa} conFicha={conFicha} />}
     </DetalleEspacio>
   );
 }

@@ -34,7 +34,6 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
   muestra(k.licitacionesKeys.list, [{ q: "obras" }], [{ q: "software" }]),
   muestra(k.licitacionesKeys.cierres, [{ cierre_desde: "2026-12-31" }], [{ cierre_desde: "2027-01-01" }]),
   muestra(k.licitacionesKeys.enAmbito, ["ids=ES-1"], ["ids=ES-2"]),
-  muestra(k.licitacionesKeys.enPlazo, [1], [2]),
   muestra(k.licitacionesKeys.enPlazoConTexto, ["q=erp"], ["q=sap"]),
   muestra(k.documentosKeys.byLicitacion, ["ES-1"], ["ES-2"]),
   muestra(k.documentosKeys.cambios, ["ES-1"], ["ES-2"]),
@@ -67,6 +66,7 @@ const MUESTRAS = new Map<unknown, () => Clave[]>([
     ["dismissed-tenders", 2, ["ES-1"]],
     ["dismissed-tenders", 1, ["ES-1"], "SAP"],
   ),
+  muestra(k.radarKeys.enPlazo, [1], [2]),
   muestra(k.radarKeys.descartes, [1], [2]),
   muestra(k.radarKeys.proximas, [5], [10]),
   muestra(k.investigadorKeys.busqueda, [{ q: "sap", top_k: 10 }], [{ q: "sap", top_k: 20 }]),
@@ -259,9 +259,10 @@ describe("`all` invalida de verdad a sus hijas", () => {
 
   it("lo que invalida la puntuación del Radar alcanza la de las filas de Licitaciones y la de la ficha", () => {
     // Guardar el perfil o los pesos invalida `radarKeys.scoring`.
-    const client = cacheCon([k.radarKeys.scoringBatch(1, ["ES-1"])]);
+    const claves = [k.radarKeys.scoringBatch(1, ["ES-1"]), k.radarKeys.enPlazo(1)];
+    const client = cacheCon(claves);
     void client.invalidateQueries({ queryKey: k.radarKeys.scoring });
-    expect(client.getQueryState(k.radarKeys.scoringBatch(1, ["ES-1"]))?.isInvalidated).toBe(true);
+    expect(claves.map((clave) => client.getQueryState(clave)?.isInvalidated)).toEqual([true, true]);
   });
 
   it("el inventario de claves huérfanas de su `all` no crece por descuido", () => {

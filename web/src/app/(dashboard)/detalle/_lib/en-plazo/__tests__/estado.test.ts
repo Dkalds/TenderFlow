@@ -60,6 +60,7 @@ describe("vistas guardadas", () => {
     const antigua = JSON.stringify({ q: "erp", ccaas: ["Madrid"], importeMin: 5000, soloAbiertas: true });
     expect(consultaDe(estadoDeVista(antigua)!)).toBe("q=erp&ccaa=Madrid&importe_min=5000");
     expect(estadoDeVista("{roto")).toBeNull();
+    expect(estadoDeVista("null")).toBeNull();
   });
 });
 
