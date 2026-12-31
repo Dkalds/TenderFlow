@@ -15,7 +15,7 @@
  *
  * Una cifra cuyo desglose vive en otra pantalla lleva sus enlaces (`enlaces`,
  * por `clave`): hoy el valor ponderado, cuyo reparto por trimestre se pinta en
- * Oportunidades › Rendimiento y no se repite aquí.
+ * Oportunidades › Resultados y no se repite aquí.
  */
 import { EnlaceIr, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { cn } from "@/lib/utils";

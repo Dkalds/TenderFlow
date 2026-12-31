@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 /**
  * Los tres anchos que las consolas (Radar y Detalle) necesitan conocer **desde
@@ -31,27 +31,6 @@ export const MQ_INSPECTOR_SHEET = "(min-width: 48rem)";
 export const MQ_TABLA_RADAR = "(min-width: 64rem)";
 /** A partir de aquí (`xl`) el inspector va anclado al lado de la lista. */
 export const MQ_INSPECTOR_ANCLADO = "(min-width: 80rem)";
-
-/**
- * `matchMedia` como fuente suscribible.
- *
- * En servidor devuelve siempre `false`: la superficie que se asume es la
- * estrecha, que es la que no depende de JS para funcionar. `useSyncExternalStore`
- * con `getServerSnapshot` es el patrón que React documenta para esto, y evita el
- * desajuste de hidratación que tendría un `useEffect` + `useState`.
- */
-function useMediaQuery(query: string): boolean {
-  const subscribe = React.useCallback(
-    (alCambiar: () => void) => {
-      const consulta = window.matchMedia(query);
-      consulta.addEventListener("change", alCambiar);
-      return () => consulta.removeEventListener("change", alCambiar);
-    },
-    [query],
-  );
-  const getSnapshot = React.useCallback(() => window.matchMedia(query).matches, [query]);
-  return React.useSyncExternalStore(subscribe, getSnapshot, () => false);
-}
 
 /**
  * ¿Estamos en el ancho en el que el Radar es una tabla y no una ficha? Desde

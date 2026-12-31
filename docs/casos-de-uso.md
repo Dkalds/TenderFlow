@@ -157,7 +157,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Retirar pide siempre la causa, con un clic y sin ninguna premarcada (no
   encaja, sin capacidad, se nos pasó…): en el NO-GO, al cerrarla, desde la
   Agenda —una para todas si son varias— y cuando se publica que la ganó otro.
-  Rendimiento la cuenta aparte de las pérdidas.
+  Resultados la cuenta aparte de las pérdidas.
 - Si quiere, abre la matriz ponderada, que va plegada, puntúa los criterios y
   recibe una recomendación. Quien dirige la organización pondera los criterios
   en Equipo › Organización, y la misma ficha cambia de recomendación sin tocar
@@ -176,9 +176,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-08 — Vigilar la cartera y preparar la renovación
 
-- **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Cartera y Agenda ›
+- **Quién:** responsable de cuenta. **Dónde:** Oportunidades › Contratos y Agenda ›
   Pendiente.
-- La oportunidad ganada pasa sola a la cartera con su importe.
+- La oportunidad ganada pasa sola a la cartera con su importe, y se ve cuándo
+  acaba y desde cuándo se espera su nuevo concurso.
 - Pone a mano la fecha de fin que la fuente no publicó, y queda dicho que es
   manual.
 - Prepara la oportunidad de la relicitación, una sola vez y sobre otro
@@ -455,8 +456,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   acción —sin ella o vencida— y plazo de presentación —vencido, 7, 14 o 30
   días— sobre todas las oportunidades. Salvo el texto, los filtros van en la
   URL y se comparten con ella.
-- En móvil los abre el botón «Filtros» y el tablero enseña una fase cada vez,
-  la que elige arriba.
+- El responsable y los próximos 14 días están a un clic en la cabecera; el resto,
+  tras el botón «Filtros», que en móvil los lleva todos. Allí el tablero enseña las
+  tarjetas de una fase cada vez, la que abre.
 - El plazo y la próxima acción cuentan solo en las oportunidades abiertas y sin presentar, igual
   que en Dirección.
 
@@ -858,8 +860,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-49 — Cumplir las obligaciones del contrato ganado
 
-- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Cartera,
-  «Obligaciones».
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Contratos, en la
+  ficha del contrato.
 - La ficha del pliego propone los niveles de servicio, las penalidades y las
   garantías, cada una con su página. Ninguna entra en seguimiento sin aceptarla;
   se descarta y se recupera, y se añade a mano la que falte.

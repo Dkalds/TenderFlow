@@ -102,7 +102,8 @@ código citan estos números.
 1. **Tamaños**: la escala de `globals.css` y nada de `text-[Npx]`. Hasta 12 px
    → `text-tf-micro`; 13 → `text-tf-meta`; 14 → `text-tf-body`; 15-17
    → `text-tf-lede`; 18-22 → `text-tf-title`; 24-28
-   → `text-tf-display`; más → `text-tf-hero`.
+   → `text-tf-display`; más → `text-tf-hero`. `text-tf-titular` (46) es solo de la
+   frase que abre la banda de Oportunidades.
 2. **Mono** solo para identificadores y código: expediente, CPV, id externo,
    claves, hashes, `<code>`, `<kbd>` y atajos. Cifras, importes, fechas y
    palabras, en sans (las cifras tabulares ya son globales).
@@ -245,6 +246,28 @@ y las funciones intactos. La dirección, un atlas físico del mercado, está en
 
 Siguen vigentes D2 a D6, D8 y las reglas de la casa.
 
+## Oportunidades, un río (2026-12-31)
+
+El dueño encontró la pantalla incoherente, con pestañas que no decían qué había dentro
+y demasiado texto, y pidió algo mucho más visual. Las tres vistas abren ahora con la
+misma banda de pino: una frase que dice cómo está todo, dos o tres cifras y un dibujo.
+
+- **Las pestañas dicen qué hay dentro**: En juego, Contratos y Resultados (antes
+  Tablero, Cartera y Rendimiento). Las claves de `?vista=` no cambian: son los enlaces
+  guardados y la serie de `espacio_abierto`.
+- **En juego**: un río cuyo ancho es el importe de cada fase, con el Go/No-Go como
+  dique. Cada fase es un botón que la deja sola en filas. La tarjeta lleva a la vista
+  lo que toca (decidir, presentar, pasar de fase); arrastrar es un atajo.
+- **Contratos**: un eje de dos años con cada contrato, su fin y la ventana en la que se
+  espera el nuevo concurso. Las obligaciones y la renovación, debajo del eje; en móvil,
+  dentro de su contrato.
+- **Resultados**: de lo identificado a lo ganado, por qué se pierde y si acierta el Radar.
+- **El río sale de `/pursuits/metrics`, que es de toda la organización**, y los filtros
+  no lo tocan: filtran las tarjetas, y la banda de aviso lo dice (ADR-014).
+- **Un paso no se deshace desde aquí**: el embudo solo avanza, y ofrecerlo sería
+  prometer algo que la API rechaza.
+- Por debajo de `xl` el río baja y cada fase se abre y se cierra.
+
 ## Un sitio por dato (2026-10-12 a 2026-12-31)
 
 - **Empresas es una vista de Competencia**, con Revisión al lado. `/empresas` y sus
@@ -254,7 +277,7 @@ Siguen vigentes D2 a D6, D8 y las reglas de la casa.
 - **Los filtros de la barra de ámbito son de la vista**, no de la unión del espacio.
   Buscar, Exportar y la campana quedan fuera de la caja que se desplaza, y la barra se
   compacta por su propio ancho, no por el de la ventana: la ficha anclada la estrecha.
-- **La previsión por trimestre vive en Oportunidades › Rendimiento**, que ve
+- **La previsión por trimestre vive en Oportunidades › Resultados**, que ve
   cualquier miembro; Dirección enlaza allí. `prevision_trimestral` sigue viajando en
   `CuadroDireccion`: retirarlo es un cambio de contrato.
 - **Clusters y Proyectos y módulos, retiradas** el 2026-12-28. Queda la tabla

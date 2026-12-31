@@ -6,7 +6,7 @@
  * El Embudo son tres barras y cuatro cifras. Con eso un propietario no puede
  * responder ninguna de las preguntas que se hace: dónde ganamos, dónde
  * perdemos, cuánto tarda el ciclo, si vamos mejor o peor y quién tiene qué
- * encima de la mesa. El embudo vive en Oportunidades → Rendimiento (por
+ * encima de la mesa. El embudo vive en Oportunidades → Resultados (por
  * cohorte de altas); Dirección mira los **cierres** de un periodo frente al
  * mismo periodo de hace un año.
  *

@@ -5,6 +5,7 @@ import {
   SIN_RESPONSABLE,
   TOPE_TABLERO,
   consultaDelTablero,
+  cuantosFiltros,
   enlaceTablero,
   escribirFiltros,
   filtrosDeUrl,
@@ -29,6 +30,7 @@ describe("filtros del tablero", () => {
       accion: "sin_accion" as const,
     };
     expect(hayFiltros(filtros)).toBe(true);
+    expect(cuantosFiltros(filtros)).toBe(5);
     expect(consultaDelTablero(filtros)).toEqual({
       limit: TOPE_TABLERO,
       q: "nóminas",

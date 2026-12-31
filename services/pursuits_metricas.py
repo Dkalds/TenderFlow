@@ -151,9 +151,13 @@ def _por_estado(rows: Sequence[Mapping[str, Any]], hoy: date) -> list[EstadoDelP
     cierre: dict[str, date] = {}
     importe: dict[str, float] = {}
     sin_importe: dict[str, int] = {}
+    sin_decidir: dict[str, int] = {}
     for row in rows:
         estado = str(row.get("status") or "")
         conteo[estado] = conteo.get(estado, 0) + 1
+        # La fecha se sella con la decisión y se borra al volver a «pendiente».
+        if row.get("decision_at") is None:
+            sin_decidir[estado] = sin_decidir.get(estado, 0) + 1
         valor = row.get("tender_importe")
         if valor is None:
             sin_importe[estado] = sin_importe.get(estado, 0) + 1
@@ -171,6 +175,7 @@ def _por_estado(rows: Sequence[Mapping[str, Any]], hoy: date) -> list[EstadoDelP
             proximo_cierre=cierre.get(estado),
             importe_eur=round(importe.get(estado, 0.0), 2),
             sin_importe=sin_importe.get(estado, 0),
+            sin_decidir=sin_decidir.get(estado, 0),
         )
         for estado in get_args(PursuitStatus)
     ]

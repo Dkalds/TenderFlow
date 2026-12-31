@@ -1,11 +1,8 @@
 "use client";
 
 /**
- * De dónde sale la fecha de fin de un contrato de la cartera.
- *
- * Vivía dentro de `cartera-view.tsx`; sale aquí porque la tabla y el inspector
- * enseñan la misma fecha y tienen que decir lo mismo de ella (ADR-014: una
- * fecha estimada por duración no se lee igual que una publicada).
+ * El matiz de una fecha de la cartera que no es una fecha publicada: de dónde
+ * sale el fin de un contrato y que el nuevo concurso es una estimación (ADR-014).
  *
  * Es un `button` y no un `span` con `title` porque el `title` nativo no se
  * dispara con teclado: la explicación es dato, no decoración, y tiene que
@@ -16,21 +13,24 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { origenFin } from "@/lib/cartera";
 
-export function OrigenFin({ origen }: { origen: string | null | undefined }) {
-  const info = origenFin(origen);
-  if (!info) return null;
+export function Matiz({ que, texto, explicacion }: { que: string; texto: string; explicacion: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label={`Fecha de fin ${info.texto}: ${info.explicacion}`}
-          className={cn(badgeVariants({ size: "sm" }), "tf-pressable hover:text-foreground ml-1.5")}
+          aria-label={`${que} ${texto}: ${explicacion}`}
+          className={cn(badgeVariants({ size: "sm" }), "tf-pressable diana-tactil hover:text-foreground")}
         >
-          {info.texto}
+          {texto}
         </button>
       </TooltipTrigger>
-      <TooltipContent>{info.explicacion}</TooltipContent>
+      <TooltipContent>{explicacion}</TooltipContent>
     </Tooltip>
   );
+}
+
+export function OrigenFin({ origen }: { origen: string | null | undefined }) {
+  const info = origenFin(origen);
+  return info ? <Matiz que="Fecha de fin" {...info} /> : null;
 }

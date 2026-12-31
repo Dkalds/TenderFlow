@@ -90,8 +90,10 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
     await expect(tarjeta(page, titulo)).toBeVisible({ timeout: 20_000 });
   }
   const plazo = page.getByRole("combobox", { name: "Filtrar por plazo de presentación" });
-  const porEtiqueta = page.getByRole("combobox", { name: "Filtrar por etiqueta en el tablero" });
+  const porEtiqueta = page.getByRole("combobox", { name: "Filtrar por etiqueta en Oportunidades" });
   const responsable = page.getByRole("combobox", { name: "Filtrar por responsable" });
+  const filtros = page.getByRole("button", { name: /^Filtros/ });
+  await filtros.click();
 
   // Cada paso: la consulta lleva exactamente esos filtros (`null`: no viaja),
   // el servidor responde con el total del conjunto filtrado y el tablero
@@ -141,20 +143,23 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
     0,
   );
   await expect(page.getByText("Ninguna oportunidad con estos filtros")).toBeVisible();
-  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Quitar filtros" }).click();
   await seVenSolo(page, [VENCIDO, EN_10_DIAS, EN_20_DIAS, EN_41_DIAS]);
-
-  // ── En móvil: los mismos filtros, tras su botón, y una fase cada vez ─────
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Escape");
   await expect(plazo).toHaveCount(0);
-  await page.getByRole("button", { name: "Filtros" }).click();
+
+  // ── En móvil: los mismos filtros, tras su botón, y una fase abierta cada vez
+  await page.setViewportSize({ width: 390, height: 844 });
+  await filtros.click();
   expect(await tablero({ plazo: "14d" }, () => elegir(page, plazo, "Vence en 14 días"))).toBe(1);
+  await page.keyboard.press("Escape");
   await seVenSolo(page, [EN_10_DIAS]);
 
-  const fases = page.getByRole("group", { name: "Fase" });
-  await fases.getByRole("button", { name: "En cualificación 0" }).click();
+  const fase = (nombre: string) => page.getByRole("region", { name: nombre, exact: true }).getByRole("button").first();
+  await expect(fase("Identificada")).toHaveAttribute("aria-expanded", "true");
+  await fase("En cualificación").click();
   await expect(tarjeta(page, EN_10_DIAS)).toHaveCount(0);
-  await fases.getByRole("button", { name: "Identificada 1" }).click();
+  await fase("Identificada").click();
   await expect(tarjeta(page, EN_10_DIAS)).toBeVisible();
 });
 
@@ -190,9 +195,9 @@ async function elegir(page: Page, desplegable: Locator, opcion: string): Promise
   await expect(desplegable).toHaveText(opcion);
 }
 
-/** La tarjeta de una oportunidad en el tablero, en la columna que sea. */
+/** La tarjeta de una oportunidad en el tablero, en la columna que sea: su enlace dice el órgano y el título. */
 function tarjeta(page: Page, titulo: string): Locator {
-  return page.getByRole("main").getByRole("link", { name: titulo, exact: true });
+  return page.getByRole("main").getByRole("link", { name: titulo });
 }
 
 /** El tablero enseña exactamente *titulos*. */

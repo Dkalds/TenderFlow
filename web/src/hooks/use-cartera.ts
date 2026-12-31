@@ -55,6 +55,8 @@ export function useCarteraResumen() {
       }),
     enabled: organizacionResuelta(organizationId),
     staleTime: 60_000,
+    // Lo dice la cabecera de Contratos; las otras pestañas solo pierden una cuenta.
+    meta: META_ERROR_EN_LINEA,
   });
 }
 

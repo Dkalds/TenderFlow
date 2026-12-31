@@ -24,7 +24,7 @@ const MARCA_PROPIA: Record<MarcaPropia, { texto: string; explicacion: string }> 
   cartera: {
     texto: "En tu cartera",
     explicacion:
-      "Lo tiene adjudicado tu organización. Su renovación se prepara en Oportunidades › Cartera, con la ventana de relicitación delante.",
+      "Lo tiene adjudicado tu organización. Su renovación se prepara en Oportunidades › Contratos, con la ventana de relicitación delante.",
   },
   anticipada: {
     texto: "Anticipada",
