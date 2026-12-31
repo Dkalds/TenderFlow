@@ -384,7 +384,7 @@ def _leer_lote(counts: ResumenPasada, modelos: tuple[str, str], presupuesto_s: f
             a = _leer(lectura_a, anuncio, modelos[0])
             b = _leer(lectura_b, anuncio, modelos[1])
         except LLMBudgetExceeded as exc:
-            counts["corte"] = f"presupuesto {exc.window}"
+            counts["corte"] = exc.motivo
             return
         except (LLMAuthError, LLMModelUnavailableError) as exc:
             # Fallará igual en todo lo que queda, y no es culpa del anuncio.

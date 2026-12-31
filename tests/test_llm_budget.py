@@ -6,6 +6,10 @@ hand-rolled (sin fakeredis) para determinismo total.
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Sequence
+from contextlib import suppress
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,6 +22,7 @@ import llm.budget as budget_mod
 from config import settings
 from llm.budget import (
     BudgetGuard,
+    IAApagada,
     LLMBudgetExceeded,
     get_budget_guard,
     queda_medio_mes,
@@ -37,7 +42,7 @@ class FrozenClock:
 
 
 class FakeRedis:
-    """incrbyfloat/expire/get sobre un dict; lo que esté en ``caidas`` falla."""
+    """incrbyfloat/expire/get/mget sobre un dict; lo que esté en ``caidas`` falla."""
 
     def __init__(self, *caidas: str) -> None:
         self.store: dict[str, float] = {}
@@ -60,10 +65,28 @@ class FakeRedis:
         self._operar("get")
         return str(self.store[key]) if key in self.store else None
 
+    def mget(self, keys: Sequence[str]) -> list[str | None]:
+        self._operar("mget")
+        return [str(self.store[k]) if k in self.store else None for k in keys]
+
 
 def _guard(mode: str = "enforce", daily: float = 1.0, monthly: float = 10.0, **kw) -> BudgetGuard:
     dobles = {"clock": FrozenClock(), "redis_client": FakeRedis(), **kw}
     return BudgetGuard(daily_limit_usd=daily, monthly_limit_usd=monthly, mode=mode, **dobles)  # type: ignore[arg-type]
+
+
+@pytest.fixture(autouse=True)
+def notify(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Los correos de tope, sin mandarlos."""
+    doble = MagicMock(return_value="enviada")
+    monkeypatch.setattr("observability.alerts.notify", doble)
+    return doble
+
+
+def _esperar_avisos() -> None:
+    for hilo in threading.enumerate():
+        if hilo.name == "llm-aviso-tope":
+            hilo.join(timeout=5)
 
 
 # ── record / spent ────────────────────────────────────────────────────────────
@@ -120,6 +143,45 @@ def test_enforce_lanza_con_presupuesto_agotado(limites, gasto, dias, ventana):
 
 
 @pytest.mark.parametrize(
+    ("limites", "frase"),
+    [
+        (
+            {"daily": 1.0},
+            "La plataforma ha llegado a su límite de uso de la IA por hoy. "
+            "Vuelve a intentarlo mañana.",
+        ),
+        (
+            {"monthly": 1.0},
+            "La plataforma ha llegado a su límite de uso de la IA por este mes. "
+            "Vuelve a intentarlo el mes que viene.",
+        ),
+        (
+            {"daily_limit_usd_per_org": 1.0},
+            "Tu organización ha llegado a su límite de uso de la IA por hoy. "
+            "Vuelve a intentarlo mañana.",
+        ),
+        (
+            {"daily_limit_usd_per_user": 1.0},
+            "Has llegado a tu límite de uso de la IA por hoy. Vuelve a intentarlo mañana.",
+        ),
+    ],
+    ids=["dia", "mes", "organizacion", "persona"],
+)
+def test_quien_topa_lee_a_quien_corta_y_el_importe_queda_en_el_log(monkeypatch, limites, frase):
+    avisado = MagicMock()
+    monkeypatch.setattr(budget_mod.log, "warning", avisado)
+    g = _guard(**{"daily": 100.0, "monthly": 100.0, **limites})
+    g.record(1.5, "7", "3")
+    with pytest.raises(LLMBudgetExceeded) as exc_info:
+        g.check("7", "3")
+    assert exc_info.value.para_personas == frase
+    assert (avisado.call_args.kwargs["spent_usd"], avisado.call_args.kwargs["limit_usd"]) == (
+        1.5,
+        1,
+    )
+
+
+@pytest.mark.parametrize(
     ("limites", "gasto"),
     [({"daily": 1.0}, 0.99), ({"daily": 0.0, "monthly": 0.0}, 9999.0)],
     ids=["por debajo", "limite cero desactiva la ventana"],
@@ -128,6 +190,158 @@ def test_enforce_no_lanza(limites, gasto):
     g = _guard(**limites)
     g.record(gasto)
     g.check()
+
+
+# ── La IA apagada por el administrador ────────────────────────────────────────
+
+
+@pytest.mark.parametrize("modo", ["enforce", "monitor"])
+def test_apagada_corta_en_los_dos_modos_y_sin_hablar_de_presupuesto(monkeypatch, modo):
+    monkeypatch.setattr(budget_mod, "_lector_ia_apagada", lambda: True)
+    with pytest.raises(LLMBudgetExceeded) as exc_info:
+        _guard(mode=modo, daily=0.0, monthly=0.0).check()
+    assert isinstance(exc_info.value, IAApagada)
+    assert "La IA está apagada por el administrador" in str(exc_info.value)
+    assert "resupuesto" not in str(exc_info.value) + exc_info.value.motivo
+
+
+def test_la_bandera_se_relee_cada_minuto(monkeypatch):
+    lector = MagicMock(return_value=False)
+    monkeypatch.setattr(budget_mod, "_lector_ia_apagada", lector)
+    clock = FrozenClock()
+    g = _guard(clock=clock)
+    g.check()
+    lector.return_value = True
+    clock.t += 59
+    g.check()
+    assert lector.call_count == 1
+    clock.t += 1
+    with pytest.raises(IAApagada):
+        g.check()
+    lector.return_value = False
+    clock.t += 60
+    g.check()
+
+
+def test_si_la_bandera_no_se_puede_leer_vale_lo_ultimo_que_se_supo(monkeypatch):
+    lector = MagicMock(side_effect=RuntimeError("base caída"))
+    monkeypatch.setattr(budget_mod, "_lector_ia_apagada", lector)
+    avisado = MagicMock()
+    monkeypatch.setattr(budget_mod.log, "warning", avisado)
+    clock = FrozenClock()
+    g = _guard(clock=clock)
+    g.check()  # sin nada sabido, encendida
+    assert avisado.call_args.args == ("llm_ia_apagada_sin_leer",)
+
+    for efecto in ([True], RuntimeError("base caída")):
+        lector.side_effect = efecto
+        clock.t += 60
+        with pytest.raises(IAApagada):
+            g.check()
+
+
+# ── Correos al acercarse a un tope global ─────────────────────────────────────
+
+
+def test_avisa_una_vez_al_80_y_otra_al_agotarse(notify):
+    g = _guard(daily=1.0, monthly=100.0)
+    niveles = []
+    for gasto in (0.79, 0.01, 0.1, 0.2, 0.1):
+        g.record(gasto)
+        for _ in range(2):
+            with suppress(LLMBudgetExceeded):
+                g.check()
+            _esperar_avisos()
+        niveles.append([ll.args[0] for ll in notify.call_args_list])
+    assert niveles == [[], ["warn"], ["warn"], ["warn", "error"], ["warn", "error"]]
+
+    cerca, agotado = notify.call_args_list
+    assert "80 % del tope del día" in cerca.args[1]
+    assert "agotado el tope del día" in agotado.args[1]
+    assert "0,80 USD de 1,00" in cerca.args[2]
+    # El cierre de cada carga corre sin Redis: el tope no lo para, y apagar la IA sí.
+    for correo in (cerca, agotado):
+        se_para, sigue = correo.args[2].split("se paran hasta mañana")
+        assert "etiquetado" not in se_para and "consenso" not in se_para
+        assert "El etiquetado y el consenso que corren con cada carga de datos siguen" in sigue
+        assert "solo se paran apagando la IA" in sigue
+    dia = datetime.fromtimestamp(FrozenClock.t, tz=UTC).date().isoformat()
+    assert cerca.kwargs["dedup_key"] == f"llm:budget:daily:{dia}:cerca"
+    # La ventana del aviso no puede acabar antes que la del tope: se repetiría.
+    assert cerca.kwargs["cooldown_s"] > _DAY
+
+
+def test_el_mes_avisa_aparte_y_en_monitor_dice_que_no_corta(notify):
+    clock = FrozenClock()
+    g = _guard(mode="monitor", daily=100.0, monthly=1.0, clock=clock)
+    g.record(1.5)
+    g.check()
+    _esperar_avisos()
+    (llamada,) = notify.call_args_list
+    assert "agotado el tope del mes" in llamada.args[1]
+    assert "la IA sigue contestando" in llamada.args[2]
+
+
+def test_el_tope_de_un_usuario_o_de_una_organizacion_no_avisa(notify):
+    g = _guard(daily=100.0, daily_limit_usd_per_user=1.0, daily_limit_usd_per_org=1.0)
+    g.record(5.0, "7", "3")
+    for sujeto, organizacion in (("7", None), (None, "3")):
+        with pytest.raises(LLMBudgetExceeded):
+            g.check(sujeto, organizacion)
+    _esperar_avisos()
+    notify.assert_not_called()
+
+
+def test_el_correo_no_hace_esperar_a_quien_pregunta(notify):
+    soltar = threading.Event()
+    notify.side_effect = lambda *_a, **_k: soltar.wait(5) and "enviada"
+    g = _guard(daily=1.0)
+    g.record(0.9)
+    g.check()  # vuelve con el SMTP todavía esperando
+    assert not soltar.is_set()
+    soltar.set()
+    _esperar_avisos()
+    notify.assert_called_once()
+
+
+def test_un_correo_que_no_salio_se_repite_en_una_hora(notify):
+    notify.return_value = "fallida"
+    clock = FrozenClock()
+    g = _guard(daily=1.0, monthly=100.0, clock=clock)
+    g.record(0.9)
+    intentos = []
+    for espera in (0, 3599, 1):
+        clock.t += espera
+        g.check()
+        _esperar_avisos()
+        intentos.append(notify.call_count)
+    assert intentos == [1, 1, 2]
+
+
+# ── Lo que enseña la consola ──────────────────────────────────────────────────
+
+
+def test_gasto_compartido_reparte_por_cuenta_y_omite_a_quien_no_gasto():
+    g = _guard()
+    g.record(0.3, "7", "3")
+    g.record(0.2, "8")
+    gasto = g.gasto_compartido(organizaciones=[3, 4], usuarios=[7, 8, 9])
+    assert gasto is not None
+    assert (gasto.hoy, gasto.mes) == (pytest.approx(0.5), pytest.approx(0.5))
+    assert gasto.organizaciones == {3: pytest.approx(0.3)}
+    assert gasto.usuarios == {7: pytest.approx(0.3), 8: pytest.approx(0.2)}
+
+
+@pytest.mark.parametrize(
+    "cliente", [FakeRedis("incrbyfloat", "mget"), None], ids=["caído", "sin url"]
+)
+def test_sin_redis_no_hay_gasto_que_ensenar(monkeypatch, cliente):
+    """La memoria del proceso sirve para cortar, no para decir cuánto se ha gastado."""
+    monkeypatch.setattr(settings, "REDIS_URL", "", raising=False)
+    g = _guard(redis_client=cliente)
+    g.record(0.6)
+    assert g.spent("daily") == pytest.approx(0.6)
+    assert g.gasto_compartido() is None
 
 
 # ── Fallback in-memory ────────────────────────────────────────────────────────
@@ -291,7 +505,7 @@ def test_ask_devuelve_429_con_presupuesto_agotado(client, auth, monkeypatch):
     _agotado(monkeypatch, "enforce")
     resp = _preguntar(client, auth)
     assert resp.status_code == 429
-    assert "Presupuesto LLM" in resp.json()["detail"]
+    assert resp.json()["detail"].startswith("La plataforma ha llegado a su límite de uso de la IA")
 
 
 def test_ask_en_monitor_no_corta(client, auth, monkeypatch):

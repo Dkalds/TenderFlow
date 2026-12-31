@@ -59,7 +59,7 @@ export function ReportesCard() {
   const sinPermiso = error instanceof ApiError && error.status === 403;
 
   return (
-    <Panel>
+    <Panel id="reportes">
       <PanelTitle
         as="h2"
         title="Datos reportados por los usuarios"

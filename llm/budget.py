@@ -23,19 +23,26 @@ ventana de todos los demás, que es una denegación de servicio barata. Los
 acumuladores viven en claves distintas, así que el gasto de un usuario nunca
 enmascara el del resto. ``scope_key`` es opcional: sin sujeto el guard se
 comporta exactamente como antes (solo global).
+
+``check()`` mira además si el administrador apagó la IA (la bandera
+``ia_apagada``) y entonces lanza :class:`IAApagada`, también en ``monitor``. Y al
+pasar del 80 % de un tope global, y al agotarlo, sale un correo por ventana.
 """
 
 from __future__ import annotations
 
+import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from observability.logging import get_logger
 from observability.runtime_metrics import llm_budget_exceeded_total
+from shared.numeric import formatear_numero
 from shared.redis_client import (
     DEFAULT_CONNECT_TIMEOUT_S,
     DEFAULT_SOCKET_TIMEOUT_S,
@@ -54,6 +61,12 @@ _TTL_SECONDS = {"daily": 3 * 86400, "monthly": 40 * 86400}
 _REDIS_BREAKER_S = 30.0
 #: Tope de claves con gasto pendiente de sincronizar tras una caída de Redis.
 _MAX_PENDIENTES_SYNC = 256
+#: Cada cuánto se vuelve a leer si la IA está apagada (segundos).
+_TTL_APAGADA_S = 60.0
+#: Parte de un tope global que avisa antes de llegar a él.
+_PARTE_AVISO = 0.8
+#: Si el correo del aviso no salió, cuánto se espera para repetirlo (segundos).
+_REINTENTO_AVISO_S = 3600.0
 
 BudgetMode = Literal["monitor", "enforce"]
 BudgetScope = Literal["global", "user", "org"]
@@ -65,6 +78,20 @@ class _BudgetRedis(Protocol):
     def get(self, key: str) -> object: ...
     def incrbyfloat(self, key: str, amount: float) -> object: ...
     def expire(self, key: str, ttl: int) -> object: ...
+    def mget(self, keys: Sequence[str]) -> Iterable[object]: ...
+
+
+_lector_ia_apagada: Callable[[], bool] | None = None
+
+
+def register_lector_ia_apagada(lector: Callable[[], bool] | None) -> Callable[[], bool] | None:
+    """Registra quién dice si la IA está apagada (inversión de capa: ``llm`` no lee la base).
+
+    Lo registra ``db/connection.py`` al importarse. Devuelve el anterior.
+    """
+    global _lector_ia_apagada
+    anterior, _lector_ia_apagada = _lector_ia_apagada, lector
+    return anterior
 
 
 # Sujeto al que atribuir el gasto cuando el llamador no puede pasarlo explícito.
@@ -106,8 +133,6 @@ class LLMBudgetExceeded(RuntimeError):
         self.spent = spent
         self.limit = limit
         self.scope = scope
-        # El mensaje llega al usuario en el 429: sin distinguir el ámbito, quien
-        # agota su propia cuota cree que el servicio entero está caído.
         ambito = {
             "user": "de tu cuenta",
             "org": "de tu organización",
@@ -117,6 +142,54 @@ class LLMBudgetExceeded(RuntimeError):
             f"({spent:.4f} USD >= {limit:.4f} USD). "
             "Reintentá cuando la ventana rote o ampliá LLM_BUDGET_USD_*."
         )
+
+    @property
+    def motivo(self) -> str:
+        """En corto, para el resumen de un trabajo por lotes."""
+        return f"presupuesto {self.window} agotado"
+
+    @property
+    def para_personas(self) -> str:
+        """Lo que lee quien pidió la IA, sin importes: el global es de toda la plataforma.
+
+        Dice a quién corta: sin eso, quien agota su cuota cree que está todo caído.
+        """
+        quien = {
+            "user": "Has llegado a tu límite",
+            "org": "Tu organización ha llegado a su límite",
+        }.get(self.scope, "La plataforma ha llegado a su límite")
+        plazo, vuelve = (
+            ("este mes", "el mes que viene") if self.window == "monthly" else ("hoy", "mañana")
+        )
+        return f"{quien} de uso de la IA por {plazo}. Vuelve a intentarlo {vuelve}."
+
+
+class IAApagada(LLMBudgetExceeded):
+    """El administrador apagó la IA: para quien llama, lo mismo que un tope agotado."""
+
+    def __init__(self) -> None:
+        super().__init__("apagada", 0.0, 0.0)
+
+    def __str__(self) -> str:
+        return "La IA está apagada por el administrador de la plataforma."
+
+    @property
+    def motivo(self) -> str:
+        return "la IA está apagada"
+
+    @property
+    def para_personas(self) -> str:
+        return str(self)
+
+
+@dataclass(frozen=True)
+class GastoCompartido:
+    """Lo gastado según Redis, en USD. Los repartos son de hoy y solo traen a quien gastó."""
+
+    hoy: float
+    mes: float
+    organizaciones: dict[int, float]
+    usuarios: dict[int, float]
 
 
 class BudgetGuard:
@@ -154,6 +227,10 @@ class BudgetGuard:
         self._mem: dict[str, tuple[float, float]] = {}
         # Deltas acumulados durante una caída de Redis: key -> (importe_usd, ttl).
         self._pendientes_sync: dict[str, tuple[float, int]] = {}
+        self._apagada = False
+        self._releer_apagada_en = 0.0
+        #: Avisos de tope ya lanzados: clave -> desde cuándo se puede repetir.
+        self._avisos: dict[str, float] = {}
 
     # ── Backend ──────────────────────────────────────────────────────────
 
@@ -353,27 +430,124 @@ class BudgetGuard:
             if scope:
                 self._incr(self._key("daily", scope), cost_usd, _TTL_SECONDS["daily"])
 
+    def ia_apagada(self) -> bool:
+        """Si el administrador apagó la IA. Se relee cada minuto.
+
+        Si la lectura falla vale lo último que se supo, y sin nada sabido la IA
+        está encendida: una base caída no puede apagar el asistente.
+        """
+        if _lector_ia_apagada is not None and self._clock() >= self._releer_apagada_en:
+            # Antes de leer: mientras, los demás hilos siguen con lo que sabían.
+            self._releer_apagada_en = self._clock() + _TTL_APAGADA_S
+            try:
+                self._apagada = _lector_ia_apagada()
+            except Exception as exc:
+                log.warning("llm_ia_apagada_sin_leer", error=str(exc)[:200])
+        return self._apagada
+
+    def gasto_compartido(
+        self, organizaciones: Iterable[int] = (), usuarios: Iterable[int] = ()
+    ) -> GastoCompartido | None:
+        """El gasto global y el de hoy de esas cuentas, en un solo viaje a Redis.
+
+        ``None`` sin Redis o con él caído, a diferencia de :meth:`spent`: la memoria
+        del proceso solo sabe de lo suyo, y enseñarla sería dar por medido lo que no lo está.
+        """
+        client = self._preparar_redis()
+        if client is None:
+            return None
+        cuentas = [(True, i, f"org:{i}") for i in organizaciones]
+        cuentas += [(False, i, str(i)) for i in usuarios]
+        claves = [self._key("daily"), self._key("monthly")]
+        claves += [self._key("daily", sujeto) for _, _, sujeto in cuentas]
+        try:
+            hoy, mes, *resto = (float(str(v or 0)) for v in client.mget(claves))
+        except Exception as exc:
+            self._registrar_fallo_redis("mget", exc)
+            return None
+        self._breaker.registrar_exito()
+        gastado = list(zip(cuentas, resto, strict=True))
+        return GastoCompartido(
+            hoy=hoy,
+            mes=mes,
+            organizaciones={i: usd for (es_org, i, _), usd in gastado if es_org and usd > 0},
+            usuarios={i: usd for (es_org, i, _), usd in gastado if not es_org and usd > 0},
+        )
+
+    def _avisar(self, window: str, spent: float, limit: float) -> None:
+        """Lanza el correo del 80 % o del tope agotado, una vez por ventana.
+
+        En otro hilo: el SMTP puede tardar 15 s y quien pregunta está esperando. No es
+        ``daemon`` para que un trabajo que termina no se lleve el correo sin mandar.
+        """
+        if spent < limit * _PARTE_AVISO:
+            return
+        clave = f"{self._key(window)}:{'agotado' if spent >= limit else 'cerca'}"
+        with self._lock:
+            if self._clock() < self._avisos.get(clave, 0.0):
+                return
+            self._avisos[clave] = self._clock() + _REINTENTO_AVISO_S
+        threading.Thread(
+            target=self._enviar_aviso, args=(clave, window, spent, limit), name="llm-aviso-tope"
+        ).start()
+
+    def _enviar_aviso(self, clave: str, window: str, spent: float, limit: float) -> None:
+        from observability.alerts import notify
+
+        agotado = spent >= limit
+        cual, vuelve = (
+            ("del día", "mañana")
+            if window == "daily"
+            else ("del mes", "el día 1 del mes que viene")
+        )
+        gastado, tope = (formatear_numero(v, decimales=2) for v in (spent, limit))
+        if self.mode == "monitor":
+            efecto = "El tope solo avisa (LLM_BUDGET_MODE=monitor): la IA sigue contestando."
+        else:
+            efecto = (
+                f"{'El' if agotado else 'Al llegar al tope, el'} asistente, los resúmenes, los "
+                f"guiones y la lectura de pliegos y actas se paran hasta {vuelve} (00:00 UTC). "
+                # El cierre de una carga corre sin Redis: no ve lo que han gastado los demás.
+                "El etiquetado y el consenso que corren con cada carga de datos siguen: solo se "
+                "paran apagando la IA."
+            )
+        titulo = "agotado el tope" if agotado else "gastado más del 80 % del tope"
+        resultado = notify(
+            "error" if agotado else "warn",
+            f"IA: {titulo} {cual}",
+            f"Van {gastado} USD de {tope}. {efecto}\n"
+            "Con los modelos de NVIDIA el importe es nocional: no se factura.\n"
+            "Quién lo gasta y cómo apagar la IA: en la consola, Ejecuciones.",
+            dedup_key=clave,
+            cooldown_s=_TTL_SECONDS[window],
+        )
+        if resultado != "fallida":
+            self._avisos[clave] = math.inf
+
     def _check_window(
         self, window: str, limit: float, scope: BudgetScope, subject: str | None
     ) -> None:
         if limit <= 0:
             return
         spent = self.spent(window, subject)
+        if scope == "global":
+            self._avisar(window, spent, limit)
         if spent < limit:
             return
         # La métrica no tiene label de ámbito (su definición es de otro módulo):
         # el sufijo en `window` distingue las series sin tocar el contrato.
         label = window if scope == "global" else f"{window}_{scope}"
         llm_budget_exceeded_total.labels(window=label, mode=self.mode).inc()
-        if self.mode == "enforce":
-            raise LLMBudgetExceeded(window, spent, limit, scope=scope)
         log.warning(
-            "llm_budget_exceeded_monitor",
+            "llm_budget_exceeded",
+            mode=self.mode,
             window=window,
             scope=scope,
             spent_usd=round(spent, 4),
             limit_usd=limit,
         )
+        if self.mode == "enforce":
+            raise LLMBudgetExceeded(window, spent, limit, scope=scope)
 
     def check(self, scope_key: str | None = None, org_key: str | None = None) -> None:
         """Verifica los presupuestos; lanza :class:`LLMBudgetExceeded` en enforce.
@@ -384,8 +558,11 @@ class BudgetGuard:
 
         En modo ``monitor`` no lanza: sube ``llm_budget_exceeded_total`` y
         loguea warning, para poder observar cuántas requests se habrían
-        cortado antes de activar el enforcement.
+        cortado antes de activar el enforcement. Con la IA apagada lanza
+        siempre :class:`IAApagada`, haya o no topes.
         """
+        if self.ia_apagada():
+            raise IAApagada
         self._check_window("daily", self.daily_limit_usd, "global", None)
         self._check_window("monthly", self.monthly_limit_usd, "global", None)
         # C2.9 — el cubo de la ORGANIZACIÓN va antes que el del usuario, por el

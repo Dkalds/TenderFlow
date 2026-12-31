@@ -38,15 +38,6 @@ from services.watchlist_rules import (  # noqa: E402
 )
 
 
-def _ajustes_crudos(valor: str | None) -> dict[str, Any]:
-    """``settings_json`` como dict; uno ilegible cuenta como vacío."""
-    try:
-        leido = json.loads(valor or "{}")
-    except (TypeError, ValueError):
-        return {}
-    return leido if isinstance(leido, dict) else {}
-
-
 def recorrer(*, aplicar: bool) -> dict[str, Any]:
     """Clasifica cada organización y, con ``aplicar``, crea lo que falta.
 
@@ -67,10 +58,10 @@ def recorrer(*, aplicar: bool) -> dict[str, Any]:
         "reglas_creadas": 0,
         "organizaciones_con_alerta_nueva": 0,
     }
-    for fila in OrganizationRepository().para_alerta_por_defecto():
+    for fila in OrganizationRepository().resumen_por_organizacion():
         resumen["organizaciones"] += 1
         organization_id = fila["id"]
-        crudos = _ajustes_crudos(fila["settings_json"])
+        crudos = fila["settings"]
         ajustes = ajustes_guardados(crudos, organization_id)
         reglas = reglas_por_defecto(ajustes)
         if not reglas:

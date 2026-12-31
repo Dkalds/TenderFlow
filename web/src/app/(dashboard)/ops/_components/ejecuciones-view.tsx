@@ -3,13 +3,14 @@
 /**
  * Ejecuciones — qué pasó con lo que corre solo.
  *
- * Cuatro bloques, de lo programado a lo que falló y espera a una persona: las
- * tareas automáticas, los pasos del cierre post-ingesta, la cola de trabajo a
- * demanda y la cola de errores de la ingesta (que antes vivía en Administración,
- * entre los usuarios y las claves, y se anunciaba desde otros tres sitios).
+ * De lo programado a lo que falló y espera a una persona: las tareas automáticas,
+ * los pasos del cierre post-ingesta, la cola de trabajo a demanda, hasta dónde
+ * llega la lectura de los pliegos en plazo y la cola de errores de la ingesta (que
+ * antes vivía en Administración, entre los usuarios y las claves, y se anunciaba
+ * desde otros tres sitios).
  *
  * La guarda de administrador viaja con la vista (ver la nota en
- * `administracion-view.tsx`): las consultas son todas de `/admin/*`.
+ * `administracion-view.tsx`): todas las consultas son de `/admin/*`.
  */
 
 import { PanelError } from "@/components/console/panel";
@@ -17,7 +18,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AdminGuard } from "@/components/admin-guard";
 import { useEjecuciones } from "../_hooks/use-ejecuciones";
 import { DlqCard } from "./ejecuciones/dlq-card";
+import { IaCard } from "./ejecuciones/ia-card";
 import { PasosCard } from "./ejecuciones/pasos-card";
+import { PliegosCard } from "./ejecuciones/pliegos-card";
 import { TareasCard } from "./ejecuciones/tareas-card";
 import { TrabajosCard } from "./ejecuciones/trabajos-card";
 
@@ -54,7 +57,12 @@ function EjecucionesContent() {
         </>
       )}
 
+      <PliegosCard />
+
       <DlqCard />
+
+      {/* Aparte de los bloques de arriba: lo que gasta la IA que usan, y cómo apagarla. */}
+      <IaCard />
     </div>
   );
 }

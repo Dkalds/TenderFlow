@@ -528,6 +528,28 @@ NUEVAS: dict[str, str] = {
         "próxima pasada, no lanza ninguna. Ninguna ruta arranca un workflow, y hacerlo a mano "
         "exigía entrar en GitHub con permiso de escritura sobre el repositorio."
     ),
+    # ── Consola del administrador: pliegos y expediente (CU-20) ─────────────
+    "GET /api/v1/admin/pliegos": (
+        "Se miró GET /analytics/quality, que cuenta documentos y fichas de todo el archivo "
+        "para cualquier usuario, y GET /admin/ejecuciones, que dice si el trabajo corrió pero "
+        "no cuántos expedientes en plazo se quedaron sin ficha ni por qué."
+    ),
+    "GET /api/v1/admin/expedientes/{id_externo:path}": (
+        "Se miró GET /licitaciones/{id} y las colas de /admin/revision/* y /admin/dlq: el "
+        "detalle es para quien licita y no lleva errores ni colas, y cada cola se lista "
+        "entera, sin poder preguntar qué hay de un expediente."
+    ),
+    "GET /api/v1/admin/ia": (
+        "Se miró GET /admin/ejecuciones (pasos y cola, sin gasto), GET /metrics (Prometheus, "
+        "sin topes ni cuentas) y GET /models/{name}/versions (los modelos propios de ML, no "
+        "los de lenguaje): ninguno dice cuánto se ha gastado ni qué modelo hace cada tarea."
+    ),
+    "GET /api/v1/admin/organizaciones": (
+        "Se miró GET /organizations, que solo lista las de quien pregunta; GET /admin/users, que "
+        "da personas y su último inicio de sesión, no organizaciones; y GET /pursuits/metrics y "
+        "/direccion, que miran una organización por dentro. Ninguna dice qué cliente se ha "
+        "parado, en qué paso se quedó ni si el piloto cumple su criterio de salida."
+    ),
 }
 
 
