@@ -85,7 +85,7 @@ export default function EmpresasVista({ vista }: { vista: string }) {
     order: sortDir,
     enabled: esMaestro,
   });
-  const onCommitError = useCallback(() => toast.error("No se pudo guardar la decisión · la fila vuelve a la cola"), []);
+  const onCommitError = useCallback((mensaje: string) => toast.error(mensaje), []);
   const revisiones = useReviewQueue({
     enabled: vista === "revision" && isAdmin,
     estado: estadoRevision,

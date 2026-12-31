@@ -461,6 +461,11 @@ NUEVAS: dict[str, str] = {
         "tabla pursuit_share_links. Un enlace compartido para un comité o socio de UTE tiene "
         "que poder revocarse al instante."
     ),
+    "POST /api/v1/empresas/reviews": (
+        "Se miró POST /empresas/reviews/{review_id}, que decide una sola: la cola une una "
+        "página entera de golpe, y eran hasta 100 peticiones contra un límite de 120 por "
+        "minuto. Las que pasaban de ahí se rechazaban, junto con el resto de la pantalla."
+    ),
 }
 
 
