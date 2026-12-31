@@ -12,6 +12,7 @@ Sin ``model_config`` propio, por lo mismo que ``config/settings_resumen.py``.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Literal, Self
 
@@ -43,6 +44,11 @@ def commit_desplegado() -> str:
         if valor := os.environ.get(nombre, "").strip():
             return valor
     return "unknown"
+
+
+def commit_corto(commit: str) -> str | None:
+    """Los siete primeros caracteres de un commit, o ``None`` si no lo es (``unknown``)."""
+    return commit[:7] if re.fullmatch(r"[0-9a-f]{7,40}", commit) else None
 
 
 class EntornoSettings(BaseSettings):

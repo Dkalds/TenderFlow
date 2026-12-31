@@ -12,8 +12,8 @@ Comprueba:
        a propósito» de «muerta» — y que tenga cursor y, si declara
        `max_antiguedad_dato_hours`, que siga avanzando: un run exitoso con la
        fuente congelada, o que nunca leyó nada, no es una fuente fresca.
-    7. Ningún error de JavaScript del navegador (`client_errors`) sigue
-       ocurriendo después de haberse repetido.
+    7. Ningún error de JavaScript del navegador ni de la API (`client_errors`)
+       sigue ocurriendo después de haberse repetido.
     8. La cola de trabajo a demanda (`jobs`, ADR-028) se mueve: nada
        reclamable desde hace más de media hora ni con el lock caducado sin
        barrer.
@@ -59,7 +59,7 @@ from db import registros_mantenimiento as registros  # noqa: E402
 from db import schema_revision, tamano_base  # noqa: E402
 from db.database import init_db  # noqa: E402
 from db.repositories.client_errors import (  # noqa: E402
-    activos_desde as errores_activos_del_frontend,
+    activos_desde as errores_activos,
 )
 from db.repositories.publico import estado_refresco_canonicas  # noqa: E402
 from observability import AlertLevel, configure_logging, get_logger, notify  # noqa: E402
@@ -444,39 +444,49 @@ def _incorporar_frescura_fuentes(checks: _Checks, warnings: list[str], info: _In
 
 
 def _incorporar_errores_de_frontend(
-    checks: _Checks, warnings: list[str], info: _Info, *, horas: int, min_ocurrencias: int
+    checks: _Checks,
+    warnings: list[str],
+    info: _Info,
+    *,
+    horas: int,
+    min_ocurrencias: int,
+    de_la_api: bool = False,
 ) -> None:
     """Vuelca en el informe los errores de JavaScript que siguen ocurriendo.
 
-    ``client_errors`` (v117) nació para que lo que falla en el navegador tuviera
-    un destino mejor que un log de Render, y hasta 2026-10 lo único que la leía
-    era la purga a 30 días: el endpoint de listado existe y ninguna pantalla lo
-    consulta. Un error activo y repetido entra aquí como aviso, y con él en el
-    correo de estado degradado.
+    Un error activo y repetido entra aquí como aviso, y con él en el correo de
+    estado degradado. ``de_la_api`` hace lo mismo con los fallos de la API, que
+    comparten tabla (``client_errors``) y llevan sus propios códigos: los arregla
+    otra persona y no pueden quedar tapados por los del navegador.
 
     En su propio ``try`` como sus vecinos: un check secundario no puede llevarse
     por delante el informe entero.
     """
+    clave = "errores_api" if de_la_api else "client_errors"
     try:
         desde = (datetime.now(UTC) - timedelta(hours=horas)).isoformat()
-        activos, top = errores_activos_del_frontend(desde=desde, min_ocurrencias=min_ocurrencias)
+        activos, top = errores_activos(
+            desde=desde,
+            min_ocurrencias=min_ocurrencias,
+            fuente="api" if de_la_api else "navegador",
+        )
     except Exception as exc:
-        info["client_errors_error"] = str(exc)[:200]
-        warnings.append("client_errors_no_medido")
-        checks.append({"name": "client_errors_sin_actividad", "ok": True})
+        info[f"{clave}_error"] = str(exc)[:200]
+        warnings.append(f"{clave}_no_medido")
+        checks.append({"name": f"{clave}_sin_actividad", "ok": True})
         return
 
-    info["client_errors"] = {"ventana_horas": horas, "activos": activos, "top": top}
+    info[clave] = {"ventana_horas": horas, "activos": activos, "top": top}
     if activos:
-        warnings.append(f"client_errors_activos:{activos}")
+        warnings.append(f"{clave}_activos:{activos}")
         # El correo solo lleva los valores planos de `info`: sin esta línea
         # diría «hay un error» y obligaría a ir a la BD a ver cuál.
         peor = top[0]
-        info["client_errors_top"] = (
+        info[f"{clave}_top"] = (
             f"{peor.get('mensaje') or 'sin mensaje'} · {peor.get('ruta') or '?'} · "
             f"{peor.get('ocurrencias')} veces"
         )
-    checks.append({"name": "client_errors_sin_actividad", "ok": not activos})
+    checks.append({"name": f"{clave}_sin_actividad", "ok": not activos})
 
 
 #: Minutos que un job a demanda puede esperar reclamable antes de contar como
@@ -1201,10 +1211,16 @@ def run_check(
         # `continue-on-error: true`, así que tampoco ponen el job en rojo.
         _incorporar_frescura_fuentes(checks, warnings, info)
 
-        # ── Errores de JavaScript del navegador (v117) ─────────────────
-        _incorporar_errores_de_frontend(
-            checks, warnings, info, horas=24, min_ocurrencias=client_errors_min_ocurrencias
-        )
+        # ── Errores del navegador y, aparte, los de la API ─────────────
+        for de_la_api in (False, True):
+            _incorporar_errores_de_frontend(
+                checks,
+                warnings,
+                info,
+                horas=24,
+                min_ocurrencias=client_errors_min_ocurrencias,
+                de_la_api=de_la_api,
+            )
         _incorporar_cola_jobs(checks, warnings, info)
         _incorporar_rebotes_de_correo(checks, warnings, info)
         _incorporar_auditoria(checks, warnings, errors, info)
@@ -1441,8 +1457,8 @@ def main(informe: Callable[[dict[str, Any]], None] = _informe_al_log) -> int:
         "--client-errors-min",
         type=int,
         default=2,
-        help="Ocurrencias a partir de las que un error de JavaScript activo en las "
-        "últimas 24 h degrada el estado (por defecto 2: uno suelto no cuenta)",
+        help="Ocurrencias a partir de las que un error de JavaScript o de la API activo en "
+        "las últimas 24 h degrada el estado (por defecto 2: uno suelto no cuenta)",
     )
     p.add_argument("--alert", action="store_true", help="Emite alertas si el estado no es healthy")
     args = p.parse_args()

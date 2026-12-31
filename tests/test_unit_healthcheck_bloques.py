@@ -16,7 +16,7 @@ import pytest
 from scheduler import healthcheck
 
 _CONSULTAS = {
-    "errores_de_frontend": "scheduler.healthcheck.errores_activos_del_frontend",
+    "errores_de_frontend": "scheduler.healthcheck.errores_activos",
     "ted_esperando_placsp": "db.repositories.dedupe.ted_esperando_placsp",
     "pliegos_sin_trocear": "db.repositories.documentos.DocumentosRepository.abiertos_sin_trocear",
     "sombra_fecha": "db.healthcheck.licitaciones_sin_sombra_fecha",

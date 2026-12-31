@@ -13,7 +13,9 @@ import pytest
 import requests
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from pydantic import SecretStr
 
+from config import settings
 from shared import github_actions
 from shared.ssrf import ResolucionRechazada
 
@@ -291,6 +293,57 @@ def test_listar_runs_filtra_por_fecha_y_conclusion() -> None:
         f"{_API}/scrape-daily.yml/runs"
         "?per_page=1&page=1&created=%3E%3D2026-12-01T00%3A00%3A00Z&status=success"
     )
+
+
+def test_listar_runs_puede_quedarse_con_los_push_a_una_rama() -> None:
+    vacio = _Respuesta(200, {"total_count": 0, "workflow_runs": []})
+    _, request = _llamar("listar_runs", [vacio], cuantos=1, push_a="master")
+    assert request.call_args.args[1].endswith("?per_page=1&page=1&branch=master&event=push")
+
+
+def test_workflows_activos_los_lee_todos_de_una_vez() -> None:
+    cuerpo = {
+        "workflows": [
+            {"path": ".github/workflows/smoke.yml", "state": "active"},
+            {"path": ".github/workflows/pliegos.yml", "state": "disabled_manually"},
+        ]
+    }
+    with patch.object(
+        github_actions, "pinned_https_request", side_effect=[_Respuesta(200, cuerpo)]
+    ) as request:
+        activos = github_actions.workflows_activos("Dkalds/Outvey", token="t0k3n")
+
+    assert activos == {"smoke.yml": True, "pliegos.yml": False}
+    assert request.call_args.args == ("GET", f"{_API}?per_page=100")
+
+
+def test_workflows_activos_no_da_por_activo_lo_que_no_pudo_leer(esperas: list[float]) -> None:
+    with patch.object(github_actions, "pinned_https_request", side_effect=_CAIDO):
+        assert github_actions.workflows_activos("Dkalds/Outvey", token="t0k3n") is None
+
+
+@pytest.mark.parametrize(
+    ("env", "ajustes", "tipo"),
+    [
+        ("prod", {"APP_ID": "123", "APP_PRIVATE_KEY": "pem", "GITHUB_TOKEN": "t"}, "app"),
+        ("prod", {"APP_ID": "123", "GITHUB_TOKEN": "t"}, "token"),
+        ("prod", {}, None),
+        # Un `.env` local con ella lanzaría workflows de verdad.
+        ("dev", {"GITHUB_TOKEN": "t"}, None),
+    ],
+)
+def test_con_que_credencial_se_entra(
+    monkeypatch: pytest.MonkeyPatch, env: str, ajustes: dict[str, str], tipo: str | None
+) -> None:
+    monkeypatch.setattr(settings, "ENV", env)
+    monkeypatch.setattr(settings, "VIGIA_TURNOS_APP_ID", ajustes.get("APP_ID", ""))
+    for nombre in ("APP_PRIVATE_KEY", "GITHUB_TOKEN"):
+        valor = SecretStr(ajustes.get(nombre, ""))
+        monkeypatch.setattr(settings, f"VIGIA_TURNOS_{nombre}", valor)
+
+    credencial = github_actions.credencial_de_actions()
+
+    assert (credencial.tipo if credencial else None) == tipo
 
 
 def test_listar_runs_distingue_ninguno_de_no_se_sabe() -> None:
