@@ -18,7 +18,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { useAnadirOrganos, useQuitarOrgano, type Cuenta } from "@/hooks/use-cuentas";
 
-import { SelectorOrganos } from "../../_components/selector-organos";
+import { SelectorOrganos } from "../../../organos/ficha/_components/selector-organos";
 
 function AnadirOrganosDialog({
   cuenta,

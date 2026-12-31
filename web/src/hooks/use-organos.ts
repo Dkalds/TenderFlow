@@ -11,7 +11,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useCuentas, type Cuenta } from "@/hooks/use-cuentas";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
-import { apiGet, fetchWithAuth, type ApiGetResult } from "@/lib/api-client";
+import { apiGet, fetchWithAuth, urlApi, type ApiGetResult } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { filteredQueryKey, filteredQueryUrl, mergeFilteredParams } from "@/lib/filtered-query";
 import { useFilterParams } from "@/lib/filters";
@@ -77,7 +77,34 @@ export function useFichaOrgano(cual: { organo: string } | { cuentaId: number } |
         signal,
       }),
     enabled: cual !== null && organizacionResuelta(organizationId),
+    // Al dejar de seguir, la dirección pasa de la cuenta al órgano: es la misma ficha.
+    // La de otra organización no vale: trae su nota, sus etiquetas y sus oportunidades.
+    placeholderData: (previa: FichaOrgano | undefined, consulta) =>
+      consulta?.queryKey[2] === organizationId &&
+      cual &&
+      "organo" in cual &&
+      previa?.organos.some(({ organo }) => organo === cual.organo)
+        ? previa
+        : undefined,
     staleTime: 60_000,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
+/**
+ * Cómo contrata un órgano: quién le gana y cuándo publica. El endpoint admite el ámbito,
+ * pero la ficha cuenta el órgano entero; con `como_ficha`, las mismas licitaciones que
+ * el resto de sus cifras.
+ */
+export function useContratacionOrgano(organo: string) {
+  return useQuery({
+    queryKey: organoKeys.contratacion(organo),
+    queryFn: ({ signal }) =>
+      fetchWithAuth<Schemas["OrganoDetailResult"]>(
+        urlApi("/api/v1/analytics/organos/{organo}", { organo }, { como_ficha: "true" }),
+        { signal },
+      ),
+    staleTime: 5 * 60_000,
     meta: META_ERROR_EN_LINEA,
   });
 }

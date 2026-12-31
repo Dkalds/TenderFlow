@@ -30,8 +30,9 @@ import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import { SenalesOrgano } from "@/components/senales-organo";
 
+import { MejorPuntuadas } from "../../organos/ficha/_components/mejor-puntuadas";
 import type { OrganoDetailResponse } from "../_hooks/use-organos-view";
-import { AdjudicatariosCuota, CuandoPublica, MejorPuntuadas } from "./organo-perfil-secciones";
+import { AdjudicatariosCuota, CuandoPublica } from "./organo-perfil-secciones";
 
 /** Lo que ve un `viewer` en lugar de «Seguir»: de qué cuenta es el órgano. */
 function CuentaSoloLectura({ organo }: { organo: string }) {

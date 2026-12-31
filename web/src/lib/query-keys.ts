@@ -586,10 +586,14 @@ export const cuentaKeys = {
     ["cuentas", "buscar-organos", organizationId, termino] as const,
 };
 
-/** Todos los órganos, se sigan o no: prefijos de `filteredQueryKey`, que añade URL y ámbito. */
+/**
+ * Todos los órganos, se sigan o no. `lista` y `reparto` son prefijos de
+ * `filteredQueryKey`, que añade URL y ámbito; `contratacion` no lleva ámbito.
+ */
 export const organoKeys = {
   lista: ["organos", "lista"] as const,
   reparto: ["organos", "reparto"] as const,
+  contratacion: (organo: string) => ["organos", "contratacion", organo] as const,
 };
 
 /**

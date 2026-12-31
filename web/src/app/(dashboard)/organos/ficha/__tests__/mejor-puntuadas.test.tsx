@@ -5,10 +5,10 @@
 import { expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { TopScoredItem } from "../../_hooks/use-organos-view";
-import { MejorPuntuadas } from "../organo-perfil-secciones";
+import type { Schemas } from "@/lib/api-types";
+import { MejorPuntuadas } from "../_components/mejor-puntuadas";
 
-const ITEMS: TopScoredItem[] = [
+const ITEMS: Schemas["TopScored"][] = [
   { id_externo: "L-1", titulo: "Mantenimiento SAP", score: 82, banda: "Caliente" },
   { id_externo: "L-2", titulo: "Licencias Microsoft", score: 64, banda: "Atractiva" },
 ];
