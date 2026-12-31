@@ -44,12 +44,8 @@ const ClavesOrganizacionCard = dynamic(
   () => import("./_components/claves-organizacion-card").then((modulo) => modulo.ClavesOrganizacionCard),
   { loading },
 );
-const AuditoriaOrganizacionCard = dynamic(
-  () => import("./_components/auditoria-organizacion-card").then((modulo) => modulo.AuditoriaOrganizacionCard),
-  { loading },
-);
-const ActividadEquipo = dynamic(
-  () => import("../direccion/_components/actividad-equipo").then((modulo) => modulo.ActividadEquipo),
+const ActividadView = dynamic(
+  () => import("./_components/actividad/actividad-view").then((modulo) => modulo.ActividadView),
   { loading },
 );
 
@@ -142,20 +138,13 @@ export default function EquipoPage() {
       ) : pestana === "metodo" ? (
         // `key`: lo que se ensaya para un equipo no puede seguir en pantalla al pasar a otro.
         <MetodoView key={organizacion.id} organizacion={organizacion} canManage={canManage} guardia={guardia} />
+      ) : pestana === "actividad" ? (
+        <ActividadView key={organizacion.id} organizacion={organizacion} canManage={canManage} onVer={abrirPestana} />
       ) : (
         <div className="h-full space-y-5 overflow-y-auto p-4 md:p-6">
-          {pestana === "actividad" ? (
-            <>
-              <ActividadEquipo organizationId={organizationId} />
-              {canManage && <AuditoriaOrganizacionCard organizationId={organizacion.id} />}
-            </>
-          ) : (
-            <>
-              <WebhooksEquipoView />
-              {/* `key`: el secreto recién creado no puede seguir en pantalla al cambiar de organización. */}
-              {!isPersonal && <ClavesOrganizacionCard key={organizacion.id} organizationId={organizacion.id} />}
-            </>
-          )}
+          <WebhooksEquipoView />
+          {/* `key`: el secreto recién creado no puede seguir en pantalla al cambiar de organización. */}
+          {!isPersonal && <ClavesOrganizacionCard key={organizacion.id} organizationId={organizacion.id} />}
         </div>
       )}
     </SpaceShell>

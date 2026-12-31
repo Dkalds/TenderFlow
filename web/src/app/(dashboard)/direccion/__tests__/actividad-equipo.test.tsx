@@ -4,18 +4,13 @@
  * nombre legible ni actor.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { irA } from "@/test/navegacion-superficial";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
-const { apiGet, miembros } = vi.hoisted(() => ({ apiGet: vi.fn(), miembros: { data: [] as unknown[] } }));
+const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }));
 
-vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/lib/api-client", () => ({ apiGet }));
-vi.mock("@/hooks/use-organization", () => ({
-  organizacionResuelta: (id: unknown) => id !== undefined,
-  useOrganizationMembers: () => miembros,
-}));
+vi.mock("@/hooks/use-organization", () => ({ organizacionResuelta: (id: unknown) => id !== undefined }));
 
 import { ActividadEquipo } from "@/app/(dashboard)/direccion/_components/actividad-equipo";
 import { cambiosSinRepetir, etiquetaCambio, verboDeEvento } from "@/app/(dashboard)/direccion/_lib/actividad";
@@ -38,7 +33,8 @@ const pagina = (items: unknown[], siguiente_cursor: number | null = null) => ({
   filtrado_por_rol: false,
 });
 
-const pintar = () => render(<ActividadEquipo organizationId={21} />, { wrapper: conProveedores() });
+const pintar = (usuario: number | null = null) =>
+  render(<ActividadEquipo organizationId={21} usuario={usuario} />, { wrapper: conProveedores() });
 
 /** La petición del feed, con lo que cambie de su query. */
 const peticion = (query: { usuario?: number; antes_de_id?: number } = {}) => [
@@ -46,11 +42,7 @@ const peticion = (query: { usuario?: number; antes_de_id?: number } = {}) => [
   { params: { query: { organization_id: 21, usuario: undefined, antes_de_id: undefined, limit: 50, ...query } } },
 ];
 
-afterEach(() => {
-  apiGet.mockReset();
-  miembros.data = [];
-  irA("/equipo?tab=actividad");
-});
+afterEach(() => apiGet.mockReset());
 
 describe("ActividadEquipo", () => {
   it("pide el feed de la organización activa y pinta quién hizo qué", async () => {
@@ -83,24 +75,9 @@ describe("ActividadEquipo", () => {
     expect(await screen.findByText("Sin actividad")).toBeInTheDocument();
   });
 
-  it("el filtro por persona solo aparece cuando hay a quién filtrar", async () => {
-    apiGet.mockResolvedValue(pagina([item(1)]));
-    const ana = { user_id: 1, display_name: "Ana López", status: "active" };
-    miembros.data = [ana];
-    pintar();
-    await screen.findByText("Servicio SAP 1");
-    expect(screen.queryByLabelText("Filtrar por persona")).toBeNull();
-
-    cleanup();
-    miembros.data = [ana, { user_id: 2, display_name: "Luis Pérez", status: "active" }];
-    pintar();
-    expect(await screen.findByLabelText("Filtrar por persona")).toBeInTheDocument();
-  });
-
-  it("la persona filtrada sale de la URL y viaja en la petición", async () => {
-    irA("/equipo?tab=actividad&persona=7");
+  it("la persona filtrada viaja en la petición", async () => {
     apiGet.mockResolvedValue(pagina([]));
-    pintar();
+    pintar(7);
 
     expect(await screen.findByText("Esta persona todavía no ha movido ninguna oportunidad.")).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(...peticion({ usuario: 7 }));

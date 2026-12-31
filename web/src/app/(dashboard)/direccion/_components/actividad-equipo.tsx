@@ -1,25 +1,19 @@
 "use client";
 
 /**
- * F4.5 — Actividad del equipo, en Dirección y en Equipo → Actividad.
+ * F4.5 — Actividad del equipo, movimiento a movimiento, en Equipo → Actividad.
  *
- * Equipo lo monta para todos los roles: un miembro no entra en Dirección, y
- * el backend ya le quita los eventos de administración, así que el componente
- * no filtra nada por rol.
+ * La ven todos los roles: el backend ya quita a un miembro los eventos de
+ * administración, así que el componente no filtra nada por rol.
  *
  * El feed entero, del más reciente al más antiguo, paginado por el cursor que
  * devuelve el backend y agrupado por día. Cada línea dice qué cambió
  * (`cambios`: etapa, decisión, resultado, motivo), no sólo que algo cambió.
  * La pantalla no cuenta ni agrega eventos (ADR-014): coloca las filas que
  * llegan y dice cuándo no hay más.
- *
- * La persona filtrada vive en `?persona=`, como la vista en `?vista=`: «lo que
- * hizo Ana» es un enlace que se puede pegar. Se escribe sin navegar
- * (`reemplazarQuery`): ningún Server Component lee `persona`.
  */
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   Building2,
   Euro,
@@ -39,19 +33,15 @@ import {
 import { Panel, PanelEmpty, PanelError } from "@/components/console/panel";
 import { iniciales } from "@/components/pursuits/pursuit-presenters";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useOrganizationMembers, type OrganizacionActiva } from "@/hooks/use-organization";
+import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { agruparPorDia } from "@/lib/agrupar-por-dia";
 import type { Schemas } from "@/lib/api-types";
-import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { formatHoraMinuto } from "@/lib/utils";
 import { useActividadEquipo } from "../_hooks/use-actividad-equipo";
 import { cambiosSinRepetir, etiquetaCambio, pasoDeEvento, tramosSeguidos, verboDeEvento } from "../_lib/actividad";
 
 type ItemActividad = Schemas["ItemActividad"];
-
-const TODOS = "todos";
 
 const ICONO: Record<string, LucideIcon> = {
   outcome: Flag,
@@ -65,12 +55,6 @@ const ICONO: Record<string, LucideIcon> = {
   obligacion_contrato: ScrollText,
   pregunta_organo: MessageCircleQuestion,
 };
-
-/** `?persona=7` → 7; cualquier otra cosa, sin filtro. */
-function personaDeUrl(valor: string | null): number | null {
-  const id = valor != null ? Number(valor) : Number.NaN;
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
 
 /** Solo la hora: el día lo dice el encabezado del grupo. */
 function Hora({ item }: { item: ItemActividad }) {
@@ -153,48 +137,14 @@ function FilaActividad({ tramo }: { tramo: ItemActividad[] }) {
   );
 }
 
-function FiltroPersona({
+export function ActividadEquipo({
   organizationId,
   usuario,
-  onChange,
 }: {
   organizationId: OrganizacionActiva;
+  /** De quién son los movimientos, o `null` para los de todo el equipo. */
   usuario: number | null;
-  onChange: (usuario: number | null) => void;
 }) {
-  const miembros = useOrganizationMembers(organizationId);
-  const activos = (miembros.data ?? []).filter((miembro) => miembro.status === "active");
-  if (activos.length <= 1) return null;
-  return (
-    <Select
-      value={usuario != null ? String(usuario) : TODOS}
-      onValueChange={(valor) => onChange(valor === TODOS ? null : Number(valor))}
-    >
-      <SelectTrigger className="text-tf-meta h-8 w-56" aria-label="Filtrar por persona">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={TODOS}>Todo el equipo</SelectItem>
-        {activos.map((miembro) => (
-          <SelectItem key={miembro.user_id} value={String(miembro.user_id)}>
-            {miembro.display_name ?? miembro.email ?? `Usuario #${miembro.user_id}`}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-export function ActividadEquipo({ organizationId }: { organizationId: OrganizacionActiva }) {
-  const params = useSearchParams();
-  const usuario = personaDeUrl(params.get("persona"));
-  const setUsuario = React.useCallback((siguiente: number | null) => {
-    const search = queryActual();
-    if (siguiente == null) search.delete("persona");
-    else search.set("persona", String(siguiente));
-    reemplazarQuery(search);
-  }, []);
-
   const feed = useActividadEquipo(organizationId, usuario);
 
   const items = React.useMemo(() => feed.data?.pages.flatMap((pagina) => pagina.items ?? []) ?? [], [feed.data]);
@@ -202,12 +152,7 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
   const dias = React.useMemo(() => agruparPorDia(items, new Date(), (item) => item.cuando), [items]);
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="font-display text-tf-title font-semibold">Lo último que ha movido el equipo</h2>
-        <FiltroPersona organizationId={organizationId} usuario={usuario} onChange={setUsuario} />
-      </div>
-
+    <div className="flex flex-col gap-4">
       {feed.isPending ? (
         <Skeleton className="h-64 w-full rounded-xl" />
       ) : feed.isError ? (
@@ -263,6 +208,6 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }
