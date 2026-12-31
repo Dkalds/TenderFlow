@@ -45,7 +45,7 @@ VENCIDO_DIAS = 90
 #: entorno (o de un plano parado, del que avisa el healthcheck): no se reclama.
 SIN_COMPROBAR_DIAS = 30
 
-_DOC = "https://github.com/Dkalds/TenderFlow/blob/master/docs/"
+_DOC = "https://github.com/Dkalds/Outvey/blob/master/docs/"
 _SECURITY = "SECURITY.md#"
 
 #: Secretos que rotan a 90 días → dónde está escrito cómo se rota cada uno.

@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from shared import github_actions
 from shared.ssrf import ResolucionRechazada
 
-_API = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows"
+_API = "https://api.github.com/repos/Dkalds/Outvey/actions/workflows"
 _CAIDO = OSError("DNS caído")
 
 
@@ -58,7 +58,7 @@ def _llamar(funcion: str, respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMoc
     ``respuestas``: una lista en orden, o una excepción para todas.
     """
     argumentos = {
-        "repo": "Dkalds/TenderFlow",
+        "repo": "Dkalds/Outvey",
         "workflow": "scrape-daily.yml",
         "token": "t0k3n",
         **({"ref": "master"} if funcion == "dispatch_workflow" else {}),
@@ -146,7 +146,7 @@ def test_un_fallo_tras_enviar_no_se_repite(esperas: list[float]) -> None:
     "argumento",
     [
         {"repo": "no-es-un-repo"},
-        {"repo": "Dkalds/TenderFlow/../otro"},
+        {"repo": "Dkalds/Outvey/../otro"},
         {"workflow": "../../releases/latest"},
         {"workflow": "train-model"},
         {"workflow": "a/b.yml"},
@@ -318,7 +318,7 @@ def _pem(clave: rsa.RSAPrivateKey) -> str:
 def _token_de_app(respuestas: Any, clave_pem: str) -> tuple[str, MagicMock]:
     with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as request:
         token = github_actions.token_de_instalacion(
-            "Dkalds/TenderFlow", app_id="123", clave_pem=clave_pem
+            "Dkalds/Outvey", app_id="123", clave_pem=clave_pem
         )
     return token, request
 
@@ -340,10 +340,10 @@ def test_la_app_pide_un_token_solo_de_este_repo_y_solo_de_actions(
 
     assert token == "ghs_x"
     leer, pedir = request.call_args_list
-    assert leer.args == ("GET", "https://api.github.com/repos/Dkalds/TenderFlow/installation")
+    assert leer.args == ("GET", "https://api.github.com/repos/Dkalds/Outvey/installation")
     assert pedir.args == ("POST", "https://api.github.com/app/installations/42/access_tokens")
     assert json.loads(pedir.kwargs["body"]) == {
-        "repositories": ["TenderFlow"],
+        "repositories": ["Outvey"],
         "permissions": {"actions": "write"},
     }
     # El JWT lo firma la clave de la App y no pasa de los diez minutos que admite GitHub.

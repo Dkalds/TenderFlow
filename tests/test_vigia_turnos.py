@@ -40,7 +40,7 @@ def github() -> Iterator[MagicMock]:
 
 
 def _vigia() -> VigiaTurnos:
-    return VigiaTurnos(repo="Dkalds/TenderFlow", pedir_token=lambda: "t0k3n", minutos=12)
+    return VigiaTurnos(repo="Dkalds/Outvey", pedir_token=lambda: "t0k3n", minutos=12)
 
 
 @pytest.mark.parametrize(

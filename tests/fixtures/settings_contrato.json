@@ -1770,7 +1770,7 @@
     },
     "VIGIA_TURNOS_REPO": {
       "alias": "None",
-      "default": "'Dkalds/TenderFlow'",
+      "default": "'Dkalds/Outvey'",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",
