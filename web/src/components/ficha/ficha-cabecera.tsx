@@ -33,6 +33,7 @@ import { useAsistente } from "@/lib/asistente-store";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import { ICONO_CONCEPTO } from "@/lib/iconos";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { hrefFichaOrgano } from "@/lib/organos";
 import { riesgoLabel } from "@/lib/riesgos";
 import { urlHttp } from "@/lib/url-http";
 import { cn } from "@/lib/utils";
@@ -70,11 +71,9 @@ export function FichaOrgano({ licitacion: l, className }: { licitacion: Licitaci
   if (!l.organo_contratacion && !lugar) return null;
   return (
     <p className={cn("text-tf-body text-muted-foreground flex flex-wrap items-baseline gap-x-1.5", className)}>
-      {/* Al perfil del órgano en Mercado: quién le gana, cuánto adjudica y
-          cuándo. Es el enlace de siempre a ese perfil (`organo_q`). */}
       {l.organo_contratacion && (
         <Link
-          href={`/mercado?vista=organos&organo_q=${encodeURIComponent(l.organo_contratacion)}`}
+          href={hrefFichaOrgano(l.organo_contratacion)}
           className="text-foreground decoration-divider hover:text-primary hover:decoration-primary font-medium underline underline-offset-2"
         >
           {l.organo_contratacion}

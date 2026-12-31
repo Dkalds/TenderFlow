@@ -10,6 +10,7 @@ import { csvBlob, descargarBlob } from "@/lib/export";
 import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { etiquetaEtapa } from "@/lib/pipeline-ponderado";
 import { diaISO } from "@/lib/utils";
+import { comoAcabo } from "./detalle";
 
 type Cuadro = Schemas["CuadroDireccion"];
 type Celda = string | number | null | undefined;
@@ -79,6 +80,10 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
     fila(seccion, "Margen de ejecución", p.margen_ejecucion_eur, "€", { n: p.con_margen });
     fila(seccion, "Saldo tras preventa", p.saldo_eur, "€");
   }
+  fila("Ofertas abiertas", "Margen de ejecución, ponderado hoy", cuadro.margen_ponderado_eur, "€", {
+    n: cuadro.con_margen_ponderado,
+    nota: `De ${cuadro.ofertas_abiertas} abiertas, las que tienen costes`,
+  });
 
   const { objetivo } = cuadro;
   if (objetivo) {
@@ -122,6 +127,14 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
       n: etapa.n,
       nota: etapa.observada != null ? `Histórico: ${etapa.observada} %` : "Histórico sin base",
     });
+  }
+  for (const cierre of cuadro.retrospectiva ?? []) {
+    const concepto = cierre.cliente ? `${cierre.cliente}: ${cierre.titulo}` : cierre.titulo;
+    fila("Cierre a cierre · oferta", concepto, cierre.oferta_eur, "€", {
+      nota: `${comoAcabo(cierre)}, ${cierre.cerrada ?? "sin fecha"}`,
+    });
+    if (cierre.preventa_eur != null) fila("Cierre a cierre · preventa", concepto, cierre.preventa_eur, "€");
+    if (cierre.saldo_eur != null) fila("Cierre a cierre · saldo", concepto, cierre.saldo_eur, "€");
   }
   return filas;
 }

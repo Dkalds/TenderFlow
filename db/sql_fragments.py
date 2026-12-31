@@ -222,7 +222,7 @@ def universo_producto_sql(alias: str = "l") -> str:
 
 
 def universo_organos_sql(alias: str = "l") -> str:
-    """Las licitaciones que cuentan en las cifras de un órgano: el listado, la ficha y los avisos.
+    """Las licitaciones que cuentan en las cifras de un órgano y en Renovaciones.
 
     :func:`universo_producto_sql` sin las publicaciones agregadas de PSCP (``AGR``), que
     son listas de contratos ya celebrados. Son 69.701 filas (2026-12-31): con ellas, nueve
@@ -278,14 +278,14 @@ def fecha_fin_sql() -> str:
     return FECHA_FIN_SQL
 
 
-#: Universo tecnológico y con de qué calcular :data:`FECHA_FIN_SQL`, para las
-#: consultas que filtran por ella. Da las mismas filas que
-#: :data:`TECHNOLOGY_OBSERVED_SQL` —la fecha es ``NULL`` en las demás— y se escribe
-#: en su lugar, no además: el ``OR`` entra por ``idx_licitaciones_analysis_lineage``
-#: y lee la tabla en orden, y con el ``COALESCE`` al lado Postgres vuelve al índice
-#: parcial de ``v84`` y a saltar fila a fila.
+#: Lo que enseña el producto, sin ``AGR`` (:func:`universo_organos_sql`), y con de qué
+#: calcular :data:`FECHA_FIN_SQL`, para las consultas que filtran por ella. Los tres
+#: tramos de ``estado`` repiten el ``IS DISTINCT FROM 'AGR'`` de ese universo en la única
+#: forma que entra por ``idx_estado``: sin ellos Postgres lee la tabla entera (892 ms la
+#: ventana de un año en producción, frente a 585, 2026-12-31).
 CON_FECHA_FIN_SQL = (
-    "(l.analysis_universe = 'technology_observed' OR l.analysis_universe IS NULL) "
+    f"{universo_organos_sql()} "
+    "AND (l.estado < 'AGR' OR l.estado > 'AGR' OR l.estado IS NULL) "
     "AND (l.fecha_fin IS NOT NULL OR l.duracion_unidad IN ('ANN', 'MON', 'DAY'))"
 )
 

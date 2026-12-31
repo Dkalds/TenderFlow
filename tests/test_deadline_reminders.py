@@ -24,7 +24,12 @@ from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate
 from shared.identity import user_key_from_email
 from tests.escenarios import sembrar_licitacion
-from tests.usuarios import crear_organizacion, crear_usuario, crear_usuario_con_organizacion
+from tests.usuarios import (
+    crear_miembro,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+)
 
 _ALICE = "alice@example.test"
 
@@ -35,8 +40,8 @@ def organizacion(tmp_db: Any) -> int:
 
 
 @pytest.fixture()
-def alice(tmp_db: Any) -> int:
-    return crear_usuario(_ALICE)
+def alice(organizacion: int) -> int:
+    return crear_miembro(organizacion, _ALICE)
 
 
 def _iso_in(days: float) -> str:

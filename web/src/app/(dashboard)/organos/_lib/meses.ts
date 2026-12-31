@@ -6,6 +6,9 @@ export const DIAS = 365;
 /** Va donde se cuenta lo que vence: la fuente casi nunca publica la fecha de fin (ADR-014). */
 export const FECHAS_ESTIMADAS = "La mayoría de las fechas de fin se estiman con la duración del contrato.";
 
+/** Va donde se cuentan licitaciones bajo la barra de ámbito, que sí las suma (`universo_organos_sql`). */
+export const SIN_AGREGADAS = "No cuentan las listas de contratos ya celebrados que publica Cataluña.";
+
 /** Dónde cae un día en la línea, en porcentaje de su ancho. */
 export const enLaLinea = (dia: string) => (Math.min(Math.max(daysLeft(dia) ?? 0, 0), DIAS) / DIAS) * 100;
 

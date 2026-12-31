@@ -17,7 +17,6 @@ vi.mock("../_components/tecnologias-view", () => ({
 vi.mock("../_components/tendencias-cpv-view", () => ({ default: () => <p>vista cpv</p> }));
 vi.mock("../_components/calendario-view", () => ({ default: () => <p>vista calendario</p> }));
 vi.mock("../_components/geografia-view", () => ({ default: () => <p>vista geografía</p> }));
-vi.mock("../_components/organos-view", () => ({ default: () => <p>vista órganos</p> }));
 
 import { SPACE_VIEWS } from "@/lib/space-views";
 import MercadoPage from "../page";

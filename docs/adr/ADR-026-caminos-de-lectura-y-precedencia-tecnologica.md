@@ -509,6 +509,28 @@ otra, menor, en su cuenta.
 - **Efecto:** quien sigue a un órgano catalán ve más licitaciones y recibe avisos de
   sus publicaciones, que antes no le llegaban.
 
+## Addendum 2026-12-31 — Renovaciones usa ese mismo universo
+
+`CON_FECHA_FIN_SQL`, el filtro del listado de Renovaciones, sus totales, la agenda y sus
+avisos, exigía `technology_observed`: ningún contrato de la PSCP salía, tuviera o no
+fecha de fin. Era el resto del filtro que el addendum anterior quitó a órganos y cuentas.
+
+- Pasa a `universo_organos_sql`. `AGR` queda fuera también aquí: son listas de
+  contratos menores, sin licitación detrás que vaya a repetirse, y sus 1.878 contratos
+  con fecha de fin por venir serían más del doble que los otros 789 de la PSCP.
+- Entra también lo demás que enseña el listado (RSS de Galicia y Euskadi, empresas
+  vigiladas con etiqueta): hoy, un contrato.
+- **Efecto:** a un año, de 6.720 a 7.155 contratos. Con la fecha que añade
+  `relectura-pscp` entrarán unos 1.900 más.
+- **Avisos:** los de segmento van agrupados, uno por regla cada siete días como mucho,
+  y los de una empresa vigilada van en un correo por persona. Ese correo cuenta lo que
+  cruza los 90 días y las adjudicaciones recién vistas, y la relectura hace pasar por
+  recién vistas las que reciben su lote por primera vez. Lo demás que ya estaba dentro
+  de los 90 días entra sin avisar.
+- **Coste:** el predicado repite la exclusión de `AGR` como rangos de `estado` para
+  entrar por `idx_estado`. La consulta de un año tarda 585 ms en producción (711 antes);
+  sin los rangos, 892.
+
 ## Addendum 2026-12-31 — Un aviso TED casa también por su valor estimado
 
 Medido ese día: de las 331 convocatorias TED abiertas, 42 no enseñaban ningún pliego y
@@ -534,9 +556,10 @@ ninguna de las 8 malas.
 **No es definitiva.** Es la referencia más débil: cada pasada vuelve a mirar los avisos
 abiertos emparejados así, y si llega una fila con su `idEvl`, BT-04 o BT-22, esa pasa a
 ser la canónica. Si la pareja deja de cumplir las pruebas (se anula, o cambia de plazo)
-con el aviso aún en plazo, la marca se retira y el aviso vuelve a verse. Las rectificaciones de un mismo
-procedimiento siguen a la pareja por valor de la última versión, nunca a la de una
-anterior. Tampoco levanta el rechazo de ese mismo par ni toca lo que decidió una persona.
+con el aviso aún en plazo, la marca se retira y el aviso vuelve a verse. Las
+rectificaciones de un mismo procedimiento siguen a la pareja por valor de la última
+versión, nunca a la de una anterior. Tampoco levanta el rechazo de ese mismo par ni toca
+lo que decidió una persona.
 
 Implementación: `services.dedupe._gemela_por_valor` y
 `db.repositories.dedupe.CLAVE_POR_VALOR`.

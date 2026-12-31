@@ -298,12 +298,12 @@ def _calcular_cartera(months: int, segmento: Segmento = SIN_SEGMENTO) -> Renovac
 
 
 RENOVACIONES = Precalculo(
-    "cm_renovaciones",
+    "cm_renovaciones_v2",
     TypeAdapter(RenovacionesResult),
     lambda: _calcular_listado(FiltrosRenovaciones()),
 )
 CARTERA = Precalculo(
-    "cm_renovaciones_cartera",
+    "cm_renovaciones_cartera_v2",
     TypeAdapter(RenovacionesResumenResult),
     lambda: _calcular_cartera(FiltrosRenovaciones.months),
 )

@@ -182,12 +182,16 @@ def _destinatarios(row: OpenWithAwardRow) -> list[int]:
     La alerta se teclea por ``user_id`` (v162), así que el correo ya no hace
     falta para escribirla; sigue decidiendo *a quién*: una cuenta sin correo
     es una cuenta anonimizada por GDPR, y avisarla sería escribir a nadie.
+    Un responsable que salió del equipo o tiene la cuenta de baja cuenta como si
+    no lo hubiera.
     """
+    repo = OrganizationRepository()
+    organization_id = int(row["organization_id"])
+    dentro = {uid for org, uid in repo.membresias_con_cuenta_activa() if org == organization_id}
+    miembros = repo.list_members(organization_id)
+    equipo = [int(m["user_id"]) for m in miembros if m["user_id"] in dentro and m.get("email")]
     responsable = row.get("responsible_user_id")
-    if responsable is not None and row.get("responsible_email"):
-        return [int(responsable)]
-    miembros = OrganizationRepository().list_members(int(row["organization_id"]))
-    return [int(m["user_id"]) for m in miembros if m.get("status") == "active" and m.get("email")]
+    return [responsable] if responsable in equipo else equipo
 
 
 def build_notification(row: OpenWithAwardRow) -> tuple[str, str]:

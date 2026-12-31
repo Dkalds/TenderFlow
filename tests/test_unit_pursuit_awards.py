@@ -82,6 +82,17 @@ def test_el_aviso_no_inventa_adjudicatario_ni_importe() -> None:
     assert " por " not in body
 
 
+def _equipo_de_7(miembros: list[dict[str, Any]]) -> Any:
+    """Los miembros de la organización 7; con la cuenta y la membresía en regla, los ``active``."""
+    return patch.multiple(
+        mod.OrganizationRepository,
+        list_members=lambda _self, _org: miembros,
+        membresias_con_cuenta_activa=lambda _self: [
+            (7, m["user_id"]) for m in miembros if m["status"] == "active"
+        ],
+    )
+
+
 def test_sin_responsable_avisa_a_todo_el_equipo_activo() -> None:
     miembros = [
         {"user_id": 1, "email": "a@example.com", "status": "active"},
@@ -89,7 +100,7 @@ def test_sin_responsable_avisa_a_todo_el_equipo_activo() -> None:
         {"user_id": 3, "email": None, "status": "active"},
     ]
     oportunidad = {"organization_id": 7, "responsible_user_id": None, "responsible_email": None}
-    with patch.object(mod.OrganizationRepository, "list_members", return_value=miembros):
+    with _equipo_de_7(miembros):
         assert mod._destinatarios(oportunidad) == [1]
 
 
@@ -113,8 +124,10 @@ def test_emite_un_evento_por_oportunidad_con_el_responsable_de_seguidor(
         "importe_total": 120000.0,
     }
     filas = [fila, {**fila, "pursuit_id": 12, "licitacion_id": "LIC-2"}]
+    equipo = [{"user_id": uid, "status": "active", "email": f"{uid}@example.com"} for uid in (3, 4)]
     with (
         patch.object(mod.PursuitRepository, "open_with_award_rows", return_value=filas),
+        _equipo_de_7(equipo),
         patch.object(mod, "append_domain_event", side_effect=escrituras) as append,
     ):
         assert mod.notify_detected_awards() == emitidos

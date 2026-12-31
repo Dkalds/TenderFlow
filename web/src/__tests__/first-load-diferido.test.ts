@@ -59,7 +59,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
     ],
     ["/resumen", () => import("@/app/(dashboard)/resumen/_components/resumen-view"), [...TABLA, "recharts"]],
     ["/competencia", () => import("@/app/(dashboard)/competencia/_components/competidores-view"), ["recharts"]],
-    ["/mercado (órganos)", () => import("@/app/(dashboard)/mercado/_components/organos-view"), ["recharts"]],
+    ["/organos (reparto)", () => import("@/app/(dashboard)/organos/_components/reparto"), ["recharts"]],
     ["/investigador", () => import("@/app/(dashboard)/investigador/page"), [SELECT]],
     [
       "/oportunidades/[id]",
@@ -70,6 +70,7 @@ describe("First Load del dashboard: lo que se carga al usarse", { timeout: 60_00
     ["/radar", () => import("@/app/(dashboard)/radar/_components/radar-view"), BANDEJAS],
     ["/mi-watchlist", () => import("@/app/(dashboard)/mi-watchlist/page"), [EDITOR_ETIQUETAS, SHEET, DIALOG]],
     ["/equipo", () => import("@/app/(dashboard)/equipo/page"), FORMULARIOS],
+    ["/direccion", () => import("@/app/(dashboard)/direccion/page"), [...MENUS, SELECT, DIALOG]],
   ])("%s no carga lo que difiere", async (_pantalla, cargar, diferidos) => {
     await cargar();
     expect(diferidos.filter((modulo) => cargados.has(modulo))).toEqual([]);

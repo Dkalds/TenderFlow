@@ -562,11 +562,9 @@ export const pursuitKeys = {
 };
 
 /**
- * Cuentas objetivo de la organización (F1.5). `deOrgano` es la pregunta del
- * botón «Seguir» del panel de órgano de Mercado —¿este órgano ya es de una
- * cuenta?—, que contesta el servidor porque es quien pliega el nombre. `all` es
- * prefijo de todas: seguir desde Mercado refresca la lista, el resumen y la
- * ficha de /cuentas, y cualquier cambio en /cuentas refresca el botón.
+ * Cuentas objetivo de la organización (F1.5): los órganos que sigue. `all` es
+ * prefijo de todas, así que seguir o dejar de seguir desde cualquier pantalla
+ * refresca la lista, el resumen y la ficha.
  *
  * `buscarOrganos` lleva el término: cada tecla es otra respuesta, y con la
  * misma clave el buscador enseñaría los candidatos del término anterior.
@@ -575,13 +573,9 @@ export const cuentaKeys = {
   all: ["cuentas"] as const,
   lista: (organizationId: OrganizacionDeClave) => ["cuentas", "lista", organizationId] as const,
   resumen: (organizationId: OrganizacionDeClave) => ["cuentas", "resumen", organizationId] as const,
-  ficha: (organizationId: OrganizacionDeClave, cuentaId: number) =>
-    ["cuentas", "ficha", organizationId, cuentaId] as const,
   /** La ficha de `/organos/ficha`: lleva la cuenta dentro, y por eso cambia con ellas. */
   fichaOrgano: (organizationId: OrganizacionDeClave, cual: { organo: string } | { cuentaId: number }) =>
     ["cuentas", "ficha-organo", organizationId, cual] as const,
-  deOrgano: (organizationId: OrganizacionDeClave, organo: string) =>
-    ["cuentas", "de-organo", organizationId, organo] as const,
   buscarOrganos: (organizationId: OrganizacionDeClave, termino: string) =>
     ["cuentas", "buscar-organos", organizationId, termino] as const,
 };

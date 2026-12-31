@@ -4,14 +4,10 @@ import { render, screen } from "@testing-library/react";
 import { CalendarioDowChart, CalendarioMonthlyChart } from "@/components/charts/calendario-charts";
 import { CalidadCompletenessChart } from "@/components/charts/calidad-datos-charts";
 import { CompetidoresMapaChart, type PuntoMapaCompetidor } from "@/components/charts/competitors-charts";
-import {
-  OrganosAdjudicatariosChart,
-  OrganosEstacionalidadChart,
-  OrganosMapaChart,
-  type PuntoMapaOrgano,
-} from "@/components/charts/organos-charts";
+import { OrganosMapaChart, type PuntoMapaOrgano } from "@/components/charts/organos-charts";
 import { TecnologiasEvolutionChart } from "@/components/charts/tecnologias-charts";
 import { WaterfallChart } from "@/components/charts/waterfall-chart";
+import { SERIE_PRINCIPAL, SERIE_RESTO } from "@/lib/chart-colors";
 
 // jsdom no mide: sin un tamaño fijo Recharts no dibuja nada.
 vi.mock("recharts", async (importOriginal) => ({
@@ -37,10 +33,14 @@ const mapaCompetidores = (lente: "precio" | "clientes", [x, y]: Medianas, puntos
   <CompetidoresMapaChart puntos={puntos} lente={lente} medianaX={x} medianaY={y} onEmpresaClick={nada} />
 );
 
-function organo(nombre: string, count: number, importe: number, seleccionado = false): PuntoMapaOrgano {
-  return { organo: nombre, count, importe, medio: importe / count, etiqueta: seleccionado ? nombre : "", seleccionado };
+function organo(nombre: string, count: number, over: Partial<PuntoMapaOrgano> = {}): PuntoMapaOrgano {
+  return { organo: nombre, count, importe: 61_400_000, etiqueta: "", seguido: false, seleccionado: false, ...over };
 }
-const ORGANOS = [organo("Servicio Andaluz de Salud", 148, 61_400_000, true), organo("Consorci Sanitari", 2, 0)];
+const ORGANOS = [
+  organo("Servicio Andaluz de Salud", 148, { seleccionado: true, etiqueta: "SAS" }),
+  organo("Aena", 90, { seguido: true }),
+  organo("Consorci Sanitari", 2),
+];
 const mapaOrganos = ([x, y]: Medianas) => (
   <OrganosMapaChart puntos={ORGANOS} medianaCount={x} medianaImporte={y} onOrganoClick={nada} />
 );
@@ -57,10 +57,8 @@ const GRAFICOS: Record<string, ReactElement> = {
   "competidores por clientes": mapaCompetidores("clientes", [3, 50]),
   "un competidor solo, sin medianas": mapaCompetidores("precio", [null, null], [competidor("A")]),
   "competidores sin puntos": mapaCompetidores("precio", [null, null], []),
-  "mapa de órganos con medianas y cuadrantes": mapaOrganos([96, 61_400_000]),
+  "mapa de órganos con medianas": mapaOrganos([96, 61_400_000]),
   "mapa de órganos sin medianas": mapaOrganos([null, null]),
-  adjudicatarios: <OrganosAdjudicatariosChart data={[{ nombre: "Indra", count: 12, importe: 18_200_000 }]} />,
-  estacionalidad: <OrganosEstacionalidadChart data={[{ mes_numero: 11, count: 12 }]} height={150} />,
 };
 
 it.each(Object.entries(GRAFICOS))("%s: se pinta sin caer en su frontera de error", (_nombre, grafico) => {
@@ -68,15 +66,10 @@ it.each(Object.entries(GRAFICOS))("%s: se pinta sin caer en su frontera de error
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it("la estacionalidad pinta la media sin redondear, y el entero si la API aún no la trae", () => {
-  const eje = (data: Parameters<typeof OrganosEstacionalidadChart>[0]["data"]) => {
-    const { container, unmount } = render(<OrganosEstacionalidadChart data={data} />);
-    const rotulos = [...container.querySelectorAll(".recharts-yAxis-tick-labels text")].map((t) => t.textContent);
-    unmount();
-    return rotulos.at(-1);
-  };
-  expect(eje([{ mes_numero: 11, count: 0, media: 0.6 }])).toBe("0,6");
-  expect(eje([{ mes_numero: 11, count: 12 }])).toBe("12");
+it("en el mapa de órganos, los seguidos tapan al resto y el elegido a todos", () => {
+  const { container } = render(mapaOrganos([90, 61_400_000]));
+  const colores = [...container.querySelectorAll(".recharts-scatter-symbol path")].map((p) => p.getAttribute("fill"));
+  expect(colores).toEqual([SERIE_RESTO, SERIE_PRINCIPAL, "hsl(var(--foreground))"]);
 });
 
 describe("TecnologiasEvolutionChart", () => {

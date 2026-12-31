@@ -10,6 +10,7 @@ import pytest
 
 from db.events import append_domain_event, count_pending_events
 from db.notifications import contar_alertas_sin_leer
+from db.repositories.organizations import OrganizationRepository
 from scheduler.jobs.event_dispatch import dispatch_pending
 from services.notifications import modo_email_de
 from tests.usuarios import crear_usuario_con_organizacion
@@ -35,6 +36,10 @@ def _con_preferencia(email: str, event_type: str, modo: str) -> tuple[int, int]:
 
 
 def _evento(tipo: str, *, org_id: int, actor: int, **payload: object) -> None:
+    """Los destinatarios entran antes en el equipo: a quien no está no se le avisa."""
+    responsable = payload.get("responsible_user_id")
+    for user_id in {*payload.get("destinatarios", ()), responsable} - {actor, None}:
+        OrganizationRepository().add_membership(org_id, user_id, "member")
     append_domain_event(
         tipo,
         1,
