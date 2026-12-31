@@ -4,7 +4,7 @@ Junta tres piezas que ya existían y las cuenta juntas: el universo del Radar (l
 abierto, en plazo y dentro del ámbito de la organización), la ficha de cada
 pliego y el contraste del go/no-go (:func:`services.go_no_go.evaluate`). No juzga
 por su cuenta: un concurso «frena» solo si ese contraste dice «no cumple», o si
-no puede contestar porque la organización no ha declarado el dato que lo decide.
+no puede contestar porque la organización no ha declarado nada de esa familia.
 
 «¿Y si tuvieras…?» sale de lo mismo: las acreditaciones que se proponen son las
 que piden los pliegos que hoy frenan, y cuántos abriría cada una se sabe
@@ -408,7 +408,7 @@ def construir_alcance(
         faltan[lic] = []
         for i, item in enumerate(suyos):
             con = cubren.get(lic, {}).get(i)
-            # Un «desconocido» que ninguna declaración resolvería se mira a mano.
+            # Un «desconocido» de una familia que ya se ha declarado se mira a mano.
             if item.veredicto == "no_cumple" or con is not None:
                 faltan[lic].append(
                     FaltaAlcance(requisito=item.requisito, motivo=item.motivo, con=con or [])

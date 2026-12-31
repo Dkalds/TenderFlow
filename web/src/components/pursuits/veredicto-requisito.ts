@@ -38,9 +38,10 @@ export function motivoDeItem(item: ChecklistItem): string {
 }
 
 /**
- * Sin dato de la organización no se puede contrastar: lo que falta está de
- * nuestro lado de la mesa, y el sitio de rellenarlo es el perfil de capacidad.
+ * Sin dato de la organización, o con uno a medias, no se puede contrastar: lo que
+ * falta está de nuestro lado de la mesa, y el sitio de rellenarlo es el perfil de
+ * capacidad.
  */
 export function faltaDatoPropio(item: ChecklistItem): boolean {
-  return veredictoDeItem(item) === "desconocido" && !item.dato_organizacion;
+  return veredictoDeItem(item) === "desconocido" && (!item.dato_organizacion || item.falta_declarar);
 }

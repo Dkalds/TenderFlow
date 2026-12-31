@@ -62,6 +62,8 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.normas import (
+    ENS,
+    Norma,
     basta_una,
     categoria_en_duda,
     misma_norma,
@@ -163,6 +165,8 @@ class ChecklistItem(BaseModel):
     evidencia: list[EvidenceRef] = Field(default_factory=list)
     #: Qué dato del perfil se usó, o ``None`` si no había ninguno que usar.
     dato_organizacion: str | None = None
+    #: Al dato que se usó le falta algo que solo puede completar la organización.
+    falta_declarar: bool = False
     #: De dónde sale el requisito. Con ``placsp`` la evidencia es la
     #: publicación oficial (``GoNoGoChecklist.condiciones_actualizadas``), no
     #: una cita del pliego, y ``evidencia`` va vacía.
@@ -529,6 +533,7 @@ def _certificacion_que_encaja(
             for cert in del_ambito
             if misma_norma(cert.nombre, requisito.name)
             or (
+                # Solo si está vigente: caducado, taparía al que cubre una parte.
                 (cert.vigente_hasta or date.max) >= acredita
                 and categoria_en_duda(requisito.name, [cert.nombre])
             )
@@ -581,9 +586,12 @@ def _evaluar_certificaciones(
         normas = normas_de(requisito.name)
         vigentes = [c for c in del_ambito if (c.vigente_hasta or date.max) >= acredita]
         faltan = sin_acreditar(requisito.name, [c.nombre for c in vigentes])
-        # Si entre las vigentes está todo, la que caduca antes no las tapa.
+        # Un ENS que no dice su categoría no acredita la que se pide ni la descarta.
+        en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
+        # Si entre las vigentes está todo, o solo falta aclararlo, la que caduca antes no
+        # las tapa.
         encaje = _certificacion_que_encaja(
-            requisito, vigentes if normas and not faltan else del_ambito, acredita
+            requisito, vigentes if normas and (not faltan or en_duda) else del_ambito, acredita
         )
         if encaje is None and not tecnicas:
             return item(
@@ -641,18 +649,19 @@ def _evaluar_certificaciones(
                 ),
                 dato_organizacion=encaje.nombre,
             )
-        # «ISO 9001 y 14001»: con la mitad no se cumple. Un ENS que no dice su categoría
-        # no acredita la que se pide ni la descarta: se mira a mano.
-        en_duda = categoria_en_duda(requisito.name, [c.nombre for c in vigentes])
+        # «ISO 9001 y 14001»: con la mitad no se cumple.
         if faltan and (len(normas) > 1 or en_duda):
             dudoso = en_duda or basta_una(requisito.name) is None
+            sin_categoria = en_duda and any(Norma(ENS) in normas_de(c.nombre) for c in vigentes)
             return item(
                 veredicto="desconocido" if dudoso else "no_cumple",
                 motivo=(
                     f"La organización declara «{encaje.nombre}», y no consta que acredite "
                     f"{' ni '.join(map(str, faltan))}."
+                    f"{' Falta la categoría del ENS declarado.' if sin_categoria else ''}"
                 ),
                 dato_organizacion=encaje.nombre,
+                falta_declarar=sin_categoria,
             )
         vigencia = (
             "sin fecha de caducidad declarada"
