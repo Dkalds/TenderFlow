@@ -15,7 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
-import { idDeLoPegado, useDiagnosticoExpediente } from "../../_hooks/use-diagnostico-expediente";
+import { useDiagnosticoExpediente } from "../../_hooks/use-diagnostico-expediente";
+import { idDeLoPegado } from "../../_lib/expediente-pegado";
 import { ResultadoDiagnostico } from "./diagnostico-expediente-resultado";
 
 export function DiagnosticoExpedienteCard() {

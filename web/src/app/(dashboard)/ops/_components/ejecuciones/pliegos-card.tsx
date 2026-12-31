@@ -108,8 +108,9 @@ function SinFicha({ resumen }: { resumen: PliegosResumen }) {
       ) : (
         <>
           <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
-            Los que antes cierran, primero. Se leen solos, por tandas diarias; si uno corre prisa, adelántalo. Cada
-            lectura tarda unos minutos y gasta como mucho unos 0,03 $ de tu cupo diario de IA.
+            Los que antes cierran, primero. Se leen solos, por tandas diarias, salvo los que fallaron tres veces o por
+            sus documentos: esos esperan a que cambie algún documento o a que los pidas tú. Cada lectura tarda unos
+            minutos y gasta unos 0,03 $ de tu cupo diario de IA.
           </p>
           <ul
             aria-label="Expedientes en plazo con texto y sin ficha"

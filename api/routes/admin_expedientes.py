@@ -27,11 +27,10 @@ from db.repositories.diagnostico_expediente import (
     GrupoDocumentos,
     MarcaDuplicado,
 )
-from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.tender_fact_sheets import EstadoFicha, TenderFactSheetsRepository
+from services.aviso_no_recibido import id_vigente_de
 from services.motivos_ficha import motivo_de_ficha
 from shared.identity import Principal
-from shared.public_ref import decodificar_ref
 
 router = APIRouter(prefix="/admin/expedientes", tags=["admin"])
 
@@ -182,11 +181,8 @@ def _error(fallo: Fallo) -> ErrorDeIngesta:
 
 
 def _localizar(pedido: str) -> CabeceraExpediente | None:
-    """Por su identificador, el que tuvo antes de una re-key o la referencia de su ficha pública."""
-    for candidato in (pedido, decodificar_ref(pedido)):
-        if candidato and (resuelto := resolver_id_licitacion(candidato)) is not None:
-            return DiagnosticoExpedienteRepository().cabecera(resuelto.id_externo)
-    return None
+    vigente = id_vigente_de(pedido)
+    return DiagnosticoExpedienteRepository().cabecera(vigente) if vigente else None
 
 
 @router.get(

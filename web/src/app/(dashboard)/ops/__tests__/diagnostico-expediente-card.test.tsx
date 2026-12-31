@@ -4,7 +4,6 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import type { Schemas } from "@/lib/api-types";
 import { respuesta } from "@/test/respuesta-api";
 import { DiagnosticoExpedienteCard } from "../_components/calidad-datos/diagnostico-expediente-card";
-import { idDeLoPegado } from "../_hooks/use-diagnostico-expediente";
 import { montarOps, pedidas } from "./montar-ops";
 
 const LIMPIO: Schemas["DiagnosticoExpediente"] = {
@@ -38,16 +37,6 @@ function buscar(texto: string, contestar: unknown) {
 const bloque = (rotulo: string) => within(screen.getByText(rotulo, { selector: "dt" }).parentElement!);
 
 describe("Diagnóstico de un expediente", () => {
-  it.each([
-    ["  placsp:1:EXP/1 ", "placsp:1:EXP/1"],
-    ["https://app.test/detalle?lic=placsp%3A1%3AEXP%2F1", "placsp:1:EXP/1"],
-    ["https://app.test/competencia?vista=revision&ver=ted%3A2", "ted:2"],
-    ["https://app.test/licitaciones/madrid/soporte-sap/cGxhY3Nw", "cGxhY3Nw"],
-    ["https://app.test/licitaciones/madrid/soporte-sap/cGxhY3Nw/?utm=x", "cGxhY3Nw"],
-  ])("de «%s» saca el identificador", (pegado, id) => {
-    expect(idDeLoPegado(pegado)).toBe(id);
-  });
-
   it("no pide nada hasta buscar, y uno sano dice que no hay nada que mirar", async () => {
     const fetchMock = buscar("https://app.test/detalle?lic=placsp%3A1%3AEXP%2F1", LIMPIO);
 
