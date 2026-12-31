@@ -39,16 +39,25 @@ function CeldasFinales({ source }: { source: SourceFreshness }) {
   );
 }
 
+function estadoFuente(source: SourceFreshness) {
+  if (source.is_disabled) return { label: "Apagada", variant: "neutral" as const };
+  if (source.is_degraded) return { label: "Degradada", variant: "destructive" as const };
+  return { label: "Al día", variant: "success" as const };
+}
+
 function SourceRow({ source }: { source: SourceFreshness }) {
+  const state = estadoFuente(source);
   return (
     <tr className={cn("border-divider border-b last:border-0", source.is_degraded && "bg-destructive/5")}>
       <td className={cn(CELDA, "font-medium")}>{source.source}</td>
       <td className={CELDA}>
-        <Badge size="sm" variant={source.is_degraded ? "destructive" : "success"}>
-          {source.is_degraded ? "Degradada" : "Al día"}
+        <Badge size="sm" variant={state.variant}>
+          {state.label}
         </Badge>
       </td>
-      <td className={cn(CELDA, "tf-tnum font-semibold")}>{lagLabel(source.lag_hours ?? null)}</td>
+      <td className={cn(CELDA, "tf-tnum font-semibold")}>
+        {source.is_disabled ? EMPTY : lagLabel(source.lag_hours ?? null)}
+      </td>
       <td className={cn(CELDA, "tf-tnum")}>
         {source.detected_within_24h_pct == null ? EMPTY : formatPercent(source.detected_within_24h_pct)}
         <span className="text-tf-meta text-muted-foreground ml-1">({source.sample_size})</span>
@@ -87,7 +96,8 @@ function LoteRow({ source }: { source: SourceFreshness }) {
  * Los lotes de carga histórica (`bulk_YYYYMM`, `is_backfill`) van en una tabla
  * aparte: son la carga de un mes, no una fuente con frescura que vigilar, y la
  * API ya no los cuenta en `healthy_sources`/`total_sources`. Mezclados, un lote
- * fallido dejaba el aviso de degradación encendido para siempre.
+ * fallido dejaba el aviso de degradación encendido para siempre. Una fuente
+ * apagada a propósito (`is_disabled`) tampoco cuenta, pero sí sale en la tabla.
  */
 export function SourceFreshnessPanel() {
   const freshness = useSourceFreshness();
