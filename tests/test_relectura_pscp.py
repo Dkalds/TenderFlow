@@ -159,6 +159,40 @@ def test_los_lotes_de_un_expediente_llegan_todos_y_no_mueven_su_importe(releer: 
     assert (despues["licitacion"], despues["historial"]) == (antes["licitacion"], [])
 
 
+@pytest.mark.parametrize(
+    ("duradas", "esperado"),
+    [
+        (("2 anys", "2 anys"), (None, None, 2, "ANN")),
+        (("2 anys", "3 anys"), (None, None, None, None)),
+        # El mismo número en otra unidad no es la misma duración.
+        (("2 anys", "2 mesos"), (None, None, None, None)),
+        (("2 anys", None), (None, None, None, None)),
+        # Empiezan en días distintos y acaban el mismo: el fin sí lo dicen todos.
+        (
+            ("21/09/2023 a 20/12/2025", "24/10/2023 a 20/12/2025"),
+            (None, "2025-12-20", None, None),
+        ),
+    ],
+)
+def test_del_plazo_se_guarda_solo_lo_que_dicen_todos_los_lotes(
+    releer: Any, duradas: tuple[str | None, str | None], esperado: tuple[object, ...]
+) -> None:
+    filas = [
+        _lote(n, rid) | ({"durada_contracte": d} if d else {})
+        for n, rid, d in zip((1, 2), ("row-a", "row-z"), duradas, strict=True)
+    ]
+    # Lo que quedara guardado de antes tampoco sobrevive a una contradicción.
+    _ingerido(_lote(1, "row-a") | {"durada_contracte": "5 anys"})
+
+    for _ in range(2):
+        releer([filas[0], *_RELLENO, filas[1]])
+        assert _todo(
+            "SELECT fecha_inicio, fecha_fin, duracion_valor, duracion_unidad "
+            "FROM licitaciones WHERE id_externo = %s",
+            _ID,
+        ) == [esperado]
+
+
 def test_releer_un_expediente_trae_todos_sus_lotes() -> None:
     filas = [_lote(1, "row-a"), _lote(2, "row-z")]
     conector = PscpConnector(dataset_id="abcd-1234", session=_SesionConGuion(filas[::-1]))

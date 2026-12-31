@@ -714,6 +714,19 @@ def _campos_que_cambian(guardada: Mapping[str, object], lic: Licitacion) -> int:
     return sum(not values_equal(antes, getattr(lic, campo)) for campo, antes in guardada.items())
 
 
+#: Los datos del plazo que un expediente guarda una vez; la cifra no vale sin su unidad.
+_PLAZO = (("fecha_inicio",), ("fecha_fin",), ("duracion_valor", "duracion_unidad"))
+
+
+def _vaciar_plazo_discrepante(filas: Sequence[Licitacion]) -> None:
+    """Quita del plazo lo que no digan igual todas las filas de lote del expediente."""
+    for campos in _PLAZO:
+        if len({tuple(getattr(lic, c) for c in campos) for lic in filas}) > 1:
+            for lic in filas:
+                for campo in campos:
+                    setattr(lic, campo, None)
+
+
 class _LoteDeIngesta:
     """El lote pendiente de escribir de un run, con su dedupe por recencia.
 
@@ -839,6 +852,7 @@ class _LoteDeIngesta:
         """
         guardadas = campos_con_historial(self.segun_lote)
         for lic_id, opciones in self.segun_lote.items():
+            _vaciar_plazo_discrepante(opciones)
             if guardada := guardadas.get(lic_id):
                 self.lic_por_id[lic_id] = min(opciones, key=partial(_campos_que_cambian, guardada))
 

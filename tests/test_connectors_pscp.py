@@ -85,8 +85,8 @@ def test_pscp_parse_procedimiento_tramitacion_y_descripcion():
         ({"durada_contracte": "8 mesos 7 dies"}, (None, None, None, None)),
         ({"durada_contracte": "31/12/2027 a 01/01/2027"}, (None, None, None, None)),
         ({"durada_contracte": "Segons plec"}, (None, None, None, None)),
-        # La de un lote no es la del expediente.
-        ({"durada_contracte": "2 anys", "numero_lot": "1"}, (None, None, None, None)),
+        # La de un lote: si vale para el expediente lo decide el lote de escritura.
+        ({"durada_contracte": "2 anys", "numero_lot": "1"}, (2, "ANN", None, None)),
     ],
 )
 def test_pscp_parse_duracion(campos, esperado):
