@@ -48,4 +48,6 @@ export const organizationKeys = {
   nifs: (organizationId: OrganizacionDeClave) => ["organization-members", organizationId, "nifs"] as const,
   capabilities: (organizationId: OrganizacionDeClave) =>
     ["organization-members", organizationId, "capabilities"] as const,
+  /** A cuántos concursos abiertos llega la empresa (`GET /organizations/{id}/alcance`). */
+  alcance: (organizationId: OrganizacionDeClave) => ["organizations", "alcance", organizationId] as const,
 };

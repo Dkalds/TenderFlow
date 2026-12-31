@@ -2,15 +2,15 @@
 
 /**
  * Biblioteca de documentos de la organización (CU-45): certificados, currículos y
- * memorias que se repiten en cada oferta. Va junto al perfil de capacidad porque
- * es su otra mitad: allí se declara qué se puede acreditar, aquí está el papel.
+ * memorias que se repiten en cada oferta. Los papeles de Empresa declaran qué se
+ * puede acreditar; aquí está el fichero.
  *
  * Desde aquí se guardan; se usan en la oportunidad, donde «Añadir de la
  * biblioteca» copia el documento entre sus adjuntos.
  */
 
 import * as React from "react";
-import { Aviso, Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Aviso, PanelEmpty, PanelError, PanelLoading } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBiblioteca, useSubirDocumento } from "@/hooks/use-biblioteca";
@@ -28,13 +28,12 @@ import { FormularioDocumento, type EnvioDocumento } from "./biblioteca-formulari
 
 const TODOS = "todos";
 
-export function BibliotecaCard({ organizationId }: { organizationId: number }) {
+export function Biblioteca({ organizationId }: { organizationId: number }) {
   const politica = usePoliticaAdjuntos();
   const biblioteca = useBiblioteca(organizationId);
   const subir = useSubirDocumento(organizationId);
   const puedeEscribir = usePuedeEscribir();
   const [subiendo, setSubiendo] = React.useState(false);
-  const idTitulo = React.useId();
 
   const almacen = politica.data?.almacen_disponible ?? false;
   const documentos = biblioteca.data ?? [];
@@ -53,79 +52,62 @@ export function BibliotecaCard({ organizationId }: { organizationId: number }) {
   };
 
   return (
-    // Enfocable como `PanelAnclado`, que no lleva acciones en el título.
-    <Panel id="biblioteca" tabIndex={-1}>
-      <section aria-labelledby={idTitulo}>
-        <PanelTitle
-          id={idTitulo}
-          title="Biblioteca de documentos"
-          actions={
-            puedeEscribir && almacen && !subiendo ? (
-              <Button type="button" size="sm" variant="outline" onClick={() => setSubiendo(true)}>
-                Subir documento
-              </Button>
-            ) : undefined
+    <div className="space-y-4">
+      {politica.data && !almacen && (
+        <Aviso tone="warning" title="Este entorno no guarda documentos">
+          No tiene almacén de documentos configurado, así que no se pueden subir ni descargar. Lo configura quien
+          administra la instalación.
+        </Aviso>
+      )}
+      {politica.error && (
+        <PanelError
+          variant="inline"
+          title="No se pudo saber si este entorno admite documentos"
+          error={politica.error}
+          onRetry={() => void politica.refetch()}
+        />
+      )}
+      {subiendo && politica.data ? (
+        <FormularioDocumento
+          organizationId={organizationId}
+          politica={politica.data}
+          guardando={subir.isPending}
+          onCancelar={() => setSubiendo(false)}
+          onGuardar={guardar}
+        />
+      ) : puedeEscribir && almacen ? (
+        <Button type="button" onClick={() => setSubiendo(true)}>
+          Subir documento
+        </Button>
+      ) : null}
+      {biblioteca.isPending ? (
+        <PanelLoading height={96} />
+      ) : biblioteca.error ? (
+        <PanelError
+          variant="inline"
+          title="No se pudo cargar la biblioteca"
+          error={biblioteca.error}
+          onRetry={() => void biblioteca.refetch()}
+        />
+      ) : documentos.length === 0 ? (
+        <PanelEmpty
+          size="sm"
+          title="La biblioteca está vacía"
+          hint={
+            puedeEscribir
+              ? "Sube el primer certificado o currículum y lo tendrás a mano en la próxima oferta."
+              : "Cuando alguien del equipo suba un documento, podrás verlo y descargarlo aquí."
           }
         />
-        <p className="text-tf-meta text-muted-foreground mb-3">
-          Los certificados, currículos y memorias que se repiten en cada oferta. En una oportunidad se añaden desde sus
-          adjuntos. Solo los ve tu organización.
-        </p>
-
-        <div className="space-y-3">
-          {politica.data && !almacen && (
-            <Aviso tone="warning" title="Este entorno no guarda documentos">
-              No tiene almacén de documentos configurado, así que no se pueden subir ni descargar. Lo configura quien
-              administra la instalación.
-            </Aviso>
-          )}
-          {politica.error && (
-            <PanelError
-              variant="inline"
-              title="No se pudo saber si este entorno admite documentos"
-              error={politica.error}
-              onRetry={() => void politica.refetch()}
-            />
-          )}
-          {subiendo && politica.data && (
-            <FormularioDocumento
-              organizationId={organizationId}
-              politica={politica.data}
-              guardando={subir.isPending}
-              onCancelar={() => setSubiendo(false)}
-              onGuardar={guardar}
-            />
-          )}
-          {biblioteca.isPending ? (
-            <PanelLoading height={96} />
-          ) : biblioteca.error ? (
-            <PanelError
-              variant="inline"
-              title="No se pudo cargar la biblioteca"
-              error={biblioteca.error}
-              onRetry={() => void biblioteca.refetch()}
-            />
-          ) : documentos.length === 0 ? (
-            <PanelEmpty
-              size="sm"
-              title="La biblioteca está vacía"
-              hint={
-                puedeEscribir
-                  ? "Sube el primer certificado o currículum y lo tendrás a mano en la próxima oferta."
-                  : "Cuando alguien del equipo suba un documento, podrás verlo y descargarlo aquí."
-              }
-            />
-          ) : (
-            <Documentos
-              organizationId={organizationId}
-              documentos={documentos}
-              puedeEscribir={puedeEscribir}
-              hayAlmacen={almacen}
-            />
-          )}
-        </div>
-      </section>
-    </Panel>
+      ) : (
+        <Documentos
+          organizationId={organizationId}
+          documentos={documentos}
+          puedeEscribir={puedeEscribir}
+          hayAlmacen={almacen}
+        />
+      )}
+    </div>
   );
 }
 
@@ -146,7 +128,7 @@ function Documentos({
     <>
       <AvisoCaducidad documentos={documentos} />
       <Select value={tipo} onValueChange={(valor) => setTipo(valor as typeof tipo)}>
-        <SelectTrigger aria-label="Filtrar por tipo" className="text-tf-meta h-8 w-full sm:w-52">
+        <SelectTrigger aria-label="Filtrar por tipo" className="w-full sm:w-52">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

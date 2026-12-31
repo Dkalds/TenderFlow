@@ -41,7 +41,8 @@ test("los primeros pasos llevan a crear la organización, la alerta y la primera
   await pasos.getByRole("link", { name: new RegExp(ORGANIZACION) }).click();
   await page.waitForURL((url) => url.pathname === "/equipo" && url.searchParams.get("tab") === "organizacion");
   await expect(page.getByRole("tab", { name: "Empresa" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("group", { name: ORGANIZACION })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^¿Con qué empresa te presentas\?/ })).toBeVisible();
+  await expect(page.getByLabel("Nombre de la organización")).toBeVisible();
 
   // ── Sin oportunidades, su paso lleva a buscar licitaciones ───────────────
   // El seed no tiene maestro de empresas. La vía manual permite comprobar

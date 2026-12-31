@@ -17,26 +17,22 @@ import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Button } from "@/components/ui/button";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatCurrency } from "@/lib/utils";
-import type { Referencia } from "./organizacion-capacidad-filas";
+import type { Referencia } from "./capacidad-filas";
 
-export function OrganizacionReferenciasSugeridas({
+export function ReferenciasSugeridas({
   sugeridas,
   declaradas,
-  editable,
   onAnadir,
 }: {
   sugeridas: Referencia[];
   /** Las del borrador: lo que ya se añadió deja de proponerse sin esperar al guardado. */
   declaradas: Referencia[];
-  editable: boolean;
   onAnadir: (referencias: Referencia[]) => void;
 }) {
   const ya = new Set(declaradas.map((r) => r.expediente_id).filter(Boolean));
   const pendientes = sugeridas.filter((r) => !r.expediente_id || !ya.has(r.expediente_id));
   if (pendientes.length === 0) return null;
   return (
-    // Un filete y no una caja: dentro del panel, una caja con borde sería una
-    // tarjeta anidada; el resto de la tarjeta se separa así.
     <div className="border-divider space-y-2 border-t pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-tf-body font-medium">
@@ -44,7 +40,7 @@ export function OrganizacionReferenciasSugeridas({
             ? "Un contrato ganado en los últimos tres años"
             : `${pendientes.length} contratos ganados en los últimos tres años`}
         </p>
-        {editable && pendientes.length > 1 && (
+        {pendientes.length > 1 && (
           <Button type="button" size="sm" variant="outline" onClick={() => onAnadir(pendientes)}>
             Añadir todos
           </Button>
@@ -78,18 +74,16 @@ export function OrganizacionReferenciasSugeridas({
             {referencia.importe_eur != null && (
               <span className="tf-tnum text-tf-body font-semibold">{formatCurrency(referencia.importe_eur)}</span>
             )}
-            {editable && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={`Añadir ${referencia.organo} (${referencia.anio}) a las referencias`}
-                onClick={() => onAnadir([referencia])}
-              >
-                <Plus aria-hidden="true" />
-                Añadir
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={`Añadir ${referencia.organo} (${referencia.anio}) a las referencias`}
+              onClick={() => onAnadir([referencia])}
+            >
+              <Plus aria-hidden="true" />
+              Añadir
+            </Button>
           </li>
         ))}
       </ul>

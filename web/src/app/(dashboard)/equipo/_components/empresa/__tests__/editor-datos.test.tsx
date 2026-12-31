@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
 import { cuerpos, respuesta, servir } from "@/test/respuesta-api";
-import { DatosLicitadorCard } from "../datos-licitador-card";
+import { EditorDatos } from "../editor-datos";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -18,13 +18,15 @@ function pintar({ canManage = true, estado = 200 } = {}) {
   const fetchMock = servir((url) =>
     url.endsWith("/organizations/7/settings") ? respuesta(estado, AJUSTES) : respuesta(404, {}),
   );
-  render(<DatosLicitadorCard organizationId={7} canManage={canManage} />, { wrapper: conProveedores() });
+  render(<EditorDatos organizationId={7} canManage={canManage} onGuardado={vi.fn()} />, {
+    wrapper: conProveedores(),
+  });
   return () => cuerpos(fetchMock, "PUT");
 }
 
 const guardar = () => screen.getByRole("button", { name: "Guardar datos" });
 
-describe("DatosLicitadorCard", () => {
+describe("EditorDatos", () => {
   it("enseña lo guardado y guarda el conjunto entero, sin pedir el DNI", async () => {
     const puts = pintar();
     expect(await screen.findByLabelText("Domicilio")).toHaveValue("Calle Mayor, 1");

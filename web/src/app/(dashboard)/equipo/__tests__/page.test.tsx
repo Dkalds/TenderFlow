@@ -24,9 +24,8 @@ vi.mock("../_components/personas/personas-view", () => ({
     </button>
   ),
 }));
-vi.mock("../_components/organizacion-tab", () => ({
-  OrganizacionTab: () => <p>perfil de capacidad</p>,
-}));
+vi.mock("../_components/empresa/empresa-view", () => ({ EmpresaView: () => <p>a qué concursos llegas</p> }));
+vi.mock("../_components/organizacion-tab", () => ({ OrganizacionTab: () => <p>cómo decidís</p> }));
 vi.mock("../../ops/_components/webhooks-view", () => ({
   WebhooksEquipoView: () => <p>webhooks del equipo</p>,
 }));
@@ -67,16 +66,17 @@ describe("EquipoPage — enlace a una pestaña", () => {
     render(<EquipoPage />);
 
     expect(abierta()).toBe("Empresa");
-    expect(await screen.findByText("perfil de capacidad")).toBeInTheDocument();
+    expect(await screen.findByText("a qué concursos llegas")).toBeInTheDocument();
   });
 
   it.each(["pesos", "tareas", "probabilidades", "informe"])(
     "un enlace antiguo a `?tab=organizacion#%s` abre Método, que es donde está ahora",
-    (panel) => {
+    async (panel) => {
       fijarRol("member");
       irA(`/equipo?tab=organizacion#${panel}`);
       render(<EquipoPage />);
       expect(abierta()).toBe("Método");
+      expect(await screen.findByText("cómo decidís")).toBeInTheDocument();
     },
   );
 

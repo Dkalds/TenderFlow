@@ -1,24 +1,17 @@
 "use client";
 
 /**
- * Editores de fila del perfil de capacidad (S2.2).
- *
- * Viven aparte de `organizacion-capacidad-card.tsx` porque son cuatro formas
- * distintas —documento, ejercicio facturado, referencia y perfil de equipo— y
- * juntarlas con el estado y el guardado pasaba de las 300 líneas que permite
- * `max-lines` (cuya allowlist solo puede encoger). El editor de documento, con
- * su tipo (v147), vive en `organizacion-capacidad-documento.tsx` por lo mismo.
+ * Editores de fila de lo que acredita la empresa (S2.2). El de documento, con su
+ * tipo, vive en `capacidad-documento.tsx`.
  */
 
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { SectionTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputImporte } from "@/components/ui/input-importe";
 import type { Schemas } from "@/lib/api-types";
 
-export type Certificacion = Schemas["OrganizationCertification"];
 export type Facturacion = Schemas["OrganizationFacturacion"];
 export type Referencia = Schemas["OrganizationReferencia"];
 export type PerfilEquipo = Schemas["OrganizationTeamProfile"];
@@ -42,64 +35,51 @@ export function Campo({
   );
 }
 
-/** Marco común: título, filas, botón de añadir y borrado por fila. */
-export function Seccion<T>({
-  titulo,
-  ayuda,
+/** Las filas de una familia, con el botón de añadir y el borrado de cada una. */
+export function Filas<T>({
+  de,
   filas,
   nueva,
   onChange,
-  editable,
   render,
 }: {
-  titulo: string;
-  ayuda: string;
-  filas: T[];
+  /** Qué familia es, para el nombre de los botones. */
+  de: string;
+  filas: readonly T[];
   nueva: () => T;
   onChange: (filas: T[]) => void;
-  editable: boolean;
   render: (fila: T, actualizar: (cambio: Partial<T>) => void) => React.ReactNode;
 }) {
   // Entra en la `key`: al quitar una fila, la siguiente no hereda el texto que
   // `InputImporte` guarda en su estado.
   const [borradas, setBorradas] = React.useState(0);
   return (
-    <section className="space-y-2">
-      <div>
-        <SectionTitle as="h3" className="mb-0.5">
-          {titulo}
-        </SectionTitle>
-        <p className="text-tf-meta text-muted-foreground">{ayuda}</p>
-      </div>
-      {filas.length === 0 && <p className="text-tf-meta text-muted-foreground">Sin datos declarados.</p>}
+    <div className="space-y-4">
+      {filas.length === 0 ? <p className="text-tf-body text-muted-foreground">Todavía no hay nada.</p> : null}
       {filas.map((fila, indice) => (
-        <div key={`${borradas}-${indice}`} className="flex flex-wrap items-end gap-2">
+        <div key={`${borradas}-${indice}`} className="border-divider flex flex-wrap items-end gap-2 border-b pb-4">
           {render(fila, (cambio) =>
             onChange(filas.map((actual, i) => (i === indice ? { ...actual, ...cambio } : actual))),
           )}
-          {editable && (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={`Quitar fila ${indice + 1} de ${titulo}`}
-              onClick={() => {
-                setBorradas(borradas + 1);
-                onChange(filas.filter((_, i) => i !== indice));
-              }}
-            >
-              <Trash2 aria-hidden="true" />
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`Quitar fila ${indice + 1} de ${de}`}
+            onClick={() => {
+              setBorradas(borradas + 1);
+              onChange(filas.filter((_, i) => i !== indice));
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+          </Button>
         </div>
       ))}
-      {editable && (
-        <Button type="button" size="sm" variant="outline" onClick={() => onChange([...filas, nueva()])}>
-          <Plus aria-hidden="true" />
-          Añadir
-        </Button>
-      )}
-    </section>
+      <Button type="button" variant="outline" onClick={() => onChange([...filas, nueva()])}>
+        <Plus aria-hidden="true" />
+        Añadir
+      </Button>
+    </div>
   );
 }
 
@@ -112,7 +92,6 @@ function numero(valor: string): number {
 export function filaFacturacion(
   fila: Facturacion,
   actualizar: (cambio: Partial<Facturacion>) => void,
-  editable: boolean,
 ): React.ReactNode {
   return (
     <>
@@ -120,7 +99,6 @@ export function filaFacturacion(
         <Input
           type="number"
           value={fila.ejercicio}
-          disabled={!editable}
           onChange={(event) => actualizar({ ejercicio: numero(event.target.value) })}
         />
       </Campo>
@@ -128,7 +106,6 @@ export function filaFacturacion(
         <InputImporte
           // El cero es «sin rellenar»: escrito en el campo, estorba al teclear.
           valor={fila.importe_eur || null}
-          disabled={!editable}
           onCambiar={(importe) => actualizar({ importe_eur: importe ?? 0 })}
         />
       </Campo>
@@ -136,40 +113,25 @@ export function filaFacturacion(
   );
 }
 
-export function filaReferencia(
-  fila: Referencia,
-  actualizar: (cambio: Partial<Referencia>) => void,
-  editable: boolean,
-): React.ReactNode {
+export function filaReferencia(fila: Referencia, actualizar: (cambio: Partial<Referencia>) => void): React.ReactNode {
   return (
     <>
       <Campo etiqueta="Órgano" ancho="min-w-56 flex-[2]">
         <Input
           value={fila.organo}
-          disabled={!editable}
           placeholder="Ayuntamiento de Zaragoza"
           onChange={(event) => actualizar({ organo: event.target.value })}
         />
       </Campo>
       <Campo etiqueta="Año" ancho="min-w-24">
-        <Input
-          type="number"
-          value={fila.anio}
-          disabled={!editable}
-          onChange={(event) => actualizar({ anio: numero(event.target.value) })}
-        />
+        <Input type="number" value={fila.anio} onChange={(event) => actualizar({ anio: numero(event.target.value) })} />
       </Campo>
       <Campo etiqueta="Importe (€)" ancho="min-w-32">
-        <InputImporte
-          valor={fila.importe_eur ?? null}
-          disabled={!editable}
-          onCambiar={(importe) => actualizar({ importe_eur: importe })}
-        />
+        <InputImporte valor={fila.importe_eur ?? null} onCambiar={(importe) => actualizar({ importe_eur: importe })} />
       </Campo>
       <Campo etiqueta="Tecnología" ancho="min-w-32">
         <Input
           value={fila.tecnologia ?? ""}
-          disabled={!editable}
           placeholder="SAP"
           onChange={(event) => actualizar({ tecnologia: event.target.value || null })}
         />
@@ -177,7 +139,6 @@ export function filaReferencia(
       <Campo etiqueta="Expediente" ancho="min-w-32">
         <Input
           value={fila.expediente_id ?? ""}
-          disabled={!editable}
           placeholder="Opcional"
           onChange={(event) => actualizar({ expediente_id: event.target.value || null })}
         />
@@ -186,17 +147,12 @@ export function filaReferencia(
   );
 }
 
-export function filaPerfil(
-  fila: PerfilEquipo,
-  actualizar: (cambio: Partial<PerfilEquipo>) => void,
-  editable: boolean,
-): React.ReactNode {
+export function filaPerfil(fila: PerfilEquipo, actualizar: (cambio: Partial<PerfilEquipo>) => void): React.ReactNode {
   return (
     <>
       <Campo etiqueta="Rol" ancho="min-w-56 flex-[2]">
         <Input
           value={fila.rol}
-          disabled={!editable}
           placeholder="Jefe de proyecto"
           onChange={(event) => actualizar({ rol: event.target.value })}
         />
@@ -205,7 +161,6 @@ export function filaPerfil(
         <Input
           type="number"
           value={fila.anios}
-          disabled={!editable}
           onChange={(event) => actualizar({ anios: numero(event.target.value) })}
         />
       </Campo>
@@ -213,7 +168,6 @@ export function filaPerfil(
         <Input
           type="number"
           value={fila.cantidad}
-          disabled={!editable}
           onChange={(event) => actualizar({ cantidad: numero(event.target.value) })}
         />
       </Campo>

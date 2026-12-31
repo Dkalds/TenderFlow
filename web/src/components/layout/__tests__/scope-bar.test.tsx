@@ -506,8 +506,8 @@ describe("ScopeBar — editor del ámbito", () => {
     for (const etiqueta of [
       "Fecha desde",
       "Fecha hasta",
-      "Añadir comunidad autónoma al ámbito",
-      "Filtrar por tecnología",
+      /^Añadir comunidad autónoma al ámbito: /,
+      /^Filtrar por tecnología: /,
     ]) {
       expect(editor.getByLabelText(etiqueta)).toBeInTheDocument();
     }
@@ -532,7 +532,7 @@ describe("ScopeBar — editor del ámbito", () => {
     ["desmarcar una CCAA ya seleccionada la quita", ["Madrid"], "true", []],
   ])("%s", async (_caso, ccaas, marcada, resultado) => {
     const { editor } = await abrirEditor({ filtros: { ccaas } });
-    fireEvent.click(editor.getByLabelText("Añadir comunidad autónoma al ámbito"));
+    fireEvent.click(editor.getByRole("button", { name: "Añadir comunidad autónoma al ámbito: 1 seleccionada" }));
     const opcion = screen.getByRole("option", { name: "Madrid" });
     expect(opcion).toHaveAttribute("aria-selected", marcada);
     fireEvent.click(opcion);
