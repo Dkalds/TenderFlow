@@ -37,13 +37,24 @@ from typing import Any, Literal, TypedDict, cast
 from observability.logging import get_logger
 from services.avisos import texto_plazo
 from services.email_html import (
-    CERRAR_DOCUMENTO,
-    ESTILO_ENLACE,
-    ESTILO_PIE,
-    PAPEL,
+    AMBAR,
+    ROJO,
     SECUNDARIO,
-    abrir_documento,
+    TABLA,
+    VERDE,
+    acciones,
+    boton,
+    chip,
     contar,
+    documento,
+    enlace_accion,
+    enlace_pie,
+    fecha_legible,
+    fila_expediente,
+    linea_importe,
+    lista,
+    parrafo,
+    seccion,
 )
 from shared.dates import hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
@@ -340,6 +351,24 @@ def _plazo(fecha_limite: object) -> str:
     return f"{fecha} (cierra en {contar(dias, 'día', 'días')})"
 
 
+def _chip_plazo(fecha_limite: object) -> str:
+    """El plazo en el HTML: «Cierra en 3 días, el 28 de diciembre a las 14:00»."""
+    hoy = hoy_peninsular()
+    plazo = plazo_presentacion(fecha_limite, hoy=hoy)
+    if plazo.fecha is None:
+        return chip("Fecha límite no publicada")
+    hora = f" a las {plazo.hora}" if plazo.hora else ""
+    cuando = f"el {fecha_legible(plazo.fecha, hoy)}{hora}"
+    if plazo.vencido:
+        return chip(f"Cerró {cuando}")
+    dias = (plazo.fecha - hoy).days
+    if dias > DIAS_CIERRE_PROXIMO:
+        return chip(f"Cierra {cuando}")
+    if dias == 0:
+        return chip(f"Cierra hoy{hora}", dias)
+    return chip(f"Cierra en {contar(dias, 'día', 'días')}, {cuando}", dias)
+
+
 def _positivo(valor: object) -> float | None:
     """``valor`` como número positivo, o ``None``. ``numeric`` llega como ``Decimal``."""
     if isinstance(valor, bool) or not isinstance(valor, int | float | str | Decimal):
@@ -431,6 +460,38 @@ def lineas_de_pliego(pliego: PliegoDigest | None) -> list[str]:
             f"{checklist['desconocido']} sin dato)"
         )
     return lineas
+
+
+_VEREDICTO_HTML = {
+    "cumple": ("Cumple", VERDE),
+    "no_cumple": ("No cumple", ROJO),
+    "desconocido": ("Sin dato", AMBAR),
+}
+
+
+def _pliego_html(pliego: PliegoDigest | None) -> str:
+    """Lo mismo que :func:`lineas_de_pliego`, con el veredicto en su columna."""
+    if not pliego:
+        return ""
+    filas = ""
+    for req in list(pliego.get("requisitos") or [])[:MAX_REQUISITOS]:
+        rotulo, color = _VEREDICTO_HTML.get(req.get("veredicto") or "", ("", SECUNDARIO))
+        texto = html.escape(f"{req['familia']}: {_recortar(str(req['texto']))}")
+        veredicto = (
+            f'<td valign="top" nowrap style="padding:3px 14px 3px 0;font-weight:600;color:{color}">'
+            f"{rotulo}</td> "
+            if rotulo
+            else ""
+        )
+        filas += f'<tr>{veredicto}<td style="padding:3px 0">{texto}</td></tr>'
+    partes = f'{TABLA} style="margin-top:10px;font-size:13px">{filas}</table>' if filas else ""
+    if checklist := pliego.get("checklist"):
+        partes += (
+            f'<div style="margin-top:4px;font-size:13px;color:{SECUNDARIO}">'
+            f"Frente a la capacidad de tu organización: {checklist['cumple']} cumple · "
+            f"{checklist['no_cumple']} no cumple · {checklist['desconocido']} sin dato</div>"
+        )
+    return partes
 
 
 def enlace_ficha(licitacion: Mapping[str, object], base_url: str | None) -> str | None:
@@ -580,6 +641,25 @@ def _cabecera(bloques: list[BloqueDigest], cuando: str) -> str:
     return avisos if not nuevas else f"{reglas} Además, {avisos}"
 
 
+def _titular(bloques: list[BloqueDigest], cuando: str) -> tuple[str, str]:
+    """``(titular, entradilla)`` del HTML: los recuentos de :func:`_cabecera` en dos niveles."""
+    de_reglas = [lic for b in bloques if not b.es_aviso for lic in b.licitaciones]
+    seguidos, otros = contar_avisos(bloques)
+    vencimientos = contar_vencimientos(bloques)
+    if not de_reglas and (seguidos or otros or vencimientos):
+        return _frase_avisos(seguidos, otros, vencimientos, donde="en lo que sigues"), ""
+    n = len(de_reglas)
+    titular = f"{contar(n, 'licitación nueva', 'licitaciones nuevas')} {cuando}".strip()
+    entradilla: list[str] = []
+    if urgentes := sum(cierra_pronto(lic) for lic in de_reglas):
+        cierran = "Una cierra" if urgentes == 1 else f"{urgentes} cierran"
+        entradilla.append(f"{cierran} esta semana.")
+    if seguidos or otros or vencimientos:
+        avisos = _frase_avisos(seguidos, otros, vencimientos, donde="en los expedientes que sigues")
+        entradilla.append(f"Además, {avisos}.")
+    return titular, " ".join(entradilla) or "Encajan con tus reglas de seguimiento."
+
+
 def render_digest(
     *,
     bloques: list[BloqueDigest],
@@ -594,84 +674,68 @@ def render_digest(
     de baja: esos no abren ninguna pantalla que la cuente.
     """
     cuando = _ETIQUETA_FRECUENCIA.get(frecuencia, "")
-    cabecera = _cabecera(bloques, cuando)
     cupo = visibles_por_bloque(bloques)
+    con_reglas = any(not b.es_aviso for b in bloques)
 
-    texto: list[str] = [cabecera, ""]
-    partes_html: list[str] = [
-        abrir_documento(),
-        f'<p style="font-size:15px">{html.escape(cabecera)}</p>',
-    ]
+    texto: list[str] = [_cabecera(bloques, cuando), ""]
+    cuerpo: list[str] = []
+    pie: list[str] = []
+    radar = ""
+    if base_url and con_reglas:
+        radar = _marcar(f"{base_url}/radar?alertas=1", marca, "radar")
+        cuerpo.append(acciones(boton("Revisarlas en el Radar", radar)))
 
     for bloque, visibles in zip(bloques, cupo, strict=True):
         texto.append(f"== {bloque.etiqueta} ({bloque.total}) ==")
-        partes_html.append(
-            f'<h3 style="margin:20px 0 8px;font-size:14px;color:{SECUNDARIO};'
-            f'text-transform:uppercase;letter-spacing:.04em">{html.escape(bloque.etiqueta)}'
-            f' <span style="font-weight:normal">· {bloque.total}</span></h3>'
-        )
+        cuerpo.append(seccion(bloque.etiqueta, bloque.total))
+        filas: list[str] = []
         for lic in bloque.licitaciones[:visibles]:
             # Los avisos hablan de lo que la persona ya sigue: no hay nada que
             # triar, ya decidió seguirlo.
             tarjeta = _datos_tarjeta(lic, base_url, triaje=not bloque.es_aviso, marca=marca)
             texto.extend(_tarjeta_texto(tarjeta))
-            partes_html.append(_tarjeta_html(tarjeta))
+            filas.append(_tarjeta_html(tarjeta, primera=not filas))
+        cuerpo.append(lista(filas))
         resto = bloque.total - visibles
         if resto > 0:
             texto.append(f"  … y {resto} más.")
-            partes_html.append(f'<p style="color:{SECUNDARIO}">… y {resto} más en la consola.</p>')
+            cuerpo.append(parrafo(f"… y {resto} más en la consola.", secundario=True))
         if bloque.url_listado:
             listado = _marcar(bloque.url_listado, marca, "segmento")
             texto.append(f"  Ver el segmento en Renovaciones: {listado}")
-            partes_html.append(
-                f'<p><a href="{html.escape(listado, quote=True)}" '
-                f'style="{ESTILO_ENLACE}">Ver el segmento en Renovaciones</a></p>'
-            )
+            cuerpo.append(enlace_accion("Ver el segmento en Renovaciones", listado))
         if bloque.url_baja:
             texto.append(f"  Dejar de recibir este aviso por correo: {bloque.url_baja}")
-            partes_html.append(
-                f'<p style="{ESTILO_PIE}">'
-                f'<a href="{html.escape(bloque.url_baja, quote=True)}" style="color:{SECUNDARIO}">'
-                "Dejar de recibir este aviso por correo</a></p>"
-            )
+            baja = enlace_pie("Dejar de recibir este aviso por correo", bloque.url_baja)
+            cuerpo.append(f'<div style="font-size:12px">{baja}</div>')
         texto.append("")
 
     if base_url:
-        if any(not b.es_aviso for b in bloques):
-            radar = _marcar(f"{base_url}/radar?alertas=1", marca, "radar")
+        if radar:
             texto.append(f"Revisarlas en el Radar: {radar}")
-            partes_html.append(
-                f'<p><a href="{html.escape(radar, quote=True)}" '
-                f'style="{ESTILO_ENLACE}">Revisarlas en el Radar</a></p>'
-            )
         reglas = _marcar(f"{base_url}/mi-watchlist", marca, "reglas")
         texto.append(f"Mi Watchlist: {reglas}")
-        partes_html.append(
-            f'<p><a href="{html.escape(reglas, quote=True)}" '
-            f'style="{ESTILO_ENLACE}">Gestionar mis reglas</a></p>'
-        )
+        gestion = enlace_pie("Gestionar mis reglas", reglas)
         if any(b.es_aviso for b in bloques):
             ajustes = _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes")
             texto.append(f"Elegir qué avisos recibo: {ajustes}")
-            partes_html.append(
-                f'<p><a href="{html.escape(ajustes, quote=True)}" '
-                f'style="{ESTILO_ENLACE}">Elegir qué avisos recibo</a></p>'
-            )
+            gestion += f" · {enlace_pie('Elegir qué avisos recibo', ajustes)}"
+        pie.append(gestion)
     # La baja del pie pausa las reglas: sin ninguna en el correo, apagaría otra
     # cosa y los avisos seguirían llegando.
-    if baja_url and any(not b.es_aviso for b in bloques):
+    if baja_url and con_reglas:
         texto.append(f"Dejar de recibir estos correos: {baja_url}")
-        partes_html.append(
-            f'<p style="{ESTILO_PIE};margin-top:24px">'
-            f'<a href="{html.escape(baja_url, quote=True)}" style="color:{SECUNDARIO}">'
-            "Dejar de recibir estos correos</a> (pausa tus reglas; se reactivan desde "
-            "Mi Watchlist).</p>"
+        pie.append(
+            f"{enlace_pie('Dejar de recibir estos correos', baja_url)} "
+            "(pausa tus reglas; se reactivan desde Mi Watchlist)."
         )
-    partes_html.append(
-        f'<p style="{ESTILO_PIE};margin-top:16px">Outvey · '
-        "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
+    # El texto dice de qué zona es cada hora; en el HTML se dice una vez.
+    if any("(hora peninsular)" in linea for linea in texto):
+        pie.insert(0, "Las horas son peninsulares.")
+    titular, entradilla = _titular(bloques, cuando)
+    return "\n".join(texto).rstrip() + "\n", documento(
+        titular, intro=entradilla, cuerpo="".join(cuerpo), pie="<br>".join(pie)
     )
-    return "\n".join(texto).rstrip() + "\n", "".join(partes_html)
 
 
 @dataclass(frozen=True)
@@ -682,10 +746,11 @@ class _Tarjeta:
     organo: str
     importe: str
     plazo: str
+    chip: str
     extras: str
     enlace: str | None
     aviso: str
-    pliego: list[str]
+    pliego: PliegoDigest | None
     #: ``(abrir_oportunidad, descartar)`` o ``None`` (ver :func:`enlaces_de_triaje`).
     triaje: tuple[str, str] | None = None
     #: ``False`` en un aviso sin expediente (un documento que caduca): sin la
@@ -724,10 +789,11 @@ def _datos_tarjeta(
         organo=str(lic.get("organo_contratacion") or "Órgano no publicado"),
         importe=importe_base(lic),
         plazo=_plazo(lic.get("fecha_limite")),
+        chip=_chip_plazo(lic.get("fecha_limite")),
         extras=" · ".join(str(x) for x in (lic.get("ccaa"), lic.get("tecnologia")) if x),
         enlace=ficha,
         aviso=" — ".join(str(x) for x in (lic.get("aviso"), lic.get("aviso_detalle")) if x),
-        pliego=lineas_de_pliego(cast(PliegoDigest, pliego) if isinstance(pliego, dict) else None),
+        pliego=cast(PliegoDigest, pliego) if isinstance(pliego, dict) else None,
         de_licitacion=bool(lic.get("id_externo")),
         adjudicado=bool(lic.get("adjudicado")),
     )
@@ -739,7 +805,7 @@ def _tarjeta_texto(t: _Tarjeta) -> list[str]:
         lineas.append(f"  {t.aviso}")
     if t.de_licitacion:
         lineas.append("  " + " | ".join([t.organo, *t.datos]))
-    lineas.extend(f"  {linea}" for linea in t.pliego)
+    lineas.extend(f"  {linea}" for linea in lineas_de_pliego(t.pliego))
     if t.enlace:
         lineas.append(f"  Ficha: {t.enlace}")
     if t.triaje:
@@ -748,47 +814,34 @@ def _tarjeta_texto(t: _Tarjeta) -> list[str]:
     return lineas
 
 
-def _tarjeta_html(t: _Tarjeta) -> str:
-    titulo_html = html.escape(t.titulo)
-    enlace_html = ""
+def _tarjeta_html(t: _Tarjeta, *, primera: bool) -> str:
+    detalle = ""
+    if t.de_licitacion and not t.adjudicado:
+        cifra, con_base, _ = t.importe.partition(" sin IVA")
+        detalle = (
+            linea_importe(cifra, "sin IVA", extra=t.chip)
+            if con_base
+            else linea_importe("", f"Importe: {t.importe}", extra=t.chip)
+        )
+    detalle += _pliego_html(t.pliego)
     if t.enlace:
-        href = html.escape(t.enlace, quote=True)
-        titulo_html = (
-            f'<a href="{href}" style="{ESTILO_ENLACE};text-decoration:none">{titulo_html}</a>'
-        )
-        enlace_html = (
-            f'<div style="margin-top:6px"><a href="{href}" style="{ESTILO_ENLACE}">'
-            "Abrir la ficha</a>"
-        )
+        piezas = [enlace_accion("Ver ficha", t.enlace)]
         if t.triaje:
-            interesa, descartar = (html.escape(url, quote=True) for url in t.triaje)
-            enlace_html += (
-                f' · <a href="{interesa}" style="{ESTILO_ENLACE}">Abrir oportunidad</a>'
-                f' · <a href="{descartar}" style="color:{SECUNDARIO}">Descartar</a>'
-            )
-        enlace_html += "</div>"
-    pliego_html = ""
-    if t.pliego:
-        pliego_html = (
-            f'<div style="margin-top:6px;color:{SECUNDARIO}">'
-            + "<br>".join(html.escape(linea) for linea in t.pliego)
-            + "</div>"
-        )
-    datos_html = ""
-    if t.de_licitacion:
-        datos_html = f'<div style="color:{SECUNDARIO}">{html.escape(t.organo)}</div>'
-        if t.datos:
-            importe, *resto = (html.escape(dato) for dato in t.datos)
-            datos_html += "<div>" + " · ".join([f"<strong>{importe}</strong>", *resto]) + "</div>"
-    return (
-        f'<div style="padding:10px 12px;margin:0 0 8px;border:1px solid {PAPEL};'
-        'border-radius:8px">'
-        f'<div style="font-weight:600">{titulo_html}</div>'
-        + (f"<div>{html.escape(t.aviso)}</div>" if t.aviso else "")
-        + datos_html
-        + pliego_html
-        + enlace_html
-        + "</div>"
+            interesa, descartar = t.triaje
+            piezas = [
+                boton("Abrir oportunidad", interesa, solido=False),
+                *piezas,
+                enlace_accion("Descartar", descartar, color=SECUNDARIO),
+            ]
+        detalle += acciones(*piezas, arriba=10 if t.triaje else 0)
+    extras = "" if t.adjudicado else t.extras
+    return fila_expediente(
+        t.titulo,
+        url=t.enlace,
+        subtitulo=" · ".join(x for x in (t.organo, extras) if x) if t.de_licitacion else "",
+        avisos=(t.aviso,) if t.aviso else (),
+        detalle=detalle,
+        primera=primera,
     )
 
 
@@ -830,12 +883,12 @@ def render_evento(
     concedido: el proyecto no tiene Jinja y añadir una dependencia para un
     tercer correo no compensa.
     """
-    enlace = None
+    enlace, rotulo = None, "Ver ficha"
     if licitacion_id and base_url:
         ficha = enlace_ficha({"id_externo": licitacion_id}, base_url)
         enlace = _marcar(ficha, marca, "ficha") if ficha else None
     elif ruta and base_url:
-        enlace = _marcar(f"{base_url}{ruta}", marca, "segmento")
+        enlace, rotulo = _marcar(f"{base_url}{ruta}", marca, "segmento"), "Abrir en Outvey"
 
     texto = [titulo, "", cuerpo]
     if enlace:
@@ -848,29 +901,11 @@ def render_evento(
     if url_baja:
         texto.append(f"Dejar de recibir este aviso por correo: {url_baja}")
 
-    def _enlace_pie(url: str, rotulo: str) -> str:
-        return (
-            f'<a href="{html.escape(url, quote=True)}" style="color:{SECUNDARIO}">'
-            f"{html.escape(rotulo)}</a>"
-        )
-
-    pie = f"Elige qué avisos recibes en {_enlace_pie(ajustes, donde) if ajustes else donde}."
+    pie = f"Elige qué avisos recibes en {enlace_pie(donde, ajustes) if ajustes else donde}."
     if url_baja:
-        pie += f" {_enlace_pie(url_baja, 'Dejar de recibir este aviso por correo')}."
-
-    titulo_html = html.escape(titulo)
-    if enlace:
-        titulo_html = (
-            f'<a href="{html.escape(enlace, quote=True)}" '
-            f'style="{ESTILO_ENLACE};text-decoration:none">{titulo_html}</a>'
-        )
-    partes = [
-        abrir_documento(),
-        f'<p style="font-size:15px;font-weight:600">{titulo_html}</p>',
-        f'<p style="color:{SECUNDARIO}">{html.escape(cuerpo).replace(chr(10), "<br>")}</p>',
-        f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · {pie}</p>' + CERRAR_DOCUMENTO,
-    ]
-    return "\n".join(texto).rstrip() + "\n", "".join(partes)
+        pie += f"<br>{enlace_pie('Dejar de recibir este aviso por correo', url_baja)}"
+    cuerpo_html = parrafo(cuerpo) + (acciones(boton(rotulo, enlace)) if enlace else "")
+    return "\n".join(texto).rstrip() + "\n", documento(titulo, cuerpo=cuerpo_html, pie=pie)
 
 
 # ── Baja de los correos ─────────────────────────────────────────────────────

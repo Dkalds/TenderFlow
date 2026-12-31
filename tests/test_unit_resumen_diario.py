@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from observability.mailer import texto_desde_html
 from services import digest_pliego
 from services.email_digest import (
     BloqueDigest,
@@ -164,7 +165,7 @@ def test_el_correo_tiene_techo_por_bloque_y_en_total() -> None:
     texto, html = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)
     assert texto.count("\n* ") == 30
     assert "… y 12 más." in texto
-    assert html.count("border-radius:8px") == 30
+    assert html.count("<h3") == 30
 
 
 # Plantilla: con ficha y sin ficha, base conocida y desconocida
@@ -224,12 +225,17 @@ def test_golden_del_texto_plano(correo: tuple[str, str]) -> None:
 
 def test_plantilla_html_con_y_sin_ficha(correo: tuple[str, str]) -> None:
     _, html = correo
-    assert "250.000 € sin IVA" in html
-    assert "base desconocida" in html
-    assert "base desconocida (60.500 € con IVA)" in html
-    assert html.count("Solvencia que pide el pliego:") == 1
-    assert html.count("Checklist frente a la capacidad de tu organización") == 1
-    assert html.count("Abrir la ficha") == 3
+    # Lo que se lee: la cifra y su base van en etiquetas distintas.
+    visible = texto_desde_html(html)
+    assert "250.000 € sin IVA Cierra el 20 de noviembre a las 15:00" in visible
+    assert "Importe: base desconocida Cierra el 5 de noviembre" in visible
+    assert "Importe: base desconocida (60.500 € con IVA) Fecha límite no publicada" in visible
+    assert "Cumple Solvencia económica: Volumen anual" in visible
+    assert visible.count("Sin dato Solvencia técnica: ") == 2
+    assert "Cuarto requisito" not in visible
+    assert visible.count("tu organización: 1 cumple · 0 no cumple · 3 sin dato") == 1
+    assert "Consejería de Hacienda · Madrid · SAP" in visible
+    assert html.count(">Ver ficha</a>") == 3
     assert 'href="https://app.example/detalle?lic=EXP-1"' in html
     assert html.count(">Abrir oportunidad</a>") == 3
     assert html.count(">Descartar</a>") == 3

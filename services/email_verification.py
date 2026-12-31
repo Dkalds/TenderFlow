@@ -22,7 +22,6 @@ manda al servidor ni lo deja en un ``Referer``, y el redactor de
 
 from __future__ import annotations
 
-import html
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
@@ -33,14 +32,7 @@ from db.password_reset import create_reset_token_for_user
 from observability.alerts import enviar_email_transaccional
 from observability.logging import get_logger
 from services.app_urls import url_absoluta
-from services.email_html import (
-    BLANCO,
-    CERRAR_DOCUMENTO,
-    ESTILO_PIE,
-    PINO,
-    SECUNDARIO,
-    abrir_documento,
-)
+from services.email_html import documento_de_cuenta
 from services.password_reset import token_hash
 from shared.audit_events import AUTH_SIGNUP_REQUESTED
 from shared.auth_core import hash_password
@@ -64,26 +56,6 @@ def issue_verification_token() -> tuple[str, str, str]:
     return raw, token_hash(raw), expires_at
 
 
-def _boton(enlace: str, texto: str) -> str:
-    return (
-        f'<p style="margin:20px 0"><a href="{html.escape(enlace)}" '
-        f'style="background:{PINO};color:{BLANCO};padding:10px 18px;border-radius:6px;'
-        f'text-decoration:none;display:inline-block">{html.escape(texto)}</a></p>'
-    )
-
-
-def _documento(parrafos: list[str], boton: str, pie: str) -> str:
-    cuerpo = "".join(f"<p>{html.escape(p)}</p>" for p in parrafos)
-    return (
-        abrir_documento(max_ancho=600)
-        + cuerpo
-        + boton
-        + f'<p style="color:{SECUNDARIO}">{html.escape(pie)}</p>'
-        + f'<p style="{ESTILO_PIE};margin-top:24px">Outvey · '
-        "inteligencia de licitaciones públicas de tecnología</p>" + CERRAR_DOCUMENTO
-    )
-
-
 def send_verification_email(email: str, token: str) -> bool:
     """Envía el enlace de activación. Nunca escribe el token en el log."""
     enlace = url_absoluta(f"/verificar-correo#token={quote(token)}")
@@ -92,20 +64,25 @@ def send_verification_email(email: str, token: str) -> bool:
         # activación sin enlace no activa nada.
         log.error("email_verification_frontend_url_unavailable")
         return False
-    parrafos = [
-        "Hola:",
+    que_hacer = (
         "Para terminar de crear tu cuenta de Outvey, abre el enlace y elige la "
         "contraseña con la que vas a entrar. Puede ser la misma que escribiste al "
-        "darte de alta.",
-        f"El enlace caduca en {VERIFICACION_TTL_HORAS} horas y sólo puede usarse una vez.",
-    ]
+        "darte de alta."
+    )
+    caducidad = f"El enlace caduca en {VERIFICACION_TTL_HORAS} horas y sólo puede usarse una vez."
     pie = "Si no has creado una cuenta, ignora este correo: sin abrir el enlace no se activa."
-    texto = "\n\n".join([*parrafos, enlace, pie, "— Outvey"])
+    texto = "\n\n".join(["Hola:", que_hacer, caducidad, enlace, pie, "— Outvey"])
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_VERIFICAR,
         texto=texto,
-        html=_documento(parrafos, _boton(enlace, "Activar mi cuenta"), pie),
+        html=documento_de_cuenta(
+            _ASUNTO_VERIFICAR,
+            [que_hacer],
+            accion=("Activar mi cuenta", enlace),
+            despues=caducidad,
+            nota=pie,
+        ),
         tags=("verificacion-alta",),
         # Pulsar este enlace es la forma de salir de la lista de supresión: si
         # la lista lo cortara, un buzón arreglado no podría demostrarlo nunca.
@@ -123,19 +100,20 @@ def send_existing_account_email(email: str, reset_token: str) -> bool:
         log.error("email_verification_frontend_url_unavailable")
         return False
     parrafos = [
-        "Hola:",
         "Alguien ha intentado crear una cuenta de Outvey con esta dirección, pero ya tienes una.",
         "Puedes entrar con Google o con tu contraseña. Si no la recuerdas, o si "
         "hasta ahora entrabas solo con Google, elige una nueva con este enlace. "
         f"Caduca en {_RESET_TTL_MINUTOS} minutos y sólo puede usarse una vez.",
     ]
     pie = "Si no has sido tú, ignora este correo: tu cuenta no ha cambiado."
-    texto = "\n\n".join([*parrafos, enlace, pie, "— Outvey"])
+    texto = "\n\n".join(["Hola:", *parrafos, enlace, pie, "— Outvey"])
     enviado = enviar_email_transaccional(
         to_addr=email,
         subject=_ASUNTO_YA_TIENES,
         texto=texto,
-        html=_documento(parrafos, _boton(enlace, "Elegir contraseña"), pie),
+        html=documento_de_cuenta(
+            _ASUNTO_YA_TIENES, parrafos, accion=("Elegir contraseña", enlace), nota=pie
+        ),
         tags=("verificacion-alta",),
         supresion="rebote",
         tipo="verificacion",

@@ -43,6 +43,20 @@ from datetime import UTC, date, datetime, timedelta
 from html import escape
 from typing import TYPE_CHECKING, Any
 
+from services.email_html import (
+    LINEA,
+    PINO,
+    SECUNDARIO,
+    TABLA,
+    TINTA,
+    chip,
+    contar,
+    documento,
+    enlace_pie,
+    fecha_legible,
+    parrafo,
+    seccion,
+)
 from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 
@@ -245,8 +259,10 @@ def _vencimientos(repo: Any, organization_id: int, instante: datetime) -> list[V
 
 
 def _filas_estado(informe: InformeSemanal) -> list[dict[str, Any]]:
+    from services.novedades import NOMBRE_FASE
+
     return [
-        {"Estado": estado, "Oportunidades": n}
+        {"Estado": NOMBRE_FASE.get(estado, estado), "Oportunidades": n}
         for estado, n in sorted(informe.abiertas_por_estado.items(), key=lambda kv: -kv[1])
     ]
 
@@ -264,83 +280,107 @@ def _filas_vencimiento(informe: InformeSemanal) -> list[dict[str, Any]]:
     ]
 
 
-def render_html(informe: InformeSemanal, *, url_baja: str | None = None) -> str:
-    """El cuerpo del correo. HTML de tabla, sin CSS externo ni imágenes.
+def _vence_html(v: Vencimiento, *, hoy: date, base_url: str | None, primera: bool) -> str:
+    from services.email_digest import enlace_ficha
 
-    Sin hoja de estilos remota y sin imágenes a propósito: los clientes de
-    correo bloquean lo primero y piden permiso para lo segundo, así que un
-    informe que dependa de ellas llega roto. Y sin píxel de seguimiento, que es
-    la razón *de verdad* por la que aquí no hay ninguna imagen.
-    """
-    from services.email_html import (
-        CERRAR_DOCUMENTO,
-        ESTILO_ENLACE,
-        ESTILO_PIE,
-        PAPEL,
-        SECUNDARIO,
-        TINTA,
-        abrir_documento,
-    )
-
-    celda = f"border:1px solid {PAPEL};padding:6px;text-align:left"
-
-    def _tabla(titulo: str, filas: list[dict[str, Any]]) -> str:
-        if not filas:
-            return f"<h3>{escape(titulo)}</h3><p>Nada que mostrar.</p>"
-        columnas = list(filas[0].keys())
-        cabecera = "".join(
-            f"<th scope='col' style='{celda};background:{PAPEL};color:{TINTA}'>{escape(c)}</th>"
-            for c in columnas
-        )
-        cuerpo = "".join(
-            "<tr>"
-            + "".join(f"<td style='{celda}'>{escape(str(f.get(c, '')))}</td>" for c in columnas)
-            + "</tr>"
-            for f in filas
-        )
-        return (
-            f"<h3>{escape(titulo)}</h3>"
-            "<table border='1' cellpadding='6' cellspacing='0' "
-            "style='border-collapse:collapse;font-size:14px'>"
-            f"<thead><tr>{cabecera}</tr></thead><tbody>{cuerpo}</tbody></table>"
-        )
-
-    pie_baja = (
-        f"<p style='{ESTILO_PIE}'>"
-        f"<a href='{escape(url_baja)}' style='{ESTILO_ENLACE}'>Dejar de recibir este informe</a>"
-        "</p>"
-        if url_baja
-        else ""
-    )
+    cuando = "Hoy" if v.dias == 0 else contar(v.dias, "día", "días")
+    datos = [
+        fecha_legible(date.fromisoformat(v.fecha), hoy),
+        v.responsable or "sin asignar",
+        v.licitacion_id,
+    ]
+    url = enlace_ficha({"id_externo": v.licitacion_id}, base_url)
+    titulo = f'<span style="font-weight:600">{escape(v.titulo)}</span>'
+    if url:
+        titulo = f'<a href="{escape(url)}" style="color:{TINTA};text-decoration:none">{titulo}</a>'
+    borde = "" if primera else f"border-top:1px solid {LINEA};"
     return (
-        abrir_documento(max_ancho=760) + f"<h2>{escape(informe.asunto)}</h2>"
-        f"<p style='color:{SECUNDARIO}'>"
-        f"{escape(informe.universo)} {escape(informe.ventana)} "
-        f"Dato a {escape(informe.fecha_dato)}.</p>"
-        f"<p><b>{informe.abiertas}</b> oportunidades abiertas · "
-        f"<b>{informe.nuevas}</b> nuevas esta semana · "
-        f"<b>{informe.ganadas}</b> ganadas · <b>{informe.perdidas}</b> perdidas"
-        + (f" · <b>{informe.desiertas}</b> desiertas o anuladas" if informe.desiertas else "")
-        + (
-            f" · <b>{formatear_euros(informe.importe_ganado)}</b> adjudicados"
-            if informe.importe_ganado
-            else ""
-        )
-        + "</p>"
-        + _tabla("Pipeline abierto por estado", _filas_estado(informe))
-        + _tabla(
-            f"Vence en los próximos {DIAS_VENCIMIENTO} días",
-            _filas_vencimiento(informe),
-        )
-        + f"<p style='{ESTILO_PIE}'>El PDF adjunto lleva lo mismo. "
-        "Outvey no registra si abres este correo ni en qué haces clic.</p>"
-        + pie_baja
-        + CERRAR_DOCUMENTO
+        f'<tr><td valign="top" style="{borde}padding:12px 14px 12px 0;white-space:nowrap">'
+        f'{chip(cuando, v.dias)}</td> <td width="100%" style="{borde}padding:12px 0">{titulo}'
+        f'<div style="font-size:13px;color:{SECUNDARIO}">'
+        f"{escape(' · '.join(d for d in datos if d))}</div></td></tr>"
+    )
+
+
+def _barra_html(fase: str, n: int, maximo: int) -> str:
+    return (
+        f'<tr><td style="padding:6px 14px 6px 0;white-space:nowrap">{escape(fase)}</td> '
+        f'<td width="100%" style="padding:6px 0">{TABLA} width="{max(n * 100 // maximo, 2)}%">'
+        f'<tr><td bgcolor="{PINO}" style="background:{PINO};height:10px;border-radius:4px;'
+        'font-size:0;line-height:0">&nbsp;</td></tr></table></td> '
+        f'<td align="right" style="padding:6px 0 6px 14px;font-weight:600">{n}</td></tr>'
+    )
+
+
+def _dato_html(rotulo: str, n: int, nota: str = "") -> str:
+    celda = f"border-top:1px solid {LINEA};padding:7px 0"
+    detalle = f' <span style="color:{SECUNDARIO}">· {escape(nota)}</span>' if nota else ""
+    return (
+        f'<tr><td style="{celda}">{rotulo}</td> <td align="right" style="{celda}">'
+        f'<span style="font-weight:600">{n}</span>{detalle}</td></tr>'
+    )
+
+
+def _periodo(informe: InformeSemanal) -> str:
+    """«del 24 al 30 de diciembre», con el mes de los dos extremos si cambia."""
+    hasta = fecha_legible(informe.hasta, informe.hasta)
+    desde = fecha_legible(informe.desde, informe.hasta)
+    if informe.desde.month == informe.hasta.month:
+        desde = str(informe.desde.day)
+    return f"del {desde} al {hasta}"
+
+
+def render_html(
+    informe: InformeSemanal, *, url_baja: str | None = None, base_url: str | None = None
+) -> str:
+    """El cuerpo del correo: lo que vence, el embudo abierto y la semana.
+
+    Lo que vence va primero porque es lo único que pide hacer algo. Con ``base_url``
+    cada plazo enlaza su ficha. Sin imágenes, y por tanto sin píxel de seguimiento
+    (ver la cabecera del módulo).
+    """
+    hoy = hoy_peninsular(informe.generado_en)
+    vencen = "".join(
+        _vence_html(v, hoy=hoy, base_url=base_url, primera=i == 0)
+        for i, v in enumerate(informe.vencimientos)
+    )
+    fases = _filas_estado(informe)
+    maximo = max((f["Oportunidades"] for f in fases), default=1)
+    barras = "".join(_barra_html(f["Estado"], f["Oportunidades"], maximo) for f in fases)
+    adjudicado = (
+        f"{formatear_euros(informe.importe_ganado)} adjudicados" if informe.importe_ganado else ""
+    )
+    semana = (
+        _dato_html("Nuevas", informe.nuevas)
+        + _dato_html("Ganadas", informe.ganadas, adjudicado)
+        + _dato_html("Perdidas", informe.perdidas)
+        + (_dato_html("Desiertas o anuladas", informe.desiertas) if informe.desiertas else "")
+    )
+    cuerpo = (
+        seccion(f"Vence en los próximos {DIAS_VENCIMIENTO} días", len(informe.vencimientos))
+        + (f'{TABLA} width="100%">{vencen}</table>' if vencen else parrafo("Ningún plazo."))
+        + seccion("Pipeline abierto", informe.abiertas)
+        + (f'{TABLA} width="100%" style="margin-top:6px">{barras}</table>' if barras else "")
+        + seccion("Esta semana")
+        + f'{TABLA} width="100%" style="margin-top:8px">{semana}</table>'
+    )
+    pie = [
+        f"{escape(informe.universo)} {escape(informe.ventana)} Dato a {escape(informe.fecha_dato)}.",
+        "El PDF adjunto lleva lo mismo. "
+        "Outvey no registra si abres este correo ni en qué haces clic.",
+    ]
+    if url_baja:
+        pie.append(enlace_pie("Dejar de recibir este informe", url_baja))
+    return documento(
+        "Informe semanal de pipeline",
+        intro=f"{informe.organizacion} · {_periodo(informe)}",
+        cuerpo=cuerpo,
+        pie="<br>".join(pie),
     )
 
 
 def render_pdf(informe: InformeSemanal) -> bytes:
-    """El adjunto: las mismas dos tablas, con el universo en la cabecera."""
+    """El adjunto: lo mismo que el correo en dos tablas, con el universo en la cabecera."""
     from services.pdf_tabular import construir_pdf_secciones
 
     return construir_pdf_secciones(

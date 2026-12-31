@@ -112,7 +112,7 @@ def test_el_correo_lleva_base_solvencia_y_checklist(pendiente, envio) -> None:
     assert "90.000 €" not in texto
     assert texto.count("Solvencia que pide el pliego:") == 1
     assert "Ficha: https://app.example/detalle?lic=RES-1" in texto
-    assert envio.call_args.kwargs["html"].count("Abrir la ficha") == 2
+    assert envio.call_args.kwargs["html"].count(">Ver ficha</a>") == 2
 
 
 @pytest.fixture()
