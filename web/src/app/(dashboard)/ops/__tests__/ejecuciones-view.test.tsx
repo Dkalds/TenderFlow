@@ -4,6 +4,8 @@ import { screen, within } from "@testing-library/react";
 import { formatDateTime } from "@/lib/utils";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
+// Trae su propia consulta y su propio test.
+vi.mock("../_components/ejecuciones/pliegos-card", () => ({ PliegosCard: () => null }));
 
 import EjecucionesView from "../_components/ejecuciones-view";
 import { colgada, fallo, montarOps, pedidas } from "./montar-ops";

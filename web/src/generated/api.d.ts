@@ -223,6 +223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/expedientes/{id_externo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Qué ha pasado con un expediente: fuente, duplicados, documentos, ficha y colas */
+        get: operations["diagnostico_expediente_api_v1_admin_expedientes__id_externo__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pliegos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pliegos de lo que está en plazo: documentos, texto, fichas y por qué fallan */
+        get: operations["resumen_pliegos_api_v1_admin_pliegos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/revision/duplicados": {
         parameters: {
             query?: never;
@@ -3247,8 +3281,9 @@ export interface paths {
          *     minutos de spinner con la conexión abierta. Aquí la request
          *     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
          *     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
-         *     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
-         *     responde 202 con el mismo ``job_id``.
+         *     y relee la ficha al terminar. Idempotente: con una extracción ya en marcha,
+         *     la haya pedido quien la haya pedido, responde 202 con su estado y no encola
+         *     otra.
          */
         post: operations["extract_tender_fact_sheet_async_api_v1_licitaciones__id_externo__ficha_pliego_extract_async_post"];
         delete?: never;
@@ -10534,6 +10569,20 @@ export interface components {
             resumenes?: number | null;
         };
         /**
+         * DiaDeFichas
+         * @description Un día (hora de Madrid) y un modelo. Con los dos ceros, ninguna ficha es de ese día.
+         */
+        DiaDeFichas: {
+            /** Dia */
+            dia: string;
+            /** Fallidas */
+            fallidas: number;
+            /** Hechas */
+            hechas: number;
+            /** Modelo */
+            modelo?: string | null;
+        };
+        /**
          * DiagnosticoDeEntrada
          * @description Si hoy puede iniciar sesión con lo que tiene, y lo que conviene saber.
          */
@@ -10542,6 +10591,41 @@ export interface components {
             motivos: components["schemas"]["MotivoDeEntrada"][];
             /** Puede Entrar */
             puede_entrar: boolean;
+        };
+        /** DiagnosticoExpediente */
+        DiagnosticoExpediente: {
+            /** Copia De */
+            copia_de: components["schemas"]["ParDuplicado"][];
+            /** Copias */
+            copias: components["schemas"]["ParDuplicado"][];
+            /** Documentos */
+            documentos: components["schemas"]["DocumentosPorEstado"][];
+            /** Empresas En Revision */
+            empresas_en_revision: string[];
+            /** En Plazo */
+            en_plazo: boolean;
+            /** Errores Ingesta */
+            errores_ingesta: components["schemas"]["ErrorDeIngesta"][];
+            /** Estado */
+            estado?: string | null;
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            ficha?: components["schemas"]["FichaDiagnostico"] | null;
+            /** Fuente */
+            fuente: string;
+            /** Id Externo */
+            id_externo: string;
+            organo: components["schemas"]["OrganoDiagnostico"];
+            /** Primera Lectura At */
+            primera_lectura_at?: string | null;
+            /** Reportes Abiertos */
+            reportes_abiertos: components["schemas"]["ReporteDiagnostico"][];
+            /** Tecnologias */
+            tecnologias: components["schemas"]["TecnologiaDetectada"][];
+            /** Titulo */
+            titulo?: string | null;
+            /** Ultima Lectura At */
+            ultima_lectura_at?: string | null;
         };
         /**
          * DiccionarioOut
@@ -10887,6 +10971,15 @@ export interface components {
             /** Uri */
             uri: string;
         };
+        /** DocumentosPorEstado */
+        DocumentosPorEstado: {
+            /** Estado */
+            estado: string;
+            /** Motivo */
+            motivo?: string | null;
+            /** N */
+            n: number;
+        };
         /**
          * DocumentosResult
          * @description Adjuntos (pliegos) de una licitación, sin el texto extraído.
@@ -11071,6 +11164,22 @@ export interface components {
             password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * EmbudoPliegos
+         * @description Expedientes distintos que admiten ofertas hoy, sin duplicados.
+         */
+        EmbudoPliegos: {
+            /** Con Documentos */
+            con_documentos: number;
+            /** Con Ficha */
+            con_ficha: number;
+            /** Con Texto */
+            con_texto: number;
+            /** En Plazo */
+            en_plazo: number;
+            /** Ficha Fallida */
+            ficha_fallida: number;
         };
         /** EmpresaAlias */
         EmpresaAlias: {
@@ -11359,6 +11468,21 @@ export interface components {
             suscrita: boolean;
             /** Ultimo Aviso */
             ultimo_aviso: number | null;
+        };
+        /** ErrorDeIngesta */
+        ErrorDeIngesta: {
+            /** Agotado */
+            agotado: boolean;
+            /** Error */
+            error: string;
+            /** Fuente */
+            fuente: string;
+            /** Id */
+            id: number;
+            /** Intentos */
+            intentos: number;
+            /** Ultimo Intento At */
+            ultimo_intento_at: string;
         };
         /**
          * ErrorDeValidacion
@@ -12053,6 +12177,21 @@ export interface components {
             oportunidades: components["schemas"]["BloqueOportunidadesCuenta"];
             publicaciones: components["schemas"]["BloquePublicacionesCuenta"];
             vencimientos: components["schemas"]["BloqueVencimientosCuenta"];
+        };
+        /** FichaDiagnostico */
+        FichaDiagnostico: {
+            /** Actualizada At */
+            actualizada_at: string;
+            /** Error */
+            error?: string | null;
+            /** Estado */
+            estado: string;
+            /** Intentos */
+            intentos: number;
+            /** Modelo */
+            modelo?: string | null;
+            /** Motivo */
+            motivo?: string | null;
         };
         /**
          * FichaOrgano
@@ -14080,6 +14219,18 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** MotivoRepetido */
+        MotivoRepetido: {
+            /** Motivo */
+            motivo: string;
+            /** N */
+            n: number;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "documento" | "proveedor" | "otro";
+        };
         /**
          * MovimientosVigiladasResult
          * @description Señales y actividad de las empresas vigiladas en los últimos ``dias``.
@@ -15274,6 +15425,15 @@ export interface components {
             /** Top Scored */
             top_scored?: components["schemas"]["TopScored"][];
         };
+        /** OrganoDiagnostico */
+        OrganoDiagnostico: {
+            /** Canonico */
+            canonico?: string | null;
+            /** En Revision */
+            en_revision: boolean;
+            /** Nombre */
+            nombre?: string | null;
+        };
         /**
          * OrganoEntry
          * @description Single organo ranking entry.
@@ -15710,6 +15870,15 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** ParDuplicado */
+        ParDuplicado: {
+            /** Confirmado */
+            confirmado: boolean;
+            /** Id Externo */
+            id_externo: string;
+            /** Titulo */
+            titulo?: string | null;
         };
         /**
          * ParticipacionRegla
@@ -16346,6 +16515,38 @@ export interface components {
             dias_habiles: number;
             /** Vence */
             vence: string;
+        };
+        /**
+         * PliegoSinFicha
+         * @description Un expediente en plazo con documentos y sin ficha que enseñar.
+         */
+        PliegoSinFicha: {
+            /** Fecha Limite */
+            fecha_limite?: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Intentos */
+            intentos: number;
+            /** Motivo */
+            motivo?: string | null;
+            /** Se Puede Pedir */
+            se_puede_pedir: boolean;
+            /** Titulo */
+            titulo?: string | null;
+        };
+        /** PliegosResumen */
+        PliegosResumen: {
+            /** Dias */
+            dias: components["schemas"]["DiaDeFichas"][];
+            embudo: components["schemas"]["EmbudoPliegos"];
+            /** Generado At */
+            generado_at: string;
+            /** Motivos */
+            motivos: components["schemas"]["MotivoRepetido"][];
+            /** Sin Ficha */
+            sin_ficha: components["schemas"]["PliegoSinFicha"][];
+            /** Sin Ficha Total */
+            sin_ficha_total: number;
         };
         /**
          * PrediccionBajaLote
@@ -18169,6 +18370,13 @@ export interface components {
             created_at: string;
             /** Id Externo */
             id_externo: string;
+            /** Tipo */
+            tipo: string;
+        };
+        /** ReporteDiagnostico */
+        ReporteDiagnostico: {
+            /** Creado At */
+            creado_at: string;
             /** Tipo */
             tipo: string;
         };
@@ -20071,6 +20279,13 @@ export interface components {
              * @default 0
              */
             n: number;
+            /** Tecnologia */
+            tecnologia: string;
+        };
+        /** TecnologiaDetectada */
+        TecnologiaDetectada: {
+            /** Senales */
+            senales: ("titulo" | "clasificador" | "palabras_del_pliego" | "ia_del_pliego")[];
             /** Tecnologia */
             tecnologia: string;
         };
@@ -22194,6 +22409,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EjecucionesResumen"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    diagnostico_expediente_api_v1_admin_expedientes__id_externo__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticoExpediente"];
+                };
+            };
+            /** @description No hay ningún expediente con ese identificador */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resumen_pliegos_api_v1_admin_pliegos_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PliegosResumen"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

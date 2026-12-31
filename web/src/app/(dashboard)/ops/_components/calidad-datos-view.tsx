@@ -26,6 +26,9 @@
  * del dato, que solo llegaba por correo. Cada una trae su propia consulta y
  * no depende de `/analytics/quality`: si esa cae, se pueden seguir decidiendo.
  *
+ * Encima de todo va el buscador de un expediente concreto: no es una medición,
+ * es la herramienta con la que se atiende un «esto no aparece».
+ *
  * El orden es el del trabajo: primero si las fuentes llegan, luego lo que
  * espera a una persona (las dos colas y lo que han reportado los usuarios) y
  * después lo que solo se consulta. Las colas estaban al final, bajo cuatro
@@ -37,6 +40,7 @@ import { CalibracionBajaBlock } from "@/components/calibracion-baja";
 import { SourceFreshnessPanel } from "@/components/source-freshness-panel";
 import { useCalidadDatos } from "../_hooks/use-calidad-datos";
 import { CompletitudCard } from "./calidad-datos/completitud-card";
+import { DiagnosticoExpedienteCard } from "./calidad-datos/diagnostico-expediente-card";
 import { FormatoFechaCard } from "./calidad-datos/formato-fecha-card";
 import { ReportesCard } from "./calidad-datos/reportes-card";
 import { RevisionDuplicadosCard } from "./calidad-datos/revision-duplicados-card";
@@ -50,6 +54,8 @@ export default function CalidadDatosView() {
   return (
     <div className="space-y-6">
       <h2 className="sr-only">Datos</h2>
+
+      <DiagnosticoExpedienteCard />
 
       <SourceFreshnessPanel />
 
