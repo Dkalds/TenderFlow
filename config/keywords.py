@@ -1719,7 +1719,13 @@ _SEPARADORES: dict[str, str] = {
     "'": "['\u2019\u2018\u02bc\u00b4`]",
     # «intel·ligència», «intel.ligència» e «intelligència» (el guion, al final de la clase, es literal).
     "\u00b7": "[\u00b7.-]?",
+    # Una racha de los anteriores: así la deja `_normal`, con puntos dentro o sin ellos.
+    "\r": "[\\s\\-\u00b7.]+",
+    "\n": "[\\s\\-\u00b7]+",
 }
+
+_RACHA = re.compile("[\\s\\-\u00b7][\\s\\-\u00b7.]*[\\s\\-\u00b7]")
+_EXTREMOS = re.compile("^[\\s\\-\u00b7.]*[\\s\\-\u00b7]|[\\s\\-\u00b7][\\s\\-\u00b7.]*$")
 
 #: Plural opcional al final de cada palabra de tres letras o más: «firewalls»,
 #: «servidores», «copias de seguridad», «sedes electrónicas». Las palabras más
@@ -1762,9 +1768,14 @@ _SIN_PLURAL: frozenset[str] = _CATEGORIA_SIN_PLURAL | frozenset(
 )
 
 
-def _cuerpo(keyword: str) -> str:
+def _normal(keyword: str) -> str:
+    """La keyword plegada, sin separadores en los extremos y con cada racha en un solo signo."""
+    limpia = _EXTREMOS.sub("", plegar(keyword))
+    return _RACHA.sub(lambda racha: "\r" if "." in racha[0] else "\n", limpia)
+
+
+def _cuerpo(plegada: str) -> str:
     """El centro del patrón: letras con sus variantes, separadores y plurales."""
-    plegada = plegar(keyword)
     plural = "" if plegada.casefold() in _SIN_PLURAL else _PLURAL
     partes: list[str] = []
     letras_seguidas = 0
@@ -1773,7 +1784,7 @@ def _cuerpo(keyword: str) -> str:
             letras_seguidas += 1
             partes.append(_VARIANTES.get(signo.lower(), re.escape(signo)))
             continue
-        if signo in (" ", "-") and letras_seguidas >= _MIN_LETRAS_PLURAL:
+        if signo in (" ", "-", "\r", "\n") and letras_seguidas >= _MIN_LETRAS_PLURAL:
             partes.append(plural)
         letras_seguidas = 0
         partes.append(_SEPARADORES.get(signo, re.escape(signo)))
@@ -1784,9 +1795,10 @@ def _cuerpo(keyword: str) -> str:
 
 def con_limites(keyword: str) -> str:
     """Fragmento de regex para ``keyword`` con el límite correcto a cada lado."""
-    izquierda = r"\b" if keyword[:1].isalnum() or keyword[:1] == "_" else r"(?<![\w.])"
-    derecha = r"\b" if keyword[-1:].isalnum() or keyword[-1:] == "_" else r"(?!\w)"
-    return f"{izquierda}{_cuerpo(keyword)}{derecha}"
+    plegada = _normal(keyword)
+    izquierda = r"\b" if plegada[:1].isalnum() or plegada[:1] == "_" else r"(?<![\w.])"
+    derecha = r"\b" if plegada[-1:].isalnum() or plegada[-1:] == "_" else r"(?!\w)"
+    return f"{izquierda}{_cuerpo(plegada)}{derecha}"
 
 
 def patron_de_keywords(keywords: Iterable[str], *, flags: int = re.IGNORECASE) -> re.Pattern[str]:
@@ -1808,7 +1820,8 @@ def patron_de_keywords(keywords: Iterable[str], *, flags: int = re.IGNORECASE) -
     casan en la misma posición, así que casa lo mismo que la alternancia plana
     —lo fija ``TestAgrupadoPorInicial``— y por eso ``VERSION_MATCHER`` no cambia.
     """
-    unicas = [k for k in dict.fromkeys(keywords) if k]
+    # Sin letras ni cifras no hay qué buscar.
+    unicas = [k for k in dict.fromkeys(keywords) if any(map(str.isalnum, plegar(k)))]
     if not unicas:
         return re.compile(_NUNCA)
     # Clase con las variantes de la inicial → ramas que empiezan por ella.
@@ -1817,7 +1830,7 @@ def patron_de_keywords(keywords: Iterable[str], *, flags: int = re.IGNORECASE) -
     for keyword in sorted(unicas, key=lambda k: len(plegar(k)), reverse=True):
         rama = con_limites(keyword)
         if rama.startswith(r"\b"):
-            inicial = plegar(keyword)[0]
+            inicial = _normal(keyword)[0]
             if flags & re.IGNORECASE:
                 inicial = inicial.lower()
             clase = _VARIANTES.get(inicial.lower(), f"[{inicial}]")

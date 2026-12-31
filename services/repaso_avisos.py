@@ -178,9 +178,9 @@ def repasar(user_id: int, organization_id: int, ahora: datetime | None = None) -
     return repaso
 
 
-def enviar_prueba(user_id: int, organization_id: int) -> bool | None:
-    """Manda un resumen con lo último que era para ella. ``None`` si no hay nada que enseñar."""
-    ultimas = repasar(user_id, organization_id).avisos[:_EN_LA_PRUEBA]
+def enviar_prueba(user_id: int, organization_id: int, avisos: list[AvisoRepasado]) -> bool | None:
+    """Manda un resumen con los primeros ``avisos``. ``None`` si no hay nada que enseñar."""
+    ultimas = avisos[:_EN_LA_PRUEBA]
     persona = get_user_by_id(user_id)
     if not ultimas or persona is None or not persona.get("email"):
         return None
