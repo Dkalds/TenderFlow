@@ -126,9 +126,9 @@ variables `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` se conservan como
 bootstrap de emergencia y no se editan para altas normales.
 
 **El dominio de un proveedor de correo público no se concede.** Si la solicitud
-viene de `gmail.com`, `outlook.com`, `hotmail.com`, `yahoo.com`, `icloud.com` o
-cualquier otro de la lista `DOMINIOS_DE_CORREO_PUBLICO`
-(`shared/concesiones_acceso.py`), `"conceder":"domain"` responde **422** con el
+viene de `gmail.com`, `hotmail.fr`, `yopmail.com` o cualquier otro dominio de las
+listas de correo público y desechable (`dominio_abierto`, en
+`shared/concesiones_acceso.py`), `"conceder":"domain"` responde **422** con el
 motivo y no cambia nada: ni concesión ni estado. Conceder ese dominio dejaría
 entrar a cualquiera con una cuenta ahí, y el formulario de solicitud es público.
 Para esas solicitudes se usa `"conceder":"email"`, que sigue funcionando.
@@ -168,10 +168,16 @@ curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" -H "Content-Type: application/jso
 Vale lo de arriba: misma validación, misma auditoría y el mismo `notificado`. Si
 esa dirección tenía una solicitud pendiente, queda atendida. Con `"kind":"domain"`
 no se escribe a nadie (`null`) y las solicitudes de ese dominio siguen en la cola,
-porque a quien las envió todavía no se le ha dicho nada. Si el acceso ya estaba
-activo responde **409** y no escribe.
+porque a quien las envió todavía no se le ha dicho nada.
 
-Volver a escribir a una persona con acceso, hasta 3 veces por hora:
+Responde **409**, dice por qué y no escribe a nadie en tres casos: el acceso ya
+estaba activo; la cuenta está desactivada (hay que reactivarla antes, en
+«Usuarios»); o el acceso se retiró. Para devolver uno retirado se añade
+`"volver_a_conceder":true`, que es lo que hace el botón «Volver a conceder».
+Igual que con la regla automática, `ana+otra@` cuenta como el buzón de `ana@`.
+
+Volver a escribir a una persona con acceso, hasta 3 intentos por hora, salga o no
+el correo:
 
 ```bash
 curl -s -X POST -H "X-API-Key: $ADMIN_API_KEY" \

@@ -20,7 +20,7 @@ Quien lleva un equipo invita a un compañero y le llega el enlace. Si su direcci
 tiene acceso, el alta le responde `access_not_granted` y la invitación caduca a los 7
 días sin que nadie sepa por qué. Hoy se sale de ahí de dos maneras: el invitado pide
 acceso en la portada, que con correo de empresa se le concede solo, o la operadora lo
-ve en Ops › Accesos y claves, «Invitados que no pueden entrar», y se lo da.
+ve en Ops › Accesos y claves, «Invitados que no pueden entrar en su equipo», y se lo da.
 
 O sea: con correo de empresa el acceso ya no depende de nadie, solo de que el invitado
 adivine que tiene que pedirlo. La invitación podría pedirlo por él.
@@ -42,7 +42,7 @@ adivine que tiene que pedirlo. La invitación podría pedirlo por él.
   transacción que su auditoría (ADR-039), y se revoca desde Ops como las demás.
 - Fuera de la petición, en un job. **A quien invita no se le dice** si se concedió: la
   respuesta igual para todos evita sondear qué dominios tienen acceso.
-- Lo que no pase la regla sale en «Invitados que no pueden entrar», como ahora.
+- Lo que no pase la regla sale en «Invitados que no pueden entrar en su equipo», como ahora.
 
 ## Riesgos
 

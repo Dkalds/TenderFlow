@@ -175,7 +175,10 @@ describe("accesos concedidos", () => {
     expect(mutar).not.toHaveBeenCalled();
 
     fireEvent.click(confirmacion.getByRole("button", { name: "Volver a conceder" }));
-    await waitFor(() => expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, { kind, value }));
+    // Sin decirlo a propósito, la API no devuelve un acceso que se retiró.
+    await waitFor(() =>
+      expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, { kind, value, volver_a_conceder: true }),
+    );
   });
 
   it.each([
@@ -256,7 +259,7 @@ describe("dar acceso sin solicitud", () => {
   });
 });
 
-describe("invitados que no pueden entrar", () => {
+describe("invitados que no pueden entrar en su equipo", () => {
   const INVITADO = {
     id: 5,
     email: "bea@empresa.es",
@@ -268,7 +271,7 @@ describe("invitados que no pueden entrar", () => {
     caducada: false,
     tiene_acceso: false,
   };
-  const TITULO = "Invitados que no pueden entrar";
+  const TITULO = "Invitados que no pueden entrar en su equipo";
 
   /** La tarjeta con la cola y las concesiones vacías: solo cambia quién está invitado. */
   function conInvitados(contestar: () => unknown) {
@@ -295,6 +298,35 @@ describe("invitados que no pueden entrar", () => {
 
     expect(await screen.findByText(/solo falta que su equipo le reenvíe la invitación/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dar acceso a bea@empresa.es" })).toBeNull();
+    // A nadie de la lista le falta el acceso: no se explica cómo dárselo.
+    expect(screen.getByText(TITULO)).toBeInTheDocument();
+    expect(screen.queryByText(/no le da acceso a Outvey/)).toBeNull();
+  });
+
+  it("a quien se le retiró el acceso lo dice antes de pulsar, y devolvérselo va a propósito", async () => {
+    conInvitados(() => [{ ...INVITADO, decision_previa: "acceso_retirado" }]);
+
+    expect(await screen.findByText("Ya tuvo acceso y se le retiró.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dar acceso a bea@empresa.es" })).toBeNull();
+    await pulsar("Volver a conceder acceso a bea@empresa.es");
+    expect(screen.getByText(/bea@empresa\.es podrá entrar otra vez/)).toBeInTheDocument();
+    expect(mutar).not.toHaveBeenCalled();
+
+    await pulsar("Sí, volver a conceder");
+    await waitFor(() =>
+      expect(mutar).toHaveBeenCalledWith("POST", `${RUTA}/grants`, {
+        kind: "email",
+        value: "bea@empresa.es",
+        volver_a_conceder: true,
+      }),
+    );
+  });
+
+  it("con la cuenta desactivada dice que antes hay que reactivarla y no ofrece dar acceso", async () => {
+    conInvitados(() => [{ ...INVITADO, decision_previa: "cuenta_desactivada" }]);
+
+    expect(await screen.findByText(/Su cuenta está desactivada: reactívala antes/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /acceso a bea@empresa\.es/ })).toBeNull();
   });
 
   it("sin ninguno no ocupa sitio, y si no se pudo saber lo dice", async () => {

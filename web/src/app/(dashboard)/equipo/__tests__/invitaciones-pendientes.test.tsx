@@ -55,6 +55,11 @@ describe("invitaciones de /equipo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reenviar" }));
 
     await waitFor(() => expect(aviso.mock.calls[0]?.[0]).toBe(texto));
+    if (email_sent) return;
+    // A una dirección que rebotó no se le vuelve a escribir: esperar no lo arregla.
+    const { description } = aviso.mock.calls[0]?.[1] as { description: string };
+    expect(description).toMatch(/dirección.*otro correo/);
+    expect(description).not.toMatch(/rato|más tarde/);
   });
 
   it("el alta explica que quien no tiene cuenta recibe una invitación", () => {

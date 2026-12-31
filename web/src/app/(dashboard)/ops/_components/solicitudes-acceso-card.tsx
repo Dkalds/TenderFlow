@@ -69,7 +69,8 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
   const confirmar = (accion: AccionDeAcceso) => {
     setPorConfirmar(null);
     if (accion.tipo === "revocar") revocar.mutate(accion.grantId);
-    else if (accion.tipo === "volver-a-conceder") darAcceso.mutate({ kind: accion.kind, value: accion.value });
+    else if (accion.tipo === "volver-a-conceder")
+      darAcceso.mutate({ kind: accion.kind, value: accion.value, volver_a_conceder: true });
     else cambiarEstado.mutate({ id: accion.solicitudId, estado: "atendida", notificar: true, conceder: "domain" });
   };
 

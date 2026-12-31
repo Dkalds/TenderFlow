@@ -399,9 +399,11 @@ corporativo. Las dos dejan auditoría, sin el email ni el dominio.
   ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md) §D). Las sesiones abiertas no se
   vuelven a comprobar: siguen hasta caducar o hasta que se desactive la cuenta.
 - **Direcciones**: un único `@` con algo a cada lado (`oauth_email_parts`); lo demás se
-  deniega. El dominio de un proveedor de correo público (lista en
+  deniega. El dominio de un proveedor de correo público o desechable (`dominio_abierto`, en
   `shared/concesiones_acceso.py`) no se puede conceder: dejaría entrar a cualquiera de sus
   cuentas. Esas solicitudes se conceden por email.
+- **Lo ya decidido**: dar acceso a quien se le retiró responde 409 salvo que se pida a
+  propósito (`volver_a_conceder`), y con la cuenta desactivada responde 409 siempre.
 - **Correo acreditado**
   ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)): Google con
   `email_verified`; Microsoft con el claim opcional `xms_edov`, que hay que pedir en el

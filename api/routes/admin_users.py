@@ -270,7 +270,7 @@ def _mandar_enlace_de_contrasena(target: UsuarioPorId) -> bool:
         raise HTTPException(
             status_code=409,
             detail="Su correo no tiene acceso concedido, y sin él la contraseña no le "
-            "dejaría entrar. Se concede desde su petición, en «Solicitudes de acceso».",
+            "dejaría entrar. Dáselo en «Dar acceso sin solicitud», en Accesos y claves.",
         )
     return enviar_enlace_del_administrador(target["id"], email)
 

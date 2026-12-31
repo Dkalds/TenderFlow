@@ -88,7 +88,7 @@ describe("AnadirMiembroForm", () => {
 
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith("Invitación creada, pero el correo no salió", {
-        description: expect.stringContaining("«Reenviar»"),
+        description: expect.stringMatching(/dirección.*«Reenviar».*otro correo/),
       }),
     );
     expect(toast.success).not.toHaveBeenCalled();

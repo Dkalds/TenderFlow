@@ -27,7 +27,8 @@ import { adminKeys } from "@/lib/query-keys";
 export type SolicitudAcceso = Schemas["SolicitudAccesoOut"];
 export type AccessGrant = Schemas["AccessGrantOut"];
 export type InvitadoSinEntrar = Schemas["InvitadoSinEntrarOut"];
-export type ConcesionBody = Schemas["ConcesionBody"];
+/** `volver_a_conceder` solo lo manda quien devuelve a propósito un acceso que se retiró. */
+export type ConcesionBody = Omit<Schemas["ConcesionBody"], "volver_a_conceder"> & { volver_a_conceder?: true };
 
 /**
  * Tope que acepta el endpoint (`limit: int = Query(100, ge=1, le=500)`).

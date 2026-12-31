@@ -30,7 +30,7 @@ best-effort: no cambian quién entra.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -41,6 +41,8 @@ from api.routes.dual_auth import id_del_actor, require_admin
 from db.access_grants import (
     AccessGrantKind,
     ConcesionInvalida,
+    DecisionPrevia,
+    MotivoSinConceder,
     get_access_grant,
     grant_access,
     grant_access_request,
@@ -68,9 +70,19 @@ log = get_logger(__name__)
 
 router = APIRouter(prefix="/admin/solicitudes-acceso", tags=["admin"])
 
-#: Reenvíos del aviso por concesión y hora: deja repetir tras arreglar el
-#: correo, no llenarle el buzón a nadie.
+#: Intentos de reenvío por concesión y hora, para no llenarle el buzón a nadie.
+#: Cuentan también los que no salieron.
 _MAX_REENVIOS_POR_HORA = 3
+
+#: Por qué no se da un acceso que se pide sin solicitud. La consola lo enseña tal cual.
+_SIN_CONCEDER: Final[dict[MotivoSinConceder, str]] = {
+    "ya_activa": "Ya tiene acceso.",
+    "cuenta_desactivada": "Su cuenta está desactivada: reactívala antes en «Usuarios».",
+    "acceso_retirado": (
+        "Ya tuvo acceso y se le retiró. Si quieres devolvérselo, usa «Volver a conceder», "
+        "en «Accesos revocados»."
+    ),
+}
 
 
 class SolicitudAccesoOut(BaseModel):
@@ -137,6 +149,8 @@ class ConcesionBody(BaseModel):
 
     kind: AccessGrantKind
     value: str = Field(max_length=254)
+    #: Devolver un acceso que se retiró. Sin esto responde 409 y lo dice.
+    volver_a_conceder: bool = False
 
 
 class InvitadoSinEntrarOut(BaseModel):
@@ -157,6 +171,9 @@ class InvitadoSinEntrarOut(BaseModel):
     #: ``False``: el alta y el login la rechazarían hoy. Con ``True`` solo sale
     #: si la invitación caducó, y lo que falta es que la organización la reenvíe.
     tiene_acceso: bool
+    #: Lo que hay que saber antes de darle acceso: ya se le retiró, o su cuenta está
+    #: desactivada y hasta reactivarla no serviría.
+    decision_previa: DecisionPrevia | None = None
 
 
 @router.get("", response_model=list[SolicitudAccesoOut])
@@ -282,19 +299,24 @@ async def conceder_sin_solicitud(
     """Da acceso a un correo o a un dominio sin que haya una solicitud.
 
     A un correo se le escribe y la respuesta dice si salió; a un dominio no hay
-    a quién escribir (``notificado: null``). 409 si ese acceso ya estaba activo.
+    a quién escribir (``notificado: null``). 409 si ese acceso ya estaba activo, si
+    se retiró y no se pide ``volver_a_conceder``, o si la cuenta está desactivada.
     """
     try:
         concedida = await run_db(
-            grant_access, body.kind, body.value, granted_by=id_del_actor(admin)
+            grant_access,
+            body.kind,
+            body.value,
+            granted_by=id_del_actor(admin),
+            volver_a_conceder=body.volver_a_conceder,
         )
     except ConcesionInvalida as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if concedida is None:
-        raise HTTPException(
-            status_code=409,
-            detail="Ya tiene acceso. Si no le llegó el correo, usa «Reenviar aviso».",
-        )
+    if isinstance(concedida, str):
+        detalle = _SIN_CONCEDER[concedida]
+        if concedida == "ya_activa" and body.kind == "email":
+            detalle += " Si no le llegó el correo, usa «Reenviar aviso»."
+        raise HTTPException(status_code=409, detail=detalle)
     grant = concedida["grant"]
     notificado = (
         await run_io(notificar_acceso_concedido, email=grant["value"], empresa=concedida["empresa"])
@@ -325,7 +347,8 @@ async def reenviar_aviso(
     if not permitido:
         raise HTTPException(
             status_code=429,
-            detail="Ya se le ha reenviado varias veces en la última hora. Espera antes de repetirlo.",
+            detail=f"Ya se ha intentado {_MAX_REENVIOS_POR_HORA} veces en la última hora. "
+            "Espera antes de repetirlo.",
         )
     notificado = await run_io(notificar_acceso_concedido, email=grant["value"])
     await run_db(

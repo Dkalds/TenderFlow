@@ -41,7 +41,8 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
         toast.success("Miembro añadido");
       } else if (resultado.email_sent === false) {
         toast.warning("Invitación creada, pero el correo no salió", {
-          description: "Pulsa «Reenviar» en Invitaciones pendientes para intentarlo otra vez.",
+          description:
+            "Comprueba la dirección. Si está bien, prueba con «Reenviar» en Invitaciones pendientes; si tampoco sale, invita a esa persona con otro correo.",
         });
       } else {
         toast.success("Invitación enviada por correo");

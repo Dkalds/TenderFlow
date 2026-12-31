@@ -25,6 +25,7 @@ from db.access_grants import (
 from db.database import connect_read
 from db.repositories.organizations import OrganizationRepository
 from db.solicitudes_acceso import crear_solicitud, obtener_solicitud
+from db.users import deactivate_user
 from services.rate_limiting import reset_rate_limiter
 from tests.concesiones import conceder
 from tests.recorridos import exigir
@@ -154,21 +155,22 @@ def test_una_concesion_de_dominio_casa_con_ese_dominio_y_con_ningun_otro(api_db)
     assert [ajeno for ajeno in ajenos if is_access_granted(ajeno)] == []
 
 
-def test_el_dominio_de_un_correo_publico_no_se_concede_y_no_deja_nada_a_medias(api_db):
-    solicitud_id = _solicitud("quien-sea@gmail.com")
+@pytest.mark.parametrize("dominio", ["gmail.com", "hotmail.fr", "yopmail.com"])
+def test_el_dominio_de_un_correo_publico_no_se_concede_y_no_deja_nada_a_medias(api_db, dominio):
+    solicitud_id = _solicitud(f"quien-sea@{dominio}")
 
-    with pytest.raises(ConcesionInvalida, match=r"gmail\.com"):
+    with pytest.raises(ConcesionInvalida, match=dominio):
         grant_access_request(solicitud_id, "domain", granted_by=None)
 
     # La transacción se deshizo entera: ni concesión ni solicitud atendida.
     assert list_access_grants(include_inactive=True) == []
     assert _estado(solicitud_id) == "pendiente"
-    assert is_access_granted("otro@gmail.com") is False
+    assert is_access_granted(f"otro@{dominio}") is False
 
     # La alternativa que propone el mensaje sí funciona, y solo para esa persona.
     assert grant_access_request(solicitud_id, "email", granted_by=None) is not None
-    assert is_access_granted("quien-sea@gmail.com") is True
-    assert is_access_granted("otro@gmail.com") is False
+    assert is_access_granted(f"quien-sea@{dominio}") is True
+    assert is_access_granted(f"otro@{dominio}") is False
 
 
 def test_volver_a_conceder_tras_revocar_reactiva_la_misma_fila(admin):
@@ -334,15 +336,27 @@ def test_dar_acceso_a_un_dominio_no_escribe_a_nadie_ni_atiende_la_cola(client, a
     assert _estado(solicitud_id) == "pendiente"
     assert _login_permitido("otra@empresa.example") is True
 
+    # Repetirlo no manda a «Reenviar aviso»: a un dominio no se le escribe.
+    repetida = client.post(f"{RUTA}/grants", json={"kind": "domain", "value": "empresa.example"})
+    assert (repetida.status_code, repetida.json()["detail"]) == (409, "Ya tiene acceso.")
+
 
 @pytest.mark.parametrize(
     "cuerpo",
     [
         {"kind": "domain", "value": "gmail.com"},
+        {"kind": "domain", "value": "hotmail.fr"},
+        {"kind": "domain", "value": "x.yopmail.com"},
         {"kind": "domain", "value": "https://empresa.example"},
         {"kind": "email", "value": "ana@"},
     ],
-    ids=["correo_publico", "dominio_mal_escrito", "correo_incompleto"],
+    ids=[
+        "correo_publico",
+        "correo_publico_de_pais",
+        "correo_desechable",
+        "dominio_mal_escrito",
+        "correo_incompleto",
+    ],
 )
 def test_lo_que_no_se_puede_conceder_no_se_concede_sin_solicitud(client, admin, avisar, cuerpo):
     resp = client.post(f"{RUTA}/grants", json=cuerpo)
@@ -360,12 +374,67 @@ def test_dar_acceso_dos_veces_no_avisa_dos_veces(client, admin, avisar):
 
     repetida = client.post(f"{RUTA}/grants", json=cuerpo)
     assert repetida.status_code == 409, repetida.text
+    assert "«Reenviar aviso»" in repetida.json()["detail"]
     assert avisar.call_count == 1
 
-    # Revocada sí se vuelve a conceder: es la misma fila, otra vez viva.
+    # Revocada sí se vuelve a conceder, a propósito: es la misma fila, otra vez viva.
     assert revoke_access(primera["grant_id"], revoked_by=admin) is not None
-    assert exigir(client.post(f"{RUTA}/grants", json=cuerpo), 201) == primera
+    a_proposito = {**cuerpo, "volver_a_conceder": True}
+    assert exigir(client.post(f"{RUTA}/grants", json=a_proposito), 201) == primera
     assert _login_permitido("ana@example.com") is True
+
+
+@pytest.mark.parametrize(
+    ("kind", "retirado", "pedido"),
+    [
+        ("email", "ana@example.com", "ana@example.com"),
+        # La etiqueta llega al mismo buzón: no esquiva la decisión.
+        ("email", "ana@example.com", "ana+equipo@example.com"),
+        ("domain", "empresa.example", "empresa.example"),
+    ],
+    ids=["correo", "correo_con_etiqueta", "dominio"],
+)
+def test_lo_que_se_retiro_no_se_devuelve_sin_decirlo(client, admin, avisar, kind, retirado, pedido):
+    assert revoke_access(conceder(kind, retirado)["id"]) is not None
+    cuerpo = {"kind": kind, "value": pedido}
+
+    resp = client.post(f"{RUTA}/grants", json=cuerpo)
+
+    assert resp.status_code == 409, resp.text
+    assert "se le retiró" in resp.json()["detail"]
+    assert "«Volver a conceder»" in resp.json()["detail"]
+    avisar.assert_not_called()
+    assert list_access_grants() == []
+
+    exigir(client.post(f"{RUTA}/grants", json={**cuerpo, "volver_a_conceder": True}), 201)
+    assert [grant["value"] for grant in list_access_grants()] == [pedido]
+
+
+def test_retirar_el_dominio_no_impide_dar_acceso_a_una_de_sus_personas(client, admin, avisar):
+    assert revoke_access(conceder("domain", "empresa.example")["id"]) is not None
+
+    exigir(
+        client.post(f"{RUTA}/grants", json={"kind": "email", "value": "ana@empresa.example"}), 201
+    )
+
+    assert _login_permitido("ana@empresa.example") is True
+    assert _login_permitido("bea@empresa.example") is False
+
+
+@pytest.mark.parametrize("volver", [False, True])
+def test_con_la_cuenta_desactivada_no_se_da_acceso_ni_se_escribe(client, admin, avisar, volver):
+    """El alta y el login la rechazarían igual: el correo diría que ya puede entrar."""
+    deactivate_user(crear_usuario("Ana@example.com"))
+
+    resp = client.post(
+        f"{RUTA}/grants",
+        json={"kind": "email", "value": "ana@example.com", "volver_a_conceder": volver},
+    )
+
+    assert resp.status_code == 409, resp.text
+    assert "reactívala" in resp.json()["detail"]
+    avisar.assert_not_called()
+    assert list_access_grants(include_inactive=True) == []
 
 
 def test_reenviar_el_aviso_dice_si_salio_lo_audita_y_tiene_tope(client, admin, avisar):
@@ -380,7 +449,10 @@ def test_reenviar_el_aviso_dice_si_salio_lo_audita_y_tiene_tope(client, admin, a
             "notificado": salio,
             "grant_id": grant_id,
         }
-    assert client.post(ruta).status_code == 429
+    agotado = client.post(ruta)
+    assert agotado.status_code == 429
+    # Cuentan también los que no salieron: no puede decir que se le ha escrito 3 veces.
+    assert "se ha intentado 3 veces" in agotado.json()["detail"]
 
     assert avisar.call_args_list == [call(email="ana@example.com")] * 3
     rastro = _rastro("access_grant.notified")
@@ -451,6 +523,22 @@ def test_salen_los_invitados_sin_acceso_y_las_invitaciones_que_caducaron(client,
     assert filas[0]["organization_name"] == "Equipo"
     assert filas[0]["invited_by_name"] == "Dueña"
     assert not any("token" in campo or "hash" in campo for campo in filas[0])
+
+
+def test_la_fila_del_invitado_dice_si_ya_hubo_una_decision_sobre_su_acceso(client, admin, equipo):
+    for email in ("nueva@example.com", "ana+equipo@example.com", "baja@example.com"):
+        _invitar(equipo, email)
+    assert revoke_access(conceder("email", "ana@example.com")["id"]) is not None
+    deactivate_user(crear_usuario("baja@example.com"))
+
+    with patch("services.access_grants.oauth_email_allowed", return_value=False):
+        filas = exigir(client.get(f"{RUTA}/invitados"))
+
+    assert {f["email"]: f["decision_previa"] for f in filas} == {
+        "nueva@example.com": None,
+        "ana+equipo@example.com": "acceso_retirado",
+        "baja@example.com": "cuenta_desactivada",
+    }
 
 
 # ── ADR-039: la auditoría es condición de conceder y revocar ─────────────────

@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Invitados a un equipo que no pueden entrar.
+ * Invitados que no pueden entrar en el equipo que los invitó.
  *
  * Una organización puede invitar a cualquiera, pero invitar no da acceso a
- * Outvey: a esa persona el alta la rechaza y quien la invitó no se entera. Solo
- * ocupa sitio cuando hay alguien, o cuando no se ha podido saber.
+ * Outvey: a esa persona el alta la rechaza y quien la invitó no se entera. Están
+ * también aquellos cuya invitación caducó, tengan o no el acceso. Solo ocupa
+ * sitio cuando hay alguien, o cuando no se ha podido saber.
  */
 
 import { useState } from "react";
@@ -16,6 +17,11 @@ import { formatDateTime } from "@/lib/utils";
 import { type InvitadoSinEntrar, useDarAcceso, useInvitadosSinAcceso } from "../../_hooks/use-solicitudes-acceso";
 import { ConfirmarEnFila } from "./confirmar-en-fila";
 
+const DECISION_PREVIA: Record<NonNullable<InvitadoSinEntrar["decision_previa"]>, string> = {
+  acceso_retirado: "Ya tuvo acceso y se le retiró.",
+  cuenta_desactivada: "Su cuenta está desactivada: reactívala antes en «Usuarios».",
+};
+
 function procedencia(invitado: InvitadoSinEntrar): string {
   const quien = invitado.invited_by_name ? ` por ${invitado.invited_by_name}` : "";
   return [
@@ -25,17 +31,47 @@ function procedencia(invitado: InvitadoSinEntrar): string {
   ].join(" · ");
 }
 
+/** El botón de la fila y su confirmación. A quien se le retiró el acceso no se le da: se le devuelve. */
+function DarAccesoAInvitado({ email, retirado }: { email: string; retirado: boolean }) {
+  const darAcceso = useDarAcceso();
+  const [porConfirmar, setPorConfirmar] = useState(false);
+
+  if (!porConfirmar) {
+    return (
+      <Button
+        size="sm"
+        aria-label={retirado ? `Volver a conceder acceso a ${email}` : `Dar acceso a ${email}`}
+        onClick={() => setPorConfirmar(true)}
+      >
+        {retirado ? "Volver a conceder" : "Dar acceso"}
+      </Button>
+    );
+  }
+  return (
+    <ConfirmarEnFila
+      aviso={`${email} podrá entrar${retirado ? " otra vez" : ""} y recibirá un correo que se lo dice.`}
+      boton={retirado ? "volver a conceder" : "dar acceso"}
+      ocupado={darAcceso.isPending}
+      onCancelar={() => setPorConfirmar(false)}
+      onConfirmar={() =>
+        darAcceso.mutate(
+          { kind: "email", value: email, ...(retirado && { volver_a_conceder: true }) },
+          { onSettled: () => setPorConfirmar(false) },
+        )
+      }
+    />
+  );
+}
+
 export function InvitadosSinAcceso() {
   const { data: invitados, error, refetch } = useInvitadosSinAcceso();
-  const darAcceso = useDarAcceso();
-  const [porConfirmar, setPorConfirmar] = useState<number | null>(null);
 
   if (!error && !invitados?.length) return null;
 
   return (
     <div className="border-divider mt-5 border-t pt-4">
       <SectionTitle as="h3" className="mb-0">
-        Invitados que no pueden entrar
+        Invitados que no pueden entrar en su equipo
       </SectionTitle>
       {error ? (
         <PanelError
@@ -47,10 +83,12 @@ export function InvitadosSinAcceso() {
         />
       ) : (
         <>
-          <p className="text-tf-meta text-muted-foreground mt-1">
-            Su equipo los invitó, pero invitar no da acceso a Outvey. Al dárselo entran con esa misma invitación,
-            mientras no caduque.
-          </p>
+          {invitados?.some((invitado) => !invitado.tiene_acceso) && (
+            <p className="text-tf-meta text-muted-foreground mt-1">
+              Que un equipo invite a alguien no le da acceso a Outvey. Si se lo das tú, entra con esa misma invitación,
+              mientras no caduque.
+            </p>
+          )}
           <ul className="divide-divider mt-2 divide-y">
             {invitados?.map((invitado) => (
               <li key={invitado.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
@@ -68,29 +106,15 @@ export function InvitadosSinAcceso() {
                       equipo le reenvíe la invitación.
                     </p>
                   )}
+                  {!invitado.tiene_acceso && invitado.decision_previa && (
+                    <p className="text-tf-meta mt-0.5">{DECISION_PREVIA[invitado.decision_previa]}</p>
+                  )}
                 </div>
-                {invitado.tiene_acceso ? null : porConfirmar === invitado.id ? (
-                  <ConfirmarEnFila
-                    aviso={`${invitado.email} podrá entrar y recibirá un correo que se lo dice.`}
-                    boton="dar acceso"
-                    ocupado={darAcceso.isPending}
-                    onCancelar={() => setPorConfirmar(null)}
-                    onConfirmar={() =>
-                      darAcceso.mutate(
-                        { kind: "email", value: invitado.email },
-                        { onSettled: () => setPorConfirmar(null) },
-                      )
-                    }
+                {invitado.tiene_acceso || invitado.decision_previa === "cuenta_desactivada" ? null : (
+                  <DarAccesoAInvitado
+                    email={invitado.email}
+                    retirado={invitado.decision_previa === "acceso_retirado"}
                   />
-                ) : (
-                  <Button
-                    size="sm"
-                    disabled={darAcceso.isPending}
-                    aria-label={`Dar acceso a ${invitado.email}`}
-                    onClick={() => setPorConfirmar(invitado.id)}
-                  >
-                    Dar acceso
-                  </Button>
                 )}
               </li>
             ))}
