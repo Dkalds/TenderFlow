@@ -105,17 +105,31 @@ describe("AvisosCard", () => {
 
 describe("PendientesCard", () => {
   // Los tres abiertos se contrastan solos: ninguna de las colas los cuenta.
-  const montar = (quality: unknown, solicitudes: unknown, por_decidir: number) =>
+  const montar = (quality: unknown, solicitudes: unknown, por_decidir: number, invitados: unknown = []) =>
     montarOps(<PendientesCard />, (url) => {
       if (url.startsWith("/api/v1/analytics/quality")) return quality;
+      if (url.startsWith("/api/v1/admin/solicitudes-acceso/invitados")) return invitados;
       if (url.startsWith("/api/v1/admin/solicitudes-acceso")) return solicitudes;
       return { items: [], total: 9, abiertos: 3, por_decidir };
     });
 
   it("enlaza cada cola que tiene algo, con cuánto", async () => {
-    montar({ duplicados_pendientes: 4, organos_revision_pendiente: 0 }, [{ id: 1 }, { id: 2 }], 1);
+    // Eva pidió acceso y además la invitaron: es una persona, no dos.
+    montar(
+      { duplicados_pendientes: 4, organos_revision_pendiente: 0 },
+      [
+        { id: 1, email: "ana@x.es" },
+        { id: 2, email: "eva@x.es" },
+      ],
+      1,
+      [
+        { id: 3, email: "Eva@x.es", tiene_acceso: false, caducada: false },
+        { id: 4, email: "bea@x.es", tiene_acceso: false, caducada: false },
+        { id: 5, email: "leo@x.es", tiene_acceso: true, caducada: false },
+      ],
+    );
 
-    expect(await screen.findByRole("link", { name: "Solicitudes de acceso 2" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Personas que esperan acceso 3" })).toHaveAttribute(
       "href",
       "/ops?vista=administracion",
     );
@@ -133,10 +147,10 @@ describe("PendientesCard", () => {
   });
 
   it("una cola que no se pudo contar no pasa por vacía", async () => {
-    montar({ duplicados_pendientes: 0, organos_revision_pendiente: null }, fallo(), 0);
+    montar({ duplicados_pendientes: 0, organos_revision_pendiente: null }, [{ id: 1 }], 0, fallo());
 
     expect(await screen.findByText("Hay colas que no se han podido contar")).toBeInTheDocument();
-    expect(screen.getByText("Solicitudes de acceso, Órganos dudosos")).toBeInTheDocument();
+    expect(screen.getByText("Personas que esperan acceso, Órganos dudosos")).toBeInTheDocument();
     expect(screen.queryByText("Nada espera una decisión tuya")).not.toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import type {
   OrganizationMembershipOut,
   OrganizationMembershipUpsert,
   OrganizationSummary,
+  Schemas,
 } from "@/lib/api-types";
 import { organizationKeys } from "@/lib/claves-raiz";
 import { useOrganizationStore } from "@/lib/organization-store";
@@ -223,7 +224,11 @@ export function useAddOrganizationMember(organizationId: OrganizacionActiva) {
   return useMutation({
     meta: { errorTitle: "No se pudo añadir el miembro" },
     mutationFn: (input: AddOrganizationMemberInput) =>
-      apiMutate<OrganizationMember>("POST", `/api/v1/organizations/${organizationId}/members`, input),
+      apiMutate<OrganizationMember | Schemas["OrganizationInvitationOut"]>(
+        "POST",
+        `/api/v1/organizations/${organizationId}/members`,
+        input,
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: organizationKeys.members(organizationId) }),
   });
 }

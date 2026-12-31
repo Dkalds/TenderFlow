@@ -9,19 +9,20 @@
  * vacío lo dice en vez de callarse.
  *
  * Cada fila dice quién concedió —una persona o la regla del correo
- * corporativo— y cuándo. Las revocadas siguen a la vista, con
- * la fecha de la revocación, y se pueden volver a conceder sin que la persona
- * rellene el formulario público: la API reactiva la fila con el `PATCH conceder`
- * sobre su solicitud (ver `solicitudParaConcesion`).
+ * corporativo— y cuándo. A una persona se le puede reenviar el aviso, que es lo
+ * que falta cuando el correo no salió; un dominio no tiene a quién escribir. Las
+ * revocadas siguen a la vista, con la fecha de la revocación, y se pueden volver
+ * a conceder.
  */
 
+import { useState } from "react";
 import { PanelError, SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EMPTY, formatDateTime } from "@/lib/utils";
-import { solicitudParaConcesion } from "../../_hooks/use-solicitudes-acceso";
-import type { AccessGrant, SolicitudAcceso } from "../../_hooks/use-solicitudes-acceso";
+import { type AccessGrant, useReenviarAviso } from "../../_hooks/use-solicitudes-acceso";
+import { ConfirmarEnFila } from "./confirmar-en-fila";
 
 export interface AccesosDinamicosProps {
   grants: AccessGrant[] | undefined;
@@ -30,10 +31,8 @@ export interface AccesosDinamicosProps {
   onRetry?: () => void;
   revocando: boolean;
   onRevocar: (grantId: number) => void;
-  /** Todas las solicitudes: de ahí sale la que permite volver a conceder una revocada. */
-  solicitudes?: SolicitudAcceso[];
-  concediendo?: boolean;
-  onVolverAConceder?: (grant: AccessGrant, solicitud: SolicitudAcceso) => void;
+  concediendo: boolean;
+  onVolverAConceder: (grant: AccessGrant) => void;
 }
 
 function quienConcedio(grant: AccessGrant): string {
@@ -71,10 +70,11 @@ export function AccesosDinamicos({
   onRetry,
   revocando,
   onRevocar,
-  solicitudes,
-  concediendo = false,
+  concediendo,
   onVolverAConceder,
 }: AccesosDinamicosProps) {
+  const reenviarAviso = useReenviarAviso();
+  const [porReenviar, setPorReenviar] = useState<number | null>(null);
   const activas = grants?.filter((grant) => grant.active) ?? [];
   const revocadas = grants?.filter((grant) => !grant.active) ?? [];
 
@@ -102,20 +102,43 @@ export function AccesosDinamicos({
           ) : (
             <ul className="divide-divider mt-2 divide-y">
               {activas.map((grant) => (
-                <li key={grant.id} className="flex items-center justify-between gap-3 py-2">
+                <li key={grant.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
                   <div className="min-w-0">
                     <Valor grant={grant} />
                     <p className="text-muted-foreground text-tf-meta mt-0.5">{procedencia(grant)}</p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={revocando}
-                    aria-label={`Revocar acceso de ${grant.value}`}
-                    onClick={() => onRevocar(grant.id)}
-                  >
-                    Revocar
-                  </Button>
+                  {porReenviar === grant.id ? (
+                    <ConfirmarEnFila
+                      aviso={`${grant.value} recibirá otra vez el correo que le dice que ya puede entrar.`}
+                      boton="reenviar"
+                      ocupado={reenviarAviso.isPending}
+                      onCancelar={() => setPorReenviar(null)}
+                      onConfirmar={() => reenviarAviso.mutate(grant.id, { onSettled: () => setPorReenviar(null) })}
+                    />
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      {grant.kind === "email" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={reenviarAviso.isPending}
+                          aria-label={`Reenviar aviso a ${grant.value}`}
+                          onClick={() => setPorReenviar(grant.id)}
+                        >
+                          Reenviar aviso
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={revocando}
+                        aria-label={`Revocar acceso de ${grant.value}`}
+                        onClick={() => onRevocar(grant.id)}
+                      >
+                        Revocar
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -126,32 +149,23 @@ export function AccesosDinamicos({
                 Accesos revocados
               </SectionTitle>
               <ul className="divide-divider mt-2 divide-y">
-                {revocadas.map((grant) => {
-                  const solicitud = solicitudParaConcesion(grant, solicitudes);
-                  return (
-                    <li key={grant.id} className="flex items-center justify-between gap-3 py-2">
-                      <div className="min-w-0">
-                        <Valor grant={grant} />
-                        <p className="text-muted-foreground text-tf-meta mt-0.5">{procedencia(grant)}</p>
-                        {!solicitud && (
-                          <p className="text-muted-foreground text-tf-meta mt-0.5">
-                            No hay ninguna solicitud con {grant.kind === "email" ? "ese correo" : "ese dominio"}: para
-                            volver a conceder hace falta una nueva.
-                          </p>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={concediendo || !solicitud || !onVolverAConceder}
-                        aria-label={`Volver a conceder acceso a ${grant.value}`}
-                        onClick={() => solicitud && onVolverAConceder?.(grant, solicitud)}
-                      >
-                        Volver a conceder
-                      </Button>
-                    </li>
-                  );
-                })}
+                {revocadas.map((grant) => (
+                  <li key={grant.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <Valor grant={grant} />
+                      <p className="text-muted-foreground text-tf-meta mt-0.5">{procedencia(grant)}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={concediendo}
+                      aria-label={`Volver a conceder acceso a ${grant.value}`}
+                      onClick={() => onVolverAConceder(grant)}
+                    >
+                      Volver a conceder
+                    </Button>
+                  </li>
+                ))}
               </ul>
             </>
           )}

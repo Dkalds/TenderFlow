@@ -452,7 +452,15 @@ export interface paths {
         /** Listar Grants */
         get: operations["listar_grants_api_v1_admin_solicitudes_acceso_grants_get"];
         put?: never;
-        post?: never;
+        /**
+         * Conceder Sin Solicitud
+         * @description Da acceso a un correo o a un dominio sin que haya una solicitud.
+         *
+         *     A un correo se le escribe y la respuesta dice si salió; a un dominio no hay
+         *     a quién escribir (``notificado: null``). 409 si ese acceso ya estaba activo, si
+         *     se retiró y no se pide ``volver_a_conceder``, o si la cuenta está desactivada.
+         */
+        post: operations["conceder_sin_solicitud_api_v1_admin_solicitudes_acceso_grants_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -471,6 +479,49 @@ export interface paths {
         post?: never;
         /** Revocar Grant */
         delete: operations["revocar_grant_api_v1_admin_solicitudes_acceso_grants__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/solicitudes-acceso/grants/{grant_id}/aviso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reenviar Aviso
+         * @description Vuelve a escribir a una persona con acceso que ya puede entrar.
+         */
+        post: operations["reenviar_aviso_api_v1_admin_solicitudes_acceso_grants__grant_id__aviso_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/solicitudes-acceso/invitados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Invitados
+         * @description Invitados de todas las organizaciones a los que su enlace no les sirve.
+         *
+         *     Las invitaciones vivas cuya dirección no tiene acceso y las que caducaron sin
+         *     aceptarse en los últimos 30 días.
+         */
+        get: operations["listar_invitados_api_v1_admin_solicitudes_acceso_invitados_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8391,7 +8442,7 @@ export interface components {
         };
         /**
          * CambioEstadoOut
-         * @description Resultado del cambio de estado.
+         * @description Resultado del cambio de estado, de una concesión sin solicitud o de un reenvío.
          *
          *     Conserva ``status`` para no romper a quien ya lo lea, y añade si el correo
          *     salió. Sin ese campo, un SMTP mal configurado dejaría al operador creyendo
@@ -9581,6 +9632,24 @@ export interface components {
             pct_organo: number;
             /** Total */
             total: number;
+        };
+        /**
+         * ConcesionBody
+         * @description Acceso para un correo o un dominio que no ha pasado por el formulario.
+         */
+        ConcesionBody: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "email" | "domain";
+            /** Value */
+            value: string;
+            /**
+             * Volver A Conceder
+             * @default false
+             */
+            volver_a_conceder: boolean;
         };
         /**
          * CondicionesAmbito
@@ -13284,6 +13353,40 @@ export interface components {
             texto: string;
         };
         /**
+         * InvitadoSinEntrarOut
+         * @description Alguien invitado a un equipo que no puede entrar con su enlace.
+         *
+         *     Nunca lleva el token de la invitación ni su hash.
+         */
+        InvitadoSinEntrarOut: {
+            /** Caducada */
+            caducada: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decision Previa */
+            decision_previa?: ("acceso_retirado" | "cuenta_desactivada") | null;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Invited By Name */
+            invited_by_name?: string | null;
+            /** Organization Id */
+            organization_id: number;
+            /** Organization Name */
+            organization_name: string;
+            /** Tiene Acceso */
+            tiene_acceso: boolean;
+        };
+        /**
          * ItemActividad
          * @description Una línea del feed del equipo.
          */
@@ -15244,6 +15347,8 @@ export interface components {
             created_at: string;
             /** Email */
             email: string;
+            /** Email Sent */
+            email_sent?: boolean | null;
             /**
              * Expires At
              * Format: date-time
@@ -23651,6 +23756,52 @@ export interface operations {
             };
         };
     };
+    conceder_sin_solicitud_api_v1_admin_solicitudes_acceso_grants_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConcesionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CambioEstadoOut"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     revocar_grant_api_v1_admin_solicitudes_acceso_grants__grant_id__delete: {
         parameters: {
             query?: never;
@@ -23673,6 +23824,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessGrantOut"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    reenviar_aviso_api_v1_admin_solicitudes_acceso_grants__grant_id__aviso_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                grant_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CambioEstadoOut"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_invitados_api_v1_admin_solicitudes_acceso_invitados_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitadoSinEntrarOut"][];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

@@ -193,6 +193,21 @@ def test_reenviar_emite_un_token_nuevo_e_invalida_el_anterior(equipo, invitacion
     assert svc.accept_invitation_token(invitada, _INVITADA, nuevo).id == equipo[1]
 
 
+@pytest.mark.parametrize("salio", [True, False])
+def test_invitar_y_reenviar_dicen_si_el_correo_salio(equipo, monkeypatch, salio):
+    """La invitación existe igual: lo que cambia es si hay que volver a enviarla."""
+    monkeypatch.setattr(svc, "_send_invitation_email", lambda *_: salio)
+
+    invitacion = svc.invite_member_by_email(*equipo, _INVITADA, "member")
+    assert invitacion.email_sent is salio
+    assert svc.resend_invitation(*equipo, invitacion.id).email_sent is salio
+
+    # El listado no lo sabe, y no lo da por enviado.
+    [listada] = svc.list_invitations(*equipo)
+    assert listada.status == "invited"
+    assert listada.email_sent is None
+
+
 @pytest.mark.parametrize("cierre", ["revocada", "aceptada"])
 def test_una_invitacion_cerrada_no_se_puede_reenviar(equipo, invitacion, correos, cierre):
     """Reenviarla la resucitaría con un token nuevo."""

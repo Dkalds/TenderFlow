@@ -122,6 +122,8 @@ export function useAdminUsers() {
       apiMutate("POST", `/api/v1/admin/users/${vars.id}/deactivate`, { action: vars.action }),
     onSuccess: (_data, vars) => {
       alTerminar();
+      // La fila de un invitado dice si su cuenta está desactivada.
+      void queryClient.invalidateQueries({ queryKey: adminKeys.invitadosSinAcceso });
       toast.success(HECHO[vars.action]);
     },
     meta: { errorTitle: "No se pudo cambiar el acceso" },

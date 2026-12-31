@@ -11,21 +11,27 @@
  * configuración estática sigue siendo bootstrap, pero las altas normales ya
  * no exigen editar Render ni redesplegar.
  *
- * Los datos y las dos mutaciones están en `_hooks/use-solicitudes-acceso.ts`,
- * con la explicación de por qué son dos consultas y no una lista filtrada en
- * cliente. Aquí queda la composición: el conmutador de vista, los estados de
- * carga/vacío/error y las dos listas.
+ * Debajo de la cola, los otros dos caminos por los que alguien entra: los
+ * invitados de un equipo a los que les falta el acceso y dárselo a quien no lo
+ * ha pedido.
+ *
+ * Los datos y las mutaciones están en `_hooks/use-solicitudes-acceso.ts`, con la
+ * explicación de por qué son dos consultas y no una lista filtrada en cliente.
+ * Aquí queda la composición: el conmutador de vista, los estados de
+ * carga/vacío/error y las listas.
  */
 
 import { useState } from "react";
 import { Panel, PanelEmpty, PanelError, PanelTitle, Segmented } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSolicitudesAcceso } from "../_hooks/use-solicitudes-acceso";
+import { useDarAcceso, useSolicitudesAcceso } from "../_hooks/use-solicitudes-acceso";
 import type { OpcionesSolicitudesAcceso } from "../_hooks/use-solicitudes-acceso";
 import { InsigniaPendientes } from "./cola";
 import { AccesosDinamicos } from "./solicitudes-acceso/accesos-dinamicos";
 import { ConfirmarConcesion } from "./solicitudes-acceso/confirmar-concesion";
 import type { AccionDeAcceso } from "./solicitudes-acceso/confirmar-concesion";
+import { DarAccesoForm } from "./solicitudes-acceso/dar-acceso-form";
+import { InvitadosSinAcceso } from "./solicitudes-acceso/invitados-sin-acceso";
 import { SolicitudItem } from "./solicitudes-acceso/solicitud-item";
 
 const VISTAS = [
@@ -50,10 +56,10 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
     grantsLoading,
     grantsError,
     reintentarGrants,
-    historico,
     cambiarEstado,
     revocar,
   } = useSolicitudesAcceso(opciones);
+  const darAcceso = useDarAcceso();
 
   // Lo que se concede o se revoca con un clic afecta a gente que no está en la
   // fila (todo un dominio, o quien recibe el correo): pasa por una confirmación
@@ -62,16 +68,10 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
 
   const confirmar = (accion: AccionDeAcceso) => {
     setPorConfirmar(null);
-    if (accion.tipo === "revocar") {
-      revocar.mutate(accion.grantId);
-      return;
-    }
-    cambiarEstado.mutate({
-      id: accion.solicitudId,
-      estado: "atendida",
-      notificar: true,
-      conceder: accion.tipo === "conceder-dominio" ? "domain" : accion.kind,
-    });
+    if (accion.tipo === "revocar") revocar.mutate(accion.grantId);
+    else if (accion.tipo === "volver-a-conceder")
+      darAcceso.mutate({ kind: accion.kind, value: accion.value, volver_a_conceder: true });
+    else cambiarEstado.mutate({ id: accion.solicitudId, estado: "atendida", notificar: true, conceder: "domain" });
   };
 
   return (
@@ -144,6 +144,8 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
           ))}
         </ul>
       )}
+      <InvitadosSinAcceso />
+      <DarAccesoForm />
       <AccesosDinamicos
         grants={grants}
         isLoading={grantsLoading}
@@ -154,21 +156,12 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
           const grant = grants?.find((g) => g.id === grantId);
           if (grant) setPorConfirmar({ tipo: "revocar", grantId, kind: grant.kind, value: grant.value });
         }}
-        solicitudes={historico}
-        concediendo={cambiarEstado.isPending}
-        onVolverAConceder={(grant, solicitud) =>
-          setPorConfirmar({
-            tipo: "volver-a-conceder",
-            solicitudId: solicitud.id,
-            kind: grant.kind,
-            value: grant.value,
-            email: solicitud.email,
-          })
-        }
+        concediendo={darAcceso.isPending}
+        onVolverAConceder={({ kind, value }) => setPorConfirmar({ tipo: "volver-a-conceder", kind, value })}
       />
       <ConfirmarConcesion
         accion={porConfirmar}
-        ocupado={cambiarEstado.isPending || revocar.isPending}
+        ocupado={cambiarEstado.isPending || revocar.isPending || darAcceso.isPending}
         onCancelar={() => setPorConfirmar(null)}
         onConfirmar={confirmar}
       />

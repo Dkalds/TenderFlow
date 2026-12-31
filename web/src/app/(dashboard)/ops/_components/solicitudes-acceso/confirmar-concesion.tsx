@@ -7,7 +7,7 @@
  * Un clic bastaba para abrir el dominio entero de una empresa, y con la fila
  * delante es fácil acertar al botón de al lado. Por eso el diálogo dice **a
  * quién afecta** y, cuando la acción escribe a alguien, que le llegará un
- * correo: conceder (y volver a conceder) avisa siempre a quien pidió el acceso.
+ * correo.
  */
 
 import { Button } from "@/components/ui/button";
@@ -17,14 +17,7 @@ import type { AccessGrant } from "../../_hooks/use-solicitudes-acceso";
 export type AccionDeAcceso =
   | { tipo: "conceder-dominio"; solicitudId: number; email: string; dominio: string }
   | { tipo: "revocar"; grantId: number; kind: AccessGrant["kind"]; value: string }
-  | {
-      tipo: "volver-a-conceder";
-      solicitudId: number;
-      kind: AccessGrant["kind"];
-      value: string;
-      /** A quién se le escribe: el de la solicitud que reactiva la concesión. */
-      email: string;
-    };
+  | { tipo: "volver-a-conceder"; kind: AccessGrant["kind"]; value: string };
 
 interface Textos {
   titulo: string;
@@ -56,9 +49,9 @@ function textosDe(accion: AccionDeAcceso): Textos {
       return {
         titulo: `Volver a conceder el acceso a ${accion.value}`,
         descripcion:
-          (accion.kind === "domain"
-            ? `Cualquier cuenta @${accion.value} podrá iniciar sesión otra vez. `
-            : `${accion.value} podrá iniciar sesión otra vez. `) + `${accion.email} recibirá un correo avisándole.`,
+          accion.kind === "domain"
+            ? `Cualquier cuenta @${accion.value} podrá iniciar sesión otra vez. No se avisa a nadie por correo.`
+            : `${accion.value} podrá iniciar sesión otra vez y recibirá un correo avisándole.`,
         boton: "Volver a conceder",
         destructiva: false,
       };

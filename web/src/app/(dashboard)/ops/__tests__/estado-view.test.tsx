@@ -47,6 +47,7 @@ const montar = (health: object = SANO, admin = false) =>
       }
       if (url.startsWith("/api/v1/admin/avisos")) return { chequeo: null, enviados: [], ventana_dias: 7 };
       if (url.startsWith("/api/v1/admin/base-datos")) return fallo();
+      if (url.startsWith("/api/v1/admin/solicitudes-acceso")) return [];
       // Lo que pintan lo prueban sus propios tests.
       if (/\/admin\/(altas|correos)/.test(url)) return colgada();
       return url.startsWith("/api/v1/health") ? health : {};
